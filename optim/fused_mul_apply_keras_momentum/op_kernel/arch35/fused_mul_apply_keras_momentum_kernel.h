@@ -21,7 +21,7 @@
  *   grad_lr  = grad * lr                     (lr 标量, 两分支复用)
  *   accum'   = accum * momentum - grad_lr    (两分支一致)
  *   标准    : var' = var + accum'
- *   Nesterov: var' = (var + accum' * momentum) - grad_lr
+ *   Nesterov: var' = var + (accum' * momentum - grad_lr)
  *
  * FP16：CopyIn → Cast(CAST_NONE)升FP32 → 全程FP32 → Cast(CAST_RINT)还原FP16 → DataCopyPad 写回。
  * FP32：全程 FP32，无 Cast。in-place 更新 var/accum。
@@ -241,8 +241,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
 
-        // ---- 2. 计算（输出槽：fp16 两分支与 fp32 标准为 B_X1；fp32 Nesterov 为 B_T1） ----
-        int varOutSlot = B_X1;
+        // ---- 2. 计算（标准/Nesterov 两分支的输出均写回 B_X1） ----
         if constexpr (std::is_same<T, half>::value) {
             // ---------------- FP16 路径（FP32 中间态）----------------
             // 每 buffer 单一 dtype：B_X1/B_ACCUM/B_VAR 全程 half（输入 staging → 输出写回），
@@ -269,12 +268,12 @@ public:
                 AscendC::Cast(b0h, b3f, AscendC::RoundMode::CAST_RINT, count); // var'(h) → B0
             } else {
                 auto b5f = buf_[B_T2].template Get<float>(); // 仅 Nesterov 需要第 3 个 float temp
-                // var' = (var - grad_lr) + accum' * momentum
-                AscendC::Cast(b5f, b2h, AscendC::RoundMode::CAST_NONE, count); // B5 = var_f
-                AscendC::Sub(b5f, b5f, b3f, count);                            // var - grad_lr
-                AscendC::Muls(b3f, b4f, mom_, count);                          // B3 = accum'*mom（f→f）
-                AscendC::Add(b5f, b5f, b3f, count);                            // B5 = var'
-                AscendC::Cast(b0h, b5f, AscendC::RoundMode::CAST_RINT, count); // var'(h) → B0
+                // var' = var + (accum' * momentum - grad_lr)
+                AscendC::Muls(b5f, b4f, mom_, count);                           // B5 = accum'*mom
+                AscendC::Sub(b5f, b5f, b3f, count);                             // B5 -= grad_lr
+                AscendC::Cast(b3f, b2h, AscendC::RoundMode::CAST_NONE, count);  // B3 = var_f（grad_lr 已消费）
+                AscendC::Add(b3f, b3f, b5f, count);                             // B3 = var'
+                AscendC::Cast(b0h, b3f, AscendC::RoundMode::CAST_RINT, count);  // var'(h) → B0
             }
             AscendC::Cast(b1h, b4f, AscendC::RoundMode::CAST_RINT, count); // accum'(h) → B1
         } else {
@@ -283,7 +282,6 @@ public:
             auto b1 = buf_[B_ACCUM].template Get<T>();
             auto b2 = buf_[B_VAR].template Get<T>();
             auto b3 = buf_[B_T0].template Get<T>();
-            auto b4 = buf_[B_T1].template Get<T>();
             auto b5 = buf_[B_T2].template Get<T>();
             // B0 = grad_lr = (x1 * x2) * lr（原地标量乘）
             AscendC::Muls(b0, b0, (T)x2_, count);
@@ -298,19 +296,17 @@ public:
             } else if (mom_ == -1.0f) {
                 AscendC::Muls(b5, b3, (T)mom_, count);
                 AscendC::Add(b0, b2, b5, count);
-                varOutSlot = B_X1;
             } else {
-                AscendC::Muls(b4, b1, (T)mom_, count); // B3 = accum'*mom
-                AscendC::Add(b4, b2, b4, count);       // B4 = var + accum'*mom
-                AscendC::Sub(b4, b4, b0, count);       // B4 = var'
-                varOutSlot = B_T1;                     // var' 驻 B4（B0 的 grad_lr 存活到末步 Sub）
+                AscendC::Muls(b3, b1, (T)mom_, count); // B3 = accum'*mom
+                AscendC::Sub(b3, b3, b0, count);       // B3 = accum'*mom - grad_lr
+                AscendC::Add(b0, b2, b3, count);       // B0 = var' = var + (...)
             }
         }
 
         // ---- 3. CopyOut：in-place 写回 var/accum 原址 ----
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        CopyOutOne(coord, OUT_VAR, varOutSlot, a_i_seg);
+        CopyOutOne(coord, OUT_VAR, B_X1, a_i_seg);
         CopyOutOne(coord, OUT_ACCUM, B_ACCUM, a_i_seg);
     }
 

@@ -35,7 +35,7 @@
   - Nesterov模式（use_nesterov = true）：
 
   $$
-  var_{new} = var + accum_{new} \times momentum - grad \times lr
+  var_{new} = var + (accum_{new} \times momentum - grad \times lr)
   $$
 
   其中`x1`、`x2`为梯度相关输入，`lr`为学习率，`momentum`为动量系数，`accum`为动量累加器，`var`为待更新的权重参数。
