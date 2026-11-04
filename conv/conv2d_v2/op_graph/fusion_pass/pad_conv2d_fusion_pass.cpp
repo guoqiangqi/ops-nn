@@ -192,7 +192,7 @@ bool PadConv2dFusionPass::CheckPadV3ConstantValue() const
 
     const float* floatData = static_cast<const float*>(static_cast<const void*>(constData));
     FUSION_PASS_CHECK(
-        static_cast<int32_t>(floatData[INDEX_0]) != 0,
+        floatData[INDEX_0] != 0.0f,
         OP_LOGD(convDescInfo.nodeNameStr, "PadV3 constant_values [%f] is not 0, no fusion.", floatData[INDEX_0]),
         return false);
     return true;

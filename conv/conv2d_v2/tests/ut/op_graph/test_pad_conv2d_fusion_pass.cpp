@@ -843,6 +843,13 @@ TEST_F(PadConv2dFusionPassTest, no_fusion)
              opt.constantValue = 1.0f;
              return opt;
          }},
+        {"padv3_fractional_constant_value_not_zero",
+         []() {
+             PadConvOptions opt;
+             opt.withConstantValues = true;
+             opt.constantValue = 0.5f;
+             return opt;
+         }},
         {"pad_unknown_shape",
          []() {
              PadConvOptions opt;
