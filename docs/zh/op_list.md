@@ -5540,6 +5540,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/turbo_quant/README.md">turbo_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>将MLA的KV latent按token归一化后量化为4bit codebook索引，并输出每个token的L2 norm scale。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/wts_arq/README.md">wts_arq</a></td>
     <td>✓</td>
     <td>✓</td>
