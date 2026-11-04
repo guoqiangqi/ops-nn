@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <limits>
 #include <map>
 #include <string>
 #include "exe_graph/runtime/storage_format.h"
@@ -266,6 +267,64 @@ TEST_F(SituGluGroupTilingTest, tiling_error_zero_beta)
     // beta is a divisor in the SiTU formula, so 0 must be rejected by tiling.
     SituGluGroupTilingCase tc;
     tc.beta = 0.0f;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupTilingTest, tiling_large_legal_no_false_reject)
+{
+    // Large but non-overflowing shape must not be rejected by the overflow guards.
+    SituGluGroupTilingCase tc;
+    tc.xShape = {{8, 65536}, {8, 65536}};
+    tc.yShape = {{8, 32768}, {8, 32768}};
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupTilingTest, tiling_error_bs_product_overflow)
+{
+    // dim=-1 on 3D: bs = dim0 * dim1 = 2^40 * 2^23 = 2^63 overflows int64.
+    constexpr int64_t dim2pow40 = 1LL << 40;
+    constexpr int64_t dim2pow23 = 1LL << 23;
+    SituGluGroupTilingCase tc;
+    tc.xShape = {{dim2pow40, dim2pow23, 8}, {dim2pow40, dim2pow23, 8}};
+    tc.yShape = {{dim2pow40, dim2pow23, 4}, {dim2pow40, dim2pow23, 4}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupTilingTest, tiling_error_d_product_overflow)
+{
+    // dim=0: d = dim0 * dim1 * dim2 = 4 * 2^40 * 2^23 = 2^65 overflows int64.
+    constexpr int64_t dim2pow40 = 1LL << 40;
+    constexpr int64_t dim2pow23 = 1LL << 23;
+    SituGluGroupTilingCase tc;
+    tc.dim = 0;
+    tc.xShape = {{4, dim2pow40, dim2pow23}, {4, dim2pow40, dim2pow23}};
+    tc.yShape = {{2, dim2pow40, dim2pow23}, {2, dim2pow40, dim2pow23}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupTilingTest, tiling_error_total_element_overflow)
+{
+    // bs and d each fit int64, but bs * d = 2^40 * 2^23 = 2^63 overflows.
+    constexpr int64_t dim2pow40 = 1LL << 40;
+    constexpr int64_t dim2pow23 = 1LL << 23;
+    SituGluGroupTilingCase tc;
+    tc.xShape = {{dim2pow40, dim2pow23}, {dim2pow40, dim2pow23}};
+    tc.yShape = {{dim2pow40, dim2pow23 / 2}, {dim2pow40, dim2pow23 / 2}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupTilingTest, tiling_error_weight_element_overflow)
+{
+    // weight (up to 8D) element-count product = 2^40 * 2^23 = 2^63 overflows int64.
+    constexpr int64_t dim2pow40 = 1LL << 40;
+    constexpr int64_t dim2pow23 = 1LL << 23;
+    SituGluGroupTilingCase tc;
+    tc.hasWeight = true;
+    tc.weightShape = {{dim2pow40, dim2pow23}, {dim2pow40, dim2pow23}};
     tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }

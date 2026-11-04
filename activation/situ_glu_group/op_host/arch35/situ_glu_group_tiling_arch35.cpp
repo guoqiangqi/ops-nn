@@ -15,6 +15,7 @@
  */
 
 #include <algorithm>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <graph/utils/type_utils.h>
@@ -53,29 +54,64 @@ constexpr float BETA_DEFAULT = 1.0f;
 constexpr float LINEAR_BETA_DEFAULT = 0.0f;
 constexpr bool ACTIVATE_LEFT_DEFAULT = true;
 
+constexpr int64_t INT64_MAX_VALUE = std::numeric_limits<int64_t>::max();
+
+// Overflow-checked arithmetic. Signed overflow is undefined behavior, and a post-multiply sign
+// check is not a valid overflow guard (a wrapped product can land on a positive value), so every
+// shape-product / UB-size multiplication is guarded *before* the multiply.
+bool MulOverflow(int64_t a, int64_t b, int64_t& out) { return __builtin_mul_overflow(a, b, &out); }
+bool AddOverflow(int64_t a, int64_t b, int64_t& out) { return __builtin_add_overflow(a, b, &out); }
+
+// Saturating variants used by the UB-budget math: on overflow they return INT64_MAX, which makes
+// the following "<= ubSize_" comparison fail safe (treat the tile as too large) instead of wrapping.
+int64_t SaturatingMul(int64_t a, int64_t b)
+{
+    int64_t out = 0;
+    if (MulOverflow(a, b, out)) {
+        return INT64_MAX_VALUE;
+    }
+    return out;
+}
+int64_t SaturatingAdd(int64_t a, int64_t b)
+{
+    int64_t out = 0;
+    if (AddOverflow(a, b, out)) {
+        return INT64_MAX_VALUE;
+    }
+    return out;
+}
+
 int64_t CeilDiv(int64_t x, int64_t y)
 {
-    if (y != 0) {
-        return (x + y - 1) / y;
+    if (y <= 0) {
+        return x;
     }
-    return x;
+    int64_t numerator = 0;
+    if (AddOverflow(x, y - 1, numerator)) {
+        return INT64_MAX_VALUE;
+    }
+    return numerator / y;
 }
 int64_t DownAlign(int64_t x, int64_t y)
 {
-    if (y == 0) {
+    if (y <= 0) {
         return x;
     }
     return (x / y) * y;
 }
-int64_t RoundUp(int64_t x, int64_t y) { return CeilDiv(x, y) * y; }
+int64_t RoundUp(int64_t x, int64_t y) { return SaturatingMul(CeilDiv(x, y), y); }
 
-int64_t ShapeElementNum(const gert::Shape& shape)
+// Returns false when a dim is negative or the element-count product overflows int64.
+bool ShapeElementNum(const gert::Shape& shape, int64_t& elementNum)
 {
-    int64_t elementNum = 1;
+    elementNum = 1;
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
-        elementNum *= shape.GetDim(i);
+        int64_t dim = shape.GetDim(i);
+        if (dim < 0 || MulOverflow(elementNum, dim, elementNum)) {
+            return false;
+        }
     }
-    return elementNum;
+    return true;
 }
 
 class SituGluGroupArch35Tiling {
@@ -200,18 +236,38 @@ ge::graphStatus SituGluGroupArch35Tiling::GetShapeAttrsInfo()
     cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_;
     cutDimSize_ = xStorageShape.GetDim(cutDim_);
     // Merge x to 2D: bs = product of dims before cutDim, d = product of dims from cutDim on.
+    // Guard every multiplication: a wrapped product must be rejected before it can drive tiling.
     bs_ = 1;
     for (int64_t i = 0; i < cutDim_; i++) {
-        bs_ *= xStorageShape.GetDim(i);
+        int64_t dim = xStorageShape.GetDim(i);
+        OP_CHECK_IF((dim < 0),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(dim),
+                                                          "x dims must be non-negative"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(MulOverflow(bs_, dim, bs_),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(dim),
+                                                          "product of x dims before dim axis overflows int64"),
+                    return ge::GRAPH_FAILED);
     }
     d_ = 1;
     for (int64_t i = cutDim_; i < xDims_; i++) {
-        d_ *= xStorageShape.GetDim(i);
+        int64_t dim = xStorageShape.GetDim(i);
+        OP_CHECK_IF((dim < 0),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(dim),
+                                                          "x dims must be non-negative"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(MulOverflow(d_, dim, d_),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(dim),
+                                                          "product of x dims from dim axis on overflows int64"),
+                    return ge::GRAPH_FAILED);
     }
-    // Empty tensors are supported (bs == 0 or d == 0); negative dims (unknown dim leaked in) are not.
-    OP_CHECK_IF((bs_ < 0 || d_ < 0),
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "x", std::to_string(bs_) + "," + std::to_string(d_),
-                                          "non-negative shape dims"),
+    // Empty tensors are supported (bs == 0 or d == 0). The total element count must still fit in
+    // int64: the kernel derives GM offsets from bs * d, so a wrapped product would corrupt them.
+    int64_t totalElementNum = 0;
+    OP_CHECK_IF(MulOverflow(bs_, d_, totalElementNum),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "x",
+                                                      std::to_string(bs_) + "*" + std::to_string(d_),
+                                                      "total element count of x overflows int64"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((cutDimSize_ % NUM_TWO != 0),
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(cutDimSize_),
@@ -253,7 +309,12 @@ ge::graphStatus SituGluGroupArch35Tiling::CheckWeightInfo()
                 (weightDimNum < 1 || weightDimNum > MAX_DIM_NUM),
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "weight", std::to_string(weightDimNum), "[1, 8]"),
                 return ge::GRAPH_FAILED);
-            auto weightElementNum = ShapeElementNum(weightStorageShape);
+            int64_t weightElementNum = 0;
+            OP_CHECK_IF(!ShapeElementNum(weightStorageShape, weightElementNum),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            context_->GetNodeName(), "weight", std::to_string(weightElementNum),
+                            "weight element count overflows int64 or has a negative dim"),
+                        return ge::GRAPH_FAILED);
             OP_CHECK_IF((weightElementNum != bs_),
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                             context_->GetNodeName(), "weight", std::to_string(weightElementNum),
@@ -282,7 +343,11 @@ ge::graphStatus SituGluGroupArch35Tiling::CheckGroupIndexInfo()
                         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "group_index",
                                                      std::to_string(groupIndexStorageShape.GetDimNum()), "1"),
                         return ge::GRAPH_FAILED);
-            g_ = ShapeElementNum(groupIndexStorageShape);
+            OP_CHECK_IF(
+                !ShapeElementNum(groupIndexStorageShape, g_),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "group_index", std::to_string(g_),
+                                                      "group_index element count overflows int64"),
+                return ge::GRAPH_FAILED);
             // Empty tensor is not supported: a passed group_index must have a positive element count.
             OP_CHECK_IF((g_ <= 0),
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "group_index",
@@ -337,11 +402,12 @@ ge::graphStatus SituGluGroupArch35Tiling::CalcGroupIndexTiling()
         return ge::GRAPH_SUCCESS;
     }
 
+    const int64_t int64Align = BLOCK_SIZE / static_cast<int64_t>(sizeof(int64_t));
     gFactor_ = g_;
-    int64_t groupIndexSize = RoundUp(gFactor_, BLOCK_SIZE / static_cast<int64_t>(sizeof(int64_t))) * DOUBLE_BUFFER *
-                             static_cast<int64_t>(sizeof(int64_t));
+    int64_t groupIndexSize = SaturatingMul(SaturatingMul(RoundUp(gFactor_, int64Align), DOUBLE_BUFFER),
+                                           static_cast<int64_t>(sizeof(int64_t)));
     int64_t groupIndexSumSize = BLOCK_SIZE;
-    if (groupIndexSize + groupIndexSumSize <= static_cast<int64_t>(ubSize_)) {
+    if (SaturatingAdd(groupIndexSize, groupIndexSumSize) <= static_cast<int64_t>(ubSize_)) {
         gLoop_ = 1;
         tailGFactor_ = gFactor_;
         return ge::GRAPH_SUCCESS;
@@ -351,9 +417,12 @@ ge::graphStatus SituGluGroupArch35Tiling::CalcGroupIndexTiling()
     int64_t maxBase = std::max(g_, base);
     while (base <= maxBase) {
         gFactor_ = CeilDiv(g_, base);
-        groupIndexSize = RoundUp(gFactor_, BLOCK_SIZE / static_cast<int64_t>(sizeof(int64_t))) * DOUBLE_BUFFER *
-                         static_cast<int64_t>(sizeof(int64_t));
-        if (groupIndexSize + groupIndexSumSize < static_cast<int64_t>(ubSize_)) {
+        groupIndexSize = SaturatingMul(SaturatingMul(RoundUp(gFactor_, int64Align), DOUBLE_BUFFER),
+                                       static_cast<int64_t>(sizeof(int64_t)));
+        if (SaturatingAdd(groupIndexSize, groupIndexSumSize) < static_cast<int64_t>(ubSize_)) {
+            break;
+        }
+        if (base >= maxBase) {
             break;
         }
         base++;
@@ -398,16 +467,25 @@ void SituGluGroupArch35Tiling::SetRowLoopTiling()
 
 int64_t SituGluGroupArch35Tiling::AddWeightSize(int64_t totalSize, int64_t rowFactor) const
 {
-    return hasWeight_ ? totalSize + RoundUp(rowFactor, B32_ALIGN_NUM) * B32_BYTES * DOUBLE_BUFFER : totalSize;
+    if (!hasWeight_) {
+        return totalSize;
+    }
+    int64_t weightBytes = SaturatingMul(RoundUp(rowFactor, B32_ALIGN_NUM), B32_BYTES);
+    weightBytes = SaturatingMul(weightBytes, DOUBLE_BUFFER);
+    return SaturatingAdd(totalSize, weightBytes);
 }
 
 int64_t SituGluGroupArch35Tiling::CalcTotalSize(int64_t rowFactor, int64_t dFactor) const
 {
     // gate, up and y share the x dtype (2 bytes for fp16/bf16, 4 bytes for float32).
     // The activation is computed by the VF (RegBase) path, so no fp32 UB scratch is needed.
+    // Saturating math: an overflowing byte count is reported as INT64_MAX so the UB-budget
+    // comparison rejects the tile instead of accepting a wrapped (too small) size.
     int64_t alignNum = BLOCK_SIZE / xElemBytes_;
-    int64_t bufBytes = rowFactor * RoundUp(dFactor, alignNum) * xElemBytes_ * DOUBLE_BUFFER;
-    int64_t totalSize = bufBytes + bufBytes + bufBytes; // gate + up + y
+    int64_t bufBytes = SaturatingMul(rowFactor, RoundUp(dFactor, alignNum));
+    bufBytes = SaturatingMul(bufBytes, xElemBytes_);
+    bufBytes = SaturatingMul(bufBytes, DOUBLE_BUFFER);
+    int64_t totalSize = SaturatingMul(bufBytes, 3); // gate + up + y
     return AddWeightSize(totalSize, rowFactor);
 }
 
@@ -421,7 +499,9 @@ void SituGluGroupArch35Tiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int6
         int64_t maxBase = CeilDiv(splitD_, dStep);
         dFactor_ = dStep;
         while (base <= maxBase) {
-            int64_t tryDFactor = base * dStep;
+            // base * dStep stays small because the budget check below breaks the loop well before
+            // base can grow large; keep the multiply guarded so an absurd splitD_ cannot wrap.
+            int64_t tryDFactor = SaturatingMul(base, dStep);
             if (tryDFactor > splitD_) {
                 tryDFactor = splitD_;
             }
@@ -430,6 +510,9 @@ void SituGluGroupArch35Tiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int6
             }
             dFactor_ = tryDFactor;
             if (tryDFactor == splitD_) {
+                break;
+            }
+            if (base >= maxBase) {
                 break;
             }
             base++;
@@ -441,7 +524,9 @@ void SituGluGroupArch35Tiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int6
         int64_t lo = 1;
         int64_t hi = rowOfFormerBlock_;
         while (lo < hi) {
-            int64_t mid = lo + (hi - lo + 1) / 2;
+            // Round up without (hi - lo + 1), which can overflow when hi is near INT64_MAX.
+            int64_t delta = hi - lo;
+            int64_t mid = lo + delta / 2 + delta % 2;
             if (CalcTotalSize(mid, dFactor_) <= static_cast<int64_t>(ubSize_)) {
                 lo = mid;
             } else {

@@ -232,6 +232,148 @@ void RunKernelPartialGroup(int64_t bs, int64_t d, bool withWeight, bool hasLinea
     AscendC::GmFree(tiling);
 }
 
+// group_index length not a multiple of the int64 VL (32): the sum loop's tail mask must still
+// yield exactly realBs. Pre-fill y with a sentinel so we can assert that exactly rows
+// [0, realBs) were written and rows [realBs, bs) were left untouched.
+void RunKernelGroupTail(int64_t bs, int64_t d, int64_t gLen, int64_t realBs)
+{
+    const int64_t splitD = d / 2;
+    const uint32_t blockDim = static_cast<uint32_t>(bs);
+    const float beta = 2.0f;
+    const float linearBeta = 3.0f;
+    const float kSentinel = 12345.0f;
+    const half kSentinelH = half(kSentinel);
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* groupIndex = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(gLen * sizeof(int64_t)));
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t i = 0; i < bs * splitD; i++) {
+        yH[i] = kSentinelH;
+    }
+
+    auto* gi = reinterpret_cast<int64_t*>(groupIndex);
+    for (int64_t i = 0; i < gLen; i++) {
+        gi[i] = 0;
+    }
+    gi[gLen - 1] = realBs;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, 1);
+    tilingData->hasWeight = 0;
+    tilingData->g = gLen;
+    tilingData->gLoop = 1;
+    tilingData->gFactor = gLen;
+    tilingData->tailGFactor = gLen;
+    tilingData->hasGroupIndex = 1;
+
+    ICPU_SET_TILING_KEY(1000);
+    ICPU_RUN_KF(situ_glu_group, blockDim, x, nullptr, groupIndex, y, workspace, tiling);
+
+    for (int64_t r = 0; r < realBs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            const float gate = static_cast<float>(xH[r * d + c]);
+            const float up = static_cast<float>(xH[r * d + splitD + c]);
+            const float expected = RefSituGroup(gate, up, beta, linearBeta, 1.0f);
+            EXPECT_NEAR(static_cast<float>(yH[r * splitD + c]), expected, 1e-2)
+                << "gLen=" << gLen << " row " << r << " col " << c;
+        }
+    }
+    for (int64_t r = realBs; r < bs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            EXPECT_FLOAT_EQ(static_cast<float>(yH[r * splitD + c]), static_cast<float>(kSentinelH))
+                << "gLen=" << gLen << " wrote row " << r << " beyond realBs=" << realBs;
+        }
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(groupIndex);
+    AscendC::GmFree(tiling);
+}
+
+// Multi-chunk group_index (gLoop > 1) with a non-VL tail. Chunk0/chunk1 are full 64-element
+// chunks filled with 1s; chunk2 is a 33-element tail (last value 2) whose stale lanes 33..63
+// hold 1s from a recycled double buffer. Correct masking sums 64 + 64 + 2 = 130; a leaked
+// tail would push realBs past 130 and write rows that must stay sentinel.
+void RunKernelMultiChunkTail()
+{
+    const int64_t bs = 140;
+    const int64_t d = 256;
+    const int64_t splitD = d / 2;
+    const int64_t gFactor = 64;
+    const int64_t tailGFactor = 33;
+    const int64_t gLen = 2 * gFactor + tailGFactor;
+    const int64_t realBs = 2 * gFactor + 2;
+    const uint32_t blockDim = static_cast<uint32_t>(bs);
+    const float beta = 2.0f;
+    const float linearBeta = 3.0f;
+    const float kSentinel = 12345.0f;
+    const half kSentinelH = half(kSentinel);
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* groupIndex = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(gLen * sizeof(int64_t)));
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t i = 0; i < bs * splitD; i++) {
+        yH[i] = kSentinelH;
+    }
+
+    auto* gi = reinterpret_cast<int64_t*>(groupIndex);
+    for (int64_t i = 0; i < gLen; i++) {
+        gi[i] = (i < 2 * gFactor) ? 1 : 0;
+    }
+    gi[gLen - 1] = realBs - 2 * gFactor;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, 1);
+    tilingData->hasWeight = 0;
+    tilingData->g = gLen;
+    tilingData->gLoop = 3;
+    tilingData->gFactor = gFactor;
+    tilingData->tailGFactor = tailGFactor;
+    tilingData->hasGroupIndex = 1;
+
+    ICPU_SET_TILING_KEY(1000);
+    ICPU_RUN_KF(situ_glu_group, blockDim, x, nullptr, groupIndex, y, workspace, tiling);
+
+    for (int64_t r = 0; r < realBs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            const float gate = static_cast<float>(xH[r * d + c]);
+            const float up = static_cast<float>(xH[r * d + splitD + c]);
+            const float expected = RefSituGroup(gate, up, beta, linearBeta, 1.0f);
+            EXPECT_NEAR(static_cast<float>(yH[r * splitD + c]), expected, 1e-2) << "row " << r << " col " << c;
+        }
+    }
+    for (int64_t r = realBs; r < bs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            EXPECT_FLOAT_EQ(static_cast<float>(yH[r * splitD + c]), static_cast<float>(kSentinelH))
+                << "wrote row " << r << " beyond realBs=" << realBs;
+        }
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(groupIndex);
+    AscendC::GmFree(tiling);
+}
+
 TEST_F(SituGluGroupKernelTest, basic_fp16) { RunKernel(2, 256, false, 0, 1.0f, 0.0f, 1); }
 
 TEST_F(SituGluGroupKernelTest, weight_group_fp16) { RunKernel(4, 256, true, 8, 4.0f, 25.0f, 1); }
@@ -255,4 +397,18 @@ TEST_F(SituGluGroupKernelTest, numeric_group_truncation_no_weight)
 {
     RunKernelPartialGroup(2, 256, false, false, 0, 1);
 }
+
+// group_index lengths that are not a multiple of the int64 VL (32). int64 VL = 256B / 8B = 32.
+// realBs is pinned to 5 while bs = 8: an under-count leaves rows [0,5) as sentinel, an
+// over-count writes rows [5,8), so both directions are detected.
+TEST_F(SituGluGroupKernelTest, group_index_tail_33) { RunKernelGroupTail(8, 256, 33, 5); }
+TEST_F(SituGluGroupKernelTest, group_index_tail_40) { RunKernelGroupTail(8, 256, 40, 5); }
+TEST_F(SituGluGroupKernelTest, group_index_tail_65) { RunKernelGroupTail(8, 256, 65, 5); }
+TEST_F(SituGluGroupKernelTest, group_index_tail_97) { RunKernelGroupTail(8, 256, 97, 5); }
+// 257 -> loopCount 9, fourLoopCount 2, tailLoopNum 1: exercises the four-unfold main loop
+// together with a 1-element tail.
+TEST_F(SituGluGroupKernelTest, group_index_tail_257) { RunKernelGroupTail(8, 256, 257, 5); }
+
+// gLoop = 3 with a 33-element tail (double-buffer recycle path, withUbReduce=true).
+TEST_F(SituGluGroupKernelTest, group_index_multichunk_tail) { RunKernelMultiChunkTail(); }
 } // namespace
