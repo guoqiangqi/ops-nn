@@ -530,9 +530,13 @@ __aicore__ inline void IssueB1HeadCopy(Intf* self, uint32_t curCinSize, uint32_t
 template <class Intf, class src1_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bool loadFlag)
 {
-    if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isB1FullLoadFlag_ && !self->ctx.isLoadB1_) ||
-                              self->ctx.b1KeepActive_ != 0)) {
+    if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isB1FullLoadFlag_ && !self->ctx.isLoadB1_))) {
         return;
+    }
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == 0) { // TPL_NO_SPLIT_KERNEL
+        if (unlikely(self->ctx.b1KeepActive_ != 0)) {
+            return;
+        }
     }
 
     if (EnableVecGroupEnlarge(self)) {

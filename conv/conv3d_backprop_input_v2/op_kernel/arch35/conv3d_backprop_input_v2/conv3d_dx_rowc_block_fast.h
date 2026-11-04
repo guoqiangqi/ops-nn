@@ -43,6 +43,9 @@ struct KFastParamEntry {
 };
 
 constexpr uint32_t KFAST_MAX_KITER = 32;
+// Minimum kIter for V2 to amortize the precomputation overhead (~250 instr)
+// against per-iteration savings; below this the original path is cheaper.
+constexpr uint32_t KFAST_MIN_KITER = 4;
 
 // ============================================================
 // KR12: 参数预计算 — M/N块入口调用一次, 参考原有计算逻辑

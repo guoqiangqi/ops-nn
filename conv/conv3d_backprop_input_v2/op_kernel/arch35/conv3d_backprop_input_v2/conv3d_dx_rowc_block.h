@@ -491,8 +491,10 @@ protected:
 
             // B1块间驻留复用: 消费上一轮武装的keep决定(本块是否跳过B1重装),
             // 必须先于本块的武装(武装会写b1KeepNext_供下一块消费)
-            this->dedx_.ctx.b1KeepActive_ = this->dedx_.ctx.b1KeepNext_;
-            this->dedx_.ctx.b1KeepNext_ = 0;
+            if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+                this->dedx_.ctx.b1KeepActive_ = this->dedx_.ctx.b1KeepNext_;
+                this->dedx_.ctx.b1KeepNext_ = 0;
+            }
 
             // 跨块预取shadow预计算: 在当前轮IterateAll之前写入下一块的寻址参数,
             // K循环最后窗口的preload点读取shadow发出A1搬运(MTE2与计算重叠)。

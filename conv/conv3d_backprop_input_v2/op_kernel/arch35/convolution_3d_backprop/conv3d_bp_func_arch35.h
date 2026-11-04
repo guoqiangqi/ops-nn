@@ -531,7 +531,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
                                  (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
             if (!self->ctx.enableSplitK_ && !self->ctx.kSCoutFullLoad_ && !self->ctx.isB1FullLoadFlag_ &&
                 !self->ctx.isA1FullLoadFlag_ && self->ctx.tiling_->al1Pbuffer > 1 &&
-                self->ctx.tiling_->bl1Pbuffer > 1 && v2PadOk) {
+                self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER && v2PadOk) {
                 ComputeForKIterV2<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
                                                         l0PingPongFlag, isLastKd);
                 isFirstDk = false;

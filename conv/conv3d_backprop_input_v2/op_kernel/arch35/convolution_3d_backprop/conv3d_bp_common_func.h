@@ -88,21 +88,19 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
     bool loadFlag = false;
     if (al1PbufferGt1) {
         loadFlag = (kIdx == 0);
-        if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
-            loadFlag = false;
-            self->ctx.a1HeadPreloaded_ = 0;
-            // mStartPt/mExtension 保留本块 ComputeStart/UpdateL1ComputeInfo 刚算的值:
-            // 块首 Iterate 对 M 起点与 M 维长度做了正确重算, 而武装点快照的这两个字段是
-            // 武装块(可能是全块)的残留值, 整体拷贝会覆盖; M 尾块消费头预取时 mExtension
-            // 被覆写为武装块的全块长度, LoadData3D 的 M 维几何错误(ci0024: 武装块256 覆盖
-            // 尾块160, 约0.26%元素首窗贡献错误); 其余 fmatrix/kExtension 字段用快照
-            // (kExtension 已按 kIdx==0 语义修正)
-            auto savedMStartPt = self->ctx.load3d_.mStartPt;
-            auto savedMExtension = self->ctx.load3d_.mExtension;
-            self->ctx.load3d_ = self->ctx.xblkLoad3d_;
-            self->ctx.load3d_.mStartPt = savedMStartPt;
-            self->ctx.load3d_.mExtension = savedMExtension;
-            self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+            if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
+                // Preserve mStartPt/mExtension from this block's ComputeStart;
+                // the armed snapshot's values are stale from the arming block.
+                auto savedMStartPt = self->ctx.load3d_.mStartPt;
+                auto savedMExtension = self->ctx.load3d_.mExtension;
+                self->ctx.load3d_ = self->ctx.xblkLoad3d_;
+                self->ctx.load3d_.mStartPt = savedMStartPt;
+                self->ctx.load3d_.mExtension = savedMExtension;
+                self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
+                loadFlag = false;
+                self->ctx.a1HeadPreloaded_ = 0;
+            }
         }
     } else {
         loadFlag = (l0aKIdx == 0);
@@ -117,9 +115,11 @@ static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curK
     bool loadFlag = false;
     if (bl1PbufferGt1) {
         loadFlag = (kIdx == 0);
-        if (unlikely(loadFlag && self->ctx.b1HeadPreloaded_ != 0)) {
-            loadFlag = false;
-            self->ctx.b1HeadPreloaded_ = 0;
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+            if (unlikely(loadFlag && self->ctx.b1HeadPreloaded_ != 0)) {
+                loadFlag = false;
+                self->ctx.b1HeadPreloaded_ = 0;
+            }
         }
     } else {
         loadFlag = (l0bKIdx == 0);
@@ -216,33 +216,38 @@ template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
                                                     LocalTensor<typename Intf::SrcBT>& l0b, uint64_t kIdx)
 {
-    if (unlikely(l0bKIdx == 0 && self->ctx.b1KeepActive_ != 0)) {
-        self->ctx.cacheB1Buf_ = (kIdx < curStepKb) ? self->ctx.b1KeepHead_ : self->ctx.b1KeepG2_;
-    } else if (unlikely(l0bKIdx == 0 &&
-                        (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
-        self->ctx.isLoadB1_ = false;
-        self->ctx.cacheB1Buf_ = self->ctx.inQueL1B_.template DeQue<typename Intf::SrcBT>();
-        if (unlikely(self->ctx.b1KeepNext_ != 0)) {
-            if (kIdx < curStepKb) {
-                // 覆盖记录时释放旧记录tensor: 记录块多M迭代(mIter>1)下每迭代DeQue一个新
-                // B1并记录, 若只记录不释放旧记录, 全程Alloc无Free导致槽位/事件泄漏;
-                // 任意时刻仅保活当前Head_/G2_各一个tensor, 槽位平衡。
-                // 有效性用显式标志判定: LocalTensor 默认构造不初始化地址,
-                // 且链终结释放后 tensor 对象地址残留, GetPhyAddr()!=0 不可靠
-                if (self->ctx.b1KeepHeadValid_ != 0 &&
-                    self->ctx.b1KeepHead_.GetPhyAddr() != self->ctx.cacheB1Buf_.GetPhyAddr()) {
-                    self->ctx.inQueL1B_.FreeTensor(self->ctx.b1KeepHead_);
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == 0) { // TPL_NO_SPLIT_KERNEL
+        if (unlikely(l0bKIdx == 0 && self->ctx.b1KeepActive_ != 0)) {
+            self->ctx.cacheB1Buf_ = (kIdx < curStepKb) ? self->ctx.b1KeepHead_ : self->ctx.b1KeepG2_;
+        } else if (unlikely(l0bKIdx == 0 &&
+                            (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
+            self->ctx.isLoadB1_ = false;
+            self->ctx.cacheB1Buf_ = self->ctx.inQueL1B_.template DeQue<typename Intf::SrcBT>();
+            if (unlikely(self->ctx.b1KeepNext_ != 0)) {
+                if (kIdx < curStepKb) {
+                    // Release stale recorded tensor before overwriting; validity
+                    // tracked by explicit flags (GetPhyAddr unreliable after free).
+                    if (self->ctx.b1KeepHeadValid_ != 0 &&
+                        self->ctx.b1KeepHead_.GetPhyAddr() != self->ctx.cacheB1Buf_.GetPhyAddr()) {
+                        self->ctx.inQueL1B_.FreeTensor(self->ctx.b1KeepHead_);
+                    }
+                    self->ctx.b1KeepHead_ = self->ctx.cacheB1Buf_;
+                    self->ctx.b1KeepHeadValid_ = 1;
+                } else {
+                    if (self->ctx.b1KeepG2Valid_ != 0 &&
+                        self->ctx.b1KeepG2_.GetPhyAddr() != self->ctx.cacheB1Buf_.GetPhyAddr()) {
+                        self->ctx.inQueL1B_.FreeTensor(self->ctx.b1KeepG2_);
+                    }
+                    self->ctx.b1KeepG2_ = self->ctx.cacheB1Buf_;
+                    self->ctx.b1KeepG2Valid_ = 1;
                 }
-                self->ctx.b1KeepHead_ = self->ctx.cacheB1Buf_;
-                self->ctx.b1KeepHeadValid_ = 1;
-            } else {
-                if (self->ctx.b1KeepG2Valid_ != 0 &&
-                    self->ctx.b1KeepG2_.GetPhyAddr() != self->ctx.cacheB1Buf_.GetPhyAddr()) {
-                    self->ctx.inQueL1B_.FreeTensor(self->ctx.b1KeepG2_);
-                }
-                self->ctx.b1KeepG2_ = self->ctx.cacheB1Buf_;
-                self->ctx.b1KeepG2Valid_ = 1;
             }
+        }
+    } else {
+        if (unlikely(l0bKIdx == 0 &&
+                     (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
+            self->ctx.isLoadB1_ = false;
+            self->ctx.cacheB1Buf_ = self->ctx.inQueL1B_.template DeQue<typename Intf::SrcBT>();
         }
     }
 
@@ -250,29 +255,29 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
 
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
-        // free条件用b1KeepNext_而非b1KeepActive_: 记录块(b1KeepNext_!=0)窗口尾不free,
-        // 保活b1KeepHead_/b1KeepG2_供下一块复用(use-after-free); keep链终结块
-        // (b1KeepActive_!=0但b1KeepNext_==0)窗口尾free驻留tensor归还ping-pong槽, 槽计数平衡。
-        // 终结块的驻留tensor跨iterate复用(不重新DeQue), 仅在块内最后一个iterate的窗口尾
-        // free一次; 若每个iterate都free, 同一tensor被重复FreeTensor, 槽计数错乱导致后续
-        // Alloc重叠覆写B1数据(mIter>1的大shape场景实测约3%元素超差)。
-        if (likely(self->ctx.b1KeepNext_ == 0)) {
-            if (likely(self->ctx.b1KeepActive_ == 0) || self->ctx.isLastIter_ != 0) {
-                self->ctx.isLoadB1_ = true;
-                self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
-                if (unlikely(self->ctx.b1KeepActive_ != 0)) {
-                    // 驻留tensor已归还, 同步失效记录标志: 否则下一条keep链的首个记录
-                    // 会对该已释放地址二次FreeTensor(槽计数错乱/后续Alloc重叠覆写)
-                    if (self->ctx.b1KeepHeadValid_ != 0 &&
-                        self->ctx.cacheB1Buf_.GetPhyAddr() == self->ctx.b1KeepHead_.GetPhyAddr()) {
-                        self->ctx.b1KeepHeadValid_ = 0;
-                    }
-                    if (self->ctx.b1KeepG2Valid_ != 0 &&
-                        self->ctx.cacheB1Buf_.GetPhyAddr() == self->ctx.b1KeepG2_.GetPhyAddr()) {
-                        self->ctx.b1KeepG2Valid_ = 0;
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == 0) { // TPL_NO_SPLIT_KERNEL
+            // Free gated by b1KeepNext_: recording blocks keep tensors alive;
+            // terminating block frees once at its last iterate for slot balance.
+            if (likely(self->ctx.b1KeepNext_ == 0)) {
+                if (likely(self->ctx.b1KeepActive_ == 0) || self->ctx.isLastIter_ != 0) {
+                    self->ctx.isLoadB1_ = true;
+                    self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+                    if (unlikely(self->ctx.b1KeepActive_ != 0)) {
+                        // Invalidate flags on release to prevent double-free.
+                        if (self->ctx.b1KeepHeadValid_ != 0 &&
+                            self->ctx.cacheB1Buf_.GetPhyAddr() == self->ctx.b1KeepHead_.GetPhyAddr()) {
+                            self->ctx.b1KeepHeadValid_ = 0;
+                        }
+                        if (self->ctx.b1KeepG2Valid_ != 0 &&
+                            self->ctx.cacheB1Buf_.GetPhyAddr() == self->ctx.b1KeepG2_.GetPhyAddr()) {
+                            self->ctx.b1KeepG2Valid_ = 0;
+                        }
                     }
                 }
             }
+        } else {
+            self->ctx.isLoadB1_ = true;
+            self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
         }
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
