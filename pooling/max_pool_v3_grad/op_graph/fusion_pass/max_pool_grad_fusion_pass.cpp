@@ -33,11 +33,18 @@
 #include <string>
 #include <vector>
 
+#include "acl/acl_rt.h"
 #include "common/inc/error_util.h"
+#include "version/ge-compiler_version.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
+#include "ge/ge_utils.h"
 #include "platform/platform_info.h"
+
+// D1 scenario: uses kCompatibleInherited stage (9.0.0+).
+// Strategy: compile-time macro guard + runtime version check + overall silence.
+#define GE_COMPILER_VERSION_900 90000000
 
 using namespace ge;
 using namespace fe;
@@ -140,6 +147,13 @@ bool MaxPoolGradFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for MaxPoolGradFusionPass");
 
+    int32_t version = 0;
+    char geCompilerName[] = "ge_compiler";
+    aclsysGetVersionNum(geCompilerName, &version);
+    OPS_LOG_D(kPassName.c_str(), "GE compiler version num: %d", version);
+    if (version < GE_COMPILER_VERSION_900) {
+        return false;
+    }
     if (!IsSupportedPlatform()) {
         return false;
     }
@@ -258,6 +272,20 @@ GraphUniqPtr MaxPoolGradFusionPass::Replacement(const std::unique_ptr<MatchResul
     return replaceGraph;
 }
 
-REG_FUSION_PASS(MaxPoolGradFusionPass).Stage(CustomPassStage::kAfterInferShape);
+#if GE_COMPILER_VERSION_NUM >= GE_COMPILER_VERSION_900
+namespace {
+CustomPassStage GetMaxPoolGradFusionPassStage()
+{
+    int32_t version = 0;
+    char geCompilerName[] = "ge_compiler";
+    aclsysGetVersionNum(geCompilerName, &version);
+    if (version >= GE_COMPILER_VERSION_900) {
+        return CustomPassStage::kCompatibleInherited;
+    }
+    return CustomPassStage::kAfterInferShape;
+}
+} // namespace
+REG_FUSION_PASS(MaxPoolGradFusionPass).Stage(GetMaxPoolGradFusionPassStage());
+#endif
 
 } // namespace ops
