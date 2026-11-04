@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "../index_fill_error.h"
 #include "index_fill_tiling.h"
 
 #include "register/op_impl_registry.h"
@@ -243,15 +244,24 @@ ge::graphStatus TilingPrepareForIndexFill(gert::TilingParseContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill start.");
     auto compileInfo = context->GetCompiledInfo<IndexFillCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided compileInfo is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided platformInfo is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<uint64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0),
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__,
+                    "platform UB size must be positive; actual=" + std::to_string(compileInfo->ubSizePlatForm)),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill end.");

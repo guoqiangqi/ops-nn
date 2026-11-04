@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "../index_fill_error.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "error_util.h"
 #include "log/log.h"
@@ -88,7 +89,10 @@ ge::graphStatus IndexFillSimdDmaTiling::DoOpTiling()
 ge::graphStatus IndexFillSimdDmaTiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided currentWorkspace is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = (inputData.N * sizeof(int8_t)) +
                           sysWorkspaceSize_; // workspace上申请额外申请一片内存，用于存放索引位图
 

@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "../index_fill_error.h"
 #include "op_api/runtime2_util_nn.h"
 #include "op_api/op_util.h"
 #include "log/log.h"
@@ -48,18 +49,24 @@ ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInput
     }
 
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided platformInfo is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     bool isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
 
-    OP_CHECK_IF(
-        !isAscend960DT,
-        OP_LOGE(context->GetNodeName(), "DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2 not support on this platform"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!isAscend960DT,
+                IndexFillError::ReportExecution(
+                    "EZ1009", __func__,
+                    "dtype=" + std::to_string(static_cast<int32_t>(inputData.dtype)) +
+                        "; actual NPU arch=" + std::to_string(static_cast<int32_t>(ascendcPlatform.GetCurNpuArch())) +
+                        "; 4-bit dtypes require Ascend 960DT (DAV_9201)"),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(inputData.Q % TWO != 0,
-                OP_LOGE(context->GetNodeName(), "The number of input in each line must be an even number when dtype is \
-                    DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2."),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON("IndexFill", "x", std::to_string(inputData.Q),
+                                                          "the trailing segment size must be even for 4-bit dtypes"),
                 return ge::GRAPH_FAILED);
     // HIFLOAT4在kernel按int8进行搬运，尾轴长度减半
     inputData.Q = inputData.Q / TWO;
@@ -75,11 +82,17 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 {
     // 校验x和y的shape是否一致；并且dtype是否相同
     auto inputDesc = context->GetInputDesc(INDEX_INPUT_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr,
+                IndexFillError::ReportExecution("EZ1008", __func__,
+                                                "framework-provided inputDesc is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     ge::DataType xDtype = inputDesc->GetDataType();
 
     auto outputDesc = context->GetOutputDesc(INDEX_OUTPUT_Y);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc == nullptr,
+                IndexFillError::ReportExecution("EZ1008", __func__,
+                                                "framework-provided outputDesc is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     ge::DataType yDtype = outputDesc->GetDataType();
     if (xDtype != yDtype) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -91,11 +104,14 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     }
 
     auto xShapePtr = context->GetInputShape(INDEX_INPUT_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    OP_CHECK_IF(xShapePtr == nullptr, OP_LOGE_WITH_INVALID_INPUT("IndexFill", "x"), return ge::GRAPH_FAILED);
     auto xShape = Ops::Base::EnsureNotScalar(xShapePtr->GetStorageShape());
 
     auto yShapePtr = context->GetOutputShape(INDEX_OUTPUT_Y);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+    OP_CHECK_IF(yShapePtr == nullptr,
+                IndexFillError::ReportExecution("EZ1008", __func__,
+                                                "framework-provided yShapePtr is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     auto yShape = Ops::Base::EnsureNotScalar(yShapePtr->GetStorageShape());
     if (xShape != yShape) {
         auto shapeStr = [](const gert::Shape& s) {
@@ -117,7 +133,10 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 
     // 校验x和value是否是相同的类型，aclnn侧已经将value转为了x的同类型，这里需要进一步添加校验。
     auto valueDesc = context->GetInputDesc(INDEX_INPUT_VALUE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, valueDesc);
+    OP_CHECK_IF(valueDesc == nullptr,
+                IndexFillError::ReportExecution("EZ1008", __func__,
+                                                "framework-provided valueDesc is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     ge::DataType valueDtype = valueDesc->GetDataType();
     if (xDtype != valueDtype) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -130,7 +149,10 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 
     int64_t xDims = xShape.GetDimNum();
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr,
+                IndexFillError::ReportExecution("EZ1008", __func__,
+                                                "framework-provided attrs is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     int64_t dim = *(attrs->GetAttrPointer<int64_t>(0)); // 获取算子输入的dim属性值.
     dim = dim >= 0 ? dim : dim + xDims;
     if (dim < 0 || dim >= xDims) {
@@ -147,15 +169,19 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 
     // 获取总处理数据
     auto indicesShape = context->GetInputShape(INDEX_INPUT_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
+    OP_CHECK_IF(indicesShape == nullptr, OP_LOGE_WITH_INVALID_INPUT("IndexFill", "indices"), return ge::GRAPH_FAILED);
     uint64_t indicesNum = indicesShape->GetStorageShape().GetShapeSize();
     inputData.indicesNum = indicesNum;
     inputData.numel = xShape.GetShapeSize();
     OP_CHECK_IF(CheckSupportForHif4(context, inputData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "CheckSupportForHif4 failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT("IndexFill", "CheckSupportForHif4 failed; propagate the root cause."),
+                return ge::GRAPH_FAILED);
 
     auto indicesDesc = context->GetInputDesc(INDEX_INPUT_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    OP_CHECK_IF(indicesDesc == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided indicesDesc is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     ge::DataType indicesDtype = indicesDesc->GetDataType();
     inputData.indicesDtype = indicesDtype;
     inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDtype);
@@ -171,7 +197,10 @@ ge::graphStatus IndexFillCommonTiling::GetShapeAttrsInfo()
 ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
 {
     auto compileInfo = context_->GetCompileInfo<IndexFillCompileInfoArch35>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided compileInfo is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
 
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
@@ -206,7 +235,10 @@ ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()
 {
     uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided currentWorkspace is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = sysWorkspace;
     return ge::GRAPH_SUCCESS;
 }

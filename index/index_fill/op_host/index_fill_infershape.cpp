@@ -12,6 +12,7 @@
  * \file index_fill_infershape.cpp
  * \brief
  */
+#include "index_fill_error.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -21,9 +22,12 @@ namespace ops {
 static ge::graphStatus InferShapeForIndexFill(gert::InferShapeContext* context)
 {
     auto in_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(in_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT("IndexFill", "x"), return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    OP_CHECK_IF(out_shape == nullptr,
+                IndexFillError::ReportExecution("EZ1014", __func__,
+                                                "framework-provided out_shape is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     *out_shape = *in_shape;
     return GRAPH_SUCCESS;
 }

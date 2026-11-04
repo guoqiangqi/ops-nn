@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "../index_fill_error.h"
 #include "register/op_impl_registry.h"
 #include "op_host/util/math_util.h"
 #include "log/log.h"
@@ -40,7 +41,7 @@ constexpr uint32_t COMPARE_ALIGNED = 128;
 
 class IndexFillTilingArch35 {
 public:
-    explicit IndexFillTilingArch35(gert::TilingContext* context_) : context(context_){};
+    explicit IndexFillTilingArch35(gert::TilingContext* context_) : context(context_) {};
     void Init();
 
 private:
@@ -60,9 +61,15 @@ ge::graphStatus TilingArch35PrepareForIndexFill(gert::TilingParseContext* contex
 {
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill start.");
     auto compileInfo = context->GetCompiledInfo<IndexFillCompileInfoArch35>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided compileInfo is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr,
+                IndexFillError::ReportExecution(
+                    "EZ1008", __func__, "framework-provided platformInfo is nullptr; check context construction"),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSizePlatForm;
