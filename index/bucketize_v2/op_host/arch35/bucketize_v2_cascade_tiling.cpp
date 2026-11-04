@@ -34,7 +34,8 @@ static constexpr uint64_t TEMPLATE_MODE = 2;
 using namespace BucketizeV2;
 bool BucketizeV2CascadeTiling::IsCapable()
 {
-    return Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
+    return Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+        platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
 }
 
 uint64_t BucketizeV2CascadeTiling::GetTilingKey() const
