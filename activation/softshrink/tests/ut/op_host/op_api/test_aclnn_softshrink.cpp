@@ -343,3 +343,16 @@ TEST_F(l2_softshrink_test, case_26)
     // SAMPLE: precision simulate
     // ut.TestPrecision();
 }
+
+TEST_F(l2_softshrink_test, case_27)
+{
+    auto tensor_desc = TensorDesc({5, 6, 7}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-20, 20);
+    // 公开契约：lambd 数据类型限定 FLOAT，非 FLOAT 标量须返回 ACLNN_ERR_PARAM_INVALID
+    auto lambd = ScalarDesc(static_cast<int32_t>(1));
+    auto out_tensor_desc = TensorDesc({5, 6, 7}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnSoftshrink, INPUT(tensor_desc, lambd), OUTPUT(out_tensor_desc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}

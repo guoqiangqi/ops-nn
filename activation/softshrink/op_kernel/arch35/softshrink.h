@@ -184,6 +184,15 @@ __aicore__ inline void SoftShrink<T, BUFFER_MODE, NEED_UPCAST>::Compute(int64_t 
         AscendC::Sub(xSubLocal, floatInLocal, lambdLocal, currentNum);
         AscendC::Add(xAddLocal, floatInLocal, lambdLocal, currentNum);
 
+        // 尾块对齐读：Compare/Select 按 alignedNum 读取，先把 [currentNum, alignedNum)
+        // 的 padding lane 置 0，避免读取未初始化或上一轮残留的数据。
+        if (alignedNum > currentNum) {
+            int64_t tailNum = alignedNum - currentNum;
+            AscendC::Duplicate(floatInLocal[currentNum], static_cast<COMPUTE_T>(0), tailNum);
+            AscendC::Duplicate(xSubLocal[currentNum], static_cast<COMPUTE_T>(0), tailNum);
+            AscendC::Duplicate(xAddLocal[currentNum], static_cast<COMPUTE_T>(0), tailNum);
+        }
+
         // Step 1: mask = (x > lambd), tmp = mask ? (x - lambd) : 0
         AscendC::Compare(maskLocal, floatInLocal, lambdLocal, AscendC::CMPMODE::GT, alignedNum);
         AscendC::Select(tmpLocal, maskLocal, xSubLocal, static_cast<COMPUTE_T>(0),
@@ -207,6 +216,15 @@ __aicore__ inline void SoftShrink<T, BUFFER_MODE, NEED_UPCAST>::Compute(int64_t 
         // 计算 xSub = x - lambd, xAdd = x + lambd
         AscendC::Sub(xSubLocal, inputLocal, lambdLocal, currentNum);
         AscendC::Add(xAddLocal, inputLocal, lambdLocal, currentNum);
+
+        // 尾块对齐读：Compare/Select 按 alignedNum 读取，先把 [currentNum, alignedNum)
+        // 的 padding lane 置 0，避免读取未初始化或上一轮残留的数据。
+        if (alignedNum > currentNum) {
+            int64_t tailNum = alignedNum - currentNum;
+            AscendC::Duplicate(inputLocal[currentNum], static_cast<IO_T>(0), tailNum);
+            AscendC::Duplicate(xSubLocal[currentNum], static_cast<COMPUTE_T>(0), tailNum);
+            AscendC::Duplicate(xAddLocal[currentNum], static_cast<COMPUTE_T>(0), tailNum);
+        }
 
         // Step 1: mask = (x > lambd), tmp = mask ? (x - lambd) : 0
         AscendC::Compare(maskLocal, inputLocal, lambdLocal, AscendC::CMPMODE::GT, alignedNum);
