@@ -22,9 +22,9 @@ extern "C" {
  * 功能描述：对两个输入张量列表中的对应张量逐元素相乘。
  * 计算公式：out_{i}=x1_{i}*x2_{i}
  * @domain aclnnop_math
- * @param [in]   x1              输入Tensor，数据类型支持FLOAT，FLOAT16，INT32，BFLOAT16。数据格式支持ND。
- * @param [in]   x2              输入Tensor，数据类型支持FLOAT，FLOAT16，INT32，BFLOAT16。数据格式支持ND。
- * @param [in]   out             输出Tensor，数据类型支持FLOAT，FLOAT16，INT32，BFLOAT16。数据格式支持ND。
+ * @param [in]   x1 输入Tensor，数据类型支持FLOAT，FLOAT16，INT32，BFLOAT16，INT16，INT8，UINT8。数据格式支持ND。
+ * @param [in]   x2 输入Tensor，数据类型支持FLOAT，FLOAT16，INT32，BFLOAT16，INT16，INT8，UINT8。数据格式支持ND。
+ * @param [in]   out 输出Tensor，数据类型支持FLOAT，FLOAT16，INT32，BFLOAT16，INT16，INT8，UINT8。数据格式支持ND。
  * @param [out]  workspaceSize   返回用户需要在npu device侧申请的workspace大小。
  * @param [out]  executor        返回op执行器，包含了算子计算流程。
  * @return       aclnnStatus     返回状态码
