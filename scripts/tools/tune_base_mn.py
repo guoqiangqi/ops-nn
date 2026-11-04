@@ -360,13 +360,12 @@ def fmt_cmd(tpl, cfg):
                       genetic=cfg.get("genetic", ""))
 
 
-def remove_file(path):
-    """Best-effort delete (sync barrier: next run must produce a fresh file)."""
-    try:
-        if os.path.exists(path):
-            os.remove(path)
-    except OSError as e:
-        print("    [warn] failed to remove %s: %s" % (path, e))
+def clean_result_dir(cfg):
+    """Sync barrier: wipe aclnn result dir so anything seen later is from THIS run."""
+    cmd = cfg.get("clean_cmd", "rm -rf result/*")
+    print("    [clean] %s   (cwd=%s)" % (cmd, cfg["aclnn_root"]))
+    subprocess.run(["bash", "-c", cmd], cwd=cfg["aclnn_root"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def read_duration(cfg):
@@ -426,8 +425,8 @@ def evaluate(bm, bn, cfg, sp, case, done, progress=None):
         run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], run_to, env=env, check=False)
     wait_s = int(cfg.get("csv_wait_sec", 60))
     for rep in range(reps_want):
-        # sync barrier 1: remove stale csv so any file seen below MUST come from this rep
-        remove_file(csv_path)
+        # sync barrier 1: wipe result dir so any file seen below MUST come from this rep
+        clean_result_dir(cfg)
         for tpl in cfg.get("per_rep_cmds", []):
             # blocking: waits for the npu_off process tree to exit before continuing
             run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], run_to, env=env, check=False)
@@ -439,8 +438,8 @@ def evaluate(bm, bn, cfg, sp, case, done, progress=None):
                 d = read_duration(cfg)
                 break
             time.sleep(2)
-        # sync barrier 2: delete after read; next rep starts from a clean slate
-        remove_file(csv_path)
+        # sync barrier 2: wipe result dir after read; next rep starts from a clean slate
+        clean_result_dir(cfg)
         if d is None:
             print("    [no-result] csv not produced within %ds -> measurement dropped" % wait_s)
         print("    rep%d duration=%s" % (rep, d))
