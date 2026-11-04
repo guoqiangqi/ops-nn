@@ -23,6 +23,8 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "infer_shape_context_faker.h"
+#include "infershape_case_executor.h"
 #include "../../../op_graph/mse_loss_proto.h"
 
 class mse_loss : public testing::Test {
@@ -56,4 +58,57 @@ TEST_F(mse_loss, mse_loss_infershape_diff_test)
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
     auto output0_desc = op.GetOutputDesc(0);
     EXPECT_EQ(output0_desc.GetShape().GetDims(), expected_output_shape);
+}
+
+TEST_F(mse_loss, mse_loss_infershape_dynamic_dim_test)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "MseLoss",
+        {
+            {{{-1, 8, 375}, {-1, 8, 375}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{16, 8, 375}, {16, 8, 375}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            {{{-1, 8, 375}, {-1, 8, 375}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("none")},
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {{-1, 8, 375}};
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+TEST_F(mse_loss, mse_loss_infershape_unknown_rank_test)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "MseLoss",
+        {
+            {{{-2}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{16, 8, 375}, {16, 8, 375}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            {{{1}, {1}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")},
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {{}};
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+TEST_F(mse_loss, mse_loss_infershape_shape_mismatch_test)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "MseLoss",
+        {
+            {{{16, 8, 375}, {16, 8, 375}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{16, 9, 375}, {16, 9, 375}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            {{{1}, {1}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("none")},
+        });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
 }
