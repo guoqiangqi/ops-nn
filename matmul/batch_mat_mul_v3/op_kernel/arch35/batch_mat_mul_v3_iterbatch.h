@@ -53,10 +53,12 @@ __aicore__ inline void BatchMatMulIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
-    // MIX(非ON_THE_FLY)场景AIV侧ND epilogue搬出，ON_THE_FLY场景AIC直出GM
-    using BlockEpilogue = AscendC::Std::conditional_t<(L0C2OUT_MODEL != Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY),
-                                                      Blaze::Epilogue::Block::BlockEpilogueIterbatch<OutType, OutType>,
-                                                      Blaze::Epilogue::Block::BlockEpilogueEmpty>;
+    // MIX(非ON_THE_FLY)场景AIV侧ND epilogue搬出，ON_THE_FLY场景AIC直出GM；
+    // L0C2OUT_MODEL(1V1/1V2)同时决定epilogue的握手消费者模型
+    using BlockEpilogue = AscendC::Std::conditional_t<
+        (L0C2OUT_MODEL != Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY),
+        Blaze::Epilogue::Block::BlockEpilogueIterbatch<OutType, OutType, L0C2OUT_MODEL>,
+        Blaze::Epilogue::Block::BlockEpilogueEmpty>;
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
