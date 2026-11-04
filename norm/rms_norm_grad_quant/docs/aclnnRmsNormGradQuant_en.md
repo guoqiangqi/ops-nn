@@ -252,7 +252,7 @@ aclnnStatus aclnnRmsNormGradQuant(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>The data type of the input or output is not within the supported range.</td>
+      <td>The input or output data type is unsupported, or the data type combination, shape, or quantMode violates the parameter constraints when dy or gamma is empty.</td>
     </tr>
   </tbody></table>
 
@@ -300,6 +300,13 @@ aclnnStatus aclnnRmsNormGradQuant(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+<!-- npu="950" id8 -->
+- <term>Ascend 950PR&950DT products</term>:
+  - Empty tensors must still satisfy the rank, shape relationships, data type combinations, and quantization mode constraints in the parameter descriptions. The shape of scalesX and a non-null offsetXOptional must be [1].
+  - When gamma is empty, both dxOut and dgammaOut are empty.
+  - When dy is empty and gamma is nonempty, dxOut is empty and every element of dgammaOut is NaN.
+<!-- end id8 -->
 
 - Supported data types for each product:
 

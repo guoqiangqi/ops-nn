@@ -26,6 +26,7 @@
 #include "rms_norm_grad_quant.h"
 #include "aclnn_rms_norm_grad_quant.h"
 #include "log/log.h"
+#include "aclnn_util.h"
 
 using namespace op;
 
@@ -65,6 +66,109 @@ static bool CheckNotNull(const aclTensor* dy, const aclTensor* x, const aclTenso
     return true;
 }
 
+constexpr size_t MIN_DY_RANK = 2;
+constexpr size_t MAX_DY_RANK = 8;
+constexpr size_t MAX_REDUCED_RANK = 7;
+constexpr const char* API_NAME = "aclnnRmsNormGradQuant";
+
+static bool CheckEmptyTensorShape(const aclTensor* tensor, const char* name, size_t minRank, size_t maxRank)
+{
+    const auto& shape = tensor->GetViewShape();
+    if (shape.GetDimNum() < minRank || shape.GetDimNum() > maxRank) {
+        const auto reason = "rank must be in [" + std::to_string(minRank) + ", " + std::to_string(maxRank) + "]";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(API_NAME, name, op::ToString(shape).GetString(), reason.c_str());
+        return false;
+    }
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) < 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(API_NAME, name, op::ToString(shape).GetString(),
+                                                  "all dimensions must be nonnegative");
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CheckEmptyTensorDtype(const aclTensor* tensor, const char* name, const std::vector<DataType>& supported)
+{
+    for (const auto dtype : supported) {
+        if (tensor->GetDataType() == dtype) {
+            return true;
+        }
+    }
+    OP_LOGE_FOR_INVALID_DTYPE(API_NAME, name, op::ToString(tensor->GetDataType()).GetString(),
+                              op::ToString(supported).GetString());
+    return false;
+}
+
+static bool CheckEmptyShapeEqual(const aclTensor* tensor, const char* name, const op::Shape& expected)
+{
+    if (tensor->GetViewShape() != expected) {
+        OP_LOGE_FOR_INVALID_SHAPE(API_NAME, name, op::ToString(tensor->GetViewShape()).GetString(),
+                                  op::ToString(expected).GetString());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckEmptyShapeRelation(const aclTensor* dy, const aclTensor* rstd, const aclTensor* gamma)
+{
+    const auto& dyShape = dy->GetViewShape();
+    const auto& rstdShape = rstd->GetViewShape();
+    const auto& gammaShape = gamma->GetViewShape();
+    bool matches = dyShape.GetDimNum() == rstdShape.GetDimNum() + gammaShape.GetDimNum();
+    if (matches) {
+        for (size_t i = 0; i < rstdShape.GetDimNum(); ++i) {
+            matches = matches && dyShape.GetDim(i) == rstdShape.GetDim(i);
+        }
+        for (size_t i = 0; i < gammaShape.GetDimNum(); ++i) {
+            matches = matches && dyShape.GetDim(rstdShape.GetDimNum() + i) == gammaShape.GetDim(i);
+        }
+    }
+    if (!matches) {
+        const std::string shapes = std::string(op::ToString(dyShape).GetString()) + ", " +
+                                   op::ToString(rstdShape).GetString() + ", " + op::ToString(gammaShape).GetString();
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(API_NAME, "dy, rstd, gamma", shapes.c_str(),
+                                               "dy shape must be the concatenation of rstd and gamma shapes");
+        return false;
+    }
+    return true;
+}
+
+static bool CheckEmptyInputs(const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
+                             const aclTensor* scalesX, const aclTensor* offsetX, const char* quantMode,
+                             const aclTensor* dxOut, const aclTensor* dgammaOut)
+{
+    const auto dyDtype = dy->GetDataType();
+    if (!CheckEmptyTensorDtype(dy, "dy", {DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_FLOAT}) ||
+        !CheckEmptyTensorDtype(x, "x", {dyDtype}) || !CheckEmptyTensorDtype(rstd, "rstd", {DataType::DT_FLOAT}) ||
+        !CheckEmptyTensorDtype(gamma, "gamma", {dyDtype, DataType::DT_FLOAT}) ||
+        !CheckEmptyTensorDtype(scalesX, "scalesX", {dyDtype, DataType::DT_FLOAT}) ||
+        (offsetX != nullptr && !CheckEmptyTensorDtype(offsetX, "offsetXOptional", {DataType::DT_INT32})) ||
+        !CheckEmptyTensorDtype(dxOut, "dxOut", {DataType::DT_INT8, DataType::DT_HIFLOAT8}) ||
+        !CheckEmptyTensorDtype(dgammaOut, "dgammaOut", {DataType::DT_FLOAT})) {
+        return false;
+    }
+    if (!CheckEmptyTensorShape(dy, "dy", MIN_DY_RANK, MAX_DY_RANK) ||
+        !CheckEmptyTensorShape(rstd, "rstd", 1, MAX_REDUCED_RANK) ||
+        !CheckEmptyTensorShape(gamma, "gamma", 1, MAX_REDUCED_RANK) ||
+        !CheckEmptyShapeEqual(x, "x", dy->GetViewShape()) ||
+        !CheckEmptyShapeEqual(dxOut, "dxOut", dy->GetViewShape()) ||
+        !CheckEmptyShapeEqual(dgammaOut, "dgammaOut", gamma->GetViewShape()) ||
+        !CheckEmptyShapeEqual(scalesX, "scalesX", op::Shape{1}) ||
+        (offsetX != nullptr && !CheckEmptyShapeEqual(offsetX, "offsetXOptional", op::Shape{1})) ||
+        !CheckEmptyShapeRelation(dy, rstd, gamma)) {
+        return false;
+    }
+    // A null quantMode keeps the L0 default of static quantization.
+    if (quantMode != nullptr && std::string(quantMode) != "static") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, "quantMode", quantMode,
+                                              "only static quantization is supported");
+        return false;
+    }
+    return true;
+}
+
 } // namespace RmsNormGradQuantACLNN
 
 static const aclTensor* GetTensorContiguous(const aclTensor* opt, aclOpExecutor* executor)
@@ -91,6 +195,12 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(const aclTensor* dy, const acl
 
     CHECK_RET(RmsNormGradQuantACLNN::CheckNotNull(dy, x, rstd, gamma, scalesX, dxOut, dgammaOut),
               ACLNN_ERR_PARAM_NULLPTR);
+
+    if (Ops::NN::AclnnUtil::IsRegbase() && (dy->IsEmpty() || gamma->IsEmpty())) {
+        CHECK_RET(RmsNormGradQuantACLNN::CheckEmptyInputs(dy, x, rstd, gamma, scalesX, offsetXOptional, quantMode,
+                                                          dxOut, dgammaOut),
+                  ACLNN_ERR_PARAM_INVALID);
+    }
 
     // a = 0, r != 0 时下放到算子进行计算，其他情况aclnn直接处理
     auto gammaShape = gamma->GetViewShape();
