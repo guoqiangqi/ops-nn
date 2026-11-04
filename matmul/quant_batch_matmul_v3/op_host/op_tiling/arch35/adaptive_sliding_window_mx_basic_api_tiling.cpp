@@ -340,6 +340,11 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
 AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxThreeBufferPlan(
     const MxL1EstimateParams& params, const MxL1Plan& fallback) const
 {
+    // Preserve both original four-buffer candidates, including their kL1 and scale window.
+    // The relaxed three-buffer policy only applies when four-buffer was not selected.
+    if (fallback.l1BufferNum == qmmv3_tiling_const::L1_FOUR_BUFFER) {
+        return fallback;
+    }
     const auto isFp8 = [](ge::DataType dtype) {
         return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
     };
