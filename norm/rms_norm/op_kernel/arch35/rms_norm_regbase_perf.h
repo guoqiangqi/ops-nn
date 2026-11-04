@@ -387,8 +387,8 @@ private:
         uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32 - 1) / VectorLenB32);
         uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
         if constexpr (SAVE_X_FP32) {
-            // Use the current tile's row count, including the final partial tile.
-            if (curAloops >= colLoops) {
+            // Prefer row-major traversal unless this tile has more than four rows per column vector.
+            if (curAloops > colLoops * 4U) {
                 if (numCol % VectorLenB32 == 0) {
                     ComputeYColOuter<true>(xFp32LocalUbAddr, gammaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr, curAloops,
                                            colLoops, colNumAlign);
