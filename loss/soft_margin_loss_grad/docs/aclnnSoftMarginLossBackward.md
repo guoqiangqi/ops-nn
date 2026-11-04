@@ -231,7 +231,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
 
 ## 约束说明
 
-- ACLNN接口接收运行时已确定shape的张量；图模式的动态shape（-1）和未知rank（-2）能力参见本算子README。
+- 支持动态shape与动态rank（DynamicShapeSupportFlag=true、DynamicRankSupportFlag=true），输入shape无需在编译期固定。
 - 空tensor：完成参数、broadcast及输出shape校验后，若输出元素数为0，ACLNN直接成功返回，workspace为0，不再执行广播搬运或数值kernel。A2/A3本轮未上板验证。
 - 确定性计算：
   - aclnnSoftMarginLossBackward默认确定性实现。
