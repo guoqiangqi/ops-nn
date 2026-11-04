@@ -69,14 +69,15 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
                 return ge::GRAPH_FAILED);
 
     // lr/momentum/x2 为 shape={1} 标量（README 公开契约，不支持 0D/空/多元素）；
-    // 动态维(-1)与未知 rank(-2) 放行
+    // kernel 仅读取首元素，故动态维(-1)/未知 rank(-2) 一律拒绝，
+    // 避免动态维运行时解析为多元素时静默忽略其余参数（正确用法：主 tensor 动态、标量保持 [1]）。
     auto checkScalarShape = [context](const gert::Shape* shape, const char* name) -> ge::graphStatus {
-        if (Ops::Base::IsUnknownRank(*shape) ||
-            (shape->GetDimNum() == 1 && (shape->GetDim(0) == 1 || shape->GetDim(0) == -1))) {
+        if (shape->GetDimNum() == 1 && shape->GetDim(0) == 1) {
             return ge::GRAPH_SUCCESS;
         }
         OP_LOGE(context,
-                "FusedMulApplyMomentumExtern: %s must be shape=[1] scalar (empty/0D/multi-element not supported), "
+                "FusedMulApplyMomentumExtern: %s must be shape=[1] scalar (empty/0D/dynamic/multi-element not "
+                "supported), "
                 "got %s",
                 name, Ops::Base::ToString(*shape).c_str());
         return ge::GRAPH_FAILED;
