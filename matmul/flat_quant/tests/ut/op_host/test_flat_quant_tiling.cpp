@@ -7,11 +7,13 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstdint>
 #include <iostream>
 #include <fstream>
 #include <vector>
 #include <gtest/gtest.h>
 
+#include "base/err_mgr.h"
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
@@ -20,6 +22,8 @@
 #include "../../../op_host/flat_quant_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "base/err_mgr.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace ut_util;
 using namespace std;
@@ -884,7 +888,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_int4_tiling_001)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -964,7 +968,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_int4_tiling_002)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1044,7 +1048,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_001)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1123,7 +1127,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_002)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1203,7 +1207,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_003)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1283,7 +1287,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_004)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1362,7 +1366,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_005)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1441,7 +1445,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_006)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1519,7 +1523,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_007)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1597,7 +1601,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_008)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1643,112 +1647,76 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_008)
 
 // ============================================================================
 // Error code verification UT for E*9*** remediation (2026-10-21)
-// Captures ErrorManager output via weak-symbol override; asserts no EZ9999.
+// Reads ErrorManager output only for FlatQuantTiling; asserts no EZ9999.
 // ============================================================================
-namespace error_message {
-struct CapturedError {
-    std::string code;
-    std::vector<std::string> keys;
-    std::vector<std::string> values;
-};
-static thread_local CapturedError g_last_error;
-static thread_local int g_report_count = 0;
-static thread_local std::vector<std::string> g_all_codes; // 记录用例全程上报过的全部错误码
-__attribute__((weak)) void ResetCapture()
+namespace {
+bool HasFlatQuantError(const std::vector<error_message::ErrMsgRawItem>& errors, const std::string& code)
 {
-    g_last_error.code.clear();
-    g_last_error.keys.clear();
-    g_last_error.values.clear();
-    g_report_count = 0;
-    g_all_codes.clear();
-}
-__attribute__((weak)) std::string GetLastError() { return g_last_error.code; }
-__attribute__((weak)) int GetReportCount() { return g_report_count; }
-__attribute__((weak)) bool HasCode(const std::string& c)
-{
-    for (const auto& code : g_all_codes) {
-        if (code == c) {
+    for (const auto& error : errors) {
+        if (error.error_id != nullptr && code == error.error_id.get()) {
             return true;
         }
     }
     return false;
 }
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
-                                                     const std::vector<const char*>& value)
-{
-    g_last_error.code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    g_last_error.keys.clear();
-    g_last_error.values.clear();
-    for (const auto& k : key)
-        g_last_error.keys.push_back(k ? k : "");
-    for (const auto& v : value)
-        g_last_error.values.push_back(v ? v : "");
-    g_report_count++;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
-{
-    g_last_error.code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    g_report_count++;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
-                                                const char* fmt, ...)
-{
-    g_last_error.code = ec ? ec : "";
-    if (ec != nullptr) {
-        g_all_codes.push_back(ec);
-    }
-    g_report_count++;
-    return 0;
-}
-} // namespace error_message
 
-// 验证弱符号截获通道在本二进制内生效: 若链接格局变化导致强定义压制弱定义, 该用例显式失败,
-// 避免EZ9999守护用例静默失效
+// Verify the real report/read channel, including reporting after a consuming read.
 TEST_F(FlatQuantTiling, error_capture_channel_self_check)
 {
-    error_message::ResetCapture();
-    const std::vector<const char*> selfKey = {"self_check"};
-    const std::vector<const char*> selfValue = {"capture channel liveness"};
-    error_message::ReportPredefinedErrMsg("EZ0000", selfKey, selfValue);
-    EXPECT_TRUE(error_message::HasCode("EZ0000")) << "capture channel is dead: weak override suppressed";
-    EXPECT_EQ(error_message::GetReportCount(), 1);
-    error_message::ResetCapture();
+    const std::string marker = "FlatQuant capture channel liveness";
+    EXPECT_EQ(error_message::ReportUserDefinedErrMsg("EU0000", "%s", marker.c_str()), 0);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    bool found = false;
+    for (const auto& error : errors) {
+        if (error.error_id != nullptr && std::string(error.error_id.get()) == "EU0000" &&
+            error.error_message != nullptr &&
+            std::string(error.error_message.get()).find(marker) != std::string::npos) {
+            found = true;
+        }
+    }
+    EXPECT_TRUE(found) << "ErrorManager did not retain the reported code and marker";
+
+    EXPECT_EQ(error_message::ReportUserDefinedErrMsg("EU0000", "%s", marker.c_str()), 0);
+    EXPECT_EQ(error_message::ReportInnerErrMsg(__FILE__, __FUNCTION__, __LINE__, "EZ9999", "%s", marker.c_str()), 0);
+    // Consume the deliberate EZ9999 here so the listener only checks unexpected errors.
+    const auto subsequentErrors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_TRUE(HasFlatQuantError(subsequentErrors, "EU0000"));
+    EXPECT_TRUE(HasFlatQuantError(subsequentErrors, "EZ9999"))
+        << "EZ9999 guard stopped observing reports after an ordinary error or a consuming read";
 }
-// Global listener: after each test, verify no EZ9999 was captured
+
 class FLAT_QUANTNoEz9999Check : public testing::EmptyTestEventListener {
 public:
     void OnTestStart(const testing::TestInfo& test_info) override
     {
-        error_message::ResetCapture(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+        if (std::string(test_info.test_suite_name()) != "FlatQuantTiling") {
+            return;
+        }
+        savedContext_ = error_message::GetErrMgrContext();
+        auto context = savedContext_;
+        context.work_stream_id = reinterpret_cast<std::uintptr_t>(this);
+        // Reporting initializes ErrorManager lazily in its default INTERNAL_MODE.
+        // Use a private context without changing the process-wide error mode.
+        error_message::SetErrMgrContext(context);
+        (void)error_message::GetErrMgrRawErrorMessages();
     }
     void OnTestEnd(const testing::TestInfo& test_info) override
     {
-        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
-        static const char* const guardedSuites[] = {"FlatQuantTiling"};
-        bool guarded = false;
-        for (const char* s : guardedSuites) {
-            if (std::string(test_info.test_suite_name()) == s) {
-                guarded = true;
-                break;
-            }
-        }
-        if (!guarded) {
+        if (std::string(test_info.test_suite_name()) != "FlatQuantTiling") {
             return;
         }
-        if (error_message::HasCode("EZ9999")) {
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        error_message::SetErrMgrContext(savedContext_);
+        if (HasFlatQuantError(errors, "EZ9999")) {
             ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
         }
     }
+
+private:
+    error_message::ErrorManagerContext savedContext_;
 };
 static const auto _inst_FLAT_QUANT = []() {
     testing::UnitTest::GetInstance()->listeners().Append(new FLAT_QUANTNoEz9999Check());
     return 0;
 }();
+} // namespace

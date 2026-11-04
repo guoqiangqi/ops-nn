@@ -38,13 +38,12 @@ constexpr size_t Y_INDEX = 2;
 constexpr size_t FILTER_INDEX = 0;
 constexpr size_t OUTPUT_BP_INDEX = 0;
 constexpr size_t FILTER_SIZE_INDEX = 1;
-const int32_t kFilterSizeDim = 1;
-const int32_t kConv3DbpDim = 5;
-const int32_t kPadsDim = 6;
-const int32_t strideIndex = 0;
-const int32_t dilationIndex = 2;
-const int32_t groupIndex = 3;
-const int32_t enabelHF32Index = 3;
+constexpr int32_t FILTER_SIZE_DIM = 1;
+constexpr int32_t CONV3D_BP_DIM = 5;
+constexpr int32_t STRIDE_INDEX = 0;
+constexpr int32_t DILATION_INDEX = 2;
+constexpr int32_t GROUPS_INDEX = 3;
+constexpr int32_t ENABLE_HF32_INDEX = 5;
 constexpr uint64_t AIV_AIC_RATIO_1 = 1;
 constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 } // namespace
@@ -283,7 +282,7 @@ void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
     mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g *
                      static_cast<uint64_t>(BLOCK_CUBE);
     mmInfo_.kValue = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
-    blockTiling_.usedCoreNum = platformInfo_.core_num;
+    blockTiling_.coreNum = platformInfo_.core_num;
 }
 
 bool Conv3DDWV2BasicBlockTilingArch35::IsCapable()
@@ -1003,7 +1002,7 @@ void Conv3DDWV2BasicBlockTilingArch35::TranslateTuningData(
     dwt.singleCoreCin = tunerTiling->singleCoreCin;
     dwt.singleCoreBatchDout = tunerTiling->singleCoreBatchDout;
     dwt.streamkType = tunerTiling->streamkType;
-    dwt.usedCoreNum = tunerTiling->usedCoreNum;
+    dwt.coreNum = tunerTiling->coreNum == 0 ? platformInfo_.core_num : tunerTiling->coreNum;
     dwt.singleCoreM = tunerTiling->singleCoreM;
     dwt.singleCoreN = tunerTiling->singleCoreN;
     dwt.singleCoreK = tunerTiling->singleCoreK;
@@ -1024,7 +1023,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
         return ge::GRAPH_SUCCESS;
     }
     conv_bp_v2_kernel::TConv3DDwTiling& dwt = tilingData_.dwTiling;
-    dwt.usedCoreNum = blockTiling_.usedCoreNum;
+    dwt.coreNum = blockTiling_.coreNum;
     dwt.singleCoreM = blockTiling_.singleCoreM;
     dwt.singleCoreN = blockTiling_.singleCoreN;
     dwt.singleCoreK = blockTiling_.singleCoreK;
@@ -1082,7 +1081,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
         return ge::GRAPH_FAILED;
     }
 
-    context_->SetBlockDim(tilingData_.dwTiling.usedCoreNum);
+    // usedCoreNum不随tilingData下发(kernel侧不消费),host直接用于SetBlockDim;
+    // 为0表示模板未计算实际用核数（知识库回填/dload/winograd路径），回退coreNum保持原行为
+    uint32_t blockDim = blockTiling_.usedCoreNum > 0 ? blockTiling_.usedCoreNum : tilingData_.dwTiling.coreNum;
+    context_->SetBlockDim(blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingData_size);
     // kernel使用CrossCoreSetFlag接口的模式0，建议开启batchmode模式，使算子独占全部所需核资源，否则多流场景可能导致死锁
     context_->SetScheduleMode(1);
@@ -1339,9 +1341,9 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
        << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo
        << " splitWo: " << tiling.splitWo << " singleCoreBatch: " << tiling.singleCoreBatch
        << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
-       << " streamkType: " << tiling.streamkType << " usedCoreNum: " << tiling.usedCoreNum
-       << " singleCoreM: " << tiling.singleCoreM << " singleCoreN: " << tiling.singleCoreN
-       << " singleCoreK: " << tiling.singleCoreK;
+       << " streamkType: " << tiling.streamkType << " coreNum: " << tiling.coreNum
+       << " usedCoreNum: " << blockTiling_.usedCoreNum << " singleCoreM: " << tiling.singleCoreM
+       << " singleCoreN: " << tiling.singleCoreN << " singleCoreK: " << tiling.singleCoreK;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
@@ -1377,10 +1379,10 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData()
 
 bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling)
 {
-    auto inputInfo = GetTensorInfo(context_, OUTPUT_BP_INDEX, true, kConv3DbpDim);
-    auto filterSizesInfo = GetTensorInfo(context_, FILTER_SIZE_INDEX, true, kFilterSizeDim); // dw filter_size dim 1
-    auto outBackpropInfo = GetTensorInfo(context_, Y_INDEX, true, kConv3DbpDim);
-    auto outputInfo = GetTensorInfo(context_, FILTER_INDEX, false, kConv3DbpDim);
+    auto inputInfo = GetTensorInfo(context_, OUTPUT_BP_INDEX, true, CONV3D_BP_DIM);
+    auto filterSizesInfo = GetTensorInfo(context_, FILTER_SIZE_INDEX, true, FILTER_SIZE_DIM); // dw filter_size dim 1
+    auto outBackpropInfo = GetTensorInfo(context_, Y_INDEX, true, CONV3D_BP_DIM);
+    auto outputInfo = GetTensorInfo(context_, FILTER_INDEX, false, CONV3D_BP_DIM);
 
     OP_LOGD(opName_,
             "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; out_backprop "
@@ -1395,15 +1397,16 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
             ge::TypeUtils::FormatToSerialString(outputInfo.format).c_str(),
             ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str());
 
-    auto stridesShape = GetAttrVector(context_, strideIndex, kConv3DbpDim, "strides"); // stride idx 0
+    auto stridesShape = GetAttrVector(context_, STRIDE_INDEX, CONV3D_BP_DIM, "strides"); // stride idx 0
     // pads打印需要修改，可能从padding获取
     std::vector<int64_t> padsShape{tiling.padFront, tiling.padBack, tiling.padUp,
                                    tiling.padDown,  tiling.padLeft, tiling.padRight};
-    auto dilationsShape = GetAttrVector(context_, dilationIndex, kConv3DbpDim, "dilations"); // dilation idx 2
+    auto dilationsShape = GetAttrVector(context_, DILATION_INDEX, CONV3D_BP_DIM, "dilations"); // dilation idx 2
 
     auto attrs = context_->GetAttrs();
-    const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex);       // groups idx 3
-    const auto enableHf32 = attrs->GetAttrPointer<bool>(enabelHF32Index); // enable_hf32 idx 5
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE(opName_, "get attrs from context fail."), return false);
+    const auto groups = attrs->GetAttrPointer<int64_t>(GROUPS_INDEX);       // groups idx 3
+    const auto enableHf32 = attrs->GetAttrPointer<bool>(ENABLE_HF32_INDEX); // enable_hf32 idx 5
     OP_CHECK_IF(groups == nullptr, OP_LOGE(opName_, "get groups from context fail."), return false);
 
     OP_LOGD(opName_, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.",

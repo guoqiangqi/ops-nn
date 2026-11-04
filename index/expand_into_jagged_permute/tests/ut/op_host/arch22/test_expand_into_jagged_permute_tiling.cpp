@@ -8,10 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstdint>
 #include <iostream>
 #include <vector>
 
 #include <gtest/gtest.h>
+#include "base/err_mgr.h"
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -27,11 +29,66 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
+namespace optiling {
+ge::graphStatus TilingPrepareExpandIntoJaggedPermute(gert::TilingParseContext* context);
+} // namespace optiling
+
+namespace {
+class ScopedErrorContext {
+public:
+    ScopedErrorContext() : savedContext_(error_message::GetErrMgrContext())
+    {
+        auto context = savedContext_;
+        context.work_stream_id = reinterpret_cast<std::uintptr_t>(this);
+        error_message::SetErrMgrContext(context);
+        (void)error_message::GetErrMgrRawErrorMessages();
+    }
+
+    ~ScopedErrorContext()
+    {
+        (void)error_message::GetErrMgrRawErrorMessages();
+        error_message::SetErrMgrContext(savedContext_);
+    }
+
+private:
+    error_message::ErrorManagerContext savedContext_;
+};
+
+struct CapturedError {
+    size_t count = 0;
+    std::string code;
+    std::vector<std::string> keys;
+    std::vector<std::string> values;
+};
+
+CapturedError CaptureError()
+{
+    CapturedError captured;
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    captured.count = errors.size();
+    if (errors.empty()) {
+        return captured;
+    }
+    const auto& error = errors.back();
+    captured.code = error.error_id == nullptr ? "" : error.error_id.get();
+    for (const auto& key : error.args_key) {
+        captured.keys.emplace_back(key == nullptr ? "" : key.get());
+    }
+    for (const auto& value : error.args_value) {
+        captured.values.emplace_back(value == nullptr ? "" : value.get());
+    }
+    return captured;
+}
+} // namespace
+
 class ExpandIntoJaggedPermuteTiling : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "ExpandIntoJaggedPermuteTiling SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "ExpandIntoJaggedPermuteTiling TearDown" << std::endl; }
+
+private:
+    ScopedErrorContext errorContext_;
 };
 
 TEST_F(ExpandIntoJaggedPermuteTiling, test_tiling_int32)
@@ -106,4 +163,30 @@ TEST_F(ExpandIntoJaggedPermuteTiling, test_tiling_int32)
     ASSERT_NE(input_offsets_context_shape, nullptr);
     *input_offsets_context_shape = {{5}, {5}};
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+static void ExpectSingleStageError(const std::string& reason)
+{
+    const auto error = CaptureError();
+    ASSERT_EQ(error.count, 1U);
+    EXPECT_EQ(error.code, "EZ1008");
+    ASSERT_EQ(error.keys, (std::vector<std::string>{"opName", "reason"}));
+    ASSERT_EQ(error.values.size(), 2U);
+    EXPECT_EQ(error.values[0], "ExpandIntoJaggedPermute");
+    EXPECT_NE(error.values[1].find(reason), std::string::npos);
+}
+
+TEST_F(ExpandIntoJaggedPermuteTiling, null_tiling_context_reports_stage_failure_once)
+{
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ExpandIntoJaggedPermute");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
+    ExpectSingleStageError("TilingContext is nullptr");
+}
+
+TEST_F(ExpandIntoJaggedPermuteTiling, null_parse_context_reports_stage_failure_once)
+{
+    EXPECT_EQ(optiling::TilingPrepareExpandIntoJaggedPermute(nullptr), ge::GRAPH_FAILED);
+    ExpectSingleStageError("TilingParseContext is nullptr");
 }
