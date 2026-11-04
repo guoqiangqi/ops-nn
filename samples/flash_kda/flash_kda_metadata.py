@@ -17,6 +17,12 @@ __all__ = [
     "TEMPLATE_AUTO",
     "TEMPLATE_STAGED",
     "TEMPLATE_PERSISTENT",
+    "TEMPLATE_WARPED",
+    "WARPED_GROUP_CHUNKS",
+    "WARPED_SEQUENCE_LENGTH",
+    "WARPED_WORDS",
+    "WARPED_PRODUCER_CORES",
+    "WARPED_VALUE_SPLITS",
     "CHUNK_TASK_WORDS",
     "CHUNK_TASK_BATCH",
     "CHUNK_TASK_STORAGE_BATCH",
@@ -74,11 +80,11 @@ os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 
 
 MAGIC = 0x4B444132
-ABI_VERSION = 4
-MAX_AIC_CORES = 32
+ABI_VERSION = 5
+MAX_AIC_CORES = 64
 WORKSPACE_SLOTS = 861
 CHUNK_SIZE = 64
-ROUND_FIXED_WORDS = 133
+ROUND_FIXED_WORDS = 5 + MAX_AIC_CORES * 4
 ROUND_WORDS_PER_BATCH = 9
 
 HEADER_MAGIC = 0
@@ -97,6 +103,12 @@ HEADER_WORDS = 11
 TEMPLATE_AUTO = 0
 TEMPLATE_STAGED = 1
 TEMPLATE_PERSISTENT = 2
+TEMPLATE_WARPED = 3
+WARPED_GROUP_CHUNKS = HEADER_WORDS
+WARPED_SEQUENCE_LENGTH = HEADER_WORDS + 1
+WARPED_PRODUCER_CORES = HEADER_WORDS + 2
+WARPED_VALUE_SPLITS = HEADER_WORDS + 3
+WARPED_WORDS = HEADER_WORDS + 4
 CHUNK_TASK_WORDS = 6
 CHUNK_TASK_BATCH = 0
 CHUNK_TASK_STORAGE_BATCH = 1
@@ -440,9 +452,58 @@ def _route_persistent_loads(schedule_args, uniform_chunks, core_chunks, core_row
     return peak
 
 
+def _estimate_warped_time(schedule_args, group_chunks, producer_cores, value_splits):
+    # Effective fs costs for the actual producer/consumer waves and V partitions.
+    consumer_cores = schedule_args.core_num - producer_cores
+    if group_chunks < 1 or producer_cores < 1 or consumer_cores < 1:
+        return -1
+    base = 64 + schedule_args.layout_kind * 8
+    if schedule_args.route_coefficients[base + 7] != 9:
+        return -1
+    for index in range(7):
+        if schedule_args.route_coefficients[base + index] < 0:
+            return -1
+    head_count = schedule_args.batch * schedule_args.value_heads
+    chunks = (schedule_args.storage_length - 1) // CHUNK_SIZE + 1
+    rounds = (chunks - 1) // group_chunks + 1
+    tail_chunks = chunks - (rounds - 1) * group_chunks
+    consumer_items = (head_count * value_splits - 1) // consumer_cores + 1
+    query_cost = _route_add_cost(0, schedule_args.route_coefficients[base + 3], schedule_args.query_heads)
+    if query_cost < 0:
+        return -1
+    producer_task = _route_add_cost(schedule_args.route_coefficients[base + 2], query_cost // schedule_args.value_heads, 1)
+    consumer_chunk = _route_add_cost(schedule_args.route_coefficients[base + 5], schedule_args.route_coefficients[base + 6], 4 // value_splits)
+    if producer_task < 0 or consumer_chunk < 0:
+        return -1
+    producer = _route_add_cost(schedule_args.route_coefficients[base + 1], producer_task,
+                               (head_count * group_chunks - 1) // producer_cores + 1)
+    consumer = _route_add_cost(schedule_args.route_coefficients[base + 4], consumer_chunk, group_chunks)
+    if producer < 0 or consumer < 0:
+        return -1
+    consumer = _route_add_cost(0, consumer, consumer_items)
+    if consumer < 0:
+        return -1
+    time = _route_add_cost(schedule_args.route_coefficients[base], producer, 1)
+    if rounds == 1:
+        time = _route_add_cost(time, consumer, 1)
+    else:
+        producer_tail = _route_add_cost(schedule_args.route_coefficients[base + 1], producer_task,
+                                        (head_count * tail_chunks - 1) // producer_cores + 1)
+        consumer_tail = _route_add_cost(schedule_args.route_coefficients[base + 4], consumer_chunk, tail_chunks)
+        if producer_tail < 0 or consumer_tail < 0:
+            return -1
+        consumer_tail = _route_add_cost(0, consumer_tail, consumer_items)
+        if consumer_tail < 0:
+            return -1
+        time = _route_add_cost(time, max(producer, consumer), rounds - 2)
+        time = _route_add_cost(time, max(producer_tail, consumer), 1)
+        time = _route_add_cost(time, consumer_tail, 1)
+    return _route_add_cost(0, time, CHUNK_SIZE)
+
+
 def _select_route_from_model(
     schedule_args, staged_peak, total_chunks, total_rows, query_rows,
-    persistent_peak, core_rows, max_group, remaining_chunks,
+    persistent_peak, core_rows, max_group, remaining_chunks, warped_time,
 ):
     # Nonnegative costs in fs; evaluate both times multiplied by 64.
     if staged_peak < 1 or total_chunks < 1 or total_rows < 1 or query_rows < 1 or persistent_peak < 1:
@@ -455,6 +516,9 @@ def _select_route_from_model(
         or head_count > 144115188075855871):
         return TEMPLATE_STAGED
     base = schedule_args.layout_kind * 16
+    # Keep the legacy model outside the supported uniform warped domain.
+    if warped_time >= 0 and schedule_args.route_coefficients[base + 15] > 0:
+        base += 32
     schema = schedule_args.route_coefficients[base + 13]
     if schema != 6 and schema != 7:
         return TEMPLATE_STAGED
@@ -518,33 +582,91 @@ def _select_route_from_model(
     if margin < 0 or margin >= 1000000:
         return TEMPLATE_STAGED
     required_gain = (staged // 1000000) * margin + (staged % 1000000) * margin // 1000000
+    selected_template = TEMPLATE_STAGED
+    selected_time = staged
     if persistent < staged - required_gain:
-        return TEMPLATE_PERSISTENT
-    return TEMPLATE_STAGED
+        selected_template = TEMPLATE_PERSISTENT
+        selected_time = persistent
+    # Zero keeps legacy 32-word coefficient tables valid and disables template 3.
+    warped_margin = schedule_args.route_coefficients[base + 15] - 1
+    if warped_time >= 0 and warped_margin >= 0 and warped_margin < 1000000:
+        warped = warped_time
+        required_gain = (selected_time // 1000000) * warped_margin
+        required_gain += (selected_time % 1000000) * warped_margin // 1000000
+        if warped >= 0 and warped < selected_time - required_gain:
+            selected_template = TEMPLATE_WARPED
+    return selected_template
 
+
+
+def _make_warped_plan(schedule_args, uniform_storage, plan):
+    # Minimize finite-pipeline completion time; no per-core-count split table.
+    if uniform_storage == 0 or schedule_args.core_num < 2 or schedule_args.core_num > MAX_AIC_CORES:
+        return -1
+    if schedule_args.storage_length > 2147483647:
+        return -1
+    if schedule_args.value_heads < 1 or schedule_args.batch > 384 // schedule_args.value_heads:
+        return -1
+    if schedule_args.has_cu != 0 and schedule_args.batch != 1:
+        return -1
+    heads = schedule_args.batch * schedule_args.value_heads
+    chunks = (schedule_args.storage_length - 1) // CHUNK_SIZE + 1
+    best_time = -1
+    for producers in range(1, schedule_args.core_num):
+        consumers = schedule_args.core_num - producers
+        window_slots = schedule_args.workspace_slots // (2 * producers) * producers
+        largest_group = min(chunks, window_slots // heads)
+        if largest_group < 1:
+            continue
+        fewest_groups = (chunks - 1) // largest_group + 1
+        balanced_group = (chunks - 1) // fewest_groups + 1
+        left = producers
+        right = heads
+        while right > 0:
+            remainder = left % right
+            left = right
+            right = remainder
+        group_multiple = producers // left
+        aligned_group = largest_group // group_multiple * group_multiple
+        half_group = min(largest_group, (chunks + 1) // 2)
+        for group_choice in range(4):
+            group = largest_group
+            valid_group = 1
+            if group_choice == 1:
+                group = balanced_group
+                if group == largest_group:
+                    valid_group = 0
+            elif group_choice == 2:
+                group = aligned_group
+                if group == largest_group or group == balanced_group:
+                    valid_group = 0
+            elif group_choice == 3:
+                group = half_group
+                if group == largest_group or group == balanced_group or group == aligned_group:
+                    valid_group = 0
+            if group < 1:
+                valid_group = 0
+            if valid_group == 1:
+                for split_choice in range(3):
+                    splits = 1 << split_choice
+                    # Every consumer needs a real head/column chain. Idle consumers
+                    # waste producer capacity and force the conservative wait range.
+                    if consumers <= heads * splits:
+                        time = _estimate_warped_time(schedule_args, group, producers, splits)
+                        if time >= 0 and (best_time < 0 or time < best_time):
+                            best_time = time
+                            plan[0] = group
+                            plan[1] = producers
+                            plan[2] = splits
+    return best_time
 
 
 @aicpu_kernel
 def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
-    valid_seq_len_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
-    token_start_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
-    chunk_num_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
-    tail_row_num_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
-    active_local_batch_idx = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
     remaining_chunk_num = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
-    chunk_num_per_group = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
-    stage1_task_costs = zeros(I64, MAX_STAGE1_TASKS)  # noqa: F821 - AICPU compiler intrinsic.
-    stage1_core_ranges = zeros(I64, MAX_AIC_CORES * 2)  # noqa: F821 - AICPU compiler intrinsic.
-    stage1_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
-    stage2_task_costs = zeros(I64, MAX_STAGE2_TASKS)  # noqa: F821 - AICPU compiler intrinsic.
-    candidate_stage2_core_ranges = zeros(I64, MAX_AIC_CORES * 2)  # noqa: F821 - AICPU compiler intrinsic.
-    candidate_stage2_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
-    selected_stage2_core_ranges = zeros(I64, MAX_AIC_CORES * 2)  # noqa: F821 - AICPU compiler intrinsic.
     route_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
     route_lpt_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
     route_valid_rows = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
-    chunk_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
-    chunk_core_tails = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
 
     if a.metadata_word_capacity < HEADER_WORDS:
         # AICPU treats a non-zero kernel return as a task exception (ACL 507005).
@@ -572,6 +694,7 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
         a.template_kind != TEMPLATE_AUTO
         and a.template_kind != TEMPLATE_STAGED
         and a.template_kind != TEMPLATE_PERSISTENT
+        and a.template_kind != TEMPLATE_WARPED
     ):
         status = STATUS_BAD_FLAGS
     elif a.calibration_enabled != 0 and a.calibration_enabled != 1:
@@ -605,6 +728,7 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
 
     # Validate all real lengths before the route or any task is published.
     uniform_chunk_num = 1
+    uniform_storage = 1
     first_chunk_num = 0
     route_max_chunk_num = 0
     route_total_chunk_num = 0
@@ -618,6 +742,8 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
         valid_seq_len = a.storage_length
         if a.has_cu == 1:
             valid_seq_len = a.cu_seqlens[batch_idx + 1] - a.cu_seqlens[batch_idx]
+        if valid_seq_len != a.storage_length:
+            uniform_storage = 0
         if valid_seq_len <= 0:
             status = STATUS_BAD_LENGTH
         elif a.is_packed == 0 and valid_seq_len > a.storage_length:
@@ -655,6 +781,11 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
     if status != STATUS_OK:
         a.metadata[HEADER_STATUS] = status
         return STATUS_OK
+    warped_plan = zeros(I64, 3)  # noqa: F821 - AICPU compiler intrinsic.
+    warped_time = -1
+    if a.template_kind == TEMPLATE_AUTO or a.template_kind == TEMPLATE_WARPED:
+        warped_time = _make_warped_plan(a, uniform_storage, warped_plan)
+    warped_group_num = warped_plan[0]
     selected_template = a.template_kind
     if selected_template == TEMPLATE_AUTO:
         selected_template = TEMPLATE_STAGED
@@ -668,9 +799,38 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
             selected_template = _select_route_from_model(
                 a, route_peak_chunk_num, route_total_chunk_num, route_total_rows,
                 route_query_rows, persistent_peak, route_valid_rows,
-                512, remaining_chunk_num,
+                512, remaining_chunk_num, warped_time,
             )
+    if selected_template == TEMPLATE_WARPED and warped_group_num < 1:
+        selected_template = TEMPLATE_STAGED
     a.metadata[HEADER_TEMPLATE] = selected_template
+    if selected_template == TEMPLATE_WARPED:
+        if a.metadata_word_capacity < WARPED_WORDS:
+            a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
+            return STATUS_OK
+        chunks = (a.storage_length - 1) // CHUNK_SIZE + 1
+        a.metadata[HEADER_STAGE12_ROUND_NUM] = (chunks - 1) // warped_group_num + 1
+        a.metadata[WARPED_GROUP_CHUNKS] = warped_group_num
+        a.metadata[WARPED_SEQUENCE_LENGTH] = a.storage_length
+        a.metadata[WARPED_PRODUCER_CORES] = warped_plan[1]
+        a.metadata[WARPED_VALUE_SPLITS] = warped_plan[2]
+        return STATUS_OK
+    valid_seq_len_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
+    token_start_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
+    chunk_num_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
+    tail_row_num_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
+    active_local_batch_idx = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
+    chunk_num_per_group = zeros(I64, MAX_ACTIVE_BATCHES)  # noqa: F821 - AICPU compiler intrinsic.
+    stage1_task_costs = zeros(I64, MAX_STAGE1_TASKS)  # noqa: F821 - AICPU compiler intrinsic.
+    stage1_core_ranges = zeros(I64, MAX_AIC_CORES * 2)  # noqa: F821 - AICPU compiler intrinsic.
+    stage1_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
+    stage2_task_costs = zeros(I64, MAX_STAGE2_TASKS)  # noqa: F821 - AICPU compiler intrinsic.
+    candidate_stage2_core_ranges = zeros(I64, MAX_AIC_CORES * 2)  # noqa: F821 - AICPU compiler intrinsic.
+    candidate_stage2_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
+    selected_stage2_core_ranges = zeros(I64, MAX_AIC_CORES * 2)  # noqa: F821 - AICPU compiler intrinsic.
+    chunk_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
+    chunk_core_tails = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
+
     if selected_template == TEMPLATE_PERSISTENT:
         task_num = a.batch * a.value_heads
         task_base = HEADER_WORDS + MAX_AIC_CORES
@@ -1125,14 +1285,14 @@ def decode_metadata(raw: Sequence[int]) -> dict[str, object]:
         "value_heads": words[HEADER_VALUE_HEADS],
         "has_cu": words[HEADER_HAS_CU],
         "workspace_slots": words[HEADER_WORKSPACE_SLOTS],
-        "template": {TEMPLATE_STAGED: "staged", TEMPLATE_PERSISTENT: "persistent"}.get(words[HEADER_TEMPLATE], "unknown"),
+        "template": {TEMPLATE_STAGED: "staged", TEMPLATE_PERSISTENT: "persistent", TEMPLATE_WARPED: "warped"}.get(words[HEADER_TEMPLATE], "unknown"),
     }
     if status != STATUS_OK:
         header["used_words"] = HEADER_WORDS
         header["stage12_rounds"] = []
         return header
     if not 1 <= header["core_num"] <= MAX_AIC_CORES:
-        raise ValueError("metadata core_num must be in [1, 32]")
+        raise ValueError("metadata core_num must be in [1, 64]")
     if header["workspace_slots"] != WORKSPACE_SLOTS:
         raise ValueError("metadata workspace_slots must be 861")
     if header["batch"] <= 0 or header["value_heads"] <= 0:
@@ -1140,6 +1300,28 @@ def decode_metadata(raw: Sequence[int]) -> dict[str, object]:
 
     if header["template"] == "unknown":
         raise ValueError("metadata template is invalid")
+    if header["template"] == "warped":
+        if len(words) < WARPED_WORDS or header["core_num"] < 2:
+            raise ValueError("warped metadata is truncated or has an unsupported core count")
+        heads = header["batch"] * header["value_heads"]
+        group = words[WARPED_GROUP_CHUNKS]
+        length = words[WARPED_SEQUENCE_LENGTH]
+        producers = words[WARPED_PRODUCER_CORES]
+        splits = words[WARPED_VALUE_SPLITS]
+        if not 1 <= heads <= 384 or group < 1 or not 1 <= length <= 2147483647:
+            raise ValueError("warped metadata has invalid dimensions")
+        if not 1 <= producers < header["core_num"] or splits not in (1, 2, 4):
+            raise ValueError("warped metadata has invalid core or column partitions")
+        chunks = (length - 1) // CHUNK_SIZE + 1
+        window_slots = WORKSPACE_SLOTS // (2 * producers) * producers
+        if group > min(chunks, window_slots // heads) or header["stage12_round_num"] != (chunks - 1) // group + 1:
+            raise ValueError("warped metadata group plan is inconsistent")
+        if words[HEADER_CHUNK_TASK_NUM] != 0:
+            raise ValueError("warped metadata has unexpected chunk-task records")
+        header.update(used_words=WARPED_WORDS, stage12_rounds=[], group_chunks=group,
+                      sequence_length=length, producer_cores=producers,
+                      consumer_cores=header["core_num"] - producers, value_splits=splits, value_tile=128 // splits)
+        return header
     if header["template"] == "persistent":
         task_num = words[HEADER_CHUNK_TASK_NUM]
         task_base = HEADER_WORDS + MAX_AIC_CORES
@@ -1278,13 +1460,18 @@ def flash_kda_metadata(
     *,
     template: str = "auto",
 ) -> torch.Tensor:
-    """Submit metadata asynchronously; consume it on this same stream."""
-    if template not in ("auto", "staged", "persistent"):
-        raise ValueError("template must be auto, staged, or persistent")
+    """Submit metadata asynchronously; consume it on this same stream.
+
+    Warped partitions the available cores for uniform BNSD/BSND or one full-length
+    sequence with cu_seqlens. Unsupported explicit requests use staged.
+    """
+    if template not in ("auto", "staged", "persistent", "warped"):
+        raise ValueError("template must be auto, staged, persistent, or warped")
     template_id = {
         "auto": TEMPLATE_AUTO,
         "staged": TEMPLATE_STAGED,
         "persistent": TEMPLATE_PERSISTENT,
+        "warped": TEMPLATE_WARPED,
     }[template]
     assert layout_qkv in ("TND", "BNSD", "BSND"), (
         f"layout_qkv must be TND, BNSD, or BSND, got {layout_qkv!r}"
@@ -1389,14 +1576,25 @@ def clear_metadata_caches():
         _AICPU_COMPILED = None
 
 
-# Nonnegative PR/DT overlap costs in fs, schema and switch margin (ppm).
+# Nonnegative costs in fs. Entries 0:32 retain the legacy two-route model;
+# 32:64 calibrate the supported uniform warped domain; 64:80 are warped costs.
+# Each 16-word legacy block ends with schema, switch margin and extension flag.
+# Each 8-word warped block stores seven effective costs and schema 9.
 _ROUTE_PARAMETERS = (
-    9186814023, 3370564786, 626406153, 1128025498, 1373387, 23671856, 47343712, 9356401945, 2784094742, 90806944, 1389569, 0, 0, 6, 49308, 0,
-    11215843015, 3436210752, 639794481, 0, 3384284, 26886339, 54626213, 9689783166, 3494674921, 162687905, 0, 0, 0, 6, 9144, 0,
+    9186814023, 3370564786, 626406153, 1128025498, 1373387, 23671856, 47343712, 9356401945, 2784094742, 90806944, 1389569, 0, 0, 6, 49308, 1,
+    11215843015, 3436210752, 639794481, 0, 3384284, 26886339, 54626213, 9689783166, 3494674921, 162687905, 0, 0, 0, 6, 9144, 1,
+    8938945156, 3279623784, 609505128, 1097590310, 1336332, 23033168, 46066333, 9331343622, 2776638378, 90563745, 1385848, 0, 0, 6, 0, 1,
+    10776533242, 3301618910, 614734575, 0, 3251726, 25833237, 52486577, 8500582708, 3065783072, 142721665, 0, 0, 0, 6, 0, 1,
+    8383527077, 10983544318, 2944121743, 44268537, 770353232, 482337949, 296236792, 9,
+    4811744859, 14913478444, 2536001012, 452850337, 0, 553432004, 291832338, 9,
 )
 _DT_ROUTE_PARAMETERS = (
-    0, 841493061, 532419893, 11710626189, 1162927, 1209759570, 121657864, 10225836548, 2753011972, 0, 388072, 36292141, 3475842, 7, 0, 0,
-    10144697961, 4777475466, 700198041, 0, 4107235, 0, 0, 9689783166, 3494674921, 162687905, 0, 0, 0, 7, 0, 0,
+    0, 841493061, 532419893, 11710626189, 1162927, 1209759570, 121657864, 10225836548, 2753011972, 0, 388072, 36292141, 3475842, 7, 0, 1,
+    10144697961, 4777475466, 700198041, 0, 4107235, 0, 0, 9689783166, 3494674921, 162687905, 0, 0, 0, 7, 0, 1,
+    0, 849966651, 537781206, 11828548781, 1174637, 1221941497, 122882923, 10211105832, 2749046151, 0, 387513, 36239861, 3470835, 7, 0, 1,
+    9516323177, 4481552894, 656826932, 0, 3852828, 0, 0, 8574927305, 3092595870, 143969884, 0, 0, 0, 7, 0, 1,
+    5947216513, 7840346440, 3098763214, 14668444, 1596307787, 464269157, 298645911, 9,
+    11236705350, 10321321226, 3092517976, 680490, 1242335107, 509114545, 285123958, 9,
 )
 _ROUTE_TENSORS = {}
 _ROUTE_PARAMETER_LOCK = threading.Lock()

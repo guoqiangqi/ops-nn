@@ -94,6 +94,7 @@ from .flash_kda_metadata import (
     HEADER_TEMPLATE,
     HEADER_WORDS,
     MAGIC,
+    MAX_AIC_CORES,
     STATUS_OK,
     TEMPLATE_PERSISTENT,
     CHUNK_TASK_BATCH,
@@ -115,7 +116,6 @@ Q_DECAYED_OPERAND_INDEX = 0
 K_RESTORED_OPERAND_INDEX = 1
 K_DECAYED_BETA_OPERAND_INDEX = 2
 V_BETA_OPERAND_INDEX = 3
-MAX_AIC_CORES = 32
 DIAGONAL_BLOCK_SIZE = 16
 DIAGONAL_BLOCK_COUNT = CHUNK_SIZE // DIAGONAL_BLOCK_SIZE
 FRACTAL_ELEMENTS = DIAGONAL_BLOCK_SIZE * DIAGONAL_BLOCK_SIZE
@@ -579,12 +579,6 @@ class ChunkMatmul:
     def publish_resident_inverse_bf16_l1(dst_ring_buffer, c_tile):
         mem_copy(dst_ring_buffer, c_tile, options=copy_options(unit_flag=3))
 
-    @staticmethod
-    def _packed64_block_offset_elems(row_block: int, col_block: int):
-        return (
-            col_block * CHUNK_SIZE * DIAGONAL_BLOCK_SIZE
-            + row_block * DIAGONAL_BLOCK_SIZE * DIAGONAL_BLOCK_SIZE
-        )
 
     def compose_chunk_inverse64(self, identity):
         negative = self.negative_kkt_l1
@@ -1194,12 +1188,6 @@ class GateWeightedScoresAndDiagonalInverse:
         copy_source = self.ub_mqk_nz
         mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
 
-    @jit
-    def solve_diagonal_blocks(self, reference_low2):
-        for start, count in ((0, 11), (11, 5)):
-            with vf(mode="simd"):
-                self.solve_diagonal_inverse_rows(start, count, reference_low2)
-                vmem_bar("vst_vld")
 
 
     @jit
