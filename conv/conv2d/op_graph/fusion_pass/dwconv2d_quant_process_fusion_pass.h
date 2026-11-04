@@ -35,6 +35,7 @@ protected:
     ge::Status GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co) override;
     ge::Status SetDataTypeOfNodes(const ge::GNodePtr& cubeNode) override;
     ge::GNodePtr GetCubeNodeInputNode(const ge::GNodePtr& cubeNode) const override;
+    bool CheckOpSupported(const ge::GNode& node) const override;
 
 private:
     bool CheckQuantChain(const ge::GNode& cubeNode);

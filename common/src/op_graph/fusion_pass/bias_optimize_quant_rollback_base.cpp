@@ -1365,7 +1365,7 @@ ge::Status BiasOptimizeQuantRollbackBase::GetWeightNodesOfCubeNode(const ge::GNo
     if (!isRootGraphData && cubeWeightInputNode->GetInputsSize() > 0U) {
         firstInputNode = cubeWeightInputNode->GetInDataNodesAndPortIndexs(0).first;
     }
-    if (firstInputNode != nullptr) {
+    if (firstInputNode == nullptr) {
         OPS_LOG_D(kLogTag, "In caffe case, set ascend_weight_quant node to nullptr.");
         ascendWeightQuantNode = nullptr;
         weightConstNode = cubeWeightInputNode;

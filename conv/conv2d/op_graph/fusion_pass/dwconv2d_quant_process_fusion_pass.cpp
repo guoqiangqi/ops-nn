@@ -12,6 +12,7 @@
 
 #include <limits>
 
+#include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
 
@@ -26,6 +27,7 @@ constexpr size_t LAST_AXIS_INDEX = 3;
 
 const std::string FUSION_NAME = "DWConv2DQuantProcessFusionPass";
 const ge::AscendString PAD = "Pad";
+const std::string DN2NZ_INTRINSIC = "Intrinsic_data_move_out2l1_dn2nz";
 
 bool IsNodeType(const ge::GNodePtr& node, const ge::AscendString& expectType)
 {
@@ -108,6 +110,7 @@ ge::Status DWConv2DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContex
         if (padNode_ != nullptr) {
             nodesBeforeFuse.emplace_back(*padNode_);
         }
+        FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return FAILED);
         if (!CanFuseNodes(nodesBeforeFuse)) {
             continue;
         }
@@ -270,6 +273,25 @@ ge::Status DWConv2DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNode
 bool DWConv2DQuantProcessFusionPass::MeetRequirements(const ge::GNode& convNode)
 {
     (void)convNode;
+    return true;
+}
+
+bool DWConv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
+{
+    // Ascend950 包不携带depthwise TBE 实现，恒失败并走 quant rollback，
+    // 此处以 dn2nz intrinsic 识别该 soc 家族保持同语义；GE 提供普通模式 CheckSupported 接口后应移除。
+    (void)node;
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != 0U) {
+        OP_LOGD(FUSION_NAME, "Get platform info failed, keep cube node supported.");
+        return true;
+    }
+    if (platformInfo.ai_core_intrinsic_dtype_map.find(DN2NZ_INTRINSIC) !=
+        platformInfo.ai_core_intrinsic_dtype_map.end()) {
+        OP_LOGD(FUSION_NAME, "Cube node is unsupported on soc without legacy depthwise impl, quant rollback.");
+        return false;
+    }
     return true;
 }
 

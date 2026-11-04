@@ -68,6 +68,7 @@ ge::Status Conv3DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContext&
         if (padNode_ != nullptr) {
             nodesBeforeFuse.emplace_back(*padNode_);
         }
+        FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return FAILED);
         if (!CanFuseNodes(nodesBeforeFuse)) {
             continue;
         }
