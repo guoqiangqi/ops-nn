@@ -2605,9 +2605,14 @@ static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, 
 
     op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
                                                inputTensor.input->GetViewShape();
-    // batch>1走bmm广播路径, 仅拦截以下两类实测严重劣化场景
+    // batch>1走bmm广播路径, 仅拦截以下几类实测严重劣化场景(bmm将batch拆为外层循环, W按batch重复参与,
+    // conv将batch并入N维且W仅加载一次), 其余batch>1场景放开转matmul; batch=1的mm路径维持原准入不变:
     // 1. K=1(Cout=1)且batch较大且M维(Cin)过窄：bmm收缩维为1，cube利用率1/16，大batch下计算reload且窄M无法摊薄
     // 2. fp32且中等空间维+大batch+小K大M(Cout<=128且Cin>256)：m/k失衡，W^T按batch重复读的开销被放大
+    // 3.
+    // fp32且KEEP_DTYPE+小batch+K/M双中等以上+中等空间维+K非16对齐：W^T按batch重复读且开销无法摊薄；K按16对齐时fractal无补齐开销，
+    //    实测持平；降精度/hf32(cubeMathType=1/3)时cube吞吐恢复, 不拦截
+    // 4. fp32且KEEP_DTYPE+大batch+K*M双大(>=50000)：W^T按batch重复读的开销被进一步放大
     if (inputShape.GetDim(NCDHW_N_DIM) > 1) {
         constexpr int64_t BMM_MIN_BATCH_WHEN_K_EQUAL_1 = 16;
         constexpr int64_t BMM_MAX_CIN_WHEN_K_EQUAL_1 = 128;
@@ -2616,6 +2621,13 @@ static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, 
         constexpr int64_t BMM_FP32_MIN_BATCH = 16;
         constexpr int64_t BMM_FP32_MAX_K = 128;
         constexpr int64_t BMM_FP32_MIN_M = 256;
+        constexpr int64_t BMM_FP32_DEG_MAX_BATCH = 16;
+        constexpr int64_t BMM_FP32_DEG_MIN_COUT = 96;
+        constexpr int64_t BMM_FP32_DEG_MIN_CIN = 96;
+        constexpr int64_t BMM_FP32_DEG_MIN_DHW = 192;
+        constexpr int64_t BMM_FP32_DEG_COUT_ALIGN = 16;
+        constexpr int64_t BMM_FP32_DEG_COUT_CIN_LARGE = 50000;
+        constexpr int64_t BMM_FP32_DEG_MAX_DHW = 1000;
         int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
         int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
         int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
@@ -2635,6 +2647,29 @@ static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, 
                         "Cout = %ld, Cin = %ld.",
                         BMM_FP32_MIN_DHW, BMM_FP32_MAX_DHW, BMM_FP32_MIN_BATCH, BMM_FP32_MAX_K, BMM_FP32_MIN_M, dhwDim,
                         batchDim, cOutDim, cInDim);
+                return false;
+            }
+
+            // 场景3: 小batch且K/M双中等以上且中等空间维且K非16对齐
+            if (params.cubeMathType != ALLOW_FP32_DOWN_PRECISION && params.cubeMathType != USE_HF32 &&
+                batchDim < BMM_FP32_DEG_MAX_BATCH && cOutDim >= BMM_FP32_DEG_MIN_COUT &&
+                cInDim >= BMM_FP32_DEG_MIN_CIN && dhwDim >= BMM_FP32_DEG_MIN_DHW && dhwDim < BMM_FP32_MAX_DHW &&
+                cOutDim % BMM_FP32_DEG_COUT_ALIGN != 0) {
+                OP_LOGD("fp32 KEEP_DTYPE with small batch(<%ld), mid K(>=%ld)/M(>=%ld), mid spatial dim([%ld, "
+                        "%ld)) and K(Cout) not aligned to %ld, bmm degrade, fallback to conv, D*H*W = %ld, "
+                        "batch = %ld, Cout = %ld, Cin = %ld.",
+                        BMM_FP32_DEG_MAX_BATCH, BMM_FP32_DEG_MIN_COUT, BMM_FP32_DEG_MIN_CIN, BMM_FP32_DEG_MIN_DHW,
+                        BMM_FP32_MAX_DHW, BMM_FP32_DEG_COUT_ALIGN, dhwDim, batchDim, cOutDim, cInDim);
+                return false;
+            }
+            // 场景4: 大batch且K*M双大
+            if (params.cubeMathType != ALLOW_FP32_DOWN_PRECISION && params.cubeMathType != USE_HF32 &&
+                batchDim >= BMM_FP32_DEG_MAX_BATCH && cOutDim * cInDim >= BMM_FP32_DEG_COUT_CIN_LARGE &&
+                dhwDim < BMM_FP32_DEG_MAX_DHW) {
+                OP_LOGD("fp32 KEEP_DTYPE with large batch(>=%ld), large K*M(>=%ld) and spatial dim(<%ld), bmm "
+                        "degrade, fallback to conv, D*H*W = %ld, batch = %ld, Cout = %ld, Cin = %ld.",
+                        BMM_FP32_DEG_MAX_BATCH, BMM_FP32_DEG_COUT_CIN_LARGE, BMM_FP32_DEG_MAX_DHW, dhwDim, batchDim,
+                        cOutDim, cInDim);
                 return false;
             }
         }
