@@ -151,9 +151,6 @@ private:
     __aicore__ inline void ComputeOutput(uint32_t curA)
     {
         LocalTensor<T> tempY = tempBuf_.Get<T>();
-        // TransDataTo5HD reads complete tiles, including the A/R padding.
-        Duplicate(tempY.template ReinterpretCast<uint32_t>(), uint32_t(0),
-                  tileA_ * rAlign_ * sizeof(T) / sizeof(uint32_t));
         if (hasGamma_ && hasBeta_) {
             Normalize<true, true>(tempY, rstdLocal_, curA);
         } else if (hasGamma_) {
@@ -336,8 +333,7 @@ private:
         DataCopyExtParams copy;
         copy.blockCount = curA;
         copy.blockLen = r_ * sizeof(T);
-        const uint32_t alignedBytes = (copy.blockLen + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
-        copy.srcStride = (rAlign_ * sizeof(T) - alignedBytes) / BLOCK_SIZE;
+        copy.srcStride = 0;
         copy.dstStride = 0;
         DataCopyPad(yGm_[row * r_], dst, copy);
         yQueue_.FreeTensor(dst);
