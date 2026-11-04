@@ -158,6 +158,15 @@ mega_recurrent_kda:
   options:
     - mega_recurrent_kda
 
+
+commit_recurrent_kda:
+  module: True
+  src:
+    - samples/commit_recurrent_kda
+    - test/commit_recurrent_kda
+  options:
+    - commit_recurrent_kda
+
 mega_recurrent_kda_replayssm:
   module: false
   src:

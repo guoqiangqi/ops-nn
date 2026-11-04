@@ -1,35 +1,39 @@
 # mega_recurrent_kda
 
-依赖版本：CANNBot-DSL 0.8.0。
-
 ## 产品支持情况
 
 - Ascend 950。
-- TP4、TP8、TP16；模型 batch 为 1～32，`S=8`、`H=7168`、head dimension 为 128。
-- 支持的 AIC 配额为 8、16、24、28、32，对应 AIV 配额至少为 AIC 的两倍。
+- TP4、TP8、TP16，对应 `N=24/12/6`；`H=7168`、`D=128`、`P=N*D`。
+- 支持 8、16、24、28、32 AIC 配额，AIV 配额至少为 AIC 的两倍。
+- 输入支持 BSH 和 TH；每段序列长度为任意正整数，`B<=max_batch`，默认 `max_batch=512`。
 
 ## 功能说明
 
-`mega_recurrent_kda` 将 QKV、decay、beta、output-gate 投影、causal Conv1D + SiLU、Q/K 归一化、recurrent KDA、RMSNorm、output gating 和输出投影融合为一次 mixed AIC/AIV kernel 调用。
+`mega_recurrent_kda` 完成 QKV、decay、beta、output-gate 投影、causal Conv1D + SiLU、Q/K 归一化、recurrent KDA、RMSNorm、output gating 和输出投影，并保存供 Commit 使用的 U、K、decay 记录。实现位于 [`mega_recurrent_kda.py`](mega_recurrent_kda.py)。
 
-全部实现位于 [`mega_recurrent_kda.py`](mega_recurrent_kda.py)。公开接口包含 20 个参数，核数由设备配额决定。算子读取输入设备当前 stream 的有效 AIC 配额，超过 32 时按 32 启动；截断后的配额须属于上述支持集合，AIV 配额也必须满足要求。
+算子通过 `state_indices` 读取 PA 状态池。`checkpoint_state` 只读，`conv_state` 和三个记录缓冲区原地更新。接受候选前缀后，由独立的 [`commit_recurrent_kda`](../commit_recurrent_kda/README.md) 更新 checkpoint。
 
-### TP 与 batch 的对应关系
+### 输入布局与 TP
 
-`N=96/TP`，`D=128`，`P=N*D`。本样例的实际输入为 `[B,8,7168]`，其中 `B=model_batch*TP`。模型 batch 和算子输入的第一维 B 含义不同：
+| TP | N | P |
+|---:|---:|---:|
+| 4 | 24 | 3072 |
+| 8 | 12 | 1536 |
+| 16 | 6 | 768 |
 
-| TP | N | P | 模型 batch | 算子 B |
-|---:|---:|---:|:---|:---|
-| 4 | 24 | 3072 | 1～32 | 4、8、…、128 |
-| 8 | 12 | 1536 | 1～32 | 8、16、…、256 |
-| 16 | 6 | 768 | 1～32 | 16、32、…、512 |
+- BSH：`hidden_states=[B,S,H]`，`cu_seqlens=None`。
+- TH：`hidden_states=[T,H]`，必须提供 `cu_seqlens=[B+1]`；第 b 段长度为相邻前缀和之差，`T` 为总 token 数。
+- 公开接口不要求 B 是 TP 的倍数，S 也不限于 8。
+- 等长 S8、`B=model_batch*TP` 且 `model_batch` 为 1～32 时使用原优化调度；其他合法形状使用设备端动态长度路径。
 
-`rms_norm_eps` 控制输出 RMSNorm，作为运行时 FP32 scalar 传入；Q/K 归一化固定使用 `1e-6`。
+## 实现结构
+
+Mega 与 Commit 各自在算子文件内通过 `InputValidation` 校验输入和保护原位缓冲区；两者共享进程内的调用锁及完成事件，无需额外的校验文件。变长路径按 `SequenceProjectionStage`、`SequenceConvStage` 和 `SequenceRecurrentStage` 组织缓冲区及计算方法，由 `VariableLengthKDAKernel` 负责内核入口和阶段调度。
 
 ## 函数原型
 
 ```python
-mega_recurrent_kda(
+def mega_recurrent_kda(
     hidden_states: torch.Tensor,
     qkv_projection_weight: torch.Tensor,
     decay_projection_a_weight: torch.Tensor,
@@ -40,81 +44,88 @@ mega_recurrent_kda(
     output_projection_weight: torch.Tensor,
     conv1d_weight: torch.Tensor,
     conv_state: torch.Tensor,
-    recurrent_state: torch.Tensor,
-    conv_state_indices: torch.Tensor,
-    ssm_state_indices: torch.Tensor,
+    checkpoint_state: torch.Tensor,
+    replay_u: torch.Tensor,
+    replay_k: torch.Tensor,
+    replay_decay: torch.Tensor,
+    state_indices: torch.Tensor,
     conv_num_accepted_tokens: torch.Tensor,
-    num_accepted_tokens: torch.Tensor,
     A_log: torch.Tensor,
     dt_bias: torch.Tensor,
     scale: float,
     lower_bound: float,
-    rms_norm_eps: float = 1e-5) -> torch.Tensor
+    rms_norm_eps: float = 1e-5,
+    cu_seqlens: torch.Tensor | None = None,
+    max_batch: int = 512,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    ...
 ```
 
-模块路径为 `mega_recurrent_kda.mega_recurrent_kda`。除 `rms_norm_eps` 外均为必选参数。
+模块路径为 `mega_recurrent_kda.mega_recurrent_kda`。核配额由输入设备当前 stream 决定，不增加 `core_num` 参数。
 
 ## 参数说明
 
-输入布局固定为 BSH。下表的 B、N、P 由上方 TP 对应关系决定，`S=8`、`H=7168`、`D=128`。
+C 表示两个 PA 池共同的块数量，L 表示 Conv 缓存行数，R 表示记录的 token 容量；它们均与计算核数无关。R 至少覆盖本轮最长序列。
 
-| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型/存储 | 维度(shape) |
-|:---|:---|:---|:---|:---|:---|
-| `hidden_states` | Tensor | 必选 | 输入 hidden states。 | bfloat16 / ND | `[B,S,H]` |
-| `qkv_projection_weight` | Tensor | 必选 | Q/K/V 投影，输出通道顺序为 Q、K、V。 | bfloat16 / NZ | `[3*P,H]` |
-| `decay_projection_a_weight` | Tensor | 必选 | decay 第一级投影。 | bfloat16 / NZ | `[D,H]` |
-| `decay_projection_b_weight` | Tensor | 必选 | decay 第二级投影。 | bfloat16 / NZ | `[P,D]` |
-| `beta_projection_weight` | Tensor | 必选 | 每个 head 的 beta 投影。 | bfloat16 / NZ | `[N,H]` |
-| `output_gate_projection_weight` | Tensor | 必选 | output-gate 投影。 | bfloat16 / NZ | `[P,H]` |
-| `output_norm_weight` | Tensor | 必选 | 各 head 共享的 RMSNorm 权重。 | float32 / ND | `[D]` |
-| `output_projection_weight` | Tensor | 必选 | 将 gated head 输出投影回隐藏维度。 | bfloat16 / NZ | `[H,P]` |
-| `conv1d_weight` | Tensor | 必选 | Q/K/V Conv1D 权重；推荐使用首个 shape。 | bfloat16 / ND | `[3,N,4,D]`；兼容 `[4,3*P]`、`[3,4,D]` |
-| `conv_state` | Tensor | 必选 | Conv state 池，原地更新。 | bfloat16 / ND | `[C,L,3*P]` |
-| `recurrent_state` | Tensor | 必选 | recurrent state 池，原地更新。 | float32 / ND | `[R,N,D,D]` |
-| `conv_state_indices` | Tensor | 必选 | 每个 batch 的 Conv state 槽位。 | int32 / ND | `[B]` |
-| `ssm_state_indices` | Tensor | 必选 | batch-major token 对应的 recurrent state 槽位。 | int32 / ND | `[B*S]` |
-| `conv_num_accepted_tokens` | Tensor | 必选 | 选择 Conv 历史起点的 accepted 计数。 | int32 / ND | `[B]` |
-| `num_accepted_tokens` | Tensor | 必选 | 选择初始 recurrent state 的 accepted 计数。 | int32 / ND | `[B]` |
-| `A_log` | Tensor | 必选 | 每个 head 的 log decay 参数。 | float32 / ND | `[N]` |
-| `dt_bias` | Tensor | 必选 | 每个 head、每个通道的 decay bias。 | float32 / ND | `[N,D]` |
-| `scale` | float | 必选 | 有限的 query scale，常用值为 `128 ** -0.5`。 | float32 | - |
-| `lower_bound` | float | 必选 | decay gate 下界，范围为 `[-5,0]`。 | float32 | - |
-| `rms_norm_eps` | float | 可选 | 有限且大于零的输出 RMSNorm epsilon，默认值为 `1e-5`。 | float32 | - |
+| 参数名 | 可选/必选 | 描述 | 数据类型/存储 | 维度(shape) |
+|:---|:---|:---|:---|:---|
+| `hidden_states` | 必选 | BSH 或 TH 输入。 | BF16 / ND | `[B,S,H]` 或 `[T,H]` |
+| `qkv_projection_weight` | 必选 | Q/K/V 投影，通道顺序为 Q、K、V。 | BF16 / NZ | `[3*P,H]` |
+| `decay_projection_a_weight` | 必选 | decay 第一级投影。 | BF16 / NZ | `[D,H]` |
+| `decay_projection_b_weight` | 必选 | decay 第二级投影。 | BF16 / NZ | `[P,D]` |
+| `beta_projection_weight` | 必选 | 每个 head 的 beta 投影。 | BF16 / NZ | `[N,H]` |
+| `output_gate_projection_weight` | 必选 | output-gate 投影。 | BF16 / NZ | `[P,H]` |
+| `output_norm_weight` | 必选 | 各 head 共享的 RMSNorm 权重。 | FP32 / ND | `[D]` |
+| `output_projection_weight` | 必选 | 将 gated 输出映射回隐藏维度。 | BF16 / NZ | `[H,P]` |
+| `conv1d_weight` | 必选 | Q/K/V 的 K=4 Conv 权重。 | BF16 / ND | `[4,3*P]`、`[3,N,4,D]` 或 `[3,4,D]` |
+| `conv_state` | 必选 | PA Conv 状态池，输入并原地输出。 | BF16 / ND | `[C,L,3*P]` |
+| `checkpoint_state` | 必选 | PA checkpoint 状态池，只读。 | FP32 / ND | `[C,N,D,D]` |
+| `replay_u` | 必选 | 保存递推更新量 U，原地输出。 | FP32 / ND | `[max_batch,N,R,D]` |
+| `replay_k` | 必选 | 保存归一化 key，原地输出。 | FP16 / ND | `[max_batch,N,R,D]` |
+| `replay_decay` | 必选 | 保存递推衰减因子，原地输出。 | FP32 / ND | `[max_batch,N,R,D]` |
+| `state_indices` | 必选 | 每个逻辑 batch 在两个 PA 池中的槽号。 | int32 / ND | `[B]` |
+| `conv_num_accepted_tokens` | 必选 | 选择已有 Conv 历史窗口。 | int32 / ND | `[B]` |
+| `A_log` | 必选 | 每个 head 的 log decay 参数。 | FP32 / ND | `[N]` |
+| `dt_bias` | 必选 | 每个 head、通道的 decay bias。 | FP32 / ND | `[N,D]` |
+| `scale` | 必选 | 有限的 query scale，常用 `128**-0.5`。 | float，运行时 FP32 | - |
+| `lower_bound` | 必选 | decay gate 下界，范围 `[-5,0]`。 | float，运行时 FP32 | - |
+| `rms_norm_eps` | 可选 | 输出 RMSNorm epsilon，默认 `1e-5`。 | float，运行时 FP32 | - |
+| `cu_seqlens` | 条件必选 | TH 的严格递增序列长度前缀和；BSH 必须为 None。 | int32 或 int64 / ND | `[B+1]` |
+| `max_batch` | 可选 | 记录缓冲区 batch 容量，默认 512。 | 正整数 | - |
 
 ## 返回值说明
 
-返回连续的 BF16 Tensor，shape 为 `[B,S,H]`，位于输入设备。`conv_state` 和 `recurrent_state` 同时原地更新。
+显式返回 `(out, conv_state, replay_u, replay_k, replay_decay)`：
+
+- `out` 为连续 BF16 Tensor，与 `hidden_states` 的 shape 相同，位于同一 NPU。
+- 后四项分别与同名输入共享存储，为原位输出。
+- `checkpoint_state` 不在输出中，调用前后保持不变。
 
 ## 约束说明
 
-- 所有 Tensor 必须连续并位于同一 NPU，B 满足对应 TP 的范围和整除约束。
-- 六个投影权重使用 `FRACTAL_NZ`，逻辑 shape 保持输出通道在前。传入 allocation-root Tensor，不能传 view；`torch.nn.Parameter` 先调用 `.detach()`。
-- beta 权重对完整 `[N,H]` allocation root 做 NZ 转换，保留物理 padding。
-- `conv1d_weight` 和 `output_norm_weight` 保持 ND。兼容 Conv 布局每次调用都会转换，推荐预先准备 `[3,N,4,D]`。
-- `scale` 有限；`lower_bound` 属于 `[-5,0]`；`rms_norm_eps` 有限且大于零。这三个 scalar 均以运行时 FP32 值传入。
-- 计算全部 S 个 proposal token；accepted 计数选择初始历史和 state，不截断输出。
-- 一个设备上复用已编译的 callable。workspace 按设备和 shape 缓存；共享 workspace 的调用必须由调用方串行化。
+- 所有 Tensor 必须位于同一 NPU，参数类型必须为普通 `torch.Tensor`；Parameter 输入先 `.detach()`。
+- 六个投影权重使用 `FRACTAL_NZ`；其余 Tensor 使用 ND。除两个 PA 池外，Tensor 必须连续。
+- PA 池仅允许第 0 轴非连续，其余轴连续。第 0 轴 stride 不得导致块重叠；两个池的实际 `stride(0)` 分别传入 kernel，可以不同。
+- `state_indices` 范围为 `[0,C)`，同一次调用互不重复。槽 0 是普通有效槽。
+- TH 的前缀和首项为 0、末项为 T，严格递增；每段长度为正，总 token 数小于 `2**31`。BSH 不得传入非 None 的前缀和。
+- `L>=最长序列长度+2`，`R>=最长序列长度`；`max_batch` 为正整数且不小于 B。
+- `scale`、`lower_bound`、`rms_norm_eps` 必须可表示为有限 FP32；epsilon 转为 FP32 后须为正的正规数，至少为 `2**-126`。Q/K 归一化固定使用 `1e-6`。
+- 可写状态和记录缓冲区不得与其他输入重叠，也不得设置 `requires_grad=True`。
+- 接口用于推理；不支持 NPU graph capture。
 
-### 状态池语义
+### 状态池和记录语义
 
-Conv 索引范围为 `[0,C)`。槽 0 是不可写的空槽，对应 Conv 输出为零；同一次调用中的非零索引不能重复。历史起点为 `max(conv_num_accepted_tokens[b]-1,0)`，要求 `L>=S+2` 且起点加 3 不超过 L。每个非空槽的 `[0:2]` 写入选中历史的最后两行，`[2:S+2]` 写入当前 raw QKV；其他行和未选槽保持不变。
+每个 batch 通过同一个 `state_indices[b]` 访问 Conv 和 checkpoint 池。Conv 历史起点为 `max(conv_num_accepted_tokens[b]-1,0)`，读取 3 行；计数范围为 `[0,L-2]`。算子将所选历史的最后两行写回 `[0:2]`，本轮 raw QKV 的 BF16 值写入 `[2:length+2]`。
 
-Recurrent 索引范围为 `[0,R)`，槽 0 有效，且 `R>=B*S`。初始状态来自 `ssm_state_indices[b*S+max(num_accepted_tokens[b]-1,0)]`；每个 token 的新状态写入 `ssm_state_indices[b*S+t]`。不同 batch 使用的 recurrent 槽不能重叠。
-
-### Workspace
-
-GM workspace 包含 7 个 BF16 区域，行数均为 `B*S`，宽度为 `(P,P,P,P,P,16*ceil(N/16),128)`，另有 FP32 `[128,128]` norm scratch。
-
-为在同一编译契约内处理三种 NZ 权重布局，内部保留未使用权重槽的存储描述；完整 TP sweep 约保留 370 MiB 的未使用槽存储。当前 TP 的实际权重直接传入，不复制到这些槽中。调用方应在设备内存预算中计入这部分缓存。
+三个 replay 缓冲区按逻辑 batch 寻址，只写 `[b,:,0:length[b],:]`，不按 PA 槽号寻址。未选状态槽、PA 间隙、未使用 batch 和记录尾部保持原值。记录必须在下一轮覆盖前交给 Commit 使用。
 
 ## 调用示例
 
-在仓库根目录执行时设置 `PYTHONPATH=samples`，或将 samples 加入 Python 模块搜索路径。以下变量按参数表预先准备，六个投影权重在初始化时转为 NZ，后续直接复用：
+从仓库根目录导入时设置 `PYTHONPATH=samples`。以下变量按参数表准备，六个投影权重预先转换为 NZ：
 
 ```python
 import torch
 import torch_npu
-
 from mega_recurrent_kda.mega_recurrent_kda import mega_recurrent_kda
 
 
@@ -123,68 +134,100 @@ def to_nz(weight):
     return torch_npu.npu_format_cast(value, torch_npu.Format.FRACTAL_NZ)
 
 
-qkv_weight = to_nz(qkv_weight)
-decay_a_weight = to_nz(decay_a_weight)
-decay_b_weight = to_nz(decay_b_weight)
-beta_weight = to_nz(beta_weight)
-output_gate_weight = to_nz(output_gate_weight)
-output_projection_weight = to_nz(output_projection_weight)
-
-out = mega_recurrent_kda(hidden_states, qkv_weight, decay_a_weight, decay_b_weight, beta_weight,
-    output_gate_weight, output_norm_weight, output_projection_weight, conv1d_weight, conv_state, recurrent_state,
-    conv_state_indices, ssm_state_indices, conv_num_accepted_tokens, num_accepted_tokens,
-    A_log, dt_bias, 128**-0.5, -5.0, 1e-5)
+out, conv_state, replay_u, replay_k, replay_decay = mega_recurrent_kda(
+    hidden_states=hidden_states,
+    qkv_projection_weight=to_nz(qkv_weight),
+    decay_projection_a_weight=to_nz(decay_a_weight),
+    decay_projection_b_weight=to_nz(decay_b_weight),
+    beta_projection_weight=to_nz(beta_weight),
+    output_gate_projection_weight=to_nz(output_gate_weight),
+    output_norm_weight=output_norm_weight,
+    output_projection_weight=to_nz(output_weight),
+    conv1d_weight=conv1d_weight,
+    conv_state=conv_state,
+    checkpoint_state=checkpoint_state,
+    replay_u=replay_u,
+    replay_k=replay_k,
+    replay_decay=replay_decay,
+    state_indices=state_indices,
+    conv_num_accepted_tokens=conv_num_accepted_tokens,
+    A_log=A_log,
+    dt_bias=dt_bias,
+    scale=128**-0.5,
+    lower_bound=-5.0,
+    cu_seqlens=None,  # BSH；TH 输入时传对应的 [B+1] 前缀和
+    max_batch=max_batch,
+)
 ```
 
-需要指定有效核配额时，由调用方设置当前 stream，再调用同一入口；算子接口保持不变：
-
-```python
-stream = torch.npu.Stream()
-torch.npu.synchronize()
-torch.npu.set_stream_limit(stream, cube_num=16, vector_num=32)
-try:
-    with torch.npu.stream(stream):
-        out = mega_recurrent_kda(*arguments, 128**-0.5, -5.0, 1e-5)
-        torch.npu.synchronize()
-finally:
-    torch.npu.synchronize()
-    torch.npu.reset_stream_limit(stream)
-```
-
-示例中的 `arguments` 为前 17 个 Tensor 参数。切换 stream 前必须保证输入已就绪；读取结果前等待计算完成。
+权重转换应在初始化时完成并复用。需要指定有效核配额时，由调用方通过 `torch.npu.set_stream_limit` 设置当前 stream；输入就绪及结果读取前应正确同步 stream。
 
 ## 编译与精度测试
 
-需要可用的 CANN、CANNBot-DSL、PyTorch 和 torch_npu 环境。仓库根目录可运行：
+需要可用的 CANN、CANNBot-DSL、PyTorch 和 torch_npu 环境。在仓库根目录运行：
 
 ```bash
 PYTHONPATH=samples python -c 'from mega_recurrent_kda.mega_recurrent_kda import export_mega_recurrent_kda; export_mega_recurrent_kda()'
-python -m pytest -q test/mega_recurrent_kda/test_mega_recurrent_kda.py -m npu
+python -B -m pytest -q test/mega_recurrent_kda/test_mega_recurrent_kda.py
 ```
 
-测试脚本内联独立 CPU golden，作为 NPU 输出和状态的参考，不依赖其他算子的测试文件。覆盖 TP4/8/16、当前硬件与 stream 支持的 8/16/24/28/32 配额、短 batch、尾块及重复调用。切换 stream 前显式等待输入与参考状态初始化完成。数值容差为 `atol=rtol=0.005`，不可变槽位使用零容差。
+Native 导出名为 `mega_recurrent_kda`、`mega_recurrent_kda_tp8`、`mega_recurrent_kda_tp4`，分别对应 TP16、TP8、TP4。应用使用 checked Python 入口；原生导出的工作区参数属于内部 ABI。
 
-Snapshot 检查全部 8 个 token 的 FP32 状态快照及完整 Conv 状态池，包含 TP8 模型 batch 25 的回归用例。
+测试覆盖 BSH/TH、不同正序列长度、TP4/8/16、PA 第 0 轴步长、原位输出别名、checkpoint 只读和非法参数拒绝。文件保留独立 CPU FP32/FP64 参考；当前 NPU pytest 使用 FP32 参考。一般容差为 `atol=rtol=0.005`，模型 batch 为 1 的 S8 输出使用 `atol=5e-5, rtol=0.005`；不可变区域使用零容差。使用 `-m functional` 或 `-m interception` 分别选择功能和拦截用例。
 
-## 性能
+## 确定性计算
 
-测试设备为 Ascend 950，CANN 9.2.0-beta.2。
+精度测试按数值容差校验，不承诺与 CPU 逐位一致。
 
-性能测试覆盖 TP4/8/16 × 模型 batch 1/8/16/32 × 8/16/24/32 AIC，共 48 个代表点，精度检查全部通过。表中核数为 AIC 数，对应 AIV 配额为其两倍；32 AIC 列使用 32 AIC / 64 AIV。
+## 调度优化与历史性能
 
-下表为代表点的设备耗时均值，单位 μs。每点采集 20 次样本，每次恢复初始状态并驱逐 224 MiB L2；状态恢复、清 L2 和采集导出不计入设备耗时。
+本实现迁移了目标分支 `a84938c` 的 TP8 checkpoint 双缓冲、head 流水、辅助投影分块选择和输出投影尾块均衡。checkpoint 预取通过 `state_indices` 与实际第 0 轴步长寻址；Replay 保持 `[max_batch,N,R,D]` 布局和 FP32 U。投影已恢复上游普通 FP32 硬件累加，移除了此前新增的补偿部分和与补偿缓冲区。其他序列长度和 TH 输入继续使用现有动态路径。
 
-| TP | 模型 batch | 算子 batch | 8 AIC avg μs | 16 AIC avg μs | 24 AIC avg μs | 32 AIC avg μs |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4 | 1 | 4 | 269.818 | 180.236 | 186.214 | 141.687 |
-| 4 | 8 | 32 | 1037.511 | 567.784 | 476.270 | 380.544 |
-| 4 | 16 | 64 | 2009.339 | 1055.065 | 842.428 | 636.223 |
-| 4 | 32 | 128 | 3963.959 | 2041.346 | 1550.625 | 1236.537 |
-| 8 | 1 | 8 | 194.358 | 133.502 | 131.743 | 104.715 |
-| 8 | 8 | 64 | 1035.579 | 563.970 | 438.012 | 336.539 |
-| 8 | 16 | 128 | 2000.528 | 1059.746 | 808.080 | 596.761 |
-| 8 | 32 | 256 | 3972.262 | 2045.795 | 1498.241 | 1176.206 |
-| 16 | 1 | 16 | 208.798 | 160.513 | 148.304 | 75.407 |
-| 16 | 8 | 128 | 1039.502 | 568.232 | 440.519 | 321.586 |
-| 16 | 16 | 256 | 2053.105 | 1065.384 | 819.283 | 599.755 |
-| 16 | 32 | 512 | 4096.337 | 2101.541 | 1560.862 | 1168.986 |
+以下数据和验证结论来自目标分支旧 ReplaySSM 接口，仅作为历史记录。该接口使用固定 S=8、连续 recurrent_state 和 FP16 U；这些结果不代表当前 PA / FP32 U 接口的实测性能或精度，本次合并未重新采集性能。
+
+### 目标分支历史记录
+
+
+测试设备为 Ascend 950DT（32 AIC / 64 AIV），CANNBot-DSL 0.8.0 发布包，
+PyTorch 2.12.0 / torch_npu 2.12.0，Python 3.12。
+
+32 AIC 覆盖 TP4/8/16 × 模型 batch 1～32 的全部 96 个 shape；另测模型 batch 1/8/16/32 的
+8/16/24/28 AIC 配额，共 144 个性能点。每点使用相同输入交错采集两版各 20 次样本；每次先恢复状态，
+再驱逐 224 MiB L2。仅统计 Verify mixed kernel，状态恢复、清 L2、编译、采集导出及后续 Replay Commit 不计入。
+表中核数为 AIC 数，AIV 配额为其两倍。
+
+32 AIC 下，TP8 的辅助投影按任务数选择 N64/N128 和 M64/M128 基本块，保证并行 Beta/Fa 阶段每核最多执行一个任务。
+辅助权重使用普通 L2 缓存；常规后端使用 M64/N256、K256 的 OProj，大行块后端使用 M256/N224，
+将 7168 个输出通道均分给 32 个 AIC。KDA 递推算术和公开接口保持不变，所有支持的 TP、batch 和核数配额
+复用一个 Native provider，无逐 shape 的导出配置。
+
+代表点设备耗时均值如下，单位 μs：
+
+| TP | 模型 batch | 算子 batch | 8 AIC avg μs | 16 AIC avg μs | 24 AIC avg μs | 28 AIC avg μs | 32 AIC avg μs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 1 | 4 | 257.187 | 165.754 | 171.825 | 169.551 | 124.587 |
+| 4 | 8 | 32 | 1051.250 | 563.626 | 451.493 | 405.395 | 324.925 |
+| 4 | 16 | 64 | 2037.477 | 1046.215 | 800.180 | 647.782 | 504.429 |
+| 4 | 32 | 128 | 4011.590 | 2032.752 | 1483.157 | 1215.638 | 950.677 |
+| 8 | 1 | 8 | 192.379 | 128.476 | 122.226 | 118.618 | 92.331 |
+| 8 | 8 | 64 | 1046.555 | 561.511 | 421.086 | 388.520 | 267.268 |
+| 8 | 16 | 128 | 2028.991 | 1056.574 | 768.682 | 649.981 | 481.050 |
+| 8 | 32 | 256 | 4031.232 | 2049.517 | 1420.064 | 1224.691 | 905.412 |
+| 16 | 1 | 16 | 160.270 | 115.154 | 82.129 | 77.974 | 70.806 |
+| 16 | 8 | 128 | 979.297 | 487.581 | 361.235 | 312.858 | 275.269 |
+| 16 | 16 | 256 | 1934.681 | 937.788 | 665.825 | 575.239 | 498.517 |
+| 16 | 32 | 512 | 3845.752 | 1849.745 | 1267.552 | 1106.225 | 938.110 |
+
+TP16 模型 batch 1 / 24 AIC 额外执行两轮各 80 次、互换起始次序的复测；上表该点合并全部 180 次样本。
+其均值约比同轮基线慢 0.835 μs（1.03%）；其余点最大变慢低于 0.8%。32 AIC 的全部 96 点最大变慢为 0.74%。
+
+同环境基线 `aa86b5f` 与目标分支原实现的 TP8 目标点对照：
+
+| TP | 模型 batch | 基线 μs | 当前 μs | 耗时降低 |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 8 | 278.330 | 267.268 | 3.97% |
+| 8 | 16 | 492.659 | 481.050 | 2.36% |
+
+验证完成 480 个 shape/配额组合的独立 CPU golden 检查，以及 24 项 NPU pytest，均无失败或跳过。
+144 个性能点的两版输出、Conv 和 U/K/decay 记录逐位一致。Native require 模式的运行缓存未产生 JIT 二进制，
+ReplaySSM 仅有一个 Native variant。完整统一编译用时 522.112 秒（8 分 42 秒）。
