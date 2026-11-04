@@ -511,6 +511,8 @@ def main():
     ap.add_argument("--trials", type=int, default=None)
     ap.add_argument("--reps", type=int, default=None)
     ap.add_argument("--inject", choices=["env", "source"], default=None)
+    ap.add_argument("--skip-build", action="store_true",
+                    help="env mode: skip the initial build+deploy (so with env hook already deployed)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -528,6 +530,8 @@ def main():
         cfg["reps"] = args.reps
     if args.inject:
         cfg["inject_mode"] = args.inject
+    if args.skip_build:
+        cfg["skip_build"] = True
     for k in ("aclnn_root", "repo_root"):
         if not os.path.isdir(cfg[k]):
             sys.exit("config %s not a dir, edit %s first" % (k, args.config))
@@ -552,8 +556,11 @@ def main():
         print("== dry run: %d candidates, commands:" % len(sp["space"]))
         if env_mode:
             print("   step1: apply env hook -> %s" % cfg["patch_file"])
-            print("   step2: source %s && cd %s && %s && cd %s && %s   (ONCE)" % (
-                cfg["cann_env_script"], cfg["repo_root"], cfg["build_cmd"], cfg["repo_root"], cfg["deploy_cmd"]))
+            if cfg.get("skip_build"):
+                print("   step2: SKIPPED (--skip-build, so with env hook assumed already deployed)")
+            else:
+                print("   step2: source %s && cd %s && %s && cd %s && %s   (ONCE)" % (
+                    cfg["cann_env_script"], cfg["repo_root"], cfg["build_cmd"], cfg["repo_root"], cfg["deploy_cmd"]))
             for tpl in cfg.get("per_candidate_cmds", []) + cfg.get("per_rep_cmds", []):
                 print("   step3: TUNER_BASE_M=<bm> TUNER_BASE_N=<bn> %s   (cwd=%s)" % (
                     fmt_cmd(tpl, cfg), cfg["aclnn_root"]))
@@ -568,8 +575,12 @@ def main():
 
     if env_mode:
         apply_env_patch(cfg)
-        build_and_deploy(cfg)
-        print("[note] verify on device via plog: 'api tiling: ... baseM: <bm> baseN: <bn>'")
+        if cfg.get("skip_build"):
+            print("[skip-build] 跳过 build+deploy：假设已部署带 env 钩子的 so，"
+                  "首轮组合请用 plog 'api tiling' 核对 baseM/baseN 生效")
+        else:
+            build_and_deploy(cfg)
+            print("[note] verify on device via plog: 'api tiling: ... baseM: <bm> baseN: <bn>'")
     run_shell(fmt_cmd(cfg["create_json_cmd"], cfg), cfg["aclnn_root"], int(cfg.get("timeout_sec", 3600)))
 
     done = load_done(cfg)
