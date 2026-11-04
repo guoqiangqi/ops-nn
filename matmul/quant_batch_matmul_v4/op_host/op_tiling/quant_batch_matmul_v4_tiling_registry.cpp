@@ -17,12 +17,14 @@
 #include "quant_batch_matmul_v4_perblock_tiling.h"
 #include "quant_batch_matmul_v4_pergroup_tiling.h"
 #include "arch35/adaptive_sliding_window_basic_api_v4_tiling.h"
+#include "arch35/adaptive_sliding_window_mx_basic_api_v4_tiling.h"
 #include "arch35/quant_batch_matmul_v4_asw_tiling.h"
 #include "arch35/quant_batch_matmul_v4_pergroup_arch35_tiling.h"
 #include "arch35/quant_batch_matmul_v4_pergroup_arch92_tiling.h"
 #include "arch35/quant_batch_matmul_v4_reg_base_tiling.h"
 #include "arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling.h"
 #include "quant_batch_matmul_v4_compile_info.h"
+#include "quant_batch_matmul_v4_tiling_info.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 
@@ -38,6 +40,7 @@ constexpr int32_t LUT_PRIORITY = 5;
 constexpr int32_t PERGROUP_ARCH35_PRIORITY = 6;
 constexpr int32_t WEIGHT_QUANT_MX_SWAT_PRIORITY = 7;
 constexpr int32_t PERGROUP_ARCH92_PRIORITY = 8;
+constexpr int32_t WEIGHT_QUANT_MX_BLAZE_ARCH92_PRIORITY = 9;
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", AdaptiveSlidingWindowBasicTilingV4, BASIC_PERBLOCK_PRIORITY);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4RegBase, REG_BASE_PRIORITY);
@@ -49,6 +52,8 @@ REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PergroupArch35T
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4WeightQuantMxSwatTiling,
                          WEIGHT_QUANT_MX_SWAT_PRIORITY);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PerGroupTiling, PERGROUP_ARCH92_PRIORITY);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", AdaptiveSlidingWindowMXBasicAPITilingV4,
+                         WEIGHT_QUANT_MX_BLAZE_ARCH92_PRIORITY);
 
 ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
 {
@@ -77,7 +82,19 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
         std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY, PERGROUP_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
     } else if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
-        vector<int32_t> registerList = {PERGROUP_ARCH92_PRIORITY, REG_BASE_PRIORITY};
+        const auto x1Desc = context->GetInputDesc(X1_IDX);
+        const auto x2Desc = context->GetInputDesc(X2_IDX);
+        const auto x1ScaleDesc = context->GetOptionalInputDesc(X1_SCALE_IDX);
+        const auto x2ScaleDesc = context->GetOptionalInputDesc(X2_SCALE_IDX);
+        const bool isMxA8W4 = x1Desc != nullptr && x2Desc != nullptr && x1ScaleDesc != nullptr &&
+                              x2ScaleDesc != nullptr && x1Desc->GetDataType() == ge::DT_FLOAT8_E4M3FN &&
+                              x1ScaleDesc->GetDataType() == ge::DT_FLOAT8_E8M0 &&
+                              ((x2Desc->GetDataType() == ge::DT_FLOAT4_E2M1 &&
+                                x2ScaleDesc->GetDataType() == ge::DT_FLOAT8_E8M0) ||
+                               (x2Desc->GetDataType() == Ops::NN::DT_HIFLOAT4 &&
+                                x2ScaleDesc->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE));
+        std::vector<int32_t> registerList = {isMxA8W4 ? WEIGHT_QUANT_MX_BLAZE_ARCH92_PRIORITY :
+                                                        PERGROUP_ARCH92_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (supportMmadS8S4) {
         vector<int32_t> regitserList = {LUT_PRIORITY};
