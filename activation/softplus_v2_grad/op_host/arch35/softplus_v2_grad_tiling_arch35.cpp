@@ -511,9 +511,9 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
             for (int64_t d = 0; d < tiling->split.axis; ++d)
                 outerTiles *= max_bro_shape_[d];
             int64_t maxCores = static_cast<int64_t>(compileInfo->coreNum);
-            if (outerTiles * tiling->split.a_o < maxCores) {
+            int64_t axisSize = max_bro_shape_[tiling->split.axis];
+            if (outerTiles > 0 && axisSize > 1 && outerTiles * tiling->split.a_o < maxCores) {
                 int64_t desired = maxCores / outerTiles;
-                int64_t axisSize = max_bro_shape_[tiling->split.axis];
                 int64_t candidate = axisSize / desired + (axisSize % desired != 0);
                 bool compactSuffix = true;
                 for (int64_t d = tiling->split.axis + 1; d < rank_; ++d) {
@@ -523,7 +523,7 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
                 int64_t copyOuter = 1;
                 for (int64_t d = tiling->split.axis; d < rank_ - kMaxNdDmaDims; ++d)
                     copyOuter *= (d == tiling->split.axis) ? candidate : max_bro_shape_[d];
-                if (compactSuffix && copyOuter > 8 && candidate < tiling->split.a_i) {
+                if (candidate > 0 && compactSuffix && copyOuter > 8 && candidate < tiling->split.a_i) {
                     tiling->split.a_i = candidate;
                     tiling->split.a_o = axisSize / candidate + (axisSize % candidate != 0);
                     int64_t rem = axisSize % candidate;
