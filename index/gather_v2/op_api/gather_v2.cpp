@@ -43,12 +43,6 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_INDIC
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_AXIS = {op::DataType::DT_INT32,
                                                                                    op::DataType::DT_INT64};
 
-// kirinx90 / kirin9030 支持的 self(x) 类型（保守精简，去掉 bf16/float8/complex 等）
-// 与 gather_v2_def.cpp 中 GetKirinCoreConfig 的 kirinXDataType 对齐
-static const std::initializer_list<op::DataType> KIRIN_AICORE_DTYPE_SUPPORT_LIST_SELF = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_INT8, op::DataType::DT_INT32,
-    op::DataType::DT_INT64};
-
 static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* indices, const aclTensor* axis)
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
@@ -56,14 +50,6 @@ static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* indices, con
         auto checkIndicesTypeD = CheckType(indices->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_INDICES);
         auto checkAxisTypeD = CheckType(axis->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_AXIS);
         return (checkSelfTypeD && checkIndicesTypeD && checkAxisTypeD);
-    }
-    // kirinx90 (DAV_3003) / kirin9030 (DAV_3113)：用精简的 KIRIN 列表检查
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_3003 || curArch == NpuArch::DAV_3113) {
-        auto checkSelfType = CheckType(self->GetDataType(), KIRIN_AICORE_DTYPE_SUPPORT_LIST_SELF);
-        auto checkIndicesType = CheckType(indices->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_INDICES);
-        auto checkAxisType = CheckType(axis->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_AXIS);
-        return (checkSelfType && checkIndicesType && checkAxisType);
     }
     auto checkSelfType = CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_SELF);
     auto checkIndicesType = CheckType(indices->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_INDICES);
