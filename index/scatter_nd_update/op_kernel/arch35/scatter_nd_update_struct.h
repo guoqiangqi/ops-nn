@@ -89,5 +89,18 @@ public:
     int64_t updateColUbFactor = 0;
     int64_t colIndicesLoopSize = 0;
     int64_t colIndicesTailNum = 0;
+
+    /* 5162 (arch51) ND-DMA path: full var->varRef copy + ScatterDataCopy updates (assign
+     * semantics, no atomic). Phase-1: int32 indices, int32 offsets, updates in
+     * {float16, float, int32}; set by ScatterNdUpdateTiling::DoOpTilingFor5162Dma. */
+    int64_t isScatterDataCopy = 0;
+    int64_t ndDmaTotalIndices = 0;    // indices rows (numRows)
+    int64_t ndDmaUbIndicesFactor = 0; // indices rows per UB batch
+    int64_t ndDmaUbSliceFactor = 0;   // update slices per UB batch
+    int64_t ndDmaOneSliceAlign = 0;   // slice element count aligned up to UB block
+    int64_t ndDmaUbIndicesSize = 0;   // bytes, idx queue buffer
+    int64_t ndDmaUbOffsetSize = 0;    // bytes, offset queue buffer
+    int64_t ndDmaUbUpdateSize = 0;    // bytes, updates queue buffer
+    int64_t ndDmaCopyBlockElems = 0;  // elements per var-copy UB block
 };
 #endif

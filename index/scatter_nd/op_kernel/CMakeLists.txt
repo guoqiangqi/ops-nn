@@ -18,3 +18,8 @@ add_kernel_sources(
     KERNEL_SRC arch92/scatter_nd_apt.cpp
     COMPUTE_UNITS ascend960dt
 )
+# 5162(arch51) 专属入口：仅保留 ND-DMA(ScatterDataCopy)
+add_kernel_sources(
+    KERNEL_SRC arch51/scatter_nd_apt.cpp
+    COMPUTE_UNITS ascend5162
+)
