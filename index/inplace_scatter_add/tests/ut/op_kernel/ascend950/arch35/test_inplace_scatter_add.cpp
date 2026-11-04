@@ -95,6 +95,22 @@ void RunScatterAddCase(int64_t m, int64_t n, int64_t k, uint64_t blockLength, ui
     AscendC::GmFree(tiling);
 }
 
+// 用例侧规避 CPU debug 框架缺陷：host 侧直调 CANN AscendC::GetUintDivMagicAndShift 时，其内部
+// CountLeadingZeroImpl 依赖的 clz 在 npuchk UT 执行器（pre-push hook/CI 的逐用例进程跑法）的 stub 集
+// 未注册（恒返 0 → shift 恒 64），用例在该模式确定性失败。此处按 CANN
+// impl/basic_api/kernel_scalar.h GetUintDivMagicAndShiftImpl<uint32_t> 同公式本地计算：
+//   pos = 64 - clz(d)；shift = (popcount(d) == 1) ? pos - 1 : pos；magic = 2^32 * (2^shift - d) / d + 1
+// 前导零/位计数改用 host 编译器内建 __builtin_clzll/__builtin_popcountll（编译期展开为指令，不经
+// CPU debug stub 注册机制），直跑/npuchk 双执行模式输出一致；与 CANN 函数输出的等价性已在直跑模式
+// 交叉验证（多组 divisor 的 magic/shift 对照相等）后固化。
+void LocalUintDivMagicAndShiftU32(uint32_t& magic, uint32_t& shift, uint32_t divisor)
+{
+    const int64_t pos = INT64_C(64) - static_cast<int64_t>(__builtin_clzll(divisor));
+    const int64_t cnt1 = static_cast<int64_t>(__builtin_popcountll(divisor));
+    shift = static_cast<uint32_t>(cnt1 == 1 ? pos - INT64_C(1) : pos);
+    magic = static_cast<uint32_t>((INT64_C(1) << 32) * ((INT64_C(1) << shift) - divisor) / divisor + INT64_C(1));
+}
+
 } // namespace
 
 class inplace_scatter_add_arch35_test : public testing::Test {
@@ -137,17 +153,17 @@ TEST_F(inplace_scatter_add_arch35_test, can_use_32bit_loop_guard)
     uint32_t magic = 0;
     uint32_t shift = 0;
     // d=3（非 2 的幂，shift=2）：UintDiv 首错点 3*2^30=3221225472
-    AscendC::GetUintDivMagicAndShift<uint32_t>(magic, shift, 3);
+    LocalUintDivMagicAndShiftU32(magic, shift, 3);
     EXPECT_EQ(shift, 2U);
     EXPECT_TRUE(NsInplaceScatterAdd::CanUse32BitLoop(UINT64_C(3) * (UINT64_C(1) << 30), 3, shift));
     EXPECT_FALSE(NsInplaceScatterAdd::CanUse32BitLoop(UINT64_C(3) * (UINT64_C(1) << 30) + 3, 3, shift));
     // d=4（2 的幂，shift=2）：阈值为 2^32，uint32 域内无额外限制，仅乘积回绕判 false
-    AscendC::GetUintDivMagicAndShift<uint32_t>(magic, shift, 4);
+    LocalUintDivMagicAndShiftU32(magic, shift, 4);
     EXPECT_EQ(shift, 2U);
     EXPECT_TRUE(NsInplaceScatterAdd::CanUse32BitLoop(UINT32_MAX, 4, shift));
     EXPECT_FALSE(NsInplaceScatterAdd::CanUse32BitLoop(UINT64_C(0x100000000), 4, shift));
     // d=1200000000（shift=31）：UintDiv 首错点 2*1200000000=2400000000
-    AscendC::GetUintDivMagicAndShift<uint32_t>(magic, shift, 1200000000U);
+    LocalUintDivMagicAndShiftU32(magic, shift, 1200000000U);
     EXPECT_EQ(shift, 31U);
     EXPECT_TRUE(NsInplaceScatterAdd::CanUse32BitLoop(UINT64_C(2400000000), 1200000000U, shift));
     EXPECT_FALSE(NsInplaceScatterAdd::CanUse32BitLoop(UINT64_C(2400000001), 1200000000U, shift));
