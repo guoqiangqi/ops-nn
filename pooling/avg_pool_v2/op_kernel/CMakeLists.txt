@@ -10,9 +10,16 @@
 
 add_kernel_sources(
     KERNEL_SRC avg_pool_v2_apt.cpp
-    COMPUTE_UNITS ascend950 ascend350 mc62 ascend960dt ascend5162
+    COMPUTE_UNITS ascend950 ascend350 mc62 ascend960dt
     SIMPLIFIED_KEY 0
     IMPL_MODE high_performance,high_precision
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
+)
+add_kernel_sources(
+    KERNEL_SRC avg_pool_v2_apt.cpp
+    COMPUTE_UNITS ascend5162
+    SIMPLIFIED_KEY 0
+    IMPL_MODE high_performance,high_precision
+    AUTO_SYNC false
 )
