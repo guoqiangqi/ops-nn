@@ -186,7 +186,8 @@ inline ge::graphStatus Gatherv2TilingBase::GetIndicesInfoAndCheck()
 inline ge::graphStatus Gatherv2TilingBase::GetAxisInfoAndCheck()
 {
     OP_CHECK_IF(!(Ops::Base::GetConstInt(context_, INPUT_AXIS_INDEX, axis_)),
-                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "axis", "null", "const int"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "axis", "null", "const int"),
+                return ge::GRAPH_FAILED);
 
     size_t min_x_dim = static_cast<size_t>(axis_ < 0 ? -axis_ : axis_ + 1);
     auto xAxisNum = xShape_.GetDimNum();
