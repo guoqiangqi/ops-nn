@@ -14,19 +14,22 @@
  */
 #pragma once
 
-#include "../../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
+#include "../../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_tiling.h"
+#include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 namespace optiling {
-class AdaptiveSlidingWindowMXBasicAPITilingV4 : public AdaptiveSlidingWindowMXBasicAPITiling {
+class AdaptiveSlidingWindowMXBasicAPITilingV4 : public AdaptiveSlidingWindowTiling {
 public:
     explicit AdaptiveSlidingWindowMXBasicAPITilingV4(gert::TilingContext* context)
-        : AdaptiveSlidingWindowMXBasicAPITiling(context)
+        : AdaptiveSlidingWindowTiling(context)
     {
         inputParams_.Reset();
+        ResetTilingData();
     }
     ~AdaptiveSlidingWindowMXBasicAPITilingV4() override = default;
 
     uint64_t GetTilingKey() const override;
+    ge::graphStatus DoLibApiTiling() override;
 
 protected:
     uint32_t GetX1Idx() const override { return X1_INDEX_V4; }
@@ -43,11 +46,34 @@ protected:
     bool CheckDtype() const override;
     bool AnalyzeInputs() override;
     bool IsCapable() override;
-    bool IsWithoutBatchTilingData() const override;
-    uint64_t GetApiLevel(NpuArch npuArch) const override;
-    uint64_t GetKernelType() const override;
+
+    void ResetTilingData() override;
+    const void* GetTilingData() const override;
+    bool CalcBasicBlock() override;
+    void AnalyseFullLoadInfo() override;
+    void CalcTailRoundBasicBlockSplit() override;
+    bool CalL1Tiling() override;
+    void SetTilingData() override;
 
 private:
+    struct MxL1EstimateParams {
+        uint64_t kL1;
+        uint64_t scaleKL1;
+        uint64_t baseM;
+        uint64_t baseN;
+        bool isAFullLoad;
+    };
+
     bool CheckMxShapes() const;
+    void UpdateAFullLoadStatus();
+    uint64_t DeriveScaleKL1(uint32_t scaleFactorA, uint64_t stepKa, uint32_t scaleFactorB, uint64_t stepKb,
+                            uint64_t baseK) const;
+    void CalculateNBufferNum();
+    uint64_t CalcUsedL1Size(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
+    uint64_t CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype, ge::DataType scaleDtype) const;
+    void SetWithoutBatchTilingData();
+
+    DequantBmm::QuantBatchMatmulV3BasicAPITilingData mxTilingData_{};
+    DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData withoutBatchTilingData_{};
 };
 } // namespace optiling

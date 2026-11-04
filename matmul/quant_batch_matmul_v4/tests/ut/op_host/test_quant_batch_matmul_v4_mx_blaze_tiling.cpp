@@ -12,24 +12,77 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <type_traits>
 
 #include "tiling_context_faker.h"
 #include "platform/platform_infos_def.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_v4_tiling.h"
 
 namespace {
 using MxTilingData = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData;
 static_assert(sizeof(MxTilingData) == 56, "V4 MX uses the shared 56-byte compact ABI");
+static_assert(
+    std::is_base_of<optiling::AdaptiveSlidingWindowTiling, optiling::AdaptiveSlidingWindowMXBasicAPITilingV4>::value,
+    "V4 MX reuses the ASW tiling pipeline");
+static_assert(!std::is_base_of<optiling::AdaptiveSlidingWindowMXBasicAPITiling,
+                               optiling::AdaptiveSlidingWindowMXBasicAPITilingV4>::value,
+              "V4 MX must not inherit V3 MX strategy or serialization state");
 
 class MxV4Probe : public optiling::AdaptiveSlidingWindowMXBasicAPITilingV4 {
 public:
     explicit MxV4Probe(gert::TilingContext* context) : AdaptiveSlidingWindowMXBasicAPITilingV4(context) {}
     using AdaptiveSlidingWindowMXBasicAPITilingV4::GetShapeAttrsInfo;
     using AdaptiveSlidingWindowMXBasicAPITilingV4::IsCapable;
+    using AdaptiveSlidingWindowMXBasicAPITilingV4::ResetTilingData;
     const optiling::QuantBatchMatmulInfo& Inputs() const { return inputParams_; }
+    const MxTilingData& CompactData() const { return *static_cast<const MxTilingData*>(GetTilingData()); }
+    size_t TilingDataSize() const { return tilingDataSize_; }
     void SetTensorApiEnabled(bool enabled) { tensorApiEnabled_ = enabled; }
     void SetAFullLoad(bool enabled) { isAFullLoad_ = enabled; }
     void SetArch(NpuArch arch) { compileInfo_.npuArch = arch; }
+    void ConfigureL1Case(bool hif4, bool fullLoad, uint64_t l1Size)
+    {
+        inputParams_.Reset();
+        inputParams_.opName = "QuantBatchMatmulV4";
+        inputParams_.mSize = 64UL;
+        inputParams_.nSize = 128UL;
+        inputParams_.kSize = 96UL;
+        inputParams_.aDtype = ge::DT_FLOAT8_E4M3FN;
+        inputParams_.bDtype = hif4 ? Ops::NN::DT_HIFLOAT4 : ge::DT_FLOAT4_E2M1;
+        inputParams_.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+        inputParams_.scaleDtype = hif4 ? Ops::NN::DT_HIFLOAT4_SCALE : ge::DT_FLOAT8_E8M0;
+        inputParams_.biasDtype = ge::DT_FLOAT16;
+        inputParams_.hasBias = true;
+        basicTiling_.baseM = 64U;
+        basicTiling_.baseN = 128U;
+        basicTiling_.baseK = 64U;
+        basicTiling_.stepKa = 2U;
+        basicTiling_.stepKb = 1U;
+        basicTiling_.scaleFactorA = 3U;
+        basicTiling_.scaleFactorB = 2U;
+        aicoreParams_.l1Size = l1Size;
+        isAFullLoad_ = fullLoad;
+    }
+    bool HasOriginalL1Windows() const
+    {
+        return basicTiling_.stepKa == 2U && basicTiling_.stepKb == 1U && basicTiling_.scaleFactorA == 3U &&
+               basicTiling_.scaleFactorB == 2U;
+    }
+    bool EvaluateAFullLoad(NpuArch arch, uint64_t mBlockCnt)
+    {
+        compileInfo_.npuArch = arch;
+        aicoreParams_.aicNum = 64UL;
+        aicoreParams_.l1Size = 512UL * 1024UL;
+        inputParams_.batchC = 1UL;
+        inputParams_.aDtype = ge::DT_FLOAT8_E4M3FN;
+        inputParams_.kSize = 96UL;
+        adaptiveWin_.baseM = 64UL;
+        adaptiveWin_.mBlockCnt = mBlockCnt;
+        adaptiveWin_.totalBlockCnt = 128UL;
+        AnalyseFullLoadInfo();
+        return isAFullLoad_;
+    }
     bool HasCleanSolverState() const
     {
         return !isAFullLoad_ && !isBFullLoad_ && !isABFullLoad_ && !isBf16Mix_ && !isBf16Opt_ && !enableUncache_ &&
@@ -200,6 +253,72 @@ private:
     gert::KernelRunContextHolder holder_;
 };
 } // namespace
+
+TEST(QuantBatchMatmulV4MxBlaze, ConstructorAndResetAlwaysUseCompactData)
+{
+    MxV4Probe tiling(nullptr);
+    EXPECT_EQ(tiling.TilingDataSize(), sizeof(MxTilingData));
+    EXPECT_EQ(tiling.CompactData().k, 0U);
+    tiling.ConfigureL1Case(true, true, 512UL * 1024UL);
+    ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.CompactData().k, 96U);
+    EXPECT_EQ(tiling.CompactData().scaleKL1, 128U);
+
+    tiling.ResetTilingData();
+    EXPECT_EQ(tiling.TilingDataSize(), sizeof(MxTilingData));
+    const auto& data = tiling.CompactData();
+    EXPECT_EQ(data.m, 0U);
+    EXPECT_EQ(data.n, 0U);
+    EXPECT_EQ(data.k, 0U);
+    EXPECT_EQ(data.baseK, 0U);
+    EXPECT_EQ(data.kAL1, 0U);
+    EXPECT_EQ(data.kBL1, 0U);
+    EXPECT_EQ(data.scaleKL1, 0U);
+    EXPECT_EQ(data.nBufferNum, 0U);
+    EXPECT_EQ(data.isBias, 0U);
+    EXPECT_EQ(data.mBaseTailSplitCnt, 1U);
+    EXPECT_EQ(data.nBaseTailSplitCnt, 1U);
+    EXPECT_EQ(data.weightMustHitL2, 1U);
+}
+
+TEST(QuantBatchMatmulV4MxBlaze, FourBuffersRequireSpareL1AndPreserveSolverWindows)
+{
+    for (bool hif4 : {false, true}) {
+        for (bool fullLoad : {false, true}) {
+            // kL1=64, scaleKL1=min(3*2*64, 2*1*64)=128; logical K=96.
+            const uint64_t bDataBytes = 128UL * 64UL / 2UL * 4UL;
+            const uint64_t bScaleBytes = 128UL * 2UL * (hif4 ? 4UL : 2UL) * 2UL;
+            const uint64_t biasBytes = 128UL * 2UL * 2UL;
+            const uint64_t aBytes = fullLoad ? 64UL * 128UL + 64UL * 4UL : 64UL * 64UL * 4UL + 64UL * 4UL * 2UL;
+            const uint64_t fourBufferBytes = aBytes + bDataBytes + bScaleBytes + biasBytes;
+            for (uint64_t spareBytes : {0UL, 1UL}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "hif4=" << hif4 << ", fullLoad=" << fullLoad << ", spareBytes=" << spareBytes);
+                MxV4Probe tiling(nullptr);
+                tiling.ConfigureL1Case(hif4, fullLoad, fourBufferBytes + spareBytes);
+                ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+                const auto& data = tiling.CompactData();
+                EXPECT_EQ(data.k, 96U);
+                EXPECT_EQ(data.kAL1, 64U);
+                EXPECT_EQ(data.kBL1, 64U);
+                EXPECT_EQ(data.scaleKL1, 128U);
+                EXPECT_EQ(data.nBufferNum, spareBytes == 0UL ? 2U : 4U);
+                EXPECT_TRUE(tiling.HasOriginalL1Windows());
+            }
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV4MxBlaze, AFullLoadUsesArchitectureWindow)
+{
+    MxV4Probe tiling(nullptr);
+    for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        EXPECT_TRUE(tiling.EvaluateAFullLoad(arch, 4UL)); // 64 cores have an ASW window length of 8.
+        EXPECT_FALSE(tiling.EvaluateAFullLoad(arch, 8UL));
+        EXPECT_FALSE(tiling.EvaluateAFullLoad(arch, 3UL)); // M blocks must divide the core count.
+        EXPECT_FALSE(tiling.EvaluateAFullLoad(arch, 0UL));
+    }
+}
 
 TEST(QuantBatchMatmulV4MxBlaze, BothArchitecturesSerializeMixedModesAndLogicalKTails)
 {

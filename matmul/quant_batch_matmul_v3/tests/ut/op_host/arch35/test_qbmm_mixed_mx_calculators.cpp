@@ -146,4 +146,42 @@ TEST(QuantBatchMatmulMixedMxCalculators, L1WindowsFitWithIndependentScaleBudgets
         }
     }
 }
+
+TEST(QuantBatchMatmulMixedMxCalculators, AFullLoadReservesPhysicalKTailBeforeSolvingB)
+{
+    constexpr uint64_t baseM = 256UL;
+    constexpr uint64_t baseN = 16UL;
+    constexpr uint64_t baseK = 64UL;
+    // Four B base blocks reach the existing 128-byte K-axis transfer target.
+    constexpr uint64_t stepKb = 4UL;
+    for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        for (bool hif4 : {false, true}) {
+            for (uint64_t k : {8UL, 64UL, 96UL, 192UL}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "arch=" << static_cast<int>(arch) << ", hif4=" << hif4 << ", k=" << k);
+                auto input = MakeMixedInput(hif4, k);
+                input.mSize = baseM;
+                const uint64_t groups = (k + 63UL) / 64UL;
+                const uint64_t residentABytes = baseM * groups * 64UL + baseM * groups * 2UL;
+                const uint64_t oneBDataBytes = baseN * baseK / 2UL;
+                const uint64_t oneBScaleBytes = baseN * (hif4 ? 4UL : 2UL);
+                auto info = MakePlatform(arch);
+                info.l1Size = residentABytes + 2UL * stepKb * (oneBDataBytes + oneBScaleBytes);
+                L1TilingDataCalculator calc(input, info, baseM, baseN, baseK);
+                ASSERT_TRUE(calc.Compute(L1TilingMode::A_L1_FULL_LOAD));
+                const auto& l1 = calc.GetOutput();
+                EXPECT_EQ(l1.stepKa_, groups);
+                EXPECT_EQ(l1.depthKa_, groups);
+                EXPECT_EQ(l1.stepKb_, stepKb);
+                EXPECT_EQ(l1.depthKb_, 2UL * stepKb);
+                EXPECT_EQ(l1.scaleFactorA_, 1UL);
+                EXPECT_EQ(l1.scaleFactorB_, 1UL);
+                const uint64_t usedBytes = residentABytes + l1.depthKb_ * oneBDataBytes +
+                                           2UL * l1.stepKb_ * l1.scaleFactorB_ * oneBScaleBytes;
+                EXPECT_EQ(usedBytes, info.l1Size);
+                EXPECT_EQ(input.kSize, k); // Physical padding must not replace logical K.
+            }
+        }
+    }
+}
 } // namespace
