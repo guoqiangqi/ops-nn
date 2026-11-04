@@ -362,6 +362,65 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_self_Dim_fail)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
 
+// Static self is documented as 1-8D; a rank-0 self must be rejected before tiling.
+TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_self_scalar_fail)
+{
+    TensorDesc x_desc = TensorDesc({}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({}, ACL_INT8, ACL_FORMAT_ND);
+    const char* approximate = "none";
+    const char* quantMode = "static";
+    const char* roundMode = "rint";
+    int64_t dstType = static_cast<int64_t>(ACL_INT8);
+    auto ut = OP_API_UT(aclnnGeluQuant,
+                        INPUT(x_desc, scale_desc, (aclTensor*)nullptr, approximate, quantMode, roundMode, dstType),
+                        OUTPUT(y_desc, (aclTensor*)nullptr));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// A rank-0 y violates the same 1-8D contract and must not reach the tiling kernels.
+TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_static_y_scalar_fail)
+{
+    TensorDesc x_desc = TensorDesc(
+        {
+            4,
+        },
+        ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({}, ACL_INT8, ACL_FORMAT_ND);
+    const char* approximate = "none";
+    const char* quantMode = "static";
+    const char* roundMode = "rint";
+    int64_t dstType = static_cast<int64_t>(ACL_INT8);
+    auto ut = OP_API_UT(aclnnGeluQuant,
+                        INPUT(x_desc, scale_desc, (aclTensor*)nullptr, approximate, quantMode, roundMode, dstType),
+                        OUTPUT(y_desc, (aclTensor*)nullptr));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// Dynamic outScale is documented as 1-7D; a rank-0 outScale must be rejected.
+TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_dynamic_outScale_scalar_fail)
+{
+    TensorDesc x_desc = TensorDesc({64, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({64, 5}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc outScale_desc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
+    const char* approximate = "none";
+    const char* quantMode = "dynamic";
+    const char* roundMode = "rint";
+    int64_t dstType = static_cast<int64_t>(ACL_INT8);
+    auto ut = OP_API_UT(aclnnGeluQuant,
+                        INPUT(x_desc, scale_desc, (aclTensor*)nullptr, approximate, quantMode, roundMode, dstType),
+                        OUTPUT(y_desc, outScale_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
 // 动态 self 维度为1维
 TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_dynamic_self_Dim_fail)
 {

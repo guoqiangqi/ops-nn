@@ -499,6 +499,27 @@ const auto GeluQuantTestCases = ::testing::Values(
         69120, // expect
         false,
         false // others
+    },
+    // 11
+    GeluQuantData{
+        "none",
+        "static",
+        2,
+        "rint", // attr
+        {{}, {}}, // x is rank-0 and must be rejected
+        {{1}, {1}},
+        {{1}, {1}}, // input shape
+        {{}, {}}, // y is rank-0
+        {{1}, {1}},
+        {{1}, {1}}, // output shape
+        ge::DT_FLOAT,
+        ge::DT_FLOAT,                          // dtype
+        "static_fp32_fp32_none_scalar_x_fail", // debug info
+        ge::GRAPH_FAILED,
+        0,
+        0, // expect
+        false,
+        false // others
     });
 
 // Regbase
@@ -797,6 +818,27 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_not_full_kernel_split_end_axis", // debug info
+        ge::GRAPH_FAILED,
+        0,
+        0, // expect
+        false,
+        false // others
+    },
+    // 15
+    GeluQuantData{
+        "none",
+        "static",
+        2,
+        "rint", // attr
+        {{}, {}}, // x is rank-0 and must be rejected
+        {{1}, {1}},
+        {{1}, {1}}, // input shape
+        {{}, {}}, // y is rank-0
+        {{1}, {1}},
+        {{1}, {1}}, // output shape
+        ge::DT_FLOAT,
+        ge::DT_FLOAT,                          // dtype
+        "static_fp32_fp32_none_scalar_x_fail", // debug info
         ge::GRAPH_FAILED,
         0,
         0, // expect

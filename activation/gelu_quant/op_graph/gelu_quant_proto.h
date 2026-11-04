@@ -22,7 +22,8 @@ namespace ge {
 * @brief The fusion operator of Gelu activation function and quantum quantization.
 * @par Inputs:
 * @li x: A tensor. Type is DT_FLOAT32, DT_FLOAT16, DT_BF16.
-      Shape supports at least 2 dimensions (M,K1), and at most 8 dimensions.
+      Shape supports 1 to 8 dimensions when quant_mode is "static" and 2 to 8 dimensions
+      when quant_mode is "dynamic". Rank-0 input is not supported.
 * @li input_scale: An optional tensor. When quant_mode is "static",it is a required tensor.
 *     When quant_mode is "dynamic", it is an optional tensor.
 *     Data type is one of DT_FLOAT32, DT_FLOAT16, DT_BF16, and is consistent with x or has higher accuracy.

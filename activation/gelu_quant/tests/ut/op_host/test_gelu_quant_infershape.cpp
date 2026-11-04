@@ -42,6 +42,54 @@ TEST_F(GeluQuant, GeluQuant_infershape_case_0)
     EXPECT_EQ(output_scale.GetShape().GetDims(), expected_scale_shape);
 }
 
+TEST_F(GeluQuant, GeluQuant_infershape_scalar_x_fail)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GeluQuant"), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluQuant")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    gert::StorageShape x_shape = {{}, {}};
+    gert::StorageShape scale_shape = {{1}, {1}};
+    gert::StorageShape offset_shape = {{1}, {1}};
+    gert::StorageShape y_shape;
+    gert::StorageShape out_scale_shape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 2)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"approximate", Ops::NN::AnyValue::CreateFrom<string>("none")},
+                                  {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                                  {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")}})
+                      .InputShapes({&x_shape, &scale_shape, &offset_shape})
+                      .OutputShapes({&y_shape, &out_scale_shape})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_FAILED);
+}
+
+TEST_F(GeluQuant, GeluQuant_infershape_static_rank_one_x)
+{
+    ge::op::GeluQuant op;
+    op.UpdateInputDesc("x", create_desc({8}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("input_scale", create_desc({1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("input_offset", create_desc({1}, ge::DT_FLOAT));
+    op.SetAttr("approximate", "none");
+    op.SetAttr("quant_mode", "static");
+    op.SetAttr("dst_type", 2);
+    op.SetAttr("round_mode", "rint");
+
+    ASSERT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({8}));
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({}));
+}
+
 TEST_F(GeluQuant, GeluQuant_InferDtype_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GeluQuant"), nullptr);

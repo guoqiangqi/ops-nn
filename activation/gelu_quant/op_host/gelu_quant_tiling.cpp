@@ -155,6 +155,11 @@ ge::graphStatus GeluQuantTiling::ProcessRequiredInfo()
             "x"),
         return ge::GRAPH_FAILED);
     auto xInputShape = xInputShapePtr->GetStorageShape();
+    // The last axis is addressed as xDimNum - 1 below, so a rank-0 x would underflow it.
+    OP_CHECK_IF((xInputShape.GetDimNum() < 1),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_, "x", std::to_string(xInputShape.GetDimNum()),
+                                                         "The shape dim of x must be at least 1"),
+                return ge::GRAPH_FAILED);
     baseInfoOp.xDimNum = xInputShape.GetDimNum();
     OP_CHECK_IF((baseInfoOp.xDimNum > INPUT_MAX_DIMENSIONS),
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_, "x", std::to_string(baseInfoOp.xDimNum),
