@@ -86,6 +86,17 @@ static inline bool CheckShape(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
+// 检查阈值标量的数据类型是否为 FLOAT（公开接口契约：lambd 为 FLOAT，越界返回 161002）
+static inline bool CheckLambdDtypeValid(const aclScalar* lambd)
+{
+    if (lambd->GetDataType() != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd dtype must be float32, but found [%s].",
+                op::ToString(lambd->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
 static inline bool CheckLambdValue(const aclScalar* lambd)
 {
     // 检查lambd是否在[0, +∞]范围内（!(x >= 0) 同时拦截负值与 nan）
@@ -117,11 +128,13 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lambd, co
     CHECK_RET(CheckNotNull(self, lambd, out), ACLNN_ERR_PARAM_NULLPTR);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
-    // 3. 检查输入的数据的值是否合理
+    // 3. 检查lambd标量的数据类型是否在支持范围内
+    CHECK_RET(CheckLambdDtypeValid(lambd), ACLNN_ERR_PARAM_INVALID);
+    // 4. 检查输入的数据的值是否合理
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
-    // 4. 检查输入的lambd的值是否大于等于0
+    // 5. 检查输入的lambd的值是否大于等于0
     CHECK_RET(CheckLambdValue(lambd), ACLNN_ERR_PARAM_INVALID);
-    // 5. Check private format.
+    // 6. Check private format.
     CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }

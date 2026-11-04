@@ -96,7 +96,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建lambd aclTensor
     lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(lambd != nullptr, return ret);
+    CHECK_RET(lambd != nullptr, LOG_PRINT("create lambd scalar failed.\n"); return -1);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
