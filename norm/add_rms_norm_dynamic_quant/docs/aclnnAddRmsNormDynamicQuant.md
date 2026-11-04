@@ -317,7 +317,9 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
 
 <!-- npu="950" id10 -->
 
-- <term>Ascend 950PR&950DT系列产品</term>：`x2`、`gamma`、非空指针的`smoothScale1Optional`和`smoothScale2Optional`、`xOut`的数据类型需要与`x1`一致。即使各参数的数据类型均在支持范围内，不满足该一致性约束时仍返回161002（ACLNN_ERR_PARAM_INVALID）。
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - `x2`、`gamma`、非空指针的`smoothScale1Optional`和`smoothScale2Optional`、`xOut`的数据类型需要与`x1`一致。即使各参数的数据类型均在支持范围内，不满足该一致性约束时仍返回161002（ACLNN_ERR_PARAM_INVALID）。
+  - 空Tensor场景下，`xOut`及有效的`y1Out`、`y2Out`、`scale1Out`、`scale2Out`的shape不满足对应参数约束时，返回161002（ACLNN_ERR_PARAM_INVALID）。
 
 <!-- end id10 -->
 
@@ -369,6 +371,12 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
 - **支持类型说明**
 
   是否支持空Tensor：支持空进空出。
+
+  <!-- npu="950" id11 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - `x1`除最后一维外存在0维度时，所有有效输出均为空Tensor，`workspaceSize`返回0。
+    - `x1`最后一维为0、其他维度均大于0时，`xOut`及有效的量化输出为空Tensor，有效的`scale1Out`、`scale2Out`填充为负无穷（`-Inf`）。例如`x1`和`x2`的shape为`[2,0]`、`gamma`为`[0]`时，`scale1Out`的shape为`[2]`，输出为`[-Inf,-Inf]`。
+  <!-- end id11 -->
 
 - **数据格式说明**
 

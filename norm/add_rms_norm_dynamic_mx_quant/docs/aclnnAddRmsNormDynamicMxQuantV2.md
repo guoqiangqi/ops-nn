@@ -340,9 +340,12 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
       <td>当outputRstd为True时，传入rstdOut是空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>当x3Optional不为空指针且x1除最后一维外各维长度均非零时，x3Optional的shape或数据类型与x1不一致。</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
+      <td>当x3Optional不为空指针时，其shape或数据类型与x1不一致。</td>
+    </tr>
+    <tr>
+      <td>空批次场景下，输入或有效输出的shape、数据类型，或scaleAlg、roundMode、dstType不满足约束。</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_INNER_NULLPTR</td>
@@ -420,7 +423,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
 - 输入Tensor的shape须为调用时已确定的具体形状，各维长度须为非负整数。
 
 - **空Tensor说明**
-  - 除最后一维外，x1任一维长度为0时，有效输出均为空Tensor，接口返回成功，workspaceSize为0。
+  - 满足参数约束时，除最后一维外，x1任一维长度为0，有效输出均为空Tensor，接口返回成功，workspaceSize为0。
   - x1仅最后一维长度为0时，yOut、xOut和mxscaleOut为空Tensor；若outputRstd为True，rstdOut最后一维长度为1，其余维度与x1一致，元素填充NaN。例如x1为`(2,0)`时，rstdOut为`(2,1)`。outputRstd为False时不产生有效的rstdOut。
 
 - **边界值场景说明**

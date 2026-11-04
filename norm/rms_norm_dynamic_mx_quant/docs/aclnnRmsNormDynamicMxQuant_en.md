@@ -272,7 +272,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
-  The first-phase API performs input parameter validation and returns an error in the following scenarios:
+  The first-phase API checks required pointers. If x has a zero-length dimension before the last axis, it also validates the shapes, data types, and attributes of the inputs and enabled outputs. Valid calls return success with workspaceSize set to 0 without computation. When outputRstd is False, rstdOut is ignored. Other calls proceed to the subsequent checks. The following errors may be returned; ACLNN_ERR_INNER_NULLPTR applies to calls that do not take the early-return path:
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
@@ -290,10 +290,15 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="2">161001</td>
-      <td>The input x, gamma, yOut, and mxscaleOut are null pointers.</td>
+      <td>One of x, gamma, roundMode, yOut, or mxscaleOut is a null pointer.</td>
     </tr>
     <tr>
       <td>When outputRstd is True, the passed-in rstdOut is a null pointer.</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>x has a zero-length dimension before the last axis, and an input, enabled output, or attribute violates the documented shape, data type, or attribute constraints.</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_INNER_NULLPTR</td>
@@ -310,7 +315,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>The dimensions of gamma do not match the dimensions of x to be normalized, or the dimensions of rstdOut do not match the dimensions of x not to be normalized, or the axis length of rstdOut corresponding to the normalized dimensions of x is not 1.</td>
     </tr>
     <tr>
-      <td>scaleAlg is not 0 or 1, or roundMode is a null pointer, or roundMode is not one of {"rint", "floor", "round"}.</td>
+      <td>scaleAlg is not 0 or 1, or roundMode is not one of {"rint", "floor", "round"}.</td>
     </tr>
     <tr>
       <td>When dstType is FP8, roundMode is not "rint".</td>

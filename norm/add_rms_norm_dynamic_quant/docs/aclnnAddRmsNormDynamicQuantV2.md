@@ -343,6 +343,10 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     </tr>
   </tbody></table>
 
+<!-- npu="950" id9 -->
+- <term>Ascend 950PR&950DT系列产品</term>：空Tensor场景下，输入之间的shape关系或`xOut`及有效量化输出的shape不满足参数约束时，返回161002（ACLNN_ERR_PARAM_INVALID）。
+<!-- end id9 -->
+
 ## aclnnAddRmsNormDynamicQuantV2
 
 - **参数说明**
@@ -387,6 +391,12 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
   aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)）
 
 ## 约束说明
+
+<!-- npu="950" id10 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - `x1`除最后一维外存在0维度时，所有有效输出均为空Tensor，`workspaceSize`返回0。
+  - `x1`最后一维为0、其他维度均大于0时，`xOut`及有效的量化输出为空Tensor，有效的`scale1Out`、`scale2Out`填充为负无穷（`-Inf`）。例如`x1`和`x2`的shape为`[2,0]`、`gamma`为`[0]`、`outputMask`为`[false,true]`时，`scale2Out`的shape为`[2]`，输出为`[-Inf,-Inf]`，`y1Out`和`scale1Out`仍为无效输出。
+<!-- end id10 -->
 
 - **数据格式说明**
 

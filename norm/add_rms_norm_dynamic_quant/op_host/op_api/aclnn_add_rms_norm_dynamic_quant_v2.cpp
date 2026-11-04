@@ -22,6 +22,7 @@
 #include "aclnn_kernels/contiguous.h"
 
 #include "add_rms_norm_dynamic_quant.h"
+#include "add_rms_norm_dynamic_quant_empty.h"
 #include "aclnn_add_rms_norm_dynamic_quant_v2.h"
 
 using namespace op;
@@ -370,17 +371,30 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckDimNumValid(x1, y1Out, y2Out, processOut1, processOut2),
               ACLNN_ERR_INNER_TILING_ERROR);
 
-    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
-    if (isRegbase && gamma->IsEmpty()) {
-        // A5 norm axis empty: go through kernel empty template, do not return early
-    } else {
-        // A2/A3 any empty or A5 non-norm axis empty: return directly
-        if (x1->IsEmpty() || x2->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty()) {
-            OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
-            *workspaceSize = 0;
+    bool hasEmptyTensor = x1->IsEmpty() || x2->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    if (Ops::NN::AclnnUtil::IsRegbase() && hasEmptyTensor) {
+        const AddRmsNormDynamicQuantEmpty::Outputs outputs{y1Out,     y2Out,       xOut,       scale1Out,
+                                                           scale2Out, processOut1, processOut2};
+        CHECK_RET(AddRmsNormDynamicQuantEmpty::CheckInputs(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional,
+                                                           betaOptional),
+                  ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(AddRmsNormDynamicQuantEmpty::CheckOutputs(x1, outputs, false), ACLNN_ERR_PARAM_INVALID);
+        hasEmptyTensor = AddRmsNormDynamicQuantEmpty::AllOutputsEmpty(outputs);
+        if (!hasEmptyTensor && gamma->IsEmpty()) {
+            auto ret = AddRmsNormDynamicQuantEmpty::Compute(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional,
+                                                            betaOptional, epsilon, outputMask, outputs,
+                                                            uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            *workspaceSize = uniqueExecutor->GetWorkspaceSize();
             uniqueExecutor.ReleaseTo(executor);
             return ACLNN_SUCCESS;
         }
+    }
+    if (hasEmptyTensor) {
+        OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
     }
 
     // 固定写法，将输入转换成连续的tensor，可选输入不做判空校验

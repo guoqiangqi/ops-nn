@@ -24,6 +24,7 @@
 #include "aclnn_kernels/contiguous.h"
 
 #include "add_rms_norm_dynamic_quant.h"
+#include "add_rms_norm_dynamic_quant_empty.h"
 #include "aclnn_add_rms_norm_dynamic_quant.h"
 
 using namespace op;
@@ -281,10 +282,26 @@ aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(const aclTensor* x1, con
                                                         y1Out, y2Out, xOut, scale1Out, scale2Out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 支持空tensor
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
-    bool hasReduceEmptyTensor = gamma->IsEmpty();
-    // 非reduce轴为0处理
+    if (Ops::NN::AclnnUtil::IsRegbase() && hasEmptyTensor) {
+        const AddRmsNormDynamicQuantEmpty::Outputs outputs{
+            y1Out,
+            y2Out,
+            xOut,
+            scale1Out,
+            scale2Out,
+            true,
+            smoothScale1Optional != nullptr && smoothScale2Optional != nullptr};
+        CHECK_RET(AddRmsNormDynamicQuantEmpty::CheckOutputs(x1, outputs, true), ACLNN_ERR_PARAM_INVALID);
+        hasEmptyTensor = AddRmsNormDynamicQuantEmpty::AllOutputsEmpty(outputs);
+        if (!hasEmptyTensor && gamma->IsEmpty()) {
+            ret = AddRmsNormDynamicQuantEmpty::Compute(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional,
+                                                       nullptr, epsilon, nullptr, outputs, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            SetWorkspaceAndRelease(uniqueExecutor, workspaceSize, executor);
+            return ACLNN_SUCCESS;
+        }
+    }
     if (HandleEmptyTensor(hasEmptyTensor, workspaceSize)) {
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -299,30 +316,6 @@ aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(const aclTensor* x1, con
 
     auto s1Cont = ContiguousX(smoothScale1Optional, uniqueExecutor.get());
     auto s2Cont = ContiguousX(smoothScale2Optional, uniqueExecutor.get());
-
-    if (Ops::NN::AclnnUtil::IsRegbase() && hasReduceEmptyTensor) {
-        int dstType = dstTypeMap[y1Out->GetDataType()];
-        auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
-            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, dstType, xOut,
-            scale1Out, scale2Out, uniqueExecutor.get());
-        aclTensor* y1ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_0>(addRmsNormQuantOuts);
-        aclTensor* y2ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_1>(addRmsNormQuantOuts);
-        aclTensor* xComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_2>(addRmsNormQuantOuts);
-        aclTensor* scale1ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_3>(addRmsNormQuantOuts);
-        aclTensor* scale2ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_4>(addRmsNormQuantOuts);
-        CHECK_RET(y1ComputeOut != nullptr && y2ComputeOut != nullptr && xComputeOut != nullptr,
-                  ACLNN_ERR_INNER_NULLPTR);
-        // scale1/scale2 output logic for empty tensor
-        auto viewCopyScale1Result = l0op::ViewCopy(scale1ComputeOut, scale1Out, uniqueExecutor.get());
-        CHECK_RET(viewCopyScale1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto viewCopyScale2Result = l0op::ViewCopy(scale2ComputeOut, scale2Out, uniqueExecutor.get());
-        CHECK_RET(viewCopyScale2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        OP_LOGD("Finish empty tensor aclnnAddRmsNormQuantGetWorkspaceSize.");
-        return ACLNN_SUCCESS;
-    }
 
     ret = ComputeAddRmsNormDynamicQuant(x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, epsilon, y1Out, y2Out, xOut,
                                         scale1Out, scale2Out, uniqueExecutor.get());
