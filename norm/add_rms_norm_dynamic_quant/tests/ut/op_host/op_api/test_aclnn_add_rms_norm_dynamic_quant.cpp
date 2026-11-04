@@ -283,3 +283,120 @@ TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend950_rank_one_x_rejected)
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_INNER_TILING_ERROR);
 }
+
+namespace {
+using EmptyOutputShapes = array<vector<int64_t>, 5>;
+
+EmptyOutputShapes MakeEmptyOutputShapes(const vector<int64_t>& xShape)
+{
+    vector<int64_t> scaleShape(xShape.begin(), xShape.end() - 1);
+    return {xShape, xShape, xShape, scaleShape, scaleShape};
+}
+
+aclnnStatus CheckEmptyShapes(const vector<int64_t>& xShape, const EmptyOutputShapes& outputShapes,
+                             uint64_t& workspaceSize)
+{
+    auto x = TensorDesc(xShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc({xShape.back()}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto y1 = TensorDesc(outputShapes[0], ACL_INT8, ACL_FORMAT_ND);
+    auto y2 = TensorDesc(outputShapes[1], ACL_INT8, ACL_FORMAT_ND);
+    auto xOut = TensorDesc(outputShapes[2], ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scale1 = TensorDesc(outputShapes[3], ACL_FLOAT, ACL_FORMAT_ND);
+    auto scale2 = TensorDesc(outputShapes[4], ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnAddRmsNormDynamicQuant, INPUT(x, x, gamma, gamma, gamma, 1e-5),
+                        OUTPUT(y1, y2, xOut, scale1, scale2));
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+} // namespace
+
+TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend950_empty_active_y2_rejected)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto outputs = MakeEmptyOutputShapes({2, 64});
+    outputs[1] = {0, 64};
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(CheckEmptyShapes({2, 64}, outputs, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend950_empty_output_shapes_rejected)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (size_t index = 0; index < 5; ++index) {
+        SCOPED_TRACE(index);
+        auto outputs = MakeEmptyOutputShapes({0, 64});
+        outputs[index] = index < 3 ? vector<int64_t>{1, 64} : vector<int64_t>{1};
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(CheckEmptyShapes({0, 64}, outputs, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+    // A zero element count alone does not make the output shape valid.
+    for (size_t index = 0; index < 3; ++index) {
+        SCOPED_TRACE(index);
+        auto outputs = MakeEmptyOutputShapes({0, 64});
+        outputs[index] = {0, 32};
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(CheckEmptyShapes({0, 64}, outputs, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend950_all_outputs_empty_no_workspace)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (const auto& shape : vector<vector<int64_t>>{{0, 64}, {0, 0}, {2, 0, 64}}) {
+        SCOPED_TRACE(testing::PrintToString(shape));
+        uint64_t workspaceSize = 123;
+        EXPECT_EQ(CheckEmptyShapes(shape, MakeEmptyOutputShapes(shape), workspaceSize), ACLNN_SUCCESS);
+        EXPECT_EQ(workspaceSize, 0U);
+    }
+}
+
+TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend950_empty_reduce_scale_layouts)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (const auto& scaleShape : vector<vector<int64_t>>{{2, 3}, {6}, {2, 3, 1}}) {
+        SCOPED_TRACE(testing::PrintToString(scaleShape));
+        auto outputs = MakeEmptyOutputShapes({2, 3, 0});
+        outputs[3] = scaleShape;
+        outputs[4] = scaleShape;
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(CheckEmptyShapes({2, 3, 0}, outputs, workspaceSize), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend950_empty_batch_flattened_outputs)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    EmptyOutputShapes outputs = {{{0, 64}, {0, 64}, {2, 0, 64}, {0}, {0}}};
+    uint64_t workspaceSize = 123;
+    EXPECT_EQ(CheckEmptyShapes({2, 0, 64}, outputs, workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0U);
+}
+
+TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend950_empty_single_output)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto y1 = TensorDesc({0, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto y2 = TensorDesc({1}, ACL_INT8, ACL_FORMAT_ND);
+    auto scale1 = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scale2 = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnAddRmsNormDynamicQuant, INPUT(x, x, gamma, (aclTensor*)nullptr, (aclTensor*)nullptr, 1e-5),
+                        OUTPUT(y1, y2, x, scale1, scale2));
+    uint64_t workspaceSize = 123;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0U);
+}
+
+TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend910b_empty_shortcut_unchanged)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto outputs = MakeEmptyOutputShapes({2, 64});
+    outputs[1] = {0, 64};
+    uint64_t workspaceSize = 123;
+    EXPECT_EQ(CheckEmptyShapes({2, 64}, outputs, workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0U);
+    outputs = MakeEmptyOutputShapes({0, 64});
+    outputs[0] = {1, 64};
+    EXPECT_EQ(CheckEmptyShapes({0, 64}, outputs, workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0U);
+}

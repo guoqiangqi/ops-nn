@@ -103,7 +103,17 @@ def _encode_quantized(value, dtype):
 
 
 def _numpy_reference(
-    x1, x2, gamma, smooth1, smooth2, beta, epsilon, flags, dtype, input_dtype
+    x1,
+    x2,
+    gamma,
+    smooth1,
+    smooth2,
+    beta,
+    epsilon,
+    flags,
+    dtype,
+    input_dtype,
+    check_empty_scales=False,
 ):
     residual = _array(x1) + _array(x2)
     if residual.size == 0:
@@ -126,8 +136,12 @@ def _numpy_reference(
             continue
         if residual.size == 0:
             quantized.append(_encode_quantized(value, dtype))
-            # ACLNN's empty shortcut does not initialize nonempty scale buffers.
-            scales.append(None)
+            # The five-output operator fills enabled scales with -Inf for an empty reduction.
+            scales.append(
+                np.full(residual.shape[:-1], -np.inf, dtype=np.float32)
+                if check_empty_scales
+                else None
+            )
             continue
         smoothed = value if smooth is None else value * _array(smooth)
         scale = np.max(np.abs(smoothed), axis=-1, keepdims=True) / np.float32(
@@ -143,7 +157,17 @@ def _numpy_reference(
 
 
 def _torch_reference(
-    x1, x2, gamma, smooth1, smooth2, beta, epsilon, flags, dtype, input_dtype
+    x1,
+    x2,
+    gamma,
+    smooth1,
+    smooth2,
+    beta,
+    epsilon,
+    flags,
+    dtype,
+    input_dtype,
+    check_empty_scales=False,
 ):
     import torch
 
@@ -172,7 +196,11 @@ def _torch_reference(
             continue
         if residual.numel() == 0:
             quantized.append(_encode_quantized(value.numpy(), dtype))
-            scales.append(None)
+            scales.append(
+                np.full(tuple(residual.shape[:-1]), -np.inf, dtype=np.float32)
+                if check_empty_scales
+                else None
+            )
             continue
         smoothed = value if smooth is None else value * tensor(smooth)
         scale = torch.amax(torch.abs(smoothed), dim=-1, keepdim=True) / _MAXIMUM[dtype]
@@ -224,6 +252,7 @@ def native_v1(
         flags,
         _DST_TYPES[dst_type],
         _input_dtype(x1, kwargs),
+        check_empty_scales=True,
     )[0]
 
 
@@ -289,6 +318,7 @@ def aclnn_v1(
         [True, smooth_scale2_optional is not None],
         dtype,
         _input_dtype(x1, kwargs),
+        check_empty_scales=True,
     )[0]
 
 
@@ -324,6 +354,7 @@ def aclnn_v2(
         flags,
         dtype,
         _input_dtype(x1, kwargs),
+        check_empty_scales=True,
     )[0]
 
 
