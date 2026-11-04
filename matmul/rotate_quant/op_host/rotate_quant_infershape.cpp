@@ -13,11 +13,13 @@
  * \brief RotateQuant算子形状推导实现
  */
 
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "log/log.h"
 #include "util/math_util.h"
 #include "platform/platform_info.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace ops {
 
@@ -36,23 +38,32 @@ constexpr int32_t MAX_ROT_DIM_NUM = 3;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr uint32_t OUTPUT_NUM_ROTATE_QUANT = 2;
 constexpr uint32_t INPUT_NUM_MIN_ROTATE_QUANT = 2;
-constexpr uint32_t INPUT_NUM_MAX_ROTATE_QUANT = 3;
+constexpr uint32_t INPUT_NUM_MAX_ROTATE_QUANT = 4;
 
 constexpr int64_t MX_BLOCK_SIZE = 64;
 constexpr int64_t MX_SCALE_LAST_DIM = 2;
+constexpr int64_t HIF4_SCALE_LAST_DIM = 1;
 constexpr int64_t ALPHA_DIM_NUM = 1;
 constexpr int64_t ALPHA_DIM_SIZE = 1;
 
 const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
 
-static std::set<std::string> RotateQuant950SupportSoc = {"Ascend950", "Ascend350"};
-
-static bool IsRotateQuant950Support()
+static bool IsRotateQuantDav3510Support()
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
-    return (ret == ge::GRAPH_SUCCESS && RotateQuant950SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
+    return (ret == ge::GRAPH_SUCCESS && (platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510) ||
+                                         platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9201) ||
+                                         platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9202)));
+}
+
+static bool IsGroupedRotateQuantSupport()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
+    return ret == ge::GRAPH_SUCCESS && platformInfo.str_info.short_soc_version == "Ascend950";
 }
 
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
@@ -91,14 +102,11 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 
 static ge::graphStatus CheckAlphaShape(gert::InferShapeContext* context)
 {
-    size_t inputNum = context->GetComputeNodeInputNum();
-    if (inputNum > ALPHA_INDEX) {
-        const gert::Shape* alphaShape = context->GetInputShape(ALPHA_INDEX);
-        if (alphaShape != nullptr) {
-            if (alphaShape->GetDimNum() != ALPHA_DIM_NUM || alphaShape->GetDim(0) != ALPHA_DIM_SIZE) {
-                OP_LOGE(context, "alpha shape must be (1), but got %zu dims", alphaShape->GetDimNum());
-                return ge::GRAPH_FAILED;
-            }
+    const gert::Shape* alphaShape = context->GetOptionalInputShape(ALPHA_INDEX);
+    if (alphaShape != nullptr) {
+        if (alphaShape->GetDimNum() != ALPHA_DIM_NUM || alphaShape->GetDim(0) != ALPHA_DIM_SIZE) {
+            OP_LOGE(context, "alpha shape must be (1), but got %zu dims", alphaShape->GetDimNum());
+            return ge::GRAPH_FAILED;
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -163,9 +171,12 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
     }
 
     size_t rotDimNum = rotShape->GetDimNum();
-    if (rotDimNum < MIN_ROT_DIM_NUM || rotDimNum > MAX_ROT_DIM_NUM) {
-        OP_LOGE(context, "For mxfp8, rot shape dimension must be in [%d, %d], but got %zu", MIN_ROT_DIM_NUM,
-                MAX_ROT_DIM_NUM, rotDimNum);
+    const gert::Shape* groupShape = context->GetOptionalInputShape(3);
+    const size_t minRotRank = groupShape != nullptr ? 3 : MIN_ROT_DIM_NUM;
+    const size_t maxRotRank = groupShape != nullptr ? 4 : MAX_ROT_DIM_NUM;
+    if (rotDimNum < minRotRank || rotDimNum > maxRotRank) {
+        OP_LOGE(context, "For mxfp8, rot shape dimension must be in [%zu, %zu], but got %zu", minRotRank, maxRotRank,
+                rotDimNum);
         return ge::GRAPH_FAILED;
     }
 
@@ -187,7 +198,23 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    if (rotDimNum == MAX_ROT_DIM_NUM) {
+    if (groupShape != nullptr) {
+        if (xDimNum != DIMENSION_2 || groupShape->GetDimNum() != 1 || groupShape->GetDim(0) < 1 ||
+            groupShape->GetDim(0) > 1024 || rotShape->GetDim(0) != groupShape->GetDim(0) ||
+            (rotDimNum == 4 && rotShape->GetDim(1) != xN / rotLastDim)) {
+            OP_LOGE(context,
+                    "Grouped mode requires x[M,N], rotation[E,K,K] or [E,N/K,K,K], group_list[E], 1 <= E <= 1024.");
+            return ge::GRAPH_FAILED;
+        }
+        auto attrs = context->GetAttrs();
+        if (attrs != nullptr && attrs->GetAttrNum() > 6) {
+            auto type = attrs->GetAttrPointer<int64_t>(6);
+            if (type == nullptr || (*type != 0 && *type != 1)) {
+                OP_LOGE(context, "group_list_type must be 0 or 1.");
+                return ge::GRAPH_FAILED;
+            }
+        }
+    } else if (rotDimNum == MAX_ROT_DIM_NUM) {
         int64_t nKRatio = xN / rotLastDim;
         int64_t rotFirstDim = rotShape->GetDim(0);
         if (rotFirstDim != nKRatio) {
@@ -222,6 +249,16 @@ static ge::graphStatus InferShape4Mx(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(Y_INDEX);
     gert::Shape* scaleShape = context->GetOutputShape(SCALE_INDEX);
 
+    ge::DataType yDtype = ge::DT_INT8;
+    auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const int64_t* pDstDtype = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
+        if (pDstDtype != nullptr) {
+            yDtype = static_cast<ge::DataType>(*pDstDtype);
+        }
+    }
+    int64_t scaleLastDim = (yDtype == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM : MX_SCALE_LAST_DIM;
+
     size_t xDimNum = xShape->GetDimNum();
     int64_t xN = xShape->GetDim(xDimNum - 1);
 
@@ -235,7 +272,7 @@ static ge::graphStatus InferShape4Mx(gert::InferShapeContext* context)
         scaleShape->SetDim(i, xShape->GetDim(i));
     }
     scaleShape->SetDim(xDimNum - 1, Ops::Base::CeilDiv(xN, MX_BLOCK_SIZE));
-    scaleShape->SetDim(xDimNum, MX_SCALE_LAST_DIM);
+    scaleShape->SetDim(xDimNum, scaleLastDim);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -248,6 +285,10 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
     if (InferShapeCheck(context) == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
+    if (context->GetOptionalInputShape(3) != nullptr && !IsGroupedRotateQuantSupport()) {
+        OP_LOGE(context, "Grouped RotateQuant is only supported on Ascend950.");
+        return ge::GRAPH_FAILED;
+    }
 
     ge::DataType yDtype = ge::DT_INT8;
     auto* attrs = context->GetAttrs();
@@ -258,13 +299,15 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
         }
     }
 
-    if (IsRotateQuant950Support()) {
-        if (yDtype == ge::DT_FLOAT4_E2M1 || yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2) {
+    if (IsRotateQuantDav3510Support()) {
+        if (yDtype == ge::DT_FLOAT4_E2M1 || yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2 ||
+            yDtype == Ops::NN::DT_HIFLOAT4) {
             OP_CHECK_IF(CheckInputShape4Mx(context) == ge::GRAPH_FAILED,
                         OP_LOGE(context, "Invalid input shape for mxfp8"), return ge::GRAPH_FAILED);
             return InferShape4Mx(context);
         } else {
-            OP_LOGE(context, "For ascend950, y_dtype must be float4_e2m1, float8_e4m3fn, or float8_e5m2, but got %d",
+            OP_LOGE(context,
+                    "For dav3510, y_dtype must be float4_e2m1, float8_e4m3fn, float8_e5m2 or hifloat4, but got %d",
                     static_cast<int32_t>(yDtype));
             return ge::GRAPH_FAILED;
         }
@@ -294,15 +337,18 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
         }
     }
 
-    if (IsRotateQuant950Support()) {
+    if (IsRotateQuantDav3510Support()) {
         if (yDtype == ge::DT_FLOAT4_E2M1) {
             context->SetOutputDataType(Y_INDEX, ge::DT_FLOAT4_E2M1);
             context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT8_E8M0);
         } else if (yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2) {
             context->SetOutputDataType(Y_INDEX, yDtype);
             context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT8_E8M0);
+        } else if (yDtype == Ops::NN::DT_HIFLOAT4) {
+            context->SetOutputDataType(Y_INDEX, Ops::NN::DT_HIFLOAT4);
+            context->SetOutputDataType(SCALE_INDEX, Ops::NN::DT_HIFLOAT4_SCALE);
         } else {
-            OP_LOGE(context, "For ascend950, y_dtype must be float4_e2m1, float8_e4m3fn, or float8_e5m2");
+            OP_LOGE(context, "For dav3510, y_dtype must be float4_e2m1, float8_e4m3fn, float8_e5m2 or hifloat4");
             return ge::GRAPH_FAILED;
         }
     } else {

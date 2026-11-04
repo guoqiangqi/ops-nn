@@ -119,6 +119,11 @@ constexpr uint32_t NUMBLOCKS_HWSPLIT_N_IDX = 3;
 constexpr uint32_t NUMBLOCKS_HWSPLIT_DO_IDX = 4;
 constexpr uint32_t NUMBLOCKS_HWSPLIT_GROUP_IDX = 5;
 
+inline bool IsDAV920Arch(const NpuArch& npuArch)
+{
+    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+}
+
 constexpr uint32_t INPUT_FMAP_INDEX = 0;
 constexpr uint32_t INPUT_WEIGHT_INDEX = 1;
 constexpr uint32_t INPUT_BIAS_INDEX = 2;
@@ -132,6 +137,8 @@ constexpr size_t UINT32_BIT_COUNT = 32;
 constexpr size_t BITS_PER_BYTE = 8;
 
 constexpr uint32_t SWEET_POINT_AI_FP16 = 144;
+constexpr uint32_t SWEET_POINT_AI_FP16_137 = 137;
+constexpr uint32_t SWEET_POINT_AI_FP16_89 = 89;
 
 constexpr int8_t ROUND_MODE_RINT = 1;
 constexpr int8_t ROUND_MODE_ROUND = 2;
@@ -185,6 +192,10 @@ constexpr uint64_t L1_SIZE = 524288;
 constexpr uint64_t L0C_SIZE = 262144;
 constexpr uint64_t OPT_GROUP_RESERVED_SIZE = 256;
 constexpr uint64_t WEIGHT_UB_NUMS = 2;
+constexpr uint64_t INDEX_UB_NUMS = 2;
+constexpr uint64_t VSELR_KERNEL_SIZE = 3;
+constexpr uint64_t VSELR_OFFSET_SIZE = 17;
+constexpr uint64_t VSELR_COUT_OPT_SIZE = 511;
 constexpr uint32_t MKN_M_IDX = 0;
 constexpr uint32_t MKN_K_IDX = 1;
 constexpr uint32_t MKN_N_IDX = 2;
@@ -207,6 +218,7 @@ constexpr uint64_t WEIGHT_OTHER = 2;
 constexpr uint64_t L1_PB_ALL_CLOSE = 0;
 constexpr uint64_t L1_PB_BL1_OPEN = 2;
 constexpr uint64_t L1_PB_ALL_OPEN = 3;
+constexpr uint64_t L0_PB_ALL_OPEN = 3;
 // load3dv2 win max value
 constexpr uint64_t LOAD3DV2_WIN_LIMIT_VALUE = 32767;
 constexpr uint64_t ADDR_ALIGN_SIZE = 32;
@@ -240,6 +252,12 @@ constexpr size_t NDHWC_D_IDX = 1;
 constexpr size_t NDHWC_H_IDX = 2;
 constexpr size_t NDHWC_W_IDX = 3;
 constexpr size_t NDHWC_C_IDX = 4;
+
+// convToL1
+constexpr uint64_t CONV_TO_L1_DISABLE = 0;
+constexpr uint64_t CONV_TO_L1_ENABLE_WEIGHT_BY_PASS = 1;
+constexpr uint64_t CONV_TO_L1_ENABLE_L1 = 2;
+constexpr uint64_t CONV_TO_L1_ENABLE_TILING_KH = 3;
 
 // Fix shift val，A16W8：29位，A16W16: 58位
 constexpr uint32_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
@@ -331,7 +349,6 @@ struct ConvAscendcShapesInfo {
 };
 
 struct ConvAscendcNodeInfo {
-    std::string nodeName = "";
     std::string nodeType = "";
 };
 
@@ -430,18 +447,18 @@ struct ConvTilingKeyPara {
     uint64_t l1PingPong = 0;
     uint64_t l0PingPong = 0;
     uint64_t outputOrder = 0;
-    uint64_t iterOrder = 0;
     uint64_t groupType = 0;
     uint64_t enableSmallChannel = 0;
     uint64_t weightUbTrans = 0;
     uint64_t fmapCppyMode = 0;
     uint64_t innerBatch = 0;
-    uint64_t disContinuous = 0;
+    uint64_t isAswt = 0;
     uint64_t batchOne = 0;
     uint64_t noPad = 0;
     uint64_t smallWeight = 0;
     uint64_t smallKernel = 0;
     uint64_t bigKernel = 0;
+    uint64_t convToL1 = 0;
 };
 
 static std::map<ge::DataType, uint32_t> dtypeSizeTab = {

@@ -1,7 +1,5 @@
 # aclnnForeachAddScalar
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_add_scalar)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -113,7 +111,7 @@ aclnnStatus aclnnForeachAddScalar(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32、INT16、INT8、UINT8</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
