@@ -1797,6 +1797,99 @@ TEST(RmsNormTemplatesTiling, XFp32CacheNetworkShapesAndA5Regression)
     }
 }
 
+TEST(RmsNormTemplatesTiling, XFp32CacheCoreCountsAndUbBoundaries)
+{
+    constexpr uint64_t ubSize = 384 * 1024;
+    for (const auto& [soc, arch] : A6_PLATFORMS) {
+        for (uint32_t cores : {32U, 56U, 64U}) {
+            for (ge::DataType dg : {ge::DT_BF16, ge::DT_FLOAT}) {
+                for (int64_t a : {int64_t(cores) - 1, int64_t(cores), int64_t(cores) + 1, int64_t(39936)}) {
+                    for (int64_t r : {512L, 513L, 4096L}) {
+                        SCOPED_TRACE(::testing::Message()
+                                     << soc << " cores=" << cores << " A=" << a << " R=" << r << " gamma=" << dg);
+                        auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
+                                                     "RmsNorm", cores, ubSize, soc, arch);
+                        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                        ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_XFP32_CACHE);
+                        const auto data = Decode<FullLoadPacket>(result);
+                        EXPECT_GT(result.blockDim, 0);
+                        EXPECT_LE(result.blockDim, cores);
+                        EXPECT_EQ(data.blockFactor, (a + cores - 1) / cores);
+                        EXPECT_EQ((result.blockDim - 1) * data.blockFactor + data.lastBlockFactor, a);
+                        EXPECT_GT(data.lastBlockFactor, 0);
+                        EXPECT_LE(data.lastBlockFactor, data.blockFactor);
+                        EXPECT_GT(data.ubFactor, 0);
+                        EXPECT_LE(data.ubFactor, data.blockFactor);
+                        EXPECT_LE(FullLoadAllocatedBytes(data, dg == ge::DT_FLOAT ? 4 : 2, true), ubSize - 1024);
+                    }
+                }
+                const int64_t a = 2 * cores;
+                constexpr int64_t r = 16384;
+                const uint64_t firstCachedRowUb = dg == ge::DT_BF16 ? 232588 : 265356;
+                for (uint64_t limit : {firstCachedRowUb - 1, firstCachedRowUb, firstCachedRowUb + 1}) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << soc << " cores=" << cores << " gamma=" << dg << " UB=" << limit);
+                    auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
+                                                 "RmsNorm", cores, limit, soc, arch);
+                    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                    ASSERT_EQ(result.key, limit < firstCachedRowUb ? optiling::RMSNORM_REGBASE_SPLIT :
+                                                                     optiling::RMSNORM_REGBASE_XFP32_CACHE);
+                    EXPECT_EQ(result.blockDim, cores);
+                    EXPECT_EQ(result.workspaceCount, 1);
+                    EXPECT_EQ(result.workspace, 0);
+                    if (limit >= firstCachedRowUb) {
+                        EXPECT_EQ(Decode<FullLoadPacket>(result).ubFactor, 1);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(RmsNormTemplatesTiling, A6ProductFallbackAndInvalidInputs)
+{
+    for (const auto& [soc, arch] : A6_PLATFORMS) {
+        for (uint32_t cores : {32U, 56U, 64U}) {
+            for (const auto& [dx, dg] : DTYPES) {
+                SCOPED_TRACE(::testing::Message() << soc << " cores=" << cores << " dx=" << dx << " dg=" << dg);
+                for (const auto& [a, r] : {std::pair<int64_t, int64_t>{32769, 8}, {3, 1048579}}) {
+                    for (const char* opType : {"RmsNorm", "GemmaRmsNorm"}) {
+                        auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, opType,
+                                                     cores, 393216, soc, arch);
+                        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                        const bool isRmsNorm = std::string(opType) == "RmsNorm";
+                        const uint64_t fullLoadKey = isRmsNorm && dx == ge::DT_BF16 ?
+                                                         optiling::RMSNORM_REGBASE_XFP32_CACHE :
+                                                         optiling::RMSNORM_REGBASE_NORMAL;
+                        EXPECT_EQ(result.key, r == 8 ? fullLoadKey : optiling::RMSNORM_REGBASE_SPLIT);
+                        EXPECT_EQ(result.workspaceCount, isRmsNorm ? 1 : 0);
+                        EXPECT_EQ(result.workspace, 0);
+                    }
+                }
+                // Empty-input support is currently restricted to Ascend950 by the shared shape validator.
+                for (const auto& [a, r] : {std::pair<int64_t, int64_t>{7, 0}, {0, 64}}) {
+                    EXPECT_EQ(RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, "RmsNorm",
+                                             cores, 393216, soc, arch)
+                                  .status,
+                              ge::GRAPH_FAILED);
+                }
+                EXPECT_EQ(RunShapeTiling({{64, 512}, {64, 512}}, {{512}, {512}}, {{64, 1}, {64, 1}}, dx, dg, 0,
+                                         "RmsNorm", 0, 393216, soc, arch)
+                              .status,
+                          ge::GRAPH_FAILED);
+                EXPECT_EQ(RunShapeTiling({{64, 512}, {64, 512}}, {{512}, {512}}, {{64, 1}, {64, 1}}, dx, dg, 0,
+                                         "RmsNorm", cores, 2048, soc, arch)
+                              .status,
+                          ge::GRAPH_FAILED);
+                EXPECT_EQ(RunShapeTiling({{64, 512}, {64, 512}}, {{513}, {513}}, {{64, 1}, {64, 1}}, dx, dg, 0,
+                                         "RmsNorm", cores, 393216, soc, arch)
+                              .status,
+                          ge::GRAPH_FAILED);
+            }
+        }
+    }
+}
+
 TEST(RmsNormTemplatesTiling, TransposeAdmissionAndBufferBudget)
 {
     for (const auto& [dx, dg] : DTYPES) {
@@ -1832,7 +1925,7 @@ TEST(RmsNormTemplatesTiling, TransposeFullVectorReadHeadroom)
         const uint64_t xBytes = dx == ge::DT_FLOAT ? 4 : 2;
         const uint64_t gBytes = dg == ge::DT_FLOAT ? 4 : 2;
         for (int64_t a : {32769L, 65537L, 242688L, 288768L, 1000001L}) {
-            for (uint32_t cores : {56U, 64U}) {
+            for (uint32_t cores : {32U, 56U, 64U}) {
                 auto result = RunTiling(a, 32 / xBytes, dx, dg, 0, "RmsNorm", cores);
                 ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
                 ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_TRANSPOSE);
@@ -1906,7 +1999,7 @@ TEST(RmsNormTemplatesTiling, SplitReduceAdmissionWorkspaceAndTails)
         EXPECT_EQ(RunTiling(1, threshold, dx, dg).key, optiling::RMSNORM_REGBASE_SPLIT_AR);
         // The fixed A cap and inherited R threshold are independent boundaries.
         // Include low-core platforms so the two-way R parallelism cap is retained.
-        for (uint32_t cores : {2U, 8U, 16U, 56U, 64U}) {
+        for (uint32_t cores : {2U, 8U, 16U, 32U, 56U, 64U}) {
             const int64_t maxA = std::min<int64_t>(8, cores / 2);
             for (int64_t a : {1L, maxA}) {
                 auto reference = RunTiling(a, 1048579, dx, dg, 0, "RmsNorm", cores);
@@ -2024,7 +2117,7 @@ TEST(RmsNormTemplatesTiling, EmptyReductionMultiLoopBoundaries)
     // Raw UB is 253952 B; host reserves 1024 B before the empty-reduction tiler.
     constexpr uint64_t rowsPerLoop = 63232;
     constexpr uint64_t rowsPerBlock = 8;
-    for (uint32_t cores : {56U, 64U}) {
+    for (uint32_t cores : {32U, 56U, 64U}) {
         const uint64_t boundary = cores * rowsPerLoop;
         const uint64_t firstMultiLoopTail = rowsPerLoop - rowsPerBlock * (cores - 1) + 1;
         const std::array<EmptyReductionCase, 6> cases = {{
