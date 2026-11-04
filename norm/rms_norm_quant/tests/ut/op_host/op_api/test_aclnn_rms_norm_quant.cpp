@@ -261,3 +261,26 @@ TEST_F(l2_rms_norm_quant_test, ascend910b_empty_tensor_is_successful_noop)
     testCase.shapes[5] = {0, 5};
     EXPECT_EQ(RunTensorCase(testCase), ACLNN_SUCCESS);
 }
+
+TEST_F(l2_rms_norm_quant_test, ascend910b_int4_output_must_be_int32_packed)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto xDesc = TensorDesc({3, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gammaDesc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto betaDesc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto offsetDesc = TensorDesc({1}, ACL_INT8, ACL_FORMAT_ND);
+    auto yInt4Desc = TensorDesc({3, 16}, ACL_INT4, ACL_FORMAT_ND);
+
+    // A2/A3 上 INT4 输出须以 INT32 打包张量声明，直接传 INT4 dtype 应在首段返回 161002。
+    auto ut = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yInt4Desc),
+                        OUTPUT());
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+
+    // INT32（承载 INT4）时，y 末维必须为 x 末维的 1/8（x=16 时 y 末维必须为 2），否则 161002。
+    auto yInt32WrongDesc = TensorDesc({3, 3}, ACL_INT32, ACL_FORMAT_ND);
+    auto utWrong = OP_API_UT(aclnnRmsNormQuant,
+                             INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yInt32WrongDesc), OUTPUT());
+    EXPECT_EQ(utWrong.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}

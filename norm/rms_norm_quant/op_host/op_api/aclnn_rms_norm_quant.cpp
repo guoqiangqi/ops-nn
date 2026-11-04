@@ -329,6 +329,14 @@ static bool CheckShapeDim(RmsNormQuantInputTensor& inputTensor, const aclTensor*
                          "x shape should be the same as y shape"),
                      return false);
         } else {
+            // A2/A3：INT4 量化结果须以 INT32 打包张量声明（y 最后一维为 x 最后一维的 1/8），
+            // 不支持直接以 INT4 数据类型声明输出。
+            OP_CHECK(outDtype != op::DataType::DT_INT4,
+                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                         "aclnnRmsNormQuant", "y", op::ToString(outDtype).GetString(),
+                         "on this platform int4 output must be declared as int32 with the last dim of y equal to "
+                         "1/8 of the last dim of x"),
+                     return false);
             OP_CHECK(CheckShapeDimWithFrontN(inputTensor.x->GetViewShape(), y->GetViewShape(), xDimNum),
                      OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                          "aclnnRmsNormQuant", "x,y",
@@ -340,7 +348,7 @@ static bool CheckShapeDim(RmsNormQuantInputTensor& inputTensor, const aclTensor*
             OP_CHECK(xLastDim == outLastDim,
                      OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                          "aclnnRmsNormQuant", "x", std::to_string(xLastDim).c_str(),
-                         "if outType is int4 or int8, x last dim must be equal with out last dim"),
+                         "if outType is int8, x last dim must be equal with out last dim"),
                      return false);
         }
     }
@@ -444,7 +452,7 @@ static aclnnStatus RunRmsNormQuantKernel(const aclTensor* xCont, const aclTensor
         auto resultTensor = l0op::RmsNormQuant(xCont, gammaCont, betaCont, scaleCont, offsetCont, epsilon, yType,
                                                executor);
         const aclTensor* outTensor = resultTensor;
-        if (yType == op::DataType::DT_INT4 && y->GetDataType() == op::DataType::DT_INT32) {
+        if (yType == op::DataType::DT_INT4) {
             ret = Int42Int32PackedTensor(resultTensor, outTensor, executor);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
             auto viewCopyY = l0op::ViewCopy(outTensor, y, executor);
