@@ -13,6 +13,7 @@
  */
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -67,6 +68,7 @@ struct ArgMaxGradCase {
     ge::DataType updatesDtype = ge::DT_UNDEFINED; // 缺省=跟随 var
     ge::DataType indicesDtype = ge::DT_INT32;
     std::vector<int64_t> updatesShapeOv{}; // 缺省=与 indices 同形
+    std::vector<int64_t> indicesShapeOv{}; // 缺省=squeeze(dimension)
 };
 
 // 一次 tiling 调用要用到的四个 shape, 打包传递以免调用函数过长
@@ -189,6 +191,7 @@ static ge::graphStatus DoArgMaxGradTilingCase(const ArgMaxGradCase& c, uint64_t&
     RunTilingParse(tilingParseFunc, platFormInfo, socInfos, aicoreSpec, intrinsics, compileInfo);
 
     std::vector<int64_t> idxDims = SqueezeDimAxis(c.varShape, c.dimension);
+    idxDims = c.indicesShapeOv.empty() ? idxDims : c.indicesShapeOv;
     std::vector<int64_t> updDims = c.updatesShapeOv.empty() ? idxDims : c.updatesShapeOv;
 
     ArgMaxGradShapes shapes{MakeShape(c.varShape), MakeShape(idxDims), MakeShape(updDims), MakeShape(c.varShape)};
@@ -412,7 +415,7 @@ TEST_F(ArgMaxGradTiling, test_tiling_negative_dimension_layout_equivalent)
 // rank 1~8 全区间: 每一档都要能出 tiling, 且 totalElems 等于形状连乘
 TEST_F(ArgMaxGradTiling, test_tiling_rank_full_range)
 {
-    for (int64_t rank = 1; rank <= 8; ++rank) {
+    for (int64_t rank = 1; rank <= 9; ++rank) {
         std::vector<int64_t> shape(static_cast<size_t>(rank), 2);
         int64_t expect = 1;
         for (auto d : shape) {
@@ -447,6 +450,47 @@ TEST_F(ArgMaxGradTiling, test_tiling_inner_one_small_axis_large_outer)
 
 // 平台信息异常时必须干净拒收(而不是拿非法值继续算)。这三条对应 tiling 里三处拒收分支:
 //   核数为 0 / UB 不大于 SIMD-SIMT dcache 预留 / UB 扣掉预留后装不下一个向量整宽的元素
+// ── 契约缺口修复的负向用例(对齐 A2 IsArgMaxGradCheckPass): rank 关系 / 逐维关系 / D 上限 ──
+// keepdim 形态必须拒收: var=[2,3,4,5] dim=2 时 indices 只能是 squeeze 的 [2,3,5],
+// keepdim 的 [2,3,1,5] rank=4, 与 rank(var)-1=3 不符
+TEST_F(ArgMaxGradTiling, test_tiling_keepdim_rejected)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradCase c{{2, 3, 4, 5}, 2, ge::DT_FLOAT};
+    c.indicesShapeOv = {2, 3, 1, 5};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+}
+
+// indices rank 少于 rank(var)-1 必须拒收: [6,5] 元素数(30)对, 但 rank=2 != 3
+TEST_F(ArgMaxGradTiling, test_tiling_indices_rank_mismatch_rejected)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradCase c{{2, 3, 4, 5}, 2, ge::DT_FLOAT};
+    c.indicesShapeOv = {6, 5};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+}
+
+// 逐维关系不符必须拒收: [2,5,3] rank=3 且元素数(30)都对, 但 indices[1]=5 != var[1]=3
+TEST_F(ArgMaxGradTiling, test_tiling_indices_per_dim_mismatch_rejected)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradCase c{{2, 3, 4, 5}, 2, ge::DT_FLOAT};
+    c.indicesShapeOv = {2, 5, 3};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+}
+
+// 被选轴长度 D 超过 INT32_MAX 必须拒收(轴下标 int32 回绕, 与 indices 误判相等)
+TEST_F(ArgMaxGradTiling, test_tiling_dim_size_over_int32_max_rejected)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    ArgMaxGradCase c{{1, static_cast<int64_t>(INT32_MAX) + 1, 1}, 1, ge::DT_FLOAT};
+    EXPECT_EQ(DoArgMaxGradTilingCase(c, tilingKey, blockDim), ge::GRAPH_FAILED);
+}
+
 // rank 为 0(标量 var)必须拒收: 被选轴不存在, 语义不成立
 TEST_F(ArgMaxGradTiling, test_tiling_rank0_rejected)
 {

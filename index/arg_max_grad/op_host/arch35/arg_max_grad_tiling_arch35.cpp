@@ -11,6 +11,7 @@
  * \file arg_max_grad_tiling_arch35.cpp
  * \brief
  */
+#include <cstdint>
 #include <cstring>
 #include "error_util.h"
 #include "register/op_def_registry.h"
@@ -62,12 +63,12 @@ constexpr int64_t MERGE_PAD = 0;
 constexpr int64_t MERGE_COMPACT_DIRECT = 1;
 constexpr int64_t MERGE_COMPACT_FILL = 2;
 constexpr int64_t MERGE_COMPACT_STREAM = 3;
-// 铺 tile 路径要对整段数据走的遍数: indices 铺 + updates 铺 + 轴下标铺 + 比较选择。
-// 逐行直算每元素代价 ∝ 1/min(inner, 车道数)(一行一组指令, 车道用不满按比例摊薄),
-// 铺 tile 每元素代价 ∝ FILL_PASSES/车道数, 两者相等处即 min(inner, 车道数) = 车道数 / FILL_PASSES。
-constexpr int64_t FILL_PASSES = 4;
 // SIMD/SIMT 共用的 dcache, 与参照算子一致预留
 constexpr uint64_t SIMD_SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
+// 被选轴长上限: 轴下标 assist 在内核按 int32 生成并与 indices 比较(kStart 窄化为 int32,
+// 见 op_kernel/arch35/arg_max_grad_nd.h 与 arg_max_grad_vf.h), D 超过 INT32_MAX 时下标 k
+// 回绕, 会与 indices 误判相等而误写 updates。indices 同为 int32, 可寻址轴至多 INT32_MAX。
+constexpr int64_t MAX_DIM_SIZE = static_cast<int64_t>(INT32_MAX);
 
 // 一段(colsPerChunk 个元素)在 UB 上的完整占用。字段与内核 InitBuffer 的调用一一对应,
 // Total() 即该段的真实 UB 需求 —— 段长由它反解出来, 不再"先定尺寸再回头检查是否超"。
@@ -169,6 +170,17 @@ ge::graphStatus ArgMaxGradTiling::CheckShape()
     OP_CHECK_IF((rank == 0), OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "var", std::to_string(rank), ">= 1"),
                 return ge::GRAPH_FAILED);
 
+    // indices/updates 的 rank 关系: 对齐 A2 IsArgMaxGradCheckPass 的 rank(var) == rank(updates) + 1
+    // (rank(var) == 1 时 updates 为 (1,), 即 rank(indices) == 1)。修复前 A5 不校验 rank, 会放行
+    // keepdim 形态 [2,3,1,5] 等不等价形状, 静默错算。
+    const auto& indicesShape = indicesShapePtr->GetStorageShape();
+    size_t indicesRank = indicesShape.GetDimNum();
+    size_t expectIndicesRank = (rank == 1) ? 1 : (rank - 1);
+    OP_CHECK_IF((indicesRank != expectIndicesRank),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "indices", std::to_string(indicesRank),
+                                             "rank(var)-1 (" + std::to_string(expectIndicesRank) + ")"),
+                return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -207,10 +219,39 @@ ge::graphStatus ArgMaxGradTiling::CheckAttrAndSplitLayout()
     tilingData_->dimSize = varShape.GetDim(dimension);
     tilingData_->inner = inner;
 
-    // indices/updates 沿 dimension 轴长度为 1: 元素总数须等于 outer*inner
-    int64_t indicesNum = 1;
+    // 轴下标 assist 由内核按 int32 生成/比较(kStart 窄化为 int32), 被选轴长超过 INT32_MAX
+    // 时下标回绕, 与 indices 误判相等, 可能把应保留 var 的行误写 updates。
+    OP_CHECK_IF((tilingData_->dimSize > MAX_DIM_SIZE),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "var", std::to_string(tilingData_->dimSize),
+                                             "<= INT32_MAX"),
+                return ge::GRAPH_FAILED);
+
+    // indices/updates 逐维关系: shape 必须等于 var 去掉 dimension 轴后的 shape
+    // (对齐 A2 IsArgMaxGradCheckPass: indices[i]==var[i] (i<dimension), indices[i]==var[i+1] (i>=dimension))。
+    // 修复前 A5 只校验元素总数, 会放行 [6,5]/[3,10] 等行长被误读的等价形状, 静默错算。
     const auto& indicesShape = indicesShapePtr->GetStorageShape();
-    for (size_t i = 0; i < indicesShape.GetDimNum(); ++i) {
+    size_t indicesRank = indicesShape.GetDimNum();
+    if (rank == 1) {
+        OP_CHECK_IF((indicesRank != 1 || indicesShape.GetDim(0) != 1),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "indices",
+                                                          Ops::Base::ToString(indicesShape).c_str(),
+                                                          "must be (1,) when var rank is 1"),
+                    return ge::GRAPH_FAILED);
+    } else {
+        for (size_t i = 0; i < indicesRank; ++i) {
+            int64_t varIdx = (static_cast<int64_t>(i) < dimension) ? static_cast<int64_t>(i) :
+                                                                     static_cast<int64_t>(i) + 1;
+            OP_CHECK_IF((indicesShape.GetDim(i) != varShape.GetDim(varIdx)),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "indices",
+                                                              Ops::Base::ToString(indicesShape).c_str(),
+                                                              "must equal var shape with the dimension axis removed"),
+                        return ge::GRAPH_FAILED);
+        }
+    }
+
+    // indices/updates 元素总数须等于 outer*inner(逐维相等后元素数必然相等, 保留为防御)
+    int64_t indicesNum = 1;
+    for (size_t i = 0; i < indicesRank; ++i) {
         indicesNum *= indicesShape.GetDim(i);
     }
     OP_CHECK_IF((indicesNum != outer * inner),
@@ -309,9 +350,11 @@ void ArgMaxGradTiling::CalMergeParams(int64_t cols) const
         tilingData_->dstStrideT = (rowElems * varDtypeLen_ - occT) / UB_BLOCK_BYTES;
         tilingData_->dstStrideI = (rowElems * DTYPE_LEN_INT32 - occI) / UB_BLOCK_BYTES;
         if (rowElems == inner) {
-            // 行长是 32B 整数倍 → 行起点落在寄存器块边界, 可以逐行直算; 但一行短于 车道数/FILL_PASSES 时
-            // 直算的车道浪费超过铺 tile 多走的几遍, 这一档仍走铺 tile(相等处判给铺 tile: 它每条指令都是满车道)。
-            tilingData_->mergeMode = (inner * FILL_PASSES > vlInt32_) ? MERGE_COMPACT_DIRECT : MERGE_COMPACT_FILL;
+            // 行长是 32B 整数倍 → 行起点落在寄存器块边界。逐行直算的 VF 用无掩码 LoadAlign 恒按整寄存器
+            // 读取, 只有行长还是向量整宽(vlInt32_ 个元素)的整数倍时, 每个寄存器块才完整落在一行内、末行
+            // 尾部不会越界读到相邻缓冲; 否则退回铺 tile(它对整段一次比较选择, 尾部由 colsPerChunk 的整宽
+            // 对齐兜底, 不再逐行读取)。
+            tilingData_->mergeMode = (inner % vlInt32_ == 0) ? MERGE_COMPACT_DIRECT : MERGE_COMPACT_FILL;
             // ⚠️ 紧排 + 非对齐流式铺设当前不启用: 该铺法写入目的地址所在 32B 块时会连带覆盖块内前导
             // 车道。indices/updates 各行内容相同, 覆盖不可见; 轴下标每行取值不同, 会在行边界处产生少量
             // 错值(实测 binary_equal 下每例错 1~3 个元素, 集中在 inner 小且 D 不大的形状)。要启用需先把
@@ -333,8 +376,9 @@ void ArgMaxGradTiling::CalMergeParams(int64_t cols) const
         // inner==1: 一段能装几个 outer。每个 outer 在 UB 里的起点是 j*D, 要求 D 在 T 域与 int32 域
         // 都落在 32B 边界, 否则逐 outer 的向量读写会落到非对齐地址上(errcode 340)。
         const int64_t d = tilingData_->dimSize > 0 ? tilingData_->dimSize : 1;
-        const bool dAligned = ((d * varDtypeLen_) % UB_BLOCK_BYTES == 0) &&
-                              ((d * DTYPE_LEN_INT32) % UB_BLOCK_BYTES == 0);
+        // 与逐行直算同口径: 多 outer 合并的 VF 同样无掩码整寄存器读取, D 必须是向量整宽的整数倍,
+        // 否则末 outer 的尾块会越过本 outer 读进相邻缓冲。
+        const bool dAligned = (d % vlInt32_ == 0);
         tilingData_->rowElems = 1;
         tilingData_->rowsPerChunk = (dAligned && d <= cols) ? (cols / d) : 1;
         tilingData_->dstStrideT = 0;
@@ -346,15 +390,12 @@ void ArgMaxGradTiling::CalMergeParams(int64_t cols) const
 ge::graphStatus ArgMaxGradTiling::CalUbSplit()
 {
     const bool innerIsOne = (tilingData_->inner == 1);
-    int64_t alignElems = UB_BLOCK_BYTES / DTYPE_LEN_INT32;
-    if (UB_BLOCK_BYTES / varDtypeLen_ > alignElems) {
-        alignElems = UB_BLOCK_BYTES / varDtypeLen_;
-    }
     const int64_t innerElems = tilingData_->inner > 0 ? tilingData_->inner : 1;
-    // 逐行直算档: 行长是整宽的整数倍(行起点落在寄存器块边界)且一行够肥, 此时 indices/updates
-    // 只需一行常驻, 不随段长增长。
-    const bool rowDirectShape = !innerIsOne && (Ops::Base::CeilAlign(innerElems, alignElems) == innerElems) &&
-                                (innerElems * FILL_PASSES > vlInt32_);
+    // 逐行直算档: 行长必须是向量整宽(vlInt32_ 个元素)的整数倍。逐行直算的 VF 用无掩码 LoadAlign
+    // 恒按整寄存器读取, 只有每个寄存器块都完整落在一行内, 末行尾部的读取才不会越过 varL/outL 的
+    // 分配边界(colsPerChunk 是 vlMax_ 整数倍, 但行 stride 取 inner 而非 vlMax_, 故 inner 非整宽倍时
+    // 末行读上界 (rows-1)*inner + 64 会溢出)。此时 indices/updates 只需一行常驻, 不随段长增长。
+    const bool rowDirectShape = !innerIsOne && (innerElems % vlInt32_ == 0);
 
     // 单次驻留 UB 的上限 = 一个 outer 覆盖的元素数(再多也用不上, indices/updates 按 outer 变):
     //   inner == 1 : 一段可以装多个 outer(每个 outer 只带一个标量 indices/updates), 上限按整张量算;
@@ -405,7 +446,9 @@ void ArgMaxGradTiling::PrintTilingData() const
 
 ge::graphStatus ArgMaxGradTiling::Init()
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum_ = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((coreNum_ <= 0), OP_LOGE(context_->GetNodeName(), "GetHardwareInfo failed, aivCoreNum %ld", coreNum_),
                 return ge::GRAPH_FAILED);
