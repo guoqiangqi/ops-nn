@@ -1,4 +1,4 @@
-# 算子跨平台迁移指导
+﻿# 算子跨平台迁移指导
 
 本指南介绍算子在多平台间迁移的适配要点与方案。以算子从Atlas A2系列迁移至Ascend 950系列为例，对比硬件架构差异项及所涉适配点，并提供相关算子适配样例。
 
@@ -191,11 +191,11 @@ SIMT采用线程级并行模型，每个线程独立处理元素：
 ```cpp
 // SIMT: 使用线程级并行，无需显式buffer管理
 __simt_vf__ LAUNCH_BOUND(2048) void GatherSimt(...) {
-    for (INDEX_SIZE_T index = Simt::GetThreadIdx();
+    for (INDEX_SIZE_T index = threadIdx.x;
          index < currentCoreElements;
-         index += Simt::GetThreadNum()) {  // 线程跳跃式并行
+         index += blockDim.x) {  // 线程跳跃式并行
         // 每个线程独立计算单点索引并访问
-        INDEX_SIZE_T gatherI = Simt::UintDiv(yIndex, m0, shift0);
+        INDEX_SIZE_T gatherI = asc_uintdiv(yIndex, m0, shift0);
         INDICES_T indicesValue = indices[gatherI];  // 根据单点索引gatherI直接访问GM
         y[yIndex] = idxOutOfBound ? 0 : x[xIndex];  // 直接写回GM
     }
