@@ -20,8 +20,6 @@
 #include <map>
 #include <string>
 
-#include "log/log.h"
-
 namespace fe {
 
 // pass 阶段类型，枚举值必须与 GE 的 fe::GraphFusionPassType 一致
@@ -74,7 +72,7 @@ public:
 
 } // namespace fe
 
-// 弱符号：查询 ge-compiler 版本；环境里没有该函数时值为 nullptr，不报错
+// 弱符号：查询 ge_compiler 版本；环境里没有该函数时值为 nullptr，不报错
 extern "C" {
 __attribute__((weak)) int32_t aclsysGetVersionNum(char* pkgName, int32_t* versionNum);
 }
@@ -82,66 +80,26 @@ __attribute__((weak)) int32_t aclsysGetVersionNum(char* pkgName, int32_t* versio
 namespace fe {
 
 constexpr int32_t kStubGeCompilerVersion900 = 90000000;
-constexpr int32_t kStubGeCompilerVersion901 = 90100000;
-constexpr int32_t kStubGeCompilerVersion902 = 90200000;
-// ACL_SUCCESS 的值（0）；桩头不引 acl 头文件，避免与本文件的弱符号声明在同一编译单元冲突
-constexpr int32_t kStubAclSuccess = 0;
-constexpr char kStubLogModule[] = "fe_fusion_pass_stub";
-// 查询失败/弱符号未解析时返回的哨兵值（合法版本号恒 >= 0，不会与哨兵冲突）
-constexpr int32_t kStubVersionInvalid = -1;
 
-// 仅查询一次并缓存 ge-compiler 版本号（静态缓存），避免 47 条 STUB_REG_PASS 重复查询与重复打日志
-inline int32_t StubGetGeCompilerVersion()
+inline bool StubIsGeCompilerVersionSatisfied()
 {
-    static const int32_t version = []() {
-        if (aclsysGetVersionNum == nullptr) {
-            // 运行环境未提供该接口（弱符号未解析）：按查询失败处理，不登记、不报错
-            return kStubVersionInvalid;
-        }
-        int32_t ver = 0;
-        if (aclsysGetVersionNum(const_cast<char*>("ge-compiler"), &ver) != kStubAclSuccess) {
-            OP_LOGW(kStubLogModule, "Failed to get ge-compiler version, skip stub registration.");
-            return kStubVersionInvalid;
-        }
-        return ver;
-    }();
-    return version;
-}
-
-// 每条登记的运行期门槛：与对应 nn 实现 REG_FUSION_PASS 的运行期 Stage 判定阈值一致
-// （实现为 IsTargetVersion()/IsGeVersionSupported()/Get*Stage() 判定型的，运行版本不足时 Stage 降级
-//  为 kAfterInferShape，桩必须同样不登记，否则 fe 桥接查不到实现会报 "pattern fusion is nullptr"）
-inline bool StubIsGeCompilerVersionAtLeast(int32_t minVersion) { return StubGetGeCompilerVersion() >= minVersion; }
-
-} // namespace fe
-
-// 弱符号探测 ge::TensorDesc 的 OriginDataType 公共 API 是否存在（运行环境导出）。
-// MatmulQuantToFixpipeFusionPass 的运行期 Stage 判定除版本外还依赖该 API（同版本号的不同 CANN 包
-// API 可用性可能不同，版本号无法单独判定），桩登记需复刻同一探测，声明照抄实现的 asm 别名弱符号。
-extern "C" {
-void stub_GetOriginDataType() __asm__("_ZNK2ge10TensorDesc17GetOriginDataTypeEv") __attribute__((weak));
-void stub_SetOriginDataType() __asm__("_ZN2ge10TensorDesc17SetOriginDataTypeENS_8DataTypeE") __attribute__((weak));
-}
-
-namespace fe {
-
-inline bool StubFixpipePublicApiAvailable()
-{
-    return stub_GetOriginDataType != nullptr && stub_SetOriginDataType != nullptr;
+    int32_t version = 0;
+    if (aclsysGetVersionNum != nullptr) {
+        aclsysGetVersionNum(const_cast<char*>("ge_compiler"), &version);
+    }
+    return version >= kStubGeCompilerVersion900;
 }
 
 } // namespace fe
 
-// 运行版本满足才构造 registrar（不满足则 nullptr，不登记）；工厂写死 nullptr，创建由 REG_FUSION_PASS 负责
-#define STUB_REG_PASS(pass_name, pass_type, attr, min_ver) \
-    STUB_REG_PASS_UNIQ_HELPER(__COUNTER__, pass_name, pass_type, attr, min_ver)
+// 版本满足才构造 registrar（不满足则 nullptr，不登记）；工厂写死 nullptr，创建由 REG_FUSION_PASS 负责
+#define STUB_REG_PASS(pass_name, pass_type, attr) STUB_REG_PASS_UNIQ_HELPER(__COUNTER__, pass_name, pass_type, attr)
 
-#define STUB_REG_PASS_UNIQ_HELPER(ctr, pass_name, pass_type, attr, min_ver) \
-    STUB_REG_PASS_UNIQ(ctr, pass_name, pass_type, attr, min_ver)
+#define STUB_REG_PASS_UNIQ_HELPER(ctr, pass_name, pass_type, attr) STUB_REG_PASS_UNIQ(ctr, pass_name, pass_type, attr)
 
-#define STUB_REG_PASS_UNIQ(ctr, pass_name, pass_type, attr, min_ver)                                                  \
+#define STUB_REG_PASS_UNIQ(ctr, pass_name, pass_type, attr)                                                           \
     static ::fe::FusionPassRegistrar* stub_reg_##ctr                                                                  \
-        __attribute__((unused)) = ::fe::StubIsGeCompilerVersionAtLeast(min_ver) ?                                     \
+        __attribute__((unused)) = ::fe::StubIsGeCompilerVersionSatisfied() ?                                          \
                                       new ::fe::FusionPassRegistrar(                                                  \
                                           pass_type, pass_name, []() -> ::fe::GraphPass* { return nullptr; }, attr) : \
                                       nullptr
