@@ -115,7 +115,8 @@ private:
 
     static __aicore__ inline void ComputeGradWeightProduct(__ubuf__ xDtype* gradYAddr, __ubuf__ xDtype* yOriginAddr,
                                                            __ubuf__ float* productAddr, uint32_t count);
-    static __aicore__ inline void StoreGradWeight(__ubuf__ float* reducedAddr, __ubuf__ weightDtype* outputAddr);
+    static __aicore__ inline void StoreGradWeight(
+        __ubuf__ float* reducedAddr, __ubuf__ weightDtype* outputAddr, uint32_t count = 1);
     static __aicore__ inline void AccumulateGradWeight(
         __ubuf__ float* reducedAddr, __ubuf__ float* accumulatorAddr, bool firstChunk);
     __aicore__ inline void PadZeroM(__ubuf__ xDtype* gradXAddr, uint32_t num);
@@ -675,20 +676,25 @@ template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode
 __aicore__ inline void
 SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
                                            hasClampLimit>::StoreGradWeight(__ubuf__ float* reducedAddr,
-                                                                           __ubuf__ weightDtype* outputAddr)
+                                                                           __ubuf__ weightDtype* outputAddr,
+                                                                           uint32_t count)
 {
     __VEC_SCOPE__
     {
         Reg::RegTensor<float> sum;
-        uint32_t oneElement = 1;
-        Reg::MaskReg oneMask = Reg::UpdateMask<float>(oneElement);
-        Reg::LoadAlign(sum, reducedAddr);
-        if constexpr (IsSameType<weightDtype, float>::value) {
-            Reg::StoreAlign((__ubuf__ float*)outputAddr, sum, oneMask);
-        } else {
-            Reg::RegTensor<weightDtype> output;
-            Reg::Cast<weightDtype, float, CAST_FP32_TO_FP16_BF16>(output, sum, oneMask);
-            Reg::DataCopy<weightDtype, Reg::StoreDist::DIST_PACK_B32>(outputAddr, output, oneMask);
+        uint32_t remaining = count;
+        const uint16_t repeats = static_cast<uint16_t>((count + VF_LEN_FP32 - 1) / VF_LEN_FP32);
+        for (uint16_t i = 0; i < repeats; ++i) {
+            Reg::MaskReg mask = Reg::UpdateMask<float>(remaining);
+            Reg::LoadAlign(sum, reducedAddr + i * VF_LEN_FP32);
+            if constexpr (IsSameType<weightDtype, float>::value) {
+                Reg::StoreAlign((__ubuf__ float*)outputAddr + i * VF_LEN_FP32, sum, mask);
+            } else {
+                Reg::RegTensor<weightDtype> output;
+                Reg::Cast<weightDtype, float, CAST_FP32_TO_FP16_BF16>(output, sum, mask);
+                Reg::DataCopy<weightDtype, Reg::StoreDist::DIST_PACK_B32>(
+                    outputAddr + i * VF_LEN_FP32, output, mask);
+            }
         }
     }
 }
@@ -731,6 +737,22 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
     auto yOriginAddr = (__ubuf__ xDtype*)yOriginLocal.GetPhyAddr();
     auto productAddr = (__ubuf__ float*)productLocal.GetPhyAddr();
     auto outputAddr = (__ubuf__ weightDtype*)outputLocal.GetPhyAddr();
+    if constexpr (!foldPair) {
+        if (chunks == 1) {
+            ComputeGradWeightProduct(gradYAddr, yOriginAddr, productAddr,
+                                     static_cast<uint32_t>(count * batchRows));
+            PipeBarrier<PIPE_V>();
+            const uint32_t reduceShape[] = {static_cast<uint32_t>(batchRows), static_cast<uint32_t>(count)};
+            ReduceSum<float, Pattern::Reduce::AR, true>(
+                outputLocal.template ReinterpretCast<float>(), productLocal,
+                productLocal.template ReinterpretCast<uint8_t>(), reduceShape, true);
+            PipeBarrier<PIPE_V>();
+            if constexpr (!IsSameType<weightDtype, float>::value) {
+                StoreGradWeight((__ubuf__ float*)outputAddr, outputAddr, static_cast<uint32_t>(batchRows));
+            }
+            return;
+        }
+    }
     const int64_t productCount = foldPair ? (gradWeightTileTokens_ + 1) * gradWeightTileH_ : gradWeightTileH_;
     LocalTensor<float> partialLocal = productLocal[productCount];
     const int64_t partialCount = ops::CeilDiv(
@@ -885,7 +907,7 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
         outQueue1_.template EnQue(outputLocal);
         outputLocal = outQueue1_.template DeQue<weightDtype>();
         DataCopyExtParams copyOut = {
-            static_cast<uint16_t>(batchRows), static_cast<uint32_t>(sizeof(weightDtype)), 0, 0, 0};
+            1, static_cast<uint32_t>(batchRows * sizeof(weightDtype)), 0, 0, 0};
         DataCopyPad(gradWeightGm_[rowStart], outputLocal, copyOut);
         outQueue1_.template FreeTensor(outputLocal);
     }
@@ -919,9 +941,12 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
     pipe_->InitBuffer(gyQueue, DB_BUFFER, batchTokens * gradWeightTileH_ * sizeof(xDtype));
     pipe_->InitBuffer(yoQueue, DB_BUFFER, batchTokens * gradWeightTileH_ * sizeof(xDtype));
     pipe_->InitBuffer(outputQueue, DB_BUFFER, batchTokens * UB_BLOCK_SIZE);
+    const bool batchReduce = !foldFullRow && gradWeightTileH_ <= inHalfSize_ && gradWeightTileH_ == dimN_;
     const int64_t productCount = foldFullRow ? reduceCount :
-        (gradWeightTileH_ > inHalfSize_ ? (batchTokens + 1) * gradWeightTileH_ : gradWeightTileH_);
-    pipe_->InitBuffer(scratchBuffer, (productCount + partialCount) * sizeof(float) + UB_BLOCK_SIZE);
+        (batchReduce ? batchTokens * gradWeightTileH_ :
+         (gradWeightTileH_ > inHalfSize_ ? (batchTokens + 1) * gradWeightTileH_ : gradWeightTileH_));
+    pipe_->InitBuffer(scratchBuffer,
+        productCount * sizeof(float) + (batchReduce ? 0 : partialCount * sizeof(float) + UB_BLOCK_SIZE));
     LocalTensor<float> scratch = scratchBuffer.template Get<float>();
     const int64_t chunks = ops::CeilDiv(dimN_, gradWeightTileH_);
     const int64_t firstRows = (lastRow - firstRow > batchTokens) ? batchTokens : lastRow - firstRow;
@@ -952,7 +977,8 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
         }
         outputQueue.template EnQue(output);
         output = outputQueue.template DeQue<weightDtype>();
-        DataCopyExtParams cp = {static_cast<uint16_t>(batchRows), sizeof(weightDtype), 0, 0, 0};
+        DataCopyExtParams cp = {static_cast<uint16_t>(batchReduce ? 1 : batchRows),
+            static_cast<uint32_t>((batchReduce ? batchRows : 1) * sizeof(weightDtype)), 0, 0, 0};
         DataCopyPad(gradWeightGm_[row], output, cp);
         outputQueue.template FreeTensor(output);
     }

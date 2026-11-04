@@ -444,12 +444,15 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
         const int64_t productCount = foldFullRow ? foldTileH : param_.gradWeightTileH;
         const int64_t partialCount = Ops::Base::CeilDiv(
             productCount, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
-        const int64_t gradWeightScratchBytes = (productCount + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
+        const bool batchReduce = !foldPair && param_.gradWeightTileH == param_.dimN;
+        const int64_t gradWeightScratchBytes = batchReduce ? 0 :
+            (productCount + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
         if (!foldPair) {
-            gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
+            gradXScratchBytes = std::max<int64_t>(quantScratchBytes,
+                (productCount + partialCount) * sizeof(float) + UB_BLOCK_SIZE);
         }
         const int64_t bytesPerToken = 2 * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE +
-                                      (foldPair && !foldFullRow ? param_.gradWeightTileH * sizeof(float) : 0);
+            (batchReduce || (foldPair && !foldFullRow) ? param_.gradWeightTileH * sizeof(float) : 0);
         const int64_t availableTokens = (param_.ubSize - gradWeightScratchBytes) / bytesPerToken;
         OP_CHECK_IF(availableTokens < 1,
                     OP_LOGE(context_->GetNodeName(),
