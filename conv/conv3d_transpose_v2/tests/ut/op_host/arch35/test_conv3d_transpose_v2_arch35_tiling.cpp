@@ -332,12 +332,9 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << "transpose>>>>>>>>>>>>>>>>>>" << tiling_data_result << std::endl;
-    // TODO: tilingData/妯℃澘绠€鍖栧悗 tiling_data 涓?tiling_key golden 闇€鍦?Linux 涓婅窇 host UT 閲嶆柊閲囬泦鍚庡洖濉€?
-    if (!param.tiling_data.empty()) {
-        ASSERT_EQ(*tiling_key, param.tiling_key);
-        ASSERT_EQ(*block_dim, param.block_dim);
-        ASSERT_EQ(tiling_data_result, param.tiling_data);
-    }
+    ASSERT_EQ(*tiling_key, param.tiling_key);
+    ASSERT_EQ(*block_dim, param.block_dim);
+    ASSERT_EQ(tiling_data_result, param.tiling_data);
 }
 
 Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
@@ -370,8 +367,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      true,
      5,
-     50331648,
-      ""},
+65536,
+      "5 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 2 16 1 32 16 16 1 1 5 1 25 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_2_group",
      "Ascend910_95",
      "3510",
@@ -401,8 +398,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      true,
      5,
-     16842754,
-      ""},
+2,
+      "5 2 2 2 2 2 1 16 4 4 16 0 0 1 0 0 0 1 16 16 16 16 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 1 25 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_3_general_group",
      "Ascend910_95",
      "3510",
@@ -432,8 +429,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      true,
      20,
-     16842754,
-      ""},
+2,
+      "20 2 2 2 2 2 1 16 4 4 4 0 0 1 0 0 0 1 64 64 16 16 4 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 1 25 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_4_general_group1_ncdhw_dhwcn",
      "3510",
      "3510",
@@ -463,8 +460,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      true,
      5,
-     16777218,
-      ""},
+2,
+      "5 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 1 25 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_5_general_group1_ndhwc_dhwcn",
      "3510",
      "3510",
@@ -494,8 +491,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      true,
      5,
-     16777218,
-      ""},
+2,
+      "5 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 1 25 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_split_k_case1",
      "3510",
      "3510",
@@ -525,8 +522,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      true,
      32,
-     16777217,
-     ""},
+     1,
+     "32 2 2 1 2 2 1 16 4 4 1 0 0 1 0 0 0 153 721 553 721 553 35 35 1 6 6 1 14 13 1 9 8 1 1 1 1 1 0 0 0 8 8 7 7 1 1 1 553 112 1 128 96 112 12 12 1 1 128 0 448 105 1 1 0 0 0 0 "},
     {"conv3d_transpose_split_k_case2",
      "3510",
      "3510",
@@ -556,8 +553,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      true,
      32,
-     83886081,
-     ""},
+     131073,
+     "32 2 2 1 2 2 1 16 4 4 1 0 1 1 0 0 0 1 35 120 35 120 8 8 1 5 123 1 71 1837 1 99 98 1 1 1 15 15 0 93 94 103 103 100 100 1 2 2 120 32 1 1024 16 32 98 98 1 1 1837 0 80 40 1 1 0 0 0 0 "},
     {"conv3d_transpose_input_size_dtype_unsupported_float16",
      "3510",
      "3510",
