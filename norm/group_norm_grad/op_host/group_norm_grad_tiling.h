@@ -263,15 +263,17 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(batch_group_recompute_stage1Op, batch_group_recompute_stage1)
 
 // batch_group_recompute_stage2：NC reduce成NG（sum1/sum2）+ dgamma中间量 + c2/c3，NGLoop分核
-// （N×G/GFactor个[GFactor,CpgFactor]数据块均分各核，非合轴）。G/Cpg均为尾轴且按blocksize对齐切分：
+// （N×G/GFactor个[GFactor,CpgFactor]数据块均分各核，非合轴）。G方向非对齐切分（数据块gF为行数
+// 无需对齐，mean/rstd/cache/sumPart/c2c3等单条gF行向量buffer按GFAlign=CeilAlign(GF,16)分配）；
+// Cpg为数据块行内尾轴（行距按CpgAlign对齐）：
 // G方向主块stage2GBasicBlockCnt+尾块stage2GTailBlockLen（kernel侧派生）；Cpg方向二分折叠
 // （主块stage2CpgBasicBlockLoopCnt+折叠块stage2CpgMainFoldCnt+尾块stage2CpgTail，kernel侧派生），
 // 逐轮按lngv3顺序：先把fold加到main上，再LastReduceSum，再UpdataCache；块末二分树结果行按
 // vector方式计算c2/c3落workspace（stage3直接读回）
 BEGIN_TILING_DATA_DEF(batch_group_recompute_stage2)
 TILING_DATA_FIELD_DEF(uint32_t, stage2NGLoopPerCore);        // stage2主核处理NGLoop块数
-TILING_DATA_FIELD_DEF(uint32_t, stage2GFactor);              // stage2 G方向标准块长度（blocksize对齐）
-TILING_DATA_FIELD_DEF(uint32_t, stage2CpgFactor);            // stage2 Cpg方向标准块长度（2VL或VL）
+TILING_DATA_FIELD_DEF(uint32_t, stage2GFactor);              // stage2 G方向标准块长度（非对齐；单条gF行向量buffer按GFAlign分配）
+TILING_DATA_FIELD_DEF(uint32_t, stage2CpgFactor);            // stage2 Cpg方向标准块长度（8VL/4VL/2VL/VL，钳制到CperG）
 TILING_DATA_FIELD_DEF(uint32_t, stage2CpgBasicBlockLoopCnt); // Cpg方向主块数量（二分树；无整块时为0）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(batch_group_recompute_stage2Op, batch_group_recompute_stage2)
@@ -279,14 +281,15 @@ REGISTER_TILING_DATA_CLASS(batch_group_recompute_stage2Op, batch_group_recompute
 // batch_group_recompute_stage3：计算dx，NGCpg分核（N×G×Cpg/CpgFactor个[CpgFactor,HW]数据块
 // 均分各核，非合轴）。Cpg/HW均为尾轴：Cpg方向主块stage3CpgBasicBlockCnt+尾块stage3CpgTail、
 // HW方向主块stage3HwBasicBlockCnt+尾块stage3HwTail（kernel侧派生；dx为逐元素计算无跨块累计，
-// 故无折叠/UpdataCache）。切分两步：先确定最大HW容量（以cpg名义基线64按UB预算反解2的幂档位，
-// 至少64、钳制到HW）、已知hw档位后反向算最大cpg（粗解钳CperG后精确口径向下校验，CperG小于
-// 该值时整块取不拆Cpg方向）。gamma搬入后rstd广播乘出rstd*gamma行驻留UB，
+// 故无折叠/UpdataCache）。切分（VL倍数制）：cpg名义基线=VL（fp32元素数，CPerG<VL时整块取
+// CPerG）→基于基线按UB预算反解cap，HW按VL倍数取值max(VL, min(CeilAlign(HW,VL),
+// FloorAlign(cap,VL)))；基线==CPerG时直接得出cpgFactor（Cpg方向不拆），否则按hw档粗解最大
+// cpg再精确口径校验。gamma搬入后rstd广播乘出rstd*gamma行驻留UB，
 // dy/x按[CpgFactor,HwFactor]分块搬入，VF内cpg轴步长1、hw轴步长VL
 BEGIN_TILING_DATA_DEF(batch_group_recompute_stage3)
 TILING_DATA_FIELD_DEF(uint32_t, stage3NGCpgLoopPerCore); // stage3主核处理NGCpg块数
 TILING_DATA_FIELD_DEF(uint32_t, stage3CpgFactor);        // stage3 Cpg方向标准块长度
-TILING_DATA_FIELD_DEF(uint32_t, stage3HwFactor);         // stage3 HW方向标准块长度（2VL或VL）
+TILING_DATA_FIELD_DEF(uint32_t, stage3HwFactor);         // stage3 HW方向标准块长度（VL倍数，即行距——天然行首32B对齐）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(batch_group_recompute_stage3Op, batch_group_recompute_stage3)
 
@@ -379,7 +382,8 @@ public:
     ParamsGroupNormGrad commonParams;
 
 protected:
-    // 1、获取INPUT/OUTPUT/ATTR信息（公共骨架，子类按需 override）
+    // 1、获取INPUT/OUTPUT/ATTR信息（公共骨架：require开关/HxW解析与InputCheck/ParamsCheck
+    // 校验收敛于此，各模板共用；子类按需 override）
     ge::graphStatus GetShapeAttrsInfo() override;
     // 2、获取平台信息（从 compileInfo 统一取值填充 commonParams）
     ge::graphStatus GetPlatformInfo() override;

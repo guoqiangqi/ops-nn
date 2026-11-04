@@ -28,29 +28,25 @@
  *           （stage1BasicBlockLoopCnt主块轮+stage1MainFoldCnt折叠块轮+stage1HwTail尾块，
  *           lngv3 transpose_gamma_beta Stage1样式）
  *   stage2：NGLoop分核（N×G/GFactor个[GFactor,CpgFactor]数据块均分各核，非合轴）。tiling切分
- *           设计：假设stage2CpgFactor=2VL基于空间算最大可行stage2GFactor（blocksize对齐），
- *           一点不可行则stage2CpgFactor=VL再算，仍不可行报PARAM_INVALID
+ *           设计：CpgFactor按8VL/4VL/2VL/VL四档优先从8VL降档尝试，每档基于空间算最大可行
+ *           stage2GFactor（G方向非对齐，单条gF行向量buffer按GFAlign分配），一档不可行则降档再算，
+ *           全部不可行报PARAM_INVALID
  *   stage3：NGCpgLoop分核（N×G×Cpg/CpgFactor个[CpgFactor,HW]数据块均分各核，非合轴）。
- *           切分两步：先确定最大HW容量（以cpg名义基线64按UB预算反解2的幂档位，至少64、
- *           钳制到HW）；已知hw档位后反向算最大cpg（粗解钳CperG后精确口径向下校验，
- *           CperG小于该值时整块取不拆Cpg方向）
+ *           切分（VL倍数制）：cpg名义基线=VL（fp32元素数，CPerG<VL时整块取CPerG）→基于基线按
+ *           UB预算反解cap，HW按VL倍数取值max(VL, min(CeilAlign(HW,VL), FloorAlign(cap,VL)))；
+ *           基线==CPerG时直接得出cpgFactor（Cpg方向不拆），否则按hw档粗解最大cpg再精确校验
  *   stage4：复用ra_reduce_common（NC reduce成C）
  */
 #include "group_norm_grad_tiling.h"
+#include "group_norm_grad_tiling_common.h"
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 namespace {
-constexpr uint16_t INPUT_IDX_DY = 0;
-constexpr uint16_t DX_IS_REQUIRE_IDX = 2;
-constexpr uint16_t DGAMMA_IS_REQUIRE_IDX = 3;
-constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
-constexpr uint16_t DIM0 = 0;
-constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-// G/Cpg方向blocksize对齐粒度（元素）：同时满足fp32(8)与b16(16)的32B对齐（尾轴对齐切分）
-constexpr int64_t STAGE2_GF_ALIGN = 16;
-constexpr int64_t STAGE3_CPG_ALIGN = 16;
+// 受支持最小dtype字节数（fp16/bf16同为2B）：G/Cpg对齐粒度=blockSize/该值（A5为16），
+// 受支持dtype中粒度最大，保证任意dtype行首32B对齐
+constexpr uint32_t FLOAT16_DTYPE_BYTES = 2;
 // ---- 模板定位域门限常量（2026-11-04 路由重设计） ----
 // 大Cpg域边界：Cpg>8000（mix既有模板承载上限同源锚点；fuzz实测cpg 8192~65536全量
 // 128例旧mix基线INVALID_TILING，仅本模板CpgFactor/HwFactor分块可承接）
@@ -59,10 +55,6 @@ constexpr int64_t RECOMPUTE_BIG_CPERG = 8000;
 // 但单g<128K的case实测1.1~1.7×劣化（多stage分核开销无分核收益可摊），归mix；
 // 核数/4与核数×2锚点在IsCapable按coreNum动态计算
 constexpr int64_t RECOMPUTE_MIN_PER_G_ELEMS = 131072;
-// stage3切分两步策略：cpg名义基线固定初始值（CperG不足则砍半，仅用于hw档位反解）与
-// HW factor 2的幂档位下限（元素）
-constexpr int64_t STAGE3_CPG_FACTOR_INIT = 64;
-constexpr int64_t STAGE3_HW_FACTOR_MIN = 64;
 constexpr uint32_t UB_RESERVE_SIZE = 1024;
 // DataCopyPad的blockCount上限（多行一次搬运时行数不可超过该值，tiling侧钳制）
 constexpr int64_t MAX_BLOCK_COUNT = 4095;
@@ -74,12 +66,12 @@ constexpr int64_t WS_NG_BUF_COUNT = 2;
 constexpr int64_t CONST_ONE = 1;
 constexpr int64_t CONST_TWO = 2;
 constexpr int64_t CONST_FOUR = 4;
-constexpr int64_t CONST_SIXTY_FOUR = 64;
+constexpr int64_t CONST_EIGHT = 8;
 } // namespace
 
 // BatchGroupRecompute模板 tiling（优先级120，tilingKey 621~625）：NGLoop/NGCpgLoop分核重计算。
-// 独立模板实现（不与mix/full_load系列共用tilingdata；私有持有
-// GetTypeSize/FindNearestPower2静态公共件），stage4复用
+// 独立模板实现（不与mix/full_load系列共用tilingdata；GetTypeSize/FindNearestPower2/
+// CalBasicBlockLoopCnt/CalCacheBufferCount均用group_norm_grad_tiling_common.h公共件），stage4复用
 // ra_reduce_common公共件。
 // 承接域（IsCapable域门限，2026-11-04路由重设计）：(a)大Cpg域Cpg>8000（mix不支持，
 // 本模板全量承接）；(b)小NG大Cpg分核域（NG<=核数/4且Cpg>=核数×2且单g>=128K元素）。
@@ -94,9 +86,9 @@ public:
     explicit GroupNormGradBatchGroupRecomputeTiling(gert::TilingContext* context) : GroupNormGradTilingBase(context) {}
 
 protected:
-    // 1、获取INPUT/OUTPUT/ATTR信息（含HxW/require开关解析与dtype合法性校验）
-    ge::graphStatus GetShapeAttrsInfo() override;
-    // 3、模板能力自判（平台sanity + 大Cpg域/小NG大Cpg分核域门限）
+    // 1、获取INPUT/OUTPUT/ATTR信息：复用基类（HxW/require开关解析与InputCheck/ParamsCheck
+    // 校验均收敛在基类GetShapeAttrsInfo，两模板通用）
+    // 3、模板能力自判（大Cpg域/小NG大Cpg分核域门限）
     bool IsCapable() override;
     // 4、计算数据切分TilingData（4个stage；不可行GRAPH_PARAM_INVALID透传给注册路由）
     ge::graphStatus DoOpTiling() override;
@@ -108,50 +100,6 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    // batch_group_recompute私有静态公共件（master无group_norm_grad_tiling_common.h，本模板私有持有；
-    // 与mix模板私有副本同源，后续模板收敛时再上提公共件）
-    // dtype字节数（fp32=4/fp16=2/bf16=2；非法dtype输出详细错误日志并返回0）
-    static inline uint32_t GetTypeSize(const gert::TilingContext* context, ge::DataType dtypeStr)
-    {
-        constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-        constexpr uint32_t BFLOAT16_DTYPE_BYTES = 2;
-        constexpr uint32_t FLOAT16_DTYPE_BYTES = 2;
-        switch (dtypeStr) {
-            case ge::DT_FLOAT:
-                return FLOAT_DTYPE_BYTES;
-            case ge::DT_BF16:
-                return BFLOAT16_DTYPE_BYTES;
-            case ge::DT_FLOAT16:
-                return FLOAT16_DTYPE_BYTES;
-            default:
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
-                                          ge::TypeUtils::DataTypeToSerialString(dtypeStr).c_str(),
-                                          "float32, float16 or bfloat16");
-                return 0;
-        }
-    }
-
-    // 不超过value的最近二次幂（0/1/2/4...；value<=1时为0）
-    static inline int64_t FindNearestPower2(const int64_t value)
-    {
-        constexpr int64_t CONST_ZERO = 0;
-        constexpr int64_t CONST_ONE = 1;
-        constexpr int64_t CONST_TWO = 2;
-        constexpr int64_t CONST_FOUR = 4;
-        constexpr int64_t CONST_SIXTY_THREE = 63;
-        if (value <= CONST_ONE) {
-            return CONST_ZERO;
-        } else if (value <= CONST_TWO) {
-            return CONST_ONE;
-        } else if (value <= CONST_FOUR) {
-            return CONST_TWO;
-        } else {
-            const int64_t num = value - CONST_ONE;
-            const int64_t pow = CONST_SIXTY_THREE - static_cast<int64_t>(__builtin_clzl(num));
-            return (CONST_ONE << pow);
-        }
-    }
-
     ge::graphStatus Stage1Tiling();
     ge::graphStatus Stage2Tiling();
     ge::graphStatus Stage3Tiling();
@@ -165,18 +113,12 @@ private:
     // 按精确分配口径计算stage3单CpgFactor的UB占用量（字节）：dy/x/dx双buffer + gamma双buffer +
     // rstd*gamma行（cpg切UB）
     int64_t Stage3CpgFactorUbBytes(const int64_t cpgFactor, const int64_t hwAlign) const;
-    // 二分折叠主块轮数（rounds<=1时为rounds本身：单块整场景主块即唯一整块，保证kernel侧
-    // “没有主块也至少处理1个尾块/首块尾块判定”以主块数量为据成立）
-    static int64_t CalBasicBlockLoopCnt(const int64_t rounds);
     void SetTilingData();
     void PrintTilingData();
 
 private:
     const char* opName = "GroupNormGrad";
     GroupNormGradBatchGroupRecomputeTilingData tilingData;
-    // shape派生量
-    int64_t NxG_ = 0;
-    int64_t NxC_ = 0;
     // stage1（NC分核与HW二分折叠分块切分量）
     uint32_t stage1UsedCoreNum_ = 0;
     uint32_t stage1NcPerCore_ = 0;        // 主核处理的NC数量
@@ -186,16 +128,17 @@ private:
     // stage2（NGLoop分核与G/Cpg方向切分量）
     uint32_t stage2UsedCoreNum_ = 0;
     uint32_t stage2NGLoopPerCore_ = 0;       // 主核处理NGLoop块数
-    uint32_t stage2GFactor_ = 0;             // G方向标准块长度（blocksize对齐）
-    uint32_t stage2CpgFactor_ = 0;           // Cpg方向标准块长度（2VL或VL）
+    uint32_t stage2GFactor_ = 0;             // G方向标准块长度（非对齐；单条gF行向量buffer按GFAlign分配）
+    uint32_t stage2CpgFactor_ = 0;           // Cpg方向标准块长度（8VL/4VL/2VL/VL，钳制到CperG）
     int64_t stage2CpgBasicBlockLoopCnt_ = 0; // Cpg方向主块数量（二分树）
     // stage3（NGCpgLoop分核与Cpg/HW方向切分量）
     uint32_t stage3UsedCoreNum_ = 0;
     uint32_t stage3NGCpgLoopPerCore_ = 0; // 主核处理NGCpg块数
     uint32_t stage3CpgFactor_ = 0;        // Cpg方向标准块长度
-    int64_t stage3HwFactor_ = 0;          // HW方向标准块长度（2VL或VL）
-    // stage4（ra_reduce_common）
-    ra_reduce_common raReduce_;
+    int64_t stage3HwFactor_ = 0;          // HW方向标准块长度（VL倍数，同时即行距——VL倍数天然行首32B对齐）
+    // stage4（ra_reduce_common公共件）计算结果载体：Stage4Tiling算入，SetTilingData经
+    // NCreduceSetTilingData落盘——计算阶段不触碰tilingdata结构体
+    RaReduceCommonComputeParam raReduce_;
     uint32_t stage4CoreUsed_ = 0;
     uint32_t stage4Mode_ = 1;
     // workspace（float元素数）
@@ -203,97 +146,8 @@ private:
     uint32_t modeKey_ = 620;
 };
 
-ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::GetShapeAttrsInfo()
-{
-    // ---- 域外早退（多模板共存host开销最小化，2026-11-04 A5实测标定） ----
-    // 本模板优先级120先于mix(200)兜底被尝试，域外case若走完整GetShapeAttrsInfo+
-    // GetPlatformInfo+IsCapable才退出，mix兜底case每次执行白付全量解析（A5实测mix
-    // 小case整体+1~2.5us、最深1.46×）——两个特性域门限只依赖dy shape三个维、
-    // num_groups与compileInfo的totalCoreNum，域外直接GRAPH_PARAM_INVALID回落，
-    // 判定与IsCapable逐字同口径（quick gate通过集==IsCapable通过集）
-    do {
-        auto quickInfo = context_->GetCompileInfo<GroupNormGradCompileInfo>();
-        if (quickInfo == nullptr) {
-            break; // compileInfo异常交由后续完整流程报错
-        }
-        auto quickShape = context_->GetInputShape(INPUT_IDX_DY);
-        const int64_t* quickG = context_->GetAttrs()->GetAttrPointer<int64_t>(0);
-        if (quickShape == nullptr || quickG == nullptr || *quickG <= 0) {
-            break; // 入参异常交由后续完整流程报详细错误
-        }
-        auto dyQuick = quickShape->GetStorageShape();
-        const int64_t quickN = dyQuick.GetDim(DIM0);
-        const int64_t quickCpg = dyQuick.GetDim(DIM1) / (*quickG);
-        int64_t quickHw = 1;
-        for (uint32_t dimIdx = 2; dimIdx < dyQuick.GetDimNum(); dimIdx++) {
-            quickHw *= dyQuick.GetDim(dimIdx);
-        }
-        const int64_t quickCoreNum = static_cast<int64_t>(quickInfo->totalCoreNum);
-        const bool quickInDomain = quickCpg > RECOMPUTE_BIG_CPERG ||
-                                   (quickN * (*quickG) <= quickCoreNum / 4 && quickCpg >= 2 * quickCoreNum &&
-                                    quickCpg * quickHw >= RECOMPUTE_MIN_PER_G_ELEMS);
-        if (!quickInDomain) {
-            return ge::GRAPH_PARAM_INVALID; // 域外早退：跳过本模板，框架按优先级回落mix
-        }
-    } while (false);
-
-    auto dyDesc = context_->GetInputDesc(INPUT_IDX_DY);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
-    commonParams.tTypeStr = dyDesc->GetDataType();
-    auto dyShape = context_->GetInputShape(INPUT_IDX_DY)->GetStorageShape();
-    OP_TILING_CHECK(InputCheck(dyShape) == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Input check failed."),
-                    return ge::GRAPH_FAILED);
-
-    auto dimNum = dyShape.GetDimNum();
-    auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    // Get ATTR
-    const bool* dxRequire = attrs->GetAttrPointer<bool>(DX_IS_REQUIRE_IDX);
-    commonParams.dxIsRequire = (dxRequire == nullptr) ? true : *dxRequire;
-    const bool* dgammaRequire = attrs->GetAttrPointer<bool>(DGAMMA_IS_REQUIRE_IDX);
-    commonParams.dgammaIsRequire = (dgammaRequire == nullptr) ? true : *dgammaRequire;
-    const bool* dbetaRequire = attrs->GetAttrPointer<bool>(DBETA_IS_REQUIRE_IDX);
-    commonParams.dbetaIsRequire = (dbetaRequire == nullptr) ? true : *dbetaRequire;
-    const int64_t* gValue = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gValue);
-    OP_TILING_CHECK((*gValue <= 0),
-                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "num_groups", std::to_string(*gValue).c_str(),
-                                              "bigger than 0"),
-                    return ge::GRAPH_FAILED);
-    commonParams.G = static_cast<int64_t>(*gValue);
-    commonParams.N = dyShape.GetDim(DIM0);
-    commonParams.C = dyShape.GetDim(DIM1);
-    OP_TILING_CHECK(
-        (commonParams.N <= 0 || commonParams.C <= 0),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
-                                              "The N-dimension and C-dimension of dy must be greater than 0"),
-        return ge::GRAPH_FAILED);
-    NxG_ = commonParams.N * commonParams.G;
-    NxC_ = commonParams.N * commonParams.C;
-    commonParams.CPerG = commonParams.C / commonParams.G;
-    commonParams.HxW = 1;
-    for (uint32_t dimIdx = 2; dimIdx < dimNum; dimIdx++) {
-        commonParams.HxW *= dyShape.GetDim(dimIdx);
-    }
-    OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
-                    return ge::GRAPH_FAILED);
-
-    // dtype合法性：GetTypeSize对非法dtype已输出详细错误日志，受支持dtype集合为
-    // float32/float16/bfloat16，直接失败
-    OP_TILING_CHECK(
-        GetTypeSize(context_, commonParams.tTypeStr) == 0 || GetTypeSize(context_, commonParams.uTypeStr) == 0,
-        OP_LOGE(context_->GetNodeName(), "batch_group_recompute dtype not supported."), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 bool GroupNormGradBatchGroupRecomputeTiling::IsCapable()
 {
-    // 平台信息 sanity（compile info异常时不可用）
-    if (commonParams.ubSizePlatForm == 0 || commonParams.coreNum == 0 || commonParams.blockSize == 0 ||
-        commonParams.vectorLen == 0) {
-        return false;
-    }
-
     // ---- 模板定位域门限（2026-11-04 路由重设计：empty=100 → BatchGroupFullLoad=110
     // → 本模板120 → mix=200兜底，按模板特性划分case从属） ----
     // 本模板（stage1 NC分核 + stage2 NG分核 + stage3 NGCpg分核）只承接两个特性域：
@@ -307,7 +161,7 @@ bool GroupNormGradBatchGroupRecomputeTiling::IsCapable()
     if (commonParams.CPerG > RECOMPUTE_BIG_CPERG) {
         return true;
     }
-    if (NxG_ <= static_cast<int64_t>(commonParams.coreNum) / 4 &&
+    if (commonParams.N * commonParams.G <= static_cast<int64_t>(commonParams.coreNum) / 4 &&
         commonParams.CPerG >= 2 * static_cast<int64_t>(commonParams.coreNum) &&
         commonParams.CPerG * commonParams.HxW >= RECOMPUTE_MIN_PER_G_ELEMS) {
         return true;
@@ -368,7 +222,8 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::GetWorkspaceSize()
     // workspace布局（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]
     // （数据块单核完整处理，无跨核同步；c2/c3两行stage2块末vector计算写入，
     // stage3按ngIdx标量读回）
-    workSpaceSize_ = WS_NC_BUF_COUNT * NxC_ + WS_NG_BUF_COUNT * NxG_;
+    workSpaceSize_ = WS_NC_BUF_COUNT * (commonParams.N * commonParams.C) +
+                     WS_NG_BUF_COUNT * (commonParams.N * commonParams.G);
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t usrWorkspaceSize = static_cast<size_t>(workSpaceSize_) * FLOAT_DTYPE_BYTES;
@@ -387,13 +242,6 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::PostTiling()
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
-}
-
-// 二分折叠主块轮数：rounds<=1时为rounds本身（rounds=1时主块即唯一整块；rounds=0时无整块、
-// 主块数量为0，kernel侧以主块数量判定“没有主块也至少处理1个尾块”）
-int64_t GroupNormGradBatchGroupRecomputeTiling::CalBasicBlockLoopCnt(const int64_t rounds)
-{
-    return (rounds <= CONST_ONE) ? rounds : FindNearestPower2(rounds);
 }
 
 // stage1：按精确分配口径计算单NC块（factor行）的UB占用量（字节）——dy/x搬入Que双buffer
@@ -418,7 +266,7 @@ int64_t GroupNormGradBatchGroupRecomputeTiling::Stage1FactorUbBytes(const int64_
 ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage1Tiling()
 {
     // ---------- 基础输入量 ----------
-    int64_t nc = NxC_;
+    int64_t nc = commonParams.N * commonParams.C;
     int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
     int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
@@ -441,9 +289,7 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage1Tiling()
     // cache层数此处仅预算用
     int64_t rounds = Ops::Base::CeilDiv(commonParams.HxW, stage1HwFactor_);
     stage1BasicBlockLoopCnt_ = CalBasicBlockLoopCnt(rounds);
-    int64_t cacheBufferCount = (stage1BasicBlockLoopCnt_ != 0) ?
-                                   CONST_SIXTY_FOUR - __builtin_clzl(stage1BasicBlockLoopCnt_) :
-                                   CONST_ONE;
+    int64_t cacheBufferCount = CalCacheBufferCount(stage1BasicBlockLoopCnt_);
 
     // ---------- LastReduceSum折叠临时行距 ----------
     // 主块数据块按行reduce的中间量行距：对齐foldPoint（foldPoint=不超过ceil(HwF/VL)的二次幂）
@@ -475,17 +321,18 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage1Tiling()
 // meanF32/rstdF32行（cast/过渡目标，无条件分配）+ ds/db搬入Que双buffer[GF,CpgAlign]（主块/折叠块
 // 即双buffer本体；CpgAlign为数据块行距=CeilAlign(CpgF,16)，factor特别小时按向上对齐后的尺寸分配）
 // + dgamma搬出Que双buffer[GF,CpgAlign] + gamma搬入Que双buffer[GF,CpgAlign]（U类型）+
-// ds/db二分树cache [层数][GFAlign]两份 + 轮内reduce结果行 + c2/c3搬出Que双buffer[GFAlign]
+// ds/db二分树cache [层数][GFAlign]两份 + 轮内reduce结果行 + c2/c3搬出Que双buffer[GFAlign] +
+// LastReduceSum折叠临时（CpgFactor>2VL为[GF,对齐foldPoint]，<=2VL为[VecLen]占位）
 int64_t GroupNormGradBatchGroupRecomputeTiling::Stage2GFactorUbBytes(const int64_t gFactor,
                                                                      const int64_t cpgFactor) const
 {
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
-    int64_t gfAlign = Ops::Base::CeilAlign(gFactor, STAGE2_GF_ALIGN);
-    int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, STAGE2_GF_ALIGN);
+    int64_t gfCpgAlign = commonParams.blockSize / FLOAT16_DTYPE_BYTES;
+    int64_t gfAlign = Ops::Base::CeilAlign(gFactor, gfCpgAlign);
+    int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, gfCpgAlign);
     int64_t rounds = Ops::Base::CeilDiv(commonParams.CPerG, cpgFactor);
     int64_t basicBlockLoopCnt = CalBasicBlockLoopCnt(rounds);
-    int64_t cacheBufferCount = (basicBlockLoopCnt != 0) ? CONST_SIXTY_FOUR - __builtin_clzl(basicBlockLoopCnt) :
-                                                          CONST_ONE;
+    int64_t cacheBufferCount = CalCacheBufferCount(basicBlockLoopCnt);
     // mean/rstd搬入Que（双buffer，U类型）
     int64_t bytes = CONST_FOUR * gfAlign * uTypeBytes;
     // meanF32/rstdF32行（cast/过渡目标，kernel侧无条件分配）
@@ -502,32 +349,48 @@ int64_t GroupNormGradBatchGroupRecomputeTiling::Stage2GFactorUbBytes(const int64
         // ds/db二分树cache（[层数][GFAlign]两份）+ 轮内reduce结果行
         bytes += CONST_TWO * cacheBufferCount * gfAlign * FLOAT_DTYPE_BYTES;
         bytes += gfAlign * FLOAT_DTYPE_BYTES;
-        // c2/c3搬出Que（双buffer[GFAlign]）+ LastReduceSum折叠临时占位[VecLen]
+        // c2/c3搬出Que（双buffer[GFAlign]）
         bytes += CONST_TWO * gfAlign * FLOAT_DTYPE_BYTES;
-        bytes += static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+        // LastReduceSum折叠临时：CpgFactor>2VL通用路径[GF x 对齐foldPoint]（每行ceil(CpgF/VL)段
+        // 二分配对折叠为foldPoint个部分和落二维中间态再SmallR收尾，行距blocksize/fp32对齐吸收
+        // StoreUnAlign块冲刷）；<=2VL走SmallR路径不消费，占位[VecLen]
+        if (cpgFactor > CONST_TWO * static_cast<int64_t>(commonParams.vectorLen)) {
+            int64_t foldStrideElems = Ops::Base::CeilAlign(
+                FindNearestPower2(Ops::Base::CeilDiv(cpgFactor, static_cast<int64_t>(commonParams.vectorLen))),
+                static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
+            bytes += gFactor * foldStrideElems * FLOAT_DTYPE_BYTES;
+        } else {
+            bytes += static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+        }
     }
     return bytes;
 }
 
 // stage2：NGLoop分核（N×G/GFactor个[GFactor,CpgFactor]数据块均分各核，非合轴）。tiling切分设计：
-// 假设stage2CpgFactor=2VL，基于空间计算最大可行stage2GFactor（按blocksize对齐后校验）；
-// 一点不可行则stage2CpgFactor=VL再算；仍不可行报GRAPH_PARAM_INVALID
+// CpgFactor按8VL/4VL/2VL/VL四档优先从8VL降档尝试，每档基于空间计算最大可行stage2GFactor
+// （G方向非对齐——数据块gF为行数无需对齐，mean/rstd/cache/sumPart/c2c3等单条gF行向量buffer
+// 按GFAlign=CeilAlign(GF,16)计空间，由精确口径校验承接）；一档不可行则降档再算；
+// 全部不可行报GRAPH_PARAM_INVALID
 ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage2Tiling()
 {
     // ---------- 基础输入量 ----------
     int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
     int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
 
-    // ---------- CpgFactor两档候选（G/Cpg均为尾轴，按blocksize对齐切分） ----------
-    // 候选：2VL与VL（均钳制到CperG，相同则只试一档）；GFactor对齐粒度同时满足fp32(8)与b16(16)
-    int64_t cpgFactorCandidates[2] = {
+    // ---------- CpgFactor四档候选（Cpg为数据块行内尾轴，行距按blocksize对齐） ----------
+    // 候选：8VL/4VL/2VL/VL优先从大档尝试（均钳制到CperG，与前档相同则跳过——钳制后单调
+    // 不增，相邻去重即覆盖全部重复；后续更小档仍继续尝试）；行距对齐粒度同时满足fp32(8)与b16(16)
+    constexpr int64_t cpgFactorCandidateCnt = 4;
+    int64_t cpgFactorCandidates[cpgFactorCandidateCnt] = {
+        std::min(CONST_EIGHT * static_cast<int64_t>(commonParams.vectorLen), commonParams.CPerG),
+        std::min(CONST_FOUR * static_cast<int64_t>(commonParams.vectorLen), commonParams.CPerG),
         std::min(CONST_TWO * static_cast<int64_t>(commonParams.vectorLen), commonParams.CPerG),
         std::min(static_cast<int64_t>(commonParams.vectorLen), commonParams.CPerG)};
     stage2GFactor_ = 0;
-    for (int64_t candIdx = 0; candIdx < 2; candIdx++) {
+    for (int64_t candIdx = 0; candIdx < cpgFactorCandidateCnt; candIdx++) {
         int64_t cpgFactor = cpgFactorCandidates[candIdx];
-        if (candIdx == 1 && cpgFactor == cpgFactorCandidates[0]) {
-            break; // 两档相同（CperG<=VL），只试一档
+        if (candIdx > 0 && cpgFactor == cpgFactorCandidates[candIdx - 1]) {
+            continue; // 与前一档相同（钳制到CperG所致），同值只试一次
         }
 
         // ---------- stage2整体无需计算：factor只需给出合法值 ----------
@@ -538,16 +401,18 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage2Tiling()
         }
 
         // ---------- 切UB：GFactor上界推导与校验 ----------
-        // 每GFactor系数除法粗解（fixed项单列），对齐粒度向下取整并钳制到G，
-        // 再按精确分配口径自上而下校验（不可行则递减）
+        // 每GFactor系数除法粗解（数据块项按原始gF线性折算，行向量padding差不建模），
+        // 钳制到G后再按精确分配口径自上而下校验（不可行则递减）
         int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
-        int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, STAGE2_GF_ALIGN);
+        int64_t gfCpgAlign = commonParams.blockSize / FLOAT16_DTYPE_BYTES;
+        int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, gfCpgAlign);
         int64_t rounds = Ops::Base::CeilDiv(commonParams.CPerG, cpgFactor);
         int64_t basicBlockLoopCnt = CalBasicBlockLoopCnt(rounds);
-        int64_t cacheBufferCount = (basicBlockLoopCnt != 0) ? CONST_SIXTY_FOUR - __builtin_clzl(basicBlockLoopCnt) :
-                                                              CONST_ONE;
+        int64_t cacheBufferCount = CalCacheBufferCount(basicBlockLoopCnt);
         // 每GFactor系数：mean/rstd双buffer(U) + f32行两份 + ds/db双buffer[GF,CpgAlign] +
-        // dgamma双buffer + gamma双buffer(U) + cache两份 + reduce行 + c2/c3双buffer
+        // dgamma双buffer + gamma双buffer(U) + cache两份 + reduce行 + c2/c3双buffer +
+        // LastReduceSum折叠临时（CpgFactor>2VL时每GF行foldStride个fp32；<=2VL走SmallR不消费，
+        // [VecLen]占位仅精确口径记账，粗解不单列）
         int64_t perGfBytes = CONST_FOUR * uTypeBytes + (CONST_TWO + CONST_FOUR * cpgAlign) * FLOAT_DTYPE_BYTES;
         if (commonParams.dgammaIsRequire) {
             perGfBytes += CONST_TWO * cpgAlign * FLOAT_DTYPE_BYTES;
@@ -555,12 +420,15 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage2Tiling()
         if (commonParams.dxIsRequire) {
             perGfBytes += CONST_TWO * cpgAlign * uTypeBytes + CONST_TWO * cacheBufferCount * FLOAT_DTYPE_BYTES +
                           CONST_FOUR * FLOAT_DTYPE_BYTES;
+            if (cpgFactor > CONST_TWO * static_cast<int64_t>(commonParams.vectorLen)) {
+                // 折叠临时行距：对齐foldPoint（foldPoint=不超过ceil(CpgF/VL)的二次幂），blocksize/fp32对齐
+                int64_t foldStrideElems = Ops::Base::CeilAlign(
+                    FindNearestPower2(Ops::Base::CeilDiv(cpgFactor, static_cast<int64_t>(commonParams.vectorLen))),
+                    static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
+                perGfBytes += foldStrideElems * FLOAT_DTYPE_BYTES;
+            }
         }
-        int64_t fixedBytes = commonParams.dxIsRequire ?
-                                 static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES :
-                                 0;
-        int64_t gFactor = (ubSize - UB_RESERVE_SIZE - fixedBytes) / perGfBytes;
-        gFactor = (gFactor >= STAGE2_GF_ALIGN) ? gFactor / STAGE2_GF_ALIGN * STAGE2_GF_ALIGN : gFactor;
+        int64_t gFactor = (ubSize - UB_RESERVE_SIZE) / perGfBytes;
         gFactor = std::min(gFactor, commonParams.G);
         while (gFactor >= CONST_ONE && Stage2GFactorUbBytes(gFactor, cpgFactor) + UB_RESERVE_SIZE > ubSize) {
             gFactor--;
@@ -603,7 +471,7 @@ int64_t GroupNormGradBatchGroupRecomputeTiling::Stage3CpgFactorUbBytes(const int
     constexpr int64_t UB_COPIES_2 = 2; // 双buffer
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
-    int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, STAGE3_CPG_ALIGN);
+    int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, commonParams.blockSize / FLOAT16_DTYPE_BYTES);
     int64_t bytes = UB_COPIES_3 * UB_COPIES_2 * cpgFactor * hwAlign * tTypeBytes;
     bytes += UB_COPIES_2 * cpgAlign * uTypeBytes;
     bytes += cpgAlign * FLOAT_DTYPE_BYTES;
@@ -611,9 +479,12 @@ int64_t GroupNormGradBatchGroupRecomputeTiling::Stage3CpgFactorUbBytes(const int
 }
 
 // stage3：NGCpgLoop分核（N×G×Cpg/CpgFactor个[CpgFactor,HW]数据块均分各核，非合轴）。
-// tiling切分两步：①先确定最大HW容量——以cpg名义基线（固定初始值64，CperG不足64砍半至
-// 不大于CperG）按UB预算反解HW factor的2的幂档位（至少64、钳制到HW）；②已知hw档位后反向
-// 算最大cpg——粗解钳CperG后按精确字节口径向下校验（CperG小于该值时整块取，不拆Cpg方向）
+// tiling切分（VL倍数制）：①cpg名义基线=VL（fp32元素数；CPerG<VL时整块取CPerG，Cpg方向不拆）；
+// ②基于基线按UB预算反解hwAlignCap，HW按VL倍数取值hwAlign=max(VL, min(CeilAlign(HxW,VL),
+// FloorAlign(cap,VL)))——HW向上对齐VL与cap向下对齐VL取小，元素很少时至少一个VL（例HW=250/
+// cap=513→256）；VL倍数天然行首32B对齐，hwFactor即hwAlign（kernel侧派生CeilAlign恒等）；
+// ③基线==CPerG时直接得出cpgFactor（cap即按该cpg反解，恰放下无须迭代），否则按hw档粗解最大cpg
+// 钳CPerG再按精确字节口径向下校验
 ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage3Tiling()
 {
     // ---------- 基础输入量 ----------
@@ -622,49 +493,57 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage3Tiling()
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
     OP_TILING_CHECK(tTypeBytes == 0, OP_LOGE(context_->GetNodeName(), "Calculated tTypeBytes is zero"),
                     return ge::GRAPH_FAILED);
-    int64_t tPerBlock = commonParams.blockSize / tTypeBytes;
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
+    int64_t vectorLen = static_cast<int64_t>(commonParams.vectorLen);
 
-    // ---------- 第〇步：cpg名义基线（固定初始值64，CperG不足则砍半至不大于CperG） ----------
-    // 基线仅用于第一步的hw档位反解（CperG极小时hw档相应放大），最终cpg在第二步按hw档反向最大化
-    int64_t cpgBase = STAGE3_CPG_FACTOR_INIT;
-    while (cpgBase > commonParams.CPerG) {
-        cpgBase /= CONST_TWO;
+    // ---------- step1：cpg名义基线（VL即fp32元素数；CPerG<VL时整块取CPerG） ----------
+    // 基线仅用于step2的hw档位反解（CPerG极小时hw档相应放大）；Cpg方向不拆（CPerG<=VL）时
+    // 基线即终值，直接跳过step3/4
+    int64_t cpgBase = vectorLen;
+    if (commonParams.CPerG < cpgBase) {
+        cpgBase = commonParams.CPerG;
     }
 
-    // ---------- 第一步：最大HW容量（2的幂档位，至少64、钳制到HW） ----------
+    // ---------- step2：解HW（VL倍数制） ----------
     // 字节口径与Stage3CpgFactorUbBytes一致：6*hwAlign*T*cpg + 2*cpgAlign*U + cpgAlign*4
-    // （6=dy/x/dx三Que双buffer），以cpg基线反解hwAlign上限后取不超过上限的最大2的幂
+    // （6=dy/x/dx三Que双buffer），以cpg基线反解hwAlign上限；HW按VL倍数取值：
+    // min(HW向上对齐VL, cap向下对齐VL)，兜底至少一个VL（HW元素很少/cap极小时）
     constexpr int64_t UB_COPIES_3 = 3; // x/dy/dx三份
     constexpr int64_t UB_COPIES_2 = 2; // 双buffer
-    int64_t cpgAlignBase = Ops::Base::CeilAlign(cpgBase, STAGE3_CPG_ALIGN);
+    int64_t cpgAlignBase = Ops::Base::CeilAlign(cpgBase, commonParams.blockSize / FLOAT16_DTYPE_BYTES);
     int64_t hwAlignCap = (ubSize - UB_RESERVE_SIZE - cpgAlignBase * (UB_COPIES_2 * uTypeBytes + FLOAT_DTYPE_BYTES)) /
                          (UB_COPIES_3 * UB_COPIES_2 * cpgBase * tTypeBytes);
-    int64_t hwFactor = (hwAlignCap >= CONST_ONE) ? FindNearestPower2(hwAlignCap + CONST_ONE) : CONST_ONE;
-    hwFactor = std::min(std::max(hwFactor, STAGE3_HW_FACTOR_MIN), commonParams.HxW);
-    int64_t hwAlign = Ops::Base::CeilAlign(hwFactor, tPerBlock);
+    int64_t hwAlign = std::min(Ops::Base::CeilAlign(commonParams.HxW, vectorLen),
+                               hwAlignCap / vectorLen * vectorLen);
+    hwAlign = std::max(hwAlign, vectorLen);
 
-    // ---------- 第二步：已知hw档位反向算最大cpg ----------
-    // 系数除法粗解（忽略cpg<16时的对齐差）钳制到CperG，再按Stage3CpgFactorUbBytes精确口径
-    // 向下校验，得到该hw档下能放下的最大cpg（CperG小于该值时整块取，不拆Cpg方向）
-    int64_t perCpgBytes = UB_COPIES_3 * UB_COPIES_2 * hwAlign * tTypeBytes + CONST_TWO * uTypeBytes + FLOAT_DTYPE_BYTES;
-    int64_t cpgFactor = std::min(commonParams.CPerG, (ubSize - UB_RESERVE_SIZE) / perCpgBytes);
-    while (cpgFactor > CONST_ONE && Stage3CpgFactorUbBytes(cpgFactor, hwAlign) + UB_RESERVE_SIZE > ubSize) {
-        cpgFactor--;
+    // ---------- step3/4：已知hw档位反向算最大cpg ----------
+    // cpgBase==CPerG（Cpg方向不拆）时基线即终值直接得出；否则系数除法粗解（忽略cpg<16时的
+    // 对齐差）钳制到CperG，再按Stage3CpgFactorUbBytes精确口径向下校验得到该hw档下能放下的最大cpg
+    int64_t cpgFactor = cpgBase;
+    if (cpgBase != commonParams.CPerG) {
+        int64_t perCpgBytes =
+            UB_COPIES_3 * UB_COPIES_2 * hwAlign * tTypeBytes + CONST_TWO * uTypeBytes + FLOAT_DTYPE_BYTES;
+        cpgFactor = std::min(commonParams.CPerG, (ubSize - UB_RESERVE_SIZE) / perCpgBytes);
+        while (cpgFactor > CONST_ONE && Stage3CpgFactorUbBytes(cpgFactor, hwAlign) + UB_RESERVE_SIZE > ubSize) {
+            cpgFactor--;
+        }
     }
+    // 末次总校验兜底（可行域上恒过：skip路径由cap构造保证、迭代路径由while保证；防极小UB平台
+    // cap<VL时hwAlign兜底到VL超账的病态场景，拦下走GRAPH_PARAM_INVALID回落）
     if (Stage3CpgFactorUbBytes(cpgFactor, hwAlign) + UB_RESERVE_SIZE > ubSize) {
-        OP_LOGI(context_->GetNodeName(), "batch_group_recompute stage3 factor not feasible. HwFactor: %ld, HW: %ld",
-                hwFactor, commonParams.HxW);
+        OP_LOGI(context_->GetNodeName(), "batch_group_recompute stage3 factor not feasible. HwAlign: %ld, HW: %ld",
+                hwAlign, commonParams.HxW);
         return ge::GRAPH_PARAM_INVALID;
     }
     stage3CpgFactor_ = static_cast<uint32_t>(cpgFactor);
-    stage3HwFactor_ = hwFactor;
+    stage3HwFactor_ = hwAlign;
 
     // ---------- NGCpgLoop分核 ----------
     // N×G×Cpg/CpgFactor个数据块均分各核：主核NGCpgLoopPerCore块（尾核块数kernel侧派生）；
     // Cpg尾块由kernel侧按stage3CpgLoopCnt定位
     int64_t cpgLoopCnt = Ops::Base::CeilDiv(commonParams.CPerG, static_cast<int64_t>(stage3CpgFactor_));
-    int64_t ngcpgLoopBlocks = NxG_ * cpgLoopCnt;
+    int64_t ngcpgLoopBlocks = commonParams.N * commonParams.G * cpgLoopCnt;
     int64_t ngcpgLoopPerCore = Ops::Base::CeilDiv(ngcpgLoopBlocks, coreNum);
     stage3NGCpgLoopPerCore_ = static_cast<uint32_t>(ngcpgLoopPerCore);
     stage3UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(ngcpgLoopBlocks, ngcpgLoopPerCore));
@@ -675,23 +554,27 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage3Tiling()
 ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage4Tiling()
 {
     // ---------- ra_reduce公共件参数 ----------
-    // 输出C总长（workspace行宽）、reduce的N数量（workspace行数）、输出dtype字节数
-    RaReduceCommonParam raParam;
+    // 输出C总长（workspace行宽）、reduce的N数量（workspace行数）、输出dtype字节数；
+    // 全量UB/全量核/VL/blockSize与dgamma/dbeta两流require直接传入（与kernel侧NlaseReduce::Init
+    // 的全量ubSize+双require口径对齐），流数感知的预算切分（两流对半分+双buffer、单流独享）
+    // 收敛在NCreduceTiling内部
+    RaReduceCommonPrepareParam raParam;
     raParam.c = commonParams.C;
     raParam.reduceNCnt = commonParams.N;
     raParam.elemSize = GetTypeSize(context_, commonParams.uTypeStr);
-    // 本部分被允许使用的UB预算：对半分再双buffer，块对齐
-    raParam.ubAllowedSize = static_cast<uint32_t>(
-        (static_cast<int64_t>(commonParams.ubSizePlatForm) / 2 / 2 / commonParams.blockSize) * commonParams.blockSize);
-    raParam.coreNum = commonParams.coreNum;     // 可用核数
+    raParam.ubSize = static_cast<uint32_t>(commonParams.ubSizePlatForm);
+    raParam.coreNum = commonParams.coreNum;     // 全量可用核数
     raParam.blockSize = commonParams.blockSize; // UB搬运对齐块大小
+    raParam.vectorLen = commonParams.vectorLen; // 矢量寄存器长度（fp32元素数）
+    raParam.isReqDgamma = commonParams.dgammaIsRequire;
+    raParam.isReqDbeta = commonParams.dbetaIsRequire;
 
     // ---------- NC reduce切分（mode1不可行时落mode2，非本mode字段置0） ----------
     OP_TILING_CHECK(NCreduceTiling(raParam, raReduce_) != ge::GRAPH_SUCCESS,
                     OP_LOGI(context_->GetNodeName(), "batch_group_recompute stage4 not capable"),
                     return ge::GRAPH_PARAM_INVALID);
-    stage4CoreUsed_ = raReduce_.get_coreNum();
-    stage4Mode_ = raReduce_.get_ReduceMode();
+    stage4CoreUsed_ = static_cast<uint32_t>(raReduce_.coreNum);
+    stage4Mode_ = static_cast<uint32_t>(raReduce_.ReduceMode);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -725,19 +608,9 @@ void GroupNormGradBatchGroupRecomputeTiling::SetTilingData()
     tilingData.cPerGStage3.set_stage3CpgFactor(stage3CpgFactor_);                      // Cpg方向标准块
     tilingData.cPerGStage3.set_stage3HwFactor(static_cast<uint32_t>(stage3HwFactor_)); // HW方向标准块
 
-    tilingData.raReduceCommon.set_N(raReduce_.get_N());                                 // reduce的N数量
-    tilingData.raReduceCommon.set_C(raReduce_.get_C());                                 // 输出C总长
-    tilingData.raReduceCommon.set_CPerCore(raReduce_.get_CPerCore());                   // 主核C数量
-    tilingData.raReduceCommon.set_CTailCore(raReduce_.get_CTailCore());                 // 尾核C数量
-    tilingData.raReduceCommon.set_coreNum(raReduce_.get_coreNum());                     // 使用核数
-    tilingData.raReduceCommon.set_CFactorAlign(raReduce_.get_CFactorAlign());           // 单次UB处理C数量
-    tilingData.raReduceCommon.set_ReduceMode(raReduce_.get_ReduceMode());               // 模式（1/2）
-    tilingData.raReduceCommon.set_binaryAddQuotient(raReduce_.get_binaryAddQuotient()); // mode1:折叠前半长度
-    tilingData.raReduceCommon.set_binaryAddK(raReduce_.get_binaryAddK());               // mode1:折叠层数
-    tilingData.raReduceCommon.set_BasicBlock(raReduce_.get_BasicBlock());               // mode2:主块轮数
-    tilingData.raReduceCommon.set_ResultCacheId(raReduce_.get_ResultCacheId());         // mode2:cache result
-    tilingData.raReduceCommon.set_NFactor(raReduce_.get_NFactor());                     // mode2:单次N轴切分
-    tilingData.raReduceCommon.set_cacheBufferCount(raReduce_.get_cacheBufferCount());   // mode2:UpdataCache层数
+    // stage4：计算结果经专职函数一次性落盘（13字段一一写入，int64→int32收口于此；
+    // 非本mode字段置0由NCreduceTiling保证）
+    NCreduceSetTilingData(tilingData.raReduceCommon, raReduce_);
 }
 
 void GroupNormGradBatchGroupRecomputeTiling::PrintTilingData()
@@ -746,7 +619,7 @@ void GroupNormGradBatchGroupRecomputeTiling::PrintTilingData()
     OP_LOGD(opName, "C:                       %ld.", commonParams.C);
     OP_LOGD(opName, "G:                       %ld.", commonParams.G);
     OP_LOGD(opName, "HxW:                     %ld.", commonParams.HxW);
-    OP_LOGD(opName, "NxG:                     %ld.", NxG_);
+    OP_LOGD(opName, "NxG:                     %ld.", commonParams.N * commonParams.G);
     OP_LOGD(opName, "dxIsRequire:             %d.", commonParams.dxIsRequire);
     OP_LOGD(opName, "dgammaIsRequire:         %d.", commonParams.dgammaIsRequire);
     OP_LOGD(opName, "dbetaIsRequire:          %d.", commonParams.dbetaIsRequire);
@@ -765,18 +638,18 @@ void GroupNormGradBatchGroupRecomputeTiling::PrintTilingData()
     OP_LOGD(opName, "stage3CpgFactor:         %d.", stage3CpgFactor_);
     OP_LOGD(opName, "stage3HwFactor:          %ld.", stage3HwFactor_);
     OP_LOGD(opName, "stage4ReduceMode:        %d.", stage4Mode_);
-    OP_LOGD(opName, "stage4N:                 %d.", raReduce_.get_N());
-    OP_LOGD(opName, "stage4C:                 %d.", raReduce_.get_C());
-    OP_LOGD(opName, "stage4CPerCore:          %d.", raReduce_.get_CPerCore());
-    OP_LOGD(opName, "stage4CTailCore:         %d.", raReduce_.get_CTailCore());
+    OP_LOGD(opName, "stage4N:                 %ld.", raReduce_.N);
+    OP_LOGD(opName, "stage4C:                 %ld.", raReduce_.C);
+    OP_LOGD(opName, "stage4CPerCore:          %ld.", raReduce_.CPerCore);
+    OP_LOGD(opName, "stage4CTailCore:         %ld.", raReduce_.CTailCore);
     OP_LOGD(opName, "stage4CoreUsed:          %d.", stage4CoreUsed_);
-    OP_LOGD(opName, "stage4CFactorAlign:      %d.", raReduce_.get_CFactorAlign());
-    OP_LOGD(opName, "stage4BinaryQuotient:    %d.", raReduce_.get_binaryAddQuotient());
-    OP_LOGD(opName, "stage4BinaryK:           %d.", raReduce_.get_binaryAddK());
-    OP_LOGD(opName, "stage4BasicBlock:        %d.", raReduce_.get_BasicBlock());
-    OP_LOGD(opName, "stage4ResultCacheId:     %d.", raReduce_.get_ResultCacheId());
-    OP_LOGD(opName, "stage4NFactor:           %d.", raReduce_.get_NFactor());
-    OP_LOGD(opName, "stage4CacheBufferCount:  %d.", raReduce_.get_cacheBufferCount());
+    OP_LOGD(opName, "stage4CFactorAlign:      %ld.", raReduce_.CFactorAlign);
+    OP_LOGD(opName, "stage4BinaryQuotient:    %ld.", raReduce_.binaryAddQuotient);
+    OP_LOGD(opName, "stage4BinaryK:           %ld.", raReduce_.binaryAddK);
+    OP_LOGD(opName, "stage4BasicBlock:        %ld.", raReduce_.BasicBlock);
+    OP_LOGD(opName, "stage4ResultCacheId:     %ld.", raReduce_.ResultCacheId);
+    OP_LOGD(opName, "stage4NFactor:           %ld.", raReduce_.NFactor);
+    OP_LOGD(opName, "stage4CacheBufferCount:  %ld.", raReduce_.cacheBufferCount);
     OP_LOGD(opName, "workSpaceSize:           %ld.", workSpaceSize_);
 }
 // 注册 BatchGroupRecompute 模板 tiling（优先级120：BatchGroupFullLoad=110之后、mix=200兜底之前——

@@ -61,7 +61,7 @@ public:
         dgammaRequired_ = dgammaRequired;
         dbetaRequired_ = dbetaRequired;
         cTotal = static_cast<uint32_t>(tilingData->C);
-        reduceNCnt = tilingData->N;
+        reduceNCnt = static_cast<int32_t>(tilingData->N);
         cFactor = tilingData->CFactorAlign;
         cBlockFactor = tilingData->CPerCore;
         cTailBlockFactor = tilingData->CTailCore;

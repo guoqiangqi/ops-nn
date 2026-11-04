@@ -38,20 +38,16 @@
  * 主核fusedNGLoopPerCore块、尾核块数kernel侧派生）→派生量
  * 下发（各轴对齐行距gF/Cpg的Block与HW、fusedGLoopCnt/fusedGTailBlockLen、sInv按最终gFactor
  * 算好下发，kernel侧零派生计算；行距统一Block对齐——矢量VL跨步尾段由mask正确处理）；
- * stage4的ra_reduce按公共件入参预算切分（ubAllowedSize按平台全量UB）。
+ * stage4的ra_reduce按公共件入参预算切分（全量UB/全量核/VL/blockSize与两流require经prepare
+ * 传入，流数感知的预算切分收敛在公共件内部）。
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  */
 #include "group_norm_grad_tiling.h"
+#include "group_norm_grad_tiling_common.h"
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 namespace {
-constexpr uint16_t INPUT_IDX_DY = 0;
-constexpr uint16_t DX_IS_REQUIRE_IDX = 2;
-constexpr uint16_t DGAMMA_IS_REQUIRE_IDX = 3;
-constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
-constexpr uint16_t DIM0 = 0;
-constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 // ---- 模板定位域门限常量（2026-11-04 路由重设计简化版，A5=56核/VL=64实测标定） ----
 // 单g尺寸上限：Cpg>4096为大Cpg域（归BatchGroupRecompute/mix）；HxW>256为折叠路径实测
@@ -117,9 +113,9 @@ public:
     explicit GroupNormGradBatchGroupFullLoadTiling(gert::TilingContext* context) : GroupNormGradTilingBase(context) {}
 
 protected:
-    // 1、获取INPUT/OUTPUT/ATTR信息（含HxW/require开关解析与dtype合法性校验）
-    ge::graphStatus GetShapeAttrsInfo() override;
-    // 3、模板能力自判（批全载甜点域门限；平台sanity）
+    // 1、获取INPUT/OUTPUT/ATTR信息：复用基类（HxW/require开关解析与InputCheck/ParamsCheck
+    // 校验均收敛在基类GetShapeAttrsInfo，两模板通用）
+    // 3、模板能力自判（批全载甜点域门限）
     bool IsCapable() override;
     // 4、计算数据切分TilingData（FuseStage的gFactor与NGLoop分核 + stage4的ra_reduce切分）
     ge::graphStatus DoOpTiling() override;
@@ -131,27 +127,6 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    // dtype字节数（fp32=4/fp16=2/bf16=2；非法dtype输出详细错误日志并返回0；与batch_group_recompute同源）
-    static inline uint32_t GetTypeSize(const gert::TilingContext* context, ge::DataType dtypeStr)
-    {
-        constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-        constexpr uint32_t BFLOAT16_DTYPE_BYTES = 2;
-        constexpr uint32_t FLOAT16_DTYPE_BYTES = 2;
-        switch (dtypeStr) {
-            case ge::DT_FLOAT:
-                return FLOAT_DTYPE_BYTES;
-            case ge::DT_BF16:
-                return BFLOAT16_DTYPE_BYTES;
-            case ge::DT_FLOAT16:
-                return FLOAT16_DTYPE_BYTES;
-            default:
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
-                                          ge::TypeUtils::DataTypeToSerialString(dtypeStr).c_str(),
-                                          "float32, float16 or bfloat16");
-                return 0;
-        }
-    }
-
     void SetTilingData();
     void PrintTilingData();
     // 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧Init的buffer分配
@@ -161,9 +136,6 @@ private:
 private:
     const char* opName = "GroupNormGrad";
     GroupNormGradBatchGroupFullLoadTilingData tilingData;
-    // shape派生量
-    int64_t NxG_ = 0;
-    int64_t NxC_ = 0;
     // FuseStage切分（NGLoop分核：主核fusedNGLoopPerCore_块，尾核块数kernel侧派生）
     uint32_t fusedUsedCoreNum_ = 0;
     uint32_t fusedGFactor_ = 0;
@@ -178,104 +150,17 @@ private:
     uint32_t fusedReduceTmpElems_ = 0; // LastReduceSum折叠临时元素数（CPerG>2VL折叠/否则[VecLen]）
     uint32_t fusedFoldTmpElems_ = 0;   // stage1折叠双流暂存元素数/每流（HxW>2VL折叠/否则0）
     float sInv_ = 1.0f;
-    // stage4（ra_reduce_common）
-    ra_reduce_common raReduce_;
+    // stage4（ra_reduce_common公共件）计算结果载体：Stage4Tiling算入，SetTilingData经
+    // NCreduceSetTilingData落盘——计算阶段不触碰tilingdata结构体
+    RaReduceCommonComputeParam raReduce_;
     uint32_t stage4UsedCoreNum_ = 0;
     // workspace（float元素数）
     int64_t workSpaceSize_ = 0;
     uint32_t modeKey_ = 640;
 };
 
-ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::GetShapeAttrsInfo()
-{
-    // ---- 域外早退（多模板共存host开销最小化，2026-11-04 A5实测标定） ----
-    // 本模板优先级110先于BatchGroupRecompute(120)/mix(200)被尝试，域外case若走完整
-    // GetShapeAttrsInfo+GetPlatformInfo+IsCapable才退出，mix兜底case每次执行白付两遍
-    // 全量解析（A5实测mix小case整体+1~2.5us、最深1.46×）——三条域门限只依赖dy shape
-    // 三个维、num_groups与compileInfo的vectorLen，域外直接GRAPH_PARAM_INVALID回落
-    // （约7次gert调用），判定与IsCapable逐字同口径（quick gate通过集==IsCapable通过集）
-    do {
-        auto quickInfo = context_->GetCompileInfo<GroupNormGradCompileInfo>();
-        if (quickInfo == nullptr) {
-            break; // compileInfo异常交由后续完整流程报错
-        }
-        auto quickShape = context_->GetInputShape(INPUT_IDX_DY);
-        const int64_t* quickG = context_->GetAttrs()->GetAttrPointer<int64_t>(0);
-        if (quickShape == nullptr || quickG == nullptr || *quickG <= 0) {
-            break; // 入参异常交由后续完整流程报详细错误
-        }
-        auto dyQuick = quickShape->GetStorageShape();
-        const int64_t quickN = dyQuick.GetDim(DIM0);
-        const int64_t quickCpg = dyQuick.GetDim(DIM1) / (*quickG);
-        int64_t quickHw = 1;
-        for (uint32_t dimIdx = 2; dimIdx < dyQuick.GetDimNum(); dimIdx++) {
-            quickHw *= dyQuick.GetDim(dimIdx);
-        }
-        const int64_t quickVl = static_cast<int64_t>(quickInfo->vectorLen) / FLOAT_DTYPE_BYTES;
-        if (quickN * (*quickG) <= FULL_LOAD_MIN_NXG || quickHw > FULL_LOAD_MAX_HW ||
-            (quickHw > 2 * quickVl && quickCpg > FULL_LOAD_FOLD_MAX_CPERG) ||
-            quickCpg > FULL_LOAD_MAX_CPERG) {
-            return ge::GRAPH_PARAM_INVALID; // 域外早退：跳过本模板，框架按优先级回落
-        }
-    } while (false);
-
-    auto dyDesc = context_->GetInputDesc(INPUT_IDX_DY);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
-    commonParams.tTypeStr = dyDesc->GetDataType();
-    auto dyShape = context_->GetInputShape(INPUT_IDX_DY)->GetStorageShape();
-    OP_TILING_CHECK(InputCheck(dyShape) == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Input check failed."),
-                    return ge::GRAPH_FAILED);
-
-    auto dimNum = dyShape.GetDimNum();
-    auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    // Get ATTR
-    const bool* dxRequire = attrs->GetAttrPointer<bool>(DX_IS_REQUIRE_IDX);
-    commonParams.dxIsRequire = (dxRequire == nullptr) ? true : *dxRequire;
-    const bool* dgammaRequire = attrs->GetAttrPointer<bool>(DGAMMA_IS_REQUIRE_IDX);
-    commonParams.dgammaIsRequire = (dgammaRequire == nullptr) ? true : *dgammaRequire;
-    const bool* dbetaRequire = attrs->GetAttrPointer<bool>(DBETA_IS_REQUIRE_IDX);
-    commonParams.dbetaIsRequire = (dbetaRequire == nullptr) ? true : *dbetaRequire;
-    const int64_t* gValue = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gValue);
-    OP_TILING_CHECK((*gValue <= 0),
-                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "num_groups", std::to_string(*gValue).c_str(),
-                                              "bigger than 0"),
-                    return ge::GRAPH_FAILED);
-    commonParams.G = static_cast<int64_t>(*gValue);
-    commonParams.N = dyShape.GetDim(DIM0);
-    commonParams.C = dyShape.GetDim(DIM1);
-    OP_TILING_CHECK(
-        (commonParams.N <= 0 || commonParams.C <= 0),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
-                                              "The N-dimension and C-dimension of dy must be greater than 0"),
-        return ge::GRAPH_FAILED);
-    NxG_ = commonParams.N * commonParams.G;
-    NxC_ = commonParams.N * commonParams.C;
-    commonParams.CPerG = commonParams.C / commonParams.G;
-    commonParams.HxW = 1;
-    for (uint32_t dimIdx = 2; dimIdx < dimNum; dimIdx++) {
-        commonParams.HxW *= dyShape.GetDim(dimIdx);
-    }
-    OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
-                    return ge::GRAPH_FAILED);
-
-    // dtype合法性：GetTypeSize对非法dtype已输出详细错误日志，受支持dtype集合为
-    // float32/float16/bfloat16，直接失败
-    OP_TILING_CHECK(
-        GetTypeSize(context_, commonParams.tTypeStr) == 0 || GetTypeSize(context_, commonParams.uTypeStr) == 0,
-        OP_LOGE(context_->GetNodeName(), "batch_group_full_load dtype not supported."), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 bool GroupNormGradBatchGroupFullLoadTiling::IsCapable()
 {
-    // 平台信息 sanity（compile info异常时不可用）
-    if (commonParams.ubSizePlatForm == 0 || commonParams.coreNum == 0 || commonParams.blockSize == 0 ||
-        commonParams.vectorLen == 0) {
-        return false;
-    }
-
     // 架构门限：本模板仅在DAV_3510/DAV_5102验证（其余regbase架构回落batch_group_recompute/mix既有模板，
     // 避免未验证路径）
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
@@ -295,7 +180,7 @@ bool GroupNormGradBatchGroupFullLoadTiling::IsCapable()
     // gPerTile>=1的可载性约束由DoOpTiling结构校验承接（HW=1 flat批整g容量
     // gPerTile>=1、gFactor UB精确口径收缩到1仍放不下则拒绝），不满足时框架按
     // 优先级自动回落BatchGroupRecompute(120)/mix(200)兜底。
-    if (NxG_ <= FULL_LOAD_MIN_NXG || commonParams.HxW > FULL_LOAD_MAX_HW) {
+    if (commonParams.N * commonParams.G <= FULL_LOAD_MIN_NXG || commonParams.HxW > FULL_LOAD_MAX_HW) {
         return false;
     }
     // 折叠带(2VL,256]cpg分档：未对齐HxW的padded 2D拷贝MTE慢路径在cpg大时惩罚超赢面
@@ -571,18 +456,22 @@ ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::DoOpTiling()
 
     // ---------- stage4（NC reduce成C，复用ra_reduce_common公共件） ----------
     // 输出C总长（workspace行宽）、reduce的N数量（workspace行数）、输出dtype字节数；
-    // UB预算按平台全量UB对半分再双buffer，块对齐（batch_group_recompute stage4同款，无SIMT DataCache预留）
-    RaReduceCommonParam raParam;
+    // 全量UB/全量核/VL/blockSize与两流require直接传入（无SIMT DataCache预留；与kernel侧
+    // NlaseReduce::Init口径对齐），流数感知的预算切分收敛在NCreduceTiling内部
+    RaReduceCommonPrepareParam raParam;
     raParam.c = commonParams.C;
     raParam.reduceNCnt = commonParams.N;
     raParam.elemSize = GetTypeSize(context_, commonParams.uTypeStr);
-    raParam.ubAllowedSize = static_cast<uint32_t>((ubSize / 2 / 2 / commonParams.blockSize) * commonParams.blockSize);
+    raParam.ubSize = static_cast<uint32_t>(ubSize);
     raParam.coreNum = commonParams.coreNum;
     raParam.blockSize = commonParams.blockSize;
+    raParam.vectorLen = commonParams.vectorLen;
+    raParam.isReqDgamma = commonParams.dgammaIsRequire;
+    raParam.isReqDbeta = commonParams.dbetaIsRequire;
     OP_TILING_CHECK(NCreduceTiling(raParam, raReduce_) != ge::GRAPH_SUCCESS,
                     OP_LOGI(context_->GetNodeName(), "batch_group_full_load stage4 not capable"),
                     return ge::GRAPH_PARAM_INVALID);
-    stage4UsedCoreNum_ = raReduce_.get_coreNum();
+    stage4UsedCoreNum_ = static_cast<uint32_t>(raReduce_.coreNum);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -611,7 +500,7 @@ uint64_t GroupNormGradBatchGroupFullLoadTiling::GetTilingKey() const
 ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::GetWorkspaceSize()
 {
     // workspace布局（float元素）：wsDb[NC] | wsDg[NC]（FuseStage块内直写，stage4按[N][C]行读）
-    workSpaceSize_ = WS_NC_BUF_COUNT * NxC_;
+    workSpaceSize_ = WS_NC_BUF_COUNT * (commonParams.N * commonParams.C);
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t usrWorkspaceSize = static_cast<size_t>(workSpaceSize_) * FLOAT_DTYPE_BYTES;
@@ -656,21 +545,9 @@ void GroupNormGradBatchGroupFullLoadTiling::SetTilingData()
     tilingData.batchGroupFullLoadBase.set_fusedFoldTmpElems(fusedFoldTmpElems_);
     tilingData.batchGroupFullLoadBase.set_sInv(sInv_);
 
-    // stage4公共件切分量逐字段拷贝（tilingData.raReduceCommon初值为全0，不拷贝则kernel侧
-    // stage4读到N=0/C=0直接空转，dgamma/dbeta不落盘）
-    tilingData.raReduceCommon.set_N(raReduce_.get_N());
-    tilingData.raReduceCommon.set_C(raReduce_.get_C());
-    tilingData.raReduceCommon.set_CPerCore(raReduce_.get_CPerCore());
-    tilingData.raReduceCommon.set_CTailCore(raReduce_.get_CTailCore());
-    tilingData.raReduceCommon.set_coreNum(raReduce_.get_coreNum());
-    tilingData.raReduceCommon.set_CFactorAlign(raReduce_.get_CFactorAlign());
-    tilingData.raReduceCommon.set_ReduceMode(raReduce_.get_ReduceMode());
-    tilingData.raReduceCommon.set_binaryAddQuotient(raReduce_.get_binaryAddQuotient());
-    tilingData.raReduceCommon.set_binaryAddK(raReduce_.get_binaryAddK());
-    tilingData.raReduceCommon.set_BasicBlock(raReduce_.get_BasicBlock());
-    tilingData.raReduceCommon.set_ResultCacheId(raReduce_.get_ResultCacheId());
-    tilingData.raReduceCommon.set_NFactor(raReduce_.get_NFactor());
-    tilingData.raReduceCommon.set_cacheBufferCount(raReduce_.get_cacheBufferCount());
+    // stage4：计算结果经专职函数一次性落盘（tilingData.raReduceCommon初值为全0，不落盘则kernel侧
+    // stage4读到N=0/C=0直接空转，dgamma/dbeta不落盘；非本mode字段置0由NCreduceTiling保证）
+    NCreduceSetTilingData(tilingData.raReduceCommon, raReduce_);
 }
 
 void GroupNormGradBatchGroupFullLoadTiling::PrintTilingData()

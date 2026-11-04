@@ -25,6 +25,9 @@ static constexpr uint16_t INPUT_IDX_GAMMA = 4;
 static constexpr uint16_t OUTPUT_IDX_DX = 0;
 static constexpr uint16_t OUTPUT_IDX_DGAMMA = 1;
 static constexpr uint16_t OUTPUT_IDX_DBETA = 2;
+static constexpr uint16_t ATTR_IDX_DX_IS_REQUIRE = 2;
+static constexpr uint16_t ATTR_IDX_DGAMMA_IS_REQUIRE = 3;
+static constexpr uint16_t ATTR_IDX_DBETA_IS_REQUIRE = 4;
 static constexpr uint16_t DIM0 = 0;
 static constexpr uint16_t DIM1 = 1;
 static constexpr uint16_t MIN_X_DIM = 2;
@@ -69,6 +72,13 @@ ge::graphStatus GroupNormGradTilingBase::GetShapeAttrsInfo()
 
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    // Get ATTR（requires三开关：attr缺省时默认true——全输出语义；解析收口于基类，各模板共用）
+    const bool* dxRequire = attrs->GetAttrPointer<bool>(ATTR_IDX_DX_IS_REQUIRE);
+    commonParams.dxIsRequire = (dxRequire == nullptr) ? true : *dxRequire;
+    const bool* dgammaRequire = attrs->GetAttrPointer<bool>(ATTR_IDX_DGAMMA_IS_REQUIRE);
+    commonParams.dgammaIsRequire = (dgammaRequire == nullptr) ? true : *dgammaRequire;
+    const bool* dbetaRequire = attrs->GetAttrPointer<bool>(ATTR_IDX_DBETA_IS_REQUIRE);
+    commonParams.dbetaIsRequire = (dbetaRequire == nullptr) ? true : *dbetaRequire;
     const int64_t* gValue = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gValue);
     OP_TILING_CHECK((*gValue <= 0),
@@ -79,6 +89,11 @@ ge::graphStatus GroupNormGradTilingBase::GetShapeAttrsInfo()
     commonParams.N = dyShape.GetDim(DIM0);
     commonParams.C = dyShape.GetDim(DIM1);
     commonParams.CPerG = commonParams.C / commonParams.G;
+    // 空间维乘积（dim2+，纯shape派生量与N/C/CPerG同批解析；NG/NC等交叉积由各模板tiling内自乘）
+    commonParams.HxW = 1;
+    for (uint32_t dimIdx = 2; dimIdx < dyShape.GetDimNum(); dimIdx++) {
+        commonParams.HxW *= dyShape.GetDim(dimIdx);
+    }
     OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

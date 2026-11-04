@@ -236,7 +236,7 @@ private:
     uint32_t stage1RowsAlign = 0;        // reduce结果/cache/搬出Que行距（factor按fp32块32B对齐）
     // stage2（NGLoop分核 + G/Cpg方向切分量）
     uint32_t stage2GFactor = 0;             // G方向标准块长度
-    uint32_t stage2CpgFactor = 0;           // Cpg方向标准块长度（2VL或VL，钳制到CperG）
+    uint32_t stage2CpgFactor = 0;           // Cpg方向标准块长度（8VL/4VL/2VL/VL，钳制到CperG）
     uint32_t stage2CpgFactorAlign = 0;      // Cpg方向数据块行pitch（CeilAlign(CpgF,16)，factor
                                             // 特别小时按向上对齐后的尺寸分配，行首32B对齐）
     uint32_t stage2GFactorAlign = 0;        // G方向blocksize对齐粒度（buffer分配口径）
@@ -253,7 +253,7 @@ private:
     // stage3（NGCpgLoop分核 + Cpg/HW方向切分量）
     uint32_t stage3CpgFactor = 0;       // Cpg方向标准块长度
     uint32_t stage3HwAlign = 0;         // dy/x/dx HW分块行pitch（行首32B对齐）
-    uint32_t stage3HwFactor = 0;        // HW方向标准块长度（2VL或VL）
+    uint32_t stage3HwFactor = 0;        // HW方向标准块长度（VL倍数，即行距——VL倍数天然行首32B对齐）
     uint32_t stage3CpgFactorAlign = 0;  // Cpg方向blocksize对齐粒度（buffer分配口径）
     int64_t stage3CpgLoopCnt = 0;       // Cpg可切分的块数量（定位Cpg尾块）
     int64_t stage3CpgTail = 0;          // Cpg尾块大小
@@ -333,9 +333,9 @@ private:
     constexpr static int64_t CONST_ONE = 1;
     constexpr static int64_t CONST_TWO = 2;
     constexpr static int64_t CONST_FOUR = 4;
-    // G/Cpg方向blocksize对齐粒度（元素，与tiling侧STAGE2_GF_ALIGN/STAGE3_CPG_ALIGN一致）：
-    // 同时满足fp32(8)与b16(16)的32B对齐
-    constexpr static uint32_t GF_CPG_ALIGN_ELEMS = 16;
+    // G/Cpg方向blocksize对齐粒度（元素，与tiling侧同口径：blockSize按受支持最小dtype fp16折算，
+    // A5为32/2=16）：受支持dtype中粒度最大，同时满足fp32(8)与b16(16)的32B对齐
+    constexpr static uint32_t GF_CPG_ALIGN_ELEMS = static_cast<uint32_t>(BLOCK_BYTES / sizeof(half));
 };
 
 // ============================ 总体 ============================
@@ -894,9 +894,19 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         // ds/db二分树cache：[cacheBufferCount][GFAlign]两份（轮内数据块已按行reduce成[curG]行向量）
         stageBufPool.InitBuffer(dsSumCacheBuf, stage2CacheBufferCount * stage2GFactorAlign * sizeof(float));
         stageBufPool.InitBuffer(dbSumCacheBuf, stage2CacheBufferCount * stage2GFactorAlign * sizeof(float));
-        // 轮内reduce结果行 + LastReduceSum折叠临时占位（CpgFactor<=2VL走SmallR路径不消费）
+        // 轮内reduce结果行 + LastReduceSum折叠临时：CpgFactor>2VL走通用路径，每行ceil(CpgF/VL)段
+        // 二分配对折叠为foldPoint个部分和落[GF x 对齐foldPoint]二维中间态（行距按blocksize/fp32对齐
+        // 吸收StoreUnAlign块冲刷），再SmallR收尾；<=2VL走SmallR路径不消费，占位[VecLen]
         stageBufPool.InitBuffer(sumPartBuf, stage2GFactorAlign * sizeof(float));
-        stageBufPool.InitBuffer(reduceSumTmpBuf, VecLen_ * sizeof(float));
+        if (stage2CpgFactor > CONST_TWO * VecLen_) {
+            int64_t foldPoint = FindNearestPower2(
+                CeilDiv(static_cast<int64_t>(stage2CpgFactor), static_cast<int64_t>(VecLen_)));
+            uint32_t reduceTmpStride = static_cast<uint32_t>(
+                Aligned(foldPoint, static_cast<int64_t>(BLOCK_BYTES / sizeof(float))));
+            stageBufPool.InitBuffer(reduceSumTmpBuf, stage2GFactor * reduceTmpStride * sizeof(float));
+        } else {
+            stageBufPool.InitBuffer(reduceSumTmpBuf, VecLen_ * sizeof(float));
+        }
         // c2/c3搬出Que（双buffer[GFAlign]，ComputeC2C3直接写入Que tensor）
         stageBufPool.InitBuffer(outQueueNgRow, DOUBLE_BUFFER, stage2GFactorAlign * sizeof(float));
     }
