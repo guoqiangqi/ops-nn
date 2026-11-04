@@ -273,7 +273,7 @@ aclnnStatus aclnnIndexAddV2(
 ## Constraints
 
 - Deterministic computation:
-  - aclnnIndexAddV2 defaults to a non-deterministic implementation. You can enable deterministic computation through aclrtCtxSetSysParamOpt.
+  - aclnnIndexAddV2 defaults to a non-deterministic implementation. You can enable deterministic computation through aclrtSetSysParamOpt.
 - In-place semantics
   - self is overwritten in place after the call (see Function). When the operator InplaceScatterAdd is invoked in graph mode (GEIR), the output must be bound to the storage of the input var through output_inplace_indexes=(0,); otherwise, the output content is undefined.
 - Index value range
