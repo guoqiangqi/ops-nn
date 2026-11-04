@@ -336,3 +336,85 @@ TEST_F(UnsortedSegmentMinInfershape, unsorted_segment_min_infershape_test_7)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
+
+// segment_ids的rank比x大时，推导失败（否则output_rank会下溢）
+TEST_F(UnsortedSegmentMinInfershape, unsorted_segment_min_infershape_segment_ids_rank_greater_than_x)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("UnsortedSegmentMin");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape xShape = {8};
+    gert::StorageShape xStorageShape = {{8}, {8}};
+    gert::Shape segmentIdsShape = {8, 2};
+    gert::StorageShape segmentIdsStorageShape = {{8, 2}, {8, 2}};
+    gert::Shape numSegmentsShape = {1};
+    gert::StorageShape numSegmentsStorageShape = {{1}, {1}};
+    gert::Shape outputShape = {};
+    int32_t numSegmentsData = 5;
+
+    gert::Tensor xTensor(xStorageShape, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
+                         gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr);
+    gert::Tensor segmentIdsTensor(segmentIdsStorageShape,
+                                  gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
+                                  gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr);
+    gert::Tensor numSegmentsTensor(numSegmentsStorageShape,
+                                   gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
+                                   gert::TensorPlacement::kOnHost, ge::DT_INT32, &numSegmentsData);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1}, {1})
+                      .InputShapes({&xShape, &segmentIdsShape, &numSegmentsShape})
+                      .OutputShapes({&outputShape})
+                      .InputTensors({&xTensor, &segmentIdsTensor, &numSegmentsTensor})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// segment_ids的rank比x大2时，推导失败（output_rank下溢为无符号最大值）
+TEST_F(UnsortedSegmentMinInfershape, unsorted_segment_min_infershape_segment_ids_rank_underflow)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("UnsortedSegmentMin");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape xShape = {8};
+    gert::StorageShape xStorageShape = {{8}, {8}};
+    gert::Shape segmentIdsShape = {2, 2, 2};
+    gert::StorageShape segmentIdsStorageShape = {{2, 2, 2}, {2, 2, 2}};
+    gert::Shape numSegmentsShape = {1};
+    gert::StorageShape numSegmentsStorageShape = {{1}, {1}};
+    gert::Shape outputShape = {};
+    int32_t numSegmentsData = 5;
+
+    gert::Tensor xTensor(xStorageShape, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
+                         gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr);
+    gert::Tensor segmentIdsTensor(segmentIdsStorageShape,
+                                  gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
+                                  gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr);
+    gert::Tensor numSegmentsTensor(numSegmentsStorageShape,
+                                   gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
+                                   gert::TensorPlacement::kOnHost, ge::DT_INT32, &numSegmentsData);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1}, {1})
+                      .InputShapes({&xShape, &segmentIdsShape, &numSegmentsShape})
+                      .OutputShapes({&outputShape})
+                      .InputTensors({&xTensor, &segmentIdsTensor, &numSegmentsTensor})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

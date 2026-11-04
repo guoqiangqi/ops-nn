@@ -207,3 +207,45 @@ TEST_F(UnsortedSegmentProdInfershapeTest, unsorted_segment_prod_infershape_num_s
 
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
+
+TEST_F(UnsortedSegmentProdInfershapeTest, unsorted_segment_prod_infershape_segment_ids_rank_greater_than_x)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("unsorted_segment_prod")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    int32_t numSegments = 5;
+    std::vector<std::shared_ptr<gert::Tensor>> inputTensors = {
+        CreateTensor({8}, ge::DT_FLOAT),
+        CreateTensor({8, 2}, ge::DT_INT32),
+        CreateTensor({1}, ge::DT_INT32, &numSegments),
+    };
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(kInputNum, kOutputNum)
+                      .NodeOutputTd(kOutputIndex, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputTensors({inputTensors[0].get(), inputTensors[1].get(), inputTensors[2].get()})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(UnsortedSegmentProdInfershapeTest, unsorted_segment_prod_infershape_segment_ids_rank_underflow)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("unsorted_segment_prod")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    int32_t numSegments = 5;
+    std::vector<std::shared_ptr<gert::Tensor>> inputTensors = {
+        CreateTensor({8}, ge::DT_FLOAT),
+        CreateTensor({2, 2, 2}, ge::DT_INT32),
+        CreateTensor({1}, ge::DT_INT32, &numSegments),
+    };
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(kInputNum, kOutputNum)
+                      .NodeOutputTd(kOutputIndex, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputTensors({inputTensors[0].get(), inputTensors[1].get(), inputTensors[2].get()})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
