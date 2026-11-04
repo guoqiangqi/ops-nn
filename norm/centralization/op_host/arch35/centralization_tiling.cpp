@@ -106,12 +106,15 @@ static size_t DataTypeBytes(ge::DataType dtype) { return dtype == DT_FLOAT ? siz
 static ge::graphStatus SetBufferBytes(gert::TilingContext* context, const char* label, int64_t elements,
                                       size_t elementBytes, uint32_t& bytes)
 {
-    int64_t byteCount = 0;
-    if (CheckedMul(context, label, elements, static_cast<int64_t>(elementBytes), std::numeric_limits<uint32_t>::max(),
-                   byteCount) != GRAPH_SUCCESS) {
+    constexpr int64_t kByteLimit = std::numeric_limits<uint32_t>::max();
+    const int64_t elementBytes64 = static_cast<int64_t>(elementBytes);
+    if (elements < 0 || elementBytes64 <= 0 || elements > kByteLimit / elementBytes64) {
+        const std::string product = std::to_string(elements) + "*" + std::to_string(elementBytes);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), label, product.c_str(),
+                                              "buffer bytes are invalid or exceed the uint32 range");
         return GRAPH_FAILED;
     }
-    bytes = static_cast<uint32_t>(byteCount);
+    bytes = static_cast<uint32_t>(elements * elementBytes64);
     return GRAPH_SUCCESS;
 }
 
@@ -150,6 +153,44 @@ static int64_t ChooseAccSlots(int64_t count, int64_t sumElements, size_t budgetB
     return slots;
 }
 
+static const char* GenericPathName(const CentralizationTilingData* tiling)
+{
+    if (tiling->smallContiguous != 0) {
+        return tiling->smallContiguousMode == 2 ? "small2" : "small1";
+    }
+    if (tiling->largeContiguousSmallInner != 0) {
+        return "lcsi";
+    }
+    if (tiling->contiguousGeneric != 0) {
+        return "contiguous";
+    }
+    if (tiling->irregularVectorizable != 0) {
+        return "irregular";
+    }
+    if (tiling->largePath != 0) {
+        return "large";
+    }
+    return "scalar";
+}
+
+static const char* PathName(uint32_t key, const CentralizationTilingData* tiling)
+{
+    switch (key) {
+        case kEmptyKey:
+            return "empty";
+        case kFastKey:
+            return "fast";
+        case kLargeTrailingKey:
+            return "largeTrailing";
+        case kLargeKey:
+            return "large";
+        case kGenericKey:
+            return GenericPathName(tiling);
+        default:
+            return "unknown";
+    }
+}
+
 // 按“峰值并行存活 buffer 数 + UB 总量”给每个存活节点均分可用空间：
 //   perBufferBytes = (UB - 预留 - 固定小 buffer) / 存活节点数
 // 再按 perBufferBytes 反算并 clamp 各 tile，保证 sum(存活 buffer) <= UB。
@@ -176,12 +217,22 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
         liveBuffers = GenericLiveBufferCount(tiling);
     }
     if (liveBuffers <= 0 || usableBytes <= fixedBytes) {
+        const std::string reason = "invalid UB budget for path " + std::string(PathName(key, tiling)) +
+                                   ": liveBuffers=" + std::to_string(liveBuffers) +
+                                   ", usableBytes=" + std::to_string(usableBytes) +
+                                   ", fixedBytes=" + std::to_string(fixedBytes);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(ubSize).c_str(),
+                                              reason.c_str());
         return GRAPH_FAILED;
     }
     const size_t perBufferBytes = AlignDownBytes((usableBytes - fixedBytes) / static_cast<size_t>(liveBuffers));
     if (perBufferBytes == 0) {
+        const std::string reason = "no usable UB space for path " + std::string(PathName(key, tiling)) +
+                                   ": usableBytes=" + std::to_string(usableBytes) +
+                                   ", fixedBytes=" + std::to_string(fixedBytes) +
+                                   ", liveBuffers=" + std::to_string(liveBuffers);
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(ubSize).c_str(),
-                                              "no usable UB space for the selected path");
+                                              reason.c_str());
         return GRAPH_FAILED;
     }
 
@@ -205,6 +256,10 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
             SetBufferBytes(context, "large trailing mean buffer bytes",
                            static_cast<int64_t>(perBufferBytes / sizeof(float)), sizeof(float),
                            tiling->largeTrailingMeanBufferBytes) != GRAPH_SUCCESS) {
+            const std::string reason = "failed to set largeTrailing buffer bytes for path " +
+                                       std::string(PathName(key, tiling));
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(perBufferBytes).c_str(),
+                                                  reason.c_str());
             return GRAPH_FAILED;
         }
         // LargeTrailing 的累加槽是标量数组，不占 UB，按 reduce 链长取 2 的幂。
@@ -263,8 +318,11 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
     } else {
         // large（7020）与 generic scalar：ProcessBlock 固定按 32B block 搬运
         if (perBufferBytes < 32UL) {
+            const std::string reason = "usable UB space must hold at least one 32B block for path " +
+                                       std::string(PathName(key, tiling)) +
+                                       ": perBufferBytes=" + std::to_string(perBufferBytes);
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(perBufferBytes).c_str(),
-                                                  "usable UB space must hold at least one 32B block");
+                                                  reason.c_str());
             return GRAPH_FAILED;
         }
         inputElements = std::max<int64_t>(
@@ -273,6 +331,13 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
         sumFactor = 1;
     }
     if (static_cast<size_t>(inputElements) * elementBytes > perBufferBytes) {
+        const std::string reason = "input tile exceeds per-buffer budget for path " +
+                                   std::string(PathName(key, tiling)) +
+                                   ": inputElements=" + std::to_string(inputElements) +
+                                   ", elementBytes=" + std::to_string(elementBytes) +
+                                   ", perBufferBytes=" + std::to_string(perBufferBytes);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(inputElements).c_str(),
+                                              reason.c_str());
         return GRAPH_FAILED;
     }
     // dense 路径的 slot 占用 UB；large/largeTrailing 的 slot 是标量，不占 UB。
@@ -287,6 +352,13 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
     }
     const int64_t sumBufferElements = sumElements * tiling->numAccSlots * sumFactor;
     if (static_cast<size_t>(sumBufferElements) * sizeof(float) > perBufferBytes) {
+        const std::string reason = "sum buffer exceeds per-buffer budget for path " +
+                                   std::string(PathName(key, tiling)) + ": sumElements=" + std::to_string(sumElements) +
+                                   ", slots=" + std::to_string(tiling->numAccSlots) +
+                                   ", factor=" + std::to_string(sumFactor) +
+                                   ", perBufferBytes=" + std::to_string(perBufferBytes);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(sumBufferElements).c_str(),
+                                              reason.c_str());
         return GRAPH_FAILED;
     }
 
@@ -296,6 +368,9 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
                        elementBytes, tiling->genericOutputBufferBytes) != GRAPH_SUCCESS ||
         SetBufferBytes(context, "generic sum buffer bytes", static_cast<int64_t>(perBufferBytes / sizeof(float)),
                        sizeof(float), tiling->genericSumBufferBytes) != GRAPH_SUCCESS) {
+        const std::string reason = "failed to set generic buffer bytes for path " + std::string(PathName(key, tiling));
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(perBufferBytes).c_str(),
+                                              reason.c_str());
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;

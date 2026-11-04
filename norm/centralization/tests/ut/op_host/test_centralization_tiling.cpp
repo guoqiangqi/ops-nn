@@ -50,7 +50,7 @@ struct TilingResult {
 };
 
 static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataType dtype, std::vector<int64_t> axes,
-                                    uint64_t ubSize)
+                                    uint64_t ubSize, bool omitAxes = false)
 {
     TilingResult result;
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
@@ -109,20 +109,24 @@ static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataTy
     if (param == nullptr) {
         return result;
     }
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&x_shape})
-                      .OutputShapes({&y_shape})
-                      .NodeAttrs({{"axes", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(axes)}})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
+    gert::TilingContextFaker faker;
+    faker.SetOpType(op_type)
+        .NodeIoNum(1, 1)
+        .IrInstanceNum({1})
+        .InputShapes({&x_shape})
+        .OutputShapes({&y_shape})
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .TilingData(param.get())
+        .Workspace(ws_size);
+    if (omitAxes) {
+        faker.NodeAttrs({});
+    } else {
+        faker.NodeAttrs({{"axes", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(axes)}});
+    }
+    auto holder = faker.Build();
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     if (tiling_context == nullptr || tiling_context->GetPlatformInfo() == nullptr) {
         return result;
@@ -425,4 +429,29 @@ TEST(CentralizationTiling, Rank9RejectedByToolchainLimit)
 {
     auto r = RunTiling({2, 1, 1, 1, 1, 1, 1, 1, 4}, ge::DT_FLOAT, {8});
     EXPECT_FALSE(r.ok);
+}
+
+TEST(CentralizationTiling, AxesOmittedEqualsExplicitMinusOne)
+{
+    auto omitted = RunTilingWithUb({2, 3}, ge::DT_FLOAT, {}, 253952UL, true);
+    auto explicitMinusOne = RunTilingWithUb({2, 3}, ge::DT_FLOAT, {-1}, 253952UL);
+    auto empty = RunTilingWithUb({2, 3}, ge::DT_FLOAT, {}, 253952UL);
+
+    ASSERT_TRUE(omitted.ok);
+    ASSERT_TRUE(explicitMinusOne.ok);
+    ASSERT_TRUE(empty.ok);
+
+    EXPECT_EQ(omitted.td.reduceRank, 1);
+    EXPECT_EQ(omitted.td.reduceCount, 3);
+    EXPECT_EQ(omitted.td.groupCount, 2);
+    EXPECT_EQ(omitted.key, explicitMinusOne.key);
+
+    EXPECT_EQ(explicitMinusOne.td.reduceRank, 1);
+    EXPECT_EQ(explicitMinusOne.td.reduceCount, 3);
+    EXPECT_EQ(explicitMinusOne.td.groupCount, 2);
+
+    EXPECT_EQ(empty.td.reduceRank, 0);
+    EXPECT_EQ(empty.td.reduceCount, 1);
+    EXPECT_EQ(empty.td.groupCount, 6);
+    EXPECT_EQ(empty.key, 7000U);
 }
