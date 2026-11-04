@@ -31,7 +31,7 @@ def _centralize(x, axes):
     compute = x.double()
     normalized = _normalized_axes(axes, x.dim())
     if len(normalized) == 0:
-        # 空 axes 表示 no-reduce：mean(x, []) == x，结果恒为 0。
+        # 空axes表示no-reduce：mean(x, [])==x，结果恒为0。
         return (compute - compute).to(x.dtype)
     result = compute - torch.mean(compute, dim=normalized, keepdim=True)
     return result.to(x.dtype)

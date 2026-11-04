@@ -64,18 +64,18 @@ private:
 
     // 通用 2 的幂输入缩放：z = x * inputScale, y = ((z - mean_z) - meanLow_z) * outputScale
     // power 取 >= 2*reduceCount 的 2 的幂，保证 sum(z) <= max|x| < FLT_MAX，永不溢出。
-    int64_t scalePower_ = 1;
+    // power 使用 uint64_t，避免 reduceCount 接近 int64 上限时有符号左移溢出。
     float inputScale_ = 1.0f;
     float outputScale_ = 1.0f;
 
     __aicore__ inline void InitScale()
     {
-        int64_t power = 1;
-        while (power < tiling_->reduceCount) {
+        uint64_t power = 1;
+        const uint64_t reduceCount = static_cast<uint64_t>(tiling_->reduceCount);
+        while (power < reduceCount) {
             power <<= 1;
         }
         power <<= 1; // 1 bit headroom
-        scalePower_ = power;
         inputScale_ = 1.0f / static_cast<float>(power);
         outputScale_ = static_cast<float>(power);
     }

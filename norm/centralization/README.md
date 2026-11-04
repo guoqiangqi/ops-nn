@@ -24,17 +24,17 @@
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 | 约束 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| x | 输入 | 待中心化的张量。 | FLOAT、FLOAT16 | ND | rank 为 1 至 8；各执行时维度及输入总元素数均不超过 9223372036854775807；支持动态 shape/rank 建图，执行时各维度必须已经确定；支持空 tensor。 |
-| axes | 属性 | 均值归约轴。 | LIST_INT | - | 可选，默认 `{-1}`；支持负轴，范围 `[-rank, rank)`；重复轴去重；未设置时使用最后一个轴；显式空列表表示不归约（输出为 0）。 |
+| x | 输入 | 待中心化的张量。 | FLOAT、FLOAT16 | ND | rank为1至8；各执行时维度及输入总元素数均不超过9223372036854775807；支持动态shape/rank建图，执行时各维度必须已经确定；支持空tensor。 |
+| axes | 属性 | 均值归约轴。 | LIST_INT | - | 可选，默认`{-1}`；支持负轴，范围`[-rank, rank)`；重复轴去重；未设置时使用最后一个轴；显式空列表表示不归约（输出为0）。 |
 | y | 输出 | 中心化结果。 | FLOAT、FLOAT16 | ND | shape、dtype、format 与 x 相同。 |
 
 ## 约束说明
 
 - <term>Ascend 950PR&950DT系列产品</term>：
-  - 仅支持 ND，不支持 FRACTAL_NZ、FRACTAL_Z。
-  - 支持动态 shape/rank 建图，执行时各维度必须已经确定（未解析的 `-1`/未知 rank 由 tiling 拒绝）。
-  - 支持空 tensor，输出保持与输入相同的 shape 和 dtype。
-  - 参数级约束（dtype、rank、axes 默认值/范围/去重/空列表、shape 一致性）统一见「参数说明」表。
+  - 仅支持ND，不支持FRACTAL_NZ、FRACTAL_Z。
+  - 支持动态shape/rank建图，执行时各维度必须已经确定（未解析的`-1`/未知rank由tiling拒绝）。
+  - 支持空tensor，输出保持与输入相同的shape和dtype。
+  - 参数级约束（dtype、rank、axes默认值/范围/去重/空列表、shape一致性）统一见「参数说明」表。
 
 ## 调用说明
 

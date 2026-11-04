@@ -317,14 +317,6 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
         sumFactor = 1;
     } else {
         // large（7020）与 generic scalar：ProcessBlock 固定按 32B block 搬运
-        if (perBufferBytes < 32UL) {
-            const std::string reason = "usable UB space must hold at least one 32B block for path " +
-                                       std::string(PathName(key, tiling)) +
-                                       ": perBufferBytes=" + std::to_string(perBufferBytes);
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(perBufferBytes).c_str(),
-                                                  reason.c_str());
-            return GRAPH_FAILED;
-        }
         inputElements = std::max<int64_t>(
             1, std::min<int64_t>(kGenericContiguousTileElements, static_cast<int64_t>(perBufferBytes / elementBytes)));
         sumElements = 1; // ProcessLarge/ProcessOutputBlocks 使用标量槽，不占 sumBuf_
@@ -827,6 +819,7 @@ static ge::graphStatus ConfigureLargePath(gert::TilingContext* context, Centrali
 
 // DataCopyExtParams 的 rowCount/blockCount 是 uint16；计数本身用 64 位，
 // 真正落到 ABI 字段的 tile 尺寸在这里 clamp，不把 shape 判非法。
+// 当前 UB 下 rows 不会触发该上限，保留作为未来更大 UB 的防御性收口。
 static void ClampKernelAbi(CentralizationTilingData* tiling)
 {
     constexpr int64_t kAbiCountMax = std::numeric_limits<uint16_t>::max();
