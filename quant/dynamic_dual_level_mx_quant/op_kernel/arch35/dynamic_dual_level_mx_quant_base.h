@@ -770,7 +770,6 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* level1ScaleUbAddr,
     __ubuf__ uint16_t* level1ScaleReciprocalUbAddr)
 {
-#ifndef ASCENDC_CPU_DEBUG
     Reg::RegTensor<xDtype> xTmp0;
     Reg::RegTensor<xDtype> xTmp1;
     Reg::RegTensor<uint16_t> absX0;
@@ -861,7 +860,6 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         // 恢复zeroB16 (Interleave会修改dst1)
         Reg::Duplicate(zeroB16, 0);
     }
-#endif
 }
 
 // DynamicDtypeRange默认算法 (scaleAlg=2, dstTypeMax=6/7)：BF16绝对值 + addValueBit进位取指数
@@ -872,7 +870,6 @@ DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale>::ComputeLevel1Sc
     int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* level1ScaleUbAddr,
     __ubuf__ uint16_t* level1ScaleReciprocalUbAddr)
 {
-#ifndef ASCENDC_CPU_DEBUG
     Reg::RegTensor<xDtype> xTmp0;
     Reg::RegTensor<xDtype> xTmp1;
     Reg::RegTensor<bfloat16_t> xTmp0BF16;
@@ -968,7 +965,6 @@ DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale>::ComputeLevel1Sc
         Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(level1ScaleReciprocalUbAddr, reversedShareExp,
                                                                       UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
     }
-#endif
 }
 
 // DynamicDtypeRange算法 (scaleAlg=2)：S = Amax / dst_type_max，对指数向上取整
@@ -978,7 +974,6 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* level1ScaleUbAddr,
     __ubuf__ uint16_t* level1ScaleReciprocalUbAddr)
 {
-#ifndef ASCENDC_CPU_DEBUG
     Reg::RegTensor<xDtype> xTmp0;
     Reg::RegTensor<xDtype> xTmp1;
     Reg::RegTensor<uint16_t> absX0;
@@ -1060,7 +1055,6 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
                                                                       UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
         Reg::Duplicate(zeroB16, 0);
     }
-#endif
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale>
