@@ -42,8 +42,11 @@ def lp_loss_golden(predict, label, *, reduction='mean', **kwargs):
     if reduction == "sum":
         loss = np.sum(loss)
     elif reduction == "mean":
+        # mean 应按广播后输出张量的元素数求均值（self 与 target 支持 broadcast），
+        # 而非 self 的元素数，否则 target 元素数多于 self 时结果偏小
+        out_shape = np.broadcast(predict, label).shape
         reduce_elts = 1.0
-        for i in predict_shape:
+        for i in out_shape:
             reduce_elts *= i
         if reduce_elts == 0:
             loss = np.array([np.nan], dtype=predict_dtype)
