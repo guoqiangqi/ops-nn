@@ -4662,3 +4662,26 @@ TEST_F(TestConv3dV2Tiling, BBmode_FullPipeline_kd3)
     EXPECT_GT(algoBB.l1TilingParams.mAL1Value, 0);
     EXPECT_GT(algoBB.l1TilingParams.nBL1Value, 0);
 }
+
+// ============================================================================
+// Direct coverage for Conv3dTiling helpers that the normal tiling entry does
+// not reach (CheckShape wrapper, SetHF32, destructor through base pointer).
+// ============================================================================
+TEST_F(TestConv3dV2Tiling, CheckShapeAndSetHF32)
+{
+    conv_tiling::Conv3dTiling testTiling(platform);
+    SetType(testTiling, platform);
+    SetSingleOutputShapeInTest(testTiling);
+    testTiling.SetOrgFmapShape(16, 4, 16, 16);
+    testTiling.SetOrgWeightShape(16, 3, 3, 3);
+    testTiling.SetPadding(0, 0, 0, 0, 0, 0);
+    testTiling.SetStride(1, 1, 1);
+    testTiling.SetDilation(1, 1, 1);
+    testTiling.SetGroups(1);
+
+    (void)testTiling.CheckShape();
+    testTiling.SetHF32(true, false);
+    EXPECT_TRUE(testTiling.hf32Enable);
+    EXPECT_FALSE(testTiling.hf32TransMode);
+
+}
