@@ -151,10 +151,10 @@ aclnnStatus aclnnNonzero(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="2">161002</td>
-      <td>The data type of self is not within the supported range.</td>
+      <td>The data type of self or out is not within the supported range.</td>
     </tr>
     <tr>
-      <td>The range of a dimension in the shape of self does not meet the requirement.</td>
+      <td>self has more than eight dimensions, an input dimension exceeds its supported range, out is not a contiguous 2D tensor, or self or out uses a private storage format.</td>
     </tr>
   </tbody>
   </table>

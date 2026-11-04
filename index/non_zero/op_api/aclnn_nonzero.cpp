@@ -88,7 +88,24 @@ inline static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 inline static bool CheckShape(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(out, MAX_DIM_LEN, return false);
+    if (out->GetViewShape().GetDimNum() != 2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out must be a 2D tensor, but got %zu dimensions.",
+                out->GetViewShape().GetDimNum());
+        return false;
+    }
+    if (!IsContiguous(out)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out must be a contiguous tensor.");
+        return false;
+    }
+    return true;
+}
+
+inline static bool CheckFormat(const aclTensor* self, const aclTensor* out)
+{
+    if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(out->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self and out must not use private storage formats.");
+        return false;
+    }
     return true;
 }
 
@@ -100,6 +117,7 @@ inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* ou
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
     // 3.  检查输出shape
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查输入shape：A2/A3 输出索引受 int32 精度限制，输入单维度不能超过 INT32_MAX；A5 与
     // Ascend960（Arch92）已支持超大 shape，跳过该校验
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -112,6 +130,7 @@ inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* ou
 aclnnStatus aclnnNonzeroGetWorkspaceSize(const aclTensor* self, aclTensor* out, uint64_t* workspaceSize,
                                          aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnNonzero, DFX_IN(self), DFX_OUT(out));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
