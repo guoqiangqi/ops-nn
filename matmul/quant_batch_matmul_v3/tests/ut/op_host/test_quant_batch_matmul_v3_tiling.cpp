@@ -1357,17 +1357,23 @@ static void InitStreamKAswtReferenceTest(QBMMV3StreamKTiling& tiling, uint64_t m
     compileInfo.supportMmadS8S4 = false;
 }
 
-TEST(QuantBatchMatmulV3StreamKAswtReference, UsesActualAswtTasksForHalfCoreGuard)
+TEST(QuantBatchMatmulV3StreamKAswtReference, ChecksMte2AfterSmallMnHalfCoreGuard)
 {
     QBMMV3StreamKTiling tiling(nullptr);
-    InitStreamKAswtReferenceTest(tiling, 512UL, 384UL, 8256UL, false, false);
+    InitStreamKAswtReferenceTest(tiling, 129UL, 544UL, 8256UL, false, false);
     BaseBlockCalculator calculator(tiling.inputParams_, tiling.compileInfo_);
     ASSERT_TRUE(calculator.Compute(BaseBlockMode::DEFAULT));
     const auto& aswt = calculator.GetOutput();
-    const uint64_t mnCnt = ops::CeilDiv(512UL, aswt.baseM) * ops::CeilDiv(384UL, aswt.baseN);
+    const uint64_t mnCnt = ops::CeilDiv(129UL, aswt.baseM) * ops::CeilDiv(544UL, aswt.baseN);
     ASSERT_GE(mnCnt, 16UL);
     ASSERT_LT(mnCnt, 32UL);
-    // A separate virtual full-core candidate must not bypass the actual ASWT half-core guard.
+    EXPECT_EQ(tiling.IsCapable(), IsTensorapiCapable());
+}
+
+TEST(QuantBatchMatmulV3StreamKAswtReference, RejectsWhenNeitherCoreFillNorMte2Saves)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    InitStreamKAswtReferenceTest(tiling, 17UL, 544UL, 32704UL, false, false);
     EXPECT_FALSE(tiling.IsCapable());
 }
 

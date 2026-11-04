@@ -596,25 +596,12 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.skUtilPermille = CalcPermille(std::min(SaturatingMul(actualSk.mnCnt, actualSk.splitK), coreNum), coreNum);
 }
 
-bool FinishSmallMnBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitGateReference& result,
-                              uint64_t coreNum, BenefitGateEval& eval)
+bool HasSmallMnCoreFillBenefit(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitGateReference& result,
+                               uint64_t coreNum)
 {
-    if (result.aswtShadow.mnCnt >= coreNum) {
-        return false;
-    }
-    if (!result.hasActualSk) {
-        eval.reason = "small_mn_no_sk_fill";
-        return true;
-    }
-    if (eval.aswtMnCnt >= coreNum / NUM_HALF) {
-        eval.reason = "small_mn_aswt_half_core";
-        return true;
-    }
-    bool scheduleGainEnough = inputParams.kSize >= BENEFIT_MIN_K_THRESHOLD &&
-                              SaturatingMul(result.actualSk.mnCnt, result.actualSk.splitK) >= coreNum;
-    eval.admit = scheduleGainEnough;
-    eval.reason = eval.admit ? "small_mn_core_fill" : "small_mn_extra_cost";
-    return true;
+    return result.hasActualSk && result.aswtShadow.mnCnt < coreNum / NUM_HALF &&
+           inputParams.kSize >= BENEFIT_MIN_K_THRESHOLD &&
+           SaturatingMul(result.actualSk.mnCnt, result.actualSk.splitK) >= coreNum;
 }
 
 void FillMte2SavingEval(const BenefitGateReference& result, BenefitGateEval& eval)
@@ -671,7 +658,9 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.reason = "sk_util_lower_than_aswt";
         return eval;
     }
-    if (FinishSmallMnBenefitGate(inputParams, result, coreNum, eval)) {
+    if (HasSmallMnCoreFillBenefit(inputParams, result, coreNum)) {
+        eval.admit = true;
+        eval.reason = "small_mn_core_fill";
         return eval;
     }
 
