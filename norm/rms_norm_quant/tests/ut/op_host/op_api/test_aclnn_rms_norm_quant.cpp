@@ -251,15 +251,56 @@ TEST_F(l2_rms_norm_quant_test, ascend910b_x_y_front_dim_mismatch_returns_param_i
 
 TEST_F(l2_rms_norm_quant_test, ascend910b_empty_tensor_is_successful_noop)
 {
+    // 空 Tensor 在所有平台按成功空转处理（issue #7402）：第一段返回 0 且 workspaceSize 为 0 字节，
+    // 第二段不执行计算。
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
-    TensorCase testCase;
-    testCase.dtypes[3] = ACL_FLOAT16;
-    testCase.dtypes[4] = ACL_INT8;
-    testCase.shapes[0] = {0, 5};
-    testCase.shapes[1] = {1, 5};
-    testCase.shapes[2] = {1, 5};
-    testCase.shapes[5] = {0, 5};
-    EXPECT_EQ(RunTensorCase(testCase), ACLNN_SUCCESS);
+    auto xDesc = TensorDesc({0, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gammaDesc = TensorDesc({1, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto betaDesc = TensorDesc({1, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto offsetDesc = TensorDesc({1}, ACL_INT8, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc({0, 5}, ACL_INT8, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc),
+                        OUTPUT());
+    uint64_t workspaceSize = 1;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, static_cast<uint64_t>(0));
+}
+
+TEST_F(l2_rms_norm_quant_test, ascend910b_empty_tensor_int32_packed_is_successful_noop)
+{
+    // INT32（承载 INT4）输出的空 Tensor 同样成功空转：y 末维为 x 末维的 1/8，x=[0,16] 时 y=[0,2]。
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto xDesc = TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gammaDesc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto betaDesc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto offsetDesc = TensorDesc({1}, ACL_INT8, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc({0, 2}, ACL_INT32, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc),
+                        OUTPUT());
+    uint64_t workspaceSize = 1;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, static_cast<uint64_t>(0));
+}
+
+TEST_F(l2_rms_norm_quant_test, ascend950_empty_scale_returns_param_invalid)
+{
+    // regbase 平台：scale shape 为 [0]（空 scale）时 kernel 会从空 tensor 地址读取，必须在第一段拦截。
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto xDesc = TensorDesc({2, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gammaDesc = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto betaDesc = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto offsetDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc({2, 16}, ACL_INT8, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc),
+                        OUTPUT());
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_rms_norm_quant_test, ascend910b_int4_output_must_be_int32_packed)
