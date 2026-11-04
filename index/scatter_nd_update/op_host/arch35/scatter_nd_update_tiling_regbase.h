@@ -179,7 +179,6 @@ private:
     int64_t colIndicesTailNum_ = 0;
 
     bool isAscend960DT_ = false;
-    bool isSimtUnsupported_ = false;
 
     const char* opName = "ScatterNdUpdate";
 };
