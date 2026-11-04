@@ -116,6 +116,9 @@ protected:
     // heads where the previous group's fixpipes are all in flight and this
     // group's are not.
     __aicore__ inline void LoadScaleL1ForGroup(const ExtendParams* extendParams, uint32_t groupIter);
+    // Table-loading core with a precomputed bsOff (the DB group head computes
+    // the offset from its cached locals instead of re-reading the members).
+    __aicore__ inline void LoadScaleL1Tables(const ExtendParams* extendParams, uint32_t bsOff);
     // Legacy paths keep the combined call.
     __aicore__ inline void LoadBiasScaleL1ForGroup(GM_ADDR bias, const ExtendParams* extendParams, uint32_t groupIter);
     __aicore__ inline void LoadBiasToBT(uint32_t nOff, uint32_t curN);
@@ -166,9 +169,11 @@ protected:
     // One M tile of the full-M section: per-tile Load3D setup, then full N tiles
     // (branch-free) plus the tail-clamped last N tile. No prefetch — the last M
     // tile is peeled out in the unit bodies, so no isLastMTile branch exists.
+    // posMBase (mIdxStart_ % wout) is unit-invariant, cached by the caller: no
+    // modulo and no repeated member loads in the per-tile setup.
     __aicore__ inline void ProcessMTileForDB(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t kL0MaxIter,
-                                             bool& needLoadBias, uint32_t mOff, uint32_t curM, uint64_t hwOut,
-                                             GM_ADDR y, const ExtendParams* extendParams);
+                                             bool& needLoadBias, uint32_t mOff, uint32_t curM, uint32_t posMBase,
+                                             uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams);
     // Group-tail prefetch, single-batch flavor (called from the single-batch
     // unit body): the next unit is (groupIter+2, batch 0) — curBatchIdx_ already
     // holds batchStart_, so there is no batch switch, no save/restore and no
@@ -500,18 +505,29 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     MmadParams mp;
     InitMmadParams(mp, curMAlign, mmadN);
 
-    const bool isNSplit = tiling_->nL0 < tiling_->nBL1;
+    // Scalar-hot beat loop: every tiling_/member access repeats per beat and
+    // survives the opaque builtin calls only as a register when cached into
+    // locals first (P4). The beat order and all handshakes are unchanged.
+    const uint32_t nL0 = tiling_->nL0;
+    const uint32_t nBL1 = tiling_->nBL1;
+    const uint32_t kL0 = tiling_->kL0;
+    const uint32_t kTotalFmap = kTotalFmap_;
+    const uint32_t actualCo = actualCo_;
+    const bool hasBias = tiling_->hasBias;
+    const bool isNSplit = nL0 < nBL1;
     const bool fixParamPending = needLoadBias;
+    const uint32_t lastBeat = kL0MaxIter - 1;
+    uint32_t l0Pingpong = l0Pingpong_;
     for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
-        uint32_t kOff = kl0Iter * tiling_->kL0;
-        uint32_t curK = tiling_->kL0;
-        uint32_t curKAL0 = tiling_->kL0;
-        if (kl0Iter == kL0MaxIter - 1) {
-            curKAL0 = kTotalFmap_ % tiling_->kL0;
-            curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
+        uint32_t kOff = kl0Iter * kL0;
+        uint32_t curK = kL0;
+        uint32_t curKAL0 = kL0;
+        if (kl0Iter == lastBeat) {
+            curKAL0 = kTotalFmap % kL0;
+            curKAL0 = curKAL0 == 0 ? kL0 : curKAL0;
             curK = AlignB(curKAL0, GK0);
         }
-        uint32_t buf = l0Pingpong_ & 1;
+        uint32_t buf = l0Pingpong & 1;
         event_t ev = static_cast<event_t>(buf);
 
         LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
@@ -521,12 +537,12 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
         DoLoadAL0(al1, al0, kOff, curKAL0);
         DoLoadBL0(bl0, bl1, kOff, curK, nOff, mmadN);
-        if (tiling_->hasBias) {
+        if (hasBias) {
             if (needLoadBias) {
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
             }
             if (kl0Iter == 0 && (needLoadBias || isNSplit)) {
-                LoadBiasToBT(nOff, tiling_->nL0 < actualCo_ - nOff ? tiling_->nL0 : actualCo_ - nOff);
+                LoadBiasToBT(nOff, nL0 < actualCo - nOff ? nL0 : actualCo - nOff);
                 if constexpr (!IsHwMode) {
                     if (needLoadBias && !isNSplit) {
                         SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
@@ -535,19 +551,20 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
         needLoadBias = false;
-        SetFlag<HardEvent::MTE1_M>(ev);
-        WaitFlag<HardEvent::MTE1_M>(ev);
+        SetFlag<HardEvent::M_MTE1>(ev);
+        WaitFlag<HardEvent::M_MTE1>(ev);
 
         mp.k = curKAL0;
-        mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+        mp.unitFlag = (kl0Iter == lastBeat) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
 
         Mmad(cl0, al0, bl0, mp);
 
         mp.cmatrixInitVal = false;
         mp.cmatrixSource = false;
         SetFlag<HardEvent::M_MTE1>(ev);
-        l0Pingpong_++;
+        l0Pingpong++;
     }
+    l0Pingpong_ = l0Pingpong;
     // The Fixpipe reads scale from L1 and does not sync on MTE2 by itself. Drain
     // MTE2_FIX after the K loop, right before the caller issues the first Fixpipe
     // of this bias load: the whole chunk of MMAD iterations overlaps the
@@ -1122,6 +1139,15 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint64_t groupCoutOff = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
                             static_cast<uint64_t>(groupCoutStep_);
     uint32_t bsOff = static_cast<uint32_t>(groupCoutOff) + nIdx_ * tiling_->singleCoreCo;
+    LoadScaleL1Tables(extendParams, bsOff);
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::LoadScaleL1Tables(const ExtendParams* extendParams,
+                                                                                 uint32_t bsOff)
+{
     if (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
         scale0Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(extendParams->scale0) + bsOff);
         LocalTensor<uint64_t> scale0L1(TPosition::A1, scale0L1OffBytes_, tiling_->singleCoreCo);
@@ -1794,15 +1820,15 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                  LocalTensor<WeightT>& bl1,
                                                                                  uint32_t kL0MaxIter,
                                                                                  bool& needLoadBias, uint32_t mOff,
-                                                                                 uint32_t curM, uint64_t hwOut,
-                                                                                 GM_ADDR y,
+                                                                                 uint32_t curM, uint32_t posMBase,
+                                                                                 uint64_t hwOut, GM_ADDR y,
                                                                                  const ExtendParams* extendParams)
 {
     // Full-M-section tile: per-M-tile Load3D setup + the peeled N axis (full N
     // tiles branch-free plus the tail-clamped last N tile). No prefetch — the
     // last M tile is peeled out in the unit bodies.
     uint32_t curMAlign = AlignB(curM, GM0);
-    uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
+    uint32_t posM = mOff + posMBase;
 
     load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
                    ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
@@ -1812,20 +1838,22 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
 #endif
 
+    const uint32_t nL0 = tiling_->nL0;
+    const uint32_t actualCo = actualCo_;
+    const uint32_t outOff = mIdxStart_ + mOff;
+    const uint32_t fullMmadNTile = AlignB(nL0, GN0);
+    const uint32_t hwOutU = static_cast<uint32_t>(hwOut);
     uint32_t nOff = 0;
-    for (; nOff + tiling_->nL0 < actualCo_; nOff += tiling_->nL0) {
-        uint32_t curMmadNTile = AlignB(tiling_->nL0, GN0);
+    for (; nOff + nL0 < actualCo; nOff += nL0) {
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-        MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff);
-        CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
-                      tiling_->nL0);
+        MmadAccumulateTile(al1, bl1, cl0, curMAlign, fullMmadNTile, kL0MaxIter, needLoadBias, nOff);
+        CopyOutResult(cl0, y, extendParams, outOff, curM, curMAlign, 1, hwOutU, nOff, nL0);
     }
-    uint32_t curN = actualCo_ - nOff;
+    uint32_t curN = actualCo - nOff;
     uint32_t curMmadNTile = AlignB(curN, GN0);
     LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
     MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff);
-    CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
-                  curN);
+    CopyOutResult(cl0, y, extendParams, outOff, curM, curMAlign, 1, hwOutU, nOff, curN);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -1847,16 +1875,25 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     curBatchIdx_ = batchStart_;
     LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
     LocalTensor<WeightT> bl1Cur(TPosition::B1, bl1OffBytes_ + wHalf * bl1HalfBytes_, bl1ElemCount_);
+    // Unit-invariant locals: posMBase kills the per-M-tile modulo; the N-axis
+    // loads below read members once per unit instead of once per N tile.
+    const uint32_t nL0 = tiling_->nL0;
+    const uint32_t actualCo = actualCo_;
+    const uint32_t hoL0 = hoL0_;
+    const uint32_t posMBase = mIdxStart_ % static_cast<uint32_t>(tiling_->wout);
+    const uint32_t outOffBase = mIdxStart_;
+    const uint32_t hwOutU = static_cast<uint32_t>(hwOut);
+    const uint32_t fullMmadNTile = AlignB(nL0, GN0);
     // Full M tiles: fixed shape, no prefetch.
     uint32_t mOff = 0;
-    for (; mOff + hoL0_ < actualM_; mOff += hoL0_) {
-        ProcessMTileForDB(al1Cur, bl1Cur, kL0MaxIter, needLoadBias, mOff, hoL0_, hwOut, y, extendParams);
+    for (; mOff + hoL0 < actualM_; mOff += hoL0) {
+        ProcessMTileForDB(al1Cur, bl1Cur, kL0MaxIter, needLoadBias, mOff, hoL0, posMBase, hwOut, y, extendParams);
     }
     // Last M tile (clamped curM): its last N tile carries the unit+2 prefetch
     // between the MMAD and the Fixpipe, behind the drain gate.
     uint32_t curM = actualM_ - mOff;
     uint32_t curMAlign = AlignB(curM, GM0);
-    uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
+    uint32_t posM = mOff + posMBase;
 
     load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
                    ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
@@ -1867,19 +1904,16 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 #endif
 
     uint32_t nOff = 0;
-    for (; nOff + tiling_->nL0 < actualCo_; nOff += tiling_->nL0) {
-        uint32_t curMmadNTile = AlignB(tiling_->nL0, GN0);
+    for (; nOff + nL0 < actualCo; nOff += nL0) {
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-        MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff);
-        CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
-                      tiling_->nL0);
+        MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, fullMmadNTile, kL0MaxIter, needLoadBias, nOff);
+        CopyOutResult(cl0, y, extendParams, outOffBase + mOff, curM, curMAlign, 1, hwOutU, nOff, nL0);
     }
-    uint32_t curN = actualCo_ - nOff;
+    uint32_t curN = actualCo - nOff;
     LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
     MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, AlignB(curN, GN0), kL0MaxIter, needLoadBias, nOff);
     PrefetchL1UnitCrossGroupOneForDB(x, filter, bias, groupIter, validGroups, dbPingpong);
-    CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
-                  curN);
+    CopyOutResult(cl0, y, extendParams, outOffBase + mOff, curM, curMAlign, 1, hwOutU, nOff, curN);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -1904,15 +1938,24 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     curBatchIdx_ = batchStart_ + innerBatchIter_;
     LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
     LocalTensor<WeightT> bl1Cur(TPosition::B1, bl1OffBytes_ + wHalf * bl1HalfBytes_, bl1ElemCount_);
+    // Unit-invariant locals: posMBase kills the per-M-tile modulo; the N-axis
+    // loads below read members once per unit instead of once per N tile.
+    const uint32_t nL0 = tiling_->nL0;
+    const uint32_t actualCo = actualCo_;
+    const uint32_t hoL0 = hoL0_;
+    const uint32_t posMBase = mIdxStart_ % static_cast<uint32_t>(tiling_->wout);
+    const uint32_t outOffBase = mIdxStart_;
+    const uint32_t hwOutU = static_cast<uint32_t>(hwOut);
+    const uint32_t fullMmadNTile = AlignB(nL0, GN0);
     // Full M tiles: fixed shape, no prefetch.
     uint32_t mOff = 0;
-    for (; mOff + hoL0_ < actualM_; mOff += hoL0_) {
-        ProcessMTileForDB(al1Cur, bl1Cur, kL0MaxIter, needLoadBias, mOff, hoL0_, hwOut, y, extendParams);
+    for (; mOff + hoL0 < actualM_; mOff += hoL0) {
+        ProcessMTileForDB(al1Cur, bl1Cur, kL0MaxIter, needLoadBias, mOff, hoL0, posMBase, hwOut, y, extendParams);
     }
     // Last M tile (clamped curM).
     uint32_t curM = actualM_ - mOff;
     uint32_t curMAlign = AlignB(curM, GM0);
-    uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
+    uint32_t posM = mOff + posMBase;
 
     load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
                    ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
@@ -1923,14 +1966,12 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
 #endif
 
     uint32_t nOff = 0;
-    for (; nOff + tiling_->nL0 < actualCo_; nOff += tiling_->nL0) {
-        uint32_t curMmadNTile = AlignB(tiling_->nL0, GN0);
+    for (; nOff + nL0 < actualCo; nOff += nL0) {
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-        MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff);
-        CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
-                      tiling_->nL0);
+        MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, fullMmadNTile, kL0MaxIter, needLoadBias, nOff);
+        CopyOutResult(cl0, y, extendParams, outOffBase + mOff, curM, curMAlign, 1, hwOutU, nOff, nL0);
     }
-    uint32_t curN = actualCo_ - nOff;
+    uint32_t curN = actualCo - nOff;
     LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
     MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, AlignB(curN, GN0), kL0MaxIter, needLoadBias, nOff);
     if (innerBatchIter_ + 1 == singleCoreBatch_) {
@@ -1938,8 +1979,7 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     } else {
         PrefetchL1UnitFmapForDB(x, groupIter, totalUnits, dbPingpong);
     }
-    CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
-                  curN);
+    CopyOutResult(cl0, y, extendParams, outOffBase + mOff, curM, curMAlign, 1, hwOutU, nOff, curN);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -1995,6 +2035,20 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         }
     }
 
+    // M-mode geometry is group-invariant: configure the Load3D base once for
+    // the whole kernel instead of once per group head (each call re-reads ~12
+    // tiling fields and rewrites the config registers).
+    SetupLoad3DBase();
+    // Group-loop invariants, cached into locals so the per-group head is pure
+    // register arithmetic instead of member/tiling loads (P4/P8).
+    const uint32_t coutStart = nIdx_ * tiling_->singleCoreCo;
+    const uint32_t singleCoreCo = tiling_->singleCoreCo;
+    const uint32_t perGroupCo = perGroupCo_;
+    const uint32_t coutOpt = tiling_->coutOpt;
+    const bool groupOptTail = isGroupDimTail_ && enlargeTail_ != 0;
+    const uint32_t lastGroupIter = groupCount == 0 ? 0 : groupCount - 1;
+    const uint32_t groupIdxStride = groupIdx_ * groupBlockStride_;
+    const uint64_t stepCout = static_cast<uint64_t>(groupCoutStep_);
     // Unit pingpong counter (was the l1DbPingpong_ member), threaded through
     // the unit bodies and the prefetch.
     uint32_t dbPingpong = 0;
@@ -2002,20 +2056,25 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         // Single batch: one unit per group — the single-batch body skips the
         // batch loop and the weight-half wait branch.
         for (uint32_t groupIter = 0; groupIter < groupCount; groupIter++) {
-            uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
-            if (curActualCo == INVALID_GROUP_ITER) {
+            // Inlined CalcActualCoForGroupIter over the cached invariants
+            // (publishing actualCo_ stays here).
+            uint32_t curPerGroupCo = perGroupCo;
+            if (tiling_->groupOpt > 0 && !(groupOptTail && groupIter == lastGroupIter)) {
+                curPerGroupCo = coutOpt;
+            }
+            if (coutStart >= curPerGroupCo) {
                 continue; // no valid co for this fweight
             }
-            curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
-                               static_cast<uint64_t>(groupCoutStep_);
+            actualCo_ = coutStart + singleCoreCo > curPerGroupCo ? curPerGroupCo - coutStart : singleCoreCo;
+            uint64_t groupCoutOff = static_cast<uint64_t>(groupIdxStride + groupIter) * stepCout;
+            curGroupCoutOff_ = groupCoutOff;
             if (groupIter > 0) {
                 // Group-head scale/relu update (single region, FIX-drain gated);
                 // group 0's came from the prologue. The bias rides the previous
-                // group's tail prefetch (PrefetchL1UnitForDB).
-                LoadScaleL1ForGroup(extendParams, groupIter);
+                // group's tail prefetch.
+                LoadScaleL1Tables(extendParams, static_cast<uint32_t>(groupCoutOff) + coutStart);
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             }
-            SetupLoad3DBase();
             ProcessMModeBatchOneForDB(kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias, validGroups,
                                       dbPingpong, x, filter);
             dbPingpong++;
@@ -2026,19 +2085,23 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         }
     } else {
         for (uint32_t groupIter = 0; groupIter < groupCount; groupIter++) {
-            uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
-            if (curActualCo == INVALID_GROUP_ITER) {
+            // Inlined CalcActualCoForGroupIter over the cached invariants.
+            uint32_t curPerGroupCo = perGroupCo;
+            if (tiling_->groupOpt > 0 && !(groupOptTail && groupIter == lastGroupIter)) {
+                curPerGroupCo = coutOpt;
+            }
+            if (coutStart >= curPerGroupCo) {
                 continue; // no valid co for this fweight
             }
-            curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
-                               static_cast<uint64_t>(groupCoutStep_);
+            actualCo_ = coutStart + singleCoreCo > curPerGroupCo ? curPerGroupCo - coutStart : singleCoreCo;
+            uint64_t groupCoutOff = static_cast<uint64_t>(groupIdxStride + groupIter) * stepCout;
+            curGroupCoutOff_ = groupCoutOff;
             if (groupIter > 0) {
                 // Group-head scale/relu update; the bias rides the previous
-                // group's tail prefetch (PrefetchL1UnitForDB).
-                LoadScaleL1ForGroup(extendParams, groupIter);
+                // group's tail prefetch.
+                LoadScaleL1Tables(extendParams, static_cast<uint32_t>(groupCoutOff) + coutStart);
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             }
-            SetupLoad3DBase();
             for (innerBatchIter_ = 0; innerBatchIter_ < batchCount; innerBatchIter_++) {
                 ProcessMModeBatchMultiForDB(kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias,
                                             totalUnits, validGroups, dbPingpong, x, filter);
