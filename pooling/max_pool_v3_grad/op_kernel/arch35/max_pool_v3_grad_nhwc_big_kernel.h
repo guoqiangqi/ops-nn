@@ -315,39 +315,98 @@ __aicore__ inline void MaxPoolV3GradNHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::S
     }
 }
 
+template <typename T, typename INDEX_T>
+__simd_vf__ inline void InitMergeBufferVF(__ubuf__ T* maxValAddr, __ubuf__ INDEX_T* argmaxAddr, uint32_t vc,
+                                          int32_t curOriginIndex)
+{
+    Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+    Reg::RegTensor<T> negInfReg;
+    Reg::RegTensor<int32_t> initIdxReg;
+    Reg::UnalignRegForStore u0;
+    PoolUtils::Compute::DuplicateNegInfRegVF<T>(negInfReg);
+    Reg::Duplicate(initIdxReg, static_cast<int32_t>(curOriginIndex), maskAll);
+    __ubuf__ T* maxDst = maxValAddr;
+    Reg::StoreUnAlign(maxDst, negInfReg, u0, static_cast<uint32_t>(vc));
+    Reg::StoreUnAlignPost(maxDst, u0, 0);
+    __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)argmaxAddr;
+    Reg::RegTensor<uint32_t>& initStoreU32 = (Reg::RegTensor<uint32_t>&)initIdxReg;
+    Reg::StoreUnAlign<uint32_t>(idxDst, initStoreU32, u0, static_cast<uint32_t>(vc));
+    Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
+}
+
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolV3GradNHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitMergeBuffer(int64_t argmaxOffset,
                                                                                                int64_t curOriginIndex)
 {
-    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
-    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxLocal.GetPhyAddr();
-    LocalTensor<T> maxValLocal = maxValBuf_.template Get<T>();
-    __ubuf__ T* maxValAddr = (__ubuf__ T*)maxValLocal.GetPhyAddr();
+    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.template Get<INDEX_T>().GetPhyAddr();
+    __ubuf__ T* maxValAddr = (__ubuf__ T*)maxValBuf_.template Get<T>().GetPhyAddr();
     constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
     constexpr int64_t vlIdx = platform::GetVRegSize() / sizeof(int32_t);
     constexpr int64_t vlStep = vlT < vlIdx ? vlT : vlIdx;
     for (int64_t c0 = 0; c0 < cOutputActual_; c0 += vlStep) {
         const int64_t vc = (cOutputActual_ - c0 < vlStep) ? cOutputActual_ - c0 : vlStep;
-        __VEC_SCOPE__
-        {
-            Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
-            Reg::RegTensor<T> negInfReg;
-            Reg::RegTensor<int32_t> initIdxReg;
-            Reg::UnalignRegForStore u0;
-            PoolUtils::Compute::DuplicateNegInfReg<T>(negInfReg);
-            Reg::Duplicate(initIdxReg, static_cast<int32_t>(curOriginIndex), maskAll);
-            __ubuf__ T* maxDst = maxValAddr + c0;
-            Reg::StoreUnAlign(maxDst, negInfReg, u0, static_cast<uint32_t>(vc));
-            Reg::StoreUnAlignPost(maxDst, u0, 0);
-            __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxOffset + c0);
-            Reg::RegTensor<uint32_t>& initStoreU32 = (Reg::RegTensor<uint32_t>&)initIdxReg;
-            Reg::StoreUnAlign<uint32_t>(idxDst, initStoreU32, u0, static_cast<uint32_t>(vc));
-            Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
-        }
+        InitMergeBufferVF(maxValAddr + c0, argmaxAddr + argmaxOffset + c0, static_cast<uint32_t>(vc),
+                          static_cast<int32_t>(curOriginIndex));
     }
 }
 
 // ==================== ComputeSingleArgmax ====================
+
+template <typename T, typename INDEX_T, bool MERGE>
+__simd_vf__ inline void ComputeSingleArgmaxVF(__ubuf__ T* xSrcBase, __ubuf__ INDEX_T* argmaxAddr,
+                                              __ubuf__ T* maxValAddr, int32_t rowStride, uint16_t curKW, uint16_t curKH,
+                                              int32_t curOriginIndex, int32_t cAlignedC, uint32_t vc, int32_t inW)
+{
+    Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+    Reg::RegTensor<T> xReg, maxReg;
+    Reg::RegTensor<int32_t> idxReg, candIdx;
+    Reg::MaskReg gtMask, nanMask, updMask;
+    if constexpr (MERGE) {
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        Reg::UnalignRegForLoad ul0;
+        __ubuf__ T* maxSrc = maxValAddr;
+        Reg::LoadUnAlignPre(ul0, maxSrc);
+        Reg::LoadUnAlign(maxReg, ul0, maxSrc, static_cast<uint32_t>(vc));
+        __ubuf__ int32_t* idxSrc = (__ubuf__ int32_t*)argmaxAddr;
+        Reg::LoadUnAlignPre(ul0, idxSrc);
+        Reg::LoadUnAlign(idxReg, ul0, idxSrc, static_cast<uint32_t>(vc));
+    } else {
+        PoolUtils::Compute::DuplicateNegInfRegVF<T>(maxReg);
+        Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex), maskAll);
+    }
+    Reg::RegTensor<int32_t> hFlatReg;
+    for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
+        const int32_t hFlat = static_cast<int32_t>(curOriginIndex) + h * inW;
+        Reg::Duplicate(hFlatReg, hFlat, maskAll);
+        for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
+            auto srcAddr = xSrcBase + h * rowStride + w * cAlignedC;
+            Reg::DataCopy(xReg, srcAddr);
+            Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, maskAll);
+            Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskAll);
+            Reg::MaskXor(updMask, gtMask, nanMask, maskAll);
+            Reg::Max(maxReg, xReg, maxReg, maskAll);
+            Reg::Adds(candIdx, hFlatReg, static_cast<int32_t>(w), maskAll);
+            if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
+                Reg::MaskReg updMaskB32;
+                Reg::UnPack(updMaskB32, updMask);
+                Reg::Select(idxReg, candIdx, idxReg, updMaskB32);
+            } else {
+                Reg::Select(idxReg, candIdx, idxReg, updMask);
+            }
+        }
+    }
+    Reg::UnalignRegForStore u0;
+    Reg::RegTensor<uint32_t>& idxStoreU32 = (Reg::RegTensor<uint32_t>&)idxReg;
+    __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)argmaxAddr;
+    if constexpr (MERGE) {
+        Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
+        __ubuf__ T* maxDst = maxValAddr;
+        Reg::StoreUnAlign(maxDst, maxReg, u0, static_cast<uint32_t>(vc));
+        Reg::StoreUnAlignPost(maxDst, u0, 0);
+    }
+    Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, static_cast<uint32_t>(vc));
+    Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
+}
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 template <bool MERGE>
@@ -355,70 +414,19 @@ __aicore__ inline void MaxPoolV3GradNHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::C
     __local_mem__ T* xSrcBase, int64_t rowStride, int64_t curKW, int64_t curKH, int64_t curOriginIndex,
     int64_t argmaxOffset)
 {
-    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
-    __local_mem__ INDEX_T* argmaxAddr = (__local_mem__ INDEX_T*)argmaxLocal.GetPhyAddr();
-    LocalTensor<T> maxValLocal = maxValBuf_.template Get<T>();
-    __local_mem__ T* maxValAddr = (__local_mem__ T*)maxValLocal.GetPhyAddr();
+    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.template Get<INDEX_T>().GetPhyAddr();
+    __ubuf__ T* maxValAddr = (__ubuf__ T*)maxValBuf_.template Get<T>().GetPhyAddr();
     const int64_t ubBlockElems = platform::GetUbBlockSize() / sizeof(T);
     const int64_t cAlignedC = (cOutputActual_ + ubBlockElems - 1) / ubBlockElems * ubBlockElems;
     constexpr int64_t vlT = platform::GetVRegSize() / sizeof(T);
     constexpr int64_t vlIdx = platform::GetVRegSize() / sizeof(int32_t);
     constexpr int64_t vlStep = vlT < vlIdx ? vlT : vlIdx;
     for (int64_t c0 = 0; c0 < cOutputActual_; c0 += vlStep) {
-        int64_t vc = cOutputActual_ - c0 < vlStep ? cOutputActual_ - c0 : vlStep;
-        __VEC_SCOPE__
-        {
-            Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
-            Reg::RegTensor<T> xReg, maxReg;
-            Reg::RegTensor<int32_t> idxReg, candIdx;
-            Reg::MaskReg gtMask, nanMask, updMask;
-            if constexpr (MERGE) {
-                Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-                Reg::UnalignRegForLoad ul0;
-                __ubuf__ T* maxSrc = (__ubuf__ T*)maxValAddr + c0;
-                Reg::LoadUnAlignPre(ul0, maxSrc);
-                Reg::LoadUnAlign(maxReg, ul0, maxSrc, static_cast<uint32_t>(vc));
-                __ubuf__ int32_t* idxSrc = (__ubuf__ int32_t*)argmaxAddr + argmaxOffset + c0;
-                Reg::LoadUnAlignPre(ul0, idxSrc);
-                Reg::LoadUnAlign(idxReg, ul0, idxSrc, static_cast<uint32_t>(vc));
-            } else {
-                PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
-                Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex), maskAll);
-            }
-            const int32_t inW = static_cast<int32_t>(tilingData_.base.wOutput);
-            Reg::RegTensor<int32_t> hFlatReg;
-            for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
-                const int32_t hFlat = static_cast<int32_t>(curOriginIndex) + h * inW;
-                Reg::Duplicate(hFlatReg, hFlat, maskAll);
-                for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
-                    auto srcAddr = xSrcBase + h * rowStride + w * cAlignedC + c0;
-                    Reg::DataCopy(xReg, srcAddr);
-                    Reg::Compare<T, CMPMODE::NE>(nanMask, xReg, xReg, maskAll);
-                    Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskAll);
-                    Reg::MaskXor(updMask, gtMask, nanMask, maskAll);
-                    Reg::Max(maxReg, xReg, maxReg, maskAll);
-                    Reg::Adds(candIdx, hFlatReg, static_cast<int32_t>(w), maskAll);
-                    if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
-                        Reg::MaskReg updMaskB32;
-                        Reg::UnPack(updMaskB32, updMask);
-                        Reg::Select(idxReg, candIdx, idxReg, updMaskB32);
-                    } else {
-                        Reg::Select(idxReg, candIdx, idxReg, updMask);
-                    }
-                }
-            }
-            Reg::UnalignRegForStore u0;
-            Reg::RegTensor<uint32_t>& idxStoreU32 = (Reg::RegTensor<uint32_t>&)idxReg;
-            __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxOffset + c0);
-            if constexpr (MERGE) {
-                Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
-                __ubuf__ T* maxDst = (__ubuf__ T*)maxValAddr + c0;
-                Reg::StoreUnAlign(maxDst, maxReg, u0, static_cast<uint32_t>(vc));
-                Reg::StoreUnAlignPost(maxDst, u0, 0);
-            }
-            Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, static_cast<uint32_t>(vc));
-            Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
-        }
+        const int64_t vc = cOutputActual_ - c0 < vlStep ? cOutputActual_ - c0 : vlStep;
+        ComputeSingleArgmaxVF<T, INDEX_T, MERGE>(
+            xSrcBase + c0, argmaxAddr + argmaxOffset + c0, maxValAddr + c0, static_cast<int32_t>(rowStride),
+            static_cast<uint16_t>(curKW), static_cast<uint16_t>(curKH), static_cast<int32_t>(curOriginIndex),
+            static_cast<int32_t>(cAlignedC), static_cast<uint32_t>(vc), static_cast<int32_t>(tilingData_.base.wOutput));
     }
 }
 

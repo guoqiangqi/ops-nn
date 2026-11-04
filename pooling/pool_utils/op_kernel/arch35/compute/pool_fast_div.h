@@ -23,7 +23,7 @@
 namespace PoolUtils {
 namespace Compute {
 
-__aicore__ inline void FastDivImpl(AscendC::Reg::RegTensor<uint32_t>& res, AscendC::Reg::RegTensor<uint32_t>& src,
+__simd_callee__ inline void FastDivImpl(AscendC::Reg::RegTensor<uint32_t>& res, AscendC::Reg::RegTensor<uint32_t>& src,
                                    AscendC::Reg::RegTensor<uint32_t>& magic, int16_t shift, AscendC::Reg::MaskReg& mask)
 {
     AscendC::Reg::RegTensor<uint32_t> tmp;

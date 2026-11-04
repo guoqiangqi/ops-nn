@@ -43,7 +43,7 @@ constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
 namespace MaxPoolV3GradNHWCNameSpace {
 
 template <typename T2>
-__aicore__ inline Reg::MaskReg GenT2Mask(uint32_t& maskCount)
+__simd_callee__ inline Reg::MaskReg GenT2Mask(uint32_t& maskCount)
 {
     Reg::MaskReg reg;
     if constexpr (std::is_same<T2, int64_t>::value) {
@@ -55,7 +55,7 @@ __aicore__ inline Reg::MaskReg GenT2Mask(uint32_t& maskCount)
 }
 
 template <typename T>
-__aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, Reg::RegTensor<computeType>& gradReg,
+__simd_callee__ inline void GradientAcc(__local_mem__ computeType* yAddr, Reg::RegTensor<computeType>& gradReg,
                                    Reg::RegTensor<T>& argmaxReg, Reg::MaskReg& pregArgmax)
 {
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
@@ -66,7 +66,7 @@ __aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, Reg::RegTen
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
+__simd_callee__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
                                           __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
                                           Reg::RegTensor<uint32_t>& parallelRegIndex,
                                           Reg::RegTensor<uint32_t>& parallelRegGrad, Reg::MaskReg& pregT1,
@@ -97,7 +97,7 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Re
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
+__simd_callee__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
                                           __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
                                           Reg::RegTensor<int32_t>& parallelRegIndex,
                                           Reg::RegTensor<int32_t>& parallelRegGrad, Reg::MaskReg& pregT1,
@@ -123,7 +123,7 @@ __aicore__ inline DivMagic PrecomputeDiv(uint32_t divisor)
     return dm;
 }
 
-__aicore__ inline void FastDivInt32(Reg::RegTensor<int32_t>& res, Reg::RegTensor<int32_t>& src, const DivMagic& dm)
+__simd_callee__ inline void FastDivInt32(Reg::RegTensor<int32_t>& res, Reg::RegTensor<int32_t>& src, const DivMagic& dm)
 {
     Reg::RegTensor<uint32_t> tmp;
     Reg::RegTensor<uint32_t> magicReg;
@@ -139,7 +139,7 @@ __aicore__ inline void FastDivInt32(Reg::RegTensor<int32_t>& res, Reg::RegTensor
 // 输出偏移 = (h * wOutputActual + w) * cOutputAligned + cInc + baseOffset
 // baseOffset 由调用方在 tile 口径下扣除 tile 原点
 template <const uint32_t IS_MUL_C = 0>
-__aicore__ inline void IndexConvNhwcFastDiv(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<uint32_t>& hTmpReg,
+__simd_callee__ inline void IndexConvNhwcFastDiv(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<uint32_t>& hTmpReg,
                                             Reg::RegTensor<uint32_t>& wTmpReg, Reg::RegTensor<uint32_t>& magicWReg,
                                             int16_t shiftW, int32_t wOutputActual, int32_t wInput, int32_t baseOffset,
                                             int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg)
@@ -166,7 +166,7 @@ __aicore__ inline void IndexConvNhwcFastDiv(Reg::RegTensor<int32_t>& argmaxReg, 
     }
 }
 
-__aicore__ inline void FilterMask2D(Reg::MaskReg& preg, Reg::RegTensor<uint32_t>& hTmpReg,
+__simd_callee__ inline void FilterMask2D(Reg::MaskReg& preg, Reg::RegTensor<uint32_t>& hTmpReg,
                                     Reg::RegTensor<uint32_t>& wTmpReg, Reg::RegTensor<int32_t>& hLowerReg,
                                     Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& hUpperReg,
                                     Reg::RegTensor<int32_t>& wUpperReg)
@@ -183,7 +183,7 @@ __aicore__ inline void FilterMask2D(Reg::MaskReg& preg, Reg::RegTensor<uint32_t>
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoSingleNCNhwcFastDiv(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
+__simd_callee__ inline void DoSingleNCNhwcFastDiv(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                              __local_mem__ T2* argmaxAddr, Reg::RegTensor<int32_t>& parallelRegIndex,
                                              Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
                                              Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW, int32_t wOutputActual,
@@ -222,7 +222,7 @@ __aicore__ inline void DoSingleNCNhwcFastDiv(__local_mem__ computeType* yAddr, _
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoMulNCNhwcFastDiv(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
+__simd_callee__ inline void DoMulNCNhwcFastDiv(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                           __local_mem__ T2* argmaxAddr, Reg::RegTensor<int32_t>& parallelRegIndex,
                                           Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
                                           Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW, int32_t wOutputActual,
@@ -231,7 +231,7 @@ __aicore__ inline void DoMulNCNhwcFastDiv(__local_mem__ computeType* yAddr, __lo
                                           Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
                                           Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
-    // 注意: VEC 域内禁止除法/64 位运算, divC 必须在 __VEC_SCOPE__ 外用 PrecomputeDiv 算好传入
+    // 注意: VEC 域内禁止除法/64 位运算, divC 必须在 VF 外用 PrecomputeDiv 算好传入
     AscendC::Reg::RegTensor<computeType> gradReg;
     AscendC::Reg::RegTensor<int32_t> argmaxReg;
     AscendC::Reg::RegTensor<uint32_t> hTmpReg;
