@@ -149,7 +149,14 @@ ge::graphStatus GeluQuantRegbaseTiling::ProcessRequiredInfo()
 
     auto xInputShapePtr = context_->GetInputShape(X_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputShapePtr);
-    const gert::Shape& xInputShape = EnsureNotScalar(xInputShapePtr->GetStorageShape());
+    const gert::Shape& xRawShape = xInputShapePtr->GetStorageShape();
+    // Reject rank-0 x before EnsureNotScalar turns it into {1}; rank-0 is outside the
+    // documented 1-8D contract and would otherwise be tiled as a single-element vector.
+    OP_CHECK_IF((xRawShape.GetDimNum() < 1),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_, "x", std::to_string(xRawShape.GetDimNum()),
+                                                         "The shape dim of x must be at least 1"),
+                return ge::GRAPH_FAILED);
+    const gert::Shape& xInputShape = EnsureNotScalar(xRawShape);
     baseInfoOp.xDimNum = xInputShape.GetDimNum();
     OP_CHECK_IF((baseInfoOp.xDimNum > INPUT_MAX_DIMENSIONS),
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName_, "x", std::to_string(baseInfoOp.xDimNum),

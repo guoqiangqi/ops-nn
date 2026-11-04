@@ -176,6 +176,9 @@ static bool CheckShape(const aclTensor* self, const aclTensor* inputScaleOptiona
         }
     } else {
         OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
+        // Static mode is documented as 1-8D. A rank-0 self would pass the upper-bound check and
+        // later reach tiling/infershape code that indexes the last axis as rank - 1.
+        OP_CHECK_MIN_DIM(self, 1, return false);
     }
     if (inputScaleOptional != nullptr) {
         auto scaleShape = inputScaleOptional->GetViewShape();
@@ -220,6 +223,7 @@ static bool CheckShape(const aclTensor* self, const aclTensor* inputScaleOptiona
             }
         }
     }
+    OP_CHECK_MIN_DIM(y, 1, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(self, y, return false);
     return true;
 }

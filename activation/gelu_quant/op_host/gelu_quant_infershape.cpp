@@ -65,6 +65,11 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
     const gert::Shape* xShape = context->GetInputShape(0);
     gert::Shape* yShape = context->GetOutputShape(0);
     gert::Shape* outScaleShape = context->GetOutputShape(1);
+    // out_scale drops the last axis, so a rank-0 x would underflow GetDimNum() - 1 below.
+    OP_CHECK_IF(xShape->GetDimNum() < 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("GeluQuant", "x", std::to_string(xShape->GetDimNum()),
+                                                         "The shape dim of x must be at least 1"),
+                return GRAPH_FAILED);
     *yShape = *xShape;
     outScaleShape->SetDimNum(xShape->GetDimNum() - 1);
     for (size_t i = 0; i < xShape->GetDimNum() - 1; ++i) {
