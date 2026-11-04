@@ -50,7 +50,8 @@ bool AvgPoolCommonNHWCBigKernelTiling::IsCapable()
     }
     if (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] * inputData_.channels * inputData_.dtypeSize <
         MIN_KERNEL) {
-        return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
+        return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+            platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
     }
     return true;
 }

@@ -47,7 +47,8 @@ bool AvgPoolCommonBigKernelTiling::IsCapable()
         (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] < SIMT_kSIZE_THREHOLD) &&
         (inputData_.batches * inputData_.channels * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] >
          NCHW_THREHOLD)) {
-        return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
+        return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+            platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
     }
     if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
         static_cast<int64_t>(coreNum_ * TWO)) {
