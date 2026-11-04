@@ -18,6 +18,7 @@
 #include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2.h"
 #include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_init_output_arch35.h"
 #include "conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_arch35.h"
+#include "conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_small_shape_arch35.h"
 #include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 #include "conv3d_backprop_filter_v2/conv2d_dw_winograd.h"
 #include "conv3d_backprop_filter_v2/conv3d_dw_dload.h"
@@ -71,6 +72,21 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         CONV3D_DW_INPUT_RUN_OP(Conv3DDwDLoad<DTYPE_X>);
         return;
     }
+
+    // 小shape模板：核间不切K、每核单轮搬入/计算/搬出、核内无GM累加，无workspace；
+    // 保守保留输出清零（atomic写依赖），入口user1无要求
+    if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE) {
+        Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
+        opInitOutput.Init(y, &tilingData);
+        opInitOutput.Process();
+        opInitOutput.Destroy();
+
+        Conv3dDwBasicBlockSmallShape<DTYPE_X> op;
+        op.Init(x, out_backprop, y, &tilingData);
+        op.Process();
+        return;
+    }
+
     Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
     opInitOutput.Init(y, &tilingData);
     opInitOutput.Process();
