@@ -6081,6 +6081,16 @@
   </tr>
   <tr>
     <td>hash</td>
+    <td><a href="../../hash/embedding_hash_table_evict/README.md">embedding_hash_table_evict</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据输入key在hash表中查找对应桶并标记为evicted，同时重置计数并按指定模式重新初始化value。</td>
+  </tr>
+  <tr>
+    <td>hash</td>
     <td><a href="../../hash/embedding_hash_table_export/README.md">embedding_hash_table_export</a></td>
     <td>✓</td>
     <td>✓</td>
