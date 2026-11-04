@@ -18,6 +18,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 using namespace std;
 
@@ -373,14 +374,15 @@ TEST_F(l2_rms_norm_grad_quant_test, case_4d_shape_014)
 
 TEST_F(l2_rms_norm_grad_quant_test, case_empty_gamma_015)
 {
-    auto tensor_desc_dy = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    op::SocVersionManager platform(op::SocVersion::ASCEND950);
+    auto tensor_desc_dy = TensorDesc({8, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_x = TensorDesc({8, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_rstd = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_scales_x = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_offset_x = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
 
-    auto tensor_desc_dx = TensorDesc({8, 64}, ACL_HIFLOAT8, ACL_FORMAT_ND);
+    auto tensor_desc_dx = TensorDesc({8, 0}, ACL_HIFLOAT8, ACL_FORMAT_ND);
     auto tensor_desc_dgamma = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
     char quantMode[] = "static";
     bool divMode = true;
@@ -393,7 +395,162 @@ TEST_F(l2_rms_norm_grad_quant_test, case_empty_gamma_015)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(workspace_size, 0U);
 }
+
+namespace {
+struct EmptyApiCase {
+    std::string name;
+    std::vector<std::vector<int64_t>> shapes = {{2, 0}, {2, 0}, {2}, {0}, {1}, {1}, {2, 0}, {0}};
+    std::vector<aclDataType> dtypes = {ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT, ACL_FLOAT16,
+                                       ACL_FLOAT,   ACL_INT32,   ACL_INT8,  ACL_FLOAT};
+    const char* quantMode = "static";
+    bool withOffset = true;
+    bool divMode = true;
+    bool zeroWorkspace = true;
+    aclnnStatus expected = ACLNN_ERR_PARAM_INVALID;
+    op::SocVersion soc = op::SocVersion::ASCEND950;
+};
+
+EmptyApiCase MakeEmptyApiCase(const char* name, bool emptyBatch = false)
+{
+    EmptyApiCase result;
+    result.name = name;
+    if (emptyBatch) {
+        result.shapes = {{0, 64}, {0, 64}, {0}, {64}, {1}, {1}, {0, 64}, {64}};
+        result.zeroWorkspace = false;
+    }
+    return result;
+}
+
+std::vector<EmptyApiCase> EmptyApiCases()
+{
+    std::vector<EmptyApiCase> cases;
+    const auto addShape = [&](const char* name, size_t index, std::vector<int64_t> shape, bool batch = false) {
+        auto item = MakeEmptyApiCase(name, batch);
+        item.shapes[index] = shape;
+        cases.push_back(item);
+    };
+    addShape("x_shape", 1, {3, 0});
+    addShape("dx_shape", 6, {2, 1});
+    addShape("dgamma_nonempty", 7, {1});
+    addShape("rstd_prefix", 2, {3});
+    addShape("rank_relation", 2, {2, 1});
+    addShape("empty_scale", 4, {0});
+    addShape("scalar_scale", 4, {});
+    addShape("empty_offset", 5, {0});
+    addShape("scalar_offset", 5, {});
+    addShape("dy_rank_one", 0, {0});
+    addShape("dy_rank_nine", 0, {2, 1, 1, 1, 1, 1, 1, 1, 0});
+    addShape("scalar_rstd", 2, {});
+    addShape("rstd_rank_eight", 2, {2, 1, 1, 1, 1, 1, 1, 1});
+    addShape("scalar_gamma", 3, {});
+    addShape("gamma_rank_eight", 3, {1, 1, 1, 1, 1, 1, 1, 0});
+    addShape("negative_dy", 0, {-1, 0});
+    addShape("negative_rstd", 2, {-1});
+    addShape("negative_gamma", 3, {-1, 0});
+    addShape("empty_batch_gamma_suffix", 3, {32}, true);
+    addShape("empty_batch_rstd_prefix", 2, {1}, true);
+    addShape("empty_batch_dx_shape", 6, {0, 32}, true);
+    addShape("empty_batch_dgamma_shape", 7, {32}, true);
+
+    const std::array<aclDataType, 8> invalidDtypes = {ACL_INT32, ACL_FLOAT, ACL_FLOAT16, ACL_BF16,
+                                                      ACL_BF16,  ACL_FLOAT, ACL_FLOAT,   ACL_FLOAT16};
+    const std::array<const char*, 8> dtypeNames = {"dy_dtype",    "x_dtype",      "rstd_dtype", "gamma_dtype",
+                                                   "scale_dtype", "offset_dtype", "dx_dtype",   "dgamma_dtype"};
+    for (size_t i = 0; i < invalidDtypes.size(); ++i) {
+        auto item = MakeEmptyApiCase(dtypeNames[i]);
+        item.dtypes[i] = invalidDtypes[i];
+        cases.push_back(item);
+    }
+    auto item = MakeEmptyApiCase("quant_mode");
+    item.quantMode = "dynamic";
+    cases.push_back(item);
+    item = MakeEmptyApiCase("nonempty_dy_empty_gamma");
+    item.shapes[0] = item.shapes[1] = item.shapes[6] = {2, 64};
+    cases.push_back(item);
+
+    item = MakeEmptyApiCase("null_optional_and_default_mode");
+    item.quantMode = nullptr;
+    item.withOffset = false;
+    item.divMode = false;
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    item = MakeEmptyApiCase("empty_batch_default_mode", true);
+    item.quantMode = nullptr;
+    item.withOffset = false;
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    item = MakeEmptyApiCase("empty_batch_bf16_hifloat8", true);
+    item.dtypes = {ACL_BF16, ACL_BF16, ACL_FLOAT, ACL_FLOAT, ACL_BF16, ACL_INT32, ACL_HIFLOAT8, ACL_FLOAT};
+    item.divMode = false;
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    item = MakeEmptyApiCase("empty_batch_float", true);
+    item.dtypes[0] = item.dtypes[1] = item.dtypes[3] = ACL_FLOAT;
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    item = MakeEmptyApiCase("empty_both");
+    item.shapes = {{0, 0}, {0, 0}, {0}, {0}, {1}, {1}, {0, 0}, {0}};
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    item = MakeEmptyApiCase("multiaxis_empty_gamma");
+    item.shapes = {{2, 3, 4, 0}, {2, 3, 4, 0}, {2, 3}, {4, 0}, {1}, {1}, {2, 3, 4, 0}, {4, 0}};
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    item = MakeEmptyApiCase("multiaxis_empty_batch", true);
+    item.shapes = {{2, 0, 4, 8}, {2, 0, 4, 8}, {2, 0}, {4, 8}, {1}, {1}, {2, 0, 4, 8}, {4, 8}};
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    item = MakeEmptyApiCase("maximum_rstd_rank");
+    item.shapes[0] = item.shapes[1] = item.shapes[6] = {2, 1, 1, 1, 1, 1, 1, 0};
+    item.shapes[2] = {2, 1, 1, 1, 1, 1, 1};
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    item = MakeEmptyApiCase("maximum_gamma_rank");
+    item.shapes[0] = item.shapes[1] = item.shapes[6] = {2, 1, 1, 1, 1, 1, 1, 0};
+    item.shapes[3] = item.shapes[7] = {1, 1, 1, 1, 1, 1, 0};
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+
+    // The shared ACLNN entry must retain its pre-existing non-regbase early return.
+    item = MakeEmptyApiCase("non_regbase_preserves_early_return");
+    item.soc = op::SocVersion::ASCEND910B;
+    item.shapes[0] = item.shapes[1] = item.shapes[6] = {2, 64};
+    item.dtypes[6] = ACL_FLOAT;
+    item.quantMode = "dynamic";
+    item.expected = ACLNN_SUCCESS;
+    cases.push_back(item);
+    return cases;
+}
+} // namespace
+
+class RmsNormGradQuantEmptyApiTest : public testing::TestWithParam<EmptyApiCase> {};
+
+TEST_P(RmsNormGradQuantEmptyApiTest, ValidatesMetadataBeforeEmptyReturn)
+{
+    const auto& param = GetParam();
+    op::SocVersionManager platform(param.soc);
+    std::vector<TensorDesc> tensors;
+    for (size_t i = 0; i < param.shapes.size(); ++i) {
+        tensors.emplace_back(param.shapes[i], param.dtypes[i], ACL_FORMAT_ND);
+    }
+    uint64_t workspaceSize = 1;
+    const auto run = [&](const auto& offset) {
+        auto ut = OP_API_UT(aclnnRmsNormGradQuant,
+                            INPUT(tensors[0], tensors[1], tensors[2], tensors[3], tensors[4], offset, param.quantMode,
+                                  param.divMode, tensors[6], tensors[7]),
+                            OUTPUT());
+        return ut.TestGetWorkspaceSize(&workspaceSize);
+    };
+    EXPECT_EQ(param.withOffset ? run(tensors[5]) : run(nullptr), param.expected);
+    if (param.expected == ACLNN_SUCCESS && param.zeroWorkspace) {
+        EXPECT_EQ(workspaceSize, 0U);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(EmptyTensorValidation, RmsNormGradQuantEmptyApiTest, testing::ValuesIn(EmptyApiCases()),
+                         [](const testing::TestParamInfo<EmptyApiCase>& info) { return info.param.name; });
 
 // ==================== Null pointer negative cases ====================
 

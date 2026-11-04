@@ -48,6 +48,80 @@ static const gert::Shape g_vec_1_shape = {1};
 const std::string OP_NAME = "RmsNormGradQuant";
 static const std::vector<std::string> inputNames = {"dy", "x", "rstd", "gamma"};
 
+static ge::graphStatus CheckEmptyShapeRelations(gert::TilingContext* context)
+{
+    const auto& dy = context->GetInputShape(INPUT_INDEX_0)->GetStorageShape();
+    const auto& rstd = context->GetInputShape(INPUT_INDEX_2)->GetStorageShape();
+    const auto& gamma = context->GetInputShape(INPUT_INDEX_3)->GetStorageShape();
+    constexpr size_t minDyRank = 2;
+    constexpr size_t maxDyRank = 8;
+    constexpr size_t maxReducedRank = 7;
+    OP_CHECK_IF(dy.GetDimNum() < minDyRank || dy.GetDimNum() > maxDyRank,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dy", ToString(dy).c_str(),
+                                                      "rank must be in [2, 8], including empty tensors"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rstd.GetDimNum() == 0 || rstd.GetDimNum() > maxReducedRank || gamma.GetDimNum() == 0 ||
+                    gamma.GetDimNum() > maxReducedRank,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "rstd, gamma", (ToString(rstd) + ", " + ToString(gamma)).c_str(),
+                    "rstd and gamma ranks must be in [1, 7], including empty tensors"),
+                return ge::GRAPH_FAILED);
+    bool matches = dy.GetDimNum() == rstd.GetDimNum() + gamma.GetDimNum();
+    if (matches) {
+        for (size_t i = 0; i < rstd.GetDimNum(); ++i) {
+            matches = matches && dy.GetDim(i) == rstd.GetDim(i);
+        }
+        for (size_t i = 0; i < gamma.GetDimNum(); ++i) {
+            matches = matches && dy.GetDim(rstd.GetDimNum() + i) == gamma.GetDim(i);
+        }
+    }
+    OP_CHECK_IF(
+        !matches,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "dy, rstd, gamma",
+                                               (ToString(dy) + ", " + ToString(rstd) + ", " + ToString(gamma)).c_str(),
+                                               "dy shape must be the concatenation of rstd and gamma shapes"),
+        return ge::GRAPH_FAILED);
+    const gert::Shape* expected[] = {&dy, &gamma};
+    const char* names[] = {"dx", "dgamma"};
+    for (size_t i = 0; i < 2; ++i) {
+        const auto* output = context->GetOutputShape(i);
+        OP_CHECK_IF(output == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), names[i],
+                                                             "required output shape is missing"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            output->GetStorageShape() != *expected[i],
+            OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), names[i], ToString(output->GetStorageShape()).c_str(),
+                                      ToString(*expected[i]).c_str()),
+            return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus CheckEmptyDtypeRelations(gert::TilingContext* context)
+{
+    const auto dyType = context->GetInputDesc(INPUT_INDEX_0)->GetDataType();
+    const auto xType = context->GetInputDesc(INPUT_INDEX_1)->GetDataType();
+    OP_CHECK_IF(xType != dyType,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "dy, x",
+                                                       (ToString(dyType) + ", " + ToString(xType)).c_str(),
+                                                       "dy and x must have the same dtype"),
+                return ge::GRAPH_FAILED);
+    const auto rstdType = context->GetInputDesc(INPUT_INDEX_2)->GetDataType();
+    OP_CHECK_IF(rstdType != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "rstd", ToString(rstdType).c_str(), "FLOAT"),
+                return ge::GRAPH_FAILED);
+    const char* names[] = {"gamma", "scalesX"};
+    for (size_t i = INPUT_INDEX_3; i <= INPUT_INDEX_4; ++i) {
+        const auto dtype = context->GetInputDesc(i)->GetDataType();
+        OP_CHECK_IF(dtype != ge::DT_FLOAT && dtype != dyType,
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), names[i - INPUT_INDEX_3], ToString(dtype).c_str(),
+                                              (ToString(ge::DT_FLOAT) + " or " + ToString(dyType)).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus RmsNormGradQuantEmptyTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo(); // 判断条件修改
@@ -236,6 +310,9 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsShape()
     if (CheckScalesOffsetXShapes(gammaStorage) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    if (context_->GetInputShape(INPUT_INDEX_0)->GetStorageShape().GetShapeSize() == 0) {
+        return CheckEmptyShapeRelations(context_);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -315,6 +392,9 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsDtype()
                 OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dgamma", ToString(eDgammaType).c_str(), "FLOAT"),
                 return ge::GRAPH_FAILED);
 
+    if (context_->GetInputShape(INPUT_INDEX_0)->GetStorageShape().GetShapeSize() == 0) {
+        return CheckEmptyDtypeRelations(context_);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
