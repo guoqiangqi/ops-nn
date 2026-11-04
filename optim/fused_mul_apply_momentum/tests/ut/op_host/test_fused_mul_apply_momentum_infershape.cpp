@@ -140,6 +140,23 @@ static void CheckScalarBoundary(std::initializer_list<int64_t> dims, int scalarI
         ASSERT_EQ(context->GetInputShape(missingIndex), nullptr);
     }
     EXPECT_EQ(impl->infer_shape(context), expected);
+    if (expected == ge::GRAPH_SUCCESS) {
+        bool dynamicScalar = false;
+        for (auto dim : dims) {
+            dynamicScalar |= dim < 0;
+        }
+        for (size_t output : {size_t{0}, size_t{1}}) {
+            const auto* shape = context->GetOutputShape(output);
+            ASSERT_NE(shape, nullptr);
+            if (dynamicScalar && scalarIndex >= 0) {
+                ASSERT_EQ(shape->GetDimNum(), 1U);
+                EXPECT_EQ(shape->GetDim(0), -2);
+            } else {
+                ASSERT_EQ(shape->GetDimNum(), 3U);
+                EXPECT_EQ(shape->GetDim(1), 0);
+            }
+        }
+    }
 }
 
 TEST_F(FusedMulApplyMomentumInferShape, invalid_scalars_rejected_before_empty_graph_folding)

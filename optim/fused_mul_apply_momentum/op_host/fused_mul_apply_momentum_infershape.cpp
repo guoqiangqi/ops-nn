@@ -92,16 +92,24 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
                                                "var, accum and x1 must have identical shapes");
         return ge::GRAPH_FAILED;
     }
+    bool scalarShapeIsDynamic = false;
     for (size_t inputIndex : {size_t{2}, size_t{4}, size_t{5}}) {
         const auto* scalarShape = context->GetInputShape(inputIndex);
         if (scalarShape == nullptr) {
             OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "scalar input shape");
             return ge::GRAPH_FAILED;
         }
+        for (size_t dim = 0; dim < scalarShape->GetDimNum(); ++dim) {
+            scalarShapeIsDynamic |= scalarShape->GetDim(dim) < 0;
+        }
         if (!ScalarShapeCanHaveOneElement(*scalarShape)) {
             OP_LOGE(context->GetNodeName(), "lr, momentum and x2 must each contain exactly one element");
             return ge::GRAPH_FAILED;
         }
+    }
+    bool mainShapeIsEmpty = false;
+    for (size_t dim = 0; dim < inShape->GetDimNum(); ++dim) {
+        mainShapeIsEmpty |= inShape->GetDim(dim) == 0;
     }
     static const std::vector<int64_t> outIdxs{0, 1};
     for (int64_t idx : outIdxs) {
@@ -110,7 +118,13 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
             OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", ("output[" + std::to_string(idx) + "] shape").c_str());
             return ge::GRAPH_FAILED;
         }
-        *outShape = *inShape;
+        if (mainShapeIsEmpty && scalarShapeIsDynamic) {
+            // Defer empty folding until scalar dimensions are concrete and validated.
+            outShape->SetDimNum(1);
+            outShape->SetDim(0, -2);
+        } else {
+            *outShape = *inShape;
+        }
     }
     OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*inShape).c_str());
     return ge::GRAPH_SUCCESS;

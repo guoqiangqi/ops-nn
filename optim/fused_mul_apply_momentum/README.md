@@ -95,4 +95,4 @@ g++ -std=c++17 -D_GLIBCXX_USE_CXX11_ABI=0 examples/test_geir_fused_mul_apply_mom
 
 示例默认使用设备0。独立C++程序会加载Python运行时；应使其Python库与依赖环境一致。若GE初始化提示缺少Python模块，应先修正该环境，再运行示例。
 
-示例使用FP16输入：var、accum、x1为shape {8,16}的全2.0张量，lr、momentum、x2为shape {1}的全2.0单元素张量，use_nesterov=false；运行后输出两个更新结果的shape和dtype。
+示例使用FP16输入：var、accum、x1为shape {8,16}的全2.0张量，lr、momentum、x2为shape {1}的全2.0单元素张量，use_nesterov=false；运行后输出两个更新结果的元素总数和dtype。
