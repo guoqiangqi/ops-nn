@@ -55,9 +55,9 @@ $$
     <tr>
       <td>lambd</td>
       <td>Input</td>
-      <td>Threshold parameter of Softshrink. Default value: 0.5.
+      <td>Threshold parameter of Softshrink. Default value: 0.5. The API internally converts the scalar to fp32 for computation. Non-fp32 types involve precision conversion. In scenarios sensitive to threshold precision, it is recommended to directly pass in an fp32 scalar.
       </td>
-      <td>fp32</td>
+      <td>Numeric scalar types except COMPLEX64 and COMPLEX128</td>
       <td>1</td>
     </tr>
     <tr>
@@ -75,6 +75,7 @@ $$
 - The dtype of input x is fp16/fp32/bf16, and output y has the same dtype as input x.
 - Inputs of any rank are supported (0D to 8D). A 0D scalar input is processed as a 1D tensor with shape (1,).
 - The value range of lambd is [0, +∞). Negative values and nan are not allowed.
+- lambd supports numeric scalar types except complex numbers. The API internally converts them to fp32 for computation. Non-fp32 scalars involve precision conversion. In scenarios sensitive to threshold precision, it is recommended to directly use an fp32 scalar.
 - Empty tensors (with 0 elements) are supported, and an empty output of the same shape is directly returned.
 - Dynamic shapes (including -1 dimensions) are supported: tiling computes the split based on the actual shape at runtime, without recompilation.
 - Deterministic implementation by default: the same input always produces the same output.

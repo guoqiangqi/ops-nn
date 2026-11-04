@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: completes the HardShrink activation function computation. It sets the elements in the input tensor whose absolute values are less than or equal to the threshold lambd to zero, and keeps the elements whose absolute values are greater than the threshold unchanged.
+- Operator function: completes the HardShrink activation function computation. It sets the elements in the input tensor whose absolute values are less than or equal to the threshold lambd to zero, and keeps the elements whose absolute values are greater than the threshold unchanged; for elements that are NaN in the input, the output is NaN.
 
 - Formula:
 
@@ -24,6 +24,8 @@ $$
 $$
 
 where x is the input tensor, and $\lambda$ is the threshold parameter lambd.
+
+**Special value description**: If the input is NaN, the output is NaN.
 
 ## Parameters
 
