@@ -141,9 +141,24 @@ public:
                            // 切k不均衡时要补一轮同步
                            splitKState.kLength < splitKState.kMaxLength, tailKdIdx);
 
+            // 尾轮kd子轮间必须全核隔离: 槽位按(blockId,kGroup)寻址跨子轮复用, 且子轮内首段为
+            // 非原子覆写; 若无此屏障, 快核提前进入下一子轮的槽位写会污染慢核尚未完成的聚合读,
+            // 导致先写子轮的y切片整块错值(实测SwinUnetr hf32用例kd0/kd1切片约12%元素非确定性
+            // 精度错误, kd2恒正确)。kd=1为单子轮无跨子轮复用, 不加屏障保持原有行为
+            if (kd_ > 1) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                AscendC::SyncAll<false>();
+            }
+
             if ASCEND_IS_AIV {
                 dwInv_.TailInterleaveWrite(localBlock, cin_, splitKState.kGroups, splitKState.kGroupIdx,
                                            splitKState.tailBlockId, tailKdIdx, kd_);
+            }
+
+            // 聚合读+CopyOut全部完成后才允许进入下一kd子轮(其首段会覆写槽位)
+            if (kd_ > 1) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                AscendC::SyncAll<false>();
             }
         }
     }

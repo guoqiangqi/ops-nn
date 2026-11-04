@@ -23,7 +23,10 @@ using namespace AscendC;
 namespace WinoInvBufUtil {
 // 需要申请26个CoutCin空间,16个用来放原始数据,9个用来放逆变换转置后的数据
 static constexpr uint32_t COUT_CIN_BUF_CNT = 25;
-static constexpr uint8_t CROSS_CORE_INTERLEAVE_MTE3_SYNC_FLAG = 11;
+// 不可使用11-14: 与AscendC::SyncAll内部FFTS保留flag(SYNC_AIC/AIV/AIC_AIV/AIV_ONLY_ALL)同号冲突,
+// 会打穿SyncAll屏障代际计数(尾轮kd子轮屏障失效); 本kernel的CrossCore flag占用(mode4): 0-6数据队列,
+// 7本握手(mode0, 与mode4的DN2NZ同号不冲突), 15为kernel入口
+static constexpr uint8_t CROSS_CORE_INTERLEAVE_MTE3_SYNC_FLAG = 7;
 
 template <typename TilingT>
 static constexpr __aicore__ inline uint32_t InvTransSinglePointBufSize()
