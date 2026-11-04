@@ -151,9 +151,6 @@ private:
     __aicore__ inline void ComputeOutput(uint32_t curA)
     {
         LocalTensor<T> tempY = tempBuf_.Get<T>();
-        // TransDataTo5HD reads complete tiles, including the A/R padding.
-        Duplicate(tempY.template ReinterpretCast<uint32_t>(), uint32_t(0),
-                  tileA_ * rAlign_ * sizeof(T) / sizeof(uint32_t));
         if (hasGamma_ && hasBeta_) {
             Normalize<true, true>(tempY, rstdLocal_, curA);
         } else if (hasGamma_) {
@@ -200,9 +197,10 @@ private:
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
+            MaskReg mask;
             RegTensor<float> xReg, meanReg, xSubMeanReg, reduceReg;
             for (uint16_t a = 0; a < aLoops; ++a) {
-                MaskReg mask = UpdateMask<float>(maskCount);
+                mask = UpdateMask<float>(maskCount);
                 const uint32_t aOffset = a * VL_B32;
                 if constexpr (CALC_VARIANCE) {
                     LoadAlign(meanReg, meanAddr + aOffset);
@@ -235,9 +233,10 @@ private:
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
+            MaskReg mask;
             RegTensor<float> resultReg, rReg, rstdReg;
             for (uint16_t a = 0; a < aLoops; ++a) {
-                MaskReg mask = UpdateMask<float>(maskCount);
+                mask = UpdateMask<float>(maskCount);
                 const uint32_t aOffset = a * VL_B32;
                 LoadAlign(resultReg, resultAddr + aOffset);
                 Duplicate(rReg, reduceNum, mask);
@@ -267,9 +266,10 @@ private:
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
+            MaskReg mask;
             RegTensor<float> xSubMeanReg, yReg, rstdReg, gammaReg, betaReg;
             for (uint16_t a = 0; a < aLoops; ++a) {
-                MaskReg mask = UpdateMask<float>(maskCount);
+                mask = UpdateMask<float>(maskCount);
                 const uint32_t aOffset = a * VL_B32;
                 LoadAlign(rstdReg, rstdAddr + aOffset);
                 for (uint16_t r = 0; r < rLoops; ++r) {
@@ -336,8 +336,7 @@ private:
         DataCopyExtParams copy;
         copy.blockCount = curA;
         copy.blockLen = r_ * sizeof(T);
-        const uint32_t alignedBytes = (copy.blockLen + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
-        copy.srcStride = (rAlign_ * sizeof(T) - alignedBytes) / BLOCK_SIZE;
+        copy.srcStride = 0;
         copy.dstStride = 0;
         DataCopyPad(yGm_[row * r_], dst, copy);
         yQueue_.FreeTensor(dst);
