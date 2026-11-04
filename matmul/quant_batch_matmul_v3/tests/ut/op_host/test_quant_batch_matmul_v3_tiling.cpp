@@ -1334,6 +1334,83 @@ TEST(QuantBatchMatmulV3StreamKCapability, RejectsBatchBeforeBenefitEvaluation)
     EXPECT_FALSE(tiling.IsCapable());
 }
 
+static void InitStreamKAswtReferenceTest(QBMMV3StreamKTiling& tiling, uint64_t m, uint64_t n, uint64_t k, bool transA,
+                                         bool transB)
+{
+    auto& input = tiling.inputParams_;
+    input.opName = "QuantBatchMatmulV3StreamKAswtReferenceUt";
+    input.mSize = m;
+    input.nSize = n;
+    input.kSize = k;
+    input.batchA = input.batchB = input.batchC = 1UL;
+    input.aFormat = input.bFormat = input.cFormat = ge::FORMAT_ND;
+    input.aDtype = input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    input.cDtype = ge::DT_FLOAT16;
+    input.scaleDtype = input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    input.isMxPerGroup = true;
+    input.transA = transA;
+    input.transB = transB;
+
+    auto& compileInfo = tiling.compileInfo_;
+    compileInfo.aicNum = 32U;
+    compileInfo.aivNum = 64U;
+    compileInfo.l1Size = 524288UL;
+    compileInfo.l0aSize = compileInfo.l0bSize = 65536UL;
+    compileInfo.l0cSize = 262144UL;
+    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.supportMmadS8S4 = false;
+}
+
+TEST(QuantBatchMatmulV3StreamKAswtReference, ChecksMte2AfterSmallMnHalfCoreGuard)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    InitStreamKAswtReferenceTest(tiling, 129UL, 544UL, 8256UL, false, false);
+    BaseBlockCalculator calculator(tiling.inputParams_, tiling.compileInfo_);
+    ASSERT_TRUE(calculator.Compute(BaseBlockMode::DEFAULT));
+    const auto& aswt = calculator.GetOutput();
+    const uint64_t mnCnt = ops::CeilDiv(129UL, aswt.baseM) * ops::CeilDiv(544UL, aswt.baseN);
+    ASSERT_GE(mnCnt, 16UL);
+    ASSERT_LT(mnCnt, 32UL);
+    EXPECT_EQ(tiling.IsCapable(), IsTensorapiCapable());
+}
+
+TEST(QuantBatchMatmulV3StreamKAswtReference, RejectsWhenNeitherCoreFillNorMte2Saves)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    InitStreamKAswtReferenceTest(tiling, 17UL, 544UL, 32704UL, false, false);
+    EXPECT_FALSE(tiling.IsCapable());
+}
+
+TEST(QuantBatchMatmulV3StreamKAswtReference, KeepsFullCoreMte2SavingAdmission)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    InitStreamKAswtReferenceTest(tiling, 1024UL, 512UL, 32768UL, false, false);
+    EXPECT_EQ(tiling.IsCapable(), IsTensorapiCapable());
+}
+
+TEST(QuantBatchMatmulV3StreamKAswtReference, UsesActualAswtTasksForSmallMnCoreFill)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    InitStreamKAswtReferenceTest(tiling, 31UL, 832UL, 25024UL, false, false);
+    EXPECT_EQ(tiling.IsCapable(), IsTensorapiCapable());
+}
+
+TEST(QuantBatchMatmulV3StreamKAswtReference, UsesCalculatorReferenceInsteadOfVirtualMinimumTraffic)
+{
+    for (bool transA : {false, true}) {
+        QBMMV3StreamKTiling tiling(nullptr);
+        InitStreamKAswtReferenceTest(tiling, 256UL, 256UL, 8192UL, transA, false);
+        EXPECT_EQ(tiling.IsCapable(), IsTensorapiCapable()) << "transA=" << transA;
+    }
+}
+
+TEST(QuantBatchMatmulV3StreamKAswtReference, RejectsInvalidAswtReference)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    InitStreamKAswtReferenceTest(tiling, 0UL, 512UL, 32768UL, false, false);
+    EXPECT_FALSE(tiling.IsCapable());
+}
+
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
 
 static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParamsMC62CM12AA = GetParams("MC62CM12AA");
