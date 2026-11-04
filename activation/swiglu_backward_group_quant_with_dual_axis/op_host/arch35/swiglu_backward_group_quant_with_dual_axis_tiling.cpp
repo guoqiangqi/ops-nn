@@ -439,7 +439,9 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
         if (param_.gradWeightTileH > halfTile && foldTileH % VF_LEN_FP32 == 0 && foldedRowBytes <= param_.ubSize) {
             param_.gradWeightTileH = param_.dimN;
         }
-        const bool foldPair = param_.gradWeightTileH > halfTile;
+        const bool foldPair = param_.gradWeightTileH > halfTile ||
+            (param_.dimN > param_.gradWeightTileH &&
+             Ops::Base::CeilDiv(param_.dimN, param_.gradWeightTileH) == 2);
         const bool foldFullRow = foldPair && param_.gradWeightTileH == param_.dimN;
         const int64_t productCount = foldFullRow ? foldTileH : param_.gradWeightTileH;
         const int64_t partialCount = Ops::Base::CeilDiv(
