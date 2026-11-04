@@ -54,11 +54,13 @@ constexpr uint16_t DIM0 = 0;
 constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 // ---- 模板定位域门限常量（2026-11-04 路由重设计简化版，A5=56核/VL=64实测标定） ----
-// 单g尺寸上限：Cpg>4096为大Cpg域（归BatchGroupRecompute/mix）；HxW>2*VL为折叠路径域
-// （归BatchGroupRecompute/mix）——未对齐HxW在折叠路径实测劣化1.13~1.73×，直通域
-// （HxW<=2*VL=128）未对齐实测无劣化（128case对齐网格全赢+fuzz未对齐hw<=128全赢），
-// 域界即直通/折叠的结构边界，无需对齐性判别
+// 单g尺寸上限：Cpg>4096为大Cpg域（归BatchGroupRecompute/mix）；HxW>256为折叠路径实测
+// 劣化带（fuzz fzx族1.06~1.38×）。(2VL,256]折叠带为bc33核心域（bc25 HW=136 11.6×/
+// bc18 HW=192 8.2×/bc15 HW=167 7.2× vs旧mix实测）——对齐HxW折叠全赢，未对齐HxW折叠
+// padded 2D拷贝有MTE慢路径但赢面足够大；flat域修复限定HxW<=2*VL（折叠路径无flat VF，
+// hwAlign改HxW会破坏LoadAlign行首对齐）
 constexpr int64_t FULL_LOAD_MAX_CPERG = 4096;
+constexpr int64_t FULL_LOAD_MAX_HW = 256;
 // NG批载摊薄下界（单一门限）：NG<=512的hw1/小单g族实测1.08~1.9×劣化（块数少批摊薄
 // 不足，为旧g_full/c_full one-pass强域）；gPerTile>=1的可载性由DoOpTiling结构校验承接
 constexpr int64_t FULL_LOAD_MIN_NXG = 512;
@@ -205,8 +207,8 @@ ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::GetShapeAttrsInfo()
         for (uint32_t dimIdx = 2; dimIdx < dyQuick.GetDimNum(); dimIdx++) {
             quickHw *= dyQuick.GetDim(dimIdx);
         }
-        const int64_t quickVl = static_cast<int64_t>(quickInfo->vectorLen) / FLOAT_DTYPE_BYTES;
-        if (quickN * (*quickG) <= FULL_LOAD_MIN_NXG || quickCpg > FULL_LOAD_MAX_CPERG || quickHw > 2 * quickVl) {
+        if (quickN * (*quickG) <= FULL_LOAD_MIN_NXG || quickCpg > FULL_LOAD_MAX_CPERG ||
+            quickHw > FULL_LOAD_MAX_HW) {
             return ge::GRAPH_PARAM_INVALID; // 域外早退：跳过本模板，框架按优先级回落
         }
     } while (false);
@@ -282,14 +284,13 @@ bool GroupNormGradBatchGroupFullLoadTiling::IsCapable()
     //     实测1.1~1.9×、NG=64~512的hw1大cpg与小单g族实测1.08~1.28×），均为旧mix
     //     g_full/c_full one-pass强域；
     // (2) Cpg<=4096：更大Cpg为大Cpg域（归BatchGroupRecompute/mix）；
-    // (3) HxW<=2*VL：融合VF单/两段直通域——未对齐HxW直通域实测无劣化（128case对齐
-    //     网格全赢+fuzz未对齐hw<=128全赢），(2VL,256]折叠路径未对齐实测1.13~1.73×
-    //     劣化（折叠路径整体不进本域，后续排查折叠未对齐性能后可扩）。
+    // (3) HxW<=256：<=2*VL(=128)融合VF单/两段直通域（未对齐flat域修复覆盖），
+    //     (2VL,256]折叠双流域（bc33核心赢面域：bc25 HW=136 11.6×/bc18 8.2×/bc15 7.2×）。
     // gPerTile>=1的可载性约束由DoOpTiling结构校验承接（HW=1 flat批整g容量
     // gPerTile>=1、gFactor UB精确口径收缩到1仍放不下则拒绝），不满足时框架按
     // 优先级自动回落BatchGroupRecompute(120)/mix(200)兜底。
     if (NxG_ <= FULL_LOAD_MIN_NXG || commonParams.CPerG > FULL_LOAD_MAX_CPERG ||
-        commonParams.HxW > 2 * static_cast<int64_t>(commonParams.vectorLen)) {
+        commonParams.HxW > FULL_LOAD_MAX_HW) {
         return false;
     }
     return true;
@@ -317,8 +318,9 @@ int64_t GroupNormGradBatchGroupFullLoadTiling::FusedGFactorUbBytes(const int64_t
     // （FusedGFactorUbBytes/两遍求解/flat容量校验）与kernel实际flat布局buffer一致
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
     if (commonParams.HxW > 1 && (commonParams.HxW * tTypeBytes) % commonParams.blockSize != 0 &&
-        commonParams.HxW * tTypeBytes > 4 * static_cast<int64_t>(commonParams.vectorLen)) {
-        hwAlign = commonParams.HxW;
+        commonParams.HxW * tTypeBytes > 4 * static_cast<int64_t>(commonParams.vectorLen) &&
+        commonParams.HxW <= 2 * static_cast<int64_t>(commonParams.vectorLen)) {
+        hwAlign = commonParams.HxW; // flat域限定<=2*VL：折叠路径(>2VL)无flat VF，hwAlign改HxW破坏LoadAlign
     }
     // per-g tile队列：dy/x双buffer×2队列 + dx双buffer(dx)（分块后[fusedCpgChunk,HwAlign]，
     // 共(4+dx?2)份buffer——此处曾按3份少算导致cpg=128实际分配超UB）
@@ -403,8 +405,9 @@ ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::DoOpTiling()
     // （FusedGFactorUbBytes/两遍求解/flat容量校验）与kernel实际flat布局buffer一致
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
     if (commonParams.HxW > 1 && (commonParams.HxW * tTypeBytes) % commonParams.blockSize != 0 &&
-        commonParams.HxW * tTypeBytes > 4 * static_cast<int64_t>(commonParams.vectorLen)) {
-        hwAlign = commonParams.HxW;
+        commonParams.HxW * tTypeBytes > 4 * static_cast<int64_t>(commonParams.vectorLen) &&
+        commonParams.HxW <= 2 * static_cast<int64_t>(commonParams.vectorLen)) {
+        hwAlign = commonParams.HxW; // flat域限定<=2*VL：折叠路径(>2VL)无flat VF，hwAlign改HxW破坏LoadAlign
     }
 
     // ---------- stage1折叠双流暂存行距（HxW>2*VL时Aligned(hwFoldPoint,8)，与kernel侧折叠VF
