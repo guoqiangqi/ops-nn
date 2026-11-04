@@ -14,6 +14,7 @@
  */
 
 #include "adaptive_sliding_window_mx_basic_api_tiling.h"
+#include "mx_l1_three_buffer_plan.h"
 
 #include <algorithm>
 
@@ -295,6 +296,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum()
         const uint64_t usedL1Size = CalcUsedL1Size(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER);
         plan.l1BufferNum = usedL1Size < aicoreParams_.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER :
                                                                qmmv3_tiling_const::L1_TWO_BUFFER;
+        plan = ApplyMxThreeBufferPlan(currentParams, plan);
     }
     tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(plan.kL1);
     tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
@@ -335,7 +337,35 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     return {params.kL1, scaleKL1, l1BufferNum};
 }
 
+AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxThreeBufferPlan(
+    const MxL1EstimateParams& params, const MxL1Plan& fallback) const
+{
+    const auto isFp8 = [](ge::DataType dtype) {
+        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
+    };
+    // Only the native MXFP8 Blaze path consumes this layout. InplaceAdd inherits this Host planner.
+    if (!IsWithoutBatchTilingData() || params.isAFullLoad || inputParams_.hasBias ||
+        !isFp8(inputParams_.aDtype) || !isFp8(inputParams_.bDtype) ||
+        inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 || inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0) {
+        return fallback;
+    }
+    uint64_t scaleKL1 = fallback.scaleKL1;
+    if (!TryPlanMxThreeBuffer(aicoreParams_.l1Size, params.baseM, params.baseN, fallback.kL1,
+                             inputParams_.kSize, scaleKL1)) {
+        return fallback;
+    }
+    return {fallback.kL1, scaleKL1, qmmv3_tiling_const::L1_THREE_BUFFER};
+}
+
 AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL1Plan(
+    const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const
+{
+    const MxL1Plan fallback = SelectDefaultMxL1Plan(currentParams, baseK, baseScaleKL1);
+    // Use the same final plan in the A-full-load dry-run and in serialized tiling.
+    return ApplyMxThreeBufferPlan(currentParams, fallback);
+}
+
+AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::SelectDefaultMxL1Plan(
     const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const
 {
     const uint64_t currentKL1 = currentParams.kL1;
