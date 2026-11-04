@@ -20,8 +20,16 @@ compute providers have compiled and installed in an isolated ARM environment.
 A compute-only probe on 10090 has verified complete output/state bitwise equivalence
 with the latest pure operator for one saved TP8/B4 rank0 fixture, unchanged
 checkpoint/Conv slot0, three poisoned eager repeats and three NPUGraph replays.
-Under the repository common rtol=0.005/atol=0.005 criterion, output/replay U/replay K
-pass; Conv has one mismatch and replay decay three, shared by pure and the probe.
+Repository-fixture validation now passes: upstream TP8/B8 and the TP8/B4
+extension each passed two repetitions of the pinned repository precision test,
+including exact checkpoint and untouched Conv-slot checks. On the repository
+B4 fixture, the separate M64/B1 compute probe passes every output/state field,
+matches latest pure bitwise, and passes three poisoned eager and graph replays.
+Maximum absolute errors are 7.6294e-6 for output and 3.8147e-6 for replay U.
+The earlier model-diagnostic fixture is a separate dataset (hidden std about
+1.0 versus 0.02 in the repository generator); it still has one Conv mismatch
+and three replay-decay mismatches shared by pure/probe. Those results remain
+preserved and do not describe a failure of the repository fixture test.
 B4 is an extended test case, absent from the original batch parametrization.
 Communication/all-rank/npugraph_ex validation and hardware Task performance remain
 pending. Historical results do not constitute acceptance of this revision.
