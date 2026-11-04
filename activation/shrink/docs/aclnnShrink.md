@@ -309,6 +309,38 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
+void CleanupResources(aclTensor* self, aclScalar* lambd, aclScalar* bias, aclTensor* out, void* selfDeviceAddr,
+                      void* outDeviceAddr, void* workspaceAddr, uint64_t workspaceSize, aclrtStream stream,
+                      int32_t deviceId)
+{
+    if (self != nullptr) {
+        aclDestroyTensor(self);
+    }
+    if (lambd != nullptr) {
+        aclDestroyScalar(lambd);
+    }
+    if (bias != nullptr) {
+        aclDestroyScalar(bias);
+    }
+    if (out != nullptr) {
+        aclDestroyTensor(out);
+    }
+    if (selfDeviceAddr != nullptr) {
+        aclrtFree(selfDeviceAddr);
+    }
+    if (outDeviceAddr != nullptr) {
+        aclrtFree(outDeviceAddr);
+    }
+    if (workspaceSize > 0 && workspaceAddr != nullptr) {
+        aclrtFree(workspaceAddr);
+    }
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+    }
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+}
+
 int main(int argc, char** argv) {
   // 1. （固定写法）device/stream初始化，参考acl API手册
   // deviceId 可由命令行参数指定（如 ./test_aclnn_shrink 6），缺省为 0；
