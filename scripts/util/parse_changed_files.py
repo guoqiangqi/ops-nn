@@ -26,6 +26,9 @@ COMMON_FRAMEWORK_PLUGIN_RE = re.compile(
 COMMON_FRAMEWORK_UT_RE = re.compile(
     r"^common/tests/ut/framework/test_[^/]+_onnx_plugin\.cpp$"
 )
+ONNX_PLUGIN_OP_ALIAS = {
+    "npu_fused_add_rms_norm": "fused_add_rms_norm",
+}
 
 
 class UtMatcher:
@@ -130,6 +133,7 @@ class OpHostUt(UtMatcher):
                 op = path_parts[2]
             elif path_parts[0] != "common" and len(path_parts) > 2:
                 op = path_parts[1]
+            op = ONNX_PLUGIN_OP_ALIAS.get(op, op)
             self.ops.add(op)
             return True
         if self.soc_version == "default":
