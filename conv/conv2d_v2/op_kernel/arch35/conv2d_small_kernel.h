@@ -155,8 +155,8 @@ protected:
     __aicore__ inline void ProcessMModeForDB(uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                              const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter, GM_ADDR bias);
     // Single-batch unit body: one unit per group — the weight-half entry wait is
-    // unconditional. No prefetch inside: the group head issues it
-    // (PrefetchL1UnitHeadOneForDB), so no GM pointers or bounds travel here.
+    // unconditional. The LAST M/N tile runs MmadAccumulateTileForDB so its last
+    // beat issues the chained bias + +2 fmap/weight prefetch.
     __aicore__ inline void ProcessMModeBatchOneForDB(uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                                      const ExtendParams* extendParams, GM_ADDR bias, uint32_t groupIter,
                                                      bool& needLoadBias, uint32_t validGroups, bool wHalved,
@@ -1987,7 +1987,8 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     }
     uint32_t curN = actualCo - nOff;
     LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-    MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, AlignB(curN, GN0), kL0MaxIter, needLoadBias, nOff);
+    MmadAccumulateTileForDB(al1Cur, bl1Cur, cl0, curMAlign, AlignB(curN, GN0), kL0MaxIter, needLoadBias, nOff, x,
+                            filter, bias, groupIter, validGroups, wHalved, dbPingpong);
     CopyOutResult(cl0, y, extendParams, outOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff, curN);
 }
 
