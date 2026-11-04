@@ -1820,6 +1820,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/scatter_non_aliasing_add/README.md">scatter_non_aliasing_add</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将输入tensor x全量拷贝到输出y，再根据indices指定的多维索引位置将updates中的值累加到y，输出与输入不共享内存（Non-Aliasing）。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/sparse_fill_empty_rows/README.md">sparse_fill_empty_rows</a></td>
     <td>✓</td>
     <td>✗</td>
