@@ -308,9 +308,9 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16_nan_inf)
     ICPU_RUN_KF(fake_quant_affine_cachemask, 1, x, scale, zero_point, y, mask, workspace, (uint8_t*)td);
 
     EXPECT_NEAR((float)yh[0], 1.0f, 1e-3f);
-    EXPECT_NEAR((float)yh[1], -6.4f, 1e-2f);  // NaN -> quant_min
-    EXPECT_NEAR((float)yh[2], 6.35f, 1e-2f);  // +Inf -> quant_max
-    EXPECT_NEAR((float)yh[3], -6.4f, 1e-2f);  // -Inf -> quant_min
+    EXPECT_NEAR((float)yh[1], -6.4f, 1e-2f); // NaN -> quant_min
+    EXPECT_NEAR((float)yh[2], 6.35f, 1e-2f); // +Inf -> quant_max
+    EXPECT_NEAR((float)yh[3], -6.4f, 1e-2f); // -Inf -> quant_min
     EXPECT_EQ(mask[0], 1);
     EXPECT_EQ(mask[1], 0);
     EXPECT_EQ(mask[2], 0);
@@ -419,9 +419,9 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32_nan_inf)
     ICPU_RUN_KF(fake_quant_affine_cachemask, 1, x, scale, zero_point, y, mask, workspace, (uint8_t*)td);
 
     EXPECT_NEAR(yf[0], 1.0f, 1e-5f);
-    EXPECT_NEAR(yf[1], -6.4f, 1e-5f);  // NaN -> quant_min
-    EXPECT_NEAR(yf[2], 6.35f, 1e-5f);  // +Inf -> quant_max
-    EXPECT_NEAR(yf[3], -6.4f, 1e-5f);  // -Inf -> quant_min
+    EXPECT_NEAR(yf[1], -6.4f, 1e-5f); // NaN -> quant_min
+    EXPECT_NEAR(yf[2], 6.35f, 1e-5f); // +Inf -> quant_max
+    EXPECT_NEAR(yf[3], -6.4f, 1e-5f); // -Inf -> quant_min
     EXPECT_EQ(mask[0], 1);
     EXPECT_EQ(mask[1], 0);
     EXPECT_EQ(mask[2], 0);
