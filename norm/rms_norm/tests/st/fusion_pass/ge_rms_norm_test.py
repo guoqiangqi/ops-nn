@@ -24,7 +24,33 @@ import numpy as np
 import torch
 
 
+def _require_fusion(directory):
+    try:
+        statistics = json.loads((directory / "fusion_result.json").read_text())
+        applied = any(
+            int(
+                graph.get("graph_fusion", {})
+                .get("RmsNormFusionPass", {})
+                .get("effect_times", 0)
+            )
+            > 0
+            for graph in statistics.values()
+        )
+    except (OSError, ValueError, TypeError, AttributeError) as error:
+        raise RuntimeError(
+            "Cannot verify RMSNorm fusion statistics: " + str(directory)
+        ) from error
+    if not applied:
+        raise RuntimeError("RMSNorm fusion did not run: " + str(directory))
+
+
 def _execute(x, gamma, enabled, casts, square, mean, root, restore):
+    if x.dim() != 2:
+        raise ValueError(
+            "RMSNorm GE runner requires a 2-D x tensor; got shape "
+            + str(tuple(x.shape))
+        )
+    rows, columns = x.shape
     runner = Path(os.environ["RMSNORM_TEST_RUNNER"]).resolve(strict=True)
     directory = Path(os.environ["RMSNORM_TEST_ARTIFACTS"]).resolve()
     directory.mkdir(parents=True, exist_ok=True)
@@ -39,7 +65,8 @@ def _execute(x, gamma, enabled, casts, square, mean, root, restore):
     arguments = [
         enabled,
         dtype,
-        *x.shape,
+        rows,
+        columns,
         casts,
         square,
         mean,
@@ -79,9 +106,9 @@ def _execute(x, gamma, enabled, casts, square, mean, root, restore):
             indent=2,
         )
     )
-    # Avoid treating a skipped pass as a successful accuracy comparison.
-    if enabled and "Replacement:" not in (directory / "run.log").read_text():
-        raise RuntimeError("RMSNorm fusion did not run: " + str(directory))
+    # Use GE's applied count, independently of the production debug log level.
+    if enabled:
+        _require_fusion(directory)
     dtype_np = np.float32 if x.dtype == torch.float32 else np.uint16
     data = np.fromfile(directory / "output.bin", dtype=dtype_np)
     output = torch.from_numpy(data).view(x.dtype).reshape(x.shape)

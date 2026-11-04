@@ -9,10 +9,10 @@
  */
 #include "rms_norm_fusion_pass.h"
 
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000U)
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <iostream>
 #include <limits>
 #include <map>
 #include <set>
@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "error_util.h"
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/fusion/infer_shape_util.h"
@@ -480,7 +481,7 @@ bool Closed(const Match& match)
         // Candidate accepts only built-in arithmetic/shape primitives with fixed
         // arity. Function and control-flow nodes are outside those IR contracts.
         if (!node.GetInControlNodes().empty() || !node.GetOutControlNodes().empty()) {
-            std::cout << "[RmsNormFusionPass] skip: control dependency " << item.first << std::endl;
+            OPS_LOG_D(kPassName, "skip: control dependency %s", item.first.c_str());
             return false;
         }
         const bool constant = Type(node) == "Const" || Type(node) == "Constant";
@@ -491,7 +492,7 @@ bool Closed(const Match& match)
             if (node.GetOutputDesc(0, desc) != ge::GRAPH_SUCCESS || desc.GetFormat() != ge::FORMAT_ND ||
                 !Floating(desc.GetDataType()) ||
                 (Type(node) != "Cast" && Type(node) != "Mul" && desc.GetDataType() != match.computeType)) {
-                std::cout << "[RmsNormFusionPass] skip: node dtype " << item.first << std::endl;
+                OPS_LOG_D(kPassName, "skip: node dtype %s", item.first.c_str());
                 return false;
             }
         }
@@ -501,7 +502,7 @@ bool Closed(const Match& match)
             ge::TensorDesc dst;
             if (!Describe(source, src) || node.GetInputDesc(i, dst) != ge::GRAPH_SUCCESS || !SameDesc(src, dst) ||
                 (!Same(source, match.x) && !Same(source, match.gamma) && match.nodes.count(Name(*source.first)) == 0)) {
-                std::cout << "[RmsNormFusionPass] skip: input descriptor " << item.first << ":" << i << std::endl;
+                OPS_LOG_D(kPassName, "skip: input descriptor %s:%d", item.first.c_str(), i);
                 return false;
             }
         }
@@ -529,7 +530,7 @@ bool Closed(const Match& match)
         }
         for (const auto& consumer : node.GetOutDataNodesAndPortIndexs(0)) {
             if (consumer.first == nullptr || match.nodes.count(Name(*consumer.first)) == 0) {
-                std::cout << "[RmsNormFusionPass] skip: side consumer " << item.first << std::endl;
+                OPS_LOG_D(kPassName, "skip: side consumer %s", item.first.c_str());
                 return false;
             }
         }
@@ -591,11 +592,11 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, bool lo
         return false;
     }
     if (!Shapes(match)) {
-        std::cout << "[RmsNormFusionPass] skip: axes, gamma or precision shape contract" << std::endl;
+        OPS_LOG_D(kPassName, "skip: axes, gamma or precision shape contract");
         return false;
     }
     if (!Closed(match)) {
-        std::cout << "[RmsNormFusionPass] skip: control, shared statistics or descriptor contract" << std::endl;
+        OPS_LOG_D(kPassName, "skip: control, shared statistics or descriptor contract");
         return false;
     }
     return true;
@@ -689,22 +690,22 @@ ge::fusion::GraphUniqPtr MakeReplacement(const Match& match, const ge::fusion::M
     }
     const auto infer = ge::fusion::InferShapeUtil::InferShape(*replacement, result);
     if (infer != ge::SUCCESS) {
-        std::cout << '[' << kPassName << "] skip: replacement InferShape status=" << infer << std::endl;
+        OPS_LOG_D(kPassName, "skip: replacement InferShape status=%u", infer);
         return nullptr;
     }
     ge::TensorDesc expected;
     ge::TensorDesc actual;
     if (!Describe(match.output, expected) || normNode.GetOutputDesc(0, actual) != ge::GRAPH_SUCCESS ||
         !SameDesc(expected, actual)) {
-        std::cout << '[' << kPassName << "] skip: replacement output descriptor differs" << std::endl;
+        OPS_LOG_D(kPassName, "skip: replacement output descriptor differs");
         return nullptr;
     }
     bool supported = false;
     ge::AscendString reason;
     const auto check = ge::GeUtils::CheckNodeSupportOnAicore(normNode, supported, reason);
     if (check != ge::SUCCESS || !supported) {
-        std::cout << '[' << kPassName << "] skip: target checker status=" << check
-                  << ", reason=" << (reason.GetString() != nullptr ? reason.GetString() : "unavailable") << std::endl;
+        OPS_LOG_D(kPassName, "skip: target checker status=%u, reason=%s", check,
+                  reason.GetString() != nullptr ? reason.GetString() : "unavailable");
         return nullptr;
     }
     return replacement;
@@ -724,7 +725,7 @@ std::vector<ge::fusion::PatternUniqPtr> RmsNormFusionPass::Patterns()
             }
         }
     }
-    std::cout << '[' << kPassName << "] Patterns: AfterInferShape, count=" << patterns.size() << std::endl;
+    OPS_LOG_D(kPassName, "Patterns: AfterInferShape, count=%zu", patterns.size());
     return patterns;
 }
 
@@ -757,14 +758,13 @@ bool RmsNormFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::Match
             replacement_ = MakeReplacement(match, *result);
             if (replacement_ != nullptr) {
                 outputName_ = Name(*output.first);
-                std::cout << '[' << kPassName << "] guard accepted: " << outputName_ << std::endl;
+                OPS_LOG_D(kPassName, "guard accepted: %s", outputName_.c_str());
                 return true;
             }
             return false;
         }
     }
-    std::cout << '[' << kPassName << "] skip: statistics/dtype/shape/boundary guard: " << Name(*output.first)
-              << std::endl;
+    OPS_LOG_D(kPassName, "skip: statistics/dtype/shape/boundary guard: %s", Name(*output.first).c_str());
     return false;
 }
 
@@ -776,10 +776,11 @@ ge::fusion::GraphUniqPtr RmsNormFusionPass::Replacement(const std::unique_ptr<ge
     if (result == nullptr || !Captured(*result, 3, output) || Name(*output.first) != outputName_) {
         return nullptr;
     }
-    std::cout << '[' << kPassName << "] Replacement: " << outputName_ << std::endl;
+    OPS_LOG_D(kPassName, "Replacement: %s", outputName_.c_str());
     outputName_.clear();
     return std::move(replacement_);
 }
 
 REG_FUSION_PASS(RmsNormFusionPass).Stage(ge::CustomPassStage::kAfterInferShape);
 } // namespace ops
+#endif // GE_COMPILER_VERSION_NUM >= 90100000U

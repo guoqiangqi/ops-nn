@@ -12,10 +12,26 @@ set(CANN_ROOT "$ENV{ASCEND_HOME_PATH}")
 if(NOT EXISTS "${CANN_ROOT}/include/ge/fusion/pass/pattern_fusion_pass.h")
     message(FATAL_ERROR "Source a CANN >= 9.1 environment before configuring")
 endif()
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_INCLUDES "${CANN_ROOT}/include")
+unset(RMS_NORM_PATTERN_V2_SUPPORTED CACHE)
+check_cxx_source_compiles("
+#include \"version/ge-compiler_version.h\"
+#if !defined(GE_COMPILER_VERSION_NUM) || GE_COMPILER_VERSION_NUM < 90100000U
+#error PatternFusionPassV2 requires GE compiler 9.1 or newer
+#endif
+int main() { return 0; }
+" RMS_NORM_PATTERN_V2_SUPPORTED)
+unset(CMAKE_REQUIRED_INCLUDES)
+if(NOT RMS_NORM_PATTERN_V2_SUPPORTED)
+    message(FATAL_ERROR "RMSNorm fusion device tests require GE compiler >= 9.1")
+endif()
 add_library(rms_norm_fusion SHARED ../../../op_graph/fusion_pass/rms_norm_fusion_pass.cpp)
-target_include_directories(rms_norm_fusion PUBLIC
+target_include_directories(rms_norm_fusion SYSTEM PUBLIC
     "${CANN_ROOT}/include" "${CANN_ROOT}/include/external" "${CANN_ROOT}/include/ge"
     "${CANN_ROOT}/include/es/es_math" "${CANN_ROOT}/include/es/es_nn")
+target_include_directories(rms_norm_fusion SYSTEM PRIVATE "${CANN_ROOT}/include/op_common")
+target_include_directories(rms_norm_fusion PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../common/inc")
 target_link_directories(rms_norm_fusion PUBLIC "${CANN_ROOT}/lib64")
 target_link_libraries(rms_norm_fusion PUBLIC es_math es_nn graph graph_base register ge_compiler
     c_sec eager_style_graph_builder_base ge_common ge_common_base ascendalog)

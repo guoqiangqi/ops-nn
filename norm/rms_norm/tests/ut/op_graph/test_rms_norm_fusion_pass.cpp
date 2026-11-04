@@ -8,13 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <gtest/gtest.h>
+#include "../../../op_graph/fusion_pass/rms_norm_fusion_pass.h"
+
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000U)
 #include <cmath>
 #include <limits>
 #include <cstdlib>
 #include <dlfcn.h>
 #include "ge/ge_api.h"
 #include "../../common/rms_norm_fusion_graph_builder.h"
-#include "../../../op_graph/fusion_pass/rms_norm_fusion_pass.h"
 
 namespace {
 using namespace rms_norm_test;
@@ -225,3 +227,9 @@ std::vector<Case> Cases()
 INSTANTIATE_TEST_SUITE_P(Variants, RmsNormFusionPassTest, testing::ValuesIn(Cases()),
                          [](const testing::TestParamInfo<Case>& info) { return info.param.name; });
 } // namespace
+#else
+TEST(RmsNormFusionPassTest, RequiresPatternFusionPassV2)
+{
+    GTEST_SKIP() << "RmsNormFusionPass requires GE compiler 9.1 or newer";
+}
+#endif // GE_COMPILER_VERSION_NUM >= 90100000U

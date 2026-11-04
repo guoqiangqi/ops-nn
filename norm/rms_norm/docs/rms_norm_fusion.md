@@ -10,6 +10,10 @@ RMSNorm 表达式替换为标准 `RmsNorm`。
 `Patterns()`、`MeetRequirements()`、`Replacement()` 由框架调用，
 注册阶段是 `kAfterInferShape`，没有覆盖 `Run()`。
 
+类声明、实现、注册及对应 UT 都受 `GE_COMPILER_VERSION_NUM >= 90100000U`
+编译门禁保护。CANN 9.0 兼容构建不编译、不注册此 pass，UT 明确跳过；
+独立上板 runner 在配置阶段要求 GE compiler >= 9.1。
+
 16 个固定尾部 pattern 覆盖 Mul 的输入交换、Div/RealDiv，以及归一化后
 Cast 再乘 gamma 的形态。三个边界输入是计算用 X、RSTD/RMS 和 gamma。
 守卫从统计量输入沿有限的白名单算子回溯，证明完整 RMSNorm 语义。
@@ -63,6 +67,15 @@ UT 初始化真实 GE registry 和支持性 checker。仓库生成的 ES 仅包�
 因此测试先加载当前 SDK 的完整 ES 库，以满足 GE 装载内置插件的符号依赖。
 不需要修改全局 CANN 安装。
 
+版本门禁及上板适配器的主机侧回归使用以下入口：
+
+```bash
+python3 -m unittest discover -s norm/rms_norm/tests/st/fusion_pass -p test_fusion_support.py -v
+```
+
+覆盖非二维输入拒绝、融合统计缺失/无效/未生效，以及旧版本无 V2 头文件时的
+编译门禁。旧版本用例使用最小版本头文件探针，不等同于真实 CANN 9.0 全量构建。
+
 ## 上板复现
 
 独立 runner 链接本次源码构建的 pass，使用 GE Session 编译和执行。
@@ -82,7 +95,11 @@ python3 -m ttk e2e -i norm/rms_norm/tests/st/fusion_pass/cases.csv \
 
 baseline 是关闭此 pass 后在 NPU 执行的小算子图，fused 是同一图启用 pass 后的结果。
 两者输入来自同一 TTK 用例，保存输入哈希、命令、dump、输出和日志。
-适配器若没有观察到本 pass 的 Replacement 会直接报错，防止未融合的图蒙混通过。
+适配器检查官方 `fusion_result.json` 中本 pass 的 `effect_times > 0`，
+统计缺失或未生效时直接报错，防止未融合的图蒙混通过。
+生产 pass 通过 `OPS_LOG_D` 记录诊断，受 CANN 日志级别控制；验证不依赖 stdout 文本。
+runner 的命令行契约为二维 `rows/columns`，适配器在写文件或启动进程前拒绝
+标量、一维和三维及以上输入。多轴融合仍由 GE 图 UT 覆盖。
 已有 `tests/assets/golden.py` 是 FP64 数学 golden，本场景要求小算子与融合图
 直接对比，因此没有使用或修改该 golden。
 
@@ -98,15 +115,21 @@ TTK 适配层的耗时包含子进程与数据搬运，不能作为算子性能�
 
 ## 验证记录
 
-2026-11-03，在 CANN 9.2、Ascend950PR_9579 上验证：
+2026-11-04，评审修复后在 CANN 9.2、Ascend950PR_9579 上重新验证：
 
 - 仓库 `op_graph` UT：123/123 通过，覆盖 Q/A/R 组合、交换输入、恢复维度、
   混合精度、多候选和拒绝路径，并检查重复执行幂等。
+- 主机侧回归：5/5 通过，覆盖二维输入契约、融合统计检查和旧版本编译门禁。
+- GE 9.0 最小版本头文件探针：生产库无 V2 依赖及 pass 注册，原生 UT 明确跳过，
+  独立 runner 配置拒绝旧版本。尚未验证真实 CANN 9.0 全量构建。
 - TTK：11/11 通过上述统计精度判据；包含 FP32、FP16/BF16 的 T2/T3/T4。
 - 11 对图 dump 的外部输出 shape/dtype/format 一致，优化图均包含一个
   `RmsNorm`，统计链被移除，T2/T4 的冗余 Cast 被移除。
+- 上板回归设置 `ASCEND_GLOBAL_LOG_LEVEL=3`、`ASCEND_SLOG_PRINT_TO_STDOUT=0`；
+  22 次执行未出现原生产 pass 的 stdout 诊断，每张融合图的官方生效次数均为 1。
 
-设备耗时取 `msprof op_summary` 中每次执行的 `Task Duration(us)` 之和；
+以下设备耗时采集于 2026-11-03，本次未重复采集性能。
+取 `msprof op_summary` 中每次执行的 `Task Duration(us)` 之和；
 两侧使用相同输入、runner 和 SoC，核对 15 次算子序列后剔除前 5 次预热，
 对剩余 10 次求中位数。baseline 的 FP32 图每次包含 6 个计算任务，
 T2 图包含 8 个计算任务；优化后均为一个 `RmsNorm` 任务。

@@ -24,8 +24,15 @@ void Check(ge::Status status, const char* where)
 int main(int argc, char** argv)
 {
     // mode dtype rows columns casts square mean root restore x.bin gamma.bin out.bin [runs]
-    if (argc < 13 || std::getenv("RMSNORM_TEST_SOC") == nullptr)
+    if (argc != 13 && argc != 14) {
+        std::cerr
+            << "Expected: mode dtype rows columns casts square mean root restore x.bin gamma.bin out.bin [runs]\n";
         return 2;
+    }
+    if (std::getenv("RMSNORM_TEST_SOC") == nullptr) {
+        std::cerr << "RMSNORM_TEST_SOC must specify the target SoC\n";
+        return 2;
+    }
     try {
         const bool enabled = std::stoi(argv[1]) != 0;
         Case c;
