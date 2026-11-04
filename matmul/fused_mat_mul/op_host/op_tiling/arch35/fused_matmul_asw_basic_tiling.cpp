@@ -294,7 +294,8 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
     if ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
-    } else if (IsAddMulOpType(opType)) {
+    } else if (IsAddMulOpType(opType) && !isSplitK_) {
+        // splitK的add/mul保持BASIC(remap也排除了splitK; TENSOR侧无splitK处理).
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
