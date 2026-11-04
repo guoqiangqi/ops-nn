@@ -590,8 +590,8 @@ static uint64_t GetScatterReduceTileColumns(const aclTensor* self, const aclTens
         !ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion()) ||
         self->GetDataType() != op::DataType::DT_FLOAT || src->GetDataType() != op::DataType::DT_FLOAT ||
         out->GetDataType() != op::DataType::DT_FLOAT || self->GetViewShape().GetDimNum() != TWO_DIM ||
-        (dim != 0 && dim != -TWO_DIM) || index->GetViewShape() != src->GetViewShape() ||
-        self->GetViewShape()[1] != src->GetViewShape()[1]) {
+        out->GetViewShape().GetDimNum() != TWO_DIM || (dim != 0 && dim != -TWO_DIM) ||
+        index->GetViewShape() != src->GetViewShape() || self->GetViewShape()[1] != src->GetViewShape()[1]) {
         return 0;
     }
     // Dense data/output columns are disjoint, including when self and out alias.

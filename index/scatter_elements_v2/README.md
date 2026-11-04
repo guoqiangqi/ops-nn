@@ -110,15 +110,4 @@ A2/A3 的 FP32 sum、`include_self=false` 首轴计算按特征列分块，每�
 
 该路径覆盖 ND 二维连续 self/src/out、INT32/INT64 连续索引或步长为 `[1,0]` 的展开索引，要求 index 与 src 同形、列数与 self 相同、输出行数至少 32768、更新元素至少 8×1024² 个。部分重叠存储及其他布局沿用通用路径。公共接口的参数开放由[需求 #7692](https://gitcode.com/cann/ops-nn/issues/7692)的后续 PR 完成。
 
-使用配套 vendor 和可执行 false 的集成测试库运行空间、精度及延迟测试：
-
-```bash
-python tests/st/test_scatter_reduce_workspace.py --library /path/to/libcust_opapi.so \
-  --suite correctness --output /tmp/scatter_correctness.json
-python tests/st/test_scatter_reduce_workspace.py --library /path/to/libcust_opapi.so \
-  --suite fallbacks --output /tmp/scatter_fallbacks.json
-python tests/st/test_scatter_reduce_workspace.py --library /path/to/libcust_opapi.so \
-  --suite benchmark --warmup 20 --samples 50 --output /tmp/scatter_benchmark.json
-```
-
-命令在算子目录执行。测试直接调用 ACLNN，记录 workspace、输出与临时分配的峰值活跃显存、完整调用及执行阶段耗时。`--suite public` 用于检查本 PR 生产库的参数限制。
+workspace 分块策略的边界用例纳入 `tests/ut/op_api/test_aclnn_scatter_reduce.cpp`，与 ScatterReduce API 用例一同执行。系统测试沿用 `tests/st/aclnnScatterReduce/` 的 ATK 配置与 executor。
