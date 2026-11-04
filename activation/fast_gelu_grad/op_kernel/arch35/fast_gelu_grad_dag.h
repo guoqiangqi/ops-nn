@@ -60,7 +60,8 @@ struct FastGeluGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
                 // temp2Reg = s * (s - 1), bounded in [-0.25, 0], never overflows
                 AscendC::Reg::Adds(temp2Reg, divRes, value4, mask);
                 AscendC::Reg::Mul(temp2Reg, temp2Reg, divRes, mask);
-                // temp2Reg = x * s * (s - 1); x is finite and s*(s-1) is bounded, no 0*inf
+                // temp2Reg = x * s * (s - 1): the bounded s*(s-1) is formed first, so a finite x
+                // cannot create 0*inf. x = +-inf is not handled here and still yields NaN.
                 AscendC::Reg::Mul(temp2Reg, temp2Reg, x, mask);
                 // divRes = s + (-1.702) * x * s * (s - 1) = s + 1.702 * x * s * (1 - s)
                 AscendC::Reg::Axpy(divRes, temp2Reg, value2, mask);

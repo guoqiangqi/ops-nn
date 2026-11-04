@@ -217,6 +217,8 @@ aclnnStatus aclnnFastGeluBackward(
 
 - 确定性计算：
   - aclnnFastGeluBackward默认确定性实现。
+- 输入取值：本算子不校验输入数值。`self` 为 ±inf 或 NaN 时输出 NaN（不保证数学极限值）；
+  `gradOutput` 为 ±inf/NaN 时按 IEEE 754 运算规则传播（可能得到 inf 或 NaN）。
 
 ## 调用示例
 
