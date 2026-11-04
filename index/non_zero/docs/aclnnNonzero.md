@@ -149,10 +149,10 @@ aclnnStatus aclnnNonzero(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="2">161002</td>
-      <td>self或out的数据类型不在支持的范围之内。</td>
+      <td>self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self的维数超过8，self的shape某一维范围不满足要求，out不是二维连续张量，或self、out使用私有存储格式。</td>
+      <td>self的shape某一维范围不满足要求，或out不是二维张量。</td>
     </tr>
   </tbody>
   </table>

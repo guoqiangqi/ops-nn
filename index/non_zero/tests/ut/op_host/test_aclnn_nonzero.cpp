@@ -207,26 +207,6 @@ TEST_F(l2_nonzero_test, aclnnNonzero_reject_output_rank)
     }
 }
 
-TEST_F(l2_nonzero_test, aclnnNonzero_reject_noncontiguous_output)
-{
-    auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto outDesc = TensorDesc({6, 2}, ACL_INT64, ACL_FORMAT_ND, {1, 6}, 0, {2, 6});
-    auto ut = OP_API_UT(aclnnNonzero, INPUT(selfDesc), OUTPUT(outDesc));
-    uint64_t workspaceSize = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_nonzero_test, aclnnNonzero_reject_private_format)
-{
-    for (bool inputPrivate : {false, true}) {
-        auto selfDesc = TensorDesc({0}, ACL_FLOAT, inputPrivate ? ACL_FORMAT_FRACTAL_NZ : ACL_FORMAT_ND);
-        auto outDesc = TensorDesc({0, 1}, ACL_INT64, inputPrivate ? ACL_FORMAT_ND : ACL_FORMAT_FRACTAL_NZ);
-        auto ut = OP_API_UT(aclnnNonzero, INPUT(selfDesc), OUTPUT(outDesc));
-        uint64_t workspaceSize = 0;
-        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
-    }
-}
-
 TEST_F(l2_nonzero_test, ascend910B2_aclnnNonzero_16_bf16)
 {
     auto selfDesc = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_NCHW);
