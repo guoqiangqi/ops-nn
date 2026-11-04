@@ -226,12 +226,13 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
 #ifndef UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT
 #define UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT 1
 #endif
-#ifndef UNION_SPARSE_META_SIMD_LEGACY_FALLBACK
-#define UNION_SPARSE_META_SIMD_LEGACY_FALLBACK 1
-#endif
-    const bool useCompactDomain = *unionSize == 8 && *blockY == 128 && topK == 16 && maxLogicalBlocks <= 128;
-    const bool legacyScalar = UNION_SPARSE_META_SIMD_LEGACY_FALLBACK &&
-        (*unionSize > 8 || topK < 64 || (*blockY == 128 && topK < 256));
+    // Select a compiled resource layout, not a shape-specific algorithm.
+    // Batched vector preparation is enabled for the calibrated eight-row
+    // merge topology once its input upper bound can fill a 512-entry batch.
+    // Short bounded domains need no proposal scratch at that work scale.
+    const int64_t inputBound = *unionSize * std::min<int64_t>(topK, 512);
+    const bool boundedWork = maxLogicalBlocks <= 128 && inputBound <= 512;
+    const bool batchedVector = *unionSize == 8 && inputBound >= 512 && !boundedWork;
     uint64_t window = UNION_SPARSE_META_SIMD_INPUT_WINDOW;
     uint64_t outputBytes = UNION_SPARSE_META_SIMD_OUTPUT_KIB * 1024U;
     // A2 complete-output windows show that Y128 padding loses bandwidth with
@@ -245,10 +246,10 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
         if (*unionSize > 8 || *blockY == 128 || topK <= 128)
             outputBytes = std::max<uint64_t>(outputBytes,32U*1024U);
     }
-    // The frozen fallback uses the original32-row input allocation and32KiB
-    // writer, so its algorithm eligibility and generated ISA remain unchanged.
-    if (legacyScalar) { window = 128U; outputBytes = 32U*1024U; }
-    const uint64_t inputRows = legacyScalar ? 32U : static_cast<uint64_t>(*unionSize);
+    // Direct merging reserves all supported rows and uses no batched vector
+    // scratch. Keep the input allocation identical on host and device.
+    if (!batchedVector) { window = 128U; outputBytes = 32U*1024U; }
+    const uint64_t inputRows = batchedVector ? static_cast<uint64_t>(*unionSize) : 32U;
     constexpr uint64_t reserve = 16U * 1024U;
     constexpr uint64_t metadataBytes = 4U * 136U * 4U + 128U;
     auto fixedBytes = [&]() {
@@ -270,11 +271,8 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     // No GM bitset or high-level API scratch is used by the SIMD backend.
     workspaces[0] = 0;
     context->SetBlockDim(static_cast<uint32_t>(usedCore));
-    // Other keys intentionally match unionSize: adaptive W8, or experimental
-    // W16/W32 when legacy fallback is disabled. Preserve this dispatch order.
-    context->SetTilingKey(static_cast<uint64_t>(useCompactDomain ? UNION_SPARSE_META_KEY_COMPACT_DOMAIN :
-        legacyScalar ? UNION_SPARSE_META_KEY_LEGACY_FALLBACK :
-        (*unionSize == 8 && *blockY == 8 ? UNION_SPARSE_META_KEY_ADAPTIVE_VECTOR512 : *unionSize)));
+    context->SetTilingKey(static_cast<uint64_t>(!batchedVector ? UNION_SPARSE_META_KEY_DIRECT_MERGE :
+        (*blockY == 8 ? UNION_SPARSE_META_KEY_ADAPTIVE_VECTOR512 : UNION_SPARSE_META_KEY_ADAPTIVE_VECTOR256)));
     return ge::GRAPH_SUCCESS;
 }
 

@@ -10,9 +10,7 @@
 #ifndef UNION_SPARSE_META_SIMD_VECTOR_PREFETCH
 #define UNION_SPARSE_META_SIMD_VECTOR_PREFETCH 1
 #endif
-static constexpr int32_t kDefaultVectorLanes = GroupWidth != 8 && UNION_SPARSE_META_SIMD_VECTOR_LANES > 256 ?
-    256 : UNION_SPARSE_META_SIMD_VECTOR_LANES;
-static constexpr int32_t kVectorLanes = VectorWidth != 0 ? VectorWidth : kDefaultVectorLanes;
+static constexpr int32_t kVectorLanes = VectorWidth != 0 ? VectorWidth : 256;
 static constexpr int32_t kVectorStride = kVectorLanes+8;
 static constexpr int32_t kVectorBitmapBytes = (kVectorLanes+255)/256*32;
 static constexpr int32_t kVectorScratchBytes = kVectorLanes*64+1024;
@@ -465,17 +463,25 @@ __aicore__ inline bool PreferVectorWork(int64_t entries, int32_t active,
     const int64_t length = (logicalBlocks_+63)/64*64+64;
     const int64_t tableBytes = length*4+(length/8+31)/32*32;
     // Calibrate the shared batched writer in coarser units than scalar ID work.
-    // Larger public group widths retain their frozen scalar backend.
+    // Larger public group widths use the shared direct merge layout.
     const int64_t common = 256+capacity_*(by_+1)/128;
     // Use the cheaper scan lower bound when full-output work dominates.
     // Repeated rows can terminate the old merge cheaply in that region;
     // applying that bound globally incorrectly rejects useful streaming.
     const int64_t scalar = common+(tableBytes <= algorithmBytes_ && PreferTable(entries,active) ?
-        entries+(logicalBlocks_+7)/8+64*active : (common > 4*entries ? entries : 2*entries));
+        TableWork(entries,active) : (common > 4*entries ? entries : 2*entries));
     const int64_t vectorTiles = (proposals+kVectorLanes-1)/kVectorLanes;
     // Resident tails pay per-run setup plus occupied lanes, not a full tile.
     const int64_t runWork = streaming ? 64*inputRuns : 32*(inputRuns+vectorTiles);
     int64_t vector = 32*active+runWork+6*vectorTiles;
     if (streaming) vector *= 2;
     return 10*(common+vector) < 9*scalar;
+}
+
+// Streaming has a larger live state: isolate its scalar planning so those
+// temporaries do not extend the vector merge register-allocation region.
+__attribute__((noinline)) __aicore__ bool PreferStreamingVectorWork(
+    int64_t entries, int32_t active, int64_t inputRuns, int64_t proposals)
+{
+    return PreferVectorWork(entries, active, inputRuns, proposals, true);
 }

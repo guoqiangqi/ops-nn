@@ -1,5 +1,8 @@
 # A2 vector merge implementation and acceptance boundary
 
+> Historical design and evidence. The current shared implementation and compiled
+> layouts are described in [arch22_unified_backend.md](arch22_unified_backend.md).
+
 This backend preserves all three public int32 outputs, effective lengths, request-local groups, sorted unique IDs, causal bits and complete padding. It never reinterprets an old blockY8 dump as another granularity. A5 remains under the existing architecture branch.
 
 ## Exact keys and preprocessing

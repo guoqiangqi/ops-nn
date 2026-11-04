@@ -1,5 +1,8 @@
 # A2/A3 SIMD backend
 
+> Historical design and evidence. The current shared implementation and compiled
+> layouts are described in [arch22_unified_backend.md](arch22_unified_backend.md).
+
 This backend preserves the existing public UnionSparseMeta interface and A5
 SIMT implementation. The A2 backend and accepted optimizations are included
 in the existing UnionSparseMeta merge request through its source branch
