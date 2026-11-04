@@ -172,9 +172,18 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
     OP_TILING_CHECK(!AnalyzeQuantType(), OP_LOGE(inputParams_.opName, "Failed to analyze quant type"),
                     return ge::GRAPH_FAILED);
     auto x2ScaleDesc = context_->GetOptionalInputDesc(X2_SCALE_INDEX);
-    inputParams_.scaleBNz = inputParams_.antiQuantType == QuantType::MX && x2ScaleDesc != nullptr &&
-                            ge::GetPrimaryFormat(x2ScaleDesc->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ_C0_2;
-    OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeInputs() || !AnalyzeDtype(),
+    const bool hasScaleBNzFormat =
+        inputParams_.antiQuantType == QuantType::MX && x2ScaleDesc != nullptr &&
+        ge::GetPrimaryFormat(x2ScaleDesc->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ_C0_2;
+    OP_TILING_CHECK(!AnalyzeAttrs(), OP_LOGE(inputParams_.opName, "Failed to analyze attributes"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(hasScaleBNzFormat && (!inputParams_.weightNz || !inputParams_.transB),
+                    OP_LOGE(inputParams_.opName,
+                            "ScaleB NZ requires FRACTAL_NZ weight and transposeX2=true, weightNz=%d, transposeX2=%d",
+                            static_cast<int32_t>(inputParams_.weightNz), static_cast<int32_t>(inputParams_.transB)),
+                    return ge::GRAPH_FAILED);
+    inputParams_.scaleBNz = hasScaleBNzFormat;
+    OP_TILING_CHECK(!AnalyzeInputs() || !AnalyzeDtype(),
                     OP_LOGE(inputParams_.opName, "Failed to analyze context info"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(CheckInputParams() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid input parameters"),
                     return ge::GRAPH_FAILED);
