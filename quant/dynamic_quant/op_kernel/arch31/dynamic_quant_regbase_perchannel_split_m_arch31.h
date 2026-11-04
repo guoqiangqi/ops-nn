@@ -342,56 +342,56 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
     uint32_t vl = DynamicQuantNDOpt::SIXTY_FOUR;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<xDtype> vregIn;
-        MicroAPI::RegTensor<float> vregInFp32;
-        MicroAPI::RegTensor<xDtype> vregSmooth;
-        MicroAPI::RegTensor<float> vregSmoothFp32;
-        MicroAPI::RegTensor<float> vregAbs;
-        MicroAPI::RegTensor<float> vregCurrentMax;
-        MicroAPI::RegTensor<float> vregColMax;
-        MicroAPI::RegTensor<float> vregColMin;
-        MicroAPI::MaskReg preg0;
+        Reg::RegTensor<xDtype> vregIn;
+        Reg::RegTensor<float> vregInFp32;
+        Reg::RegTensor<xDtype> vregSmooth;
+        Reg::RegTensor<float> vregSmoothFp32;
+        Reg::RegTensor<float> vregAbs;
+        Reg::RegTensor<float> vregCurrentMax;
+        Reg::RegTensor<float> vregColMax;
+        Reg::RegTensor<float> vregColMin;
+        Reg::MaskReg preg0;
 
         uint32_t sregN = nSize;
         if constexpr (isSymmetrical) {
             for (uint16_t i = 0; i < nLoopNum; i++) {
-                preg0 = MicroAPI::UpdateMask<float>(sregN);
-                MicroAPI::Duplicate<float>(vregColMax, 0.0f, preg0);
+                preg0 = Reg::UpdateMask<float>(sregN);
+                Reg::Duplicate<float>(vregColMax, 0.0f, preg0);
                 for (uint16_t j = 0; j < mLoopNum; j++) {
-                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(
                         vregIn, (__ubuf__ xDtype*)(inAddr + i * vl + j * nSize));
-                    MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
+                    Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
-                        MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(
+                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(
                             vregSmooth, (__ubuf__ xDtype*)(smoothAddr + j));
-                        MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
-                        MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
+                        Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
+                        Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
-                    MicroAPI::Abs<float>(vregAbs, vregInFp32, preg0);
-                    MicroAPI::Max<float>(vregColMax, vregAbs, vregColMax, preg0);
+                    Reg::Abs<float>(vregAbs, vregInFp32, preg0);
+                    Reg::Max<float>(vregColMax, vregAbs, vregColMax, preg0);
                 }
-                MicroAPI::DataCopy<float>((__ubuf__ float*)colMaxLocalAddr + i * vl, vregColMax, preg0);
+                Reg::DataCopy<float>((__ubuf__ float*)colMaxLocalAddr + i * vl, vregColMax, preg0);
             }
         } else {
             for (uint16_t i = 0; i < nLoopNum; i++) {
-                preg0 = MicroAPI::UpdateMask<float>(sregN);
-                MicroAPI::Duplicate<float>(vregColMax, NEG_INFINITY, preg0);
-                MicroAPI::Duplicate<float>(vregColMin, POS_INFINITY, preg0);
+                preg0 = Reg::UpdateMask<float>(sregN);
+                Reg::Duplicate<float>(vregColMax, NEG_INFINITY, preg0);
+                Reg::Duplicate<float>(vregColMin, POS_INFINITY, preg0);
                 for (uint16_t j = 0; j < mLoopNum; j++) {
-                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(
                         vregIn, (__ubuf__ xDtype*)(inAddr + i * vl + j * nSize));
-                    MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
+                    Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
-                        MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(vregSmooth,
+                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
                                                                                      (__ubuf__ xDtype*)smoothAddr + j);
-                        MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
-                        MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
+                        Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
+                        Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
-                    MicroAPI::Max<float>(vregColMax, vregInFp32, vregColMax, preg0);
-                    MicroAPI::Min<float>(vregColMin, vregInFp32, vregColMin, preg0);
+                    Reg::Max<float>(vregColMax, vregInFp32, vregColMax, preg0);
+                    Reg::Min<float>(vregColMin, vregInFp32, vregColMin, preg0);
                 }
-                MicroAPI::DataCopy<float>((__ubuf__ float*)colMaxLocalAddr + i * vl, vregColMax, preg0);
-                MicroAPI::DataCopy<float>((__ubuf__ float*)colMinLocalAddr + i * vl, vregColMin, preg0);
+                Reg::DataCopy<float>((__ubuf__ float*)colMaxLocalAddr + i * vl, vregColMax, preg0);
+                Reg::DataCopy<float>((__ubuf__ float*)colMinLocalAddr + i * vl, vregColMin, preg0);
             }
         }
     }
@@ -469,105 +469,105 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<xDtype> vregIn;
-        MicroAPI::RegTensor<float> vregInFp32;
-        MicroAPI::RegTensor<xDtype> vregSmooth;
-        MicroAPI::RegTensor<float> vregSmoothFp32;
-        MicroAPI::RegTensor<float> vregAbs;
-        MicroAPI::RegTensor<float> vregCurrentMax;
-        MicroAPI::RegTensor<float> vregColMax;
-        MicroAPI::RegTensor<float> vregColMin;
+        Reg::RegTensor<xDtype> vregIn;
+        Reg::RegTensor<float> vregInFp32;
+        Reg::RegTensor<xDtype> vregSmooth;
+        Reg::RegTensor<float> vregSmoothFp32;
+        Reg::RegTensor<float> vregAbs;
+        Reg::RegTensor<float> vregCurrentMax;
+        Reg::RegTensor<float> vregColMax;
+        Reg::RegTensor<float> vregColMin;
 
-        MicroAPI::RegTensor<float> vregMaxFactor;
-        MicroAPI::RegTensor<float> vregOffsetFactor;
-        MicroAPI::RegTensor<float> vregScale;
+        Reg::RegTensor<float> vregMaxFactor;
+        Reg::RegTensor<float> vregOffsetFactor;
+        Reg::RegTensor<float> vregScale;
 
-        MicroAPI::RegTensor<float> vregSub;
-        MicroAPI::RegTensor<float> vregDiv;
-        MicroAPI::RegTensor<float> vregMaxDivScale;
-        MicroAPI::RegTensor<float> vregOffsetVal;
-        MicroAPI::RegTensor<float> vregOffsetDivVal;
-        MicroAPI::RegTensor<float> vregOffset;
+        Reg::RegTensor<float> vregSub;
+        Reg::RegTensor<float> vregDiv;
+        Reg::RegTensor<float> vregMaxDivScale;
+        Reg::RegTensor<float> vregOffsetVal;
+        Reg::RegTensor<float> vregOffsetDivVal;
+        Reg::RegTensor<float> vregOffset;
 
-        MicroAPI::RegTensor<int16_t> vregCastI16;
-        MicroAPI::RegTensor<half> vregCastF16;
-        MicroAPI::RegTensor<yDtype> vregOut;
-        MicroAPI::RegTensor<float> vregOutFp32;
-        MicroAPI::MaskReg preg0;
-        MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg pregH = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::H>();
-        MicroAPI::Duplicate<float>(vregMaxFactor, maxValue_, pregAll);
+        Reg::RegTensor<int16_t> vregCastI16;
+        Reg::RegTensor<half> vregCastF16;
+        Reg::RegTensor<yDtype> vregOut;
+        Reg::RegTensor<float> vregOutFp32;
+        Reg::MaskReg preg0;
+        Reg::MaskReg pregAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+        Reg::MaskReg pregH = Reg::CreateMask<float, Reg::MaskPattern::H>();
+        Reg::Duplicate<float>(vregMaxFactor, maxValue_, pregAll);
 
         uint32_t sregN = nSize;
         if constexpr (isSymmetrical) {
             for (uint16_t i = 0; i < nLoopNum; i++) {
-                preg0 = MicroAPI::UpdateMask<float>(sregN);
-                MicroAPI::DataCopy<float>(vregColMax, (__ubuf__ float*)(colMaxLocalAddr + i * vl));
-                MicroAPI::Mul<float>(vregScale, vregColMax, vregMaxFactor, preg0);
+                preg0 = Reg::UpdateMask<float>(sregN);
+                Reg::DataCopy<float>(vregColMax, (__ubuf__ float*)(colMaxLocalAddr + i * vl));
+                Reg::Mul<float>(vregScale, vregColMax, vregMaxFactor, preg0);
                 for (uint16_t j = 0; j < mLoopNum; j++) {
                     auto outAddr = yAddr + i * vl + j * nSizeOut;
-                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(
                         vregIn, (__ubuf__ xDtype*)(inAddr + i * vl + j * nSize));
-                    MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
+                    Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
-                        MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(
+                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(
                             vregSmooth, (__ubuf__ xDtype*)(smoothAddr + j));
-                        MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
-                        MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
+                        Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
+                        Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
-                    MicroAPI::Div<float>(vregOutFp32, vregInFp32, vregScale, preg0);
+                    Reg::Div<float>(vregOutFp32, vregInFp32, vregScale, preg0);
                     // cast implement
                     CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
                     if constexpr (IsSameType<yDtype, int8_t>::value) {
-                        MicroAPI::Cast<int16_t, float, castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
-                        MicroAPI::Cast<half, int16_t, castTraitI16toF16>(vregCastF16, vregCastI16, preg0);
-                        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut,
+                        Reg::Cast<int16_t, float, castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
+                        Reg::Cast<half, int16_t, castTraitI16toF16>(vregCastF16, vregCastI16, preg0);
+                        Reg::DataCopy<half, Reg::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut,
                                                                                      vregCastF16, preg0);
                     } else {
                         CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
-                        MicroAPI::DataCopy<yDtype, MicroAPI::StoreDist::DIST_PACK_B16>(outAddr, vregOut, preg0);
+                        Reg::DataCopy<yDtype, Reg::StoreDist::DIST_PACK_B16>(outAddr, vregOut, preg0);
                     }
                 }
-                MicroAPI::DataCopy<float>((__ubuf__ float*)scaleLocalAddr + i * vl, vregScale, preg0);
+                Reg::DataCopy<float>((__ubuf__ float*)scaleLocalAddr + i * vl, vregScale, preg0);
             }
         } else {
-            MicroAPI::Duplicate<float>(vregOffsetVal, offsetValue_, pregAll);
-            MicroAPI::Duplicate<float>(vregOffsetDivVal, offsetDivValue_, pregAll);
+            Reg::Duplicate<float>(vregOffsetVal, offsetValue_, pregAll);
+            Reg::Duplicate<float>(vregOffsetDivVal, offsetDivValue_, pregAll);
             for (uint16_t i = 0; i < nLoopNum; i++) {
-                preg0 = MicroAPI::UpdateMask<float>(sregN);
-                MicroAPI::DataCopy<float>(vregColMax, (__ubuf__ float*)(colMaxLocalAddr + i * vl));
-                MicroAPI::DataCopy<float>(vregColMin, (__ubuf__ float*)(colMinLocalAddr + i * vl));
-                MicroAPI::Sub<float>(vregSub, vregColMax, vregColMin, preg0);
-                MicroAPI::Mul<float>(vregScale, vregSub, vregOffsetDivVal, preg0);
-                MicroAPI::Div<float, &divHighPrecisionMode>(vregMaxDivScale, vregColMax, vregScale, preg0);
-                MicroAPI::Sub<float>(vregOffset, vregOffsetVal, vregMaxDivScale, preg0);
+                preg0 = Reg::UpdateMask<float>(sregN);
+                Reg::DataCopy<float>(vregColMax, (__ubuf__ float*)(colMaxLocalAddr + i * vl));
+                Reg::DataCopy<float>(vregColMin, (__ubuf__ float*)(colMinLocalAddr + i * vl));
+                Reg::Sub<float>(vregSub, vregColMax, vregColMin, preg0);
+                Reg::Mul<float>(vregScale, vregSub, vregOffsetDivVal, preg0);
+                Reg::Div<float, &divHighPrecisionMode>(vregMaxDivScale, vregColMax, vregScale, preg0);
+                Reg::Sub<float>(vregOffset, vregOffsetVal, vregMaxDivScale, preg0);
                 for (uint16_t j = 0; j < mLoopNum; j++) {
                     auto outAddr = yAddr + i * vl + j * nSizeOut;
-                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(
                         vregIn, (__ubuf__ xDtype*)inAddr + i * vl + j * nSize);
-                    MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
+                    Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
-                        MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(
+                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(
                             vregSmooth, (__ubuf__ xDtype*)(smoothAddr + j));
-                        MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
-                        MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
+                        Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
+                        Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
-                    MicroAPI::Div<float>(vregDiv, vregInFp32, vregScale, preg0);
-                    MicroAPI::Add<float>(vregOutFp32, vregDiv, vregOffset, preg0);
+                    Reg::Div<float>(vregDiv, vregInFp32, vregScale, preg0);
+                    Reg::Add<float>(vregOutFp32, vregDiv, vregOffset, preg0);
                     // cast implement
                     CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
                     if constexpr (IsSameType<yDtype, int8_t>::value) {
-                        MicroAPI::Cast<int16_t, float, castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
-                        MicroAPI::Cast<half, int16_t, castTraitI16toF16>(vregCastF16, vregCastI16, preg0);
-                        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut,
+                        Reg::Cast<int16_t, float, castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
+                        Reg::Cast<half, int16_t, castTraitI16toF16>(vregCastF16, vregCastI16, preg0);
+                        Reg::DataCopy<half, Reg::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut,
                                                                                      vregCastF16, preg0);
                     } else {
                         CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
-                        MicroAPI::DataCopy<yDtype, MicroAPI::StoreDist::DIST_PACK_B16>(outAddr, vregOut, preg0);
+                        Reg::DataCopy<yDtype, Reg::StoreDist::DIST_PACK_B16>(outAddr, vregOut, preg0);
                     }
                 }
-                MicroAPI::DataCopy<float>((__ubuf__ float*)scaleLocalAddr + i * vl, vregScale, preg0);
-                MicroAPI::DataCopy<float>((__ubuf__ float*)offsetLocalAddr + i * vl, vregOffset, preg0);
+                Reg::DataCopy<float>((__ubuf__ float*)scaleLocalAddr + i * vl, vregScale, preg0);
+                Reg::DataCopy<float>((__ubuf__ float*)offsetLocalAddr + i * vl, vregOffset, preg0);
             }
         }
     }
