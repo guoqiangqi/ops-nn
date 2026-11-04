@@ -174,7 +174,7 @@ __aicore__ inline void ComputeRstdExact(RegTensor<float>& variance, RegTensor<fl
     AscendC::Reg::Div<float, &kHighPrecisionDiv>(rstd, oneReg, rstd, mask);
 }
 
-template <bool HAS_SCALE, bool HAS_OFFSET>
+template <typename T_X, typename T_MEAN, typename T_VARIANCE, bool HAS_SCALE, bool HAS_OFFSET>
 __aicore__ inline void NormalizeOneSided(RegTensor<float>& x, RegTensor<float>& mean, RegTensor<float>& rstd,
                                          RegTensor<float>& gamma, RegTensor<float>& beta, RegTensor<float>& y,
                                          MaskReg& mask)
@@ -186,6 +186,13 @@ __aicore__ inline void NormalizeOneSided(RegTensor<float>& x, RegTensor<float>& 
         // removes the redundant multiplication by the implicit scale 1.
         AscendC::Reg::Sub(y, x, mean, mask);
         AscendC::Reg::MulDstAdd(y, rstd, beta, mask);
+    } else if constexpr (!IsSameType<T_X, float>::value && !IsSameType<T_MEAN, float>::value &&
+                         !IsSameType<T_VARIANCE, float>::value) {
+        // Low-precision inputs use FP32 intermediates. Preserve an overflow
+        // in the ordered normalization even when a small scale follows it.
+        AscendC::Reg::Sub(y, x, mean, mask);
+        AscendC::Reg::Mul(y, y, rstd, mask);
+        AscendC::Reg::Mul(y, y, gamma, mask);
     } else {
         RegTensor<float> centered;
         RegTensor<float> coefficient;
@@ -296,7 +303,7 @@ __aicore__ inline void FoldWithoutAffine(RegTensor<float>& mean, RegTensor<float
     }
 }
 
-template <typename T_MEAN, typename T_VARIANCE>
+template <typename T_MEAN, typename T_VARIANCE, typename T_SCALE, typename T_OFFSET>
 __aicore__ inline void FoldWithAffine(RegTensor<float>& mean, RegTensor<float>& variance, RegTensor<float>& scale,
                                       RegTensor<float>& offset, RegTensor<float>& alpha, RegTensor<float>& beta,
                                       MaskReg& mask, float epsilon)
@@ -306,6 +313,7 @@ __aicore__ inline void FoldWithAffine(RegTensor<float>& mean, RegTensor<float>& 
     RegTensor<float> inverseSqrt;
     RegTensor<float> magnitude;
     MaskReg divisionOverflow;
+    MaskReg finiteQuotient;
     MaskReg shiftOverflow;
     MaskReg alphaOverflow;
     MaskReg overflow;
@@ -321,6 +329,7 @@ __aicore__ inline void FoldWithAffine(RegTensor<float>& mean, RegTensor<float>& 
         // quotient followed by sqrt(0) would otherwise become a false NaN.
         AscendC::Reg::Abs(magnitude, alpha, mask);
         AscendC::Reg::Compares<float, CMPMODE::GT>(divisionOverflow, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteQuotient, magnitude, FP32_MAX_FINITE, mask);
     }
     AscendC::Reg::Mul(alpha, alpha, variance, mask);
     if constexpr (IsSameType<T_MEAN, float>::value && IsSameType<T_VARIANCE, float>::value) {
@@ -370,6 +379,11 @@ __aicore__ inline void FoldWithAffine(RegTensor<float>& mean, RegTensor<float>& 
         AscendC::Reg::And(recover, finiteRoot, nonzeroScale, mask);
         AscendC::Reg::Abs(magnitude, offset, mask);
         AscendC::Reg::Compares<float, CMPMODE::LE>(finiteOffset, magnitude, FP32_MAX_FINITE, recover);
+        if constexpr (!IsSameType<T_SCALE, float>::value && !IsSameType<T_OFFSET, float>::value) {
+            // The affine quotient is evaluated before it meets the wider
+            // statistics. Its FP32 overflow remains part of the folding.
+            AscendC::Reg::And(finiteOffset, finiteOffset, finiteQuotient, mask);
+        }
         AscendC::Reg::Sub(centeredShift, zero, mean, mask);
         AscendC::Reg::Select(alpha, centeredShift, alpha, finiteOffset);
         AscendC::Reg::Select(offset, offset, zero, finiteOffset);

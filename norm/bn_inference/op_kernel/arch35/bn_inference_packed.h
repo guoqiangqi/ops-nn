@@ -204,8 +204,8 @@ private:
                 StoreFromFp32(meanCache, alphaReg, mask, 0);
                 StoreFromFp32(rstdCache, betaReg, mask, 0);
             } else if constexpr (HAS_SCALE && HAS_OFFSET) {
-                FoldWithAffine<T_MEAN, T_VARIANCE>(meanReg, varianceReg, scaleReg, offsetReg, alphaReg, betaReg, mask,
-                                                   tilingData_->epsilon);
+                FoldWithAffine<T_MEAN, T_VARIANCE, T_SCALE, T_OFFSET>(meanReg, varianceReg, scaleReg, offsetReg,
+                                                                      alphaReg, betaReg, mask, tilingData_->epsilon);
                 StoreFromFp32(meanCache, alphaReg, mask, 0);
                 StoreFromFp32(rstdCache, betaReg, mask, 0);
             } else {
@@ -289,7 +289,8 @@ private:
                 } else if constexpr (HAS_SCALE == HAS_OFFSET) {
                     ApplyCorrectedFoldedAffine<T_X, HAS_SCALE>(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
                 } else {
-                    NormalizeOneSided<HAS_SCALE, HAS_OFFSET>(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
+                    NormalizeOneSided<T_X, T_MEAN, T_VARIANCE, HAS_SCALE, HAS_OFFSET>(xReg, meanReg, rstdReg, scaleReg,
+                                                                                      offsetReg, yReg, mask);
                 }
                 StoreUnalignedFromFp32(yCurrent, yReg, yState, mask, active);
             }
