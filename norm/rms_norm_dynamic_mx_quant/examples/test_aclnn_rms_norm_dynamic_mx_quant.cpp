@@ -17,6 +17,7 @@
 #include <cmath>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_rms_norm_dynamic_mx_quant.h"
+#include "acl/acl_platform.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -50,6 +51,8 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 bool CheckHardwareSupport()
 {
     const char* socName = aclrtGetSocName();
+    char npuArch[64] = {0};
+    (void)aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArch, sizeof(npuArch) - 1);
     if (socName == nullptr) {
         LOG_PRINT("Cannot get SOC name\n");
         return false;
@@ -58,7 +61,7 @@ bool CheckHardwareSupport()
     LOG_PRINT("Current SOC: %s\n", socName);
 
     // This operator only supports Ascend950
-    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
+    if (strstr(npuArch, "3510") != nullptr) {
         return true;
     }
 

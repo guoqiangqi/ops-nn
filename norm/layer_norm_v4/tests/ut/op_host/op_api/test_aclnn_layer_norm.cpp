@@ -18,6 +18,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "op_host/util/op_const_def.h"
 
 using namespace std;
 
@@ -371,7 +372,7 @@ TEST_F(l2_layer_norm_test, ascend910B2_aclnnLayerNorm_error_weight_and_bias_shap
 // error meanOut shape
 TEST_F(l2_layer_norm_test, ascend910B2_aclnnLayerNorm_error_mean_shape)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto inputDesc = TensorDesc({2, 6, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto weightDesc = TensorDesc({6, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto biasDesc = TensorDesc({6, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -392,7 +393,7 @@ TEST_F(l2_layer_norm_test, ascend910B2_aclnnLayerNorm_error_mean_shape)
 // error rstdOut shape
 TEST_F(l2_layer_norm_test, ascend910B2_aclnnLayerNorm_error_rstd_shape)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto inputDesc = TensorDesc({2, 6, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto weightDesc = TensorDesc({6, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto biasDesc = TensorDesc({6, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
