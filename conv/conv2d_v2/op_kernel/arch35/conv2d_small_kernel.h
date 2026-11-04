@@ -500,18 +500,28 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     MmadParams mp;
     InitMmadParams(mp, curMAlign, mmadN);
 
-    const bool isNSplit = tiling_->nL0 < tiling_->nBL1;
+    // Bisect step A: pure local caching of the beat-loop's member/tiling reads
+    // (P4). Beat order and all handshakes unchanged.
+    const uint32_t nL0 = tiling_->nL0;
+    const uint32_t nBL1 = tiling_->nBL1;
+    const uint32_t kL0 = tiling_->kL0;
+    const uint32_t kTotalFmap = kTotalFmap_;
+    const uint32_t actualCo = actualCo_;
+    const bool hasBias = tiling_->hasBias;
+    const bool isNSplit = nL0 < nBL1;
     const bool fixParamPending = needLoadBias;
+    const uint32_t lastBeat = kL0MaxIter - 1;
+    uint32_t l0Pingpong = l0Pingpong_;
     for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
-        uint32_t kOff = kl0Iter * tiling_->kL0;
-        uint32_t curK = tiling_->kL0;
-        uint32_t curKAL0 = tiling_->kL0;
-        if (kl0Iter == kL0MaxIter - 1) {
-            curKAL0 = kTotalFmap_ % tiling_->kL0;
-            curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
+        uint32_t kOff = kl0Iter * kL0;
+        uint32_t curK = kL0;
+        uint32_t curKAL0 = kL0;
+        if (kl0Iter == lastBeat) {
+            curKAL0 = kTotalFmap % kL0;
+            curKAL0 = curKAL0 == 0 ? kL0 : curKAL0;
             curK = AlignB(curKAL0, GK0);
         }
-        uint32_t buf = l0Pingpong_ & 1;
+        uint32_t buf = l0Pingpong & 1;
         event_t ev = static_cast<event_t>(buf);
 
         LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
@@ -521,12 +531,12 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
         DoLoadAL0(al1, al0, kOff, curKAL0);
         DoLoadBL0(bl0, bl1, kOff, curK, nOff, mmadN);
-        if (tiling_->hasBias) {
+        if (hasBias) {
             if (needLoadBias) {
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
             }
             if (kl0Iter == 0 && (needLoadBias || isNSplit)) {
-                LoadBiasToBT(nOff, tiling_->nL0 < actualCo_ - nOff ? tiling_->nL0 : actualCo_ - nOff);
+                LoadBiasToBT(nOff, nL0 < actualCo - nOff ? nL0 : actualCo - nOff);
                 if constexpr (!IsHwMode) {
                     if (needLoadBias && !isNSplit) {
                         SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
@@ -535,19 +545,20 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
         needLoadBias = false;
-        SetFlag<HardEvent::MTE1_M>(ev);
-        WaitFlag<HardEvent::MTE1_M>(ev);
+        SetFlag<HardEvent::M_MTE1>(ev);
+        WaitFlag<HardEvent::M_MTE1>(ev);
 
         mp.k = curKAL0;
-        mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+        mp.unitFlag = (kl0Iter == lastBeat) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
 
         Mmad(cl0, al0, bl0, mp);
 
         mp.cmatrixInitVal = false;
         mp.cmatrixSource = false;
         SetFlag<HardEvent::M_MTE1>(ev);
-        l0Pingpong_++;
+        l0Pingpong++;
     }
+    l0Pingpong_ = l0Pingpong;
     // The Fixpipe reads scale from L1 and does not sync on MTE2 by itself. Drain
     // MTE2_FIX after the K loop, right before the caller issues the first Fixpipe
     // of this bias load: the whole chunk of MMAD iterations overlaps the
