@@ -81,7 +81,11 @@ $$
 
 ## 约束说明
 
-input_offsets、output_offsets的长度比permute多1。
+设P为permute的长度，input_offsets和output_offsets的长度均为P+1。
+P=0时output_size必须为0；P>0时output_size必须大于等于P。
+
+input_offsets和output_offsets必须从0开始，P>0时严格单调递增。
+output_offsets的末值必须等于output_size。
 
 ## 调用说明
 

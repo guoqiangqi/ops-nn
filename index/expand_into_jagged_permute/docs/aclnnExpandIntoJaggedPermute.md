@@ -97,7 +97,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>inputOffsets</td>
         <td>输入</td>
         <td>公式中的inputOffsets，代表表级别长度的互斥偏移量。</td>
-        <td>要求为一维的Tensor。</td>
+        <td>要求为一维Tensor，首值为0；permute非空时值严格单调递增。</td>
         <td>与permute一致。</td>
         <td>ND</td>
         <td>inputLen+1</td>
@@ -107,7 +107,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>outputOffsets</td>
         <td>输入</td>
         <td>公式中的outputOffsets，表示目标段在展平输出空间中的互斥偏移量。</td>
-        <td>要求为一维的Tensor，Tensor的值严格单调递增且最后一个值等于outputSize。</td>
+        <td>要求为一维Tensor，首值为0；permute非空时值严格单调递增，且最后一个值等于outputSize。</td>
         <td>与permute一致。</td>
         <td>ND</td>
         <td>inputLen+1</td>
@@ -246,7 +246,10 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 
 2. permute、inputOffsets、outputOffsets、out的数据类型需要相同。
 
-3. outputOffsets的值要求严格单调递增且最后一个值等于outputSize。
+3. inputOffsets、outputOffsets首值为0；permute非空时严格单调递增；outputOffsets最后一个值等于
+   outputSize。
+
+4. 设P为permute的长度。P=0时outputSize必须为0；P>0时outputSize必须大于等于P。
 
 ## 调用示例
 
