@@ -87,6 +87,10 @@ TEST_F(dynamic_dual_level_mx_quant_test, test_case_100)
     tilingDatafromBin->ubFactor = 8;
     tilingDatafromBin->copyMethod = 4;
     tilingDatafromBin->tailAlignNum = 4;
+    tilingDatafromBin->needSmoothScale = 0;
+    tilingDatafromBin->scaleAlg = 0;
+    tilingDatafromBin->dstTypeMax = 0.0f;
+    tilingDatafromBin->invDstTypeMax = 0.0f;
 
     ICPU_SET_TILING_KEY(0);
 

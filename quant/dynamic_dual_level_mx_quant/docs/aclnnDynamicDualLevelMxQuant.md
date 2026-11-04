@@ -41,13 +41,24 @@
   temp_i = cast\_to\_x\_type(x_i / level0Scale), \space i\space from\space 1\space to\space level0BlockSize
   $$
 
-  $$
-  shared\_exp = floor(log_2(max_i(|temp_i|))) - emax
-  $$
-
-  $$
-  level1Scale = 2^{shared\_exp}
-  $$
+  - level1Scale的计算算法由scaleAlg指定：
+    - 当scaleAlg为0时（OCP Microscaling Formats (Mx) Specification）：
+      $$
+      shared\_exp = floor(log_2(max_i(|temp_i|))) - emax
+      $$
+      $$
+      level1Scale = 2^{shared\_exp}
+      $$
+    - 当scaleAlg为1时（CuBLAS向上取整算法）：
+      $$
+      S_{fp32} = \frac{max_i(|temp_i|)}{Amax(DType)}
+      $$
+      其中$Amax(DType)$为目标数据类型FLOAT4_E2M1的最大值6。对$S_{fp32}$的无偏指数向上取整（正规数且尾数大于0，或非正规数且尾数大于0.5时指数加1），得到$level1Scale = 2^{E_{int}}$。
+    - 当scaleAlg为2时（Dynamic Dtype Range算法）：
+      $$
+      S_{fp32} = \frac{max_i(|temp_i|)}{Amax(DType)}
+      $$
+      其中$Amax(DType)$为dstTypeMax传入值，dstTypeMax为0时使用FLOAT4_E2M1的最大值6。dstTypeMax为0/6/7时按BF16尾数高位进位方式向上取整，其它取值时仅正规数且尾数大于0时指数加1，得到$level1Scale = 2^{E_{int}}$。
 
   $$
   y_i = cast\_to\_FP4\_E2M1(temp_i/level1Scale, round\_mode), \space i\space from\space 1\space to\space level1BlockSize
@@ -74,6 +85,8 @@ aclnnStatus aclnnDynamicDualLevelMxQuantGetWorkspaceSize(
   char            *roundModeOptional,
   int64_t          level0BlockSize,
   int64_t          level1BlockSize,
+  int64_t          scaleAlg,
+  double           dstTypeMax,
   const aclTensor *yOut,
   const aclTensor *level0ScaleOut,
   const aclTensor *level1ScaleOut,
@@ -165,6 +178,26 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>-</td>
     </tr>
     <tr>
+      <td>scaleAlg (int64_t)</td>
+      <td>输入</td>
+      <td>表示level1ScaleOut的计算方法，对应公式中的scaleAlg。</td>
+      <td><ul><li>支持取值0、1和2，取值为0代表OCP Microscaling Formats (Mx) Specification实现，为1代表CuBLAS向上取整算法，为2代表Dynamic Dtype Range算法。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dstTypeMax (double)</td>
+      <td>输入</td>
+      <td>表示目标数据类型的最大值，对应公式中的Amax(DType)。</td>
+      <td><ul><li>仅在scaleAlg为2时生效。</li><li>支持取值0.0和6.0-12.0，取值为0.0代表使用FLOAT4_E2M1的最大值6。</li></ul></td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>yOut (aclTensor*)</td>
       <td>输出</td>
       <td>表示输入x量化后的对应结果，对应公式中的<em>y</em><sub>i</sub>。</td>
@@ -250,7 +283,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>x、smoothScaleOptional、yOut、level0ScaleOut或level1ScaleOut的shape不满足校验条件。</td>
     </tr>
     <tr>
-      <td>roundModeOptional、level0BlockSize、level1BlockSize不符合当前支持的值。</td>
+      <td>roundModeOptional、level0BlockSize、level1BlockSize、scaleAlg、dstTypeMax不符合当前支持的值。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
@@ -309,6 +342,10 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
     - level1ScaleOut.shape[-2] = (ceil(x.shape[-1] / level1Blocksize) + 2 - 1) / 2。
     - level1ScaleOut.shape[-1] = 2。
     - 其他维度与输入x一致。
+- scaleAlg约束说明：
+    - scaleAlg支持取值0、1、2。
+    - dstTypeMax仅在scaleAlg为2时生效；scaleAlg不为2时dstTypeMax必须为0.0。
+    - dstTypeMax支持取值0.0或6.0-12.0。
 - 确定性说明：aclnnDynamicDualLevelMxQuant默认确定性实现。
 
 ## 调用示例
@@ -430,6 +467,8 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       const char* roundModeOptional = "rint";
       int64_t level0Blocksize = 512;
       int64_t level1Blocksize = 32;
+      int64_t scaleAlg = 0;
+      double dstTypeMax = 0.0;
 
       // 创建x aclTensor
       ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
@@ -462,7 +501,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       aclOpExecutor* executor;
 
       // 调用aclnnDynamicDualLevelMxQuant第一段接口
-      ret = aclnnDynamicDualLevelMxQuantGetWorkspaceSize(x, smoothScaleOptional, (char*)roundModeOptional, level0Blocksize, level1Blocksize, yOut, level0ScaleOut, level1ScaleOut, &workspaceSize, &executor);
+      ret = aclnnDynamicDualLevelMxQuantGetWorkspaceSize(x, smoothScaleOptional, (char*)roundModeOptional, level0Blocksize, level1Blocksize, scaleAlg, dstTypeMax, yOut, level0ScaleOut, level1ScaleOut, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicDualLevelMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
