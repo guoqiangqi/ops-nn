@@ -25,6 +25,7 @@ constexpr int64_t NUM_ZERO = 0;
 constexpr int64_t NUM_ONE = 1;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t NUM_THREE = 3;
+constexpr int64_t UNKNOWN_DIM_VALUE = -1;
 
 using InferShapeMaskFunc = void (*)(const gert::Shape*, bool, gert::Shape*);
 
@@ -33,14 +34,24 @@ static const std::vector<std::pair<int64_t, int64_t>> kBlockDimMap = {
     {16, 16},
 };
 
+// The mask output holds ceil(C / block) blocks along the channel axis. An unknown channel count
+// (-1) has to stay unknown: rounding -1 up over the block size yields 0, which would silently
+// collapse the mask to an empty channel instead of keeping the shape unknown.
+static int64_t GetMaskChannelBlockNum(int64_t c_dim, bool bint8)
+{
+    if (c_dim < 0) {
+        return UNKNOWN_DIM_VALUE;
+    }
+    return bint8 ? ((c_dim + kBlockDimMap[0].first - 1) / kBlockDimMap[0].first) :
+                   ((c_dim + kBlockDimMap[1].first - 1) / kBlockDimMap[1].first);
+}
+
 static void InferShapeMaskNHWC(const gert::Shape* in_shape, bool bint8, gert::Shape* out_shape)
 {
     constexpr size_t c_dim = 3;
     for (size_t i = 0; i < SHAPE_4D_SIZE - 1; i++) {
         if (1 == i) {
-            out_shape->AppendDim(bint8 ?
-                                     ((in_shape->GetDim(c_dim) + kBlockDimMap[0].first - 1) / kBlockDimMap[0].first) :
-                                     ((in_shape->GetDim(c_dim) + kBlockDimMap[1].first - 1) / kBlockDimMap[1].first));
+            out_shape->AppendDim(GetMaskChannelBlockNum(in_shape->GetDim(c_dim), bint8));
         }
         out_shape->AppendDim(in_shape->GetDim(i));
     }
@@ -52,9 +63,7 @@ static void InferShapeMaskNCHW(const gert::Shape* in_shape, bool bint8, gert::Sh
     constexpr size_t c_dim = 1;
     for (size_t i = 0; i < SHAPE_4D_SIZE; i++) {
         if (c_dim == i) {
-            out_shape->AppendDim(bint8 ?
-                                     ((in_shape->GetDim(c_dim) + kBlockDimMap[0].first - 1) / kBlockDimMap[0].first) :
-                                     ((in_shape->GetDim(c_dim) + kBlockDimMap[1].first - 1) / kBlockDimMap[1].first));
+            out_shape->AppendDim(GetMaskChannelBlockNum(in_shape->GetDim(c_dim), bint8));
         } else {
             out_shape->AppendDim(in_shape->GetDim(i));
         }
@@ -72,9 +81,7 @@ static void InferShapeMaskHWCN(const gert::Shape* in_shape, bool bint8, gert::Sh
         if (NUM_ZERO == i) {
             out_shape->AppendDim(in_shape->GetDim(n_dim));
         } else if (NUM_ONE == i) {
-            out_shape->AppendDim(bint8 ?
-                                     ((in_shape->GetDim(c_dim) + kBlockDimMap[0].first - 1) / kBlockDimMap[0].first) :
-                                     ((in_shape->GetDim(c_dim) + kBlockDimMap[1].first - 1) / kBlockDimMap[1].first));
+            out_shape->AppendDim(GetMaskChannelBlockNum(in_shape->GetDim(c_dim), bint8));
         } else if (NUM_TWO == i) {
             out_shape->AppendDim(in_shape->GetDim(h_dim));
         } else if (NUM_THREE == i) {
