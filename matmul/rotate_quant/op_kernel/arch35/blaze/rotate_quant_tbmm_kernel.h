@@ -30,11 +30,13 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
                                               GM_ADDR scaleGM, GM_ADDR workspaceGM,
                                               const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
 {
-    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
+    using SchedulerProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using Layout = asc::te::nd_ext_layout_ptn;
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerRotateQuant<ProblemShape, false>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerRotateQuant<SchedulerProblemShape, false>;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<
-        Blaze::Gemm::ND_ALIG_1V1_FIXPIPE, 0, Blaze::Gemm::KernelMmadMultiBlockTBMM>;
+        Blaze::Gemm::ND_ALIG_1V1_FIXPIPE, 0, Blaze::Gemm::KernelMmadMultiBlockTBMM,
+        static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1)>;
     // The Cube output is BF16 even when x and rotation contain FP16 values.
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, X_TYPE, Layout, X_TYPE, Layout,
                                                     bfloat16_t, Layout, X_TYPE, Layout>;
@@ -42,7 +44,11 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
 
     typename MatmulKernel::Params params;
-    params.problemShape = {tilingData.M, tilingData.N, tilingData.K, tilingData.B};
+    // Shared rotation folds feature slices into M; independent rotations use batch.
+    const int64_t effectiveM = tilingData.B == 1 ?
+        static_cast<int64_t>(tilingData.M) * (tilingData.N / tilingData.K) : tilingData.M;
+    params.problemShape = {effectiveM, tilingData.K, tilingData.K, tilingData.B, 1};
+    params.schedulerProblemShape = {tilingData.M, tilingData.N, tilingData.K, tilingData.B};
     params.mmadParams.aGmAddr = xGM;
     params.mmadParams.bGmAddr = rotGM;
     params.mmadParams.oriK = tilingData.K;
@@ -56,11 +62,10 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
     params.mmadParams.l0cStages = 2;
     params.mmadParams.splitM = 0;
     params.mmadParams.ubDB = 1;
-    params.mmadParams.rowStride = tilingData.B > 1 ? tilingData.N : tilingData.K;
 
     params.epilogueParams = {yGM,
                             scaleGM,
-                            params.problemShape,
+                            params.schedulerProblemShape,
                             {},
                             false,
                             tilingData.axis,
