@@ -7,7 +7,7 @@
 | <term>Ascend 950PR&950DT系列产品</term> | √ |
 | <term>Atlas A3系列产品</term> | √ |
 | <term>Atlas A2系列产品</term> | √ |
-| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | √ |
 | <term>Atlas推理系列产品</term> | √ |
 | <term>Atlas训练系列产品</term> | √ |
 
@@ -67,7 +67,7 @@
 - 仅支持ND数据格式（不支持NC1HWC0/NCHW/NHWC/C1HWNCoC0/FRACTAL_Z等其他format，非ND输入/输出在Host侧报错）。
 - use_locking 属性为接口兼容保留，默认false；当前Ascend C实现不提供跨调用或跨stream的额外互斥保护。
 - 算子默认确定性实现，相同输入产生相同输出。
-- 支持空 Tensor（0 元素）输入：Host 侧 Tiling 短路直接返回，输出为同 shape 空 Tensor（自动处理）。
+- 输入的 shape、dtype、format 及标量参数均合法时，支持主张量为空 Tensor，输出为同 shape 的空 Tensor。
 - 算子不额外限制输入rank；具体维数受调用框架的张量表示能力约束。高维输入在Tiling内部折叠执行，输入/输出shape保持原接口语义。
 - Kernel直接处理具体shape。图模式可用-1描述动态维度、-2描述未知rank，执行时需具体化并满足上述输入约束。
 
