@@ -15,8 +15,11 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "error_util.h"
 #include "util/shape_util.h"
 #include "util/const_util.h"
+
+#include <string>
 
 using namespace ge;
 namespace ops {
@@ -26,10 +29,19 @@ static constexpr size_t INPUT_NUM_SEGMENTS_IDX = 2;
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
 static ge::graphStatus UnsortedSegmentInferShapeImpl(const int64_t& first_dim, const gert::Shape* x_shape,
-                                                     const gert::Shape* segment_ids_shape, gert::Shape* output_shape)
+                                                     const gert::Shape* segment_ids_shape, gert::Shape* output_shape,
+                                                     const char* nodeName)
 {
     const size_t x_rank = x_shape->GetDimNum();
     const size_t segment_ids_rank = segment_ids_shape->GetDimNum();
+
+    OP_CHECK_IF(
+        x_rank < segment_ids_rank,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            nodeName, "x, segment_ids", (Shape2String(*x_shape) + ", " + Shape2String(*segment_ids_shape)).c_str(),
+            "the rank of segment_ids must not be greater than the rank of x"),
+        return ge::GRAPH_FAILED);
+
     size_t output_rank = x_rank - segment_ids_rank + 1;
     output_shape->SetDimNum(output_rank);
     output_shape->SetDim(0, first_dim);
@@ -80,7 +92,8 @@ static graphStatus InferShape4UnsortedSegmentProd(gert::InferShapeContext* conte
         num_segments = UNKNOWN_DIM_VALUE_;
     }
 
-    return UnsortedSegmentInferShapeImpl(num_segments, x_shape, segment_ids_shape, output_shape);
+    return UnsortedSegmentInferShapeImpl(num_segments, x_shape, segment_ids_shape, output_shape,
+                                         context->GetNodeName());
 }
 
 IMPL_OP_INFERSHAPE(UnsortedSegmentProd)
