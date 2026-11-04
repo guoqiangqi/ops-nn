@@ -7,6 +7,9 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstring>
+#include <vector>
+
 #include "aclnn/aclnn_base.h"
 
 #include "opdev/common_types.h"
@@ -51,6 +54,101 @@ static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTens
     CHECK_RET(roundMode != nullptr, false);
     if (outputRstd) {
         OP_CHECK_NULL(rstdOut, return false);
+    }
+    return true;
+}
+
+static bool CheckEmptyInput(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* beta,
+                            const aclTensor* x3Optional)
+{
+    const std::vector<op::DataType> xDtypes = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+    const std::vector<op::DataType> gammaDtypes = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
+                                                   op::DataType::DT_FLOAT};
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, xDtypes, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(gamma, gammaDtypes, return false);
+    OP_CHECK_MIN_DIM(x1, 1, return false);
+    OP_CHECK_MAX_DIM(x1, 7, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, x2, return false);
+    OP_CHECK_WRONG_DIMENSION(gamma, 1, return false);
+
+    const auto& xShape = x1->GetViewShape();
+    for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
+        if (xShape.GetDim(i) < 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 dimension %zu must be nonnegative, but got %ld.", i, xShape.GetDim(i));
+            return false;
+        }
+    }
+    const op::Shape gammaShape({xShape.GetDim(xShape.GetDimNum() - 1)});
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gamma, gammaShape, return false);
+    // Match tiling: a provided zero-element beta does not enable the bias.
+    // A rank-0 scalar has one element and must still satisfy the beta contract.
+    if (beta != nullptr && !beta->IsEmpty()) {
+        OP_CHECK_SHAPE_NOT_EQUAL(gamma, beta, return false);
+        OP_CHECK_DTYPE_NOT_SAME(gamma, beta, return false);
+    }
+    if (x3Optional != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(x1, x3Optional, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, x3Optional, return false);
+    }
+    return true;
+}
+
+static bool CheckEmptyOutput(const aclTensor* x1, const aclTensor* yOut, const aclTensor* xOut,
+                             const aclTensor* mxscaleOut, const aclTensor* rstdOut, bool outputRstd)
+{
+    const std::vector<op::DataType> yDtypes = {op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT4_E1M2,
+                                               op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
+    OP_CHECK_DTYPE_NOT_SUPPORT(yOut, yDtypes, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
+    OP_CHECK_DTYPE_NOT_MATCH(mxscaleOut, op::DataType::DT_FLOAT8_E8M0, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, yOut, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
+
+    const auto& xShape = x1->GetViewShape();
+    const size_t lastDim = xShape.GetDimNum() - 1;
+    const int64_t cols = xShape.GetDim(lastDim);
+    constexpr int64_t mxScaleGroupSize = 64;
+    op::Shape mxscaleShape = xShape;
+    // ceil(ceil(R / 32) / 2), without overflowing R + 63.
+    mxscaleShape.SetDim(lastDim, cols / mxScaleGroupSize + (cols % mxScaleGroupSize != 0));
+    mxscaleShape.AppendDim(2);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(mxscaleOut, mxscaleShape, return false);
+    if (outputRstd) {
+        OP_CHECK_DTYPE_NOT_MATCH(rstdOut, op::DataType::DT_FLOAT, return false);
+        op::Shape rstdShape = xShape;
+        rstdShape.SetDim(lastDim, 1);
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(rstdOut, rstdShape, return false);
+    }
+    return true;
+}
+
+static bool CheckEmptyQuantParams(const aclTensor* x1, const aclTensor* yOut, int64_t scaleAlg, const char* roundMode,
+                                  int64_t dstType)
+{
+    // CheckEmptyOutput has already restricted yOut to the four MX output dtypes.
+    if (dstType != static_cast<int64_t>(yOut->GetDataType())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType must match yOut dtype %ld, but got %ld.",
+                static_cast<int64_t>(yOut->GetDataType()), dstType);
+        return false;
+    }
+    const bool isFp4 = yOut->GetDataType() == op::DataType::DT_FLOAT4_E2M1 ||
+                       yOut->GetDataType() == op::DataType::DT_FLOAT4_E1M2;
+    if (scaleAlg < 0 || scaleAlg > 1 || (isFp4 && scaleAlg != 0)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 for FP4 or 0/1 for FP8, but got %ld.", scaleAlg);
+        return false;
+    }
+    const bool isRint = std::strcmp(roundMode, "rint") == 0;
+    if (!isRint && (!isFp4 || (std::strcmp(roundMode, "floor") != 0 && std::strcmp(roundMode, "round") != 0))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode must be rint for FP8 or rint/floor/round for FP4, but got %s.",
+                roundMode);
+        return false;
+    }
+    const auto& xShape = x1->GetViewShape();
+    if (isFp4 && xShape.GetDim(xShape.GetDimNum() - 1) % 2 != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 last dimension must be even for FP4, but got %ld.",
+                xShape.GetDim(xShape.GetDimNum() - 1));
+        return false;
     }
     return true;
 }
@@ -117,6 +215,12 @@ static aclnnStatus GetWorkspaceSizeImpl(const aclTensor* x1, const aclTensor* x2
     auto gammaDimNum = gamma->GetViewShape().GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(x1Shape.GetDimNum() - gammaDimNum); ++i) {
         if (x1Shape.GetDim(i) == 0) {
+            // This path skips tiling, so validate its RegBase contract before returning success.
+            if (Ops::NN::AclnnUtil::IsRegbase()) {
+                CHECK_RET(CheckEmptyInput(x1, x2, gamma, beta, x3Optional), ACLNN_ERR_PARAM_INVALID);
+                CHECK_RET(CheckEmptyOutput(x1, yOut, xOut, mxscaleOut, rstdOut, outputRstd), ACLNN_ERR_PARAM_INVALID);
+                CHECK_RET(CheckEmptyQuantParams(x1, yOut, scaleAlg, roundMode, dstType), ACLNN_ERR_PARAM_INVALID);
+            }
             OP_LOGW("Got empty tensor in aclnnAddRmsNormDynamicMxQuant!");
             *workspaceSize = 0;
             uniqueExecutor.ReleaseTo(executor);
