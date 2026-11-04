@@ -43,13 +43,24 @@
   temp_i = cast\_to\_x\_type(x_i / level0Scale), \space i\space from\space 1\space to\space level0BlockSize
   $$
 
-  $$
-  shared\_exp = floor(log_2(max_i(|temp_i|))) - emax
-  $$
-
-  $$
-  level1Scale = 2^{shared\_exp}
-  $$
+  - The calculation algorithm of level1Scale is specified by scaleAlg:
+    - When scaleAlg is 0 (OCP Microscaling Formats (Mx) Specification):
+      $$
+      shared\_exp = floor(log_2(max_i(|temp_i|))) - emax
+      $$
+      $$
+      level1Scale = 2^{shared\_exp}
+      $$
+    - When scaleAlg is 1 (CuBLAS ceil rounding algorithm):
+      $$
+      S_{fp32} = \frac{max_i(|temp_i|)}{Amax(DType)}
+      $$
+      where $Amax(DType)$ is the maximum value 6 of FLOAT4_E2M1. The unbiased exponent of $S_{fp32}$ is rounded up (the exponent is incremented by 1 when $S_{fp32}$ is a normal number with a non-zero mantissa, or a subnormal number with a mantissa greater than 0.5), and $level1Scale = 2^{E_{int}}$.
+    - When scaleAlg is 2 (Dynamic Dtype Range algorithm):
+      $$
+      S_{fp32} = \frac{max_i(|temp_i|)}{Amax(DType)}
+      $$
+      where $Amax(DType)$ is the value of dstTypeMax. When dstTypeMax is 0, the maximum value 6 of FLOAT4_E2M1 is used. When dstTypeMax is 0, 6, or 7, the exponent is rounded up by the BF16 high-mantissa-bit carry method; for other values, the exponent is incremented by 1 only when $S_{fp32}$ is a normal number with a non-zero mantissa. $level1Scale = 2^{E_{int}}$.
 
   $$
   y_i = cast\_to\_FP4\_E2M1(temp_i/level1Scale, round\_mode), \space i\space from\space 1\space to\space level1BlockSize
@@ -76,6 +87,8 @@ aclnnStatus aclnnDynamicDualLevelMxQuantGetWorkspaceSize(
   char            *roundModeOptional,
   int64_t          level0BlockSize,
   int64_t          level1BlockSize,
+  int64_t          scaleAlg,
+  double           dstTypeMax,
   const aclTensor *yOut,
   const aclTensor *level0ScaleOut,
   const aclTensor *level1ScaleOut,
@@ -167,6 +180,26 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>-</td>
     </tr>
     <tr>
+      <td>scaleAlg (int64_t)</td>
+      <td>Input</td>
+      <td>Represents the calculation method of level1ScaleOut, corresponding to scaleAlg in the formula.</td>
+      <td><ul><li>Values 0, 1, and 2 are supported. 0 indicates the OCP Microscaling Formats (Mx) Specification implementation, 1 indicates the CuBLAS ceil rounding algorithm, and 2 indicates the Dynamic Dtype Range algorithm.</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dstTypeMax (double)</td>
+      <td>Input</td>
+      <td>Represents the maximum value of the destination data type, corresponding to Amax(DType) in the formula.</td>
+      <td><ul><li>Effective only when scaleAlg is 2.</li><li>Values 0.0 and 6.0-12.0 are supported. 0.0 indicates the maximum value 6 of FLOAT4_E2M1.</li></ul></td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>yOut (aclTensor*)</td>
       <td>Output</td>
       <td>Represents the quantization result of input x, corresponding to <em>y</em><sub>i</sub> in the formula.</td>
@@ -252,7 +285,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>The shapes of x, smoothScaleOptional, yOut, level0ScaleOut, or level1ScaleOut do not meet the verification conditions.</td>
     </tr>
     <tr>
-      <td>roundModeOptional, level0BlockSize, or level1BlockSize is not within the currently supported values.</td>
+      <td>roundModeOptional, level0BlockSize, level1BlockSize, scaleAlg, or dstTypeMax is not within the currently supported values.</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
@@ -311,6 +344,10 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
     - level1ScaleOut.shape[-2] = (ceil(x.shape[-1] / level1Blocksize) + 2 - 1) / 2.
     - level1ScaleOut.shape[-1] = 2.
     - Other dimensions are consistent with input x.
+- scaleAlg constraints:
+    - scaleAlg supports values 0, 1, and 2.
+    - dstTypeMax is effective only when scaleAlg is 2. When scaleAlg is not 2, dstTypeMax must be 0.0.
+    - dstTypeMax supports 0.0 or 6.0-12.0.
 - Deterministic computation description: aclnnDynamicDualLevelMxQuant defaults to a deterministic implementation.
 
 ## Example
@@ -432,6 +469,8 @@ The sample code is for reference only. For details about compilation and executi
       const char* roundModeOptional = "rint";
       int64_t level0Blocksize = 512;
       int64_t level1Blocksize = 32;
+      int64_t scaleAlg = 0;
+      double dstTypeMax = 0.0;
 
       // Create x aclTensor.
       ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
@@ -464,7 +503,7 @@ The sample code is for reference only. For details about compilation and executi
       aclOpExecutor* executor;
 
       // Call the first-phase API of aclnnDynamicDualLevelMxQuant.
-      ret = aclnnDynamicDualLevelMxQuantGetWorkspaceSize(x, smoothScaleOptional, (char*)roundModeOptional, level0Blocksize, level1Blocksize, yOut, level0ScaleOut, level1ScaleOut, &workspaceSize, &executor);
+      ret = aclnnDynamicDualLevelMxQuantGetWorkspaceSize(x, smoothScaleOptional, (char*)roundModeOptional, level0Blocksize, level1Blocksize, scaleAlg, dstTypeMax, yOut, level0ScaleOut, level1ScaleOut, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicDualLevelMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
       // Allocate device memory based on the workspaceSize calculated by the first-phase API.
