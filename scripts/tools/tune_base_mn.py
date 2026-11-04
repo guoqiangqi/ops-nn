@@ -360,6 +360,30 @@ def fmt_cmd(tpl, cfg):
                       genetic=cfg.get("genetic", ""))
 
 
+def csv_snapshot(cfg):
+    """Content fingerprint: (size, last-matching-row raw). None if file/rows missing."""
+    path = os.path.join(cfg["aclnn_root"], cfg["result_csv"])
+    if not os.path.exists(path):
+        return None
+    try:
+        st = os.stat(path)
+        with open(path, "r", encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+    except Exception:
+        return None
+    if not rows:
+        return None
+    want = cfg.get("case_name", "")
+    matched = [r for r in rows if want and want in str(r.values())] or rows
+    if not matched:
+        return None
+    field = cfg.get("duration_field", "duration")
+    if field not in matched[0]:
+        cands = [k for k in matched[0] if k and "duration" in k.strip().lower()]
+        field = cands[0] if cands else field
+    return (st.st_size, "%s|%s" % (matched[-1].get("case_name", ""), matched[-1].get(field, "")))
+
+
 def read_duration(cfg):
     path = os.path.join(cfg["aclnn_root"], cfg["result_csv"])
     if not os.path.exists(path):
@@ -411,18 +435,23 @@ def evaluate(bm, bn, cfg, sp, case, done, progress=None):
         apply_source_patch(cfg, bm, bn)
         build_and_deploy(cfg)
     durs = []
-    csv_path = os.path.join(cfg["aclnn_root"], cfg["result_csv"])
     for tpl in cfg.get("per_candidate_cmds", []):
         run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], run_to, env=env, check=False)
+    wait_s = int(cfg.get("csv_wait_sec", 60))
     for rep in range(reps_want):
-        mtime_before = os.path.getmtime(csv_path) if os.path.exists(csv_path) else 0
+        snap_before = csv_snapshot(cfg)
         for tpl in cfg.get("per_rep_cmds", []):
             run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], run_to, env=env, check=False)
         d = None
-        if os.path.exists(csv_path) and os.path.getmtime(csv_path) > mtime_before:
-            d = read_duration(cfg)  # only trust rows refreshed by THIS rep
-        else:
-            print("    [stale] result csv not updated by this rep -> measurement dropped")
+        deadline = time.time() + wait_s
+        while time.time() < deadline:
+            snap_now = csv_snapshot(cfg)
+            if snap_now is not None and snap_now != snap_before:
+                d = read_duration(cfg)  # content actually changed by this rep
+                break
+            time.sleep(2)
+        if d is None:
+            print("    [stale] csv content unchanged after %ds wait -> measurement dropped" % wait_s)
         print("    rep%d duration=%s" % (rep, d))
         if d is not None:
             durs.append(d)
