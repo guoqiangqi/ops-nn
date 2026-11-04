@@ -21,10 +21,14 @@ _INT8 = 1
 _INT4 = 16
 _FP8_E5M2 = 23
 _FP8_E4M3FN = 24
+_NATIVE_FP4 = 45
 # torch_npu extended DType IDs use the ACL dtype ID plus 256.
 _NPU_FP8_E5M2 = 291
 _NPU_FP8_E4M3FN = 292
 _FP4 = 296
+_FP4_DTYPES = (_NATIVE_FP4, _FP4)
+_FP4_TORCH_DTYPE = getattr(torch, "float4_e2m1fn_x2", None)
+_MX_SCALE_DTYPE = getattr(torch, "float8_e8m0fnu", None)
 
 _MIN_INPUT_RANK = 1
 _MAX_INPUT_RANK = 7
@@ -54,7 +58,8 @@ _OUTPUT_DTYPES = {
     _FP8_E4M3FN: torch.float8_e4m3fn,
     _NPU_FP8_E5M2: torch.float8_e5m2,
     _NPU_FP8_E4M3FN: torch.float8_e4m3fn,
-    _FP4: torch.uint8,
+    _NATIVE_FP4: _FP4_TORCH_DTYPE,
+    _FP4: _FP4_TORCH_DTYPE,
 }
 
 
@@ -83,6 +88,10 @@ def _check_params(
     torch._check(rotation.dtype == x.dtype, lambda: "rotation dtype must match x dtype")
     torch._check(
         dst_dtype in _OUTPUT_DTYPES, lambda: "unsupported dst_dtype for rotate_quant"
+    )
+    torch._check(
+        _OUTPUT_DTYPES[dst_dtype] is not None,
+        lambda: "FP4 output requires torch.float4_e2m1fn_x2 support",
     )
     torch._check(
         axis in (-1, x.dim() - 1), lambda: "axis must be -1 or the last dimension index"
@@ -135,6 +144,10 @@ def _check_params(
     torch._check(n % k == 0, lambda: "x last dimension must be divisible by K")
     if is_mx:
         torch._check(
+            _MX_SCALE_DTYPE is not None,
+            lambda: "MX output requires torch.float8_e8m0fnu support",
+        )
+        torch._check(
             k in _SUPPORTED_MX_ROT_K_SIZES,
             lambda: "MX rotation K must be 32, 64, 128 or 256",
         )
@@ -147,14 +160,14 @@ def _check_params(
             )
         allowed_algs = (
             (_SCALE_ALG_OCP, _SCALE_ALG_DYNAMIC)
-            if dst_dtype == _FP4
+            if dst_dtype in _FP4_DTYPES
             else (_SCALE_ALG_OCP, _SCALE_ALG_CUBLAS)
         )
         torch._check(
             scale_alg in allowed_algs,
             lambda: "scale_alg is not supported for dst_dtype",
         )
-        if dst_dtype != _FP4:
+        if dst_dtype not in _FP4_DTYPES:
             torch._check(
                 round_mode == "rint", lambda: "MXFP8 output only supports rint"
             )
@@ -234,7 +247,7 @@ class RotateQuantOpBuilder(OpBuilder):
             out_shape = list(x.shape)
             if dst_dtype == _INT4:
                 out_shape[-1] //= _INT4_VALUES_PER_INT32
-            elif dst_dtype == _FP4:
+            elif dst_dtype in _FP4_DTYPES:
                 out_shape[-1] //= _FP4_VALUES_PER_BYTE
             if dst_dtype in (_INT8, _INT4):
                 scale_shape, scale_dtype = [x.shape[0]], torch.float32
@@ -243,7 +256,7 @@ class RotateQuantOpBuilder(OpBuilder):
                     (x.shape[-1] + _MX_SCALE_PAIR_SIZE - 1) // _MX_SCALE_PAIR_SIZE,
                     _MX_SCALES_PER_PAIR,
                 ]
-                scale_dtype = torch.uint8
+                scale_dtype = _MX_SCALE_DTYPE
             return (
                 x.new_empty(out_shape, dtype=_OUTPUT_DTYPES[dst_dtype]),
                 x.new_empty(scale_shape, dtype=scale_dtype),
@@ -288,10 +301,11 @@ def rotate_quant(
         group_list_type: 0 for cumulative row counts, 1 for row counts.
 
     Returns:
-        (y, scale) on x.device. INT4 uses int32 [M, N/8]; FP4 uses uint8 [*, N/2];
-        other targets retain x.shape. INT scale is float32 [M]; MX scale is
-        uint8 [*, ceil(N/64), 2] containing E8M0 codes. Uncovered grouped rows
-        have unspecified contents. See docs/torchapi_rotate_quant.md for limits.
+        (y, scale) on x.device. INT4 uses int32 [M, N/8]; FP4 uses native
+        float4_e2m1fn_x2 [*, N/2]. Other targets retain x.shape. INT scale is
+        float32 [M]; MX scale is native float8_e8m0fnu [*, ceil(N/64), 2].
+        Uncovered grouped rows have unspecified contents.
+        See docs/torchapi_rotate_quant.md for limits.
     """
     _check_params(
         x,
