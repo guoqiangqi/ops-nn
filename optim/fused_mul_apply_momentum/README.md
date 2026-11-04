@@ -59,6 +59,8 @@
 
 ## 约束说明
 
+- 当前 Ascend C 实现要求输入、输出为连续存储的 ND Tensor；直接调用时需由调用方保证连续存储。
+
 - var、accum、x1 三个 Tensor 的 shape 和数据类型必须完全一致。
 - lr、momentum、x2 为单元素Tensor（可为0维或其他元素数为1的shape），数据类型必须与 Tensor 的数据类型一致。
 - 仅 lr、momentum、x2 三个标量支持广播参与计算；var、accum、x1 之间不支持广播，shape 必须完全一致。

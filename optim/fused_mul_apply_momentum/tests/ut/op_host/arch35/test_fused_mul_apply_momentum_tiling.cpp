@@ -348,11 +348,25 @@ TEST_F(TestFusedMulApplyMomentumTiling, learning_rate_non_scalar_is_rejected)
 
 TEST_F(TestFusedMulApplyMomentumTiling, large_index_thresholds_use_metadata_only)
 {
-    for (int64_t threshold : {int64_t(1) << 30, int64_t(1) << 31, int64_t(1) << 32}) {
-        for (int64_t delta : {-1, 0, 1}) {
-            std::initializer_list<int64_t> tensor = {threshold + delta};
-            SCOPED_TRACE(threshold + delta);
-            DoTilingCase(tensor, ge::DT_FLOAT, ge::FORMAT_ND, false);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (int64_t threshold : {int64_t(1) << 30, int64_t(1) << 31, int64_t(1) << 32}) {
+            for (int64_t delta : {-1, 0, 1}) {
+                const int64_t n = threshold + delta;
+                int64_t factor = 1;
+                for (int64_t candidate = 2; candidate <= 256; ++candidate) {
+                    if (n % candidate == 0) {
+                        factor = candidate;
+                        break;
+                    }
+                }
+                for (bool multidimensional : {false, true}) {
+                    std::initializer_list<int64_t> flat = {n};
+                    std::initializer_list<int64_t> multi = {factor, n / factor};
+                    auto tensor = multidimensional ? multi : flat;
+                    SCOPED_TRACE(n);
+                    DoTilingCase(tensor, dtype, ge::FORMAT_ND, false);
+                }
+            }
         }
     }
 }
