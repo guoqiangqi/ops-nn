@@ -19,12 +19,19 @@ constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
 constexpr uint8_t EVENT_ID_FIX_M = 4;
 constexpr uint8_t EVENT_ID_MTE2_FIX = 3;
 constexpr uint8_t EVENT_ID_M_FIX = 5;
+// N 轴分段的静态区（B1/bias/scale）重载与 MTE1 消费之间的同步事件
+constexpr uint8_t EVENT_ID_MTE2_L1_STATIC = 2;
 constexpr uint8_t EVENT_ID_M_MTE1_0 = 0;
 constexpr uint8_t EVENT_ID_M_MTE1_1 = 1;
 constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1);
 constexpr uint32_t SMALL_KERNEL_L0_AB_BUF_SIZE = 64 * 1024;
 constexpr uint32_t SMALL_KERNEL_L0C_BUF_SIZE = 256 * 1024;
+// Fractal_Z 静态区按 N 段搬运时的内层 n 粒度（元素），与 AlignUp16 口径一致；
+// 一个分形 = c0 x 16 元素 = 512B（c0 * sizeof(T) 恒为 32B）
+constexpr uint32_t SMALL_KERNEL_FZ_N_GRANULARITY = 16;
+// DataCopyPad 单次 blockCount 硬件上限
+constexpr uint32_t SMALL_KERNEL_MAX_COPY_BLOCK_COUNT = 4095;
 constexpr uint8_t SHIFT_VALUE_LEN = 58;
 constexpr uint8_t FILTER_SIZE_BIT_SHIFT = 8;
 constexpr uint8_t FILTER_SIZE_BIT_MASK = 0xFF;
@@ -46,8 +53,8 @@ class Conv3dDxSmallKernel {
 public:
     using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
 
-    // A16W8 fractal_z（dedy 2B + filter 1B + FZ）：B1 整 FZG 直搬，nIdx 为物理段号；
-    // 其余组合保持原有实现（nIdx 恒 0，按 singleCoreCin 全量驻留）。
+    // A16W8 fractal_z（dedy 2B + filter 1B + FZ）：B1 整 FZG 直搬，nIdx 为物理段号。
+    // 其余组合按 N 段（singleCoreCin）驻留 B1/bias/scale，nIdx 切换时重载。
     static constexpr bool IS_A16W8_FZ = filterFormat == FORMAT_FRACTAL_Z && sizeof(dedyType) == sizeof(half) &&
                                         sizeof(filterType) == sizeof(int8_t);
 
@@ -108,6 +115,16 @@ private:
 
     bool hasBias_ = false;
     bool hasSecondOutput_ = false;
+    // N 轴分段模式：true 表示 B1/bias/scale 一次驻留全部 N 段（分组场景），
+    // false 表示只驻留当前 N 段（singleCoreCin），nIdx 变化时重载。
+    bool staticAllSegs_ = false;
+    // 当前静态区驻留的 N 段号，-1 表示尚未加载
+    int32_t loadedSegIdx_ = -1;
+    // N 段宽（以 Fractal_Z 内层 16 元素粒度计的 fractal 个数）
+    uint32_t nSeg1_ = 0;
+    // Fractal_Z 源侧每行元素数（= AlignUp16(cin) * c0）与总行数（= ceil(cout/c0) * hk * wk）
+    uint32_t fzRowElems_ = 0;
+    uint32_t fzRowCnt_ = 0;
     uint64_t hiWi_ = 0;
     uint64_t diHiWi_ = 0;
     uint64_t doHoWo_ = 0;
@@ -143,6 +160,11 @@ private:
         hoExpand_ = (static_cast<uint64_t>(tiling_->ho) - 1) * tiling_->strideH + 1;
         woExpand_ = (static_cast<uint64_t>(tiling_->wo) - 1) * tiling_->strideW + 1;
         hkWk_ = static_cast<uint64_t>(tiling_->hk) * tiling_->wk;
+        // 分组场景下 N 轴已由 group 划分（singleCoreCin 即组内段宽），静态区一次驻留全部分组；
+        // 非分组场景按 N 段驻留，singleCoreCin 允许是 cin 的子段。
+        staticAllSegs_ = IS_A16W8_FZ && tiling_->group > 1;
+        nSeg1_ = static_cast<uint32_t>(Convolution3DBackpropFunc::AlignUp16(tiling_->singleCoreCin) /
+                                       SMALL_KERNEL_FZ_N_GRANULARITY);
         if constexpr (IS_A16W8_FZ) {
             segCout_ = static_cast<uint32_t>(AlignUp(tiling_->coutG, tiling_->c0));
             segCin_ = Convolution3DBackpropFunc::AlignUp16(tiling_->cinG);
@@ -154,6 +176,11 @@ private:
                 DivCeil(static_cast<uint64_t>(tiling_->cout), static_cast<uint64_t>(tiling_->c0)) * tiling_->c0);
             kTotal_ = static_cast<uint32_t>(static_cast<uint64_t>(coutAlign_) * tiling_->hk * tiling_->wk);
         }
+        // Fractal_Z 按 [cout1][hk*wk][cin1][cout0][cin0] 组织：一个 512B 分形 = c0 x 16 元素，
+        // 故每行元素数 = AlignUp16(cin) * c0，行数 = cout1 * hk * wk。
+        const uint32_t fzC0 = tiling_->c0 == 0 ? 1U : tiling_->c0;
+        fzRowElems_ = static_cast<uint32_t>(Convolution3DBackpropFunc::AlignUp16(tiling_->cin) * fzC0);
+        fzRowCnt_ = static_cast<uint32_t>(static_cast<uint64_t>(coutAlign_) / fzC0 * hkWk_);
         kIter_ = static_cast<uint32_t>(DivCeil(static_cast<uint64_t>(kTotal_), static_cast<uint64_t>(tiling_->baseK)));
         mCnt_ = DivCeil(hiWi_, tiling_->singleCoreM);
         // A16W8 fractal_z 多组时 singleCoreCin 为段宽，nCnt_ 即 Gopt；其余恒 1。
@@ -169,7 +196,11 @@ private:
         a1BufBytes_ = a1ElemCount_ * sizeof(dedyType);
         b1OffBytes_ = a1Pbuffer_ * a1BufBytes_;
         if constexpr (IS_A16W8_FZ) {
-            b1ElemCount_ = static_cast<uint32_t>(static_cast<uint64_t>(tiling_->group) * segElemCount_);
+            // 分组全载：一次驻留全部 N 段（group 个）；非分组场景只驻留当前段。
+            b1ElemCount_ = staticAllSegs_ ?
+                               static_cast<uint32_t>(static_cast<uint64_t>(tiling_->group) * segElemCount_) :
+                               static_cast<uint32_t>(hkWk_ * coutAlign_ *
+                                                     Convolution3DBackpropFunc::AlignUp16(tiling_->singleCoreCin));
         } else {
             b1ElemCount_ = static_cast<uint32_t>(hkWk_ * coutAlign_ *
                                                  Convolution3DBackpropFunc::AlignUp16(tiling_->singleCoreCin));
@@ -199,13 +230,22 @@ private:
     __aicore__ inline uint32_t GetBiasL1SizeBytes() const
     {
         // bias 区按 64B 对齐，保证后续 scale 起始地址 64B 对齐，避免 AIC error。
-        if constexpr (IS_A16W8_FZ) {
+        if (staticAllSegs_) {
             return DivCeil(tiling_->cin * sizeof(biasType), SMALL_KERNEL_BIAS_L1_ALIGN_BYTES) *
                    SMALL_KERNEL_BIAS_L1_ALIGN_BYTES;
         }
         return DivCeil(tiling_->singleCoreCin * sizeof(biasType), SMALL_KERNEL_BIAS_L1_ALIGN_BYTES) *
                SMALL_KERNEL_BIAS_L1_ALIGN_BYTES;
     }
+
+    // 静态区（B1/bias/scale）驻留的 N 元素个数
+    __aicore__ inline uint32_t GetStaticResidentN() const
+    {
+        return staticAllSegs_ ? tiling_->cin : tiling_->singleCoreCin;
+    }
+
+    // 静态区内的 N 轴读取偏移：全段驻留时按段起点取，单段驻留时固定为 0
+    __aicore__ inline uint32_t GetStaticReadOffset(uint32_t nStart) const { return staticAllSegs_ ? nStart : 0; }
 
     __aicore__ inline uint32_t GetBiasL1ElemCount() const { return GetBiasL1SizeBytes() / sizeof(biasType); }
 
@@ -221,7 +261,7 @@ private:
         uint32_t afterScale0 = GetScale0L1OffBytes();
         if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                afterScale0 += (IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin) * sizeof(scale0Type);
+                afterScale0 += GetStaticResidentN() * sizeof(scale0Type);
             }
         }
         return (afterScale0 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
@@ -229,9 +269,9 @@ private:
 
     __aicore__ inline void InitStaticL1(uint32_t nIdx)
     {
-        if constexpr (IS_A16W8_FZ) {
+        LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
+        if (staticAllSegs_) {
             // Load B1 fractal_z full load + bias/scale full load cin
-            LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
             LoadWeightL1(b1, 0, tiling_->cin, Convolution3DBackpropFunc::AlignUp16(tiling_->cin));
             LoadBiasScaleL1(0, tiling_->cin);
         } else {
@@ -240,10 +280,25 @@ private:
             if (nStart + curN > tiling_->cin) {
                 curN = tiling_->cin - nStart;
             }
-            LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
             LoadWeightL1(b1, nStart, curN, Convolution3DBackpropFunc::AlignUp16(curN));
             LoadBiasScaleL1(nStart, curN);
         }
+    }
+
+    // 保证本基本块所需 N 段的静态区（B1/bias/scale）已驻留；N 段切换时重载并与 MTE1 消费同步。
+    // 调用点位于基本块体首部，此时上一基本块的 MTE1 读 B1 已由尾部 M_MTE1 等待收敛。
+    __aicore__ inline void EnsureStaticL1(uint32_t nIdx)
+    {
+        if (staticAllSegs_ && loadedSegIdx_ >= 0) {
+            return;
+        }
+        if (loadedSegIdx_ == static_cast<int32_t>(nIdx)) {
+            return;
+        }
+        InitStaticL1(nIdx);
+        loadedSegIdx_ = static_cast<int32_t>(nIdx);
+        SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_MTE2_L1_STATIC);
+        WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_MTE2_L1_STATIC);
     }
 
     __aicore__ inline void PreloadSmallBlockA1(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf)
@@ -327,7 +382,6 @@ private:
         if (a1Pbuffer_ > 1 && curRound > 1) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
         }
-        InitStaticL1(nIdx);
         if (a1Pbuffer_ == 1) {
             CalSmallBlockSingleBuffer(curRound, blockIdx, batchIdx, mIdx, nIdx);
         } else {
@@ -338,12 +392,23 @@ private:
 
     __aicore__ inline void CalSmallBlockIdx(uint64_t basicBlockIdx, uint32_t& batchIdx, uint32_t& mIdx, uint32_t& nIdx)
     {
-        uint64_t mnCnt = mCnt_ * nCnt_;
-        batchIdx = static_cast<uint32_t>(basicBlockIdx / mnCnt);
-        basicBlockIdx -= static_cast<uint64_t>(batchIdx) * mnCnt;
-        mIdx = basicBlockIdx / nCnt_;
-        basicBlockIdx -= static_cast<uint64_t>(mIdx) * nCnt_;
-        nIdx = basicBlockIdx;
+        if (staticAllSegs_) {
+            // N 轴已由 group 全载，N 走最内层（保持原映射）
+            uint64_t mnCnt = mCnt_ * nCnt_;
+            batchIdx = static_cast<uint32_t>(basicBlockIdx / mnCnt);
+            basicBlockIdx -= static_cast<uint64_t>(batchIdx) * mnCnt;
+            mIdx = basicBlockIdx / nCnt_;
+            basicBlockIdx -= static_cast<uint64_t>(mIdx) * nCnt_;
+            nIdx = static_cast<uint32_t>(basicBlockIdx);
+            return;
+        }
+        // N 轴走最外层：单核连续多轮次尽量停留在同一 N 段，摊薄 B1/bias/scale 重载。
+        uint64_t batchMCnt = static_cast<uint64_t>(tiling_->batch) * mCnt_;
+        nIdx = static_cast<uint32_t>(basicBlockIdx / batchMCnt);
+        basicBlockIdx -= static_cast<uint64_t>(nIdx) * batchMCnt;
+        batchIdx = static_cast<uint32_t>(basicBlockIdx / mCnt_);
+        basicBlockIdx -= static_cast<uint64_t>(batchIdx) * mCnt_;
+        mIdx = static_cast<uint32_t>(basicBlockIdx);
     }
 
     __aicore__ inline bool GetSmallBlockRange(uint32_t mIdx, uint32_t nIdx, uint32_t& mStart, uint32_t& nStart,
@@ -385,7 +450,7 @@ private:
                                              uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
                                              uint32_t curN, uint32_t nIdx, event_t a1EventId, bool needReuseA1)
     {
-        const LocalTensor<filterType> b1Seg = b1[IS_A16W8_FZ ? static_cast<uint32_t>(nIdx) * segElemCount_ : 0];
+        const LocalTensor<filterType> b1Seg = b1[staticAllSegs_ ? static_cast<uint32_t>(nIdx) * segElemCount_ : 0];
         MmadParams mmCommand;
         mmCommand.m = curMAlign;
         mmCommand.n = curNAlign;
@@ -445,6 +510,8 @@ private:
         uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
         uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
         event_t a1EventId = GetA1EventId(a1Buf);
+        // N 段切换时重载 B1/bias/scale：落在基本块首部，上一块的 MTE1 读已完成
+        EnsureStaticL1(nIdx);
         SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
         uint32_t localHoStart = 0;

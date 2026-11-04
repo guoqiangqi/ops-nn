@@ -73,8 +73,8 @@ __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batc
     InitL1ZeroDedy(a1);
     uint32_t coutStart = 0;
     uint32_t curCout = tiling_->cout;
-    if constexpr (IS_A16W8_FZ) {
-        // A16W8 fractal_z：按物理段加载本段有效 Cout 通道，padding 保持零初始化。
+    if (staticAllSegs_) {
+        // A16W8 fractal_z 分组全载：K 轴为该组 coutG，按物理段加载本段有效 Cout 通道，padding 保持零初始化。
         coutStart = nIdx * tiling_->coutG;
         curCout = tiling_->coutG;
         if (coutStart + curCout > tiling_->cout) {
@@ -109,32 +109,53 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
                                     uint32_t curNAlign)
 {
     InitL1ZeroFilter(b1);
-    uint64_t srcOffset = static_cast<uint64_t>(nStart);
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
         DataCopyPadExtParams<filterType> padParams;
         DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        if constexpr (IS_A16W8_FZ) {
-            // A16W8 fractal_z：整 FZG 一次直搬，段寻址由 LoadBL0 完成。
+        if (staticAllSegs_) {
+            // 分组全载：整 FZG 一次直搬，段寻址由 LoadBL0 完成。
+            dataCopyParams.blockCount = 1;
             dataCopyParams.blockLen = static_cast<uint64_t>(b1ElemCount_) * sizeof(filterType);
-        } else {
-            dataCopyParams.blockLen = static_cast<uint64_t>(Convolution3DBackpropFunc::AlignUp16(tiling_->cin)) *
-                                      AlignUp(tiling_->cout, tiling_->c0) * hkWk_ * sizeof(filterType);
+            dataCopyParams.srcStride = 0;
+            DataCopyPad<filterType>(b1, filterGm_[0], dataCopyParams, padParams);
+            return;
         }
-        dataCopyParams.srcStride = 0;
-        DataCopyPad<filterType>(b1, filterGm_[srcOffset], dataCopyParams, padParams);
-    } else {
-        Dn2NzParams params;
-        params.dnNum = static_cast<uint32_t>(hkWk_);
-        params.dValue = tiling_->cout;
-        params.nValue = curN;
-        params.srcDnMatrixStride = tiling_->cin;
-        params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
-        params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
-        params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
-        params.dstNzNStride = 1;
-        DataCopy(b1, filterGm_[srcOffset], params);
+        // N 轴分段：源按 [ceil(cout/c0) * hk * wk][AlignUp16(cin) * c0] 组织，
+        // 每行只搬本段 nSeg1 个 512B 分形，落 L1 时按段宽紧凑排布（行 stride = nSeg1_）。
+        const uint64_t fzC0 = tiling_->c0 == 0 ? 1U : tiling_->c0;
+        const uint64_t fracElems = fzC0 * SMALL_KERNEL_FZ_N_GRANULARITY; // 一个 512B 分形的元素数
+        const uint64_t segRowElems = static_cast<uint64_t>(nSeg1_) * fracElems;
+        const uint64_t segRowSrcElems = static_cast<uint64_t>(nStart) / SMALL_KERNEL_FZ_N_GRANULARITY * fracElems;
+        const uint64_t segRowBytes = segRowElems * sizeof(filterType);
+        const uint64_t srcRowStride = (static_cast<uint64_t>(fzRowElems_) - segRowElems) * sizeof(filterType);
+        uint64_t rowDone = 0;
+        while (rowDone < fzRowCnt_) {
+            uint64_t rowCnt = fzRowCnt_ - rowDone;
+            if (rowCnt > SMALL_KERNEL_MAX_COPY_BLOCK_COUNT) {
+                rowCnt = SMALL_KERNEL_MAX_COPY_BLOCK_COUNT;
+            }
+            dataCopyParams.blockCount = static_cast<uint16_t>(rowCnt);
+            dataCopyParams.blockLen = segRowBytes;
+            dataCopyParams.srcStride = srcRowStride;
+            dataCopyParams.dstStride = 0;
+            const uint64_t srcOffset = rowDone * fzRowElems_ + segRowSrcElems;
+            const uint64_t dstOffset = rowDone * segRowElems;
+            DataCopyPad<filterType>(b1[dstOffset], filterGm_[srcOffset], dataCopyParams, padParams);
+            rowDone += rowCnt;
+        }
+        return;
     }
+    uint64_t srcOffset = static_cast<uint64_t>(nStart);
+    Dn2NzParams params;
+    params.dnNum = static_cast<uint32_t>(hkWk_);
+    params.dValue = tiling_->cout;
+    params.nValue = curN;
+    params.srcDnMatrixStride = tiling_->cin;
+    params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
+    params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
+    params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
+    params.dstNzNStride = 1;
+    DataCopy(b1, filterGm_[srcOffset], params);
 }
 
 template <typename channelWiseType>
@@ -160,16 +181,14 @@ __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
     }
     if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(),
-                                            IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
+            LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(), GetStaticResidentN());
             LoadChannelWiseL1<scale0Type>(scaleL1, scale0Gm_[nStart], curN);
         }
     }
     if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (hasSecondOutput_ &&
             tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(),
-                                             IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
+            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(), GetStaticResidentN());
             LoadChannelWiseL1<scale1Type>(scale1L1, scale1Gm_[nStart], curN);
         }
     }
@@ -186,7 +205,7 @@ __aicore__ inline void LoadBiasToBT(uint32_t curN, uint32_t nStart)
         dataCopyParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
     }
 #endif
-    DataCopy(biasBT, biasL1[nStart], dataCopyParams);
+    DataCopy(biasBT, biasL1[GetStaticReadOffset(nStart)], dataCopyParams);
 }
 
 __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1, uint32_t localHoSize,
@@ -242,10 +261,8 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
 
     uint32_t srcBlockBaseN = blockBaseN;
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-        if constexpr (IS_A16W8_FZ) {
-            // 源侧按物理宽 CinPhys/16 寻址，读取量按尾段有效宽 curNAlign。
-            srcBlockBaseN = segCin_ >> 4;
-        }
+        // 源侧按段物理宽（nSeg1_ 个 16 元素粒度）寻址，读取量按尾段有效宽 curNAlign。
+        srcBlockBaseN = nSeg1_;
         params.srcStride = static_cast<int32_t>(srcBlockBaseN);
     } else {
         params.srcStride = -static_cast<int32_t>(blockBaseN);
@@ -339,10 +356,9 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
     if (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        // A16W8 fractal_z：scale 全量 Cin 驻留，按段 nStart 切片。
-        LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(),
-                                        IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
-        Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1[nStart], params);
+        // 全段驻留按段起点切片；单段驻留固定从 0 取。
+        LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(), GetStaticResidentN());
+        Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1[GetStaticReadOffset(nStart)], params);
     } else {
         Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
     }
@@ -355,9 +371,8 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
 #endif
         if (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(),
-                                             IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin);
-            Fixpipe<y1Type, L0cT, CFG_COLUMN_MAJOR>(y1Gm_[dstOffset], c0, scale1L1[nStart], params1);
+            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(), GetStaticResidentN());
+            Fixpipe<y1Type, L0cT, CFG_COLUMN_MAJOR>(y1Gm_[dstOffset], c0, scale1L1[GetStaticReadOffset(nStart)], params1);
         } else {
             Fixpipe<y1Type, L0cT, CFG_COLUMN_MAJOR>(y1Gm_[dstOffset], c0, params1);
         }

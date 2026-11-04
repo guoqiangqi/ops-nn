@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_input_v2_small_kernel_tiling.h
- * \brief small kernel tiling template: N-axis full load, M-axis split, maximize core utilization
+ * \brief small kernel tiling template: N-axis segmented residency, M-axis split, maximize core utilization
  */
 #ifndef CONV3D_BACKPROP_INPUT_V2_SMALL_KERNEL_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_SMALL_KERNEL_TILING_H
@@ -24,6 +24,14 @@
 namespace Ops {
 namespace NN {
 namespace Conv {
+
+// 基本块方案：N 轴段宽 + M 轴单核块大小 + A1 双缓冲开关
+struct SmallKernelBlockPlan {
+    uint64_t singleCoreCin = 0;
+    uint64_t singleCoreM = 0;
+    bool enableA1Db = false;
+    bool valid = false;
+};
 
 class Conv3DDXV2SmallKernelTiling : public Conv3DDXV2InnerProductTiling {
 public:
@@ -42,15 +50,21 @@ protected:
                             const L0TilingParams& l0Params) override;
 
 private:
-    void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
+    bool SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
+    // N 轴段宽候选：全量 cin 优先，容量不足时按 n0 步长从大到小回退
+    bool BuildSmallKernelBlockPlan(SmallKernelBlockPlan& plan) const;
+    bool TrySmallKernelBlockPlan(uint64_t nSeg, SmallKernelBlockPlan& plan) const;
+    bool AllowNSegmentSplit() const;
     uint64_t CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const;
     uint64_t CalcSmallKernelMaxMByL0A(uint32_t al0Pbuffer) const;
     uint64_t CalcSmallKernelCandidateM(uint64_t hwI, uint64_t mCnt, uint64_t maxMByBuffer, uint64_t m0) const;
-    uint64_t CalcSmallKernelCoreScore(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t singleCoreM) const;
-    uint64_t SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
+    uint64_t CalcSmallKernelCoreScore(uint64_t hwI, uint64_t batchCnt, uint64_t nCnt, uint64_t coreNum,
+                                      uint64_t singleCoreM) const;
+    uint64_t SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchCnt, uint64_t nCnt, uint64_t coreNum, uint64_t m0,
                                     uint64_t maxMByBuffer) const;
-    uint64_t SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
-                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C);
+    SmallKernelBlockPlan SelectSmallKernelBlockWithBuffering(uint64_t hwI, uint64_t batchCnt, uint64_t nCnt,
+                                                             uint64_t coreNum, uint64_t m0, uint64_t maxM,
+                                                             uint64_t nSeg) const;
     bool HasSupportedSmallKernelDimensions() const;
     bool HasSupportedSmallKernelFormats() const;
     bool HasSupportedSmallKernelPadding() const;
@@ -62,10 +76,11 @@ private:
     // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
-    uint64_t CalcSmallKernelL1FixedSize() const;
-    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const;
-    // B1 整 FZG 一次直搬（全载 Cin，blockCount=1）：校验单块 blockLen 上限。
-    bool ValidateLoadB1Copy() const;
+    // 静态区（B1 + bias + scale）大小，随 N 轴段宽 nSeg 变化
+    uint64_t CalcSmallKernelL1FixedSize(uint64_t nSeg) const;
+    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer, uint64_t nSeg) const;
+    // B1 单块 blockLen / blockCount 上限校验（按当前 N 段驻留口径）
+    bool ValidateLoadB1Copy(uint64_t nSeg) const;
     bool CheckSmallKernelEnable();
 
     bool enableA1Db_ = false;
