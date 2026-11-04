@@ -290,12 +290,9 @@ TEST_P(ExtendConvTransposeV2TilingRunTime, general_cases)
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << "transpose>>>>>>>>>>>>>>>>>>" << tiling_data_result << std::endl;
-    // TODO: tilingData/模板简化后 tiling_data 与 tiling_key golden 需在 Linux 上跑 host UT 重新采集后回填。
-    if (!param.tiling_data.empty()) {
-        ASSERT_EQ(*tiling_key, param.tiling_key);
-        ASSERT_EQ(*block_dim, param.block_dim);
-        ASSERT_EQ(tiling_data_result, param.tiling_data);
-    }
+    ASSERT_EQ(*tiling_key, param.tiling_key);
+    ASSERT_EQ(*block_dim, param.block_dim);
+    ASSERT_EQ(tiling_data_result, param.tiling_data);
 }
 
 const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "tiling_type": "binary",
@@ -997,9 +994,9 @@ ExtendConvTransposeV2TilingTestParam cases_params_fuse[] = {
      0,
      true,
      true,
-     0,
-     0,
-     "",
+     8,
+     262146,
+     "8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 0 1 64 64 64 64 2 2 1 176 160 1 352 320 1 2 2 1 1 1 2 2 0 0 0 1 1 1 1 1 1 1 64 64 1 512 32 64 1 1 1 1 512 0 0 0 0 0 0 0 0 13 ",
      "",
      true,
      false,
@@ -1042,9 +1039,9 @@ ExtendConvTransposeV2TilingTestParam cases_params_fuse[] = {
      0,
      true,
      true,
-     0,
-     0,
-     "",
+     8,
+     262146,
+     "8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 2 1 64 64 64 64 2 2 1 176 160 1 352 320 1 2 2 1 1 1 2 2 0 0 0 1 1 1 1 1 1 1 64 64 1 512 32 64 1 1 1 1 512 0 0 0 0 0 0 0 0 13 ",
      "",
      true,
      false,
