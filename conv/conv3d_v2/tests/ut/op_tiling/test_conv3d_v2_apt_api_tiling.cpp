@@ -4685,3 +4685,134 @@ TEST_F(TestConv3dV2Tiling, CheckShapeAndSetHF32)
     EXPECT_FALSE(testTiling.hf32TransMode);
 
 }
+
+// ============================================================================
+// Conv3dTiling::GetTiling(BasicBlockInfo&, tilingData, apiStrategy) wrapper.
+// The BBmode path is only selected on DAV_9201/9202, so drive it directly with
+// the phase-1 ConvBasicBlock result.
+// ============================================================================
+#include "conv/conv3d_v2/op_kernel/conv3d_v2_tiling_data.h"
+
+TEST_F(TestConv3dV2Tiling, BBmode_GetTilingWrapper)
+{
+    constexpr uint32_t AIC_NUM_9201 = 64;
+    PlatformInfo platform960DT = SetPlatFormInfo_960DT();
+    conv_tiling::Conv3dTiling testTiling(platform960DT);
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::NCDHW, ConvDtype::BFLOAT16);
+    testTiling.SetFmapType(TPosition::GM, ConvFormat::NCDHW, ConvDtype::BFLOAT16);
+    testTiling.SetOutputType(TPosition::CO1, ConvFormat::NCDHW, ConvDtype::BFLOAT16);
+    testTiling.SetBiasType(TPosition::GM, ConvFormat::ND, ConvDtype::BFLOAT16);
+    testTiling.InferCubeInfo();
+
+    testTiling.shapeInfo.orgCo = 128;
+    testTiling.shapeInfo.orgCi = 64;
+    testTiling.shapeInfo.orgHi = 32;
+    testTiling.shapeInfo.orgWi = 32;
+    testTiling.shapeInfo.orgDi = 32;
+    testTiling.shapeInfo.orgkH = 3;
+    testTiling.shapeInfo.orgkW = 3;
+    testTiling.shapeInfo.orgkD = 3;
+    testTiling.shapeInfo.singlekH = 3;
+    testTiling.shapeInfo.singlekW = 3;
+    testTiling.shapeInfo.singlekD = 3;
+    testTiling.shapeInfo.singleCi = 64;
+    testTiling.shapeInfo.orgHo = 30;
+    testTiling.shapeInfo.orgWo = 30;
+    testTiling.shapeInfo.orgDo = 30;
+    testTiling.shapeInfo.singleM = 30 * 30;
+    testTiling.shapeInfo.singleCo = 128;
+    testTiling.shapeInfo.singleHo = 30;
+    testTiling.shapeInfo.singleWo = 30;
+    testTiling.shapeInfo.singleDo = 30;
+    testTiling.shapeInfo.singleBatch = 2;
+    testTiling.attrInfo.strideH = 1;
+    testTiling.attrInfo.strideW = 1;
+    testTiling.attrInfo.strideD = 1;
+    testTiling.attrInfo.dilationH = 1;
+    testTiling.attrInfo.dilationW = 1;
+    testTiling.attrInfo.dilationD = 1;
+    testTiling.attrInfo.groups = 1;
+    testTiling.hasBias = false;
+    testTiling.enableInnerBatch = false;
+    testTiling.innerBatch = 1;
+    testTiling.optGroupFlag = false;
+
+    ConvAscendcShapesInfo bbShapeInfo;
+    bbShapeInfo.batch = 2;
+    bbShapeInfo.ci = 64;
+    bbShapeInfo.hi = 32;
+    bbShapeInfo.wi = 32;
+    bbShapeInfo.di = 32;
+    bbShapeInfo.co = 128;
+    bbShapeInfo.kh = 3;
+    bbShapeInfo.kw = 3;
+    bbShapeInfo.kd = 3;
+    bbShapeInfo.ho = 30;
+    bbShapeInfo.wo = 30;
+    bbShapeInfo.dout = 30;
+    ConvAscendcAttrInfo bbAttrInfo;
+    bbAttrInfo.strideH = 1;
+    bbAttrInfo.strideW = 1;
+    bbAttrInfo.strideD = 1;
+    bbAttrInfo.dilationH = 1;
+    bbAttrInfo.dilationW = 1;
+    bbAttrInfo.dilationD = 1;
+    bbAttrInfo.groups = 1;
+    ConvAscendcDescInfo bbDescInfo;
+    bbDescInfo.weightDtype = ge::DT_BF16;
+    bbDescInfo.fMapDtype = ge::DT_BF16;
+    bbDescInfo.biasDtype = ge::DT_BF16;
+    bbDescInfo.outDtype = ge::DT_BF16;
+    ConvOpsConstParams bbConvOpsConstParams;
+    bbConvOpsConstParams.m0 = 16;
+    bbConvOpsConstParams.n0 = 16;
+    bbConvOpsConstParams.k0 = 16;
+    ConvAscendcTilingFlag bbFlagInfo;
+    PlatformInfo bbPlatformInfo = platform960DT;
+    ConvOriGroupInfo bbOriGroupInfo;
+    ConvOptGroupInfo bbOptGroupInfo;
+    FixpipeInfo bbFixpipeInfo;
+
+    auto strategy = std::make_shared<conv_tiling::Conv3DBasicBlockStrategy>();
+    conv_tiling::BBCommonParams params = {bbShapeInfo,    bbDescInfo,
+                                          bbAttrInfo,     bbConvOpsConstParams,
+                                          bbFlagInfo,     ConvAscendcFeatureFlag::IS_LOAD3D_FLAG,
+                                          bbPlatformInfo, AIC_NUM_9201,
+                                          MEM_SIZE_512K,  MEM_SIZE_256K,
+                                          bbOriGroupInfo, bbOptGroupInfo,
+                                          bbFixpipeInfo,  &testTiling,
+                                          false,          1};
+    conv_tiling::BasicBlockInfo basicBlockInfo;
+    conv_tiling::ConvBasicBlock flow(params, basicBlockInfo, strategy);
+    ASSERT_TRUE(flow.SelectMModeAlgorithm());
+    flow.BasicBlock();
+    basicBlockInfo.aicoreNum = AIC_NUM_9201;
+    // Emulate the production Conv3dOpTilingSetShape step that runs between the two phases.
+    testTiling.outputOrder = static_cast<int8_t>(conv_tiling::OutputOrder::M);
+    testTiling.shapeInfo.singleM = 30 * 30;
+    testTiling.shapeInfo.singleDo = 30;
+    testTiling.shapeInfo.singleCo = 128;
+    testTiling.shapeInfo.singleBatch = 2;
+    // On DAV_9201 the memory-bound path leaves the batch/M dims to the BBmode phase 2.
+    if (basicBlockInfo.mDim == 0) {
+        basicBlockInfo.mDim = 1;
+    }
+    if (basicBlockInfo.batchDim == 0) {
+        basicBlockInfo.batchDim = 1;
+    }
+    if (basicBlockInfo.nDim == 0) {
+        basicBlockInfo.nDim = 1;
+    }
+    if (basicBlockInfo.iterateMNOrder == conv_tiling::IterateMNOrder::INVALID) {
+        basicBlockInfo.iterateMNOrder = conv_tiling::IterateMNOrder::ITER_M_FST;
+    }
+    ASSERT_GT(basicBlockInfo.mTile, 0U);
+    ASSERT_GT(basicBlockInfo.nTile, 0U);
+
+    auto apiStrategy = std::make_shared<conv_tiling::Conv3DAPIStrategy>();
+    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2 tilingData;
+    EXPECT_TRUE(testTiling.GetTiling(basicBlockInfo, tilingData, apiStrategy));
+    EXPECT_GT(tilingData.kernelH, 0u);
+    EXPECT_GT(tilingData.kernelW, 0u);
+    EXPECT_GT(tilingData.kernelD, 0u);
+}
