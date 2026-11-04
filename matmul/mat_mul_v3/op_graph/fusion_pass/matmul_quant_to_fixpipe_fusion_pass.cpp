@@ -14,6 +14,7 @@
 #include <cstring>
 #include <set>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include "acl/acl_rt.h"
 #include "ge/compliant_node_builder.h"
@@ -531,21 +532,36 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
 
     Status RemoveUnusedConstInputs()
     {
+        if (constInputs.empty()) {
+            return GRAPH_SUCCESS;
+        }
+        // A successful replacement removes the original MatMul. Use an index because
+        // FindNodeByName reports an error for this expected miss.
+        const auto nodes = graph->GetDirectNode();
+        std::unordered_map<std::string, GNode> liveNodes;
+        liveNodes.reserve(nodes.size());
+        for (const auto& node : nodes) {
+            liveNodes.emplace(GetNodeName(node), node);
+        }
         for (const auto& input : constInputs) {
             // A failed replacement leaves its MatMul in the graph.
-            if (graph->FindNodeByName(input.first.c_str())) {
+            if (liveNodes.find(input.first) != liveNodes.end()) {
                 continue;
             }
-            auto node = graph->FindNodeByName(input.second.c_str());
-            if (!node) {
+            const auto constant = liveNodes.find(input.second);
+            if (constant == liveNodes.end()) {
                 continue;
             }
-            bool used = !node->GetOutControlNodes().empty();
-            for (size_t output = 0; output < node->GetOutputsSize(); ++output) {
-                used = used || !node->GetOutDataNodesAndPortIndexs(output).empty();
+            auto& node = constant->second;
+            bool used = !node.GetOutControlNodes().empty();
+            for (size_t output = 0; output < node.GetOutputsSize(); ++output) {
+                used = used || !node.GetOutDataNodesAndPortIndexs(output).empty();
             }
-            if (!used && graph->RemoveNode(*node) != GRAPH_SUCCESS) {
-                return GRAPH_FAILED;
+            if (!used) {
+                if (graph->RemoveNode(node) != GRAPH_SUCCESS) {
+                    return GRAPH_FAILED;
+                }
+                liveNodes.erase(constant);
             }
         }
         return GRAPH_SUCCESS;
