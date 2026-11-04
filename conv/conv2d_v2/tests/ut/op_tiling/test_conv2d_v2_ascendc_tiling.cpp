@@ -25,6 +25,7 @@
 #include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "../../../op_kernel/conv2d_v2_tiling_data.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base_utils.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
 #include "test_conv2d_v2_ascendc_utils_tiling.h"
@@ -33,6 +34,10 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 using namespace conv_tiling_utils;
+
+namespace conv_ut {
+void ResetConv2dTilingCacheSocVersion();
+}
 
 namespace {
 struct TilingParam {
@@ -872,10 +877,19 @@ struct Conv2DParams {
     bool isErrorCaseFlag;
     std::string format;
     std::string npuArch = "3510";
+    // Optional storage format override for the weight (e.g. "NHWC" for FullMN cases).
+    // Empty means the format is derived from `format` as before.
+    std::string weightFormat = "";
+    // Optional feature marker: "", "aswt" or "fullmn"; used for feature specific checks.
+    std::string feature = "";
 };
 
 void Conv2DTestCase(const Conv2DParams& params)
 {
+    // The tiling cache is a process-level singleton. Reset its architecture before each case so
+    // that DAV_9201 feature cases (ASWT / FullMN) and DAV_3510 cases do not contaminate each other.
+    conv_ut::ResetConv2dTilingCacheSocVersion();
+
     bool hasBias = params.isHasBias == 1;
     bool hasScale = params.isHasScale == 1;
     // Extract padding, strides, and dilations
@@ -904,10 +918,17 @@ void Conv2DTestCase(const Conv2DParams& params)
     ge::Format fmapFormat = ge::FORMAT_NCHW;
     ge::Format weightFormat = ge::FORMAT_NCHW;
     ge::Format outputFormat = ge::FORMAT_NCHW;
+    if (params.weightFormat == "NHWC") {
+        weightFormat = ge::FORMAT_NHWC;
+    }
 
     // Set shapes
     gert::StorageShape featuremap = {{batch, cin, hi, wi}, {batch, cin, hi, wi}};
     gert::StorageShape weight = {{cout, cin / params.groups, kH, kW}, {cout, cin / params.groups, kH, kW}};
+    if (params.weightFormat == "NHWC") {
+        // NHWC weight layout: [N, H, W, C]
+        weight = {{cout, kH, kW, cin / params.groups}, {cout, kH, kW, cin / params.groups}};
+    }
     gert::StorageShape bias = {{cout}, {cout}};
     gert::StorageShape quantScale = {{cout}, {cout}};
     gert::StorageShape offset_w;
@@ -1031,6 +1052,21 @@ void Conv2DTestCase(const Conv2DParams& params)
     }
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    const uint64_t rawTilingKey = tiling_context->GetTilingKey();
+    if (params.feature == "fullmn") {
+        // PostTiling takes the MN-full-load-K-partial branch: the buffer holds the dedicated struct.
+        EXPECT_EQ(rawTilingKey & 0x3ULL, 1ULL) << "fmpTiling must be ONLY_M_FULLLOAD_AL1_AL0";
+        EXPECT_EQ((rawTilingKey >> 2) & 0x3ULL, 1ULL) << "weightTiling must be ONLY_N_FULLLOAD_BL1_BL0";
+        EXPECT_EQ((rawTilingKey >> 4) & 0x3ULL, 3ULL) << "L1 pingpong must be all open";
+        EXPECT_EQ((rawTilingKey >> 6) & 0x3ULL, 3ULL) << "L0 pingpong must be all open";
+        EXPECT_EQ((rawTilingKey >> 8) & 0x1ULL, 1ULL) << "output order must be M mode";
+        EXPECT_EQ((rawTilingKey >> 9) & 0x3ULL, 0ULL) << "group type must be normal conv";
+        EXPECT_EQ((rawTilingKey >> 23) & 0x1ULL, 0ULL) << "ASWT must be disabled";
+        EXPECT_EQ(tiling_context->GetRawTilingData()->GetDataSize(),
+                  sizeof(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling));
+        EXPECT_GT(tiling_context->GetBlockDim(), 0U);
+        return;
+    }
     auto buf = reinterpret_cast<TilingParam*>(tiling_context->GetRawTilingData()->GetData());
     TilingParam tilingParam = *buf;
     uint64_t tilingKey = tiling_context->GetTilingKey();
@@ -1050,6 +1086,26 @@ void Conv2DTestCase(const Conv2DParams& params)
     if (tilingParam.batchDim > 0 && tilingParam.hoDim > 0 && tilingParam.nDim > 0 && tilingParam.groupDim > 0) {
         CheckValidTilingData(tilingParam, dtypeSize, padsVec, hasScale, tilingKey, compile_info);
     }
+
+    if (params.feature == "aswt") {
+        EXPECT_EQ((tilingKey >> 23) & 0x1ULL, 1ULL) << "ASWT tiling key bit must be set";
+        EXPECT_GT(tilingParam.mWindows, 0U);
+        EXPECT_GT(tilingParam.adaptBaseM, 0U);
+        EXPECT_GT(tilingParam.adaptBaseN, 0U);
+        EXPECT_LE(tilingParam.adaptBaseM, tilingParam.hoL0);
+        EXPECT_LE(tilingParam.adaptBaseN, tilingParam.nL0);
+        EXPECT_EQ(tilingParam.groups, 1U);
+        EXPECT_EQ(tilingParam.innerBatch, 1U);
+        EXPECT_EQ(tilingParam.hoL1, tilingParam.hoL0);
+        EXPECT_EQ(tilingParam.nBL1, tilingParam.nL0);
+        // DAV_9201 ASWT sets block dim to the whole core number.
+        EXPECT_EQ(tiling_context->GetBlockDim(), compile_info.aicoreNum);
+        EXPECT_GT(tilingParam.tailRegionOrgN[0], 0U);
+        EXPECT_EQ(tilingParam.tailRegionOrgN[0], tilingParam.cout);
+        EXPECT_GT(tilingParam.tailRegionCuts[0] + tilingParam.tailRegionCuts[1] + tilingParam.tailRegionCuts[2], 0U);
+    }
+    // Leave the process-level cache in its default state for the following test suites.
+    conv_ut::ResetConv2dTilingCacheSocVersion();
 }
 } // namespace
 
@@ -8314,4 +8370,100 @@ INSTANTIATE_TEST_CASE_P(NewConv2dCases, Conv2dParameterizedTest,
                                                        1,
                                                        "SPECIFIC",
                                                        true,
-                                                       "NCHW"}));
+                                                       "NCHW"},
+                                          // ASWT (DAV_9201): many output tiles but the core split cannot fill all cores.
+                                          Conv2DParams{{25, 1024, 64, 64},
+                                                       {16, 3, 3},
+                                                       {1, 1, 1, 1},
+                                                       {1, 1},
+                                                       {1, 1},
+                                                       ge::DT_FLOAT16,
+                                                       1,
+                                                       0,
+                                                       false,
+                                                       1,
+                                                       "SPECIFIC",
+                                                       false,
+                                                       "NCHW",
+                                                       "9201",
+                                                       "",
+                                                       "aswt"},
+                                          Conv2DParams{{25, 512, 64, 64},
+                                                       {16, 3, 3},
+                                                       {1, 1, 1, 1},
+                                                       {1, 1},
+                                                       {1, 1},
+                                                       ge::DT_FLOAT16,
+                                                       1,
+                                                       0,
+                                                       false,
+                                                       1,
+                                                       "SPECIFIC",
+                                                       false,
+                                                       "NCHW",
+                                                       "9201",
+                                                       "",
+                                                       "aswt"},
+                                          // FullMN (DAV_9201): NCHW fmap/out with NHWC filter, K partially loaded.
+                                          Conv2DParams{{1, 4096, 16, 16},
+                                                       {16, 3, 3, 4096},
+                                                       {1, 1, 1, 1},
+                                                       {1, 1},
+                                                       {1, 1},
+                                                       ge::DT_FLOAT16,
+                                                       1,
+                                                       0,
+                                                       false,
+                                                       1,
+                                                       "SPECIFIC",
+                                                       false,
+                                                       "NCHW",
+                                                       "9201",
+                                                       "NHWC",
+                                                       "fullmn"},
+                                          Conv2DParams{{1, 2048, 32, 32},
+                                                       {16, 3, 3, 2048},
+                                                       {1, 1, 1, 1},
+                                                       {1, 1},
+                                                       {1, 1},
+                                                       ge::DT_FLOAT16,
+                                                       1,
+                                                       0,
+                                                       false,
+                                                       1,
+                                                       "SPECIFIC",
+                                                       false,
+                                                       "NCHW",
+                                                       "9201",
+                                                       "NHWC",
+                                                       "fullmn"},
+                                          // OptGroup vselr (DAV_9201): 3x3 kernel, small opt-group channels -> vselr enabled.
+                                          Conv2DParams{{1, 512, 16, 16},
+                                                       {64, 3, 3},
+                                                       {1, 1, 1, 1},
+                                                       {1, 1},
+                                                       {1, 1},
+                                                       ge::DT_FLOAT16,
+                                                       1,
+                                                       0,
+                                                       false,
+                                                       8,
+                                                       "SPECIFIC",
+                                                       false,
+                                                       "NCHW",
+                                                       "9201"},
+                                          // OptGroup vselr (DAV_9201): large opt-group channels -> vselr rejected.
+                                          Conv2DParams{{1, 2048, 16, 16},
+                                                       {64, 3, 3},
+                                                       {1, 1, 1, 1},
+                                                       {1, 1},
+                                                       {1, 1},
+                                                       ge::DT_FLOAT16,
+                                                       1,
+                                                       0,
+                                                       false,
+                                                       8,
+                                                       "SPECIFIC",
+                                                       false,
+                                                       "NCHW",
+                                                       "9201"}));
