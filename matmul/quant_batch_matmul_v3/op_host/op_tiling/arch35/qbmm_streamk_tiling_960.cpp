@@ -166,7 +166,7 @@ ge::graphStatus QBMMV3StreamKTiling960::DoOpTiling()
 
 bool QBMMV3StreamKTiling960::CalcBasicBlockV2()
 {
-    BaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, 1UL, context_->GetPlatformInfo());
+    BaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, 1UL);
     bool isValid = baseBlockSk.Compute(BaseBlockMode::STREAMK);
     if (!isValid) {
         return false;
@@ -198,7 +198,7 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
         return false;
     }
 
-    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, 1UL, context_->GetPlatformInfo());
+    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, 1UL);
     bool isLoadBalanceValid = baseBlockDatabalance.Compute(BaseBlockMode::LOAD_BALANCE);
     if (!isLoadBalanceValid) {
         return true;
@@ -211,7 +211,7 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
     uint64_t awstKl1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * baseBlockAwst.baseK;
 
     SocSpecifyParams socParams;
-    if (!GetSocSpecAdjustBalanceInfo(inputParams_, compileInfo_, context_->GetPlatformInfo(), socParams)) {
+    if (!GetSocSpecAdjustBalanceInfo(inputParams_, compileInfo_, socParams)) {
         return false;
     }
 

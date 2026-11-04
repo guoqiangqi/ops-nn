@@ -263,7 +263,7 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
                     return false);
 
     SocSpecifyParams socSpecAdjustBalanceInfo;
-    if (!GetSocSpecAdjustBalanceInfo(inputParams_, compileInfo_, platformInfo_, socSpecAdjustBalanceInfo)) {
+    if (!GetSocSpecAdjustBalanceInfo(inputParams_, compileInfo_, socSpecAdjustBalanceInfo)) {
         // 平台规格不可得时退回初始基块，保持功能可用。
         OP_LOGE(inputParams_.opName, "SocSpecAdjustBalanceInfo is not found on this platform.");
         baseBlockRes_ = baseBlockInit;

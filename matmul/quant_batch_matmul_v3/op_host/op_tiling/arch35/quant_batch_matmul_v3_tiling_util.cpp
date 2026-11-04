@@ -136,11 +136,10 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const SocSpecifyPara
 
 } // namespace
 
-bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
-                                 fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo)
+void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo)
 {
     if (platformInfo == nullptr) {
-        return false;
+        return;
     }
     std::string coreCntStr = std::to_string(LB_DEFAULT_CORE_CNT);
     std::string ddrRateStr = std::to_string(LB_DEFAULT_DDR_RATE);
@@ -154,13 +153,22 @@ bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams, const 
 
     outInfo.freq = static_cast<double>(LbStrToPositiveIntWithDefault(freqStr, LB_DEFAULT_FREQ_MHZ)) /
                    static_cast<double>(GHZ_TO_MHZ);
-    // 解析结果（含字符串 "0"）为 0 时统一回退默认规格，保证 hbmBw/l2Bw/computePower 恒大于 0。
+    // 解析结果（含字符串 "0"）为 0 时统一回退默认规格，保证 hbmBw/l2Bw 恒大于 0。
     int64_t coreCnt = LbStrToPositiveIntWithDefault(coreCntStr, LB_DEFAULT_CORE_CNT);
     int64_t ddrRate = LbStrToPositiveIntWithDefault(ddrRateStr, LB_DEFAULT_DDR_RATE);
     int64_t l2Rate = LbStrToPositiveIntWithDefault(l2RateStr, LB_DEFAULT_L2_RATE);
     outInfo.hbmBw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(ddrRate) / LB_KB_SIZE;
     outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
+}
 
+bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
+                                 const QuantBatchMatmulV3CompileInfo& compileInfo, SocSpecifyParams& outInfo)
+{
+    // socSpec 未被 TilingParse/InitCompileInfo 填充时保守返回 false，等价旧版拿不到 platformInfo 的行为。
+    if (compileInfo.socSpec.freq <= 0.0 || compileInfo.socSpec.hbmBw <= 0.0 || compileInfo.socSpec.l2Bw <= 0.0) {
+        return false;
+    }
+    outInfo = compileInfo.socSpec;
     // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
     if (compileInfo.npuArch == NpuArch::DAV_9202 &&
         (inputParams.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ||
@@ -171,26 +179,24 @@ bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams, const 
     return true;
 }
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
-                     fe::PlatFormInfos* platformInfo)
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
     bool isSupportedOutputDtype = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
     bool isSupportedScaleDtype = (inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0) ||
-                                 (inputParams.isHif4PerGroup &&
-                                  inputParams.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE);
+                                 (inputParams.isHif4PerGroup && inputParams.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE);
     uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
     uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
     // 内轴 MTE2 burst 对齐 128B。
     constexpr uint64_t innerAxisAlignSize = 128UL;
     bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
                               GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
-    if (!HasPerGroupScale(inputParams) || !isSupportedScaleDtype || !IsTensorapiCapable() ||
-        !isSupportedOutputDtype || !isInnerAxisAligned) {
+    if (!HasPerGroupScale(inputParams) || !isSupportedScaleDtype || !IsTensorapiCapable() || !isSupportedOutputDtype ||
+        !isInnerAxisAligned) {
         return false;
     }
-    // 读取平台带宽/算力规格（自适应 A5/A6 芯片），获取失败则保守地不走 L0C ping-pong。
+    // 读取 compileInfo 缓存的平台带宽/算力规格（自适应 A5/A6 芯片），获取失败则保守地不走 L0C ping-pong。
     SocSpecifyParams socParams;
-    if (!GetSocSpecAdjustBalanceInfo(inputParams, compileInfo, platformInfo, socParams)) {
+    if (!GetSocSpecAdjustBalanceInfo(inputParams, compileInfo, socParams)) {
         return false;
     }
     return IsMxCubeBound(inputParams, socParams, compileInfo.aicNum);

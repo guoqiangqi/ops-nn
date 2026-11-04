@@ -17,7 +17,6 @@
 #include <cstdint>
 
 #include "graph/types.h"
-#include "platform/platform_infos_def.h"
 
 namespace optiling {
 
@@ -43,7 +42,7 @@ uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 class BaseBlockCalculator {
 public:
     BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
-                        uint64_t batchCoreCnt = 1UL, fe::PlatFormInfos* platformInfo = nullptr);
+                        uint64_t batchCoreCnt = 1UL);
     virtual ~BaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
@@ -55,7 +54,6 @@ protected:
     const QuantBatchMatmulInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
-    fe::PlatFormInfos* platformInfo_ = nullptr;
     BaseBlockRes baseBlockRes_;
 
 private:
