@@ -98,7 +98,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <td>labels（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入的labels，公式中y_i。</td>
-      <td><ul><li>shape和数据类型与features保持一致。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>数据类型与features保持一致。</li><li>shape与features相同，或支持dim=0/dim=1为1的广播shape（[1, C]、[N, 1]广播到[N, C]）。</li><li>支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -157,14 +157,14 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
-  <col style="width: 272px">
-  <col style="width: 103px">
-  <col style="width: 604px">
+  <table style="table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 150px">
+  <col style="width: 550px">
   </colgroup>
   <thead>
     <tr>
-      <th>返回码</th>
+      <th>返回值</th>
       <th>错误码</th>
       <th>描述</th>
     </tr>
@@ -176,9 +176,15 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <td>传入的features、labels、loss或backprop是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
-      <td>features和labels的数据类型不在支持的范围之内。</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>features、labels、loss或backprop的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>loss或backprop的数据类型与features不一致。</td>
+    </tr>
+    <tr>
+      <td>features或labels的shape维度不在支持的范围之内（维度不为2）。</td>
     </tr>
   </tbody></table>
 
@@ -227,12 +233,15 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
 
 ## 约束说明
 
+- 输入维度：features与labels的维度固定为2（[N, C]），维度不为2时返回161002错误码；loss为1维[N]，backprop为features与labels广播后的2维shape；labels的数据类型须与features保持一致。
+- 广播规则：labels的shape与features相同，或dim=0/dim=1为1（[1, C]、[N, 1]广播到[N, C]）。
+- 空输入：features或labels为空Tensor（numel为0）时接口直接返回成功且不启动Kernel，loss输出内容保持未初始化。
+- 非连续Tensor：输入支持非连续Tensor，接口内部自动进行连续化处理。
+- 动态shape：GE图输入为2D时允许-1（未知维度）标记，未知维度的推导行为受当前实现限制，不构成稳定契约；-2为二进制描述文件（binary.json）中的未知rank内部编码，非用户接口语义。
 - 确定性计算：
   - aclnnSoftmaxCrossEntropyWithLogits默认确定性实现。
 
 ## 调用示例
-
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
