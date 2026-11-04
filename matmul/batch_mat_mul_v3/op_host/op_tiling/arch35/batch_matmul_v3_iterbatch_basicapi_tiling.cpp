@@ -39,10 +39,21 @@ MatMulV3L0C2Out GetL0C2OutFlagDav3510(const MatmulV3CompileInfo& compileInfo, co
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
+MatMulV3L0C2Out GetL0C2OutFlagDav9201(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args)
+{
+    if (args.nValue * args.bDtypeSize > BASIC_BLOCK_SIZE_256 &&
+        args.nValue % (BASIC_BLOCK_SIZE_256 / args.bDtypeSize) != 0 && compileInfo.aivNum == compileInfo.aicNum) {
+        return MatMulV3L0C2Out::ND_FIXPIPE_1_1;
+    }
+    return MatMulV3L0C2Out::ON_THE_FLY;
+}
+
 using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&);
 
 const static std::map<NpuArch, GetL0C2OutFlagFunc> GetL0C2OutFlagFuncMap = {
     {Ops::Base::DAV_3510, GetL0C2OutFlagDav3510},
+    {Ops::Base::DAV_9201, GetL0C2OutFlagDav9201},
+    {Ops::Base::DAV_9202, GetL0C2OutFlagDav9201},
 };
 } // namespace
 

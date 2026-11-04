@@ -296,10 +296,21 @@ MatMulV3L0C2Out GetL0C2OutFlagDav3510(const MatMulV3Args& args)
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
+MatMulV3L0C2Out GetL0C2OutFlagDav9201(const MatMulV3Args& args)
+{
+    if (args.nValue > BASIC_BLOCK_SIZE_64 && args.nValue % BASIC_BLOCK_SIZE_16 != 0 && args.mValue > NUM_TWO &&
+        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256) {
+        return MatMulV3L0C2Out::ND_FIXPIPE_1_1;
+    }
+    return MatMulV3L0C2Out::ON_THE_FLY;
+}
+
 using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatMulV3Args&);
 
 const static std::map<NpuArch, GetL0C2OutFlagFunc> GetL0C2OutFlagFuncMap = {
     {Ops::Base::DAV_3510, GetL0C2OutFlagDav3510},
+    {Ops::Base::DAV_9201, GetL0C2OutFlagDav9201},
+    {Ops::Base::DAV_9202, GetL0C2OutFlagDav9201},
 };
 
 // ND_FIXPIPE_1_2场景partial在workspace按32元素(128B)对齐宽度读写，计算n方向cnt个tile的对齐宽度总和
