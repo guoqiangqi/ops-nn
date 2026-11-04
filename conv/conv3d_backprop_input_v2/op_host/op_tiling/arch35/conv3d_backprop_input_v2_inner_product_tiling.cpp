@@ -2306,7 +2306,9 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     //     固定周期, 转换吞吐随 baseK 增大而提高; 转换吞吐不足时跟不上 cube 消费, 该代价需进判据;
     //     其他路径按字节/规格带宽计价;
     //   装载总量按核数摊到每核。
-    // 非 NO_SPLIT(KERNEL_SPLIT 为虚拟视图语义, 字节口径不同)不叠加该项, 退化为原有 workload 比较。
+    // DN2NZ 转换节拍为芯片微架构属性, 各代不同; 搜索仅在 IsSocVersion960() 的
+    // AdjustBaseMNK 门控下调用, 本判据的作用域即由此限定, 其余芯片不受影响。
+    // 非 NO_SPLIT(KERNEL_SPLIT 为虚拟视图语义, 字节口径不同)退化为原有 workload 比较。
     uint64_t candCost = candWorkload;
     uint64_t bestCost = bestWorkload;
     if (kernelSplitMode_ == 0) {
