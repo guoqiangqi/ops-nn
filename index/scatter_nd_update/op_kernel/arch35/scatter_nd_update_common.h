@@ -197,7 +197,7 @@ public:
             __ubuf__ OFFSET_T* outOfstLocalPtr = (__ubuf__ OFFSET_T*)outOfstLocal.GetPhyAddr();
 
             uint32_t dataLen = indicesLen;
-                    uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int32_t);
+            uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int32_t);
             uint32_t indicesLenTimes = Ops::Base::CeilDiv(dataLen, vfLen);
             uint16_t loopCnt = static_cast<uint16_t>(indicesLenTimes);
             uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
