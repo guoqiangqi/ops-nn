@@ -5230,6 +5230,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/dynamic_mx_quant_with_dual_axis/README.md">dynamic_mx_quant_with_dual_axis</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>在-1轴和-2轴上同时进行FLOAT4类、FLOAT8类MX量化，按每32个元素计算mxscale并输出量化结果。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/dynamic_quant/README.md">dynamic_quant</a></td>
     <td>✓</td>
     <td>✓</td>
