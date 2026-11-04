@@ -2870,8 +2870,8 @@ def _kv_quant_sparse_flash_attention_impl(
         raise ValueError(
             "query must be [B,S1,64/96/128,576] BSND or [T,64/96/128,576] TND"
         )
-    if query.numel() == 0 or not query.is_contiguous():
-        raise ValueError("query must be nonempty and contiguous")
+    if query.numel() == 0:
+        raise ValueError("query must be nonempty")
     num_heads_q, device = int(query.shape[-2]), query.device
     q_s1 = int(query.shape[1]) if layout_query == "BSND" else 0
     rows = int(query.shape[0]) * q_s1 if layout_query == "BSND" else int(query.shape[0])
@@ -2938,11 +2938,9 @@ def _kv_quant_sparse_flash_attention_impl(
         sparse_indices.shape[:-1]
     ) != tuple(query.shape[:-2]) + (N2,):
         raise ValueError("sparse_indices must be [B,S1,1,K] BSND or [T,1,K] TND")
-    if not sparse_indices.is_contiguous():
-        raise ValueError("sparse_indices must be contiguous")
-    indices_flat = sparse_indices.view(rows, N2, sparse_indices.shape[-1])
-    _validate_indices(indices_flat, name="sparse_indices", rows=rows)
     _validate_lengths(ori_topk_length, name="ori_topk_length", rows=rows)
+    if ori_topk_length is not None and ori_topk_length.device != device:
+        raise ValueError("ori_topk_length must be on the query device")
     for name, tensor in (
         ("key", key),
         ("value", value),
@@ -2951,8 +2949,6 @@ def _kv_quant_sparse_flash_attention_impl(
     ):
         if tensor.device != device:
             raise ValueError(f"{name} must be on the query device")
-    if not block_table.is_contiguous() or not sparse_indices.is_contiguous():
-        raise ValueError("block_table and sparse_indices must be contiguous")
     q_actual_provided = actual_seq_lengths_query is not None
     if layout_query == "TND" and not q_actual_provided:
         raise ValueError(
@@ -2970,24 +2966,35 @@ def _kv_quant_sparse_flash_attention_impl(
             not isinstance(lengths, torch.Tensor)
             or lengths.dtype != torch.int32
             or tuple(lengths.shape) != (batch,)
-            or not lengths.is_contiguous()
             or lengths.device != device
         ):
-            raise ValueError(f"{name} must be contiguous int32[B] on the query device")
-    # TND uses the original cumulative ends directly. BSND None uses only the
-    # required actualKV tensor's shape as a placeholder; its values are not read.
-    cu_q = actual_seq_lengths_query if q_actual_provided else actual_seq_lengths_kv
-    query_flat = query.view(rows, num_heads_q, D_QK)
+            raise ValueError(f"{name} must be int32[B] on the query device")
     if sinks is None:
         sinks = torch.zeros((num_heads_q,), dtype=torch.float32, device=device)
     elif (
         not isinstance(sinks, torch.Tensor)
         or sinks.dtype != torch.float32
         or tuple(sinks.shape) != (num_heads_q,)
-        or not sinks.is_contiguous()
         or sinks.device != device
     ):
-        raise ValueError("sinks must be contiguous FP32[N1] on the query device")
+        raise ValueError("sinks must be FP32[N1] on the query device")
+    # Match ASC AutoContiguous for supported inputs. Keep KV and its page
+    # stride unchanged; contiguous inputs are returned without a copy.
+    query = query.contiguous()
+    sparse_indices = sparse_indices.contiguous()
+    block_table = block_table.contiguous()
+    if actual_seq_lengths_query is not None:
+        actual_seq_lengths_query = actual_seq_lengths_query.contiguous()
+    actual_seq_lengths_kv = actual_seq_lengths_kv.contiguous()
+    sinks = sinks.contiguous()
+    if ori_topk_length is not None:
+        ori_topk_length = ori_topk_length.contiguous()
+    indices_flat = sparse_indices.view(rows, N2, sparse_indices.shape[-1])
+    _validate_indices(indices_flat, name="sparse_indices", rows=rows)
+    # TND uses the original cumulative ends directly. BSND None uses only the
+    # required actualKV tensor's shape as a placeholder; its values are not read.
+    cu_q = actual_seq_lengths_query if q_actual_provided else actual_seq_lengths_kv
+    query_flat = query.view(rows, num_heads_q, D_QK)
     mode = _select_addr_mode(key_bytes, block_table, indices_flat)
     forced = os.environ.get("CANNBOTDSL_QSFA_ADDR_VEC_MODE", "auto")
     if forced != "auto":
