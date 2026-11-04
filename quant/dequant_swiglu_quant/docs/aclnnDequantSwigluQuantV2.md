@@ -471,7 +471,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>weightScaleOptional、activationScaleOptional、biasOptional、quantScaleOptional、groupIndexOptional的shape与x不满足约束。</td>
     </tr>
     <tr>
-      <td>x的维数小于2，或x的最后一维不是2的倍数。</td>
+      <td>x的维度小于2，或x的最后一维不是2的倍数。</td>
     </tr>
     <tr>
       <td>yOut或scaleOut的shape与x推导结果不一致（例如yOut的最后一维不是x最后一维的一半）。</td>
@@ -528,7 +528,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 - 确定性计算：
   - aclnnDequantSwigluQuantV2默认确定性实现。
 
-- 输入x对应activateDim的维度需要是2的倍数，且x的维数必须大于1维。
+- 输入x对应activateDim的维度需要是2的倍数，且x的维度必须大于1维。
 - 当输入x的数据类型为INT32时，weightScaleOptional不能为空；当输入x的数据类型不为INT32时，weightScaleOptional不允许输入，传入空指针。
 - 当输入x的数据类型不为INT32时，activationScaleOptional不允许输入，传入空指针。
 - 当输入x的数据类型不为INT32时，biasOptional不允许输入，传入空指针。
