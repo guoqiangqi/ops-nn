@@ -31,8 +31,8 @@ namespace ge {
 * on "scale", either "True" or "False". Defaults to "False".
 * @li relu_flag: An optional bool, specifying whether to perform ReLU,
 * either "True" or "False". Defaults to "False".
-* @li dtype: An optional int32, specifying the output data type. Defaults to "0"
-* , represents dtype "DT_FLOAT". \n
+ * @li dtype: An optional int32, specifying the output data type. Defaults to "1"
+ * , represents dtype "DT_FLOAT16". \n
 
 * @par Outputs:
 * y: The dequantized output tensor of type float16 or float32. The format must
@@ -47,7 +47,7 @@ REG_OP(AscendDequant)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(sqrt_mode, Bool, false)
     .ATTR(relu_flag, Bool, false)
-    .ATTR(dtype, Int, DT_FLOAT)
+    .ATTR(dtype, Int, DT_FLOAT16)
     .OP_END_FACTORY_REG(AscendDequant)
 } // namespace ge
 
