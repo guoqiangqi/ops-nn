@@ -17,9 +17,14 @@ The existing pure ReplaySSM operator is unchanged.
 
 This is a draft for review, not an accepted performance release. The latest
 compute providers have compiled and installed in an isolated ARM environment.
-Latest-source hardware precision, graph replay, state and communication tests
-and complete hardware Task performance are still pending. Historical results
-from other source versions and batches are not acceptance of this revision.
+A compute-only probe on 10090 has verified complete output/state bitwise equivalence
+with the latest pure operator for one saved TP8/B4 rank0 fixture, unchanged
+checkpoint/Conv slot0, three poisoned eager repeats and three NPUGraph replays.
+Under the repository common rtol=0.005/atol=0.005 criterion, output/replay U/replay K
+pass; Conv has one mismatch and replay decay three, shared by pure and the probe.
+B4 is an extended test case, absent from the original batch parametrization.
+Communication/all-rank/npugraph_ex validation and hardware Task performance remain
+pending. Historical results do not constitute acceptance of this revision.
 
 ## Interface
 
@@ -61,8 +66,13 @@ CPU contract check (does not import Torch/DSL or access a device):
 python test/mega_recurrent_kda_replayssm_mc2/test_tp8_source_contract.py
 ```
 
-Hardware validation must retain the original golden and strict tolerances,
-test full outputs and state, unchanged checkpoint and poisoned graph replays.
+CPU golden arithmetic comes directly from the repository ReplaySSM test at
+master `3e5cf5b2cf3e90cb448299259f746d12e866bf14`. Generate it from the actual
+saved CPU inputs and preserve its source identity and CPU environment. Use the
+repository common `rtol=0.005, atol=0.005` criterion for the B4 extension; keep
+the earlier `atol=0.00005` reports as additional diagnostics. The upstream
+batch1 output exception is a separate case. Test full outputs and state,
+unchanged checkpoint and poisoned graph replays.
 Compute-only testing must use a separate probe without communication waits;
 its success cannot substitute for testing the communication binary. Performance
 requires complete per-call hardware Task spans, including packing, CCU and
