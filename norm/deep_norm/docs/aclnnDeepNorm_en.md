@@ -63,6 +63,8 @@ aclnnStatus aclnnDeepNorm(
   aclrtStream    stream)
 ```
 
+- Empty tensor constraints: Atlas A2, Atlas A3, and other products using arch22 do not support empty tensors; every dimension size of `x` must be greater than 0. Ascend 950PR&950DT products (A5, arch35) support empty tensors that satisfy the parameter shape relationships; dimension sizes may be 0. If a leading dimension is 0, all three outputs are empty. If only a normalized dimension is 0, `yOut` is empty, while `meanOut` and `rstdOut` contain NaN for each leading index. The shapes of `gx` and `yOut` must still match `x`, and the shapes of `beta` and `gamma` must still match the normalized dimensions.
+
 ## aclnnDeepNormGetWorkspaceSize
 
 - **Parameters**
@@ -93,7 +95,7 @@ aclnnStatus aclnnDeepNorm(
       <td>x (aclTensor*)</td>
       <td>Input</td>
       <td>Input data, typically the output of an intermediate layer of a neural network, corresponding to `x` in the formula.</td>
-      <td>Supports empty tensors.</td>
+      <td>See the empty tensor constraints.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -103,7 +105,7 @@ aclnnStatus aclnnDeepNorm(
       <td>gx (aclTensor*)</td>
       <td>Input</td>
       <td>Gradient of the input data, used for backward propagation, corresponding to `gx` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The data type is the same as the data type of `x`.</li><li>The shape dimensions are the same as those of input `x`.</li></ul></td>
+      <td><ul><li>See the empty tensor constraints.</li><li>The data type is the same as the data type of `x`.</li><li>The shape dimensions are the same as those of input `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -113,7 +115,7 @@ aclnnStatus aclnnDeepNorm(
       <td>beta (aclTensor*)</td>
       <td>Input</td>
       <td>Denotes the bias parameter, used to adjust the normalized output, corresponding to `beta` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The data type is the same as the data type of `x`.</li><li>The shape dimensions are the same as those of the last few dimensions of input `x`, which indicate the dimensions to normalize.</li></ul></td>
+      <td><ul><li>See the empty tensor constraints.</li><li>The data type is the same as the data type of `x`.</li><li>The shape dimensions are the same as those of the last few dimensions of input `x`, which indicate the dimensions to normalize.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -123,7 +125,7 @@ aclnnStatus aclnnDeepNorm(
       <td>gamma (aclTensor*)</td>
       <td>Input</td>
       <td>Scale parameter used to adjust the normalized output, corresponding to `gamma` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The data type is the same as the data type of `x`.</li><li>The shape dimensions are the same as the last few dimensions of input `x`, which indicate the dimensions to normalize.</li></ul></td>
+      <td><ul><li>See the empty tensor constraints.</li><li>The data type is the same as the data type of `x`.</li><li>The shape dimensions are the same as the last few dimensions of input `x`, which indicate the dimensions to normalize.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -153,7 +155,7 @@ aclnnStatus aclnnDeepNorm(
       <td>meanOut (aclTensor*)</td>
       <td>Output</td>
       <td>Mean of the computed output, used for normalization. Corresponds to `mean` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape satisfies the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with input `x` (the leading dimensions have the same sizes as those of input `x`, where the leading dimensions are the ones that do not need normalization, and the remaining dimensions are of size 1).</li></ul></td>
+      <td><ul><li>See the empty tensor constraints.</li><li>The shape satisfies the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with input `x` (the leading dimensions have the same sizes as those of input `x`, where the leading dimensions are the ones that do not need normalization, and the remaining dimensions are of size 1).</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -163,7 +165,7 @@ aclnnStatus aclnnDeepNorm(
       <td>rstdOut (aclTensor*)</td>
       <td>Output</td>
       <td>Reciprocal of the standard deviation in the computation output, used for normalization, corresponding to `rstd` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape satisfies the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with input `x` (the leading dimensions have the same sizes as those of input `x`, where the leading dimensions are the ones that do not need normalization, and the remaining dimensions are of size 1).</li></ul></td>
+      <td><ul><li>See the empty tensor constraints.</li><li>The shape satisfies the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with input `x` (the leading dimensions have the same sizes as those of input `x`, where the leading dimensions are the ones that do not need normalization, and the remaining dimensions are of size 1).</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -173,7 +175,7 @@ aclnnStatus aclnnDeepNorm(
       <td>yOut (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the normalized output data, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The data type is the same as that of `x`.</li><li>The shape dimensions are the same as those of input `x`.</li></ul></td>
+      <td><ul><li>See the empty tensor constraints.</li><li>The data type is the same as that of `x`.</li><li>The shape dimensions are the same as those of input `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>

@@ -50,28 +50,28 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>不支持空Tensor。输入数据，通常为神经网络的中间层输出，公式中的输入`x`。shape支持2-8维度。</td>
+      <td>空Tensor支持情况见“约束说明”。输入数据，通常为神经网络的中间层输出，公式中的输入`x`。shape支持2-8维度。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gx</td>
       <td>输入</td>
-      <td>不支持空Tensor。与加权后的`x`逐元素相加的输入数据，对应公式中的`gx`。数据类型与输入`x`一致，shape与输入`x`一致。</td>
+      <td>空Tensor支持情况见“约束说明”。与加权后的`x`逐元素相加的输入数据，对应公式中的`gx`。数据类型与输入`x`一致，shape与输入`x`一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>不支持空Tensor。偏置参数，用于调整归一化后的输出，公式中的输入`beta`。数据类型与输入`x`一致，维度数与输入`gamma`一致，shape与输入`x`的后几维（需要norm的维度）一致。</td>
+      <td>空Tensor支持情况见“约束说明”。偏置参数，用于调整归一化后的输出，公式中的输入`beta`。数据类型与输入`x`一致，维度数与输入`gamma`一致，shape与输入`x`的后几维（需要norm的维度）一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>不支持空Tensor。缩放参数，用于调整归一化后的输出，公式中的输入`gamma`。数据类型与输入`x`一致，维度数取值范围为[1, 7]且必须小于输入`x`的维度数，shape与输入`x`的后几维（需要norm的维度）一致。</td>
+      <td>空Tensor支持情况见“约束说明”。缩放参数，用于调整归一化后的输出，公式中的输入`gamma`。数据类型与输入`x`一致，维度数取值范围为[1, 7]且必须小于输入`x`的维度数，shape与输入`x`的后几维（需要norm的维度）一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -92,21 +92,21 @@
     <tr>
       <td>mean</td>
       <td>输出</td>
-      <td>不支持空Tensor。中间张量`x'`沿归一化维度计算得到的均值，对应公式中的输出`mean`，用于计算`rstd`和`y`。shape与输入`x`满足broadcast关系（前几维（不需要norm的维度）与输入`x`一致，其余维度为1）。</td>
+      <td>空Tensor支持情况见“约束说明”。中间张量`x'`沿归一化维度计算得到的均值，对应公式中的输出`mean`，用于计算`rstd`和`y`。shape与输入`x`满足broadcast关系（前几维（不需要norm的维度）与输入`x`一致，其余维度为1）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td>不支持空Tensor。中间张量`x'`沿归一化维度计算方差、加上`epsilon`后开平方得到的倒数，对应公式中的输出`rstd`，用于计算`y`。shape与输入`x`满足broadcast关系（前几维（不需要norm的维度）与输入`x`一致，其余维度为1）。</td>
+      <td>空Tensor支持情况见“约束说明”。中间张量`x'`沿归一化维度计算方差、加上`epsilon`后开平方得到的倒数，对应公式中的输出`rstd`，用于计算`y`。shape与输入`x`满足broadcast关系（前几维（不需要norm的维度）与输入`x`一致，其余维度为1）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>不支持空Tensor。中间张量`x'`经归一化、`gamma`缩放和`beta`偏置后的结果，对应公式中的输出`y`。数据类型与输入`x`一致，shape与输入`x`一致。</td>
+      <td>空Tensor支持情况见“约束说明”。中间张量`x'`经归一化、`gamma`缩放和`beta`偏置后的结果，对应公式中的输出`y`。数据类型与输入`x`一致，shape与输入`x`一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -121,7 +121,8 @@
 - `x`、`gx`、`beta`、`gamma`、`y` 的 dtype 必须一致，只支持 `FLOAT32`、`FLOAT16`、`BFLOAT16`；`mean`、`rstd` 固定为 `FLOAT32`。
 - `gx`、`y` 的 shape 必须与 `x` 一致；`beta`、`gamma` 的 shape 必须与 `x` 的尾部维一致。
 - `mean`、`rstd` 的 shape 必须与 `x` 的前导维一致，归一化对应的尾部维必须全部为 `1`，且 `mean` 与 `rstd` 的 shape 必须一致。
-- `x` 的各维度必须大于 0，tiling 侧会对 `numRow/numColAlign` 以及 shape 乘积做范围检查，超出 `uint32` 的输入会被拒绝。
+- 空Tensor约束：Atlas A2、Atlas A3及其他采用arch22实现的产品不支持空Tensor，`x`的各维度长度必须大于0；Ascend 950PR&950DT系列产品（A5，arch35）支持满足参数shape关系的空Tensor，维度长度允许为0。前导维度包含0时，三个输出均为空；仅归一化维度包含0时，`y`为空，`mean`、`rstd`按前导维度输出NaN。`gx`、`y`的shape仍须与`x`一致，`beta`、`gamma`的shape仍须与归一化维度一致。
+- arch35 tiling 对非空输入的行数、归一化长度及对齐长度进行范围检查，相关值必须能以 `uint32` 表示。
 - arch35 tiling 会根据 reduce 维长度和 UB 空间在 full-load / partial-load 两条路径间切换；partial-load 场景需要额外 workspace。
 
 ## 调用说明
