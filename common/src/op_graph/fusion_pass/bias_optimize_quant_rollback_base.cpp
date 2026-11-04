@@ -1244,7 +1244,7 @@ ge::Status BiasOptimizeQuantRollbackBase::LinkHostOpEdge(ge::Graph& graph, const
             OPS_LOG_E(kLogTag,
                       "Failed to add edge between weight const node and host op[%s], cube node[%s], "
                       "input index %zu.",
-                      NodeName(*patternNode.cubeNode).c_str(), NodeName(*hostNode).c_str(), index);
+                      NodeName(*hostNode).c_str(), NodeName(*patternNode.cubeNode).c_str(), index);
             return ge::FAILED;
         }
     } else if (graph.AddDataEdge(*convWeightPeer.first, convWeightPeer.second, *hostNode,
