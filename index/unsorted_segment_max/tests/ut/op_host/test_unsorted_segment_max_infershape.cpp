@@ -210,7 +210,9 @@ TEST_F(UnsortedSegmentMaxInfershapeTest, unsorted_segment_max_infershape_num_seg
 
 TEST_F(UnsortedSegmentMaxInfershapeTest, unsorted_segment_max_infershape_segment_ids_rank_greater_than_x)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("unsorted_segment_max")->infer_shape;
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("UnsortedSegmentMax");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     int32_t numSegments = 5;
@@ -231,7 +233,9 @@ TEST_F(UnsortedSegmentMaxInfershapeTest, unsorted_segment_max_infershape_segment
 
 TEST_F(UnsortedSegmentMaxInfershapeTest, unsorted_segment_max_infershape_segment_ids_rank_underflow)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("unsorted_segment_max")->infer_shape;
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("UnsortedSegmentMax");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     int32_t numSegments = 5;

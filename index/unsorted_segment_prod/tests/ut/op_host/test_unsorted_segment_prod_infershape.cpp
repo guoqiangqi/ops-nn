@@ -210,7 +210,9 @@ TEST_F(UnsortedSegmentProdInfershapeTest, unsorted_segment_prod_infershape_num_s
 
 TEST_F(UnsortedSegmentProdInfershapeTest, unsorted_segment_prod_infershape_segment_ids_rank_greater_than_x)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("unsorted_segment_prod")->infer_shape;
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("UnsortedSegmentProd");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     int32_t numSegments = 5;
@@ -231,7 +233,9 @@ TEST_F(UnsortedSegmentProdInfershapeTest, unsorted_segment_prod_infershape_segme
 
 TEST_F(UnsortedSegmentProdInfershapeTest, unsorted_segment_prod_infershape_segment_ids_rank_underflow)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("unsorted_segment_prod")->infer_shape;
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("UnsortedSegmentProd");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     int32_t numSegments = 5;
