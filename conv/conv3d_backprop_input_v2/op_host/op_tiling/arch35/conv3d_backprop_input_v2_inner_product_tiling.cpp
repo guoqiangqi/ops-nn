@@ -2302,16 +2302,16 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     // 引擎代价融合(NO_SPLIT): 计算量与 MTE2 装载量折算为引擎周期后取较大者比较
     // (两者重叠流水, 时长由较慢一侧决定)。
     //   A 装载量 = 任务数 × A1 原生切片(hoSpan×dedy_w×cout×dtypeA, 原生直搬无 im2col), 按规格带宽计价;
-    //   B 装载量: B2 转置逆序路径按 fractal 计价, fractal 指 n0×baseK 的装载单元;
-    //     转置重排按 fractal 节拍流水, 每 fractal 固定周期(板端实测), 装载有效带宽随 baseK
-    //     增大而提高(浅 baseK 方案的 B 装载代价被均一字节计价低估); 其他路径按字节/规格带宽计价;
+    //   B 装载量: B2 转置逆序路径的 DN2NZ 格式转换按 fractal 节拍流水, 每 fractal(n0×baseK 单元)
+    //     固定周期, 转换吞吐随 baseK 增大而提高; 转换吞吐不足时跟不上 cube 消费, 该代价需进判据;
+    //     其他路径按字节/规格带宽计价;
     //   装载总量按核数摊到每核。
     // 非 NO_SPLIT(KERNEL_SPLIT 为虚拟视图语义, 字节口径不同)不叠加该项, 退化为原有 workload 比较。
     uint64_t candCost = candWorkload;
     uint64_t bestCost = bestWorkload;
     if (kernelSplitMode_ == 0) {
         constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64; // MTE2 每周期搬运字节数(规格)
-        // B2 转置装载每 fractal 固定周期(与字节量无关, 板端实测)
+        // DN2NZ 格式转换每 fractal 固定周期(与字节量无关)
         constexpr uint64_t TRANSPOSE_CYCLES_PER_FRACTAL = 57;
         const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
         const uint64_t candACycles = Ops::Base::CeilDiv(static_cast<uint64_t>(cand.schemeM),
