@@ -334,7 +334,7 @@ def build_and_deploy(cfg):
     cmd = "source %s && cd %s && %s && cd %s && %s" % (
         cfg["cann_env_script"], cfg["repo_root"], cfg["build_cmd"],
         cfg["repo_root"], cfg["deploy_cmd"])
-    run_shell(cmd, cfg["repo_root"], int(cfg.get("timeout_sec", 3600)))
+    run_shell(cmd, cfg["repo_root"], int(cfg.get("build_timeout_sec", cfg.get("timeout_sec", 3600))))
 
 
 # ---------------- run & measure ----------------
@@ -392,20 +392,29 @@ def evaluate(bm, bn, cfg, sp, case, done, progress=None):
 
     env_mode = cfg.get("inject_mode", "env") == "env"
     env = {"TUNER_BASE_M": str(bm), "TUNER_BASE_N": str(bn)} if env_mode else None
+    run_to = int(cfg.get("run_timeout_sec", cfg.get("timeout_sec", 3600)))
     if not env_mode:
         apply_source_patch(cfg, bm, bn)
         build_and_deploy(cfg)
-    for tpl in cfg.get("per_candidate_cmds", []):
-        run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], int(cfg.get("timeout_sec", 3600)), env=env)
     durs = []
+    csv_path = os.path.join(cfg["aclnn_root"], cfg["result_csv"])
+    for tpl in cfg.get("per_candidate_cmds", []):
+        run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], run_to, env=env, check=False)
     for rep in range(reps_want):
+        mtime_before = os.path.getmtime(csv_path) if os.path.exists(csv_path) else 0
         for tpl in cfg.get("per_rep_cmds", []):
-            run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], int(cfg.get("timeout_sec", 3600)), env=env)
-        d = read_duration(cfg)
+            run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], run_to, env=env, check=False)
+        d = None
+        if os.path.exists(csv_path) and os.path.getmtime(csv_path) > mtime_before:
+            d = read_duration(cfg)  # only trust rows refreshed by THIS rep
+        else:
+            print("    [stale] result csv not updated by this rep -> measurement dropped")
         print("    rep%d duration=%s" % (rep, d))
         if d is not None:
             durs.append(d)
     result = statistics.median(durs) if durs else float("inf")
+    if result == float("inf"):
+        print("  [infeasible] no valid measurement for (%d, %d), recorded as inf" % (bm, bn))
     done[key] = (result, len(durs))
     append_log(cfg, bm, bn, result, ref, len(durs))
     return result

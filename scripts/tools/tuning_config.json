@@ -35,7 +35,8 @@
     "max_grid": 64,
     "trials": 30,
     "reps": 3,
-    "timeout_sec": 3600,
+    "run_timeout_sec": 900,
+    "build_timeout_sec": 3600,
     "out_log": "tuning_result.csv",
     "restore_deploy": true
 }
