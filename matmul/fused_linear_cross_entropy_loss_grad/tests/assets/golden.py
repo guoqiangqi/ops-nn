@@ -331,5 +331,7 @@ class FusedLinearCrossEntropyLossGradE2eSpec:
 __spec__ = {
     "fused_linear_cross_entropy_loss_grad": "FusedLinearCrossEntropyLossGradKernelSpec",
     "aclnnFusedLinearCrossEntropyLossGrad": "FusedLinearCrossEntropyLossGradAclnnSpec",
+    # e2e: 新旧两个 torch_npu API 名都注册 (>=2.12 新名 / 2.10 旧名)
     "torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward": "FusedLinearCrossEntropyLossGradE2eSpec",
+    "torch_npu.fused_linear_cross_entropy_loss_with_max_sum_grad": "FusedLinearCrossEntropyLossGradE2eSpec",
 }
