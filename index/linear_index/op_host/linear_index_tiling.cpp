@@ -128,14 +128,34 @@ ge::graphStatus LinearIndexTiling::Init()
 
     // 输入是二维时，indices会被slice成一维
     // 输入是三维时，indices会被slice成二维
-    int64_t dim = *(attrs->GetAttrPointer<int64_t>(0));
+    const int64_t axis = *(attrs->GetAttrPointer<int64_t>(0));
     bool combine = *(attrs->GetAttrPointer<bool>(1));
+    int64_t dim = axis;
     if (dim < 0) {
         dim += varShapeSize;
     }
 
+    // axis是var(shape)张量的下标，该张量每个元素对应被索引张量的一个维度，
+    // 因此合法范围是[-varShapeSize, varShapeSize - 1]。归一化后dim必须落在[0, varShapeSize)内。
+    //
+    // 原来的守卫是"varShapeSize > dim"，对任意负数dim都成立：
+    // axis小于-varShapeSize时会读到host缓冲区之前的varShapeData[dim]；
+    // axis大于等于varShapeSize时target保持为0，而kernel会把每个索引都乘以target，
+    // 结果整体变成全0。
+    //
+    // 只有在shape size已知时才能校验范围：动态shape的size为负，此时既无法确定
+    // 合法区间，也没有可索引的host数据，下面的读取条件同样不会成立。
+    if (varShapeSize > 0) {
+        OP_CHECK_IF(dim < 0 || dim >= varShapeSize,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("LinearIndex", "axis", std::to_string(axis).c_str(),
+                                                          "The value of axis must be within the range [-" +
+                                                              std::to_string(varShapeSize) + ", " +
+                                                              std::to_string(varShapeSize - 1) + "]"),
+                    return ge::GRAPH_FAILED);
+    }
+
     auto varShapeData = varShapeTensor->GetData<int>();
-    if (varShapeData != nullptr && varShapeSize > dim) {
+    if (varShapeData != nullptr && dim >= 0 && dim < varShapeSize) {
         target = varShapeData[dim];
     }
 
