@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -509,4 +510,234 @@ TEST_F(l2_add_rms_norm_quant_v2_test, ascend950PR_9589_case_stc_001)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+namespace {
+struct EmptyQuantV2Case {
+    vector<int64_t> x{0, 16};
+    vector<int64_t> x2{0, 16};
+    vector<int64_t> gamma{16};
+    vector<int64_t> beta{16};
+    vector<int64_t> scale{16};
+    vector<int64_t> quantParam{16};
+    vector<int64_t> y1{0, 16};
+    vector<int64_t> y2{0, 16};
+    vector<int64_t> sum{0, 16};
+    vector<int64_t> res{0, 16};
+    aclDataType xType{ACL_FLOAT16};
+    aclDataType x2Type{ACL_FLOAT16};
+    aclDataType scaleType{ACL_FLOAT};
+    aclDataType zeroType{ACL_INT32};
+    aclDataType scale2Type{ACL_FLOAT};
+    aclDataType zero2Type{ACL_INT32};
+    aclDataType yType{ACL_INT8};
+    bool hasScale2{true};
+    bool hasZero1{true};
+    bool hasZero2{true};
+    bool hasBeta{true};
+    bool hasRes{true};
+    bool hasXOut{true};
+};
+
+aclnnStatus RunEmptyQuantV2Case(const EmptyQuantV2Case& testCase, uint64_t& workspaceSize)
+{
+    auto x1 = TensorDesc(testCase.x, testCase.xType, ACL_FORMAT_ND);
+    auto x2 = TensorDesc(testCase.x2, testCase.x2Type, ACL_FORMAT_ND);
+    auto gamma = TensorDesc(testCase.gamma, testCase.xType, ACL_FORMAT_ND);
+    auto beta = TensorDesc(testCase.beta, testCase.xType, ACL_FORMAT_ND);
+    auto scale = TensorDesc(testCase.scale, testCase.scaleType, ACL_FORMAT_ND);
+    auto zero = TensorDesc(testCase.quantParam, testCase.zeroType, ACL_FORMAT_ND);
+    auto optionalScale = TensorDesc(testCase.quantParam, testCase.scale2Type, ACL_FORMAT_ND);
+    auto optionalZero = TensorDesc(testCase.quantParam, testCase.zero2Type, ACL_FORMAT_ND);
+    auto y1 = TensorDesc(testCase.y1, testCase.yType, ACL_FORMAT_ND);
+    auto y2 = TensorDesc(testCase.y2, testCase.yType, ACL_FORMAT_ND);
+    auto sum = TensorDesc(testCase.sum, testCase.xType, ACL_FORMAT_ND);
+    auto res = TensorDesc(testCase.res, testCase.xType, ACL_FORMAT_ND);
+    auto* scale2 = testCase.hasScale2 ? optionalScale.ToAclTypeRawPtr() : nullptr;
+    auto* zero1 = testCase.hasZero1 ? zero.ToAclTypeRawPtr() : nullptr;
+    auto* zero2 = testCase.hasZero2 ? optionalZero.ToAclTypeRawPtr() : nullptr;
+    auto* betaPtr = testCase.hasBeta ? beta.ToAclTypeRawPtr() : nullptr;
+    auto* resPtr = testCase.hasRes ? res.ToAclTypeRawPtr() : nullptr;
+    auto* sumPtr = testCase.hasXOut ? sum.ToAclTypeRawPtr() : nullptr;
+    auto ut = OP_API_UT(aclnnAddRmsNormQuantV2,
+                        INPUT(x1, x2, gamma, scale, scale2, zero1, zero2, betaPtr, -1L, 1e-6, true),
+                        OUTPUT(y1, y2, sumPtr, resPtr));
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+} // namespace
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_empty_valid_shapes)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    const vector<pair<vector<int64_t>, vector<int64_t>>> shapes = {
+        {{0, 16}, {16}}, {{2, 0}, {0}}, {{0, 0}, {0}}, {{2, 0, 16}, {16}}, {{2, 0, 16}, {0, 16}}, {{0}, {0}}};
+    for (const auto& shape : shapes) {
+        for (auto dtype : {ACL_FLOAT16, ACL_BF16, ACL_FLOAT}) {
+            SCOPED_TRACE(::testing::Message() << ::testing::PrintToString(shape.first) << " dtype=" << dtype);
+            EmptyQuantV2Case testCase;
+            testCase.x = testCase.x2 = testCase.y1 = testCase.y2 = testCase.sum = testCase.res = shape.first;
+            testCase.gamma = testCase.beta = testCase.scale = testCase.quantParam = shape.second;
+            testCase.xType = testCase.x2Type = dtype;
+            testCase.zeroType = testCase.zero2Type = dtype == ACL_FLOAT ? ACL_FLOAT : ACL_INT32;
+            uint64_t workspaceSize = 1;
+            EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_SUCCESS);
+            EXPECT_EQ(workspaceSize, 0U);
+        }
+    }
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_empty_preserves_dtype_compatibility_without_cast_tasks)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (auto dtype : {ACL_FLOAT16, ACL_BF16}) {
+        EmptyQuantV2Case testCase;
+        testCase.xType = testCase.x2Type = dtype;
+        testCase.gamma = testCase.beta = {1, 16};
+        testCase.scaleType = ACL_FLOAT16;
+        testCase.zeroType = ACL_INT8;
+        testCase.hasScale2 = testCase.hasZero2 = false;
+        uint64_t workspaceSize = 1;
+        EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_SUCCESS);
+        EXPECT_EQ(workspaceSize, 0U);
+        // zeroPoints2 INT8 has no compatibility cast and must still be rejected.
+        testCase.hasScale2 = testCase.hasZero2 = true;
+        testCase.zero2Type = ACL_INT8;
+        EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_empty_rejects_invalid_descriptors)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (int i = 0; i < 12; ++i) {
+        SCOPED_TRACE(i);
+        EmptyQuantV2Case testCase;
+        switch (i) {
+            case 0:
+                testCase.x2 = {1, 16};
+                break;
+            case 1:
+                testCase.gamma = {8};
+                break;
+            case 2:
+                testCase.scale = {8};
+                break;
+            case 3:
+                testCase.beta = {8};
+                break;
+            case 4:
+                testCase.y1 = {1, 16};
+                break;
+            case 5:
+                testCase.y2 = {1, 16};
+                break;
+            case 6:
+                testCase.sum = {1, 16};
+                break;
+            case 7:
+                testCase.res = {1, 16};
+                break;
+            case 8:
+                testCase.gamma = {};
+                break;
+            case 9:
+                testCase.yType = ACL_FLOAT;
+                break;
+            case 10:
+                testCase.x2Type = ACL_BF16;
+                break;
+            case 11:
+                testCase.gamma = {1, 1, 16};
+                break;
+        }
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_nonempty_input_empty_y2_is_not_empty_execution)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    EmptyQuantV2Case testCase;
+    testCase.x = testCase.x2 = testCase.y1 = testCase.sum = testCase.res = {2, 16};
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, legacy_empty_short_circuit_is_unchanged)
+{
+    for (auto soc : {op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93, op::SocVersion::ASCEND310P}) {
+        op::SocVersionManager versionManager(soc);
+        EmptyQuantV2Case testCase;
+        testCase.y2 = {1, 16};
+        uint64_t workspaceSize = 1;
+        // Keep the pre-existing legacy short circuit; RegBase validation must not leak into it.
+        EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_SUCCESS);
+        EXPECT_EQ(workspaceSize, 0U);
+    }
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_empty_optional_descriptors)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (int enabled = 0; enabled < 4; ++enabled) {
+        SCOPED_TRACE(enabled);
+        EmptyQuantV2Case testCase;
+        testCase.hasScale2 = enabled == 1;
+        testCase.hasZero1 = enabled == 2;
+        testCase.hasZero2 = enabled == 3;
+        testCase.hasBeta = testCase.hasRes = false;
+        uint64_t workspaceSize = 1;
+        EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_SUCCESS);
+        EXPECT_EQ(workspaceSize, 0U);
+        if (enabled != 0) {
+            for (const auto& badShape :
+                 {vector<int64_t>{0}, vector<int64_t>{8}, vector<int64_t>{},
+                  vector<int64_t>{1, 1, 1, 1, 1, 1, 1, 1, 16}, vector<int64_t>{0, 2147483648LL}}) {
+                testCase.quantParam = badShape;
+                EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+            }
+            // An empty optional input must also be validated when x1 is nonempty.
+            testCase.quantParam = {0};
+            testCase.x = testCase.x2 = testCase.y1 = testCase.y2 = testCase.sum = {2, 16};
+            EXPECT_EQ(RunEmptyQuantV2Case(testCase, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+    EmptyQuantV2Case rankAlias;
+    rankAlias.scale = rankAlias.quantParam = {1, 16};
+    uint64_t aliasWorkspaceSize = 1;
+    EXPECT_EQ(RunEmptyQuantV2Case(rankAlias, aliasWorkspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(aliasWorkspaceSize, 0U);
+    EmptyQuantV2Case missingOutput;
+    missingOutput.hasXOut = false;
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(RunEmptyQuantV2Case(missingOutput, workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_empty_large_dimensions_dtype_compatibility)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    constexpr int64_t maxDim = 2147483647;
+    const vector<int64_t> emptyShape{0, maxDim, maxDim, maxDim};
+    const vector<int64_t> strides{1, 1, 1, 1};
+    const vector<int64_t> storageShape{0};
+    for (auto dtype : {ACL_FLOAT16, ACL_BF16}) {
+        SCOPED_TRACE(dtype);
+        // Explicit strides and empty storage avoid constructing contiguous strides for these zero-element inputs.
+        auto x1 = TensorDesc(emptyShape, dtype, ACL_FORMAT_ND, strides, 0, storageShape);
+        auto x2 = TensorDesc(emptyShape, dtype, ACL_FORMAT_ND, strides, 0, storageShape);
+        auto gamma = TensorDesc(emptyShape, dtype, ACL_FORMAT_ND, strides, 0, storageShape);
+        auto scales1 = TensorDesc(emptyShape, ACL_FLOAT16, ACL_FORMAT_ND, strides, 0, storageShape);
+        auto zeroPoints1 = TensorDesc(emptyShape, ACL_INT8, ACL_FORMAT_ND, strides, 0, storageShape);
+        auto y1 = TensorDesc(emptyShape, ACL_INT8, ACL_FORMAT_ND, strides, 0, storageShape);
+        auto y2 = TensorDesc(emptyShape, ACL_INT8, ACL_FORMAT_ND, strides, 0, storageShape);
+        auto xOut = TensorDesc(emptyShape, dtype, ACL_FORMAT_ND, strides, 0, storageShape);
+        auto ut = OP_API_UT(aclnnAddRmsNormQuantV2,
+                            INPUT(x1, x2, gamma, scales1, (aclTensor*)nullptr, zeroPoints1, (aclTensor*)nullptr,
+                                  (aclTensor*)nullptr, -1L, 1e-6, true),
+                            OUTPUT(y1, y2, xOut, (aclTensor*)nullptr));
+        uint64_t workspaceSize = 1;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        EXPECT_EQ(workspaceSize, 0U);
+    }
 }

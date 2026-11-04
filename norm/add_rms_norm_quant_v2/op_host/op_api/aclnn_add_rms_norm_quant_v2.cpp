@@ -31,6 +31,7 @@
 
 #include "aclnn_add_rms_norm_quant_v2.h"
 #include "norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h"
+#include "norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant_empty.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -801,7 +802,20 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
     return false;
 }
 
-static aclnnStatus TransformRegbaseQuantParams(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* executor)
+static const aclTensor* TransformQuantParam(const aclTensor* tensor, op::DataType dtype, aclOpExecutor* executor,
+                                            bool descriptorOnly)
+{
+    // Original shapes are checked before descriptor-only conversion. Only the
+    // effective dtype is needed here; an empty descriptor avoids computing
+    // strides for the original shape or scheduling Cast for nonempty scales.
+    if (descriptorOnly) {
+        return executor->AllocTensor(op::Shape({0}), dtype, tensor->GetViewFormat());
+    }
+    return l0op::Cast(tensor, dtype, executor);
+}
+
+static aclnnStatus TransformRegbaseQuantParams(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* executor,
+                                               bool descriptorOnly = false)
 {
     if (!IsRegbase()) {
         return ACLNN_SUCCESS;
@@ -819,18 +833,42 @@ static aclnnStatus TransformRegbaseQuantParams(AddRmsNormQuantV2InputTensor& inp
     const bool needFp32Scale = xDtype == op::DataType::DT_BF16 || isNonFp16(inputTensor.scales2Optional) ||
                                isNonFp16(inputTensor.zeroPoints1Optional) || isNonFp16(inputTensor.zeroPoints2Optional);
     if (inputTensor.scales1->GetDataType() == op::DataType::DT_FLOAT16 && needFp32Scale) {
-        auto scales1Cast = l0op::Cast(inputTensor.scales1, op::DataType::DT_FLOAT, executor);
+        auto scales1Cast = TransformQuantParam(inputTensor.scales1, op::DataType::DT_FLOAT, executor, descriptorOnly);
         CHECK_RET(scales1Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputTensor.scales1 = scales1Cast;
     }
     if (inputTensor.zeroPoints1Optional != nullptr &&
         inputTensor.zeroPoints1Optional->GetDataType() == op::DataType::DT_INT8) {
-        auto zeroPoints1Cast = l0op::Cast(inputTensor.zeroPoints1Optional, op::DataType::DT_INT32, executor);
+        auto zeroPoints1Cast = TransformQuantParam(inputTensor.zeroPoints1Optional, op::DataType::DT_INT32, executor,
+                                                   descriptorOnly);
         CHECK_RET(zeroPoints1Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputTensor.zeroPoints1Optional = zeroPoints1Cast;
     }
     // Existing validation still checks the effective types of both quantization paths.
     return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckRegbaseEmptyParams(AddRmsNormQuantV2InputTensor inputTensor,
+                                           AddRmsNormQuantV2OutputTensor& outputTensor, aclOpExecutor* executor)
+{
+    OP_CHECK_NULL(outputTensor.xOut, return ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(AddRmsNormQuantEmpty::CheckShapeDims(
+                  {inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.betaOptional, inputTensor.scales1,
+                   inputTensor.scales2Optional, inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional,
+                   outputTensor.y1Out, outputTensor.y2Out, outputTensor.xOut, outputTensor.resOut}),
+              ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(
+        AddRmsNormQuantEmpty::CheckSameShape(inputTensor.x1, {inputTensor.x2, outputTensor.y1Out, outputTensor.y2Out,
+                                                              outputTensor.xOut, outputTensor.resOut}),
+        ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(AddRmsNormQuantEmpty::CheckNormQuantShape(
+                  inputTensor.x1, inputTensor.gamma, inputTensor.betaOptional, inputTensor.scales1,
+                  inputTensor.scales2Optional, inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, true),
+              ACLNN_ERR_PARAM_INVALID);
+    auto ret = TransformRegbaseQuantParams(inputTensor, executor, true);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    int64_t mode = 0;
+    return CheckParamsV2(inputTensor, outputTensor, mode);
 }
 
 void SpecialTransform(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* executor)
@@ -896,10 +934,21 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const ac
         x1, x2, gamma, betaOptional, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional};
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2OutputTensor outputTensor = {y1Out, y2Out, rmsNormOut, xOut};
     CHECK_RET(AddRmsNormQuantV2ACLNN::SimpleCheckNotNull(inputTensorOri, outputTensor), ACLNN_ERR_PARAM_NULLPTR);
+    if (AddRmsNormQuantV2ACLNN::IsRegbase() &&
+        AddRmsNormQuantEmpty::HasEmptyTensor({x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
+                                              zeroPoints2Optional, betaOptional, y1Out, y2Out, xOut, rmsNormOut})) {
+        auto ret = AddRmsNormQuantV2ACLNN::CheckRegbaseEmptyParams(inputTensorOri, outputTensor,
+                                                                   uniqueExecutorForV2.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        *workspaceSize = 0;
+        uniqueExecutorForV2.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
     AddRmsNormQuantV2ACLNN::SpecialTransform(inputTensorOri, uniqueExecutorForV2.get());
 
-    // 支持空tensor
-    bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    // Preserve the legacy platform's early-return order and conditions.
+    bool anyEmptyTensor = !AddRmsNormQuantV2ACLNN::IsRegbase() &&
+                          (x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty());
     if (HandleEmptyTensorV2(anyEmptyTensor, workspaceSize)) {
         uniqueExecutorForV2.ReleaseTo(executor);
         return ACLNN_SUCCESS;

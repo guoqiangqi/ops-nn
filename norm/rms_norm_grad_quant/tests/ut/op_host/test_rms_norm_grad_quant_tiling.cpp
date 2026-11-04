@@ -193,7 +193,8 @@ static ge::graphStatus RunRmsNormGradQuantTiling(const std::vector<gert::Storage
                                                  const std::vector<ge::DataType>& inputDtypes,
                                                  const std::vector<ge::DataType>& outputDtypes,
                                                  const std::vector<uint32_t>& irInstanceNum, bool divMode,
-                                                 uint64_t& outTilingKey, int64_t dstType = 34)
+                                                 uint64_t& outTilingKey, int64_t dstType = 34,
+                                                 const std::string& quantMode = "static")
 {
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -269,7 +270,7 @@ static ge::graphStatus RunRmsNormGradQuantTiling(const std::vector<gert::Storage
         faker.NodeOutputTd(static_cast<int32_t>(i), outputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
     }
 
-    faker.NodeAttrs({{"quantMode", Ops::NN::AnyValue::CreateFrom<std::string>("static")},
+    faker.NodeAttrs({{"quantMode", Ops::NN::AnyValue::CreateFrom<std::string>(quantMode)},
                      {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(divMode)},
                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)}});
 
@@ -1163,7 +1164,133 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_shape_dgammaout_mismatch)
     EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
               ge::GRAPH_FAILED);
 }
-// namespace error_message
+namespace {
+struct EmptyTilingCase {
+    std::string name;
+    std::vector<gert::StorageShape> shapes = {{{0, 64}, {0, 64}}, {{0, 64}, {0, 64}}, {{0}, {0}},         {{64}, {64}},
+                                              {{1}, {1}},         {{1}, {1}},         {{0, 64}, {0, 64}}, {{64}, {64}}};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,
+                                             ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_INT32};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_INT8, ge::DT_FLOAT};
+    bool withOffset = true;
+    bool divMode = true;
+    std::string quantMode = "static";
+    std::string errorCode;
+};
+
+std::vector<EmptyTilingCase> EmptyTilingCases()
+{
+    std::vector<EmptyTilingCase> cases;
+    const auto addShape = [&](const char* name, size_t index, std::initializer_list<int64_t> shape,
+                              const char* errorCode) {
+        EmptyTilingCase item;
+        item.name = name;
+        item.shapes[index] = gert::StorageShape(shape, shape);
+        if (index == 0) {
+            item.shapes[1] = item.shapes[6] = item.shapes[0];
+        }
+        item.errorCode = errorCode;
+        cases.push_back(item);
+    };
+    addShape("dy_rank_one", 0, {0}, "EZ0009");
+    addShape("dy_rank_nine", 0, {0, 1, 1, 1, 1, 1, 1, 1, 64}, "EZ0009");
+    addShape("scalar_rstd", 2, {}, "EZ0010");
+    addShape("rstd_rank_eight", 2, {0, 1, 1, 1, 1, 1, 1, 1}, "EZ0010");
+    addShape("scalar_gamma", 3, {}, "EZ0010");
+    addShape("gamma_rank_eight", 3, {1, 1, 1, 1, 1, 1, 1, 64}, "EZ0010");
+    addShape("rank_relation", 2, {0, 1}, "EZ0010");
+    addShape("rstd_prefix", 2, {1}, "EZ0010");
+    addShape("gamma_suffix", 3, {32}, "EZ0010");
+    addShape("dx_shape", 6, {0, 32}, "EZ0008");
+    addShape("dgamma_shape", 7, {32}, "EZ0008");
+    addShape("negative_dy", 0, {0, -1}, "EZ0009");
+    addShape("negative_rstd", 2, {-1}, "EZ0009");
+    addShape("negative_gamma", 3, {-1}, "EZ0009");
+    addShape("empty_scale", 4, {0}, "EZ0009");
+    addShape("empty_offset", 5, {0}, "EZ0009");
+
+    const std::vector<ge::DataType> invalidDtypes = {ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT16,
+                                                     ge::DT_BF16,  ge::DT_BF16,  ge::DT_FLOAT};
+    const std::vector<std::string> dtypeNames = {"dy_dtype",    "x_dtype",     "rstd_dtype",
+                                                 "gamma_dtype", "scale_dtype", "offset_dtype"};
+    for (size_t i = 0; i < invalidDtypes.size(); ++i) {
+        EmptyTilingCase item;
+        item.name = dtypeNames[i];
+        item.inputDtypes[i] = invalidDtypes[i];
+        item.errorCode = i == 1 ? "EZ0021" : (i == 5 ? "EZ0020" : "EZ0019");
+        cases.push_back(item);
+    }
+    for (size_t i = 0; i < 2; ++i) {
+        EmptyTilingCase item;
+        item.name = i == 0 ? "dx_dtype" : "dgamma_dtype";
+        item.outputDtypes[i] = ge::DT_FLOAT16;
+        item.errorCode = "EZ0019";
+        cases.push_back(item);
+    }
+    EmptyTilingCase item;
+    item.name = "quant_mode";
+    item.quantMode = "dynamic";
+    item.errorCode = "EZ0026";
+    cases.push_back(item);
+
+    item = EmptyTilingCase();
+    item.name = "valid_without_offset";
+    item.withOffset = false;
+    cases.push_back(item);
+    item = EmptyTilingCase();
+    item.name = "valid_bf16_hifloat8_multiply";
+    item.inputDtypes = {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32};
+    item.outputDtypes[0] = ge::DT_HIFLOAT8;
+    item.divMode = false;
+    cases.push_back(item);
+    item = EmptyTilingCase();
+    item.name = "valid_multiaxis";
+    item.shapes[0] = item.shapes[1] = item.shapes[6] = {{2, 0, 4, 8}, {2, 0, 4, 8}};
+    item.shapes[2] = {{2, 0}, {2, 0}};
+    item.shapes[3] = item.shapes[7] = {{4, 8}, {4, 8}};
+    cases.push_back(item);
+    item = EmptyTilingCase();
+    item.name = "valid_maximum_rstd_rank";
+    item.shapes[0] = item.shapes[1] = item.shapes[6] = {{0, 1, 1, 1, 1, 1, 1, 64}, {0, 1, 1, 1, 1, 1, 1, 64}};
+    item.shapes[2] = {{0, 1, 1, 1, 1, 1, 1}, {0, 1, 1, 1, 1, 1, 1}};
+    cases.push_back(item);
+    item = EmptyTilingCase();
+    item.name = "valid_maximum_gamma_rank";
+    item.shapes[0] = item.shapes[1] = item.shapes[6] = {{0, 1, 1, 1, 1, 1, 1, 64}, {0, 1, 1, 1, 1, 1, 1, 64}};
+    item.shapes[3] = item.shapes[7] = {{1, 1, 1, 1, 1, 1, 64}, {1, 1, 1, 1, 1, 1, 64}};
+    cases.push_back(item);
+    return cases;
+}
+} // namespace
+
+class RmsNormGradQuantEmptyTilingTest : public testing::TestWithParam<EmptyTilingCase> {};
+
+TEST_P(RmsNormGradQuantEmptyTilingTest, ChecksEmptyBatchContract)
+{
+    auto param = GetParam();
+    std::vector<gert::StorageShape*> inputs = {&param.shapes[0], &param.shapes[1], &param.shapes[2], &param.shapes[3],
+                                               &param.shapes[4]};
+    std::vector<gert::StorageShape*> outputs = {&param.shapes[6], &param.shapes[7]};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, param.withOffset ? 1U : 0U};
+    if (param.withOffset) {
+        inputs.push_back(&param.shapes[5]);
+    } else {
+        param.inputDtypes.pop_back();
+    }
+    InitErrMgr();
+    uint64_t tilingKey = 0;
+    const auto status = RunRmsNormGradQuantTiling(inputs, outputs, param.inputDtypes, param.outputDtypes, irInstanceNum,
+                                                  param.divMode, tilingKey, static_cast<int64_t>(param.outputDtypes[0]),
+                                                  param.quantMode);
+    EXPECT_EQ(status, param.errorCode.empty() ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED);
+    if (!param.errorCode.empty()) {
+        EXPECT_TRUE(HasEZCode(param.errorCode));
+        EXPECT_EQ(GetEZCodeCount(), 1);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(EmptyTensorValidation, RmsNormGradQuantEmptyTilingTest, testing::ValuesIn(EmptyTilingCases()),
+                         [](const testing::TestParamInfo<EmptyTilingCase>& info) { return info.param.name; });
 
 // Global listener: after each test, verify no EZ9999 was captured
 class RMS_NORM_GRAD_QUANTNoEz9999Check : public testing::EmptyTestEventListener {

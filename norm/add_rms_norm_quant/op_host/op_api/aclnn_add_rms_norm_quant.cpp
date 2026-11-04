@@ -24,6 +24,7 @@
 #include "aclnn_kernels/contiguous.h"
 
 #include "add_rms_norm_quant.h"
+#include "add_rms_norm_quant_empty.h"
 #include "aclnn_add_rms_norm_quant.h"
 
 using namespace op;
@@ -335,8 +336,21 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor* x1, const aclT
                                                  zeroPoints2Optional, y1Out, y2Out, xOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 支持空tensor
-    bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    // Validate every supplied descriptor before the regbase empty fast path.
+    // A missing optional input is not an empty tensor; y2 is still an ACLNN
+    // output descriptor even when the second quantization path is disabled.
+    const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    if (isRegbase && AddRmsNormQuantEmpty::HasEmptyTensor({x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
+                                                           zeroPoints2Optional, y1Out, y2Out, xOut})) {
+        CHECK_RET(AddRmsNormQuantEmpty::CheckShapeDims({x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
+                                                        zeroPoints2Optional, y1Out, y2Out, xOut}),
+                  ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(AddRmsNormQuantEmpty::CheckSameShape(x1, {x2, y1Out, y2Out, xOut}), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(AddRmsNormQuantEmpty::CheckNormQuantShape(x1, gamma, nullptr, scales1, scales2Optional,
+                                                            zeroPoints1Optional, zeroPoints2Optional),
+                  ACLNN_ERR_PARAM_INVALID);
+    }
+    bool hasEmptyTensor = isRegbase ? x1->IsEmpty() : (x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty());
     if (hasEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuant!");
         *workspaceSize = 0;
