@@ -78,10 +78,8 @@ __aicore__ inline void InitUbByteSize(Intf* self)
                 // part of the useVselr check in UseVselr4GroupTransdata; vgather-only
                 // cases allocate the plain window. The runtime guard there falls back to
                 // vgather if these two checks ever drift apart.
-                constexpr bool vselrFormatOk =
-                    Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW;
-                bool padNz = vselrFormatOk && (self->ctx.tiling_->hkWk > 4) &&
-                             (self->ctx.tiling_->hkWk < 16) &&
+                constexpr bool vselrFormatOk = Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW;
+                bool padNz = vselrFormatOk && (self->ctx.tiling_->hkWk > 4) && (self->ctx.tiling_->hkWk < 16) &&
                              ((self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) > 1);
                 uint32_t padBytes = 0;
                 if (padNz) {

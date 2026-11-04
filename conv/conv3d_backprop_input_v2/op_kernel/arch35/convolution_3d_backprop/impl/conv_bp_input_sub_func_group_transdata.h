@@ -85,8 +85,8 @@ static __aicore__ inline void LoadUbDiag4GroupNCDHWVselr(Intf* self, uint64_t sr
         uint32_t coutPerGroup = self->ctx.tiling_->coutG / self->ctx.tiling_->enlarge;
         // dstCinGStride: stride between cin groups in UB (in elements)
         // = curEnlargeCout1_ * c0 * hkWk (reversed: cout is innermost after hkWk)
-        uint64_t dstCinGStride = (DivCeilC0<Intf>(self, self->ctx.singleShapeCout_) <<
-                                  self->ctx.tiling_->c0BitsB) * self->ctx.tiling_->hkWk;
+        uint64_t dstCinGStride = (DivCeilC0<Intf>(self, self->ctx.singleShapeCout_) << self->ctx.tiling_->c0BitsB) *
+                                 self->ctx.tiling_->hkWk;
         // dstEnlargeStride: diagonal stride for enlarge dimension
         uint64_t dstEnlargeStride = cinPerGroup * dstCinGStride + coutPerGroup * self->ctx.tiling_->hkWk;
         // NDDMA Loop0 params: hkWk contiguous
@@ -281,11 +281,10 @@ static __aicore__ inline void Dn2Nz4GroupWithVselr(Intf* self)
     uint32_t dstCo0Stride = c0PerReg;
     uint32_t scatterOffset = self->ctx.vselrScatterPadElems_;
     uint32_t dstCo1Stride = self->ctx.tiling_->hkWk * ((nLoopTimes << self->ctx.tiling_->c0BitsB) + scatterOffset) -
-        self->ctx.tiling_->c0;
-    GatherScatterDn2Nz4Group<typename Intf::SrcT, typename Intf::IndexT>(vselrIndexAddr, vscatterIndexAddr, srcAddr,
-                                                                         dstAddr, nLoopTimes, co1LoopTimes, passCnt,
-                                                                         mask, dstNStride, srcCo0Stride, dstCo0Stride,
-                                                                         dstCo1Stride);
+                            self->ctx.tiling_->c0;
+    GatherScatterDn2Nz4Group<typename Intf::SrcT, typename Intf::IndexT>(
+        vselrIndexAddr, vscatterIndexAddr, srcAddr, dstAddr, nLoopTimes, co1LoopTimes, passCnt, mask, dstNStride,
+        srcCo0Stride, dstCo0Stride, dstCo1Stride);
 }
 
 template <class Intf>
@@ -429,22 +428,20 @@ template <class Intf>
 static __aicore__ inline bool UseVselr4GroupTransdata(Intf* self)
 {
     constexpr bool canUseVselr = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) &&
-        (std::is_same<typename Intf::SrcT, half>::value ||
-         std::is_same<typename Intf::SrcT, bfloat16_t>::value);
+                                 (std::is_same<typename Intf::SrcT, half>::value ||
+                                  std::is_same<typename Intf::SrcT, bfloat16_t>::value);
     bool useVselr = false;
     if constexpr (canUseVselr) {
         uint64_t cout1Cnt = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_);
         uint64_t rowElems = (self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) << self->ctx.tiling_->c0BitsB;
         uint64_t nzNeedBytes = cout1Cnt * static_cast<uint64_t>(self->ctx.tiling_->hkWk) * rowElems *
                                sizeof(typename Intf::SrcT);
-        uint64_t usefulLanes = self->ctx.curEnlarge *
-                               (self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) *
+        uint64_t usefulLanes = self->ctx.curEnlarge * (self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) *
                                self->ctx.singleShapeCout_;
         uint64_t totalLanes = (self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) * (cout1Cnt << SHIFT_BIT_4);
         useVselr = (self->ctx.tiling_->hkWk > 4 && self->ctx.tiling_->hkWk < 16) &&
-            ((self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) > 1) &&
-            (nzNeedBytes <= self->ctx.groupNzUbBytes_) &&
-            (usefulLanes * 20 >= totalLanes * 13);
+                   ((self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) > 1) &&
+                   (nzNeedBytes <= self->ctx.groupNzUbBytes_) && (usefulLanes * 20 >= totalLanes * 13);
     }
     return useVselr;
 }
@@ -563,8 +560,9 @@ __aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t 
                             self->ctx.vselrScatterPadElems_;
         srcUbOffset += static_cast<uint32_t>(static_cast<uint64_t>(curCout1Idx) * self->ctx.tiling_->hkWk * rowElems);
     } else {
-        srcUbOffset += static_cast<uint32_t>((static_cast<uint64_t>(curCout1Idx) * self->ctx.tiling_->hkWk *
-                                             self->ctx.curEnlargeCin1_) << self->ctx.tiling_->c0BitsB << SHIFT_BIT_4);
+        srcUbOffset += static_cast<uint32_t>(
+            (static_cast<uint64_t>(curCout1Idx) * self->ctx.tiling_->hkWk * self->ctx.curEnlargeCin1_)
+            << self->ctx.tiling_->c0BitsB << SHIFT_BIT_4);
     }
     // 调用指令不支持hif8，暂时隔离开，否则编译不通过
     if constexpr (!std::is_same<typename Intf::SrcBT, hifloat8_t>::value &&
