@@ -33,7 +33,8 @@ static constexpr uint64_t POOL_TILING_KEY_SIMT_NHWC_INT64 = 911111;
 
 bool PoolSimtTiling::IsCapable()
 {
-    return Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
+    return Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+        platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
 }
 
 ge::graphStatus PoolSimtTiling::DoOpTiling()
