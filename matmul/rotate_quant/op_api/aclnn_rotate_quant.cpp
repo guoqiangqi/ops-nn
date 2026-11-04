@@ -31,6 +31,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/contiguous.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using namespace Ops::NN;
@@ -44,6 +45,10 @@ static const char* const kOpName = "aclnnRotateQuantGetWorkspaceSize";
 static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
 static constexpr int64_t DIM_MIN = 2;
 static constexpr int64_t N_DIM_ALIGNMENT = 8;
+static constexpr int64_t N_MIN = 128;
+static constexpr int64_t N_MAX = 16000;
+static constexpr int64_t K_MIN = 16;
+static constexpr int64_t K_MAX = 1024;
 static constexpr double ZERO = 0.0;
 static constexpr double SIX = 6.0;
 static constexpr double TWELVE = 12.0;
@@ -84,19 +89,19 @@ static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 =
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
-    {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_3510, &IN_DTYPE_SUPPORT_LIST},
     {NpuArch::DAV_9201, &IN_DTYPE_SUPPORT_LIST},
     {NpuArch::DAV_9202, &IN_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST_INT},
-    {NpuArch::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_MX},
+    {Ops::Base::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_MX},
     {NpuArch::DAV_9201, &OUT_DTYPE_SUPPORT_LIST_MX},
     {NpuArch::DAV_9202, &OUT_DTYPE_SUPPORT_LIST_MX}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST_INT},
-    {NpuArch::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_MX},
+    {Ops::Base::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_MX},
     {NpuArch::DAV_9201, &SCALE_DTYPE_SUPPORT_LIST_MX},
     {NpuArch::DAV_9202, &SCALE_DTYPE_SUPPORT_LIST_MX}};
 
@@ -368,6 +373,18 @@ static bool CheckIntRotationShape(const aclTensor* x, const aclTensor* rotation)
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "M, N", FormatString("%ld, %ld", M, N).c_str(),
                                               FormatString("The value of %s must be non-negative", "M and N").c_str()),
         return false);
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        OP_CHECK(N >= N_MIN && N <= N_MAX,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                     kOpName, "N", FormatString("%ld", N).c_str(),
+                     FormatString("The value of %s must be in range [%ld, %ld]", "N", N_MIN, N_MAX).c_str()),
+                 return false);
+        OP_CHECK(K >= K_MIN && K <= K_MAX,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                     kOpName, "rotK", FormatString("%ld", K).c_str(),
+                     FormatString("The value of %s must be in range [%ld, %ld]", "rotK", K_MIN, K_MAX).c_str()),
+                 return false);
+    }
     OP_CHECK(N % N_DIM_ALIGNMENT == 0,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                  kOpName, "N", FormatString("%ld", N).c_str(),
