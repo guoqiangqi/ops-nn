@@ -60,13 +60,14 @@ public:
         // 动态 shape/rank 放行口径与 infershape（UNKNOWN_RANK 透传）、binary json（shape=-2）
         // 保持一致（范式同 l2_normalize）：DynamicCompileStaticFlag(true) 保证 tiling 前
         // 动态维已静态实例化，tiling 侧的负维/非 3 维防御校验兜底
+        // 注：不配置 opFile.value——kernel 入口统一为缺省 {ops}.cpp（op_kernel/normalize_batch.cpp），
+        // 该字段仅用于绑定非默认入口（如 *_apt.cpp 变体），冗余配置会误导自动生成流程（检视意见）
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "normalize_batch");
+            .PrecisionReduceFlag(false);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
