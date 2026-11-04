@@ -59,15 +59,14 @@ public:
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
         this->AICore().AddConfig("ascend960pr", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
-        // 5162 不支持 int64 向量算术，裁 INT64/UINT64 组合
         static const std::vector<ge::DataType> inputDataType5162 = {
-            ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,    ge::DT_INT8,  ge::DT_UINT8, ge::DT_INT16, ge::DT_UINT16,
-            ge::DT_INT32, ge::DT_UINT32,  ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,  ge::DT_INT8,  ge::DT_UINT8,
-            ge::DT_INT16, ge::DT_UINT16,  ge::DT_INT32, ge::DT_UINT32};
+            ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16,   ge::DT_BOOL,   ge::DT_INT8,    ge::DT_UINT8, ge::DT_INT16,
+            ge::DT_UINT16, ge::DT_INT32,   ge::DT_UINT32, ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,
+            ge::DT_INT8,   ge::DT_UINT8,   ge::DT_INT16,  ge::DT_UINT16, ge::DT_INT32,   ge::DT_UINT32};
         static const std::vector<ge::DataType> outPutDataType5162 = {
-            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
-            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
-            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32};
+            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32};
         static const std::vector<ge::Format> NonZeroFormat5162(20, ge::FORMAT_ND);
         OpAICoreConfig aicoreConfig5162;
         aicoreConfig5162.DynamicCompileStaticFlag(true)
