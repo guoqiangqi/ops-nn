@@ -351,7 +351,6 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
         return false;
     }
     // N 过小(nValue < 64)时 H 直出的重排/装载代价不成比例, 不翻转
-    // (SwinUnetr D=48 用例: H 实测劣化 17%, 主线 HW 138us vs H 162us)
     if (static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE < BASIC_BLOCK_SIZE_64) {
         return false;
     }

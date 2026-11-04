@@ -1277,7 +1277,8 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2ConditionByFormatAndKernel(const
 }
 
 // 预判 B2 是否走转置逆序路径: 与 GetLoadB2Condition 的 case 常量分支一致, 供搜索装载代价估算。
-// tiling 相关输入(vecTrans 预转置)按搜索时序取当前值; NDHWC 分支的 baseN 按搜索下界(64)近似。
+// enableVecTransFlag 由 SetTilingCondition 在搜索之后才最终确定, 此处取搜索时点的当前值;
+// NDHWC 分支的 baseN 条件按搜索下界(64)近似。
 bool Conv3DDXV2InnerProductTiling::PredictB2TransposePath() const
 {
     if (IsSocVersionFuse(context_) &&
@@ -2298,17 +2299,20 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     uint64_t bestKAxisCompute = std::min(bestKTaskCnt * bestBaseK, tilingRunInfo_.kValue);
     uint64_t candWorkload = candTasksPerCore * CalcBlockCompute(cand.schemeM, cand.schemeN) * candKAxisCompute;
     uint64_t bestWorkload = bestTasksPerCore * CalcBlockCompute(best.schemeM, best.schemeN) * bestKAxisCompute;
-    // 引擎代价融合(NO_SPLIT): 计算槽位量与 MTE2 装载量按临界核物理取 max 后比较。
+    // 引擎代价融合(NO_SPLIT): 计算量与 MTE2 装载量折算为引擎周期后取较大者比较
+    // (两者重叠流水, 时长由较慢一侧决定)。
     //   A 装载量 = 任务数 × A1 原生切片(hoSpan×dedy_w×cout×dtypeA, 原生直搬无 im2col), 按规格带宽计价;
-    //   B 装载量: B2 转置逆序路径按 fractal 计价(每 fractal 转置装载固定周期, 装载有效带宽 ∝ baseK,
-    //     浅 baseK 方案的 B 装载被均一字节计价系统性低估); 其他路径按字节/规格带宽计价;
+    //   B 装载量: B2 转置逆序路径按 fractal 计价, fractal 指 n0×baseK 的装载单元;
+    //     转置重排按 fractal 节拍流水, 每 fractal 固定周期(板端实测), 装载有效带宽随 baseK
+    //     增大而提高(浅 baseK 方案的 B 装载代价被均一字节计价低估); 其他路径按字节/规格带宽计价;
     //   装载总量按核数摊到每核。
     // 非 NO_SPLIT(KERNEL_SPLIT 为虚拟视图语义, 字节口径不同)不叠加该项, 退化为原有 workload 比较。
     uint64_t candCost = candWorkload;
     uint64_t bestCost = bestWorkload;
     if (kernelSplitMode_ == 0) {
-        constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64;         // MTE2 每周期搬运字节数(规格)
-        constexpr uint64_t TRANSPOSE_CYCLES_PER_FRACTAL = 57; // B2 转置装载每 fractal 周期
+        constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64; // MTE2 每周期搬运字节数(规格)
+        // B2 转置装载每 fractal 固定周期(与字节量无关, 板端实测)
+        constexpr uint64_t TRANSPOSE_CYCLES_PER_FRACTAL = 57;
         const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
         const uint64_t candACycles = Ops::Base::CeilDiv(static_cast<uint64_t>(cand.schemeM),
                                                         static_cast<uint64_t>(runInfo_.dedy_w)) *
@@ -2321,8 +2325,9 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
         uint64_t bestBCycles = static_cast<uint64_t>(best.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_ /
                                MTE2_BYTES_PER_CYCLE;
         if (ctx.b2TransposePath) {
-            // B1 单片 K 跨度需为 lenHkWkC0 的倍数(hkwk 对齐, 全量装载除外); 最小跨度 = lcm(baseK, lenHkWkC0),
-            // B1 超出 L1 时搜索后处理会缩减 baseK, 按缩减后的有效 baseK 计价, 避免奖励 L1 不可行方案
+            // B1 单片 K 跨度需为 lenHkWkC0 的倍数(hkwk 对齐, 全量装载除外), 最小跨度 = lcm(baseK, lenHkWkC0);
+            // B1 超出 L1 时, CalStepK 之后的 L1 合法性兜底会缩减 baseK, 此处按缩减后的
+            // 有效 baseK 计价, 避免奖励 L1 放不下的深 baseK 方案
             auto effectiveBaseK = [this](uint32_t baseK, uint32_t schemeN) -> uint64_t {
                 uint64_t kEff = baseK;
                 while (kEff > tilingRunInfo_.k0) {
@@ -2347,7 +2352,7 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
         }
         const uint64_t candMte2Cycles = cand.schemeTotalIter * (candACycles + candBCycles) / coreNum_;
         const uint64_t bestMte2Cycles = best.schemeTotalIter * (bestACycles + bestBCycles) / coreNum_;
-        // 临界核物理: 时长由计算与搬运的较大者决定, 两者重叠流水, 取 max
+        // 时长由计算与搬运的较大者决定(两者重叠流水), 取 max
         candCost = std::max(candWorkload / cubeMacsPerCycle, candMte2Cycles);
         bestCost = std::max(bestWorkload / cubeMacsPerCycle, bestMte2Cycles);
     }
