@@ -1,0 +1,41 @@
+{
+    "repo_root": "/mnt/workspace/gitCode/cann/ops-nn",
+    "cann_env_script": "/usr/local/Ascend/cann-9.3.0/set_env.sh",
+    "build_cmd": "bash build.sh --ophost --soc=ascend950",
+    "deploy_cmd": "cp build/libophost_nn.so ${ASCEND_OPP_PATH}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64/",
+    "patch_file": "conv/conv3d_backprop_filter_v2/op_host/op_tiling/arch35/conv3d_backprop_filter_v2_basic_block_tiling_arch35.cpp",
+    "patch_anchor": "void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()",
+
+    "aclnn_root": "/path/to/aclnn",
+    "op_name": "aclnnConvolutionBackward",
+    "case_file": "excel/aclnn/test.xlsx",
+    "sheet_name": "test",
+    "case_name": "Conv2DBackpropFilterV2_HunyuanDiT_bs1_bfloat16_NCHW_net_ID4509_0001",
+    "create_json_case_name": "",
+    "genetic": "",
+    "create_json_cmd": "python3 script/aclnn_create_json_new.py --op_name={op_name} --case_file={case_file} --sheet_name={sheet_name} --case_name={case_name} --ti= --use_bin=false --run_type=aclnn --genetic={genetic}",
+    "per_candidate_cmds": ["python3 xrunfk.py bm {op_name} all"],
+    "per_rep_cmds": ["python3 xrunfk.py npu_off {op_name} all"],
+
+    "result_csv": "result/aclnn_result/aclnnConvolutionBackward_result.csv",
+    "duration_field": "duration",
+
+    "core_num": 20,
+    "l0c_size": 262144,
+    "l0a_size": 65536,
+    "l0b_size": 65536,
+    "basic_block_max": 256,
+    "block_cube": 16,
+    "dtype_byte": 2,
+
+    "mode": "auto",
+    "inject_mode": "env",
+    "m_cands_override": null,
+    "n_cands_override": null,
+    "max_grid": 64,
+    "trials": 30,
+    "reps": 3,
+    "timeout_sec": 3600,
+    "out_log": "tuning_result.csv",
+    "restore_deploy": true
+}

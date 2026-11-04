@@ -14,6 +14,7 @@
  */
 
 #include "conv3d_backprop_filter_v2_basic_block_tiling_arch35.h"
+#include <cstdlib>
 #include <map>
 #include <numeric>
 #include <util/math_util.h>
@@ -306,6 +307,21 @@ void Conv3DDWV2BasicBlockTilingArch35::UpdateSingleCoreInfo()
 
 void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 {
+    // [TUNER] 用例级调优入口: 设置环境变量 TUNER_BASE_M / TUNER_BASE_N 强制基本块 M/N,
+    // 未设置或为空时保持原有计算逻辑, 不影响默认行为
+    const char* tunerBaseM = getenv("TUNER_BASE_M");
+    const char* tunerBaseN = getenv("TUNER_BASE_N");
+    if (tunerBaseM != nullptr && tunerBaseN != nullptr && tunerBaseM[0] != '\0' && tunerBaseN[0] != '\0') {
+        blockTiling_.blockBaseM = static_cast<uint32_t>(atoi(tunerBaseM));
+        blockTiling_.blockBaseN = static_cast<uint32_t>(atoi(tunerBaseN));
+        if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * C04_COUT_SIZE <=
+            platformInfo_.l0c_size) {
+            blockTiling_.dbL0C = DB_ON;
+        }
+        blockTiling_.blockBaseK = GetBaseK(blockTiling_.blockBaseM, blockTiling_.blockBaseN);
+        return;
+    }
+
     if (mmInfo_.mValue > BASIC_BLOCK_SIZE_256) {
         blockTiling_.blockBaseM = Ops::Base::CeilAlign(
             mmInfo_.mValue / Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)),
