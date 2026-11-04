@@ -248,9 +248,24 @@ def ref_metrics(bm, bn, sp, case, cfg):
     single_core_n = max(bn // (case["hkwk"] * bc), 1) * case["hkwk"] * bc  # UpdateSingleCoreInfo
     n_cnt = ceil_div(sp["n_value"], single_core_n)  # MultiCoreSplitMN uses singleCoreN
     total_cnt = m_cnt * n_cnt * case["kd"] * case["groups"]
-    stream_k = (core_num // total_cnt) if core_num % total_cnt == 0 else None
+    # DoStreamKTiling (stream_k_tiling.cpp:394-424):
+    #   streamkCnt = totalCnt % core_num; coreStreamK = core_num / streamkCnt
+    #   (0 when no tail wave or tail > half cores -> NO_STREAMK_CALC)
+    streamk_cnt = total_cnt % core_num
+    if streamk_cnt == 0 or streamk_cnt > (core_num >> 1):
+        core_stream_k = 0
+    else:
+        core_stream_k = core_num // streamk_cnt
+    # last-wave utilization as ordering prior
+    if total_cnt % core_num == 0:
+        util = 1.0
+    elif total_cnt < core_num:
+        util = min(total_cnt * (core_stream_k if core_stream_k > 0 else 1), core_num) / core_num
+    else:
+        tail = total_cnt % core_num
+        util = min(tail * (core_stream_k if core_stream_k > 0 else 1), core_num) / core_num
     return dict(mCnt=m_cnt, nCnt=n_cnt, totalCnt=total_cnt,
-                coreStreamK=stream_k, usedCoreNum=core_num)
+                coreStreamK=core_stream_k, usedCoreNum=core_num, util=util)
 
 
 # ---------------- inject: env mode ----------------
@@ -386,9 +401,8 @@ def evaluate(bm, bn, cfg, sp, case, done, progress=None):
         eta_s = " | %.0fmin elapsed, ETA ~%.0fmin" % (el / 60.0, el / progress[0] * (progress[1] - progress[0]) / 60.0)
     print("== %sbaseM=%d baseN=%d%s%s" % (head, bm, bn, best_s, eta_s))
     ref = ref_metrics(bm, bn, sp, case, cfg)
-    print("  ref: mCnt=%d nCnt=%d totalCnt=%d coreStreamK=%s usedCoreNum=%d" % (
-        ref["mCnt"], ref["nCnt"], ref["totalCnt"],
-        ref["coreStreamK"] if ref["coreStreamK"] else "streamK", ref["usedCoreNum"]))
+    print("  ref: mCnt=%d nCnt=%d totalCnt=%d coreStreamK=%d usedCoreNum=%d util=%.2f" % (
+        ref["mCnt"], ref["nCnt"], ref["totalCnt"], ref["coreStreamK"], ref["usedCoreNum"], ref["util"]))
 
     env_mode = cfg.get("inject_mode", "env") == "env"
     env = {"TUNER_BASE_M": str(bm), "TUNER_BASE_N": str(bn)} if env_mode else None
@@ -428,9 +442,7 @@ def append_log(cfg, bm, bn, dur, ref, n):
         if new:
             w.writerow(["baseM", "baseN", "totalCnt", "coreStreamK", "usedCoreNum",
                         "duration", "valid_reps"])
-        w.writerow([bm, bn, ref["totalCnt"],
-                    ref["coreStreamK"] if ref["coreStreamK"] is not None else "streamK",
-                    ref["usedCoreNum"], dur, n])
+        w.writerow([bm, bn, ref["totalCnt"], ref["coreStreamK"], ref["usedCoreNum"], dur, n])
 
 
 def load_done(cfg):
@@ -454,11 +466,9 @@ def order_space(space, sp, cfg):
 
     def score(p):
         ref = ref_metrics(p[0], p[1], sp, case, cfg)
-        s = 0
-        if ref["coreStreamK"] is not None:
-            s -= 100
+        s = -ref["util"] * 100  # higher last-wave utilization first
         if p == host:
-            s -= 50
+            s -= 5
         return s
     return sorted(space, key=score)
 
@@ -554,7 +564,7 @@ def main():
     print("== mValue=%d nValue=%d | baseM in %s | baseN in %s | combos=%d | host default=%s" % (
         sp["m_value"], sp["n_value"], sp["m_cands"], sp["n_cands"],
         len(sp["space"]), sp["host_default"]))
-    hot = [p for p in sp["space"] if ref_metrics(p[0], p[1], sp, case, cfg)["coreStreamK"] is not None]
+    hot = [p for p in sp["space"] if ref_metrics(p[0], p[1], sp, case, cfg)["util"] >= 0.999]
     if hot:
         print("== full-core divisible hotspots: %s" % hot)
 
@@ -616,8 +626,8 @@ def main():
     if best and best_d < float("inf"):
         ref = ref_metrics(best[0], best[1], sp, case, cfg)
         print("\n== OPTIMAL baseM=%d baseN=%d duration=%.6g" % (best[0], best[1], best_d))
-        print("== ref: totalCnt=%d coreStreamK=%s usedCoreNum=%d" % (
-            ref["totalCnt"], ref["coreStreamK"] if ref["coreStreamK"] else "streamK", ref["usedCoreNum"]))
+        print("== ref: totalCnt=%d coreStreamK=%d usedCoreNum=%d util=%.2f" % (
+            ref["totalCnt"], ref["coreStreamK"], ref["usedCoreNum"], ref["util"]))
     else:
         print("\n== no valid measurement; check run commands / result csv")
     print("== details in %s" % cfg.get("out_log", "tuning_result.csv"))
