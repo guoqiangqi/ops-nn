@@ -109,7 +109,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>weightScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>weight的反量化scale，公式中的weightScaleOptional。</td>
-      <td><ul><li>可选参数，支持传空指针。</li></ul></td>
+      <td><ul><li>可选参数，支持传空指针；当输入x的数据类型为INT32时必选，不能传空指针。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1或2</td>
@@ -295,7 +295,7 @@ aclnnStatus aclnnDequantSwigluQuant(
     <td>当x的数据类型为int32时，weightScaleOptional是空指针。</td>
   </tr>
   <tr>
-    <td>当quantModeOptional为static时，quantScaleOptional是空指针。</td>
+    <td>当groupIndexOptional不为空指针且quantModeOptional为static时，quantScaleOptional是空指针。</td>
   </tr>
   </tbody>
   </table>

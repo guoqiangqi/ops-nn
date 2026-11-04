@@ -219,7 +219,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>weightScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>weight的反量化scale。</td>
-      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。</li><li>可选参数，支持传空指针。当groupIndexOptional为空指针时，shape为[2H]，[1, 2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li></ul></td>
+      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。</li><li>可选参数，支持传空指针；当输入x的数据类型为INT32时必选，不能传空指针。当groupIndexOptional为空指针时，shape为[2H]，[1, 2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1或2</td>
@@ -412,7 +412,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - x参数中，数据类型支持FLOAT16、BFLOAT16、INT32；当groupIndexOptional不为空指针时，仅支持BFLOAT16、INT32。
     - quantScaleOptional参数中，当quantModeOptional为static时，shape表示为[groupNum]或[groupNum, H]，当quantModeOptional为dynamic时，shape表示为[groupNum]或[groupNum, H]。
-    - groupIndexOptional参数中，仅支持输入为1维[groupNum]，不支持空指针。
+    - groupIndexOptional参数中，支持输入为1维[groupNum]，可选参数，支持传空指针。
     - dstType参数中，仅支持输入为2-INT8。
     - roundModeOptional参数中，仅支持输入为空指针或“rint”。
     - activateDim参数中，仅支持-1。
@@ -453,7 +453,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>当x的数据类型为int32时，weightScaleOptional是空指针。</td>
     </tr>
     <tr>
-      <td>当quantModeOptional为static时，quantScaleOptional是空指针。</td>
+      <td>当groupIndexOptional不为空指针且quantModeOptional为static时，quantScaleOptional是空指针。</td>
     </tr>
     <tr>
       <td>quantModeOptional不在指定的取值范围内。</td>
