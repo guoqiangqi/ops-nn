@@ -96,6 +96,16 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensor* out)
 static aclnnStatus ExecSquaredReluGetWorkspaceSize(const aclTensor* input, const aclTensor* out,
                                                    uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    // 输出指针由调用方提供，为空时结果无法按约定返回错误码，先于创建执行器与空张量处理校验
+    if (workspaceSize == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "workspaceSize is nullptr");
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+    if (executor == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "executor is nullptr");
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);

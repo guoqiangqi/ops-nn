@@ -208,3 +208,32 @@ TEST_F(l2_squared_relu_test, case_14)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+// 输出参数workspaceSize为空指针（可靠性检视意见：应返回错误码而非崩溃）
+TEST_F(l2_squared_relu_test, case_15)
+{
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    aclTensor* in = DescToAclContainer(self_desc);
+    aclTensor* out = DescToAclContainer(self_desc);
+    aclOpExecutor* ex = nullptr;
+
+    aclnnStatus aclRet = aclnnSquaredReluGetWorkspaceSize(in, out, nullptr, &ex);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+    EXPECT_EQ(ex, nullptr);
+    Release(in);
+    Release(out);
+}
+
+// 输出参数executor为空指针
+TEST_F(l2_squared_relu_test, case_16)
+{
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    aclTensor* in = DescToAclContainer(self_desc);
+    aclTensor* out = DescToAclContainer(self_desc);
+    uint64_t workspaceSize = 0;
+
+    aclnnStatus aclRet = aclnnSquaredReluGetWorkspaceSize(in, out, &workspaceSize, nullptr);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+    Release(in);
+    Release(out);
+}
