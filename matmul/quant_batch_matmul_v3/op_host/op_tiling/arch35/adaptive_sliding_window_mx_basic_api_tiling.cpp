@@ -296,7 +296,6 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum()
         const uint64_t usedL1Size = CalcUsedL1Size(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER);
         plan.l1BufferNum = usedL1Size < aicoreParams_.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER :
                                                                qmmv3_tiling_const::L1_TWO_BUFFER;
-        plan = ApplyMxThreeBufferPlan(currentParams, plan);
     }
     tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(plan.kL1);
     tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
@@ -337,44 +336,7 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     return {params.kL1, scaleKL1, l1BufferNum};
 }
 
-AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxThreeBufferPlan(
-    const MxL1EstimateParams& params, const MxL1Plan& fallback) const
-{
-    // Preserve both original four-buffer candidates, including their kL1 and scale window.
-    // The relaxed three-buffer policy only applies when four-buffer was not selected.
-    if (fallback.l1BufferNum == qmmv3_tiling_const::L1_FOUR_BUFFER) {
-        return fallback;
-    }
-    const auto isFp8 = [](ge::DataType dtype) {
-        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
-    };
-    // Only the native MXFP8 Blaze path consumes this layout. InplaceAdd inherits this Host planner.
-    if (!IsWithoutBatchTilingData() || params.isAFullLoad || inputParams_.hasBias ||
-        !isFp8(inputParams_.aDtype) || !isFp8(inputParams_.bDtype) ||
-        inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 || inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0) {
-        return fallback;
-    }
-    // Keep the original K-coverage gate. Only the MTE2-bound gate is relaxed.
-    if (params.kL1 * qmmv3_tiling_const::L1_TWO_BUFFER >= inputParams_.kSize) {
-        return fallback;
-    }
-    uint64_t scaleKL1 = fallback.scaleKL1;
-    if (!TryPlanMxThreeBuffer(aicoreParams_.l1Size, params.baseM, params.baseN, fallback.kL1,
-                             inputParams_.kSize, scaleKL1)) {
-        return fallback;
-    }
-    return {fallback.kL1, scaleKL1, qmmv3_tiling_const::L1_THREE_BUFFER};
-}
-
 AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL1Plan(
-    const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const
-{
-    const MxL1Plan fallback = SelectDefaultMxL1Plan(currentParams, baseK, baseScaleKL1);
-    // Use the same final plan in the A-full-load dry-run and in serialized tiling.
-    return ApplyMxThreeBufferPlan(currentParams, fallback);
-}
-
-AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::SelectDefaultMxL1Plan(
     const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const
 {
     const uint64_t currentKL1 = currentParams.kL1;
@@ -400,20 +362,38 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
         }
     }
 
-    // A full-load uses the third buffer only for the B-side pipeline. Otherwise, keep the current stepK and enable
-    // triple-buffer only when the current double buffer cannot cover K and MTE2 is expected to dominate.
-    const bool canUseCurrentThreeBuffer = currentParams.isAFullLoad ||
-                                          (isCurrentTwoBufferNotOverK &&
-                                           IsMte2Bound(qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS *
-                                                           qmmv3_tiling_const::MTE2_BW_UTILIZATION,
-                                                       qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS *
-                                                           qmmv3_tiling_const::MTE2_BW_UTILIZATION));
-    if (canUseCurrentThreeBuffer && CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
-        return MakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER);
+    // Keep the existing A-full-load and K-coverage gates; remove only the MTE2-bound restriction.
+    const bool canUseCurrentThreeBuffer = currentParams.isAFullLoad || isCurrentTwoBufferNotOverK;
+    const auto isFp8 = [](ge::DataType dtype) {
+        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
+    };
+    const bool canAdjustScaleWindow = IsWithoutBatchTilingData() && !currentParams.isAFullLoad &&
+        !inputParams_.hasBias && isFp8(inputParams_.aDtype) && isFp8(inputParams_.bDtype) &&
+        inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0;
+    // Adjust scale as part of each original three-buffer candidate, before its capacity decision.
+    // No completed plan is reselected or overridden outside this selector.
+    const auto tryThreeBuffer = [this, canAdjustScaleWindow](const MxL1EstimateParams& params, MxL1Plan& plan) {
+        uint64_t scaleKL1 = params.scaleKL1;
+        if (canAdjustScaleWindow &&
+            TryComputeMxThreeBufferScaleKL1(aicoreParams_.l1Size, params.baseM, params.baseN, params.kL1,
+                                           inputParams_.kSize, scaleKL1)) {
+            plan = {params.kL1, scaleKL1, qmmv3_tiling_const::L1_THREE_BUFFER};
+            return true;
+        }
+        // Preserve original capacity/window handling for A-full-load, bias and non-target types,
+        // and for a candidate whose scale window cannot be adjusted.
+        if (!CanFitL1BufferNum(params, qmmv3_tiling_const::L1_THREE_BUFFER)) {
+            return false;
+        }
+        plan = MakeMxL1Plan(params, qmmv3_tiling_const::L1_THREE_BUFFER);
+        return true;
+    };
+    MxL1Plan threeBufferPlan{};
+    if (canUseCurrentThreeBuffer && tryThreeBuffer(currentParams, threeBufferPlan)) {
+        return threeBufferPlan;
     }
-    if (canReduceStepK && canUseCurrentThreeBuffer &&
-        CanFitL1BufferNum(stepKTwoParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
-        return MakeMxL1Plan(stepKTwoParams, qmmv3_tiling_const::L1_THREE_BUFFER);
+    if (canReduceStepK && canUseCurrentThreeBuffer && tryThreeBuffer(stepKTwoParams, threeBufferPlan)) {
+        return threeBufferPlan;
     }
     return MakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_TWO_BUFFER);
 }

@@ -16,8 +16,8 @@
 
 namespace optiling {
 // Native MXFP8 only. Keep the existing half-L1 layout and scale double buffering.
-// On failure the caller retains its existing plan, including scaleKL1.
-inline bool TryPlanMxThreeBuffer(uint64_t l1Bytes, uint64_t baseM, uint64_t baseN, uint64_t kL1,
+// Capacity calculation only; on failure scaleKL1 is unchanged. Candidate selection belongs to Host.
+inline bool TryComputeMxThreeBufferScaleKL1(uint64_t l1Bytes, uint64_t baseM, uint64_t baseN, uint64_t kL1,
                                 uint64_t k, uint64_t& scaleKL1)
 {
     constexpr uint64_t ALIGN_K = 64;

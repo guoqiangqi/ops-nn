@@ -14,13 +14,13 @@
 TEST(MxL1ThreeBufferPlan, CoversShortKAndPreservesFallback)
 {
     uint64_t window = 777;
-    EXPECT_TRUE(optiling::TryPlanMxThreeBuffer(524288, 128, 256, 256, 513, window));
+    EXPECT_TRUE(optiling::TryComputeMxThreeBufferScaleKL1(524288, 128, 256, 256, 513, window));
     EXPECT_EQ(window, 768UL);
     window = 777;
-    EXPECT_FALSE(optiling::TryPlanMxThreeBuffer(524288, 256, 256, 512, 7168, window));
+    EXPECT_FALSE(optiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 512, 7168, window));
     EXPECT_EQ(window, 777UL);
-    EXPECT_FALSE(optiling::TryPlanMxThreeBuffer(524288, 256, 256, 0, 7168, window));
-    EXPECT_FALSE(optiling::TryPlanMxThreeBuffer(524288, 256, 256, 255, 7168, window));
+    EXPECT_FALSE(optiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 0, 7168, window));
+    EXPECT_FALSE(optiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 255, 7168, window));
     EXPECT_EQ(window, 777UL);
 }
 
@@ -42,7 +42,7 @@ TEST(MxL1ThreeBufferPlan, MatchesIndependentAddressEnumeration)
                             }
                         }
                         uint64_t window = 777;
-                        const bool selected = optiling::TryPlanMxThreeBuffer(l1, m, n, kl1, k, window);
+                        const bool selected = optiling::TryComputeMxThreeBufferScaleKL1(l1, m, n, kl1, k, window);
                         EXPECT_EQ(selected, expected != 0) << l1 << "/" << m << "/" << n << "/" << kl1 << "/" << k;
                         EXPECT_EQ(window, expected != 0 ? expected : 777UL);
                     }
