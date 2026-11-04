@@ -19,6 +19,11 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace MultiAddRmsNormDynamicQuant {
+using AscendC::Reg::Cast;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::Truncate;
+using AscendC::Reg::UpdateMask;
+
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
@@ -345,8 +350,9 @@ private:
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * V_LENGTH;
                 pregLoop = UpdateMask<float>(sreg);
-                LoadRegForDtype<float>(x1InUb, xSum, pregLoop, offset); // x fp32 直接 load
-                StoreRegForDtype<T_X>(xOutInUb, xSum, pregLoop, offset);
+                NormCommon::NormCommonRegbase::LoadRegForDtype<float>(x1InUb, xSum, pregLoop,
+                                                                      offset); // x fp32 直接 load
+                NormCommon::NormCommonRegbase::StoreRegForDtype<T_X>(xOutInUb, xSum, pregLoop, offset);
                 DataCopy<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
             }
         }
@@ -391,13 +397,19 @@ private:
                 uint32_t sregElewiseNum = calCount;
                 for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
                     maskReg = UpdateMask<float>(sregElewiseNum);
-                    NormCommon::LoadCastRegVF(xRegFp32, xAddr + curA * baseNDtypeAlign, idx, maskReg);
-                    NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+                    NormCommon::LoadRegForDtypeAddrRegCallee<T_XPF32>(
+                        xAddr + curA * baseNDtypeAlign, xRegFp32, maskReg,
+                        AscendC::Reg::CreateAddrReg<T_XPF32>(idx, V_LENGTH));
+                    NormCommon::LoadRegForDtypeAddrRegCallee<T_GAMMA>(
+                        gammaAddr, gammaRegFp32, maskReg, AscendC::Reg::CreateAddrReg<T_GAMMA>(idx, V_LENGTH));
                     if constexpr (HAS_BETA) {
-                        NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+                        NormCommon::LoadRegForDtypeAddrRegCallee<T_GAMMA>(
+                            betaAddr, betaRegFp32, maskReg, AscendC::Reg::CreateAddrReg<T_GAMMA>(idx, V_LENGTH));
                     }
                     if constexpr (HAS_SMOOTH_SCALE) {
-                        NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
+                        NormCommon::LoadRegForDtypeAddrRegCallee<T_SMOOTHSCALE>(
+                            smoothScaleAddr, smoothScaleRegFp32, maskReg,
+                            AscendC::Reg::CreateAddrReg<T_SMOOTHSCALE>(idx, V_LENGTH));
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
                     Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);

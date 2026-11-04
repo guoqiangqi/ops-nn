@@ -21,6 +21,13 @@
 #include "group_norm_grad_common.h"
 
 namespace GroupNormGrad {
+using AscendC::Reg::Add;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::Move;
+using AscendC::Reg::Reduce;
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::UpdateMask;
+
 template <typename T, typename U>
 class GroupNormGradSmallNGCFullLoad : public GroupNormGradMixBase<T, U> {
 public:
@@ -285,6 +292,56 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::ComputeStage1(int32_
   dbeta = reduceSum(dy)
   ds = reduceSum(dy * x)
 */
+template <typename T>
+__simd_vf__ inline void SmallNGCFullLoadMode0DbetaDsVF(__ubuf__ T* ubX, __ubuf__ T* ubDy, __ubuf__ float* ubDbeta,
+                                                       __ubuf__ float* ubDs, uint32_t eleNumPerC, uint32_t cIdxOffSet,
+                                                       uint32_t curCNum)
+{
+    UnalignRegForLoad uSrcX;
+    UnalignRegForLoad uSrcDy;
+    RegTensor<float> vregDbeta;
+    RegTensor<float> vregDs;
+    RegTensor<float> tempDbeta;
+    RegTensor<float> tempDs;
+    RegTensor<float> vregX;
+    RegTensor<float> vregDy;
+    __ubuf__ T* curUbX;
+    __ubuf__ T* curUbDy;
+    for (uint16_t idx = 0; idx < static_cast<uint16_t>(curCNum); idx++) {
+        MaskReg preg;
+        uint32_t sreg = (uint32_t)eleNumPerC;
+        uint32_t sregvl = (uint32_t)VecLen_;
+        uint32_t ubOffSet = idx * eleNumPerC;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        curUbX = ubX + ubOffSet;
+        curUbDy = ubDy + ubOffSet;
+        Duplicate(vregDbeta, 0, pregAll);
+        Duplicate(vregDs, 0, pregAll);
+        LoadUnAlignPre(uSrcX, curUbX);
+        LoadUnAlignPre(uSrcDy, curUbDy);
+
+        preg = UpdateMask<float>(sreg);
+        LoadUnAlignOneTensorCallee<T>(curUbX, vregX, uSrcX, preg, sregvl);
+        LoadUnAlignOneTensorCallee<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
+        MulDstAdd(vregX, vregDy, vregDs, preg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, vregDbeta, vregDy, preg);
+#else
+        Add(tempDbeta, vregDbeta, vregDy, preg);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);
+#endif
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDs, vregX, preg);
+
+        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregAll);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + static_cast<uint32_t>(cIdxOffSet + idx),
+                                                             vregDbeta, pregMerge);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDs, vregDs, pregAll);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDs + static_cast<uint32_t>(cIdxOffSet + idx), vregDs,
+                                                             pregMerge);
+    }
+}
+
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::VFMode0DbetaDs(
     const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta, const LocalTensor<float>& ds,
@@ -296,57 +353,34 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::VFMode0DbetaDs(
     __ubuf__ float* ubDs = (__ubuf__ float*)ds.GetPhyAddr();
     uint32_t eleNumPerC = this->eleNumPerC_;
     uint32_t cIdxOffSet = loopIdx * this->mode1UbCapCNum_;
-    __ubuf__ T* curUbX;
-    __ubuf__ T* curUbDy;
 
-    __VEC_SCOPE__
-    {
-        UnalignRegForLoad uSrcX;
-        UnalignRegForLoad uSrcDy;
-        RegTensor<float> vregDbeta;
-        RegTensor<float> vregDs;
-        RegTensor<float> tempDbeta;
-        RegTensor<float> tempDs;
-        RegTensor<float> vregX;
-        RegTensor<float> vregDy;
-        for (uint16_t idx = 0; idx < static_cast<uint16_t>(curCNum); idx++) {
-            MaskReg preg;
-            uint32_t sreg = (uint32_t)eleNumPerC;
-            uint32_t sregvl = (uint32_t)VecLen_;
-            uint32_t ubOffSet = idx * eleNumPerC;
-            MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-            curUbX = ubX + ubOffSet;
-            curUbDy = ubDy + ubOffSet;
-            Duplicate(vregDbeta, 0, pregAll);
-            Duplicate(vregDs, 0, pregAll);
-            LoadUnAlignPre(uSrcX, curUbX);
-            LoadUnAlignPre(uSrcDy, curUbDy);
-
-            preg = UpdateMask<float>(sreg);
-            LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
-            LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-            MulDstAdd(vregX, vregDy, vregDs, preg);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, vregDbeta, vregDy, preg);
-#else
-            Add(tempDbeta, vregDbeta, vregDy, preg);
-            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);
-#endif
-            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDs, vregX, preg);
-
-            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregAll);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + cIdxOffSet + idx, vregDbeta, pregMerge);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDs, vregDs, pregAll);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDs + cIdxOffSet + idx, vregDs, pregMerge);
-        }
-    }
+    asc_vf_call<SmallNGCFullLoadMode0DbetaDsVF<T>>(ubX, ubDy, ubDbeta, ubDs, eleNumPerC, cIdxOffSet, curCNum);
 }
 
 /*
   dbeta = reduceSum(dy)
   ds = reduceSum(dy * x)
 */
+__simd_vf__ inline void SmallNGCFullLoadComputeStage1DsVF(__ubuf__ float* ubDb, __ubuf__ float* ubDs,
+                                                          __ubuf__ float* ubDst, float meanScalar, float rstdScalar,
+                                                          uint32_t calCount, uint16_t repeatTimes)
+{
+    RegTensor<float> vregDb;
+    RegTensor<float> vregDs;
+    MaskReg preg;
+    uint32_t sreg = (uint32_t)calCount;
+    uint32_t sregvl = (uint32_t)VecLen_;
+    for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
+        preg = UpdateMask<float>(sreg);
+        LoadAlign(vregDs, ubDs + static_cast<uint32_t>(i * sregvl));
+        LoadAlign(vregDb, ubDb + static_cast<uint32_t>(i * sregvl));
+        Muls(vregDb, vregDb, meanScalar, preg);
+        Sub(vregDs, vregDs, vregDb, preg);
+        Muls(vregDs, vregDs, rstdScalar, preg);
+        StoreAlign(ubDst + static_cast<uint32_t>(i * sregvl), vregDs, preg);
+    }
+}
+
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::VFComputeStage1Ds(const LocalTensor<float>& dstTensor,
                                                                               const LocalTensor<float>& dsTensor,
@@ -361,23 +395,7 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::VFComputeStage1Ds(co
     uint32_t calCount = this->C_G_;
     uint16_t repeatTimes = CeilDiv(calCount, VecLen_);
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vregDb;
-        RegTensor<float> vregDs;
-        MaskReg preg;
-        uint32_t sreg = (uint32_t)calCount;
-        uint32_t sregvl = (uint32_t)VecLen_;
-        for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
-            preg = UpdateMask<float>(sreg);
-            LoadAlign(vregDs, ubDs + i * sregvl);
-            LoadAlign(vregDb, ubDb + i * sregvl);
-            Muls(vregDb, vregDb, meanScalar, preg);
-            Sub(vregDs, vregDs, vregDb, preg);
-            Muls(vregDs, vregDs, rstdScalar, preg);
-            StoreAlign(ubDst + i * sregvl, vregDs, preg);
-        }
-    }
+    asc_vf_call<SmallNGCFullLoadComputeStage1DsVF>(ubDb, ubDs, ubDst, meanScalar, rstdScalar, calCount, repeatTimes);
 }
 
 template <typename T, typename U>
