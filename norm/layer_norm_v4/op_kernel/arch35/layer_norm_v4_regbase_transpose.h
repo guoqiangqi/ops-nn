@@ -59,10 +59,9 @@ public:
         hasGamma_ = td_->nullptrGamma == 0;
         hasBeta_ = td_->nullptrBeta == 0;
 
-        const uint32_t matrixBytes = tileA_ * rAlign_ * sizeof(T);
-        pipe_->InitBuffer(xQueue_, DOUBLE_BUFFER, matrixBytes);
-        pipe_->InitBuffer(yQueue_, DOUBLE_BUFFER, matrixBytes);
-        pipe_->InitBuffer(tempBuf_, tileA_ * r_ * sizeof(float));
+        pipe_->InitBuffer(xQueue_, DOUBLE_BUFFER, tileA_ * r_ * sizeof(float));
+        pipe_->InitBuffer(yQueue_, DOUBLE_BUFFER, tileA_ * rAlign_ * sizeof(T));
+        pipe_->InitBuffer(tempBuf_, tileA_ * rAlign_ * sizeof(float));
         pipe_->InitBuffer(meanQueue_, DOUBLE_BUFFER, tileA_ * sizeof(float));
         pipe_->InitBuffer(rstdQueue_, DOUBLE_BUFFER, tileA_ * sizeof(float));
         pipe_->InitBuffer(paramsQueue_, 1, NUM_TWO * paramAlign_ * sizeof(U));
@@ -126,19 +125,24 @@ private:
         NdDmaLoopInfo<NUM_TWO> loop;
         loop.loopSrcStride[0] = 1;
         loop.loopSrcStride[1] = r_;
-        loop.loopDstStride[0] = tileA_;
+        loop.loopDstStride[0] = tileA_ * sizeof(float) / sizeof(T);
         loop.loopDstStride[1] = 1;
         loop.loopSize[0] = r_;
         loop.loopSize[1] = curA;
         NdDmaParams<T, NUM_TWO> params = {loop, 0};
-        LocalTensor<T> x = xQueue_.template AllocTensor<T>();
-        DataCopy<T, NUM_TWO, config>(x, xGm_[row * r_], params);
+        LocalTensor<float> x = xQueue_.template AllocTensor<float>();
+        LocalTensor<T> input = x.template ReinterpretCast<T>();
+        if constexpr (!IsSameType<T, float>::value) {
+            // Place B16 input in each FP32 row's upper half for safe forward expansion.
+            input = input[tileA_];
+        }
+        DataCopy<T, NUM_TWO, config>(input, xGm_[row * r_], params);
         xQueue_.EnQue(x);
     }
 
     __aicore__ inline void ComputeMeanRstd(uint32_t curA)
     {
-        xLocal_ = xQueue_.template DeQue<T>();
+        xLocal_ = xQueue_.template DeQue<float>();
         meanLocal_ = meanQueue_.template AllocTensor<float>();
         rstdLocal_ = rstdQueue_.template AllocTensor<float>();
         CalculateMeanRstd(xLocal_, meanLocal_, rstdLocal_, curA);
@@ -146,31 +150,30 @@ private:
 
     __aicore__ inline void ComputeOutput(uint32_t curA)
     {
-        LocalTensor<T> y = yQueue_.template AllocTensor<T>();
+        LocalTensor<T> tempY = tempBuf_.Get<T>();
         // TransDataTo5HD reads complete tiles, including the A/R padding.
-        Duplicate(y.template ReinterpretCast<uint32_t>(), uint32_t(0), tileA_ * rAlign_ * sizeof(T) / sizeof(uint32_t));
+        Duplicate(tempY.template ReinterpretCast<uint32_t>(), uint32_t(0),
+                  tileA_ * rAlign_ * sizeof(T) / sizeof(uint32_t));
         if (hasGamma_ && hasBeta_) {
-            Normalize<true, true>(y, rstdLocal_, curA);
+            Normalize<true, true>(tempY, rstdLocal_, curA);
         } else if (hasGamma_) {
-            Normalize<true, false>(y, rstdLocal_, curA);
+            Normalize<true, false>(tempY, rstdLocal_, curA);
         } else if (hasBeta_) {
-            Normalize<false, true>(y, rstdLocal_, curA);
+            Normalize<false, true>(tempY, rstdLocal_, curA);
         } else {
-            Normalize<false, false>(y, rstdLocal_, curA);
+            Normalize<false, false>(tempY, rstdLocal_, curA);
         }
         xQueue_.FreeTensor(xLocal_);
-        yQueue_.EnQue(y);
         meanQueue_.EnQue(meanLocal_);
         rstdQueue_.EnQue(rstdLocal_);
     }
 
-    __aicore__ inline void CalculateMeanRstd(const LocalTensor<T>& x, const LocalTensor<float>& mean,
+    __aicore__ inline void CalculateMeanRstd(const LocalTensor<float>& x, const LocalTensor<float>& mean,
                                              const LocalTensor<float>& rstd, uint32_t curA)
     {
         LocalTensor<float> temp = tempBuf_.Get<float>();
-        // RA source reuse needs no scratch; borrow y for the buffer argument.
-        LocalTensor<T> y = yQueue_.template AllocTensor<T>();
-        LocalTensor<uint8_t> reduceTmp = y.template ReinterpretCast<uint8_t>();
+        // RA source reuse needs no separate workspace or output-queue slot.
+        LocalTensor<uint8_t> reduceTmp = temp.template ReinterpretCast<uint8_t>();
         uint32_t srcShape[NUM_TWO] = {r_, tileA_};
         CalcReduceInput<false>(x, temp, mean, curA);
         AscendC::ReduceSum<float, Pattern::Reduce::RA, true>(mean, temp, reduceTmp, srcShape, false);
@@ -178,14 +181,16 @@ private:
         CalcReduceInput<true>(x, temp, mean, curA);
         AscendC::ReduceSum<float, Pattern::Reduce::RA, true>(rstd, temp, reduceTmp, srcShape, false);
         CalcMeanOrRstd<true>(rstd, curA);
-        yQueue_.FreeTensor(y);
     }
 
     template <bool CALC_VARIANCE>
-    __aicore__ inline void CalcReduceInput(const LocalTensor<T>& x, const LocalTensor<float>& temp,
+    __aicore__ inline void CalcReduceInput(const LocalTensor<float>& x, const LocalTensor<float>& temp,
                                            const LocalTensor<float>& mean, uint32_t curA)
     {
         __ubuf__ T* xAddr = (__ubuf__ T*)x.GetPhyAddr();
+        __ubuf__ float* xSubMeanAddr = (__ubuf__ float*)x.GetPhyAddr();
+        const uint32_t inputOffset = IsSameType<T, float>::value ? 0 : tileA_;
+        const uint32_t inputStride = tileA_ * sizeof(float) / sizeof(T);
         __ubuf__ float* tempAddr = (__ubuf__ float*)temp.GetPhyAddr();
         __ubuf__ float* meanAddr = (__ubuf__ float*)mean.GetPhyAddr();
         const uint32_t stride = tileA_;
@@ -204,9 +209,10 @@ private:
                 }
                 for (uint16_t r = 0; r < rLoops; ++r) {
                     const uint32_t index = r * stride + aOffset;
-                    LoadRegForDtype<T>(xAddr, xReg, mask, index);
+                    LoadRegForDtype<T>(xAddr, xReg, mask, inputOffset + r * inputStride + aOffset);
                     if constexpr (CALC_VARIANCE) {
                         Sub(xSubMeanReg, xReg, meanReg, mask);
+                        StoreAlign(xSubMeanAddr + index, xSubMeanReg, mask);
                         Mul(reduceReg, xSubMeanReg, xSubMeanReg, mask);
                         Muls(reduceReg, reduceReg, scale, mask);
                     } else {
@@ -250,8 +256,7 @@ private:
     template <bool HAS_GAMMA, bool HAS_BETA>
     __aicore__ inline void Normalize(const LocalTensor<T>& y, const LocalTensor<float>& rstd, uint32_t curA)
     {
-        __ubuf__ T* xAddr = (__ubuf__ T*)xLocal_.GetPhyAddr();
-        __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal_.GetPhyAddr();
+        __ubuf__ float* xSubMeanAddr = (__ubuf__ float*)xLocal_.GetPhyAddr();
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstd.GetPhyAddr();
         __ubuf__ U* gamma = (__ubuf__ U*)paramsLocal_.GetPhyAddr();
         __ubuf__ U* beta = gamma + paramAlign_;
@@ -262,17 +267,15 @@ private:
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
-            RegTensor<float> xReg, meanReg, xSubMeanReg, value, rstdReg, gammaReg, betaReg;
+            RegTensor<float> xSubMeanReg, yReg, rstdReg, gammaReg, betaReg;
             for (uint16_t a = 0; a < aLoops; ++a) {
                 MaskReg mask = UpdateMask<float>(maskCount);
                 const uint32_t aOffset = a * VL_B32;
-                LoadAlign(meanReg, meanAddr + aOffset);
                 LoadAlign(rstdReg, rstdAddr + aOffset);
                 for (uint16_t r = 0; r < rLoops; ++r) {
                     const uint32_t index = r * stride + aOffset;
-                    LoadRegForDtype<T>(xAddr, xReg, mask, index);
-                    Sub(xSubMeanReg, xReg, meanReg, mask);
-                    Mul(value, xSubMeanReg, rstdReg, mask);
+                    LoadAlign(xSubMeanReg, xSubMeanAddr + index);
+                    Mul(yReg, xSubMeanReg, rstdReg, mask);
                     if constexpr (HAS_GAMMA) {
                         LoadRegForDtype<U, LoadDist::DIST_BRC_B32, LoadDist::DIST_BRC_B16>(gamma, gammaReg, mask, r);
                     }
@@ -280,13 +283,13 @@ private:
                         LoadRegForDtype<U, LoadDist::DIST_BRC_B32, LoadDist::DIST_BRC_B16>(beta, betaReg, mask, r);
                     }
                     if constexpr (HAS_GAMMA && HAS_BETA) {
-                        MulDstAdd(value, gammaReg, betaReg, mask);
+                        MulDstAdd(yReg, gammaReg, betaReg, mask);
                     } else if constexpr (HAS_GAMMA) {
-                        Mul(value, value, gammaReg, mask);
+                        Mul(yReg, yReg, gammaReg, mask);
                     } else if constexpr (HAS_BETA) {
-                        Add(value, value, betaReg, mask);
+                        Add(yReg, yReg, betaReg, mask);
                     }
-                    StoreRegForDtype<T>(yAddr, value, mask, index);
+                    StoreRegForDtype<T>(yAddr, yReg, mask, index);
                 }
             }
         }
@@ -325,10 +328,9 @@ private:
 
     __aicore__ inline void CopyOutY(uint64_t row, uint32_t curA)
     {
-        LocalTensor<T> src = yQueue_.template DeQue<T>();
+        LocalTensor<T> src = tempBuf_.Get<T>();
         LocalTensor<T> dst = yQueue_.template AllocTensor<T>();
         TransposeOutput(src, dst, curA);
-        yQueue_.FreeTensor(src);
         yQueue_.EnQue(dst);
         dst = yQueue_.template DeQue<T>();
         DataCopyExtParams copy;
@@ -364,7 +366,7 @@ private:
     GlobalTensor<U> gammaGm_, betaGm_;
     GlobalTensor<float> meanGm_, rstdGm_;
     LocalTensor<U> paramsLocal_;
-    LocalTensor<T> xLocal_;
+    LocalTensor<float> xLocal_;
     LocalTensor<float> meanLocal_, rstdLocal_;
     uint32_t tileA_, r_, rAlign_, paramAlign_;
     float scale_, powerOfTwo_;
