@@ -250,7 +250,7 @@ aclnnStatus aclnnRmsNormGradQuant(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>输入或输出的数据类型不在支持范围之内。</td>
+      <td>输入或输出的数据类型不在支持范围之内，或当dy或gamma为空Tensor时，数据类型组合、shape、quantMode不满足参数约束。</td>
     </tr>
   </tbody></table>
 
@@ -298,6 +298,13 @@ aclnnStatus aclnnRmsNormGradQuant(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+<!-- npu="950" id8 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - 空Tensor仍需满足参数说明中的维度、shape关联、数据类型组合及量化模式约束；scalesX以及非空指针的offsetXOptional的shape必须为[1]。
+  - gamma为空Tensor时，dxOut和dgammaOut均为空Tensor。
+  - dy为空Tensor且gamma非空时，dxOut为空Tensor，dgammaOut的各元素为NaN。
+<!-- end id8 -->
 
 - 各产品支持数据类型说明：
 
