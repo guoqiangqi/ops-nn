@@ -82,24 +82,9 @@ constexpr int64_t CONST_ONE = 1;
 constexpr int64_t UB_COPIES_1 = 1; // 单buffer
 constexpr int64_t UB_COPIES_2 = 2; // 双buffer
 constexpr int64_t UB_COPIES_4 = 4; // 双队列×双buffer
-
-// 严格小于value的最大2的幂（与kernel侧LastReduceSum的foldPoint同口径：value<=1返回0，
-// <=2返回1，<=4返回2，此后为2^floor(log2(value-1))——即LastReduceSum折叠路径的foldPoint）
-int64_t FindNearestPower2(const int64_t value)
-{
-    constexpr int64_t CONST_TWO = 2;
-    if (value <= CONST_ONE) {
-        return 0;
-    }
-    if (value <= CONST_TWO) {
-        return CONST_ONE;
-    }
-    int64_t pow = CONST_TWO;
-    while (pow * CONST_TWO < value) {
-        pow *= CONST_TWO;
-    }
-    return pow;
-}
+// FindNearestPower2/GetTypeSize等静态公共件用group_norm_grad_tiling_common.h（本模板
+// 私有副本已删除——原私有FindNearestPower2与公共件逐值同语义：value<=1为0、<=2为1、
+// <=4为2、此后为严格小于value的最大2的幂）
 } // namespace
 
 // BatchGroupFullLoad模板 tiling（优先级110，tilingKey 631~635）：批全载甜点域FuseStage123。

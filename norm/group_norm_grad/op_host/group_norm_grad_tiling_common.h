@@ -45,7 +45,8 @@ inline uint32_t GetTypeSize(const gert::TilingContext* context, ge::DataType dty
     }
 }
 
-// 不超过value的最近二次幂（0/1/2/4...；value<=1时为0）
+// 严格小于value的最大2的幂（value<=1为0、<=2为1、<=4为2，此后为2^floor(log2(value-1))，
+// 即LastReduceSum折叠路径的foldPoint口径）
 inline int64_t FindNearestPower2(const int64_t value)
 {
     constexpr int64_t CONST_ZERO = 0;

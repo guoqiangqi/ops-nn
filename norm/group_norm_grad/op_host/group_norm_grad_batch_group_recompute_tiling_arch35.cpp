@@ -471,7 +471,8 @@ int64_t GroupNormGradBatchGroupRecomputeTiling::Stage3CpgFactorUbBytes(const int
     constexpr int64_t UB_COPIES_2 = 2; // 双buffer
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
-    int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, commonParams.blockSize / FLOAT16_DTYPE_BYTES);
+    int64_t gfCpgAlign = commonParams.blockSize / FLOAT16_DTYPE_BYTES;
+    int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, gfCpgAlign);
     int64_t bytes = UB_COPIES_3 * UB_COPIES_2 * cpgFactor * hwAlign * tTypeBytes;
     bytes += UB_COPIES_2 * cpgAlign * uTypeBytes;
     bytes += cpgAlign * FLOAT_DTYPE_BYTES;
@@ -510,7 +511,8 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage3Tiling()
     // min(HW向上对齐VL, cap向下对齐VL)，兜底至少一个VL（HW元素很少/cap极小时）
     constexpr int64_t UB_COPIES_3 = 3; // x/dy/dx三份
     constexpr int64_t UB_COPIES_2 = 2; // 双buffer
-    int64_t cpgAlignBase = Ops::Base::CeilAlign(cpgBase, commonParams.blockSize / FLOAT16_DTYPE_BYTES);
+    int64_t gfCpgAlign = commonParams.blockSize / FLOAT16_DTYPE_BYTES;
+    int64_t cpgAlignBase = Ops::Base::CeilAlign(cpgBase, gfCpgAlign);
     int64_t hwAlignCap = (ubSize - UB_RESERVE_SIZE - cpgAlignBase * (UB_COPIES_2 * uTypeBytes + FLOAT_DTYPE_BYTES)) /
                          (UB_COPIES_3 * UB_COPIES_2 * cpgBase * tTypeBytes);
     int64_t hwAlign = std::min(Ops::Base::CeilAlign(commonParams.HxW, vectorLen),
