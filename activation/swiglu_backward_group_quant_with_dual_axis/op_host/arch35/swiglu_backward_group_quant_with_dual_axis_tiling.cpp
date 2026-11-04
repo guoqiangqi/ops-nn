@@ -427,11 +427,29 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
     param_.gradWeightTileTokens = 1;
     if (param_.hasWeight != 0) {
         param_.gradWeightTileH = std::min(param_.dimN, halfTile);
+        const int64_t foldTileH = param_.dimN / 2;
+        const int64_t foldPartialCount = Ops::Base::CeilDiv(
+            foldTileH, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
+        const int64_t foldScratchBytes = (foldTileH + foldPartialCount) * sizeof(float) + UB_BLOCK_SIZE;
+        const int64_t foldTokenBytes = 2 * DB * foldTileH * elementBytes + DB * UB_BLOCK_SIZE + foldTileH * sizeof(float);
+        if (param_.dimN % 2 == 0 && foldTileH > halfTile && foldScratchBytes + foldTokenBytes <= param_.ubSize) {
+            param_.gradWeightTileH = foldTileH;
+        }
+        const int64_t foldedRowBytes = foldScratchBytes + 2 * DB * param_.dimN * elementBytes + DB * UB_BLOCK_SIZE;
+        if (param_.gradWeightTileH > halfTile && foldTileH % VF_LEN_FP32 == 0 && foldedRowBytes <= param_.ubSize) {
+            param_.gradWeightTileH = param_.dimN;
+        }
+        const bool foldPair = param_.gradWeightTileH > halfTile;
+        const bool foldFullRow = foldPair && param_.gradWeightTileH == param_.dimN;
+        const int64_t productCount = foldFullRow ? foldTileH : param_.gradWeightTileH;
         const int64_t partialCount = Ops::Base::CeilDiv(
-            param_.gradWeightTileH, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
-        const int64_t gradWeightScratchBytes = (param_.gradWeightTileH + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
-        gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
-        const int64_t bytesPerToken = 2 * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE;
+            productCount, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
+        const int64_t gradWeightScratchBytes = (productCount + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
+        if (!foldPair) {
+            gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
+        }
+        const int64_t bytesPerToken = 2 * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE +
+                                      (foldPair && !foldFullRow ? param_.gradWeightTileH * sizeof(float) : 0);
         const int64_t availableTokens = (param_.ubSize - gradWeightScratchBytes) / bytesPerToken;
         OP_CHECK_IF(availableTokens < 1,
                     OP_LOGE(context_->GetNodeName(),
