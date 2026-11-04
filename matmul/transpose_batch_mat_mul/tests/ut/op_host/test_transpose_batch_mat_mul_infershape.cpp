@@ -321,12 +321,13 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case03)
 
 // dynamic shape
 //   -2
-TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case04)
+TEST_F(TransposeBatchMatMulInferShape, UnknownDimNumX1X2)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
 
     gert::Shape x1_shape = {-2};
     gert::Shape x2_shape = {-2};
+    gert::Shape expect_output_shape = {-2};
     gert::Shape output_shape = {};
 
     auto holder = gert::InferShapeContextFaker()
@@ -344,7 +345,9 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case04)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TransposeBatchMatMulInferShape, InvalidBatchSplitFactor)
@@ -460,7 +463,8 @@ TEST_F(TransposeBatchMatMulInferShape, ScaleModeUnknownDim)
 
     gert::Shape x1_shape = {32, 16, 512};
     gert::Shape x2_shape = {16, 512, 128};
-    gert::Shape scale_shape = {-2}; // unknown dim, triggers CheckIsUnknownDimNum = true
+    gert::Shape scale_shape = {-2}; // unknown rank scale: shape validation is skipped
+    gert::Shape expect_output_shape = {32, 1, 2048};
 
     gert::Shape output_shape = {};
 
@@ -480,7 +484,9 @@ TEST_F(TransposeBatchMatMulInferShape, ScaleModeUnknownDim)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 // 覆盖 line 177: batch_split_factor != 1 when scale present
@@ -702,9 +708,10 @@ TEST_F(TransposeBatchMatMulInferShape, PermX2_021_Dynamic)
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
 
     // Dynamic shapes with perm_x2={0,2,1}: x2_transposed = {batch, n, k}
-    // x1={-1,-1,-1}, x2={-1,-1,-1}: all dynamic, fails because k dims cannot be matched
+    // Unknown k/batch dims skip equality checks, output keeps unknown dims.
     gert::Shape x1_shape = {-1, -1, -1};
     gert::Shape x2_shape = {-1, -1, -1};
+    gert::Shape expect_output_shape = {-1, -1, -1};
 
     gert::Shape output_shape = {};
 
@@ -723,7 +730,9 @@ TEST_F(TransposeBatchMatMulInferShape, PermX2_021_Dynamic)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 } // namespace
