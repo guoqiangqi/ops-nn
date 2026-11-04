@@ -25,8 +25,6 @@
 #include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_cache_tiling.h"
-#define NN_ENABLE_DLOPEN_LEGACY 1
-#include "conv/common/op_host/tbe_tiling_api.h"
 
 using namespace Ops::NN::Conv;
 using namespace optiling;
@@ -138,7 +136,7 @@ TEST_F(ConvCommonUtilsTest, PlatformUtilParseRuntimePlatformInfo)
     platformInfo.Init();
     BuildPlatformRes(platformInfo);
     Conv3DBackpropV2CompileInfo compileInfo;
-    PlatformUtil::ParseRuntimePlatformInfo(compileInfo, "Conv3DBackpropFilterV2", platformInfo);
+    PlatformUtil::ParseRuntimePlatformInfo(compileInfo, "Conv3DV2", platformInfo);
     EXPECT_EQ(compileInfo.ub_size, UT_UB_SIZE);
     EXPECT_EQ(compileInfo.l1_size, UT_L1_SIZE);
     EXPECT_EQ(compileInfo.l2_size, 33554432);
@@ -166,31 +164,13 @@ TEST_F(ConvCommonUtilsTest, PlatformUtilParseRuntimePlatformInfoInvalidValue)
                                                      {"cube_freq", "abc"}};
     platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
     Conv3DBackpropV2CompileInfo compileInfo;
-    PlatformUtil::ParseRuntimePlatformInfo(compileInfo, "Conv3DBackpropFilterV2", platformInfo);
+    PlatformUtil::ParseRuntimePlatformInfo(compileInfo, "Conv3DV2", platformInfo);
     EXPECT_EQ(compileInfo.ub_size, 0);
     EXPECT_EQ(compileInfo.l1_size, 0);
     EXPECT_EQ(compileInfo.bt_size, 0);
     EXPECT_EQ(compileInfo.cube_freq, 0);
     EXPECT_FALSE(compileInfo.intrinsic_data_move_l12ub);
     EXPECT_FALSE(compileInfo.load3d_constraints);
-}
-
-TEST_F(ConvCommonUtilsTest, GetTbeTilingNotSupportedOnCurrentSoc)
-{
-    gert::StorageShape xShape = {{1, 16, 16, 16}, {1, 16, 16, 16}};
-    gert::StorageShape yShape = {{1, 16, 14, 14}, {1, 16, 14, 14}};
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType("Conv3DBackpropFilterV2")
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&xShape})
-                      .OutputShapes({&yShape})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
-                      .Build();
-    optiling::Conv3dBackpropV2TBETilingData tbeTilingData = {};
-    EXPECT_FALSE(Ops::NN::GetTbeTiling(holder.GetContext<gert::TilingContext>(), tbeTilingData,
-                                       optiling::OpTypeV2::kConv3DBackpropFilterV2));
 }
 
 TEST_F(ConvCommonUtilsTest, DebugUtilStringAndShape)
