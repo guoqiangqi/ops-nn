@@ -26,7 +26,10 @@ namespace ge {
 * Three inputs, including:
 * @li var: A Tensor. Must be one of the following types: float32, int32.
 * @li indices: A Tensor of int32 or int64. The indices of the first dimension of
-* "var". The indices should be 1-dimensional, and its value range is [0, var.shape[0]).
+* "var". The indices are expected to be 0- or 1-dimensional, and the index values are
+* expected to fall within [0, var.shape[0]). The value range is not validated: negative
+* indices are silently skipped by the kernel-side guard, and out-of-bounds indices
+* result in undefined behavior.
 * @li updates: A Tensor of the same type as "var".
 
 * @par Outputs:
