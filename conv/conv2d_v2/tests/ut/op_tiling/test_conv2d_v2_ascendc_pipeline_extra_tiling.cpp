@@ -608,8 +608,8 @@ protected:
 TEST_F(Conv2dTilingKeyExtra, getters_normal_conv)
 {
     EXPECT_EQ(sut_->GetL0PingPongVal(), 27u & optiling::conv_ops_tiling::L0A_L0B_PB_FLAG_MASK);
-    EXPECT_EQ(sut_->GetL1PingPongVal(), (27u & optiling::conv_ops_tiling::L1A_L1B_PB_FLAG_MASK) >>
-                                            optiling::conv_ops_tiling::L1_PB_OFFSET);
+    EXPECT_EQ(sut_->GetL1PingPongVal(),
+              (27u & optiling::conv_ops_tiling::L1A_L1B_PB_FLAG_MASK) >> optiling::conv_ops_tiling::L1_PB_OFFSET);
     EXPECT_EQ(sut_->GetOutputOrderVal(), 0u);
     sut_->flagInfo_.mSplitModeFlag = true;
     EXPECT_EQ(sut_->GetOutputOrderVal(), 1u);
@@ -820,8 +820,7 @@ TEST_F(Conv2dTilingKeyExtra, post_tiling_fullmn_success)
     sut.opInfo_->npuArch = NpuArch::DAV_9201;
     SetMNFullLoadKeyParams(sut);
     EXPECT_EQ(sut.PostTiling(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(ctx->GetRawTilingData()->GetDataSize(),
-              sizeof(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling));
+    EXPECT_EQ(ctx->GetRawTilingData()->GetDataSize(), sizeof(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling));
 }
 
 TEST_F(Conv2dTilingKeyExtra, post_tiling_aswt_5102_block_dim)

@@ -1733,8 +1733,8 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingDoTilingLegacyPath)
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
     base.engine_ = MakeInitializedEngineForTest(20, "Ascend910B");
     ASSERT_EQ(base.DoTiling(), ge::GRAPH_SUCCESS);
-    EXPECT_GT(base.numBlocksRes.batchDim * base.numBlocksRes.nDim * base.numBlocksRes.mDim *
-                  base.numBlocksRes.doDim * base.numBlocksRes.groupDim,
+    EXPECT_GT(base.numBlocksRes.batchDim * base.numBlocksRes.nDim * base.numBlocksRes.mDim * base.numBlocksRes.doDim *
+                  base.numBlocksRes.groupDim,
               0u);
     EXPECT_EQ(base.tilingData_.convRunInfo.batch, 1u);
     EXPECT_GT(holder.GetContext<gert::TilingContext>()->GetBlockDim(), 0u);

@@ -45,7 +45,7 @@ constexpr uint64_t UT_BT_SIZE = 4096;
 void BuildPlatformRes(fe::PlatFormInfos& platformInfo)
 {
     std::map<std::string, std::string> socInfo = {{"ai_core_cnt", std::to_string(UT_AICORE_NUM)},
-                                                   {"l2_size", "33554432"}};
+                                                  {"l2_size", "33554432"}};
     std::map<std::string, std::string> aicoreSpec = {{"ub_size", std::to_string(UT_UB_SIZE)},
                                                      {"l1_size", std::to_string(UT_L1_SIZE)},
                                                      {"l2_size", "33554432"},
@@ -56,14 +56,11 @@ void BuildPlatformRes(fe::PlatFormInfos& platformInfo)
                                                      {"cube_freq", "1000"},
                                                      {"load3d_constraints", "1"}};
     std::map<std::string, std::string> versionInfo = {{"SoC_version", "Ascend960DT"}};
-    std::map<std::string, std::string> intrinsics = {{"Intrinsic_data_move_l12ub", "float16"},
-                                                     {"Intrinsic_data_move_l0c2ub", "float16"},
-                                                     {"Intrinsic_fix_pipe_l0c2out", "float16"},
-                                                     {"Intrinsic_fix_pipe_l0c2ub", "float16"},
-                                                     {"Intrinsic_data_move_out2l1_nd2nz", "float16"},
-                                                     {"Intrinsic_matmul_ub_to_ub", "float16"},
-                                                     {"Intrinsic_conv_ub_to_ub", "float16"},
-                                                     {"Intrinsic_data_move_l12bt", "bf16"}};
+    std::map<std::string, std::string> intrinsics = {
+        {"Intrinsic_data_move_l12ub", "float16"},        {"Intrinsic_data_move_l0c2ub", "float16"},
+        {"Intrinsic_fix_pipe_l0c2out", "float16"},       {"Intrinsic_fix_pipe_l0c2ub", "float16"},
+        {"Intrinsic_data_move_out2l1_nd2nz", "float16"}, {"Intrinsic_matmul_ub_to_ub", "float16"},
+        {"Intrinsic_conv_ub_to_ub", "float16"},          {"Intrinsic_data_move_l12bt", "bf16"}};
     platformInfo.SetPlatformRes("SoCInfo", socInfo);
     platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
     platformInfo.SetPlatformRes("version", versionInfo);
@@ -161,10 +158,8 @@ TEST_F(ConvCommonUtilsTest, PlatformUtilParseRuntimePlatformInfoInvalidValue)
 {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    std::map<std::string, std::string> aicoreSpec = {{"ub_size", "abc"},
-                                                     {"l1_size", "abc"},
-                                                     {"bt_size", "abc"},
-                                                     {"cube_freq", "abc"}};
+    std::map<std::string, std::string> aicoreSpec = {
+        {"ub_size", "abc"}, {"l1_size", "abc"}, {"bt_size", "abc"}, {"cube_freq", "abc"}};
     platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
     Conv3DBackpropV2CompileInfo compileInfo;
     PlatformUtil::ParseRuntimePlatformInfo(compileInfo, "Conv3DV2", platformInfo);
@@ -432,8 +427,8 @@ TEST_F(ConvCommonUtilsTest, ConvTilingCacheFull)
 // production, so drive the private helpers directly).
 // ============================================================================
 namespace {
-using conv_tiling::BBCommonParams;
 using conv_tiling::BasicBlockInfo;
+using conv_tiling::BBCommonParams;
 using conv_tiling::Conv2DBasicBlockStrategy;
 using conv_tiling::ConvBasicBlock;
 using conv_tiling::ConvTilingBase;
@@ -459,9 +454,12 @@ struct BBTestEnv {
 
     BBTestEnv()
         : tiling(platformInfo),
-          params{shapeInfo, descInfo, attrInfo, constParams, flagInfo, ConvAscendcFeatureFlag::IS_LOAD3D_FLAG,
-                 platformInfo, 32, UT_L1_SIZE, UT_L0C_SIZE, oriGroupInfo, optGroupInfo, fixpipeInfo, &tiling,
-                 enableInnerBatch, innerBatch},
+          params{shapeInfo,    descInfo,     attrInfo,
+                 constParams,  flagInfo,     ConvAscendcFeatureFlag::IS_LOAD3D_FLAG,
+                 platformInfo, 32,           UT_L1_SIZE,
+                 UT_L0C_SIZE,  oriGroupInfo, optGroupInfo,
+                 fixpipeInfo,  &tiling,      enableInnerBatch,
+                 innerBatch},
           strategy(std::make_shared<Conv2DBasicBlockStrategy>())
     {
         platformInfo.npuArch = NpuArch::DAV_9201;

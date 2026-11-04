@@ -302,11 +302,13 @@ struct InputSpec {
     ge::Format format;
 };
 
-gert::KernelRunContextHolder BuildGenericInputContext(
-    optiling::conv_ops_tiling::ConvTilingParseInfo& compileInfo, fe::PlatFormInfos& platformInfo,
-    const std::vector<gert::StorageShape*>& inputShapes, const std::vector<InputSpec>& inputDescs,
-    const std::vector<gert::StorageShape*>& outputShapes, const std::vector<InputSpec>& outputDescs,
-    const void* tilingData, const gert::ContinuousVector* ws)
+gert::KernelRunContextHolder BuildGenericInputContext(optiling::conv_ops_tiling::ConvTilingParseInfo& compileInfo,
+                                                      fe::PlatFormInfos& platformInfo,
+                                                      const std::vector<gert::StorageShape*>& inputShapes,
+                                                      const std::vector<InputSpec>& inputDescs,
+                                                      const std::vector<gert::StorageShape*>& outputShapes,
+                                                      const std::vector<InputSpec>& outputDescs, const void* tilingData,
+                                                      const gert::ContinuousVector* ws)
 {
     std::vector<uint32_t> inInst(inputShapes.size(), 1);
     std::vector<uint32_t> outInst(outputShapes.size(), 1);
@@ -448,7 +450,8 @@ TEST_F(TestConv2dCheckInputDirect, discontinuous_invalid_dtype)
 {
     gert::StorageShape fmapView = {{1, 16, 16, 16}, {16, 16, 1, 16}};
     gert::TensorV2 fmapTensor(fmapView, {ge::FORMAT_NCHW, ge::FORMAT_NCHW, gert::ExpandDimsType()},
-                              gert::TensorPlacement::kOnHost, ge::DT_INT8, nullptr, nullptr, gert::Stride({16, 1, 256, 16}), 0);
+                              gert::TensorPlacement::kOnHost, ge::DT_INT8, nullptr, nullptr,
+                              gert::Stride({16, 1, 256, 16}), 0);
     gert::TensorV2 weightTensor(weight_, {ge::FORMAT_NCHW, ge::FORMAT_NCHW, gert::ExpandDimsType()},
                                 gert::TensorPlacement::kOnHost, ge::DT_INT8, nullptr);
     gert::TensorV2 biasTensor(bias_, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
@@ -557,8 +560,8 @@ TEST_F(TestConv2dCheckInputDirect, discontinuous_legal_view)
 {
     gert::StorageShape fmapView = {{1, 16, 16, 16}, {16, 16, 1, 16}};
     gert::TensorV2 fmapTensor(fmapView, {ge::FORMAT_NCHW, ge::FORMAT_NCHW, gert::ExpandDimsType()},
-                              gert::TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr, nullptr, gert::Stride({16, 1, 256, 16}),
-                              0);
+                              gert::TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr, nullptr,
+                              gert::Stride({16, 1, 256, 16}), 0);
     gert::TensorV2 weightTensor(weight_, {ge::FORMAT_NCHW, ge::FORMAT_NCHW, gert::ExpandDimsType()},
                                 gert::TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr);
     gert::TensorV2 biasTensor(bias_, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
@@ -824,7 +827,7 @@ TEST_F(TestConv2dCheckInputDirect, extend_scale_legal_invalid_dtype)
                                       {ge::DT_FLOAT16, ge::FORMAT_ND},
                                       {ge::DT_FLOAT, ge::FORMAT_ND}};
     auto holder = BuildGenericInputContext(compile_info_, platform_info_, inShapes, inDescs, outShapes, outDescs,
-                                            tilingData_.get(), ws_);
+                                           tilingData_.get(), ws_);
     auto ctx = holder.GetContext<gert::TilingContext>();
     optiling::conv_ops_tiling::Conv2dBaseTiling sut(ctx);
     InitInputSut(sut, compile_info_, ctx);
@@ -843,7 +846,7 @@ TEST_F(TestConv2dCheckInputDirect, extend_scale_legal_invalid_format)
                                       {ge::DT_INT64, ge::FORMAT_NCHW},
                                       {ge::DT_FLOAT, ge::FORMAT_ND}};
     auto holder = BuildGenericInputContext(compile_info_, platform_info_, inShapes, inDescs, outShapes, outDescs,
-                                            tilingData_.get(), ws_);
+                                           tilingData_.get(), ws_);
     auto ctx = holder.GetContext<gert::TilingContext>();
     optiling::conv_ops_tiling::Conv2dBaseTiling sut(ctx);
     InitInputSut(sut, compile_info_, ctx);
@@ -862,7 +865,7 @@ TEST_F(TestConv2dCheckInputDirect, extend_scale_legal_invalid_shape)
                                       {ge::DT_INT64, ge::FORMAT_ND},
                                       {ge::DT_FLOAT, ge::FORMAT_ND}};
     auto holder = BuildGenericInputContext(compile_info_, platform_info_, inShapes, inDescs, outShapes, outDescs,
-                                            tilingData_.get(), ws_);
+                                           tilingData_.get(), ws_);
     auto ctx = holder.GetContext<gert::TilingContext>();
     optiling::conv_ops_tiling::Conv2dBaseTiling sut(ctx);
     InitInputSut(sut, compile_info_, ctx);
@@ -881,7 +884,7 @@ TEST_F(TestConv2dCheckInputDirect, extend_scale_legal_scalar_quant)
                                       {ge::DT_INT64, ge::FORMAT_ND},
                                       {ge::DT_FLOAT, ge::FORMAT_ND}};
     auto holder = BuildGenericInputContext(compile_info_, platform_info_, inShapes, inDescs, outShapes, outDescs,
-                                            tilingData_.get(), ws_);
+                                           tilingData_.get(), ws_);
     auto ctx = holder.GetContext<gert::TilingContext>();
     optiling::conv_ops_tiling::Conv2dBaseTiling sut(ctx);
     InitInputSut(sut, compile_info_, ctx);

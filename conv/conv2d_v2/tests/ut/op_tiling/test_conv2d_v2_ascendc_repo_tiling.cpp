@@ -368,8 +368,7 @@ namespace {
 // ----------------------------------------------------------------------------
 using namespace optiling::conv_ops_tiling;
 
-void InitRepoTilingState(Conv2dBaseTiling& sut, ConvTilingParseInfo& opInfo,
-                         tuningtiling::Conv2DV2TunnerTiling& tunner)
+void InitRepoTilingState(Conv2dBaseTiling& sut, ConvTilingParseInfo& opInfo, tuningtiling::Conv2DV2TunnerTiling& tunner)
 {
     opInfo.aicoreNum = AIC_NUM;
     opInfo.l1Size = MEM_SIZE_512K;

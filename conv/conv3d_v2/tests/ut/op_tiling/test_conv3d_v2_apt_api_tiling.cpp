@@ -4683,7 +4683,6 @@ TEST_F(TestConv3dV2Tiling, CheckShapeAndSetHF32)
     testTiling.SetHF32(true, false);
     EXPECT_TRUE(testTiling.hf32Enable);
     EXPECT_FALSE(testTiling.hf32TransMode);
-
 }
 
 // ============================================================================
