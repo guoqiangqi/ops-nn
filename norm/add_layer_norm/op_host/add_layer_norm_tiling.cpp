@@ -757,7 +757,7 @@ static ge::graphStatus TilingPrepare4AddLayerNorm(gert::TilingParseContext* cont
     compileInfo->ubSize_ = ubSizePlatform;
     compileInfo->vecRegSize_ = Ops::Base::GetVRegSize(context);
     compileInfo->blockSize_ = Ops::Base::GetUbBlockSize(context);
-    OP_LOGD(context, "aivCoreNum %ld, ubSize %lu, blockSize %ld, vecRegSize %ld, sysWorkspaceSize %ld, isAscend950 %d",
+    OP_LOGD(context, "aivCoreNum %ld, ubSize %lu, blockSize %ld, vecRegSize %ld, sysWorkspaceSize %ld, isDav3510 %d",
             compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
             compileInfo->sysWorkspaceSize_, compileInfo->isAscend950_);
     return ge::GRAPH_SUCCESS;

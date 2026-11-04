@@ -12,6 +12,7 @@
  * \file rms_norm_quant_v3_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
@@ -138,7 +139,7 @@ public:
 
         OpAICoreConfig configRegbase;
         configRegbase.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
-        this->AICore().AddConfig("ascend950", configRegbase);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, configRegbase);
         this->AICore().AddConfig("ascend350", configRegbase);
         this->AICore().AddConfig("ascend960dt", configRegbase);
     }

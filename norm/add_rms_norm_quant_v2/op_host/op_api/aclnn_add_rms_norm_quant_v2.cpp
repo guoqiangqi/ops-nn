@@ -31,6 +31,7 @@
 
 #include "aclnn_add_rms_norm_quant_v2.h"
 #include "norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h"
+#include "op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -78,10 +79,10 @@ struct ParamStruct {
     bool divMode;
 };
 
-static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT = {
+static const std::initializer_list<op::DataType> DAV_3510_DTYPE_SUPPORT_LIST_ZEROPOINT = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE = {
+static const std::initializer_list<op::DataType> DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_ZEROPOINT = {
@@ -93,7 +94,7 @@ static const std::initializer_list<op::DataType> ASCEND910BC_AND_310P_DTYPE_SUPP
 static const std::initializer_list<op::DataType> ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_SCALE = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_Y = {
+static const std::initializer_list<op::DataType> DAV_3510_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN};
 
 static bool IsSocVersion310P()
@@ -141,10 +142,10 @@ static bool CheckOutputNotNull(aclTensor* y1Out, aclTensor* y2Out, const aclTens
 static bool CheckInputDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                  const aclTensor* scales1)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(gamma, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(scales1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(gamma, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(scales1, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     return true;
 }
 
@@ -184,28 +185,28 @@ static bool CheckOptionalParamDtypeValid(const aclTensor* scales2Optional, const
                                          const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional)
 {
     if (nullptr != zeroPoints2Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, DAV_3510_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
     }
     if (nullptr != zeroPoints1Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints1Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints1Optional, DAV_3510_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
     }
 
     if (nullptr != scales2Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
 
     if (nullptr != betaOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(betaOptional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(betaOptional, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
     return true;
 }
 
 static bool CheckOutputDtypeValid(const aclTensor* y1Out, const aclTensor* y2Out, const aclTensor* xOut)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(xOut, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     if (IsRegbase()) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, DAV_3510_DTYPE_SUPPORT_LIST_Y, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, DAV_3510_DTYPE_SUPPORT_LIST_Y, return false);
     } else {
         OP_CHECK_DTYPE_NOT_MATCH(y2Out, op::DataType::DT_INT8, return false);
         OP_CHECK_DTYPE_NOT_MATCH(y1Out, op::DataType::DT_INT8, return false);
@@ -426,7 +427,7 @@ static bool SimpleCheckNotNull(AddRmsNormQuantV2InputTensor& inputTensor, AddRms
     OP_CHECK_NULL(inputTensor.scales1, return false);
     OP_CHECK_NULL(outputTensor.y1Out, return false);
     OP_CHECK_NULL(outputTensor.y2Out, return false);
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
         OP_CHECK_NULL(outputTensor.xOut, return false);
     }
     return true;
@@ -572,31 +573,31 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
     if (!IsRegbase()) {
         return CheckDtypeValidV2For910BAnd310P(inputTensor, outputTensor);
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales1, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     if (nullptr != inputTensor.betaOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.betaOptional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.betaOptional, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
     if (nullptr != inputTensor.zeroPoints1Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT,
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional, DAV_3510_DTYPE_SUPPORT_LIST_ZEROPOINT,
                                    return false);
     }
     if (nullptr != inputTensor.scales2Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales2Optional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales2Optional, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
     if (nullptr != inputTensor.zeroPoints2Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints2Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT,
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints2Optional, DAV_3510_DTYPE_SUPPORT_LIST_ZEROPOINT,
                                    return false);
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y1Out, DAV_3510_DTYPE_SUPPORT_LIST_Y, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y2Out, DAV_3510_DTYPE_SUPPORT_LIST_Y, return false);
     if (nullptr != outputTensor.resOut) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.resOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.resOut, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
     if (nullptr != outputTensor.xOut) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, DAV_3510_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
     CHECK_RET(CheckCommonDtypeRelationV2(inputTensor, outputTensor), false);
     CHECK_RET(CheckRegbaseDtypeCombinationV2(inputTensor.x1, inputTensor.scales1, inputTensor.zeroPoints1Optional,
