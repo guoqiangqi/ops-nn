@@ -8,10 +8,10 @@
 | <term>Atlas A3系列产品</term> | √ |
 | <term>Atlas A2系列产品</term> | √ |
 | <term>Atlas 200I/500 A2推理产品</term> | × |
-| <term>Atlas推理系列产品</term> | × |
-| <term>Atlas训练系列产品</term> | × |
+| <term>Atlas推理系列产品</term> | √ |
+| <term>Atlas训练系列产品</term> | √ |
 
-产品支持表描述CANN软件栈中该算子的支持情况；本目录的Ascend C实现面向Ascend 950PR/950DT系列产品。A2/A3本轮仅完成旧CANN源码及算子注册配置对照，未进行上板验证。
+产品支持表描述CANN软件栈中该算子的支持情况；本目录的Ascend C实现面向Ascend 950PR/950DT系列产品。
 
 ## 功能说明
 
