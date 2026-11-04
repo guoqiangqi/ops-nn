@@ -40,3 +40,6 @@ add_executable(rms_norm_ge_runner rms_norm_ge_runner.cpp)
 # Keep the pass library loaded even though the runner only uses its registration.
 target_link_libraries(rms_norm_ge_runner PRIVATE
     -Wl,--no-as-needed rms_norm_fusion -Wl,--as-needed ge_runner ascendcl)
+add_executable(rms_norm_matrix_runner rms_norm_matrix_runner.cpp)
+target_link_libraries(rms_norm_matrix_runner PRIVATE
+    -Wl,--no-as-needed rms_norm_fusion -Wl,--as-needed ge_runner ascendcl)

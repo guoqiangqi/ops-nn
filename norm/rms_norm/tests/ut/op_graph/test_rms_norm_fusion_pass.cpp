@@ -15,11 +15,46 @@
 #include <limits>
 #include <cstdlib>
 #include <dlfcn.h>
+#include <sstream>
 #include "ge/ge_api.h"
-#include "../../common/rms_norm_fusion_graph_builder.h"
+#include "../../common/rms_norm_fusion_cases.h"
 
 namespace {
 using namespace rms_norm_test;
+
+std::string Snapshot(const ge::Graph& graph)
+{
+    std::ostringstream stream;
+    for (const auto& node : graph.GetAllNodes()) {
+        ge::AscendString name;
+        node.GetName(name);
+        stream << name.GetString() << ':' << Type(node) << ';';
+        for (size_t i = 0; i < node.GetInputsSize(); ++i) {
+            const auto source = node.GetInDataNodesAndPortIndexs(i);
+            if (source.first != nullptr) {
+                source.first->GetName(name);
+                stream << i << '<' << name.GetString() << ':' << source.second << ';';
+            }
+            ge::TensorDesc desc;
+            node.GetInputDesc(i, desc);
+            for (auto dim : desc.GetShape().GetDims())
+                stream << dim << ',';
+            stream << desc.GetDataType() << ':' << desc.GetFormat() << ';';
+        }
+        for (size_t i = 0; i < node.GetOutputsSize(); ++i) {
+            ge::TensorDesc desc;
+            node.GetOutputDesc(i, desc);
+            for (auto dim : desc.GetShape().GetDims())
+                stream << dim << ',';
+            stream << desc.GetDataType() << ':' << desc.GetFormat() << ';';
+        }
+        for (const auto& control : node.GetInControlNodes()) {
+            control->GetName(name);
+            stream << '^' << name.GetString() << ';';
+        }
+    }
+    return stream.str();
+}
 class RmsNormFusionPassTest : public testing::TestWithParam<Case> {
 protected:
     static void SetUpTestSuite()
@@ -47,6 +82,7 @@ TEST_P(RmsNormFusionPassTest, Contract)
     auto graph = Build(c);
     ASSERT_NE(graph, nullptr);
     const auto originalCount = graph->GetAllNodes().size();
+    const auto originalGraph = Snapshot(*graph);
     ge::CustomPassContext context;
     context.SetPassName("RmsNormFusionPass");
     ops::RmsNormFusionPass pass;
@@ -66,8 +102,10 @@ TEST_P(RmsNormFusionPassTest, Contract)
         EXPECT_EQ(y.GetFormat(), ge::FORMAT_ND);
     }
     EXPECT_EQ(norms, c.valid ? (c.repeat == 0 ? 1U : 2U) : 0U);
-    if (!c.valid)
+    if (!c.valid) {
         EXPECT_EQ(graph->GetAllNodes().size(), originalCount);
+        EXPECT_EQ(Snapshot(*graph), originalGraph);
+    }
     // A second invocation must not duplicate a successful fusion.
     EXPECT_EQ(pass.Run(graph, context), ge::GRAPH_NOT_CHANGED);
 }
@@ -222,6 +260,11 @@ std::vector<Case> Cases()
             c.wrongNormalizedType = true;
         },
         false);
+    auto extended = ExtendedUtCases();
+    for (auto& c : extended) {
+        c.name = "extended_" + c.name;
+        cases.push_back(std::move(c));
+    }
     return cases;
 }
 INSTANTIATE_TEST_SUITE_P(Variants, RmsNormFusionPassTest, testing::ValuesIn(Cases()),

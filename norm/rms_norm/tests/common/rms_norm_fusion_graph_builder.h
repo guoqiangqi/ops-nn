@@ -9,6 +9,9 @@
  */
 #ifndef RMS_NORM_FUSION_GRAPH_BUILDER_H_
 #define RMS_NORM_FUSION_GRAPH_BUILDER_H_
+#include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -29,6 +32,18 @@ struct Case {
     int swaps = 0;
     int tail = 1;
     int repeat = 0;
+    int gammaMode = 1;
+    int restoreDepth = 1;
+    bool realDiv = false;
+    bool axesInt32 = false;
+    bool reverseMean = false;
+    bool reverseNormalize = false;
+    bool typedConstants = false;
+    bool device = false;
+    bool wrongRestore = false;
+    std::string enableOption;
+    std::string lowPrecisionOption;
+    std::string coverage;
     bool restoreAtRoot = false;
     bool keep = true;
     bool side = false;
@@ -45,12 +60,37 @@ struct Case {
     float exponent = 2.0F;
     float rootExponent = -0.5F;
     float divisor = 64.0F;
+    float rootNumerator = 1.0F;
     Dims dims{2, 64};
     Dims gamma{64};
     Dims axes{-1};
     Dims epsilonShape{};
+    Dims runtimeDims{};
     ge::DataType dtype = ge::DT_FLOAT;
 };
+
+// Test constants use the same storage dtype as the arithmetic graph. Explicit
+// IEEE conversion keeps T1 fixtures valid without an implicit promotion to FP32.
+inline uint16_t Encode16(float value, ge::DataType dtype)
+{
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    if (dtype == ge::DT_BF16) {
+        return static_cast<uint16_t>((bits + 0x7fffU + ((bits >> 16) & 1U)) >> 16);
+    }
+    const uint16_t sign = static_cast<uint16_t>((bits >> 16) & 0x8000U);
+    const int exponent = static_cast<int>((bits >> 23) & 255U) - 127;
+    if (exponent > 15)
+        return sign | 0x7c00U | ((bits & 0x7fffffU) != 0 && exponent == 128 ? 0x0200U : 0U);
+    if (exponent < -25)
+        return sign;
+    const double magnitude = std::abs(static_cast<double>(value));
+    const int step = std::max(exponent - 10, -24);
+    const auto rounded = static_cast<uint32_t>(std::nearbyint(std::ldexp(magnitude, -step)));
+    if (exponent < -14)
+        return sign | static_cast<uint16_t>(rounded);
+    return sign | static_cast<uint16_t>(((exponent + 14) << 10) + rounded);
+}
 
 inline std::string Type(const ge::GNode& node)
 {
@@ -71,6 +111,25 @@ inline void Describe(const Tensor& tensor, const Dims& dims, ge::DataType dtype)
         node->UpdateOutputDesc(tensor.GetProducerOutIndex(), desc) != ge::GRAPH_SUCCESS) {
         throw std::runtime_error("fixture descriptor update failed");
     }
+}
+
+inline Tensor Scalar(ge::es::EsGraphBuilder& builder, float value, ge::DataType dtype, const Dims& dims = {})
+{
+    auto tensor = builder.CreateConst(std::vector<float>{value}, dims);
+    if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
+        const uint16_t bits = Encode16(value, dtype);
+        ge::Tensor constant(ge::TensorDesc(ge::Shape(dims), ge::FORMAT_ND, dtype),
+                            reinterpret_cast<const uint8_t*>(&bits), sizeof(bits));
+        if (tensor.GetProducer()->SetAttr("value", constant) != ge::GRAPH_SUCCESS)
+            throw std::runtime_error("constant dtype update failed");
+        Describe(tensor, dims, dtype);
+    }
+    return tensor;
+}
+
+inline Tensor Divide(const Tensor& lhs, const Tensor& rhs, bool realDiv)
+{
+    return realDiv ? ge::es::RealDiv(lhs, rhs) : ge::es::Div(lhs, rhs);
 }
 
 inline Tensor Restore(ge::es::EsGraphBuilder& builder, const Tensor& input, int kind, const Dims& keep)
@@ -98,6 +157,7 @@ inline ge::GraphPtr Build(const Case& c)
     Describe(gamma, c.gamma, c.casts == 3 ? ge::DT_FLOAT : c.dtype);
     auto computeX = c.casts != 0 ? ge::es::Cast(x, ge::DT_FLOAT) : x;
     const auto computeType = c.casts != 0 ? ge::DT_FLOAT : c.dtype;
+    const auto constantType = c.typedConstants ? computeType : ge::DT_FLOAT;
     Describe(computeX, c.dims, computeType);
     auto squareX = c.casts == 2 ? ge::es::Cast(x, ge::DT_FLOAT) : computeX;
     Describe(squareX, c.dims, computeType);
@@ -106,15 +166,35 @@ inline ge::GraphPtr Build(const Case& c)
     }
     auto square = c.square == 0 ? ge::es::Square(squareX) :
                   c.square == 1 ? ge::es::Mul(squareX, squareX) :
-                                  ge::es::Pow(squareX, builder.CreateScalar(c.exponent));
+                                  ge::es::Pow(squareX, Scalar(builder, c.exponent, constantType));
     Describe(square, c.dims, computeType);
     Dims keep = c.dims;
-    for (int i = 0; i < c.tail; ++i)
-        keep[keep.size() - 1 - i] = 1;
-    Dims reduced(c.dims.begin(), c.dims.end() - c.tail);
+    Dims reductionAxes = c.axes;
+    bool legalAxes = !reductionAxes.empty();
+    for (auto& axis : reductionAxes) {
+        if (axis < 0)
+            axis += static_cast<int64_t>(c.dims.size());
+        legalAxes = legalAxes && axis >= 0 && axis < static_cast<int64_t>(c.dims.size());
+    }
+    if (legalAxes) {
+        for (auto axis : reductionAxes)
+            keep[axis] = 1;
+    } else {
+        for (int i = 0; i < c.tail; ++i)
+            keep[keep.size() - 1 - i] = 1;
+    }
+    Dims reduced;
+    for (size_t i = 0; i < c.dims.size(); ++i) {
+        const bool isReduced = legalAxes ?
+                                   std::find(reductionAxes.begin(), reductionAxes.end(), i) != reductionAxes.end() :
+                                   i >= c.dims.size() - c.tail;
+        if (!isReduced)
+            reduced.push_back(c.dims[i]);
+    }
     const bool keepdims = c.restore == 0 && c.keep;
     Dims statisticShape = keepdims ? keep : reduced;
-    const auto axes = builder.CreateVector(c.axes.empty() ? Dims{-1} : c.axes);
+    const auto axes = c.axesInt32 ? builder.CreateVector(std::vector<int32_t>(c.axes.begin(), c.axes.end())) :
+                                    builder.CreateVector(c.axes.empty() ? Dims{-1} : c.axes);
     if (c.axes.empty()) {
         ge::Tensor empty(ge::TensorDesc(ge::Shape({0}), ge::FORMAT_ND, ge::DT_INT64));
         axes.GetProducer()->SetAttr("value", empty);
@@ -123,18 +203,21 @@ inline ge::GraphPtr Build(const Case& c)
     Tensor mean = c.mean == 0 ? ge::es::ReduceMean(square, axes, keepdims) : ge::es::ReduceSum(square, axes, keepdims);
     Describe(mean, statisticShape, computeType);
     if (c.mean != 0) {
-        auto factor = builder.CreateScalar(c.mean == 1 ? 1.0F / c.divisor : c.divisor);
+        auto factor = Scalar(builder, c.mean == 1 ? 1.0F / c.divisor : c.divisor, constantType);
         mean = c.mean == 1 ? ((c.swaps & 1) ? ge::es::Mul(factor, mean) : ge::es::Mul(mean, factor)) :
-                             ge::es::Div(mean, factor);
+                             (c.reverseMean ? Divide(factor, mean, c.realDiv) : Divide(mean, factor, c.realDiv));
         Describe(mean, statisticShape, computeType);
     }
     if (c.restore != 0 && !c.restoreAtRoot) {
-        mean = Restore(builder, mean, c.restore, keep);
-        statisticShape = keep;
+        for (int i = 0; i < c.restoreDepth; ++i) {
+            mean = Restore(builder, mean, c.restore, keep);
+            Describe(mean, c.wrongRestore ? Dims{1, c.dims.front()} : keep, computeType);
+        }
+        statisticShape = c.wrongRestore ? Dims{1, c.dims.front()} : keep;
         Describe(mean, statisticShape, computeType);
     }
     auto epsilon = c.dynamicEpsilon ? builder.CreateInput(2, "epsilon", ge::DT_FLOAT, ge::FORMAT_ND, {}) :
-                                      builder.CreateConst(std::vector<float>{c.eps}, c.epsilonShape);
+                                      Scalar(builder, c.eps, constantType, c.epsilonShape);
     const auto left = (c.swaps & 2) ? epsilon : mean;
     const auto right = (c.swaps & 2) ? mean : epsilon;
     auto stable = c.epsilon == 0 ? ge::es::Add(left, right) :
@@ -155,39 +238,55 @@ inline ge::GraphPtr Build(const Case& c)
         case 2: {
             auto rms = ge::es::Sqrt(stable);
             Describe(rms, statisticShape, computeType);
-            scale = ge::es::Div(builder.CreateScalar(1.0F), rms);
+            scale = Divide(Scalar(builder, c.rootNumerator, constantType), rms, c.realDiv);
             break;
         }
         case 3:
-            scale = ge::es::Pow(stable, builder.CreateScalar(c.rootExponent));
+            scale = ge::es::Pow(stable, Scalar(builder, c.rootExponent, constantType));
             break;
         case 4:
             scale = ge::es::Sqrt(stable);
             break;
         default:
-            scale = ge::es::Pow(stable, builder.CreateScalar(0.5F));
+            scale = ge::es::Pow(stable, Scalar(builder, -c.rootExponent, constantType));
             break;
     }
     Describe(scale, statisticShape, computeType);
     if (c.restore != 0 && c.restoreAtRoot) {
-        scale = Restore(builder, scale, c.restore, keep);
-        statisticShape = keep;
+        for (int i = 0; i < c.restoreDepth; ++i) {
+            scale = Restore(builder, scale, c.restore, keep);
+            Describe(scale, c.wrongRestore ? Dims{1, c.dims.front()} : keep, computeType);
+        }
+        statisticShape = c.wrongRestore ? Dims{1, c.dims.front()} : keep;
         Describe(scale, statisticShape, computeType);
     }
     if (c.downcastScale) {
         scale = ge::es::Cast(scale, c.dtype);
         Describe(scale, statisticShape, c.dtype);
     }
-    auto normalized = c.root >= 4   ? ge::es::Div(computeX, scale) :
-                      (c.swaps & 4) ? ge::es::Mul(scale, computeX) :
-                                      ge::es::Mul(computeX, scale);
-    Describe(normalized, c.dims, computeType);
-    if (c.casts == 1 || c.casts == 2) {
+    auto normalizedX = c.downcastScale ? x : computeX;
+    const auto normalizedDtype = c.downcastScale ? c.dtype : computeType;
+    if (c.gammaMode == 2) {
+        normalizedX = ge::es::Mul(normalizedX, gamma);
+        Describe(normalizedX, c.dims, normalizedDtype);
+    }
+    auto normalized = c.root >= 4   ? (c.reverseNormalize ? Divide(scale, normalizedX, c.realDiv) :
+                                                            Divide(normalizedX, scale, c.realDiv)) :
+                      (c.swaps & 4) ? ge::es::Mul(scale, normalizedX) :
+                                      ge::es::Mul(normalizedX, scale);
+    Describe(normalized, c.dims, normalizedDtype);
+    if ((c.casts == 1 || c.casts == 2) && !c.downcastScale) {
         const auto normalizedType = c.wrongNormalizedType ? ge::DT_BF16 : c.dtype;
         normalized = ge::es::Cast(normalized, normalizedType);
         Describe(normalized, c.dims, normalizedType);
     }
-    auto y = (c.swaps & 8) ? ge::es::Mul(gamma, normalized) : ge::es::Mul(normalized, gamma);
+    auto y = c.gammaMode == 1 ? ((c.swaps & 8) ? ge::es::Mul(gamma, normalized) : ge::es::Mul(normalized, gamma)) :
+                                normalized;
+    if (c.gammaMode == 3) {
+        auto weightedScale = ge::es::Mul(scale, gamma);
+        Describe(weightedScale, c.dims, computeType);
+        y = ge::es::Mul(computeX, weightedScale);
+    }
     Describe(y, c.dims, c.casts == 3 ? ge::DT_FLOAT : c.dtype);
     if (c.wrongOutput)
         Describe(y, {1, 64}, c.dtype);

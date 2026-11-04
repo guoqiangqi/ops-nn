@@ -1,0 +1,338 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#ifndef RMS_NORM_FUSION_CASES_H_
+#define RMS_NORM_FUSION_CASES_H_
+#include "rms_norm_fusion_graph_builder.h"
+
+namespace rms_norm_test {
+inline std::vector<Case> ExtendedCases()
+{
+    std::vector<Case> cases;
+    // Exhaustive core grammar: 3 Q x 3 A x 3 E x 6 R x 16 operand orders.
+    for (int q = 0; q < 3; ++q)
+        for (int a = 0; a < 3; ++a)
+            for (int e = 0; e < 3; ++e)
+                for (int r = 0; r < 6; ++r)
+                    for (int swap = 0; swap < 16; ++swap) {
+                        Case c;
+                        c.name = "grid_q" + std::to_string(q) + "a" + std::to_string(a) + "e" + std::to_string(e) +
+                                 "r" + std::to_string(r) + "s" + std::to_string(swap);
+                        c.square = q;
+                        c.mean = a;
+                        c.epsilon = e;
+                        c.root = r;
+                        c.swaps = swap;
+                        c.coverage = "Q/A/E/R/G1/K0/T0/orders";
+                        c.device = swap == (q * 6 + a * 2 + r + e * 3) % 16;
+                        cases.push_back(c);
+                    }
+    auto add = [&](std::string name, auto change, bool valid = true, bool device = true) {
+        Case c;
+        c.name = std::move(name);
+        c.valid = valid;
+        c.device = device;
+        c.coverage = c.name;
+        change(c);
+        cases.push_back(std::move(c));
+    };
+    for (int q = 0; q < 3; ++q)
+        for (int a = 0; a < 3; ++a)
+            for (int r = 0; r < 6; ++r)
+                add("realdiv_q" + std::to_string(q) + "a" + std::to_string(a) + "r" + std::to_string(r), [&](Case& c) {
+                    c.square = q;
+                    c.mean = a;
+                    c.root = r;
+                    c.epsilon = (q + a + r) % 3;
+                    c.realDiv = true;
+                    c.swaps = (q + a + r) % 16;
+                });
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        const std::string d = dtype == ge::DT_FLOAT16 ? "fp16" : "bf16";
+        for (int casts = 1; casts <= 3; ++casts)
+            for (int a = 0; a < 3; ++a)
+                for (int r = 0; r < 6; ++r)
+                    add(d + "_mixed" + std::to_string(casts) + "a" + std::to_string(a) + "r" + std::to_string(r),
+                        [&](Case& c) {
+                            c.dtype = dtype;
+                            c.casts = casts;
+                            c.mean = a;
+                            c.root = r;
+                            c.square = (a + r) % 3;
+                            c.epsilon = (a + casts) % 3;
+                            c.swaps = (r * 5 + a + casts) % 16;
+                            c.realDiv = r % 2 == 1;
+                        });
+        for (int q = 0; q < 3; ++q)
+            for (int a = 0; a < 3; ++a)
+                for (int r = 0; r < 6; ++r)
+                    add(d + "_t1_q" + std::to_string(q) + "a" + std::to_string(a) + "r" + std::to_string(r),
+                        [&](Case& c) {
+                            c.dtype = dtype;
+                            c.square = q;
+                            c.mean = a;
+                            c.root = r;
+                            c.epsilon = (q + a + r) % 3;
+                            c.swaps = (q * 3 + a + r) % 16;
+                            c.eps = 0.125F;
+                            c.typedConstants = true;
+                            c.lowPrecisionOption = "1";
+                        });
+        add(
+            d + "_t1_default_off",
+            [&](Case& c) {
+                c.dtype = dtype;
+                c.typedConstants = true;
+                c.eps = 0.125F;
+            },
+            false);
+        for (const std::string value : {"0", "invalid"})
+            add(
+                d + "_t1_option_" + value,
+                [&](Case& c) {
+                    c.dtype = dtype;
+                    c.typedConstants = true;
+                    c.eps = 0.125F;
+                    c.lowPrecisionOption = value;
+                },
+                false);
+        add(
+            d + "_t5",
+            [&](Case& c) {
+                c.dtype = dtype;
+                c.casts = 1;
+                c.downcastScale = true;
+            },
+            false);
+        add(
+            d + "_beta_t3",
+            [&](Case& c) {
+                c.dtype = dtype;
+                c.casts = 3;
+                c.beta = true;
+            },
+            false);
+    }
+    // All 16 fixed tail patterns, including both low dtypes for cast patterns.
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+        for (int kind = 0; kind < 4; ++kind)
+            for (int gammaSwap = 0; gammaSwap < 2; ++gammaSwap)
+                add("tail_d" + std::to_string(dtype) + "k" + std::to_string(kind) + "g" + std::to_string(gammaSwap),
+                    [&](Case& c) {
+                        c.dtype = dtype;
+                        c.casts = dtype == ge::DT_FLOAT ? 0 : 1;
+                        c.root = kind >= 2 ? 4 : 0;
+                        c.realDiv = kind == 3;
+                        c.swaps = (kind == 1 ? 4 : 0) + gammaSwap * 8;
+                    });
+    for (int restore = 1; restore <= 4; ++restore)
+        for (bool atRoot : {false, true})
+            for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+                add("k1_" + std::to_string(restore) + (atRoot ? "_root_d" : "_mean_d") + std::to_string(dtype),
+                    [&](Case& c) {
+                        c.restore = restore;
+                        c.restoreAtRoot = atRoot;
+                        c.dtype = dtype;
+                        c.casts = dtype == ge::DT_FLOAT ? 0 : 1;
+                    });
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        const std::string d = std::to_string(dtype);
+        for (int64_t width : {1, 7, 65, 127, 1025, 4097})
+            add("width_" + std::to_string(width) + "_d" + d, [&](Case& c) {
+                c.dtype = dtype;
+                c.casts = dtype == ge::DT_FLOAT ? 0 : 1;
+                c.dims = {3, width};
+                c.gamma = {width};
+                c.divisor = width;
+                c.mean = width % 3;
+                c.root = width % 6;
+            });
+        for (bool restore : {false, true})
+            add("multi_axis_d" + d + (restore ? "_k1" : "_k0"), [&](Case& c) {
+                c.dtype = dtype;
+                c.casts = dtype == ge::DT_FLOAT ? 0 : 1;
+                c.dims = {2, 4, 16};
+                c.gamma = {4, 16};
+                c.axes = {-1, -2};
+                c.tail = 2;
+                c.restore = restore ? 1 : 0;
+            });
+    }
+    add("k2_rank1", [](Case& c) {
+        c.dims = {64};
+        c.keep = false;
+    });
+    add("k2_rank3_ones", [](Case& c) {
+        c.dims = {1, 1, 64};
+        c.keep = false;
+    });
+    add("gamma_leading_ones", [](Case& c) { c.gamma = {1, 64}; });
+    add("gamma_trailing_one", [](Case& c) {
+        c.dims = {2, 64, 1};
+        c.gamma = {64, 1};
+        c.axes = {-2, -1};
+        c.tail = 2;
+    });
+    add("multi_axis_sum", [](Case& c) {
+        c.dims = {2, 4, 16};
+        c.gamma = {4, 16};
+        c.axes = {1, 2};
+        c.tail = 2;
+        c.mean = 1;
+    });
+    add("axes_int32", [](Case& c) { c.axesInt32 = true; });
+    add("axis_positive", [](Case& c) { c.axes = {1}; });
+    add("epsilon_one", [](Case& c) { c.epsilonShape = {1}; });
+    add("epsilon_all_ones", [](Case& c) { c.epsilonShape = {1, 1}; });
+    add("epsilon_zero", [](Case& c) { c.eps = 0; });
+    add("epsilon_large", [](Case& c) { c.eps = 1.0F; });
+    add("independent_candidates", [](Case& c) { c.repeat = 1; });
+    add("chained_candidates", [](Case& c) { c.repeat = 2; });
+    add("shared_constant", [](Case& c) { c.sharedConstant = true; });
+    add("dynamic_prefix", [](Case& c) {
+        c.dims = {-1, 64};
+        c.runtimeDims = {3, 64};
+    });
+    for (int mode : {0, 2, 3})
+        add("g" + std::to_string(mode) + "_disabled", [&](Case& c) { c.gammaMode = mode; }, false);
+    add("beta", [](Case& c) { c.beta = true; }, false);
+    add("shared_statistics", [](Case& c) { c.side = true; }, false);
+    add("runtime_epsilon", [](Case& c) { c.dynamicEpsilon = true; }, false);
+    add("negative_epsilon", [](Case& c) { c.eps = -1e-5F; }, false);
+    add(
+        "near_square",
+        [](Case& c) {
+            c.square = 2;
+            c.exponent = 1.9999F;
+        },
+        false);
+    add(
+        "near_rsqrt",
+        [](Case& c) {
+            c.root = 3;
+            c.rootExponent = -0.4999F;
+        },
+        false);
+    add(
+        "near_sqrt",
+        [](Case& c) {
+            c.root = 5;
+            c.rootExponent = -0.4999F;
+        },
+        false);
+    add(
+        "wrong_root_numerator",
+        [](Case& c) {
+            c.root = 2;
+            c.rootNumerator = 2;
+        },
+        false);
+    add(
+        "wrong_reciprocal",
+        [](Case& c) {
+            c.mean = 1;
+            c.divisor = 128;
+        },
+        false);
+    add(
+        "wrong_divisor",
+        [](Case& c) {
+            c.mean = 2;
+            c.divisor = 128;
+        },
+        false);
+    add(
+        "reverse_mean",
+        [](Case& c) {
+            c.mean = 2;
+            c.reverseMean = true;
+        },
+        false);
+    add(
+        "reverse_normalize",
+        [](Case& c) {
+            c.root = 4;
+            c.reverseNormalize = true;
+        },
+        false);
+    add("non_tail_axis", [](Case& c) { c.axes = {0}; }, false);
+    add("batch_gamma", [](Case& c) { c.gamma = {2, 64}; }, false);
+    add("unrelated_square", [](Case& c) { c.differentX = true; }, false);
+    for (const std::string value : {"0", "invalid", "true", "1"})
+        add("enable_option_" + value, [&](Case& c) { c.enableOption = value; }, value == "1");
+    add(
+        "four_restore_nodes",
+        [](Case& c) {
+            c.restore = 1;
+            c.restoreDepth = 4;
+        },
+        false, false);
+    add(
+        "wrong_restore_shape",
+        [](Case& c) {
+            c.restore = 1;
+            c.wrongRestore = true;
+        },
+        false, false);
+    add(
+        "zero_normalized_dimension",
+        [](Case& c) {
+            c.dims = {2, 0};
+            c.gamma = {0};
+        },
+        false, false);
+    add("zero_prefix_dimension", [](Case& c) { c.dims = {0, 64}; }, false, false);
+    add(
+        "unknown_tail",
+        [](Case& c) {
+            c.dims = {2, -1};
+            c.gamma = {-1};
+        },
+        false, false);
+    add("unknown_rank", [](Case& c) { c.dims = {-2}; }, false, false);
+    add(
+        "rank_above_limit",
+        [](Case& c) {
+            c.dims = Dims(65, 1);
+            c.dims.back() = 64;
+        },
+        false, false);
+    add("gamma_rank_above_input", [](Case& c) { c.gamma = {1, 1, 64}; }, false, false);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        const std::string d = dtype == ge::DT_FLOAT16 ? "fp16" : "bf16";
+        auto configure = [&](Case& c) {
+            c.dtype = dtype;
+            c.typedConstants = true;
+            c.lowPrecisionOption = "1";
+            // Exactly representable in both low dtypes; subnormal in FP16.
+            c.eps = 0.000010013580322265625F;
+        };
+        add(d + "_t1_typical_epsilon", configure);
+        for (int mean : {1, 2})
+            add(d + "_t1_n7_a" + std::to_string(mean), [&](Case& c) {
+                configure(c);
+                c.dims = {3, 7};
+                c.gamma = {7};
+                c.divisor = 7;
+                c.mean = mean;
+            });
+    }
+    return cases;
+}
+
+inline std::vector<Case> ExtendedUtCases()
+{
+    auto cases = ExtendedCases();
+    cases.erase(std::remove_if(cases.begin(), cases.end(),
+                               [](const Case& c) { return !c.enableOption.empty() || !c.lowPrecisionOption.empty(); }),
+                cases.end());
+    return cases;
+}
+} // namespace rms_norm_test
+#endif
