@@ -1276,6 +1276,37 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2ConditionByFormatAndKernel(const
     }
 }
 
+// 预判 B2 是否走转置逆序路径: 与 GetLoadB2Condition 的 case 常量分支一致, 供搜索装载代价估算。
+// tiling 相关输入(vecTrans 预转置)按搜索时序取当前值; NDHWC 分支的 baseN 按搜索下界(64)近似。
+bool Conv3DDXV2InnerProductTiling::PredictB2TransposePath() const
+{
+    if (IsSocVersionFuse(context_) &&
+        static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z) {
+        return false;
+    }
+    if (tilingRunInfo_.enableC04Flag) {
+        return false;
+    }
+    if (runInfo_.filterFormat == ge::FORMAT_DHWCN) {
+        return false;
+    }
+    if (groupConvMode_ == TILING_GROUP_MODE_ENLARGE || tilingRunInfo_.enableVecTransFlag ||
+        static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT) ||
+        static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8)) {
+        return false;
+    }
+    const uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    const uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * kernelHW;
+    if (kernelDHW == ONE_U64 && tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK &&
+        groupConvMode_ == TILING_GROUP_MODE_ORIGIN) {
+        return false; // kernel 为 1, 仅转置不逆序
+    }
+    if (runInfo_.filterFormat == ge::FORMAT_NDHWC) {
+        return kernelHW > BASIC_BLOCK_SIZE_64; // baseN>=64 搜索下界, kernelHW<=64 时恒走仅逆序
+    }
+    return kernelDHW * runInfo_.dedx_cin * dtypeByteL0b_ > BYTE_64; // NCDHW 小 kernel 走仅逆序
+}
+
 void Conv3DDXV2InnerProductTiling::SetTilingCondition(const CoreTilingParams& coreParams,
                                                       const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
@@ -2052,6 +2083,7 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
     ctx.splitWi = (kernelSplitMode_ == KERNEL_SPLIT_HW) ?
                       static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w)) :
                       0;
+    ctx.b2TransposePath = PredictB2TransposePath();
     if (kernelSplitMode_ == KERNEL_SPLIT_HW) {
         // KERNEL_SPLIT_HW: hwI 为切分后的虚拟视图, 与 kernel 实际按真实 M 轴切任务相差
         // stride_h*stride_w 倍; iterScale 用于按真实任务数评估轮次和均衡
@@ -2267,30 +2299,44 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     uint64_t candWorkload = candTasksPerCore * CalcBlockCompute(cand.schemeM, cand.schemeN) * candKAxisCompute;
     uint64_t bestWorkload = bestTasksPerCore * CalcBlockCompute(best.schemeM, best.schemeN) * bestKAxisCompute;
     // 引擎代价融合(NO_SPLIT): 计算槽位量与 MTE2 装载量统一折算成引擎周期后求和。
-    //   MTE2 装载量 = 任务数 × (A1 原生切片 + B 片):
-    //     A1 原生切片 = hoSpan×dedy_w×cout×dtypeA(hoSpan = baseM 跨越的 dedy 行数, 原生直搬无 im2col);
-    //     B 片 = baseN×kValue×dtypeB(B 装载总量 ∝ 1/baseM, baseM 缩小使 B 流量放大);
-    //   MTE2 有效带宽按引擎规格(64B/cycle)一半保守取值, 装载总量按核数摊到每核。
+    //   A 装载量 = 任务数 × A1 原生切片(hoSpan×dedy_w×cout×dtypeA, 原生直搬无 im2col), 按规格带宽计价;
+    //   B 装载量: B2 转置逆序路径按 fractal 计价, 每 fractal = 装载指令固定开销 + 字节量/规格带宽,
+    //     有效带宽随 baseK 增大单调收敛到规格(转置开销被深 K fractal 摊薄); 其他路径按字节计价;
+    //   装载总量按核数摊到每核。
     // 非 NO_SPLIT(KERNEL_SPLIT 为虚拟视图语义, 字节口径不同)不叠加该项, 退化为原有 workload 比较。
     uint64_t candCost = candWorkload;
     uint64_t bestCost = bestWorkload;
     if (kernelSplitMode_ == 0) {
-        constexpr uint64_t MTE2_EFFECTIVE_BYTES_PER_CYCLE = 32; // MTE2 有效带宽, 规格一半保守取值
+        constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64; // MTE2 引擎每周期搬运字节数(规格)
+        constexpr uint64_t LOAD_ISSUE_CYCLES = 41;    // 装载指令发射/建址固定开销(周期)
         const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
-        const uint64_t candASlice = Ops::Base::CeilDiv(static_cast<uint64_t>(cand.schemeM),
-                                                       static_cast<uint64_t>(runInfo_.dedy_w)) *
-                                    runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_;
-        const uint64_t bestASlice = Ops::Base::CeilDiv(static_cast<uint64_t>(best.schemeM),
-                                                       static_cast<uint64_t>(runInfo_.dedy_w)) *
-                                    runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_;
-        const uint64_t candBSlice = static_cast<uint64_t>(cand.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_;
-        const uint64_t bestBSlice = static_cast<uint64_t>(best.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_;
-        const uint64_t candMte2Cycles = cand.schemeTotalIter * (candASlice + candBSlice) /
-                                        MTE2_EFFECTIVE_BYTES_PER_CYCLE / coreNum_;
-        const uint64_t bestMte2Cycles = best.schemeTotalIter * (bestASlice + bestBSlice) /
-                                        MTE2_EFFECTIVE_BYTES_PER_CYCLE / coreNum_;
-        candCost = candWorkload / cubeMacsPerCycle + candMte2Cycles;
-        bestCost = bestWorkload / cubeMacsPerCycle + bestMte2Cycles;
+        const uint64_t candACycles = Ops::Base::CeilDiv(static_cast<uint64_t>(cand.schemeM),
+                                                        static_cast<uint64_t>(runInfo_.dedy_w)) *
+                                     runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_ / MTE2_BYTES_PER_CYCLE;
+        const uint64_t bestACycles = Ops::Base::CeilDiv(static_cast<uint64_t>(best.schemeM),
+                                                        static_cast<uint64_t>(runInfo_.dedy_w)) *
+                                     runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_ / MTE2_BYTES_PER_CYCLE;
+        uint64_t candBCycles = static_cast<uint64_t>(cand.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_ /
+                               MTE2_BYTES_PER_CYCLE;
+        uint64_t bestBCycles = static_cast<uint64_t>(best.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_ /
+                               MTE2_BYTES_PER_CYCLE;
+        if (ctx.b2TransposePath) {
+            const uint64_t candFractalCycles = LOAD_ISSUE_CYCLES +
+                                               tilingRunInfo_.n0 * candBaseK * dtypeByteL0b_ / MTE2_BYTES_PER_CYCLE;
+            const uint64_t bestFractalCycles = LOAD_ISSUE_CYCLES +
+                                               tilingRunInfo_.n0 * bestBaseK * dtypeByteL0b_ / MTE2_BYTES_PER_CYCLE;
+            candBCycles = static_cast<uint64_t>(cand.schemeN) / tilingRunInfo_.n0 *
+                          Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(candBaseK)) *
+                          candFractalCycles;
+            bestBCycles = static_cast<uint64_t>(best.schemeN) / tilingRunInfo_.n0 *
+                          Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(bestBaseK)) *
+                          bestFractalCycles;
+        }
+        const uint64_t candMte2Cycles = cand.schemeTotalIter * (candACycles + candBCycles) / coreNum_;
+        const uint64_t bestMte2Cycles = best.schemeTotalIter * (bestACycles + bestBCycles) / coreNum_;
+        // 临界核物理: 时长由计算与搬运的较大者决定, 两者重叠流水, 取 max
+        candCost = std::max(candWorkload / cubeMacsPerCycle, candMte2Cycles);
+        bestCost = std::max(bestWorkload / cubeMacsPerCycle, bestMte2Cycles);
     }
     bool isFp32NoHf32 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT) &&
                         !runInfo_.hf32_flag;

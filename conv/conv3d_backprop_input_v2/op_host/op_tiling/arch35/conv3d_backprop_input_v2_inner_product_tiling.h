@@ -123,6 +123,7 @@ protected:
     void EqualL1MatchStepMNKCore(L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize,
                                  bool isNeedShrinkStepKa = false);
     bool IsHkWkAligned(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
+    bool PredictB2TransposePath() const;
     bool UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CalcBL1Size(const L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t& bL1Size);
     void SetSingleCoreInfoCore(CoreTilingParams& coreParams, L0TilingParams& l0Params, uint64_t hwI, uint32_t kernelDHW,
@@ -260,6 +261,8 @@ private:
         uint64_t dedxW;
         uint64_t splitWi;
         bool preferLargeM;
+        // B2 走转置逆序路径(B 装载按 fractal 计价), 搜索入口按 case 常量预判
+        bool b2TransposePath = false;
         // KERNEL_SPLIT_HW 时 hwI 为切分虚拟视图, iterScale 将任务数换算为真实 M 轴任务数
         uint64_t iterScale = 1;
     };
