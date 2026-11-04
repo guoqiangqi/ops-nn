@@ -507,19 +507,10 @@ ge::Status BiasOptimizeQuantRollbackBase::OptimizeMainProc(ge::GraphPtr& graph, 
 
 bool BiasOptimizeQuantRollbackBase::CheckOpSupported(const ge::GNode& node) const
 {
-    bool isSupported = false;
-    ge::AscendString unsupportedReason;
-    if (ge::GeUtils::CheckNodeSupportOnAicore(node, isSupported, unsupportedReason) != ge::SUCCESS) {
-        OPS_LOG_W(kLogTag, "CheckNodeSupportOnAicore failed for node[%s], treat as unsupported.",
-                  NodeName(node).c_str());
-        return false;
-    }
-    if (!isSupported) {
-        const char* reasonStr = unsupportedReason.GetString();
-        OPS_LOG_D(kLogTag, "Node[%s, %s] is not supported on aicore: %s.", NodeName(node).c_str(),
-                  NodeType(node).c_str(), (reasonStr == nullptr) ? "unknown reason" : reasonStr);
-    }
-    return isSupported;
+    // CheckNodeSupportOnAicore 依赖 GELib/ops-info 初始化状态，存在兼容性问题；与基类负责人
+    // 对齐后基类默认不再做该校验，恒返回支持。需要能力校验的派生 pass 可覆写本钩子自行实现。
+    (void)node;
+    return true;
 }
 
 ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
@@ -543,7 +534,10 @@ ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNod
         return ge::FAILED;
     }
 
-    const int32_t indexCo = GetAxisIndexByFormat(filterFormat, "N");
+    // 按 "C" 轴索引（canndev 基类默认行为，取 filter 的 C 维；各 pass 按需覆写，
+    // 如 Conv2D 系 pass 覆写为按 "N" 轴取 Co 总数——NCHW filter [Co总, Cin每组, H, W]
+    // 的 N 维才是输出通道，C 维为每组输入通道）
+    const int32_t indexCo = GetAxisIndexByFormat(filterFormat, "C");
     if (indexCo < 0) {
         OPS_LOG_E(kLogTag, "Node[%s] index_co is negative, check filter format.", NodeName(*cubeNode).c_str());
         return ge::FAILED;
@@ -703,11 +697,16 @@ ge::Status BiasOptimizeQuantRollbackBase::RemoveEnter(ge::Graph& graph, const ge
             continue;
         }
         const ge::GNodePtr preNode = peer.first;
+        // Enter 判型前置短路：Const/Initializer 等非 Enter 节点天生无 input anchor，
+        // 先行查询其 input[0] 会触发 GE 级 "the anchor does not exist" ERROR 日志
+        if (NodeType(*preNode) != kEnterOpType) {
+            continue;
+        }
         const size_t outDataNum = preNode->GetOutDataNodesAndPortIndexs(0).size() +
                                   preNode->GetOutControlNodes().size();
         const bool hasSingleInput = (preNode->GetInDataNodesAndPortIndexs(0).first != nullptr) &&
                                     preNode->GetInControlNodes().empty();
-        if (NodeType(*preNode) != kEnterOpType || outDataNum != 1U || !hasSingleInput) {
+        if (outDataNum != 1U || !hasSingleInput) {
             continue;
         }
         const ge::GNodePtr srcNode = IsPeerOutConst(preNode, graph);
@@ -1373,15 +1372,20 @@ ge::Status BiasOptimizeQuantRollbackBase::GetWeightNodesOfCubeNode(const ge::GNo
     const ge::GNodePtr cubeWeightInputNode = cubeWeightPeer.first;
     const std::string cubeWeightInputType = NodeType(*cubeWeightInputNode);
     const bool isRootGraphData = (cubeWeightInputType == kDataOpType) || (cubeWeightInputType == kRefDataOpType);
-    const auto firstInputPeer = cubeWeightInputNode->GetInDataNodesAndPortIndexs(0);
-    if (firstInputPeer.first == nullptr || isRootGraphData) {
+    // Const/Initializer 等无输入节点不查询 input[0]：无 input anchor 的节点被查询会触发
+    // GE 级 "the anchor does not exist" ERROR 日志（caffe 直连 Const 权重场景必现）
+    ge::GNodePtr firstInputNode = nullptr;
+    if (!isRootGraphData && cubeWeightInputNode->GetInputsSize() > 0U) {
+        firstInputNode = cubeWeightInputNode->GetInDataNodesAndPortIndexs(0).first;
+    }
+    if (firstInputNode == nullptr) {
         OPS_LOG_D(kLogTag, "In caffe case, set ascend_weight_quant node to nullptr.");
         ascendWeightQuantNode = nullptr;
         weightConstNode = cubeWeightInputNode;
         return ge::SUCCESS;
     }
     ascendWeightQuantNode = cubeWeightInputNode;
-    weightConstNode = firstInputPeer.first;
+    weightConstNode = firstInputNode;
     return ge::SUCCESS;
 }
 

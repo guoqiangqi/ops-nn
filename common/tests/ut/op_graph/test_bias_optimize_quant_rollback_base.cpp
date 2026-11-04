@@ -713,12 +713,12 @@ TEST_F(BiasOptimizeQuantRollbackBaseTest, GetCoValueAllBranches)
     nchwDesc.SetShape(Shape({2, 16, 1, 1}));
     (void)cube->UpdateInputDesc(kCubeFilterPort, nchwDesc);
     EXPECT_EQ(pass.GetCoValue(cube, co), SUCCESS);
-    EXPECT_EQ(co, 2);
+    EXPECT_EQ(co, 16);
 
     int64_t groups = 2;
     (void)cube->SetAttr(AscendString("groups"), groups);
     EXPECT_EQ(pass.GetCoValue(cube, co), SUCCESS);
-    EXPECT_EQ(co, 4);
+    EXPECT_EQ(co, 32);
 
     int64_t resetGroups = 1;
     (void)cube->SetAttr(AscendString("groups"), resetGroups);
@@ -727,7 +727,7 @@ TEST_F(BiasOptimizeQuantRollbackBaseTest, GetCoValueAllBranches)
     hwcnDesc.SetShape(Shape({1, 1, 16, 2}));
     (void)cube->UpdateInputDesc(kCubeFilterPort, hwcnDesc);
     EXPECT_EQ(pass.GetCoValue(cube, co), SUCCESS);
-    EXPECT_EQ(co, 2);
+    EXPECT_EQ(co, 16);
 
     TensorDesc fracDesc;
     fracDesc.SetFormat(FORMAT_FRACTAL_Z);
@@ -735,30 +735,30 @@ TEST_F(BiasOptimizeQuantRollbackBaseTest, GetCoValueAllBranches)
     (void)cube->UpdateInputDesc(kCubeFilterPort, fracDesc);
     EXPECT_NE(pass.GetCoValue(cube, co), SUCCESS);
 
-    // NHWC filter [Co, H, W, Cin] → N轴取Co
+    // NHWC filter [N, H, W, C] → "C"轴=3 取 C 维
     TensorDesc nhwcDesc;
     nhwcDesc.SetFormat(FORMAT_NHWC);
     nhwcDesc.SetShape(Shape({8, 1, 1, 16}));
     (void)cube->UpdateInputDesc(kCubeFilterPort, nhwcDesc);
     EXPECT_EQ(pass.GetCoValue(cube, co), SUCCESS);
-    EXPECT_EQ(co, 8);
+    EXPECT_EQ(co, 16);
 
-    // HWCN + groups: [H,W,Cin,Co] → N轴=3取Co=2, groups=3 → co=6
+    // HWCN + groups: [H, W, C, N] → "C"轴=2 取 C 维=16, groups=3 → co=48
     (void)cube->UpdateInputDesc(kCubeFilterPort, hwcnDesc);
     int64_t groupsHwcn = 3;
     (void)cube->SetAttr(AscendString("groups"), groupsHwcn);
     EXPECT_EQ(pass.GetCoValue(cube, co), SUCCESS);
-    EXPECT_EQ(co, 6);
+    EXPECT_EQ(co, 48);
     int64_t resetGroups2 = 1;
     (void)cube->SetAttr(AscendString("groups"), resetGroups2);
 
-    // NCHW 低维filter [Co, Cin] → PadShapeTo4Dim补[H,W]=[Co,Cin,1,1] → N=Co
+    // NCHW 低维filter [Co, Cin] → PadShapeTo4Dim补[H,W]=[Co,Cin,1,1] → "C"轴=1 取 Cin
     TensorDesc lowDimDesc;
     lowDimDesc.SetFormat(FORMAT_NCHW);
     lowDimDesc.SetShape(Shape({4, 32}));
     (void)cube->UpdateInputDesc(kCubeFilterPort, lowDimDesc);
     EXPECT_EQ(pass.GetCoValue(cube, co), SUCCESS);
-    EXPECT_EQ(co, 4);
+    EXPECT_EQ(co, 32);
 }
 
 TEST_F(BiasOptimizeQuantRollbackBaseTest, IsCubeHasBiasInputAndNeedBiasInput)
@@ -1157,7 +1157,7 @@ TEST_F(BiasOptimizeQuantRollbackBaseTest, RemoveEnterSubGraphDataWithIndexAttr)
     EXPECT_EQ(CountByName(graph, "enter_sub"), 1);
 }
 
-TEST_F(BiasOptimizeQuantRollbackBaseTest, CheckOpSupportedWrapperTreatErrorAsUnsupported)
+TEST_F(BiasOptimizeQuantRollbackBaseTest, CheckOpSupportedSkipCheckAlwaysTrue)
 {
     QuantTestGraph tg("check_support");
     QuantGraphOptions opt;
@@ -1166,7 +1166,8 @@ TEST_F(BiasOptimizeQuantRollbackBaseTest, CheckOpSupportedWrapperTreatErrorAsUns
     PlainQuantPass pass;
     const GNodePtr cube = FindByName(graph, "cube");
     ASSERT_NE(cube, nullptr);
-    EXPECT_FALSE(pass.CheckOpSupported(*cube));
+    // 基类默认不再调 CheckNodeSupportOnAicore（兼容性问题），恒返回支持
+    EXPECT_TRUE(pass.CheckOpSupported(*cube));
 }
 
 namespace {
