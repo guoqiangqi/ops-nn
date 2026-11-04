@@ -691,8 +691,13 @@ class AclnnGroupNormSiluQuantSpec(GroupNormSiluQuantSpec):
         # aclnn 通路收 torch.Tensor 且本算子 tolerance(quant/stat_rel_err)不触发
         # Promote: bf16 原样送达, _golden_impl 的 np.asarray 对 torch bf16 直接
         # 抛 TypeError(实测 L0_002 GOLDEN_FAILURE), 入口先统一转 numpy
-        return _golden_impl(_to_np(self), _to_np(gammaOptional), _to_np(betaOptional),
-                            _to_np(quantScale), **kwargs)
+        return _golden_impl(
+            _to_np(self),
+            _to_np(gammaOptional),
+            _to_np(betaOptional),
+            _to_np(quantScale),
+            **kwargs,
+        )
 
 
 __spec__ = {

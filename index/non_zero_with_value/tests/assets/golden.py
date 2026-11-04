@@ -298,13 +298,13 @@ class _NzvTfCompose:
         n = tf.shape(coord)[0]
         rows = tf.cast(coord[:, 0], tf.int32)
         cols = tf.cast(coord[:, 1], tf.int32)
-        value_valid = tf.gather_nd(x, coord)            # 前 N 段非零值(行主序)
+        value_valid = tf.gather_nd(x, coord)  # 前 N 段非零值(行主序)
         pad_v = numel - n
         value = tf.concat([value_valid, tf.zeros([pad_v], x.dtype)], axis=0)
         index = tf.concat(
             [rows, tf.zeros([pad_v], tf.int32), cols, tf.zeros([pad_v], tf.int32)],
             axis=0,
-        )                                               # [0:N] 行号, [numel:numel+N] 列号
+        )  # [0:N] 行号, [numel:numel+N] 列号
         count = tf.reshape(n, [1])
         return [value, index, count]
 

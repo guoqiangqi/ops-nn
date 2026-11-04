@@ -59,7 +59,9 @@ def aclnn_mse_loss_golden(self_t, target_t, reduction, out_t=None, **kwargs):
     return result
 
 
-def aclnn_mse_loss_out_golden(self_t, target_t, reduction, out_t=None, out_dtype=None, **kwargs):
+def aclnn_mse_loss_out_golden(
+    self_t, target_t, reduction, out_t=None, out_dtype=None, **kwargs
+):
     """aclnnMseLossOut：mean/sum 归约 0 轴（broadcast 去首维），none 逐元素
     （语义见 docs/aclnnMseLossOut.md 与 aclnn_mse_loss_out.cpp）。
 
@@ -123,7 +125,9 @@ def _third_party_mse_out(self_t, target_t, reduction, out_t=None):
     red = _red_str(reduction)
     # F.mse_loss 要求同 dtype：混合输入按 result_type 对齐 NPU PromoteType
     work = torch.result_type(self_t, target_t)
-    d = torch.nn.functional.mse_loss(self_t.to(work), target_t.to(work), reduction="none")
+    d = torch.nn.functional.mse_loss(
+        self_t.to(work), target_t.to(work), reduction="none"
+    )
     if d.numel() == 0:
         shape = d.shape[1:] if red in ("sum", "mean") else d.shape
         out = torch.ones(shape, dtype=d.dtype, device=d.device)
@@ -176,7 +180,9 @@ class MseLossOutAclnnSpec:
                 flat = [x for x in _flatten(td) if x is not None]
                 if flat:
                     out_dtype = flat[-1]
-        return [aclnn_mse_loss_out_golden(self, target, reduction, out, out_dtype=out_dtype)]
+        return [
+            aclnn_mse_loss_out_golden(self, target, reduction, out, out_dtype=out_dtype)
+        ]
 
     third_party = {"torch": _MseLossOutCompose}
     tolerance = _TOL
