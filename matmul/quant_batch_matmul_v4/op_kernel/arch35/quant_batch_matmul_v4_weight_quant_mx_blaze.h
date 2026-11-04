@@ -32,6 +32,7 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale, GM_ADDR x2Scale, GM_ADDR y,
     const qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData)
 {
+    static_assert(IS_WEIGHT_NZ || !IS_SCALE_B_NZ, "ScaleB NZ requires Weight NZ");
     using AType = DTYPE_X1;
     using BType = DTYPE_X2;
     using ScaleAType = AscendC::fp8_e8m0_t;
@@ -66,8 +67,8 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
          asc::te::make_shape(static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
                              static_cast<int64_t>(tilingData.baseK)),
          tilingData.l1BufferNum, tilingData.scaleBufferNum, tilingData.hasBias != 0U},
-        {x2, bias, tilingData.kBubSize, tilingData.nBubSize, tilingData.ubBufferNum,
-         tilingData.ubRowChunkSize, tilingData.disableWeightL2 != 0U},
+        {x2, bias, tilingData.kBubSize, tilingData.nBubSize, tilingData.ubBufferNum, tilingData.ubRowChunkSize,
+         tilingData.disableWeightL2 != 0U},
         {tilingData.mL1, tilingData.nL1, tilingData.mTailTile, tilingData.nTailTile, tilingData.mBaseTailSplitCnt,
          tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain}};
     KernelImpl kernel;

@@ -673,6 +673,9 @@ static inline bool CheckFormat(const TupleInput& inputTensors, const TupleQuant&
         CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
     const bool isMxScaleBNz = IsMxScaleNz(x2Scale) && IsMicroScaling(x1Scale, x2Scale);
+    const bool isWeightNz =
+        static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ;
+    CHECK_RET(!isMxScaleBNz || isWeightNz, false);
     CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND || isMxScaleBNz, false);
     if (yScale != nullptr) {
         CHECK_RET(yScale->GetStorageFormat() == op::Format::FORMAT_ND, false);
