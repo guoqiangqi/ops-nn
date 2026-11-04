@@ -60,6 +60,8 @@ def _torch_dtype(value):
         "float16": torch.float16,
         "float32": torch.float32,
         "bfloat16": torch.bfloat16,
+        # TTK Promote requests this output storage; arithmetic remains fp32.
+        "float64": torch.float64,
     }
     if name not in supported:
         raise ValueError(f"unsupported DeformableOffsets output dtype: {value!r}")

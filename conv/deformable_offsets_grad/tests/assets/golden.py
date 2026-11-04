@@ -21,8 +21,11 @@ dilations; both NHWC and NCHW attribute encodings are accepted. Offsets use
 supports modulated=True. At coordinates outside the open interval
 (-1, height) x (-1, width), both input and offset gradients are zero. The mask
 gradient is the sampled input times the upstream gradient, without a mask
-factor. Low precision inputs are evaluated in float32, then outputs are cast
-back; this is a numerical reference, not an emulation of atomic-add order.
+factor. Both references evaluate in float64 to retain precision when channel
+derivatives cancel, then cast outputs to the declared dtype. This is a
+numerical reference, not an emulation of atomic-add order.
+Integer coordinates and fractional offsets are kept separate when selecting
+the interpolation cell, so tiny offsets cannot round onto a different cell.
 Non-finite offsets (including masks) are rejected by both references.
 """
 
@@ -36,8 +39,8 @@ __spec__ = {"deformable_offsets_grad": "DeformableOffsetsGradKernelSpec"}
 
 
 def _to_torch(arr):
-    """Bridge NumPy, including ml_dtypes.bfloat16, to a CPU float32 tensor."""
-    return torch.from_numpy(np.asarray(arr).astype(np.float32, copy=False))
+    """Bridge NumPy, including ml_dtypes.bfloat16, to a CPU float64 tensor."""
+    return torch.from_numpy(np.asarray(arr).astype(np.float64, copy=False))
 
 
 def _to_numpy(tensor, dtype):
@@ -92,6 +95,14 @@ def _validate_inputs(grad, x, offsets, ksize, groups, modulated):
         raise ValueError("offsets, including masks, must be finite")
 
 
+def _axis_weights(base, offset):
+    """CPU analytic cell and weights, without rounding base + offset."""
+    numerator, denominator = offset.item().as_integer_ratio()
+    whole, remainder = divmod(numerator, denominator)
+    # Compute both weights independently: 1 - rounded(1 - epsilon) loses epsilon.
+    return base + whole, (denominator - remainder) / denominator, remainder / denominator
+
+
 def deformable_offsets_grad_golden(
     grad,
     x,
@@ -134,20 +145,17 @@ def deformable_offsets_grad_golden(
                             off_x = off_f[bn, oh, ow, channel]
                             off_y = off_f[bn, oh, ow, comp_stride + channel]
                             mask = off_f[bn, oh, ow, 2 * comp_stride + channel]
-                            point_h = oh * stride_h - pad_u + kh * dil_h + off_y
-                            point_w = ow * stride_w - pad_l + kw * dil_w + off_x
-                            # Test before floor/int conversion, including huge finite offsets.
-                            if not bool(
-                                (point_h > -1)
-                                & (point_h < in_h)
-                                & (point_w > -1)
-                                & (point_w < in_w)
+                            h0, hh, lh = _axis_weights(oh * stride_h - pad_u + kh * dil_h, off_y)
+                            w0, hw, lw = _axis_weights(ow * stride_w - pad_l + kw * dil_w, off_x)
+                            # The lower neighbour plus a nonzero upper weight
+                            # distinguishes -1 + epsilon from the excluded -1.
+                            if not (
+                                -1 <= h0 < in_h
+                                and -1 <= w0 < in_w
+                                and (h0 != -1 or lh > 0)
+                                and (w0 != -1 or lw > 0)
                             ):
                                 continue
-                            h0 = int(torch.floor(point_h).item())
-                            w0 = int(torch.floor(point_w).item())
-                            lh, lw = point_h - h0, point_w - w0
-                            hh, hw = 1.0 - lh, 1.0 - lw
                             gc = slice(group * cpg, (group + 1) * cpg)
                             g_vec = grad_f[bn, oh * k_h + kh, ow * k_w + kw, gc]
                             g_h = x_f.new_zeros(())
@@ -239,9 +247,9 @@ class DeformableOffsetsGradTorchCompetitor:
         )
         # The harness may call references under no_grad/inference_mode.
         with torch.inference_mode(False), torch.enable_grad():
-            data = x.detach().to(torch.float32).clone().requires_grad_(True)
-            off = offsets.detach().to(torch.float32).clone().requires_grad_(True)
-            upstream = grad.detach().to(torch.float32)
+            data = x.detach().to(torch.float64).clone().requires_grad_(True)
+            off = offsets.detach().to(torch.float64).clone().requires_grad_(True)
+            upstream = grad.detach().to(torch.float64)
             _validate_inputs(
                 upstream, data, off, (self.k_h, self.k_w), self.groups, self.modulated
             )
@@ -258,16 +266,16 @@ class DeformableOffsetsGradTorchCompetitor:
             block = k_h * k_w
             component = self.groups * block
             device = data.device
-            oh = torch.arange(out_h, device=device, dtype=torch.float32).view(
+            oh = torch.arange(out_h, device=device, dtype=torch.float64).view(
                 1, out_h, 1, 1, 1
             )
-            ow = torch.arange(out_w, device=device, dtype=torch.float32).view(
+            ow = torch.arange(out_w, device=device, dtype=torch.float64).view(
                 1, 1, out_w, 1, 1
             )
-            kh = torch.arange(k_h, device=device, dtype=torch.float32).view(
+            kh = torch.arange(k_h, device=device, dtype=torch.float64).view(
                 1, 1, 1, k_h, 1
             )
-            kw = torch.arange(k_w, device=device, dtype=torch.float32).view(
+            kw = torch.arange(k_w, device=device, dtype=torch.float64).view(
                 1, 1, 1, 1, k_w
             )
             batch = torch.arange(n, device=device).view(n, 1, 1, 1, 1)
@@ -282,26 +290,36 @@ class DeformableOffsetsGradTorchCompetitor:
                 mask = off[
                     ..., 2 * component + start : 2 * component + start + block
                 ].reshape(query_shape)
-                point_h = oh * self.stride_h - self.pad_u + kh * self.dil_h + dy
-                point_w = ow * self.stride_w - self.pad_l + kw * self.dil_w + dx
+                whole_h, whole_w = torch.trunc(dy), torch.trunc(dx)
+                frac_h, frac_w = dy - whole_h, dx - whole_w
+                negative_h, negative_w = frac_h < 0, frac_w < 0
+                low_h = oh * self.stride_h - self.pad_u + kh * self.dil_h + whole_h
+                low_w = ow * self.stride_w - self.pad_l + kw * self.dil_w + whole_w
+                low_h = low_h - negative_h.to(torch.float64)
+                low_w = low_w - negative_w.to(torch.float64)
+                # Signed fractions preserve the small weight on either side
+                # of a knot. At exact integers choose the right-hand cell.
+                h_lower = torch.where(negative_h, -frac_h, 1.0 - frac_h)
+                h_upper = torch.where(negative_h, 1.0 + frac_h, frac_h)
+                w_lower = torch.where(negative_w, -frac_w, 1.0 - frac_w)
+                w_upper = torch.where(negative_w, 1.0 + frac_w, frac_w)
                 gate = (
-                    (point_h > -1)
-                    & (point_h < in_h)
-                    & (point_w > -1)
-                    & (point_w < in_w)
+                    (low_h >= -1)
+                    & (low_h < in_h)
+                    & ((low_h != -1) | (h_upper > 0))
+                    & (low_w >= -1)
+                    & (low_w < in_w)
+                    & ((low_w != -1) | (w_upper > 0))
                 )
                 # A sentinel keeps far-out finite coordinates away from int overflow.
-                safe_h = torch.where(gate, point_h, torch.zeros_like(point_h))
-                safe_w = torch.where(gate, point_w, torch.zeros_like(point_w))
-                low_h, low_w = torch.floor(safe_h), torch.floor(safe_w)
-                frac_h, frac_w = safe_h - low_h, safe_w - low_w
-                h0, w0 = low_h.to(torch.int64), low_w.to(torch.int64)
+                h0 = torch.where(gate, low_h, torch.zeros_like(low_h)).to(torch.int64)
+                w0 = torch.where(gate, low_w, torch.zeros_like(low_w)).to(torch.int64)
                 gc = slice(group * cpg, (group + 1) * cpg)
                 value = torch.zeros(
-                    (*query_shape, cpg), device=device, dtype=torch.float32
+                    (*query_shape, cpg), device=device, dtype=torch.float64
                 )
-                for hi, h_weight in ((h0, 1.0 - frac_h), (h0 + 1, frac_h)):
-                    for wi, w_weight in ((w0, 1.0 - frac_w), (w0 + 1, frac_w)):
+                for hi, h_weight in ((h0, h_lower), (h0 + 1, h_upper)):
+                    for wi, w_weight in ((w0, w_lower), (w0 + 1, w_upper)):
                         valid = gate & (hi >= 0) & (hi < in_h) & (wi >= 0) & (wi < in_w)
                         corner = data[
                             batch, hi.clamp(0, in_h - 1), wi.clamp(0, in_w - 1), gc
