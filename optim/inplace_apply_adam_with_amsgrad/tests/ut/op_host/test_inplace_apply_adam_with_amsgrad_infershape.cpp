@@ -258,8 +258,8 @@ TEST_F(InplaceApplyAdamWithAmsgradInferShape, infershape_reject_scalar_shape_3_e
                       .NodeIoNum(11, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&tensorShape, &tensorShape, &tensorShape, &tensorShape, &badScalarShape,
-                                    &badScalarShape, &badScalarShape, &badScalarShape, &badScalarShape,
-                                    &badScalarShape, &tensorShape})
+                                    &badScalarShape, &badScalarShape, &badScalarShape, &badScalarShape, &badScalarShape,
+                                    &tensorShape})
                       .OutputShapes({&outShape, &outShape, &outShape, &outShape})
                       .Build();
 

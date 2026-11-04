@@ -117,8 +117,9 @@ static void DoTilingCase(const std::vector<int64_t>& inputShape, ge::DataType te
                       .SetOpType(opType)
                       .NodeIoNum(11, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &tensorShape, &scalarStorage, &scalarStorage,
-                                    &scalarStorage, &scalarStorage, &scalarStorage, &scalarStorage, &gradStorage})
+                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &tensorShape, &scalarStorage,
+                                    &scalarStorage, &scalarStorage, &scalarStorage, &scalarStorage, &scalarStorage,
+                                    &gradStorage})
                       .OutputShapes({&tensorShape, &tensorShape, &tensorShape, &tensorShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
