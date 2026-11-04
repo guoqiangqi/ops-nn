@@ -436,7 +436,7 @@ aclnnStatus aclnnRotateQuant(
   - alpha is an optional input. In the current version, only a null pointer can be passed.
   - axis currently supports only -1 or 1.
   <!-- npu="A3,910b" id11 -->
-  - On <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: round_mode currently supports only rint.
+  - On <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: roundMode currently supports only rint.
   <!-- end id11 -->
   - scaleAlg supports only 0.
   - dstTypeMax supports only 0.0.
