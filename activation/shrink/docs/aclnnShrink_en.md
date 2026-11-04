@@ -298,6 +298,38 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
+void CleanupResources(aclTensor* self, aclScalar* lambd, aclScalar* bias, aclTensor* out, void* selfDeviceAddr,
+                      void* outDeviceAddr, void* workspaceAddr, uint64_t workspaceSize, aclrtStream stream,
+                      int32_t deviceId)
+{
+    if (self != nullptr) {
+        aclDestroyTensor(self);
+    }
+    if (lambd != nullptr) {
+        aclDestroyScalar(lambd);
+    }
+    if (bias != nullptr) {
+        aclDestroyScalar(bias);
+    }
+    if (out != nullptr) {
+        aclDestroyTensor(out);
+    }
+    if (selfDeviceAddr != nullptr) {
+        aclrtFree(selfDeviceAddr);
+    }
+    if (outDeviceAddr != nullptr) {
+        aclrtFree(outDeviceAddr);
+    }
+    if (workspaceSize > 0 && workspaceAddr != nullptr) {
+        aclrtFree(workspaceAddr);
+    }
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+    }
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+}
+
 int main() {
   // 1. (boilerplate) Initialize device/stream. For details, see the ACL API reference.
   // Set deviceId based on the actual device.
@@ -363,21 +395,9 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. Release the aclTensor. Modify it based on the API definition.
-  aclDestroyTensor(self);
-  aclDestroyScalar(lambd);
-  aclDestroyScalar(bias);
-  aclDestroyTensor(out);
-
-  // 7. Release the device resources. Modify it based on the API definition.
-  aclrtFree(selfDeviceAddr);
-  aclrtFree(outDeviceAddr);
-  if (workspaceSize > 0) {
-    aclrtFree(workspaceAddr);
-  }
-  aclrtDestroyStream(stream);
-  aclrtResetDevice(deviceId);
-  aclFinalize();
+  // 6. Release the tensor, scalar, device, stream, and runtime resources.
+  CleanupResources(self, lambd, bias, out, selfDeviceAddr, outDeviceAddr, workspaceAddr, workspaceSize, stream,
+                   deviceId);
 
   return 0;
 }
