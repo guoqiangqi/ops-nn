@@ -13,6 +13,7 @@
  * \brief Blaze tensor API entries for quant batch matmul MX kernels with and without batch.
  */
 #pragma once
+#include "qbmm_mx_l0c_pingpong.h"
 #include "qbmm_mx_scale_layout.h"
 #include "quant_batch_matmul_v3_tiling_data.h"
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
@@ -96,6 +97,11 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bG
         quantBmmTilingData = *static_cast<const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData*>(
             tilingData);
 
+    if (quantBmmTilingData.madM != 0) {
+        QbmmMxL0CPingpongWithoutBatchTensorApiKernel<A_TYPE, B_TYPE, C_TYPE, aLayout, bLayout, cLayout,
+            FULL_LOAD_MODE>(aGM, bGM, scale, bias, perTokenScale, cGM, tilingData);
+        return;
+    }
     MatmulKernel{}(
         Params{{quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
                {aGM, bGM, cGM, bias, perTokenScale, scale},

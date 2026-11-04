@@ -17,6 +17,7 @@
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block/block_epilogue_empty.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
+#include "blaze/gemm/block/block_mmad_qbmm_mx_l0c_pingpong.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_without_batch.h"
 
 using namespace Blaze::Gemm;
@@ -44,12 +45,27 @@ __aicore__ inline void QbmmiaMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR 
     const QMMIA::QbmmiaWithoutBatchTilingData&
         qbmmiaTilingData = *static_cast<const QMMIA::QbmmiaWithoutBatchTilingData*>(tilingData);
 
-    MatmulKernel{}(Params{{qbmmiaTilingData.m, qbmmiaTilingData.n, qbmmiaTilingData.k, 1L},
+    Params params{{qbmmiaTilingData.m, qbmmiaTilingData.n, qbmmiaTilingData.k, 1L},
                           {aGM, bGM, cGM, nullptr, perTokenScale, scale},
                           {qbmmiaTilingData.kBL1, qbmmiaTilingData.scaleKL1, qbmmiaTilingData.nBufferNum},
                           {qbmmiaTilingData.baseM, qbmmiaTilingData.baseN, qbmmiaTilingData.mTailTile,
                            qbmmiaTilingData.nTailTile, qbmmiaTilingData.mBaseTailSplitCnt,
                            qbmmiaTilingData.nBaseTailSplitCnt, qbmmiaTilingData.mTailMain, qbmmiaTilingData.nTailMain},
                           {qbmmiaTilingData.baseM, qbmmiaTilingData.baseN, qbmmiaTilingData.baseK,
-                           qbmmiaTilingData.isBias, qbmmiaTilingData.dbL0C, qbmmiaTilingData.weightMustHitL2}});
+                           qbmmiaTilingData.isBias, qbmmiaTilingData.dbL0C, qbmmiaTilingData.weightMustHitL2}};
+    if (qbmmiaTilingData.madM != 0) {
+        using L0Policy = MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, true, KernelMmadWithScaleMxWithoutBatch>;
+        using L0Block = Block::BlockMmad<L0Policy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
+        using L0Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, L0Block, BlockEpilogue, BlockScheduler>;
+        typename L0Kernel::Params l0Params{params.problemShape,
+            {aGM, bGM, cGM, nullptr, perTokenScale, scale},
+            {qbmmiaTilingData.kBL1, qbmmiaTilingData.scaleKL1, qbmmiaTilingData.nBufferNum},
+            params.schParams,
+            {qbmmiaTilingData.baseM, qbmmiaTilingData.baseN, qbmmiaTilingData.baseK,
+             qbmmiaTilingData.isBias, qbmmiaTilingData.dbL0C, qbmmiaTilingData.weightMustHitL2}};
+        L0Kernel{}.RunWithL0Plan(l0Params, L0TileParams{
+            qbmmiaTilingData.madM, qbmmiaTilingData.madN, qbmmiaTilingData.madK});
+    } else {
+        MatmulKernel{}(params);
+    }
 }

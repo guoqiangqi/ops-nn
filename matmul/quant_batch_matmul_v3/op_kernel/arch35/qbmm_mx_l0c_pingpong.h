@@ -107,13 +107,18 @@ __aicore__ inline void QbmmMxL0CPingpongWithoutBatchTensorApiKernel(GM_ADDR aGM,
         quantBmmTilingData = *static_cast<const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData*>(
             tilingData);
 
-    MatmulKernel{}(
-        Params{{quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
+    Params params{{quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
                {aGM, bGM, cGM, bias, perTokenScale, scale},
                {quantBmmTilingData.kBL1, quantBmmTilingData.scaleKL1, quantBmmTilingData.nBufferNum},
                {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.mTailTile,
                 quantBmmTilingData.nTailTile, quantBmmTilingData.mBaseTailSplitCnt,
                 quantBmmTilingData.nBaseTailSplitCnt, quantBmmTilingData.mTailMain, quantBmmTilingData.nTailMain},
                {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.baseK, quantBmmTilingData.isBias,
-                quantBmmTilingData.dbL0C, quantBmmTilingData.weightMustHitL2}});
+                quantBmmTilingData.dbL0C, quantBmmTilingData.weightMustHitL2}};
+    if (quantBmmTilingData.madM != 0) {
+        MatmulKernel{}.RunWithL0Plan(params, Blaze::Gemm::L0TileParams{
+            quantBmmTilingData.madM, quantBmmTilingData.madN, quantBmmTilingData.madK});
+    } else {
+        MatmulKernel{}(params);
+    }
 }

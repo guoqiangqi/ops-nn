@@ -114,6 +114,10 @@ struct alignas(8) QbmmiaWithoutBatchTilingData {
     uint8_t nBufferNum = 0;
     uint8_t dbL0C = 0;
     uint8_t weightMustHitL2 = 1U;
+    // Zero means legacy execution; a nonzero triplet is the final Host L0 plan.
+    uint32_t madM = 0;
+    uint32_t madN = 0;
+    uint32_t madK = 0;
 };
 #pragma pack(pop)
 } // namespace QMMIA

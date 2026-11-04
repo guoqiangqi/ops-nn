@@ -15,6 +15,7 @@
 
 #include "adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "mx_l1_three_buffer_plan.h"
+#include "mx_l0_tile_plan.h"
 
 #include <algorithm>
 
@@ -707,6 +708,27 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.nBufferNum = tilingData_.matmulTiling.nBufferNum;
     withoutBatchTilingData_.dbL0C = tilingData_.matmulTiling.dbL0C;
     withoutBatchTilingData_.weightMustHitL2 = tilingData_.matmulTiling.weightMustHitL2;
+    withoutBatchTilingData_.madM = 0;
+    withoutBatchTilingData_.madN = 0;
+    withoutBatchTilingData_.madK = 0;
+    const auto isFp8 = [](ge::DataType dtype) {
+        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
+    };
+    // Only the existing native MX without-batch path opts into the new Tensor API.
+    // FP32 is needed by InplaceAdd, which retains its AtomicAdd dispatch policy.
+    if (compileInfo_.npuArch == NpuArch::DAV_3510 && !inputParams_.hasBias &&
+        isFp8(inputParams_.aDtype) && isFp8(inputParams_.bDtype) &&
+        inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 &&
+        (inputParams_.cDtype == ge::DT_BF16 || inputParams_.cDtype == ge::DT_FLOAT16 ||
+         inputParams_.cDtype == ge::DT_FLOAT)) {
+        const auto plan = SelectMxL0TilePlan(withoutBatchTilingData_.baseM, withoutBatchTilingData_.baseN,
+            withoutBatchTilingData_.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize, aicoreParams_.l0cSize,
+            inputParams_.transA, inputParams_.transB);
+        withoutBatchTilingData_.madM = plan.madM;
+        withoutBatchTilingData_.madN = plan.madN;
+        withoutBatchTilingData_.madK = plan.madK;
+        if (plan.madM != 0) { withoutBatchTilingData_.dbL0C = 2; }
+    }
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch,
