@@ -171,9 +171,7 @@ def _torch_compute(
     # loses precision and overflows on the count_include_pad=False rescale path
     # (y_with_pad * divisor_padded can exceed the half range).
     work_dtype = (
-        torch.float32
-        if orig_dtype in (torch.float16, torch.bfloat16)
-        else orig_dtype
+        torch.float32 if orig_dtype in (torch.float16, torch.bfloat16) else orig_dtype
     )
     if x.dtype != work_dtype:
         x = x.to(work_dtype)
