@@ -14,6 +14,8 @@ The source commits in metadata identify base commits; file hashes pin the modifi
 
 Ascend 950, CANN 9.3 weekly, torch 2.9.0 / torch_npu 2.9.0.post2, TileLang 0.1.15. Each case uses 20 warmups and 15 rotated trials of 20 eager calls, synchronized around each trial bracket. Two distinct activation buffers with identical deterministic values alternate between calls. All arms allocate outputs inside every timed call; intermediate allocations count. Static packed weights/layout views are prepared outside calls. ops-nn accepts raw D and normalizes it inside the fused kernel; TileLang accepts its documented prepared D and scale pairs. Compilation and calibration are excluded. No explicit cache flush is used. This measures repeated public-API execution, not single-request latency, graph replay or model throughput. The MACAQ and vendor arms for each case use the same NPU under the same scheduler lock.
 
+The complete raw records, including all per-trial samples, are in [ops_nn_extension-elapsed.json](ops_nn_extension-elapsed.json). This standard JSON array preserves the original 96 JSON Lines records.
+
 All 384 full-output checks passed at BF16 rtol=atol=1/128. The 96 cases cover all 24 supported (K,N) pairs at dense M=16,128,4096 and four-expert grouped workloads. Grouped rows use one ops-nn alignment unit per expert; alignment padding is included identically in both arms. Win counts compare sample medians and do not establish statistical significance.
 
 ![All elapsed ratios](ops_nn_extension-elapsed.png)
