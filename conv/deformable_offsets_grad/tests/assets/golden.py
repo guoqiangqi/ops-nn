@@ -100,7 +100,11 @@ def _axis_weights(base, offset):
     numerator, denominator = offset.item().as_integer_ratio()
     whole, remainder = divmod(numerator, denominator)
     # Compute both weights independently: 1 - rounded(1 - epsilon) loses epsilon.
-    return base + whole, (denominator - remainder) / denominator, remainder / denominator
+    return (
+        base + whole,
+        (denominator - remainder) / denominator,
+        remainder / denominator,
+    )
 
 
 def deformable_offsets_grad_golden(
@@ -145,8 +149,12 @@ def deformable_offsets_grad_golden(
                             off_x = off_f[bn, oh, ow, channel]
                             off_y = off_f[bn, oh, ow, comp_stride + channel]
                             mask = off_f[bn, oh, ow, 2 * comp_stride + channel]
-                            h0, hh, lh = _axis_weights(oh * stride_h - pad_u + kh * dil_h, off_y)
-                            w0, hw, lw = _axis_weights(ow * stride_w - pad_l + kw * dil_w, off_x)
+                            h0, hh, lh = _axis_weights(
+                                oh * stride_h - pad_u + kh * dil_h, off_y
+                            )
+                            w0, hw, lw = _axis_weights(
+                                ow * stride_w - pad_l + kw * dil_w, off_x
+                            )
                             # The lower neighbour plus a nonzero upper weight
                             # distinguishes -1 + epsilon from the excluded -1.
                             if not (
