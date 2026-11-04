@@ -33,7 +33,9 @@ static Status ParseParamsNpuGroupQuant(const ge::Operator& op_src, ge::Operator&
                         // 此时 dst_type 实际值为 0，不能按默认值 DT_INT8 兜底。
                         int64_t iDstType = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
                         if (iDstType != DTYPE_INT8) {
-                            OP_LOGE(GetOpName(op_dest).c_str(), "attr dst_type only support 2(int8)");
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                GetOpName(op_dest).c_str(), "dst_type", std::to_string(iDstType).c_str(),
+                                "the value of attr dst_type only supports 2 (DT_INT8) in this parser");
                             return FAILED;
                         }
                         attrDstType = static_cast<ge::DataType>(iDstType);

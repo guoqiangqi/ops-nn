@@ -27,21 +27,6 @@ using namespace AscendC;
 
 enum class ConvCfgTypeID : std::uint8_t { CONV_ID_Unknown = 0, CONV_ID_Normal, CONV_ID_Test, CONV_ID_END };
 
-enum class ConvFormat : std::uint8_t {
-    ND = 0,
-    NCHW,
-    NHWC,
-    HWCN,
-    NC1HWC0,
-    FRACTAL_Z,
-    FRACTAL_Z_C04,
-    NDC1HWC0,
-    FRACTAL_Z_3D,
-    NCDHW,
-    NDHWC,
-    DHWCN
-};
-
 template <typename ScaleT, typename ReluWeightT, typename ClipValue0T, typename ClipValue1T>
 struct Extendconv2dFixpipeParams {
     __aicore__ inline Extendconv2dFixpipeParams(){};
@@ -101,8 +86,6 @@ enum class ConvInnerBatch : std::uint8_t { SINGLE_BATCH = 0, KERNEL_1X1_MULTI_BA
 
 enum class IsExtendConv2D : std::uint8_t { FALSE = 0, TRUE };
 
-enum class ConvDisContinuous : std::uint8_t { CLOSE = 0, INPUT_HWNC };
-
 struct ConvParam {
     __aicore__ inline ConvParam(){};
     constexpr static int8_t fmapTiling = 0;
@@ -110,7 +93,6 @@ struct ConvParam {
     constexpr static int8_t l1PingPong = 0;
     constexpr static int8_t l0PingPong = 0;
     constexpr static int8_t outputOrder = static_cast<int8_t>(ConvOutputOrder::M_MODE);
-    constexpr static int8_t iterOrder = 0;
     constexpr static int8_t groupType = 0;
     constexpr static int8_t innerBatch = static_cast<int8_t>(ConvInnerBatch::SINGLE_BATCH);
     constexpr static int8_t batchOne = 0;
@@ -304,6 +286,7 @@ public:
         TBuf<TPosition::VECIN> ndUbBuf;
         TBuf<TPosition::VECOUT> nzUbBuf;
         TBuf<TPosition::VECCALC> indexUbBuf;
+        TBuf<TPosition::VECCALC> indexUbVscatterBuf;
         TBuf<TPosition::B1> bL1TBuf;
 
         LocalTensor<typename ConvDataType::WeightT> nzTensor;
@@ -313,6 +296,7 @@ public:
         uint32_t bL1SpaceSize = 0; // Weight载入L1的大小
 
         uint8_t pingPongFlag = 0;
+        uint8_t vselrFlag = false; // 是否使用vselr指令的标志
 
         // Used in opt group mode(groups > 1)
         uint32_t enlarge = 0;
@@ -346,7 +330,8 @@ public:
         uint64_t singleCoreCo = 0; // 单核上处理的Co大小
 
         // Iterate Var
-        uint8_t isFirstIterate = true; // 是否第一次Iterate
+        uint8_t isFirstIterate = true;   // 是否第一次Iterate
+        uint8_t isFirstIterateDB = true; // cv 1:1 db vector iterate
         uint8_t kAL1fullload = false;
         uint8_t kBL1fullload = false;
         uint8_t loadAL1Flag = true;   // 是否载入AL1的标志

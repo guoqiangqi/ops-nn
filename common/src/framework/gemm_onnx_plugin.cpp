@@ -24,7 +24,7 @@
 #include "plugin_util.h"
 #include "nlohmann/json.hpp"
 #include "nn_onnx_plugin_util.h"
-#include "matmul/mat_mul_v3/op_graph/mat_mul_proto_extend.h"
+#include "matmul/mat_mul_v2/op_graph/mat_mul_v2_proto.h"
 using namespace ge;
 
 namespace domi {

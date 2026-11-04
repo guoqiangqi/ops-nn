@@ -10,8 +10,10 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "graph/utils/type_utils.h"
+#include "graph/operator_reg.h"
 #include "op_common/log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
@@ -33,6 +35,32 @@ static ge::graphStatus ValidateDataType(gert::InferDataTypeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus ValidateAxesValues(const char* nodeName, const int64_t* axesData, size_t axesSize, int64_t rank)
+{
+    if (axesSize > static_cast<size_t>(rank)) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(nodeName, "axes", std::to_string(axesSize).c_str(), std::to_string(rank).c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    std::array<bool, kMaxRank> used{};
+    for (size_t i = 0; i < axesSize; ++i) {
+        const int64_t rawAxis = axesData[i];
+        if (rawAxis < -rank) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "axes", std::to_string(rawAxis).c_str(),
+                                                  "each axis must be unique and within [-rank, rank)");
+            return ge::GRAPH_FAILED;
+        }
+        const int64_t axis = rawAxis < 0 ? rawAxis + rank : rawAxis;
+        if (axis < 0 || axis >= rank || used[static_cast<size_t>(axis)]) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "axes", std::to_string(rawAxis).c_str(),
+                                                  "each axis must be unique and within [-rank, rank)");
+            return ge::GRAPH_FAILED;
+        }
+        used[static_cast<size_t>(axis)] = true;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ValidateAxes(gert::InferShapeContext* context, int64_t rank)
 {
     const auto* attrs = context->GetAttrs();
@@ -41,27 +69,9 @@ static ge::graphStatus ValidateAxes(gert::InferShapeContext* context, int64_t ra
     if (axesAttr == nullptr || axesAttr->GetSize() == 0) {
         return ge::GRAPH_SUCCESS;
     }
-
     const int64_t* axesData = axesAttr->GetData();
     OP_CHECK_NULL_WITH_CONTEXT(context, axesData);
-    if (axesAttr->GetSize() > static_cast<size_t>(rank)) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "axes", std::to_string(axesAttr->GetSize()).c_str(),
-                                     std::to_string(rank).c_str());
-        return ge::GRAPH_FAILED;
-    }
-
-    std::array<bool, kMaxRank> used{};
-    for (size_t i = 0; i < axesAttr->GetSize(); ++i) {
-        const int64_t rawAxis = axesData[i];
-        const int64_t axis = rawAxis < 0 ? rawAxis + rank : rawAxis;
-        if (axis < 0 || axis >= rank || used[static_cast<size_t>(axis)]) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axes", std::to_string(rawAxis).c_str(),
-                                                  "each axis must be unique and within [-rank, rank)");
-            return ge::GRAPH_FAILED;
-        }
-        used[static_cast<size_t>(axis)] = true;
-    }
-    return ge::GRAPH_SUCCESS;
+    return ValidateAxesValues(context->GetNodeName(), axesData, axesAttr->GetSize(), rank);
 }
 
 static ge::graphStatus ValidateShapeAndAxes(gert::InferShapeContext* context, const gert::Shape& xShape)
@@ -79,6 +89,41 @@ static ge::graphStatus ValidateShapeAndAxes(gert::InferShapeContext* context, co
     return ValidateAxes(context, rank);
 }
 } // namespace
+
+// Register the 1.0 entry locally so graph inference does not fall back to the legacy implementation.
+static ge::graphStatus InferShapeAndType4Centralization(ge::Operator& op)
+{
+    const auto xDesc = op.GetInputDesc(0U);
+    const auto dtype = xDesc.GetDataType();
+    if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto dims = xDesc.GetShape().GetDims();
+    if (dims != ge::UNKNOWN_RANK) {
+        const auto rank = static_cast<int64_t>(dims.size());
+        if (rank <= 0 || rank > kMaxRank) {
+            return ge::GRAPH_FAILED;
+        }
+        std::vector<int64_t> axes{-1};
+        (void)op.GetAttr("axes", axes);
+        ge::AscendString nodeName;
+        (void)op.GetName(nodeName);
+        if (ValidateAxesValues(nodeName.GetString(), axes.data(), axes.size(), rank) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+    }
+    auto yDesc = op.GetOutputDesc(0U);
+    yDesc.SetShape(xDesc.GetShape());
+    yDesc.SetOriginShape(xDesc.GetOriginShape());
+    yDesc.SetDataType(dtype);
+    std::vector<std::pair<int64_t, int64_t>> shapeRange;
+    if (xDesc.GetShapeRange(shapeRange) == ge::GRAPH_SUCCESS) {
+        yDesc.SetShapeRange(shapeRange);
+    }
+    return op.UpdateOutputDesc(0U, yDesc);
+}
+
+COMMON_INFER_FUNC_REG(Centralization, InferShapeAndType4Centralization);
 
 static ge::graphStatus InferShape4Centralization(gert::InferShapeContext* context)
 {

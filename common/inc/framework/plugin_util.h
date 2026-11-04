@@ -16,6 +16,7 @@
 #ifndef FRAMEWORK_PLUGIN_UTIL_H
 #define FRAMEWORK_PLUGIN_UTIL_H
 
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
