@@ -25,7 +25,8 @@
 //   IS_ALL_FEATURES=0 + IS_BIG_D=0：per_feature 行驻 UB 单遍（x 读 1 次）
 //   IS_ALL_FEATURES=0 + IS_BIG_D=1：per_feature d 分段两遍（x 读 2 次）
 //   IS_ALL_FEATURES=1 + IS_BIG_D=0：all_features 平面驻 UB 单遍（x 读 1 次）
-//   IS_ALL_FEATURES=1 + IS_BIG_D=1：all_features 行 × d 分段两遍（x 读 2 次）
+//   IS_ALL_FEATURES=1 + IS_BIG_D=1：all_features 行批两遍（x 读 2 次；rowStride
+//       ≤ eachLoopDNum 时 R 行一批驻留（逐行拷贝背靠背 + 整批一次同步），行自身超预算时逐行 d 分段）
 //
 // 流水/同步（全显式事件，正确性优先）：
 //   CopyIn(MTE2) → TQueBind EnQue/DeQue(MTE2→V) → VF 统计 → V_S → 标量 mean/rstd
@@ -174,6 +175,28 @@ private:
         DataCopyPad(yGm_[gmElemOff], buf[ubElemOff], params);
     }
 
+    // ─── 行批搬运（BigD all_features 行批路径）───
+    // R 行的 [0, elemCnt) 背靠背 1D 拷入 VL 对齐 padded 槽（GM 行距 dDim，UB 行距
+    // rowStride），整批一次 EnQue/DeQue——逐行路径的耗时主源是每行一次 MTE2→V 同步
+    // + 每行 Reduce×2 标量槽往返（c 大 × d 小的平面如 (2,4096,8) 实测 1.5ms），
+    // 行批后同步次数 /rowsPerChunk。2D DataCopyPad（blockCount>1）在 3510 上
+    // 实测触发 VEC_ERROR，故逐行发射、流水消费（范式同 PlaneOnePass 的平面拷入）。
+    // elemCnt 取 len（统计趟）或 dDim（归一化趟，整行）。
+    __aicore__ inline void CopyRowsPadIn(const LocalTensor<T>& buf, int64_t gmBase, uint16_t rows, uint32_t elemCnt)
+    {
+        for (uint16_t r = 0; r < rows; ++r) {
+            CopyInRange(buf, r * static_cast<uint32_t>(rowStride_), gmBase + r * dDim_, elemCnt);
+        }
+    }
+
+    // 行批写回：padded 槽 [0, d) × R 行 → GM 平面（行连续；槽内 [d, rowStride) 不带出）
+    __aicore__ inline void CopyRowsPadOut(const LocalTensor<T>& buf, int64_t gmBase, uint16_t rows)
+    {
+        for (uint16_t r = 0; r < rows; ++r) {
+            CopyOutRange(buf, r * static_cast<uint32_t>(rowStride_), gmBase + r * dDim_, static_cast<uint32_t>(dDim_));
+        }
+    }
+
     // ─── 统计段累加（平移域）：base[0:validCnt) 的 Σ(x−c) / Σ(x−c)² 累进 UB 标量槽 ───
     // c 为统计单元的平移量（取单元首元素，≈mean）：var = (Σ(x−c)² − (Σ(x−c))²/N)·N/(N−1)
     // 直接算 E(x²)−E(x)² 在 |mean|≫std 时（如 L=1、双元素接近）float32 发生严重抵消，
@@ -246,6 +269,75 @@ private:
         PipeVS();
         sum = scalarUb_.GetValue(0);
         sumsq = scalarUb_.GetValue(NB_UB_BLOCK_BYTES / sizeof(float));
+    }
+
+    // ─── 行批统计（平移域，BigD all_features 行批路径）───
+    // R 行 padded 槽的 [0, validCnt) 寄存器级跨行累加，整批一次 Reduce + 槽回写。
+    // 与 StatsFromUb 同元素语义（Select 清 → Adds(-shift) → Select 清 → 累加），
+    // 区别仅在 fp32 累加分组：lane 累加器跨行常驻、每批一次水平归约（逐行版为每行
+    // Reduce×2 + BRC 槽往返）——行数多时该标量槽链每行 ~百 ns，是 c4096 类 shape
+    // 的耗时主源。末位分组差异由 mix_tolerance 覆盖（127 例全量回归验证）。
+    // 行内按 VL 分段（vecPerRow 段，rowStride 为 VL 整数倍），段掩码跨行复用。
+    __aicore__ inline void StatsRowsFromUb(__ubuf__ T* base, uint16_t rows, uint32_t validCnt, bool isFirst,
+                                           float negShift)
+    {
+        const uint32_t rowStride32 = static_cast<uint32_t>(rowStride_);
+        const uint16_t vecPerRow = static_cast<uint16_t>(rowStride32 / NB_VL_F32);
+        __ubuf__ float* sumSlot = (__ubuf__ float*)scalarUb_.GetPhyAddr();
+        __ubuf__ float* sumsqSlot = (__ubuf__ float*)scalarUb_.GetPhyAddr() + (NB_UB_BLOCK_BYTES / sizeof(float));
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<float> xReg;
+            AscendC::Reg::RegTensor<float> sqReg;
+            AscendC::Reg::RegTensor<float> sumAcc;
+            AscendC::Reg::RegTensor<float> sqAcc;
+            AscendC::Reg::RegTensor<float> dstSumReg;
+            AscendC::Reg::RegTensor<float> dstSqReg;
+            AscendC::Reg::RegTensor<float> accReg;
+            AscendC::Reg::RegTensor<float> zeroReg;
+            AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg oneMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
+            AscendC::Reg::Duplicate(zeroReg, 0.0f, allMask);
+            AscendC::Reg::Duplicate(sumAcc, 0.0f, allMask);
+            AscendC::Reg::Duplicate(sqAcc, 0.0f, allMask);
+            for (uint16_t j = 0; j < vecPerRow; ++j) {
+                const int64_t remain = static_cast<int64_t>(validCnt) - static_cast<int64_t>(j) * NB_VL_F32;
+                if (remain <= 0) {
+                    break;
+                }
+                uint32_t cnt = (static_cast<uint32_t>(remain) > NB_VL_F32) ?
+                                   NB_VL_F32 :
+                                   static_cast<uint32_t>(remain); // UpdateMask 收非 const 引用
+                AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<float>(cnt);
+                for (uint16_t r = 0; r < rows; ++r) {
+                    AscendC::Reg::LoadAlign(xReg, base + r * rowStride32 + j * NB_VL_F32);
+                    AscendC::Reg::Select(xReg, xReg, zeroReg, m); // 掩码外 lane 置 0，垃圾不入和
+                    AscendC::Reg::Adds(xReg, xReg, negShift, m);  // 平移到 c 邻域
+                    AscendC::Reg::Select(xReg, xReg, zeroReg, m); // 再清掩码外 lane
+                    AscendC::Reg::Add(sumAcc, xReg, sumAcc, allMask);
+                    AscendC::Reg::Mul(sqReg, xReg, xReg, allMask);
+                    AscendC::Reg::Add(sqAcc, sqReg, sqAcc, allMask);
+                }
+            }
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dstSumReg, sumAcc, allMask);
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dstSqReg, sqAcc, allMask);
+            if (isFirst) { // 槽回写尾段与 StatsFromUb 逐行一致（首段直写 / 后续 BRC 累加）
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumSlot, dstSumReg,
+                                                                                                 oneMask);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumsqSlot, dstSqReg,
+                                                                                                 oneMask);
+            } else {
+                AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(accReg, sumSlot);
+                AscendC::Reg::Add(accReg, accReg, dstSumReg, oneMask);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumSlot, accReg,
+                                                                                                 oneMask);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(accReg, sumsqSlot);
+                AscendC::Reg::Add(accReg, accReg, dstSqReg, oneMask);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumsqSlot, accReg,
+                                                                                                 oneMask);
+            }
+        }
     }
 
     // ─── 归一化：base[0:cnt) 原位 (x+neMeanHi+neMeanLo)*rstd（整行 d 都处理，含 [L, d) 段）───
@@ -420,8 +512,76 @@ private:
         PipeMte3Mte2();
     }
 
-    // BigD：行 × d 分段两遍（x 读 2 次）
+    // BigD：两遍（统计趟 + 归一化趟，x 读 2 次）。
+    // rowStride ≤ eachLoopDNum（整行驻留）→ 行批路径：R 行一批驻留（同步次数 /rowsPerChunk）+
+    // 寄存器级跨行统计 + 批量写回；否则（行自身超预算，如 d=60000）→ 逐行 d 分段路径。
     __aicore__ inline void PlaneTwoPass(int64_t nIdx)
+    {
+        if (eachLoopDNum_ / rowStride_ >= 1) {
+            PlaneTwoPassRows(nIdx);
+        } else {
+            PlaneTwoPassSeg(nIdx);
+        }
+    }
+
+    // BigD 行批路径（rowStride ≤ eachLoopDNum）：rowsPerChunk = eachLoopDNum / rowStride 行
+    // 一批，一批两拷贝（MTE2 入 / MTE3 出）+ 一次队列同步——逐行路径在 c 大 × d 小时
+    // （如 (2,4096,8)：8192 次 32B 小拷贝 × 每行 MTE2→V 同步 ≈ 183ns/行）退化为
+    // 延迟型串行链；行批后同步次数 /rowsPerChunk，拷贝与向量吞吐接管。
+    __aicore__ inline void PlaneTwoPassRows(int64_t nIdx)
+    {
+        const int64_t planeBase = nIdx * cDim_ * dDim_;
+        const int64_t len = ClampSeqLen(nIdx);
+        const int64_t nCnt = cDim_ * len;
+        const int64_t rowsPerChunk = eachLoopDNum_ / rowStride_;
+        // 统计趟：行批 [0, len) 驻留 + 跨行累加（平移域；首批首元素经 MTE2→S 标量读作平移量）
+        float shift = 0.0f;
+        bool firstChunk = true;
+        for (int64_t row0 = 0; row0 < cDim_; row0 += rowsPerChunk) {
+            const int64_t rowsLeft = cDim_ - row0;
+            const uint16_t rows = static_cast<uint16_t>(rowsLeft < rowsPerChunk ? rowsLeft : rowsPerChunk);
+            LocalTensor<T> buf = dataQue_.AllocTensor<T>();
+            CopyRowsPadIn(buf, planeBase + row0 * dDim_, rows, static_cast<uint32_t>(len));
+            dataQue_.EnQue(buf);
+            buf = dataQue_.DeQue<T>();
+            if (firstChunk) {
+                PipeMte2S(); // MTE2→S：标量读平面首元素（行 0 槽 0）
+                shift = buf.GetValue(0);
+            }
+            StatsRowsFromUb((__ubuf__ T*)buf.GetPhyAddr(), rows, static_cast<uint32_t>(len), firstChunk, -shift);
+            dataQue_.FreeTensor(buf);
+            firstChunk = false;
+        }
+        float s1c = 0.0f;
+        float s2c = 0.0f;
+        ReadStatsSlots(s1c, s2c);
+        float neMeanHi = 0.0f;
+        float neMeanLo = 0.0f;
+        float rstd = 0.0f;
+        ComputeMeanRstd(shift, s1c, s2c, nCnt, neMeanHi, neMeanLo, rstd);
+        // 归一化趟：行批整行驻留 → 逐行变换（槽内 [d, rowStride) 垃圾 lane 同被变换，
+        // 但批量写回只带出每行 [0, d)）→ 批量写回
+        for (int64_t row0 = 0; row0 < cDim_; row0 += rowsPerChunk) {
+            const int64_t rowsLeft = cDim_ - row0;
+            const uint16_t rows = static_cast<uint16_t>(rowsLeft < rowsPerChunk ? rowsLeft : rowsPerChunk);
+            LocalTensor<T> buf = dataQue_.AllocTensor<T>();
+            CopyRowsPadIn(buf, planeBase + row0 * dDim_, rows, static_cast<uint32_t>(dDim_));
+            dataQue_.EnQue(buf);
+            buf = dataQue_.DeQue<T>();
+            __ubuf__ T* base = (__ubuf__ T*)buf.GetPhyAddr();
+            for (uint16_t r = 0; r < rows; ++r) {
+                NormalizeInUb(base + r * static_cast<uint32_t>(rowStride_), static_cast<uint32_t>(dDim_), neMeanHi,
+                              neMeanLo, rstd);
+            }
+            PipeVMte3();
+            CopyRowsPadOut(buf, planeBase + row0 * dDim_, rows);
+            dataQue_.FreeTensor(buf);
+            PipeMte3Mte2();
+        }
+    }
+
+    // BigD 逐行 d 分段路径（rowStride > eachLoopDNum：行自身超预算，行批不可行）
+    __aicore__ inline void PlaneTwoPassSeg(int64_t nIdx)
     {
         const int64_t planeBase = nIdx * cDim_ * dDim_;
         const int64_t len = ClampSeqLen(nIdx);

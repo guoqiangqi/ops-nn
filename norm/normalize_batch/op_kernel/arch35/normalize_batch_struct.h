@@ -23,7 +23,8 @@
 //   TPL_SEL_0 (0,0) per_feature + SmallD：行驻 UB 单遍（x 读 1 次）
 //   TPL_SEL_1 (0,1) per_feature + BigD  ：d 分段两遍（x 读 2 次）
 //   TPL_SEL_2 (1,0) all_features + SmallD：平面驻 UB 单遍（x 读 1 次）
-//   TPL_SEL_3 (1,1) all_features + BigD  ：行 × d 分段两遍（x 读 2 次）
+//   TPL_SEL_3 (1,1) all_features + BigD  ：行批两遍（x 读 2 次；整行驻留时 R 行
+//             逐行拷贝背靠背 + 整批一次同步驻留，行自身超预算时逐行 d 分段）
 // =============================================================================
 
 #ifndef OPS_NORM_NORMALIZE_BATCH_TILING_KEY_H_
