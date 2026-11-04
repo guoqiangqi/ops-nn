@@ -50,7 +50,7 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
 }
 
 static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataType inputDtype, ge::Format inputFormat,
-                         bool use_nesterov, bool staleCompileInfo = false)
+                         bool use_nesterov)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -60,9 +60,6 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     optiling::FusedMulApplyMomentumCompileInfo compileInfo{};
-    // Deliberately stale values must not override the current runtime platform.
-    compileInfo.ubSize = staleCompileInfo ? 0 : 245760;
-    compileInfo.coreNum = staleCompileInfo ? 0 : 64;
     std::string opType("FusedMulApplyMomentum");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -110,7 +107,8 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
 
 static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::initializer_list<int64_t>& x2Shape,
                                ge::DataType inputDtype, ge::Format inputFormat, bool use_nesterov,
-                               ge::graphStatus expected, ge::Format outputFormat = ge::FORMAT_ND)
+                               ge::graphStatus expected, ge::Format outputFormat = ge::FORMAT_ND, int missingInput = -1,
+                               int invalidScalarInput = -1)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -120,8 +118,6 @@ static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     optiling::FusedMulApplyMomentumCompileInfo compileInfo{};
-    compileInfo.ubSize = 245760; // 与 InitPlatForm 的 UB_SIZE 一致（TilingParse 未在 UT 中执行，手动注入）
-    compileInfo.coreNum = 64;
     std::string opType("FusedMulApplyMomentum");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -140,7 +136,9 @@ static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::
                       .NodeIoNum(6, 2)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1})
                       .InputShapes(
-                          {&tensorShape, &tensorShape, &scalarShape, &tensorShape, &scalarShape, &x2ShapeStorage})
+                          {&tensorShape, &tensorShape, (invalidScalarInput == 2 ? &x2ShapeStorage : &scalarShape),
+                           &tensorShape, (invalidScalarInput == 4 ? &x2ShapeStorage : &scalarShape),
+                           (invalidScalarInput == 2 || invalidScalarInput == 4 ? &scalarShape : &x2ShapeStorage)})
                       .OutputShapes({&tensorShape, &tensorShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
@@ -166,6 +164,11 @@ static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socVersion);
 
+    ASSERT_EQ(tiling_context->GetComputeNodeInfo()->GetInputsNum(), 6U);
+    if (missingInput >= 0) {
+        reinterpret_cast<gert::KernelContext*>(tiling_context)->MutableInput(missingInput)->Set(nullptr, nullptr);
+        ASSERT_EQ(tiling_context->GetInputShape(missingInput), nullptr);
+    }
     EXPECT_EQ(tiling_func(tiling_context), expected);
 }
 
@@ -253,10 +256,10 @@ TEST_F(TestFusedMulApplyMomentumTiling, null_tiling_context_rejected)
     EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
 }
 
-TEST_F(TestFusedMulApplyMomentumTiling, runtime_platform_overrides_stale_compile_info)
+TEST_F(TestFusedMulApplyMomentumTiling, runtime_platform_without_serialized_resources)
 {
     std::initializer_list<int64_t> inputShape = {1048576};
-    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, false, true);
+    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, false);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, rank9_dense_fp32)
@@ -290,4 +293,66 @@ TEST_F(TestFusedMulApplyMomentumTiling, unresolved_runtime_dimension_rejected)
     std::initializer_list<int64_t> inputShape = {-1};
     std::initializer_list<int64_t> x2Shape = {1};
     DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, overflowing_low_rank_shape_rejected)
+{
+    std::initializer_list<int64_t> tensor = {int64_t(1) << 52, 4096};
+    std::initializer_list<int64_t> scalar = {1};
+    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, overflowing_empty_shape_stride_rejected)
+{
+    std::initializer_list<int64_t> tensor = {0, int64_t(1) << 52, 4096};
+    std::initializer_list<int64_t> scalar = {1};
+    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, null_tiling_parse_context_rejected)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMulApplyMomentum");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling_parse, nullptr);
+    EXPECT_EQ(impl->tiling_parse(nullptr), ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, every_required_input_shape_pointer_is_checked)
+{
+    std::initializer_list<int64_t> tensor = {2, 3};
+    std::initializer_list<int64_t> scalar = {1};
+    for (int missing = 0; missing < 6; ++missing) {
+        SCOPED_TRACE(missing);
+        DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_ND,
+                           missing);
+    }
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, empty_scalar_inputs_are_rejected)
+{
+    std::initializer_list<int64_t> tensor = {2, 3};
+    std::initializer_list<int64_t> empty = {0};
+    for (int index : {2, 4, 5}) {
+        SCOPED_TRACE(index);
+        DoTilingCaseExpect(tensor, empty, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_ND, -1,
+                           index);
+    }
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, learning_rate_non_scalar_is_rejected)
+{
+    std::initializer_list<int64_t> tensor = {2, 3};
+    std::initializer_list<int64_t> values = {2};
+    DoTilingCaseExpect(tensor, values, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_ND, -1, 2);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, large_index_thresholds_use_metadata_only)
+{
+    for (int64_t threshold : {int64_t(1) << 30, int64_t(1) << 31, int64_t(1) << 32}) {
+        for (int64_t delta : {-1, 0, 1}) {
+            std::initializer_list<int64_t> tensor = {threshold + delta};
+            SCOPED_TRACE(threshold + delta);
+            DoTilingCase(tensor, ge::DT_FLOAT, ge::FORMAT_ND, false);
+        }
+    }
 }

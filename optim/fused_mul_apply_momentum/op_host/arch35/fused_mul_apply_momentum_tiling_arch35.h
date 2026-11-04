@@ -23,10 +23,7 @@
 
 namespace optiling {
 
-struct FusedMulApplyMomentumCompileInfo {
-    uint64_t ubSize = 0;
-    uint64_t coreNum = 0;
-};
+struct FusedMulApplyMomentumCompileInfo {};
 
 class FusedMulApplyMomentumTiling {
 public:

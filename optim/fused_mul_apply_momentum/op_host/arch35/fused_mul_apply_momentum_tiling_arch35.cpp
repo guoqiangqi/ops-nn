@@ -24,6 +24,28 @@ constexpr int64_t kUBAlignBytes = 32;
 constexpr int64_t kCompDtypeSize = 4; // Conservative split-budget element size; kernel arithmetic uses input dtype.
 constexpr int64_t SCALAR_ELEM_SIZE = 1;
 
+bool ShapeProductsFitInt64(const std::vector<int64_t>& dims)
+{
+    for (bool reverse : {false, true}) {
+        int64_t product = 1;
+        for (size_t i = 0; i < dims.size(); ++i) {
+            int64_t dim = dims[reverse ? dims.size() - 1 - i : i];
+            if (dim < 0) {
+                return false;
+            }
+            if (dim == 0) {
+                product = 1;
+                continue;
+            }
+            if (product > std::numeric_limits<int64_t>::max() / dim) {
+                return false;
+            }
+            product *= dim;
+        }
+    }
+    return true;
+}
+
 bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                          const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank)
 {
@@ -156,7 +178,7 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t comp_dtype
                     out.a_i = 1;
                 }
             }
-            out.a_o = (max_bro_shape[k] + out.a_i - 1) / out.a_i;
+            out.a_o = max_bro_shape[k] / out.a_i + (max_bro_shape[k] % out.a_i != 0);
             int64_t rem = max_bro_shape[k] % out.a_i;
             out.a_i_tail = (rem == 0) ? out.a_i : rem;
             out.axis = k;
@@ -320,6 +342,10 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
                 return ge::GRAPH_FAILED;
             }
             dims.push_back(s.GetDim(d));
+        }
+        if (!ShapeProductsFitInt64(dims)) {
+            OP_LOGE(opName, "Input shape or stride product exceeds int64 range");
+            return ge::GRAPH_FAILED;
         }
         rawInputShapes_.push_back(dims);
     }
@@ -583,23 +609,8 @@ ge::graphStatus TilingPrepareForFusedMulApplyMomentum(gert::TilingParseContext* 
         OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "tilingParseContext");
         return ge::GRAPH_FAILED;
     }
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    auto compileInfo = context->GetCompiledInfo<FusedMulApplyMomentumCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto* compileInfo = context->GetCompiledInfo<FusedMulApplyMomentumCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    auto ap = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->coreNum = ap.GetCoreNumAiv();
-    ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
-    if (compileInfo->coreNum <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("FusedMulApplyMomentum", "coreNum", std::to_string(compileInfo->coreNum),
-                                              "must be positive");
-        return ge::GRAPH_FAILED;
-    }
-    if (compileInfo->ubSize <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("FusedMulApplyMomentum", "ubSize", std::to_string(compileInfo->ubSize),
-                                              "must be positive");
-        return ge::GRAPH_FAILED;
-    }
     return GRAPH_SUCCESS;
 }
 
