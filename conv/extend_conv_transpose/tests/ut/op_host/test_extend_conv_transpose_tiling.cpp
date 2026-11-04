@@ -109,17 +109,9 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     auto data = tiling_data->GetData();
     string result;
 
-    // 6个u32类型的值: batchDim, groupDim, mDim, kDim, nDim, dDim
-    uint32_t startField = 0;
-    uint32_t endField = 6 * sizeof(uint32_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
-        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
-        result += " ";
-    }
-
     // 1个u64类型的值: coreNum
-    startField = endField;
-    endField += 1 * sizeof(uint64_t);
+    uint32_t startField = 0;
+    uint32_t endField = 1 * sizeof(uint64_t);
     for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
         result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
         result += " ";
@@ -133,34 +125,33 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
         result += " ";
     }
 
-    // 29个u32类型的值
+    // 24个u32类型的值
     startField = endField;
-    endField += 29 * sizeof(uint32_t);
+    endField += 24 * sizeof(uint32_t);
     for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
         result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
         result += " ";
     }
 
-    // 5个int32类型的值
+    // 4个int32类型的值
     startField = endField;
-    endField += 5 * sizeof(int32_t);
+    endField += 4 * sizeof(int32_t);
     for (size_t i = startField; i < endField; i += sizeof(int32_t)) {
         result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
         result += " ";
     }
 
-    // 13个u32类型的值(后面有4字节地址对齐不需要打印)
+    // 12个u32类型的值
     startField = endField;
-    endField += 13 * sizeof(uint32_t);
+    endField += 12 * sizeof(uint32_t);
     for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
         result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
         result += " ";
     }
-    endField += 1 * sizeof(uint32_t);
 
-    // 6个u64类型的值
+    // 5个u64类型的值
     startField = endField;
-    endField += 6 * sizeof(uint64_t);
+    endField += 5 * sizeof(uint64_t);
     for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
         result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
         result += " ";
@@ -184,20 +175,11 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     }
     endField += 1 * sizeof(uint8_t);
 
-    // 6个u32类型的值: kSCoutFullLoad, kSUseWorkSpace, khDilation, kwDilation, hoExpand, woExpand
+    // 2个u32类型的值: kSCoutFullLoad, kSUseWorkSpace
     startField = endField;
-    endField += 6 * sizeof(uint32_t);
+    endField += 2 * sizeof(uint32_t);
     for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
         result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
-        result += " ";
-    }
-    endField += 1 * sizeof(uint32_t);
-
-    // 2个u64类型的值: dkHkWk, hkWk
-    startField = endField;
-    endField += 2 * sizeof(uint64_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
-        result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
         result += " ";
     }
 
@@ -337,13 +319,13 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     if (!param.check_exact_output) {
         ASSERT_GT(*block_dim, 0U);
         if (param.direct_fz_expect.enabled) {
-            constexpr size_t kFlagsOffset = 6 * sizeof(uint32_t) + sizeof(uint64_t);
+            constexpr size_t kFlagsOffset = sizeof(uint64_t);
             constexpr size_t kEnlargeOffset = kFlagsOffset + 9;
             constexpr size_t kU32FieldsOffset = kFlagsOffset + 16;
             constexpr size_t kCinGOffset = kU32FieldsOffset + 3 * sizeof(uint32_t);
             constexpr size_t kCoutGOffset = kU32FieldsOffset + 4 * sizeof(uint32_t);
-            constexpr size_t kGroupOffset = kU32FieldsOffset + 18 * sizeof(uint32_t);
-            constexpr size_t kOriGroupOffset = kU32FieldsOffset + 19 * sizeof(uint32_t);
+            constexpr size_t kGroupOffset = kU32FieldsOffset + 16 * sizeof(uint32_t);
+            constexpr size_t kOriGroupOffset = kU32FieldsOffset + 17 * sizeof(uint32_t);
             auto raw_tiling_data = tiling_context->GetRawTilingData();
             ASSERT_NE(raw_tiling_data, nullptr);
             ASSERT_GE(raw_tiling_data->GetDataSize(), kOriGroupOffset + sizeof(uint32_t));
