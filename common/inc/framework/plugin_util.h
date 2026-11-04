@@ -20,10 +20,12 @@
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
+#include <set>
 #include <string>
 
 #include "log/log.h"
 #include "graph/ascend_string.h"
+#include "acl/acl_base_rt.h" /* aclrtGetSocName */
 
 namespace domi {
 
