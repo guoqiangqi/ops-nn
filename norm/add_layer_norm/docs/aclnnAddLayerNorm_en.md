@@ -71,6 +71,10 @@ aclnnStatus aclnnAddLayerNorm(
   aclrtStream    stream)
 ```
 
+On Atlas A2/A3 products, `xOut` may be `nullptr` when `additionalOutput=false`, allowing callers to omit the device buffer for the addition result. Existing valid calls with a non-null `xOut` remain compatible. Other products require a valid `xOut`.
+
+When `additionalOutput=true`, a valid `xOut` is required; omitting it fails parameter or tiling validation. A non-null `xOut` retains its existing shape, data type, and layout constraints. Here, `nullptr` means that the output is omitted. A zero-length tensor is a distinct case and remains subject to the output shape constraints.
+
 ## aclnnAddLayerNormGetWorkspaceSize
 
 - **Parameters**

@@ -151,6 +151,10 @@ English | [简体中文](./README.md)
 
 - <term>Kirin X90 processor series products</term>, <term>Kirin 9030 processor series products</term>: BFLOAT16 is not supported.
 
+## Optional Output
+
+On Atlas A2/A3 products, the ACLNN interface accepts `xOut=nullptr` when `additional_output=false`, allowing callers to omit the device buffer for this extra output. When the extra output is enabled, a valid `xOut` is required. A supplied non-null output retains its existing shape and data type constraints. Other products require `xOut`. This extension applies to ACLNN calls; graph-mode calls retain their existing fixed output contract.
+
 ## Constraints
 
 - Empty tensor support: empty input and empty output are not supported.
