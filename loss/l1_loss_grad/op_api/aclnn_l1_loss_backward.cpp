@@ -42,9 +42,25 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
+// gradInput比输入多支持DOUBLE
+static const std::initializer_list<op::DataType> GRADINPUT_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_DOUBLE};
+
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
                             const aclTensor* gradInput)
 {
+    // 检查gradOutput、self、target、gradInput的数据类型是否在算子支持的dtype列表内
+    const bool supportBf16 = (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+                              GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 ||
+                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201;
+    const std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST = supportBf16 ? ASCEND910B_DTYPE_SUPPORT_LIST :
+                                                                                         ASCEND910_DTYPE_SUPPORT_LIST;
+    OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, CURRENT_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, CURRENT_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(target, CURRENT_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, GRADINPUT_DTYPE_SUPPORT_LIST, return false);
+
     // 检查self、target和gradOutput能否做数据类型推导
     op::DataType promoteType1 = op::PromoteType(gradOutput->GetDataType(), self->GetDataType());
     if (promoteType1 == DataType::DT_UNDEFINED) {
@@ -65,12 +81,6 @@ static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, 
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(promoteType2, gradInput->GetDataType(), return false);
 
     // 检查promoteType的数据类型是否在支持列表内
-    const bool supportBf16 = (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-                              GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
-                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 ||
-                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201;
-    const std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST = supportBf16 ? ASCEND910B_DTYPE_SUPPORT_LIST :
-                                                                                         ASCEND910_DTYPE_SUPPORT_LIST;
     if (!CheckType(promoteType2, CURRENT_DTYPE_SUPPORT_LIST)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "promoteType dtype %s should be in dtype support list [%s].",
                 op::ToString(promoteType2).GetString(), op::ToString(CURRENT_DTYPE_SUPPORT_LIST).GetString());

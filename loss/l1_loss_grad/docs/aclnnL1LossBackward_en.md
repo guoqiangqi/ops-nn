@@ -80,7 +80,7 @@ aclnnStatus aclnnL1LossBackward(
       <td class="tg-0pky">gradOutput (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Gradient backward input.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.<br>The data type must satisfy the data type deduction rule with the data types of self and target (see the <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.<br>The data type must be within the supported list and satisfy the data type deduction rule with the data types of self and target (see the <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">deduction relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -90,7 +90,7 @@ aclnnStatus aclnnL1LossBackward(
       <td class="tg-0pky">self (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Input tensor.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput and target.<br>The data type must satisfy the data type deduction rules with gradOutput and target (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput and target.<br>The data type must be within the supported list and satisfy the data type deduction rules with gradOutput and target (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">deduction relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnL1LossBackward(
       <td class="tg-0pky">target (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Ground truth label.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput and self.<br>The data type must satisfy the data type deduction rules with self and gradOutput (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
+      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput and self.<br>The data type must be within the supported list and satisfy the data type deduction rules with gradOutput and self (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">deduction relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -120,7 +120,7 @@ aclnnStatus aclnnL1LossBackward(
       <td class="tg-0pky">gradInput (aclTensor*)</td>
       <td class="tg-0pky">Output</td>
       <td class="tg-0pky">Output loss.</td>
-      <td class="tg-0pky">The data type must satisfy the data type deduction rules with self (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
+      <td class="tg-0pky">The data type must be within the supported list and be convertible from the data type deduced from gradOutput, self, and target (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16, DOUBLE</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -172,8 +172,11 @@ aclnnStatus aclnnL1LossBackward(
         <td class="tg-0pky">The passed-in gradOutput, self, target, or out is a null pointer.</td>
       </tr>
       <tr>
-        <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-        <td class="tg-0pky" rowspan="7">161002</td>
+        <td class="tg-0pky" rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+        <td class="tg-0pky" rowspan="8">161002</td>
+        <td class="tg-0pky">The data types of gradOutput, self, target, or gradInput are not within the supported data type list.</td>
+      </tr>
+      <tr>
         <td class="tg-0pky">The data types of self, gradOutput, and target do not satisfy the data type deduction rules.</td>
       </tr>
       <tr>
