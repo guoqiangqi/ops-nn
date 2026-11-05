@@ -1482,8 +1482,9 @@ private:
                 LoadTensorForDtypeT<T1>(x, xLocal, pregLoop, j * VL_FP32);
                 Sub(x, x, mean, pregLoop);
                 Mul(x, x, rstd, pregLoop);
-                Mul(x, x, gamma, pregLoop);
-                Add(y, x, beta, pregLoop);
+                // 与 torch.compile 的 FMA 融合对齐，减少一次舍入：y = beta + x * gamma
+                AscendC::Reg::Move(y, beta);
+                Mula(y, x, gamma, pregLoop);
 
                 if constexpr (IsSameType<T1, half>::value) {
                     RegTensor<half> yFp16;
