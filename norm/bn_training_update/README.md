@@ -30,7 +30,7 @@
   $$
 
   $$
-  y = {scale\over\sqrt {batch\_variance + \epsilon}} * x + (offset - {scale * batch\_mean\over\sqrt {batch\_variance + \epsilon}})
+  y = {scale\over\sqrt {|batch\_variance + \epsilon|}} * x + (offset - {scale * batch\_mean\over\sqrt {|batch\_variance + \epsilon|}})
   $$
 
   $$

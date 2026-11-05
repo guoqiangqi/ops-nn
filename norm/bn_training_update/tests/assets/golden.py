@@ -100,7 +100,13 @@ def golden(
     if factor is None or epsilon is None:
         raise ValueError("factor/epsilon attributes are required")
     x = np.asarray(x)
-    work_dtype = np.float64 if kwargs.get("golden_mode") == "Promote" else np.float32
+    promoted = kwargs.get("golden_mode") == "Promote"
+    input_dtypes = kwargs.get("original_input_dtypes")
+    if promoted and not input_dtypes:
+        raise ValueError("Promote requires original_input_dtypes metadata to preserve output semantics")
+    input_dtypes = input_dtypes or kwargs.get("input_dtypes")
+    original_dtype = str(input_dtypes[0]).lower() if input_dtypes else x.dtype.name
+    work_dtype = np.float64 if promoted else np.float32
     sum = np.asarray(sum, dtype=work_dtype)
     square_sum = np.asarray(square_sum, dtype=work_dtype)
     scale = np.asarray(scale, dtype=work_dtype)
@@ -109,13 +115,12 @@ def golden(
     variance = np.asarray(variance, dtype=work_dtype)
 
     channel_count = int(scale.size)
+    if channel_count == 0:
+        raise ValueError("C must be greater than zero")
     if x.size == 0:
         y = np.zeros(x.shape, dtype=x.dtype)
-        if channel_count == 0:
-            empty = np.zeros((0,), dtype=np.float32)
-            return [y, empty, empty, empty, empty]
-        nan_stats = np.full((channel_count,), np.nan, dtype=np.float32)
-        zero_stats = np.zeros((channel_count,), dtype=np.float32)
+        nan_stats = np.full((channel_count,), np.nan, dtype=work_dtype)
+        zero_stats = np.zeros((channel_count,), dtype=work_dtype)
         return [y, nan_stats, nan_stats, zero_stats, zero_stats]
 
     axis = _channel_axis(x, channel_count, kwargs)
@@ -136,9 +141,7 @@ def golden(
     addend = offset_b - multiplier * mean_b
     y32 = multiplier * x32 + addend
     # Promote changes the array dtype, but not the FP16 output semantics.
-    input_dtypes = kwargs.get("input_dtypes")
-    original_dtype = str(input_dtypes[0]) if input_dtypes else x.dtype.name
-    if original_dtype.lower() == "float16":
+    if original_dtype == "float16":
         y = np.clip(y32, -65504.0, 65504.0)
         y = np.nan_to_num(y, nan=0.0).astype(x.dtype)
     else:
@@ -164,6 +167,8 @@ class BnTrainingUpdateThirdParty:
         import torch
 
         channels = scale.numel()
+        if channels == 0:
+            raise ValueError("C must be greater than zero")
         if x.numel() == 0:
             zeros = torch.zeros_like(scale)
             stats = torch.full_like(scale, float("nan"))
