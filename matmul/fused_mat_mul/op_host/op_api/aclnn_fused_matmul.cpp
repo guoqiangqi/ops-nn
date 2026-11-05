@@ -442,10 +442,10 @@ static bool CheckFmmWithScaleAddScenario(const aclTensor* x1, const aclTensor* x
         return false;
     }
     auto dataType = x1->GetDataType();
-    if ((dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16) || x2->GetDataType() != dataType ||
-        x3->GetDataType() != dataType || y->GetDataType() != dataType) {
+    if ((dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16 && dataType != DataType::DT_FLOAT) ||
+        x2->GetDataType() != dataType || x3->GetDataType() != dataType || y->GetDataType() != dataType) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The scale_add scenario requires x1, x2, x3 and y to have the same FP16 or BF16 dtype.");
+                "The scale_add scenario requires x1, x2, x3 and y to have the same FP16, BF16 or FP32(HF32) dtype.");
         return false;
     }
     if (IsTransposeLastTwoDims(x1) || IsTransposeLastTwoDims(x2)) {

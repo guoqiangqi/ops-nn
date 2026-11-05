@@ -45,6 +45,7 @@ struct GemmSyrkParams {
     const aclScalar* betaOptional{nullptr};
     bool transposeX{false};
     const char* fillMode{nullptr};
+    int8_t cubeMathType{0};
 };
 
 static aclnnStatus CheckNotNull(const GemmSyrkParams& params)
@@ -70,8 +71,8 @@ static bool CheckScaleParam(const aclScalar* scaleOptional, const char* name)
 static aclnnStatus CheckDtype(const GemmSyrkParams& params)
 {
     auto aType = params.a->GetDataType();
-    if (aType != DataType::DT_FLOAT16 && aType != DataType::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "a only supports float16 or bfloat16.");
+    if (aType != DataType::DT_FLOAT16 && aType != DataType::DT_BF16 && aType != DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "a only supports float16, bfloat16 or float32 (HF32 cube mode).");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.cRef->GetDataType() != aType) {
@@ -190,6 +191,24 @@ static aclnnStatus CheckFillMode(const GemmSyrkParams& params)
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CheckCubeMathType(const GemmSyrkParams& params)
+{
+    if (params.cubeMathType < KEEP_DTYPE || params.cubeMathType > USE_HF32) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "cubeMathType only supports 0 (KEEP_DTYPE), 1 (ALLOW_FP32_DOWN_PRECISION), 2 (USE_FP16), "
+                "3 (USE_HF32), but got %d.",
+                static_cast<int32_t>(params.cubeMathType));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (params.a->GetDataType() == DataType::DT_FLOAT && params.cubeMathType != ALLOW_FP32_DOWN_PRECISION &&
+        params.cubeMathType != USE_HF32) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "For float32 input, cubeMathType only supports 1 (ALLOW_FP32_DOWN_PRECISION) or 3 (USE_HF32).");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CheckParams(const GemmSyrkParams& params)
 {
     CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
@@ -197,6 +216,7 @@ static aclnnStatus CheckParams(const GemmSyrkParams& params)
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFillMode(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckCubeMathType(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     if (!IsNpuArch3510Series()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GemmSyrk only supports Ascend 950 / 350 (DAV_3510).");
         return ACLNN_ERR_PARAM_INVALID;
@@ -277,9 +297,9 @@ extern "C" {
 
 aclnnStatus aclnnGemmSyrkGetWorkspaceSize(const aclTensor* a, aclTensor* cRef, const aclScalar* alphaOptional,
                                           const aclScalar* betaOptional, bool transposeX, const char* fillMode,
-                                          uint64_t* workspaceSize, aclOpExecutor** executor)
+                                          int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    GemmSyrkParams params{a, cRef, alphaOptional, betaOptional, transposeX, fillMode};
+    GemmSyrkParams params{a, cRef, alphaOptional, betaOptional, transposeX, fillMode, cubeMathType};
 
     L2_DFX_PHASE_1(aclnnGemmSyrk, DFX_IN(a, cRef, alphaOptional, betaOptional), DFX_OUT(cRef));
 

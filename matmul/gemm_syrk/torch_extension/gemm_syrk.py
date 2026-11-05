@@ -10,7 +10,8 @@
 
 # GemmSyrk PTA (PyTorch Adapter) Python 前端
 # 管理 JIT 编译(csrc/gemm_syrk.cpp)并把算子注册到 PyTorch Dispatcher。
-# 注册后可通过 torch.ops.cann_ops_nn.gemm_syrk(a, c, alpha=..., beta=..., transpose_x=..., fill_mode=...) 调用。
+# 注册后可通过 torch.ops.cann_ops_nn.gemm_syrk(a, c, alpha=..., beta=..., transpose_x=..., fill_mode=...,
+# cube_math_type=...) 调用。
 # 参考: torch_extension/README.md「新增算子」+ docs/torchapi_gemm_syrk.md。
 
 import torch
@@ -31,7 +32,7 @@ class GemmSyrkOpBuilder(OpBuilder):
         # 计算 C = alpha * (A^T @ A) + beta * C），原地写回 c 并返回 c（b! 为原地标记）。
         return (
             "gemm_syrk(Tensor a, Tensor(b!) c, *, Scalar? alpha=None, Scalar? beta=None, "
-            'bool transpose_x=False, str fill_mode="full") -> Tensor(b!)'
+            'bool transpose_x=False, str fill_mode="full", int? cube_math_type=None) -> Tensor(b!)'
         )
 
     def register_meta(self):
@@ -44,6 +45,7 @@ class GemmSyrkOpBuilder(OpBuilder):
             beta=None,
             transpose_x=False,
             fill_mode="full",
+            cube_math_type=None,
         ):
             return c
 
@@ -61,7 +63,13 @@ def gemm_syrk(
     beta=None,
     transpose_x=False,
     fill_mode="full",
+    cube_math_type=None,
 ):
     """Dispatcher 的 NPU 实现。PrivateUse1 是 NPU 后端分发键。"""
+    if cube_math_type is None:
+        # FLOAT32 输入走 HF32（USE_HF32=3）；16 位输入保持 KEEP_DTYPE。
+        cube_math_type = 3 if a.dtype == torch.float32 else 0
     op_module = gemm_syrk_builder.load()
-    return op_module.gemm_syrk(a, c, alpha, beta, transpose_x, fill_mode)
+    return op_module.gemm_syrk(
+        a, c, alpha, beta, transpose_x, fill_mode, cube_math_type
+    )
