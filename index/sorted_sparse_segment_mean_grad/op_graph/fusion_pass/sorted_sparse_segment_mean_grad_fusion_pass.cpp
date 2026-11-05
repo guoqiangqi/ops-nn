@@ -35,7 +35,7 @@
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "common/inc/op_graph/arch_utils.h"
 
 using namespace ge;
 using namespace fe;
@@ -70,18 +70,7 @@ bool IsSupportedGradDtype(const DataType dtype)
 // The original pass only fuses on regbase arch (IsRegBase, i.e. NpuArch DAV_3510 / DAV_5102). On the
 // new framework these map to short soc versions Ascend950 / MC62CM12A respectively, consistent with the
 // other passes migrated from IsRegBase (e.g. max_pool_v3).
-inline bool IsRegbasePlatform()
-{
-    PlatformInfo info;
-    OptionalInfo optInfo;
-    OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(info, optInfo) != SUCCESS, false,
-               kPassName.c_str(), "Get platform_info failed.");
-    const std::string socVersion = info.str_info.short_soc_version;
-    bool isRegbasePlatform = (socVersion == "MC62CM12A" || socVersion == "Ascend950" || ops::IsDav3510Arch() ||
-                              socVersion == "Ascend960DT");
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbasePlatform);
-    return isRegbasePlatform;
-}
+inline bool IsRegbasePlatform() { return ops::CheckNpuArch(kPassName, {"3510", "5102", "9201"}); }
 
 // Build the SparseSegmentMeanGrad pattern node via CompliantNodeBuilder (no ES API for the source op).
 es::EsTensorHolder CreatePatternSource(es::EsGraphBuilder& graphBuilder, const std::string& nodeName,

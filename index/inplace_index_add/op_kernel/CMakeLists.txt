@@ -11,7 +11,7 @@
 # A5(arch35) 使用 arch35 目录下的 inplace_index_add_apt.cpp 作为 kernel 入口
 add_kernel_sources(
     KERNEL_SRC arch35/inplace_index_add.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    NPU_ARCH dav_3510
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
 )
