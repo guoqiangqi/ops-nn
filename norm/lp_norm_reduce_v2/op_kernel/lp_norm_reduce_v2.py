@@ -119,6 +119,10 @@ VA_ONE_I32 = VA_ONE + IN_BYTES  # int32 scratch for the deterministic ones
 VA_BLK_ACC = VA_ONE_I32 + IN_BYTES  # path1 block accumulator ([1,TR] RM fp32)
 VA_GRP_ACC = VA_BLK_ACC + RED_BYTES  # path1 group accumulator ([1,TR] RM fp32)
 VA_SUP_ACC = VA_GRP_ACC + RED_BYTES  # path1 super accumulator ([1,TR] RM fp32)
+# MultiSeg/path2 层级累加 tile（[TR,W] fp32；三分支互斥，地址共享）
+VA_MS_BLK = VA_SUP_ACC + RED_BYTES
+VA_MS_GRP = VA_MS_BLK + IN_BYTES
+VA_MS_SUP = VA_MS_GRP + IN_BYTES
 
 
 # path1 三级归约的块长参数（见 path 1 注释）：
@@ -234,6 +238,15 @@ def lp_norm_reduce_v2(
             acc_ms_group = pl.make_tile_group(
                 type=f32_type, addrs=[VA_ACC2], mutex_ids=[12]
             )
+            blk_ms_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_BLK], mutex_ids=[19]
+            )
+            grp_ms_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_GRP], mutex_ids=[20]
+            )
+            sup_ms_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_SUP], mutex_ids=[21]
+            )
             out_ms_group = pl.make_tile_group(
                 type=in_type, addrs=[VA_OUT], mutex_ids=[13]
             )
@@ -258,6 +271,20 @@ def lp_norm_reduce_v2(
             pl.cast(one_slot, one_i32, mode=pl.RoundMode.CAST_NONE)
 
             ms_total = tiling.mid_total * row_tiles * t_blocks
+            # 层级累加（与 path1 同构）：步骤(<=8)->blk ->(bpg)->grp ->(8)->sup
+            # ->(8)->acc。外段组合 + r 内联 run 展平为 (u_seg, rc) 混合基索引
+            # （除法/取模与 mid 维 m0..m4 同型）。长链从 S 量级挪到 S/64 量级，
+            # 误差 sqrt(R)*u -> ~1u。
+            seg0_n = pl.max(tiling.seg0_len, 1)
+            seg1_n = pl.max(tiling.seg1_len, 1)
+            seg2_n = pl.max(tiling.seg2_len, 1)
+            seg_prod = seg0_n * seg1_n * seg2_n
+            r_cb = (r_total + ACC_BLOCK - 1) // ACC_BLOCK
+            # blk 总数：每 blk = 一个 (段组合, r 块) 单元（<=8 步），即 units
+            n_t = seg_prod * r_cb
+            bpg = (n_t + ACC_GRP * ACC_SUP - 1) // (ACC_GRP * ACC_SUP)
+            total_groups = (n_t + bpg - 1) // bpg
+            supers = (total_groups + ACC_GRP - 1) // ACC_GRP
             for task in pl.range(core_id, ms_total, num_cores):
                 rem = task % (row_tiles * t_blocks)
                 m = task // (row_tiles * t_blocks)
@@ -279,17 +306,26 @@ def lp_norm_reduce_v2(
 
                 acc = acc_ms_group.next()
                 pl.set_validshape(acc, [valid_rows, valid_t])
-                # absent outer segments run once with a zero offset (len=0 -> 1
-                # iteration, stride 0), so the inner loops always execute
-                for r0 in pl.range(0, pl.max(tiling.seg0_len, 1), 1):
-                    for r1 in pl.range(0, pl.max(tiling.seg1_len, 1), 1):
-                        for r2 in pl.range(0, pl.max(tiling.seg2_len, 1), 1):
+                for j in pl.range(0, supers, 1):
+                    groups_this_super = pl.min(ACC_GRP, total_groups - j * ACC_GRP)
+                    for k in pl.range(0, groups_this_super, 1):
+                        gid = j * ACC_GRP + k
+                        blocks_this_group = pl.min(bpg, n_t - gid * bpg)
+                        for lb in pl.range(0, blocks_this_group, 1):
+                            ob = gid * bpg + lb
+                            # 单元 = (u_seg 段组合, rc r 块)；unit 覆盖 <=8 步
+                            u_seg = ob // r_cb
+                            rc = ob % r_cb
+                            d0 = u_seg % seg0_n
+                            q1 = u_seg // seg0_n
+                            d1 = q1 % seg1_n
+                            d2 = q1 // seg1_n
                             base = (
                                 m_off
                                 + row_off * tiling.o_stride_b
-                                + r0 * tiling.seg0_stride
-                                + r1 * tiling.seg1_stride
-                                + r2 * tiling.seg2_stride
+                                + d0 * tiling.seg0_stride
+                                + d1 * tiling.seg1_stride
+                                + d2 * tiling.seg2_stride
                             )
                             x_ms = pl.make_tensor(
                                 pl.addptr(x, base),
@@ -297,7 +333,11 @@ def lp_norm_reduce_v2(
                                 [tiling.o_stride_e, 1],
                                 dtype=data_dtype,
                             )
-                            for r in pl.range(0, r_total, 1):
+                            steps_this_unit = pl.min(
+                                ACC_BLOCK, r_total - rc * ACC_BLOCK
+                            )
+                            for rr in pl.range(0, steps_this_unit, 1):
+                                r = rc * ACC_BLOCK + rr
                                 in_slot = in_group.next()
                                 f32_slot = f32_group.next()
                                 term_slot = term_group.next()
@@ -305,7 +345,10 @@ def lp_norm_reduce_v2(
 
                                 pl.set_validshape(in_slot, [valid_rows, valid_t])
                                 pl.load(
-                                    in_slot, x_ms, [0, r * inner + t_off], order=[0, 1]
+                                    in_slot,
+                                    x_ms,
+                                    [0, r * inner + t_off],
+                                    order=[0, 1],
                                 )
 
                                 pl.set_validshape(f32_slot, [valid_rows, valid_t])
@@ -313,7 +356,9 @@ def lp_norm_reduce_v2(
                                     pl.move(f32_slot, in_slot)
                                 else:
                                     pl.cast(
-                                        f32_slot, in_slot, mode=pl.RoundMode.CAST_NONE
+                                        f32_slot,
+                                        in_slot,
+                                        mode=pl.RoundMode.CAST_NONE,
                                     )
 
                                 pl.set_validshape(term_slot, [valid_rows, valid_t])
@@ -322,7 +367,11 @@ def lp_norm_reduce_v2(
                                 if Mode == MODE_P0:
                                     pl.ne(mask_slot, f32_slot, 0.0)
                                     pl.select(
-                                        term_slot, mask_slot, one_slot, 0.0, f32_slot
+                                        term_slot,
+                                        mask_slot,
+                                        one_slot,
+                                        0.0,
+                                        f32_slot,
                                     )
                                 elif Mode == MODE_P1:
                                     pl.abs(term_slot, f32_slot)
@@ -339,18 +388,51 @@ def lp_norm_reduce_v2(
                                     pl.mul(term_slot, term_slot, tiling.p_val)
                                     pl.exp(term_slot, term_slot)
 
-                                # single arithmetic predicate: only the globally
-                                # first block initialises acc (compound `and`
-                                # conditions are not reliably lowered)
-                                if r0 + r1 + r2 + r == 0:
-                                    pl.move(acc, term_slot)
+                                blk = blk_ms_group.next()
+                                pl.set_validshape(blk, [valid_rows, valid_t])
+                                if rr == 0:
+                                    pl.move(blk, term_slot)
                                 else:
                                     if Mode == MODE_PINF:
-                                        pl.maximum(acc, acc, term_slot)
+                                        pl.maximum(blk, blk, term_slot)
                                     elif Mode == MODE_PNEGINF:
-                                        pl.minimum(acc, acc, term_slot)
+                                        pl.minimum(blk, blk, term_slot)
                                     else:
-                                        pl.add(acc, acc, term_slot)
+                                        pl.add(blk, blk, term_slot)
+
+                            grp = grp_ms_group.next()
+                            pl.set_validshape(grp, [valid_rows, valid_t])
+                            if lb == 0:
+                                pl.move(grp, blk_ms_group.current())
+                            else:
+                                if Mode == MODE_PINF:
+                                    pl.maximum(grp, grp, blk_ms_group.current())
+                                elif Mode == MODE_PNEGINF:
+                                    pl.minimum(grp, grp, blk_ms_group.current())
+                                else:
+                                    pl.add(grp, grp, blk_ms_group.current())
+
+                        sup = sup_ms_group.next()
+                        pl.set_validshape(sup, [valid_rows, valid_t])
+                        if k == 0:
+                            pl.move(sup, grp_ms_group.current())
+                        else:
+                            if Mode == MODE_PINF:
+                                pl.maximum(sup, sup, grp_ms_group.current())
+                            elif Mode == MODE_PNEGINF:
+                                pl.minimum(sup, sup, grp_ms_group.current())
+                            else:
+                                pl.add(sup, sup, grp_ms_group.current())
+
+                    if j == 0:
+                        pl.move(acc, sup_ms_group.current())
+                    else:
+                        if Mode == MODE_PINF:
+                            pl.maximum(acc, acc, sup_ms_group.current())
+                        elif Mode == MODE_PNEGINF:
+                            pl.minimum(acc, acc, sup_ms_group.current())
+                        else:
+                            pl.add(acc, acc, sup_ms_group.current())
 
                 if data_dtype == pl.DT_FP32:
                     pl.store(
@@ -376,6 +458,15 @@ def lp_norm_reduce_v2(
             acc_ms_group = pl.make_tile_group(
                 type=f32_type, addrs=[VA_ACC2], mutex_ids=[12]
             )
+            blk_ms_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_BLK], mutex_ids=[19]
+            )
+            grp_ms_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_GRP], mutex_ids=[20]
+            )
+            sup_ms_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_SUP], mutex_ids=[21]
+            )
             out_ms_group = pl.make_tile_group(
                 type=in_type, addrs=[VA_OUT], mutex_ids=[13]
             )
@@ -400,6 +491,22 @@ def lp_norm_reduce_v2(
             pl.cast(one_slot, one_i32, mode=pl.RoundMode.CAST_NONE)
 
             ms_total = tiling.mid_total * row_tiles * t_blocks
+            # 层级累加（与 path1/浅模板同构）：步骤(<=8)->blk ->(bpg)->grp
+            # ->(8)->sup ->(8)->acc。外段组合 + r 内联 run 展平为 (u_seg, rc)
+            # 混合基索引；6 槽位除法/取模与 mid 维 m0..m4 同型。
+            seg0_n = pl.max(tiling.seg0_len, 1)
+            seg1_n = pl.max(tiling.seg1_len, 1)
+            seg2_n = pl.max(tiling.seg2_len, 1)
+            seg3_n = pl.max(tiling.seg3_len, 1)
+            seg4_n = pl.max(tiling.seg4_len, 1)
+            seg5_n = pl.max(tiling.seg5_len, 1)
+            seg_prod = seg0_n * seg1_n * seg2_n * seg3_n * seg4_n * seg5_n
+            r_cb = (r_total + ACC_BLOCK - 1) // ACC_BLOCK
+            # blk 总数：每 blk = 一个 (段组合, r 块) 单元（<=8 步），即 units
+            n_t = seg_prod * r_cb
+            bpg = (n_t + ACC_GRP * ACC_SUP - 1) // (ACC_GRP * ACC_SUP)
+            total_groups = (n_t + bpg - 1) // bpg
+            supers = (total_groups + ACC_GRP - 1) // ACC_GRP
             for task in pl.range(core_id, ms_total, num_cores):
                 rem = task % (row_tiles * t_blocks)
                 m = task // (row_tiles * t_blocks)
@@ -430,103 +537,143 @@ def lp_norm_reduce_v2(
                 pl.set_validshape(acc, [valid_rows, valid_t])
                 # absent outer segments run once with a zero offset (len=0 -> 1
                 # iteration, stride 0), so the inner loops always execute
-                for r0 in pl.range(0, pl.max(tiling.seg0_len, 1), 1):
-                    for r1 in pl.range(0, pl.max(tiling.seg1_len, 1), 1):
-                        for r2 in pl.range(0, pl.max(tiling.seg2_len, 1), 1):
-                            for r3 in pl.range(0, pl.max(tiling.seg3_len, 1), 1):
-                                for r4 in pl.range(0, pl.max(tiling.seg4_len, 1), 1):
-                                    for r5 in pl.range(
-                                        0, pl.max(tiling.seg5_len, 1), 1
-                                    ):
-                                        base = (
-                                            m_off
-                                            + row_off * tiling.o_stride_b
-                                            + r0 * tiling.seg0_stride
-                                            + r1 * tiling.seg1_stride
-                                            + r2 * tiling.seg2_stride
-                                            + r3 * tiling.seg3_stride
-                                            + r4 * tiling.seg4_stride
-                                            + r5 * tiling.seg5_stride
-                                        )
-                                        x_ms = pl.make_tensor(
-                                            pl.addptr(x, base),
-                                            [outer - row_off, r_total * inner],
-                                            [tiling.o_stride_e, 1],
-                                            dtype=data_dtype,
-                                        )
-                                        for r in pl.range(0, r_total, 1):
-                                            in_slot = in_group.next()
-                                            f32_slot = f32_group.next()
-                                            term_slot = term_group.next()
-                                            mask_slot = mask_group.next()
+                for j in pl.range(0, supers, 1):
+                    groups_this_super = pl.min(ACC_GRP, total_groups - j * ACC_GRP)
+                    for k in pl.range(0, groups_this_super, 1):
+                        gid = j * ACC_GRP + k
+                        blocks_this_group = pl.min(bpg, n_t - gid * bpg)
+                        for lb in pl.range(0, blocks_this_group, 1):
+                            ob = gid * bpg + lb
+                            # 单元 = (u_seg 段组合, rc r 块)；unit 覆盖 <=8 步
+                            u_seg = ob // r_cb
+                            rc = ob % r_cb
+                            d0 = u_seg % seg0_n
+                            q1 = u_seg // seg0_n
+                            d1 = q1 % seg1_n
+                            q2 = q1 // seg1_n
+                            d2 = q2 % seg2_n
+                            q3 = q2 // seg2_n
+                            d3 = q3 % seg3_n
+                            q4 = q3 // seg3_n
+                            d4 = q4 % seg4_n
+                            q5 = q4 // seg4_n
+                            d5 = q5 % seg5_n
+                            base = (
+                                m_off
+                                + row_off * tiling.o_stride_b
+                                + d0 * tiling.seg0_stride
+                                + d1 * tiling.seg1_stride
+                                + d2 * tiling.seg2_stride
+                                + d3 * tiling.seg3_stride
+                                + d4 * tiling.seg4_stride
+                                + d5 * tiling.seg5_stride
+                            )
+                            x_ms = pl.make_tensor(
+                                pl.addptr(x, base),
+                                [outer - row_off, r_total * inner],
+                                [tiling.o_stride_e, 1],
+                                dtype=data_dtype,
+                            )
+                            steps_this_unit = pl.min(
+                                ACC_BLOCK, r_total - rc * ACC_BLOCK
+                            )
+                            for rr in pl.range(0, steps_this_unit, 1):
+                                r = rc * ACC_BLOCK + rr
+                                in_slot = in_group.next()
+                                f32_slot = f32_group.next()
+                                term_slot = term_group.next()
+                                mask_slot = mask_group.next()
 
-                                            pl.set_validshape(
-                                                in_slot, [valid_rows, valid_t]
-                                            )
-                                            pl.load(
-                                                in_slot,
-                                                x_ms,
-                                                [0, r * inner + t_off],
-                                                order=[0, 1],
-                                            )
+                                pl.set_validshape(in_slot, [valid_rows, valid_t])
+                                pl.load(
+                                    in_slot,
+                                    x_ms,
+                                    [0, r * inner + t_off],
+                                    order=[0, 1],
+                                )
 
-                                            pl.set_validshape(
-                                                f32_slot, [valid_rows, valid_t]
-                                            )
-                                            if data_dtype == pl.DT_FP32:
-                                                pl.move(f32_slot, in_slot)
-                                            else:
-                                                pl.cast(
-                                                    f32_slot,
-                                                    in_slot,
-                                                    mode=pl.RoundMode.CAST_NONE,
-                                                )
+                                pl.set_validshape(f32_slot, [valid_rows, valid_t])
+                                if data_dtype == pl.DT_FP32:
+                                    pl.move(f32_slot, in_slot)
+                                else:
+                                    pl.cast(
+                                        f32_slot,
+                                        in_slot,
+                                        mode=pl.RoundMode.CAST_NONE,
+                                    )
 
-                                            pl.set_validshape(
-                                                term_slot, [valid_rows, valid_t]
-                                            )
-                                            pl.set_validshape(
-                                                mask_slot, [valid_rows, valid_t]
-                                            )
+                                pl.set_validshape(term_slot, [valid_rows, valid_t])
+                                pl.set_validshape(mask_slot, [valid_rows, valid_t])
 
-                                            if Mode == MODE_P0:
-                                                pl.ne(mask_slot, f32_slot, 0.0)
-                                                pl.select(
-                                                    term_slot,
-                                                    mask_slot,
-                                                    one_slot,
-                                                    0.0,
-                                                    f32_slot,
-                                                )
-                                            elif Mode == MODE_P1:
-                                                pl.abs(term_slot, f32_slot)
-                                            elif Mode == MODE_P2:
-                                                pl.abs(term_slot, f32_slot)
-                                                pl.mul(term_slot, term_slot, term_slot)
-                                            elif Mode == MODE_PINF:
-                                                pl.abs(term_slot, f32_slot)
-                                            elif Mode == MODE_PNEGINF:
-                                                pl.abs(term_slot, f32_slot)
-                                            else:
-                                                pl.abs(term_slot, f32_slot)
-                                                pl.log(term_slot, term_slot)
-                                                pl.mul(
-                                                    term_slot, term_slot, tiling.p_val
-                                                )
-                                                pl.exp(term_slot, term_slot)
+                                if Mode == MODE_P0:
+                                    pl.ne(mask_slot, f32_slot, 0.0)
+                                    pl.select(
+                                        term_slot,
+                                        mask_slot,
+                                        one_slot,
+                                        0.0,
+                                        f32_slot,
+                                    )
+                                elif Mode == MODE_P1:
+                                    pl.abs(term_slot, f32_slot)
+                                elif Mode == MODE_P2:
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.mul(term_slot, term_slot, term_slot)
+                                elif Mode == MODE_PINF:
+                                    pl.abs(term_slot, f32_slot)
+                                elif Mode == MODE_PNEGINF:
+                                    pl.abs(term_slot, f32_slot)
+                                else:
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.log(term_slot, term_slot)
+                                    pl.mul(term_slot, term_slot, tiling.p_val)
+                                    pl.exp(term_slot, term_slot)
 
-                                            # single arithmetic predicate: only the globally
-                                            # first block initialises acc (compound `and`
-                                            # conditions are not reliably lowered)
-                                            if r0 + r1 + r2 + r3 + r4 + r5 + r == 0:
-                                                pl.move(acc, term_slot)
-                                            else:
-                                                if Mode == MODE_PINF:
-                                                    pl.maximum(acc, acc, term_slot)
-                                                elif Mode == MODE_PNEGINF:
-                                                    pl.minimum(acc, acc, term_slot)
-                                                else:
-                                                    pl.add(acc, acc, term_slot)
+                                blk = blk_ms_group.next()
+                                pl.set_validshape(blk, [valid_rows, valid_t])
+                                if rr == 0:
+                                    pl.move(blk, term_slot)
+                                else:
+                                    if Mode == MODE_PINF:
+                                        pl.maximum(blk, blk, term_slot)
+                                    elif Mode == MODE_PNEGINF:
+                                        pl.minimum(blk, blk, term_slot)
+                                    else:
+                                        pl.add(blk, blk, term_slot)
+
+                            grp = grp_ms_group.next()
+                            pl.set_validshape(grp, [valid_rows, valid_t])
+                            if lb == 0:
+                                pl.move(grp, blk_ms_group.current())
+                            else:
+                                if Mode == MODE_PINF:
+                                    pl.maximum(grp, grp, blk_ms_group.current())
+                                elif Mode == MODE_PNEGINF:
+                                    pl.minimum(grp, grp, blk_ms_group.current())
+                                else:
+                                    pl.add(grp, grp, blk_ms_group.current())
+
+                        sup = sup_ms_group.next()
+                        pl.set_validshape(sup, [valid_rows, valid_t])
+                        if k == 0:
+                            pl.move(sup, grp_ms_group.current())
+                        else:
+                            if Mode == MODE_PINF:
+                                pl.maximum(sup, sup, grp_ms_group.current())
+                            elif Mode == MODE_PNEGINF:
+                                pl.minimum(sup, sup, grp_ms_group.current())
+                            else:
+                                pl.add(sup, sup, grp_ms_group.current())
+
+                    if j == 0:
+                        pl.move(acc, sup_ms_group.current())
+                    else:
+                        if Mode == MODE_PINF:
+                            pl.maximum(acc, acc, sup_ms_group.current())
+                        elif Mode == MODE_PNEGINF:
+                            pl.minimum(acc, acc, sup_ms_group.current())
+                        else:
+                            pl.add(acc, acc, sup_ms_group.current())
 
                 if data_dtype == pl.DT_FP32:
                     pl.store(
@@ -748,6 +895,15 @@ def lp_norm_reduce_v2(
             acc2_group = pl.make_tile_group(
                 type=f32_type, addrs=[VA_ACC2], mutex_ids=[12]
             )
+            blk2_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_BLK], mutex_ids=[19]
+            )
+            grp2_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_GRP], mutex_ids=[20]
+            )
+            sup2_group = pl.make_tile_group(
+                type=f32_type, addrs=[VA_MS_SUP], mutex_ids=[21]
+            )
             out2_group = pl.make_tile_group(
                 type=in_type, addrs=[VA_OUT], mutex_ids=[13]
             )
@@ -767,6 +923,13 @@ def lp_norm_reduce_v2(
             pl.cast(one_slot, one_i32, mode=pl.RoundMode.CAST_NONE)
 
             total = row_tiles * t_blocks
+            # 层级累加（与 path1/MultiSeg 同构）：r 步(<=8)->blk ->(bpg)->grp
+            # ->(8)->sup ->(8)->acc。长链从 S 量级挪到 S/64 量级，
+            # 误差 sqrt(r_total)*u -> ~1u。r_total<=8 时与线性版逐位一致。
+            n_t = (r_total + ACC_BLOCK - 1) // ACC_BLOCK
+            bpg = (n_t + ACC_GRP * ACC_SUP - 1) // (ACC_GRP * ACC_SUP)
+            total_groups = (n_t + bpg - 1) // bpg
+            supers = (total_groups + ACC_GRP - 1) // ACC_GRP
             for task in pl.range(core_id, total, num_cores):
                 row_tile = task // t_blocks
                 tb = task % t_blocks
@@ -777,53 +940,113 @@ def lp_norm_reduce_v2(
 
                 acc = acc2_group.next()
                 pl.set_validshape(acc, [valid_rows, valid_t])
-                for r in pl.range(0, r_total, 1):
-                    in_slot = in_group.next()
-                    f32_slot = f32_group.next()
-                    term_slot = term_group.next()
-                    mask_slot = mask_group.next()
+                for j in pl.range(0, supers, 1):
+                    groups_this_super = pl.min(ACC_GRP, total_groups - j * ACC_GRP)
+                    for k in pl.range(0, groups_this_super, 1):
+                        gid = j * ACC_GRP + k
+                        blocks_this_group = pl.min(bpg, n_t - gid * bpg)
+                        for lb in pl.range(0, blocks_this_group, 1):
+                            ob = gid * bpg + lb
+                            steps_this_block = pl.min(
+                                ACC_BLOCK, r_total - ob * ACC_BLOCK
+                            )
+                            for rr in pl.range(0, steps_this_block, 1):
+                                r = ob * ACC_BLOCK + rr
+                                in_slot = in_group.next()
+                                f32_slot = f32_group.next()
+                                term_slot = term_group.next()
+                                mask_slot = mask_group.next()
 
-                    pl.set_validshape(in_slot, [valid_rows, valid_t])
-                    pl.load(
-                        in_slot, x_tensor, [row_off, r * inner + t_off], order=[0, 1]
-                    )
+                                pl.set_validshape(in_slot, [valid_rows, valid_t])
+                                pl.load(
+                                    in_slot,
+                                    x_tensor,
+                                    [row_off, r * inner + t_off],
+                                    order=[0, 1],
+                                )
 
-                    pl.set_validshape(f32_slot, [valid_rows, valid_t])
-                    if data_dtype == pl.DT_FP32:
-                        pl.move(f32_slot, in_slot)
-                    else:
-                        pl.cast(f32_slot, in_slot, mode=pl.RoundMode.CAST_NONE)
+                                pl.set_validshape(f32_slot, [valid_rows, valid_t])
+                                if data_dtype == pl.DT_FP32:
+                                    pl.move(f32_slot, in_slot)
+                                else:
+                                    pl.cast(
+                                        f32_slot,
+                                        in_slot,
+                                        mode=pl.RoundMode.CAST_NONE,
+                                    )
 
-                    pl.set_validshape(term_slot, [valid_rows, valid_t])
-                    pl.set_validshape(mask_slot, [valid_rows, valid_t])
+                                pl.set_validshape(term_slot, [valid_rows, valid_t])
+                                pl.set_validshape(mask_slot, [valid_rows, valid_t])
 
-                    if Mode == MODE_P0:
-                        pl.ne(mask_slot, f32_slot, 0.0)
-                        pl.select(term_slot, mask_slot, one_slot, 0.0, f32_slot)
-                    elif Mode == MODE_P1:
-                        pl.abs(term_slot, f32_slot)
-                    elif Mode == MODE_P2:
-                        pl.abs(term_slot, f32_slot)
-                        pl.mul(term_slot, term_slot, term_slot)
-                    elif Mode == MODE_PINF:
-                        pl.abs(term_slot, f32_slot)
-                    elif Mode == MODE_PNEGINF:
-                        pl.abs(term_slot, f32_slot)
-                    else:
-                        pl.abs(term_slot, f32_slot)
-                        pl.log(term_slot, term_slot)
-                        pl.mul(term_slot, term_slot, tiling.p_val)
-                        pl.exp(term_slot, term_slot)
+                                if Mode == MODE_P0:
+                                    pl.ne(mask_slot, f32_slot, 0.0)
+                                    pl.select(
+                                        term_slot,
+                                        mask_slot,
+                                        one_slot,
+                                        0.0,
+                                        f32_slot,
+                                    )
+                                elif Mode == MODE_P1:
+                                    pl.abs(term_slot, f32_slot)
+                                elif Mode == MODE_P2:
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.mul(term_slot, term_slot, term_slot)
+                                elif Mode == MODE_PINF:
+                                    pl.abs(term_slot, f32_slot)
+                                elif Mode == MODE_PNEGINF:
+                                    pl.abs(term_slot, f32_slot)
+                                else:
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.log(term_slot, term_slot)
+                                    pl.mul(term_slot, term_slot, tiling.p_val)
+                                    pl.exp(term_slot, term_slot)
 
-                    if r == 0:
-                        pl.move(acc, term_slot)
+                                blk = blk2_group.next()
+                                pl.set_validshape(blk, [valid_rows, valid_t])
+                                if rr == 0:
+                                    pl.move(blk, term_slot)
+                                else:
+                                    if Mode == MODE_PINF:
+                                        pl.maximum(blk, blk, term_slot)
+                                    elif Mode == MODE_PNEGINF:
+                                        pl.minimum(blk, blk, term_slot)
+                                    else:
+                                        pl.add(blk, blk, term_slot)
+
+                            grp = grp2_group.next()
+                            pl.set_validshape(grp, [valid_rows, valid_t])
+                            if lb == 0:
+                                pl.move(grp, blk2_group.current())
+                            else:
+                                if Mode == MODE_PINF:
+                                    pl.maximum(grp, grp, blk2_group.current())
+                                elif Mode == MODE_PNEGINF:
+                                    pl.minimum(grp, grp, blk2_group.current())
+                                else:
+                                    pl.add(grp, grp, blk2_group.current())
+
+                        sup = sup2_group.next()
+                        pl.set_validshape(sup, [valid_rows, valid_t])
+                        if k == 0:
+                            pl.move(sup, grp2_group.current())
+                        else:
+                            if Mode == MODE_PINF:
+                                pl.maximum(sup, sup, grp2_group.current())
+                            elif Mode == MODE_PNEGINF:
+                                pl.minimum(sup, sup, grp2_group.current())
+                            else:
+                                pl.add(sup, sup, grp2_group.current())
+
+                    if j == 0:
+                        pl.move(acc, sup2_group.current())
                     else:
                         if Mode == MODE_PINF:
-                            pl.maximum(acc, acc, term_slot)
+                            pl.maximum(acc, acc, sup2_group.current())
                         elif Mode == MODE_PNEGINF:
-                            pl.minimum(acc, acc, term_slot)
+                            pl.minimum(acc, acc, sup2_group.current())
                         else:
-                            pl.add(acc, acc, term_slot)
+                            pl.add(acc, acc, sup2_group.current())
 
                 if data_dtype == pl.DT_FP32:
                     pl.store(
