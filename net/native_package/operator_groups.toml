@@ -10,6 +10,7 @@
 # Keep the AICPU metadata helper beside the attention module in the wheel.
 # Operator names must match the `@export("...")` name in the source exactly.
 [operators]
+mega_recurrent_kda_replayssm_mc2 = ["mega_recurrent_kda_replayssm_mc2.py"]
 qsfa = ["kv_quant_sparse_flash_attention.py"]
 mqsmla = ["mixed_quant_sparse_flash_mla.py", "mixed_quant_sparse_flash_mla_metadata.py"]
 qli = ["quant_lightning_indexer.py", "quant_lightning_indexer_metadata.py"]
@@ -52,3 +53,6 @@ k3 = [
   "mega_recurrent_kda_replayssm",
   "quant_mla_prolog",
 ]
+
+# Explicit opt-in; do not change the existing K3 group.
+tp8_mc2 = ["mega_recurrent_kda_replayssm_mc2", "mega_recurrent_kda_replayssm"]
