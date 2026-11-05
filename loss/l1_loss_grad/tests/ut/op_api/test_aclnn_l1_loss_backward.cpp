@@ -447,6 +447,60 @@ TEST_F(l2_l1_loss_backward_test, aclnnL1LossBackward_22_aclnnL1LossBackward_inpu
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+TEST_F(l2_l1_loss_backward_test, aclnnL1LossBackward_23_error_single_input_dtype)
+{
+    auto floatDesc = TensorDesc({6, 2, 1, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto outDesc = TensorDesc({6, 2, 1, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    int64_t reduction = 0;
+
+    // gradOutput为INT8/INT32时不在支持列表内
+    auto utGradInt8 = OP_API_UT(
+        aclnnL1LossBackward,
+        INPUT(TensorDesc({6, 2, 1, 2}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-2, 2), floatDesc, floatDesc, reduction),
+        OUTPUT(outDesc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = utGradInt8.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+
+    auto utGradInt32 = OP_API_UT(
+        aclnnL1LossBackward,
+        INPUT(TensorDesc({6, 2, 1, 2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-2, 2), floatDesc, floatDesc, reduction),
+        OUTPUT(outDesc));
+    aclRet = utGradInt32.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+
+    // self为INT8/INT32时不在支持列表内
+    auto utSelfInt8 = OP_API_UT(
+        aclnnL1LossBackward,
+        INPUT(floatDesc, TensorDesc({6, 2, 1, 2}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-2, 2), floatDesc, reduction),
+        OUTPUT(outDesc));
+    aclRet = utSelfInt8.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+
+    auto utSelfInt32 = OP_API_UT(
+        aclnnL1LossBackward,
+        INPUT(floatDesc, TensorDesc({6, 2, 1, 2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-2, 2), floatDesc, reduction),
+        OUTPUT(outDesc));
+    aclRet = utSelfInt32.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+
+    // target为INT8时不在支持列表内
+    auto utTargetInt8 = OP_API_UT(
+        aclnnL1LossBackward,
+        INPUT(floatDesc, floatDesc, TensorDesc({6, 2, 1, 2}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-2, 2), reduction),
+        OUTPUT(outDesc));
+    aclRet = utTargetInt8.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+
+    // gradOutput为FLOAT但self为INT8，混用列表外dtype
+    auto utMixedDtype = OP_API_UT(
+        aclnnL1LossBackward,
+        INPUT(floatDesc, TensorDesc({6, 2, 1, 2}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-2, 2), floatDesc, reduction),
+        OUTPUT(outDesc));
+    aclRet = utMixedDtype.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_l1_loss_backward_test, ascend950_aclnnL1LossBackward_input_scalar_grads)
 {
     auto gradOutputDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
