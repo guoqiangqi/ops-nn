@@ -22,8 +22,6 @@ inline ge::graphStatus TryNvfp4Block16Tiling(gert::TilingContext* context, const
         return ge::GRAPH_SUCCESS;
     std::string fullSoc;
     context->GetPlatformInfo()->GetPlatformRes("version", "SoC_version", fullSoc);
-    if (fullSoc != "Ascend950DT_9574")
-        return ge::GRAPH_SUCCESS;
     const auto& shape = context->GetInputShape(0)->GetStorageShape();
     const int64_t width = shape.GetDim(shape.GetDimNum() - 1);
     if (width <= 0 || width % 32 == 0 || width > int64_t(0xffffffffU) / 2)
