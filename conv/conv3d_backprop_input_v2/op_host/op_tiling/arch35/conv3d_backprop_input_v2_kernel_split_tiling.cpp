@@ -383,6 +383,8 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
 
     const uint64_t hwDur = std::max({macCycles, aGmCycles, aL0Cycles, outCyclesHW});
     const uint64_t hDur = std::max({macCycles * amplify, aGmCycles * amplify, aL0Cycles * amplify, outCyclesH});
+    OP_LOGI(context_->GetNodeName(), "IsPreferH: soc=%d groups=%d hwDur=%lu hDur=%lu outVol=%lu nVal=%lu",
+            static_cast<int>(IsSocVersion960()), static_cast<int>(runInfo_.groups), hwDur, hDur, outVolElems, nValue);
     if (hDur >= hwDur) {
         return false;
     }
