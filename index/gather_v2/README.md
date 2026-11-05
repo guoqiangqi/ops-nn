@@ -4,13 +4,14 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-
+| <term>Ascend 950PR&950DT系列产品</term>                             |    √     |
+| <term>Atlas A3系列产品</term>    |    ×     |
+| <term>Atlas A2系列产品</term> |    ×     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×     |
+| <term>KirinX90处理器系列产品</term>    |    √    |
+| <term>Kirin9030处理器系列产品</term>   |    √    |
 ## 功能说明
 
 - 算子功能：从输入Tensor的指定维度dim，按index中的下标序号提取元素，保存到out Tensor中。
@@ -50,7 +51,7 @@
         <td>x</td>
         <td>输入</td>
         <td>输入的张量，公式中的x。</td>
-        <td>FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、COMPLEX64、COMPLEX128、QINT16、QINT32、QINT8、QUINT16、QUINT8、STRING</td>
+        <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
       </tr>
       <tr>
@@ -71,7 +72,7 @@
         <td>y</td>
         <td>输出</td>
         <td>输入的结果，公式中的y。</td>
-        <td>FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、COMPLEX64、COMPLEX128、QINT16、QINT32、QINT8、QUINT16、QUINT8、STRING</td>
+        <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
       </tr>
       <tr>

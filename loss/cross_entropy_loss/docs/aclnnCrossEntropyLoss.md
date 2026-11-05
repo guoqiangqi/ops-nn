@@ -1,26 +1,24 @@
 # aclnnCrossEntropyLoss
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/cross_entropy_loss)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -126,7 +124,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>输入</td>
     <td>表示标签，公式中的y。</td>
     <td>-</td>
-    <td>INT32、INT64</td>
+    <td>INT32<span><sup>2</sup></span>、INT64</td>
     <td>ND</td>
     <td>(N)<br>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
     <td>√</td>
@@ -254,6 +252,12 @@ aclnnStatus aclnnCrossEntropyLoss(
     </tbody>
     </table>
 
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - 上表数据类型列中的角标 <span title="Atlas A3/A2 不支持"><sup>2</sup></span> 代表该系列不支持的数据类型
+    - target不支持INT32
+  <!-- end id7 -->
+
 - **返回值**
 
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -284,7 +288,7 @@ aclnnStatus aclnnCrossEntropyLoss(
       <tr>
         <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
         <td rowspan="2">561002</td>
-        <td>传入的input、target、weightOptional的shape不在支持范围内。</td>
+        <td>传入的input、target、weightOptional的shape不在支持范围内，或lossOut/zlossOut的shape与reductionOptional不自洽（reductionOptional为"none"时应与input第0维一致，否则应为[1]）。</td>
       </tr>
       <tr>
         <td>传入的reductionOptional、labelSmoothing的值不在支持范围内。</td>

@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----: |
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品|√|
+|Atlas A2系列产品|√|
 
 ## 功能说明
 
@@ -17,7 +17,6 @@
 $$
 loss_i = max(0, 1 - target_i * predict_i)
 $$
-
 
 ## 参数说明
 
@@ -43,7 +42,7 @@ $$
 
 ## 本地编译运行 UT
 
-环境准备请参考项目环境部署文档。Atlas A2 系列产品使用 `ascend910b`；其他可选 SoC 为 `ascend910_93` 和 `ascend950`。
+环境准备请参考项目环境部署文档。Atlas A2系列产品使用 `ascend910b`；其他可选 SoC 为 `ascend910_93` 和 `ascend950`。
 
 ```bash
 # Host UT：注册、shape/type 推导和 tiling

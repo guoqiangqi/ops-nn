@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term> | × |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Ascend 950PR&950DT系列产品</term> | × |
+| <term>Atlas A3系列产品</term>| √ |
+| <term>Atlas A2系列产品/A200I A2 Box异构组件</term> | √ |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
 > 说明：Atlas A3（Ascend910_93）与 Atlas A2（Ascend910B）同为 DAV_2201 架构
 > （共代际），运行时 `Ascend910_93` 映射到 `ASCEND910B`，由同一份 `ascend910b`
@@ -53,6 +53,7 @@
 ## 实现说明
 
 **核内算法**：
+
 - 每核按 `TILE_ELEMS=8192` 宽的 tile 读取输入（DataCopyPad GM→UB），对 0 做
   `Compares(CMPMODE::NE)` 得到按位打包的 mask。
 - bfloat16/int32 无可用 setcc，先 `Cast` 到 float 再比较；float32/float16 直接比较。
@@ -63,12 +64,14 @@
   （每对 4 个 int32 hi/lo 字），避免每 2 对一次写回的固定开销。
 
 **输出布局**（framework / aclnn 构建）：
+
 - 单核扫描全部行，索引对直接写回输出缓冲区 y 的连续位置
   （`y[0..K*2)` 为 INT64，契约要求 [K, 2] 紧凑排列，且 aclnn host 无法做多核
   归并；跨核屏障 SyncAll 在本平台即使全核 blockDim 也死锁，故强制单核）。
 - Workspace: 8 个 int32（首元素存非零计数）。
 
 **Host 端**：
+
 - 读取 workspace 计数确定实际 K（动态输出形状 [K, ndim] 由框架按此值返回）。
 
 **性能**（vs `torch.nonzero`，msprof kernel 纯耗时）：

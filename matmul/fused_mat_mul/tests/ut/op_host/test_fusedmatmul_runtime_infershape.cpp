@@ -10,7 +10,9 @@
 #include <cstdlib>
 #include <tuple>
 #include <algorithm>
+#include <cstdint>
 
+#include "base/err_mgr.h"
 #include "test_case_infershape.h"
 #include "error_util.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -61,9 +63,10 @@ bool IsUnknown(const std::vector<int64_t>& shape_vec)
 
 gert::KernelRunContextHolder CreateFusedMatMulHolder(gert::StorageShape& shape_x1, gert::StorageShape& shape_x2,
                                                      gert::StorageShape& shape_bias, gert::StorageShape& shape_x3,
-                                                     gert::StorageShape& shape_y, const bool& transpose_x1,
-                                                     const bool& transpose_x2, const bool& enable_hf32,
-                                                     const std::string& fused_op_type)
+                                                     gert::StorageShape& shape_y, ge::DataType x1Dtype,
+                                                     ge::DataType x2Dtype, ge::DataType biasDtype, ge::DataType x3Dtype,
+                                                     const bool& transpose_x1, const bool& transpose_x2,
+                                                     const bool& enable_hf32, const std::string& fused_op_type)
 {
     gert::KernelRunContextHolder holder;
 
@@ -71,6 +74,10 @@ gert::KernelRunContextHolder CreateFusedMatMulHolder(gert::StorageShape& shape_x
                  .NodeIoNum(4, 1)
                  .IrInstanceNum({1, 1, 1, 1})
                  .InputShapes({&shape_x1, &shape_x2, &shape_bias, &shape_x3})
+                 .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(2, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(3, x3Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                  .OutputShapes({&shape_y})
                  .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transpose_x1)},
                              {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transpose_x2)},
@@ -135,7 +142,8 @@ TEST_P(FusedMatMulRuntimeProtoTest, General)
     auto shape_x3 = CreateStorageShape(vec_shape_x3);
     auto shape_y = CreateStorageShape({});
 
-    auto holder = CreateFusedMatMulHolder(shape_x1, shape_x2, shape_bias, shape_x3, shape_y, get<4>(GetParam()),
+    auto holder = CreateFusedMatMulHolder(shape_x1, shape_x2, shape_bias, shape_x3, shape_y, get<1>(tuple_x1),
+                                          get<1>(tuple_x2), get<1>(tuple_bias), get<1>(tuple_x3), get<4>(GetParam()),
                                           get<5>(GetParam()), get<6>(GetParam()), get<7>(GetParam()));
     auto op = CreateFusedMatmulOp(std::get<0>(GetParam()), std::get<1>(GetParam()), std::get<2>(GetParam()),
                                   std::get<3>(GetParam()), std::get<4>(GetParam()), std::get<5>(GetParam()),
@@ -152,3 +160,113 @@ TEST_P(FusedMatMulRuntimeProtoTest, General)
 }
 
 INSTANTIATE_TEST_CASE_P(FusedMatMul, FusedMatMulRuntimeProtoTest, testing::ValuesIn(testcase_fusedmatmul_runtime));
+
+namespace {
+class FusedMatMulErrorReportTest : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        savedContext_ = error_message::GetErrMgrContext();
+        auto context = savedContext_;
+        context.work_stream_id = reinterpret_cast<std::uintptr_t>(this);
+        error_message::SetErrMgrContext(context);
+        (void)error_message::GetErrMgrRawErrorMessages();
+    }
+
+    void TearDown() override
+    {
+        (void)error_message::GetErrMgrRawErrorMessages();
+        error_message::SetErrMgrContext(savedContext_);
+    }
+
+    void CheckBatchBroadcast(int64_t x2Batch, ge::graphStatus expected)
+    {
+        gert::StorageShape x1 = {{2, 32, 64}, {2, 32, 64}};
+        gert::StorageShape x2 = {{x2Batch, 64, 128}, {x2Batch, 64, 128}};
+        gert::StorageShape bias = {{}, {}};
+        gert::StorageShape x3 = {{}, {}};
+        gert::StorageShape output = {{}, {}};
+        auto holder = CreateFusedMatMulHolder(x1, x2, bias, x3, output, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                              ge::DT_FLOAT16, false, false, false, "relu");
+        auto inferShape = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatMul")->infer_shape;
+        ASSERT_EQ(inferShape(holder.GetContext<gert::InferShapeContext>()), expected);
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        if (expected == ge::GRAPH_SUCCESS) {
+            EXPECT_TRUE(errors.empty());
+            EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+                      "[2, 32, 128]");
+            return;
+        }
+        ASSERT_EQ(errors.size(), 1U);
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_STREQ(errors[0].error_id.get(), "EZ1001");
+        ASSERT_EQ(errors[0].args_key.size(), 1U);
+        ASSERT_EQ(errors[0].args_value.size(), 1U);
+        EXPECT_STREQ(errors[0].args_key[0].get(), "message");
+        ASSERT_NE(errors[0].args_value[0], nullptr);
+        const std::string message = errors[0].args_value[0].get();
+        EXPECT_NE(message.find("(2)"), std::string::npos);
+        EXPECT_NE(message.find("(3)"), std::string::npos);
+        EXPECT_NE(message.find("must be equal"), std::string::npos);
+    }
+
+private:
+    error_message::ErrorManagerContext savedContext_;
+};
+
+TEST_F(FusedMatMulErrorReportTest, InvalidBatchBroadcastReportsOneParameterError)
+{
+    CheckBatchBroadcast(3, ge::GRAPH_FAILED);
+}
+
+TEST_F(FusedMatMulErrorReportTest, ValidBatchBroadcastDoesNotReportError) { CheckBatchBroadcast(1, ge::GRAPH_SUCCESS); }
+} // namespace
+
+TEST(FusedMatMulInferShape16Cast32, Basic)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatMul");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape x1 = {{4, 32}, {4, 32}};
+    gert::StorageShape x2 = {{32, 64}, {32, 64}};
+    gert::StorageShape bias = {{}, {}};
+    gert::StorageShape x3 = {{}, {}};
+    gert::StorageShape y = {{}, {}};
+    auto holder = CreateFusedMatMulHolder(x1, x2, bias, x3, y, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                          ge::DT_FLOAT16, false, false, false, "16cast32");
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(impl->infer_shape(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[4, 64]");
+}
+
+TEST(FusedMatMulInferShape16Cast32, TransposeX2)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatMul");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape x1 = {{4, 32}, {4, 32}};
+    gert::StorageShape x2 = {{64, 32}, {64, 32}};
+    gert::StorageShape bias = {{}, {}};
+    gert::StorageShape x3 = {{}, {}};
+    gert::StorageShape y = {{}, {}};
+    auto holder = CreateFusedMatMulHolder(x1, x2, bias, x3, y, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                          ge::DT_FLOAT16, false, true, false, "16cast32");
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(impl->infer_shape(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[4, 64]");
+}
+
+TEST(FusedMatMulInferShape16Cast32, MismatchedKFails)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatMul");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape x1 = {{4, 32}, {4, 32}};
+    gert::StorageShape x2 = {{31, 64}, {31, 64}};
+    gert::StorageShape bias = {{}, {}};
+    gert::StorageShape x3 = {{}, {}};
+    gert::StorageShape y = {{}, {}};
+    auto holder = CreateFusedMatMulHolder(x1, x2, bias, x3, y, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                          ge::DT_FLOAT16, false, false, false, "16cast32");
+    EXPECT_EQ(impl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

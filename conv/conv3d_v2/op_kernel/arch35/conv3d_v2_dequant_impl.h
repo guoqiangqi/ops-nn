@@ -177,7 +177,9 @@ __aicore__ inline bool DeQuantIterUpdate(Intf* self)
         return true;
     }
 
-    self->ctx.pingPongFlag ^= 1;
+    if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
+        self->ctx.pingPongFlag ^= 1;
+    }
 
     self->ctx.mUbIter++;
     if (self->ctx.mUbIter == self->ctx.l0C2UbLoopM) {
@@ -187,13 +189,13 @@ __aicore__ inline bool DeQuantIterUpdate(Intf* self)
     }
 
     if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-        if constexpr (Intf::iterateMFirstFlag) {
+        if (self->iterateMFirstRT) {
             return IterateMFirstMMode<Intf>(self);
         } else {
             return IterateNFirstMMode<Intf>(self);
         }
     } else {
-        if constexpr (Intf::iterateMFirstFlag) {
+        if (self->iterateMFirstRT) {
             return IterateMFirstHWMode<Intf>(self);
         } else {
             return IterateNFirstHWMode<Intf>(self);
@@ -211,7 +213,7 @@ __aicore__ inline bool DeQuantVecImpl(Intf* self)
     while (DeQuantIterUpdate<Intf>(self)) {
         DeQuantUBParamsUpdate<Intf>(self);
 
-        if constexpr (Intf::iterateMFirstFlag) {
+        if (self->iterateMFirstRT) {
             if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
                 loadParamsFlag = loadParamsFlag ||
                                  (self->ctx.isFirstIterate || (self->ctx.mUbIter == 0 && self->ctx.mL0Iter == 0));
@@ -224,8 +226,10 @@ __aicore__ inline bool DeQuantVecImpl(Intf* self)
             loadParamsFlag = loadParamsFlag || (self->ctx.isFirstIterate || self->ctx.mUbIter == 0);
         }
 
-        if (self->ctx.pingPongFlag != self->ctx.vecId) {
-            continue;
+        if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
+            if (self->ctx.pingPongFlag != self->ctx.vecId) {
+                continue;
+            }
         }
 
         if (unlikely(self->ctx.isFirstIterate)) {

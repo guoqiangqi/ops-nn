@@ -389,7 +389,7 @@ static bool CheckConvBiasDimLegal(const InferShapeContext* context, const gert::
     }
     // Get bias channel index
     auto biasDesc = context->GetOptionalInputDesc(opInfo.paramIdx.biasIdx);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, biasDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, biasDesc);
     ge::Format biasFormat = biasDesc->GetOriginFormat();
     GetConvShapeIdx(biasFormat, opInfo.biasFormatIdx);
     auto filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
@@ -494,6 +494,7 @@ static bool GetConvDilations(const T* context, ConvOpInfo& opInfo)
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, attrs);
     const gert::ContinuousVector* dilationsList = attrs->GetAttrPointer<gert::ContinuousVector>(
         opInfo.paramIdx.dilationIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, dilationsList);
     if (opInfo.isConv3DLike) {
         OP_LOGE_IF(dilationsList->GetSize() != CONV3DV2_SUPPORTED_DIM_NUM, false, context->GetNodeName(),
                    "The shape of the dilations should be %zu, actual dim num: %zu", CONV3DV2_SUPPORTED_DIM_NUM,
@@ -704,7 +705,10 @@ static bool CheckConvGroupValue(const InferShapeContext* context, ConvOpInfo& op
     const gert::Shape* filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShape);
     std::vector<const gert::Shape*> xFilterShape = {xShape, filterShape};
-    if (opInfo.opType == ConvOptype::CONV2DV2 && groups == 1 && opInfo.ic != 0 && opInfo.kc != 0) {
+
+    if ((opInfo.opType == ConvOptype::CONV2DV2 || opInfo.opType == ConvOptype::CONV3DV2 ||
+         opInfo.opType == ConvOptype::QUANT_CONV3D) &&
+        groups == 1 && opInfo.ic != 0 && opInfo.kc != 0) {
         if (opInfo.ic % opInfo.kc == 0) {
             groups = opInfo.ic / opInfo.kc;
             OP_LOGD(context->GetNodeName(), "Attr groups is implicitly changed.");
@@ -749,7 +753,7 @@ static bool CheckConvGroups(const InferShapeContext* context, ConvOpInfo& opInfo
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, groupPtr);
     int64_t groups = *groupPtr;
     bool unknownShape = opInfo.unknownShapeX || opInfo.unknownShapeW;
-    OP_CHECK((!unknownShape && groups <= 0),
+    OP_CHECK((groups == 0 || (!unknownShape && groups <= 0)),
              CUBE_INNER_ERR_REPORT(context->GetNodeName(), "groups %ld is illegal", groups), return false);
 
     bool icUpdateFlag = opInfo.ic < 0 && opInfo.kc > 0 && groups > 0;
@@ -773,6 +777,7 @@ static bool ReportInputWithPadError(const InferShapeContext* context, const Conv
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, attrs);
     const gert::ContinuousVector* dilationsList = attrs->GetAttrPointer<gert::ContinuousVector>(
         opInfo.paramIdx.dilationIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, dilationsList);
     const int64_t* dilationsPtr = static_cast<const int64_t*>(dilationsList->GetData());
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, dilationsPtr);
     const gert::Shape* xShapePtr = context->GetInputShape(opInfo.paramIdx.fMapIdx);
@@ -1444,12 +1449,32 @@ static ge::graphStatus InferShapeForConv2DV2(InferShapeContext* context)
     return InferShapeForConvInner(context, convParamIdx, convType);
 }
 
+static ge::graphStatus InferDataTypeConv2DV2(gert::InferDataTypeContext* context)
+{
+    OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("Conv2DV2", "context is null."), return ge::GRAPH_FAILED);
+
+    const ge::DataType xDtype = context->GetInputDataType(X_IDX_CONV);
+    context->SetOutputDataType(Y_IDX_CONV, xDtype);
+    OP_LOGD(context->GetNodeName(), "Set y dtype: %s success.", DTypeToStr(xDtype).c_str());
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapeForConv3DV2(InferShapeContext* context)
 {
     OpParamIdx convParamIdx = {X_IDX_CONV,    W_IDX_CONV,         BIAS_IDX_CONV,   Y_IDX_CONV,        STRIDES_IDX_CONV,
                                PADS_IDX_CONV, DILATIONS_IDX_CONV, GROUPS_IDX_CONV, PAD_MODE_IDX_CONV, -1};
     ConvOptype convType = ConvOptype::CONV3DV2;
     return InferShapeForConvInner(context, convParamIdx, convType);
+}
+
+static ge::graphStatus InferDataTypeConv3DV2(gert::InferDataTypeContext* context)
+{
+    OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("Conv3DV2", "context is null."), return ge::GRAPH_FAILED);
+
+    const ge::DataType xDtype = context->GetInputDataType(X_IDX_CONV);
+    context->SetOutputDataType(Y_IDX_CONV, xDtype);
+    OP_LOGD(context->GetNodeName(), "Set y dtype: %s success.", DTypeToStr(xDtype).c_str());
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus InferShapeForQuantConv2D(InferShapeContext* context)
@@ -1549,6 +1574,14 @@ ge::graphStatus InferShapeRangeForConvInner(gert::InferShapeRangeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InferShapeRangeForConv2DV2(gert::InferShapeRangeContext* context)
+{
+    OpParamIdx convParamIdx = {X_IDX_CONV,    W_IDX_CONV,         BIAS_IDX_CONV,   Y_IDX_CONV,        STRIDES_IDX_CONV,
+                               PADS_IDX_CONV, DILATIONS_IDX_CONV, GROUPS_IDX_CONV, PAD_MODE_IDX_CONV, -1};
+    ConvOptype convType = ConvOptype::CONV2DV2;
+    return InferShapeRangeForConvInner(context, convParamIdx, convType);
+}
+
 static ge::graphStatus InferShapeRangeForQuantConv3D(gert::InferShapeRangeContext* context)
 {
     OpParamIdx convParamIdx = {X_IDX_CONV,
@@ -1562,6 +1595,14 @@ static ge::graphStatus InferShapeRangeForQuantConv3D(gert::InferShapeRangeContex
                                PAD_MODE_IDX_QUANTCONV3D,
                                ROUNDMODE_IDX_QUANT_CONV};
     ConvOptype convType = ConvOptype::QUANT_CONV3D;
+    return InferShapeRangeForConvInner(context, convParamIdx, convType);
+}
+
+static ge::graphStatus InferShapeRangeForConv3DV2(gert::InferShapeRangeContext* context)
+{
+    OpParamIdx convParamIdx = {X_IDX_CONV,    W_IDX_CONV,         BIAS_IDX_CONV,   Y_IDX_CONV,        STRIDES_IDX_CONV,
+                               PADS_IDX_CONV, DILATIONS_IDX_CONV, GROUPS_IDX_CONV, PAD_MODE_IDX_CONV, -1};
+    ConvOptype convType = ConvOptype::CONV3DV2;
     return InferShapeRangeForConvInner(context, convParamIdx, convType);
 }
 
@@ -1675,9 +1716,15 @@ static ge::graphStatus InferDataTypeExtendConv2D(gert::InferDataTypeContext* con
 
 IMPL_OP_INFERSHAPE(Conv2DV2)
     .InferShape(Ops::NN::Conv::InferShapeForConv2DV2)
-    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
+    .InferShapeRange(Ops::NN::Conv::InferShapeRangeForConv2DV2)
+    .InferDataType(Ops::NN::Conv::InferDataTypeConv2DV2)
+    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0))
+    .PrivateAttr("total_shape", std::vector<int64_t>{});
 
-IMPL_OP_INFERSHAPE(Conv3DV2).InferShape(Ops::NN::Conv::InferShapeForConv3DV2);
+IMPL_OP_INFERSHAPE(Conv3DV2)
+    .InferShape(Ops::NN::Conv::InferShapeForConv3DV2)
+    .InferShapeRange(Ops::NN::Conv::InferShapeRangeForConv3DV2)
+    .InferDataType(Ops::NN::Conv::InferDataTypeConv3DV2);
 
 IMPL_OP_INFERSHAPE(QuantConv2D)
     .InferShape(Ops::NN::Conv::InferShapeForQuantConv2D)
@@ -1692,6 +1739,7 @@ IMPL_OP_INFERSHAPE(ExtendConv2D)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConv2D)
     .InferShapeRange(Ops::NN::Conv::InferShapeRangeForExtendConv2D)
     .InferDataType(Ops::NN::Conv::InferDataTypeExtendConv2D)
-    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
+    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0))
+    .PrivateAttr("total_shape", std::vector<int64_t>{});
 } // namespace NN
 } // namespace Ops

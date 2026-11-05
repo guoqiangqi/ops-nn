@@ -1,31 +1,29 @@
 # aclnnQuantBatchMatmulInplaceAdd
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/quant_batch_matmul_inplace_add)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：在micro-batch训练场景，需要做micro-batch的梯度累计，会存在大量QuantBatchMatmul后接InplaceAdd的融合场景。QuantBatchMatmulInplaceAdd算子将上述算子融合起来，提高网络性能。实现量化矩阵乘计算和加法计算，基本功能为矩阵乘和加法的组合。
+- 接口功能：在micro-batch训练场景，需要做micro-batch的梯度累积，会存在大量QuantBatchMatmul后接InplaceAdd的融合场景。QuantBatchMatmulInplaceAdd算子将上述算子融合起来，提高网络性能。实现量化矩阵乘计算和加法计算，基本功能为矩阵乘和加法的组合。
 
 - 计算公式：
 
@@ -102,7 +100,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>输入</td>
       <td>公式中的输入x1。</td>
       <td>-</td>
-      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1、HIFLOAT8</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
@@ -112,7 +110,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>输入</td>
       <td>公式中的输入x2。</td>
       <td>-</td>
-      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1、HIFLOAT8</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
@@ -178,7 +176,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>输入</td>
       <td>整数型参数，用于输入m、n、k方向上的量化分组大小。</td>
       <td>
-      由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方。
+      由3个方向的groupSizeM、groupSizeN、groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方。
       </td>
       <td>INT64</td>
       <td>-</td>
@@ -237,8 +235,8 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>如果传入参数是必选输入、输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x1、x2、x1ScaleOptional、x2Scale、yRef的数据类型和数据格式不在支持的范围内，或groupSize的取值不在支持的范围内。</td>
     </tr>
     <tr>
@@ -246,6 +244,9 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
     </tr>
     <tr>
       <td>x1、x2的K维度为0。</td>
+    </tr>
+    <tr>
+      <td>x1、x2数据类型为FLOAT4_E2M1时，M或N维度为奇数；或M、N、K均大于0时，M × K ≤ 2或N × K ≤ 2。</td>
     </tr>
     <tr>
       <td>传入的groupSize不满足校验条件，或传入的groupSize为0时，x1、x2与x1ScaleOptional，x2Scale的shape关系无法推断groupSize。</td>
@@ -286,14 +287,19 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
     | x1 | x2 | x1Scale | x2Scale | yRef |
     |:-------:|:-------:| :------- | :------ | :------ |
     |FLOAT8_E5M2/FLOAT8_E4M3FN |FLOAT8_E5M2/FLOAT8_E4M3FN| FLOAT8_E8M0 | FLOAT8_E8M0 | FLOAT32 |
+    |FLOAT4_E2M1 |FLOAT4_E2M1| FLOAT8_E8M0 | FLOAT8_E8M0 | FLOAT32 |
 
   - x1数据类型、x2数据类型、x1、x2、x1Scale、x2Scale和groupSize的取值关系：
 
       | x1数据类型 | x2数据类型 | x1 shape | x2 shape | x1Scale Shape | x2Scale Shape | yRef Shape | [gsM, gsN, gsK] | groupSize |
       |:-------:|:-------:| :------- | :------ | :------ | :------ | :------ | :------ | :------ |
       |FLOAT8_E5M2/FLOAT8_E4M3FN |FLOAT8_E5M2/FLOAT8_E4M3FN| (k, m) | (k, n) | (ceil(k / 64), m, 2) | (ceil(k / 64), n, 2) | (m, n) | [1, 1, 32] | 4295032864 |
+      |FLOAT4_E2M1 |FLOAT4_E2M1| (k, m) | (k, n) | (ceil(k / 64), m, 2) | (ceil(k / 64), n, 2) | (m, n) | [1, 1, 32] | 4295032864 |
 
   - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。gsM、gsK和gsN为0的维度会自动推导，上表中是不用自动推导的情况。
+  - FLOAT4_E2M1场景额外约束：
+    - x1的M维度、x2的N维度必须为偶数。
+    - 当M、N、K均大于0时，必须同时满足M × K > 2、N × K > 2。
 
 - HIFLOAT8 T-T场景约束：
   - 输入和输出支持以下数据类型组合：
@@ -311,7 +317,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 ## 调用示例
 
 <!-- npu="950" id7 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：mxFP8量化场景示例代码如下，其中`x1/x2`为mxFP8、`x1Scale/x2Scale`为FLOAT8_E8M0，`groupSize=32`。具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+- <term>Ascend 950PR&950DT系列产品</term>：mxFP8量化场景示例代码如下，其中`x1/x2`为mxFP8、`x1Scale/x2Scale`为FLOAT8_E8M0，`groupSize=32`。具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp
   #include <iostream>
@@ -500,8 +506,8 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧
       auto size = GetShapeSize(yInputShape);
       std::vector<float> resultData(size, 0);
-      ret = aclrtMemcpy(resultData.data(), size * sizeof(uint32_t), yInputDeviceAddr,
-                       size * sizeof(uint32_t), ACL_MEMCPY_DEVICE_TO_HOST);
+      ret = aclrtMemcpy(resultData.data(), size * sizeof(resultData[0]), yInputDeviceAddr,
+                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       for (int64_t j = 0; j < size; j++) {
           LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
@@ -525,7 +531,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 
 <!-- end id7 -->
 <!-- npu="950" id8 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：HIFLOAT8 TT场景示例代码如下，当前支持组合`transposeX1=true`、`transposeX2=false`，且`x1/x2`为HIFLOAT8、`x1Scale/x2Scale`为FLOAT32、`groupSize=0`。具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+- <term>Ascend 950PR&950DT系列产品</term>：HIFLOAT8 TT场景示例代码如下，当前支持组合`transposeX1=true`、`transposeX2=false`，且`x1/x2`为HIFLOAT8、`x1Scale/x2Scale`为FLOAT32、`groupSize=0`。具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp
   /**

@@ -4,14 +4,14 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Ascend 950PR/Ascend 950DT|√|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
-|Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
-|Atlas 200I/500 A2 推理产品|×|
-|Atlas 推理系列产品|×|
-|Atlas 训练系列产品|×|
-|Kirin X90 处理器系列产品|√|
-|Kirin 9030 处理器系列产品|√|
+|Ascend 950PR&950DT系列产品|√|
+|Atlas A3系列产品|√|
+|Atlas A2系列产品|√|
+|Atlas 200I/500 A2推理产品|×|
+|Atlas推理系列产品|×|
+|Atlas训练系列产品|×|
+|Kirin X90处理器系列产品|√|
+|Kirin 9030处理器系列产品|√|
 
 ## 功能说明
 
@@ -112,20 +112,20 @@
   </tr>
 </tbody></table>
 
-- Kirin X90/Kirin 9030 处理器系列产品：不支持BFLOAT16。
-- Atlas A2 训练系列产品/Atlas A2 推理系列产品：只有输入x2支持FRACTAL_NZ格式。
-- Atlas A3 训练系列产品/Atlas A3 推理系列产品：只有输入x2支持FRACTAL_NZ格式。
-- Ascend 950PR/Ascend 950DT：只有输入x2支持FRACTAL_NZ格式。
+- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
+- Atlas A2系列产品：只有输入x2支持FRACTAL_NZ格式。
+- Atlas A3系列产品：只有输入x2支持FRACTAL_NZ格式。
+- Ascend 950PR&950DT系列产品：只有输入x2支持FRACTAL_NZ格式。
 
 ## 约束说明
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - 不支持空tensor。
     - 支持非连续tensor。
     - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
     - 当x1的输入shape为(B, M, K)时，K <= 65535；当x1的输入shape为(M, B, K)时，B * K <= 65535。
     - 当scale不为空时，batchSplitFactor只能等于1，B与N的乘积小于65536，且仅支持输入为FLOAT16和输出为INT8的类型推导。
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
     - 不支持空tensor。
     - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
     - bias为预留参数，当前暂不支持。
@@ -134,4 +134,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_transpose_batch_mat_mul](examples/test_aclnn_transpose_batch_mat_mul.cpp) | 通过<br>- [aclnnTransposeBatchMatMul](docs/aclnnTransposeBatchMatMul.md)<br>- [aclnnTransposeBatchMatMulWeightNz](docs/aclnnTransposeBatchMatMulWeightNZ.md)<br>等方式调用TransposeBatchMatMul算子。|
+| aclnn接口  | [test_aclnn_transpose_batch_mat_mul](examples/test_aclnn_transpose_batch_mat_mul.cpp) | 通过<br>- [aclnnTransposeBatchMatMul](docs/aclnnTransposeBatchMatMul.md)<br>- [aclnnTransposeBatchMatMulWeightNz](docs/aclnnTransposeBatchMatMulWeightNz.md)<br>等方式调用TransposeBatchMatMul算子。|
+| torch接口  | [torchapi_transpose_batch_mat_mul](docs/torchapi_transpose_batch_mat_mul.md) | 通过`cann_ops_nn.transpose_batch_mat_mul`调用TransposeBatchMatMul算子，支持perm转置、batch_split_factor切分以及FLOAT16+scale的INT8量化输出，支持单算子模式与TorchAir图模式。|

@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -29,7 +29,7 @@
 
     <!-- npu="950,A3,910b,310p" id7 -->
     <details>
-    <summary><term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term></summary>
+    <summary><term>Atlas推理系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term></summary>
 
     - 无x1Scale、无bias：
 
@@ -43,19 +43,19 @@
     out = (x1@x2 + bias) * x2Scale + x2Offset
     $$
 
-    - 有x1Scale无bias
+    - 有x1Scale、无bias：
 
     $$
     out = x1@x2 * x2Scale * x1Scale
     $$
 
-    - 有x1Scale，bias INT32
+    - 有x1Scale，bias INT32：
 
     $$
     out = (x1@x2 + bias) * x2Scale * x1Scale
     $$
 
-    - 有x1Scale，bias FLOAT32
+    - 有x1Scale，bias FLOAT32：
 
     $$
     out = x1@x2 * x2Scale * x1Scale + bias
@@ -66,7 +66,7 @@
 
     <!-- npu="950,A3,910b" id8 -->
     <details>
-    <summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term></summary>
+    <summary><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term></summary>
 
     - bias BFLOAT16/FLOAT32（此场景无x2Offset）：
 
@@ -103,7 +103,7 @@
 
     <!-- npu="950" id9 -->
     <details>
-    <summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+    <summary><term>Ascend 950PR&950DT系列产品</term></summary>
 
     - G-B && B-B && MX量化模式：
 
@@ -224,15 +224,16 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>表示量化参数，公式中的输入x2Scale。</td>
         <td>
           <ul>
-              <li>x2Scale是FLOAT8_E8M0时，各个维度表示：transposeX2为false时为(batch, ceil(k / 64), n, 2)，transposeX2为true时为(batch, n, ceil(k / 64), 2)，batch与x2的batch维度保持一致。</li>
+              <li>x2Scale是FLOAT8_E8M0且为ND格式时，各个维度表示：transposeX2为false时为(batch, ceil(k / 64), n, 2)，transposeX2为true时为(batch, n, ceil(k / 64), 2)，batch与x2的batch维度保持一致。</li>
+              <li>x2Scale是FLOAT8_E8M0且为NZ格式时（ScaleNZ），逻辑shape固定为(batch, ceil(k / 64), n, 2)，存储shape为(batch, ceil(n / 16), ceil(k / 64), 16, 2)，不随transposeX2改变。仅<term>Ascend 950PR&950DT系列产品</term>的MX全量化场景支持，具体见<a href="#scalenz约束">ScaleNZ约束</a>。</li>
               <li>x2Scale是其他dtype时，shape是1维(t, )，t = 1或n，其中n与x2的n一致。</li>
               <li>当x1、x2的数据类型为HIFLOAT8且x2为NZ格式时，静态量化场景下x2Scale支持UINT64、INT64；动态量化场景下x1Scale和x2Scale均支持FLOAT32。</li>
               <li>当原始输入类型不满足<a href="#约束说明">约束说明</a>中组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。</li>
           </ul>
         </td>
         <td>UINT64、INT64、FLOAT32<sup>1</sup>、BFLOAT16<sup>1</sup>、FLOAT8_E8M0<sup>1、2</sup>、FLOAT16<sup>1、2</sup></td>
-        <td>ND</td>
-        <td>1、3~7</td>
+        <td>ND、NZ</td>
+        <td>1、3~7（ND）<br>3~7（NZ逻辑shape）<br>4~8（NZ存储shape）</td>
         <td>-</td>
     </tr>
     <tr>
@@ -373,7 +374,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     <!-- npu="310p" id16 -->
     <details>
 
-    <summary><term>Atlas 推理系列产品</term></summary>
+    <summary><term>Atlas推理系列产品</term></summary>
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型。
     - x2不支持[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)。
@@ -384,7 +385,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     <!-- npu="A3,910b" id17 -->
     <details>
 
-    <summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
+    <summary><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></summary>
 
     - 上表数据类型列中的角标“2”代表该系列不支持的数据类型。
     - x2不支持[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)。
@@ -395,7 +396,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     <!-- npu="950" id18 -->
     <details>
 
-    <summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+    <summary><term>Ascend 950PR&950DT系列产品</term></summary>
 
     - 上表数据类型列中的角标“3”代表该系列不支持的数据类型。
     - x2支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)不支持。
@@ -496,7 +497,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 <!-- npu="A3,910b" id10 -->
 <details>
-<summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
+<summary><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></summary>
 
   - x1的最后一维大小不能超过65535，但当x1和x2的dtype为INT8，x2Scale的dtype为FLOAT32或BFLOAT16且x2Scale和x1Scale维度都为1时，支持大于65535。x1的最后一维指transposeX1为true时的m或transposeX1为false时的k。
   - x2的最后一维大小不能超过65535，但当x1和x2的dtype为INT8，x2Scale的dtype为FLOAT32或BFLOAT16且x2Scale和x1Scale维度都为1时，支持大于65535。x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。
@@ -527,7 +528,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 <!-- npu="310p" id11 -->
 <details>
-<summary><term>Atlas 推理系列产品</term></summary>
+<summary><term>Atlas推理系列产品</term></summary>
 
   - x1的最后一维大小不能超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k。
   - x2的最后一维大小不能超过65535，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。
@@ -550,7 +551,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 <!-- npu="950" id12 -->
 <details>
-<summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+<summary><term>Ascend 950PR&950DT系列产品</term></summary>
 
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式，在使用时必须使用0来填充以防引入脏数据。
 
@@ -586,10 +587,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       | FLOAT8_E4M3FN        | FLOAT8_E4M3FN        | FLOAT32 | FLOAT32         | null     | null   | null/FLOAT32                | FLOAT16/BFLOAT16/FLOAT32  |
       | HIFLOAT8             | HIFLOAT8             | FLOAT32 | FLOAT32         | null     | null   | null/FLOAT32                | FLOAT16/BFLOAT16/FLOAT32  |
 
-    - K-C量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(n,)，其中m与x1的m一致，n与x2的n一致;
+    - K-C量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(n,)，其中m与x1的m一致，n与x2的n一致。
     - K-T量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(1,)，其中m与x1的m一致。
     - 当x1与x2数据类型为FLOAT8_E4M3FN和HIFLOAT8时，仅支持transA为false。
-
 
   - **G-B量化 && B-B量化场景约束：**
   <a id="G-B量化 && B-B量化"></a>
@@ -613,9 +613,10 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - Batch一致性说明：B-B量化场景不支持Batch一致性。即使开启Batch一致性开关，也不能保证输出满足Batch一致性要求。
 
   - **MX量化场景约束：**
-  <a id="MX量化"></a>
+    <a id="MX量化"></a>
+
     - 输入和输出支持以下数据类型组合：
-  <a id="输入和输出支持以下数据类型组合MX"></a>
+      <a id="输入和输出支持以下数据类型组合MX"></a>
 
       | x1            | x2            | x1Scale     | x2Scale     | x2Offset | yScale | bias         | out                         |
       |---------------| ------------- | ----------- | ----------- | -------- | ------ | -------------| --------------------------- |
@@ -626,15 +627,26 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
       |量化类型|x1数据类型|x2数据类型|x1 shape|x2 shape|x1Scale shape|x2Scale shape|bias shape|yScale shape|[groupSizeM, groupSizeN, groupSizeK]|groupSize|
       |-------|--------|--------|--------|--------|-------------|-------------|------------|---------------------------------------|--|--|
-      |MX全量化|FLOAT8_E4M3FN|FLOAT8_E4M3FN|<li>非转置：(batch, m, k)</li>|<li>非转置：(batch, k, n)</li><li>转置：(batch, n, k)</li>|<li>非转置：(batch, m, ceil(k / 64), 2)</li>|<li>非转置：(batch, ceil(k / 64), n, 2)</li><li>转置：(batch, n, ceil(k / 64), 2)</li>|(n,)或(batch, 1, n)|null|[1, 1, 32]|4295032864|
+      |MX全量化|FLOAT8_E4M3FN|FLOAT8_E4M3FN|<li>非转置：(batch, m, k)</li><li>转置：(batch, k, m)</li>|<li>非转置：(batch, k, n)</li><li>转置：(batch, n, k)</li>|<li>非转置：(batch, m, ceil(k / 64), 2)</li><li>转置：(batch, ceil(k / 64), m, 2)</li>|<li>非转置：(batch, ceil(k / 64), n, 2)</li><li>转置：(batch, n, ceil(k / 64), 2)</li>|(n,)或(batch, 1, n)|null|[1, 1, 32]|4295032864|
       |MX全量化|FLOAT4_E2M1|FLOAT4_E2M1|<li>非转置：(batch, m, k)</li>|<li>非转置：(batch, k, n)</li><li>转置：(batch, n, k)</li>|<li>非转置：(batch, m, ceil(k / 64), 2)</li>|<li>非转置：(batch, ceil(k / 64), n, 2)</li><li>转置：(batch, n, ceil(k / 64), 2)</li>|(n,)或(batch, 1, n)|null|[1, 1, 32]|4295032864|
 
-    - MX全量化场景下，当x1与x2数据类型为FLOAT8_E4M3FN/FLOAT4_E2M1时，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
+    - 上表中x2Scale的shape适用于ND格式。MX全量化场景下，当x1与x2数据类型为FLOAT8_E4M3FN/FLOAT4_E2M1时，x1和x1Scale的转置属性需要保持一致；当x2Scale为ND格式时，x2和x2Scale的转置属性需要保持一致。ScaleNZ采用下述固定的shape约束。
     - MX全量化场景下，当x1与x2数据类型为FLOAT4_E2M1时，需满足以下条件：
       - x1和x2的内轴必须为偶数，且k必须大于2。
       - transposeX1必须为false。
       - 当transposeX2为false时，n必须大于2。
       - 当transposeX2为true时，n必须大于1。
+
+    - **ScaleNZ约束：**
+      <a id="scalenz约束"></a>
+
+      - 支持在调用本接口前，通过[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)将ND格式的x2Scale转换为NZ格式（ScaleNZ），用于减少矩阵乘计算中的scale格式转换。x2必须为NZ格式（WeightNZ），不支持ND格式的x2搭配ScaleNZ。
+      - 仅支持x1、x2均为FLOAT8_E4M3FN或均为FLOAT4_E2M1的MX全量化。x1Scale和x2Scale均为FLOAT8_E8M0，x1Scale保持ND格式；其余参数沿用上述MX全量化约束。
+      - 格式转换前，须将x2Scale的数据按(batch, ceil(k / 64), n, 2)排列并连续存储，其中k、n为矩阵乘的逻辑维度，FLOAT4_E2M1的k按元素个数计算。若原scale按(batch, n, ceil(k / 64), 2)排列，须先交换n轴与ceil(k / 64)轴并完成数据重排，不能仅修改shape。转换为ScaleNZ后，不再随transposeX2转置scale。
+      - ScaleNZ的逻辑shape为(batch, ceil(k / 64), n, 2)，存储shape为(batch, ceil(n / 16), ceil(k / 64), 16, 2)。batch代表前0~4维，维数和各维大小均须与x2的batch一致。aclnnNpuFormatCast当前仅支持3维或4维FLOAT8_E8M0输入，使用该接口进行格式转换时还须满足其约束。
+      - 使用aclCreateTensor构造x2Scale时，viewDims填写上述逻辑shape，storageDims填写上述存储shape，format填写ACL_FORMAT_FRACTAL_NZ，offset为0，stride按逻辑shape从末轴开始依次累乘。例如，无batch时stride为(2 * n, 2, 1)。data必须指向已完成NZ格式转换的数据，不能仅将ND数据的format改为NZ。
+      - 接口校验ScaleNZ的逻辑shape、存储shape、batch、stride和offset，不根据格式转换前的转置操作判断数据含义。调用者须保证scale的k、n轴及数据与x2对应。
+      - ACLNN直调按本接口的两段式流程执行；使用ACLNN Graph时，在捕获前完成WeightNZ和ScaleNZ转换，再捕获本接口的计算。两种调用方式均须满足上述输入约束。
 
   - **伪量化场景下dtype和shape要求如下：**
 
@@ -646,9 +658,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | T-CG量化 |FLOAT8_E4M3FN  |FLOAT32      |null            |BFLOAT16/FLOAT16      |null| uint64/int64 |BFLOAT16/FLOAT16|(m, k)  |(k, n/8)|null           |(k/32, n)        |null       |(1, n)      | [0, 0, 32] / [1, 1, 32]                |
 
     - 约束说明：
-      - MX量化模式下, k要求8对齐, n要求8对齐。
+      - MX量化模式下，k要求8对齐，n要求8对齐。
       - T-CG量化模式下，k要求32对齐且大于等于64，n要求8对齐。
-      - x1是FLOAT8_E4M3FN，x2是FLOAT32时, x2表示一个FLOAT32存储8个FLOAT4_E2M1的紧密排布的数据格式。
+      - x1是FLOAT8_E4M3FN，x2是FLOAT32时，x2表示一个FLOAT32存储8个FLOAT4_E2M1的紧密排布的数据格式。
       - MX量化模式下，bias数据类型与out数据类型需要一致；T-CG量化模式下，x2Scale的数据类型和out的数据类型需要一致。
 
 </details>
@@ -659,7 +671,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 <!-- npu="950" id19 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
   MM_MX_A8W4场景下，先调用`aclnnWeightQuantPreprocess`同步预处理weight和weightScale，再调用本接口完成矩阵乘。
 
   ```cpp
@@ -927,7 +939,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
   int main()
   {
-      // WeightQuantPreprocess当前仅支持Ascend 950PR/Ascend 950DT。
+      // WeightQuantPreprocess当前仅支持Ascend 950PR&950DT系列产品。
       int32_t deviceId = 0;
       auto ret = AclnnQuantMatmulWeightNzA8W4PreprocessTest(deviceId);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulWeightNzA8W4PreprocessTest failed. ERROR: %d\n", ret);
@@ -939,7 +951,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 <!-- end id19 -->
 
 <!-- npu="A3,910b" id13 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
   x2为NZ格式场景下的示例代码如下(transposeX2=false)。
 
@@ -1195,7 +1207,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
-          size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
+          size, 0);  // uint16_t保存FP16原始位模式；下方以整数打印位模式，如需打印浮点数值，应先按FP16格式解码为float
       ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                         size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
@@ -1223,7 +1235,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 <!-- end id13 -->
 <!-- npu="310p" id14 -->
-- <term>Atlas 推理系列产品</term>：
+- <term>Atlas推理系列产品</term>：
   x2为NZ格式场景下的示例代码如下(transposeX2=true)。
 
   ```cpp
@@ -1446,7 +1458,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       }
       // 调用aclnnPermute第二段接口
       ret = aclnnPermute(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermuteGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermute failed. ERROR: %d\n", ret); return ret);
 
       workspaceSize = 0;
       // 调用aclnnTransMatmulWeight第一段接口
@@ -1508,7 +1520,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
-          size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
+          size, 0);  // uint16_t保存FP16原始位模式；下方以整数打印位模式，如需打印浮点数值，应先按FP16格式解码为float
       ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                         size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
@@ -1536,7 +1548,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 <!-- end id14 -->
 <!-- npu="950" id15 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
   x2为NZ格式场景下的示例代码如下(transposeX2=true)。
 
   ```cpp
@@ -1836,7 +1848,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(size,
-                                       0); // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
+                                       0); // uint16_t保存BF16原始位模式；下方通过Bf16ToFloat转换为float后打印浮点数值
       ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                         size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);

@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term>| × |
+| <term>Atlas A2系列产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
 ## 功能说明
 
@@ -129,7 +129,7 @@
 <tr>
 <td>y1</td>
 <td>输出</td>
-<td>公式中的输出张量y1。</td>
+<td>公式中的输出张量y1。调用方必须始终提供y1，仅当dual_output为true时y1写入有效结果。</td>
 <td>FLOAT16、FLOAT、BFLOAT16、HIFLOAT8、INT8、FLOAT8_E4M3FN</td>
 <td>NCHW、NHWC</td>
 </tr>
@@ -235,7 +235,7 @@
 
 ## 约束说明
 
-- Ascend 950PR/Ascend 950DT：
+- Ascend 950PR&950DT系列产品：
   - `x`的数据类型必须与`filter`一致。
   - `bias`和`scale`维度大小应该与`filter`的`N`维度大小一致。
   - `x`、`filter`、`bias`、`scale0/1`、`relu_weight0/1`、`clip_value0/1`、`y`中每一组`tensor`的每一维大小都应该在[1, 1000000]范围内。

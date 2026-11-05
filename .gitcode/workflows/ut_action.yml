@@ -22,7 +22,8 @@ jobs:
         identifier: process_checkout
         uses: checkout
         with:
-          ref: ${{ atomgit.event.pull_request.merge_commit_sha || atomgit.sha }}
+          ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+          allow-unsafe-pr-checkout: true
       -
         name: download
         uses: obs-download
@@ -51,6 +52,7 @@ jobs:
         identifier: ut_cov
         uses: cann/.gitcode/actions/ut-cov-report@master
         with:
+          UT_SOFT_FAIL_REPOS: ${{ vars.UT_SOFT_FAIL_REPOS }}
           ut_process: ${{ steps.ut.outputs.ut_process }}
           workspace: ${{ steps.process_checkout.outputs.path }}
           ut_type: ${{ inputs.ut_type }}

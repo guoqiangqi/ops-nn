@@ -1,7 +1,5 @@
 # aclnnAddLayerNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_layer_norm)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -292,7 +290,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>（meanOut、rstdOut）的shape不是完全相同的shape。</td>
     </tr>
     <tr>
-      <td>gamma的维度和x的需要作norm的维度不相同，或meanOut的维度和x的不需要norm的维度不相同，或meanOut的需要norm的维度不为1。</td>
+      <td>gamma的维度和x的需要做norm的维度不相同，或meanOut的维度和x的不需要norm的维度不相同，或meanOut的需要norm的维度不为1。</td>
     </tr>
   </tbody></table>
 

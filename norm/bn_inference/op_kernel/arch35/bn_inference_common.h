@@ -12,6 +12,7 @@
 #define BN_INFERENCE_COMMON_H
 
 #include "kernel_operator.h"
+#include "bn_inference_compensated.h"
 #include "op_kernel/platform_util.h"
 
 namespace BNInferenceOps {
@@ -25,6 +26,10 @@ using AscendC::MicroAPI::StoreDist;
 constexpr int64_t BUFFER_NUM = 2;
 constexpr int64_t UB_BLOCK_BYTES = Ops::Base::GetUbBlockSize();
 constexpr uint16_t VL_FP32 = Ops::Base::GetVRegSize() / sizeof(float);
+constexpr float FP32_MAX_FINITE = 0x1.fffffep127f;
+// Preserve subnormal radicands while retaining the full FP32 input range.
+constexpr AscendC::Reg::SqrtSpecificMode SQRT_NO_FTZ_MODE = {MaskMergeMode::ZEROING, false,
+                                                             AscendC::SqrtAlgo::PRECISION_1ULP_FTZ_FALSE};
 
 constexpr AscendC::MicroAPI::CastTrait CAST_B16_TO_FP32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
@@ -78,16 +83,6 @@ __aicore__ inline void StoreFromFp32(__ubuf__ T* dst, RegTensor<float>& src, Mas
         RegTensor<T> b16;
         AscendC::Reg::Cast<T, float, CAST_FP32_TO_B16>(b16, src, mask);
         AscendC::Reg::StoreAlign<T, StoreDist::DIST_PACK_B32>(dst + offset, b16, mask);
-    }
-}
-
-template <typename T>
-__aicore__ inline void RoundTripFp32(RegTensor<float>& value, MaskReg& mask)
-{
-    if constexpr (!IsSameType<T, float>::value) {
-        RegTensor<T> rounded;
-        AscendC::Reg::Cast<T, float, CAST_FP32_TO_B16>(rounded, value, mask);
-        AscendC::Reg::Cast<float, T, CAST_B16_TO_FP32>(value, rounded, mask);
     }
 }
 
@@ -175,68 +170,288 @@ __aicore__ inline void ComputeRstdExact(RegTensor<float>& variance, RegTensor<fl
     RegTensor<float> oneReg;
     AscendC::Reg::Duplicate(epsilonReg, epsilon, mask);
     AscendC::Reg::Add(variance, variance, epsilonReg, mask);
-    AscendC::Reg::Sqrt(rstd, variance, mask);
+    AscendC::Reg::Sqrt<float, &SQRT_NO_FTZ_MODE>(rstd, variance, mask);
     AscendC::Reg::Duplicate(oneReg, 1.0f, mask);
     AscendC::Reg::Div<float, &kHighPrecisionDiv>(rstd, oneReg, rstd, mask);
 }
 
-template <bool HAS_SCALE, bool HAS_OFFSET>
+template <typename T_X, typename T_MEAN, typename T_VARIANCE, bool HAS_SCALE, bool HAS_OFFSET>
 __aicore__ inline void NormalizeOneSided(RegTensor<float>& x, RegTensor<float>& mean, RegTensor<float>& rstd,
                                          RegTensor<float>& gamma, RegTensor<float>& beta, RegTensor<float>& y,
                                          MaskReg& mask)
 {
     static_assert(HAS_SCALE != HAS_OFFSET, "NormalizeOneSided requires exactly one affine input");
-    AscendC::Reg::Sub(y, x, mean, mask);
     if constexpr (HAS_OFFSET) {
         // Native inference BatchNorm evaluates (x - mean) * rstd + offset as
         // one fused multiply-add.  MulDstAdd preserves that rounding and also
         // removes the redundant multiplication by the implicit scale 1.
+        AscendC::Reg::Sub(y, x, mean, mask);
         AscendC::Reg::MulDstAdd(y, rstd, beta, mask);
-    } else {
+    } else if constexpr (!IsSameType<T_X, float>::value && !IsSameType<T_MEAN, float>::value &&
+                         !IsSameType<T_VARIANCE, float>::value) {
+        // The promoted reference normalizes in FP32 only when x, mean and
+        // variance are all FP16/BF16. Preserve that stage's overflow before
+        // applying scale. Any original FP32 operand makes this stage FP64,
+        // so the mixed-type paths below must recover representable results.
+        AscendC::Reg::Sub(y, x, mean, mask);
         AscendC::Reg::Mul(y, y, rstd, mask);
         AscendC::Reg::Mul(y, y, gamma, mask);
+    } else {
+        RegTensor<float> centered;
+        RegTensor<float> coefficient;
+        RegTensor<float> stable;
+        RegTensor<float> scaledX;
+        RegTensor<float> scaledMean;
+        RegTensor<float> magnitude;
+        MaskReg centeredOverflow;
+        MaskReg normalizedOverflow;
+        MaskReg overflow;
+        MaskReg finiteStable;
+        MaskReg recover;
+        AscendC::Reg::Sub(centered, x, mean, mask);
+        AscendC::Reg::Abs(magnitude, centered, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(centeredOverflow, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Mul(y, centered, rstd, mask);
+        AscendC::Reg::Abs(magnitude, y, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(normalizedOverflow, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Mul(y, y, gamma, mask);
+
+        // Recover a representable result from an overflowing intermediate.
+        // This also supplies the fallback for unrepresentable compensated lanes.
+        AscendC::Reg::Mul(coefficient, rstd, gamma, mask);
+        AscendC::Reg::Mul(stable, centered, coefficient, mask);
+        AscendC::Reg::Mul(scaledX, x, coefficient, mask);
+        AscendC::Reg::Mul(scaledMean, mean, coefficient, mask);
+        AscendC::Reg::Sub(scaledX, scaledX, scaledMean, mask);
+        AscendC::Reg::Select(stable, scaledX, stable, centeredOverflow);
+        AscendC::Reg::Abs(magnitude, stable, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteStable, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Or(overflow, centeredOverflow, normalizedOverflow, mask);
+        AscendC::Reg::And(recover, overflow, finiteStable, mask);
+        AscendC::Reg::Select(y, stable, y, recover);
+        if constexpr (IsSameType<T_X, float>::value && IsSameType<T_VARIANCE, float>::value) {
+            RegTensor<float> negativeMean, zero, high, low, candidate;
+            RegTensor<float> centeredHigh, centeredLow, alternateHigh, alternateLow;
+            MaskReg finiteCandidate, smallProduct, largeProduct, alternateOrder;
+            AscendC::Reg::Muls(negativeMean, mean, -1.0f, mask);
+            AscendC::Reg::Duplicate(zero, 0.0f, mask);
+            Compensated::TwoSum(centeredHigh, centeredLow, x, negativeMean, mask);
+            // beta carries the reciprocal-square-root residual on this path.
+            Compensated::MulPair(high, low, centeredHigh, centeredLow, rstd, beta, mask);
+            AscendC::Reg::Abs(magnitude, high, mask);
+            // The low component needs another FP32 significand below the
+            // leading product. Change order before either component loses range.
+            AscendC::Reg::Compares<float, CMPMODE::LT>(smallProduct, magnitude, 0x1p-102f, mask);
+            AscendC::Reg::Compares<float, CMPMODE::GT>(largeProduct, magnitude, FP32_MAX_FINITE, mask);
+            AscendC::Reg::Or(alternateOrder, smallProduct, largeProduct, mask);
+            Compensated::MulPair(alternateHigh, alternateLow, centeredHigh, centeredLow, gamma, zero, alternateOrder);
+            Compensated::MulPair(alternateHigh, alternateLow, alternateHigh, alternateLow, rstd, beta, alternateOrder);
+            Compensated::MulPair(high, low, high, low, gamma, zero, mask);
+            AscendC::Reg::Select(high, alternateHigh, high, alternateOrder);
+            AscendC::Reg::Select(low, alternateLow, low, alternateOrder);
+            AscendC::Reg::Add(candidate, high, low, mask);
+            AscendC::Reg::Abs(magnitude, candidate, mask);
+            AscendC::Reg::Compares<float, CMPMODE::LE>(finiteCandidate, magnitude, FP32_MAX_FINITE, mask);
+            AscendC::Reg::Select(y, candidate, y, finiteCandidate);
+        }
     }
 }
 
 template <typename T_MEAN, typename T_VARIANCE>
 __aicore__ inline void FoldWithoutAffine(RegTensor<float>& mean, RegTensor<float>& variance, RegTensor<float>& alpha,
-                                         RegTensor<float>& beta, MaskReg& mask, float epsilon, float factor)
+                                         RegTensor<float>& beta, RegTensor<float>& correction, MaskReg& mask,
+                                         float epsilon, float factor)
 {
     RegTensor<float> factorReg;
     RegTensor<float> negFactorReg;
     RegTensor<float> epsilonReg;
     RegTensor<float> oneReg;
+    RegTensor<float> originalVariance;
+    AscendC::Reg::Adds(originalVariance, variance, 0.0f, mask);
     AscendC::Reg::Duplicate(factorReg, factor, mask);
     AscendC::Reg::Duplicate(negFactorReg, -factor, mask);
     AscendC::Reg::Mul(alpha, negFactorReg, mean, mask);
     AscendC::Reg::Mul(variance, variance, factorReg, mask);
     AscendC::Reg::Duplicate(epsilonReg, epsilon, mask);
     AscendC::Reg::Add(variance, variance, epsilonReg, mask);
-    AscendC::Reg::Sqrt(beta, variance, mask);
+    AscendC::Reg::Sqrt<float, &SQRT_NO_FTZ_MODE>(beta, variance, mask);
     AscendC::Reg::Duplicate(oneReg, 1.0f, mask);
     AscendC::Reg::Div(beta, oneReg, beta, mask);
-    RoundTripFp32<T_MEAN>(alpha, mask);
-    RoundTripFp32<T_VARIANCE>(beta, mask);
+    if constexpr (IsSameType<T_MEAN, float>::value && IsSameType<T_VARIANCE, float>::value) {
+        if (factor > 1.0f && factor <= FP32_MAX_FINITE) {
+            // factor * variance can overflow although its reciprocal square
+            // root is representable. Scale epsilon before the square root.
+            RegTensor<float> scaledEpsilon;
+            RegTensor<float> root;
+            RegTensor<float> factorRoot;
+            RegTensor<float> stableBeta;
+            MaskReg overflow;
+            MaskReg finiteVariance;
+            MaskReg recover;
+            AscendC::Reg::Compares<float, CMPMODE::GT>(overflow, variance, FP32_MAX_FINITE, mask);
+            AscendC::Reg::Compares<float, CMPMODE::LE>(finiteVariance, originalVariance, FP32_MAX_FINITE, mask);
+            AscendC::Reg::And(recover, overflow, finiteVariance, mask);
+            AscendC::Reg::Div(scaledEpsilon, epsilonReg, factorReg, mask);
+            AscendC::Reg::Add(root, originalVariance, scaledEpsilon, mask);
+            AscendC::Reg::Sqrt(root, root, mask);
+            AscendC::Reg::Sqrt(factorRoot, factorReg, mask);
+            AscendC::Reg::Div(stableBeta, oneReg, factorRoot, mask);
+            AscendC::Reg::Div(stableBeta, stableBeta, root, mask);
+            AscendC::Reg::Select(beta, stableBeta, beta, recover);
+        }
+    }
+    AscendC::Reg::Duplicate(correction, 0.0f, mask);
+    if constexpr (IsSameType<T_MEAN, float>::value && IsSameType<T_VARIANCE, float>::value) {
+        // For an overflowing shift, apply its finite contribution after the
+        // multiply: x * beta - mean * (factor * beta).
+        RegTensor<float> magnitude;
+        RegTensor<float> stableCorrection;
+        RegTensor<float> zero;
+        MaskReg overflow;
+        MaskReg finiteMean;
+        MaskReg finiteShift;
+        MaskReg finiteCorrection;
+        MaskReg recover;
+        AscendC::Reg::Abs(magnitude, alpha, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(overflow, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Abs(magnitude, mean, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteMean, magnitude, FP32_MAX_FINITE, overflow);
+        AscendC::Reg::Abs(magnitude, factorReg, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteShift, magnitude, FP32_MAX_FINITE, finiteMean);
+        AscendC::Reg::Mul(stableCorrection, negFactorReg, beta, mask);
+        AscendC::Reg::Mul(stableCorrection, mean, stableCorrection, mask);
+        AscendC::Reg::Abs(magnitude, stableCorrection, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteCorrection, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::And(recover, finiteShift, finiteCorrection, mask);
+        AscendC::Reg::Duplicate(zero, 0.0f, mask);
+        AscendC::Reg::Select(alpha, zero, alpha, recover);
+        // A nonfinite correction also records that the shift overflow came
+        // from finite inputs, so an infinite x keeps its own IEEE sign.
+        AscendC::Reg::Select(correction, stableCorrection, zero, finiteShift);
+    }
 }
 
-template <typename T_MEAN, typename T_VARIANCE>
+template <typename T_MEAN, typename T_VARIANCE, typename T_SCALE, typename T_OFFSET>
 __aicore__ inline void FoldWithAffine(RegTensor<float>& mean, RegTensor<float>& variance, RegTensor<float>& scale,
                                       RegTensor<float>& offset, RegTensor<float>& alpha, RegTensor<float>& beta,
                                       MaskReg& mask, float epsilon)
 {
     RegTensor<float> epsilonReg;
     RegTensor<float> oneReg;
+    RegTensor<float> inverseSqrt;
+    RegTensor<float> magnitude;
+    MaskReg divisionOverflow;
+    MaskReg finiteQuotient;
+    MaskReg shiftOverflow;
+    MaskReg alphaOverflow;
+    MaskReg overflow;
     AscendC::Reg::Duplicate(epsilonReg, epsilon, mask);
     AscendC::Reg::Add(variance, variance, epsilonReg, mask);
-    AscendC::Reg::Sqrt(variance, variance, mask);
+    AscendC::Reg::Sqrt<float, &SQRT_NO_FTZ_MODE>(variance, variance, mask);
     AscendC::Reg::Duplicate(oneReg, 1.0f, mask);
-    AscendC::Reg::Div(beta, oneReg, variance, mask);
-    AscendC::Reg::Mul(beta, scale, beta, mask);
+    // A reciprocal error can move the final low-precision output across a
+    // rounding boundary after folding. Preserve subnormal division inputs.
+    static constexpr AscendC::Reg::DivSpecificMode kHighPrecisionDiv = {MaskMergeMode::ZEROING, false,
+                                                                        AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+    AscendC::Reg::Div<float, &kHighPrecisionDiv>(inverseSqrt, oneReg, variance, mask);
+    AscendC::Reg::Mul(beta, scale, inverseSqrt, mask);
     AscendC::Reg::Div(alpha, offset, scale, mask);
+    if constexpr (IsSameType<T_MEAN, float>::value && IsSameType<T_VARIANCE, float>::value) {
+        // Record the division before multiplying by sqrt: an overflowing
+        // quotient followed by sqrt(0) would otherwise become a false NaN.
+        AscendC::Reg::Abs(magnitude, alpha, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(divisionOverflow, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteQuotient, magnitude, FP32_MAX_FINITE, mask);
+    }
     AscendC::Reg::Mul(alpha, alpha, variance, mask);
+    if constexpr (IsSameType<T_MEAN, float>::value && IsSameType<T_VARIANCE, float>::value) {
+        AscendC::Reg::Abs(magnitude, alpha, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(shiftOverflow, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Or(overflow, divisionOverflow, shiftOverflow, mask);
+    }
     AscendC::Reg::Sub(alpha, alpha, mean, mask);
-    RoundTripFp32<T_MEAN>(alpha, mask);
-    RoundTripFp32<T_VARIANCE>(beta, mask);
+    RegTensor<float> zero;
+    AscendC::Reg::Duplicate(zero, 0.0f, mask);
+    if constexpr (IsSameType<T_MEAN, float>::value && IsSameType<T_VARIANCE, float>::value) {
+        MaskReg combinedOverflow;
+        AscendC::Reg::Abs(magnitude, alpha, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(alphaOverflow, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Or(combinedOverflow, overflow, alphaOverflow, mask);
+
+        // Keep scale separate when folding FP32 parameters would lose range.
+        // The cached scale is one for the ordinary folded path.
+        MaskReg betaOverflow;
+        MaskReg betaUnderflow;
+        MaskReg unsafeBeta;
+        MaskReg finiteScale;
+        MaskReg nonzeroScale;
+        MaskReg finiteReciprocal;
+        MaskReg splitCandidate;
+        MaskReg splitBeta;
+        AscendC::Reg::Abs(magnitude, beta, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(betaOverflow, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LT>(betaUnderflow, magnitude, 0x1p-126f, mask);
+        AscendC::Reg::Or(unsafeBeta, betaOverflow, betaUnderflow, mask);
+        AscendC::Reg::Abs(magnitude, scale, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteScale, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(nonzeroScale, magnitude, 0.0f, finiteScale);
+        AscendC::Reg::Abs(magnitude, inverseSqrt, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteReciprocal, magnitude, FP32_MAX_FINITE, nonzeroScale);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(splitCandidate, magnitude, 0.0f, finiteReciprocal);
+        AscendC::Reg::And(splitBeta, splitCandidate, unsafeBeta, mask);
+        AscendC::Reg::Select(beta, inverseSqrt, beta, splitBeta);
+        AscendC::Reg::Select(scale, scale, oneReg, splitBeta);
+
+        RegTensor<float> centeredShift;
+        MaskReg finiteRoot;
+        MaskReg recover;
+        MaskReg finiteOffset;
+        AscendC::Reg::Abs(magnitude, variance, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteRoot, magnitude, FP32_MAX_FINITE, combinedOverflow);
+        AscendC::Reg::And(recover, finiteRoot, nonzeroScale, mask);
+        AscendC::Reg::Abs(magnitude, offset, mask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteOffset, magnitude, FP32_MAX_FINITE, recover);
+        if constexpr (!IsSameType<T_SCALE, float>::value && !IsSameType<T_OFFSET, float>::value) {
+            // The affine quotient is evaluated before it meets the wider
+            // statistics. Its FP32 overflow remains part of the folding.
+            AscendC::Reg::And(finiteOffset, finiteOffset, finiteQuotient, mask);
+        }
+        AscendC::Reg::Sub(centeredShift, zero, mean, mask);
+        AscendC::Reg::Select(alpha, centeredShift, alpha, finiteOffset);
+        AscendC::Reg::Select(offset, offset, zero, finiteOffset);
+    } else {
+        // Low-precision statistics retain FP32 folding, including its IEEE
+        // special values; only their extra FP16/BF16 materializations are removed.
+        AscendC::Reg::Duplicate(scale, 1.0f, mask);
+        AscendC::Reg::Duplicate(offset, 0.0f, mask);
+    }
+}
+
+template <typename T_X, bool HAS_SCALE>
+__aicore__ inline void ApplyCorrectedFoldedAffine(RegTensor<float>& x, RegTensor<float>& alpha, RegTensor<float>& beta,
+                                                  RegTensor<float>& scale, RegTensor<float>& correction,
+                                                  RegTensor<float>& y, MaskReg& mask)
+{
+    AscendC::Reg::Add(y, x, alpha, mask);
+    AscendC::Reg::Mul(y, y, beta, mask);
+    if constexpr (HAS_SCALE) {
+        AscendC::Reg::Mul(y, y, scale, mask);
+    }
+    AscendC::Reg::Add(y, y, correction, mask);
+    if constexpr (!HAS_SCALE) {
+        RegTensor<float> magnitude;
+        RegTensor<float> scaledX;
+        MaskReg infiniteX;
+        MaskReg infiniteCorrection;
+        MaskReg recover;
+        AscendC::Reg::Abs(magnitude, x, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(infiniteX, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::Abs(magnitude, correction, mask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(infiniteCorrection, magnitude, FP32_MAX_FINITE, mask);
+        AscendC::Reg::And(recover, infiniteX, infiniteCorrection, mask);
+        AscendC::Reg::Mul(scaledX, x, beta, mask);
+        AscendC::Reg::Select(y, scaledX, y, recover);
+    }
 }
 
 template <typename T_X>
@@ -244,7 +459,6 @@ __aicore__ inline void ApplyFoldedAffine(RegTensor<float>& x, RegTensor<float>& 
                                          RegTensor<float>& y, MaskReg& mask)
 {
     AscendC::Reg::Add(y, x, alpha, mask);
-    RoundTripFp32<T_X>(y, mask);
     AscendC::Reg::Mul(y, y, beta, mask);
 }
 
@@ -256,9 +470,7 @@ __aicore__ inline void ApplyPreFoldedAffine(RegTensor<float>& x, RegTensor<float
     static_assert(!HAS_OFFSET || HAS_SCALE, "mode=0 does not support offset without scale");
     ApplyFoldedAffine<T_X>(x, alpha, beta, y, mask);
     if constexpr (HAS_SCALE) {
-        // BNInferenceD materializes the base Mul in x.dtype before the optional
-        // affine stage promotes it back to FP32 on supported products.
-        RoundTripFp32<T_X>(y, mask);
+        // Keep intermediates in FP32 until the final output conversion.
         AscendC::Reg::Mul(y, y, scale, mask);
         if constexpr (HAS_OFFSET) {
             AscendC::Reg::Add(y, y, offset, mask);

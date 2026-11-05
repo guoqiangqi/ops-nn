@@ -1,7 +1,5 @@
 # aclnnDynamicDualLevelMxQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/dynamic_dual_level_mx_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -174,7 +172,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT4_E2M1</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>level0ScaleOut (aclTensor*)</td>
@@ -184,7 +182,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>level1ScaleOut (aclTensor*)</td>
@@ -194,7 +192,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>

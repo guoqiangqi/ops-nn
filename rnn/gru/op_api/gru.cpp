@@ -19,6 +19,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 namespace l0op {
@@ -37,14 +38,16 @@ Gru(const aclTensor* input, const aclTensor* weightInput, const aclTensor* weigh
     L0_DFX(Gru, input, weightInput, weightHidden, biasInput, biasHidden, seqLengthOptional, initHOptional, direction,
            train, yOut, outputHOut, rOut, zOut, nOut, nHOut);
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93 && !Ops::NN::AclnnUtil::IsRegbase()) {
         return gruNullptrInner;
     }
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         Gru, OP_INPUT(input, weightInput, weightHidden, biasInput, biasHidden, seqLengthOptional, initHOptional),
         OP_OUTPUT(yOut, outputHOut, rOut, zOut, nOut, nHOut), OP_ATTR(direction, train));
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Gru ADD_TO_LAUNCHER_LIST_AICORE failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Gru ADD_TO_LAUNCHER_LIST_AICORE failed; propagate the lower-layer first error."),
              return gruNullptrInner);
 
     return std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*>(yOut, outputHOut, rOut,
