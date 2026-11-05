@@ -21,4 +21,4 @@ dependencies = ["cannbot-dsl>=0.8.0", "torch", "pytest"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-ops = ["_native/*.json", "_native/operators/*/*.json", "_native/operators/*/variants/*/*", "_aicpu/*.so"]
+ops = ["_mc2/*", "_mc2_sources/*", "_mc2_sources/tuner/*", "_native/*.json", "_native/operators/*/*.json", "_native/operators/*/variants/*/*", "_aicpu/*.so"]
