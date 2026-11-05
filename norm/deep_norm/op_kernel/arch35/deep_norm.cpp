@@ -12,7 +12,7 @@
  */
 
 /*!
- * \file deep_norm_apt.cpp
+ * \file deep_norm.cpp
  * \brief DeepNorm kernel entry (arch35 / Ascend950).
  *
  * The framework defines DTYPE_X for the x/gx/beta/gamma/y dtype and compiles one
