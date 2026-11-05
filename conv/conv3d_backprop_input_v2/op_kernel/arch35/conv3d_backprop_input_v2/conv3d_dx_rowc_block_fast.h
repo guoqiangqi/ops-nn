@@ -195,11 +195,12 @@ static __aicore__ inline void IssueB1LoadFast(Intf* self, uint64_t srcOff, uint3
 // 目标 ~50 条标量指令/迭代(原 ~410)
 // ============================================================
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
-static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
-                                                LocalTensor<typename Intf::SrcBT>& l0b,
-                                                LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,
-                                                int64_t curDoutIdx, bool isFirstDk, uint8_t& l0PingPongFlag,
-                                                bool isLastKd)
+__attribute__((noinline)) static __aicore__ void ComputeForKIterV2(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
+                                                                   LocalTensor<typename Intf::SrcBT>& l0b,
+                                                                   LocalTensor<typename Intf::L0cT>& l0c,
+                                                                   uint64_t curInnerKdIdx, int64_t curDoutIdx,
+                                                                   bool isFirstDk, uint8_t& l0PingPongFlag,
+                                                                   bool isLastKd)
 {
     const uint64_t kIter = self->ctx.kIter_;
     uint32_t curStepKa = self->ctx.curStepKa_;

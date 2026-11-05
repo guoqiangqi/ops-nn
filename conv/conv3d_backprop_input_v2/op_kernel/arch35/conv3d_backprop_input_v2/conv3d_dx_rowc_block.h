@@ -363,7 +363,8 @@ protected:
         this->fullLoadBiasFlag_ = false;
     }
 
-    __aicore__ inline void PrefetchNextRoundA1Head(uint64_t nextBasicIdx, uint64_t singleCoreM, uint32_t singleCoreCin)
+    __attribute__((noinline)) __aicore__ void PrefetchNextRoundA1Head(uint64_t nextBasicIdx, uint64_t singleCoreM,
+                                                                      uint32_t singleCoreCin)
     {
         // 跨块预取shadow参数预计算: 计算下一轮基本块的GM地址/起始索引/块尺寸,
         // 存入ctx的xblk*字段(不修改当前块使用的ctx字段)。
@@ -489,21 +490,24 @@ protected:
                 this->CrossCoreWaitVecTrans();
             }
 
-            // B1块间驻留复用: 消费上一轮武装的keep决定(本块是否跳过B1重装),
-            // 必须先于本块的武装(武装会写b1KeepNext_供下一块消费)
-            if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-                this->dedx_.ctx.b1KeepActive_ = this->dedx_.ctx.b1KeepNext_;
-                this->dedx_.ctx.b1KeepNext_ = 0;
-            }
+            // B1块间驻留换手与跨块预取武装: 资格已在 InitParams 判定为 featuresActive_
+            // (Init 期不变量, 见IsCrossBlockPreloadEligible), 不满足时整段跳过,
+            // 块循环仅付一次位测试; 预取条件(存在下一块且group单平面)与原准入一致
+            if (unlikely(this->dedx_.ctx.featuresActive_ != 0)) {
+                // B1块间驻留换手: 消费上一轮武装的keep决定(本块是否跳过B1重装),
+                // 必须先于本块的武装(武装会写b1KeepNext_供下一块消费)
+                if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+                    this->dedx_.ctx.b1KeepActive_ = this->dedx_.ctx.b1KeepNext_;
+                    this->dedx_.ctx.b1KeepNext_ = 0;
+                }
 
-            // 跨块预取shadow预计算: 在当前轮IterateAll之前写入下一块的寻址参数,
-            // K循环最后窗口的preload点读取shadow发出A1搬运(MTE2与计算重叠)。
-            // 门控前置(IsCrossBlockPreloadEligible): 特性不生效的配置(如dk!=1/非ORDER_N等)
-            // 整块跳过预计算, 避免白付PrefetchNextRoundA1Head的索引换入换出开销
-            if (j + 1 < this->calRound_ && group == 1 && this->dedx_.IsCrossBlockPreloadEligible()) {
-                this->PrefetchNextRoundA1Head(basicIdx, singleCoreM, singleCoreCin);
-            } else {
-                this->dedx_.ctx.xblkPreloadValid_ = 0;
+                // 跨块预取shadow预计算: 在当前轮IterateAll之前写入下一块的寻址参数,
+                // K循环最后窗口的preload点读取shadow发出A1搬运(MTE2与计算重叠)
+                if (j + 1 < this->calRound_ && group == 1) {
+                    this->PrefetchNextRoundA1Head(basicIdx, singleCoreM, singleCoreCin);
+                } else {
+                    this->dedx_.ctx.xblkPreloadValid_ = 0;
+                }
             }
 
             if (unlikely(this->hasBias_)) {

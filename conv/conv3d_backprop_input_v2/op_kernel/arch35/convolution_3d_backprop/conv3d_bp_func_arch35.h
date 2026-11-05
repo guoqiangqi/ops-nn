@@ -302,6 +302,9 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
 }
 
 template <class Intf>
+static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self);
+
+template <class Intf>
 __aicore__ inline void InitParams(Intf* self)
 {
     InitSingleShapeParams<Intf>(self);
@@ -341,6 +344,9 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.b1KeepHeadValid_ = 0;
     self->ctx.b1KeepG2Valid_ = 0;
     self->ctx.isLastIter_ = 0;
+    // 跨块预取/b1Keep 资格一次判定(准入条件均为 Init 期不变量, 见IsCrossBlockPreloadEligible):
+    // 块循环与触发点以一次位测试替代每块的完整准入检查, 不满足时整段落入冷路径
+    self->ctx.featuresActive_ = IsCrossBlockPreloadEligible<Intf>(self) ? 1 : 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
@@ -494,6 +500,32 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     const uint32_t strideD = self->ctx.tiling_->strideD;
     const int64_t strideDMulDout = self->ctx.tiling_->dout * strideD;
     const bool strideDgtOne = strideD > 1;
+    // 重构版 V2 K 循环(参数预计算+精简循环体), 不满足准入的模板走原路径
+    // 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
+    // stepK 尾部切换: kIterStepKaTail==0 时整个K循环是一个尾窗, 必须从 kIdx=0 切换
+    // stepKa/stepKb 与 tailK/baseK 可不相等
+    // 支持 strideH/strideW > 1 和 realWoSize < wo
+    // 允许 KS-HW + KS-H: A1 参数复用原 CalcA1*Dn2NzLoadParams
+    //   (KS-HW 走4KernelSplit分支含subPad裁剪/realWo收缩/逐行拷贝, KS-H strideH视作1),
+    //   B1 走 ForKernelSplit* 变体, 负 backpropPad 由 4KernelSplit 处理
+    // 排除 DHWCN/FRACTAL_Z 布局与 int8(A16W8 Fz)、ENLARGE(AIV transdata)
+    // 准入在块入口一次判定存本地位: kIter_/splitIndex_ 仅在块边界(子kernel切换)刷新,
+    // 块内不变; kd循环仅剩一次位测试, 避免多字段读取比较留在热循环(取指窗/标量开销)
+    bool v2Active = false;
+    {
+        constexpr bool v2XTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
+                                    Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
+                      !hasBias && Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && v2XTypeOk &&
+                      !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+            // KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
+            const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
+                                  self->ctx.tiling_->backpropPadRight >= 0) ||
+                                 (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
+            v2Active = !self->ctx.enableSplitK_ && !self->ctx.curEnableFullLoad_ && self->ctx.tiling_->al1Pbuffer > 1 &&
+                       self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER && v2PadOk;
+        }
+    }
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
         if (EnableVecGroupEnlarge(self)) {
@@ -507,32 +539,11 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         const bool isLastKd = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk);
-        // 重构版 V2 K 循环(参数预计算+精简循环体), 不满足准入的模板走原路径
-        // 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
-        // stepK 尾部切换: kIterStepKaTail==0 时整个K循环是一个尾窗, 必须从 kIdx=0 切换
-        // stepKa/stepKb 与 tailK/baseK 可不相等
-        // 支持 strideH/strideW > 1 和 realWoSize < wo
-        // 允许 KS-HW + KS-H: A1 参数复用原 CalcA1*Dn2NzLoadParams
-        //   (KS-HW 走4KernelSplit分支含subPad裁剪/realWo收缩/逐行拷贝, KS-H strideH视作1),
-        //   B1 走 ForKernelSplit* 变体, 负 backpropPad 由 4KernelSplit 处理
-        // 排除 DHWCN/FRACTAL_Z 布局与 int8(A16W8 Fz)、ENLARGE(AIV transdata)
-        constexpr bool v2XTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
-                                    Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
-        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
-                      !hasBias && Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && v2XTypeOk &&
-                      !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-            // V2 Phase2 已实现复杂分支 dn2Nz 参数 + fmatrix woExpand + srcAOff hoOffset strideH 修正
-            // KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
-            const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
-                                  self->ctx.tiling_->backpropPadRight >= 0) ||
-                                 (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
-            if (!self->ctx.enableSplitK_ && !self->ctx.curEnableFullLoad_ && self->ctx.tiling_->al1Pbuffer > 1 &&
-                self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER && v2PadOk) {
-                ComputeForKIterV2<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                        l0PingPongFlag, isLastKd);
-                isFirstDk = false;
-                continue;
-            }
+        if (unlikely(v2Active)) {
+            ComputeForKIterV2<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
+                                                    l0PingPongFlag, isLastKd);
+            isFirstDk = false;
+            continue;
         }
         if (self->ctx.kSCoutFullLoad_) {
             ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
@@ -1113,10 +1124,11 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMStart, uint64_t nextDin,
-                                                   int32_t nextHoStart, uint32_t nextMIter, uint32_t nextTailM,
-                                                   uint32_t nextSingleCin, uint8_t nextSameWeightB,
-                                                   uint32_t nextBatchCoreIdx)
+__attribute__((noinline)) static __aicore__ void ArmCrossBlockPreload(Intf* self, uint64_t nextMStart, uint64_t nextDin,
+                                                                      int32_t nextHoStart, uint32_t nextMIter,
+                                                                      uint32_t nextTailM, uint32_t nextSingleCin,
+                                                                      uint8_t nextSameWeightB,
+                                                                      uint32_t nextBatchCoreIdx)
 {
     // 允许 KS-HW: 块边界的 split 状态自同步(见IsCrossBlockPreloadEligible注释),
     // 武装点所见 splitIndex_/filterW/H/kIter_/stepK 即下一块首子kernel的正确值;
@@ -1253,7 +1265,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
 // 修复: 仅当 kIdx+stepKb >= kIter(B侧预载窗口同迭代已耗尽, 无后续B预载冲突)时
 // 才执行B1头预取; 否则跳过, 下一块正常自装载。
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
+__attribute__((noinline)) static __aicore__ void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
 {
     if (unlikely(self->ctx.xblkPreloadValid_ == 0)) {
         return;

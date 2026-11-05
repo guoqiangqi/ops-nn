@@ -205,6 +205,9 @@ public:
         // InitParams 置 0, 记录时置 1, 终结释放时清 0。
         DEFINE_STUCT_FIELD(uint8_t, b1KeepHeadValid_);
         DEFINE_STUCT_FIELD(uint8_t, b1KeepG2Valid_);
+        // 跨块预取/b1Keep 特性资格位: InitParams 调用 IsCrossBlockPreloadEligible 一次判定
+        // (准入条件全部为 Init 期不变量), 块循环以一次位测试替代每块的完整准入检查
+        DEFINE_STUCT_FIELD(uint8_t, featuresActive_);
         DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;

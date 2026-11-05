@@ -137,7 +137,7 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
     if (nextKIdx >= self->ctx.kIter_) {
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0 && isLastKd) {
+            if (l0aKIdx == 0 && isLastKd && unlikely(self->ctx.featuresActive_ != 0) && self->ctx.isLastIter_ != 0) {
                 Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
             }
         }
