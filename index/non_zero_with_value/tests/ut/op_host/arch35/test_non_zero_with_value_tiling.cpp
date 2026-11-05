@@ -17,7 +17,7 @@
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "index/non_zero_with_value/op_graph/non_zero_with_value_proto.h"
+#include "../../../../op_graph/non_zero_with_value_proto.h"
 
 using namespace ge;
 using namespace ut_util;
