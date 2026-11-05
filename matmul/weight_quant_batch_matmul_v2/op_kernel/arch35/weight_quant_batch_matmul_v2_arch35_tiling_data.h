@@ -105,6 +105,15 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
+struct WeightQuantBatchMatmulV2ASWSingleBlockCoreTilingData {
+    uint64_t aOffset = 0;
+    uint64_t bOffset = 0;
+    uint64_t cOffset = 0;
+    uint64_t nOffset = 0;
+    uint32_t singleM = 0;
+    uint32_t singleN = 0;
+};
+
 // ASW kernel 专用平铺 tiling 结构：基础块/尾块参数 + wqbmmv2 量化与多 batch 参数
 struct WeightQuantBatchMatmulV2ASWCustomTilingDataParams {
     uint32_t usedCoreNum = 0;
@@ -137,6 +146,13 @@ struct WeightQuantBatchMatmulV2ASWCustomTilingDataParams {
     uint64_t batchC3 = 0;
     uint64_t batchC4 = 0;
     uint64_t biasWithBatch = 0;
+    uint32_t aL1Bytes = 0;
+    uint32_t bL1Bytes = 0;
+    uint32_t scaleL1Bytes = 0;
+    uint32_t bL1ByteOffset = 0;
+    uint32_t scaleL1ByteOffset = 0;
+    uint32_t biasL1ByteOffset = 0;
+    WeightQuantBatchMatmulV2ASWSingleBlockCoreTilingData coreParams[8];
 };
 #pragma pack(pop)
 

@@ -59,7 +59,7 @@ constexpr MatmulConfig MM_CFG_RELU_MULTI_BATCH_NO_BATCH_OUT = [] {
     return cfg;
 }();
 
-// ASW kernel（SUB_ALGO_ASW）：tiling/输入布局与底座一致，仅追加 FusedOpType::RELU 模板参数。
+// ASW kernel（SUB_ALGO_ASW）：tiling/输入布局与底座一致，追加 HAS_BIAS 和 FusedOpType::RELU 模板参数。
 // bias dtype 由 tiling key 位 34（IS_BIAS_INT32）在编译期条件分派（对齐底座
 // weight_quant_batch_matmul_v2.cpp:155 的 conditional_t 模式）——binary 组合去重不含
 // optional 输入（bias）的 dtype，DTYPE_BIAS 宏不可靠，单 binary 双 dtype 由此承载
@@ -105,7 +105,7 @@ __global__ __aicore__ void fused_weight_quant_mat_mul(GM_ADDR x, GM_ADDR weight,
                   SUB_ALGORITHM == FWQM_SUB_ALGO_ASW) {
         // ASW（手写 CustomMmad kernel）：relu 由 FixpipeOut 的 fixpipeParams.reluEn 随路生效
         INVOKE_FUSED_WEIGHT_QUANT_BMM_OP_ASW_IMPL(WeightQuantBatchMatmulV2ASWKernel, TRANS_A, TRANS_B, antiQuantType,
-                                                  false, quantType, FusedOpType::RELU);
+                                                  false, quantType, HAS_BIAS, FusedOpType::RELU);
     } else if constexpr (FUSED_OPTYPE == FWQM_FUSED_OPTYPE_RELU && SOC_VERSION_TYPE == FWQM_SOC_SUPPORT_MMAD_S8S4 &&
                          SUB_ALGORITHM == FWQM_SUB_ALGO_ITERATE_BATCH) {
         INVOKE_FUSED_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(WeightQuantBatchMatmulV2IterBatchKernel, TRANS_A, TRANS_B,
