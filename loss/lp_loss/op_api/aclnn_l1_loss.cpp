@@ -101,13 +101,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, cons
     }
 
     // LpLoss算子入参和出参的dtype一致，检查out的数据类型是否在支持列表内。
-    // out与promoteType不一致时，由后续l0op::Cast按互转换关系（浮点/整型互转）完成写入，
-    // 不再按CanCast收紧（CanCast拒绝浮点转整型，与conversion_relationship及out dtype声明不一致）。
-    if (!CheckType(out->GetDataType(), dtypeSupportList)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out dtype %s should be in dtype support list %s.",
-                op::ToString(out->GetDataType()).GetString(), op::ToString(dtypeSupportList).GetString());
-        return false;
-    }
+    OP_CHECK_RESULT_DTYPE_CAST_FAILED(promoteType, out->GetDataType(), return false);
     return true;
 }
 
