@@ -44,8 +44,6 @@ from .flash_kda_metadata import (
     TEMPLATE_STAGED,
     WORKSPACE_SLOTS,
 )
-from .flash_kda_staged_tail import flash_kda_tail_kernel
-from .flash_kda_pipeline1 import flash_kda_pipeline1_kernel, flash_kda_pipeline1_tail_kernel
 from . import flash_kda_staged as _staged_template
 from .flash_kda_staged import (
     StageOneVector,
@@ -53,10 +51,16 @@ from .flash_kda_staged import (
     allocate_qk_exchange_workspace,
     allocate_stage1_workspace,
     run_staged_flash_kda,
-    run_warped_flash_kda,
     _compile_flash_kda as compile_staged_kernel,
     _device_block_num as staged_device_block_num,
 )
+from .flash_kda_staged import (
+    StageOneVectorRow32Pipeline1,
+    run_staged_flash_kda_tail,
+    run_staged_pipeline1,
+    run_staged_pipeline1_tail,
+)
+from .flash_kda_warped import run_warped_flash_kda
 from .flash_kda_persistent import (
     run_persistent_flash_kda,
     _compile_flash_kda as compile_persistent_kernel,
@@ -195,6 +199,161 @@ class flash_kda_kernel:
                     gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_A_log, gm_dt_bias, gm_identity16, gm_qk_exchange,
                     gm_O, gm_state_out, gm_metadata, scale_value, lower_bound,
                 )
+
+
+# Dispatch kernels share the metadata-selected staged, persistent and warped routes.
+@kernel(
+    profile=cannbotdsl.ProfileSpec(
+        name="flash_kda", op_type="FlashKDA",
+        inputs=("gm_K", "gm_V", "gm_Q", "gm_beta", "gm_g", "gm_A_log", "gm_dt_bias", "gm_state_in", "gm_metadata",),
+        outputs=("gm_O",), inouts=("gm_state_out",),
+    ),
+)
+class flash_kda_tail_kernel:
+    def __init__(self, vector_type=StageOneVector, guard_padded=False):
+        self.vector_type = vector_type
+        self.guard_padded = guard_padded
+
+    def __call__(
+        self,
+        gm_K: Tensor,
+        gm_V: Tensor,
+        gm_Q: Tensor,
+        gm_beta: Tensor,
+        gm_g: Tensor,
+        gm_qk_exchange: Tensor,
+        gm_A_log: Tensor,
+        gm_dt_bias: Tensor,
+        gm_k_restored: Tensor,
+        gm_gamma: Tensor,
+        gm_q_decayed: Tensor,
+        gm_w: Tensor,
+        gm_Mqk: Tensor,
+        gm_U: Tensor,
+        gm_O: Tensor,
+        gm_state_in: Tensor,
+        gm_state_out: Tensor,
+        gm_identity16: Tensor,
+        gm_metadata: Tensor,
+        scale_value: float,
+        lower_bound: float,
+    ):
+        block_num = get_block_num()
+        if (
+            gm_metadata[HEADER_MAGIC] == MAGIC
+            and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION
+            and (gm_metadata[HEADER_STATUS] == STATUS_OK)
+            and (gm_metadata[HEADER_CORE_NUM] == block_num)
+            and (
+                gm_metadata[HEADER_TEMPLATE] == TEMPLATE_STAGED
+                or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT
+                or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_WARPED
+            )
+        ):
+            selected_template = gm_metadata[HEADER_TEMPLATE]
+            if selected_template == TEMPLATE_STAGED:
+                if const_expr(self.guard_padded):
+                    if gm_metadata[HEADER_HAS_CU] == 1:
+                        onchip_rewind(reset_sync_id=True)
+                        run_staged_flash_kda_tail(
+                            gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma,
+                            gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata,
+                            scale_value, lower_bound, vector_type=StageOneVector,
+                        )
+                    else:
+                        onchip_rewind(reset_sync_id=True)
+                        run_staged_flash_kda_tail(
+                            gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma,
+                            gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata,
+                            scale_value, lower_bound, vector_type=self.vector_type,
+                        )
+                else:
+                    onchip_rewind(reset_sync_id=True)
+                    run_staged_flash_kda_tail(
+                        gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma,
+                        gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata,
+                        scale_value, lower_bound, vector_type=self.vector_type,
+                    )
+            elif selected_template == TEMPLATE_WARPED:
+                if const_expr(self.guard_padded):
+                    if gm_metadata[HEADER_HAS_CU] == 1:
+                        onchip_rewind(reset_sync_id=True)
+                        run_warped_flash_kda(
+                            gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma,
+                            gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata,
+                            scale_value, lower_bound, vector_type=StageOneVector,
+                        )
+                    else:
+                        onchip_rewind(reset_sync_id=True)
+                        run_warped_flash_kda(
+                            gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma,
+                            gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata,
+                            scale_value, lower_bound, vector_type=self.vector_type,
+                        )
+                else:
+                    onchip_rewind(reset_sync_id=True)
+                    run_warped_flash_kda(
+                        gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma,
+                        gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata,
+                        scale_value, lower_bound, vector_type=self.vector_type,
+                    )
+            else:
+                onchip_rewind(reset_sync_id=True)
+                run_persistent_flash_kda(
+                    gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_A_log, gm_dt_bias, gm_identity16, gm_qk_exchange,
+                    gm_O, gm_state_out, gm_metadata, scale_value, lower_bound,
+                )
+
+@kernel(profile=cannbotdsl.ProfileSpec(name='flash_kda', op_type='FlashKDA', inputs=('gm_K', 'gm_V', 'gm_Q', 'gm_beta', 'gm_g', 'gm_A_log', 'gm_dt_bias', 'gm_state_in', 'gm_metadata'), outputs=('gm_O',), inouts=('gm_state_out',)))
+class flash_kda_pipeline1_kernel:
+
+    def __call__(self, gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor, gm_g: Tensor, gm_qk_exchange: Tensor, gm_A_log: Tensor, gm_dt_bias: Tensor, gm_k_restored: Tensor, gm_gamma: Tensor, gm_q_decayed: Tensor, gm_w: Tensor, gm_Mqk: Tensor, gm_U: Tensor, gm_O: Tensor, gm_state_in: Tensor, gm_state_out: Tensor, gm_identity16: Tensor, gm_metadata: Tensor, scale_value: float, lower_bound: float):
+        block_num = get_block_num()
+        if gm_metadata[HEADER_MAGIC] == MAGIC and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION and (gm_metadata[HEADER_STATUS] == STATUS_OK) and (gm_metadata[HEADER_CORE_NUM] == block_num) and (gm_metadata[HEADER_TEMPLATE] == TEMPLATE_STAGED or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_WARPED):
+            selected_template = gm_metadata[HEADER_TEMPLATE]
+            if selected_template == TEMPLATE_STAGED:
+                if gm_metadata[HEADER_HAS_CU] == 1:
+                    onchip_rewind(reset_sync_id=True)
+                    run_staged_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector)
+                else:
+                    onchip_rewind(reset_sync_id=True)
+                    run_staged_pipeline1(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVectorRow32Pipeline1)
+            elif selected_template == TEMPLATE_WARPED:
+                if gm_metadata[HEADER_HAS_CU] == 1:
+                    onchip_rewind(reset_sync_id=True)
+                    run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector)
+                else:
+                    onchip_rewind(reset_sync_id=True)
+                    run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVectorRow32)
+            else:
+                onchip_rewind(reset_sync_id=True)
+                run_persistent_flash_kda(gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_A_log, gm_dt_bias, gm_identity16, gm_qk_exchange, gm_O, gm_state_out, gm_metadata, scale_value, lower_bound)
+
+
+@kernel(profile=cannbotdsl.ProfileSpec(name='flash_kda', op_type='FlashKDA', inputs=('gm_K', 'gm_V', 'gm_Q', 'gm_beta', 'gm_g', 'gm_A_log', 'gm_dt_bias', 'gm_state_in', 'gm_metadata'), outputs=('gm_O',), inouts=('gm_state_out',)))
+class flash_kda_pipeline1_tail_kernel:
+
+    def __call__(self, gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor, gm_g: Tensor, gm_qk_exchange: Tensor, gm_A_log: Tensor, gm_dt_bias: Tensor, gm_k_restored: Tensor, gm_gamma: Tensor, gm_q_decayed: Tensor, gm_w: Tensor, gm_Mqk: Tensor, gm_U: Tensor, gm_O: Tensor, gm_state_in: Tensor, gm_state_out: Tensor, gm_identity16: Tensor, gm_metadata: Tensor, scale_value: float, lower_bound: float):
+        block_num = get_block_num()
+        if gm_metadata[HEADER_MAGIC] == MAGIC and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION and (gm_metadata[HEADER_STATUS] == STATUS_OK) and (gm_metadata[HEADER_CORE_NUM] == block_num) and (gm_metadata[HEADER_TEMPLATE] == TEMPLATE_STAGED or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_WARPED):
+            selected_template = gm_metadata[HEADER_TEMPLATE]
+            if selected_template == TEMPLATE_STAGED:
+                if gm_metadata[HEADER_HAS_CU] == 1:
+                    onchip_rewind(reset_sync_id=True)
+                    run_staged_flash_kda_tail(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector)
+                else:
+                    onchip_rewind(reset_sync_id=True)
+                    run_staged_pipeline1_tail(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVectorRow32Pipeline1)
+            elif selected_template == TEMPLATE_WARPED:
+                if gm_metadata[HEADER_HAS_CU] == 1:
+                    onchip_rewind(reset_sync_id=True)
+                    run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector)
+                else:
+                    onchip_rewind(reset_sync_id=True)
+                    run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVectorRow32)
+            else:
+                onchip_rewind(reset_sync_id=True)
+                run_persistent_flash_kda(gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_A_log, gm_dt_bias, gm_identity16, gm_qk_exchange, gm_O, gm_state_out, gm_metadata, scale_value, lower_bound)
 
 
 class FlashKDA:
