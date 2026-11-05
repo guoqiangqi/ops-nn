@@ -61,7 +61,7 @@ TEST_F(convolution_extra_test, conv1d_pad1d_success)
                         OUTPUT(outputDesc), kCubeMathType);
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 // conv1d：2维pad(ViewConv1dPad2dAs4d)
@@ -86,7 +86,7 @@ TEST_F(convolution_extra_test, conv1d_pad2d_bias3d_success)
                         OUTPUT(outputDesc), kCubeMathType);
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 // conv1d：pad维度非法(3)走报错分支
@@ -134,7 +134,7 @@ TEST_F(convolution_extra_test, conv1d_special_stride_case)
         OUTPUT(outputDesc), kCubeMathType);
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 // conv3d转conv2d分支：D==1且Kd==1且padD==0
