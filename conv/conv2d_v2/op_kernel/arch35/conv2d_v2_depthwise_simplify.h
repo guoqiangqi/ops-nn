@@ -22,6 +22,10 @@
 using namespace AscendC;
 
 constexpr uint32_t BLOCK_BYTES = 32;
+// Cube M/N tile geometry: previously supplied transitively by
+// conv2d_small_kernel.h before the small_conv pipeline refactor.
+constexpr uint32_t GN0 = 16;
+constexpr uint32_t GM0 = 16;
 constexpr uint8_t G_CV_ENHANCE_MODE = 4;
 constexpr uint8_t G_CV_SYNC_STRIDE = 16;
 constexpr uint8_t G_CV_SYNC_ID_MTE3_MTE1 = 0;

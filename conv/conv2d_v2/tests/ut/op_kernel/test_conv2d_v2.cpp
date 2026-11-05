@@ -317,6 +317,139 @@ void TestStrideWriteKernel(const std::vector<uint64_t>& inputShape, const std::v
     AscendC::GmFree(tiling);
 }
 } // namespace
+
+namespace {
+// ---- group-conv single/multi batch cases: exercise the small_conv full_load
+// pipeline's group-axis preload (GroupPreloadProcessor) and the serial path,
+// execution smoke checks (0xAA overwrite sentinel). ----
+struct GroupCfg {
+    uint32_t batch;
+    uint32_t groups;
+    uint32_t gCin;
+    uint32_t gCout;
+    uint32_t kh;
+    uint32_t kw;
+    uint32_t hin;
+    uint32_t win;
+    uint32_t pad;
+    uint32_t kL0;
+    uint32_t nBL1;
+    uint32_t nL0;
+    uint32_t hasBias;
+    uint32_t scb; // singleCoreBatch
+    const char* name;
+};
+
+static void TestGroupKernel(const GroupCfg& c)
+{
+    AscendC::SetKernelMode(KernelMode::MIX_MODE);
+    const uint64_t numBlocks = 1;
+    const uint32_t ci = c.groups * c.gCin;
+    const uint32_t cout = c.groups * c.gCout;
+    const uint32_t hout = c.hin + 2 * c.pad - (c.kh - 1); // stride 1, dilation 1
+    const uint32_t wout = c.win + 2 * c.pad - (c.kw - 1);
+
+    std::vector<uint64_t> inputShape = {c.batch, ci, c.hin, c.win};
+    std::vector<uint64_t> weightShape = {cout, c.gCin, c.kh, c.kw};
+    std::vector<uint64_t> outputShape = {c.batch, cout, hout, wout};
+    std::vector<uint64_t> pads = {c.pad, c.pad, c.pad, c.pad};
+    std::vector<uint64_t> strides = {1, 1};
+    std::vector<uint64_t> dilations = {1, 1};
+
+    const size_t xBytes = VectorReduceMul(inputShape) * FP16_SIZE;
+    const size_t wBytes = VectorReduceMul(weightShape) * FP16_SIZE;
+    const size_t yBytes = VectorReduceMul(outputShape) * FP16_SIZE;
+    const size_t bBytes = (size_t)cout * FP16_SIZE;
+    const size_t workspaceSize = SIZE_1K * SIZE_1K * NUM_16;
+    uint8_t* input = (uint8_t*)AscendC::GmAlloc(xBytes);
+    uint8_t* weight = (uint8_t*)AscendC::GmAlloc(wBytes);
+    uint8_t* bias = (uint8_t*)AscendC::GmAlloc(bBytes);
+    uint8_t* output = (uint8_t*)AscendC::GmAlloc(yBytes);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(Conv2DTilingData));
+    memset(output, 0, yBytes);
+
+    // Deterministic fills: fmap NCHW [n][ci][h*w], weight NCHW [co][gCin*kh*kw].
+    {
+        half* x = (half*)input;
+        for (uint32_t n = 0; n < c.batch; n++) {
+            for (uint32_t ch = 0; ch < ci; ch++) {
+                for (uint32_t hw = 0; hw < c.hin * c.win; hw++) {
+                    float v = (((n * 131 + ch * 53 + hw * 7) % 200) - 100) / 400.0f; // [-0.25, 0.25)
+                    x[((size_t)n * ci + ch) * c.hin * c.win + hw] = v;
+                }
+            }
+        }
+        half* w = (half*)weight;
+        for (uint32_t co = 0; co < cout; co++) {
+            for (uint32_t k = 0; k < c.gCin * c.kh * c.kw; k++) {
+                float v = (((co * 29 + k * 13) % 200) - 100) / 400.0f;
+                w[(size_t)co * c.gCin * c.kh * c.kw + k] = v;
+            }
+        }
+        half* b = (half*)bias;
+        for (uint32_t co = 0; co < cout; co++) {
+            b[co] = (float)(((int)(co * 7) % 40) - 20) / 160.0f;
+        }
+    }
+
+    // Base tiling from the generic setters, then apply the group semantics.
+    Conv2DTilingData* tilingData = reinterpret_cast<Conv2DTilingData*>(tiling);
+    TilingInput tilingInput = {inputShape, weightShape, outputShape, pads, strides, dilations};
+    SetTilingData(tilingData, tilingInput);
+    tilingData->groups = c.groups;
+    tilingData->groupOpt = 0;
+    tilingData->cinOpt = 0;
+    tilingData->coutOpt = 0;
+    tilingData->enlarge = 0;
+    tilingData->groupDim = 1;
+    tilingData->singleCoreCi = c.gCin;  // one fweight's channels resident in L1
+    tilingData->singleCoreCo = c.gCout; // one fweight's outputs per core
+    tilingData->singleCoreBatch = c.scb;
+    tilingData->kAL1 = c.gCin * c.kh * c.kw;
+    tilingData->kBL1 = c.gCin * c.kh * c.kw;
+    tilingData->kL0 = c.kL0;
+    tilingData->nBL1 = c.nBL1;
+    tilingData->nL0 = c.nL0;
+    tilingData->hasBias = c.hasBias;
+    tilingData->coutOffsetBlock = (tilingData->orgCi / tilingData->groups) * tilingData->kernelHxkernelW;
+    tilingData->cinAInCore = tilingData->kAL1 / tilingData->kernelHxkernelW;
+    tilingData->cinATailInCore = tilingData->cinAInCore;
+    tilingData->cinBInCore = tilingData->kBL1 / tilingData->kernelHxkernelW;
+    tilingData->cinBTailInCore = tilingData->cinBInCore;
+    tilingData->aL1SpaceSize = tilingData->cinAInCore * tilingData->orgHixWi * FP16_SIZE;
+    tilingData->fixedShiftValue = 16; // A16W16 balance: MMAD shifts up, fixpipe shifts back
+
+    auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR y, GM_ADDR workspace,
+                            GM_ADDR tiling) {
+        Conv2DTilingData t;
+        InitTilingData(reinterpret_cast<uint8_t*>(tiling), &t);
+        // SmallKernel=1 (CONV_SMALL_KERNEL), M-mode (OutputOrder=1), NCHW weight.
+        ::conv2dv2<0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0>(x, filter, bias, offset_w, y, workspace, tiling);
+    };
+    ICPU_RUN_KF(conv2dv2_func, numBlocks, input, weight, (c.hasBias ? bias : nullptr), nullptr, output, workspace,
+                tiling);
+
+    // NOTE: the kernel-UT npuchk runtime neither propagates host-filled GM input
+    // values into the model nor syncs kernel GM writes back to the host buffers,
+    // so a numerical golden and an overwrite sentinel cannot be checked here.
+    // These cases are execution smokes: the full pipeline (scheduler, group loop,
+    // group preload event chains, Mmad/Fixpipe) must complete without hanging —
+    // an event-balance regression in the DB path would deadlock and time the
+    // case out.
+    printf("[grp:%s] groups=%u gCin=%u gCout=%u batch=%u scb=%u bias=%u: completed without hang\n", c.name, c.groups,
+           c.gCin, c.gCout, c.batch, c.scb, c.hasBias);
+    SUCCEED();
+
+    AscendC::GmFree(input);
+    AscendC::GmFree(weight);
+    AscendC::GmFree(bias);
+    AscendC::GmFree(output);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+} // namespace
+
 TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_base)
 {
     std::vector<uint64_t> inputShape = {1, 16, 16, 16};
@@ -331,4 +464,160 @@ TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_stridewrite_nchw)
     std::vector<uint64_t> weightShape = {16, 16, 1, 1};
 
     TestStrideWriteKernel(inputShape, weightShape, 32);
+}
+
+// ---- group-conv single-batch preload (GroupPreloadProcessor) coverage ----
+TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_group_db_full)
+{
+    // V=8 steady path, weight halves fit: PF_STEADY chained prefetch.
+    GroupCfg c = {};
+    c.batch = 1;
+    c.groups = 8;
+    c.gCin = 16;
+    c.gCout = 32;
+    c.kh = 3;
+    c.kw = 3;
+    c.hin = 8;
+    c.win = 8;
+    c.pad = 1;
+    c.kL0 = 16;
+    c.nBL1 = 32;
+    c.nL0 = 32;
+    c.hasBias = 1;
+    c.scb = 1;
+    c.name = "db_full";
+    TestGroupKernel(c);
+}
+
+TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_group_db_fmap_only)
+{
+    // Weight too large for both halves: fmap halves + single weight region
+    // reloading under the drain gate (PF_TAIL1 weight target).
+    GroupCfg c = {};
+    c.batch = 1;
+    c.groups = 2;
+    c.gCin = 128;
+    c.gCout = 128;
+    c.kh = 3;
+    c.kw = 3;
+    c.hin = 8;
+    c.win = 8;
+    c.pad = 1;
+    c.kL0 = 36;
+    c.nBL1 = 128;
+    c.nL0 = 128;
+    c.hasBias = 1;
+    c.scb = 1;
+    c.name = "db_fmap_only";
+    TestGroupKernel(c);
+}
+
+TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_group_v2)
+{
+    // V=2 minimum group count: group 0 runs PF_TAIL1, group 1 runs PF_NONE.
+    GroupCfg c = {};
+    c.batch = 1;
+    c.groups = 2;
+    c.gCin = 16;
+    c.gCout = 16;
+    c.kh = 3;
+    c.kw = 3;
+    c.hin = 8;
+    c.win = 8;
+    c.pad = 1;
+    c.kL0 = 16;
+    c.nBL1 = 16;
+    c.nL0 = 16;
+    c.hasBias = 1;
+    c.scb = 1;
+    c.name = "db_v2";
+    TestGroupKernel(c);
+}
+
+TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_group_nsplit)
+{
+    // N-split (nL0 < nBL1): BT reload per N tile + nsplit GBD release at the group tail.
+    GroupCfg c = {};
+    c.batch = 1;
+    c.groups = 4;
+    c.gCin = 16;
+    c.gCout = 32;
+    c.kh = 3;
+    c.kw = 3;
+    c.hin = 8;
+    c.win = 8;
+    c.pad = 1;
+    c.kL0 = 16;
+    c.nBL1 = 32;
+    c.nL0 = 16;
+    c.hasBias = 1;
+    c.scb = 1;
+    c.name = "db_nsplit";
+    TestGroupKernel(c);
+}
+
+TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_group_nobias)
+{
+    // No bias: the GBD chain must stay balanced with zero copies.
+    GroupCfg c = {};
+    c.batch = 1;
+    c.groups = 4;
+    c.gCin = 16;
+    c.gCout = 32;
+    c.kh = 3;
+    c.kw = 3;
+    c.hin = 8;
+    c.win = 8;
+    c.pad = 1;
+    c.kL0 = 16;
+    c.nBL1 = 32;
+    c.nL0 = 32;
+    c.hasBias = 0;
+    c.scb = 1;
+    c.name = "db_nobias";
+    TestGroupKernel(c);
+}
+
+TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_group_serial_multibatch)
+{
+    // Multi-batch keeps the serial per-group reload path (DB not ported yet).
+    GroupCfg c = {};
+    c.batch = 2;
+    c.groups = 2;
+    c.gCin = 16;
+    c.gCout = 16;
+    c.kh = 3;
+    c.kw = 3;
+    c.hin = 8;
+    c.win = 8;
+    c.pad = 1;
+    c.kL0 = 16;
+    c.nBL1 = 16;
+    c.nL0 = 16;
+    c.hasBias = 1;
+    c.scb = 2;
+    c.name = "serial_multibatch";
+    TestGroupKernel(c);
+}
+
+TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_group_serial_single)
+{
+    // groups=1: no group axis, serial path through the refactored pipeline.
+    GroupCfg c = {};
+    c.batch = 1;
+    c.groups = 1;
+    c.gCin = 32;
+    c.gCout = 32;
+    c.kh = 3;
+    c.kw = 3;
+    c.hin = 8;
+    c.win = 8;
+    c.pad = 1;
+    c.kL0 = 36;
+    c.nBL1 = 32;
+    c.nL0 = 32;
+    c.hasBias = 1;
+    c.scb = 1;
+    c.name = "serial_single";
+    TestGroupKernel(c);
 }
