@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_dx_rowc_block_fast.h
- * \brief KR12: 重构版 dx 块计算 — 参数预计算 + 精简 K 循环
+ * \brief Reworked dx block computation — 参数预计算 + 精简 K 循环
  *
  * 结构对标正向卷积(参考 conv_iterate_base_impl.h ReduceK 模式):
  *   1. M/N 块入口: 复用原 CalcA1*Dn2NzLoadParams(kIdx=0) 一次设置 K 不变参数,
@@ -31,7 +31,7 @@
 namespace Convolution3DBackpropFunc {
 
 // ============================================================
-// KR12: K 参数预计算结构 — 每个K迭代的完整装载/Mmad参数
+// K 参数预计算结构 — 每个K迭代的完整装载/Mmad参数
 // ============================================================
 struct KFastParamEntry {
     uint64_t srcAOff;   // A1 GM源偏移(元素)
@@ -48,8 +48,8 @@ constexpr uint32_t KFAST_MAX_KITER = 32;
 constexpr uint32_t KFAST_MIN_KITER = 4;
 
 // ============================================================
-// KR12: 参数预计算 — M/N块入口调用一次, 参考原有计算逻辑
-// [KS放宽] srcAOff 不再手工展开: Phase2 先调用原 CalcA1*Dn2NzLoadParams(kIdx=0)
+// 参数预计算 — M/N块入口调用一次, 参考原有计算逻辑
+// srcAOff 不再手工展开: Phase2 先调用原 CalcA1*Dn2NzLoadParams(kIdx=0)
 // 拿到 srcAOff0(含 KS-HW 4KernelSplit 的 subPad 裁剪/woOffset/KS-H strideH=1 修正),
 // 此处仅叠加每 k 变化的 cout 项(NCDHW: *doHoWo, NDHWC: +coutIdx);
 // B1 固定偏移按 xType 布局与 vecTrans 状态三选一(镜像 LoadGmDataToB1 的偏移公式)。
@@ -111,8 +111,8 @@ static __aicore__ inline uint32_t PreComputeKParams(Intf* self, uint64_t curInne
 }
 
 // ============================================================
-// KR12: A1 快速装载 — 使用预计算参数直接 issue DataCopy
-// [KS放宽] 参数 dn2NzA/zeroInit/dstAOff 均由 Phase2 的原 Calc 函数产出
+// A1 快速装载 — 使用预计算参数直接 issue DataCopy
+// 参数 dn2NzA/zeroInit/dstAOff 均由 Phase2 的原 Calc 函数产出
 // (KS-HW 4KernelSplit 含 realWo 裁剪/逐行拷贝/负subPad处理)
 // ============================================================
 template <class Intf>
@@ -135,7 +135,7 @@ static __aicore__ inline void IssueA1LoadFast(Intf* self, uint64_t srcOff, uint3
 }
 
 // ============================================================
-// KR12: B1 快速装载 — 严格镜像 LoadGmDataToB1 的分派结构
+// B1 快速装载 — 严格镜像 LoadGmDataToB1 的分派结构
 // [B1分派修复] 按 (enableVecTrans, xType格式, loadB2Condition, kernelSplitMode)
 // 完整分派, 修复既有缺口: NDHWC+REVERSE_ONLY+dkHkWk>1 原走 Dn2NzTranspose(错),
 // vecTrans 前置转置布局原走 NCDHU 公式(错); KS 模式分派到 ForKernelSplit* 变体
@@ -190,7 +190,7 @@ static __aicore__ inline void IssueB1LoadFast(Intf* self, uint64_t srcOff, uint3
 }
 
 // ============================================================
-// KR12: 精简 K 循环 — 核心重构点
+// 精简 K 循环 — 核心重构点
 // 结构: [WaitL0 → L0装载 → PreLoad下一K → MMAD → ReleaseL0]
 // 目标 ~50 条标量指令/迭代(原 ~410)
 // ============================================================
@@ -214,7 +214,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     //   KS-HW 走 4KernelSplit 分支(subPad 裁剪/realWo 收缩/末批 curHoSize 收缩/逐行拷贝),
     //   KS-H strideH 视作 1; 均含 fmatrix 设置与负 pad 处理
     // - NDHWC: CalcA1Nd2NzLoadParams — 字段逐一拷入 Dn2NzA(两者布局一致)
-    // [KS放宽] 该调用使 V2 自动获得全部 KS 模式的正确 A1 参数
+    // 该调用使 V2 自动获得全部 KS 模式的正确 A1 参数
     AscendC::Dn2NzParams dn2NzA;
     uint64_t srcAOff0 = 0;
     uint64_t dstAOff = 0;
@@ -298,7 +298,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         // stepKa/stepKb 尾部切换(与原 UpdateL1KParams 一致, 无 kIdx>0 守卫):
         // kIterStepKaTail==0 时(kIter<=stepKa, 整个K循环是一个尾窗)必须从 kIdx=0
         // 就切换到 stepKaTail, 否则 CalcL0KIdx 窗口循环和 PreLoad 目标都错(REVERSE_ONLY
-        // 场景实测 ndhwc_k3 2%精度)
+        // observed 2% precision mismatch)
         if (kIdx == self->ctx.kIterStepKaTail) {
             curStepKa = self->ctx.stepKaTail;
         }

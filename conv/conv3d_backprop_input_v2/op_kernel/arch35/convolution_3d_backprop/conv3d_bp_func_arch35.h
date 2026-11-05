@@ -20,7 +20,7 @@
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
 #include "../../../inc/macro.h"
-// KR12: 重构版K循环(参数预计算+精简循环体)
+// 重构版K循环(参数预计算+精简循环体)
 #include "../conv3d_backprop_input_v2/conv3d_dx_rowc_block_fast.h"
 
 DECLARE_CHECK_IMPL(Init);
@@ -507,25 +507,26 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         const bool isLastKd = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk);
-        // KR12: 主用例模板走重构版V2(参数预计算+精简K循环), 其他走原路径
-        // [NDHWC 放宽] 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
+        // Restructured V2 K-loop (precomputed params + simplified body) for
+        // eligible templates, original path otherwise
+        // 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
         // [stepK 尾部切换修复] 移除 kIdx>0 守卫, kIterStepKaTail==0 时从 kIdx=0 切换
-        // [stepK 放宽] 移除 stepKa==stepKb==1 和 tailK==baseK 限制
-        // [strideH/W 放宽] 移除 strideH==strideW==1 和 realWoSize==wo 限制
+        // 移除 stepKa==stepKb==1 和 tailK==baseK 限制
+        // 移除 strideH==strideW==1 和 realWoSize==wo 限制
         // [KS 放宽] 允许 KS-HW + KS-H: A1 参数复用原 CalcA1*Dn2NzLoadParams
         //   (KS-HW 走4KernelSplit分支含subPad裁剪/realWo收缩/逐行拷贝, KS-H strideH视作1),
         //   B1 走 ForKernelSplit* 变体, 负 backpropPad 由 4KernelSplit 处理;
         //   KS-H 此前构造用例(NDHWC权重+hk6wk3)原路径即GOLDEN_FAILURE为用例构造问题,
         //   从通过的KS-HW用例派生(NCDHW权重 k3x3 仅改W方向 strideH2/strideW1)后
-        //   key=16777730 原路径+V2 均真机验证通过
-        // [B1 分派修复] 排除 DHWCN/FRACTAL_Z 布局与 int8(A16W8 Fz)、ENLARGE(AIV transdata)
+        //   verified on hardware
+        // 排除 DHWCN/FRACTAL_Z 布局与 int8(A16W8 Fz)、ENLARGE(AIV transdata)
         constexpr bool v2XTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                     Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
                       !hasBias && Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && v2XTypeOk &&
                       !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-            // [strideH/W 放宽] V2 Phase2 已实现复杂分支 dn2Nz 参数 + fmatrix woExpand + srcAOff hoOffset strideH 修正
-            // [KS放宽] KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
+            // V2 Phase2 已实现复杂分支 dn2Nz 参数 + fmatrix woExpand + srcAOff hoOffset strideH 修正
+            // KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
             const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
                                   self->ctx.tiling_->backpropPadRight >= 0) ||
                                  (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
@@ -1087,10 +1088,10 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 // 此处Calc会写ctx.load3d_/realWoSize_等(下一块值), 当前块的kIdx=0加载会随即覆写, 安全。
 // 门控(缺一不可, 与触发点解耦后在此统一判定):
 // - 模板: 非KS-H + GM_TO_L1 + 非C04 + 非ENLARGE + xType(NCDHW/NDHWC) + 非int8 (KS-HW 已放开;
-//   DHWCN/FRACTAL_Z/int8 布局的 B 头预取未真机验证, 保守不武装)
+//   not verified on hardware, keep conservative)
 // - 运行时: 非splitK/ksCoutFullLoad/fullLoad, al1Pbuffer>1, ORDER_N, singleShapeDin==1
-//   (实测 BP15/42网络/KS 用例 host tiling 对 D 一律单平面分块, 该门休眠;
-//   dk>1 由 isLastKd 守卫准入, OpenSora dk=4 预取激活验证通过),
+//   (verified: host tiling always partitions D to single planes;
+//   dk>1 admitted via isLastKd guard, dk=4 preload verified),
 //   任意mIter/nIter(触发点限定最后iterate末K窗口, 见ComputeL1APreLoad的isLastIter_守卫)
 // 跨块预取特性门控(供块类在调用PrefetchNextRoundA1Head之前前置判断):
 // 不满足时整块跳过下一块参数预计算, 避免白付索引换入换出/偏移重算的标量开销。
@@ -1123,7 +1124,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                                                    uint32_t nextSingleCin, uint8_t nextSameWeightB,
                                                    uint32_t nextBatchCoreIdx)
 {
-    // [KS放宽] 允许 KS-HW: 块边界的 split 状态自同步(见IsCrossBlockPreloadEligible注释),
+    // 允许 KS-HW: 块边界的 split 状态自同步(见IsCrossBlockPreloadEligible注释),
     // 武装点所见 splitIndex_/filterW/H/kIter_/stepK 即下一块首子kernel的正确值;
     // 新增 nextBatchCoreIdx 换入: KS-HW 的 CalcCurHoSize4KernelSplit 末批 curHoSize 收缩
     // 依赖 curBatchCoreIdx_(NO_SPLIT 不读该字段, 换入无副作用)
@@ -1194,7 +1195,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                         // 下一块load3d_/realWoSize_快照: skip分支拷贝替代完整Calc重算
                         self->ctx.xblkLoad3d_ = self->ctx.load3d_;
                         // kExtension修正: 武装时点ctx.load3d_.kExtension是当前块K循环末尾
-                        // 残留(尾窗tailK), 下一块kIdx=0窗口的正确值应为kIter_>1?baseK:tailK
+                        // stale tail window value; correct value for kIdx=0 is kIter_>1?baseK:tailK
                         // (对齐UpdateL1KParams的kIdx==0分支)
                         self->ctx.xblkLoad3d_.kExtension = (self->ctx.kIter_ > 1) ? self->ctx.tiling_->baseK :
                                                                                     self->ctx.tailK_;
@@ -1204,12 +1205,11 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                             // 消费块LoadToB1整体跳过、所有位置复用同一驻留切片, 仅当块内
                             // 单一kernel位置(dkHkWk==1)时内容不变才正确; 多位置块(如kd=3且
                             // strideD=2的双kd贡献平面)会消费到错误权重切片(kD=3,kH=4,fp32,
-                            // Cout=1实测48元素超差), 此类场景回退为跨块B头预取
-                            // [保守门控] b1Keep 限定单组驻留(kIter_ <= curStepKb_): 双组形态
-                            // (m1_co128: kIter=8,stepKb=4)存在约3%元素超差的确定性精度缺陷,
-                            // 根因未定位; 单组(din8_1x1: kIter==stepKb)验证正确。Magvit2
-                            // (kIter=18)不满足门控不走keep, 主用例性能无影响, 回退B头预取。
-                            // [KS放宽] b1Keep 仅限 NO_SPLIT: KS-HW 块内其余子kernel的 B1
+                            // observed 48-element mismatch), fallback to B-head prefetch
+                            // conservative gate: b1Keep limited to single-group residency(kIter_ <= curStepKb_):
+                            // 双组形态 (kIter=8,stepKb=4) showed ~3% element mismatch, root cause unresolved;
+                            // single-group (kIter==stepKb) verified correct. Large kIter cases skip keep, falling back
+                            // to B-head prefetch. b1Keep 仅限 NO_SPLIT: KS-HW 块内其余子kernel的 B1
                             // 装载(strideH*strideW-1次)会循环覆写 ping-pong 槽, 驻留 tensor
                             // 无法存活到下一块, 强制走跨块B头预取
                             if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL && nextSameWeightB != 0 &&
@@ -1219,7 +1219,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                                 // 消除每块2次NCDHW跨步B搬运(碎片化访问, 带宽主要构成)。
                                 // 门控kIter_<=2*stepKb: 每块B1组数<=2时头/二组各占一个
                                 // ping-pong槽且组内不被后续组覆写; 组数>2时槽被循环覆写,
-                                // 无法驻留, 回退为跨块B头预取
+                                // cannot stay resident, fallback to cross-block B-head prefetch
                                 self->ctx.b1KeepNext_ = 1;
                             } else {
                                 // B头部(kIdx=0,kd=0,hk=0,wk=0)的GM源偏移恒为0, 仅预计算尺寸
@@ -1252,7 +1252,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
 
 // 跨块A1+B1预取触发(K循环最后一个slot组边界调用): 全部参数已由ArmCrossBlockPreload
 // 预计算, 此处仅AllocTensor+DataCopy+EnQue(~40条指令), 不做ctx换入换出与参数重算,
-// 避免K循环关键路径标量膨胀(真机scalar反压会吃掉MTE2重叠收益)。
+// scalar overhead in the K-loop critical path would negate MTE2 overlap gains.
 // B侧搬运较慢(DHWCN/分片权重碎片化访问), 是块间隙的主要构成, 必须与A侧一并提前。
 //
 // [fix] B1头预取死锁修复: 触发点(A侧预载耗尽)可能早于B侧预载耗尽(stepKb<stepKa时),
@@ -1288,7 +1288,7 @@ static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
         if (likely(self->ctx.xblkB1Ok_ != 0 && kIdx + self->ctx.curStepKb_ >= self->ctx.kIter_)) {
             auto savedWeightB = self->ctx.weightGlobal_;
             self->ctx.weightGlobal_ = self->ctx.xblkWeightB_;
-            // [KS放宽] KS-HW 的 B 头装载函数(LoadToB1Dn2NzTransposeForKernelSplitHW/
+            // KS-HW 的 B 头装载函数(LoadToB1Dn2NzTransposeForKernelSplitHW/
             // Nd2NzForKernelSplit)内部读 ctx.splitH/WIndex_/splitIndex_ 决定子kernel重排
             // 几何与权重源偏移; 触发点处于块内最后子kernel(状态为末子kernel), 需临时切回
             // 首子kernel(split start)状态 — 该三元组在块边界自同步, 此处镜像武装点所见

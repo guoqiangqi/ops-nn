@@ -392,7 +392,7 @@ protected:
         int32_t savedCtxHoStart = this->dedx_.ctx.curHoStartIdx_;
         int32_t nextHoStart;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            // [KS放宽] KS-HW 的 M 空间是抽样后坐标(除以 splitWi_), backpropPadUp 减半
+            // KS-HW 的 M 空间是抽样后坐标(除以 splitWi_), backpropPadUp 减半
             // (对齐 SetStartIdx 的 SPLIT_KERNEL_HW 分支)
             nextHoStart = static_cast<int32_t>(nextMStart / this->dedx_.ctx.splitWi_) -
                           (this->tiling_->backpropPadUp >> 1);
