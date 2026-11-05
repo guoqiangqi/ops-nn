@@ -11,7 +11,10 @@
 import numpy as np
 import tensorflow as tf
 
-__spec__ = {"sparse_apply_rms_prop": "SparseApplyRMSPropTestSpec"}
+__spec__ = {
+    "sparse_apply_rms_prop": "SparseApplyRMSPropTestSpec",
+    "tf.raw_ops.ResourceSparseApplyRMSProp": "TfResourceSparseApplyRMSPropSpec",
+}
 
 
 def sparse_apply_rms_prop_golden(
@@ -182,5 +185,206 @@ class SparseApplyRMSPropTestSpec:
     tolerance = {
         "float16": {"standard": "cross_check", "level": "L1"},
         "float32": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+    }
+
+
+class SparseApplyRMSPropTfGatherScatter:
+    """gather/scatter 版 third_party（对齐 SIMT-LongTails SparseApplyRMSPropKernelSpec.ThirdPartyImpl）。"""
+
+    def __init__(
+        self,
+        var,
+        ms,
+        mom,
+        grad,
+        indices,
+        lr,
+        rho,
+        momentum,
+        epsilon,
+        *,
+        use_locking=False,
+        **kwargs,
+    ):
+        self.v_var = tf.Variable(var, name="var")
+        self.v_ms = tf.Variable(ms, name="ms")
+        self.v_mom = tf.Variable(mom, name="mom")
+        self.grad = grad
+        self.indices = indices
+        self.lr = tf.cast(tf.reshape(lr, []), var.dtype)
+        self.rho = tf.cast(tf.reshape(rho, []), var.dtype)
+        self.momentum = tf.cast(tf.reshape(momentum, []), var.dtype)
+        self.epsilon = tf.cast(tf.reshape(epsilon, []), var.dtype)
+        self.use_locking = use_locking
+
+    def __call__(self, **kwargs):
+        v_rows = tf.gather(self.v_var, self.indices)
+        m_rows = tf.gather(self.v_ms, self.indices)
+        o_rows = tf.gather(self.v_mom, self.indices)
+        g_rows = self.grad
+
+        one_minus_rho = tf.ones_like(self.rho) - self.rho
+        ms_new = self.rho * m_rows + one_minus_rho * g_rows * g_rows
+        self.v_ms.assign(
+            tf.tensor_scatter_nd_update(
+                self.v_ms,
+                tf.expand_dims(self.indices, 1),
+                tf.cast(ms_new, self.v_ms.dtype),
+            )
+        )
+
+        mom_new = self.momentum * o_rows + self.lr * g_rows * tf.math.rsqrt(
+            ms_new + self.epsilon
+        )
+        self.v_mom.assign(
+            tf.tensor_scatter_nd_update(
+                self.v_mom,
+                tf.expand_dims(self.indices, 1),
+                tf.cast(mom_new, self.v_mom.dtype),
+            )
+        )
+
+        var_new = v_rows - mom_new
+        self.v_var.assign(
+            tf.tensor_scatter_nd_update(
+                self.v_var,
+                tf.expand_dims(self.indices, 1),
+                tf.cast(var_new, self.v_var.dtype),
+            )
+        )
+
+        return [self.v_var, self.v_ms, self.v_mom]
+
+
+class TfResourceSparseApplyRMSPropSpec:
+    """ResourceSparseApplyRMSProp E2E TestSpec，返回三个原地更新结果。"""
+
+    @staticmethod
+    def _run(
+        var,
+        ms,
+        mom,
+        lr,
+        rho,
+        momentum,
+        epsilon,
+        grad,
+        indices,
+        use_locking,
+        device,
+    ):
+        with tf.device(device):
+            var_tensor = tf.convert_to_tensor(var)
+            dtype = var_tensor.dtype
+            compute_dtype = tf.float32 if dtype in (tf.float16, tf.bfloat16) else dtype
+            var_resource = tf.Variable(
+                tf.cast(var_tensor, compute_dtype), trainable=False
+            )
+            ms_resource = tf.Variable(
+                tf.cast(tf.convert_to_tensor(ms), compute_dtype), trainable=False
+            )
+            mom_resource = tf.Variable(
+                tf.cast(tf.convert_to_tensor(mom), compute_dtype), trainable=False
+            )
+            grad_tensor = tf.cast(tf.convert_to_tensor(grad), compute_dtype)
+            indices_tensor = tf.convert_to_tensor(indices)
+
+            def scalar(value):
+                return tf.cast(
+                    tf.reshape(tf.convert_to_tensor(value), []), compute_dtype
+                )
+
+            tf.raw_ops.ResourceSparseApplyRMSProp(
+                var=var_resource.handle,
+                ms=ms_resource.handle,
+                mom=mom_resource.handle,
+                lr=scalar(lr),
+                rho=scalar(rho),
+                momentum=scalar(momentum),
+                epsilon=scalar(epsilon),
+                grad=grad_tensor,
+                indices=indices_tensor,
+                use_locking=bool(use_locking),
+            )
+            return [
+                tf.cast(tf.identity(var_resource), dtype),
+                tf.cast(tf.identity(ms_resource), dtype),
+                tf.cast(tf.identity(mom_resource), dtype),
+            ]
+
+    @staticmethod
+    def golden(
+        var,
+        ms,
+        mom,
+        lr,
+        rho,
+        momentum,
+        epsilon,
+        grad,
+        indices,
+        use_locking=False,
+        name=None,
+        **kwargs,
+    ):
+        del name, kwargs
+        return TfResourceSparseApplyRMSPropSpec._run(
+            var,
+            ms,
+            mom,
+            lr,
+            rho,
+            momentum,
+            epsilon,
+            grad,
+            indices,
+            use_locking,
+            "/CPU:0",
+        )
+
+    class ThirdPartyImpl:
+        def __init__(
+            self,
+            var,
+            ms,
+            mom,
+            lr,
+            rho,
+            momentum,
+            epsilon,
+            grad,
+            indices,
+            use_locking=False,
+            name=None,
+            device=None,
+            **kwargs,
+        ):
+            del name, kwargs
+            self.inputs = (
+                var,
+                ms,
+                mom,
+                lr,
+                rho,
+                momentum,
+                epsilon,
+                grad,
+                indices,
+            )
+            self.use_locking = bool(use_locking)
+            self.device = device or "/GPU:0"
+
+        def __call__(self):
+            return TfResourceSparseApplyRMSPropSpec._run(
+                *self.inputs, self.use_locking, self.device
+            )
+
+    # TensorFlow 未提供 ResourceSparseApplyRMSProp 的 GPU kernel；三方侧复用
+    # 上方由 TensorFlow gather/scatter/math 小算子组成的 GPU 实现。
+    third_party = {"tf": SparseApplyRMSPropTfGatherScatter}
+    tolerance = {
+        "float32": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
         "bfloat16": {"standard": "cross_check", "level": "L1"},
     }
