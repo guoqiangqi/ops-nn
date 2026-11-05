@@ -4,10 +4,6 @@ English | [简体中文](./README.md)
 
 ## Applicable Products
 
-The table below describes product support for the Embedding kernel in this directory. See [CMakeLists.txt](./CMakeLists.txt) for its build configuration.
-
-The `aclnnEmbedding` API selects Embedding or GatherV2 based on the product and inputs. For the Atlas products in the table, the API uses GatherV2 and depends on the `ops-legacy` component in the matching CANN installation. For API product support and parameter limits, see the [API documentation](./docs/aclnnEmbedding_en.md#applicable-products).
-
 | Product                                                         | Support |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT products</term>                          |    √  |
