@@ -82,7 +82,9 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(opName, "fail to get platform info"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    isSimtUnsupported_ = ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_5162;
+    auto curNpuArch = ascendcPlatform.GetCurNpuArch();
+    isSimtUnsupported_ = curNpuArch != NpuArch::DAV_RESV &&
+                         !Ops::NN::OpTiling::IsSimtSupportedNpuArch(curNpuArch);
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((aivNum <= 0), OP_LOGE(opName, "ScatterNdUpdateTiling fail to get totalCoreNum_."),
                 return ge::GRAPH_FAILED);
