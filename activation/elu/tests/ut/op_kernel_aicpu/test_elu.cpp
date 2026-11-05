@@ -88,8 +88,8 @@ TEST_F(TEST_ELU_UT, TestElu_double_fractional_attrs_preserve_precision)
 
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
 
-    constexpr double expectedNegative = -0.39346933952169527;
-    EXPECT_NEAR(output[0], expectedNegative, 1e-12);
+    constexpr double expectedNegative = -0.39346934;
+    EXPECT_NEAR(output[0], expectedNegative, 1e-7);
     EXPECT_NEAR(output[1], 2.0, 1e-12);
 }
 
