@@ -20,6 +20,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
+#include "../../op_kernel/arch35/layer_norm_v3_transpose_common.h"
 
 namespace optiling {
 constexpr uint64_t LN_TEMPLATE_KEY_WEIGHT = 100;
@@ -253,6 +254,10 @@ TILING_DATA_FIELD_DEF(uint32_t, rAlign);
 TILING_DATA_FIELD_DEF(uint32_t, paramAlign);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(uint64_t, paramRows);
+TILING_DATA_FIELD_DEF(uint32_t, paramR);
+TILING_DATA_FIELD_DEF(uint32_t, paramStride);
+TILING_DATA_FIELD_DEF(uint32_t, paramMode);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormV3_1000, LayerNormV3TilingDataRegBaseTranspose)
