@@ -17,13 +17,6 @@ __spec__ = {
 }
 
 
-def _constrain(arr, fn):
-    """在 fp32 下应用约束，再转回原 dtype。"""
-    orig_dtype = arr.dtype
-    result = fn(arr.astype(np.float32))
-    return result.astype(orig_dtype)
-
-
 def sparse_apply_rms_prop_golden(
     var,
     ms,
@@ -140,11 +133,12 @@ class SparseApplyRMSPropTestSpec:
     def customize_inputs(
         var, ms, mom, lr, rho, momentum, epsilon, grad, indices, **kwargs
     ):
-        """约束输入：合法 indices 唯一化（越界 -1 保留）+ 超参数约束。
+        """约束输入：合法 indices 唯一化（越界 -1 保留）。
 
-        对齐 master 分支 sparse_apply_rms_prop_input 语义：kernel 契约要求
-        indices 唯一，故在输入侧把合法索引无放回重抽为唯一值，避免算子
-        Grid-Stride 对重复行写竞争；越界索引保持不变。
+        kernel 契约要求 indices 唯一（README 约束说明），故在输入侧把合法
+        索引无放回重抽为唯一值，避免算子 Grid-Stride 对重复行写竞争；
+        越界索引保持不变。超参数（lr/rho/momentum/epsilon/ms）原样透传，
+        对标 TF 与 IEEE 754 传播语义，不做数值约束。
         """
         N = var.shape[0]
         M = indices.shape[0]
@@ -157,11 +151,6 @@ class SparseApplyRMSPropTestSpec:
                 ).astype(indices.dtype)
                 indices = indices.copy()
                 indices[valid_mask] = unique_valid
-        lr = _constrain(lr, lambda x: np.maximum(np.abs(x), 1e-6))
-        rho = _constrain(rho, lambda x: np.clip(np.abs(x), 0.01, 1.0))
-        momentum = _constrain(momentum, np.abs)
-        epsilon = _constrain(epsilon, lambda x: np.maximum(np.abs(x), 1e-8))
-        ms = _constrain(ms, np.abs)
         return [var, ms, mom, lr, rho, momentum, epsilon, grad, indices]
 
     @staticmethod
