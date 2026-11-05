@@ -11,7 +11,7 @@
 /* !
  * \file matmul_v3_fma_tiling.cpp
  * \brief fp32高精度模式vector FMA矩阵乘tiling模板:
- *        C[i][j:j+64] += A[i][k] * B[k][j:j+64], regbase大小256B, fp32一次处理64个数
+ *        C[i][j:j+128] += A[i][k] * B[k][j:j+128], regbase大小256B, fp32一次处理64个数, NR=2寄存器分块行宽128
  */
 
 #include "matmul_v3_fma_tiling.h"
@@ -34,12 +34,13 @@ bool MatMulV3FmaTiling::IsCapable()
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         return false;
     }
-    // !ATrans && !BTrans: B为(k, n)行优先, 保证B[k][j:j+64]沿n方向连续
-    if (args_.isATrans || args_.isBTrans) {
+    // kernel支持A/B转置输入(TN/NT/TT): transA为A tile原生[K,M]取向 + VF广播编译期步长交换,
+    // transB为CopyIn阶段DataCopyGather两步直转; 仅支持ND布局(NZ路由至cube模板)
+    if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
         return false;
     }
-    // 暂时不支持bias
-    if (args_.hasBias) {
+    // bias经首k组C寄存器初值装载(免UB预清零), 仅支持fp32 bias
+    if (args_.hasBias && args_.biasType != ge::DT_FLOAT) {
         return false;
     }
     // A和B都是fp32
@@ -51,7 +52,7 @@ bool MatMulV3FmaTiling::IsCapable()
 
 void MatMulV3FmaTiling::CalcBasicBlock()
 {
-    // baseN固定为regbase宽度64(内核按64分块搬运计算, 行宽须为64整数倍), n方向无法再切分,
+    // baseN固定为内核NR=2寄存器分块行宽128(2倍regbase宽度64, 行宽须为64整数倍), n方向无法再切分,
     // 仅通过缩小baseM增加m方向分块数
     uint64_t nCore = ops::CeilDiv(args_.nValue, runInfo_.baseN);
     if (nCore == 0UL) {
@@ -70,7 +71,7 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
     runInfo_.baseM = BASE;
-    runInfo_.baseN = BASE;
+    runInfo_.baseN = FMA_BASE_N;
     runInfo_.baseK = FMA_BASE_K;
     runInfo_.usedCoreNum = compileInfo_.aivNum;
     uint64_t mCore = ops::CeilDiv(m, runInfo_.baseM);
