@@ -1,7 +1,5 @@
 # aclnnFlatQuantV3
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/flat_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -195,7 +193,7 @@ aclnnStatus aclnnFlatQuantV3(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入的原始数据，对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，其中，M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，M为第一维大小，N1和N2分别为第二维和第三维大小；M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -205,7 +203,7 @@ aclnnStatus aclnnFlatQuantV3(
       <td>kroneckerP1（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵1，对应公式中的`kroneckerP1`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N1, N1]，N1与x中N1维一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N1, N1]，两维大小均与x的第二维大小N1一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -215,7 +213,7 @@ aclnnStatus aclnnFlatQuantV3(
       <td>kroneckerP2（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵2，对应公式中的`kroneckerP2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，其中N2与x中N2维一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，两维大小均与x的第三维大小N2一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -329,8 +327,8 @@ aclnnStatus aclnnFlatQuantV3(
       <td>传入参数中的必选输入（x、kroneckerP1、kroneckerP2）、必选输出（out、quantScale）是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="13">161002</td>
+      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="12">161002</td>
       <td>x、kroneckerP1、kroneckerP2、out、quantScale的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -359,9 +357,6 @@ aclnnStatus aclnnFlatQuantV3(
     </tr>
     <tr>
       <td>out的数据类型为INT4时，x的shape尾轴大小不是偶数，或者x的shape与out的shape不一致。</td>
-    </tr>
-    <tr>
-      <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。</td>
     </tr>
     <tr>
       <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。</td>

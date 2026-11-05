@@ -1,7 +1,5 @@
 # aclnnChamferDistanceBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/chamfer_distance_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -26,6 +24,7 @@
 ## 功能说明
 
 - 接口功能：ChamferDistance（倒角距离）的反向算子，根据正向的输入对输出的贡献及初始梯度求出输入对应的梯度。
+- 与前向 `ChamferDistance` 配套调用时，前向 `xyz1`、`xyz2` 的 shape 为 `(2,B,N)`，本反向接口要求 `(B,N,2)`。调用反向接口前，需分别按轴序 `(1,2,0)` 转置两个前向输入后传入。
 - 计算公式：
 
   假设有两个点集：  xyz1=[B,N,2], xyz2=[B,M,2]
@@ -302,7 +301,7 @@ aclnnStatus aclnnChamferDistanceBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnChamferDistanceBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnChamferDistanceBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 

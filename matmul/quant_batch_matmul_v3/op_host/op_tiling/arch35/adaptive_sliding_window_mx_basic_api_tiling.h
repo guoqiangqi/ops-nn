@@ -72,10 +72,14 @@ private:
     void SetWithoutBatchTilingData();
     void NormalizeSingleRoundTailSplitBasicBlock();
     void AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const;
+    bool IsHif4BlazeCapable() const;
 
 protected:
     void ResetTilingData() override;
     bool IsCapable() override;
+    bool CheckDtype() const override;
+    bool CheckShape(const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
+                    const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
     uint64_t GetApiLevel(NpuArch npuArch) const override;

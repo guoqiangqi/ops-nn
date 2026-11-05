@@ -27,29 +27,28 @@ constexpr int CastModeFromFloat = 1;
 template <typename U>
 struct SoftplusGradDag {
     using ConstNegOne = MAKE_CONST(float, -1);
-    using ConstOne = MAKE_CONST(float, 1);
+    using ConstOne = MAKE_CONST(U, 1);
 
     using OpCopyInGrads = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
     using OpCopyInFeats = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
 
     using OpGradF32 = Bind<Vec::Cast<float, U, CastModeToFloat>, OpCopyInGrads>;
     using OpFeatF32 = Bind<Vec::Cast<float, U, CastModeToFloat>, OpCopyInFeats>;
-
     using OpNegFeat = Bind<Vec::Muls<float>, OpFeatF32, ConstNegOne>;
-    using OpExpNegFeat = Bind<Vec::Exp<float>, OpNegFeat>;
-    using OpDenom = Bind<Vec::Adds<float>, OpExpNegFeat, ConstOne>;
-    using OpSigmoid = Bind<Vec::Reciprocal<float>, OpDenom>;
+    using OpExpF32 = Bind<Vec::Exp<float>, OpNegFeat>;
+    using OpExpU = Bind<Vec::Cast<U, float, CastModeFromFloat>, OpExpF32>;
+    using OpDenomU = Bind<Vec::Adds<U>, OpExpU, ConstOne>;
+    using OpDenomF32 = Bind<Vec::Cast<float, U, CastModeToFloat>, OpDenomU>;
+    using OpResultF32 = Bind<Vec::Div<float>, OpGradF32, OpDenomF32>;
+    using OpResult = Bind<Vec::Cast<U, float, CastModeFromFloat>, OpResultF32>;
 
-    using OpResult = Bind<Vec::Mul<float>, OpGradF32, OpSigmoid>;
-
-    using OpResultU = Bind<Vec::Cast<U, float, CastModeFromFloat>, OpResult>;
-    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResultU>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResult>;
 
     using Outputs = Elems<OpCopyOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
-}  // namespace SoftplusGradOp
+} // namespace SoftplusGradOp
 
-#endif  // SOFTPLUS_GRAD_DAG_H
+#endif // SOFTPLUS_GRAD_DAG_H_

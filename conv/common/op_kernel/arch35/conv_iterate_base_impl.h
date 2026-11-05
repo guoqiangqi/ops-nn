@@ -219,8 +219,10 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self)
                                                               CV_SYNC_ID_MTE3_MTE1);
             } else {
                 CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(CV_SYNC_ID_MTE3_MTE1);
-                if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
-                    CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+                if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
+                    if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
+                        CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+                    }
                 }
             }
             self->ctx.loadUB2L1Iter++;
@@ -244,8 +246,10 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self, TempIters& tempIters)
             CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
         } else {
             CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(CV_SYNC_ID_MTE3_MTE1);
-            if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
-                CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+            if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
+                if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
+                    CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+                }
             }
         }
         self->ctx.loadUB2L1Iter++;
@@ -501,7 +505,9 @@ __aicore__ inline void SetMNBeforeIterateK(Intf* self, MmadParams& mmadParams)
         } else {
             mmadParams.m = self->ctx.innerBatch * currentML0;
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
         mmadParams.disableGemv = true;
+#endif
     } else {
         mmadParams.m = self->ctx.currentML0Align;
     }
@@ -545,7 +551,7 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
         }
     }
 
-    if constexpr (!Intf::weightUbTrans) {
+    if constexpr (!Intf::weightUbTrans && (Intf::convToL1Mode != static_cast<int8_t>(ConvToL1::OPEN_WEIGHT_BY_PASS))) {
         if (!self->ctx.kBL1fullload) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
         }
@@ -558,6 +564,16 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
 
         self->ctx.queueBiasBT.FreeTensor(self->ctx.biasBT);
     }
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    if (self->ctx.enableVectorQuant) {
+        self->ctx.queueScaleFB.FreeTensor(self->ctx.scaleFB);
+    }
+
+    if (self->ctx.enableVectorRelu) {
+        self->ctx.queueReluWeightFB.FreeTensor(self->ctx.reluWeightFB);
+    }
+#endif
 }
 
 template <class Intf>

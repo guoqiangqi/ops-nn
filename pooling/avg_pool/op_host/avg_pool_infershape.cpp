@@ -14,6 +14,7 @@
  */
 #include "log/log.h"
 #include "avg_pool_infershape_common.h"
+#include "util/shape_util.h"
 std::string GetInputFormatNotSupportErrMsg(const std::string& param_name, const std::string& expected_format_list,
                                            const std::string& data_format)
 {
@@ -35,6 +36,7 @@ const size_t DATA_FORMAT_IDX_AVGPOOL = 3;
 // support information
 const size_t DIM_SIZE4 = 4;
 const size_t SUPPORTED_DIM_NUM = 4;
+constexpr int64_t UNKNOWN_DIM_VALUE = -1;
 
 struct AvgPoolInputs {
     // fmap index 4D
@@ -61,11 +63,21 @@ struct AvgPoolInputs {
 };
 
 static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDescIn, const std::string& opName,
-                                    const InferShapeContext* context, AvgPoolInputs& inputs)
+                                    const InferShapeContext* context, const char* dataFormatArray,
+                                    AvgPoolInputs& inputs)
 {
     // Get fmap Dim
+    // 图推理阶段算子输入 desc 的 origin format 可能是泛化占位 ND，不在 format2str 映射表中，
+    // 若直接 format2str.at() 会因键缺失抛出 std::out_of_range。数据格式以属性 data_format 为准，
+    // 故对映射表做存在性保护，origin format 不在表中时回退到属性传入的格式。
     const Format xdataFormat = tensorDescIn->GetOriginFormat();
-    std::string dataFormat = format2str.at(xdataFormat);
+    auto formatIter = format2str.find(xdataFormat);
+    std::string dataFormat;
+    if (formatIter != format2str.end()) {
+        dataFormat = formatIter->second;
+    } else if (dataFormatArray != nullptr) {
+        dataFormat = dataFormatArray;
+    }
     if (dataFormat != "NCHW" && dataFormat != "NHWC") {
         OP_LOGE_FOR_INVALID_FORMAT(opName, "data_format", dataFormat.c_str(), "NCHW or NHWC");
         return GRAPH_FAILED;
@@ -93,7 +105,7 @@ static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDes
     inputs.inH = shapeIn->GetDim(inputs.xhPosition);
     inputs.inW = shapeIn->GetDim(inputs.xwPosition);
 
-    OP_LOGE_IF(inputs.inC < 1, ge::GRAPH_FAILED, opName,
+    OP_LOGE_IF(inputs.inC != UNKNOWN_DIM_VALUE && inputs.inC < 1, ge::GRAPH_FAILED, opName,
                "x channel should be greater than or equal to 1. actual is: %ld", inputs.inC);
 
     return ge::GRAPH_SUCCESS;
@@ -112,29 +124,21 @@ static graphStatus GetAvgPoolWindowAndStride(const int64_t* ksizeArray, const in
 
 static graphStatus SetAvgPoolOutput(InferShapeContext* context, AvgPoolInputs& inputs, const std::string& opName)
 {
-    const gert::CompileTimeTensorDesc* tensordescOutput = context->GetOutputDesc(OUT_IDX_AVGPOOL);
-    OP_LOGE_IF(tensordescOutput == nullptr, GRAPH_FAILED, opName, "Get output failed.");
-    auto formatOut = tensordescOutput->GetOriginFormat();
     auto shapeOut = context->GetOutputShape(OUT_IDX_AVGPOOL);
     OP_LOGE_IF(shapeOut == nullptr, GRAPH_FAILED, opName, "Get output shape failed.");
 
+    // 输出 shape 按 data_format 决定的 N/C/H/W 位置设置，不依赖图推理阶段可能为 ND 占位的输出 desc format
     shapeOut->SetDimNum(SUPPORTED_DIM_NUM);
-    // NC1HWC0(NCHW/NHWC)
-    if (formatOut == Format::FORMAT_NCHW || formatOut == Format::FORMAT_NHWC) {
-        shapeOut->SetDim(inputs.xnPosition, inputs.outN);
-        shapeOut->SetDim(inputs.xcPosition, inputs.outC);
-        shapeOut->SetDim(inputs.xhPosition, inputs.outH);
-        shapeOut->SetDim(inputs.xwPosition, inputs.outW);
-    } else {
-        OP_LOGE_FOR_INVALID_FORMAT(opName, "y", std::to_string(static_cast<int32_t>(formatOut)).c_str(),
-                                   "NCHW or NHWC");
-        return GRAPH_FAILED;
-    }
+    shapeOut->SetDim(inputs.xnPosition, inputs.outN);
+    shapeOut->SetDim(inputs.xcPosition, inputs.outC);
+    shapeOut->SetDim(inputs.xhPosition, inputs.outH);
+    shapeOut->SetDim(inputs.xwPosition, inputs.outW);
     return GRAPH_SUCCESS;
 }
 
 static graphStatus InferShapeForAvgPool(InferShapeContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "***runtime2.0 inferShape***");
     const std::string opName = context->GetNodeName();
     OP_LOGD(opName, "Enter avgpool shape infer.");
 
@@ -184,8 +188,20 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
         return GRAPH_FAILED;
     }
 
+    // Get input data_format
+    const char* dataFormatArray = attrs->GetAttrPointer<char>(DATA_FORMAT_IDX_AVGPOOL);
+
     // Get input shape
-    if (GetAvgPoolXShape(tensorDescIn, opName, context, inputs) != GRAPH_SUCCESS) {
+    const gert::Shape* xShape = context->GetInputShape(X_IDX_AVGPOOL);
+    OP_LOGE_IF(xShape == nullptr, GRAPH_FAILED, opName, "fmap is null.");
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        OP_LOGD(opName, "x shape is unknown rank, set output shape to unknown rank.");
+        gert::Shape* outputShape = context->GetOutputShape(OUT_IDX_AVGPOOL);
+        OP_LOGE_IF(outputShape == nullptr, GRAPH_FAILED, opName, "Get output shape failed.");
+        Ops::Base::SetUnknownRank(*outputShape);
+        return GRAPH_SUCCESS;
+    }
+    if (GetAvgPoolXShape(tensorDescIn, opName, context, dataFormatArray, inputs) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
 
@@ -211,7 +227,11 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
 
     inputs.outN = inputs.inN;
     inputs.outC = inputs.inC;
-    if (padStr == "SAME") {
+    if (inputs.inH == UNKNOWN_DIM_VALUE || inputs.inW == UNKNOWN_DIM_VALUE) {
+        OP_LOGD(opName, "x H/W dim is unknown, set output H/W dim to unknown.");
+        inputs.outH = UNKNOWN_DIM_VALUE;
+        inputs.outW = UNKNOWN_DIM_VALUE;
+    } else if (padStr == "SAME") {
         inputs.outH = (inputs.inH + inputs.strideH - 1) / inputs.strideH;
         inputs.outW = (inputs.inW + inputs.strideW - 1) / inputs.strideW;
     } else {

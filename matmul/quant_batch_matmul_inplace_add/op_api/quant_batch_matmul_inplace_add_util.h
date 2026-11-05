@@ -27,9 +27,9 @@ struct QuantBatchMatmulInplaceAddParams {
 };
 
 static const std::initializer_list<op::DataType> X1_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_HIFLOAT8};
+    DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_HIFLOAT8, DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_HIFLOAT8};
+    DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_HIFLOAT8, DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<op::DataType> X1_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E8M0,
                                                                                 DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X2_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E8M0,
@@ -48,6 +48,8 @@ constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_THIRD_DIM_INDEX = 3;
 constexpr int64_t MXFP_MULTI_BASE_SIZE = 2L;
 constexpr int64_t SPLIT_SIZE = 64L;
+constexpr int64_t HIF4_MULTI_BASE_SIZE = 1L;
+constexpr int64_t HIF4_GROUP_SIZE = 64L;
 
 static const int32_t GROUP_M_OFFSET = 32;
 static const int32_t GROUP_N_OFFSET = 16;
