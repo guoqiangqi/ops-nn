@@ -157,7 +157,19 @@ static ge::graphStatus ForeachMaximumListTilingFunc(gert::TilingContext* context
         tiling->lastCoreElements = 0;
         context->SetBlockDim(1);
     } else {
-        int64_t perCoreElements = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, coreNum), ALIGN_SIZE);
+        bool allSingleElement = true;
+        for (uint64_t i = 0; i < tensorNum; i++) {
+            if (tiling->tensorSizes[i] != 1) {
+                allSingleElement = false;
+                break;
+            }
+        }
+
+        int64_t perCoreElements = Ops::Base::CeilDiv(totalElements, coreNum);
+        // 全单元素列表无需按 32 元素对齐，避免少量张量被集中到单核串行启动 VF。
+        if (!allSingleElement) {
+            perCoreElements = Ops::Base::CeilAlign(perCoreElements, ALIGN_SIZE);
+        }
         int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, perCoreElements);
         needCoreNum = std::max<int64_t>(needCoreNum, 1);
         needCoreNum = std::min<int64_t>(needCoreNum, coreNum);
