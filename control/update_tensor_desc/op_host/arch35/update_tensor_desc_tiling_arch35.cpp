@@ -12,7 +12,7 @@
  * \file update_tensor_desc_tiling_arch35.cpp
  * \brief UpdateTensorDesc host 侧 tiling（arch35 / Ascend 950）。
  *   固定形状极简 tiling：单核 RMW（blockDim=1），tilingKey 恒 0（无 TPL 模板参数），
- *   无 GM workspace。校验链顺序：dtype → format → 维度 → attr → shape，
+ *   无 GM workspace。校验链顺序：dtype → 维度 → attr → shape，
  *   任一失败 return GRAPH_FAILED，不进入 kernel。
  */
 
@@ -22,6 +22,7 @@
 #include "update_tensor_desc_tiling_arch35.h"
 
 #include <set>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -72,11 +73,6 @@ static ge::graphStatus TilingFuncUpdateTensorDesc(gert::TilingContext* context)
         OP_LOGE(nodeName, "y dtype(%d) must be DT_INT64", static_cast<int>(yDesc->GetDataType()));
         return ge::GRAPH_FAILED;
     }
-    if (xDesc->GetStorageFormat() != ge::FORMAT_ND || yDesc->GetStorageFormat() != ge::FORMAT_ND) {
-        OP_LOGE(nodeName, "format must be ND, x(%d) y(%d)", static_cast<int>(xDesc->GetStorageFormat()),
-                static_cast<int>(yDesc->GetStorageFormat()));
-        return ge::GRAPH_FAILED;
-    }
     const int64_t xRank = static_cast<int64_t>(xShape->GetStorageShape().GetDimNum());
     if (xRank > MAX_RANK_X) {
         OP_LOGE(nodeName, "rank(x)=%ld exceeds max supported dim 8", xRank);
@@ -92,6 +88,11 @@ static ge::graphStatus TilingFuncUpdateTensorDesc(gert::TilingContext* context)
     for (int64_t i = 0; i < shapeNum; i++) {
         if (shapeVals[i] < 0) {
             OP_LOGE(nodeName, "attr shape[%ld]=%ld is negative", i, shapeVals[i]);
+            return ge::GRAPH_FAILED;
+        }
+        // Keep the host check consistent with InferShape before copying shape into tiling data.
+        if (shapeVals[i] != 0 && numel > std::numeric_limits<int64_t>::max() / shapeVals[i]) {
+            OP_LOGE(nodeName, "numel(attr shape) overflows int64");
             return ge::GRAPH_FAILED;
         }
         numel *= shapeVals[i];

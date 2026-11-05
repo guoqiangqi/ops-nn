@@ -82,8 +82,8 @@
 - 该算子有一个输入`x`、一个输出`y`、一个必填属性`shape`。
 - 输入`x`：rank ∈ [0, 8]，dtype支持bool/float16/float/float64/int8/int16/int32/int64/uint8/uint16/uint32/uint64共12种，format仅支持ND。
 - 输出`y`：dtype恒为int64，format仅支持ND，shape由属性`shape`推导得出。
-- 属性`shape`：rank ∈ [1, 124]，每个元素为非负整数，且各元素乘积（numel） ≥ 128。
-- 输出`y`的元素总个数（numel） ≥ 128：kernel固定按128×int64整块RMW，numel大于128时仅前128个元素被读写，可观察效果等价于仅覆盖下标[3, 3+N)区间。
+- 属性`shape`：rank ∈ [1, 25]，每个元素为非负整数，且各元素乘积（numel） ≥ 128。
+- 输出`y`的元素总个数（numel） ≥ 128：kernel固定按128×int64整块RMW，numel大于128时仅前128个元素被读写，可观察效果等价于仅覆盖下标[3, 4+N)区间。
 - 输出`y`的非写入槽位（下标0~2与4+N~127）保留执行前的原值透传。
 
 ## 调用说明
@@ -98,7 +98,7 @@
   <tr>
     <td>图模式调用</td>
     <td><a href="./examples/test_geir_update_tensor_desc.cpp">test_geir_update_tensor_desc</a></td>
-    <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
+    <td>参见<a href="./op_graph/update_tensor_desc_proto.h">算子IR定义</a>及<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
   </tr>
 </tbody>
 </table>

@@ -84,8 +84,8 @@ English | [简体中文](./README.md)
 - This operator has one input `x`, one output `y`, and one mandatory attribute `shape`.
 - Input `x`: rank ∈ [0, 8], its dtype supports 12 types in total: bool/float16/float/float64/int8/int16/int32/int64/uint8/uint16/uint32/uint64, and its format supports only ND.
 - Output `y`: its dtype is always int64, its format supports only ND, and its shape is derived from the attribute `shape`.
-- Attribute `shape`: rank ∈ [1, 124], each element is a non-negative integer, and the product of all elements (numel) ≥ 128.
-- The total number of elements (numel) of output `y` ≥ 128: the kernel always performs RMW on the whole 128×int64 block. When numel is greater than 128, only the first 128 elements are read and written, and the observable effect is equivalent to covering only the subscript range [3, 3+N).
+- Attribute `shape`: rank ∈ [1, 25], each element is a non-negative integer, and the product of all elements (numel) ≥ 128.
+- The total number of elements (numel) of output `y` ≥ 128: the kernel always performs RMW on the whole 128×int64 block. When numel is greater than 128, only the first 128 elements are read and written, and the observable effect is equivalent to covering only the subscript range [3, 4+N).
 - The non-written slots of output `y` (subscripts 0~2 and 4+N~127) keep and pass through their original values before execution.
 
 ## Invocation Description
@@ -100,7 +100,7 @@ English | [简体中文](./README.md)
   <tr>
     <td>Graph-mode invocation</td>
     <td><a href="./examples/test_geir_update_tensor_desc.cpp">test_geir_update_tensor_desc</a></td>
-    <td>See <a href="../../docs/zh/invocation/quick_op_invocation.md">Operator Invocation</a> to complete operator compilation and verification.</td>
+    <td>See <a href="./op_graph/update_tensor_desc_proto.h">Operator IR</a> and <a href="../../docs/zh/invocation/quick_op_invocation.md">Operator Invocation</a> to complete operator compilation and verification.</td>
   </tr>
 </tbody>
 </table>

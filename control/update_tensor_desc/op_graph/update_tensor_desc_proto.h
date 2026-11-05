@@ -32,7 +32,7 @@ namespace ge {
 * shape: A listInt contains the data to update. \n
 
 * @par outputs:
-* y: A Tensor, has the same type as "x". Shape is same as attr "shape". \n
+* y: A DT_INT64 tensor. Shape is same as attr "shape". \n
 
 * @par Restrictions:
 * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
@@ -42,8 +42,7 @@ namespace ge {
 REG_OP(UpdateTensorDesc)
     .INPUT(x, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64,
                           DT_INT16, DT_UINT16, DT_DOUBLE}))
-    .OUTPUT(y, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64,
-                           DT_INT16, DT_UINT16, DT_DOUBLE}))
+    .OUTPUT(y, TensorType({DT_INT64}))
     .REQUIRED_ATTR(shape, ListInt)
     .OP_END_FACTORY_REG(UpdateTensorDesc)
 #endif

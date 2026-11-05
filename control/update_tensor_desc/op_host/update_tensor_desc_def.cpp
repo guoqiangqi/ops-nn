@@ -53,7 +53,7 @@ public:
             .DynamicShapeSupportFlag(true)  // 动态 shape 场景算子
             .NeedCheckSupportFlag(false)    // dtype/attr 约束由 host 侧 tiling 校验
             .PrecisionReduceFlag(false)     // 纯 int64 元数据搬运，无浮点通路
-            .ExtendCfgInfo("opFile.value", "update_tensor_desc_apt");
+            .ExtendCfgInfo("opFile.value", "update_tensor_desc");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

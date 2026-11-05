@@ -18,7 +18,7 @@
 
 语义：输出 y 是 Device 侧 128×int64 描述缓冲的 RMW 视图：y[3] = N = len(shape)、
 y[4+i] = shape[i]，其余元素保留执行前原值；numel > 128 时仅前 128 元素被 RMW，
-可观察效果等价于「只覆盖 [3, 3+N)」。x 为占位输入，kernel 不读取其数据；
+可观察效果等价于「只覆盖 [3, 4+N)」。x 为占位输入，kernel 不读取其数据；
 输出 shape = attr(shape)，dtype 恒为 int64。
 
 期望口径（跨通路，走默认 binary_equal 整块比对）：RMW 窗口 [3, 4+N) 是算子唯一

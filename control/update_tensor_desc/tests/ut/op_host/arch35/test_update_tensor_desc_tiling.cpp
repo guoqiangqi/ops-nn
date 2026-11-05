@@ -237,3 +237,28 @@ TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test14)
     const auto r = RunTilingCase({-2}, ge::DT_FLOAT, {-2}, ge::DT_INT64, {-2});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
+
+TEST_F(UpdateTensorDescTiling, rank25_is_accepted)
+{
+    std::vector<int64_t> dims(25, 1);
+    dims[0] = 128;
+    const auto r = RunTilingCase({2}, ge::DT_FLOAT, dims, ge::DT_INT64, dims);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingData.rank, 25);
+    EXPECT_EQ(r.tilingData.shape[24], 1);
+}
+
+TEST_F(UpdateTensorDescTiling, rank26_is_rejected)
+{
+    std::vector<int64_t> dims(26, 1);
+    dims[0] = 128;
+    EXPECT_EQ(RunTilingCase({2}, ge::DT_FLOAT, {128}, ge::DT_INT64, dims).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescTiling, overflowing_numel_is_rejected)
+{
+    EXPECT_EQ(RunTilingCase({2}, ge::DT_FLOAT, {128}, ge::DT_INT64, {4294967296LL, 4294967296LL}).status,
+              ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTilingCase({2}, ge::DT_FLOAT, {128}, ge::DT_INT64, {256, 72057594037927937LL}).status,
+              ge::GRAPH_FAILED);
+}

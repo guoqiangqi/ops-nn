@@ -18,9 +18,9 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 #include "op_common/log/log.h"
 #include "../op_kernel/arch35/update_tensor_desc_tiling_data.h"
+#include <limits>
 
 using namespace ge;
 
@@ -47,6 +47,11 @@ static ge::graphStatus InferShape4UpdateTensorDesc(gert::InferShapeContext* cont
             OP_LOGE(nodeName, "attr shape[%ld]=%ld is negative", i, dims[i]);
             return ge::GRAPH_FAILED;
         }
+        // Reject overflow before GE can observe a wrapped or truncated output shape.
+        if (dims[i] != 0 && numel > std::numeric_limits<int64_t>::max() / dims[i]) {
+            OP_LOGE(nodeName, "numel(attr shape) overflows int64");
+            return ge::GRAPH_FAILED;
+        }
         numel *= dims[i];
     }
     if (numel < kDescSize) {
@@ -63,13 +68,6 @@ static ge::graphStatus InferShape4UpdateTensorDesc(gert::InferShapeContext* cont
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4UpdateTensorDesc(gert::InferDataTypeContext* context)
-{
-    return context->SetOutputDataType(0, ge::DT_INT64);
-}
-
-IMPL_OP_INFERSHAPE(UpdateTensorDesc)
-    .InferShape(InferShape4UpdateTensorDesc)
-    .InferDataType(InferDataType4UpdateTensorDesc);
+IMPL_OP_INFERSHAPE(UpdateTensorDesc).InferShape(InferShape4UpdateTensorDesc);
 
 } // namespace ops

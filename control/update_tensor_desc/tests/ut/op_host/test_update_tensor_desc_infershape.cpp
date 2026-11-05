@@ -21,7 +21,7 @@ using namespace ge;
 
 namespace {
 constexpr int64_t K_DESC_SIZE = 128; // 与 op_kernel/arch35/update_tensor_desc_tiling_data.h 中 kDescSize 一致
-constexpr int64_t K_MAX_RANK = 124;  // 与 op_kernel/arch35/update_tensor_desc_tiling_data.h 中 kMaxRank 一致
+constexpr int64_t K_MAX_RANK = 25;  // 与 op_kernel/arch35/update_tensor_desc_tiling_data.h 中 kMaxRank 一致
 
 // 输出 shape 是 faker 内部出参存储（OutputShapes() 为兼容空实现），
 // 推导结果必须从 context->GetOutputShape(0) 读取
@@ -149,26 +149,24 @@ TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test11)
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
-TEST_F(UpdateTensorDescInfershape, update_tensor_desc_inferdatatype_test1)
+TEST_F(UpdateTensorDescInfershape, rank25_is_preserved)
 {
-    // y 的 dtype 恒为 DT_INT64（与 x 的 dtype 无关）
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("UpdateTensorDesc"), nullptr);
-    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("UpdateTensorDesc")->infer_datatype;
-    ASSERT_NE(inferDataTypeFunc, nullptr);
+    std::vector<int64_t> dims(25, 1);
+    dims[0] = 128;
+    const auto r = RunInferShapeWithAttr(dims);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.outputDims, dims);
+}
 
-    ge::DataType inputXRef = ge::DT_FLOAT16;
-    ge::DataType outputYRef = ge::DT_INT64;
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"shape",
-                                   Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{4, 8, 4})}})
-                      .InputDataTypes({&inputXRef})
-                      .OutputDataTypes({&outputYRef})
-                      .Build();
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_INT64);
+TEST_F(UpdateTensorDescInfershape, rank26_is_rejected_before_shape_truncation)
+{
+    std::vector<int64_t> dims(26, 1);
+    dims[0] = 128;
+    EXPECT_EQ(RunInferShapeWithAttr(dims).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescInfershape, overflowing_numel_is_rejected)
+{
+    EXPECT_EQ(RunInferShapeWithAttr({4294967296LL, 4294967296LL}).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInferShapeWithAttr({256, 72057594037927937LL}).status, ge::GRAPH_FAILED);
 }
