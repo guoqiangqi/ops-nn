@@ -69,10 +69,6 @@ aclnnStatus aclnnAddLayerNorm(
   aclrtStream    stream)
 ```
 
-在 Atlas A2/A3 系列产品上，`additionalOutput=false` 时允许 `xOut` 传入 `nullptr`，无需为未启用的加法结果分配 Device 缓冲区。该行为只扩展合法参数组合，原有合法的非空 `xOut` 调用保持兼容。其他产品仍要求提供合法的 `xOut`。
-
-`additionalOutput=true` 时必须提供合法的 `xOut`；省略该输出会被参数校验或 tiling 校验拒绝。非空 `xOut` 的 shape、dtype 和布局约束保持不变。这里的 `nullptr` 表示未提供输出，与零长度 Tensor 不同，不能通过传入零长度 Tensor 代替合法的非空输出。
-
 ## aclnnAddLayerNormGetWorkspaceSize
 
 - **参数说明**
@@ -163,7 +159,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>additionalOutput（bool）</td>
       <td>输入</td>
       <td>表示是否开启x=x1+x2+biasOptional的输出。</td>
-      <td>-</td>
+      <td>为true时，需提供合法的`xOut`。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -203,7 +199,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>xOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示Add的结果输出`x`。对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>在`additionalOutput=false`时，支持传入`nullptr`；其他情况下，需提供合法的Tensor。</li><li>传入Tensor时，shape需要与输入`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

@@ -149,14 +149,11 @@
 
 - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16。
 
-## 可选输出
-
-Atlas A2/A3 系列产品的 ACLNN 接口在 `additional_output=false` 时支持 `xOut=nullptr`，调用方无需为该额外输出分配完整 Device 缓冲区。开启额外输出时仍要求提供合法的 `xOut`，已提供的非空输出保持原有 shape/dtype 约束。其他产品仍要求提供 `xOut`。该扩展针对 ACLNN 调用，图模式保持现有固定输出契约。
-
 ## 约束说明
 
 - 是否支持空tensor：不支持空进空出。
 - 是否支持非连续tensor：输入支持非连续Tensor，输出不支持非连续Tensor。
+- ACLNN接口中，<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>在`additional_output=false`时，`xOut`支持传入`nullptr`；其他情况下，需提供合法的`xOut`。
 
 ## 调用说明
 

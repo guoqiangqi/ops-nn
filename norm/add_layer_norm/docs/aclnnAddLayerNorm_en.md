@@ -71,10 +71,6 @@ aclnnStatus aclnnAddLayerNorm(
   aclrtStream    stream)
 ```
 
-On Atlas A2/A3 products, `xOut` may be `nullptr` when `additionalOutput=false`, allowing callers to omit the device buffer for the addition result. Existing valid calls with a non-null `xOut` remain compatible. Other products require a valid `xOut`.
-
-When `additionalOutput=true`, a valid `xOut` is required; omitting it fails parameter or tiling validation. A non-null `xOut` retains its existing shape, data type, and layout constraints. Here, `nullptr` means that the output is omitted. A zero-length tensor is a distinct case and remains subject to the output shape constraints.
-
 ## aclnnAddLayerNormGetWorkspaceSize
 
 - **Parameters**
@@ -165,7 +161,7 @@ When `additionalOutput=true`, a valid `xOut` is required; omitting it fails para
       <td>additionalOutput (bool)</td>
       <td>Input</td>
       <td>Indicates whether to enable the output of x=x1+x2+biasOptional.</td>
-      <td>-</td>
+      <td>A valid `xOut` is required when this parameter is true.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -205,7 +201,7 @@ When `additionalOutput=true`, a valid `xOut` is required; omitting it fails para
       <td>xOut (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the result output `x` of Add, corresponding to `x` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape must be consistent with input `x1`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>On <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, supports `nullptr` when `additionalOutput=false`. A valid tensor is required in other cases.</li><li>When a tensor is provided, its shape must be consistent with input `x1`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

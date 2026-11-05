@@ -16,6 +16,8 @@
 
 class AddLayerNorm : public testing::Test {
 protected:
+    void CheckOptionalOutput(bool additional_output, bool has_x);
+
     static void SetUpTestCase() { std::cout << "AddLayerNorm Proto Test SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "AddLayerNorm Proto Test TearDown" << std::endl; }
@@ -102,5 +104,82 @@ TEST_F(AddLayerNorm, AddLayerNorm_InferDtype_mix_case_0)
         EXPECT_EQ(context->GetOutputDataType(0), y_ref);
         EXPECT_EQ(context->GetOutputDataType(1), mean_ref);
         EXPECT_EQ(context->GetOutputDataType(2), rstd_ref);
+    }
+}
+
+void AddLayerNorm::CheckOptionalOutput(bool additional_output, bool has_x)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddLayerNorm");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape input = {{32, 128}, {32, 128}};
+    gert::StorageShape gamma = {{128}, {128}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, has_x ? 4 : 3)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&input, &input, &gamma, &gamma})
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5)},
+                                  {"additional_output", Ops::NN::AnyValue::CreateFrom<bool>(additional_output)}})
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    const auto expected_status = additional_output && !has_x ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS;
+    ASSERT_EQ(impl->infer_shape(context), expected_status);
+    if (expected_status == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ(*context->GetOutputShape(0), input.GetStorageShape());
+        EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({32, 1}));
+        EXPECT_EQ(*context->GetOutputShape(2), gert::Shape({32, 1}));
+        if (has_x) {
+            EXPECT_EQ(*context->GetOutputShape(3), input.GetStorageShape());
+        }
+    }
+}
+
+TEST_F(AddLayerNorm, AddLayerNorm_infershape_disabled_without_x)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckOptionalOutput(false, false));
+}
+
+TEST_F(AddLayerNorm, AddLayerNorm_infershape_disabled_with_x)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckOptionalOutput(false, true));
+}
+
+TEST_F(AddLayerNorm, AddLayerNorm_infershape_enabled_without_x)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckOptionalOutput(true, false));
+}
+
+TEST_F(AddLayerNorm, AddLayerNorm_infershape_enabled_with_x)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckOptionalOutput(true, true));
+}
+
+TEST_F(AddLayerNorm, AddLayerNorm_InferDtype_optional_output)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddLayerNorm");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_datatype, nullptr);
+    for (bool has_x : {false, true}) {
+        ge::DataType x1 = ge::DT_FLOAT16, x2 = ge::DT_FLOAT;
+        ge::DataType y = ge::DT_UNDEFINED, mean = ge::DT_UNDEFINED, rstd = ge::DT_UNDEFINED;
+        ge::DataType x = ge::DT_UNDEFINED;
+        std::vector<void*> outputs = {&y, &mean, &rstd};
+        if (has_x) {
+            outputs.push_back(&x);
+        }
+        auto holder = gert::InferDataTypeContextFaker()
+                          .IrInputNum(4)
+                          .NodeIoNum(4, has_x ? 4 : 3)
+                          .InputDataTypes({&x1, &x2, &x2, &x2})
+                          .OutputDataTypes(outputs)
+                          .Build();
+        auto* context = holder.GetContext<gert::InferDataTypeContext>();
+        ASSERT_EQ(impl->infer_datatype(context), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+        EXPECT_EQ(context->GetOutputDataType(1), ge::DT_FLOAT);
+        EXPECT_EQ(context->GetOutputDataType(2), ge::DT_FLOAT);
+        if (has_x) {
+            EXPECT_EQ(context->GetOutputDataType(3), ge::DT_FLOAT);
+        }
     }
 }

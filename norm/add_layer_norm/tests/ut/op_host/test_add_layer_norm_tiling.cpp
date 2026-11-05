@@ -25,6 +25,8 @@ using namespace ge;
 
 class AddLayerNormTiling : public testing::Test {
 protected:
+    void CheckOptionalOutput(bool additional_output, bool has_x);
+
     static void SetUpTestCase() { std::cout << "AddLayerNormTiling SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "AddLayerNormTiling TearDown" << std::endl; }
@@ -3289,13 +3291,9 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_failed_004)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-class AddLayerNormOptionalOutputTiling : public AddLayerNormTiling,
-                                         public testing::WithParamInterface<std::tuple<bool, bool>> {};
-
-TEST_P(AddLayerNormOptionalOutputTiling, conditional_x_output)
+void AddLayerNormTiling::CheckOptionalOutput(bool additional_output, bool has_x)
 {
-    const auto [additionalOutput, hasX] = GetParam();
-    const auto expected = additionalOutput && !hasX ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS;
+    const auto expected_status = additional_output && !has_x ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS;
     gert::StorageShape input_shape = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape gamma_shape = {{
                                           2560,
@@ -3355,7 +3353,7 @@ TEST_P(AddLayerNormOptionalOutputTiling, conditional_x_output)
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     std::vector<gert::StorageShape*> outputs = {&out_shape, &rstd_shape, &rstd_shape};
-    if (hasX) {
+    if (has_x) {
         outputs.push_back(&out_shape);
     }
     // tilingFunc simulate
@@ -3364,8 +3362,8 @@ TEST_P(AddLayerNormOptionalOutputTiling, conditional_x_output)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(4, hasX ? 4 : 3)
-                      .IrInstanceNum({1, 1, 1, 1}, {1, 1, 1, hasX ? 1U : 0U})
+                      .NodeIoNum(4, has_x ? 4 : 3)
+                      .IrInstanceNum({1, 1, 1, 1}, {1, 1, 1, has_x ? 1U : 0U})
                       .InputShapes({&input_shape, &input_shape, &gamma_shape, &gamma_shape})
                       .OutputShapes(outputs)
                       .CompileInfo(&compile_info)
@@ -3378,7 +3376,7 @@ TEST_P(AddLayerNormOptionalOutputTiling, conditional_x_output)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)},
-                                  {"additional_output", Ops::NN::AnyValue::CreateFrom<bool>(additionalOutput)}})
+                                  {"additional_output", Ops::NN::AnyValue::CreateFrom<bool>(additional_output)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3390,12 +3388,28 @@ TEST_P(AddLayerNormOptionalOutputTiling, conditional_x_output)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), expected);
-    if (expected == ge::GRAPH_SUCCESS) {
-        EXPECT_EQ((tiling_context->GetTilingKey() % 1000) / 100, additionalOutput ? 1 : 0);
+    EXPECT_EQ(tiling_func(tiling_context), expected_status);
+    if (expected_status == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ((tiling_context->GetTilingKey() % 1000) / 100, additional_output ? 1 : 0);
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(OptionalX, AddLayerNormOptionalOutputTiling,
-                         testing::Combine(testing::Bool(), testing::Bool()));
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_disabled_without_x)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckOptionalOutput(false, false));
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_disabled_with_x)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckOptionalOutput(false, true));
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_enabled_without_x)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckOptionalOutput(true, false));
+}
+
+TEST_F(AddLayerNormTiling, add_layer_norm_tiling_enabled_with_x)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckOptionalOutput(true, true));
+}
