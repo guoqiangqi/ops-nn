@@ -63,4 +63,56 @@ public:
     }
 };
 OP_ADD(DeformableConv2d);
+
+class DeformableConv2D : public OpDef {
+public:
+    explicit DeformableConv2D(const char* name) : OpDef(name)
+    {
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC});
+        this->Input("filter")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN});
+        this->Input("offsets")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC});
+        this->Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+
+        this->Output("y")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC});
+
+        this->Attr("strides").AttrType(REQUIRED).ListInt();
+        this->Attr("pads").AttrType(REQUIRED).ListInt();
+        this->Attr("dilations").AttrType(OPTIONAL).ListInt({1, 1, 1, 1});
+        this->Attr("groups").AttrType(OPTIONAL).Int(1);
+        this->Attr("data_format").AttrType(OPTIONAL).String("NHWC");
+        this->Attr("deformable_groups").AttrType(OPTIONAL).Int(1);
+        this->Attr("modulated").AttrType(OPTIONAL).Bool(true);
+
+        // No AICore().AddConfig here on purpose: the binary build flow greps
+        // ${OP_NAME}_def.cpp for AddConfig(soc) and would schedule a kernel build for this
+        // kernel-less op on every SoC listed (this directory also hosts the torch
+        // DeformableConv2d, so the flow can not exit at the "no op_kernel folder" gate).
+        // The op never executes on AICore itself - ADeformableConv2dPass decomposes it into
+        // DeformableOffsets + Conv2D before kernel selection - and the runtime surface comes
+        // from the proto registration, the same as the AICPU defs that carry no AICore config.
+    }
+};
+
+OP_ADD(DeformableConv2D);
+
 } // namespace ops
