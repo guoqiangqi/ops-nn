@@ -663,6 +663,43 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
     // baseM*baseN*4B*2不超过L0C时开启L0C双缓冲（另含scale约束，见CheckAntiQuantScale）
     tilingData_->l0cDB = static_cast<uint8_t>(basicTiling_.dbL0c);
     tilingData_->l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
+
+    uint64_t c0A = GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->aDtype);
+    uint64_t c0W = GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype);
+    uint64_t kSize = matmulInfoPtr_->kSize;
+    uint64_t aL1Elems = matmulInfoPtr_->transA ?
+                            ops::CeilAlign(kSize, CUBE_BLOCK) * ops::CeilAlign(runInfo_.baseM, c0A) :
+                            ops::CeilAlign(runInfo_.baseM, CUBE_BLOCK) * ops::CeilAlign(kSize, c0A);
+    uint64_t bL1Elems = matmulInfoPtr_->transB ?
+                            ops::CeilAlign(runInfo_.baseN, CUBE_BLOCK) * ops::CeilAlign(kSize, c0W) :
+                            ops::CeilAlign(kSize, CUBE_BLOCK) * ops::CeilAlign(runInfo_.baseN, c0W);
+    uint64_t aL1Bytes = GetSizeWithDataType(aL1Elems, matmulInfoPtr_->aDtype);
+    uint64_t bL1Bytes = GetSizeWithDataType(bL1Elems, matmulInfoPtr_->bDtype);
+    uint64_t scaleL1Bytes = matmulInfoPtr_->antiQuantType == QuantType::PER_TENSOR ?
+                                0UL :
+                                runInfo_.baseN * sizeof(uint64_t);
+    tilingData_->aL1Bytes = static_cast<uint32_t>(aL1Bytes);
+    tilingData_->bL1Bytes = static_cast<uint32_t>(bL1Bytes);
+    tilingData_->scaleL1Bytes = static_cast<uint32_t>(scaleL1Bytes);
+    tilingData_->bL1ByteOffset = static_cast<uint32_t>(aL1Bytes);
+    tilingData_->scaleL1ByteOffset = static_cast<uint32_t>(aL1Bytes + bL1Bytes);
+    tilingData_->biasL1ByteOffset = static_cast<uint32_t>(aL1Bytes + bL1Bytes + scaleL1Bytes);
+
+    uint64_t totalCnt = runInfo_.mBlockCnt * runInfo_.nBlockCnt;
+    for (uint32_t coreIdx = 0; coreIdx < NUM_EIGHT; ++coreIdx) {
+        if (coreIdx >= totalCnt) {
+            continue;
+        }
+        auto& coreTiling = tilingData_->coreParams[coreIdx];
+        uint64_t mOffset = (coreIdx / runInfo_.nBlockCnt) * runInfo_.baseM;
+        uint64_t nOffset = (coreIdx % runInfo_.nBlockCnt) * runInfo_.baseN;
+        coreTiling.singleM = static_cast<uint32_t>(std::min(runInfo_.baseM, matmulInfoPtr_->mSize - mOffset));
+        coreTiling.singleN = static_cast<uint32_t>(std::min(runInfo_.baseN, matmulInfoPtr_->nSize - nOffset));
+        coreTiling.aOffset = matmulInfoPtr_->transA ? mOffset : mOffset * kSize;
+        coreTiling.bOffset = matmulInfoPtr_->transB ? nOffset * kSize : nOffset;
+        coreTiling.cOffset = mOffset * matmulInfoPtr_->nSize + nOffset;
+        coreTiling.nOffset = nOffset;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
