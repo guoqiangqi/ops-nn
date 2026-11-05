@@ -531,21 +531,35 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
 
     Status RemoveUnusedConstInputs()
     {
+        if (constInputs.empty()) {
+            return GRAPH_SUCCESS;
+        }
+        // Successful replacements remove the original MatMul. Search the live node
+        // list because FindNodeByName reports an error for this expected miss.
+        auto nodes = graph->GetDirectNode();
+        const auto findNode = [&nodes](const std::string& name) {
+            return std::find_if(nodes.begin(), nodes.end(),
+                                [&name](const GNode& node) { return GetNodeName(node) == name; });
+        };
         for (const auto& input : constInputs) {
             // A failed replacement leaves its MatMul in the graph.
-            if (graph->FindNodeByName(input.first.c_str())) {
+            if (findNode(input.first) != nodes.end()) {
                 continue;
             }
-            auto node = graph->FindNodeByName(input.second.c_str());
-            if (!node) {
+            const auto constant = findNode(input.second);
+            if (constant == nodes.end()) {
                 continue;
             }
-            bool used = !node->GetOutControlNodes().empty();
-            for (size_t output = 0; output < node->GetOutputsSize(); ++output) {
-                used = used || !node->GetOutDataNodesAndPortIndexs(output).empty();
+            auto& node = *constant;
+            bool used = !node.GetOutControlNodes().empty();
+            for (size_t output = 0; output < node.GetOutputsSize(); ++output) {
+                used = used || !node.GetOutDataNodesAndPortIndexs(output).empty();
             }
-            if (!used && graph->RemoveNode(*node) != GRAPH_SUCCESS) {
-                return GRAPH_FAILED;
+            if (!used) {
+                if (graph->RemoveNode(node) != GRAPH_SUCCESS) {
+                    return GRAPH_FAILED;
+                }
+                nodes.erase(constant);
             }
         }
         return GRAPH_SUCCESS;
