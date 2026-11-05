@@ -270,9 +270,9 @@ class BackwardCastVector:
             full = create_mask(pattern="all")
             for row in range(source.shape[-2]):
                 for half in range(self.width // D_HALF):
-                    source_offset = row * source.physical_stride[0] + half * D_HALF
+                    source_offset = row * source.physical_layout.stride[0] + half * D_HALF
                     destination_offset = (
-                        row * destination.physical_stride[0] + half * D_HALF
+                        row * destination.physical_layout.stride[0] + half * D_HALF
                     )
                     fp32 = vload(source, source_offset)
                     bf16 = vcast(fp32, dtypes.bfloat16, mask=full)
@@ -290,12 +290,12 @@ class BackwardCastVector:
             full = create_mask(pattern="all")
             for row in range(source.shape[-2]):
                 for half in range(self.width // D_HALF):
-                    source_offset = row * source.physical_stride[0] + half * D_HALF
+                    source_offset = row * source.physical_layout.stride[0] + half * D_HALF
                     high_offset = (
-                        row * high_destination.physical_stride[0] + half * D_HALF
+                        row * high_destination.physical_layout.stride[0] + half * D_HALF
                     )
                     residual_offset = (
-                        row * residual_destination.physical_stride[0] + half * D_HALF
+                        row * residual_destination.physical_layout.stride[0] + half * D_HALF
                     )
                     fp32 = vload(source, source_offset)
                     high = vcast(fp32, dtypes.bfloat16, mask=full)
@@ -373,8 +373,8 @@ class StageTwoReversePreVector:
                 # row order; keeping that FP32 value in a register avoids
                 # a redundant UB store/reload inside this DMA group.
                 total = vmadd(
-                    vload(state, row * state.physical_stride[0]),
-                    vload(saved_state, row * saved_state.physical_stride[0]),
+                    vload(state, row * state.physical_layout.stride[0]),
+                    vload(saved_state, row * saved_state.physical_layout.stride[0]),
                     total,
                     mask=full,
                 )
@@ -522,7 +522,7 @@ def _load_zero_padded(destination, source):
     the same selected RingBuffer slot for the fill, DMA and later consumer.
     """
     rows, columns = destination.shape
-    row_stride = destination.physical_stride[0]
+    row_stride = destination.physical_layout.stride[0]
     with vf(mode="simd"):
         for row in range(rows):
             for column in range(0, columns, LANES):
@@ -964,8 +964,8 @@ class StageTwoMatmul:
 @jit
 def _stage_two_cast_packed_nz(dst, src, scratch, rows, cols):
     """Cast one FP32 operand to BF16 NZ, preserving its logical axes."""
-    src_stride = src.physical_stride[0]
-    nz_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    nz_stride = dst.physical_layout.stride[0]
     if const_expr(cols == NZ_BLOCK_WIDTH and src_stride == cols):
         # One NZ column block has the same element order as packed ND.
         # Cast complete consecutive rows together; do not exchange any axes.
@@ -1213,15 +1213,15 @@ def _prepare_track_chunk(
         direct_gm = 0
         if (
             (qg_source.shape[-2] >= CHUNK_SIZE)
-            and (qg_source.physical_stride[-1] == 1)
+            and (qg_source.physical_layout.stride[-1] == 1)
             and (v_new_source.shape[-2] >= CHUNK_SIZE)
-            and (v_new_source.physical_stride[-1] == 1)
+            and (v_new_source.physical_layout.stride[-1] == 1)
             and (output_source.shape[-2] >= CHUNK_SIZE)
-            and (output_source.physical_stride[-1] == 1)
+            and (output_source.physical_layout.stride[-1] == 1)
             and (matrix_source.shape[-2] >= CHUNK_SIZE)
-            and (matrix_source.physical_stride[-1] == 1)
+            and (matrix_source.physical_layout.stride[-1] == 1)
             and (d_v_new_destination.shape[-2] >= CHUNK_SIZE)
-            and (d_v_new_destination.physical_stride[-1] == 1)
+            and (d_v_new_destination.physical_layout.stride[-1] == 1)
         ):
             if valid_rows == CHUNK_SIZE:
                 direct_gm = 1
@@ -1402,17 +1402,17 @@ def _finish_track_chunk(
         direct_gm = 0
         if (
             (v_new_source.shape[-2] >= CHUNK_SIZE)
-            and (v_new_source.physical_stride[-1] == 1)
+            and (v_new_source.physical_layout.stride[-1] == 1)
             and (output_source.shape[-2] >= CHUNK_SIZE)
-            and (output_source.physical_stride[-1] == 1)
+            and (output_source.physical_layout.stride[-1] == 1)
             and (d_v_new_source.shape[-2] >= CHUNK_SIZE)
-            and (d_v_new_source.physical_stride[-1] == 1)
+            and (d_v_new_source.physical_layout.stride[-1] == 1)
             and (d_qg_destination.shape[-2] >= CHUNK_SIZE)
-            and (d_qg_destination.physical_stride[-1] == 1)
+            and (d_qg_destination.physical_layout.stride[-1] == 1)
             and (d_kg_destination.shape[-2] >= CHUNK_SIZE)
-            and (d_kg_destination.physical_stride[-1] == 1)
+            and (d_kg_destination.physical_layout.stride[-1] == 1)
             and (d_w_destination.shape[-2] >= CHUNK_SIZE)
-            and (d_w_destination.physical_stride[-1] == 1)
+            and (d_w_destination.physical_layout.stride[-1] == 1)
         ):
             if valid_rows == CHUNK_SIZE:
                 direct_gm = 1
@@ -2557,7 +2557,7 @@ class StageOneVector:
             channel = self.bf16_scalars
         mem_copy(channel.next_write(), tile_slice(gm_source, (CHUNK_SIZE,), (chunk,)))
         packed = channel.next_read()
-        if gm_destination.physical_stride[-2] == 1:
+        if gm_destination.physical_layout.stride[-2] == 1:
             destination = gm_destination.view(gm_destination.shape[-2])
             mem_copy(
                 destination[destination_row : destination_row + valid_rows,],
@@ -4557,9 +4557,9 @@ class StageOneWyResultVector:
         out,
         diagonal_ready: Constexpr[bool] = 0,
     ):
-        dv_stride, dk_stride = d_value.physical_stride[0], d_key.physical_stride[0]
-        v_stride, k_stride = values.physical_stride[0], keys.physical_stride[0]
-        g_stride = gamma.physical_stride[0]
+        dv_stride, dk_stride = d_value.physical_layout.stride[0], d_key.physical_layout.stride[0]
+        v_stride, k_stride = values.physical_layout.stride[0], keys.physical_layout.stride[0]
+        g_stride = gamma.physical_layout.stride[0]
         with vf(mode="simd"):
             full = create_mask(pattern="all")
             one, _ = update_mask(1, elem_bits=32)
@@ -6855,10 +6855,10 @@ class StageOneCausalOperandVector:
                         )
                         vstore_strided(
                             query_exp,
-                            row * 16 + half * 4 * query_exp.physical_stride[0],
+                            row * 16 + half * 4 * query_exp.physical_layout.stride[0],
                             packed_value,
                             packed_mask,
-                            block_stride=query_exp.physical_stride[0] // 16,
+                            block_stride=query_exp.physical_layout.stride[0] // 16,
                             repeat_stride=0,
                         )
                     else:
@@ -6879,10 +6879,10 @@ class StageOneCausalOperandVector:
                         )
                         vstore_strided(
                             query_exp_low,
-                            row * 16 + half * 4 * query_exp_low.physical_stride[0],
+                            row * 16 + half * 4 * query_exp_low.physical_layout.stride[0],
                             packed_value,
                             packed_mask,
-                            block_stride=query_exp_low.physical_stride[0] // 16,
+                            block_stride=query_exp_low.physical_layout.stride[0] // 16,
                             repeat_stride=0,
                         )
                     else:
@@ -6914,10 +6914,10 @@ class StageOneCausalOperandVector:
                         )
                         vstore_strided(
                             key_exp,
-                            row * 16 + half * 4 * key_exp.physical_stride[0],
+                            row * 16 + half * 4 * key_exp.physical_layout.stride[0],
                             packed_value,
                             packed_mask,
-                            block_stride=key_exp.physical_stride[0] // 16,
+                            block_stride=key_exp.physical_layout.stride[0] // 16,
                             repeat_stride=0,
                         )
                     else:
@@ -6934,10 +6934,10 @@ class StageOneCausalOperandVector:
                         )
                         vstore_strided(
                             key_exp_low,
-                            row * 16 + half * 4 * key_exp_low.physical_stride[0],
+                            row * 16 + half * 4 * key_exp_low.physical_layout.stride[0],
                             packed_value,
                             packed_mask,
-                            block_stride=key_exp_low.physical_stride[0] // 16,
+                            block_stride=key_exp_low.physical_layout.stride[0] // 16,
                             repeat_stride=0,
                         )
                     else:
@@ -6970,10 +6970,10 @@ class StageOneCausalOperandVector:
                         )
                         vstore_strided(
                             key_inverse_exp,
-                            row * 16 + half * 4 * key_inverse_exp.physical_stride[0],
+                            row * 16 + half * 4 * key_inverse_exp.physical_layout.stride[0],
                             packed_value,
                             packed_mask,
-                            block_stride=key_inverse_exp.physical_stride[0] // 16,
+                            block_stride=key_inverse_exp.physical_layout.stride[0] // 16,
                             repeat_stride=0,
                         )
                     else:
@@ -6995,10 +6995,10 @@ class StageOneCausalOperandVector:
                         vstore_strided(
                             key_inverse_exp_low,
                             row * 16
-                            + half * 4 * key_inverse_exp_low.physical_stride[0],
+                            + half * 4 * key_inverse_exp_low.physical_layout.stride[0],
                             packed_value,
                             packed_mask,
-                            block_stride=key_inverse_exp_low.physical_stride[0] // 16,
+                            block_stride=key_inverse_exp_low.physical_layout.stride[0] // 16,
                             repeat_stride=0,
                         )
                     else:
@@ -7204,7 +7204,7 @@ class StageOneCausalOperandVector:
                         row * 16,
                         packed_value,
                         packed_mask,
-                        block_stride=d_output_matrix.physical_stride[0] // 16,
+                        block_stride=d_output_matrix.physical_layout.stride[0] // 16,
                         repeat_stride=0,
                     )
                 else:
@@ -7232,7 +7232,7 @@ class StageOneCausalOperandVector:
                         row * 16,
                         packed_value,
                         packed_mask,
-                        block_stride=d_inverse_unweighted.physical_stride[0] // 16,
+                        block_stride=d_inverse_unweighted.physical_layout.stride[0] // 16,
                         repeat_stride=0,
                     )
                 else:
@@ -9026,7 +9026,7 @@ def _finish_masked_track_chunk(
                     diagonal_ready = 1
             if get_subblock_id() == 0:
                 if valid_rows == CHUNK_SIZE:
-                    if beta_source.physical_stride[-2] == 1:
+                    if beta_source.physical_layout.stride[-2] == 1:
                         vector.load_contiguous_beta_chunk(
                             beta_source, raw_row_start, gm_beta, scratch_chunk
                         )
@@ -9160,7 +9160,7 @@ def _finish_masked_track_chunk(
                         beta_output_rows = 0
                 if (
                     beta_output_rows == CHUNK_SIZE
-                    and beta_destination.physical_stride[-2] == 1
+                    and beta_destination.physical_layout.stride[-2] == 1
                 ):
                     vector.store_contiguous_beta_chunk(
                         gm_d_beta, scratch_chunk, beta_destination, raw_row_start
