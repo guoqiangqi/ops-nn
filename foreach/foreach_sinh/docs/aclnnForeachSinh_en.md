@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachSinh(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list for the hyperbolic sine operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The number of tensors in the list is the same as that of `x`.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the shape matches that of `x` at the corresponding position.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the shape size is greater than or equal to that of `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -151,15 +151,14 @@ aclnnStatus aclnnForeachSinh(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type of x or out is not supported.</td>
     </tr>
     <tr><td>The data types of x and out are inconsistent.</td></tr>
     <tr><td>The data types of the tensors in x or out are inconsistent.</td></tr>
-    <tr><td>The numbers of tensors in x and out are inconsistent.</td></tr>
     <tr><td>The dimensions of the tensors in x or out exceed 8.</td></tr>
-    <tr><td>The shapes of the corresponding tensors in x and out are inconsistent.</td></tr>
+    <tr><td>The shapes of x and out do not meet the constraint.</td></tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
@@ -213,9 +212,9 @@ aclnnStatus aclnnForeachSinh(
 ## Constraints
 
 - The number of tensors in a single list of x or out must not exceed 256.
-- The numbers of tensors in x and out must be the same.
-- The shapes of the corresponding tensors in x and out must match.
-- For float32/bfloat16, |x| > asinh(dtype_max) ≈ 89.42 produces ±inf; for float16, |x| > ≈11.09 produces ±inf; NaN propagates.
+- When the data type of input x is FLOAT32 or BFLOAT16 and |x| > asinh(dtype_max) ≈ 89.42, the output is ±inf.
+- When the data type of input x is FLOAT16 and |x| > ≈11.09, the output is ±inf.
+- When input x is NaN, the output is NaN.
 - Deterministic computation:
   - aclnnForeachSinh defaults to a deterministic implementation.
 

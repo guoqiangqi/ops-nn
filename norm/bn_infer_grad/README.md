@@ -79,9 +79,8 @@
 
 - grads的逻辑C维（NCHW的第二维、NHWC的最后一维）必须等于scale和batch_variance的长度。
 - scale和batch_variance仅支持FLOAT。
-- 原型中grads和x_backprop的逻辑格式支持NHWC、NCHW或NC1HWC0；scale和batch_variance为一维ND。
-- NC1HWC0仅Atlas A2系列产品、Atlas A3系列产品支持。
-- Ascend950 Vector分支的grads和x_backprop仅支持NCHW和NHWC；不支持NC1HWC0。
+- Atlas A3系列产品、Atlas A2系列产品：参数grads、x_backprop的数据格式支持NC1HWC0、NCHW和NHWC。
+- Ascend 950PR&950DT系列产品：参数grads、x_backprop的数据格式仅支持NCHW和NHWC。
 - x_backprop的shape、数据类型和数据格式与grads一致。
 - epsilon仅支持FLOAT标量，必须大于0，建议范围[1e-6, 1e-3]；无枚举或步长约束。
 
