@@ -20,20 +20,20 @@
 namespace ge {
 /**
  * @brief DeepNorm operator. \n
- *  calculating: x, gx, gamma, beta, alpha \n
+ *  calculating: x, gx, beta, gamma, alpha, epsilon \n
  *  new_x = x * alpha + gx \n
- *  y = gamma*(new_x - mean) / np.sqrt(variance + 1e-6) + beta
+ *  y = gamma*(new_x - mean) / np.sqrt(variance + epsilon) + beta
 
  * @par Inputs
  * Four inputs, including:
  * @li x: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
  * @li gx: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
- * @li gamma: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
  * @li beta: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
+ * @li gamma: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
 
  * @par Attributes
  * @li alpha: An optional attribute, the type is float. Defaults to 0.3.
- * @li eps: An optional attribute, the type is float. Defaults to 1e-06.
+ * @li epsilon: An optional attribute, the type is float. Defaults to 1e-06.
 
  * @par Outputs
  * Three outputs, including:

@@ -17,7 +17,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: Performs deep normalization on the elements of input tensor x. By computing the mean and standard deviation, it normalizes each element into an output tensor with zero mean and unit variance. Specifically, the input tensor `x` is first multiplied by the weight `alpha` and then added to `gx` to obtain the intermediate tensor `x'`. Then the mean `mean` and the reciprocal of the standard deviation `rstd` of `x'` are computed along the normalization dimensions to complete the normalization, and the output tensor `y` is obtained through `gamma` scaling and `beta` bias. The operator outputs `mean`, `rstd`, and `y` at the same time.
+- Operator function: Performs deep normalization on the elements of input tensor x. It normalizes the intermediate tensor obtained by weighted addition and then applies scaling and bias. The final output is not guaranteed to have zero mean or unit variance. Specifically, the input tensor `x` is first multiplied by the weight `alpha` and then added to `gx` to obtain the intermediate tensor `x'`. Then the mean `mean` and the reciprocal of the standard deviation `rstd` of `x'` are computed along the normalization dimensions to complete the normalization, and the output tensor `y` is obtained through `gamma` scaling and `beta` bias. The operator outputs `mean`, `rstd`, and `y` at the same time.
 - Formula:
 
   $$
@@ -52,28 +52,28 @@ English | [简体中文](./README.md)
     <tr>
       <td>x</td>
       <td>Input</td>
-      <td>Empty tensors are not supported. Input data, usually the output of an intermediate layer of a neural network, input `x` in the formula. The shape supports 2-8 dimensions.</td>
+      <td>See the empty tensor constraints in Constraints. Input data, usually the output of an intermediate layer of a neural network, input `x` in the formula. The shape supports 2-8 dimensions.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gx</td>
       <td>Input</td>
-      <td>Empty tensors are not supported. The input data that is added element-wise to the weighted `x`, corresponding to `gx` in the formula. The data type is the same as that of input `x`, and the shape is the same as that of input `x`.</td>
+      <td>See the empty tensor constraints in Constraints. The input data that is added element-wise to the weighted `x`, corresponding to `gx` in the formula. The data type is the same as that of input `x`, and the shape is the same as that of input `x`.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>Input</td>
-      <td>Empty tensors are not supported. Bias parameter, used to adjust the normalized output, input `beta` in the formula. The data type is the same as that of input `x`, the number of dimensions is the same as that of input `gamma`, and the shape is consistent with the trailing dimensions of input `x` (the dimensions that require normalization).</td>
+      <td>See the empty tensor constraints in Constraints. Bias parameter, used to adjust the normalized output, input `beta` in the formula. The data type is the same as that of input `x`, the number of dimensions is the same as that of input `gamma`, and the shape is consistent with the trailing dimensions of input `x` (the dimensions that require normalization).</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>Input</td>
-      <td>Empty tensors are not supported. Scale parameter, used to adjust the normalized output, input `gamma` in the formula. The data type is the same as that of input `x`, the number of dimensions ranges over [1, 7] and must be less than the number of dimensions of input `x`, and the shape is consistent with the trailing dimensions of input `x` (the dimensions that require normalization).</td>
+      <td>See the empty tensor constraints in Constraints. Scale parameter, used to adjust the normalized output, input `gamma` in the formula. The data type is the same as that of input `x`, the number of dimensions ranges over [1, 7] and must be less than the number of dimensions of input `x`, and the shape is consistent with the trailing dimensions of input `x` (the dimensions that require normalization).</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -94,21 +94,21 @@ English | [简体中文](./README.md)
     <tr>
       <td>mean</td>
       <td>Output</td>
-      <td>Empty tensors are not supported. The mean computed for the intermediate tensor `x'` along the normalization dimensions, corresponding to the output `mean` in the formula, used to compute `rstd` and `y`. The shape satisfies the broadcast relationship with input `x` (the leading dimensions (the dimensions that do not require normalization) are the same as those of input `x`, and the remaining dimensions are 1).</td>
+      <td>See the empty tensor constraints in Constraints. The mean computed for the intermediate tensor `x'` along the normalization dimensions, corresponding to the output `mean` in the formula, used to compute `rstd` and `y`. The shape satisfies the broadcast relationship with input `x` (the leading dimensions (the dimensions that do not require normalization) are the same as those of input `x`, and the remaining dimensions are 1).</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>Output</td>
-      <td>Empty tensors are not supported. The reciprocal obtained by computing the variance of the intermediate tensor `x'` along the normalization dimensions, adding `epsilon`, and taking the square root, corresponding to the output `rstd` in the formula, used to compute `y`. The shape satisfies the broadcast relationship with input `x` (the leading dimensions (the dimensions that do not require normalization) are the same as those of input `x`, and the remaining dimensions are 1).</td>
+      <td>See the empty tensor constraints in Constraints. The reciprocal obtained by computing the variance of the intermediate tensor `x'` along the normalization dimensions, adding `epsilon`, and taking the square root, corresponding to the output `rstd` in the formula, used to compute `y`. The shape satisfies the broadcast relationship with input `x` (the leading dimensions (the dimensions that do not require normalization) are the same as those of input `x`, and the remaining dimensions are 1).</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Empty tensors are not supported. The result of the intermediate tensor `x'` after normalization, `gamma` scaling, and `beta` bias, corresponding to the output `y` in the formula. The data type is the same as that of input `x`, and the shape is the same as that of input `x`.</td>
+      <td>See the empty tensor constraints in Constraints. The result of the intermediate tensor `x'` after normalization, `gamma` scaling, and `beta` bias, corresponding to the output `y` in the formula. The data type is the same as that of input `x`, and the shape is the same as that of input `x`.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -123,8 +123,9 @@ English | [简体中文](./README.md)
 - The dtypes of `x`, `gx`, `beta`, `gamma`, and `y` must be the same and support only `FLOAT32`, `FLOAT16`, and `BFLOAT16`; `mean` and `rstd` are fixed to `FLOAT32`.
 - The shapes of `gx` and `y` must be consistent with `x`; the shapes of `beta` and `gamma` must be consistent with the trailing dimensions of `x`.
 - The shapes of `mean` and `rstd` must be consistent with the leading dimensions of `x`, the trailing dimensions corresponding to normalization must all be `1`, and the shapes of `mean` and `rstd` must be consistent.
-- Each dimension of `x` must be greater than 0. The tiling side performs range checks on `numRow/numColAlign` and the product of the shape, and inputs that exceed `uint32` are rejected.
-- arch35 tiling switches between the full-load and partial-load paths based on the reduce dimension length and the UB space; the partial-load scenario requires additional workspace.
+- Empty tensor constraints: Atlas A2, Atlas A3, and other products using arch22 do not support empty tensors; every dimension size of `x` must be greater than 0. Ascend 950PR&950DT products (A5, arch35) support empty tensors that satisfy the parameter shape relationships; dimension sizes may be 0. If a leading dimension is 0, all three outputs are empty. If only a normalized dimension is 0, `y` is empty, while `mean` and `rstd` contain NaN for each leading index. The shapes of `gx` and `y` must still match `x`, and the shapes of `beta` and `gamma` must still match the normalized dimensions.
+- For non-empty inputs, arch35 tiling checks that the row count, normalization length, and aligned length fit in `uint32`.
+- arch35 tiling switches between the full-load and partial-load paths based on the reduce dimension length and the UB space; neither path requests additional operator workspace (tiling sets its size to 0). When calling the aclnn API, allocate workspace according to the size returned by the first-phase API.
 
 ## Invocation Description
 
