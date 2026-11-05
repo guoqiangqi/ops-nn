@@ -52,15 +52,15 @@ bool Conv3DBackpropFilterV2DLoadTiling::CheckFormat()
     constexpr size_t OUTPUT_BP_INDEX = 0;
 
     const auto fmapDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
-    OP_TILING_CHECK(fmapDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"),
+    OP_TILING_CHECK(fmapDesc == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"),
                     return false);
     auto fmapFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(fmapDesc->GetStorageFormat()));
     const auto dedyDesc = context_->GetInputDesc(Y_INDEX);
-    OP_TILING_CHECK(dedyDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "dedyDesc is null"),
+    OP_TILING_CHECK(dedyDesc == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropFilterV2", "dedyDesc is null"),
                     return false);
     auto dedyFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(dedyDesc->GetStorageFormat()));
     const auto filterDesc = context_->GetOutputDesc(FILTER_INDEX);
-    OP_TILING_CHECK(filterDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"),
+    OP_TILING_CHECK(filterDesc == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"),
                     return false);
     auto filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
 
@@ -186,7 +186,17 @@ ge::graphStatus Conv3DBackpropFilterV2DLoadTiling::GetWorkspaceSize()
 {
     // DLoad 无 NC1HWC0 预转置 / 无切 k 尾块暂存（与 winograd 的结构差异）——workspace 0
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (workspaces == nullptr) {
+        const std::string reason = "GetWorkspaceSizes failed: required workspace count=1, current count=" +
+                                   std::to_string(context_->GetWorkspaceNum()) +
+                                   "; framework workspace holder is missing or its capacity is insufficient. Rebuild "
+                                   "the tiling context";
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    };
     workspaces[0] = 0;
     return ge::GRAPH_SUCCESS;
 }

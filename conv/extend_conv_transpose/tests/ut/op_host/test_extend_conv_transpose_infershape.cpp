@@ -15,6 +15,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
+#include "base/err_mgr.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -822,4 +823,142 @@ TEST_F(ExtendConvTransposeProtoTest, 2d_extend_3d_empty_input_size)
     ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output), "[-1, -1, -1, -1, -1]");
+}
+
+TEST_F(ExtendConvTransposeProtoTest, invalid_input_format_first_report)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    vector<int64_t> strides({1, 1, 2, 2, 2});
+    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NCDHW");
+    vector<int64_t> output_padding({0, 0, 0, 0, 0});
+
+    vector<int64_t> input_size = {0, 0, 0, 0, 0};
+    gert::StorageShape input_size_shape = {{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};
+    gert::StorageShape x_shape = {{1, 3, 2, 2, 2}, {1, 3, 2, 2, 2}};
+    gert::StorageShape filter_shape = {{6, 3, 3, 3, 3}, {6, 3, 3, 3, 3}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(input_size_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(input_size_shape.GetStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(input_size_shape.GetOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NCDHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCDHW);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
+                   input_size.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({tensor, &x_shape, &filter_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs(
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0017");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    const std::string message(errors[0].error_message.get());
+    EXPECT_NE(message.find("Parameter x"), std::string::npos) << message;
+    EXPECT_NE(message.find("ND"), std::string::npos) << message;
+    EXPECT_NE(message.find("NCDHW or NDHWC"), std::string::npos) << message;
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST_F(ExtendConvTransposeProtoTest, null_framework_context_first_report)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    auto inferShape = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
+    EXPECT_EQ(inferShape(nullptr), ge::GRAPH_FAILED);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "E69999");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    EXPECT_NE(std::string(errors[0].error_message.get()).find("get null context"), std::string::npos);
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST_F(ExtendConvTransposeProtoTest, missing_input_size_first_report)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    vector<int64_t> strides({1, 1, 2, 2, 2});
+    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NCDHW");
+    vector<int64_t> output_padding({0, 0, 0, 0, 0});
+
+    vector<int64_t> input_size = {0, 0, 0, 0, 0};
+    gert::StorageShape input_size_shape = {{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};
+    gert::StorageShape x_shape = {{1, 3, 2, 2, 2}, {1, 3, 2, 2, 2}};
+    gert::StorageShape filter_shape = {{6, 3, 3, 3, 3}, {6, 3, 3, 3, 3}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(input_size_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(input_size_shape.GetStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(input_size_shape.GetOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NCDHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCDHW);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
+                   input_size.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({tensor, &x_shape, &filter_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs(
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_NE(context->GetInput(0), nullptr);
+    const_cast<gert::Chain*>(context->GetInput(0))->Set(nullptr, nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0004");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    const std::string message(errors[0].error_message.get());
+    EXPECT_NE(message.find("input_size"), std::string::npos) << message;
+    EXPECT_NE(message.find("empty"), std::string::npos) << message;
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }

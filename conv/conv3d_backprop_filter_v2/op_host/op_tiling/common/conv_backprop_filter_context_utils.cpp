@@ -278,7 +278,7 @@ bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2Ru
                 return true);
 
     const auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE(op_name, "failed to get attrs from context."), return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITHOUT_REPORT(op_name, "failed to get attrs from context."), return false);
 
     // output_padding is OpDef attr at fixed index 6, after enable_hf32(5) and before padding(7)
     const auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_PADDING_INDEX);
@@ -293,15 +293,17 @@ bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     const int64_t* outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
     for (size_t i = 0; i < outputPadding->GetSize(); i++) {
         OP_CHECK_IF(outputPaddingData[i] < OUTPUT_PADDING_LOWWER || outputPaddingData[i] > OUTPUT_PADDING_UPPER,
-                    OP_LOGE(op_name, "output_padding[%zu]=%ld out of valid range [0,%d].", i, outputPaddingData[i],
-                            OUTPUT_PADDING_UPPER),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        op_name, ("output_padding[" + std::to_string(i) + "]").c_str(),
+                        std::to_string(outputPaddingData[i]).c_str(),
+                        FormatString("output_padding elements must be in [0, %d]", OUTPUT_PADDING_UPPER).c_str()),
                     return false);
     }
 
     std::vector<int64_t> normalized_output_padding(outputPadding->GetSize(), 0);
     const ge::Format inputFormat = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
     OP_CHECK_IF(!GetNCDHWShape(outputPaddingData, normalized_output_padding.data(), inputFormat),
-                OP_LOGE(op_name, "GetNCDHWShape failed for output_padding."), return false);
+                OP_LOGE_WITHOUT_REPORT(op_name, "GetNCDHWShape failed for output_padding."), return false);
 
     runInfoV2.output_padding.output_padding_d = normalized_output_padding[NCDHW_D_INDEX];
     runInfoV2.output_padding.output_padding_h = normalized_output_padding[NCDHW_H_INDEX];

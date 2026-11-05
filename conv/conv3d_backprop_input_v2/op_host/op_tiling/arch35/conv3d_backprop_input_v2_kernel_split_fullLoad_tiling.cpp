@@ -85,13 +85,24 @@ ge::graphStatus Conv3DDXV2KernelSplitFullLoadTiling::DoLibApiTiling()
         if (Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(l1Params, l0Params)) {
             Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
         } else {
-            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
+            const std::string reason = "No valid L1 tiling remains after legal protection: baseM=" +
+                                       std::to_string(l0Params.baseM) + ", baseN=" + std::to_string(l0Params.baseN) +
+                                       ", baseK=" + std::to_string(l0Params.baseK) +
+                                       ", stepKa=" + std::to_string(l1Params.stepKa) +
+                                       ", stepKb=" + std::to_string(l1Params.stepKb) + ", L1 capacity=" +
+                                       std::to_string(
+                                           context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->l1_size) +
+                                       " bytes. Check supported shape limits and collect tiling context";
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+            const std::vector<const char*> keys = {"opName", "reason"};
+            const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
             return ge::GRAPH_FAILED;
         }
     }
     Conv3DDXV2KernelSplitTiling::UpdateWorkSpaceSize(l0Params);
     if (!Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()) {
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
     Conv3DDXV2KernelSplitTiling::SetTilingData(coreParams, l1Params, l0Params);

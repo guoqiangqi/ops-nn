@@ -756,9 +756,8 @@ bool CheckOutputPaddingDtype(const char* opName, const gert::TilingContext* cont
             ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType()).c_str()),
         return false);
     OP_CHECK_IF(!outputPaddingAllNonNegative && IsArchAfter35(context),
-                CUBE_INNER_ERR_REPORT(
-                    opName, "output_padding[%s] contains negative values, op only supports all non-negative inputs.",
-                    DebugString(outputPaddingValue).c_str()),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "output_padding", DebugString(outputPaddingValue).c_str(),
+                                                      "output_padding elements must be non-negative"),
                 return false);
     return true;
 }
