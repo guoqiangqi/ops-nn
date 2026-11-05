@@ -38,29 +38,27 @@ def sparse_fill_empty_rows_golden(
             np.empty((0,), dtype=np.int64),
         ]
 
-    filled_rows = set(indices[:, 0].tolist())
-    empty_rows = [row for row in range(rows) if row not in filled_rows]
-    output_indices = [row.tolist() for row in indices]
-    output_values = values.tolist()
+    row_indices = [[] for _ in range(rows)]
+    for input_index, coordinate in enumerate(indices):
+        row_indices[int(coordinate[0])].append(input_index)
+
+    output_indices = []
+    output_values = []
     reverse_index_map = np.empty((indices.shape[0],), dtype=np.int64)
-    offsets = {}
-    for row_index, coordinate in enumerate(indices):
-        row = int(coordinate[0])
-        offsets[row] = offsets.get(row, 0) + 1
-        reverse_index_map[row_index] = (
-            sum(
-                max(1, sum(int(item[0]) == prior for item in indices))
-                for prior in range(row)
-            )
-            + offsets[row]
-            - 1
-        )
-    for row in empty_rows:
-        output_indices.append([row] + [0] * (indices.shape[1] - 1))
-        output_values.append(np.asarray(default_value).item())
+    filled_rows = np.zeros((rows,), dtype=np.bool_)
+    for row, input_indices in enumerate(row_indices):
+        if input_indices:
+            filled_rows[row] = True
+            for input_index in input_indices:
+                reverse_index_map[input_index] = len(output_values)
+                output_indices.append(indices[input_index].tolist())
+                output_values.append(values[input_index].item())
+        else:
+            output_indices.append([row] + [0] * (indices.shape[1] - 1))
+            output_values.append(np.asarray(default_value).item())
     return [
         np.asarray(output_indices, dtype=np.int64).reshape((-1, indices.shape[1])),
         np.asarray(output_values, dtype=values.dtype),
-        np.asarray([row not in filled_rows for row in range(rows)], dtype=np.bool_),
+        np.logical_not(filled_rows),
         reverse_index_map,
     ]
