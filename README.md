@@ -15,6 +15,7 @@
 
 ## 🔥Latest News
 
+- [2026/09] torch_extension框架新增，通过JIT编译将PyTorch接口与ACLNN算子库桥接（[!5910](https://gitcode.com/cann/ops-nn/pull/5910)）、（[!7315](https://gitcode.com/cann/ops-nn/pull/7315)、（[!7686](https://gitcode.com/cann/ops-nn/pull/7686)）、（[!7941](https://gitcode.com/cann/ops-nn/pull/7941)）。
 - [2026/05] 优化kernel编译配置项，减少simplified_key和ascendc_config配置文件（[!3330](https://gitcode.com/cann/ops-nn/pull/3330)）。
 - [2026/05] 引入ops-tensor，基于分层结构优化Cube类算子，减少偏移量计算和简化指令参数（[!5036](https://gitcode.com/cann/ops-nn/pull/5036)）。
 - [2026/05] 发布生态算子的精度验收标准（[!4572](https://gitcode.com/cann/ops-nn/pull/4572)）。
