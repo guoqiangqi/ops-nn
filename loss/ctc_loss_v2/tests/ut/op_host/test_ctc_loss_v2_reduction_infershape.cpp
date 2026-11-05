@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_ctc_loss_v2_reduction.cpp
+ * \file test_ctc_loss_v2_reduction_infershape.cpp
  * \brief
  */
 
@@ -19,11 +19,12 @@
 
 #include "graph/operator.h"
 #include "../../../op_graph/ctc_loss_v2_proto.h"
+#include "../../../ctc_loss_v2_reduction_default.h"
 
 TEST(CTCLossV2ReductionTest, default_reduction_is_mean)
 {
     ge::Operator op("CTCLossV2");
     std::string reduction;
     ASSERT_EQ(op.GetAttr("reduction", reduction), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(reduction, "mean");
+    EXPECT_EQ(reduction, CTC_LOSS_V2_REDUCTION_DEFAULT);
 }
