@@ -14,10 +14,12 @@
  */
 
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "util/math_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
 #include "avg_pool_big_kernel_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 using namespace AscendC;
@@ -45,7 +47,11 @@ bool AvgPoolCommonBigKernelTiling::IsCapable()
         (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] < SIMT_kSIZE_THREHOLD) &&
         (inputData_.batches * inputData_.channels * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] >
          NCHW_THREHOLD)) {
-        return false;
+        auto avgPoolPlatformInfo = context_->GetPlatformInfo();
+        return avgPoolPlatformInfo != nullptr &&
+               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+               !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+                   platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch());
     }
     if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
         static_cast<int64_t>(coreNum_ * TWO)) {
