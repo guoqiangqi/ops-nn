@@ -2,16 +2,17 @@
 
 ## 产品支持情况
 
+下表的“√”表示 CANN 软件栈支持该算子。**本目录的 Ascend C 实现仅面向 Ascend 950PR/950DT 系列产品**。
+
 | 产品 | 是否支持 |
 |:-----|:-------:|
-| <term>Ascend 950PR&950DT系列产品</term> | √（本目录实现） |
-| <term>Atlas A3系列产品</term> | √（CANN软件栈） |
-| <term>Atlas A2系列产品</term> | √（CANN软件栈） |
-| <term>Atlas 200I/500 A2推理产品</term> | √（CANN软件栈） |
-| <term>Atlas推理系列产品</term> | √（CANN软件栈） |
-| <term>Atlas训练系列产品</term> | √（CANN软件栈） |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term> | √ |
+| <term>Atlas A2系列产品</term> | √ |
+| <term>Atlas 200I/500 A2推理产品</term> | √ |
+| <term>Atlas推理系列产品</term> | √ |
+| <term>Atlas训练系列产品</term> | √ |
 
-产品支持表描述CANN软件栈中该算子的支持情况；本目录的Ascend C实现面向Ascend 950PR/950DT系列产品。
 
 ## 功能说明
 
@@ -83,16 +84,20 @@
 
 ### 示例编译与运行
 
-在算子目录下执行。先加载已安装CANN和算子包的环境，并激活已安装CANN所需Python依赖的环境。`CANN_HOME`为CANN安装目录，`CUSTOM_OPP_PATH`为本算子包的vendor目录。
+在算子目录下执行。编译命令兼容 `compiler/` 子目录与平铺的 CANN 安装布局。先加载已安装CANN和算子包的环境，并激活已安装CANN所需Python依赖的环境。`CANN_HOME`为CANN安装目录，`CUSTOM_OPP_PATH`为本算子包的vendor目录。
 
 ```bash
 source "${CANN_HOME}/set_env.sh"
 source "${CUSTOM_OPP_PATH}/bin/set_env.bash"
 export PYTHONHOME="$(python3 -c 'import sys; print(sys.prefix)')"
 export LD_LIBRARY_PATH="${PYTHONHOME}/lib:${LD_LIBRARY_PATH}"
+CANN_COMPILER_ROOT="${CANN_HOME}/compiler"
+if [ ! -d "${CANN_COMPILER_ROOT}/include" ]; then
+    CANN_COMPILER_ROOT="${CANN_HOME}"
+fi
 g++ -std=c++17 -D_GLIBCXX_USE_CXX11_ABI=0 examples/test_geir_fused_mul_apply_momentum.cpp \
-    -I"${CANN_HOME}/include" -I"${CANN_HOME}/include/graph" -I"${CANN_HOME}/include/ge" \
-    -I"${CANN_HOME}/opp/built-in/op_graph/inc" -L"${CANN_HOME}/lib64" \
+    -I"${CANN_COMPILER_ROOT}/include" -I"${CANN_COMPILER_ROOT}/include/graph" -I"${CANN_COMPILER_ROOT}/include/ge" \
+    -I"${CANN_HOME}/opp/built-in/op_graph/inc" -L"${CANN_COMPILER_ROOT}/lib64" -L"${CANN_COMPILER_ROOT}/lib64/stub" \
     -lge_runner -lgraph -lgraph_base -o fused_mul_apply_momentum_demo
 ./fused_mul_apply_momentum_demo
 ```
