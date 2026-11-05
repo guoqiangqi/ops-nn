@@ -32,11 +32,10 @@ using namespace AscendC;
 
 static constexpr uint32_t THREAD_NUM = 512;
 
-// Copy original input tensors to outputs.
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpSparseApplyFtrlCopyKernel(
-    int64_t totalElements, const __gm__ T* src1, const __gm__ T* src2, const __gm__ T* src3, __gm__ volatile T* dst1,
-    __gm__ volatile T* dst2, __gm__ volatile T* dst3)
+    int64_t totalElements, const __gm__ T* src1, const __gm__ T* src2, const __gm__ T* src3, __gm__ T* dst1,
+    __gm__ T* dst2, __gm__ T* dst3)
 {
     uint64_t globalTid = static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
                          static_cast<uint64_t>(threadIdx.x);
@@ -54,7 +53,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpSparseApplyFtrlCop
     asc_syncthreads();
 }
 
-// Compute one SparseApplyFtrl element.
 template <typename T, typename IdxT>
 __simt_callee__ inline void OpSparseApplyFtrlComputeElement(int64_t i, int64_t j, int64_t innerSize, float lr, float l1,
                                                             float l2, float negLrPower, float twoL2,
@@ -63,29 +61,20 @@ __simt_callee__ inline void OpSparseApplyFtrlComputeElement(int64_t i, int64_t j
                                                             const __gm__ IdxT* indices, __gm__ T* varOut,
                                                             __gm__ T* accumOut, __gm__ T* linearOut)
 {
-    // Calculate offsets.
     int64_t rowIdx = static_cast<int64_t>(indices[i]);
     int64_t rowOffset = rowIdx * innerSize + j;
     int64_t gradOffset = i * innerSize + j;
 
-    // Read original values.
     T g = grad[gradOffset];
     T accumVal = accum[rowOffset];
     T varVal = var[rowOffset];
     T linearVal = linear[rowOffset];
 
-    // Accumulator update: unchanged.
     T accumNew = accumVal + g * g;
 
-    // ========================================================
-    // FP32 precision experiment:
-    // sqrtf(x) for negLrPower == 0.5f.
-    // Other exponent values continue to use powf.
-    // ========================================================
     T accumNegLrPower = (negLrPower == 0.5f) ? sqrtf(accumVal) : powf(accumVal, negLrPower);
 
     T accumNewNegLrPower = (negLrPower == 0.5f) ? sqrtf(accumNew) : powf(accumNew, negLrPower);
-    // ========================================================
 
     T deltaPower = accumNewNegLrPower - accumNegLrPower;
     T sigma = deltaPower / lr;
@@ -94,7 +83,6 @@ __simt_callee__ inline void OpSparseApplyFtrlComputeElement(int64_t i, int64_t j
     T linearUpdate = g - correction;
     T linearNew = linearVal + linearUpdate;
 
-    // Variable update: unchanged.
     T clamped = fmaxf(fminf(linearNew, l1), -l1);
 
     T x = clamped - linearNew;
@@ -103,13 +91,11 @@ __simt_callee__ inline void OpSparseApplyFtrlComputeElement(int64_t i, int64_t j
 
     T varNew = x / y;
 
-    // Write results.
     varOut[rowOffset] = varNew;
     accumOut[rowOffset] = accumNew;
     linearOut[rowOffset] = linearNew;
 }
 
-// SIMT grid-stride FTRL update.
 template <typename T, typename IdxT>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpSparseApplyFtrlSimtKernel(
     int64_t numIndices, int64_t innerSize, float lr, float l1, float l2, float lrPower, const __gm__ T* var,
@@ -137,7 +123,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpSparseApplyFtrlSim
     }
 }
 
-// AICore entry.
 template <typename T, typename IdxT>
 __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR indices, GM_ADDR lr,
                                GM_ADDR l1, GM_ADDR l2, GM_ADDR lrPower, GM_ADDR varOut, GM_ADDR accumOut,
@@ -168,7 +153,6 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_AD
         return;
     }
 
-    // Runtime scalar inputs.
     float lrVal = *((__gm__ float*)lr);
     float l1Val = *((__gm__ float*)l1);
     float l2Val = *((__gm__ float*)l2);
