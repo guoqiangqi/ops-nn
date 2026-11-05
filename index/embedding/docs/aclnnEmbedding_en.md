@@ -23,6 +23,8 @@
 - <term>Atlas training products</term>: Supported
 <!-- end id6 -->
 
+This section describes product support for the `aclnnEmbedding` API. For the Embedding kernel in this directory, see the [operator documentation](../README_en.md#applicable-products). The API selects Embedding or GatherV2 based on the product and inputs. On the Atlas products listed above, it uses GatherV2 and depends on the `ops-legacy` component in the matching CANN installation.
+
 ## Function
 
 - **Description:**
