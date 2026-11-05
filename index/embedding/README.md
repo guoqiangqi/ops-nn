@@ -78,7 +78,7 @@ $$
 
 ## 约束说明
 
-`indices`中的每个元素必须满足`0 <= indices[i] < weight.shape[0]`，索引取值约束及非法索引的影响请参见[aclnnEmbedding](./docs/aclnnEmbedding.md#约束说明)。
+无
 
 ## 调用说明
 
