@@ -182,10 +182,16 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Graph mode (DeformableConv2D prototype) constraints:
+
+  - `x`, `filter`, and `offsets` support only 4D; the format of `x` supports NCHW and NHWC, and the format of `filter` supports NCHW and HWCN.
+  - `modulated` currently supports only true (a limitation of `DeformableOffsets`).
+  - The number of channels in `offsets` must equal `deformable_groups * kernel_h * kernel_w * 3`, and the spatial dimensions must match the output.
+  - The data types of `x` and `filter` must be the same; the N and C dimensions of `strides`/`dilations` must be 1; `pads` must not be negative.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn invocation  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | Calls the DeformableConv2d operator through the [aclnnDeformableConv2d](docs/aclnnDeformableConv2d_en.md) interface. |
+| Graph mode | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | Calls the DeformableConv2D operator through the operator IR prototype (`DeformableConv2D`, see `common/inc/op_graph/op_nn_proto_extend.h`). After graph construction, it is decomposed into `DeformableOffsets` + `Conv2D` by the fusion pass. |
