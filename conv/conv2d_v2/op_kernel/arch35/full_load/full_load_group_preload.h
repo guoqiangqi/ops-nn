@@ -541,12 +541,18 @@ private:
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, BlockCtx::L0C_ELEMS);
         MmadAccumulateTileDB(bc, tiling, al1Cur, bl1Cur, cl0, curMAlign, static_cast<uint32_t>(AlignB(curN, GN0)),
                              kL0MaxIter, ctx, l1, needLoadBias, nOff, curN, l0pp);
+#ifdef SK_PRELOAD_NO_PF
+        // Debug switch: -DSK_PRELOAD_NO_PF disables every group-tail prefetch while
+        // keeping the split group-loop structure (each unit waits on its prologue copy).
+        (void)pfMode;
+#else
         if (pfMode == PF_STEADY) {
             PrefetchSteady(bc, tiling, r, l1, al1ElemPerBuf, bl1HalfElems, x, filter, bias, groupIter, wHalved,
                            dbPingpong);
         } else if (pfMode == PF_TAIL1) {
             PrefetchTail1(bc, tiling, l1, bl1HalfElems, filter, bias, groupIter, wHalved);
         }
+#endif
         copyOut_.template DoCopyOut<OutputT, 0>(bc, tiling, y, cl0, l1, outOff, curM, curMAlign, curN, 1,
                                                 static_cast<uint32_t>(hwOut), nOff, groupCoutOff, scale0Gm, scale1Gm,
                                                 reluWeight0Gm, reluWeight1Gm);

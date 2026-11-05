@@ -342,7 +342,7 @@ struct GroupCfg {
 
 static void TestGroupKernel(const GroupCfg& c)
 {
-    AscendC::SetKernelMode(KernelMode::MIX_MODE);
+    AscendC::SetKernelMode(KernelMode::AIC_MODE); // small kernel is cube-only: no AIV fork
     const uint64_t numBlocks = 1;
     const uint32_t ci = c.groups * c.gCin;
     const uint32_t cout = c.groups * c.gCout;
@@ -422,6 +422,8 @@ static void TestGroupKernel(const GroupCfg& c)
 
     auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR y, GM_ADDR workspace,
                             GM_ADDR tiling) {
+        // per-fork construction registers L1/L0 with the PEM model
+        TPipe pipe;
         Conv2DTilingData t;
         InitTilingData(reinterpret_cast<uint8_t*>(tiling), &t);
         // SmallKernel=1 (CONV_SMALL_KERNEL), M-mode (OutputOrder=1), NCHW weight.

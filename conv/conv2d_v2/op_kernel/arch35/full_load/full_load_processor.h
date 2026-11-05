@@ -311,7 +311,12 @@ private:
         // ping-pong over the group sequence when the two-buffer layout fits —
         // fmap halves plus weight halves when both fit, else fmap halves with a
         // single weight region reloading under the adjacent drain gate.
-        if (bc.singleCoreBatch == 1 && bc.singleGroupIter > 1) {
+        // Debug switch: -DSK_PRELOAD_FORCE_SERIAL falls back to the serial path.
+        if (bc.singleCoreBatch == 1 && bc.singleGroupIter > 1
+#ifndef SK_PRELOAD_FORCE_SERIAL
+            && true
+#endif
+        ) {
             uint32_t al1PerBufDb = r.curHi * r.orgWin * bc.cinAligned;
             uint32_t bl1HalfDb = bc.k1Total * bc.n1PerCore * GN0 * BlockCtx::GK0;
             L1Layout l1Full = l1Layout_(tiling, 2, al1PerBufDb, bl1HalfDb * 2);
