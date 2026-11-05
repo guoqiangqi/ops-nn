@@ -30,9 +30,6 @@ namespace Convolution3DBackpropFunc {
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx);
 
-template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void SubKernelHeadPreload(Intf* self, uint64_t kIdx);
-
 using TypeFalse = struct {
     __uint128_t _[1024];
 };
@@ -139,15 +136,7 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     }
     uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
     if (nextKIdx >= self->ctx.kIter_) {
-        // Only fire at last kd's last K window; dk>1 non-tail fires would be
-        // consumed by later kds. KS-HW prefetches next sub-kernel head instead.
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            bool isWalkEnd = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
-                             (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW);
-            if (l0aKIdx == 0 && isLastKd && !isWalkEnd) {
-                Convolution3DBackpropFunc::SubKernelHeadPreload<Intf, ksCoutFullLoad>(self, kIdx);
-            }
-        } else {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0 && isLastKd) {
                 Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
             }

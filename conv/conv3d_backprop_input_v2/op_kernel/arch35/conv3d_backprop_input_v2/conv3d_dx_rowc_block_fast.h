@@ -314,17 +314,9 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                     if (nextA1KIdx < kIter) {
                         const uint32_t ni = static_cast<uint32_t>(nextA1KIdx);
                         IssueA1LoadFast<Intf>(self, kp[ni].srcAOff, kp[ni].coutSizeA, dn2NzA, dstAOff, needZeroInit);
-                    } else if (isLastKd) {
-                        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                            // KS-HW: prefetch next sub-kernel head (same block, same GM base)
-                            bool isWalkEnd = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
-                                             (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW);
-                            if (!isWalkEnd) {
-                                Convolution3DBackpropFunc::SubKernelHeadPreload<Intf, ksCoutFullLoad>(self, kIdx);
-                            }
-                        } else if (self->ctx.isLastIter_ != 0) {
-                            CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
-                        }
+                    } else if (isLastKd && self->ctx.isLastIter_ != 0 &&
+                               Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
+                        CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
                     }
                 }
                 if (l0bKIdx == 0 && likely(self->ctx.b1KeepActive_ == 0)) {
