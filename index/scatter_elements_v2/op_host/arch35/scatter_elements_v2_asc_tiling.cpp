@@ -17,6 +17,7 @@
 #include <vector>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "error_util.h"
@@ -67,6 +68,34 @@ constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT strides/参数缓
 // tilingKey 前缀（与 apt.cpp 的 TILING_KEY_IS 宏对表）
 constexpr uint64_t SCAC_ELE_DETERM_KEY_BASE = 1000000; // 确定性模板前缀基值（1xxxxxx）
 constexpr uint64_t SCAC_ELE_SORT_KEY_PREFIX = 1000000; // 排序模板前缀提升步长（1xxxxxx → 2xxxxxx）
+
+// === 阶段 7 快路（仅 ascend950）===
+// 新 key 族：百位 reduction、千位 idxW、万位 addr64、个/十位 widthCode 与旧风格一致，
+// 百万位区分族、十万位区分 mode（规则 9：编译期特化，禁止运行期 if(mode) 转发）。
+constexpr uint64_t SCAC_ELE_FAST_KEY_BASE = 3000000;         // 3xxxxxx：C1 快路
+constexpr uint64_t SCAC_ELE_FAST_KEY_STCG = 100000;          // C1MODE=1（CB1 asc_stcg）
+constexpr uint64_t SCAC_ELE_FAST_KEY_SORTED = 500000;        // C1MODE=5（CB5 排序归并）
+constexpr uint64_t SCAC_ELE_SMALL_SCALAR_KEY_BASE = 4000000; // 4xxxxxx：C2 小 M
+constexpr uint64_t SCAC_ELE_SMALL_SCALAR_KEY_MODE = 100000;  // C2MODE=1（CB12）
+constexpr uint64_t SCAC_ELE_HOT_ROW_KEY_MODE = 300000;       // C2MODE=3（CB13，43xxxxx）
+constexpr int64_t M_SCALAR_MAX = 8192;
+constexpr int64_t SMALL_SCALAR_MAX_CORES = 16; // R6: 16 blocks x 512 threads >= M_SCALAR_MAX
+// CB13 hot-row constants; keep in sync with op_kernel/arch35/scatter_elements_hot_row.h.
+constexpr int64_t HOT_ROW_SLAB_BYTES = 32736;
+constexpr int64_t HOT_ROW_SMALL_SLAB_BYTES = 8160;
+constexpr int64_t HOT_ROW_DESC_MAX_BYTES = 32768; // one DataCopyPad descriptor limit (CB5 §2)
+constexpr int64_t HOT_ROW_UB_ALIGN = 32;
+constexpr int64_t UB_STAGING_BUDGET = 112 * 1024;
+constexpr int64_t FAST_MIN_ALL_AXIS = 1LL << 20;
+constexpr int64_t FAST_DOMINANCE_DEN = 100;
+constexpr int64_t FAST_DOMINANCE_NUM = 99;
+constexpr int64_t SORTED_MIN_TILE_BITS = 14;
+constexpr int64_t SORTED_MAX_BINS = 2048;
+constexpr int64_t SORTED_MERGE_MAX_BYTES = 65536;
+constexpr int64_t SORTED_ENTRY_BYTES_NARROW = 4;
+constexpr int64_t SORTED_ENTRY_BYTES_WIDE = 8;
+constexpr int64_t SORTED_CAP_MIN = 64;
+constexpr int64_t SORTED_CAP_MAX = 2048;
 
 static const std::set<ge::DataType> SCAT_ELE_NONE_DTYPE = {ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                            ge::DT_INT32,  ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8,
@@ -434,6 +463,133 @@ void ScatterElementsV2AscTiling::GetCastTypeSize()
     }
 }
 
+bool ScatterElementsV2AscTiling::IsSmallScalarAdmitted() const
+{
+    if (!isSoc950_ || reduction_ != REDUCTION_NONE || isDeterministic_ != 0) {
+        return false;
+    }
+    if (rank_ < 1 || rank_ > static_cast<int16_t>(4)) {
+        return false;
+    }
+    // Measured refinement (R1 round, see docs/optimization-rounds.md): when dim is the last axis,
+    // every update lands in one contiguous output row and the scalar stream serialises on that
+    // row's cache lines (case1/3/13/14: 7.3-8.4us vs the SIMT path's 5.4-7.6us).  Keep those on
+    // the existing SIMT path; route the spread-store shapes (dim != rank-1) to CB12.
+    if (dim_ == rank_ - 1) {
+        return false;
+    }
+    if (allAxis_ <= 0 || allAxis_ > M_SCALAR_MAX || allAxis_ > MAX_INT32_NUM || dataAxis_ > MAX_INT32_NUM) {
+        return false;
+    }
+    if (typeSize_ != 1 && typeSize_ != 2 && typeSize_ != 4 && typeSize_ != 8) {
+        return false;
+    }
+    if (indicesTypeSize_ != 4 && indicesTypeSize_ != 8) {
+        return false;
+    }
+    return allAxis_ * (indicesTypeSize_ + static_cast<int64_t>(typeSize_)) <= UB_STAGING_BUDGET;
+}
+
+/**
+ * @brief CB13 admission: reduction=none, deterministic=0 and every update lands in output row 0
+ *        (dim is the last axis and all leading extents of indices are 1).  Probe combo-CB13
+ *        measured 1.85-2.37us vs 6.9-8.9us for the SIMT path on case1/3/13/14.
+ */
+bool ScatterElementsV2AscTiling::IsHotRowAdmitted() const
+{
+    if (!isSoc950_ || reduction_ != REDUCTION_NONE || isDeterministic_ != 0) {
+        return false;
+    }
+    if (rank_ < 1 || rank_ > static_cast<int16_t>(TILING_ARRAY_LEN) || dim_ != rank_ - 1) {
+        return false;
+    }
+    if (allAxis_ <= 0 || allAxis_ > M_SCALAR_MAX || allAxis_ > MAX_INT32_NUM || dataAxis_ > MAX_INT32_NUM) {
+        return false;
+    }
+    if (typeSize_ != 1 && typeSize_ != 2 && typeSize_ != 4 && typeSize_ != 8) {
+        return false;
+    }
+    if (indicesTypeSize_ != 4 && indicesTypeSize_ != 8) {
+        return false;
+    }
+    // Leading extents of indices all 1 <=> indicesStride[0] == allAxis (rank>1).  Then the only
+    // written output coordinate is row 0 and the flattened update offset is the linear index.
+    if (rank_ > 1 && indicesStride_[0] != static_cast<uint64_t>(allAxis_)) {
+        return false;
+    }
+    if (allAxis_ * indicesTypeSize_ >= HOT_ROW_DESC_MAX_BYTES ||
+        allAxis_ * static_cast<int64_t>(typeSize_) >= HOT_ROW_DESC_MAX_BYTES) {
+        return false;
+    }
+    const int64_t rowLen = (rank_ == 1) ? dataAxis_ : static_cast<int64_t>(dataStride_[rank_ - 2]);
+    if (rowLen <= 0) {
+        return false;
+    }
+    const int64_t rowBytes = rowLen * static_cast<int64_t>(typeSize_);
+    const int64_t slabBytes = (rowBytes > HOT_ROW_SLAB_BYTES) ? HOT_ROW_SMALL_SLAB_BYTES : HOT_ROW_SLAB_BYTES;
+    const int64_t slabs = (rowBytes + slabBytes - 1) / slabBytes;
+    if (slabs <= 0 || slabs > totalCoreNum_) {
+        return false;
+    }
+    const int64_t localBytes =
+        HOT_ROW_SLAB_BYTES + Ops::Base::CeilAlign(allAxis_ * indicesTypeSize_, HOT_ROW_UB_ALIGN) +
+        Ops::Base::CeilAlign(allAxis_ * static_cast<int64_t>(typeSize_), HOT_ROW_UB_ALIGN);
+    return localBytes + NON_DETERM_DCACHE_SIZE + SIMT_UB_RES_SIZE <= platformUbSize_;
+}
+
+bool ScatterElementsV2AscTiling::IsFastStoreAdmitted() const
+{
+    if (!isSoc950_ || reduction_ != REDUCTION_NONE || isDeterministic_ != 0) {
+        return false;
+    }
+    if (rank_ != 1 || dim_ != 0) {
+        return false;
+    }
+    if (allAxis_ < FAST_MIN_ALL_AXIS || allAxis_ > MAX_INT32_NUM || dataAxis_ > MAX_INT32_NUM ||
+        updatesAxis_ > MAX_INT32_NUM) {
+        return false;
+    }
+    if (allAxis_ * FAST_DOMINANCE_DEN < dataAxis_ * FAST_DOMINANCE_NUM) {
+        return false;
+    }
+    if (typeSize_ != 1 && typeSize_ != 2 && typeSize_ != 4) {
+        return false;
+    }
+    return indicesTypeSize_ == 4 || indicesTypeSize_ == 8;
+}
+
+bool ScatterElementsV2AscTiling::IsSortedWriteAdmitted() const
+{
+    if (!IsFastStoreAdmitted()) {
+        return false;
+    }
+    // Round-3 measured scope: CB5 beats CB1 only for 2-byte data (final 686.5 vs 841.5,
+    // 800.6 vs 966.9, 1990.0 vs 2039.2 us).  W=4 (case10, 8B bucket entries) and W=1
+    // (case11, 74M elements + double-slab merge) are slower, so they stay on CB1.
+    if (typeSize_ != 2) {
+        return false;
+    }
+    int64_t tileBits = SORTED_MIN_TILE_BITS;
+    int64_t tiles = (dataAxis_ + (static_cast<int64_t>(1) << tileBits) - 1) >> tileBits;
+    while (tiles > SORTED_MAX_BINS && tileBits < 31) {
+        ++tileBits;
+        tiles = (dataAxis_ + (static_cast<int64_t>(1) << tileBits) - 1) >> tileBits;
+    }
+    if (tiles <= 0 || tiles > SORTED_MAX_BINS) {
+        return false;
+    }
+    // The merge buffer holds one full bucket tile; keep tileSize*W <= 64KB so a fixed UB
+    // allocation covers every routed shape.
+    if ((static_cast<int64_t>(1) << tileBits) * static_cast<int64_t>(typeSize_) > SORTED_MERGE_MAX_BYTES) {
+        return false;
+    }
+    // Narrow entries pack (low index bits << 16 | value); the low part is limited to 16 bits.
+    if (typeSize_ <= 2 && tileBits > 16) {
+        return false;
+    }
+    return true;
+}
+
 uint32_t ScatterElementsV2AscTiling::GetMaxSortTmpBuf(int64_t sortDim)
 {
     std::vector<int64_t> shapeVec = {sortDim};
@@ -584,8 +740,152 @@ void ScatterElementsV2AscTiling::ComputeSmallShapeLaunch()
     usedCoreNum_ = std::min(coreNum, Ops::Base::CeilDiv(allAxis_, smallShapeThreadNum_));
 }
 
+ge::graphStatus ScatterElementsV2AscTiling::DoFastPathTiling()
+{
+    CombineIndicesAxis();
+    tilingData_.set_hotSlabBytes(0);
+    if (useHotRow_) {
+        const int64_t rowLen = (rank_ == 1) ? dataAxis_ : static_cast<int64_t>(dataStride_[rank_ - 2]);
+        const int64_t rowBytes = rowLen * static_cast<int64_t>(typeSize_);
+        // R6 sweep: 4KB vs 8KB slabs for the >32KB row branch is inside noise on case14
+        // (-1.5% while the unaffected cases moved -2.2..-2.8% in the same window), so the
+        // shipped 8KB rule stays.
+        const int64_t slabBytes = (rowBytes > HOT_ROW_SLAB_BYTES) ? HOT_ROW_SMALL_SLAB_BYTES : HOT_ROW_SLAB_BYTES;
+        const int64_t slabs = (rowBytes + slabBytes - 1) / slabBytes;
+        usedCoreNum_ = slabs;
+        indicesUsedCoreNum_ = slabs;
+        indicesNormBlockData_ = slabs;
+        indicesTailBlockData_ = 0;
+        tilingData_.set_hotSlabBytes(slabBytes);
+        fastLocalMemorySize_ =
+            HOT_ROW_SLAB_BYTES + Ops::Base::CeilAlign(allAxis_ * indicesTypeSize_, HOT_ROW_UB_ALIGN) +
+            Ops::Base::CeilAlign(allAxis_ * static_cast<int64_t>(typeSize_), HOT_ROW_UB_ALIGN) + SIMT_UB_RES_SIZE;
+    } else if (useSmallScalar_) {
+        // R6: the delivery kernel duration of these <=8192-element shapes is dominated by a
+        // per-block fixed cost (an empty 56-block kernel is 1.261us vs 0.863us for one block,
+        // D0-8) and 16 blocks * 512 threads already covers M_SCALAR_MAX in a single pass.
+        // Same-window sweep (probe R6): case8 -7%, case12 -12%, case9 -12% at 16 blocks vs 56.
+        scalarUsedCoreNum_ = std::min(std::min(totalCoreNum_, SMALL_SCALAR_MAX_CORES),
+                                      std::max(static_cast<int64_t>(1), allAxis_));
+        scalarChunk_ = Ops::Base::CeilDiv(allAxis_, scalarUsedCoreNum_);
+        usedCoreNum_ = scalarUsedCoreNum_;
+        indicesUsedCoreNum_ = scalarUsedCoreNum_;
+        indicesNormBlockData_ = scalarChunk_;
+        indicesTailBlockData_ = allAxis_ - (scalarUsedCoreNum_ - 1) * scalarChunk_;
+        // Per-core staging is chunk*(idxW+W) <= a few KB; 64KB leaves the rest as DCache.
+        fastLocalMemorySize_ = 64 * 1024 + SIMT_UB_RES_SIZE;
+    } else {
+        fastUsedCoreNum_ = std::min(
+            totalCoreNum_, std::max(static_cast<int64_t>(1), Ops::Base::CeilDiv(allAxis_, MIN_DATA_ELEMENTS_PER_CORE)));
+        usedCoreNum_ = fastUsedCoreNum_;
+        indicesUsedCoreNum_ = fastUsedCoreNum_;
+        indicesNormBlockData_ = Ops::Base::CeilDiv(allAxis_, fastUsedCoreNum_);
+        indicesTailBlockData_ = allAxis_ - (fastUsedCoreNum_ - 1) * indicesNormBlockData_;
+        if (useSortedWrite_) {
+            int64_t tileBits = SORTED_MIN_TILE_BITS;
+            int64_t tileSize = static_cast<int64_t>(1) << tileBits;
+            sortedTiles_ = (dataAxis_ + tileSize - 1) >> tileBits;
+            while (sortedTiles_ > SORTED_MAX_BINS) {
+                ++tileBits;
+                tileSize = static_cast<int64_t>(1) << tileBits;
+                sortedTiles_ = (dataAxis_ + tileSize - 1) >> tileBits;
+            }
+            sortedTileBits_ = tileBits;
+            sortedEntryBytes_ = (typeSize_ <= 2) ? SORTED_ENTRY_BYTES_NARROW : SORTED_ENTRY_BYTES_WIDE;
+            // Expected bucket occupancy for a random index stream is tileSize / cores; 2x headroom
+            // absorbs the Poisson tail, overflow still has a correct direct-store fallback.
+            const int64_t expected = Ops::Base::CeilDiv(std::max(static_cast<int64_t>(1), indicesNormBlockData_) * tileSize,
+                                                       std::max(static_cast<int64_t>(1), dataAxis_));
+            // 1.5x the Poisson mean keeps the max bucket occupancy of the real cases well under
+            // CAP (case5/6: mean 147 -> max ~215 with CAP 256; case7/10: mean 293 -> max ~390
+            // with CAP 512; case11: mean 1171 -> max ~1360 with CAP 2048).  Overflow is still
+            // correct via the direct-store fallback.
+            int64_t cap = SORTED_CAP_MIN;
+            while (cap < expected * 3 / 2 && cap < SORTED_CAP_MAX) {
+                cap <<= 1;
+            }
+            sortedCap_ = cap;
+            int64_t capShift = 0;
+            while ((static_cast<int64_t>(1) << capShift) < cap) {
+                ++capShift;
+            }
+            const int64_t entriesBytes =
+                WithSortedAlignUp128(sortedTiles_ * fastUsedCoreNum_ * sortedCap_ * sortedEntryBytes_);
+            const int64_t countsBytes = WithSortedAlignUp128(sortedTiles_ * fastUsedCoreNum_ *
+                                                             static_cast<int64_t>(sizeof(uint32_t)));
+            sortedWsBytes_ = entriesBytes + countsBytes;
+            // 64KB bucket buffer + 32KB copy buffer + 8KB per-core counters + slack; the
+            // remaining UB stays available as SIMT DCache for the streaming Phase A loads.
+            sortedLocalMemorySize_ = 112 * 1024;
+            fastLocalMemorySize_ = sortedLocalMemorySize_;
+            tilingData_.sortTiling.set_indicesTotalNum(allAxis_);
+            tilingData_.sortTiling.set_keySize(static_cast<int64_t>(typeSize_));
+            tilingData_.sortTiling.set_permSize(sortedEntryBytes_);
+            tilingData_.sortTiling.set_countMode(static_cast<int32_t>(sortedTileBits_));
+            tilingData_.sortTiling.set_shapeMode(0);
+            tilingData_.sortTiling.set_dimNormalized(dim_);
+            tilingData_.sortTiling.set_sortUsedCoreNum(static_cast<uint32_t>(fastUsedCoreNum_));
+            tilingData_.sortTiling.set_numTileData(static_cast<uint32_t>(sortedCap_));
+            tilingData_.sortTiling.set_tileCount(static_cast<uint32_t>(sortedTiles_));
+            tilingData_.sortTiling.set_activeCores(static_cast<uint32_t>(fastUsedCoreNum_));
+            tilingData_.sortTiling.set_tmpUbSize(static_cast<uint32_t>(capShift));
+            tilingData_.sortTiling.set_isSingleCore(0);
+            tilingData_.sortTiling.set_wsLinearIdxOff(0);
+            tilingData_.sortTiling.set_wsSortedOff(static_cast<uint64_t>(entriesBytes));
+            tilingData_.sortTiling.set_wsPermOff(0);
+            tilingData_.sortTiling.set_wsSrcPosOff(0);
+        } else {
+            // CB1 has no UB buffers, but it still streams idx/updates through SIMT DCache;
+            // keep the 128KB DCache reservation of the existing non-deterministic path.
+            fastLocalMemorySize_ = platformUbSize_ - NON_DETERM_DCACHE_SIZE;
+        }
+    }
+
+    tilingData_.set_dim(dim_);
+    tilingData_.set_rank(rank_);
+    tilingData_.set_loopLength(loopLength_);
+    tilingData_.set_allAxis(allAxis_);
+    tilingData_.set_dataAxis(dataAxis_);
+    tilingData_.set_updatesAxis(updatesAxis_);
+    tilingData_.set_indicesUpdatesSameShape(indicesUpdatesSameShape_);
+    tilingData_.set_dataStride(dataStride_);
+    tilingData_.set_indicesStride(indicesStride_);
+    tilingData_.set_updatesStride(updatesStride_);
+    tilingData_.set_preAxis(preAxis_);
+    tilingData_.set_midAxis(midAxis_);
+    tilingData_.set_afterAxis(afterAxis_);
+    tilingData_.set_indicesNormBlockData(indicesNormBlockData_);
+    tilingData_.set_indicesUsedCoreNum(indicesUsedCoreNum_);
+    tilingData_.set_indicesTailBlockData(indicesTailBlockData_);
+    tilingData_.set_baseS(baseS_);
+    tilingData_.set_baseA(baseA_);
+    tilingData_.set_isDeterministic(isDeterministic_);
+    tilingData_.set_sortSharedBufSize(0);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
 {
+    indicesTypeSize_ = ge::GetSizeByDataType(indicesDtype_);
+    if (indicesTypeSize_ <= 0) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "indices",
+                                              std::to_string(static_cast<int32_t>(indicesDtype_)).c_str(),
+                                              "the size of indices dtype is invalid");
+        return ge::GRAPH_FAILED;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    isSoc950_ = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950);
+
+    useHotRow_ = IsHotRowAdmitted();
+    useSmallScalar_ = !useHotRow_ && IsSmallScalarAdmitted();
+    // C1 order: CB5 (sorted write) is the measured winner; CB1 (asc_stcg) stays as the compiled
+    // fallback and is selected only when the CB5 admission (bins/UB budget) rejects the shape.
+    useSortedWrite_ = !useSmallScalar_ && !useHotRow_ && IsSortedWriteAdmitted();
+    useFastStore_ = !useSmallScalar_ && !useHotRow_ && !useSortedWrite_ && IsFastStoreAdmitted();
+    if (useHotRow_ || useSmallScalar_ || useFastStore_ || useSortedWrite_) {
+        return DoFastPathTiling();
+    }
+
     int64_t usedCoreNumAlignTotal = Ops::Base::CeilDiv(allAxis_, MAX_THREAD_NUM);
     usedCoreNumAlignTotal = std::min(usedCoreNumAlignTotal, totalCoreNum_);
 
@@ -789,6 +1089,19 @@ bool ScatterElementsV2AscTiling::CanUseSmallShapeFast() const
 
 uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
 {
+    const uint64_t idxDigit = indicesDtype_ == ge::DT_INT32 ? 0 : 1;
+    if (useHotRow_) {
+        return SCAC_ELE_SMALL_SCALAR_KEY_BASE + SCAC_ELE_HOT_ROW_KEY_MODE + 1000 * idxDigit + typeSize_;
+    }
+    if (useSmallScalar_) {
+        return SCAC_ELE_SMALL_SCALAR_KEY_BASE + SCAC_ELE_SMALL_SCALAR_KEY_MODE + 1000 * idxDigit + typeSize_;
+    }
+    if (useSortedWrite_) {
+        return SCAC_ELE_FAST_KEY_BASE + SCAC_ELE_FAST_KEY_SORTED + 1000 * idxDigit + typeSize_;
+    }
+    if (useFastStore_) {
+        return SCAC_ELE_FAST_KEY_BASE + SCAC_ELE_FAST_KEY_STCG + 1000 * idxDigit + typeSize_;
+    }
     uint64_t tilingKey = SCAC_ELE_DETERM_KEY_BASE;
     uint64_t factorStart = 100;
     uint64_t factor = 10;
@@ -823,6 +1136,13 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
 ge::graphStatus ScatterElementsV2AscTiling::GetWorkspaceSize()
 {
     workspaceSize_ = ASCENDC_TOOLS_WORKSPACE;
+    if (useSortedWrite_) {
+        workspaceSize_ += sortedWsBytes_;
+        return ge::GRAPH_SUCCESS;
+    }
+    if (useHotRow_ || useSmallScalar_ || useFastStore_) {
+        return ge::GRAPH_SUCCESS;
+    }
     if (isSortDeterm_) {
         workspaceSize_ += wsUserSize_; // 排序模板 userWs（SortLib ws + linearIdx/sorted/perm[+srcPos]）
     } else if (castTypeSize_ != 0) {
@@ -840,7 +1160,9 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     workspaces[0] = workspaceSize_;
     tilingKey_ = GetTilingKey();
     context_->SetTilingKey(tilingKey_);
-    if (isSortDeterm_) {
+    if (useHotRow_ || useSmallScalar_ || useFastStore_ || useSortedWrite_) {
+        context_->SetBlockDim(usedCoreNum_);
+    } else if (isSortDeterm_) {
         // 各阶段核数：Phase1/Phase3 按索引总数（每核至少 PHASE_THREAD_NUM），Sort 用 sortR.coreNumNeed
         int64_t phaseCores = Ops::Base::CeilDiv(indicesTotalNum_, PHASE_THREAD_NUM);
         phaseCores = std::min(phaseCores, totalCoreNum_);
@@ -856,7 +1178,10 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
         context_->SetBlockDim(usedCoreNum_);
     }
     context_->SetScheduleMode(1);
-    if (CanUseSmallShapeFast()) {
+    int64_t localMemorySize = 0;
+    if (useHotRow_ || useSmallScalar_ || useFastStore_ || useSortedWrite_) {
+        localMemorySize = fastLocalMemorySize_;
+    } else if (CanUseSmallShapeFast()) {
         ScatterElementsV2SmallShapeTilingData fastTiling;
         fastTiling.set_allAxis(static_cast<uint32_t>(allAxis_));
         fastTiling.set_rank(static_cast<uint32_t>(rank_));
@@ -886,8 +1211,9 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
         fastTiling.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(fastTiling.GetDataSize());
         return context_->SetLocalMemorySize(ubSize_ + SIMT_UB_RES_SIZE);
+    } else {
+        localMemorySize = isSortDeterm_ ? globalSortLocalMemorySize_ : ubSize_ + SIMT_UB_RES_SIZE;
     }
-    int64_t localMemorySize = isSortDeterm_ ? globalSortLocalMemorySize_ : ubSize_ + SIMT_UB_RES_SIZE;
     auto res = context_->SetLocalMemorySize(localMemorySize);
     if (res != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "localMemorySize",
@@ -955,6 +1281,14 @@ void ScatterElementsV2AscTiling::DumpTilingInfo()
     info << ", permSize: " << permSize_;
     info << ", indicesTotalNum: " << indicesTotalNum_;
     info << ", wsUserSize: " << wsUserSize_;
+    info << ", useSmallScalar: " << useSmallScalar_;
+    info << ", useFastStore: " << useFastStore_;
+    info << ", useSortedWrite: " << useSortedWrite_;
+    info << ", sortedTiles: " << sortedTiles_;
+    info << ", sortedCap: " << sortedCap_;
+    info << ", sortedTileBits: " << sortedTileBits_;
+    info << ", sortedWsBytes: " << sortedWsBytes_;
+    info << ", fastLocalMemorySize: " << fastLocalMemorySize_;
     info << ", tilingKey_: " << tilingKey_;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }

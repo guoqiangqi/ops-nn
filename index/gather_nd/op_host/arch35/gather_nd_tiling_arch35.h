@@ -74,27 +74,28 @@ REGISTER_TILING_DATA_CLASS(GatherNd_3100, GatherNdGaAllLoadTilingData)
 REGISTER_TILING_DATA_CLASS(GatherNd_4000, GatherNdGaAllLoadTilingData)
 REGISTER_TILING_DATA_CLASS(GatherNd_4100, GatherNdGaAllLoadTilingData)
 
-BEGIN_TILING_DATA_DEF(GatherNdGatherDmaTilingData)
-TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, xShape);
-TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, strideShape);
-TILING_DATA_FIELD_DEF(int64_t, rank);
-TILING_DATA_FIELD_DEF(int64_t, gatherSize);
-TILING_DATA_FIELD_DEF(int64_t, aSize);
-TILING_DATA_FIELD_DEF(int64_t, aSizeAligned);
-TILING_DATA_FIELD_DEF(int64_t, needCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, ubFactor);
-TILING_DATA_FIELD_DEF(int64_t, blockFactor);
-TILING_DATA_FIELD_DEF(int64_t, preBlockFactor);
-TILING_DATA_FIELD_DEF(int64_t, isCastIndices);
-TILING_DATA_FIELD_DEF(int64_t, indicesNum);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(GatherNd_50000000, GatherNdGatherDmaTilingData)
-REGISTER_TILING_DATA_CLASS(GatherNd_50000010, GatherNdGatherDmaTilingData) // cast
-REGISTER_TILING_DATA_CLASS(GatherNd_50000001, GatherNdGatherDmaTilingData) // neg
-REGISTER_TILING_DATA_CLASS(GatherNd_50000011, GatherNdGatherDmaTilingData) // neg + cast
-
 struct GatherNdSimtCompileInfo {};
+
+// Compact raw tiling layout for the lightweight fast path (see gather_nd_fast.h).
+// Logical payload <= 64B; the hot header occupies the first line and the shape payload is
+// replicated into 64B-aligned slots, one per group of at most 5 cores.
+constexpr uint32_t GND_FAST_HDR_BYTES = 64;
+constexpr uint32_t GND_FAST_LINE_BYTES = 64;
+constexpr uint32_t GND_FAST_GROUP_SIZE = 5;
+
+struct GatherNdFastHeader {
+    uint32_t blockDim;
+    uint32_t groupCount;
+    uint32_t gatherSize;
+    uint32_t indicesNum;
+    uint32_t negSupport;
+    uint32_t rank;
+    uint32_t elemBytes;
+    uint32_t idxBytes;
+    uint32_t divShift;
+    uint32_t divPow2;
+};
+static_assert(sizeof(GatherNdFastHeader) <= GND_FAST_HDR_BYTES, "fast header must fit the 64B line");
 
 constexpr std::size_t GATHER_ND_X_DIM_LEN = 8;
 constexpr std::size_t GATHER_ND_ORG_INDICES_DIM_LEN = 8;
@@ -123,10 +124,10 @@ protected:
     ge::graphStatus DoNormOpTiling();
     ge::graphStatus DoMixKernelOpTiling();
     void CalcSimdTiling();
-    void CalcSimdDmaTiling();
-    void XDtypeImproveB128();
     bool IsGaAllLoad() const;
     ge::graphStatus GaAllLoadTiling();
+    bool CanUseFast() const;
+    ge::graphStatus DoFastOpTiling();
 
 private:
     uint64_t coreNum_ = 0;
@@ -157,13 +158,11 @@ private:
     bool isSimd_ = false;
     bool isGaAllLoad_ = false;
     bool isMixKernel_ = false;
-    bool isAscend960DT_ = false;
-    bool isDma_ = false;
-    bool isCastIndices_ = false;
+    bool isFast_ = false;
 
     GatherNdTilingData tilingData_;
     GatherNdGaAllLoadTilingData gaAllLoadTilingdata_;
-    GatherNdGatherDmaTilingData gatherDmaTilingdata_;
+    GatherNdFastHeader fastHeader_;
 };
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_GATHER_ND_SIMT_ARCH35_H_

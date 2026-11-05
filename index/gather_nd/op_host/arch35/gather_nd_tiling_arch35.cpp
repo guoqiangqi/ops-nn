@@ -19,6 +19,8 @@
 #include "util/platform_util.h"
 #include "util/math_util.h"
 #include "gather_nd_tiling_arch35.h"
+#include <algorithm>
+#include <cstring>
 
 using namespace AscendC;
 using namespace Ops::Base;
@@ -29,13 +31,11 @@ constexpr uint64_t INPUT_DTYPE_B8 = 1;
 constexpr uint64_t INPUT_DTYPE_B16 = 2;
 constexpr uint64_t INPUT_DTYPE_B32 = 4;
 constexpr uint64_t INPUT_DTYPE_B64 = 8;
-constexpr uint64_t INPUT_DTYPE_B128 = 16;
 
 constexpr int64_t DTYPE_B8_KEY = 0;
 constexpr int64_t DTYPE_B16_KEY = 1;
 constexpr int64_t DTYPE_B32_KEY = 2;
 constexpr int64_t DTYPE_B64_KEY = 3;
-constexpr int64_t DTYPE_B128_KEY = 4;
 
 constexpr size_t GATHER_ND_X_IDX = 0;
 constexpr size_t GATHER_ND_INDICES_IDX = 1;
@@ -47,13 +47,12 @@ constexpr uint64_t MIN_INDICES_NUM = 640;
 constexpr uint64_t DIM_8 = 8;
 
 const static uint64_t SIMD_THRES = 2048;
-const static uint64_t DMA_THRES = 32 * 1024UL;
 const static uint64_t BUFFER_NUM = 2;
 const static uint64_t INDICES_SIZE = 16 * 1024UL;
 constexpr int32_t RESERVE_BUFFER_SIZE = 1024;
 
 const static uint64_t SIMD_TILING_KEY = 11111111;
-const static uint64_t DMA_TILING_KEY_BASE = 50000000;
+constexpr uint64_t FAST_GATHER_ND_TILING_KEY = 5000UL;
 
 #ifdef DAVID_FPGA
 constexpr uint32_t SINGLE_CORE_MIN_NUM = 128;
@@ -72,9 +71,7 @@ const static int32_t MIN_INDICES_UB_SIZE = 1024;
 const static uint32_t WARP_THREAD_NUM = 32;
 const static int32_t GATHER_ENABLE_SIZE = 512;
 
-bool GatherNdSimtTiling::IsCapable() { return true; }
-
-ge::graphStatus GatherNdSimtTiling::GetPlatformInfo()
+bool GatherNdSimtTiling::IsCapable() { return true; }ge::graphStatus GatherNdSimtTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
@@ -159,54 +156,6 @@ void GatherNdSimtTiling::CalcSimdTiling()
     tilingData_.set_blockNum(needCoreNum);
 }
 
-void GatherNdSimtTiling::CalcSimdDmaTiling()
-{
-    if (gatherDimSize_ * gatherSize_ * xDtypeSize_ >= INT32_MAX && indicesDtypeSize_ == INPUT_DTYPE_B32) {
-        isCastIndices_ = 1;
-    }
-
-    // 先按indices分核
-    uint64_t blockFactor = indicesNum_ / coreNum_;
-    uint64_t preBlockFactor = indicesNum_ - blockFactor * coreNum_;
-    uint64_t ubBlockSize = static_cast<uint64_t>(GetUbBlockSize(context_));
-    uint64_t needCoreNum = preBlockFactor;
-    if (blockFactor > static_cast<uint64_t>(0)) {
-        needCoreNum = coreNum_;
-    }
-
-    // 再分Ub
-    ubSize_ += DCACHE_SIZE;
-    int64_t aSize = static_cast<int64_t>(gatherSize_) * static_cast<int64_t>(xDtypeSize_);
-    uint64_t aSizeAligned = (aSize + ubBlockSize - 1) / ubBlockSize * ubBlockSize;
-    uint64_t ubFactor = (ubSize_ - HELP_BUFFER_SIZE) / BUFFER_NUM /
-                        (indicesDtypeSize_ + aSizeAligned + sizeof(int64_t));
-    int64_t restSize = static_cast<int64_t>(-1);
-    ubFactor += 1;
-    while (restSize <= 0) {
-        --ubFactor;
-        restSize = (ubSize_ - HELP_BUFFER_SIZE) / BUFFER_NUM - ubFactor * aSizeAligned -    // 尾轴内存
-                   Ops::Base::CeilAlign(ubFactor * indicesDtypeSize_ * rank_, ubBlockSize); // indices内存
-        if (isCastIndices_) {
-            restSize -= Ops::Base::CeilAlign(ubFactor * INPUT_DTYPE_B64, ubBlockSize); // 考虑offest内存
-        } else {
-            restSize -= Ops::Base::CeilAlign(ubFactor * indicesDtypeSize_, ubBlockSize);
-        }
-    }
-
-    gatherDmaTilingdata_.set_xShape(xShape_);
-    gatherDmaTilingdata_.set_strideShape(strideShape_);
-    gatherDmaTilingdata_.set_rank(rank_);
-    gatherDmaTilingdata_.set_gatherSize(gatherSize_);
-    gatherDmaTilingdata_.set_aSize(aSize);
-    gatherDmaTilingdata_.set_aSizeAligned(aSizeAligned);
-    gatherDmaTilingdata_.set_needCoreNum(needCoreNum);
-    gatherDmaTilingdata_.set_indicesNum(indicesNum_);
-    gatherDmaTilingdata_.set_ubFactor(ubFactor);
-    gatherDmaTilingdata_.set_blockFactor(blockFactor);
-    gatherDmaTilingdata_.set_preBlockFactor(preBlockFactor);
-    gatherDmaTilingdata_.set_isCastIndices(isCastIndices_);
-}
-
 ge::graphStatus GatherNdSimtTiling::GetXShapeInfo()
 {
     // x
@@ -246,11 +195,6 @@ ge::graphStatus GatherNdSimtTiling::GetXShapeInfo()
         isZeroShape_ = isZeroShape_ || (gatherSize_ == static_cast<uint64_t>(0));
     }
     xShape_[rank_] = gatherSize_;
-
-    auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -318,8 +262,10 @@ ge::graphStatus GatherNdSimtTiling::GetShapeAttrsInfo()
 
     outputSize_ = indicesNum_ * gatherSize_;
 
+    isFast_ = CanUseFast();
+
     // to improve performance
-    if ((!isZeroShape_) && (rank_ > static_cast<uint64_t>(0)) && !negativeIndexSupport_ && XDtypeImprove()) {
+    if (!isFast_ && (!isZeroShape_) && (rank_ > static_cast<uint64_t>(0)) && !negativeIndexSupport_ && XDtypeImprove()) {
         OP_LOGD("GatherNdSimt", "XDtypeImprove before gatherSize_ %ld, xDtypeSize_ is %ld", gatherSize_, xDtypeSize_);
         gatherSize_ = gatherSize_ / (improveDtypeSize_ / xDtypeSize_);
         xShape_[rank_] = gatherSize_;
@@ -450,18 +396,14 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
         return DoZeroShapeOpTiling();
     } else if (rank_ == static_cast<uint64_t>(0)) {
         return DoBroadCastOpTiling();
+    } else if (isFast_) {
+        return DoFastOpTiling();
     } else if (IsGaAllLoad()) {
         isGaAllLoad_ = true;
         return GaAllLoadTiling();
     }
     if (gatherSize_ * xDtypeSize_ >= SIMD_THRES && ubSize_ >= BUFFER_NUM * INDICES_SIZE &&
         indicesNum_ >= coreNum_ / BUFFER_NUM) {
-        // 960DT部分场景使用GatherDMA增强性能
-        if (isAscend960DT_ && gatherSize_ * xDtypeSize_ <= DMA_THRES && indicesNum_ / gatherDimSize_ <= 1) {
-            isDma_ = true;
-            CalcSimdDmaTiling();
-            return ge::GRAPH_SUCCESS;
-        }
         isSimd_ = true;
         CalcSimdTiling();
         return ge::GRAPH_SUCCESS;
@@ -476,6 +418,74 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
     }
 
     return DoNormOpTiling();
+}
+
+bool GatherNdSimtTiling::CanUseFast() const
+{
+    constexpr uint64_t U32_MAX = 0xFFFFFFFFULL;
+    if (isZeroShape_ || rank_ == 0 || rank_ > 4) {
+        return false;
+    }
+    if (indicesDtypeSize_ != INPUT_DTYPE_B32 && indicesDtypeSize_ != INPUT_DTYPE_B64) {
+        return false;
+    }
+    if (xDtypeSize_ != INPUT_DTYPE_B8 && xDtypeSize_ != INPUT_DTYPE_B16 && xDtypeSize_ != INPUT_DTYPE_B32 &&
+        xDtypeSize_ != INPUT_DTYPE_B64) {
+        return false;
+    }
+    if (indicesNum_ == 0 || gatherSize_ == 0 || gatherSize_ > U32_MAX || indicesNum_ > U32_MAX ||
+        outputSize_ > U32_MAX || gatherDimSize_ > U32_MAX || gatherDimSize_ * gatherSize_ > U32_MAX) {
+        return false;
+    }
+    for (uint64_t k = 0; k < rank_; k++) {
+        if (xShape_[k] > U32_MAX) {
+            return false;
+        }
+    }
+    return true;
+}
+
+ge::graphStatus GatherNdSimtTiling::DoFastOpTiling()
+{
+    uint64_t coreNum = coreNum_ > 0 ? coreNum_ : 1;
+    constexpr uint64_t MIN_ELEMS_PER_CORE = 128;
+    uint64_t needCore = (outputSize_ + MIN_ELEMS_PER_CORE - 1) / MIN_ELEMS_PER_CORE;
+    if (needCore > coreNum) {
+        needCore = coreNum;
+    }
+    if (needCore == 0) {
+        needCore = 1;
+    }
+    uint32_t blockDim = static_cast<uint32_t>(needCore);
+    // L6 tiling 64B 分组复制：本算子实测为负收益（B3 1.17x -> B4 1.09x），已回滚，固定单份。
+    uint32_t groupCount = 1U;
+    if (groupCount == 0) {
+        groupCount = 1;
+    }
+    fastHeader_.blockDim = blockDim;
+    fastHeader_.groupCount = groupCount;
+    fastHeader_.gatherSize = static_cast<uint32_t>(gatherSize_);
+    fastHeader_.indicesNum = static_cast<uint32_t>(indicesNum_);
+    fastHeader_.negSupport = negativeIndexSupport_ ? 1U : 0U;
+    fastHeader_.rank = static_cast<uint32_t>(rank_);
+    fastHeader_.elemBytes = static_cast<uint32_t>(xDtypeSize_);
+    fastHeader_.idxBytes = static_cast<uint32_t>(indicesDtypeSize_);
+    fastHeader_.divShift = 0U;
+    fastHeader_.divPow2 = 0U;
+    uint32_t gs = static_cast<uint32_t>(gatherSize_);
+    if ((gs & (gs - 1U)) == 0U) {
+        uint32_t shift = 0U;
+        uint32_t t = gs;
+        while (t > 1U) {
+            t >>= 1U;
+            shift++;
+        }
+        fastHeader_.divShift = shift;
+        fastHeader_.divPow2 = 1U;
+    }
+    OP_LOGD("GatherNdSimt", "DoFastOpTiling blockDim %u groupCount %u rank %u", blockDim, groupCount,
+            fastHeader_.rank);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus GatherNdSimtTiling::DoZeroShapeOpTiling()
@@ -516,33 +526,9 @@ ge::graphStatus GatherNdSimtTiling::DoBroadCastOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void GatherNdSimtTiling::XDtypeImproveB128()
-{
-    uint64_t lastAxisByte = gatherSize_ * xDtypeSize_;
-    if (isAscend960DT_ && rank_ > static_cast<uint64_t>(0) && !negativeIndexSupport_) {
-        if ((xDtypeSize_ < INPUT_DTYPE_B128) && ((lastAxisByte % INPUT_DTYPE_B128) == 0)) {
-            OP_LOGD("GatherNdSimt", "XDtypeImprove lastAxisByte %ld, improve to INPUT_DTYPE_B128", lastAxisByte);
-            OP_LOGD("GatherNdSimt", "XDtypeImprove before gatherSize_ %ld, xDtypeSize_ is %ld", gatherSize_,
-                    xDtypeSize_);
-            improveDtypeSize_ = INPUT_DTYPE_B128;
-            gatherSize_ = gatherSize_ / (improveDtypeSize_ / xDtypeSize_);
-            xShape_[rank_] = gatherSize_;
-            outputSize_ = indicesNum_ * gatherSize_;
-            xDtypeSize_ = improveDtypeSize_;
-            OP_LOGD("GatherNdSimt", "XDtypeImprove after gatherSize_ %ld, xDtypeSize_ is %ld", gatherSize_,
-                    xDtypeSize_);
-        }
-
-        tilingData_.set_gatherSize(gatherSize_);
-        tilingData_.set_outputSize(outputSize_);
-        tilingData_.set_xShape(xShape_);
-    }
-}
-
 ge::graphStatus GatherNdSimtTiling::DoNormOpTiling()
 {
     OP_LOGD("GatherNdSimt", "DoNormOpTiling");
-    XDtypeImproveB128();
     uint64_t xRatio = gatherSize_ * xDtypeSize_;
     uint64_t indicesRatio = rank_ * indicesDtypeSize_;
     OP_LOGD("GatherNdSimt", "xRatio is %ld, indicesRatio is %ld", xRatio, indicesRatio);
@@ -630,16 +616,13 @@ ge::graphStatus GatherNdSimtTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS;
 
 uint64_t GatherNdSimtTiling::GetTilingKey() const
 {
+    if (isFast_) {
+        OP_LOGD("GatherNdSimt", "tilingKey is FAST %lu", FAST_GATHER_ND_TILING_KEY);
+        return FAST_GATHER_ND_TILING_KEY;
+    }
     if (isSimd_) {
         OP_LOGD("GatherNdSimt", "tilingKey is %lu", SIMD_TILING_KEY);
         return SIMD_TILING_KEY;
-    } else if (isDma_) {
-        uint64_t tens = isCastIndices_ ? static_cast<uint64_t>(1) : static_cast<uint64_t>(0);
-        uint64_t units = negativeIndexSupport_ ? static_cast<uint64_t>(1) : static_cast<uint64_t>(0);
-        constexpr uint64_t DIGIT_TEN = 10;
-        uint64_t tilingKey = DMA_TILING_KEY_BASE + DIGIT_TEN * tens + units;
-        OP_LOGD("GatherNdSimt", "tilingKey is %lu", tilingKey);
-        return tilingKey;
     } else if (isGaAllLoad_) {
         uint64_t tilingKey = gaAllLoadBaseTilingKey_;
         uint64_t tilingBase = negativeIndexSupport_ ? static_cast<uint64_t>(NEG_INDICES_SUPPORT_BASE_KEY) :
@@ -666,10 +649,8 @@ uint64_t GatherNdSimtTiling::GetTilingKey() const
     uint32_t indicesKey = (indicesDtypeSize_ == INPUT_DTYPE_B64 || rank_ == static_cast<uint32_t>(0) || isZeroShape_) ?
                               static_cast<uint32_t>(DTYPE_B64_KEY) :
                               static_cast<uint32_t>(DTYPE_B32_KEY);
-    uint32_t xKey = DTYPE_B128_KEY;
-    if (xDtypeSize_ == INPUT_DTYPE_B64) {
-        xKey = static_cast<uint32_t>(DTYPE_B64_KEY);
-    } else if (xDtypeSize_ == INPUT_DTYPE_B32) {
+    uint32_t xKey = DTYPE_B64_KEY;
+    if (xDtypeSize_ == INPUT_DTYPE_B32) {
         xKey = static_cast<uint32_t>(DTYPE_B32_KEY);
     } else if (xDtypeSize_ == INPUT_DTYPE_B16) {
         xKey = static_cast<uint32_t>(DTYPE_B16_KEY);
@@ -701,23 +682,49 @@ uint64_t GatherNdSimtTiling::GetTilingKey() const
 ge::graphStatus GatherNdSimtTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = 0; // 模板均不读写 workspace，显式置 0
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    workspaces[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus GatherNdSimtTiling::PostTiling()
 {
+    if (isFast_) {
+        size_t cap = context_->GetRawTilingData()->GetCapacity();
+        uint32_t maxGroups = (cap > GND_FAST_HDR_BYTES) ?
+                                 static_cast<uint32_t>((cap - GND_FAST_HDR_BYTES) / GND_FAST_LINE_BYTES) :
+                                 0U;
+        if (maxGroups == 0U) {
+            maxGroups = 1U;
+        }
+        uint32_t groupCount = fastHeader_.groupCount;
+        if (groupCount > maxGroups) {
+            groupCount = maxGroups;
+        }
+        if (groupCount == 0U) {
+            groupCount = 1U;
+        }
+        fastHeader_.groupCount = groupCount;
+        uint8_t* dst = static_cast<uint8_t*>(context_->GetRawTilingData()->GetData());
+        std::memcpy(dst, &fastHeader_, sizeof(fastHeader_));
+        uint32_t xs[4] = {1U, 1U, 1U, 1U};
+        for (uint32_t k = 0; k < static_cast<uint32_t>(rank_) && k < 4U; k++) {
+            xs[k] = static_cast<uint32_t>(xShape_[k]);
+        }
+        for (uint32_t g = 0; g < groupCount; g++) {
+            std::memcpy(dst + GND_FAST_HDR_BYTES + g * GND_FAST_LINE_BYTES, xs, sizeof(xs));
+        }
+        context_->GetRawTilingData()->SetDataSize(GND_FAST_HDR_BYTES + groupCount * GND_FAST_LINE_BYTES);
+        context_->SetBlockDim(fastHeader_.blockDim);
+        return ge::GRAPH_SUCCESS;
+    }
     if (isGaAllLoad_) {
         context_->SetBlockDim(gaAllLoadTilingdata_.get_usedCoreNum());
         gaAllLoadTilingdata_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
                                           context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(gaAllLoadTilingdata_.GetDataSize());
-    } else if (isDma_) {
-        context_->SetBlockDim(gatherDmaTilingdata_.get_needCoreNum());
-        gatherDmaTilingdata_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
-                                          context_->GetRawTilingData()->GetCapacity());
-        context_->GetRawTilingData()->SetDataSize(gatherDmaTilingdata_.GetDataSize());
     } else {
         context_->SetBlockDim(tilingData_.get_blockNum());
         tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());

@@ -16,6 +16,10 @@
 #include "arch35/scatter_elements_v2_deterministic.h"
 #include "arch35/scatter_elements_with_sorted.h"
 #include "arch35/scatter_elements_v2_small_shape.h"
+#include "arch35/scatter_elements_v2_fast.h"
+#include "arch35/scatter_elements_small_scalar.h"
+#include "arch35/scatter_elements_hot_row.h"
+#include "arch35/scatter_elements_v2_sorted_write.h"
 
 using namespace ScatterElements;
 
@@ -168,6 +172,43 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_BF16 1011227
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_INT64 1011209
 
+// === 阶段 7 快路 key（仅 ascend950 的 tiling 会产生；350/arch22 保持旧 key）===
+// 个/十位 = typeSize（reduction=none），千位 = indices dtype（0=int32, 1=int64）。
+#define SCAC_ELE_SMALL_IDX32_NONE_B8 4100001
+#define SCAC_ELE_SMALL_IDX64_NONE_B8 4101001
+#define SCAC_ELE_SMALL_IDX32_NONE_B16 4100002
+#define SCAC_ELE_SMALL_IDX64_NONE_B16 4101002
+#define SCAC_ELE_SMALL_IDX32_NONE_B32 4100004
+#define SCAC_ELE_SMALL_IDX64_NONE_B32 4101004
+#define SCAC_ELE_SMALL_IDX32_NONE_B64 4100008
+#define SCAC_ELE_SMALL_IDX64_NONE_B64 4101008
+
+// CB13 末轴热行 slab 快路（C2MODE=3 -> 43xxxxx；仅 dim==rank-1 且 indices 前导维全 1）
+#define SCAC_ELE_HOTROW_IDX32_NONE_B8 4300001
+#define SCAC_ELE_HOTROW_IDX64_NONE_B8 4301001
+#define SCAC_ELE_HOTROW_IDX32_NONE_B16 4300002
+#define SCAC_ELE_HOTROW_IDX64_NONE_B16 4301002
+#define SCAC_ELE_HOTROW_IDX32_NONE_B32 4300004
+#define SCAC_ELE_HOTROW_IDX64_NONE_B32 4301004
+#define SCAC_ELE_HOTROW_IDX32_NONE_B64 4300008
+#define SCAC_ELE_HOTROW_IDX64_NONE_B64 4301008
+
+#define SCAC_ELE_FAST_IDX32_NONE_B8 3100001
+#define SCAC_ELE_FAST_IDX64_NONE_B8 3101001
+#define SCAC_ELE_FAST_IDX32_NONE_B16 3100002
+#define SCAC_ELE_FAST_IDX64_NONE_B16 3101002
+#define SCAC_ELE_FAST_IDX32_NONE_B32 3100004
+#define SCAC_ELE_FAST_IDX64_NONE_B32 3101004
+
+#define SCAC_ELE_SORTED_IDX32_NONE_B8 3500001
+#define SCAC_ELE_SORTED_IDX64_NONE_B8 3501001
+#define SCAC_ELE_SORTED_IDX32_NONE_B16 3500002
+#define SCAC_ELE_SORTED_IDX64_NONE_B16 3501002
+#define SCAC_ELE_SORTED_IDX32_NONE_B32 3500004
+#define SCAC_ELE_SORTED_IDX64_NONE_B32 3501004
+
+// Tiling owns adaptive-reduce admission. Instantiate distinct warp and
+// general kernels once here, rather than checking eligibility for every tile.
 template <typename DATA_T, typename IDX_T, typename COMP_T>
 __aicore__ inline void LaunchDeterministicAdd(const ScatterElementsV2AscTilingData* tilingData, TPipe* pipe,
                                               GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output)
@@ -235,9 +276,37 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_B8);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_B8);
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_INT8_WS);
+    TILING_KEY_IS(SCAC_ELE_SMALL_IDX32_NONE_B8);
+    TILING_KEY_IS(SCAC_ELE_HOTROW_IDX32_NONE_B8);
+    TILING_KEY_IS(SCAC_ELE_FAST_IDX32_NONE_B8);
+    TILING_KEY_IS(SCAC_ELE_SORTED_IDX32_NONE_B8);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_INT8_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_INT8_WS
+#if TILING_KEY_VAR == SCAC_ELE_HOTROW_IDX32_NONE_B8
+    {
+        KernelScatterElementsHotRow<uint8_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SMALL_IDX32_NONE_B8
+    {
+        KernelScatterElementsSmallScalar<uint8_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_FAST_IDX32_NONE_B8
+    {
+        KernelScatterElementsFast<uint8_t, int32_t> op(&tilingData);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SORTED_IDX32_NONE_B8
+    {
+        KernelScatterElementsSortedWrite<uint8_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_INT8_WS
     {
         KernelScatterElementsWithSorted<int8_t, int32_t, REDU_LAST> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output, userWS);
@@ -277,9 +346,37 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_B8);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_B8);
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_INT8_WS);
+    TILING_KEY_IS(SCAC_ELE_SMALL_IDX64_NONE_B8);
+    TILING_KEY_IS(SCAC_ELE_HOTROW_IDX64_NONE_B8);
+    TILING_KEY_IS(SCAC_ELE_FAST_IDX64_NONE_B8);
+    TILING_KEY_IS(SCAC_ELE_SORTED_IDX64_NONE_B8);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_INT8_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_INT8_WS
+#if TILING_KEY_VAR == SCAC_ELE_HOTROW_IDX64_NONE_B8
+    {
+        KernelScatterElementsHotRow<uint8_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SMALL_IDX64_NONE_B8
+    {
+        KernelScatterElementsSmallScalar<uint8_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_FAST_IDX64_NONE_B8
+    {
+        KernelScatterElementsFast<uint8_t, int64_t> op(&tilingData);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SORTED_IDX64_NONE_B8
+    {
+        KernelScatterElementsSortedWrite<uint8_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_INT8_WS
     {
         KernelScatterElementsWithSorted<int8_t, int64_t, REDU_LAST> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output, userWS);
@@ -319,9 +416,37 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_B16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_B16);
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_INT16_WS);
+    TILING_KEY_IS(SCAC_ELE_SMALL_IDX32_NONE_B16);
+    TILING_KEY_IS(SCAC_ELE_HOTROW_IDX32_NONE_B16);
+    TILING_KEY_IS(SCAC_ELE_FAST_IDX32_NONE_B16);
+    TILING_KEY_IS(SCAC_ELE_SORTED_IDX32_NONE_B16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_INT16_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_INT16_WS
+#if TILING_KEY_VAR == SCAC_ELE_HOTROW_IDX32_NONE_B16
+    {
+        KernelScatterElementsHotRow<uint16_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SMALL_IDX32_NONE_B16
+    {
+        KernelScatterElementsSmallScalar<uint16_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_FAST_IDX32_NONE_B16
+    {
+        KernelScatterElementsFast<uint16_t, int32_t> op(&tilingData);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SORTED_IDX32_NONE_B16
+    {
+        KernelScatterElementsSortedWrite<uint16_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_INT16_WS
     {
         KernelScatterElementsWithSorted<int16_t, int32_t, REDU_LAST> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output, userWS);
@@ -361,9 +486,37 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_B16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_B16);
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_INT16_WS);
+    TILING_KEY_IS(SCAC_ELE_SMALL_IDX64_NONE_B16);
+    TILING_KEY_IS(SCAC_ELE_HOTROW_IDX64_NONE_B16);
+    TILING_KEY_IS(SCAC_ELE_FAST_IDX64_NONE_B16);
+    TILING_KEY_IS(SCAC_ELE_SORTED_IDX64_NONE_B16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_INT16_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_INT16_WS
+#if TILING_KEY_VAR == SCAC_ELE_HOTROW_IDX64_NONE_B16
+    {
+        KernelScatterElementsHotRow<uint16_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SMALL_IDX64_NONE_B16
+    {
+        KernelScatterElementsSmallScalar<uint16_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_FAST_IDX64_NONE_B16
+    {
+        KernelScatterElementsFast<uint16_t, int64_t> op(&tilingData);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SORTED_IDX64_NONE_B16
+    {
+        KernelScatterElementsSortedWrite<uint16_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_INT16_WS
     {
         KernelScatterElementsWithSorted<int16_t, int64_t, REDU_LAST> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output, userWS);
@@ -402,9 +555,37 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_B32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_B32);
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_INT32_WS);
+    TILING_KEY_IS(SCAC_ELE_SMALL_IDX32_NONE_B32);
+    TILING_KEY_IS(SCAC_ELE_HOTROW_IDX32_NONE_B32);
+    TILING_KEY_IS(SCAC_ELE_FAST_IDX32_NONE_B32);
+    TILING_KEY_IS(SCAC_ELE_SORTED_IDX32_NONE_B32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_INT32_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_INT32_WS
+#if TILING_KEY_VAR == SCAC_ELE_HOTROW_IDX32_NONE_B32
+    {
+        KernelScatterElementsHotRow<uint32_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SMALL_IDX32_NONE_B32
+    {
+        KernelScatterElementsSmallScalar<uint32_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_FAST_IDX32_NONE_B32
+    {
+        KernelScatterElementsFast<uint32_t, int32_t> op(&tilingData);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SORTED_IDX32_NONE_B32
+    {
+        KernelScatterElementsSortedWrite<uint32_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_INT32_WS
     {
         KernelScatterElementsWithSorted<int32_t, int32_t, REDU_LAST> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output, userWS);
@@ -443,9 +624,37 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_B32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_B32);
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_INT32_WS);
+    TILING_KEY_IS(SCAC_ELE_SMALL_IDX64_NONE_B32);
+    TILING_KEY_IS(SCAC_ELE_HOTROW_IDX64_NONE_B32);
+    TILING_KEY_IS(SCAC_ELE_FAST_IDX64_NONE_B32);
+    TILING_KEY_IS(SCAC_ELE_SORTED_IDX64_NONE_B32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_INT32_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_INT32_WS
+#if TILING_KEY_VAR == SCAC_ELE_HOTROW_IDX64_NONE_B32
+    {
+        KernelScatterElementsHotRow<uint32_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SMALL_IDX64_NONE_B32
+    {
+        KernelScatterElementsSmallScalar<uint32_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_FAST_IDX64_NONE_B32
+    {
+        KernelScatterElementsFast<uint32_t, int64_t> op(&tilingData);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SORTED_IDX64_NONE_B32
+    {
+        KernelScatterElementsSortedWrite<uint32_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_INT32_WS
     {
         KernelScatterElementsWithSorted<int32_t, int64_t, REDU_LAST> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output, userWS);
@@ -484,9 +693,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_B64);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_B64);
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_INT64_WS);
+    TILING_KEY_IS(SCAC_ELE_SMALL_IDX32_NONE_B64);
+    TILING_KEY_IS(SCAC_ELE_HOTROW_IDX32_NONE_B64);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_INT64_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_INT64_WS
+#if TILING_KEY_VAR == SCAC_ELE_HOTROW_IDX32_NONE_B64
+    {
+        KernelScatterElementsHotRow<uint64_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SMALL_IDX32_NONE_B64
+    {
+        KernelScatterElementsSmallScalar<uint64_t, int32_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_INT64_WS
     {
         KernelScatterElementsWithSorted<int64_t, int32_t, REDU_LAST> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output, userWS);
@@ -525,9 +748,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_B64);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_B64);
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_INT64_WS);
+    TILING_KEY_IS(SCAC_ELE_SMALL_IDX64_NONE_B64);
+    TILING_KEY_IS(SCAC_ELE_HOTROW_IDX64_NONE_B64);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_INT64_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_INT64_WS
+#if TILING_KEY_VAR == SCAC_ELE_HOTROW_IDX64_NONE_B64
+    {
+        KernelScatterElementsHotRow<uint64_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_SMALL_IDX64_NONE_B64
+    {
+        KernelScatterElementsSmallScalar<uint64_t, int64_t> op(&tilingData, &pipe);
+        op.Init(indices, updates, output);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_INT64_WS
     {
         KernelScatterElementsWithSorted<int64_t, int64_t, REDU_LAST> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output, userWS);
