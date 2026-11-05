@@ -21,7 +21,7 @@ import numpy as np
 import torch
 from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
 
-_TOLERANCE = {"float16": {"standard": "cross_check", "level": "L1"}, "float32": {"standard": "cross_check", "level": "L1"}, "bfloat16": {"standard": "cross_check", "level": "L1"}, "int8": {"standard": "binary_equal"}, "int16": {"standard": "binary_equal"}, "int32": {"standard": "binary_equal"}, "int64": {"standard": "binary_equal"}, "uint8": {"standard": "binary_equal"}}
+_TOLERANCE = {"float16": {"standard": "cross_check", "level": "L0"}, "float32": {"standard": "cross_check", "level": "L0"}, "bfloat16": {"standard": "cross_check", "level": "L0"}, "int8": {"standard": "binary_equal"}, "int16": {"standard": "binary_equal"}, "int32": {"standard": "binary_equal"}, "int64": {"standard": "binary_equal"}, "uint8": {"standard": "binary_equal"}}
 
 def _pow_reference(s, t):
     """Match the operator: scalar keeps its own precision, x is cast to compute type.

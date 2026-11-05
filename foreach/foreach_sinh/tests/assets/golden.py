@@ -28,7 +28,7 @@ def _sinh_high_precision(tensors):
     return [torch.sinh(t.to(torch.float64)).to(t.dtype) for t in tensors]
 
 
-_TOLERANCE = {"float16": {"standard": "cross_check", "level": "L1"}, "float32": {"standard": "cross_check", "level": "L1"}, "bfloat16": {"standard": "cross_check", "level": "L1"}}
+_TOLERANCE = {"float16": {"standard": "cross_check", "level": "L0"}, "float32": {"standard": "cross_check", "level": "L0"}, "bfloat16": {"standard": "cross_check", "level": "L0"}}
 
 def _remote_third_party(x, **kwargs):
     return list(torch._foreach_sinh(x))
