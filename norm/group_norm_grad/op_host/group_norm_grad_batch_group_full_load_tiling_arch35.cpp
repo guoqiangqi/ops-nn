@@ -24,7 +24,7 @@
  * 最大值∩G∩并行度上限）；第二遍tile按UB剩余预算自适应放大（域条件两分支：gFactor优先域
  * gFactor不动tile吃余额 / tile优先角落域tile尽量整g、gFactor按余量重解）→派生量下发（kernel侧
  * 零派生计算）→NGLoop分核；stage4按公共件入参直传（全量UB/全量核/VL/blockSize与两流require
- * 经prepare传入，流数感知的预算切分收敛在公共件内部）。
+ * 经prepare传入，单流一套buffer的预算切分收敛在公共件内部）。
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  */
 #include "group_norm_grad_tiling.h"

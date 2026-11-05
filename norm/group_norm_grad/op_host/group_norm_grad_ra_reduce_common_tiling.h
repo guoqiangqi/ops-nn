@@ -14,7 +14,7 @@
  * 从 GroupNormGradRegBaseMixTiling::Stage2Tiling() 完整复制提取（含 mode1/mode2 两条路径）。
  * 用法（计算与tilingdata解耦）：调用方组装RaReduceCommonPrepareParam入参——全量UB/全量核/
  * VL/blockSize与dgamma/dbeta两流require直接传入（与kernel侧NlaseReduce::Init口径对齐），预算按
- * 流数切分收敛在内部；NCreduceTiling把计算结果写入RaReduceCommonComputeParam（13字段与
+ * 单流一套buffer（两输出顺序复用）切分收敛在内部；NCreduceTiling把计算结果写入RaReduceCommonComputeParam（13字段与
  * ra_reduce_common一一对应，非本mode字段置0），落盘时由NCreduceSetTilingData一次性写入
  * tilingdata（int64→int32窄化收口于此）——计算阶段不直接使用ra_reduce_common结构体。
  * ReduceMode由明确条件分界（mode1不可行时转mode2）；loop/tail类派生量不下发，
@@ -55,7 +55,7 @@ struct RaReduceCommonPrepareParam {
     int64_t c = 0;              // 输出C长度
     int64_t reduceNCnt = 0;     // reduce的N长度（workspace行数）
     uint32_t elemSize = 4;      // 输出dtype字节数(fp32=4, b16=2)
-    uint32_t ubSize = 0;        // 平台全量可用UB大小（内部按require流数对半分+双buffer切预算）
+    uint32_t ubSize = 0;        // 平台全量可用UB大小（内部按单流一套buffer+双buffer切预算）
     uint32_t coreNum = 0;       // 全量可用核数（内部按C轴分核决策实际使用核数）
     uint32_t blockSize = 0;     // UB搬运对齐块大小
     uint32_t vectorLen = 0;     // 矢量寄存器长度（fp32元素数）
@@ -97,12 +97,11 @@ inline void RAReduceMode1Tiling(const RaReduceCommonPrepareParam& in, RaReduceCo
     const int64_t cTotal = in.c;
     const int64_t reduceNCnt = in.reduceNCnt;
 
-    // ---------- ub预算：全量UB按require流数对半分、再留双buffer，块对齐 ----------
-    // （全false已由外层前处理过滤，流数恒>=1；mode1的per-C模型为单buffer口径，双buffer放大由
-    //   预留/2吸收，与kernel DOUBLE_BUFFER队列对应）
-    const int64_t streamCnt = (in.isReqDgamma ? 1 : 0) + (in.isReqDbeta ? 1 : 0);
+    // ---------- ub预算：全量UB留双buffer后块对齐 ----------
+    // （kernel侧dgamma/dbeta顺序复用同一套buffer、与require无关，预算不再按流数均分；
+    //   mode1的per-C模型为单buffer口径，双buffer放大由预留/2吸收，与DOUBLE_BUFFER队列对应）
     const uint32_t ubAllowedSize = static_cast<uint32_t>(
-        (static_cast<int64_t>(in.ubSize) / streamCnt / CONST_TWO / in.blockSize) * in.blockSize);
+        (static_cast<int64_t>(in.ubSize) / CONST_TWO / in.blockSize) * in.blockSize);
 
     // ---------- 可行性：单C元素UB占用 = 输入(N+1)行fp32 + 输出1行fp32 + 1行U，
     // N>8时再加折叠临时(N+7)/8行fp32；cFactor按elemSize粒度对齐，对齐后<1即不可行 ----------
@@ -170,10 +169,9 @@ inline void RAReduceMode2Tiling(const RaReduceCommonPrepareParam& in, RaReduceCo
     const int64_t cTotal = in.c;
     const int64_t reduceNCnt = in.reduceNCnt;
 
-    // ---------- ub预算（与mode1同口径） ----------
-    const int64_t streamCnt = (in.isReqDgamma ? 1 : 0) + (in.isReqDbeta ? 1 : 0);
+    // ---------- ub预算（与mode1同口径：单流一套buffer，不按require流数均分） ----------
     const uint32_t ubAllowedSize = static_cast<uint32_t>(
-        (static_cast<int64_t>(in.ubSize) / streamCnt / CONST_TWO / in.blockSize) * in.blockSize);
+        (static_cast<int64_t>(in.ubSize) / CONST_TWO / in.blockSize) * in.blockSize);
 
     // ---------- 分核（与mode1同款，cTileNum对齐基与可行性比较依赖cPerCore） ----------
     const int64_t theLeastAPerCore = in.blockSize / in.elemSize;

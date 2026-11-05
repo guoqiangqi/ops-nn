@@ -15,6 +15,8 @@
  * 仅作为新增件供 split_c_per_g 模板使用，不改变原有模板代码。
  * 输入workspace为 [reduceNCnt][C] 的fp32数据，沿N轴RA reduce得到 [C] 输出。
  * mode=1：cFactor切C轴 + 核内二分折叠；mode=2：N轴nFactor分块 + 主块折叠块 + UpdataCache。
+ * dgamma/dbeta两输出各自跑一遍完整流水、顺序复用同一套buffer（分配与require无关）：
+ * mode1为输入+输出2份（castTmp/foldTmp共享scratch），mode2为输入+输出3份外加各自独立的cache。
  * tiling解析、buffer分配（分配前reset本类pool并挂回basePool）与执行核数包裹均由本类
  * Init/Process自管理；调用方仅需传入tilingdata指针与复用的pipe/basePool，
  * mode1/mode2与buffer细节对外不可见。
@@ -47,13 +49,12 @@ public:
     __aicore__ inline GroupNormGradNlaseReduceCommon() : GroupNormGradBase(){};
     __aicore__ inline ~GroupNormGradNlaseReduceCommon(){};
 
-    // 解析tiling并自管理本stage的init与buffer分配（dgamma/dbeta双流三段式）：
+    // 解析tiling并自管理本stage的init与buffer分配（单流一套buffer，两输出顺序复用）：
     // tilingData为调用方GET_TILING_DATA_MEMBER得到的本地子tilingdata指针（公共与各mode专属
     // 切分量tiling时已算好，非本mode字段为0）；pipeIn/ubSizeIn/basePool为主kernel复用的pipe与pool；
-    // dgammaRequired/dbetaRequired为两输出流的require开关（自调用方收纳，Process三段各自判断，
-    // 两流buffer按需独立分配——单require时退化为单流）。分配空间前先把本类pool reset并挂回
-    // basePool（与主kernel各stage Init同模式）；执行核数包裹收敛于此：非参与核在pool reset前
-    // 直接返回，不做任何分配。
+    // dgammaRequired/dbetaRequired只决定Process里跑哪一遍（buffer分配与require无关，恒按单流一套）。
+    // 分配空间前先把本类pool reset并挂回basePool（与主kernel各stage Init同模式）；执行核数包裹
+    // 收敛于此：非参与核在pool reset前直接返回，不做任何分配。
     __aicore__ inline void Init(const ra_reduce_common* __restrict tilingData, TPipe* pipeIn, uint32_t ubSizeIn,
                                 NlaseReduceBufPool& basePool, bool dgammaRequired, bool dbetaRequired)
     {
@@ -85,9 +86,9 @@ public:
     }
 
     // dgWorkspace/dbWorkspace: [reduceNCnt][C] fp32；dgammaOut/dbetaOut: [C] U类型输出
-    // 双流三段式：dgamma/dbeta两流的搬运/计算/搬出段在公共件内各自判断require并交织推进
-    // （两流互为流水掩盖，替代调用方分输出两次串行整流水）；执行核数包裹与mode1/mode2派发
-    // 均在内部消化，调用方不感知
+    // 两遍顺序：先跑完dgamma整条c轴流水，再跑dbeta，两遍复用同一套buffer（流水重叠由队列
+    // 自身DOUBLE/TRIPLE保证，不再靠双流交织与require相关分配）；执行核数包裹与mode1/mode2
+    // 派发均在内部消化，调用方不感知
     __aicore__ inline void Process(const GlobalTensor<float>& dgWorkspace, GlobalTensor<U>& dgammaOut,
                                    const GlobalTensor<float>& dbWorkspace, GlobalTensor<U>& dbetaOut)
     {
@@ -102,60 +103,53 @@ public:
     }
 
 private:
-    // mode1 buffer分配（分配参数复制自原InitStage2Mode1Buffer；两流按require独立分配，
-    // castTmp需跨计算/搬出两段持有故各流独立，foldTmp为计算段内scratch两流共享）
+    // mode1 buffer分配（2份：输入+输出，各自队列多buffer；b16的cast中间态与N>8的折叠scratch
+    // 为共享scratch。分配与require无关——dgamma/dbeta两遍顺序复用同一套）
     __aicore__ inline void InitMode1Buffer()
     {
         uint32_t cFactorAlign = (((cFactor * sizeof(U) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(U);
         uint32_t tempSize = static_cast<uint32_t>((static_cast<int64_t>(reduceNCnt) + 7) / 8) * cFactorAlign *
                             sizeof(float);
-        if (dgammaRequired_) {
-            bufPool.InitBuffer(inQueueChannelDg, DOUBLE_BUFFER,
-                               static_cast<uint32_t>(reduceNCnt + 1) * cFactorAlign * sizeof(float));
-            bufPool.InitBuffer(outQueueReduceDg, DOUBLE_BUFFER, cFactorAlign * sizeof(U));
-            if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-                bufPool.InitBuffer(castTmpBufDg, cFactorAlign * sizeof(float));
-            }
-        }
-        if (dbetaRequired_) {
-            bufPool.InitBuffer(inQueueChannelDb, DOUBLE_BUFFER,
-                               static_cast<uint32_t>(reduceNCnt + 1) * cFactorAlign * sizeof(float));
-            bufPool.InitBuffer(outQueueReduceDb, DOUBLE_BUFFER, cFactorAlign * sizeof(U));
-            if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-                bufPool.InitBuffer(castTmpBufDb, cFactorAlign * sizeof(float));
-            }
+        bufPool.InitBuffer(inQueueDsDb, DOUBLE_BUFFER,
+                           static_cast<uint32_t>(reduceNCnt + 1) * cFactorAlign * sizeof(float));
+        bufPool.InitBuffer(outQueueReduce, DOUBLE_BUFFER, cFactorAlign * sizeof(U));
+        if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
+            bufPool.InitBuffer(castTmpBuf, cFactorAlign * sizeof(float));
         }
         if (reduceNCnt > 8) {
             bufPool.InitBuffer(foldTmpBuf, tempSize);
         }
     }
 
-    // mode2 buffer分配（分配参数复制自原InitStage2Mode2Buffer；cache多分配1行作ReduceSum
-    // 临时行——ComputeOnce的tempIndex=cacheBufferCount*cFactor槽位需在分配口径内；
-    // 两流按require独立分配，cache跨basicBlock累积故各流独立）
+    // mode2 buffer分配（3份：输入inQueueDsDbM2+输出outQueueReduceM2共享，cacheBuf两流各自独立——
+    // cache是跨basicBlock累积的中间态故不复用；cache多分配1行作ReduceSum临时行——ComputeOnce的
+    // tempIndex=cacheBufferCount*cFactor槽位需在分配口径内。分配与require无关）
     __aicore__ inline void InitMode2Buffer()
     {
+        bufPool.InitBuffer(inQueueDsDbM2, TRIPLE_BUFFER,
+                           static_cast<uint32_t>(nFactor) * static_cast<uint32_t>(cFactor) * sizeof(float));
+        bufPool.InitBuffer(outQueueReduceM2, DOUBLE_BUFFER, static_cast<uint32_t>(cFactor) * sizeof(U));
+        bufPool.InitBuffer(cacheBufM2Dg,
+                           static_cast<uint32_t>(cacheBufferCount + 1) * static_cast<uint32_t>(cFactor) * sizeof(float));
+        bufPool.InitBuffer(cacheBufM2Db,
+                           static_cast<uint32_t>(cacheBufferCount + 1) * static_cast<uint32_t>(cFactor) * sizeof(float));
+    }
+
+    // mode1：cFactor切C轴 + 核内二分折叠。dgamma/dbeta各跑一遍完整三段流水，
+    // 两遍复用同一套输入/输出队列（流水重叠由队列DOUBLE_BUFFER自动提供）
+    __aicore__ inline void ProcessMode1(const GlobalTensor<float>& dgWorkspace, GlobalTensor<U>& dgammaOut,
+                                        const GlobalTensor<float>& dbWorkspace, GlobalTensor<U>& dbetaOut)
+    {
         if (dgammaRequired_) {
-            bufPool.InitBuffer(inQueueChannelM2Dg, TRIPLE_BUFFER,
-                               static_cast<uint32_t>(nFactor) * static_cast<uint32_t>(cFactor) * sizeof(float));
-            bufPool.InitBuffer(outQueueReduceM2Dg, DOUBLE_BUFFER, static_cast<uint32_t>(cFactor) * sizeof(U));
-            bufPool.InitBuffer(cacheBufM2Dg, static_cast<uint32_t>(cacheBufferCount + 1) *
-                                                 static_cast<uint32_t>(cFactor) * sizeof(float));
+            Mode1OneOutput(dgWorkspace, dgammaOut);
         }
         if (dbetaRequired_) {
-            bufPool.InitBuffer(inQueueChannelM2Db, TRIPLE_BUFFER,
-                               static_cast<uint32_t>(nFactor) * static_cast<uint32_t>(cFactor) * sizeof(float));
-            bufPool.InitBuffer(outQueueReduceM2Db, DOUBLE_BUFFER, static_cast<uint32_t>(cFactor) * sizeof(U));
-            bufPool.InitBuffer(cacheBufM2Db, static_cast<uint32_t>(cacheBufferCount + 1) *
-                                                 static_cast<uint32_t>(cFactor) * sizeof(float));
+            Mode1OneOutput(dbWorkspace, dbetaOut);
         }
     }
 
-    // mode1：cFactor切C轴 + 核内二分折叠（双流三段式：搬运/计算/搬出段各自按require判断，
-    // 两流交织推进互为流水掩盖——第二流的搬运与第一流的计算由队列双buffer重叠，替代
-    // 两输出各走一遍完整串行流水）
-    __aicore__ inline void ProcessMode1(const GlobalTensor<float>& dgWorkspace, GlobalTensor<U>& dgammaOut,
-                                        const GlobalTensor<float>& dbWorkspace, GlobalTensor<U>& dbetaOut)
+    // mode1单输出：本核C区间逐个tile走完整三段流水（搬入workspace → 二分折叠 → 搬出GM）
+    __aicore__ inline void Mode1OneOutput(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut)
     {
         uint32_t stage4CurCoreCNum = (curBlockIdx_ == (coreUsed - 1)) ? cTailBlockFactor : cBlockFactor;
         uint32_t quotient = (stage4CurCoreCNum + cFactor - 1) / cFactor;
@@ -163,27 +157,9 @@ private:
             int64_t cOffset = ubLoopIdx * cFactor + curBlockIdx_ * cBlockFactor;
             uint32_t currentC = (ubLoopIdx == (quotient - 1)) ? (stage4CurCoreCNum - (quotient - 1) * cFactor) :
                                                                 cFactor;
-            // ===== 搬运段：两流workspace tile各自按需搬入 =====
-            if (dgammaRequired_) {
-                ReduceNMode1Wsp2Ub(inQueueChannelDg, dgWorkspace, cOffset, currentC);
-            }
-            if (dbetaRequired_) {
-                ReduceNMode1Wsp2Ub(inQueueChannelDb, dbWorkspace, cOffset, currentC);
-            }
-            // ===== 计算段：各自DeQue→折叠→EnQue（castTmp各流独立，foldTmp共享scratch） =====
-            if (dgammaRequired_) {
-                Mode1ComputeOnce(inQueueChannelDg, outQueueReduceDg, castTmpBufDg, foldTmpBuf, currentC);
-            }
-            if (dbetaRequired_) {
-                Mode1ComputeOnce(inQueueChannelDb, outQueueReduceDb, castTmpBufDb, foldTmpBuf, currentC);
-            }
-            // ===== 搬出段：各自DeQue→DataCopyPad→Free =====
-            if (dgammaRequired_) {
-                Mode1CopyOutOnce(outQueueReduceDg, dgammaOut, cOffset, currentC);
-            }
-            if (dbetaRequired_) {
-                Mode1CopyOutOnce(outQueueReduceDb, dbetaOut, cOffset, currentC);
-            }
+            ReduceNMode1Wsp2Ub(inQueueDsDb, workspace, cOffset, currentC);
+            Mode1ComputeOnce(inQueueDsDb, outQueueReduce, castTmpBuf, foldTmpBuf, currentC);
+            Mode1CopyOutOnce(outQueueReduce, gmOut, cOffset, currentC);
         }
     }
 
@@ -231,29 +207,27 @@ private:
         outQueue.FreeTensor(outResultUb);
     }
 
-    // mode2：N轴nFactor分块 + 主块折叠块 + UpdataCache（双流按c块交织：每c块两流各自
-    // ComputeOnce，块内TRIPLE_BUFFER流水已覆盖延迟；两流buffer/cache独立）
+    // mode2：N轴nFactor分块 + 主块折叠块 + UpdataCache。dgamma/dbeta各跑一遍完整c块流水，
+    // 两遍复用同一套输入(TRIPLE)/输出队列，cacheBuf各流独立（跨basicBlock累积的中间态不复用）
     __aicore__ inline void ProcessMode2(const GlobalTensor<float>& dgWorkspace, GlobalTensor<U>& dgammaOut,
                                         const GlobalTensor<float>& dbWorkspace, GlobalTensor<U>& dbetaOut)
     {
-        for (int64_t i = 0; i < cBlockLoop - 1; i++) {
-            if (dgammaRequired_) {
-                Stage4Mode2ComputeOnce(i, cFactor, dgWorkspace, dgammaOut, inQueueChannelM2Dg, outQueueReduceM2Dg,
-                                       cacheBufM2Dg);
-            }
-            if (dbetaRequired_) {
-                Stage4Mode2ComputeOnce(i, cFactor, dbWorkspace, dbetaOut, inQueueChannelM2Db, outQueueReduceM2Db,
-                                       cacheBufM2Db);
-            }
-        }
         if (dgammaRequired_) {
-            Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, dgWorkspace, dgammaOut, inQueueChannelM2Dg,
-                                   outQueueReduceM2Dg, cacheBufM2Dg);
+            Mode2OneOutput(dgWorkspace, dgammaOut, cacheBufM2Dg);
         }
         if (dbetaRequired_) {
-            Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, dbWorkspace, dbetaOut, inQueueChannelM2Db, outQueueReduceM2Db,
-                                   cacheBufM2Db);
+            Mode2OneOutput(dbWorkspace, dbetaOut, cacheBufM2Db);
         }
+    }
+
+    // mode2单输出：本核C区间满块逐块ComputeOnce，再处理C尾块
+    __aicore__ inline void Mode2OneOutput(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
+                                          TBuf<TPosition::VECCALC>& cacheBuf)
+    {
+        for (int64_t i = 0; i < cBlockLoop - 1; i++) {
+            Stage4Mode2ComputeOnce(i, cFactor, workspace, gmOut, inQueueDsDbM2, outQueueReduceM2, cacheBuf);
+        }
+        Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, workspace, gmOut, inQueueDsDbM2, outQueueReduceM2, cacheBuf);
     }
     // mode2：解析专属tiling字段，其余loop/tail参考stage2在init内直接计算
     // （所有核处理同样的N数量，N不分主尾核；C轴主尾核块数由CPerCore/CTailCore算出）
@@ -677,23 +651,17 @@ private:
     TPipe* pipe_ = nullptr;
     uint32_t ubSize = 0;
     NlaseReduceBufPool bufPool;
-    // mode1 buffer（Init内从bufPool分配，与主kernel各stage同模式；两流按require独立分配，
-    // castTmp跨计算/搬出两段持有故各流独立，foldTmp为计算段内scratch两流共享）
-    TQue<QuePosition::VECIN, 2> inQueueChannelDg;
-    TQue<QuePosition::VECIN, 2> inQueueChannelDb;
-    TQue<QuePosition::VECOUT, 2> outQueueReduceDg;
-    TQue<QuePosition::VECOUT, 2> outQueueReduceDb;
-    TBuf<TPosition::VECCALC> castTmpBufDg;
-    TBuf<TPosition::VECCALC> castTmpBufDb;
+    // mode1 buffer（2份：输入+输出，两输出顺序复用；castTmp/foldTmp为共享scratch）
+    TQue<QuePosition::VECIN, 2> inQueueDsDb;
+    TQue<QuePosition::VECOUT, 2> outQueueReduce;
+    TBuf<TPosition::VECCALC> castTmpBuf;
     TBuf<TPosition::VECCALC> foldTmpBuf;
-    // mode2 buffer（两流按require独立分配，cache跨basicBlock累积故各流独立）
-    TQue<QuePosition::VECIN, 3> inQueueChannelM2Dg;
-    TQue<QuePosition::VECIN, 3> inQueueChannelM2Db;
-    TQue<QuePosition::VECOUT, 2> outQueueReduceM2Dg;
-    TQue<QuePosition::VECOUT, 2> outQueueReduceM2Db;
+    // mode2 buffer（3份：输入+输出共享，cache因跨basicBlock累积两输出各自独立）
+    TQue<QuePosition::VECIN, 3> inQueueDsDbM2;
+    TQue<QuePosition::VECOUT, 2> outQueueReduceM2;
     TBuf<TPosition::VECCALC> cacheBufM2Dg;
     TBuf<TPosition::VECCALC> cacheBufM2Db;
-    // 双流require（Init自调用方收纳，Process三段各自判断；单require退化为单流）
+    // 两输出require（Init自调用方收纳，只决定Process跑哪一遍；buffer分配与require无关）
     bool dgammaRequired_ = true;
     bool dbetaRequired_ = true;
     // 公共tiling字段（ra_reduce_common公共部分）

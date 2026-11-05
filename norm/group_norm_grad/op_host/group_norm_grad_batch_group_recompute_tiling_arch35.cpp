@@ -565,7 +565,7 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage4Tiling()
     // ---------- ra_reduce公共件参数 ----------
     // 输出C总长（workspace行宽）、reduce的N数量（workspace行数）、输出dtype字节数；
     // 全量UB/全量核/VL/blockSize与dgamma/dbeta两流require直接传入（与kernel侧NlaseReduce::Init
-    // 的全量ubSize+双require口径对齐），流数感知的预算切分（两流对半分+双buffer、单流独享）
+    // 的全量ubSize+双require口径对齐），预算按单流一套buffer+双buffer切分（两输出顺序复用）
     // 收敛在NCreduceTiling内部
     RaReduceCommonPrepareParam raParam;
     raParam.c = commonParams.C;
