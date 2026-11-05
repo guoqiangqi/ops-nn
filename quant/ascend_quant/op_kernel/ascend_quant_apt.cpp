@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file ascend_quant.cpp
- * \brief ascend_quant kernel entry
+ * \file ascend_quant_apt.cpp
+ * \brief ascend_quant kernel enter
  */
 
 #include "kernel_operator.h"
