@@ -106,7 +106,7 @@ private:
     ge::graphStatus Stage4Tiling();
     // 按精确分配口径计算stage1单NC块（factor行）的UB占用量（字节）
     int64_t Stage1FactorUbBytes(const int64_t factor, const int64_t hwAlign, const int64_t tTypeBytes,
-                                const int64_t cacheBufferCount, const int64_t binaryFoldSize) const;
+                                const int64_t cacheBufferCount, const int64_t tmpSizeElems) const;
     // 按精确分配口径计算stage2单GFactor的UB占用量（字节）：mean/rstd双buffer + ds/db/gamma
     // 三buffer[GF,CpgF]（主/折叠即双buffer本体）+ dgamma三buffer + cache两份 + c2/c3双buffer
     int64_t Stage2GFactorUbBytes(const int64_t gFactor, const int64_t cpgFactor) const;
@@ -125,6 +125,7 @@ private:
     uint32_t stage1NcFactor_ = 0;         // NC方向标准块长度
     int64_t stage1HwFactor_ = 0;          // HW方向标准块长度（元素）
     int64_t stage1BasicBlockLoopCnt_ = 0; // HW方向主块数量（二分树）
+    uint32_t stage1ReduceTmpSize_ = 0;    // LastReduceSum折叠临时行距（元素，按fp32块对齐后下发，kernel不再推导）
     // stage2（NGLoop分核与G/Cpg方向切分量）
     uint32_t stage2UsedCoreNum_ = 0;
     uint32_t stage2NGLoopPerCore_ = 0;       // 主核处理NGLoop块数
@@ -251,7 +252,7 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::PostTiling()
 int64_t GroupNormGradBatchGroupRecomputeTiling::Stage1FactorUbBytes(const int64_t factor, const int64_t hwAlign,
                                                                     const int64_t tTypeBytes,
                                                                     const int64_t cacheBufferCount,
-                                                                    const int64_t reduceTmpStrideElems) const
+                                                                    const int64_t tmpSizeElems) const
 {
     constexpr int64_t OUT_BUF_COUNT = 4;   // ds/db搬出Que（双buffer）
     constexpr int64_t CACHE_BUF_COUNT = 2; // ds/db二分树cache
@@ -259,7 +260,7 @@ int64_t GroupNormGradBatchGroupRecomputeTiling::Stage1FactorUbBytes(const int64_
     int64_t dyxBlockBytes = CONST_FOUR * factor * hwAlign * tTypeBytes;
     int64_t dsDbBlockBytes = CONST_TWO * factor * hwAlign * FLOAT_DTYPE_BYTES;
     int64_t rowBytes = (CONST_ONE + OUT_BUF_COUNT + CACHE_BUF_COUNT * cacheBufferCount) * rowsAlign * FLOAT_DTYPE_BYTES;
-    int64_t tmpBytes = factor * reduceTmpStrideElems * FLOAT_DTYPE_BYTES;
+    int64_t tmpBytes = factor * tmpSizeElems * FLOAT_DTYPE_BYTES;
     return dyxBlockBytes + dsDbBlockBytes + rowBytes + tmpBytes + UB_RESERVE_SIZE;
 }
 
@@ -292,23 +293,24 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage1Tiling()
     int64_t cacheBufferCount = CalCacheBufferCount(stage1BasicBlockLoopCnt_);
 
     // ---------- LastReduceSum折叠临时行距 ----------
-    // 主块数据块按行reduce的中间量行距：对齐foldPoint（foldPoint=不超过ceil(HwF/VL)的二次幂）
-    int64_t reduceTmpStrideElems = Ops::Base::CeilAlign(
+    // 主块数据块按行reduce的中间量行距：对齐foldPoint（foldPoint=不超过ceil(HwF/VL)的二次幂），
+    // 随tiling下发，kernel侧不再推导
+    stage1ReduceTmpSize_ = static_cast<uint32_t>(Ops::Base::CeilAlign(
         FindNearestPower2(Ops::Base::CeilDiv(stage1HwFactor_, static_cast<int64_t>(commonParams.vectorLen))),
-        static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
+        static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES)));
 
     // ---------- 切UB：NC块factor上界推导与校验 ----------
     // 每factor行的UB占用按系数除法粗解上界，再按精确分配口径自上而下校验，不可行则失败
     int64_t perFactorBytes = CONST_FOUR * hwAlign * tTypeBytes + CONST_TWO * hwAlign * FLOAT_DTYPE_BYTES +
-                             reduceTmpStrideElems * FLOAT_DTYPE_BYTES +
+                             stage1ReduceTmpSize_ * FLOAT_DTYPE_BYTES +
                              (CONST_ONE + CONST_FOUR + CONST_TWO * cacheBufferCount) * FLOAT_DTYPE_BYTES;
     int64_t factor = (ubSize - UB_RESERVE_SIZE) / perFactorBytes;
     factor = std::min<int64_t>(factor, MAX_BLOCK_COUNT);
     while (factor > CONST_ONE &&
-           Stage1FactorUbBytes(factor, hwAlign, tTypeBytes, cacheBufferCount, reduceTmpStrideElems) > ubSize) {
+           Stage1FactorUbBytes(factor, hwAlign, tTypeBytes, cacheBufferCount, stage1ReduceTmpSize_) > ubSize) {
         factor--;
     }
-    if (Stage1FactorUbBytes(factor, hwAlign, tTypeBytes, cacheBufferCount, reduceTmpStrideElems) > ubSize) {
+    if (Stage1FactorUbBytes(factor, hwAlign, tTypeBytes, cacheBufferCount, stage1ReduceTmpSize_) > ubSize) {
         OP_LOGI(context_->GetNodeName(), "batch_group_recompute stage1 factor not feasible. HwFactor: %ld, HW: %ld",
                 stage1HwFactor_, commonParams.HxW);
         return ge::GRAPH_PARAM_INVALID;
@@ -598,7 +600,8 @@ void GroupNormGradBatchGroupRecomputeTiling::SetTilingData()
     tilingData.cPerGStage1.set_stage1NcFactor(stage1NcFactor_);                        // stage1 NC方向标准块
     tilingData.cPerGStage1.set_stage1HwFactor(static_cast<uint32_t>(stage1HwFactor_)); // HW方向标准块
     tilingData.cPerGStage1.set_stage1BasicBlockLoopCnt(
-        static_cast<uint32_t>(stage1BasicBlockLoopCnt_)); // HW方向主块数量
+        static_cast<uint32_t>(stage1BasicBlockLoopCnt_));                // HW方向主块数量
+    tilingData.cPerGStage1.set_stage1ReduceTmpSize(stage1ReduceTmpSize_); // 折叠临时行距（元素）
 
     tilingData.cPerGStage2.set_stage2NGLoopPerCore(stage2NGLoopPerCore_); // stage2主核NGLoop块数
     tilingData.cPerGStage2.set_stage2GFactor(stage2GFactor_);             // G方向标准块
@@ -630,6 +633,7 @@ void GroupNormGradBatchGroupRecomputeTiling::PrintTilingData()
     OP_LOGD(opName, "stage1NcFactor:          %d.", stage1NcFactor_);
     OP_LOGD(opName, "stage1HwFactor:          %ld.", stage1HwFactor_);
     OP_LOGD(opName, "stage1BasicBlockLoopCnt: %ld.", stage1BasicBlockLoopCnt_);
+    OP_LOGD(opName, "stage1ReduceTmpSize:     %d.", stage1ReduceTmpSize_);
     OP_LOGD(opName, "stage2UsedCoreNum:       %d.", stage2UsedCoreNum_);
     OP_LOGD(opName, "stage2NGLoopPerCore:     %d.", stage2NGLoopPerCore_);
     OP_LOGD(opName, "stage2GFactor:           %d.", stage2GFactor_);

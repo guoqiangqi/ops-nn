@@ -259,6 +259,7 @@ TILING_DATA_FIELD_DEF(uint32_t, stage1NcPerCore);         // stage1主核处理N
 TILING_DATA_FIELD_DEF(uint32_t, stage1NcFactor);          // stage1 NC方向标准块长度
 TILING_DATA_FIELD_DEF(uint32_t, stage1HwFactor);          // stage1 HW方向标准块长度（元素）
 TILING_DATA_FIELD_DEF(uint32_t, stage1BasicBlockLoopCnt); // HW方向主块数量（二分树；无整块时为0）
+TILING_DATA_FIELD_DEF(uint32_t, stage1ReduceTmpSize);     // LastReduceSum折叠临时行距（元素，已按fp32块对齐）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(batch_group_recompute_stage1Op, batch_group_recompute_stage1)
 

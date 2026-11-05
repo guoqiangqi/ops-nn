@@ -495,12 +495,11 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     // ds/db乘法物化fp32数据块 [NcFactor, HwAlign]（db=dy、ds=x*dy，主/折叠块共用）
     stageBufPool.InitBuffer(dsBlockBuf, stage1NcFactor * stage1HwFactorAlign * sizeof(float));
     stageBufPool.InitBuffer(dbBlockBuf, stage1NcFactor * stage1HwFactorAlign * sizeof(float));
-    // 轮内reduce结果行（ds/db串行共用）+ LastReduceSum折叠临时 [NcFactor x 对齐foldPoint]
+    // 轮内reduce结果行（ds/db串行共用）+ LastReduceSum折叠临时 [NcFactor x reduceTmpSize]
+    // （折叠临时行距=对齐后的foldPoint，tiling下发，kernel不再推导）
     stageBufPool.InitBuffer(sumPartBuf, stage1RowsAlign * sizeof(float));
-    int64_t foldPoint = FindNearestPower2(CeilDiv(static_cast<int64_t>(stage1HwFactor), static_cast<int64_t>(VecLen_)));
-    uint32_t reduceTmpStride = static_cast<uint32_t>(
-        Aligned(foldPoint, static_cast<int64_t>(BLOCK_BYTES / sizeof(float))));
-    stageBufPool.InitBuffer(reduceTmpBuf, stage1NcFactor * reduceTmpStride * sizeof(float));
+    uint32_t reduceTmpSize = stage1Td.stage1ReduceTmpSize;
+    stageBufPool.InitBuffer(reduceTmpBuf, stage1NcFactor * reduceTmpSize * sizeof(float));
     // ds/db结果搬出（二分树cache层->GM过渡，行宽按rowsAlign吸收块对齐拷贝）
     stageBufPool.InitBuffer(outQueueDs, DOUBLE_BUFFER, stage1RowsAlign * sizeof(float));
     stageBufPool.InitBuffer(outQueueDb, DOUBLE_BUFFER, stage1RowsAlign * sizeof(float));
