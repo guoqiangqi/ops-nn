@@ -17,6 +17,13 @@ __spec__ = {
 }
 
 
+def _constrain(arr, fn):
+    """在 fp32 下应用约束，再转回原 dtype。"""
+    orig_dtype = arr.dtype
+    result = fn(arr.astype(np.float32))
+    return result.astype(orig_dtype)
+
+
 def sparse_apply_rms_prop_golden(
     var,
     ms,
@@ -128,6 +135,34 @@ def sparse_apply_rms_prop_golden(
 
 class SparseApplyRMSPropTestSpec:
     """Kernel/GEIR TestSpec using TensorFlow ResourceSparseApplyRMSProp on CPU."""
+
+    @staticmethod
+    def customize_inputs(
+        var, ms, mom, lr, rho, momentum, epsilon, grad, indices, **kwargs
+    ):
+        """约束输入：合法 indices 唯一化（越界 -1 保留）+ 超参数约束。
+
+        对齐 master 分支 sparse_apply_rms_prop_input 语义：kernel 契约要求
+        indices 唯一，故在输入侧把合法索引无放回重抽为唯一值，避免算子
+        Grid-Stride 对重复行写竞争；越界索引保持不变。
+        """
+        N = var.shape[0]
+        M = indices.shape[0]
+        if M > 0 and N > 0:
+            valid_mask = (indices >= 0) & (indices < N)
+            valid_count = int(np.sum(valid_mask))
+            if valid_count > 0 and valid_count <= N:
+                unique_valid = np.random.choice(
+                    N, size=valid_count, replace=False
+                ).astype(indices.dtype)
+                indices = indices.copy()
+                indices[valid_mask] = unique_valid
+        lr = _constrain(lr, lambda x: np.maximum(np.abs(x), 1e-6))
+        rho = _constrain(rho, lambda x: np.clip(np.abs(x), 0.01, 1.0))
+        momentum = _constrain(momentum, np.abs)
+        epsilon = _constrain(epsilon, lambda x: np.maximum(np.abs(x), 1e-8))
+        ms = _constrain(ms, np.abs)
+        return [var, ms, mom, lr, rho, momentum, epsilon, grad, indices]
 
     @staticmethod
     def golden(
