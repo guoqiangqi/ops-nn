@@ -2130,6 +2130,10 @@ class StageOneVectorRow32(_LegacyStageOneVector):
 
     @jit
     def _q_decay_known_owner(self, normalized_q_dhalf, gate_cumsum_dhalf, owner):
+        self._q_decay_known_owner_to(normalized_q_dhalf, gate_cumsum_dhalf, owner, self.ub_cast_bf16)
+
+    @jit
+    def _q_decay_known_owner_to(self, normalized_q_dhalf, gate_cumsum_dhalf, owner, destination):
         with vf(mode="simd"):
             mask, _ = update_mask(64, elem_bits=32)
             for row in dsl_range(0, 32, 1, unroll=2):
@@ -2141,7 +2145,7 @@ class StageOneVectorRow32(_LegacyStageOneVector):
                         gate = vadd(vload(self.ub_qk_exchange, 384 + d * 64), gate, mask=mask)
                     decay = vexp(gate, mask=mask)
                     value = vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask)
-                    vstore_pack(self.ub_cast_bf16, off, vcast(value, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
+                    vstore_pack(destination, off, vcast(value, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
 
     @jit
     def _restore_known_owner(self, raw_k, cumsum, gate_offset, gamma_c_slot, owner):
@@ -2911,8 +2915,12 @@ def _run_stage2_seed_body(
                     next_mqk_tile = tile_slice(gm_Mqk, (CHUNK_SIZE, CHUNK_SIZE), (next_linear, 0))
                     s2_matmul.load_k_restored(k_restored_l1, next_k_restored_chunk)
                     s2_matmul.load_mqk(mqk_l1, next_mqk_tile)
-                s2_matmul.load_state(state_l1)
-                s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1, identity_seed)
+                if const_expr(dv_base == 128):
+                    s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1, identity_seed)
+                    s2_matmul.load_state(state_l1)
+                else:
+                    s2_matmul.load_state(state_l1)
+                    s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1, identity_seed)
                 s2_matmul.accumulate_w_state_seed(w_l1)
                 s2_matmul.publish_seeded_u(u_l1)
                 s2_matmul.compute_q_state(q_l1)
@@ -3820,6 +3828,38 @@ class StageOneMatmulPipeline1(StageOneMatmul):
     """Original P1 inverse composition and early score publication."""
 
     @jit
+    def issue_kkt_complete32_scores(self, vector, source):
+        mem_copy(self.score_rhs[0], source[0:32, 256:384])
+        mem_copy(self.score_rhs[1], source[32:64, 384:512])
+        mem_copy(self.score_rhs[2], source[0:32, 384:512])
+        mem_copy(self.score_left[0], source[0:32, 0:128])
+        mem_copy(self.score_left[1], source[32:64, 0:128])
+        diagonal = vector.ub_kkt
+        owner1_diagonal = self.score_c[1][0:32, 32:64]
+        owner1_cross = self.score_c[1][0:32, 0:32]
+        matmul(self.score_c[0], self.score_left[0], self.score_rhs[0], init=True)
+        mem_copy(diagonal[0:32, 0:32], self.score_c[0], options=copy_options(dst_subblock=0))
+        # Both complete32 outputs retain M32 pitch inside the C32x64 root.
+        matmul(owner1_diagonal, self.score_left[1], self.score_rhs[1], init=True)
+        matmul(owner1_cross, self.score_left[1], self.score_rhs[2], init=True)
+        mem_copy(diagonal, self.score_c[1], options=copy_options(dst_subblock=1))
+
+    @jit
+    def issue_qkt_complete32_scores(self, vector, source):
+        owner1_diagonal = self.score_c[1][0:32, 32:64]
+        owner1_cross = self.score_c[1][0:32, 0:32]
+        # Retain deferred negative publication at the next tick and finaldrain.
+        output = vector.ub_mqk.next_write()
+        mem_copy(self.score_left[0], source[0:32, 128:256])
+        mem_copy(self.score_left[1], source[32:64, 128:256])
+        matmul(self.score_c[0], self.score_left[0], self.score_rhs[0], init=True)
+        mem_copy(output[0:32, 0:32], self.score_c[0], options=copy_options(dst_subblock=0))
+        matmul(owner1_diagonal, self.score_left[1], self.score_rhs[1], init=True)
+        matmul(owner1_cross, self.score_left[1], self.score_rhs[2], init=True)
+        mem_copy(output, self.score_c[1], options=copy_options(dst_subblock=1))
+
+
+    @jit
     def compute_pair_inverse(self, vector, identity, inverse_index):
         vector.compute_diagonal_inverse16(self, inverse_index)
         self.compute_pair_inverse_from_ready(identity)
@@ -3870,6 +3910,18 @@ class StageOneMatmulPipeline1(StageOneMatmul):
 
 class StageOneVectorRow32Pipeline1(StageOneVectorRow32):
     """Owned full-pitch N32 survives current-score FIX through delayed D16."""
+
+    @jit
+    def prepare_normalized_chunk_inputs(self, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, buffer_parity: int):
+        mem_copy(self.ub_raw_k[buffer_parity], normalized_k_dhalf[0:32, 0:128])
+        # The previous K snapshot is dead after delayed restore. Its next use
+        # is next-tick norm scratch, allowing the Q GM read to finish first.
+        output = self.ub_raw_k[1 - buffer_parity]
+        if self.subblock_idx == 0:
+            self._q_decay_known_owner_to(normalized_q_dhalf, gate_cumsum_dhalf, 0, output)
+        else:
+            self._q_decay_known_owner_to(normalized_q_dhalf, gate_cumsum_dhalf, 1, output)
+        return (output, gate_cumsum_dhalf, normalized_k_dhalf, normalized_q_dhalf)
 
     def __init__(self, *, scale_value, subblock_idx):
         _init_pipeline1_legacy(self, scale_value=scale_value, subblock_idx=subblock_idx)
@@ -4098,15 +4150,16 @@ def _run_stage1_body_pipeline1_fast(tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_
             else:
                 qk_halves_prefetched = False
             score_inputs = stage1_matmul.prepare_fast_score_inputs(vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf)
-            stage1_matmul.issue_six_complete32_scores(vector, score_inputs, local_task_index - task_start, buffer_parity)
+            stage1_matmul.issue_kkt_complete32_scores(vector, score_inputs)
             if has_delayed_task:
                 log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, delayed_workspace_task_index, subblock_idx, delayed_buffer_parity)
-                vector.store_restored_state_inputs(gm_k_restored, gm_gamma, delayed_workspace_task_index, log_gamma_c_dhalf, delayed_buffer_parity)
                 vector.compute_diagonal_inverse16(stage1_matmul, delayed_inverse_index)
+                vector.store_restored_state_inputs(gm_k_restored, gm_gamma, delayed_workspace_task_index, log_gamma_c_dhalf, delayed_buffer_parity)
                 stage1_matmul.compute_pair_inverse_from_ready(identity)
                 stage1_matmul.compute_u_pre_and_w_from_resident_inv_beta(gm_U_pre, gm_w, delayed_workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W)
-            vector.prepare_normalized_chunk_inputs(normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, buffer_parity)
-            vector.store_q_decayed_scratch(gm_q_decayed, workspace_task_index, vector.ub_cast_bf16)
+            stage1_matmul.issue_qkt_complete32_scores(vector, score_inputs)
+            chunk_inputs = vector.prepare_normalized_chunk_inputs(normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, buffer_parity)
+            vector.store_q_decayed_scratch(gm_q_decayed, workspace_task_index, chunk_inputs[0])
             vector.activate_issued_beta(current_valid_rows)
             stage1_matmul.finish_per_d_kkt(vector.ub_kkt)
             stage1_matmul.finish_per_d_mqk(vector.ub_mqk)
