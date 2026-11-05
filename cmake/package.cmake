@@ -26,8 +26,13 @@ function(pack_custom)
     add_custom_kernel_library(ascendc_kernels)
     list(APPEND op_package_list ${ascendc_kernels})
   endif()
+  # NO_ACLNN builds intentionally skip gen_cust_opapi_symbol(); only append the
+  # library when the target actually exists (otherwise npu_op_package_add fails
+  # with "cust_opapi is not a valid library").
   if(TARGET ${OPHOST_NAME}_opapi_obj OR TARGET opbuild_gen_aclnn_all)
-    list(APPEND op_package_list cust_opapi)
+    if(TARGET cust_opapi)
+      list(APPEND op_package_list cust_opapi)
+    endif()
   endif()
   if(TARGET ${OPHOST_NAME}_infer_obj)
     list(APPEND op_package_list cust_proto)
