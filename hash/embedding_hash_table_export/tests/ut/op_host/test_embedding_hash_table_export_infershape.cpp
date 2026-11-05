@@ -52,13 +52,13 @@ TEST_F(EmbeddingHashTableExportProtoTest, embedding_hash_table_export_infer_shap
     gert::StorageShape in_shape{{1}, {1}};
 
     // outputs
-    gert::StorageShape out_shape{{20}, {20}};
+    gert::StorageShape key_shape, counter_shape, filter_shape, value_shape;
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(4, 4)
                       .IrInstanceNum({1, 1, 1, 1})
                       .InputShapes({&in_shape, &in_shape, &in_shape, &in_shape})
-                      .OutputShapes({&out_shape, &out_shape, &out_shape, &out_shape})
+                      .OutputShapes({&key_shape, &counter_shape, &filter_shape, &value_shape})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -72,6 +72,13 @@ TEST_F(EmbeddingHashTableExportProtoTest, embedding_hash_table_export_infer_shap
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key_shape.GetDimNum(), 1U);
+    EXPECT_EQ(key_shape.GetDim(0), -1);
+    EXPECT_EQ(counter_shape.GetDim(0), -1);
+    EXPECT_EQ(filter_shape.GetDim(0), -1);
+    EXPECT_EQ(value_shape.GetDimNum(), 2U);
+    EXPECT_EQ(value_shape.GetDim(0), -1);
+    EXPECT_EQ(value_shape.GetDim(1), -1);
 }
 
 TEST_F(EmbeddingHashTableExportProtoTest, rejects_negative_table_size)

@@ -15,6 +15,7 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "op_api/op_util.h"
 
 using namespace ge;
 namespace ops {
@@ -116,6 +117,9 @@ graphStatus InferShape4EmbeddingHashTableExport(gert::InferShapeContext* context
 {
     auto tableSizeTensor = context->GetInputTensor(INPUT_TABLE_SIZE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, tableSizeTensor);
+    if (!Ops::Nn::IsConstTensor(tableSizeTensor)) {
+        return InferShape4EmbeddingHashTableExportNull(context);
+    }
     const int64_t* tableSizeValue = tableSizeTensor->GetData<int64_t>();
     if (tableSizeValue == nullptr) {
         return InferShape4EmbeddingHashTableExportNull(context);
