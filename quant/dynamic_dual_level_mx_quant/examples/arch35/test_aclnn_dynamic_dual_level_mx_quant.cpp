@@ -127,6 +127,8 @@ int aclnnDynamicDualLevelMxQuantTest(int32_t deviceId, aclrtStream& stream)
     const char* roundModeOptional = "rint";
     int64_t level0Blocksize = 512;
     int64_t level1Blocksize = 32;
+    int64_t scaleAlg = 0;
+    double dstTypeMax = 0.0;
 
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
@@ -167,8 +169,8 @@ int aclnnDynamicDualLevelMxQuantTest(int32_t deviceId, aclrtStream& stream)
 
     // 调用aclnnDynamicDualLevelMxQuant第一段接口
     ret = aclnnDynamicDualLevelMxQuantGetWorkspaceSize(x, smoothScaleOptional, (char*)roundModeOptional,
-                                                       level0Blocksize, level1Blocksize, yOut, level0ScaleOut,
-                                                       level1ScaleOut, &workspaceSize, &executor);
+                                                       level0Blocksize, level1Blocksize, scaleAlg, dstTypeMax, yOut,
+                                                       level0ScaleOut, level1ScaleOut, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicDualLevelMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
