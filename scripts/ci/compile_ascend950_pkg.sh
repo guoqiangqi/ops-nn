@@ -101,6 +101,7 @@ op_category_list=$(
 IFS=' ' read -r -a op_categories <<< "$op_category_list"
 builtin_dirs=()
 experimental_dirs=()
+torch_extension_dirs=()
 force_jit="false"
 force=""
 pr_file="pr_filelist.txt"
@@ -167,7 +168,13 @@ do
         do
             dir_name=$(basename "$dir")
             if [[ "$dir_name" != *"common"* && "$dir_name" != *"utils"* ]]; then
-                experimental_dirs+=("$dir_name")
+                # add_sources identifies the PyTorch extension build contract.
+                # These operators do not provide an ACLNN custom .run package.
+                if [[ ! -d "$dir/op_host" ]] && grep -qE '^\s*add_sources\s*\(' "$dir/CMakeLists.txt" 2>/dev/null; then
+                    torch_extension_dirs+=("$dir_name")
+                else
+                    experimental_dirs+=("$dir_name")
+                fi
             fi
         done
     fi
@@ -175,6 +182,7 @@ done
 
 builtin_ops_name=()
 experimental_ops_name=()
+torch_extension_ops_name=()
 build_all=${build_all:-"false"}
 
 mapfile -t lines < ${pr_file}
@@ -235,6 +243,13 @@ do
             break
         fi
     done
+    for dir in "${torch_extension_dirs[@]}"; do
+        if [[ "$file_path" == "experimental/"*"/$dir/"* ]]; then
+            if ! is_in_array "$dir" "torch_extension_ops_name"; then
+                torch_extension_ops_name+=("$dir")
+            fi
+        fi
+    done
     # 如果被修改的文件在common或cmake目录下 则触发整仓jit编译
     if [[ "$file_path" == "common/"* || "$file_path" == "cmake/"* ]]; then
         build_all="true"
@@ -254,6 +269,18 @@ if [[ ${#builtin_ops_name[@]} -gt 0 ]]; then
     build_cmd="bash build.sh --pkg ${jit_flag} --ops=$builtin_ops_str --soc=$a5_soc ${THREAD_NUM} --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} ${force}"
     run_build_command "$build_cmd"
     execute_run_file "custom"
+fi
+
+if [[ ${#torch_extension_ops_name[@]} -gt 0 && "$force_jit" = "false" ]]; then
+    torch_extension_ops_str=$(IFS=';'; echo "${torch_extension_ops_name[*]}")
+    extension_marker=$(mktemp)
+    run_build_command "bash scripts/torch_extension/build_torch_extension.sh --ops='$torch_extension_ops_str' --soc=$a5_soc ${THREAD_NUM}"
+    if ! find build_out -maxdepth 1 -name '*.whl' -newer "$extension_marker" -print -quit | grep -q .; then
+        rm -f "$extension_marker"
+        echo "PyTorch extension build did not produce a fresh wheel"
+        exit 1
+    fi
+    rm -f "$extension_marker"
 fi
 
 if [[ ${#experimental_ops_name[@]} -gt 0 && "$force_jit" = "false" ]]; then
