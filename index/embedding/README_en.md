@@ -4,16 +4,18 @@ English | [简体中文](./README.md)
 
 ## Applicable Products
 
-The table below lists product support when calling Embedding through the `aclnnEmbedding` API, consistent with the [API documentation](./docs/aclnnEmbedding_en.md#applicable-products).
+The table below describes product support for the Embedding kernel in this directory. See [CMakeLists.txt](./CMakeLists.txt) for its build configuration.
+
+The `aclnnEmbedding` API selects Embedding or GatherV2 based on the product and inputs. For the Atlas products in the table, the API uses GatherV2 and depends on the `ops-legacy` component in the matching CANN installation. For API product support and parameter limits, see the [API documentation](./docs/aclnnEmbedding_en.md#applicable-products).
 
 | Product                                                         | Support |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT products</term>                          |    √  |
-| <term>Atlas A3 products</term>    |    √     |
-| <term>Atlas A2 products</term>     |    √     |
-| <term>Atlas 200I/500 A2 inference products</term>                      |    √    |
-| <term>Atlas inference products</term>                             |    √     |
-| <term>Atlas training products</term>                              |    √   |
+| <term>Atlas A3 products</term>    |    ×     |
+| <term>Atlas A2 products</term>     |    ×     |
+| <term>Atlas 200I/500 A2 inference products</term>                      |    ×    |
+| <term>Atlas inference products</term>                             |    ×     |
+| <term>Atlas training products</term>                              |    ×   |
 
 ## Function
 
