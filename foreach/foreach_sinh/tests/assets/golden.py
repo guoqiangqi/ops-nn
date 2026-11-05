@@ -21,6 +21,7 @@ import numpy as np
 import torch
 from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
 
+
 def _sinh_high_precision(tensors):
     # PyTorch CPU vectorized float32 sinh overflows at ~89.0 instead of the
     # mathematically correct asinh(FLT_MAX)~=89.416. Use float64 as the
@@ -28,7 +29,12 @@ def _sinh_high_precision(tensors):
     return [torch.sinh(t.to(torch.float64)).to(t.dtype) for t in tensors]
 
 
-_TOLERANCE = {"float16": {"standard": "cross_check", "level": "L0"}, "float32": {"standard": "cross_check", "level": "L0"}, "bfloat16": {"standard": "cross_check", "level": "L0"}}
+_TOLERANCE = {
+    "float16": {"standard": "cross_check", "level": "L0"},
+    "float32": {"standard": "cross_check", "level": "L0"},
+    "bfloat16": {"standard": "cross_check", "level": "L0"},
+}
+
 
 def _remote_third_party(x, **kwargs):
     return list(torch._foreach_sinh(x))
@@ -41,6 +47,7 @@ class _TorchForeachSinhE2EImpl:
 
 _THIRD_PARTY = {"torch": _remote_third_party}
 _E2E_THIRD_PARTY = {"torch": _TorchForeachSinhE2EImpl}
+
 
 class ForeachSinhKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。"""

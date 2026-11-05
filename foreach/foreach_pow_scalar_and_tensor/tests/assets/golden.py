@@ -21,7 +21,17 @@ import numpy as np
 import torch
 from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
 
-_TOLERANCE = {"float16": {"standard": "cross_check", "level": "L0"}, "float32": {"standard": "cross_check", "level": "L0"}, "bfloat16": {"standard": "cross_check", "level": "L0"}, "int8": {"standard": "binary_equal"}, "int16": {"standard": "binary_equal"}, "int32": {"standard": "binary_equal"}, "int64": {"standard": "binary_equal"}, "uint8": {"standard": "binary_equal"}}
+_TOLERANCE = {
+    "float16": {"standard": "cross_check", "level": "L0"},
+    "float32": {"standard": "cross_check", "level": "L0"},
+    "bfloat16": {"standard": "cross_check", "level": "L0"},
+    "int8": {"standard": "binary_equal"},
+    "int16": {"standard": "binary_equal"},
+    "int32": {"standard": "binary_equal"},
+    "int64": {"standard": "binary_equal"},
+    "uint8": {"standard": "binary_equal"},
+}
+
 
 def _pow_reference(s, t):
     """Match the operator: scalar keeps its own precision, x is cast to compute type.
@@ -36,7 +46,9 @@ def _pow_reference(s, t):
         result = torch.zeros_like(exp, dtype=torch.int32)
         pos = exp >= 0
         if pos.any():
-            result[pos] = torch.pow(torch.tensor(base, dtype=torch.int64), exp[pos]).to(torch.int32)
+            result[pos] = torch.pow(torch.tensor(base, dtype=torch.int64), exp[pos]).to(
+                torch.int32
+            )
         neg = ~pos
         if neg.any():
             if base == 1:
@@ -61,9 +73,7 @@ def _to_scalar(v):
 class _TorchForeachPowScalarAndTensorImpl:
     def __init__(self, scalar, x, **kwargs):
         value = _to_scalar(scalar)
-        self._bases = [
-            torch.tensor(value, dtype=t.dtype, device=t.device) for t in x
-        ]
+        self._bases = [torch.tensor(value, dtype=t.dtype, device=t.device) for t in x]
 
     def __call__(self, x, **kwargs):
         return [torch.pow(base, exponent) for base, exponent in zip(self._bases, x)]
@@ -77,13 +87,12 @@ class _TorchForeachPowScalarAndTensorE2EImpl:
         ]
 
     def __call__(self, exponent, *args):
-        return [
-            torch.pow(base, value) for base, value in zip(self._bases, exponent)
-        ]
+        return [torch.pow(base, value) for base, value in zip(self._bases, exponent)]
 
 
 _ACLNN_THIRD_PARTY = {"torch": _TorchForeachPowScalarAndTensorImpl}
 _E2E_THIRD_PARTY = {"torch": _TorchForeachPowScalarAndTensorE2EImpl}
+
 
 class ForeachPowScalarAndTensorKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。公式: y[i]=scalar**x[i]"""
@@ -120,15 +129,11 @@ class AclnnForeachPowScalarAndTensorSpec:
 class TorchForeachPowScalarAndTensorSpec:
     """E2E 路径 — list[torch.Tensor] -> list[torch.Tensor]。"""
 
-    def golden(
-        exponent=None, self=None, scalar=None, x=None, **kwargs
-    ):
+    def golden(exponent=None, self=None, scalar=None, x=None, **kwargs):
         actual_scalar = self if self is not None else scalar
         actual_x = exponent if exponent is not None else x
         s = _to_scalar(actual_scalar)
-        result = [torch.pow(
-            torch.tensor(s, dtype=t.dtype), t
-        ) for t in actual_x]
+        result = [torch.pow(torch.tensor(s, dtype=t.dtype), t) for t in actual_x]
         return list(result)
 
     third_party = _E2E_THIRD_PARTY

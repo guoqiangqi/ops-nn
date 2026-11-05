@@ -20,12 +20,12 @@
 #include "opdev/platform.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
 
-#define FOREACH_CHECK_RET(condition, ret_value) \
-    do { \
-        if (unlikely(!(condition))) { \
+#define FOREACH_CHECK_RET(condition, ret_value)                   \
+    do {                                                          \
+        if (unlikely(!(condition))) {                             \
             OP_LOGE((ret_value), "Check %s failed.", #condition); \
-            return (ret_value); \
-        } \
+            return (ret_value);                                   \
+        }                                                         \
     } while (false)
 
 using namespace op;
@@ -168,7 +168,8 @@ static aclnnStatus ExecForeachSinhGetWorkspaceSize(const aclTensorList* x, const
     FOREACH_CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
-    FOREACH_CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
+    FOREACH_CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()),
+                      ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

@@ -27,6 +27,7 @@ _TOLERANCE = {
     "bfloat16": {"standard": "cross_check", "level": "L0"},
 }
 
+
 def _remote_third_party(x, **kwargs):
     return list(torch._foreach_cos(x))
 
