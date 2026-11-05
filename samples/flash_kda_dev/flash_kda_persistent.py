@@ -224,13 +224,33 @@ class _LegacyL2NormAndActivate:
             self.prefetch_gate_and_beta(g, beta, chunk_idx)
         load_sequence_tile(self.ub_v_raw, v, chunk_idx, self.subblock_idx, self.sequence_length, self.has_tail)
 
+    @jit
+    def prefetch_next_head_raw_inputs(self, q, k, v, sequence_length):
+        # Last recurrent packet has consumed current raw inputs. Keep the
+        # original D-half ownership and never use state/snapshot UB here.
+        vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
+        vec_sync_wait(PIPE.V, PIPE.MTE2, 6)
+        for panel_idx in (0, 1):
+            load_sequence_tile(self.ub_q[panel_idx], q, panel_idx, self.subblock_idx, sequence_length, True)
+            load_sequence_tile(self.ub_k[panel_idx], k, panel_idx, self.subblock_idx, sequence_length, True)
+        load_sequence_tile(self.ub_v_raw, v, 0, self.subblock_idx, sequence_length, True)
+        vec_sync_notify(PIPE.MTE2, PIPE.V, 6)
+
     def prefetch_qk_front(self, q, k, chunk_idx):
-        load_sequence_tile(self.ub_q[0], q, chunk_idx * 2, self.subblock_idx, self.sequence_length, self.has_tail)
-        load_sequence_tile(self.ub_k[0], k, chunk_idx * 2, self.subblock_idx, self.sequence_length, self.has_tail)
+        self.prefetch_qk_front_geometry(q, k, chunk_idx, self.sequence_length, self.has_tail)
+
+    def prefetch_qk_front_geometry(self, q, k, chunk_idx, sequence_length, has_tail):
+        load_sequence_tile(self.ub_q[0], q, chunk_idx * 2, self.subblock_idx, sequence_length, has_tail)
+        load_sequence_tile(self.ub_k[0], k, chunk_idx * 2, self.subblock_idx, sequence_length, has_tail)
+
 
     def prefetch_qk_back(self, q, k, chunk_idx):
-        load_sequence_tile(self.ub_q[1], q, chunk_idx * 2 + 1, self.subblock_idx, self.sequence_length, self.has_tail)
-        load_sequence_tile(self.ub_k[1], k, chunk_idx * 2 + 1, self.subblock_idx, self.sequence_length, self.has_tail)
+        self.prefetch_qk_back_geometry(q, k, chunk_idx, self.sequence_length, self.has_tail)
+
+    def prefetch_qk_back_geometry(self, q, k, chunk_idx, sequence_length, has_tail):
+        load_sequence_tile(self.ub_q[1], q, chunk_idx * 2 + 1, self.subblock_idx, sequence_length, has_tail)
+        load_sequence_tile(self.ub_k[1], k, chunk_idx * 2 + 1, self.subblock_idx, sequence_length, has_tail)
+
 
     @jit
     def compute_qk_squared_norms(self):
@@ -279,6 +299,12 @@ class _LegacyL2NormAndActivate:
         )
         vec_sync_notify(PIPE.MTE2, PIPE.V, 5)
 
+    def compute_head_norms_and_activations(self, bound, exchange, block_idx, sequence_length):
+        self.compute_qk_squared_norms()
+        self.exchange_qk_squared_norms(exchange, block_idx)
+        self.activate_gate_and_beta_geometry(bound, 0, sequence_length, True)
+        self.compute_qk_normalization_scales()
+
     def compute_norms_and_activations(self, bound, exchange, block_idx, chunk_idx):
         self.compute_qk_squared_norms()
         self.exchange_qk_squared_norms(exchange, block_idx)
@@ -287,12 +313,16 @@ class _LegacyL2NormAndActivate:
 
     @jit
     def activate_gate_and_beta(self, bound, chunk_idx):
+        self.activate_gate_and_beta_geometry(bound, chunk_idx, self.sequence_length, self.has_tail)
+
+    @jit
+    def activate_gate_and_beta_geometry(self, bound, chunk_idx, sequence_length, has_tail):
         vec_sync_wait(PIPE.MTE2, PIPE.V, 3)
         raw_gate = self.ub_g_raw
         raw_beta = self.ub_beta_raw
         valid_rows = CHUNK_SIZE
-        if const_expr(self.has_tail):
-            valid_rows = self.sequence_length - chunk_idx * CHUNK_SIZE
+        if const_expr(has_tail):
+            valid_rows = sequence_length - chunk_idx * CHUNK_SIZE
             if valid_rows > CHUNK_SIZE:
                 valid_rows = CHUNK_SIZE
         with vf(mode="simd"):
@@ -308,7 +338,7 @@ class _LegacyL2NormAndActivate:
                 vadds(vexp(vmuls(beta_value, -1.0, mask=beta_mask), mask=beta_mask), 1.0, mask=beta_mask),
                 mask=beta_mask,
             )
-            if const_expr(self.has_tail):
+            if const_expr(has_tail):
                 valid_beta_mask, _ = update_mask(valid_rows, elem_bits=32)
                 activated_beta = vselect_raw(
                     activated_beta, vdups(0.0, dtypes.float32, mask=beta_mask), cond_mask=valid_beta_mask
@@ -327,10 +357,11 @@ class _LegacyL2NormAndActivate:
                 )
                 prefix = vadd(prefix, gate, mask=lane_mask)
                 vstore(self.ub_g_cumsum, row * D_HALF, prefix, lane_mask)
-            if const_expr(self.has_tail):
+            if const_expr(has_tail):
                 for row in dsl_range(valid_rows, CHUNK_SIZE, 1, unroll=2):
                     vstore(self.ub_g_cumsum, row * D_HALF, prefix, lane_mask)
             vmem_bar("vst_vld")
+
 
     @jit
     def compute_qk_normalization_scales(self):
@@ -406,10 +437,15 @@ class _LegacyL2NormAndActivate:
 
     @jit
     def prefetch_gate_and_beta(self, g, beta, chunk_idx):
+        self.prefetch_gate_and_beta_geometry(g, beta, chunk_idx, self.sequence_length, self.has_tail)
+
+    @jit
+    def prefetch_gate_and_beta_geometry(self, g, beta, chunk_idx, sequence_length, has_tail):
         """Prefetch raw gate/beta after activation has released their current chunk."""
-        load_sequence_tile(self.ub_g_raw, g, chunk_idx, self.subblock_idx, self.sequence_length, self.has_tail)
-        load_sequence_tile(self.ub_beta_raw, beta, chunk_idx, 0, self.sequence_length, self.has_tail)
+        load_sequence_tile(self.ub_g_raw, g, chunk_idx, self.subblock_idx, sequence_length, has_tail)
+        load_sequence_tile(self.ub_beta_raw, beta, chunk_idx, 0, sequence_length, has_tail)
         vec_sync_notify(PIPE.MTE2, PIPE.V, 3)
+
 
 
 class L2NormAndActivate(_LegacyL2NormAndActivate):
@@ -1371,6 +1407,28 @@ class GateWeightedScoresAndDiagonalInverse:
             preprocessing.prefetch_qk_back(q, k, chunk_idx + 1)
 
     @jit
+    def prepare_head_score_operands(self, preprocessing, q, k, sequence_length, shared_references):
+        chunk_num = (sequence_length + CHUNK_SIZE - 1) // CHUNK_SIZE
+        self.pair_preprocessing = preprocessing
+        self.scale_value = preprocessing.scale
+        self.ub_shared_score_nz = self.ub_score_operands_nz
+        destination = self.l1_score_operands.next_write()
+        if const_expr(shared_references):
+            self.pack_shared_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 0)
+        else:
+            self.pack_per16_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 0, destination)
+        if 1 < chunk_num:
+            preprocessing.prefetch_qk_front_geometry(q, k, 1, sequence_length, True)
+        if const_expr(shared_references):
+            self.pack_shared_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 1)
+            self.publish_pair_scores(destination)
+        else:
+            self.pack_per16_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 1, destination)
+        if 1 < chunk_num:
+            preprocessing.prefetch_qk_back_geometry(q, k, 1, sequence_length, True)
+
+
+    @jit
     def pack_shared_score_panel(self, normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, panel_idx):
         with vf(mode="simd"):
             mask, _ = update_mask(64, elem_bits=32)
@@ -1484,6 +1542,14 @@ def run_persistent_sequence(
     lower_bound,
     has_tail,
     shared_references,
+    head_inputs_prefetched,
+    next_q,
+    next_k,
+    next_v,
+    next_g,
+    next_beta,
+    next_value_head_idx,
+    next_sequence_length,
 ):
     """Keep one head's state resident while processing every 64-token chunk."""
     preprocessing.has_tail = has_tail
@@ -1491,20 +1557,26 @@ def run_persistent_sequence(
     matmul_stage.has_tail = has_tail
     matmul_stage.sequence_length = sequence_length
     chunk_num = (sequence_length + CHUNK_SIZE - 1) // CHUNK_SIZE
-    preprocessing.load_head(a_log, bias, value_head_idx)
+    next_head_inputs_prefetched = False
+    if not head_inputs_prefetched:
+        preprocessing.load_head(a_log, bias, value_head_idx)
     recurrent_state.load(state_in)
-    vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
-    preprocessing.load_chunk_inputs(q, k, v, g, beta, 0)
-    preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
-    scores_and_inverse.prepare_score_operands(preprocessing, q, k, 0, chunk_num, shared_references)
-    if chunk_num > 1:
-        preprocessing.prefetch_gate_and_beta(g, beta, 1)
-    preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
+    if not head_inputs_prefetched:
+        vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
+        preprocessing.load_chunk_inputs(q, k, v, g, beta, 0)
+        preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
+        scores_and_inverse.prepare_score_operands(preprocessing, q, k, 0, chunk_num, shared_references)
+        if chunk_num > 1:
+            preprocessing.prefetch_gate_and_beta(g, beta, 1)
+        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
     for chunk_idx in range(chunk_num):
         preprocessing.acquire_recurrent_operands()
         if chunk_idx + 1 < chunk_num:
             vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
             preprocessing.load_chunk_inputs(q, k, v, g, beta, chunk_idx + 1)
+        elif next_sequence_length > 0:
+            preprocessing.prefetch_next_head_raw_inputs(next_q, next_k, next_v, next_sequence_length)
+            preprocessing.prefetch_gate_and_beta_geometry(next_g, next_beta, 0, next_sequence_length, True)
         matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
         scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
         scores_and_inverse.compute_diagonal_inverse16(matmul_stage, chunk_idx)
@@ -1517,13 +1589,26 @@ def run_persistent_sequence(
             scores_and_inverse.prepare_score_operands(preprocessing, q, k, chunk_idx + 1, chunk_num, shared_references)
             if chunk_idx + 2 < chunk_num:
                 preprocessing.prefetch_gate_and_beta(g, beta, chunk_idx + 2)
+        elif next_sequence_length > 0:
+            # Current beta, diagonal scratch and old-state snapshot have been consumed.
+            # Explicit next geometry never changes the current Cube output geometry.
+            preprocessing.load_head(a_log, bias, next_value_head_idx)
+            preprocessing.compute_head_norms_and_activations(lower_bound, norm_exchange, block_idx, next_sequence_length)
+            scores_and_inverse.prepare_head_score_operands(preprocessing, next_q, next_k, next_sequence_length, shared_references)
+            if next_sequence_length > CHUNK_SIZE:
+                preprocessing.prefetch_gate_and_beta_geometry(next_g, next_beta, 1, next_sequence_length, True)
         matmul_stage.compute_output_and_state_delta(preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx)
         if chunk_idx + 1 < chunk_num:
             preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
+        elif next_sequence_length > 0:
+            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
+            next_head_inputs_prefetched = True
         recurrent_state.update_recurrent_state()
         if chunk_idx + 1 < chunk_num:
             recurrent_state.publish_state_snapshot()
     recurrent_state.store(state_out)
+    return next_head_inputs_prefetched
+
 
 
 @jit
@@ -1568,6 +1653,7 @@ def run_persistent_flash_kda(
         and (metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT)
     ):
         task = metadata[HEADER_WORDS + block_idx]
+        head_inputs_prefetched = False
         while task != 0:
             batch_idx = metadata[task + CHUNK_TASK_BATCH]
             storage_batch_idx = metadata[task + CHUNK_TASK_STORAGE_BATCH]
@@ -1584,10 +1670,28 @@ def run_persistent_flash_kda(
             sequence_out = out[storage_batch_idx, value_head_idx, token_start:token_stop, None]
             initial_state = state_in[batch_idx, value_head_idx, None, None]
             final_state = state_out[batch_idx, value_head_idx, None, None]
+            next_task = metadata[task + CHUNK_TASK_NEXT]
+            next_storage_batch_idx = storage_batch_idx
+            next_token_start = token_start
+            next_token_stop = token_stop
+            next_sequence_length = dtypes.int64(0)
+            next_value_head_idx = value_head_idx
+            if next_task != 0:
+                next_storage_batch_idx = metadata[next_task + CHUNK_TASK_STORAGE_BATCH]
+                next_token_start = metadata[next_task + CHUNK_TASK_TOKEN_START]
+                next_sequence_length = dtypes.int64(metadata[next_task + CHUNK_TASK_LENGTH])
+                next_value_head_idx = metadata[next_task + CHUNK_TASK_VALUE_HEAD]
+                next_token_stop = next_token_start + next_sequence_length
+            next_qk_head_idx = next_value_head_idx // qk_head_group_size
+            next_sequence_q = q[next_storage_batch_idx, next_qk_head_idx, next_token_start:next_token_stop, None]
+            next_sequence_k = k[next_storage_batch_idx, next_qk_head_idx, next_token_start:next_token_stop, None]
+            next_sequence_v = v[next_storage_batch_idx, next_value_head_idx, next_token_start:next_token_stop, None]
+            next_sequence_g = g[next_storage_batch_idx, next_value_head_idx, next_token_start:next_token_stop, None]
+            next_sequence_beta = beta[next_storage_batch_idx, next_value_head_idx, next_token_start:next_token_stop, None]
             # Larger scales retain 16-row references to bound BF16 factor rounding.
             if lower_bound >= -5.0 and scale >= -0.125 and (scale <= 0.125):
                 if sequence_length % CHUNK_SIZE == 0:
-                    run_persistent_sequence(
+                    head_inputs_prefetched = run_persistent_sequence(
                         preprocessing,
                         recurrent_state,
                         matmul_stage,
@@ -1611,9 +1715,17 @@ def run_persistent_flash_kda(
                         lower_bound,
                         False,
                         True,
+                        head_inputs_prefetched,
+                        next_sequence_q,
+                        next_sequence_k,
+                        next_sequence_v,
+                        next_sequence_g,
+                        next_sequence_beta,
+                        next_value_head_idx,
+                        next_sequence_length,
                     )
                 else:
-                    run_persistent_sequence(
+                    head_inputs_prefetched = run_persistent_sequence(
                         preprocessing,
                         recurrent_state,
                         matmul_stage,
@@ -1637,9 +1749,17 @@ def run_persistent_flash_kda(
                         lower_bound,
                         True,
                         True,
+                        head_inputs_prefetched,
+                        next_sequence_q,
+                        next_sequence_k,
+                        next_sequence_v,
+                        next_sequence_g,
+                        next_sequence_beta,
+                        next_value_head_idx,
+                        next_sequence_length,
                     )
             elif sequence_length % CHUNK_SIZE == 0:
-                run_persistent_sequence(
+                head_inputs_prefetched = run_persistent_sequence(
                     preprocessing,
                     recurrent_state,
                     matmul_stage,
@@ -1663,9 +1783,17 @@ def run_persistent_flash_kda(
                     lower_bound,
                     False,
                     False,
+                    head_inputs_prefetched,
+                    next_sequence_q,
+                    next_sequence_k,
+                    next_sequence_v,
+                    next_sequence_g,
+                    next_sequence_beta,
+                    next_value_head_idx,
+                    next_sequence_length,
                 )
             else:
-                run_persistent_sequence(
+                head_inputs_prefetched = run_persistent_sequence(
                     preprocessing,
                     recurrent_state,
                     matmul_stage,
@@ -1689,10 +1817,19 @@ def run_persistent_flash_kda(
                     lower_bound,
                     True,
                     False,
+                    head_inputs_prefetched,
+                    next_sequence_q,
+                    next_sequence_k,
+                    next_sequence_v,
+                    next_sequence_g,
+                    next_sequence_beta,
+                    next_value_head_idx,
+                    next_sequence_length,
                 )
-            task = metadata[task + CHUNK_TASK_NEXT]
+            task = next_task
     cube_sync_all()
     vec_sync_all()
+
 
 
 @kernel(
