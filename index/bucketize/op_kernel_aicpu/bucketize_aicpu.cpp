@@ -34,26 +34,42 @@ constexpr int64_t kSmallBoundariesThreshold = 128;
 constexpr uint32_t kReservedCores = 2U;
 const char* const kBucketize = "Bucketize";
 
-// Branchless linear scan: float uses four f32 compares per NEON instruction and
-// double uses two f64 compares; both avoid branches for small boundary lists.
+// Linear scan: float uses four f32 compares and double uses two f64 compares
+// per NEON instruction; integer inputs use wider scalar comparisons.
 template <typename T>
 inline bool BoundaryLessThanInput(float boundary, T input)
 {
-    if (std::is_same<T, double>::value || std::is_integral<T>::value) {
-        return static_cast<long double>(boundary) < static_cast<long double>(input);
-    } else {
-        return boundary < static_cast<float>(input);
+    if (std::is_same<T, double>::value) {
+        return static_cast<double>(boundary) < input;
     }
+    if (std::is_integral<T>::value) {
+        return static_cast<long double>(boundary) < static_cast<long double>(input);
+    }
+    return boundary < static_cast<float>(input);
 }
 
 template <typename T>
 inline bool InputLessThanBoundary(T input, float boundary)
 {
-    if (std::is_same<T, double>::value || std::is_integral<T>::value) {
-        return static_cast<long double>(input) < static_cast<long double>(boundary);
-    } else {
-        return static_cast<float>(input) < boundary;
+    if (std::is_same<T, double>::value) {
+        return input < static_cast<double>(boundary);
     }
+    if (std::is_integral<T>::value) {
+        return static_cast<long double>(input) < static_cast<long double>(boundary);
+    }
+    return static_cast<float>(input) < boundary;
+}
+
+template <typename T>
+inline bool BoundaryLessThanOrEqualInput(float boundary, T input)
+{
+    if (std::is_same<T, double>::value) {
+        return static_cast<double>(boundary) <= input;
+    }
+    if (std::is_integral<T>::value) {
+        return static_cast<long double>(boundary) <= static_cast<long double>(input);
+    }
+    return boundary <= static_cast<float>(input);
 }
 
 template <typename T, typename T2>
@@ -71,7 +87,7 @@ inline T2 UpperBoundLinear(const float* bnd, int64_t m, T x)
 {
     T2 cnt = 0;
     for (int64_t i = 0; i < m; ++i) {
-        cnt += static_cast<T2>(static_cast<long double>(bnd[i]) <= static_cast<long double>(x));
+        cnt += static_cast<T2>(BoundaryLessThanOrEqualInput(bnd[i], x));
     }
     return cnt;
 }
