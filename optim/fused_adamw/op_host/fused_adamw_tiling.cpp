@@ -238,6 +238,10 @@ ge::graphStatus FusedAdamWTiling::GetInputTensorInfo()
         auto paramsShapePtr = context_->GetDynamicInputShape(INPUT_PARAMS_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, paramsShapePtr);
         gert::Shape paramsShape = paramsShapePtr->GetStorageShape();
+        OP_TILING_CHECK(paramsShape.GetShapeSize() == 0,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "params must not be empty, but got %s",
+                                                        Ops::Base::ToString(paramsShape).c_str()),
+                        return ge::GRAPH_FAILED);
 
         auto checkShape = [&](uint32_t idx, const char* shapeNameOfOps) -> ge::graphStatus {
             auto shapePtr = context_->GetDynamicInputShape(idx, i);

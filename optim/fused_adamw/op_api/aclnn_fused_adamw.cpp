@@ -29,6 +29,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include <string>
 
 using namespace op;
 #ifdef __cplusplus
@@ -103,6 +104,19 @@ static bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensor
     if (maxExpAvgSqsRef != nullptr && maxExpAvgSqsRef->Size() != tensorCount) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "maxExpAvgSqs tensor count does not match params.");
         return false;
+    }
+    return true;
+}
+
+static bool CheckTensorListNotEmpty(const aclTensorList* tensorList, const char* tensorName)
+{
+    for (uint64_t i = 0; i < tensorList->Size(); i++) {
+        auto shape = (*tensorList)[i]->GetViewShape();
+        if (shape.GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnFusedAdamw", tensorName, op::ToString(shape).GetString(),
+                                                   "Empty tensors are not supported.");
+            return false;
+        }
     }
     return true;
 }
@@ -191,8 +205,10 @@ static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grad
                        const aclTensorList* stateSteps)
 {
     for (uint64_t i = 0; i < stateSteps->Size(); i++) {
-        if ((*stateSteps)[i]->GetViewShape().GetShapeSize() != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "each stateSteps tensor must contain exactly one element.");
+        auto shape = (*stateSteps)[i]->GetViewShape();
+        if (shape.GetShapeSize() != 1) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON("aclnnFusedAdamw", "stateSteps", op::ToString(shape).GetString(),
+                                                      "Each stateSteps tensor must contain exactly one element.");
             return false;
         }
     }
@@ -203,8 +219,16 @@ static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grad
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same shape.");
             return false;
         }
-        if (maxExpAvgSqsRef != nullptr && (*maxExpAvgSqsRef)[i]->GetViewShape() != expectShape) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same shape.");
+        if (maxExpAvgSqsRef != nullptr) {
+            auto maxShape = (*maxExpAvgSqsRef)[i]->GetViewShape();
+            if (maxShape != expectShape) {
+                auto actualShapes = std::string(op::ToString(expectShape).GetString()) + ", " +
+                                    op::ToString(maxShape).GetString();
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    "aclnnFusedAdamw", "paramsRef, maxExpAvgSqsRef", actualShapes.c_str(),
+                    "Each maxExpAvgSqsRef tensor must have the same shape as its paramsRef tensor.");
+                return false;
+            }
         }
     }
     return true;
@@ -220,6 +244,13 @@ static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorLi
               ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckTensorListCount(paramsRef, grads, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef),
               ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotEmpty(paramsRef, "paramsRef"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotEmpty(grads, "grads"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotEmpty(expAvgsRef, "expAvgsRef"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotEmpty(expAvgSqsRef, "expAvgSqsRef"), ACLNN_ERR_PARAM_INVALID);
+    if (maxExpAvgSqsRef != nullptr) {
+        CHECK_RET(CheckTensorListNotEmpty(maxExpAvgSqsRef, "maxExpAvgSqsRef"), ACLNN_ERR_PARAM_INVALID);
+    }
     CHECK_RET(CheckDtype(paramsRef, grads, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef),
               ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, stateSteps),
@@ -298,8 +329,12 @@ aclnnStatus aclnnFusedAdamwGetWorkspaceSize(const aclTensorList* paramsRef, cons
                    DFX_OUT(paramsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    auto ret = CheckParams(paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, stateSteps, lr, beta1, beta2,
-                           weightDecay, eps, amsgrad);
+    const aclTensorList* maxExpAvgSqsRefForCheck = maxExpAvgSqsRef;
+    if (!amsgrad && maxExpAvgSqsRefForCheck != nullptr && maxExpAvgSqsRefForCheck->Size() == 0) {
+        maxExpAvgSqsRefForCheck = nullptr;
+    }
+    auto ret = CheckParams(paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRefForCheck, stateSteps, lr, beta1,
+                           beta2, weightDecay, eps, amsgrad);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     CheckOptionalTensorEmpty(gradScaleOptional);
@@ -322,8 +357,8 @@ aclnnStatus aclnnFusedAdamwGetWorkspaceSize(const aclTensorList* paramsRef, cons
     CHECK_RET(expAvgSqsRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensorList* maxExpAvgSqsRefContiguous = nullptr;
-    if (maxExpAvgSqsRef != nullptr) {
-        maxExpAvgSqsRefContiguous = MakeContiguousTensorList(maxExpAvgSqsRef, uniqueExecutor.get());
+    if (maxExpAvgSqsRefForCheck != nullptr) {
+        maxExpAvgSqsRefContiguous = MakeContiguousTensorList(maxExpAvgSqsRefForCheck, uniqueExecutor.get());
         CHECK_RET(maxExpAvgSqsRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -342,8 +377,8 @@ aclnnStatus aclnnFusedAdamwGetWorkspaceSize(const aclTensorList* paramsRef, cons
     ViewCopyTensorList(paramsOut, paramsRef, uniqueExecutor.get());
     ViewCopyTensorList(expAvgsOut, expAvgsRef, uniqueExecutor.get());
     ViewCopyTensorList(expAvgSqsOut, expAvgSqsRef, uniqueExecutor.get());
-    if (maxExpAvgSqsRef != nullptr) {
-        ViewCopyTensorList(maxExpAvgSqsOut, maxExpAvgSqsRef, uniqueExecutor.get());
+    if (maxExpAvgSqsRefForCheck != nullptr) {
+        ViewCopyTensorList(maxExpAvgSqsOut, maxExpAvgSqsRefForCheck, uniqueExecutor.get());
     }
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
