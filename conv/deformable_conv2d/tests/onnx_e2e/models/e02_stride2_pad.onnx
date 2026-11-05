@@ -1,0 +1,42 @@
+:î
+Û
+x
+offsets
+weightye02"NPUDeformableConv2d*
+deformable_groups *
+	dilations@@@@ *
+groups *
+kernel@@ *
+	modulated *
+out_channel *
+paddings@@@@ *
+strides@@@@ :npue02_stride2_padZ
+x
+
+
+
+
+
+Z!
+offsets
+
+
+
+
+
+Z 
+weight
+
+
+
+
+
+b
+y
+
+
+
+
+
+B
+npu
