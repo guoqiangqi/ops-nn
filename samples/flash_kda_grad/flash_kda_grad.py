@@ -12258,7 +12258,14 @@ class _RecomputeBackwardKernel:
             )
             # Reconstruct chunk products and FP32 state with one common schedule.
             # Publish every cache before either backward template changes owners.
-            _sync_cube_vector_handoff(2, grid=True)
+            if const_expr(
+                use_full_chunks and needs_masked_chunks and cube_causal and not staged
+            ):
+                # Reconstruction has drained and published its GM caches. Only
+                # the persistent full/tail Cube path needs a fresh ID epoch.
+                _sync_cube_vector_handoff(2, grid=True, reset_sync_id=True)
+            else:
+                _sync_cube_vector_handoff(2, grid=True)
             _backward_template(staged)(
                 stage_two_gm_Aqk,
                 stage_two_gm_qg,
