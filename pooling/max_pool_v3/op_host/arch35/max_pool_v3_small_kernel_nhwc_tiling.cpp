@@ -16,7 +16,6 @@
 
 namespace optiling {
 static constexpr int64_t UB_RESVERVED_SIZE = 512;
-static constexpr int64_t UB_MARGIN = 4096;
 static constexpr uint64_t NO_PADDING_TILING_KEY = 400001;
 static constexpr uint64_t PADDING_TILING_KEY = 400002;
 static constexpr int64_t DOUBLE_BUFFER = 2;
@@ -46,15 +45,7 @@ static constexpr int64_t SPLIT_BATCHS = 3;
 
 void MaxPoolV3NHWCSmallKernelTiling::InitializationVars()
 {
-    int64_t ubReservedSize = UB_RESVERVED_SIZE;
-    auto ubMarginPlatformInfo = context_->GetPlatformInfo();
-    if (ubMarginPlatformInfo != nullptr &&
-        platform_ascendc::PlatformAscendC(ubMarginPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
-        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
-            platform_ascendc::PlatformAscendC(ubMarginPlatformInfo).GetCurNpuArch())) {
-        ubReservedSize += UB_MARGIN;
-    }
-    availableUb_ = static_cast<int64_t>(ubSize - ubReservedSize) / dtypeSize;
+    availableUb_ = static_cast<int64_t>(ubSize - UB_RESVERVED_SIZE) / dtypeSize;
     isPadding_ = false;
     if (inputData.pad[TOP_PAD_INDEX] != 0 || inputData.pad[BOTTOM_PAD_INDEX] != 0 ||
         inputData.pad[LEFT_PAD_INDEX] != 0 || inputData.pad[RIGHT_PAD_INDEX] != 0) {

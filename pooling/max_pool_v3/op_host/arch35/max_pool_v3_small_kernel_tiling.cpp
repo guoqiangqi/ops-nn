@@ -16,7 +16,6 @@
 
 namespace optiling {
 static constexpr int64_t UB_RESVERVED_SIZE = 512;
-static constexpr int64_t UB_MARGIN = 4096;
 static constexpr uint64_t NO_PADDING_TILING_KEY = 300001;
 static constexpr uint64_t PADDING_TILING_KEY = 300002;
 static constexpr int64_t DOUBLE_BUFFER = 2;
@@ -69,15 +68,7 @@ void MaxPoolV3SmallKernelTiling::InitializationVars()
     indiceUbSize_ = Ops::Base::CeilDiv(inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM],
                                        maxGatherScatterElm_) *
                     Ops::Base::GetVRegSize(context_);
-    int64_t ubReservedSize = UB_RESVERVED_SIZE;
-    auto ubMarginPlatformInfo = context_->GetPlatformInfo();
-    if (ubMarginPlatformInfo != nullptr &&
-        platform_ascendc::PlatformAscendC(ubMarginPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
-        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
-            platform_ascendc::PlatformAscendC(ubMarginPlatformInfo).GetCurNpuArch())) {
-        ubReservedSize += UB_MARGIN;
-    }
-    availableUb_ = static_cast<int64_t>(ubSize - ubReservedSize - indiceUbSize_) / dtypeSize;
+    availableUb_ = static_cast<int64_t>(ubSize - UB_RESVERVED_SIZE - indiceUbSize_) / dtypeSize;
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / dtypeSize;
     // 并发度
     paraNum_ = Ops::Base::GetVRegSize(context_) / DIGIT_TWO / dtypeSize;
