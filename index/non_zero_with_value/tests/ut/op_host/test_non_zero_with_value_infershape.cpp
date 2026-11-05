@@ -14,6 +14,7 @@
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
 #include "platform/platform_info.h"
+#include "index/non_zero_with_value/op_graph/non_zero_with_value_proto.h"
 
 class NonZeroWithValueProtoTest : public testing::Test {
 protected:
@@ -21,6 +22,12 @@ protected:
 
     static void TearDownTestCase() { std::cout << "NonZeroWithValueProtoTest TearDown" << std::endl; }
 };
+
+TEST_F(NonZeroWithValueProtoTest, transpose_default_true)
+{
+    ge::op::NonZeroWithValue op("non_zero_with_value");
+    EXPECT_TRUE(op.get_attr_transpose());
+}
 
 // 静态 max-size:value=[numel], index=[2*numel], count=[1]
 TEST_F(NonZeroWithValueProtoTest, infershape_static_2d)
