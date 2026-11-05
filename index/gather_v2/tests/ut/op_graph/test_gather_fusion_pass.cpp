@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "ut_platform_utils.h"
 #include <gtest/gtest.h>
 #include <vector>
 #include "platform/platform_infos_def.h"
@@ -141,6 +142,7 @@ protected:
         optiCompilationInfo.soc_version = "Ascend950";
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
     }
 
     void SetUp() override
@@ -152,6 +154,7 @@ protected:
         optiCompilationInfo.soc_version = "Ascend950";
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
     }
 };
 
@@ -213,6 +216,7 @@ TEST_F(GatherToGatherV2FusionPassTest, gather_ascend950_success)
     optiCompilationInfo.soc_version = "Ascend950";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
     CustomPassContext pass_context;
@@ -233,6 +237,7 @@ TEST_F(GatherToGatherV2FusionPassTest, unsupported_platform_fail)
     optiCompilationInfo.soc_version = "Ascend910B";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
     CustomPassContext pass_context;
@@ -269,6 +274,18 @@ TEST_F(GatherToGatherV2FusionPassTest, gather_with_batch_dims_success)
 TEST_F(GatherToGatherV2FusionPassTest, gather_1d_success)
 {
     auto graph = BuildGatherTestGraph(DT_FLOAT, {100}, {10});
+    CustomPassContext pass_context;
+    OPS::NN::GatherToGatherV2FusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_TRUE(FindNodeByType(graph, "GatherV2"));
+    EXPECT_FALSE(FindNodeByType(graph, "Gather"));
+}
+
+TEST_F(GatherToGatherV2FusionPassTest, gather_dav3510_unlisted_soc_success)
+{
+    Ops::NN::Test::SetPlatformNpuArch("Unlisted3510", "3510");
+    auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
     CustomPassContext pass_context;
     OPS::NN::GatherToGatherV2FusionPass pass;
     Status status = pass.Run(graph, pass_context);

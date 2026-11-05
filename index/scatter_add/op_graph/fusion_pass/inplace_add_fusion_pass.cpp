@@ -25,7 +25,7 @@
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "common/inc/op_graph/arch_utils.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
@@ -38,7 +38,6 @@ namespace {
 const std::string kPassName = "AInplaceAddFusionPass";
 const char* kInplaceAddType = "InplaceAdd";
 const char* kNotSupportSoc = "Ascend310";
-const char* kNativeInplaceAddSoc = "Ascend950";
 const char* kAscend910Soc = "Ascend910";
 const int64_t kCaptureInplaceAdd = 0L;
 const int32_t kInplaceAddInputNum = 3;
@@ -100,17 +99,21 @@ std::string GetCurrentSocVersion()
     return platformInfo.str_info.short_soc_version;
 }
 
-// Ascend310 does not support the legacy lowering. Ascend950 provides a native InplaceAdd implementation,
+// Ascend310 does not support the legacy lowering. DAV_3510 provides a native InplaceAdd implementation,
 // so its graph must keep the original node and dispatch to the native binary.
 bool IsSupportSoc()
 {
+    std::string arch;
+    if (!ops::GetNpuArch(kPassName, arch)) {
+        return false;
+    }
     const std::string curSoc = GetCurrentSocVersion();
     if (curSoc.empty()) {
         OP_LOGW(kPassName.c_str(), "Get platform info failed, not fusion.");
         return false;
     }
     OPS_LOG_D(kPassName.c_str(), "cur_soc is %s", curSoc.c_str());
-    if (curSoc == kNotSupportSoc || curSoc == kNativeInplaceAddSoc || ops::IsDav3510Arch()) {
+    if (curSoc == kNotSupportSoc || arch == "3510") {
         OPS_LOG_D(kPassName.c_str(), "cur_soc %s does not use the legacy fusion.", curSoc.c_str());
         return false;
     }
@@ -212,7 +215,7 @@ bool AInplaceAddFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
         return false;
     }
 
-    // Keep the legacy lowering for older supported products; Ascend950 uses the native InplaceAdd binary.
+    // Keep the legacy lowering for older supported products; DAV_3510 uses the native InplaceAdd binary.
     if (!IsSupportSoc()) {
         return false;
     }

@@ -17,7 +17,7 @@
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "common/inc/op_graph/arch_utils.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 
@@ -27,7 +27,7 @@ using namespace fusion;
 
 /**
  * @brief Define fusion Bucketize pattern (with bias)
- * @details Only support Ascend950 with the datatype of input is not double
+ * @details Only support DAV_3510 when the input datatype is not double
  *
  *           Bucketize  ==> BucketizeV2
  */
@@ -70,22 +70,7 @@ std::vector<PatternUniqPtr> BucketizeFusionPass::Patterns()
     return patterns;
 }
 
-bool IsTargetPlatform()
-{
-    PlatformInfo platform_info;
-    OptionalInfo optional_info;
-    OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
-        false, kPassName.c_str(), "Get platform_info failed.");
-    const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform950 = (soc == "Ascend950" || ops::IsDav3510Arch());
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s", soc.c_str());
-    if (!is_platform950) {
-        OPS_LOG_D(kPassName.c_str(), "Platform is not support, only work on Ascend950.");
-        return false;
-    }
-    return true;
-}
+bool IsTargetPlatform() { return ops::CheckNpuArch(kPassName, {"3510"}); }
 
 bool IsShapeAndDtypeValid(const std::unique_ptr<MatchResult>& match_result)
 {
