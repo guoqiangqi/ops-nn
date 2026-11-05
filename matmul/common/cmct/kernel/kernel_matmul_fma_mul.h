@@ -183,11 +183,24 @@ public:
             } else {
                 blockMmadOp.SetTailN(baseN);
             }
-            int64_t offsetA = tileIdxM * baseM * k_;
-            // B为(k, n)行优先, n分块仅为行内偏移
-            int64_t offsetB = tileIdxN * baseN;
+            int64_t offsetA;
+            int64_t offsetB;
+            if constexpr (transA) {
+                // A为[k, m]行优先, m分块为列偏移(k分块行偏移由BlockMmad内CopyInA计算)
+                offsetA = tileIdxM * baseM;
+            } else {
+                offsetA = tileIdxM * baseM * k_;
+            }
+            if constexpr (transB) {
+                // B为[n, k]行优先, n分块为行偏移(k分块行内偏移由BlockMmad内CopyInB计算)
+                offsetB = tileIdxN * baseN * k_;
+            } else {
+                // B为(k, n)行优先, n分块仅为行内偏移
+                offsetB = tileIdxN * baseN;
+            }
             int64_t offsetC = tileIdxM * baseM * n_ + tileIdxN * baseN;
-            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB]);
+            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB],
+                        hasBias_ ? biasGlobal_[tileIdxN * baseN] : biasGlobal_);
         }
     }
 

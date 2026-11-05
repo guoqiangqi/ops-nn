@@ -37,8 +37,9 @@ protected:
 
 private:
     static constexpr uint64_t BASE = 64;
-    // k方向分块128: 轮数减半, C装载/写回与轮间同步开销减半, UB占用176KB(248KB内)
-    static constexpr uint64_t FMA_BASE_K = 128;
+    // baseN固定为内核NR=2寄存器分块行宽(2倍regbase宽度64)
+    static constexpr uint64_t FMA_BASE_N = 128;
+    static constexpr uint64_t FMA_BASE_K = BASE;
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
