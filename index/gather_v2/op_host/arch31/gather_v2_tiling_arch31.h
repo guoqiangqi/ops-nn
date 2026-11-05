@@ -30,7 +30,7 @@ struct GatherV2CompileInfo {
     bool is_gather_v2{true};
     int64_t impl_mode{0};
     bool is_preprocessed;
-    int64_t socVersion{0};
+    int64_t soc_version{0};
 };
 
 struct GatherV2TilingParams {
@@ -62,7 +62,7 @@ struct GatherV2TilingParams {
     int64_t params_batch_each_core = 1;
     int64_t params_batch_remaining = 0;
     int64_t params_batch = 1;
-    int64_t socVersion = 0;
+    int64_t soc_version = 0;
     int64_t x_split_num = 1;
     int64_t x_buffer_size = 0;
     int64_t indices_buffer_size = 0;
