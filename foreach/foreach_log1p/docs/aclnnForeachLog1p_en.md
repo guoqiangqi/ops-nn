@@ -37,6 +37,10 @@
   {\rm y}_i = {\rm log}_e(x_i + 1) (i=0,1,...n-1)
   $$
 
+- Special-value behavior:
+  - When an input element is -1, the corresponding output is -inf.
+  - When an input element is less than -1, the corresponding output is NaN.
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). Call "aclnnForeachLog1pGetWorkspaceSize" first to obtain the workspace size required for the computation and the executor that contains the operator computation flow, and then call "aclnnForeachLog1p" to perform the computation.

@@ -35,6 +35,10 @@
   {\rm y}_i = {\rm log}_e(x_i + 1) (i=0,1,...n-1)
   $$
 
+- 特殊值说明：
+  - 输入元素为-1时，对应输出为-inf。
+  - 输入元素小于-1时，对应输出为NaN。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnForeachLog1pGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachLog1p”接口执行计算。
