@@ -18,7 +18,7 @@
 #include "../rotate_quant_tiling_data.h"
 #include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_scheduler_rotate_quant.h"
+#include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/epilogue/block/block_epilogue_rotate_quant.h"
 #include "tensor_api/tensor.h"
@@ -31,9 +31,10 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
                                               const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
 {
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
-    using SchedulerProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using Layout = asc::te::nd_ext_layout_ptn;
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerRotateQuant<SchedulerProblemShape, false>;
+    constexpr bool BATCH_INTERLEAVED = true;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, 0, false, true,
+                                                                         BATCH_INTERLEAVED>;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<
         Blaze::Gemm::ND_ALIG_1V1_FIXPIPE, 0, Blaze::Gemm::KernelMmadMultiBlockTBMM,
         static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1)>;
@@ -48,7 +49,6 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
     const int64_t effectiveM = tilingData.B == 1 ?
         static_cast<int64_t>(tilingData.M) * (tilingData.N / tilingData.K) : tilingData.M;
     params.problemShape = {effectiveM, tilingData.K, tilingData.K, tilingData.B, 1};
-    params.schedulerProblemShape = {tilingData.M, tilingData.N, tilingData.K, tilingData.B};
     params.mmadParams.aGmAddr = xGM;
     params.mmadParams.bGmAddr = rotGM;
     params.mmadParams.oriK = tilingData.K;
@@ -65,7 +65,7 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
 
     params.epilogueParams = {yGM,
                             scaleGM,
-                            params.schedulerProblemShape,
+                            {tilingData.M, tilingData.N, tilingData.K, tilingData.B},
                             {},
                             false,
                             tilingData.axis,
@@ -81,10 +81,11 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
         const float alphaValue = AscendC::Cast(params.epilogueParams.alpha);
         params.epilogueParams.needClamp = alphaValue > 0.0f && alphaValue < 1.0f;
     }
-    params.schParams = {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
-                        tilingData.baseK, tilingData.nKRatio, tilingData.tailML1, tilingData.dstTypeMax,
-                        tilingData.invDstTypeMax, tilingData.axis, tilingData.roundMode, tilingData.scaleAlg,
-                        tilingData.hasAlpha, tilingData.trans};
+    params.schParams.mL1 = tilingData.mL1;
+    params.schParams.nL1 = params.schParams.kL1 = tilingData.K;
+    // Preserve the Host tile boundaries; neither N nor the final wave is split again.
+    params.schParams.mBaseTailSplitCnt = params.schParams.nBaseTailSplitCnt = 1;
+    params.schParams.mTailCnt = params.schParams.nTailCnt = 1;
 
     // This fused path passes its intermediate result directly through UB.
     (void)workspaceGM;
