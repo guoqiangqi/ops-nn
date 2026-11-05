@@ -6,11 +6,10 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Serial GE matrix execution for TTK; audit fusion statistics after GEFinalize.
+"""Serial TTK requests with separate baseline/plugin GE processes.
 
-Every call compiles and executes its own graph with frozen inputs. A single
-child process reuses GE initialization. Its official per-session/per-graph
-statistics are flushed on shutdown and checked by audit_matrix.py.
+A GE registry cannot be disabled by unloading its plugin. Each process therefore
+has a fixed loading mode; graph dumps and process mappings prove actual fusion.
 """
 
 import atexit
@@ -30,7 +29,7 @@ import torch
 
 from ge_runner_device import input_device
 
-_STATE = None
+_STATES = {}
 _DEVICE = None
 _CATALOG = None
 _EXPECTED = None
@@ -50,12 +49,8 @@ def _catalog():
     return _CATALOG
 
 
-def shutdown():
-    global _STATE
-    if _STATE is None:
-        return
-    process, _, _ = _STATE
-    _STATE = None
+def _stop_state(state):
+    process, _, _ = state
     if process.poll() is None:
         try:
             process.stdin.write("QUIT\n")
@@ -78,6 +73,14 @@ def shutdown():
     process.stdout.close()
 
 
+def shutdown():
+    # Stop only our own two serial servers, including their compiler subprocesses.
+    states = list(_STATES.values())
+    _STATES.clear()
+    for state in states:
+        _stop_state(state)
+
+
 atexit.register(shutdown)
 
 
@@ -97,11 +100,11 @@ def _expected():
     return _EXPECTED
 
 
-def _server(device):
-    global _STATE, _DEVICE
-    if _STATE is not None and _DEVICE != device:
+def _server(device, enabled):
+    global _DEVICE
+    if _STATES and _DEVICE != device:
         shutdown()
-    if _STATE is None:
+    if enabled not in _STATES:
         _expected()
         runner = Path(os.environ["RMSNORM_MATRIX_RUNNER"]).resolve(strict=True)
         root = Path(os.environ["RMSNORM_MATRIX_ARTIFACTS"]).resolve()
@@ -121,7 +124,7 @@ def _server(device):
         environment.pop("DUMP_GRAPH_PATH", None)
         with (server_root / "startup.log").open("w") as log:
             process = subprocess.Popen(
-                [str(runner), "--serve", str(server_root)],
+                [str(runner), "--serve", str(server_root), str(enabled)],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=log,
@@ -134,6 +137,7 @@ def _server(device):
             json.dumps(
                 {
                     "pid": process.pid,
+                    "enabled": enabled,
                     "command": process.args,
                     "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
                     "pass_sha256": hashlib.sha256(
@@ -145,9 +149,9 @@ def _server(device):
                 indent=2,
             )
         )
-        _STATE = process, server_root, runner
+        _STATES[enabled] = process, server_root, runner
         _DEVICE = device
-    return _STATE
+    return _STATES[enabled]
 
 
 def _replay_inputs(case, values):
@@ -252,7 +256,7 @@ def _execute(x, gamma, enabled, case_name, values):
         if list(tensor.shape) != shape or tensor.dtype != _DTYPES[dtype]:
             raise ValueError("matrix input does not match catalog: " + case_name)
     device = input_device(x, gamma)
-    process, server_root, runner = _server(device)
+    process, server_root, runner = _server(device, enabled)
     directory = server_root / (
         case_name + ("_fused_" if enabled else "_baseline_") + uuid.uuid4().hex
     )

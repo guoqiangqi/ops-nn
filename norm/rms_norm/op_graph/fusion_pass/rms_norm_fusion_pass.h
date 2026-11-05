@@ -7,24 +7,18 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_NORM_RMS_NORM_FUSION_PASS_H_
-#define OPS_NORM_RMS_NORM_FUSION_PASS_H_
-
-#include "version/ge-compiler_version.h"
-
-// PatternFusionPassV2 is unavailable in the CANN 9.0 compatibility build.
-#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000U)
-#include "ge/fusion/pass/pattern_fusion_pass.h"
+#ifndef OPS_RMS_NORM_FUSION_PASS_H_
+#define OPS_RMS_NORM_FUSION_PASS_H_
+#include "ge/fusion/pass/fusion_base_pass.h"
 
 namespace ops {
-class __attribute__((visibility("default"))) RmsNormFusionPass : public ge::fusion::PatternFusionPassV2 {
-protected:
-    std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
-    bool MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& match,
-                          ge::CustomPassContext& context) override;
-    ge::fusion::GraphUniqPtr Replacement(const std::unique_ptr<ge::fusion::MatchResult>& match,
-                                         ge::CustomPassContext& context) override;
+// 直接继承稳定的图级入口；不依赖 Pattern V1/V2，也没有跨候选暂存状态。
+class RmsNormFusionPass : public ge::fusion::FusionBasePass {
+public:
+    // context 只因框架虚函数签名而保留，不读取选项、不调用其任何方法。
+    ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext&) override;
+    // 独立图逻辑入口使旧版 SDK 的 UT 无需构造由框架管理的 context。
+    ge::Status RunGraph(ge::GraphPtr& graph);
 };
 } // namespace ops
-#endif // GE_COMPILER_VERSION_NUM >= 90100000U
 #endif

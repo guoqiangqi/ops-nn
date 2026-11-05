@@ -9,37 +9,73 @@ cmake_minimum_required(VERSION 3.18)
 project(rms_norm_fusion_device_test CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CANN_ROOT "$ENV{ASCEND_HOME_PATH}")
-if(NOT EXISTS "${CANN_ROOT}/include/ge/fusion/pass/pattern_fusion_pass.h")
-    message(FATAL_ERROR "Source a CANN >= 9.1 environment before configuring")
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
+if(NOT EXISTS "${CANN_ROOT}/include/ge/fusion/pass/fusion_base_pass.h")
+    message(FATAL_ERROR "Source a CANN SDK providing FusionBasePass before configuring")
 endif()
-include(CheckCXXSourceCompiles)
-set(CMAKE_REQUIRED_INCLUDES "${CANN_ROOT}/include")
-unset(RMS_NORM_PATTERN_V2_SUPPORTED CACHE)
-check_cxx_source_compiles("
-#include \"version/ge-compiler_version.h\"
-#if !defined(GE_COMPILER_VERSION_NUM) || GE_COMPILER_VERSION_NUM < 90100000U
-#error PatternFusionPassV2 requires GE compiler 9.1 or newer
-#endif
-int main() { return 0; }
-" RMS_NORM_PATTERN_V2_SUPPORTED)
-unset(CMAKE_REQUIRED_INCLUDES)
-if(NOT RMS_NORM_PATTERN_V2_SUPPORTED)
-    message(FATAL_ERROR "RMSNorm fusion device tests require GE compiler >= 9.1")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# Probe actual headers, not the version header: early SDKs do not define its numeric macro.
+set(COMPAT_DIR "${CMAKE_BINARY_DIR}/es_compat")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare_es_builders.py"
+    "${CANN_ROOT}" "${COMPAT_DIR}" RESULT_VARIABLE PREPARE_RESULT)
+if(NOT PREPARE_RESULT EQUAL 0)
+    message(FATAL_ERROR "Cannot prepare missing ES declarations")
 endif()
-add_library(rms_norm_fusion SHARED ../../../op_graph/fusion_pass/rms_norm_fusion_pass.cpp)
-target_include_directories(rms_norm_fusion SYSTEM PUBLIC
+include("${COMPAT_DIR}/missing.cmake")
+add_library(rms_norm_sdk INTERFACE)
+target_include_directories(rms_norm_sdk SYSTEM INTERFACE
     "${CANN_ROOT}/include" "${CANN_ROOT}/include/external" "${CANN_ROOT}/include/ge"
-    "${CANN_ROOT}/include/es/es_math" "${CANN_ROOT}/include/es/es_nn")
-target_include_directories(rms_norm_fusion SYSTEM PRIVATE "${CANN_ROOT}/include/op_common")
-target_include_directories(rms_norm_fusion PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../common/inc")
-target_link_directories(rms_norm_fusion PUBLIC "${CANN_ROOT}/lib64")
-target_link_libraries(rms_norm_fusion PUBLIC es_math es_nn graph graph_base register ge_compiler
+    "${CANN_ROOT}/include/es/es_math" "${CANN_ROOT}/include/es/es_nn" "${COMPAT_DIR}")
+target_link_directories(rms_norm_sdk INTERFACE "${CANN_ROOT}/lib64")
+if(RMSNORM_MISSING_ES)
+    # One ordinary build DAG: no recursive make, no hidden -j32 in older SDK CMake helpers.
+    find_program(GEN_ESB gen_esb HINTS "${CANN_ROOT}/bin" REQUIRED NO_DEFAULT_PATH)
+    set(ES_OPP "${CMAKE_BINARY_DIR}/es_opp")
+    add_library(rms_norm_test_proto SHARED "${COMPAT_DIR}/missing_proto.cpp")
+    set_target_properties(rms_norm_test_proto PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${ES_OPP}/op_proto/custom")
+    target_compile_definitions(rms_norm_test_proto PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
+    target_include_directories(rms_norm_test_proto SYSTEM PRIVATE "${CANN_ROOT}/include")
+    target_link_directories(rms_norm_test_proto PRIVATE "${CANN_ROOT}/lib64")
+    target_link_libraries(rms_norm_test_proto PRIVATE graph graph_base register)
+    set(ES_SOURCES)
+    foreach(OP IN LISTS RMSNORM_MISSING_ES)
+        list(APPEND ES_SOURCES "${COMPAT_DIR}/es_${OP}.cpp")
+    endforeach()
+    add_custom_command(OUTPUT ${ES_SOURCES} "${COMPAT_DIR}/es_rmsnorm_test_ops.h"
+        COMMAND "${CMAKE_COMMAND}" -E env "ASCEND_OPP_PATH=${ES_OPP}"
+            "${GEN_ESB}" "--output_dir=${COMPAT_DIR}" --module_name=rmsnorm_test
+        DEPENDS rms_norm_test_proto VERBATIM)
+    add_library(rms_norm_test_es SHARED ${ES_SOURCES})
+    target_compile_definitions(rms_norm_test_es PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
+    target_include_directories(rms_norm_test_es SYSTEM PRIVATE
+        "${CANN_ROOT}/include" "${CANN_ROOT}/include/external" "${CANN_ROOT}/include/ge" "${COMPAT_DIR}")
+    target_link_libraries(rms_norm_test_es PRIVATE "${CANN_ROOT}/lib64/libeager_style_graph_builder_base.so")
+    # Generated strong builders must precede the SDK base library's weak fallbacks.
+    target_link_libraries(rms_norm_sdk INTERFACE -Wl,--no-as-needed rms_norm_test_es -Wl,--as-needed)
+    target_compile_options(rms_norm_sdk INTERFACE -include "${COMPAT_DIR}/es_rmsnorm_test_ops.h")
+endif()
+target_link_libraries(rms_norm_sdk INTERFACE es_math)
+if(EXISTS "${CANN_ROOT}/lib64/libes_nn.so")
+    target_link_libraries(rms_norm_sdk INTERFACE es_nn)
+endif()
+target_link_libraries(rms_norm_sdk INTERFACE graph graph_base register ge_compiler
     c_sec eager_style_graph_builder_base ge_common ge_common_base ascendalog)
+add_library(rms_norm_fusion SHARED ../../../op_graph/fusion_pass/rms_norm_fusion_pass.cpp)
+target_link_libraries(rms_norm_fusion PUBLIC rms_norm_sdk)
+target_include_directories(rms_norm_fusion SYSTEM PRIVATE
+    "${CANN_ROOT}/include/op_common" "${CANN_ROOT}/pkg_inc/op_common" "${CANN_ROOT}/pkg_inc"
+    "${CANN_ROOT}/pkg_inc/base")
+target_include_directories(rms_norm_fusion PRIVATE "${REPO_ROOT}/common/inc")
+target_compile_definitions(rms_norm_fusion PRIVATE LOG_CPP)
 target_compile_options(rms_norm_fusion PRIVATE -Wall -Wextra -Werror)
-add_executable(rms_norm_ge_runner rms_norm_ge_runner.cpp)
-# Keep the pass library loaded even though the runner only uses its registration.
-target_link_libraries(rms_norm_ge_runner PRIVATE
-    -Wl,--no-as-needed rms_norm_fusion -Wl,--as-needed ge_runner ascendcl)
-add_executable(rms_norm_matrix_runner rms_norm_matrix_runner.cpp)
-target_link_libraries(rms_norm_matrix_runner PRIVATE
-    -Wl,--no-as-needed rms_norm_fusion -Wl,--as-needed ge_runner ascendcl)
+foreach(RUNNER rms_norm_ge_runner rms_norm_matrix_runner rms_norm_offline_runner)
+    add_executable(${RUNNER} ${RUNNER}.cpp)
+    # Never link the pass: baseline must have no registered custom pass in its process.
+    target_link_libraries(${RUNNER} PRIVATE rms_norm_sdk ge_runner ascendcl dl)
+endforeach()
+option(RMSNORM_BUILD_UT "Build graph contract tests using the selected real SDK" OFF)
+if(RMSNORM_BUILD_UT)
+    find_package(GTest REQUIRED)
+    add_executable(test_rms_norm_fusion ../../ut/op_graph/test_rms_norm_fusion_pass.cpp)
+    target_link_libraries(test_rms_norm_fusion PRIVATE rms_norm_fusion GTest::gtest_main ge_runner ascendcl dl)
+endif()

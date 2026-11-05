@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""TTK adapters: execute the same GE graph with the fusion option off/on.
+"""TTK adapters: execute the same GE graph without/with the fusion plugin.
 
 The baseline is an actual NPU small-operator graph, not the mathematical CPU
 golden in tests/assets/golden.py. Each call persists its inputs, graph dumps,
@@ -22,28 +22,21 @@ import uuid
 
 import numpy as np
 import torch
+from google.protobuf import text_format
 
 from ge_runner_device import input_device
+from fusion_evidence import check_plugin, count_stage_norms
 
 
 def _require_fusion(directory):
     try:
-        statistics = json.loads((directory / "fusion_result.json").read_text())
-        applied = any(
-            int(
-                graph.get("graph_fusion", {})
-                .get("RmsNormFusionPass", {})
-                .get("effect_times", 0)
-            )
-            > 0
-            for graph in statistics.values()
-        )
-    except (OSError, ValueError, TypeError, AttributeError) as error:
+        count = count_stage_norms(directory)
+    except (OSError, ValueError, text_format.ParseError) as error:
         raise RuntimeError(
-            "Cannot verify RMSNorm fusion statistics: " + str(directory)
+            "Cannot verify RMSNorm graph dump: " + str(directory)
         ) from error
-    if not applied:
-        raise RuntimeError("RMSNorm fusion did not run: " + str(directory))
+    if count != 1:
+        raise RuntimeError("RMSNorm fusion did not run exactly once: " + str(directory))
 
 
 def _execute(x, gamma, enabled, casts, square, mean, root, restore):
@@ -111,7 +104,8 @@ def _execute(x, gamma, enabled, casts, square, mean, root, restore):
             indent=2,
         )
     )
-    # Use GE's applied count, independently of the production debug log level.
+    # Independent process mappings plus the actual graph prevent unfused false positives.
+    check_plugin(directory, runner.parent / "librms_norm_fusion.so", enabled)
     if enabled:
         _require_fusion(directory)
     dtype_np = np.float32 if x.dtype == torch.float32 else np.uint16

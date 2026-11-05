@@ -42,8 +42,6 @@ struct Case {
     bool typedConstants = false;
     bool device = false;
     bool wrongRestore = false;
-    std::string enableOption;
-    std::string lowPrecisionOption;
     std::string coverage;
     bool restoreAtRoot = false;
     bool keep = true;

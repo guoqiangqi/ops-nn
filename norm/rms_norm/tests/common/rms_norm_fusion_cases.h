@@ -82,7 +82,6 @@ inline std::vector<Case> ExtendedCases()
                             c.swaps = (q * 3 + a + r) % 16;
                             c.eps = 0.125F;
                             c.typedConstants = true;
-                            c.lowPrecisionOption = "1";
                         });
         add(
             d + "_t1_default_off",
@@ -92,16 +91,6 @@ inline std::vector<Case> ExtendedCases()
                 c.eps = 0.125F;
             },
             false);
-        for (const std::string value : {"0", "invalid"})
-            add(
-                d + "_t1_option_" + value,
-                [&](Case& c) {
-                    c.dtype = dtype;
-                    c.typedConstants = true;
-                    c.eps = 0.125F;
-                    c.lowPrecisionOption = value;
-                },
-                false);
         add(
             d + "_t5",
             [&](Case& c) {
@@ -264,10 +253,6 @@ inline std::vector<Case> ExtendedCases()
     add("non_tail_axis", [](Case& c) { c.axes = {0}; }, false);
     add("batch_gamma", [](Case& c) { c.gamma = {2, 64}; }, false);
     add("unrelated_square", [](Case& c) { c.differentX = true; }, false);
-    for (const std::string value : {"0", "invalid", "false", "off", "true", "on", "1"})
-        add(
-            "enable_option_" + value, [&](Case& c) { c.enableOption = value; },
-            value == "1" || value == "true" || value == "on");
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
         for (bool addV2 : {false, true}) {
             for (bool swap : {false, true}) {
@@ -395,7 +380,6 @@ inline std::vector<Case> ExtendedCases()
         auto configure = [&](Case& c) {
             c.dtype = dtype;
             c.typedConstants = true;
-            c.lowPrecisionOption = "1";
             // Exactly representable in both low dtypes; subnormal in FP16.
             c.eps = 0.000010013580322265625F;
         };
@@ -409,8 +393,31 @@ inline std::vector<Case> ExtendedCases()
                 c.mean = mean;
             });
     }
-    // Even an explicit legacy option must preserve low-precision intermediate
-    // rounding. Keep these as executable rejection tests, including frozen failures.
+    // 跨版本补测 rank 1..8、1..rank 个连续尾轴及非对齐尾维；实际输入量保持较小。
+    for (int rank = 1; rank <= 8; ++rank) {
+        for (int tail = 1; tail <= rank; ++tail) {
+            for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+                add("shape_rank" + std::to_string(rank) + "_tail" + std::to_string(tail) + "_d" + std::to_string(dtype),
+                    [&](Case& c) {
+                        c.dims = Dims(rank, 2);
+                        c.dims.back() = 7;
+                        c.gamma = Dims(c.dims.end() - tail, c.dims.end());
+                        c.axes.clear();
+                        c.divisor = 1;
+                        for (int axis = rank - tail; axis < rank; ++axis) {
+                            c.axes.push_back(axis);
+                            c.divisor *= c.dims[axis];
+                        }
+                        c.dtype = dtype;
+                        c.casts = dtype == ge::DT_FLOAT ? 0 : 3;
+                        c.mean = (rank + tail) % 3;
+                        c.root = (rank + tail) % 6;
+                        c.coverage = "rank/tail/odd_reduction/T0/T3";
+                    });
+            }
+        }
+    }
+    // T1 必须保留原有中间舍入，始终拒绝；冻结输入用于持续验证精度失败保护。
     for (auto& c : cases) {
         if ((c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16) && c.casts == 0)
             c.valid = false;
@@ -418,12 +425,6 @@ inline std::vector<Case> ExtendedCases()
     return cases;
 }
 
-inline std::vector<Case> ExtendedUtCases()
-{
-    auto cases = ExtendedCases();
-    cases.erase(std::remove_if(cases.begin(), cases.end(), [](const Case& c) { return !c.enableOption.empty(); }),
-                cases.end());
-    return cases;
-}
+inline std::vector<Case> ExtendedUtCases() { return ExtendedCases(); }
 } // namespace rms_norm_test
 #endif

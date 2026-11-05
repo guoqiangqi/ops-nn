@@ -6,20 +6,18 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Host-only regressions for version gating and the GE device-test adapter."""
+"""Host regressions for real graph evidence and plugin-isolated baselines."""
 
-import json
 import os
 from pathlib import Path
-import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest import mock
-
+from google.protobuf import text_format
+from onnx import ModelProto
 import torch
-
 import ge_rms_norm_test as adapter
+from fusion_evidence import check_plugin
 
 
 class FusionSupportTest(unittest.TestCase):
@@ -37,83 +35,68 @@ class FusionSupportTest(unittest.TestCase):
                             entry(torch.empty(shape), torch.empty(64))
                         launch.assert_not_called()
 
-    def test_official_applied_count_does_not_require_stdout(self):
+    @staticmethod
+    def write_graph(directory, count):
+        model = ModelProto()
+        for i in range(count):
+            model.graph.node.add(name="norm" + str(i), op_type="ge:RmsNorm")
+        (directory / "graph_RunCustomPass_AfterInferShape.pbtxt").write_text(
+            text_format.MessageToString(model)
+        )
+
+    def test_real_graph_proves_fusion_without_context_statistics(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            report = {
-                "session_and_graph_id_0_0": {"graph_fusion": {}},
-                "session_and_graph_id_0_1": {
-                    "graph_fusion": {
-                        "RmsNormFusionPass": {"match_times": "1", "effect_times": "1"}
-                    }
-                },
-            }
-            (directory / "fusion_result.json").write_text(json.dumps(report))
+            self.write_graph(directory, 1)
             adapter._require_fusion(directory)
 
-    def test_stdout_or_another_pass_does_not_prove_fusion(self):
+    def test_stdout_or_statistics_do_not_replace_actual_graph(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            (directory / "run.log").write_text(
-                "[RmsNormFusionPass] Replacement: candidate\n"
-            )
-            for statistics in (
-                {},
-                {"AnotherPass": {"effect_times": "1"}},
-                {"RmsNormFusionPass": {"match_times": "1", "effect_times": "0"}},
-            ):
-                with self.subTest(statistics=statistics):
-                    report = {"session_and_graph_id_0_0": {"graph_fusion": statistics}}
-                    (directory / "fusion_result.json").write_text(json.dumps(report))
-                    with self.assertRaisesRegex(RuntimeError, "fusion did not run"):
-                        adapter._require_fusion(directory)
-
-    def test_unavailable_or_invalid_statistics_fail_closed(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
+            (directory / "run.log").write_text("RmsNormFusionPass applied")
+            (directory / "fusion_result.json").write_text('{"effect_times": 1}')
             with self.assertRaisesRegex(RuntimeError, "Cannot verify"):
                 adapter._require_fusion(directory)
-            for content in ("invalid JSON", "[]", '{"graph": null}'):
-                with self.subTest(content=content):
-                    (directory / "fusion_result.json").write_text(content)
-                    with self.assertRaisesRegex(RuntimeError, "Cannot verify"):
-                        adapter._require_fusion(directory)
+            for count in (0, 2):
+                self.write_graph(directory, count)
+                with self.assertRaisesRegex(RuntimeError, "did not run exactly once"):
+                    adapter._require_fusion(directory)
 
-    @unittest.skipUnless(shutil.which("c++"), "C++ compiler unavailable")
-    def test_older_compiler_needs_no_pattern_v2_headers(self):
-        # This is a compile-gate probe, not a substitute for a full CANN 9.0 build.
-        source = (
-            Path(__file__).resolve().parents[3]
-            / "op_graph/fusion_pass/rms_norm_fusion_pass.cpp"
-        )
+    def test_missing_malformed_or_ambiguous_dump_fails_closed(self):
         with tempfile.TemporaryDirectory() as temporary:
-            include = Path(temporary)
-            (include / "version").mkdir()
-            for definition in (
-                "#define GE_COMPILER_VERSION_NUM 90000000U\n",
-                "// version unavailable\n",
+            directory = Path(temporary)
+            for filename, content in (
+                ("graph", "invalid"),
+                ("graph", ""),
+                ("second", ""),
             ):
-                with self.subTest(definition=definition):
-                    (include / "version/ge-compiler_version.h").write_text(definition)
-                    result = subprocess.run(
-                        [
-                            "c++",
-                            "-std=c++17",
-                            "-Wall",
-                            "-Wextra",
-                            "-Werror",
-                            "-fsyntax-only",
-                            "-I",
-                            str(include),
-                            str(source),
-                        ],
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    )
-                    self.assertEqual(
-                        result.returncode, 0, result.stdout + result.stderr
-                    )
+                path = directory / (filename + "_RunCustomPass_AfterInferShape.pbtxt")
+                path.write_text(content)
+                with self.assertRaises(RuntimeError):
+                    adapter._require_fusion(directory)
+
+    def test_plugin_mapping_requires_exact_binary_and_clean_baseline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            library = directory / "librms_norm_fusion.so"
+            library.write_bytes(b"test")
+            (directory / "plugin.json").write_text('{"enabled": false}')
+            (directory / "plugin.maps").write_text("")
+            check_plugin(directory, library, False)
+            line = "1000-2000 r-xp 0000 00:00 1 " + str(library) + "\n"
+            (directory / "plugin.maps").write_text(line)
+            with self.assertRaisesRegex(ValueError, "baseline unexpectedly"):
+                check_plugin(directory, library, False)
+            (directory / "plugin.json").write_text('{"enabled": true}')
+            check_plugin(directory, library, True)
+            (directory / "plugin.maps").write_text("")
+            with self.assertRaisesRegex(ValueError, "wrong or missing"):
+                check_plugin(directory, library, True)
+            (directory / "plugin.maps").write_text(
+                line.replace(str(directory), "/wrong")
+            )
+            with self.assertRaisesRegex(ValueError, "wrong or missing"):
+                check_plugin(directory, library, True)
 
 
 if __name__ == "__main__":

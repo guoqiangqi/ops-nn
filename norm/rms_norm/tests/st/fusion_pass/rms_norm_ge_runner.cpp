@@ -9,6 +9,7 @@
  */
 #include "../../common/rms_norm_fusion_graph_builder.h"
 #include "rms_norm_runner_device.h"
+#include "rms_norm_test_plugin.h"
 using namespace rms_norm_test;
 #include "ge/ge_api.h"
 #include <chrono>
@@ -50,8 +51,8 @@ int main(int argc, char** argv)
         const auto device = RmsNormTestDevice();
         std::map<ge::AscendString, ge::AscendString> options{{"ge.exec.deviceId", device.c_str()},
                                                              {"ge.socVersion", std::getenv("RMSNORM_TEST_SOC")},
-                                                             {"ge.exec.precision_mode", "must_keep_origin_dtype"},
-                                                             {"ge.rmsNormFusionEnable", enabled ? "1" : "0"}};
+                                                             {"ge.exec.precision_mode", "must_keep_origin_dtype"}};
+        RmsNormLoadTestPlugin(enabled, std::filesystem::current_path());
         Check(ge::GEInitialize(options), "initialize");
         {
             auto graph = Build(c);

@@ -10,6 +10,7 @@
 #include "../../common/rms_norm_fusion_cases.h"
 #include "ge/ge_api.h"
 #include "rms_norm_runner_device.h"
+#include "rms_norm_test_plugin.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -66,8 +67,7 @@ void Catalog(const std::vector<Case>& cases)
                   << Dimensions(c.residualShape.empty() ? (c.runtimeDims.empty() ? c.dims : c.runtimeDims) :
                                                           c.residualShape)
                   << ",\"residual_dtype\":" << (c.outputCasts % 2 == 1 ? ge::DT_FLOAT : c.dtype) << ",\"coverage\":\""
-                  << c.coverage << "\",\"enable_option\":\"" << c.enableOption << "\",\"low_precision_option\":\""
-                  << c.lowPrecisionOption << "\"}";
+                  << c.coverage << "\"}";
     }
     std::cout << "]\n";
 }
@@ -121,7 +121,7 @@ void SaveOutputs(const std::vector<ge::Tensor>& outputs)
     metadata << "]\n";
 }
 
-int Serve(const fs::path& root, const std::vector<Case>& cases)
+int Serve(const fs::path& root, const std::vector<Case>& cases, bool pluginEnabled)
 {
     const char* soc = std::getenv("RMSNORM_TEST_SOC");
     if (soc == nullptr)
@@ -138,8 +138,9 @@ int Serve(const fs::path& root, const std::vector<Case>& cases)
     const Options common{{"ge.exec.deviceId", device.c_str()},
                          {"ge.socVersion", soc},
                          {"ge.exec.precision_mode", "must_keep_origin_dtype"}};
+    RmsNormLoadTestPlugin(pluginEnabled, root);
     Check(ge::GEInitialize(common), "initialize");
-    std::map<std::string, std::unique_ptr<ge::Session>> sessions;
+    auto session = std::make_unique<ge::Session>(common);
     uint32_t graphId = 0;
     std::string request;
     while (std::getline(std::cin, request) && request != "QUIT") {
@@ -157,15 +158,9 @@ int Serve(const fs::path& root, const std::vector<Case>& cases)
             Redirect(fs::path(directory) / "run.log");
             Case c = catalog.at(name);
             Options options = common;
-            const auto enable = enabled == "0" ? "0" : c.enableOption;
-            if (!enable.empty())
-                options.emplace("ge.rmsNormFusionEnable", enable.c_str());
-            if (!c.lowPrecisionOption.empty())
-                options.emplace("ge.rmsNormFusionLowPrecision", c.lowPrecisionOption.c_str());
-            const auto key = enable + ":" + c.lowPrecisionOption;
-            auto& session = sessions[key];
-            if (!session)
-                session = std::make_unique<ge::Session>(options);
+            // A process has one fixed registry; reject protocol attempts to switch plugin state.
+            if ((enabled == "1") != pluginEnabled)
+                throw std::runtime_error("request does not match process plugin mode");
             const auto shape = c.runtimeDims.empty() ? c.dims : c.runtimeDims;
             std::vector<ge::Tensor> inputs{ReadInput(0, shape, c.dtype),
                                            ReadInput(1, c.gamma, c.casts == 3 ? ge::DT_FLOAT : c.dtype)};
@@ -194,7 +189,7 @@ int Serve(const fs::path& root, const std::vector<Case>& cases)
         if (write(protocol, response.data(), response.size()) != static_cast<ssize_t>(response.size()))
             throw std::runtime_error("response channel closed");
     }
-    sessions.clear();
+    session.reset();
     Check(ge::GEFinalize(), "finalize");
     if (fs::exists("fusion_result.json"))
         fs::copy_file("fusion_result.json", root / "fusion_result.json", fs::copy_options::overwrite_existing);
@@ -212,9 +207,10 @@ int main(int argc, char** argv)
             Catalog(cases);
             return 0;
         }
-        if (argc == 3 && std::string(argv[1]) == "--serve")
-            return Serve(fs::absolute(argv[2]), cases);
-        std::cerr << "Usage: rms_norm_matrix_runner --list | --serve /absolute/artifact/root\n";
+        if (argc == 4 && std::string(argv[1]) == "--serve" &&
+            (std::string(argv[3]) == "0" || std::string(argv[3]) == "1"))
+            return Serve(fs::absolute(argv[2]), cases, std::string(argv[3]) == "1");
+        std::cerr << "Usage: rms_norm_matrix_runner --list | --serve /absolute/artifact/root 0|1\n";
         return 2;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

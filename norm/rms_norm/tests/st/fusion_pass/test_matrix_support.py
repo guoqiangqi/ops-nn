@@ -73,7 +73,7 @@ class RunnerDeviceTest(unittest.TestCase):
 
 class MatrixSupportTest(unittest.TestCase):
     def tearDown(self):
-        matrix._STATE = None
+        matrix._STATES = {}
         matrix._DEVICE = None
         matrix._REPLAY = None
 
@@ -127,7 +127,7 @@ class MatrixSupportTest(unittest.TestCase):
     def test_device_change_restarts_the_ge_process_with_the_selected_device(self):
         old = mock.Mock(pid=123)
         old.poll.return_value = 0
-        matrix._STATE = old, None, None
+        matrix._STATES = {0: (old, None, None)}
         matrix._DEVICE = "0"
         process = mock.Mock(pid=456)
 
@@ -155,7 +155,7 @@ class MatrixSupportTest(unittest.TestCase):
                     matrix.subprocess, "Popen", side_effect=spawn
                 ) as launch,
             ):
-                state = matrix._server("1")
+                state = matrix._server("1", 1)
                 self.assertIs(state[0], process)
                 self.assertEqual(
                     launch.call_args.kwargs["env"]["RMSNORM_TEST_DEVICE"], "1"
@@ -207,11 +207,11 @@ class MatrixSupportTest(unittest.TestCase):
         process = mock.Mock(pid=123456789)
         process.poll.return_value = None
         process.wait.side_effect = [subprocess.TimeoutExpired("runner", 45), 0]
-        matrix._STATE = process, None, None
+        matrix._STATES = {0: (process, None, None)}
         with mock.patch.object(matrix.os, "killpg") as terminate:
             matrix.shutdown()
         terminate.assert_called_once_with(process.pid, signal.SIGTERM)
-        self.assertIsNone(matrix._STATE)
+        self.assertEqual(matrix._STATES, {})
 
     def test_unresponsive_group_is_killed_after_termination_timeout(self):
         process = mock.Mock(pid=123456789)
@@ -221,7 +221,7 @@ class MatrixSupportTest(unittest.TestCase):
             subprocess.TimeoutExpired("runner", 5),
             0,
         ]
-        matrix._STATE = process, None, None
+        matrix._STATES = {0: (process, None, None)}
         with mock.patch.object(matrix.os, "killpg") as terminate:
             matrix.shutdown()
         self.assertEqual(

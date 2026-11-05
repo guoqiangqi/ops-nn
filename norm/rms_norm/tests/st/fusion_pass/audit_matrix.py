@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Audit every TTK row, frozen input, official fusion counter and GE graph."""
+"""Audit every TTK row, frozen input, plugin loading mode and GE graph."""
 
 import argparse
 import ast
@@ -20,6 +20,7 @@ import sys
 
 from google.protobuf import text_format
 from onnx import AttributeProto, ModelProto
+from fusion_evidence import check_plugin
 
 
 def sha256(path):
@@ -162,9 +163,10 @@ def audit(arguments):
         assert (
             sha256(runner.parent / "librms_norm_fusion.so") == metadata["pass_sha256"]
         ), "pass binary changed"
-        servers[str(server.resolve())] = json.loads(
-            (server / "fusion_result.json").read_text()
+        check_plugin(
+            server, runner.parent / "librms_norm_fusion.so", metadata["enabled"]
         )
+        servers[str(server.resolve())] = metadata
         for path in server.glob("*/execution.json"):
             execution = json.loads(path.read_text())
             key = (execution["case"]["name"], execution["values"])
@@ -204,21 +206,12 @@ def audit(arguments):
                     assert (
                         sha256(directory / ("input" + str(i) + ".bin")) == expected_hash
                     ), "input file changed"
-                stats = servers[execution["server"]]
-                graph_key = f"session_and_graph_id_{execution['session_id']}_{execution['graph_id']}"
-                record = (
-                    stats.get(graph_key, {})
-                    .get("graph_fusion", {})
-                    .get("RmsNormFusionPass", {})
-                )
-                actual = int(record.get("effect_times", 0))
+                assert (
+                    execution["enabled"] == servers[execution["server"]]["enabled"]
+                ), "request sent to wrong plugin process"
                 count = (
                     execution["case"]["expected_fusions"] if execution["enabled"] else 0
                 )
-                assert actual == count, (
-                    f"official effect_times: expected {count}, got {actual}"
-                )
-                assert int(record.get("match_times", 0)) >= actual
                 stage = graph(directory, "RunCustomPass_AfterInferShape", evidence)
                 assert operator_types(stage)["ge:RmsNorm"] == count, (
                     "unexpected stage fusion count"
@@ -248,7 +241,8 @@ def audit(arguments):
             result.update(
                 expected_fusions=count,
                 graph_status="PASSED",
-                official_statistics="PASSED",
+                plugin_isolation="PASSED",
+                fusion_stage="PASSED",
                 baseline_ops=dict(base_types),
                 optimized_ops=dict(fused_types),
                 output_signature=signature(fused_graph),
