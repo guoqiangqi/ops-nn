@@ -180,10 +180,16 @@
 
 ## 约束说明
 
-无
+- 图模式（DeformableConv2D 原型）约束：
+
+  - `x`、`filter`、`offsets` 仅支持4D；`x` 的format支持NCHW、NHWC，`filter` 的format支持NCHW、HWCN。
+  - `modulated` 当前仅支持true（`DeformableOffsets` 的限制）。
+  - `offsets` 的通道数需等于 `deformable_groups * kernel_h * kernel_w * 3`，且空间维与输出一致。
+  - `x` 与 `filter` 的数据类型需一致；`strides`/`dilations` 的N、C维必须为1；`pads` 不能为负。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | 通过[aclnnDeformableConv2d](docs/aclnnDeformableConv2d.md)接口方式调用DeformableConv2d算子。 |
+| 图模式 | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | 通过算子IR原型（`DeformableConv2D`，见`common/inc/op_graph/op_nn_proto_extend.h`）构图方式调用，构图后经融合pass分解为`DeformableOffsets`+`Conv2D`执行。 |
