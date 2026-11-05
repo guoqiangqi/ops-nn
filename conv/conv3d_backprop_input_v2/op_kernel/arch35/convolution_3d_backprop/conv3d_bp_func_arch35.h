@@ -1112,10 +1112,8 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
                 return false;
             }
         }
-        return !(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
-                 self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
-                 self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
-                 self->ctx.singleShapeDin_ != 1);
+        return !(self->ctx.enableSplitK_ || self->ctx.curEnableFullLoad_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
+                 self->ctx.tiling_->bl1Pbuffer <= 1);
     }
     return false;
 }
@@ -1141,10 +1139,8 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                 return;
             }
         }
-        if (unlikely(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
-                     self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
-                     self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
-                     self->ctx.singleShapeDin_ != 1)) {
+        if (unlikely(self->ctx.enableSplitK_ || self->ctx.curEnableFullLoad_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
+                     self->ctx.tiling_->bl1Pbuffer <= 1)) {
             return;
         }
         if ASCEND_IS_AIC_SCALAR {

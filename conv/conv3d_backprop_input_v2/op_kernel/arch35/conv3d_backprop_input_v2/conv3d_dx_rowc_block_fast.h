@@ -250,33 +250,36 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         return;
     }
 
-    // ---- Phase 3: 初始 A1/B1 装载(kIdx=0) ----
-    // KR12 fix: 处理跨块预取的 a1HeadPreloaded_ / b1KeepActive_ —
-    // 首块的 A1 已由上一块的 CrossBlockPreloadA1 装入 L1 队列, 不能重装;
-    // 需恢复 load3d_ 快照(与原 ComputeL1A skip 分支语义一致)
+    // ---- Phase 3: initial A1/B1 load (kIdx=0) ----
+    // Single gate for all preload/keep consumption checks: when no feature
+    // was armed for this block (calRound=1, admission failed, or full-load),
+    // all three flags are statically 0 and the entire check block is bypassed.
+    const bool featuresActive = (self->ctx.a1HeadPreloaded_ != 0) || (self->ctx.b1HeadPreloaded_ != 0) ||
+                                (self->ctx.b1KeepActive_ != 0) || (self->ctx.curEnableFullLoad_ != 0);
     if ASCEND_IS_AIC_SCALAR {
-        if (unlikely(self->ctx.a1HeadPreloaded_ != 0)) {
-            self->ctx.a1HeadPreloaded_ = 0;
-            auto savedMStartPt = self->ctx.load3d_.mStartPt;
-            auto savedMExtension = self->ctx.load3d_.mExtension;
-            self->ctx.load3d_ = self->ctx.xblkLoad3d_;
-            self->ctx.load3d_.mStartPt = savedMStartPt;
-            self->ctx.load3d_.mExtension = savedMExtension;
-            self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
-            // A1 不重装, 但 B1 还是需要(除非 b1KeepActive_)
+        if (unlikely(featuresActive)) {
+            if (unlikely(self->ctx.a1HeadPreloaded_ != 0)) {
+                self->ctx.a1HeadPreloaded_ = 0;
+                auto savedMStartPt = self->ctx.load3d_.mStartPt;
+                auto savedMExtension = self->ctx.load3d_.mExtension;
+                self->ctx.load3d_ = self->ctx.xblkLoad3d_;
+                self->ctx.load3d_.mStartPt = savedMStartPt;
+                self->ctx.load3d_.mExtension = savedMExtension;
+                self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
+            } else {
+                IssueA1LoadFast<Intf>(self, kp[0].srcAOff, kp[0].coutSizeA, dn2NzA, dstAOff, needZeroInit);
+            }
+            if (likely(self->ctx.b1KeepActive_ == 0)) {
+                if (unlikely(self->ctx.b1HeadPreloaded_ != 0)) {
+                    self->ctx.b1HeadPreloaded_ = 0;
+                } else {
+                    IssueB1LoadFast<Intf>(self, kp[0].srcBOff, kp[0].coutSizeB);
+                }
+            }
         } else {
             IssueA1LoadFast<Intf>(self, kp[0].srcAOff, kp[0].coutSizeA, dn2NzA, dstAOff, needZeroInit);
+            IssueB1LoadFast<Intf>(self, kp[0].srcBOff, kp[0].coutSizeB);
         }
-        if (likely(self->ctx.b1KeepActive_ == 0)) {
-            if (unlikely(self->ctx.b1HeadPreloaded_ != 0)) {
-                // B头已由上一块 CrossBlockPreloadA1 装入队列, 不能重装(原 ComputeL1B skip 分支语义)
-                self->ctx.b1HeadPreloaded_ = 0;
-            } else {
-                IssueB1LoadFast<Intf>(self, kp[0].srcBOff, kp[0].coutSizeB);
-            }
-        }
-        // b1KeepActive_!=0 时 B1 由上一块驻留, 不重装
-        // ComputeL0B 内部的 b1KeepActive_ 分支会正确选择驻留 tensor
     }
 
     // ---- Phase 4: 精简 K 循环 ----
@@ -319,7 +322,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                         CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
                     }
                 }
-                if (l0bKIdx == 0 && likely(self->ctx.b1KeepActive_ == 0)) {
+                if (l0bKIdx == 0 && (likely(!featuresActive) || likely(self->ctx.b1KeepActive_ == 0))) {
                     const uint64_t nextB1KIdx = kIdx + curStepKb;
                     if (nextB1KIdx < kIter) {
                         const uint32_t ni = static_cast<uint32_t>(nextB1KIdx);
