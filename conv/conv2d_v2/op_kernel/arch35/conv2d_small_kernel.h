@@ -51,6 +51,12 @@ constexpr event_t EVT_WL1_BUF1 = static_cast<event_t>(1);
 constexpr uint32_t DB_MODE_OFF = 0;
 constexpr uint32_t DB_MODE_FMAP_ONLY = 1; // fmap halves; weight single region
 constexpr uint32_t DB_MODE_FULL = 2;      // fmap halves + weight halves
+// Single-batch group-tail prefetch modes: the group loop's peeled/segment
+// structure selects the flavor at a cold position, so the deep-path prefetch
+// carries no boundary branches.
+constexpr uint32_t PF_STEADY = 0; // +1 bias, +2 fmap/weight (groupIter+2 < validGroups)
+constexpr uint32_t PF_TAIL1 = 1;  // +1 bias (+1 single-region weight), groupIter+2 == validGroups
+constexpr uint32_t PF_NONE = 2;   // last valid group — nothing to prefetch
 // Adjacent drain gate (MTE1_MTE2) at each prefetch site: the Set is enqueued in
 // MTE1 right after the issuing unit's last L0 loads, so the paired Wait lets the
 // copy into the freed half start once those loads retire. Id 2 is free on this
@@ -155,12 +161,13 @@ protected:
     __aicore__ inline void ProcessMModeForDB(uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                              const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter, GM_ADDR bias);
     // Single-batch unit body: one unit per group — the weight-half entry wait is
-    // unconditional. The LAST M/N tile runs MmadAccumulateTileForDB so its last
-    // beat issues the chained bias + +2 fmap/weight prefetch.
+    // unconditional. After the LAST tile's K loop (between the MMAD and the
+    // Fixpipe) the group-tail prefetch selected by pfMode rides out — PF_NONE
+    // (the last valid group) compiles the call away.
     __aicore__ inline void ProcessMModeBatchOneForDB(uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                                      const ExtendParams* extendParams, GM_ADDR bias, uint32_t groupIter,
-                                                     bool& needLoadBias, uint32_t validGroups, bool wHalved,
-                                                     uint32_t dbPingpong, GM_ADDR x, GM_ADDR filter);
+                                                     bool& needLoadBias, bool wHalved, uint32_t dbPingpong, GM_ADDR x,
+                                                     GM_ADDR filter, uint32_t pfMode);
     // Multi-batch unit body: the weight-half entry wait fires on the group's
     // first batch only; the prefetch is the cross-group one on the group's last
     // batch, fmap-only otherwise.
@@ -175,24 +182,18 @@ protected:
     __aicore__ inline void ProcessMTileForDB(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t kL0MaxIter,
                                              bool& needLoadBias, uint32_t mOff, uint32_t curM, uint64_t hwOut,
                                              GM_ADDR y, const ExtendParams* extendParams);
-    // Group-tail prefetch, single-batch flavor: the next group's bias (1-deep,
-    // ahead of the drain gate — its own GBD handshake gates the copy) and the
-    // +2 fmap/weight behind the drain gate. Issued from inside the unit's last
-    // M/N tile's LAST beat, right after the last L0 loads and ahead of the MMAD
-    // (MmadAccumulateTileForDB), so the copies overlap this beat's MMAD, the
-    // Fixpipe and the whole next unit.
-    __aicore__ inline void PrefetchL1UnitCrossGroupOneForDB(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, uint32_t groupIter,
-                                                            uint32_t validGroups, bool wHalved, uint32_t dbPingpong);
-    // DB-path variant of MmadAccumulateTile for the single-batch unit's LAST
-    // M/N tile only: identical beat pipeline, plus one hook at the last beat —
-    // right after the unit's last L0 loads, ahead of the MMAD — issuing the
-    // chained next-group bias + the +2 fmap/weight prefetch. The shared
-    // MmadAccumulateTile and every non-last tile stay untouched.
-    __aicore__ inline void MmadAccumulateTileForDB(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
-                                                   LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
-                                                   uint32_t kL0MaxIter, bool& needLoadBias, uint32_t nOff, GM_ADDR x,
-                                                   GM_ADDR filter, GM_ADDR bias, uint32_t groupIter,
-                                                   uint32_t validGroups, bool wHalved, uint32_t dbPingpong);
+    // Group-tail prefetch, single-batch STEADY flavor (groupIter+2 <
+    // validGroups — every target exists, zero boundary branches): the next
+    // group's bias (1-deep, ahead of the drain gate — its own GBD handshake
+    // gates the copy) and the +2 fmap/weight behind the drain gate. Issued
+    // after the unit's last tile's K loop (between the MMAD and the Fixpipe),
+    // so the copies overlap the Fixpipe and the whole next unit.
+    __aicore__ inline void PrefetchL1UnitSteadyOneForDB(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, uint32_t groupIter,
+                                                        bool wHalved, uint32_t dbPingpong);
+    // Single-batch TAIL flavor (groupIter+2 == validGroups): only the +1 bias
+    // and the single-region +1 weight remain — with weight halves there is no
+    // target at all and no drain gate.
+    __aicore__ inline void PrefetchL1UnitTailOneForDB(GM_ADDR filter, GM_ADDR bias, uint32_t groupIter, bool wHalved);
     // Group-tail prefetch, multi-batch flavor (called from the multi-batch unit
     // body on the group's last batch): the next unit is (groupIter+1, batch 1) —
     // constant batch switch, no division. Valid groups form a contiguous
@@ -1689,130 +1690,51 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::PrefetchL1UnitCrossGroupOneForDB(GM_ADDR x,
-                                                                                                GM_ADDR filter,
-                                                                                                GM_ADDR bias,
-                                                                                                uint32_t groupIter,
-                                                                                                uint32_t validGroups,
-                                                                                                bool wHalved,
-                                                                                                uint32_t dbPingpong)
+                                         WeightFmt, IsHwMode>::PrefetchL1UnitSteadyOneForDB(GM_ADDR x, GM_ADDR filter,
+                                                                                            GM_ADDR bias,
+                                                                                            uint32_t groupIter,
+                                                                                            bool wHalved,
+                                                                                            uint32_t dbPingpong)
 {
-    // Single batch: fmap group = groupIter+2 (curBatchIdx_ = batchStart_ already).
+    // Steady range (groupIter+2 < validGroups): every prefetch target exists —
+    // zero boundary branches. Single batch: fmap group = groupIter+2
+    // (curBatchIdx_ = batchStart_ already).
     const uint32_t weightNext = groupIter + (wHalved ? 2 : 1);
     const uint32_t wHalf = wHalved ? (groupIter & 1) : 0; // freed half = groupIter&1
-    const bool hasFmap = groupIter + 2 < validGroups;
-    const bool hasWeight = weightNext < validGroups;
     // The single bias region frees with this group's BT reads, so the NEXT
     // group's bias rides along here (1-deep, ahead of the drain — its own GBD
     // handshake inside LoadBiasL1ForGroup gates the copy).
-    const bool hasBias = groupIter + 1 < validGroups;
-    if (!hasFmap && !hasWeight && !hasBias) {
-        return;
-    }
-    if (hasBias) {
-        LoadBiasL1ForGroup(bias, groupIter + 1);
-    }
+    LoadBiasL1ForGroup(bias, groupIter + 1);
     // Drain gate: the Set is enqueued in MTE1 right behind this unit's last L0
-    // loads (the hook runs inside the last beat), so the Wait below parks MTE2
-    // until they retire — the copies then overlap this beat's MMAD, the Fixpipe
-    // and the whole next unit.
+    // loads, so the Wait below parks MTE2 until they retire — the copies then
+    // overlap the Fixpipe and the whole next unit.
     SetFlag<HardEvent::MTE1_MTE2>(EVT_L1_LOAD_GATE);
     WaitFlag<HardEvent::MTE1_MTE2>(EVT_L1_LOAD_GATE);
-    if (hasFmap) {
-        // With weight halves the weight target IS the fmap group (+2), and the
-        // single-region (+1) target stays valid under it — hasFmap implies
-        // hasWeight, so both copies ride one branch.
-        LocalTensor<FmapT> al1Next(TPosition::A1, (dbPingpong & 1) * al1BufBytes_, al1ElemPerBuf_);
-        LoadFmapL1MModeForGroup(al1Next, x, groupIter + 2);
-        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_L1_BUF0 + (dbPingpong & 1)));
-        LoadWeightL1ForGroup(filter, weightNext, wHalf);
-        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
-    } else if (hasWeight) {
-        // Single-region weight tail (groupIter = validGroups-2): no +2 unit left.
-        LoadWeightL1ForGroup(filter, weightNext, wHalf);
-        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
-    }
+    // With weight halves the weight target IS the fmap group (+2); the
+    // single-region (+1) target is also valid in this range.
+    LocalTensor<FmapT> al1Next(TPosition::A1, (dbPingpong & 1) * al1BufBytes_, al1ElemPerBuf_);
+    LoadFmapL1MModeForGroup(al1Next, x, groupIter + 2);
+    SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_L1_BUF0 + (dbPingpong & 1)));
+    LoadWeightL1ForGroup(filter, weightNext, wHalf);
+    SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
-__aicore__ inline void
-Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt,
-                  IsHwMode>::MmadAccumulateTileForDB(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
-                                                     LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
-                                                     uint32_t kL0MaxIter, bool& needLoadBias, uint32_t nOff, GM_ADDR x,
-                                                     GM_ADDR filter, GM_ADDR bias, uint32_t groupIter,
-                                                     uint32_t validGroups, bool wHalved, uint32_t dbPingpong)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::PrefetchL1UnitTailOneForDB(GM_ADDR filter, GM_ADDR bias,
+                                                                                          uint32_t groupIter,
+                                                                                          bool wHalved)
 {
-    // Identical beat pipeline to MmadAccumulateTile; the ONLY addition is the
-    // prefetch hook at the unit's last beat, strictly after the last L0 loads
-    // and ahead of the MMAD.
-    MmadParams mp;
-    InitMmadParams(mp, curMAlign, mmadN);
-
-    const bool isNSplit = tiling_->nL0 < tiling_->nBL1;
-    const bool fixParamPending = needLoadBias;
-    const uint32_t lastBeat = kL0MaxIter - 1;
-    for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
-        uint32_t kOff = kl0Iter * tiling_->kL0;
-        uint32_t curK = tiling_->kL0;
-        uint32_t curKAL0 = tiling_->kL0;
-        if (kl0Iter == lastBeat) {
-            curKAL0 = kTotalFmap_ % tiling_->kL0;
-            curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
-            curK = AlignB(curKAL0, GK0);
-        }
-        uint32_t buf = l0Pingpong_ & 1;
-        event_t ev = static_cast<event_t>(buf);
-
-        LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
-        LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
-
-        WaitFlag<HardEvent::M_MTE1>(ev);
-
-        DoLoadAL0(al1, al0, kOff, curKAL0);
-        DoLoadBL0(bl0, bl1, kOff, curK, nOff, mmadN);
-        if (tiling_->hasBias) {
-            if (needLoadBias) {
-                WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
-            }
-            if (kl0Iter == 0 && (needLoadBias || isNSplit)) {
-                LoadBiasToBT(nOff, tiling_->nL0 < actualCo_ - nOff ? tiling_->nL0 : actualCo_ - nOff);
-                if constexpr (!IsHwMode) {
-                    if (needLoadBias && !isNSplit) {
-                        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
-                    }
-                }
-            }
-        }
-        // Unit-tail prefetch at the LAST beat only: the chained next-group bias
-        // and the +2 fmap/weight go out right behind this unit's last L0 loads,
-        // ahead of the MMAD — the copies overlap this beat's MMAD, the Fixpipe
-        // and the whole next unit.
-        if (kl0Iter == lastBeat) {
-            PrefetchL1UnitCrossGroupOneForDB(x, filter, bias, groupIter, validGroups, wHalved, dbPingpong);
-        }
-        needLoadBias = false;
-        SetFlag<HardEvent::M_MTE1>(ev);
-        WaitFlag<HardEvent::M_MTE1>(ev);
-
-        mp.k = curKAL0;
-        mp.unitFlag = (kl0Iter == lastBeat) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-
-        Mmad(cl0, al0, bl0, mp);
-
-        mp.cmatrixInitVal = false;
-        mp.cmatrixSource = false;
-        SetFlag<HardEvent::M_MTE1>(ev);
-        l0Pingpong_++;
-    }
-    // The Fixpipe reads scale from L1 and does not sync on MTE2 by itself. Drain
-    // MTE2_FIX after the K loop, right before the caller issues the first Fixpipe
-    // of this bias load: the whole chunk of MMAD iterations overlaps the
-    // bias/scale copy on MTE2, so this wait is normally free, while every
-    // Fixpipe still sees a landed scale copy.
-    if (fixParamPending) {
-        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+    // Second-to-last valid group (groupIter+2 == validGroups): only the +1
+    // bias (and the single-region +1 weight) remains valid. With weight halves
+    // there is no target left at all — no copy, no drain gate.
+    LoadBiasL1ForGroup(bias, groupIter + 1);
+    if (!wHalved) {
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_L1_LOAD_GATE);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_L1_LOAD_GATE);
+        LoadWeightL1ForGroup(filter, groupIter + 1, 0);
+        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0));
     }
 }
 
@@ -1937,17 +1859,16 @@ __aicore__ inline void
 Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt,
                   IsHwMode>::ProcessMModeBatchOneForDB(uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                                        const ExtendParams* extendParams, GM_ADDR bias,
-                                                       uint32_t groupIter, bool& needLoadBias, uint32_t validGroups,
-                                                       bool wHalved, uint32_t dbPingpong, GM_ADDR x, GM_ADDR filter)
+                                                       uint32_t groupIter, bool& needLoadBias, bool wHalved,
+                                                       uint32_t dbPingpong, GM_ADDR x, GM_ADDR filter, uint32_t pfMode)
 {
     // Single-batch unit: one unit per group — the weight-half entry wait is
-    // unconditional. The LAST M/N tile runs MmadAccumulateTileForDB so its last
-    // beat issues the chained bias + +2 fmap/weight prefetch.
+    // unconditional. After the last tile's K loop the group-tail prefetch
+    // selected by pfMode rides between the MMAD and the Fixpipe.
     uint32_t curBuf = dbPingpong & 0x1;
     WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_L1_BUF0 + curBuf));
     uint32_t wHalf = wHalved ? (groupIter & 1) : 0; // freed half = groupIter&1
     WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
-    curBatchIdx_ = batchStart_;
     LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
     const uint32_t bl1HalfBytes = bl1ElemCount_ * sizeof(WeightT);
     LocalTensor<WeightT> bl1Cur(TPosition::B1, bl1OffBytes_ + wHalf * bl1HalfBytes, bl1ElemCount_);
@@ -1973,22 +1894,25 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
 #endif
 
-    // Loop-invariant N-axis bounds + the per-tile output offset: the member
-    // reads leave the loop.
-    const uint32_t nL0 = tiling_->nL0;
-    const uint32_t actualCo = actualCo_;
+    // Per-tile output offset; the N bounds read the tiling/actualCo members
+    // directly (loop-invariant constants, no local copies).
     const uint32_t outOff = mIdxStart_ + mOff;
     uint32_t nOff = 0;
-    for (; nOff + nL0 < actualCo; nOff += nL0) {
-        uint32_t curMmadNTile = AlignB(nL0, GN0);
+    for (; nOff + tiling_->nL0 < actualCo_; nOff += tiling_->nL0) {
+        uint32_t curMmadNTile = AlignB(tiling_->nL0, GN0);
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
         MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff);
-        CopyOutResult(cl0, y, extendParams, outOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff, nL0);
+        CopyOutResult(cl0, y, extendParams, outOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
+                      tiling_->nL0);
     }
-    uint32_t curN = actualCo - nOff;
+    uint32_t curN = actualCo_ - nOff;
     LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-    MmadAccumulateTileForDB(al1Cur, bl1Cur, cl0, curMAlign, AlignB(curN, GN0), kL0MaxIter, needLoadBias, nOff, x,
-                            filter, bias, groupIter, validGroups, wHalved, dbPingpong);
+    MmadAccumulateTile(al1Cur, bl1Cur, cl0, curMAlign, AlignB(curN, GN0), kL0MaxIter, needLoadBias, nOff);
+    if (pfMode == PF_STEADY) {
+        PrefetchL1UnitSteadyOneForDB(x, filter, bias, groupIter, wHalved, dbPingpong);
+    } else if (pfMode == PF_TAIL1) {
+        PrefetchL1UnitTailOneForDB(filter, bias, groupIter, wHalved);
+    }
     CopyOutResult(cl0, y, extendParams, outOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff, curN);
 }
 
@@ -2117,26 +2041,74 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     // the unit bodies and the prefetch.
     uint32_t dbPingpong = 0;
     if (batchCount == 1) {
-        // Single batch: one unit per group — the single-batch body skips the
-        // batch loop and the weight-half wait branch.
-        for (uint32_t groupIter = 0; groupIter < groupCount; groupIter++) {
-            uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
-            if (curActualCo == INVALID_GROUP_ITER) {
-                continue; // no valid co for this fweight
+        // Single batch: one unit per group. The group loop is split into a
+        // peeled group 0, a steady segment [1, V-2), and the last two valid
+        // groups — each segment's prefetch flavor (PF_*) is fixed at its cold
+        // entry, so the unit body and the prefetch carry zero boundary
+        // branches.
+        if (validGroups > 0) {
+            // Group 0 (peeled): the prologue supplied its bias/scale/weight/
+            // fmap, so there is no group-head update. The prefetch flavor
+            // depends on V only.
+            const uint32_t pf0 = validGroups > 2 ? PF_STEADY : (validGroups == 2 ? PF_TAIL1 : PF_NONE);
+            CalcActualCoForGroupIter(0);
+            curGroupCoutOff_ = static_cast<uint64_t>(groupIdx_) * groupBlockStride_ * groupCoutStep_;
+            SetupLoad3DBase();
+            ProcessMModeBatchOneForDB(kL0MaxIter, hwOut, y, extendParams, bias, 0, needLoadBias, wHalved, dbPingpong, x,
+                                      filter, pf0);
+            dbPingpong++;
+            if (nsplitBiasRelease) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
             }
+            needLoadBias = true;
+        }
+        // Steady groups [1, V-2): every prefetch target valid — the group head
+        // and the unit-tail prefetch are fully branch-free.
+        for (uint32_t groupIter = 1; groupIter + 2 < validGroups; groupIter++) {
+            CalcActualCoForGroupIter(groupIter);
             curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
                                static_cast<uint64_t>(groupCoutStep_);
-            if (groupIter > 0) {
-                // Group-head scale/relu update (single region, FIX-drain gated);
-                // group 0's came from the prologue. The next group's bias and the
-                // +2 fmap/weight ride this group's last-beat prefetch
-                // (MmadAccumulateTileForDB).
-                LoadScaleL1ForGroup(extendParams, groupIter);
-                SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-            }
+            LoadScaleL1ForGroup(extendParams, groupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             SetupLoad3DBase();
-            ProcessMModeBatchOneForDB(kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias, validGroups,
-                                      wHalved, dbPingpong, x, filter);
+            ProcessMModeBatchOneForDB(kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias, wHalved,
+                                      dbPingpong, x, filter, PF_STEADY);
+            dbPingpong++;
+            if (nsplitBiasRelease) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            }
+            needLoadBias = true;
+        }
+        // Group V-2 (when distinct from group 0): only the +1 bias and the
+        // single-region +1 weight remain valid prefetch targets.
+        if (validGroups >= 3) {
+            const uint32_t groupIter = validGroups - 2;
+            CalcActualCoForGroupIter(groupIter);
+            curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
+                               static_cast<uint64_t>(groupCoutStep_);
+            LoadScaleL1ForGroup(extendParams, groupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            SetupLoad3DBase();
+            ProcessMModeBatchOneForDB(kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias, wHalved,
+                                      dbPingpong, x, filter, PF_TAIL1);
+            dbPingpong++;
+            if (nsplitBiasRelease) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            }
+            needLoadBias = true;
+        }
+        // Last valid group V-1: nothing left to prefetch — PF_NONE compiles
+        // the unit-tail call away.
+        if (validGroups >= 2) {
+            const uint32_t groupIter = validGroups - 1;
+            CalcActualCoForGroupIter(groupIter);
+            curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
+                               static_cast<uint64_t>(groupCoutStep_);
+            LoadScaleL1ForGroup(extendParams, groupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            SetupLoad3DBase();
+            ProcessMModeBatchOneForDB(kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias, wHalved,
+                                      dbPingpong, x, filter, PF_NONE);
             dbPingpong++;
             if (nsplitBiasRelease) {
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
