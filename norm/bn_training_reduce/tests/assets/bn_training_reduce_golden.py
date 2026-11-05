@@ -39,6 +39,9 @@ import torch
 
 __golden__ = {
     "kernel": {
+        # TTK matches op_name exactly; GEIR shares this kernel registry.
+        # Keep the existing snake_case name and the canonical GE OpType
+        # as aliases of the same reference function.
         "bn_training_reduce": "bn_training_reduce_golden",
         "BNTrainingReduce": "bn_training_reduce_golden",
     },
