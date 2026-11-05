@@ -376,6 +376,10 @@ int main() {
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensorList(tensorListInput);
   aclDestroyTensorList(tensorListOutput);
+  aclDestroyTensor(input1);
+  aclDestroyTensor(input2);
+  aclDestroyTensor(out1);
+  aclDestroyTensor(out2);
 
   // 7.释放device资源，需要根据具体API的接口定义修改
   aclrtFree(input1DeviceAddr);
