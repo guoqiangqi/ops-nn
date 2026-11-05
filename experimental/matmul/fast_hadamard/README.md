@@ -4,6 +4,8 @@
 
 本算子实现快速哈达玛变换（Fast Hadamard Transform, FHT），对输入张量最后一维（长度 `n` 必须为 2 的幂）按行做长度为 `n` 的哈达玛变换，其余维度折叠为 `batch` 并行处理。变换为非原地操作：结果写入独立输出张量 `out`。
 
+本算子在 **vector 单元** 上实现（UB 内 `log2(n)` 级蝶形），支持 `n <= 16384`。同一变换另有两个 **cube（矩阵）单元** 实现，大 batch 下更快：`64 <= n <= 512` 用 [`fast_hadamard_onesided`](../fast_hadamard_onesided/README.md)，`n >= 512` 用 [`fast_hadamard_twosided`](../fast_hadamard_twosided/README.md)（也是唯一支持 `n = 32768` 的实现）。三者结果相同；两个 cube 实现多一个由调用方持有的 Hadamard 操作数入参（每个 shape 构造一次），接口因此不完全一致。
+
 本算子以「生态最简算子」方式交付：单一 `.cpp` 内含 device kernel、`<<<>>>` 启动与 `TORCH_LIBRARY` 注册，编译进 `ascend_ops_nn` PyTorch 扩展后，通过 `torch.ops.ascend_ops_nn.fast_hadamard` 直接调用。
 
 kernel 计算逻辑改编自经过验证的 pto-ISA 参考实现（`pto-kernels/examples/jit_cpp/fast_hadamard/standard/fast_hadamard.cpp`），pto ISA 头文件随 CANN 软件包发布于 `${ASCEND_TOOLKIT_HOME}/include/pto`，无需额外引入第三方依赖。
@@ -35,7 +37,7 @@ fast_hadamard/
 ├── README.md
 ├── fast_hadamard.cpp               // device kernel（pto ISA）+ <<<>>> 启动 + torch 注册
 ├── examples
-│   ├── benchmark.py                // torch.ops 时延基准
+│   ├── benchmark.py                // 全系列 torch.ops 时延基准（vector + 两个 cube 实现）
 │   └── rotate_quant_binding.cc     // benchmark 可选 rotate_quant 对比项的 PyTorch 绑定
 └── tests
     └── test_fast_hadamard.py       // torch.ops 正确性测试（对照 CPU 参考）
@@ -49,6 +51,7 @@ fast_hadamard/
 cd ${git_clone_path}
 bash build.sh --pkg --experimental --soc=ascend910b \
     --ops=fast_hadamard,fast_hadamard_quant,fast_hadamard_dynamic_quant
+# 两个 cube 实现：--ops=fast_hadamard_onesided,fast_hadamard_twosided
 # 安装生成的 wheel（注意 --no-deps，避免升级容器内已固定的 torch/TorchNPU）
 pip install --no-deps --force-reinstall build_out/ascend_ops_nn-*.whl
 ```

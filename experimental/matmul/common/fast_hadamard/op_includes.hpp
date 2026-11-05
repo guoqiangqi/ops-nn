@@ -11,8 +11,12 @@
 #ifndef FAST_HADAMARD_COMMON_OP_INCLUDES_HPP
 #define FAST_HADAMARD_COMMON_OP_INCLUDES_HPP
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <tuple>
 
+#include <ATen/MemoryOverlap.h>
 #include <ATen/Operators.h>
 #include <torch/all.h>
 #include <torch/library.h>

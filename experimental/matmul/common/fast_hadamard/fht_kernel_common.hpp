@@ -11,6 +11,8 @@
 #ifndef FAST_HADAMARD_COMMON_FHT_KERNEL_COMMON_HPP
 #define FAST_HADAMARD_COMMON_FHT_KERNEL_COMMON_HPP
 
+#include "experimental/matmul/common/fast_hadamard/op_includes.hpp"
+
 namespace ascend_ops {
 namespace FastHadamardCommon {
 using namespace pto;

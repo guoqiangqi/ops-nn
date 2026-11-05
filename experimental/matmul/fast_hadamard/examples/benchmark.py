@@ -9,12 +9,23 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""Minimal per-call latency benchmark for the fast Hadamard ops, called via torch.ops.
+"""Per-call latency of every fast Hadamard op, via torch.ops.
 
-Self-contained: the copy baseline is a plain torch device-to-device copy (no external
-deps). One optional column, rotq_us, times the installed rotate_quant op (cube-matmul
-rotate + int8 dynamic quant) through a small PyTorch ACLNN launcher; it shows '-'
-unless rotate_quant is built+installed:
+One table for the whole family, so the vector and cube implementations of the same
+transform are always measured on the same buffers in the same run:
+
+    copy_us  plain device-to-device copy of the same bytes -- the memory-bound floor
+    vec_us   fast_hadamard                 (vector, UB butterfly, n <= 16384)
+    one_us   fast_hadamard_onesided        (cube, Y = X * H_n, 64 <= n <= 512)
+    two_us   fast_hadamard_twosided        (cube, Y = H_R * X * H_C, 256 <= n <= 32768)
+    dyn_us   fast_hadamard_dynamic_quant   (vector, + int4 dynamic quant, 64 <= n <= 16384)
+    rotq_us  rotate_quant                  (cube matmul rotate + int8 dynamic quant)
+
+A column reads '-' where the op does not support that n, or is not in this build. Two
+batch tiers per n: a small one the host launch dominates, and a large one device time
+dominates -- see the trailer under the table.
+
+rotq_us is an external baseline and shows '-' unless rotate_quant is built+installed:
     bash build.sh --pkg --soc=ascend910b --ops=rotate_quant && ./build_out/*.run
 
 Run on the NPU server, after installing the ascend_ops_nn extension:
@@ -31,9 +42,17 @@ import ascend_ops_nn
 torch_npu.__name__
 ascend_ops_nn.__name__
 
-WARMUP, REPEATS, POOL = 10, 50, 8
-BATCH = 8192
-DIMS = [128, 256, 512, 1024, 2048]
+WARMUP, REPEATS, POOL = 10, 50, 4
+DIMS = [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768]
+
+SMALL_BATCH = 64
+LARGE_ELEMS = 2**24
+
+MAX_VECTOR_N = 16384
+ONESIDED_RANGE = (64, 512)
+TWOSIDED_RANGE = (256, 32768)
+DYNAMIC_QUANT_RANGE = (64, 16384)
+ROTATE_QUANT_RANGE = (128, 1024)
 
 
 def bench_us(call):
@@ -55,6 +74,10 @@ def bench_us(call):
 
 def pool(factory):
     return [factory() for _ in range(POOL)]
+
+
+def in_range(n, bounds):
+    return bounds[0] <= n <= bounds[1]
 
 
 def hadamard_matrix(n, dev):
@@ -103,47 +126,62 @@ def load_rotate_quant():
         return None
 
 
+def bench_shape(n, b, dev, rotate_quant, npu_stream):
+    """us per launch for every op that supports this (n, batch); missing where it does not."""
+    ops = torch.ops.ascend_ops_nn
+    x = pool(lambda: torch.randn(b, n, device=dev, dtype=torch.float16))
+    y = pool(lambda: torch.empty(b, n, device=dev, dtype=torch.float16))
+    out = {"copy": bench_us(lambda i: y[i % POOL].copy_(x[i % POOL]))}
+
+    if n <= MAX_VECTOR_N:
+        out["vec"] = bench_us(lambda i: ops.fast_hadamard(x[i % POOL], y[i % POOL]))
+    if in_range(n, ONESIDED_RANGE):
+        h = ops.fast_hadamard_onesided_operand(x[0])
+        out["one"] = bench_us(
+            lambda i: ops.fast_hadamard_onesided(x[i % POOL], h, y[i % POOL])
+        )
+    if in_range(n, TWOSIDED_RANGE):
+        hl, hr = ops.fast_hadamard_twosided_operand(x[0])
+        out["two"] = bench_us(
+            lambda i: ops.fast_hadamard_twosided(x[i % POOL], hl, hr, y[i % POOL])
+        )
+    if in_range(n, DYNAMIC_QUANT_RANGE):
+        dy = pool(lambda: torch.empty(b, n // 2, device=dev, dtype=torch.int8))
+        ds = pool(lambda: torch.empty(b, device=dev, dtype=torch.float32))
+        out["dyn"] = bench_us(
+            lambda i: ops.fast_hadamard_dynamic_quant(
+                x[i % POOL], 0, dy[i % POOL], ds[i % POOL]
+            )
+        )
+    if rotate_quant is not None and in_range(n, ROTATE_QUANT_RANGE):
+        rot = hadamard_matrix(n, dev)
+        rq_y = pool(lambda: torch.empty(b, n, device=dev, dtype=torch.int8))
+        rq_s = pool(lambda: torch.empty(b, device=dev, dtype=torch.float32))
+        out["rotq"] = bench_us(
+            lambda i: rotate_quant(
+                x[i % POOL], rot, rq_y[i % POOL], rq_s[i % POOL], npu_stream
+            )
+        )
+    return out
+
+
 def main():
     torch.npu.set_device(0)  # physical NPU chosen via ASCEND_RT_VISIBLE_DEVICES
     dev = "npu:0"
     rotate_quant = load_rotate_quant()
     npu_stream = torch.npu.current_stream().npu_stream
 
-    hdr = f"{'batch':>6} {'N':>6} {'copy_us':>8} {'fht_us':>8} {'dyn_us':>8} {'rotq_us':>8}"
+    cols = ("copy", "vec", "one", "two", "dyn", "rotq")
+    hdr = f"{'N':>6} {'batch':>8}" + "".join(f"{c + '_us':>9}" for c in cols)
     print(hdr)
     print("-" * len(hdr))
 
     for n in DIMS:
-        b = BATCH
-        x = pool(lambda: torch.randn(b, n, device=dev, dtype=torch.float16))
-        y = pool(lambda: torch.empty(b, n, device=dev, dtype=torch.float16))
-        dy = pool(lambda: torch.empty(b, n // 2, device=dev, dtype=torch.int8))
-        ds = pool(lambda: torch.empty(b, device=dev, dtype=torch.float32))
-
-        copy_us = bench_us(lambda i: y[i % POOL].copy_(x[i % POOL]))
-        fht_us = bench_us(
-            lambda i: torch.ops.ascend_ops_nn.fast_hadamard(x[i % POOL], y[i % POOL])
-        )
-        dyn_us = bench_us(
-            lambda i: torch.ops.ascend_ops_nn.fast_hadamard_dynamic_quant(
-                x[i % POOL], 0, dy[i % POOL], ds[i % POOL]
-            )
-        )
-
-        # rotate_quant requires K=N=n with K<=1024, N>=128.
-        rotq_us = -1.0
-        if rotate_quant is not None and 128 <= n <= 1024:
-            rot = hadamard_matrix(n, dev)
-            rq_y = pool(lambda: torch.empty(b, n, device=dev, dtype=torch.int8))
-            rq_s = pool(lambda: torch.empty(b, device=dev, dtype=torch.float32))
-            rotq_us = bench_us(
-                lambda i: rotate_quant(
-                    x[i % POOL], rot, rq_y[i % POOL], rq_s[i % POOL], npu_stream
-                )
-            )
-
-        rotq = f"{rotq_us:>8.2f}" if rotq_us >= 0 else f"{'-':>8}"
-        print(f"{b:>6} {n:>6} {copy_us:>8.2f} {fht_us:>8.2f} {dyn_us:>8.2f} {rotq}")
+        for b in (SMALL_BATCH, max(1, LARGE_ELEMS // n)):
+            r = bench_shape(n, b, dev, rotate_quant, npu_stream)
+            torch.npu.empty_cache()
+            cells = "".join(f"{r[c]:>9.2f}" if c in r else f"{'-':>9}" for c in cols)
+            print(f"{n:>6} {b:>8}{cells}")
 
 
 if __name__ == "__main__":
