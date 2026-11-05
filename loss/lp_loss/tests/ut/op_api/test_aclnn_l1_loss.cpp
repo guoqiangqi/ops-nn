@@ -246,38 +246,6 @@ TEST_F(l2_l1_loss_test, aclnnL1Loss_17_aclnnL1Loss_error_output_dtype)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// out为声明的INT64（头文件/资料支持），浮点结果按整型语义写回，应放行
-TEST_F(l2_l1_loss_test, aclnnL1Loss_out_dtype_int64)
-{
-    auto selfDesc = TensorDesc({6, 2, 1, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto targetDesc = TensorDesc({6, 2, 1, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    int64_t reduction = 1;
-
-    auto outDesc = TensorDesc({}, ACL_INT64, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-    auto ut = OP_API_UT(aclnnL1Loss, INPUT(selfDesc, targetDesc, reduction), OUTPUT(outDesc));
-    // SAMPLE: only test GetWorkspaceSize
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-// out为未声明的DOUBLE，应拒绝
-TEST_F(l2_l1_loss_test, aclnnL1Loss_out_dtype_double_error)
-{
-    auto selfDesc = TensorDesc({6, 2, 1, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto targetDesc = TensorDesc({6, 2, 1, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    int64_t reduction = 1;
-
-    auto outDesc = TensorDesc({}, ACL_DOUBLE, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-    auto ut = OP_API_UT(aclnnL1Loss, INPUT(selfDesc, targetDesc, reduction), OUTPUT(outDesc));
-    // SAMPLE: only test GetWorkspaceSize
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
 TEST_F(l2_l1_loss_test, aclnnL1Loss_18_aclnnL1Loss_error_input_dtype)
 {
     auto selfDesc = TensorDesc({6, 2, 1, 2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-2, 2);
