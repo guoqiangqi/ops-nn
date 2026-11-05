@@ -34,8 +34,14 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    # 固定随机种子，保证用例可复现
+    rng = np.random.default_rng(20261105)
     for index, shape in enumerate(shape_list):
-        tmp_input = np.random.rand(*shape) * 2 - 1
+        # |x| ∈ [2^-13, 1] 且随机符号：保证 fp16 倒数（≤8192）不溢出，
+        # 避免随机极小值导致 golden=inf、NPU 饱和到 65504 的假失败
+        magnitude = rng.uniform(2.0**-13, 1.0, size=shape)
+        sign = np.where(rng.integers(0, 2, size=shape) == 0, -1.0, 1.0)
+        tmp_input = (magnitude * sign).astype(np_type)
         tmp_golden = np.reciprocal(tmp_input.astype(np_type))
 
         tmp_input.astype(np_type).tofile(
