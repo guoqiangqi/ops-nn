@@ -64,8 +64,8 @@ struct Conv3dIntf {
     constexpr static bool kPreLoadBFlag = false;
     constexpr static bool kPreLoadABFlag = false;
     constexpr static bool kPreLoadFlag = kPreLoadAFlag || kPreLoadBFlag || kPreLoadABFlag;
-    constexpr static bool iterateMFirstFlag = ConvParam::iterOrder == 0;
-    constexpr static bool iterateNFirstFlag = ConvParam::iterOrder == 1;
+    // IterOrder removed from tilingkey: read from tilingData->iterateMNOrder at runtime
+    bool iterateMFirstRT = true;
 
     constexpr static auto formatFmap = Config::formatFmap;
     constexpr static auto formatWeight = Config::formatWeight;
@@ -94,6 +94,14 @@ struct Conv3dIntf {
     constexpr static bool groupOptNZFlag = false;
     constexpr static bool isConv3D = true;
     constexpr static bool groupOptPreloadFlag = false;
+    constexpr static int8_t convToL1Mode = static_cast<int8_t>(ConvToL1::CLOSE);
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    constexpr static bool preAllocateFlag = !(ConvParam::groupType ==
+                                              static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV));
+#else
+    constexpr static bool preAllocateFlag = false;
+#endif
 
     constexpr static uint8_t sizeOfFmap = sizeof(FmapT);
     constexpr static uint8_t sizeOfWeight = sizeof(WeightT);

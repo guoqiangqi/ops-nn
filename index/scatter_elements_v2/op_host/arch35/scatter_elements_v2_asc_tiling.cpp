@@ -18,8 +18,11 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "error_util.h"
 #include "scatter_elements_v2_base_tiling.h"
+#include "../../op_kernel/arch35/scatter_elements_v2_small_shape_tiling.h"
+#include <cstring>
 
 using namespace AscendC;
 namespace optiling {
@@ -48,9 +51,12 @@ constexpr int64_t BASE_A_MIN_BYTES = 32;
 constexpr int64_t ADAPTIVE_REDUCE_MIN_S = 32;
 constexpr int64_t ADAPTIVE_REDUCE_SMALL_A_FACTOR = 2;
 constexpr uint64_t ADAPTIVE_REDUCE_REPEAT_RATIO = 4;
+constexpr int64_t INT64_LOCAL_ADD_REPEAT_RATIO = 200;
 constexpr int64_t MIN_DATA_ELEMENTS_PER_CORE = 1024;
 constexpr int64_t MIN_SORT_ELEMENTS_PER_CORE = 1024;
 constexpr int64_t MIN_INDEX_BYTES_PER_CORE = 1024;
+constexpr int64_t SMALL_SHAPE_SIMT_LANES = 64;
+constexpr int64_t SMALL_SHAPE_MAX_UPDATES = 8192;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
 constexpr int64_t PHASE_THREAD_NUM = 1024; // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
@@ -160,8 +166,17 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     bool isDetermDtype = (reduction_ == REDUCTION_NONE) ||
                          (reduction_ == REDUCTION_ADD &&
                           SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end());
-    if (context_->GetDeterministic() && isDetermDtype) {
+    if (!isScalarUpdates_ && context_->GetDeterministic() && isDetermDtype) {
         isDeterministic_ = 1;
+    }
+
+    if (!isScalarUpdates_ && reduction_ == REDUCTION_ADD && dtype_ == ge::DT_INT64 && dataShape.GetDimNum() == 1 &&
+        dataAxis_ > 0 && allAxis_ > 0 && (allAxis_ - 1) / dataAxis_ >= INT64_LOCAL_ADD_REPEAT_RATIO) {
+        auto* platformInfo = context_->GetPlatformInfo();
+        if (platformInfo != nullptr && platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() ==
+                                           platform_ascendc::SocVersion::ASCEND950) {
+            isDeterministic_ = 1;
+        }
     }
 
     // 全局排序模板 dtype/reduction 资格：none 支持所有合法 dtype，add 支持
@@ -169,7 +184,7 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     bool isSortDetermDtype = (reduction_ == REDUCTION_NONE) ||
                              (reduction_ == REDUCTION_ADD &&
                               SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end());
-    if (context_->GetDeterministic() && isSortDetermDtype) {
+    if (!isScalarUpdates_ && context_->GetDeterministic() && isSortDetermDtype) {
         isSortDeterministic_ = 1;
     }
 
@@ -356,6 +371,7 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
     auto updatesShape = updatesShapePtr->GetStorageShape();
     int16_t updatesDimNum = static_cast<int16_t>(updatesShape.GetDimNum());
     updatesAxis_ = updatesShape.GetShapeSize();
+    isScalarUpdates_ = updatesAxis_ == 1;
 
     if (indicesDimNum != rank_) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
@@ -364,14 +380,14 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
         return ge::GRAPH_FAILED;
     }
 
-    if (indicesDimNum != updatesDimNum) {
+    if (!isScalarUpdates_ && indicesDimNum != updatesDimNum) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             opName_, "indices, updates", (std::to_string(indicesDimNum) + ", " + std::to_string(updatesDimNum)).c_str(),
             "the dimNum of indices and updates must be same");
         return ge::GRAPH_FAILED;
     }
 
-    if (!CompareShape(indicesShape, updatesShape)) {
+    if (!isScalarUpdates_ && !CompareShape(indicesShape, updatesShape)) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "indices, data", "indices_shape, data_shape",
                                                "each indices shape dim must be less than data shape");
         return ge::GRAPH_FAILED;
@@ -385,15 +401,17 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
     }
 
     // Compare the original shapes before ComputeShape folds trailing axes.
-    indicesUpdatesSameShape_ = true;
-    for (int16_t i = 0; i < indicesDimNum; ++i) {
+    indicesUpdatesSameShape_ = !isScalarUpdates_;
+    for (int16_t i = 0; indicesUpdatesSameShape_ && i < indicesDimNum; ++i) {
         if (indicesShape.GetDim(i) != updatesShape.GetDim(i)) {
             indicesUpdatesSameShape_ = false;
             break;
         }
     }
 
-    ComputeShape(dataShape, indicesShape, updatesShape);
+    // Coalescing uses the logical broadcast shape. The physical updates count
+    // remains one and never contributes an updates workspace in scalar mode.
+    ComputeShape(dataShape, indicesShape, isScalarUpdates_ ? indicesShape : updatesShape);
     ComputeStride();
 
     // shapeMode：逐维比较原始 storage shape，任一维 data != indices → SUBSET(1)
@@ -543,6 +561,29 @@ bool ScatterElementsV2AscTiling::IsSortTemplateAdmitted(int64_t aAxisCoreNum) co
     return idxNumCoreNum > aAxisCoreNum;
 }
 
+void ScatterElementsV2AscTiling::ComputeSmallShapeLaunch()
+{
+    const int64_t warpCount = Ops::Base::CeilDiv(allAxis_, SMALL_SHAPE_SIMT_LANES);
+    int64_t coreNum = 1;
+    // Balance cores and 64-lane groups per core instead of fixing updates per
+    // core. Spreading every group across cores amplifies duplicate-index writes.
+    while (coreNum * coreNum < warpCount) {
+        ++coreNum;
+    }
+    // With one index row and axis 0, distinct columns cannot write the same
+    // element. More cores help random row accesses without duplicate writers.
+    if (rank_ == 2 && dim_ == 0 && allAxis_ == static_cast<int64_t>(indicesStride_[0])) {
+        coreNum = warpCount;
+    }
+    coreNum = std::min(coreNum, totalCoreNum_);
+    const int64_t maxThreads = ScatterElements::SMALL_SHAPE_THREAD_LIMITS[rank_ - 1];
+    smallShapeThreadNum_ = std::min(
+        maxThreads, Ops::Base::CeilAlign(Ops::Base::CeilDiv(allAxis_, coreNum), SMALL_SHAPE_SIMT_LANES));
+    // Thread alignment can leave whole cores idle, especially at the hardware
+    // core limit. Keep only cores that receive at least one update.
+    usedCoreNum_ = std::min(coreNum, Ops::Base::CeilDiv(allAxis_, smallShapeThreadNum_));
+}
+
 ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
 {
     int64_t usedCoreNumAlignTotal = Ops::Base::CeilDiv(allAxis_, MAX_THREAD_NUM);
@@ -553,6 +594,9 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     usedCoreNumAlignData = Ops::Base::CeilDiv(dataAxis_, usedCoreNumAlignData);
 
     usedCoreNum_ = usedCoreNumAlignTotal > usedCoreNumAlignData ? usedCoreNumAlignTotal : usedCoreNumAlignData;
+    if (CanUseSmallShapeFast()) {
+        ComputeSmallShapeLaunch();
+    }
 
     const int64_t localDcacheSize = isDeterministic_ ? DETERM_DCACHE_SIZE : NON_DETERM_DCACHE_SIZE;
     const int64_t localReservedSize = localDcacheSize + SIMT_UB_RES_SIZE;
@@ -602,7 +646,15 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         maxSortDim = ubSize_ / sortElementSize;
         int64_t maxBaseS = maxSortDim / minBaseA;
         baseS_ = FindMaxBaseSize(1, std::min(midAxis_, maxBaseS), minBaseA);
-        if (baseS_ > 0) {
+        if (baseS_ > 0 && dtype_ == ge::DT_INT64 && reduction_ == REDUCTION_ADD) {
+            const int64_t sTileCount = Ops::Base::CeilDiv(midAxis_, baseS_);
+            const int64_t sTilesPerCore = Ops::Base::CeilDiv(sTileCount, usedCoreNum_);
+            indicesNormBlockData_ = sTilesPerCore > midAxis_ / baseS_ ? midAxis_ : sTilesPerCore * baseS_;
+            indicesUsedCoreNum_ = Ops::Base::CeilDiv(midAxis_, indicesNormBlockData_);
+            indicesTailBlockData_ = midAxis_ - (indicesUsedCoreNum_ - 1) * indicesNormBlockData_;
+            usedCoreNum_ = indicesUsedCoreNum_;
+            localADim = 1;
+        } else if (baseS_ > 0) {
             int64_t aSplitDim = afterAxis_;
             if (preAxis_ > afterAxis_) {
                 aSplitDim = preAxis_;
@@ -707,6 +759,7 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     tilingData_.set_allAxis(allAxis_);
     tilingData_.set_dataAxis(dataAxis_);
     tilingData_.set_updatesAxis(updatesAxis_);
+    tilingData_.set_isScalarUpdates(isScalarUpdates_);
     tilingData_.set_indicesUpdatesSameShape(indicesUpdatesSameShape_);
     tilingData_.set_dataStride(dataStride_);
     tilingData_.set_indicesStride(indicesStride_);
@@ -726,6 +779,14 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
 }
 
 ge::graphStatus ScatterElementsV2AscTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+
+bool ScatterElementsV2AscTiling::CanUseSmallShapeFast() const
+{
+    return !isScalarUpdates_ && !context_->GetDeterministic() && reduction_ == REDUCTION_NONE && rank_ >= 1 &&
+           rank_ <= static_cast<int16_t>(ScatterElements::SMALL_SHAPE_MAX_RANK) && allAxis_ > 0 &&
+           allAxis_ <= SMALL_SHAPE_MAX_UPDATES && dataAxis_ > 0 && dataAxis_ <= MAX_INT32_NUM && updatesAxis_ > 0 &&
+           updatesAxis_ <= MAX_INT32_NUM;
+}
 
 uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
 {
@@ -754,6 +815,9 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
     if (isSortDeterm_) {
         tilingKey += SCAC_ELE_SORT_KEY_PREFIX;
     }
+    if (CanUseSmallShapeFast()) {
+        tilingKey += 2000000;
+    }
     return tilingKey;
 }
 
@@ -764,7 +828,7 @@ ge::graphStatus ScatterElementsV2AscTiling::GetWorkspaceSize()
         workspaceSize_ += wsUserSize_; // 排序模板 userWs（SortLib ws + linearIdx/sorted/perm[+srcPos]）
     } else if (castTypeSize_ != 0) {
         int64_t dataWsSize = Ops::Base::CeilAlign(dataAxis_ * castTypeSize_, GM_ALIGN);
-        int64_t updatesWsSize = Ops::Base::CeilAlign(updatesAxis_ * castTypeSize_, GM_ALIGN);
+        int64_t updatesWsSize = isScalarUpdates_ ? 0 : Ops::Base::CeilAlign(updatesAxis_ * castTypeSize_, GM_ALIGN);
         workspaceSize_ += dataWsSize + updatesWsSize;
     }
     return ge::GRAPH_SUCCESS;
@@ -793,6 +857,31 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
         context_->SetBlockDim(usedCoreNum_);
     }
     context_->SetScheduleMode(1);
+    if (CanUseSmallShapeFast()) {
+        ScatterElements::ScatterElementsV2SmallShapeTiling fastTiling{};
+        fastTiling.allAxis = static_cast<uint32_t>(allAxis_);
+        fastTiling.rank = static_cast<uint32_t>(rank_);
+        fastTiling.dim = static_cast<uint32_t>(dim_);
+        fastTiling.threads = static_cast<uint32_t>(smallShapeThreadNum_);
+        fastTiling.dataStride = static_cast<uint32_t>(dataStride_[0]);
+        fastTiling.indicesStride = static_cast<uint32_t>(indicesStride_[0]);
+        fastTiling.updatesStride = static_cast<uint32_t>(updatesStride_[0]);
+        fastTiling.axisStride = dim_ == rank_ - 1 ? 1 : static_cast<uint32_t>(dataStride_[dim_]);
+        for (int16_t d = 0; d < rank_; ++d) {
+            const uint32_t stride = d == rank_ - 1 ? 1 : static_cast<uint32_t>(dataStride_[d]);
+            fastTiling.targetStrides[d] = d == dim_ ? 0 : stride;
+            if (d < rank_ - 1) {
+                fastTiling.indicesStrides[d] = static_cast<uint32_t>(indicesStride_[d]);
+                fastTiling.updatesStrides[d] = static_cast<uint32_t>(updatesStride_[d]);
+            }
+        }
+        if (context_->GetRawTilingData()->GetCapacity() < sizeof(fastTiling)) {
+            return ge::GRAPH_FAILED;
+        }
+        std::memcpy(context_->GetRawTilingData()->GetData(), &fastTiling, sizeof(fastTiling));
+        context_->GetRawTilingData()->SetDataSize(sizeof(fastTiling));
+        return context_->SetLocalMemorySize(ubSize_ + SIMT_UB_RES_SIZE);
+    }
     int64_t localMemorySize = isSortDeterm_ ? globalSortLocalMemorySize_ : ubSize_ + SIMT_UB_RES_SIZE;
     auto res = context_->SetLocalMemorySize(localMemorySize);
     if (res != ge::GRAPH_SUCCESS) {
@@ -839,12 +928,14 @@ void ScatterElementsV2AscTiling::DumpTilingInfo()
     info << ", allAxis: " << tilingData_.get_allAxis();
     info << ", dataAxis: " << tilingData_.get_dataAxis();
     info << ", updatesAxis: " << tilingData_.get_updatesAxis();
+    info << ", isScalarUpdates: " << tilingData_.get_isScalarUpdates();
     info << ", indicesUpdatesSameShape: " << tilingData_.get_indicesUpdatesSameShape();
     info << ", enableAdaptiveReduce: " << tilingData_.get_enableAdaptiveReduce();
     info << ", preAxis: " << tilingData_.get_preAxis();
     info << ", midAxis: " << tilingData_.get_midAxis();
     info << ", afterAxis: " << tilingData_.get_afterAxis();
     info << ", indicesUsedCoreNum: " << tilingData_.get_indicesUsedCoreNum();
+    info << ", splitScatterAxis: " << (isDeterministic_ && dtype_ == ge::DT_INT64 && reduction_ == REDUCTION_ADD);
     info << ", indicesNormBlockData: " << tilingData_.get_indicesNormBlockData();
     info << ", indicesTailBlockData: " << tilingData_.get_indicesTailBlockData();
     info << ", baseS: " << tilingData_.get_baseS();

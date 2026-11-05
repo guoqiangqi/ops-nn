@@ -77,6 +77,7 @@ TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
 TILING_DATA_FIELD_DEF_STRUCT(ScatterElementsV2SortTilingData, sortTiling);
 TILING_DATA_FIELD_DEF(int64_t, indicesUpdatesSameShape);
 TILING_DATA_FIELD_DEF(int64_t, enableAdaptiveReduce);
+TILING_DATA_FIELD_DEF(int64_t, isScalarUpdates);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)
@@ -112,6 +113,8 @@ protected:
     bool IsSortTemplateAdmitted(int64_t aAxisCoreNum) const;
     bool IsSortAdmittedInt() const;
     bool IsSortAdmittedFloat(int64_t aAxisCoreNum) const;
+    bool CanUseSmallShapeFast() const;
+    void ComputeSmallShapeLaunch();
 
 private:
     int16_t dim_ = 0;
@@ -121,10 +124,12 @@ private:
     int64_t globalSortLocalMemorySize_ = 0;
     int64_t totalCoreNum_ = 0;
     int64_t usedCoreNum_ = 0;
+    int64_t smallShapeThreadNum_ = 0;
     int64_t loopLength_ = 0;
     int64_t allAxis_ = 1;
     int64_t dataAxis_ = 1;
     int64_t updatesAxis_ = 1;
+    bool isScalarUpdates_ = false;
     bool indicesUpdatesSameShape_ = false;
     bool enableAdaptiveReduce_ = false;
     int64_t castTypeSize_ = 0;

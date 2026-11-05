@@ -60,9 +60,9 @@ constexpr uint64_t G_MASK_6 = 0x3f;
 constexpr uint64_t G_NINTH_BIT_MASK = 0x100;
 
 // L0 buffer half sizes (bytes) for ping-pong double buffering
-constexpr uint32_t G_L0A_HALF_BYTES = ASC_L0A_SIZE / 2; // 32KB, L0A single buffer half
-constexpr uint32_t G_L0B_HALF_BYTES = ASC_L0B_SIZE / 2; // 32KB, L0B single buffer half
-constexpr uint32_t G_L0C_HALF_BYTES = ASC_L0C_SIZE / 2; // 128KB, L0C single buffer half
+constexpr uint32_t G_L0A_HALF_BYTES = 32768;  // 32KB, L0A single buffer half
+constexpr uint32_t G_L0B_HALF_BYTES = 32768;  // 32KB, L0B single buffer half
+constexpr uint32_t G_L0C_HALF_BYTES = 131072; // 128KB, L0C single buffer half
 // M_MTE1 event id base for L0A/L0B ping-pong (uses base and base+1)
 constexpr uint16_t G_MTE1_EVENT_BASE = 6;
 
@@ -132,12 +132,10 @@ struct DefaultConvCfg {
     static constexpr int8_t weightTiling = 0; // FULLLOAD_BL1
     static constexpr int8_t l1PingPong = 3;   // ALL_OPEN
     static constexpr int8_t l0PingPong = 3;   // ALL_OPEN
-    static constexpr int8_t iterOrder = 0;
     static constexpr int8_t enableSmallChannel = 0;
     static constexpr int8_t weightUbTrans = 0;
     static constexpr int8_t fmapCopyMode = 0;
     static constexpr int8_t innerBatch = 0;
-    static constexpr int8_t disContinuous = 0;
 };
 
 template <class CONV_CFG = DefaultConvCfg, typename DTYPE = half, ConvFormat FmapFormat = ConvFormat::NCHW>
@@ -809,10 +807,10 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
                 if (kIt + curK > kTotal)
                     curK = kTotal - kIt;
 
-                LocalTensor<DTYPE> al0(TPosition::A2, pingPongFlag * G_L0A_HALF_BYTES,
-                                       G_L0A_HALF_BYTES / sizeof(DTYPE));
-                LocalTensor<DTYPE> bl0(TPosition::B2, pingPongFlag * G_L0B_HALF_BYTES,
-                                       G_L0B_HALF_BYTES / sizeof(DTYPE));
+                constexpr uint32_t L0A_HALF = G_L0A_HALF_BYTES;
+                constexpr uint32_t L0B_HALF = G_L0B_HALF_BYTES;
+                LocalTensor<DTYPE> al0(TPosition::A2, pingPongFlag * L0A_HALF, L0A_HALF / sizeof(DTYPE));
+                LocalTensor<DTYPE> bl0(TPosition::B2, pingPongFlag * L0B_HALF, L0B_HALF / sizeof(DTYPE));
 
                 uint16_t mte1Flag = pingPongFlag + G_MTE1_EVENT_BASE;
                 WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(mte1Flag));
