@@ -36,8 +36,7 @@ bool BucketizeV2SimtTiling::IsCapable()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto curNpuArch = platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
-        if (curNpuArch != NpuArch::DAV_RESV &&
-            !Ops::NN::OpTiling::IsSimtSupportedNpuArch(curNpuArch)) {
+        if (curNpuArch != NpuArch::DAV_RESV && !Ops::NN::OpTiling::IsSimtSupportedNpuArch(curNpuArch)) {
             return false;
         }
     }
