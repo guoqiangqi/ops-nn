@@ -1820,6 +1820,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/scatter_nd_sub/README.md">scatter_nd_sub</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据indices指定的索引位置，将updates中的值从var中逐元素减去，并将结果写回var（in-place）。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/sparse_fill_empty_rows/README.md">sparse_fill_empty_rows</a></td>
     <td>✓</td>
     <td>✗</td>
