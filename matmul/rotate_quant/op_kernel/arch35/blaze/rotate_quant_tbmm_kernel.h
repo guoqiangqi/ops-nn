@@ -25,9 +25,9 @@
 
 namespace RotateQuantNS {
 
-template <uint64_t L0COutModel, class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
+template <uint64_t L0COutModel, class X_TYPE, class Y_TYPE, class SCALE_TYPE>
 __aicore__ inline void RotateQuantTbmmKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM,
-                                                  GM_ADDR scaleGM, GM_ADDR workspaceGM,
+                                                  GM_ADDR scaleGM,
                                                   const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
 {
     static_assert(L0COutModel == Blaze::Gemm::ND_ALIG_1V1_FIXPIPE ||
@@ -91,24 +91,22 @@ __aicore__ inline void RotateQuantTbmmKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM_
     params.schParams.mBaseTailSplitCnt = params.schParams.nBaseTailSplitCnt = 1;
     params.schParams.mTailCnt = params.schParams.nTailCnt = 1;
 
-    // This fused path passes its intermediate result directly through UB.
-    (void)workspaceGM;
     MatmulKernel kernel;
     kernel(params);
 }
 
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
+template <class X_TYPE, class Y_TYPE, class SCALE_TYPE>
 __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM,
-                                              GM_ADDR scaleGM, GM_ADDR workspaceGM,
+                                              GM_ADDR scaleGM,
                                               const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
 {
     // Host validates this ratio against the MIX kernel type selected by the entry.
     if (tilingData.aivNumRatio == 1) {
-        RotateQuantTbmmKernelImpl<Blaze::Gemm::ND_ALIG_1V1_FIXPIPE, X_TYPE, Y_TYPE, SCALE_TYPE, C_LAYOUT>(
-            xGM, rotGM, alphaGM, yGM, scaleGM, workspaceGM, tilingData);
+        RotateQuantTbmmKernelImpl<Blaze::Gemm::ND_ALIG_1V1_FIXPIPE, X_TYPE, Y_TYPE, SCALE_TYPE>(
+            xGM, rotGM, alphaGM, yGM, scaleGM, tilingData);
     } else if (tilingData.aivNumRatio == 2) {
-        RotateQuantTbmmKernelImpl<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, X_TYPE, Y_TYPE, SCALE_TYPE, C_LAYOUT>(
-            xGM, rotGM, alphaGM, yGM, scaleGM, workspaceGM, tilingData);
+        RotateQuantTbmmKernelImpl<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, X_TYPE, Y_TYPE, SCALE_TYPE>(
+            xGM, rotGM, alphaGM, yGM, scaleGM, tilingData);
     }
 }
 

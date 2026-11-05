@@ -25,6 +25,8 @@
 
 using namespace std;
 
+constexpr size_t ROTATE_QUANT_SYS_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
+
 struct RotateQuantArch35Data {
     string case_name;
     string compile_info;
@@ -152,6 +154,11 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
             EXPECT_EQ(data->ubStageCount, test_params.expectedUbStageCount) << test_params.case_name;
         }
         const bool mxBlaze = test_params.yDataType != Ops::NN::DT_HIFLOAT4;
+        auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
+        ASSERT_NE(workspaceSizes, nullptr);
+        const size_t expectedWorkspace = ROTATE_QUANT_SYS_WORKSPACE_BYTES +
+            (mxBlaze ? 0 : static_cast<size_t>(data->M) * data->N * sizeof(float));
+        EXPECT_EQ(workspaceSizes[0], expectedWorkspace);
         if (mxBlaze) {
             EXPECT_LE(data->mL1 * data->K, 16384);
             const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
@@ -684,6 +691,10 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         auto data = reinterpret_cast<const RotateQuantAptOpt::RotateQuantAptTilingData*>(
             tiling_context->GetRawTilingData()->GetData());
         EXPECT_EQ(data->groupMode, 1);
+        auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
+        ASSERT_NE(workspaceSizes, nullptr);
+        EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES +
+                                      static_cast<size_t>(data->M) * data->N * sizeof(float));
         EXPECT_EQ(data->ubStageCount, 1);
         EXPECT_EQ(data->groupNum, groupNum);
         EXPECT_EQ(data->groupListType, groupType);

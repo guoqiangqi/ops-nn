@@ -31,18 +31,6 @@ using RotateQuantAptOpt::RotateQuantAptTilingData;
 namespace RotateQuantNS {
 
 template <class X_TYPE, class Y_TYPE, class SCALE_TYPE>
-__aicore__ inline void RunMxRotateQuant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale,
-                                       GM_ADDR workspace, const RotateQuantAptTilingData& tilingData)
-{
-    __gm__ uint8_t* userWorkspace = GetUserWorkspace(workspace);
-    if (userWorkspace == nullptr) {
-        return;
-    }
-    RotateQuantTbmmKernel<X_TYPE, Y_TYPE, SCALE_TYPE, asc::te::nd_ext_layout_ptn>(
-        x, rot, alpha, y, scale, userWorkspace, tilingData);
-}
-
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE>
 __aicore__ inline void RunOrdinaryRotateQuant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale,
                                              GM_ADDR workspace, const RotateQuantAptTilingData& tilingData)
 {
@@ -52,10 +40,10 @@ __aicore__ inline void RunOrdinaryRotateQuant(GM_ADDR x, GM_ADDR rot, GM_ADDR al
         RotateQuantCmctKernel<X_TYPE, Y_TYPE, SCALE_TYPE, Cmct::Gemm::layout::RowMajor>(
             x, rot, alpha, y, scale, workspace, tilingData);
     } else {
-        RunMxRotateQuant<X_TYPE, Y_TYPE, SCALE_TYPE>(x, rot, alpha, y, scale, workspace, tilingData);
+        RotateQuantTbmmKernel<X_TYPE, Y_TYPE, SCALE_TYPE>(x, rot, alpha, y, scale, tilingData);
     }
 #else
-    RunMxRotateQuant<X_TYPE, Y_TYPE, SCALE_TYPE>(x, rot, alpha, y, scale, workspace, tilingData);
+    RotateQuantTbmmKernel<X_TYPE, Y_TYPE, SCALE_TYPE>(x, rot, alpha, y, scale, tilingData);
 #endif
 }
 

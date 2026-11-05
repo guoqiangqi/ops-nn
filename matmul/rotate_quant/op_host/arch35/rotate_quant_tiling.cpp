@@ -823,8 +823,11 @@ uint64_t RotateQuantAptTiling::GetTilingKey() const
 
 ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = SYS_WORKSPACE_SIZE +
-                     static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * ELEMENT_BYTES_32BIT;
+    workspaceSize_ = SYS_WORKSPACE_SIZE;
+    if (!IsMxBlaze()) {
+        workspaceSize_ +=
+            static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * ELEMENT_BYTES_32BIT;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
