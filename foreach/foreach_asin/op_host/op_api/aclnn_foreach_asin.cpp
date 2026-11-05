@@ -9,8 +9,10 @@
  */
 
 #include "aclnn_foreach_asin.h"
+#include <algorithm>
 #include "foreach_asin.h"
 #include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
+#include "../../foreach_utils/op_host/foreach_chunk_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
@@ -151,9 +153,22 @@ static aclnnStatus ExecForeachAsinGetWorkspaceSize(const aclTensorList* x, const
     auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用l0算子ForeachAsin进行计算，输出到连续buffer
-    auto result = l0op::ForeachAsin(contiguousTensors, contiguousOut, uniqueExecutor.get());
-    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 调用l0算子ForeachAsin进行计算，输出到连续buffer。
+    // list 超过单个 kernel 上限时分片下发，每片不超过 FOREACH_MAX_TENSOR_NUM。
+    const uint64_t totalTensorNum = contiguousTensors->Size();
+    if (totalTensorNum <= FOREACH_MAX_TENSOR_NUM) {
+        auto result = l0op::ForeachAsin(contiguousTensors, contiguousOut, uniqueExecutor.get());
+        CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        for (uint64_t begin = 0; begin < totalTensorNum; begin += FOREACH_MAX_TENSOR_NUM) {
+            const uint64_t count = std::min<uint64_t>(FOREACH_MAX_TENSOR_NUM, totalTensorNum - begin);
+            auto tensorsSub = ForeachMakeSubTensorList(contiguousTensors, begin, count, uniqueExecutor.get());
+            auto outSub = ForeachMakeSubTensorList(contiguousOut, begin, count, uniqueExecutor.get());
+            CHECK_RET(tensorsSub != nullptr && outSub != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto result = l0op::ForeachAsin(tensorsSub, outSub, uniqueExecutor.get());
+            CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+    }
 
     // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
     CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);

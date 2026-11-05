@@ -42,3 +42,65 @@ TEST_F(l2_foreach_neg_test, ascend910B2_foreach_neg_test_non_contiguous)
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
+
+// single kernel upper bound
+TEST_F(l2_foreach_neg_test, ascend910B2_foreach_neg_test_list_length_256)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto xList = TensorListDesc(256, x);
+    auto outList = TensorListDesc(256, out);
+
+    auto ut = OP_API_UT(aclnnForeachNeg, INPUT(xList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+// one tensor beyond the single kernel upper bound, must be split into two launches
+TEST_F(l2_foreach_neg_test, ascend910B2_foreach_neg_test_list_length_257)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto xList = TensorListDesc(257, x);
+    auto outList = TensorListDesc(257, out);
+
+    auto ut = OP_API_UT(aclnnForeachNeg, INPUT(xList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_foreach_neg_test, ascend910B2_foreach_neg_test_list_length_300)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto xList = TensorListDesc(300, x);
+    auto outList = TensorListDesc(300, out);
+
+    auto ut = OP_API_UT(aclnnForeachNeg, INPUT(xList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_foreach_neg_test, ascend910B2_foreach_neg_test_list_length_257_non_contiguous)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 0, {4, 2}).ValueRange(-1, 1);
+    auto out = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 0, {4, 2}).Precision(0.001, 0.001);
+    auto xList = TensorListDesc(257, x);
+    auto outList = TensorListDesc(257, out);
+
+    auto ut = OP_API_UT(aclnnForeachNeg, INPUT(xList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_foreach_neg_test, ascend910B2_foreach_neg_test_list_length_mismatch_257)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto xList = TensorListDesc(257, x);
+    auto outList = TensorListDesc(256, out);
+
+    auto ut = OP_API_UT(aclnnForeachNeg, INPUT(xList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
