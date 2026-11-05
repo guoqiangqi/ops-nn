@@ -1240,6 +1240,48 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2InferShapeRangeDynamicKernelStrideDila
     ASSERT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), targetRange);
 }
 
+// 动态卷积核上界未知时，下界使用最小合法输出范围，不把 -1 代入卷积公式。
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2InferShapeRangeDynamicKernelUnknownUpperBound)
+{
+    auto inferShapeRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape_range;
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+
+    gert::Shape xMin = {1, 32, 8, 8, 8};
+    gert::Shape xMax = {1, 32, 64, 64, 64};
+    gert::Shape wMin = {16, 32, 3, 3, 3};
+    gert::Shape wMax = {16, 32, -1, -1, -1};
+    gert::Shape yMin;
+    gert::Shape yMax;
+    gert::Range<gert::Shape> xRange(&xMin, &xMax);
+    gert::Range<gert::Shape> wRange(&wMin, &wMax);
+    gert::Range<gert::Shape> yRange(&yMin, &yMax);
+
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInputNum(2)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .InputShapeRanges({&xRange, &wRange})
+                      .OutputShapeRanges({&yRange})
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                                  {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .Build();
+
+    ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
+    // kernel=3 时上界为 64-3+1=62；kernel 上界未知时下界保守取 1。
+    gert::Shape targetMin = {1, 16, 1, 1, 1};
+    gert::Shape targetMax = {1, 16, 62, 62, 62};
+    gert::Range<gert::Shape> targetRange(&targetMin, &targetMax);
+    ASSERT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), targetRange);
+}
+
 // InferDataType：y dtype 与 x 一致（融合pass透传fp32/bf16/fp16/hifloat8，服务图模式）
 TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2InferDataTypeFollowX)
 {

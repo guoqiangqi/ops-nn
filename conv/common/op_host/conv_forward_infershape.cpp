@@ -1293,6 +1293,8 @@ static void GetConvOutShapeRangeNeedInfer(size_t dimIdx, ConvOpInfo& opInfo, std
 
     int64_t low = inRange[idx].first;
     int64_t high = inRange[idx].second;
+    int64_t dynamicRangeLowerBound = (low == ZERO_TENSOR_DYN_RANGE_LOWER_BOUND) ? ZERO_TENSOR_DYN_RANGE_LOWER_BOUND :
+                                                                                  DYN_RANGE_LOWER_BOUND;
     if (kernel.first == 0) {
         outRange[idx].first = 0;
     }
@@ -1303,15 +1305,16 @@ static void GetConvOutShapeRangeNeedInfer(size_t dimIdx, ConvOpInfo& opInfo, std
         outRange[idx].second = (high + stride - 1) / stride;
     } else {
         // 输出随输入增大、随卷积核增大而减小，动态范围两端需交叉配对。
-        // kernel.first 为 0 时保留零 Tensor 的既有下界语义。
-        outRange[idx].first = kernel.first != 0 ? (low + pad - dilation * (kernel.second - 1) - 1) / stride + 1 : 0;
+        // kernel.first 为 0 时保留零 Tensor 语义；kernel.second 为 -1 时下界退化到最小合法范围。
+        outRange[idx].first = kernel.first == 0 ? 0 :
+                                                  (kernel.second == UNKNOWN_DIM_VALUE_ ?
+                                                       dynamicRangeLowerBound :
+                                                       (low + pad - dilation * (kernel.second - 1) - 1) / stride + 1);
         outRange[idx].second = kernel.first != 0 ? (high + pad - dilation * (kernel.first - 1) - 1) / stride + 1 :
                                                    (kernel.second != 0 ?
                                                         (high + pad - dilation * (kernel.second - 1) - 1) / stride + 1 :
                                                         0);
     }
-    int64_t dynamicRangeLowerBound = (low == ZERO_TENSOR_DYN_RANGE_LOWER_BOUND) ? ZERO_TENSOR_DYN_RANGE_LOWER_BOUND :
-                                                                                  DYN_RANGE_LOWER_BOUND;
     outRange[idx].first = std::max(outRange[idx].first, dynamicRangeLowerBound);
     if (high == UNKNOWN_DIM_VALUE_) {
         outRange[idx].second = high;

@@ -925,9 +925,13 @@ static bool SetConv3DOutRangeForDim(int64_t padBefore, int64_t padAfter, int64_t
     const int64_t high = inRange.second;
     int64_t numerator = 0;
     // 输出随输入增大、随卷积核增大而减小；下界取最小输入和最大卷积核。
-    if (!CalcConv3DNumerator(low, padBefore, padAfter, dilation, kernel.second, numerator) ||
-        __builtin_add_overflow(numerator / stride, 1, &outRange.first) != 0) {
-        return false;
+    if (kernel.second == UNKNOWN_DIM_VALUE_) {
+        outRange.first = DYNAMIC_RANGE_LOWER_BOUND;
+    } else {
+        if (!CalcConv3DNumerator(low, padBefore, padAfter, dilation, kernel.second, numerator) ||
+            __builtin_add_overflow(numerator / stride, 1, &outRange.first) != 0) {
+            return false;
+        }
     }
     if (high == UNKNOWN_DIM_VALUE_) {
         outRange.second = high;
