@@ -151,7 +151,8 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
     const int64_t indicesMaxNum = indicesMaxShape->GetDim(0);
     const int64_t indicesRankDim = indicesMaxShape->GetDim(1);
 
-    if (elementsNum == 0 && (indicesMinNum > 0 || indicesMaxNum > 0)) {
+    // Only the lower bound can prove that every runtime input is non-empty.
+    if (elementsNum == 0 && indicesMinNum > 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices", "non-empty",
                                               "indices must be empty when dense_shape contains a zero dimension");
         return ge::GRAPH_FAILED;
