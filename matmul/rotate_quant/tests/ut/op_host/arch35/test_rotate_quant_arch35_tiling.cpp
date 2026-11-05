@@ -146,11 +146,20 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
             EXPECT_EQ(data->tailML1, test_params.expectedTailML1);
             EXPECT_EQ(tiling_context->GetBlockDim(), 32);
         }
-        if (data->aivNumRatio == 2) {
+        const bool mxBlaze = test_params.yDataType != Ops::NN::DT_HIFLOAT4;
+        if (mxBlaze) {
             EXPECT_LE(data->mL1 * data->K, 16384);
+            const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
+            const uint64_t rotationBytes = static_cast<uint64_t>(data->K) * data->K * 2;
+            EXPECT_LE(2 * (alignedM * data->K * 2 + rotationBytes), stoull(aicore_spec.at("l1_size")));
+            EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
+            EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
+            // Fixed BF16/output/MX regions plus the staged scale rows must fit in actual UB.
+            EXPECT_LE(52736UL + static_cast<uint64_t>(data->mL1) * 32, stoull(aicore_spec.at("ub_size")));
         }
-        const uint32_t l0Buffers = data->aivNumRatio == 1 ? 1 : 2;
-        EXPECT_LE(data->baseK * data->baseN * 2, 65536 / l0Buffers);
+        const uint32_t l0Buffers = mxBlaze || data->aivNumRatio == 2 ? 2 : 1;
+        EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2,
+                  stoull(aicore_spec.at("l0_b_size")) / l0Buffers);
         if (data->K == 256) {
             EXPECT_EQ(data->baseK, 64);
             EXPECT_LE(data->mL1, 64);
@@ -187,7 +196,7 @@ static const string COMPILE_INFO_950_BAD_RATIO = R"({
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";
 
-// Exercise the retained 1:1 CMCT route alongside the Ascend950 Blaze cases.
+// Exercise the 1:1 MX Blaze route and the retained HiFloat4 CMCT route.
 static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, bool multiRot,
                                                   uint32_t vectorCores = 32)
 {
@@ -354,7 +363,7 @@ static vector<RotateQuantArch35Data> MakeEffectiveMOverflowCases()
             data.scale_shape = {{boundary.m, scalePairs, 2}, {boundary.m, scalePairs, 2}};
             data.expect_status = boundary.status;
             if (boundary.status == ge::GRAPH_SUCCESS) {
-                data.expectedML1 = isDav920Series ? 1024 : 512;
+                data.expectedML1 = 512;
                 data.expectedTailML1 = data.expectedML1 - boundary.tailOffset;
             }
             cases.push_back(data);
@@ -437,6 +446,50 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
 static const auto dav920SeriesRegressionCases = MakeDav920SeriesRegressionCases();
 INSTANTIATE_TEST_SUITE_P(RotateQuantDav920SeriesRegressionCases, TilingRotateQuantArch35,
                          testing::ValuesIn(dav920SeriesRegressionCases));
+
+static vector<RotateQuantArch35Data> MakeMxResourceBoundaryCases()
+{
+    struct ResourceBoundary {
+        const char* resource;
+        uint64_t bytes;
+        bool succeeds;
+        bool minimumRows;
+    };
+    const ResourceBoundary boundaries[] = {
+        {"UB_SIZE", 53248, true, true},
+        {"UB_SIZE", 53247, false, false},
+        {"L1_SIZE", 73728, true, true},
+        {"L1_SIZE", 73727, false, false},
+        {"L0A_SIZE", 8192, true, true},
+        {"L0A_SIZE", 8191, false, false},
+        {"L0B_SIZE", 8192, true, false},
+        {"L0B_SIZE", 8191, false, false},
+        {"L0C_SIZE", 16384, true, true},
+        {"L0C_SIZE", 16383, false, false},
+    };
+    vector<RotateQuantArch35Data> cases;
+    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        for (const auto& boundary : boundaries) {
+            auto data = MakeDav920SeriesCase(soc, false, false);
+            data.case_name += "_" + string(boundary.resource) + "_" + to_string(boundary.bytes);
+            const string key = "\"" + string(boundary.resource) + "\": ";
+            const size_t begin = data.compile_info.find(key) + key.size();
+            const size_t end = data.compile_info.find_first_of(",}", begin);
+            data.compile_info.replace(begin, end - begin, to_string(boundary.bytes));
+            data.expect_status = boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+            if (boundary.minimumRows) {
+                data.expectedML1 = 16;
+                data.expectedTailML1 = 3;
+            }
+            cases.push_back(data);
+        }
+    }
+    return cases;
+}
+
+static const auto mxResourceBoundaryCases = MakeMxResourceBoundaryCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantMxResourceBoundaryCases, TilingRotateQuantArch35,
+                          testing::ValuesIn(mxResourceBoundaryCases));
 
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType, ge::DataType groupDtype,
                                ge::graphStatus expected, bool hasAlpha = true, const string& socVersion = "Ascend950",

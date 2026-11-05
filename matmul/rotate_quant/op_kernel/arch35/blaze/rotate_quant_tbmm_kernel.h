@@ -25,18 +25,21 @@
 
 namespace RotateQuantNS {
 
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
-__aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM,
-                                              GM_ADDR scaleGM, GM_ADDR workspaceGM,
-                                              const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
+template <uint64_t L0COutModel, class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
+__aicore__ inline void RotateQuantTbmmKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM,
+                                                  GM_ADDR scaleGM, GM_ADDR workspaceGM,
+                                                  const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
 {
+    static_assert(L0COutModel == Blaze::Gemm::ND_ALIG_1V1_FIXPIPE ||
+                  L0COutModel == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE,
+                  "RotateQuant requires a single- or dual-AIV Fixpipe output mode");
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
     using Layout = asc::te::nd_ext_layout_ptn;
     constexpr bool BATCH_INTERLEAVED = true;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, 0, false, true,
                                                                          BATCH_INTERLEAVED>;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<
-        Blaze::Gemm::ND_ALIG_1V1_FIXPIPE, 0, Blaze::Gemm::KernelMmadMultiBlockTBMM,
+        L0COutModel, 0, Blaze::Gemm::KernelMmadMultiBlockTBMM,
         static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1)>;
     // The Cube output is BF16 even when x and rotation contain FP16 values.
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, X_TYPE, Layout, X_TYPE, Layout,
@@ -60,7 +63,7 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
     params.mmadParams.kL0 = tilingData.baseK;
     params.mmadParams.l1Stages = 2;
     params.mmadParams.l0cStages = 2;
-    params.mmadParams.splitM = 0;
+    params.mmadParams.splitM = L0COutModel == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
     params.mmadParams.ubDB = 1;
 
     params.epilogueParams = {yGM,
@@ -91,6 +94,21 @@ __aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
     (void)workspaceGM;
     MatmulKernel kernel;
     kernel(params);
+}
+
+template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
+__aicore__ inline void RotateQuantTbmmKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM,
+                                              GM_ADDR scaleGM, GM_ADDR workspaceGM,
+                                              const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
+{
+    // Host validates this ratio against the MIX kernel type selected by the entry.
+    if (tilingData.aivNumRatio == 1) {
+        RotateQuantTbmmKernelImpl<Blaze::Gemm::ND_ALIG_1V1_FIXPIPE, X_TYPE, Y_TYPE, SCALE_TYPE, C_LAYOUT>(
+            xGM, rotGM, alphaGM, yGM, scaleGM, workspaceGM, tilingData);
+    } else if (tilingData.aivNumRatio == 2) {
+        RotateQuantTbmmKernelImpl<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, X_TYPE, Y_TYPE, SCALE_TYPE, C_LAYOUT>(
+            xGM, rotGM, alphaGM, yGM, scaleGM, workspaceGM, tilingData);
+    }
 }
 
 } // namespace RotateQuantNS

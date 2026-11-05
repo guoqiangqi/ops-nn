@@ -83,6 +83,12 @@ constexpr uint64_t ROT_TYPE_SINGLE = 1;
 
 constexpr uint32_t ELEMENT_BYTES_16BIT = 2;
 constexpr uint32_t ELEMENT_BYTES_32BIT = 4;
+constexpr uint32_t MX_GROUP_SIZE = 32;
+constexpr uint32_t MX_SCALE_ROW_BYTES = 32;
+// Match the fixed BF16 input, FP8-sized output and MX scratch regions in the epilogue.
+constexpr uint32_t MX_SCALE_ELEMENTS = EPILOGUE_ELEMENTS / MX_GROUP_SIZE;
+constexpr uint32_t MX_FIXED_UB_BYTES = EPILOGUE_ELEMENTS * (ELEMENT_BYTES_16BIT + sizeof(int8_t)) +
+                                       MX_SCALE_ELEMENTS * (3 * ELEMENT_BYTES_16BIT + sizeof(int8_t));
 constexpr uint32_t SINGLE_ROTATION_B_SIZE = 1;
 constexpr uint32_t SCHEDULE_MODE_STATIC = 1;
 constexpr int32_t TEMPLATE_PRIORITY = 0;
@@ -163,6 +169,7 @@ void RotateQuantAptTiling::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo_.l0ASize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0BSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0CSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo_.ubSize);
     compileInfo_.aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfo_.aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo_.npuArch = ascendcPlatform.GetCurNpuArch();
@@ -627,8 +634,44 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
+bool RotateQuantAptTiling::IsMxBlaze() const
+{
+    return !inputParams_.groupMode && context_->GetOutputDesc(Y_INDEX)->GetDataType() != Ops::NN::DT_HIFLOAT4;
+}
+
+bool RotateQuantAptTiling::SetMxBaseBlockTiling()
+{
+    const uint64_t r = tilingData_.K;
+    const uint64_t rotBytes = r * r * ELEMENT_BYTES_16BIT;
+    if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes || compileInfo_.ubSize <= MX_FIXED_UB_BYTES) {
+        return false;
+    }
+
+    // The common Tensor API Block has two L0/L1 stages on both supported SoCs.
+    uint64_t maxBaseK = compileInfo_.l0BSize / DOUBLE_BUFFER / r / ELEMENT_BYTES_16BIT;
+    maxBaseK = maxBaseK / MIN_M * MIN_M;
+    if (maxBaseK == 0) {
+        return false;
+    }
+    tilingData_.baseK = static_cast<uint32_t>(std::min(r, maxBaseK));
+    tilingData_.baseN = tilingData_.nL1;
+    const uint64_t l1Rows = (compileInfo_.l1Size - DOUBLE_BUFFER * rotBytes) /
+                            (DOUBLE_BUFFER * r * ELEMENT_BYTES_16BIT);
+    const uint64_t l0ARows = compileInfo_.l0ASize / DOUBLE_BUFFER / tilingData_.baseK / ELEMENT_BYTES_16BIT;
+    const uint64_t l0CRows = compileInfo_.l0CSize / DOUBLE_BUFFER / r / ELEMENT_BYTES_32BIT;
+    const uint64_t ubRows = (compileInfo_.ubSize - MX_FIXED_UB_BYTES) / MX_SCALE_ROW_BYTES;
+    // Keep the existing whole-tile budget; split-M does not enlarge the Cube tile.
+    const uint64_t maxRows = std::min({l1Rows, l0ARows, l0CRows, ubRows,
+                                       static_cast<uint64_t>(EPILOGUE_ELEMENTS) / r});
+    tilingData_.baseM = static_cast<uint32_t>(maxRows / MIN_M * MIN_M);
+    return tilingData_.baseM != 0;
+}
+
 bool RotateQuantAptTiling::SetBaseBlockTiling()
 {
+    if (IsMxBlaze()) {
+        return SetMxBaseBlockTiling();
+    }
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
     uint32_t maxBaseM = std::numeric_limits<uint32_t>::max();
@@ -667,7 +710,7 @@ bool RotateQuantAptTiling::SetMatmulTiling()
 {
     tilingData_.kL1 = tilingData_.K;
     tilingData_.nL1 = tilingData_.K;
-    // Record the core ratio; kernel routing remains architecture-specific.
+    // Match the MIX launch profile; the MX wrapper uses it to select split-M delivery.
     tilingData_.aivNumRatio = IsDav920Series(compileInfo_.npuArch) ? 1 : AIC_AIV_RATIO_950;
     if (!SetBaseBlockTiling()) {
         return false;
@@ -708,7 +751,7 @@ bool RotateQuantAptTiling::SetMatmulTiling()
             totalEffectiveM > std::numeric_limits<uint32_t>::max(),
             OP_LOGE(inputParams_.opName, "M * (N / K) must not exceed UINT32_MAX for ordinary shared rotation."),
             return false);
-        uint32_t mL1Max = static_cast<uint32_t>(
+        uint32_t mL1Max = IsMxBlaze() ? tilingData_.baseM : static_cast<uint32_t>(
             (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /
             (tilingData_.kL1 * ELEMENT_BYTES_16BIT));
         uint64_t mL1PerCore = (totalEffectiveM + totalCoreNum - 1) / totalCoreNum;
