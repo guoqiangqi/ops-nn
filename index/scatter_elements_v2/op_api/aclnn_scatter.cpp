@@ -621,7 +621,9 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     }
 
     aicoreSupport = aicoreSupport && (curArch != NpuArch::DAV_2002);
-    scatterAddRegbaseSupport = scatterAddRegbaseSupport && (reduction == REDUCTION_ADD) && flagRebase;
+    // Keep Ascend 960 on ScatterElementsV2 until the ScatterAdd shortcut is registered there.
+    scatterAddRegbaseSupport = scatterAddRegbaseSupport && (reduction == REDUCTION_ADD) &&
+                               Ops::NN::AclnnUtil::IsRegbase(curArch);
 
     int64_t selfDimNum = static_cast<int64_t>(selfContiguous->GetViewShape().GetDimNum());
     int64_t dimFinal = GetFinalDim(dim, selfDimNum);
@@ -829,6 +831,14 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
 {
     CHECK_COND(IsValidScatterReduce(reduce), ACLNN_ERR_PARAM_INVALID,
                "reduce must be one of [0(none), 1(add), 2(mul), 3(max), 4(min), 5(mean)].");
+
+    // The arch35 kernel reused on 960 always includes self in add/mul reductions.
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202) &&
+        (reduce == REDUCE_ADD || reduce == REDUCE_MUL)) {
+        CHECK_COND(includeSelf, ACLNN_ERR_PARAM_INVALID,
+                   "ScatterReduce add/mul on Ascend 960 requires include_self=true.");
+    }
 
     // Tensor.scatter_reduce clones self before calling ACLNN with self == out.
     // Specialize only that bounded, contiguous FP32 sum path. Other APIs and
