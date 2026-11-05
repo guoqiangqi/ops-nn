@@ -18,6 +18,7 @@
     do {                             \
         if (!(cond)) {               \
             return_expr;             \
+            goto cleanup;            \
         }                            \
     } while (0)
 
@@ -218,9 +219,40 @@ int main()
         aclrtFree(workspaceAddr);
     }
 
-    aclrtDestroyStream(stream);
+    return 0;
+
+cleanup:
+    if (grad_output != nullptr)
+        aclDestroyTensor(grad_output);
+    if (input != nullptr)
+        aclDestroyTensor(input);
+    if (scale != nullptr)
+        aclDestroyTensor(scale);
+    if (shift != nullptr)
+        aclDestroyTensor(shift);
+    if (grad_input != nullptr)
+        aclDestroyTensor(grad_input);
+    if (grad_scale != nullptr)
+        aclDestroyTensor(grad_scale);
+    if (grad_shift != nullptr)
+        aclDestroyTensor(grad_shift);
+    if (grad_outputDeviceAddr != nullptr)
+        aclrtFree(grad_outputDeviceAddr);
+    if (inputDeviceAddr != nullptr)
+        aclrtFree(inputDeviceAddr);
+    if (scaleDeviceAddr != nullptr)
+        aclrtFree(scaleDeviceAddr);
+    if (shiftDeviceAddr != nullptr)
+        aclrtFree(shiftDeviceAddr);
+    if (grad_inputDeviceAddr != nullptr)
+        aclrtFree(grad_inputDeviceAddr);
+    if (grad_scaleDeviceAddr != nullptr)
+        aclrtFree(grad_scaleDeviceAddr);
+    if (grad_shiftDeviceAddr != nullptr)
+        aclrtFree(grad_shiftDeviceAddr);
+    if (stream != nullptr)
+        aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-
-    return 0;
+    return -1;
 }

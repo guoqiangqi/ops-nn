@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持（通过 regbase 独立配置注册，非 legacy ini/json 路径）
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -188,52 +188,8 @@ aclnnStatus aclnnModulateBackward(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>返回码</th>
-      <th>码值</th>
-      <th>描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>grad_output、input或grad_input为空指针。</td>
-    </tr>
-    <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
-      <td>grad_output、input、scale、shift、grad_input、grad_scale或grad_shift的数据类型不在支持范围内。</td>
-    </tr>
-    <tr>
-      <td>input、scale、shift、grad_input、grad_scale或grad_shift的数据类型与grad_output的数据类型不一致。</td>
-    </tr>
-    <tr>
-      <td>grad_output、input、scale、shift、grad_input、grad_scale或grad_shift的数据格式不是ND。</td>
-    </tr>
-    <tr>
-      <td>grad_output或input不是3维。</td>
-    </tr>
-    <tr>
-      <td>grad_output、input与grad_input的shape不一致。</td>
-    </tr>
-    <tr>
-      <td>scale或shift不是2维，或者shape与grad_output不满足约束。</td>
-    </tr>
-    <tr>
-      <td>grad_scale与scale的shape不一致，grad_shift与shift的shape不一致，或者提供grad_scale但未提供scale、提供grad_shift但未提供shift。</td>
-    </tr>
-    <tr>
-      <td>grad_output为空Tensor时，scale或shift不是空Tensor。</td>
-    </tr>
-  </tbody>
-  </table>
+  返回值仅表示本接口的执行状态，具体入参校验错误请参考第一段接口 aclnnModulateBackwardGetWorkspaceSize 的错误码表。
+
 
 ## aclnnModulateBackward
 
@@ -271,6 +227,38 @@ aclnnStatus aclnnModulateBackward(
 - **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
+  第一段接口完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 130px">
+  <col style="width: 650px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的grad_output或input是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>输入和输出的数据类型和数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>input、scale、shift之间的shape不满足约束。</td>
+    </tr>
+    <tr>
+      <td>输入维度超过3维</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## 约束说明
 
@@ -484,3 +472,8 @@ int main()
     return 0;
 }
 ```
+
+## 约束说明补充
+
+- 架构注册：ascend910b/ascend910_93 通过 op_host/config/ 的 ini/json 注册；ascend950 通过 OpDef 内 regbase 独立配置注册（modulate_grad_def.cpp）。
+- proto 导出：算子 proto 文件由构建系统自动生成（ascendc_op_para_size 等），不在交付件中单独提供。

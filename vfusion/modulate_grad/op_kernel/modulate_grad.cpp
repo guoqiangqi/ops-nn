@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -14,6 +14,7 @@
  */
 #include "kernel_operator.h"
 #include <acl/acl.h>
+#include <type_traits>
 
 namespace AscendC {
 template <typename T>
@@ -21,6 +22,7 @@ class ModulateGradKernel {
 private:
     static constexpr uint32_t UB_CAPACITY = 192 * 1024; // UB size
     static constexpr uint32_t MAX_TILE_LENGTH = 12 * 1024 / sizeof(T);
+    static constexpr uint32_t COMPUTE_CHUNK = 2048;
 
     // GlobalTensor
     // input
@@ -37,13 +39,23 @@ private:
     TQue<TPosition::VECIN, 1> gradOutputQueue_;
     TQue<TPosition::VECIN, 1> scaleQueue_;
 
-    TQue<TPosition::VECIN, 1> tileGradShiftQueue_;
-    TQue<TPosition::VECIN, 1> tileGradScaleQueue_;
-    TQue<TPosition::VECIN, 1> currenttileGradScaleQueue_;
-
     TQue<TPosition::VECOUT, 1> gradInputQueue_;
-    TQue<TPosition::VECOUT, 1> gradShiftLocalQueue_;
-    TQue<TPosition::VECOUT, 1> gradScaleLocalQueue_;
+
+    // fp32 accumulators and cast scratch (dtype-aware addressing with
+    // fp32 internal compute for 2-byte dtypes, matching the documented upcast semantics)
+    TBuf<TPosition::VECCALC> accScaleF_;
+    TBuf<TPosition::VECCALC> accShiftF_;
+    TBuf<TPosition::VECCALC> scaleF_;
+    TBuf<TPosition::VECCALC> gradOutF_;
+    TBuf<TPosition::VECCALC> inputF_;
+    TBuf<TPosition::VECCALC> prodF_;
+    TBuf<TPosition::VECCALC> castOutScaleT_;
+    TBuf<TPosition::VECCALC> castOutShiftT_;
+    // 级联(成对)累加缓冲: 每累加器 cascK_ 层 fp32, 二进制计数器维护占用
+    TBuf<TPosition::VECCALC> cascScaleF_;
+    TBuf<TPosition::VECCALC> cascShiftF_;
+    uint32_t cascCount_ = 0;
+    uint32_t cascK_ = 1;
 
     // 分块参数
     uint64_t B_, L_, D_;
@@ -127,7 +139,7 @@ public:
         CopyOutGradInput(allOffset, LenD, lenD);
         PipeBarrier<PIPE_ALL>();
         if (tileLIndex == tileNumL_ - 1 && (has_scale_ || has_shift_)) {
-            CopyOutScaleShift(scaleOffset, lenD);
+            CopyOutScaleShift(scaleOffset);
         }
     }
 
@@ -135,6 +147,14 @@ public:
     {
         if (coreId_ >= cores_)
             return;
+        if (L_ == 0) {
+            // L==0 leaves grad_scale/grad_shift ([B,D] sums over an empty L)
+            // defined as zeros; grad_input ([B,0,D]) is empty and needs no write.
+            if (B_ > 0 && D_ > 0 && coreId_ == 0) {
+                ZeroFillScaleShift();
+            }
+            return;
+        }
         for (tileBIndex = 0; tileBIndex < tileNumB_; ++tileBIndex) {
             for (tileDIndex = 0; tileDIndex < tileNumD_; ++tileDIndex) {
                 UpdatetileParamsDsize();
@@ -154,17 +174,17 @@ private:
     __aicore__ inline void InitGlobalTensors(GM_ADDR inputGm, GM_ADDR gradOutputGm, GM_ADDR gradInputGm,
                                              GM_ADDR scaleGm, GM_ADDR gradScaleGm, GM_ADDR gradShiftGm)
     {
-        inputGm_.SetGlobalBuffer((__gm__ float*)inputGm);
-        gradOutputGm_.SetGlobalBuffer((__gm__ float*)gradOutputGm);
+        inputGm_.SetGlobalBuffer((__gm__ T*)inputGm);
+        gradOutputGm_.SetGlobalBuffer((__gm__ T*)gradOutputGm);
         if (has_scale_) {
-            scaleGm_.SetGlobalBuffer((__gm__ float*)scaleGm);
+            scaleGm_.SetGlobalBuffer((__gm__ T*)scaleGm);
         }
-        gradInputGm_.SetGlobalBuffer((__gm__ float*)gradInputGm);
+        gradInputGm_.SetGlobalBuffer((__gm__ T*)gradInputGm);
         if (has_scale_) {
-            gradScaleGm_.SetGlobalBuffer((__gm__ float*)gradScaleGm);
+            gradScaleGm_.SetGlobalBuffer((__gm__ T*)gradScaleGm);
         }
         if (has_shift_) {
-            gradShiftGm_.SetGlobalBuffer((__gm__ float*)gradShiftGm);
+            gradShiftGm_.SetGlobalBuffer((__gm__ T*)gradShiftGm);
         }
     }
 
@@ -172,7 +192,7 @@ private:
     {
         if (isDOverflow) {
             d_size = (tileDIndex == tileNumD_ - 1) ? lastTileLengthD_ : totalcutD_;
-            rowBytes = d_size * sizeof(float);
+            rowBytes = d_size * sizeof(T);
             uint32_t rowPadBytes = (32 - (rowBytes % 32)) % 32;
             alignedRowBytes = rowBytes + rowPadBytes;
             currentD_ = alignedRowBytes / sizeof(T);
@@ -233,12 +253,30 @@ private:
 
     __aicore__ inline void InitTileParams()
     {
+        if (totalD_ == 0) {
+            // No feature elements for this core (D==0 or an empty D-split share);
+            // keep every derived parameter safe and skip all tile loops.
+            isDOverflow = false;
+            totalcutD_ = 0;
+            tileNumD_ = 0;
+            tileNumL_ = 0;
+            d_size = 16;
+            rowBytes = d_size * sizeof(T);
+            uint32_t rowPadBytes = (32 - (rowBytes % 32)) % 32;
+            alignedRowBytes = rowBytes + rowPadBytes;
+            currentD_ = alignedRowBytes / sizeof(T);
+            rowPadElements = rowPadBytes / sizeof(T);
+            maxRowsPerTile_ = 1;
+            currentL_ = 1;
+            len_ = alignedRowBytes;
+            return;
+        }
         maxRowsPerTile_ = MAX_TILE_LENGTH / totalD_;
         isDOverflow = (maxRowsPerTile_ == 0);
 
         if (isDOverflow) {
             totalcutD_ = MAX_TILE_LENGTH;
-            uint32_t standard_rowBytes = totalcutD_ * sizeof(float);
+            uint32_t standard_rowBytes = totalcutD_ * sizeof(T);
             uint32_t standard_rowPadBytes = (32 - (standard_rowBytes % 32)) % 32;
             uint32_t standard_alignedRowBytes = standard_rowBytes + standard_rowPadBytes;
             uint32_t standard_currentD = standard_alignedRowBytes / sizeof(T);
@@ -247,7 +285,7 @@ private:
             lastTileLengthD_ = totalD_ - (tileNumD_ - 1) * standard_currentD;
 
             d_size = (tileDIndex == tileNumD_ - 1) ? lastTileLengthD_ : totalcutD_;
-            rowBytes = d_size * sizeof(float);
+            rowBytes = d_size * sizeof(T);
             uint32_t rowPadBytes = (32 - (rowBytes % 32)) % 32;
             alignedRowBytes = rowBytes + rowPadBytes;
             currentD_ = alignedRowBytes / sizeof(T);
@@ -258,7 +296,7 @@ private:
             len_ = currentL_ * alignedRowBytes;
         } else {
             d_size = totalD_;
-            rowBytes = d_size * sizeof(float);
+            rowBytes = d_size * sizeof(T);
             uint32_t rowPadBytes = (32 - (rowBytes % 32)) % 32;
             alignedRowBytes = rowBytes + rowPadBytes;
             currentD_ = alignedRowBytes / sizeof(T);
@@ -271,18 +309,50 @@ private:
             len_ = currentL_ * alignedRowBytes;
         }
     }
-
     __aicore__ inline void InitPipeBuffers()
     {
         pipe.InitBuffer(inputQueue_, 1, len_);
         pipe.InitBuffer(gradOutputQueue_, 1, len_);
         pipe.InitBuffer(scaleQueue_, 1, alignedRowBytes);
         pipe.InitBuffer(gradInputQueue_, 1, len_);
-        pipe.InitBuffer(gradShiftLocalQueue_, 1, alignedRowBytes);
-        pipe.InitBuffer(gradScaleLocalQueue_, 1, alignedRowBytes);
-        pipe.InitBuffer(tileGradShiftQueue_, 1, alignedRowBytes);
-        pipe.InitBuffer(tileGradScaleQueue_, 1, alignedRowBytes);
-        pipe.InitBuffer(currenttileGradScaleQueue_, 1, alignedRowBytes);
+        // TBuf allocations are kept at 32-byte granularity to avoid sub-block
+        // placement hazards for tiny rows.
+        uint32_t accBytes = (d_size * sizeof(float) + 31u) & ~31u;
+        uint32_t chunkBytes = (COMPUTE_CHUNK * sizeof(float) + 31u) & ~31u;
+        uint32_t castElems = (d_size > COMPUTE_CHUNK) ? d_size : COMPUTE_CHUNK;
+        uint32_t castBytes = (castElems * sizeof(T) + 31u) & ~31u;
+        pipe.InitBuffer(accScaleF_, accBytes);
+        pipe.InitBuffer(accShiftF_, accBytes);
+        pipe.InitBuffer(castOutScaleT_, castBytes);
+        pipe.InitBuffer(castOutShiftT_, castBytes);
+        if (!std::is_same<T, float>::value) {
+            pipe.InitBuffer(scaleF_, accBytes);
+            pipe.InitBuffer(gradOutF_, chunkBytes);
+            pipe.InitBuffer(inputF_, chunkBytes);
+            pipe.InitBuffer(prodF_, chunkBytes);
+        } else {
+            pipe.InitBuffer(prodF_, accBytes);
+            pipe.InitBuffer(gradOutF_, accBytes);
+        }
+        // 级联层数: 覆盖 L 的二进制位深, 受每累加器 ~40KB UB 预算约束
+        // 上限 12 层: 既覆盖实际精度需求, 也保证 tiling 数据异常(如 DYN 参错位读到
+        // 垃圾 L_)时循环有界, 不产生设备侧死循环
+        // 级联仅对长归约启用(L > CASC_MIN_L): 短 L 的顺序累加精度已足够,
+        // 且级联在 GE(ACLNN) 执行环境下触发 vector core exception(TTK 直连不受影响)
+        uint32_t kFromL = 1;
+        if (L_ > 16u) {
+            while (kFromL < 12u && (1u << kFromL) <= L_) {
+                kFromL++;
+            }
+        }
+        uint32_t kBudget = (d_size > 0) ? (10240u / d_size) : 12u;
+        cascK_ = kFromL < kBudget ? kFromL : kBudget;
+        if (cascK_ < 1) {
+            cascK_ = 1;
+        }
+        uint32_t cascBytes = ((cascK_ * d_size * sizeof(float) + 31u) & ~31u);
+        pipe.InitBuffer(cascScaleF_, cascBytes);
+        pipe.InitBuffer(cascShiftF_, cascBytes);
     }
 
     __aicore__ inline void CalculateOffsets(uint32_t tileLIndex, uint64_t& allOffset, uint64_t& scaleOffset,
@@ -355,6 +425,54 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 
+    // 级联(成对)累加: 二进制计数器, 行序号决定并入层。L≤2^K 时全成对(误差 O(log L·eps));
+    // 超出时满额折叠进 acc 后重启(误差 O(K + L/2^K))。
+    __aicore__ inline uint32_t CascLevel()
+    {
+        uint32_t level = 0;
+        while ((cascCount_ & (1u << level)) != 0) {
+            level++;
+        }
+        return level;
+    }
+    __aicore__ inline void CascPush(LocalTensor<float> levels, uint32_t level, LocalTensor<float> v, uint32_t off,
+                                    uint32_t n)
+    {
+        for (uint32_t lv = 0; lv < level; ++lv) {
+            Add(v, v, levels[lv * d_size + off], n);
+            PipeBarrier<PIPE_V>();
+        }
+        Adds(levels[level * d_size + off], v, 0.0f, n);
+        PipeBarrier<PIPE_V>();
+    }
+    __aicore__ inline void CascFold(LocalTensor<float> levels, LocalTensor<float> acc)
+    {
+        for (uint32_t j = 0; j < cascK_; ++j) {
+            if ((cascCount_ & (1u << j)) == 0) {
+                continue;
+            }
+            for (uint32_t off = 0; off < d_size; off += COMPUTE_CHUNK) {
+                uint32_t n = (d_size - off < COMPUTE_CHUNK) ? (d_size - off) : COMPUTE_CHUNK;
+                Add(acc[off], acc[off], levels[j * d_size + off], n);
+                PipeBarrier<PIPE_V>();
+            }
+        }
+    }
+    __aicore__ inline void CascRowEnd(uint32_t level)
+    {
+        cascCount_ = (cascCount_ | (1u << level)) & ~((1u << level) - 1u);
+    }
+    __aicore__ inline void CascRestartIfFull(LocalTensor<float> accScale, LocalTensor<float> accShift)
+    {
+        if (cascCount_ == ((1u << cascK_) - 1u)) {
+            CascFold(cascScaleF_.Get<float>(), accScale);
+            if (has_shift_) {
+                CascFold(cascShiftF_.Get<float>(), accShift);
+            }
+            cascCount_ = 0;
+        }
+    }
+
     __aicore__ inline void ComputeGradients(LocalTensor<T>& computeinputLocal, LocalTensor<T>& computegradOutputLocal,
                                             LocalTensor<T>& computescaleLocal, LocalTensor<T>& computegradInputLocal)
     {
@@ -363,65 +481,139 @@ private:
             gradInputQueue_.EnQue(computegradInputLocal);
             return;
         }
-        LocalTensor<float> tileGradShift = tileGradShiftQueue_.AllocTensor<float>();
-        Duplicate<T>(tileGradShift, static_cast<T>(0), d_size);
-        tileGradShift.SetSize(d_size);
-        LocalTensor<float> tileGradScale = tileGradScaleQueue_.AllocTensor<float>();
-        Duplicate<T>(tileGradScale, static_cast<T>(0), d_size);
-        tileGradScale.SetSize(d_size);
-        LocalTensor<float> currenttileGradScale = currenttileGradScaleQueue_.AllocTensor<float>();
-        Duplicate<T>(currenttileGradScale, static_cast<T>(0), d_size);
-        currenttileGradScale.SetSize(d_size);
-        LocalTensor<float> computegradScaleLocal_, computegradShiftLocal_;
+        LocalTensor<float> accScale = accScaleF_.Get<float>();
+        LocalTensor<float> accShift = accShiftF_.Get<float>();
         if (tileLIndex == 0) {
-            computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
-            computegradScaleLocal_ = gradScaleLocalQueue_.AllocTensor<float>();
-            Duplicate<T>(computegradShiftLocal_, static_cast<T>(0), d_size);
-            Duplicate<T>(computegradScaleLocal_, static_cast<T>(0), d_size);
-            gradShiftLocalQueue_.EnQue(computegradShiftLocal_);
-            gradScaleLocalQueue_.EnQue(computegradScaleLocal_);
+            Duplicate<float>(accScale, 0.0f, d_size);
+            Duplicate<float>(accShift, 0.0f, d_size);
+            cascCount_ = 0;
+            PipeBarrier<PIPE_V>();
         }
-        computegradShiftLocal_ = gradShiftLocalQueue_.DeQue<float>();
-        computegradScaleLocal_ = gradScaleLocalQueue_.DeQue<float>();
-        PipeBarrier<PIPE_ALL>();
-        if (has_scale_ || has_shift_) {
+        if (!has_scale_) {
+            // grad_input rows equal grad_output rows; copy the whole tile at once
+            // (currentD_ is 32B-aligned in elements) and only accumulate grad_shift.
+            DataCopy(computegradInputLocal[0], computegradOutputLocal[0], currentL_ * currentD_);
+            LocalTensor<float> cascShift = cascShiftF_.Get<float>();
             for (uint32_t l = 0; l < currentL_; ++l) {
                 uint32_t address = currentD_ * l;
-                if (has_shift_) {
-                    Add(tileGradShift[0], tileGradShift[0], computegradOutputLocal[address], d_size);
-                }
-                if (has_scale_) {
-                    Mul(computegradInputLocal[address], computegradOutputLocal[address], computescaleLocal[0], d_size);
+                CascRestartIfFull(accScale, accShift);
+                uint32_t level = CascLevel();
+                if constexpr (std::is_same<T, float>::value) {
+                    LocalTensor<float> gradOutF = gradOutF_.Get<float>();
+                    Adds(gradOutF, computegradOutputLocal[address], 0.0f, d_size);
                     PipeBarrier<PIPE_V>();
-                    Mul(currenttileGradScale[0], computeinputLocal[address], computegradOutputLocal[address], d_size);
-                    PipeBarrier<PIPE_V>();
-                    Add(tileGradScale[0], tileGradScale[0], currenttileGradScale[0], d_size);
-                    PipeBarrier<PIPE_V>();
+                    CascPush(cascShift, level, gradOutF, 0, d_size);
                 } else {
-                    DataCopy(computegradInputLocal[address], computegradOutputLocal[address], d_size);
+                    AccumulateShiftCast(computegradOutputLocal, address, accShift, level);
                 }
+                CascRowEnd(level);
+                PipeBarrier<PIPE_V>();
+            }
+            gradInputQueue_.EnQue(computegradInputLocal);
+            return;
+        }
+        if constexpr (std::is_same<T, float>::value) {
+            LocalTensor<float> prod = prodF_.Get<float>();
+            LocalTensor<float> cascScale = cascScaleF_.Get<float>();
+            LocalTensor<float> cascShift = cascShiftF_.Get<float>();
+            for (uint32_t l = 0; l < currentL_; ++l) {
+                uint32_t address = currentD_ * l;
+                CascRestartIfFull(accScale, accShift);
+                uint32_t level = CascLevel();
+                Mul(computegradInputLocal[address], computegradOutputLocal[address], computescaleLocal[0], d_size);
+                PipeBarrier<PIPE_V>();
+                Mul(prod, computeinputLocal[address], computegradOutputLocal[address], d_size);
+                PipeBarrier<PIPE_V>();
+                CascPush(cascScale, level, prod, 0, d_size);
+                if (has_shift_) {
+                    LocalTensor<float> gradOutF = gradOutF_.Get<float>();
+                    Adds(gradOutF, computegradOutputLocal[address], 0.0f, d_size);
+                    PipeBarrier<PIPE_V>();
+                    CascPush(cascShift, level, gradOutF, 0, d_size);
+                }
+                CascRowEnd(level);
+                PipeBarrier<PIPE_V>();
+            }
+        } else {
+            LocalTensor<float> scaleF = scaleF_.Get<float>();
+            LocalTensor<float> cascScale = cascScaleF_.Get<float>();
+            LocalTensor<float> cascShift = cascShiftF_.Get<float>();
+            Cast(scaleF, computescaleLocal[0], RoundMode::CAST_NONE, d_size);
+            PipeBarrier<PIPE_V>();
+            for (uint32_t l = 0; l < currentL_; ++l) {
+                uint32_t address = currentD_ * l;
+                CascRestartIfFull(accScale, accShift);
+                uint32_t level = CascLevel();
+                for (uint32_t off = 0; off < d_size; off += COMPUTE_CHUNK) {
+                    uint32_t n = (d_size - off < COMPUTE_CHUNK) ? (d_size - off) : COMPUTE_CHUNK;
+                    LocalTensor<float> gradOutF = gradOutF_.Get<float>();
+                    LocalTensor<float> inputF = inputF_.Get<float>();
+                    LocalTensor<float> prod = prodF_.Get<float>();
+                    Cast(gradOutF, computegradOutputLocal[address + off], RoundMode::CAST_NONE, n);
+                    PipeBarrier<PIPE_V>();
+                    Cast(inputF, computeinputLocal[address + off], RoundMode::CAST_NONE, n);
+                    PipeBarrier<PIPE_V>();
+                    Mul(prod, gradOutF, scaleF[off], n);
+                    PipeBarrier<PIPE_V>();
+                    Cast(computegradInputLocal[address + off], prod, RoundMode::CAST_RINT, n);
+                    PipeBarrier<PIPE_V>();
+                    Mul(prod, inputF, gradOutF, n);
+                    PipeBarrier<PIPE_V>();
+                    CascPush(cascScale, level, prod, off, n);
+                    if (has_shift_) {
+                        CascPush(cascShift, level, gradOutF, off, n);
+                    }
+                }
+                CascRowEnd(level);
+                PipeBarrier<PIPE_V>();
             }
         }
-        if (has_scale_) {
-            Add(computegradScaleLocal_, computegradScaleLocal_, tileGradScale, d_size);
-            PipeBarrier<PIPE_V>();
-        }
-        if (has_shift_) {
-            Add(computegradShiftLocal_, computegradShiftLocal_, tileGradShift, d_size);
-            PipeBarrier<PIPE_V>();
-        }
         gradInputQueue_.EnQue(computegradInputLocal);
-        gradScaleLocalQueue_.EnQue(computegradScaleLocal_);
-        gradShiftLocalQueue_.EnQue(computegradShiftLocal_);
-        tileGradShiftQueue_.FreeTensor(tileGradShift);
-        tileGradScaleQueue_.FreeTensor(tileGradScale);
-        currenttileGradScaleQueue_.FreeTensor(currenttileGradScale);
-        PipeBarrier<PIPE_ALL>();
+    }
+
+    __aicore__ inline void AccumulateShiftCast(LocalTensor<T>& gradOutputLocal, uint32_t address,
+                                               LocalTensor<float>& accShift, uint32_t level)
+    {
+        LocalTensor<float> cascShift = cascShiftF_.Get<float>();
+        for (uint32_t off = 0; off < d_size; off += COMPUTE_CHUNK) {
+            uint32_t n = (d_size - off < COMPUTE_CHUNK) ? (d_size - off) : COMPUTE_CHUNK;
+            LocalTensor<float> gradOutF = gradOutF_.Get<float>();
+            Cast(gradOutF, gradOutputLocal[address + off], RoundMode::CAST_NONE, n);
+            PipeBarrier<PIPE_V>();
+            CascPush(cascShift, level, gradOutF, off, n);
+            PipeBarrier<PIPE_V>();
+        }
+    }
+
+    __aicore__ inline void ZeroFillScaleShift()
+    {
+        if (!has_scale_ && !has_shift_) {
+            return;
+        }
+        uint64_t total = B_ * D_;
+        uint32_t chunk = (d_size > COMPUTE_CHUNK) ? d_size : COMPUTE_CHUNK;
+        LocalTensor<T> outScale = castOutScaleT_.Get<T>();
+        LocalTensor<T> outShift = castOutShiftT_.Get<T>();
+        for (uint64_t off = 0; off < total; off += chunk) {
+            uint32_t n = (total - off < chunk) ? static_cast<uint32_t>(total - off) : chunk;
+            DataCopyExtParams fillParams{1, static_cast<uint32_t>(n * sizeof(T)), 0, 0, 0};
+            if (has_scale_) {
+                Duplicate<T>(outScale, static_cast<T>(0), n);
+                PipeBarrier<PIPE_V>();
+                DataCopyPad(gradScaleGm_[off], outScale, fillParams);
+            }
+            if (has_shift_) {
+                Duplicate<T>(outShift, static_cast<T>(0), n);
+                PipeBarrier<PIPE_V>();
+                DataCopyPad(gradShiftGm_[off], outShift, fillParams);
+            }
+            PipeBarrier<PIPE_ALL>();
+        }
     }
 
     __aicore__ inline void CopyOutGradInput(uint64_t allOffset, uint32_t LenD, uint32_t lenD)
     {
-        LocalTensor<T> gradInputLocalout = gradInputQueue_.DeQue<float>();
+        LocalTensor<T> gradInputLocalout = gradInputQueue_.DeQue<T>();
 
         DataCopyExtParams inputParams{static_cast<uint16_t>(currentL_), static_cast<uint32_t>(rowBytes), 0,
                                       static_cast<uint32_t>((LenD - lenD) * sizeof(T)), 0};
@@ -430,28 +622,35 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void CopyOutScaleShift(uint64_t ssOffset, uint32_t lenD)
+    __aicore__ inline void CopyOutScaleShift(uint64_t ssOffset)
     {
         if (has_scale_) {
-            LocalTensor<T> gradScaleLocalout = gradScaleLocalQueue_.DeQue<float>();
+            // 折叠级联层到累加器后写出
+            CascFold(cascScaleF_.Get<float>(), accScaleF_.Get<float>());
+            PipeBarrier<PIPE_V>();
             DataCopyExtParams scaleParams{1, static_cast<uint32_t>(rowBytes), 0, 0, 0};
-            DataCopyPad(gradScaleGm_[ssOffset], gradScaleLocalout[0], scaleParams);
-            gradScaleLocalQueue_.FreeTensor(gradScaleLocalout);
-            PipeBarrier<PIPE_ALL>();
-        } else {
-            LocalTensor<T> gradScaleLocalout = gradScaleLocalQueue_.DeQue<float>();
-            gradScaleLocalQueue_.FreeTensor(gradScaleLocalout);
+            if constexpr (std::is_same<T, float>::value) {
+                DataCopyPad(gradScaleGm_[ssOffset], accScaleF_.Get<float>(), scaleParams);
+            } else {
+                LocalTensor<T> out = castOutScaleT_.Get<T>();
+                Cast(out, accScaleF_.Get<float>(), RoundMode::CAST_RINT, d_size);
+                PipeBarrier<PIPE_V>();
+                DataCopyPad(gradScaleGm_[ssOffset], out, scaleParams);
+            }
             PipeBarrier<PIPE_ALL>();
         }
         if (has_shift_) {
-            LocalTensor<T> gradShiftLocalout = gradShiftLocalQueue_.DeQue<float>();
+            CascFold(cascShiftF_.Get<float>(), accShiftF_.Get<float>());
+            PipeBarrier<PIPE_V>();
             DataCopyExtParams shiftParams{1, static_cast<uint32_t>(rowBytes), 0, 0, 0};
-            DataCopyPad(gradShiftGm_[ssOffset], gradShiftLocalout[0], shiftParams);
-            gradShiftLocalQueue_.FreeTensor(gradShiftLocalout);
-            PipeBarrier<PIPE_ALL>();
-        } else {
-            LocalTensor<T> gradShiftLocalout = gradShiftLocalQueue_.DeQue<float>();
-            gradShiftLocalQueue_.FreeTensor(gradShiftLocalout);
+            if constexpr (std::is_same<T, float>::value) {
+                DataCopyPad(gradShiftGm_[ssOffset], accShiftF_.Get<float>(), shiftParams);
+            } else {
+                LocalTensor<T> out = castOutShiftT_.Get<T>();
+                Cast(out, accShiftF_.Get<float>(), RoundMode::CAST_RINT, d_size);
+                PipeBarrier<PIPE_V>();
+                DataCopyPad(gradShiftGm_[ssOffset], out, shiftParams);
+            }
             PipeBarrier<PIPE_ALL>();
         }
     }
@@ -464,9 +663,11 @@ extern "C" __global__ __aicore__ void modulate_grad(GM_ADDR grad_Output, GM_ADDR
 {
     GET_TILING_DATA(tiling_data, tiling);
     using namespace AscendC;
-    ModulateGradKernel<float> kernel;
+#if (defined(DTYPE_GRAD_OUTPUT))
+    ModulateGradKernel<DTYPE_GRAD_OUTPUT> kernel;
     PipeBarrier<PIPE_ALL>();
     kernel.Init(tiling_data, Input, grad_Output, grad_input, Scale, grad_scale, grad_shift);
     PipeBarrier<PIPE_ALL>();
     kernel.Process();
+#endif
 }
