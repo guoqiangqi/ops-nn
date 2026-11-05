@@ -100,6 +100,8 @@ private:
     int64_t blockFactor_;
     int64_t blockTailFactor_;
     int64_t tileMaxCount_ = 0;
+    // N-2T: number of pass2 reverse seeds already issued inside MergeScale.
+    int64_t kIssued_ = 0;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -198,7 +200,10 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
         const int64_t tileCount = loopNum + (loopTail != 0);
         if (tileCount != 0) {
             const int64_t lastTile = tileCount - 1;
-            for (int64_t revSeed = 0; revSeed < tileCount && revSeed < prefetchDepth; ++revSeed) {
+            // N-2T: revSeed starts from kIssued_ — tiles already pre-seeded
+            // inside MergeScale (under the merge window). kIssued_=0 means
+            // MergeScale didn't run (early return) → full seed loop.
+            for (int64_t revSeed = kIssued_; revSeed < tileCount && revSeed < prefetchDepth; ++revSeed) {
                 const int64_t seed = lastTile - revSeed;
                 const int64_t seedLen = (seed == loopNum && loopTail != 0) ? loopTail : ubFactor;
                 CopyInX(seedLen, segStart + seed * ubFactor);
@@ -389,6 +394,40 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+
+    // N-2T: pre-issue pass2's first consumed tiles (the LAST tiles, where
+    // the reverse walk starts) right here in MergeScale — after the matrix
+    // copy lands, before the VF merge runs — so their DMA streams under the
+    // merge window. Strictly post-barrier (SyncAll in the kernel shell has
+    // already passed); in-flight at this point is 0 of BUFFER_NUM.
+    // Tensor path is distinct from the N-2 group-path rejection: matrix is
+    // only 2KB (vs 98KB), the merge window MTE2 is idle, no bandwidth
+    // contention with pass2 prefetch exists.
+    if (coreIdx_ < actualCoreNum_) {
+        int64_t coreStartN2 = 0;
+        int64_t blockLenN2 = 0;
+        if (coreIdx_ < actualCoreNum_ - blockTailCoreNum_) {
+            blockLenN2 = blockFactor_;
+            coreStartN2 = coreIdx_ * blockLenN2;
+        } else {
+            blockLenN2 = blockTailFactor_;
+            coreStartN2 = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_ +
+                          (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockLenN2;
+        }
+        const int64_t segLenN2 = blockLenN2;
+        const int64_t loopNumN2 = segLenN2 / ubFactor_;
+        const int64_t loopTailN2 = segLenN2 % ubFactor_;
+        const int64_t tileCountN2 = loopNumN2 + (loopTailN2 != 0);
+        constexpr int64_t kPrefetchDepth = BUFFER_NUM - 1;
+        kIssued_ = 0;
+        for (int64_t s = 0; s < tileCountN2 && s < kPrefetchDepth; ++s) {
+            const int64_t seedIdx = tileCountN2 - 1 - s;
+            const int64_t seedLen = (seedIdx == loopNumN2 && loopTailN2 != 0) ? loopTailN2 : ubFactor_;
+            CopyInX(seedLen, coreStartN2 + seedIdx * ubFactor_);
+            ++kIssued_;
+        }
+    }
+
     LocalTensor<float> quantScale = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
     // The padded lanes of every core's single-group maximum are zero.
