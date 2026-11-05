@@ -116,16 +116,6 @@ inline T floorDiv(T value, U factor)
     return (factor == 0) ? value : value / static_cast<T>(factor);
 }
 
-void ReportGatherElementsTilingError(const char* opName, const char* detail)
-{
-    opName = opName != nullptr ? opName : "GatherElements";
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", detail);
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-}
-
 } // namespace
 
 namespace optiling {
@@ -183,9 +173,17 @@ ge::graphStatus GatherElementsTiling::GetPlatformInfo()
 {
     auto platformInfo = tilingContext_->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        OP_CHECK_IF(compileInfo_ == nullptr,
-                    ReportGatherElementsTilingError(tilingContext_->GetNodeName(), "Compile info is null"),
-                    return ge::GRAPH_FAILED);
+        if (compileInfo_ == nullptr) {
+            const char* reportOpName = tilingContext_->GetNodeName();
+            reportOpName = reportOpName != nullptr ? reportOpName : "GatherElements";
+            OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "Compile info is null");
+            const std::vector<const char*> reportKeys = {"opName", "reason"};
+            const std::vector<const char*> reportValues = {
+                reportOpName,
+                "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+            return ge::GRAPH_FAILED;
+        }
         coreNumAll_ = compileInfo_->core_num;
         ubSize_ = compileInfo_->ub_size;
     } else {
@@ -195,10 +193,17 @@ ge::graphStatus GatherElementsTiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         ubSize_ = static_cast<int64_t>(ubSizePlatForm);
     }
-    OP_CHECK_IF(coreNumAll_ <= 0 || ubSize_ <= 0,
-                ReportGatherElementsTilingError(tilingContext_->GetNodeName(),
-                                                "Platform core count or UB size is not positive"),
-                return ge::GRAPH_FAILED);
+    if (coreNumAll_ <= 0 || ubSize_ <= 0) {
+        const char* reportOpName = tilingContext_->GetNodeName();
+        reportOpName = reportOpName != nullptr ? reportOpName : "GatherElements";
+        OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "Platform core count or UB size is not positive");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            reportOpName,
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -245,11 +250,18 @@ void GatherElementsTiling::ConfirmCutIntoSliceInformation()
 
 ge::graphStatus GatherElementsTiling::ConfirmIndicesLoopInformation(int64_t availableUbSize)
 {
-    OP_TILING_CHECK(commonInformation_.indices_block_num == 0 || commonInformation_.params_block_num == 0 ||
-                        commonInformation_.indices_block_num_large == 0,
-                    ReportGatherElementsTilingError(tilingContext_->GetNodeName(),
-                                                    "ConfirmIndicesLoopInformation has a zero block divisor"),
-                    return ge::GRAPH_FAILED);
+    if (commonInformation_.indices_block_num == 0 || commonInformation_.params_block_num == 0 ||
+        commonInformation_.indices_block_num_large == 0) {
+        const char* reportOpName = tilingContext_->GetNodeName();
+        reportOpName = reportOpName != nullptr ? reportOpName : "GatherElements";
+        OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "ConfirmIndicesLoopInformation has a zero block divisor");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            reportOpName,
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     int64_t indicesNumEachLoop = availableUbSize / (static_cast<int64_t>(commonInformation_.indices_dsize) +
                                                     static_cast<int64_t>(commonInformation_.params_dsize));
     indicesNumEachLoop = std::min(
@@ -261,10 +273,17 @@ ge::graphStatus GatherElementsTiling::ConfirmIndicesLoopInformation(int64_t avai
                                           commonInformation_.indices_block_num_large);
     tilingData_.set_indices_num_remaining(tilingData_.get_indices_num() -
                                           tilingData_.get_need_core_num() * tilingData_.get_indices_num_each_core());
-    OP_TILING_CHECK(indicesNumEachLoop <= static_cast<int64_t>(0),
-                    ReportGatherElementsTilingError(tilingContext_->GetNodeName(),
-                                                    "Available UB cannot hold one aligned indices loop"),
-                    return ge::GRAPH_FAILED);
+    if (indicesNumEachLoop <= static_cast<int64_t>(0)) {
+        const char* reportOpName = tilingContext_->GetNodeName();
+        reportOpName = reportOpName != nullptr ? reportOpName : "GatherElements";
+        OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "Available UB cannot hold one aligned indices loop");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            reportOpName,
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     tilingData_.set_indices_loop_num(tilingData_.get_indices_num_each_core() / indicesNumEachLoop);
     tilingData_.set_indices_row_num_once(indicesNumEachLoop);
     tilingData_.set_indices_row_num_last(tilingData_.get_indices_num_each_core() %
@@ -1109,8 +1128,14 @@ ge::graphStatus GatherElementsTiling::Init()
     const char* opName = nodeName != nullptr ? nodeName : "GatherElements";
     OP_LOGD(opName, "GatherElementsTiling initing");
     compileInfo_ = static_cast<const GatherElementsCompileInfo*>(tilingContext_->GetCompileInfo());
-    OP_CHECK_IF(compileInfo_ == nullptr, ReportGatherElementsTilingError(opName, "Compile info is null"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo_ == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(opName, "%s", "Compile info is null");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     OP_TILING_CHECK(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(opName, "GetPlatformInfo failed"),
                     return ge::GRAPH_FAILED);
     auto inputDesc = tilingContext_->GetInputDesc(0);
@@ -1137,8 +1162,14 @@ ge::graphStatus GatherElementsTiling::Init()
     const auto* inputShape = tilingContext_->GetInputShape(0);
     const auto* indicesShape = tilingContext_->GetInputShape(1);
     const auto* outputShape = tilingContext_->GetOutputShape(0);
-    OP_CHECK_IF(inputShape == nullptr || indicesShape == nullptr || outputShape == nullptr,
-                ReportGatherElementsTilingError(opName, "Tensor shape storage is null"), return ge::GRAPH_FAILED);
+    if (inputShape == nullptr || indicesShape == nullptr || outputShape == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(opName, "%s", "Tensor shape storage is null");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     paramsShape_ = inputShape->GetStorageShape();
     indicesShape_ = indicesShape->GetStorageShape();
     yShape_ = outputShape->GetStorageShape();
@@ -1436,7 +1467,13 @@ void GatherElementsTiling::TilingDataPrint()
 ge::graphStatus Tiling4GatherElements(gert::TilingContext* context)
 {
     if (context == nullptr) {
-        ReportGatherElementsTilingError("GatherElements", "Tiling context is null");
+        const char* reportOpName = "GatherElements";
+        OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "Tiling context is null");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            reportOpName,
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "Tiling4GatherElements running begin");
@@ -1449,26 +1486,57 @@ ge::graphStatus Tiling4GatherElements(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepare4GatherElements(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(context == nullptr, ReportGatherElementsTilingError("GatherElements", "Tiling prepare context is null"),
-                return ge::GRAPH_FAILED);
+    if (context == nullptr) {
+        const char* reportOpName = "GatherElements";
+        OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "Tiling prepare context is null");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            reportOpName,
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For GatherElements start.");
     auto compileInfo = context->GetCompiledInfo<GatherElementsCompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr,
-                ReportGatherElementsTilingError(context->GetNodeName(), "Tiling prepare compile info is null"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo == nullptr) {
+        const char* reportOpName = context->GetNodeName();
+        reportOpName = reportOpName != nullptr ? reportOpName : "GatherElements";
+        OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "Tiling prepare compile info is null");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            reportOpName,
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-                ReportGatherElementsTilingError(context->GetNodeName(), "Tiling prepare platform info is null"),
-                return ge::GRAPH_FAILED);
+    if (platformInfo == nullptr) {
+        const char* reportOpName = context->GetNodeName();
+        reportOpName = reportOpName != nullptr ? reportOpName : "GatherElements";
+        OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "Tiling prepare platform info is null");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            reportOpName,
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->core_num = ascendcPlatform.GetCoreNumAiv();
     uint64_t ub_size = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub_size);
     compileInfo->ub_size = static_cast<int64_t>(ub_size);
-    OP_CHECK_IF(
-        compileInfo->core_num <= 0 || compileInfo->ub_size <= 0,
-        ReportGatherElementsTilingError(context->GetNodeName(), "Tiling prepare core count or UB size is not positive"),
-        return ge::GRAPH_FAILED);
+    if (compileInfo->core_num <= 0 || compileInfo->ub_size <= 0) {
+        const char* reportOpName = context->GetNodeName();
+        reportOpName = reportOpName != nullptr ? reportOpName : "GatherElements";
+        OP_LOGE_WITHOUT_REPORT(reportOpName, "%s", "Tiling prepare core count or UB size is not positive");
+        const std::vector<const char*> reportKeys = {"opName", "reason"};
+        const std::vector<const char*> reportValues = {
+            reportOpName,
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", reportKeys, reportValues);
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ub_size);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_LOGD(context->GetNodeName(), "sysWorkspaceSize is %lu", compileInfo->sysWorkspaceSize);
