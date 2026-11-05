@@ -405,6 +405,10 @@ inline void ForeachCommonTiling::DivideUbMemory1(uint64_t ubSizePlatForm)
         uint32_t canUseUbSize = totalSize / 2;
         inputsTensorUbSize = (dataType == 4) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                                                canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+        // Round to 256 bytes so that the element count of one UB buffer is a multiple of the
+        // Compare/Select 256-byte repeat (float: 64 elems, half: 128 elems). log1p relies on this
+        // to pad the last vector chunk without crossing the buffer boundary.
+        inputsTensorUbSize = inputsTensorUbSize / 256U * 256U;
     } else if (opCode == BINARY_LIST_OP_CODE) {
         // The remaining UB size is split in six, double buffer enabled, and rounded down 32 bytes.
         // foreach_div_list/minimum_list/mul_list/sub_list

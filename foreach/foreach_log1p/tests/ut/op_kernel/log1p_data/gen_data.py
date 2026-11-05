@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -14,7 +14,27 @@ import sys
 import os
 import numpy as np
 import re
-import tensorflow as tf
+import ml_dtypes
+
+# Boundary points that exercise the log1p definition domain, especially the tiny-|x| region
+# where fl(1+x) loses the mantissa (issue #7977). Values are clamped to each dtype when cast.
+BOUNDARY_POINTS = [
+    0.0,
+    1e-8,
+    1e-7,
+    5.9604645e-8,
+    1e-6,
+    2.44140625e-4,
+    1e-4,
+    0.5,
+    1.0,
+    -1e-8,
+    -1e-7,
+    -1e-6,
+    -2.44140625e-4,
+    -1e-4,
+    -0.5,
+]
 
 
 def parse_str_to_shape_list(shape_str):
@@ -31,16 +51,19 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype
+        "bfloat16_t": ml_dtypes.bfloat16,
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
-        tmp_input = np.random.rand(*shape) * 2 - 1
-        tmp_golden = np.log((tmp_input + 1).astype(np_type))
+        # Keep x > -1 to stay inside the log1p domain (rounding to -1 would yield -inf).
+        tmp_input = np.random.uniform(-0.9, 1.5, shape).reshape(-1)
+        tmp_input[: len(BOUNDARY_POINTS)] = BOUNDARY_POINTS[: tmp_input.size]
+        tmp_input = tmp_input.astype(np_type)
+        tmp_golden = np.log1p(tmp_input.astype(np.float32)).astype(np_type)
 
-        tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_log1p_{index}.bin")
-        tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_log1p_{index}.bin")
+        tmp_input.tofile(f"{d_type}_input_t_foreach_log1p_{index}.bin")
+        tmp_golden.tofile(f"{d_type}_golden_t_foreach_log1p_{index}.bin")
 
 
 if __name__ == "__main__":

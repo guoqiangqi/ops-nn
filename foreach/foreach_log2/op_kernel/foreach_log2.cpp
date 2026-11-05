@@ -22,11 +22,92 @@
 using namespace AscendC;
 using namespace Common::OpKernel;
 
+// Log2 rejects aliased dst/src tensors (TensorReuseLoopCheck), so float/half must be computed
+// out of place: read from the input queue and write into a separate output queue buffer.
 template <typename T>
-__aicore__ void Log2Adapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const int32_t& uValue)
-{
-    Log2<T, false>(dstLocal, srcLocal);
-}
+class ForeachLog2OutOfPlace : public KernelForeachUnary<T, ForeachLog2OutOfPlace<T>, 1, INPUT_PARAMETER_COUNT, true> {
+public:
+    using Base = KernelForeachUnary<T, ForeachLog2OutOfPlace<T>, 1, INPUT_PARAMETER_COUNT, true>;
+
+    __aicore__ inline ForeachLog2OutOfPlace() : Base(*this){};
+    using Base::Init;
+    using Base::Process;
+
+private:
+    __aicore__ inline void Compute(uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                   bool isRemainder)
+    {
+        (void)index;
+        (void)float32Tensor;
+        (void)isRemainder;
+        LocalTensor<T> dataLocal = Base::dataQueue.template DeQue<T>();
+        LocalTensor<T> outLocal = Base::outQueue.template AllocTensor<T>();
+        PipeBarrier<PIPE_V>();
+        Log2<T, false>(outLocal, dataLocal, static_cast<uint32_t>(dataCount));
+        PipeBarrier<PIPE_V>();
+        Base::dataQueue.FreeTensor(dataLocal);
+        Base::outQueue.template EnQue<T>(outLocal);
+    }
+
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
+
+    __aicore__ inline void BeforeProcess() {}
+
+    __aicore__ inline void AfterProcess() {}
+
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
+
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
+
+    friend Base;
+};
+
+// bfloat16 path: cast to float32 first, compute Log2 out of place inside the float buffer
+// (second region, enabled by paramsCount = 2) and cast the result back into the output queue.
+class ForeachLog2Bf16OutOfPlace : public KernelForeachUnary<bfloat16_t, ForeachLog2Bf16OutOfPlace, 1, 2, true> {
+public:
+    using Base = KernelForeachUnary<bfloat16_t, ForeachLog2Bf16OutOfPlace, 1, 2, true>;
+
+    __aicore__ inline ForeachLog2Bf16OutOfPlace() : Base(*this){};
+    using Base::Init;
+    using Base::Process;
+
+private:
+    __aicore__ inline void Compute(uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                   bool isRemainder)
+    {
+        (void)index;
+        (void)isRemainder;
+        LocalTensor<bfloat16_t> dataLocal = Base::dataQueue.template DeQue<bfloat16_t>();
+        LocalTensor<bfloat16_t> outLocal = Base::outQueue.template AllocTensor<bfloat16_t>();
+        uint32_t count = static_cast<uint32_t>(dataCount);
+        uint32_t chunk = Base::maxCastDataCount;
+        for (uint32_t processed = 0; processed < count; processed += chunk) {
+            uint32_t cur = (count - processed) > chunk ? chunk : (count - processed);
+            PipeBarrier<PIPE_V>();
+            Cast(float32Tensor, dataLocal[processed], RoundMode::CAST_NONE, cur);
+            PipeBarrier<PIPE_V>();
+            Log2<float, false>(float32Tensor[chunk], float32Tensor, cur);
+            PipeBarrier<PIPE_V>();
+            Cast(outLocal[processed], float32Tensor[chunk], RoundMode::CAST_RINT, cur);
+            PipeBarrier<PIPE_V>();
+        }
+        Base::dataQueue.FreeTensor(dataLocal);
+        Base::outQueue.template EnQue<bfloat16_t>(outLocal);
+    }
+
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
+
+    __aicore__ inline void BeforeProcess() {}
+
+    __aicore__ inline void AfterProcess() {}
+
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
+
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
+
+    friend Base;
+};
 
 extern "C" __global__ __aicore__ void foreach_log2(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -36,16 +117,16 @@ extern "C" __global__ __aicore__ void foreach_log2(GM_ADDR x, GM_ADDR y, GM_ADDR
     GM_ADDR userWS = nullptr;
 
     if (TILING_KEY_IS(1)) {
-        ForeachImplictOutput<half, half, Log2Adapter<half>, 2, 1> op;
+        ForeachLog2OutOfPlace<half> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
-        ForeachImplictOutput<float, float, Log2Adapter<float>, 2, 1> op;
+        ForeachLog2OutOfPlace<float> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     } else if (TILING_KEY_IS(4)) {
-        ForeachImplictOutput<bfloat16_t, float, Log2Adapter<float>, 2, 1> op;
+        ForeachLog2Bf16OutOfPlace op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
 #endif
