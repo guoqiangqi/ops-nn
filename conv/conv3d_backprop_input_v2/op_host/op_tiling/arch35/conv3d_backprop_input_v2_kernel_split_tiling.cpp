@@ -1029,6 +1029,10 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
                     Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0)));
                 // L0 容量检查：baseM 增大后是否仍可放下（沿用现有 CheckL0Size，pb 取 al0Pbuffer）
                 bool l0Fit = CheckL0Size(alignedBaseM, l0Params.baseN, l0Params.baseK, l0Params.al0Pbuffer);
+                // L0C 容量检查：C 矩阵按 fp32 累加占用 baseM×baseN×4B，CheckL0Size 不含此项
+                bool l0cFit = static_cast<uint64_t>(alignedBaseM) * l0Params.baseN *
+                                  ge::GetSizeByDataType(ge::DT_FLOAT) <=
+                              platformInfo_.l0_c_size;
                 // L1 容量检查：用满足 hkwk 周期对齐的最小 stepK 单缓冲配置构造临时参数，调用 IsL1ParamsValid。
                 // stepK=1 在 baseK%lenHkWkC0!=0（kernel>stride 场景）时会被 IsHkWkAligned 对齐门禁误拒，
                 // 取 lenHkWkC0/gcd(baseK, lenHkWkC0) 作为最小合法装载步长
@@ -1040,7 +1044,7 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
                 L0TilingParams tmpL0Params = l0Params;
                 tmpL0Params.baseM = alignedBaseM;
                 bool l1Fit = IsL1ParamsValid(tmpL1Params, tmpL0Params);
-                if (l0Fit && l1Fit) {
+                if (l0Fit && l0cFit && l1Fit) {
                     l0Params.baseM = alignedBaseM;
                 } else {
                     uint64_t shrunkScM = std::max(coreParams.singleCoreM / splitWi - ONE_U64, ONE_U64) * splitWi;
