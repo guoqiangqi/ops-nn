@@ -2,16 +2,19 @@
 
 English | [简体中文](./README.md)
 
+This directory hosts two independent operators that differ only in letter case: `DeformableConv2d` (aclnn interface, called as a single op by torch, with its own fused kernel, on ascend910b/ascend910_93) and `DeformableConv2D` (graph/ONNX interface, no kernel of its own, decomposed at compile time by `ADeformableConv2dPass` into `DeformableOffsets` + `Conv2D`, on ascend950). Their inputs, outputs, and execution models differ; see "Constraints" for the graph-mode differences and "Invocation" for how each is invoked.
+
 ## Applicable Products
 
 | Product             |  Support  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT products</term>   |     ×    |
+|  <term>Ascend 950PR&950DT products</term>   |     √    |
 |  <term>Atlas A3 products</term>  |     √    |
 |  <term>Atlas A2 products</term>     |     √    |
 |  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
 |  <term>Atlas inference products</term>    |     ×    |
 |  <term>Atlas training products</term>    |     ×    |
+
 
 ## Function
 
@@ -92,21 +95,21 @@ English | [简体中文](./README.md)
       <td>Input</td>
       <td>Represents the original input data, corresponding to `input` in the formula. The shape is [N, inH, inW, inC], where inH * inW cannot exceed 2147483647.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
       </tr>
     <tr>
       <td>weight</td>
       <td>Input</td>
       <td>Represents the 4D tensor of learnable filters, corresponding to `weight` in the formula. The data type and data format are the same as those of input parameter `x`. The shape is [outC, K_H, K_W, inC/groups].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
       <td>offsets</td>
       <td>Input</td>
       <td>Represents the 4D tensor of x-y coordinate offsets and the mask, corresponding to `offset` in the formula. The data type and data format are the same as those of input parameter `x`. When `modulated` is true, the shape is [N, outH, outW, 3 * deformable_groups * K_H * K_W]; when `modulated` is false, the shape is [N, outH, outW, 2 * deformable_groups * K_H * K_W].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
       <td>bias</td>
@@ -169,23 +172,32 @@ English | [简体中文](./README.md)
       <td>Output</td>
       <td>Represents the computed output tensor, corresponding to `out` in the formula. The data type and data format are the same as those of `x`. The shape is [N, outH, outC, outW].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
       <td>deform_out</td>
       <td>Output</td>
       <td>Represents the computed output tensor, corresponding to `deformOut` in the formula. The data type and data format are the same as those of `x`. The shape is [N, outH * K_H, outW * K_W, inC].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
   </tbody></table>
 
 ## Constraints
 
-None
+- Graph mode (DeformableConv2D prototype) constraints:
+
+  - `x`, `filter`, and `offsets` support only 4D; the format of `x` supports NCHW and NHWC, and the format of `filter` supports NCHW and HWCN.
+  - Graph mode supports float16 and float32 only (the aclnn interface additionally supports bfloat16).
+  - Graph mode has a single output `y`: the deformed features are the output edge of the `DeformableOffsets` node in the decomposed graph and are not exposed as an operator output (`deform_out` of the aclnn interface exists for backward-kernel reuse; graph-mode backward is composed from standalone primitives).
+  - The graph-mode operator has no kernel of its own; it is decomposed at compile time by `ADeformableConv2dPass` into `DeformableOffsets` + `Conv2D`, and supports ascend950.
+  - `modulated` currently supports only true (a limitation of `DeformableOffsets`).
+  - The number of channels in `offsets` must equal `deformable_groups * kernel_h * kernel_w * 3`, and the spatial dimensions must match the output.
+  - The data types of `x` and `filter` must be the same; the N and C dimensions of `strides`/`dilations` must be 1; `pads` must not be negative.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn invocation  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | Calls the DeformableConv2d operator through the [aclnnDeformableConv2d](docs/aclnnDeformableConv2d_en.md) interface. |
+| Graph mode | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | Calls the DeformableConv2D operator through the operator IR prototype (`DeformableConv2D`, see `common/inc/op_graph/op_nn_proto_extend.h`). After graph construction, it is decomposed into `DeformableOffsets` + `Conv2D` by the fusion pass. |
