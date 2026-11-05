@@ -58,6 +58,7 @@ constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 constexpr uint32_t NO_SPLIT_KERNEL = 0;
+constexpr uint32_t RESERVED_SIZE = 4;
 constexpr uint64_t SMALL_BLOCK_SIZE_LIMIT = static_cast<int64_t>(256 * 256); // 最优基本块限制
 constexpr uint64_t BIG_BLOCK_SIZE_LIMIT = static_cast<int64_t>(2 * 256 * 256);
 constexpr uint8_t KERNEL_SPLIT_HW = 1;
