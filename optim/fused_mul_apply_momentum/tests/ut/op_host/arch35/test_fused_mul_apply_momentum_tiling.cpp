@@ -390,3 +390,42 @@ TEST_F(TestFusedMulApplyMomentumTiling, large_index_thresholds_use_metadata_only
         }
     }
 }
+
+// Direct Host callback probes; unknown graph descriptors remain legal before runtime specialization.
+TEST_F(TestFusedMulApplyMomentumTiling, unconcretized_runtime_shapes_are_rejected)
+{
+    std::initializer_list<int64_t> scalar = {1};
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (bool nesterov : {false, true}) {
+            std::initializer_list<int64_t> dynamicDim = {-1};
+            std::initializer_list<int64_t> unknownRank = {-2};
+            DoTilingCaseExpect(dynamicDim, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_FAILED);
+            DoTilingCaseExpect(unknownRank, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_FAILED);
+        }
+    }
+}
+
+// Metadata only: success does not imply feasible GM allocation or device precision acceptance.
+TEST_F(TestFusedMulApplyMomentumTiling, int64_element_count_boundary_metadata_only)
+{
+    std::initializer_list<int64_t> scalar = {1};
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (bool nesterov : {false, true}) {
+            for (int64_t n : {INT64_MAX - 1, INT64_MAX}) {
+                std::initializer_list<int64_t> dims = {n};
+                DoTilingCaseExpect(dims, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_SUCCESS);
+            }
+        }
+    }
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, int64_product_first_overflow_is_rejected)
+{
+    std::initializer_list<int64_t> scalar = {1};
+    std::initializer_list<int64_t> dims = {int64_t(1) << 62, 2};
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (bool nesterov : {false, true}) {
+            DoTilingCaseExpect(dims, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_FAILED);
+        }
+    }
+}
