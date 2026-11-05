@@ -16,6 +16,7 @@
 #pragma once
 
 #include "graph/types.h"
+#include "platform/soc_spec.h"
 
 namespace Ops {
 namespace NN {
@@ -62,5 +63,6 @@ constexpr ge::DataType DT_FLOAT4_E2M1 = static_cast<ge::DataType>(40);
 constexpr ge::DataType DT_FLOAT4_E1M2 = static_cast<ge::DataType>(41);
 constexpr ge::DataType DT_HIFLOAT4 = static_cast<ge::DataType>(42);
 constexpr ge::DataType DT_HIFLOAT4_SCALE = static_cast<ge::DataType>(43);
+constexpr NpuArch DAV_5162 = static_cast<NpuArch>(5162);
 } // namespace NN
 } // namespace Ops
