@@ -104,12 +104,18 @@ static ge::graphStatus DeformableOffsetsInferShape(gert::InferShapeContext* cont
 
     const gert::Shape* xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    const gert::Shape* offsetShape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, offsetShape);
+    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*offsetShape)) {
+        gert::Shape* outputShape = context->GetOutputShape(0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+        Ops::Base::SetUnknownRank(*outputShape);
+        return GRAPH_SUCCESS;
+    }
     OP_CHECK_IF((xShape->GetDimNum() != kDimNum),
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()).c_str(),
                                              std::to_string(kDimNum).c_str()),
                 return ge::GRAPH_FAILED);
-    const gert::Shape* offsetShape = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, offsetShape);
     OP_CHECK_IF(
         (offsetShape->GetDimNum() != kDimNum),
         OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "offset", std::to_string(offsetShape->GetDimNum()).c_str(),
