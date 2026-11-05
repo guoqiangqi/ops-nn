@@ -194,8 +194,9 @@ bool AvgPoolCommonNCHWSmallKernelTiling::IsCapable()
         strideSize <= SIMT_STRIDE_SIZE_THREHOLD2 && inputData.batches >= SIMT_BATCHES_THREHOLD &&
         (inputData.kernelSize[H_DIM] / inputData.stride[H_DIM] >= OVERLEAP_THREHOULD ||
          inputData.kernelSize[W_DIM] / inputData.stride[W_DIM] >= OVERLEAP_THREHOULD)) {
-        return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
-            platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
+        auto avgPoolPlatformInfo = context_->GetPlatformInfo();
+        return avgPoolPlatformInfo != nullptr &&
+               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() == Ops::Base::DAV_5162;
     }
 
     InitializationVars();
