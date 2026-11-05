@@ -23,6 +23,8 @@
 #include "arch35/dynamic_mx_quant_not_tail_axis_optimize_high_perf_large_tail.h"
 #include "arch35/dynamic_mx_quant_not_tail_axis_optimize_high_perf_small_tail.h"
 #include "arch35/dynamic_mx_quant_struct.h"
+#include "arch35/dynamic_mx_quant_tail_axis_nvfp4.h"
+#include "arch35/dynamic_mx_quant_tail_axis_nvfp4_block16.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -145,7 +147,22 @@ __global__ __aicore__ void dynamic_mx_quant(GM_ADDR x, GM_ADDR y, GM_ADDR mxScal
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
-    if constexpr (optiMode == TPL_TAIL_AXIS_QUANT_OPTI) {
+    if constexpr (optiMode == TPL_TAIL_AXIS_NVFP4) {
+        if constexpr ((IsSame<DTYPE_X, half>::value || IsSame<DTYPE_X, bfloat16_t>::value) &&
+                      IsSame<DTYPE_Y, fp4x2_e2m1_t>::value) {
+            GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantNvfp4TilingData, tilingData, tiling);
+            if (tilingData.isDense == 2) {
+                GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantNvfp4Block16TilingData, block16Data, tiling);
+                DynamicMxQuantTailAxisNvfp4Block16<DTYPE_X> op;
+                op.Init(x, y, mxScale, &block16Data);
+                op.template Process<roundMode>();
+            } else {
+                DynamicMxQuantTailAxisNvfp4<DTYPE_X> op;
+                op.Init(x, y, mxScale, &tilingData);
+                op.template Process<roundMode>();
+            }
+        }
+    } else if constexpr (optiMode == TPL_TAIL_AXIS_QUANT_OPTI) {
         RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, scaleAlg>(x, y, mxScale, tiling);
     } else if constexpr (optiMode == TPL_NOT_TAIL_AXIS_QUANT_SMALL_OPTI) {
         RunNotTailAxisSmallTailOptiPath<DTYPE_X, DTYPE_Y, roundMode, scaleAlg>(x, y, mxScale, tiling);

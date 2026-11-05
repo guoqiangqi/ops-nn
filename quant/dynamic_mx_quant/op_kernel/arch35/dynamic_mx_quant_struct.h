@@ -25,6 +25,9 @@
 #define TPL_NOT_TAIL_AXIS_QUANT_SMALL_OPTI 10
 #define TPL_NOT_TAIL_AXIS_QUANT_LARGE_OPTI 20
 
+#define TPL_TAIL_AXIS_NVFP4 4
+#define TPL_SCALE_ALG_NVFP4 4 // distinct from legacy ALG2_OTHERS (3)
+
 #define TPL_NOT_CARE_SCALE_ALG 10
 #define TPL_SCALE_ALG_0 0
 #define TPL_SCALE_ALG_1 1
@@ -137,7 +140,9 @@
  *   4099       0x1003    3 (NOT_TAIL_OPTI)    1 (ODD_SCALE)
  *
  * ============================================================
- * Total valid tiling keys: 3 + 2 + 24 + 2 = 31
+ * NVFP4 adds one key per final round mode: 422 (rint), 678 (round),
+ * 934 (floor). The legacy key 166 is no longer used for NVFP4.
+ * Total valid tiling keys: 3 + 2 + 24 + 2 + 3 = 34
  * ============================================================
  */
 namespace DynamicMxQuant {
@@ -145,13 +150,18 @@ ASCENDC_TPL_ARGS_DECL(
     DynamicMxQuant,
     ASCENDC_TPL_UINT_DECL(optiMode, 5, ASCENDC_TPL_UI_LIST, TPL_TAIL_AXIS_QUANT_NORMAL, TPL_TAIL_AXIS_QUANT_OPTI,
                           TPL_NOT_TAIL_AXIS_QUANT_NORMAL, TPL_NOT_TAIL_AXIS_QUANT_OPTI,
-                          TPL_NOT_TAIL_AXIS_QUANT_SMALL_OPTI, TPL_NOT_TAIL_AXIS_QUANT_LARGE_OPTI),
+                          TPL_NOT_TAIL_AXIS_QUANT_SMALL_OPTI, TPL_NOT_TAIL_AXIS_QUANT_LARGE_OPTI, TPL_TAIL_AXIS_NVFP4),
     ASCENDC_TPL_UINT_DECL(scaleAlg, 3, ASCENDC_TPL_UI_LIST, TPL_NOT_CARE_SCALE_ALG, TPL_SCALE_ALG_0, TPL_SCALE_ALG_1,
-                          TPL_SCALE_ALG_2_SPEC_DST_MAX_VALUE, TPL_SCALE_ALG_2_OTHERS),
+                          TPL_SCALE_ALG_2_SPEC_DST_MAX_VALUE, TPL_SCALE_ALG_2_OTHERS, TPL_SCALE_ALG_NVFP4),
     ASCENDC_TPL_UINT_DECL(roundMode, 4, ASCENDC_TPL_UI_LIST, TPL_NOT_CARE_ROUND_MODE, TPL_RINT, TPL_ROUND, TPL_FLOOR),
     ASCENDC_TPL_UINT_DECL(isOddScale, 2, ASCENDC_TPL_UI_LIST, TPL_NOT_CARE_SCALE, TPL_ODD_SCALE, TPL_EVEN_SCALE));
 
 ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(optiMode, ASCENDC_TPL_UI_LIST, TPL_TAIL_AXIS_NVFP4),
+                         ASCENDC_TPL_UINT_SEL(scaleAlg, ASCENDC_TPL_UI_LIST, TPL_SCALE_ALG_NVFP4),
+                         ASCENDC_TPL_UINT_SEL(roundMode, ASCENDC_TPL_UI_LIST, TPL_RINT, TPL_ROUND, TPL_FLOOR),
+                         ASCENDC_TPL_UINT_SEL(isOddScale, ASCENDC_TPL_UI_LIST, TPL_NOT_CARE_SCALE),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(DynamicMxQuantNvfp4TilingData)),
     // 尾轴量化，blocksize=32量化
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(optiMode, ASCENDC_TPL_UI_LIST, TPL_TAIL_AXIS_QUANT_OPTI),
                          ASCENDC_TPL_UINT_SEL(scaleAlg, ASCENDC_TPL_UI_LIST, TPL_SCALE_ALG_0, TPL_SCALE_ALG_1,

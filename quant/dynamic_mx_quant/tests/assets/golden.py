@@ -154,11 +154,14 @@ def _mx_calculate_share_exp(fp_array, scale_axis, mx_ele_dtype):
     return res
 
 
-def _mx_calculate_share_exp_nv(fp_array, scale_axis, mx_ele_dtype):
-    max_norm = _get_dtype_range(mx_ele_dtype)[1]
+def _mx_calculate_share_exp_nv(
+    fp_array, scale_axis, mx_ele_dtype, max_low_bound=0.0, dst_type_max=0.0
+):
+    max_norm = dst_type_max or _get_dtype_range(mx_ele_dtype)[1]
     fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True).astype(
         np.float32
     )
+    fp_abs_max = np.maximum(fp_abs_max, np.float32(max_low_bound))
     s_fp32 = fp_abs_max / max_norm
     binary_ints = np.array(s_fp32.view(np.uint32))
     exponent_mask = np.uint32(0x7F800000)
@@ -276,6 +279,8 @@ def _mx_quantize(
     block_size=32,
     round_mode="rint",
     scale_alg=0,
+    dst_type_max=0.0,
+    max_low_bound=0.0,
 ):
     if not isinstance(fp_array, np.ndarray):
         raise RuntimeError(
@@ -297,13 +302,19 @@ def _mx_quantize(
     fp_array, orig_shape, padded_shape = _mx_reshape_to_blocks(
         fp_array, axis, block_size
     )
-    if scale_alg == 0 or (mx_ele_dtype in ("float4_e2m1", "float4_e1m2")):
+    if scale_alg == 0 or (
+        scale_alg != 2 and mx_ele_dtype in ("float4_e2m1", "float4_e1m2")
+    ):
         share_exp = _mx_calculate_share_exp(
             fp_array, scale_axis=axis + 1, mx_ele_dtype=mx_ele_dtype
         )
     else:
         share_exp = _mx_calculate_share_exp_nv(
-            fp_array, scale_axis=axis + 1, mx_ele_dtype=mx_ele_dtype
+            fp_array,
+            scale_axis=axis + 1,
+            mx_ele_dtype=mx_ele_dtype,
+            max_low_bound=max_low_bound if scale_alg == 1 else 0.0,
+            dst_type_max=dst_type_max if scale_alg == 2 else 0.0,
         )
     scale_emax = 2 ** (8 - 1) - 1  # 8 for E8M0
     share_exp[share_exp > scale_emax] = float("NaN")
@@ -529,6 +540,58 @@ def dynamic_mx_quant_golden(
     Returns:
         Output tensor
     """
+    if scale_alg == 3:
+        # TTK loads plugins by file path without adding this directory to sys.path.
+        from importlib.util import module_from_spec, spec_from_file_location
+        from pathlib import Path
+
+        spec = spec_from_file_location(
+            "dynamic_mx_quant_nvfp4_golden", Path(__file__).with_name("nvfp4_golden.py")
+        )
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        if dst_type != 40 or dst_type_max != 0.0:
+            raise ValueError("NVFP4 requires dst_type=40 and dst_type_max=0")
+
+        # Promote widens already-rounded source values exactly. Current TTK
+        # also replaces input_dtypes, so do not guess BF16 from float32.
+        promoted_source = False
+        if x.dtype.name == "float32":
+            if kwargs.get("golden_mode") == "Promote":
+                promoted_source = True
+            else:
+                from ml_dtypes import bfloat16
+
+                input_dtypes = kwargs.get("input_dtypes")
+                if isinstance(input_dtypes, (tuple, list)):
+                    source_dtype = input_dtypes[0] if input_dtypes else None
+                else:
+                    source_dtype = input_dtypes
+                source_dtype = (
+                    str(source_dtype).lower() if source_dtype is not None else ""
+                )
+                if source_dtype in ("bfloat16", "bf16"):
+                    x = x.astype(bfloat16)
+                elif source_dtype in ("float16", "fp16"):
+                    x = x.astype(np.float16)
+                else:
+                    raise ValueError(
+                        "NVFP4 float32 carrier needs FP16/BF16 source metadata "
+                        "or trusted TTK golden_mode=Promote"
+                    )
+
+        params = dict(
+            axis=axis,
+            blocksize=blocksize,
+            round_mode=round_mode,
+            max_low_bound=max_low_bound,
+            promoted_source=promoted_source,
+        )
+        if kwargs.get("raw_output", False):
+            return module.nvfp4_reference(x, **params)
+        return module.ttk_outputs(x, **params)
+
     output0 = kwargs["output_dtypes"][0]
     output1 = kwargs["output_dtypes"][1]
     block_size = blocksize
@@ -543,5 +606,7 @@ def dynamic_mx_quant_golden(
             block_size=block_size,
             round_mode=round_mode,
             scale_alg=scale_alg,
+            dst_type_max=dst_type_max,
+            max_low_bound=max_low_bound,
         )
         return ret[1], ret[0]

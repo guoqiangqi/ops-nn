@@ -14,6 +14,7 @@
  */
 #include "dynamic_mx_quant_tiling_arch35.h"
 #include <cmath>
+#include "dynamic_mx_quant_nvfp4_block16_tiling.h"
 #include "platform/platform_info.h"
 
 using namespace std;
@@ -211,6 +212,19 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
                     "The dtypes of y and dst_type must be the same"),
                 return ge::GRAPH_FAILED);
 
+    auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrScaleAlg);
+    tilingParam.scaleAlg = *attrScaleAlg;
+    if (tilingParam.scaleAlg == 3) {
+        auto isNdTensor = [](const auto* desc) {
+            return desc != nullptr && desc->GetStorageFormat() == ge::FORMAT_ND &&
+                   desc->GetOriginFormat() == ge::FORMAT_ND;
+        };
+        OP_CHECK_IF(!isNdTensor(context->GetInputDesc(0)) || !isNdTensor(context->GetOutputDesc(0)) ||
+                        !isNdTensor(context->GetOutputDesc(1)),
+                    OP_LOGE(context->GetNodeName(), "NVFP4 requires ND storage format"), return ge::GRAPH_FAILED);
+    }
+
     auto* attrBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSize);
     tilingParam.blockSize = *attrBlockSize;
@@ -219,11 +233,12 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
                                                       std::to_string(tilingParam.blockSize),
                                                       "The value of block_size must be within the range (0, 1024]"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingParam.blockSize % ATTR_BLOCK_SIZE != 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "block_size",
-                                                      std::to_string(tilingParam.blockSize),
-                                                      "The value of block_size must be a multiple of 32"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (tilingParam.scaleAlg == 3 ? tilingParam.blockSize != 16 : tilingParam.blockSize % ATTR_BLOCK_SIZE != 0),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "block_size",
+                                              std::to_string(tilingParam.blockSize),
+                                              "The value of block_size must be a multiple of 32"),
+        return ge::GRAPH_FAILED);
 
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
@@ -234,13 +249,10 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
                     "If the dtype of input x is FLOAT, parameter block_size must be 32"),
                 return ge::GRAPH_FAILED);
 
-    auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrScaleAlg);
-    tilingParam.scaleAlg = *attrScaleAlg;
     OP_CHECK_IF(
-        tilingParam.scaleAlg < 0 || tilingParam.scaleAlg > 2,
+        tilingParam.scaleAlg < 0 || tilingParam.scaleAlg > 3,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg),
-                                              "The value of scale_alg must be [0, 1, 2]"),
+                                              "The value of scale_alg must be [0, 1, 2, 3]"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(tilingParam.scaleAlg == 1 && yDtype == ge::DT_FLOAT4_E2M1,
@@ -269,6 +281,10 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
     OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
     tilingParam.dstTypeMax = static_cast<float>(*attrDstTypeMax);
 
+    OP_CHECK_IF(tilingParam.scaleAlg == 3 &&
+                    (xDtype == ge::DT_FLOAT || yDtype != ge::DT_FLOAT4_E2M1 || tilingParam.dstTypeMax != 0.0f),
+                OP_LOGE(context->GetNodeName(), "NVFP4 requires FP16/BF16, E2M1 and dst_type_max=0"),
+                return ge::GRAPH_FAILED);
     if (!Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f)) {
         tilingParam.invDstTypeMax = 1.0 / tilingParam.dstTypeMax;
     } else {
@@ -288,13 +304,14 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
         tilingParam.maxLowBound = static_cast<float>(*attrMaxLowBound);
     }
 
-    OP_CHECK_IF(tilingParam.scaleAlg != 1 && !Ops::Base::IsFloatEqual(tilingParam.maxLowBound, 0.0f),
+    OP_CHECK_IF(tilingParam.scaleAlg != 1 && tilingParam.scaleAlg != 3 &&
+                    !Ops::Base::IsFloatEqual(tilingParam.maxLowBound, 0.0f),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "max_low_bound",
                                                       std::to_string(tilingParam.maxLowBound),
                                                       "max_low_bound must be 0 when scale_alg != 1"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tilingParam.maxLowBound < 0,
+    OP_CHECK_IF(tilingParam.maxLowBound < 0 || (tilingParam.scaleAlg == 3 && !std::isfinite(tilingParam.maxLowBound)),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "max_low_bound",
                                                       std::to_string(tilingParam.maxLowBound),
                                                       "max_low_bound must be non-negative"),
@@ -324,7 +341,11 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     auto outputMxScalePtr = context->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputMxScalePtr);
     auto scaleDtype = outputMxScalePtr->GetDataType();
-    OP_CHECK_IF(OUTPUT_SUPPORT_DTYPE_SET.count(scaleDtype) == 0,
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const auto* alg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
+    OP_CHECK_NULL_WITH_CONTEXT(context, alg);
+    OP_CHECK_IF(scaleDtype != (*alg == 3 ? ge::DT_FLOAT8_E4M3FN : ge::DT_FLOAT8_E8M0),
                 OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "mxscale",
                                           ge::TypeUtils::DataTypeToSerialString(scaleDtype), "[DT_FLOAT8_E8M0]"),
                 return ge::GRAPH_FAILED);
@@ -363,6 +384,9 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
                     return ge::GRAPH_FAILED);
     }
 
+    OP_CHECK_IF(tilingParam.scaleAlg == 3 && tilingParam.axis != -1 &&
+                    tilingParam.axis != static_cast<int64_t>(xShape.GetDimNum() - 1),
+                OP_LOGE(context->GetNodeName(), "NVFP4 supports the tail axis only"), return ge::GRAPH_FAILED);
     auto yShapePtr = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
@@ -702,6 +726,66 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     tilingParam.vfLen = Ops::Base::GetVRegSize(context);
     tilingParam.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    bool block16Handled = false;
+    const auto block16Status = TryNvfp4Block16Tiling(context, tilingParam, block16Handled);
+    if (block16Status != ge::GRAPH_SUCCESS || block16Handled)
+        return block16Status;
+    if (tilingParam.scaleAlg == 3) {
+        auto* data = context->GetTilingData<DynamicMxQuantNvfp4TilingData>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, data);
+        const auto& shape = context->GetInputShape(0)->GetStorageShape();
+        data->k = shape.GetDim(shape.GetDimNum() - 1);
+        data->rows = 1;
+        for (size_t i = 0; i + 1 < shape.GetDimNum(); ++i) {
+            data->rows *= shape.GetDim(i);
+        }
+        data->blocks = Ops::Base::CeilDiv(data->k, int64_t(16));
+        data->scaleStride = Ops::Base::CeilAlign(data->blocks, int64_t(2));
+        // One task owns 32 block16 groups, so dense x/y/scale core starts
+        // are all 32-byte aligned. Non-dense rows keep their own tail block.
+        constexpr int64_t blocksPerTask = 32;
+        data->isDense = (data->k % 32 == 0);
+        data->tasksPerRow = Ops::Base::CeilDiv(data->blocks, blocksPerTask);
+        data->totalTasks = data->isDense ? Ops::Base::CeilDiv(data->rows * data->blocks, blocksPerTask) :
+                                           data->rows * data->tasksPerRow;
+        const int64_t cores = std::max(int64_t(1), std::min(data->totalTasks, tilingParam.totalCoreNum));
+        data->tasksPerCore = data->totalTasks / cores;
+        data->formerCoreNum = data->totalTasks % cores;
+        // Per block: double-buffered x=64B, separate y=16B, scale=2B,
+        // source-dtype maxima=2B, one FP32 reciprocal=4B.
+        // Keep 4KiB for queue/runtime alignment; align batches to 64 blocks.
+        const int64_t ubBlocks = (tilingParam.ubSize - 4096) / 88;
+        data->ubBlockNum = ubBlocks / 64 * 64;
+        // Short dense streams pay a larger fraction of pipeline fill/drain.
+        // For two to six capacity-sized batches, use 64 KiB input slots;
+        // long streams retain maximum capacity to amortize per-batch work.
+        constexpr int64_t shortStreamBatchLimit = 6;
+        constexpr int64_t shortStreamBlockLimit = 2048;
+        const int64_t maxCoreBlocks = (data->tasksPerCore + (data->formerCoreNum != 0 ? 1 : 0)) * blocksPerTask;
+        // Keep the previous short-stream cutoff when splitting output storage.
+        const int64_t inPlaceBlockCapacity = (tilingParam.ubSize - 4096) / 72 / 64 * 64;
+        if (data->isDense && maxCoreBlocks > data->ubBlockNum &&
+            maxCoreBlocks <= shortStreamBatchLimit * inPlaceBlockCapacity) {
+            data->ubBlockNum = std::min(data->ubBlockNum, shortStreamBlockLimit);
+        }
+        OP_CHECK_IF(data->ubBlockNum < blocksPerTask,
+                    OP_LOGE(context->GetNodeName(), "Insufficient UB for NVFP4 batch."), return ge::GRAPH_FAILED);
+        data->roundMode = tilingParam.roundMode;
+        data->maxLowBound = tilingParam.maxLowBound;
+        context->SetBlockDim(cores);
+        context->SetTilingKey(GET_TPL_TILING_KEY(TPL_TAIL_AXIS_NVFP4, TPL_SCALE_ALG_NVFP4,
+                                                 static_cast<uint64_t>(tilingParam.roundMode), TPL_NOT_CARE_SCALE));
+        auto* workspace = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
+        workspace[0] = tilingParam.workspaceSize;
+        OP_LOGI(context->GetNodeName(),
+                "NVFP4 rows=%ld k=%ld blocks=%ld cores=%ld tasks=%ld tasksPerCore=%ld formerCores=%ld ubBlocks=%ld "
+                "dense=%ld",
+                data->rows, data->k, data->blocks, cores, data->totalTasks, data->tasksPerCore, data->formerCoreNum,
+                data->ubBlockNum, data->isDense);
+        return ge::GRAPH_SUCCESS;
+    }
 
     auto inputXPtrEarly = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtrEarly);

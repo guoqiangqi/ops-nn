@@ -17,6 +17,21 @@
 #define OPS_NN_DYNAMIC_MX_QUANT_H
 #include <cstdint>
 
+struct DynamicMxQuantNvfp4TilingData {
+    int64_t rows{0};
+    int64_t k{0};
+    int64_t blocks{0};
+    int64_t scaleStride{0};
+    int64_t totalTasks{0};
+    int64_t tasksPerCore{0};
+    int64_t formerCoreNum{0};
+    int64_t tasksPerRow{0};
+    int64_t ubBlockNum{0};
+    int64_t isDense{0};
+    int64_t roundMode{4};
+    float maxLowBound{0};
+};
+
 struct DynamicMxQuantTilingData {
     int64_t totalCoreNum{0};
     int64_t usedCoreNum{0};        // 实际使用的核数
