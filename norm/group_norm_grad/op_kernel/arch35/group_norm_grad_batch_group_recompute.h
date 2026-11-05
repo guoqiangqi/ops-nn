@@ -221,7 +221,7 @@ private:
     // stage1（NC分核 + HW二分折叠分块切分量；行pitch/二分树cache层数等派生量不下发tilingdata）
     uint32_t stage1NcFactor = 0;         // NC方向标准块长度
     uint32_t stage1HwFactor = 0;         // HW方向标准块长度（元素）
-    uint32_t stage1HwAlign = 0;          // dy/x HW分块行pitch（派生：CeilAlign(HwFactor, 32B/T)）
+    uint32_t stage1HwFactorAlign = 0;    // dy/x HW分块行pitch（派生：CeilAlign(HwFactor,32B/T)，单块<32B/T时仍需对齐）
     int64_t stage1NcCurCore = 0;         // 本核NC行数
     int64_t stage1NcBasicBlockCnt = 0;   // 本核NC主块数量
     int64_t stage1NcTailBlockLen = 0;    // 本核NC尾块大小
@@ -455,8 +455,8 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     GET_TILING_DATA_MEMBER(GroupNormGradBatchGroupRecomputeTilingData, cPerGStage1, stage1Td, tilingDataAddr_);
     stage1NcFactor = stage1Td.stage1NcFactor;
     stage1HwFactor = stage1Td.stage1HwFactor;
-    // HW分块行pitch派生（行首32B对齐，冗余量不下发tilingdata）
-    stage1HwAlign = CeilAlign(stage1HwFactor, static_cast<uint32_t>(BLOCK_BYTES / sizeof(T)));
+    // HW分块行pitch派生（行首32B对齐；只有1块且块长<32B/T时行距同样要撑到32B，故不可省）
+    stage1HwFactorAlign = CeilAlign(stage1HwFactor, static_cast<uint32_t>(BLOCK_BYTES / sizeof(T)));
 
     // 本核NC范围（尾核行数派生=N*C-PerCore*(used-1)；compute只感知主块/尾块；单核处理其NC行
     // 的完整HW，HW不再跨核切分）
@@ -489,12 +489,12 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     stageBufPool.Reset();
     pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
     // dy/x按HW分块行pitch（行首32B对齐），双buffer使折叠块搬入与主块计算流动
-    uint32_t blockBufSize = stage1NcFactor * stage1HwAlign * sizeof(T);
+    uint32_t blockBufSize = stage1NcFactor * stage1HwFactorAlign * sizeof(T);
     stageBufPool.InitBuffer(inQueueDy, DOUBLE_BUFFER, blockBufSize);
     stageBufPool.InitBuffer(inQueueX, DOUBLE_BUFFER, blockBufSize);
     // ds/db乘法物化fp32数据块 [NcFactor, HwAlign]（db=dy、ds=x*dy，主/折叠块共用）
-    stageBufPool.InitBuffer(dsBlockBuf, stage1NcFactor * stage1HwAlign * sizeof(float));
-    stageBufPool.InitBuffer(dbBlockBuf, stage1NcFactor * stage1HwAlign * sizeof(float));
+    stageBufPool.InitBuffer(dsBlockBuf, stage1NcFactor * stage1HwFactorAlign * sizeof(float));
+    stageBufPool.InitBuffer(dbBlockBuf, stage1NcFactor * stage1HwFactorAlign * sizeof(float));
     // 轮内reduce结果行（ds/db串行共用）+ LastReduceSum折叠临时 [NcFactor x 对齐foldPoint]
     stageBufPool.InitBuffer(sumPartBuf, stage1RowsAlign * sizeof(float));
     int64_t foldPoint = FindNearestPower2(CeilDiv(static_cast<int64_t>(stage1HwFactor), static_cast<int64_t>(VecLen_)));
@@ -562,9 +562,9 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
             // 3. 求和环节（reduce位置在折叠块加到主块之后）：数据块按行AR reduce成[curNC]，
             //    再轮间UpdataCache二分树累加（cacheId一次计算，ds/db共用）
             int64_t cacheId = GetCacheId(hwLoopIdx);
-            LastReduceSum(sumPart, dsBlock, reduceTmp, curNC, curHW, stage1HwAlign);
+            LastReduceSum(sumPart, dsBlock, reduceTmp, curNC, curHW, stage1HwFactorAlign);
             UpdateCache(dsCache, sumPart, cacheId, stage1RowsAlign, curNC);
-            LastReduceSum(sumPart, dbBlock, reduceTmp, curNC, curHW, stage1HwAlign);
+            LastReduceSum(sumPart, dbBlock, reduceTmp, curNC, curHW, stage1HwFactorAlign);
             UpdateCache(dbCache, sumPart, cacheId, stage1RowsAlign, curNC);
         }
         // 单核持有完整HW，无需多核同步：直接取二分树结果cache层搬出到GM
@@ -589,10 +589,10 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 {
     int64_t gmOffset = ncOff * HxW + hwOff;
     dyBlock = inQueueDy.AllocTensor<T>();
-    CopyIn(dyBlock, dyInTensorGMStage1[gmOffset], curNC, curHw, stage1HwAlign, HxW);
+    CopyIn(dyBlock, dyInTensorGMStage1[gmOffset], curNC, curHw, stage1HwFactorAlign, HxW);
     inQueueDy.EnQue(dyBlock);
     xBlock = inQueueX.AllocTensor<T>();
-    CopyIn(xBlock, xInTensorGMStage1[gmOffset], curNC, curHw, stage1HwAlign, HxW);
+    CopyIn(xBlock, xInTensorGMStage1[gmOffset], curNC, curHw, stage1HwFactorAlign, HxW);
     inQueueX.EnQue(xBlock);
     dyBlock = inQueueDy.DeQue<T>();
     xBlock = inQueueX.DeQue<T>();
@@ -617,10 +617,10 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1ComputeMain
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         for (uint16_t r = 0; r < static_cast<uint16_t>(curNC); r++) {
-            __ubuf__ T* rowDy = ubDy + r * stage1HwAlign;
-            __ubuf__ T* rowX = ubX + r * stage1HwAlign;
-            __ubuf__ float* rowDs = ubDs + r * stage1HwAlign;
-            __ubuf__ float* rowDb = ubDb + r * stage1HwAlign;
+            __ubuf__ T* rowDy = ubDy + r * stage1HwFactorAlign;
+            __ubuf__ T* rowX = ubX + r * stage1HwFactorAlign;
+            __ubuf__ float* rowDs = ubDs + r * stage1HwFactorAlign;
+            __ubuf__ float* rowDb = ubDb + r * stage1HwFactorAlign;
             uint32_t sreg = static_cast<uint32_t>(curHw);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
@@ -653,10 +653,10 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1ComputeFold
         RegTensor<float> dsReg;
         RegTensor<float> dbReg;
         for (uint16_t r = 0; r < static_cast<uint16_t>(curNC); r++) {
-            __ubuf__ T* rowDy = ubDy + r * stage1HwAlign;
-            __ubuf__ T* rowX = ubX + r * stage1HwAlign;
-            __ubuf__ float* rowDs = ubDs + r * stage1HwAlign;
-            __ubuf__ float* rowDb = ubDb + r * stage1HwAlign;
+            __ubuf__ T* rowDy = ubDy + r * stage1HwFactorAlign;
+            __ubuf__ T* rowX = ubX + r * stage1HwFactorAlign;
+            __ubuf__ float* rowDs = ubDs + r * stage1HwFactorAlign;
+            __ubuf__ float* rowDb = ubDb + r * stage1HwFactorAlign;
             uint32_t sreg = static_cast<uint32_t>(foldHw);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
