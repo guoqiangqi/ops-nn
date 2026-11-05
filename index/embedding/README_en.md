@@ -4,16 +4,16 @@ English | [简体中文](./README.md)
 
 ## Applicable Products
 
-The table below describes product support for the Embedding kernel in this repository. The `aclnnEmbedding` API can also use GatherV2. For API product support, see [aclnnEmbedding](./docs/aclnnEmbedding_en.md#applicable-products).
+The table below lists product support when calling Embedding through the `aclnnEmbedding` API, consistent with the [API documentation](./docs/aclnnEmbedding_en.md#applicable-products).
 
 | Product                                                         | Support |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT products</term>                          |    √  |
-| <term>Atlas A3 products</term>    |    ×     |
-| <term>Atlas A2 products</term>     |    ×     |
-| <term>Atlas 200I/500 A2 inference products</term>                      |    ×    |
-| <term>Atlas inference products</term>                             |    ×     |
-| <term>Atlas training products</term>                              |    ×   |
+| <term>Atlas A3 products</term>    |    √     |
+| <term>Atlas A2 products</term>     |    √     |
+| <term>Atlas 200I/500 A2 inference products</term>                      |    √    |
+| <term>Atlas inference products</term>                             |    √     |
+| <term>Atlas training products</term>                              |    √   |
 
 ## Function
 
