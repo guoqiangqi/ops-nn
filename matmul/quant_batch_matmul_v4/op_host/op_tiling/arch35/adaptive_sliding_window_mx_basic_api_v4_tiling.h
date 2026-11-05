@@ -23,8 +23,7 @@ public:
     explicit AdaptiveSlidingWindowMXBasicAPITilingV4(gert::TilingContext* context)
         : AdaptiveSlidingWindowTiling(context)
     {
-        inputParams_.Reset();
-        ResetTilingData();
+        tilingDataSize_ = sizeof(withoutBatchTilingData_);
     }
     ~AdaptiveSlidingWindowMXBasicAPITilingV4() override = default;
 
@@ -64,7 +63,16 @@ private:
         bool isAFullLoad;
     };
 
+    bool AnalyzeGroupSize();
+    bool AnalyzeTranspose();
+    bool CheckOperandDtypes() const;
+    bool CheckOutputAndBiasDtypes() const;
+    bool CheckDisabledInputs() const;
+    bool AnalyzeMatrixShapes(const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& yShape);
+    bool CheckMatrixShape(const char* name, const gert::Shape& shape) const;
     bool CheckMxShapes() const;
+    bool CheckTensorLayout(const char* name, const gert::CompileTimeTensorDesc* desc, const gert::StorageShape* shape,
+                           ge::Format format, const gert::Shape& originShape, const gert::Shape& storageShape) const;
     void UpdateAFullLoadStatus();
     uint64_t DeriveScaleKL1(uint32_t scaleFactorA, uint64_t stepKa, uint32_t scaleFactorB, uint64_t stepKb,
                             uint64_t baseK) const;

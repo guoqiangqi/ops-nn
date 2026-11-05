@@ -82,19 +82,17 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
         std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY, PERGROUP_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
     } else if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
-        const auto x1Desc = context->GetInputDesc(X1_IDX);
-        const auto x2Desc = context->GetInputDesc(X2_IDX);
-        const auto x1ScaleDesc = context->GetOptionalInputDesc(X1_SCALE_IDX);
-        const auto x2ScaleDesc = context->GetOptionalInputDesc(X2_SCALE_IDX);
-        const bool isMxA8W4 = x1Desc != nullptr && x2Desc != nullptr && x1ScaleDesc != nullptr &&
-                              x2ScaleDesc != nullptr && x1Desc->GetDataType() == ge::DT_FLOAT8_E4M3FN &&
-                              x1ScaleDesc->GetDataType() == ge::DT_FLOAT8_E8M0 &&
-                              ((x2Desc->GetDataType() == ge::DT_FLOAT4_E2M1 &&
-                                x2ScaleDesc->GetDataType() == ge::DT_FLOAT8_E8M0) ||
-                               (x2Desc->GetDataType() == Ops::NN::DT_HIFLOAT4 &&
-                                x2ScaleDesc->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE));
-        std::vector<int32_t> registerList = {isMxA8W4 ? WEIGHT_QUANT_MX_BLAZE_ARCH92_PRIORITY :
-                                                        PERGROUP_ARCH92_PRIORITY};
+        const auto isMxScale = [](const gert::CompileTimeTensorDesc* desc) {
+            if (desc == nullptr) {
+                return false;
+            }
+            const auto dtype = desc->GetDataType();
+            return dtype == ge::DT_FLOAT8_E8M0 || dtype == Ops::NN::DT_HIFLOAT4_SCALE;
+        };
+        const bool hasMxScale = isMxScale(context->GetOptionalInputDesc(X1_SCALE_IDX)) ||
+                                isMxScale(context->GetOptionalInputDesc(X2_SCALE_IDX));
+        std::vector<int32_t> registerList = {hasMxScale ? WEIGHT_QUANT_MX_BLAZE_ARCH92_PRIORITY :
+                                                          PERGROUP_ARCH92_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (supportMmadS8S4) {
         vector<int32_t> regitserList = {LUT_PRIORITY};

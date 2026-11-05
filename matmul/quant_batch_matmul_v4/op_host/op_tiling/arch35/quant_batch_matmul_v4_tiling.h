@@ -47,6 +47,7 @@ constexpr size_t Y_OFFSET_INDEX = 8UL;
 // output index
 constexpr size_t Y_OUTPUT_INDEX = 0UL;
 // attr index
+constexpr size_t DTYPE_INDEX = 0UL;
 constexpr size_t TRANSPOSE_X1_INDEX = 2UL;
 constexpr size_t TRANSPOSE_X2_INDEX = 3UL;
 constexpr size_t GROUP_SIZE_INDEX = 4UL;
