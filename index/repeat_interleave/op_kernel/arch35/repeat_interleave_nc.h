@@ -25,11 +25,17 @@
 #include "op_kernel/math_util.h"
 #include "repeat_interleave.h"
 #include "repeat_interleave_nc_reader.h"
+#include "repeat_interleave_small.h"
 
 namespace RepeatInterleave {
 using namespace AscendC;
 
 constexpr int64_t NC_MAX_COPIES_PER_LOOP = 65535;
+// int64 向量寄存器 lane 数(256B / 8B), 用于前缀和的标量提取循环
+constexpr uint32_t NC_I64_VEC_LEN = 32;
+
+// 边界前缀和的向量化求和直接复用 repeat_interleave_small.h 的 CustomReduceSumVf
+// (LoadData cast -> Reduce<SUM> -> Add 累加, 随 201/202 路径编译验证过 int64 实例化)。
 
 template <typename T, typename U>
 class RepeatInterleaveNcImpl {
@@ -63,6 +69,7 @@ private:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> xInQueue_;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> xOutQueue_;
     TQue<QuePosition::VECIN, 1> repeatsQueue_;
+    TBuf<QuePosition::VECCALC> sumBuf_;
 
     const RepeatInterleaveTilingKernelDataNc& tilingData_;
     NcRowReader<T> reader_;
@@ -88,6 +95,7 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U>::Init(GM_ADDR x, GM_ADDR rep
     pipe_.InitBuffer(repeatsQueue_, 1, tilingData_.ubFactor * sizeof(U));
     pipe_.InitBuffer(xInQueue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(T));
     pipe_.InitBuffer(xOutQueue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(T));
+    pipe_.InitBuffer(sumBuf_, NC_I64_VEC_LEN * sizeof(int64_t));
 }
 
 template <typename T, typename U>
@@ -131,16 +139,36 @@ __aicore__ inline int64_t RepeatInterleaveNcImpl<T, U>::SumRepeatsBefore(int64_t
         /* scalar repeats: 每行重复次数相同 */
         return rowLimitIdx * tilingData_.repeatScalarValue;
     }
-    // 分块加载 repeats 并累加; 每块一次 MTE2->S 同步
+    // 方案B: 向量化求和(每核独立计算, 无需同步)。标量操作从 O(rowLimit) 降为 O(1):
+    // 复用 repeat_interleave_small.h 的 CustomReduceSumVf(LoadData cast -> Reduce<SUM> -> Add 累加),
+    // 一次调用处理整块, 仅 1 次标量 lane 提取。
     int64_t repeatSum = 0;
-    int64_t chunkStart = 0;
-    while (chunkStart < rowLimitIdx) {
-        LoadRepeatsChunk(chunkStart);
-        int64_t chunkLimit = min(repeatChunkTail_, rowLimitIdx);
-        for (int64_t i = repeatChunkHead_; i < chunkLimit; ++i) {
-            repeatSum += static_cast<int64_t>(repeatChunkLocal_.GetValue(static_cast<uint32_t>(i - repeatChunkHead_)));
-        }
-        chunkStart = repeatChunkTail_;
+    LocalTensor<int64_t> accOut = sumBuf_.Get<int64_t>();
+    int64_t done = 0;
+    uint16_t vfLen = static_cast<uint16_t>(Ops::Base::GetVRegSize() / sizeof(int64_t));
+    while (done < rowLimitIdx) {
+        int64_t n = min(tilingData_.ubFactor, rowLimitIdx - done);
+        LocalTensor<U> repLocal = repeatsQueue_.AllocTensor<U>();
+        DataCopyExtParams inParams = {1, static_cast<uint32_t>(n * sizeof(U)), 0, 0, 0};
+        DataCopyPadExtParams<U> padParams = {false, 0, 0, 0};
+        DataCopyPad(repLocal, repeatsGm_[done], inParams, padParams);
+        repeatsQueue_.EnQue(repLocal);
+        repLocal = repeatsQueue_.DeQue<U>();
+
+        event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(evtMte2S);
+        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
+
+        CustomReduceSumVf<U, int64_t>((__ubuf__ U*)repLocal.GetPhyAddr(), (__ubuf__ int64_t*)accOut.GetPhyAddr(), vfLen,
+                                      static_cast<uint16_t>((n + vfLen - 1) / vfLen), static_cast<uint32_t>(n));
+
+        event_t evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(evtVS);
+        WaitFlag<HardEvent::V_S>(evtVS);
+
+        repeatSum += accOut.GetValue(0);
+        repeatsQueue_.FreeTensor(repLocal);
+        done += n;
     }
     return repeatSum;
 }
