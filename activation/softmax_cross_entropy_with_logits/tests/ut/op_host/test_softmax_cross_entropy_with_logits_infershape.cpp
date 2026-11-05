@@ -33,9 +33,6 @@ namespace {
 void RunInferShapeCase(gert::Shape features_shape, gert::Shape labels_shape, ge::graphStatus expected_status,
                        const gert::Shape& expected_loss_shape, const gert::Shape& expected_backprop_shape)
 {
-    gert::StorageShape features_storage = {features_shape, features_shape};
-    gert::StorageShape labels_storage = {labels_shape, labels_shape};
-
     std::vector<gert::StorageShape> output_shapes(2);
     std::vector<void*> output_shapes_ref(2);
     for (size_t i = 0; i < output_shapes.size(); ++i) {
@@ -45,7 +42,7 @@ void RunInferShapeCase(gert::Shape features_shape, gert::Shape labels_shape, ge:
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 2)
                       .IrInstanceNum({1})
-                      .InputShapes({&features_storage, &labels_storage})
+                      .InputShapes({&features_shape, &labels_shape})
                       .OutputShapes(output_shapes_ref)
                       .Build();
 
@@ -124,12 +121,12 @@ TEST_F(SoftmaxCrossEntropyWithLogitsTest, softmax_cross_entropy_with_logits_test
     ASSERT_EQ(Ops::Base::ToString(*backprop_desc), Ops::Base::ToString(expected_backprop_shape));
 }
 
-TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_features)
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_features_4d_labels)
 {
     RunInferShapeCase({-2}, {4, 1, 1, 2139}, ge::GRAPH_SUCCESS, {-2}, {-2});
 }
 
-TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_labels)
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_labels_4d_features)
 {
     RunInferShapeCase({4, 1, 1, 2139}, {-2}, ge::GRAPH_SUCCESS, {-2}, {-2});
 }
@@ -182,4 +179,104 @@ TEST_F(SoftmaxCrossEntropyWithLogitsTest, reject_incompatible_4d_dims)
 TEST_F(SoftmaxCrossEntropyWithLogitsTest, reject_incompatible_unknown_dims)
 {
     RunInferShapeCase({-1, 3}, {-1, 4}, ge::GRAPH_FAILED, gert::Shape(), gert::Shape());
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_features_3d_labels)
+{
+    RunInferShapeCase({-2}, {4, 2, 3}, ge::GRAPH_SUCCESS, {-2}, {-2});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_features_2d_labels)
+{
+    RunInferShapeCase({-2}, {8, 16}, ge::GRAPH_SUCCESS, {-2}, {-2});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_labels_2d_features)
+{
+    RunInferShapeCase({8, 16}, {-2}, ge::GRAPH_SUCCESS, {-2}, {-2});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_features_1d_labels)
+{
+    RunInferShapeCase({-2}, {8}, ge::GRAPH_SUCCESS, {-2}, {-2});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_labels_1d_features)
+{
+    RunInferShapeCase({8}, {-2}, ge::GRAPH_SUCCESS, {-2}, {-2});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_features_broadcast_labels)
+{
+    RunInferShapeCase({-2}, {8, 1}, ge::GRAPH_SUCCESS, {-2}, {-2});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_rank_labels_broadcast_features)
+{
+    RunInferShapeCase({8, 1}, {-2}, ge::GRAPH_SUCCESS, {-2}, {-2});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_dim_features_only)
+{
+    RunInferShapeCase({-1, 16}, {8, 16}, ge::GRAPH_SUCCESS, {-1}, {-1, 16});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_dim_labels_only)
+{
+    RunInferShapeCase({8, 16}, {-1, 16}, ge::GRAPH_SUCCESS, {-1}, {-1, 16});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_dim_4d_dim0)
+{
+    RunInferShapeCase({-1, 3, 4, 5}, {2, 3, 4, 5}, ge::GRAPH_SUCCESS, {-1, 1, 4, 5}, {-1, 3, 4, 5});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_dim_4d_dim2)
+{
+    RunInferShapeCase({2, 3, -1, 5}, {2, 3, 4, 5}, ge::GRAPH_SUCCESS, {2, 1, -1, 5}, {2, 3, -1, 5});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_dim_4d_dim3)
+{
+    RunInferShapeCase({2, 3, 4, -1}, {2, 3, 4, 5}, ge::GRAPH_SUCCESS, {2, 1, 4, -1}, {2, 3, 4, -1});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_dim_4d_both_inputs)
+{
+    RunInferShapeCase({-1, 3, 4, 5}, {2, -1, 4, 5}, ge::GRAPH_SUCCESS, {-1, 1, 4, 5}, {-1, -1, 4, 5});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, empty_dim_with_broadcast_one)
+{
+    RunInferShapeCase({0, 16}, {1, 16}, ge::GRAPH_SUCCESS, {0}, {0, 16});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, unknown_dim_with_empty)
+{
+    RunInferShapeCase({-1, 16}, {0, 16}, ge::GRAPH_SUCCESS, {-1}, {-1, 16});
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, reject_1d_1d)
+{
+    RunInferShapeCase({8}, {8}, ge::GRAPH_FAILED, gert::Shape(), gert::Shape());
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, reject_2d_4d)
+{
+    RunInferShapeCase({8, 16}, {4, 1, 1, 2139}, ge::GRAPH_FAILED, gert::Shape(), gert::Shape());
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, reject_1d_4d)
+{
+    RunInferShapeCase({16}, {4, 1, 1, 2139}, ge::GRAPH_FAILED, gert::Shape(), gert::Shape());
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, reject_4d_1d)
+{
+    RunInferShapeCase({4, 1, 1, 2139}, {2139}, ge::GRAPH_FAILED, gert::Shape(), gert::Shape());
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, reject_unknown_dim_conflict_4d)
+{
+    RunInferShapeCase({2, -1, 4, 5}, {2, 3, 6, 5}, ge::GRAPH_FAILED, gert::Shape(), gert::Shape());
 }
