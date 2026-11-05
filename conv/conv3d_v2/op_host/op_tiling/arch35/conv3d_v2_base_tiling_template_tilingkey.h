@@ -47,6 +47,7 @@ private:
     uint64_t GetL1PingPongVal();
     uint64_t GetL0PingPongVal();
     uint64_t GetOutputOrderVal();
+    uint64_t GetWeightUbTransVal();
     void ReSetTilingKeyPara(ConvTilingKeyPara& tilingKeyPara);
 
 private:

@@ -227,7 +227,8 @@ __aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
                                          this->doIdxStart, diIdxStart);
     }
 
-    convCommon.InitBufferCommon(x, filter, bias, y, extendParams);
+    // group conv 无 5HD（WeightUbTrans 恒 CLOSE），workspace 传 nullptr
+    convCommon.InitBufferCommon(x, filter, bias, y, extendParams, nullptr);
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>

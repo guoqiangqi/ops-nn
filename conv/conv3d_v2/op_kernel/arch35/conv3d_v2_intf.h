@@ -85,8 +85,17 @@ struct Conv3dIntf {
                                          AscendC::IsSameType<FmapT, fp8_e4m3fn_t>::value;
     constexpr static bool c04Flag = false;
     constexpr static bool c04NDFlag = false;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    // Weight 5HD 数据通路（NCDHW weight，M/HW 模式均可，host 侧 IsWeight5HDMode3D 条件保证），与 conv2d_v2 对齐：
+    // 9201/9202 上 weightUbTrans 恒 false（不复用 950 vgather 骨架），WeightUbTrans=OPEN 的模板即 5HD
+    // 模式（AIV 转 5HD 到 GM workspace，AIC Nd2Nz 到 L1）；SEL 侧 OPEN 仅存在于 NCDHW weight 组合
+    constexpr static bool weightUbTrans = false;
+    constexpr static bool weight5HDFlag =
+        ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) && formatWeight == ConvFormat::NCDHW;
+#else
     constexpr static bool weightUbTrans = false;
     constexpr static bool weight5HDFlag = false;
+#endif
     constexpr static bool isDmaFlag = false;
     constexpr static bool isInnerBatchFlag = false;
     constexpr static bool groupOptFlag = ConvParam::groupType == static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV);
@@ -212,6 +221,23 @@ public:
         using local = typename Ext::SetWeightStartPosition;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, coStartPos, ciStartPos)) {
             local::call(this, coStartPos, ciStartPos);
+        }
+    }
+
+    // Weight 5HD 模式专用：桥接 base 的 5HD 区域 GM 到 Intf ctx（与 conv2d_v2 的 Ext::SetWeight5HD 语义一致）。
+    // weight5HDGM = 本块 n 窗口基址（AIC 的 Nd2Nz 按窗口内寻址消费）；
+    // weight5hdRootGM = workspace 根基址（AIV 满核按全局 n 均分落盘消费，寻址与本块窗口无关）。
+    __aicore__ inline void SetWeight5HD(const GlobalTensor<WeightT>& weight5HD)
+    {
+        if constexpr (weight5HDFlag) {
+            ctx.weight5HDGM.SetGlobalBuffer(weight5HD.GetPhyAddr(0), weight5HD.GetSize());
+        }
+    }
+
+    __aicore__ inline void SetWeight5HDRoot(const GlobalTensor<WeightT>& weight5HDRoot)
+    {
+        if constexpr (weight5HDFlag) {
+            ctx.weight5hdRootGM.SetGlobalBuffer(weight5HDRoot.GetPhyAddr(0), weight5HDRoot.GetSize());
         }
     }
 

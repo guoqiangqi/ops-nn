@@ -275,6 +275,30 @@ void Conv3dTiling::SetUnionDataXt(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tilin
     tiling.unionDataXt = unionDataXt.n;
 }
 
+// Weight 5HD 模式判定（api tiling 成员包装，读基类成员；free 版供 repo tiling 复用）
+bool Conv3dTiling::IsWeight5HDMode3D() const
+{
+    uint64_t kernelHxkernelW = static_cast<uint64_t>(shapeInfo.orgkH) * shapeInfo.orgkW;
+    bool is5HD = conv_tiling::IsWeight5HDMode3D(platformInfo.npuArch, static_cast<uint64_t>(attrInfo.groups),
+                                                descInfo.weightType.format, descInfo.weightType.dtype, kernelHxkernelW,
+                                                shapeInfo.orgCi, shapeInfo.orgCo, platformInfo.ubSize);
+    OP_LOGD(nodeType,
+            "conv3d weight 5hd mode check: selected=%d, kBL1=%lu, khkw=%lu, orgCi=%lu, orgCo=%lu, dtype=%d, "
+            "format=%d.",
+            static_cast<int>(is5HD), l1TilingInfo.kBL1, kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo,
+            static_cast<int>(descInfo.weightType.dtype), static_cast<int>(descInfo.weightType.format));
+    return is5HD;
+}
+
+// Weight 5HD 模式的 UB 切分搜索（api tiling 成员包装）
+void Conv3dTiling::CalcWeight5HDUbTiling(uint32_t& bUbKStep, uint32_t& bUbNStep) const
+{
+    uint64_t kernelHxkernelW = static_cast<uint64_t>(shapeInfo.orgkH) * shapeInfo.orgkW;
+    conv_tiling::CalcWeight5HDUbTiling(kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo, cubeInfo.k0,
+                                        l1TilingInfo.kBL1, descInfo.weightType.dtype, platformInfo.ubSize,
+                                        bUbKStep, bUbNStep);
+}
+
 void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling)
 {
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
@@ -325,6 +349,18 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling
     tiling.hf32Enable = static_cast<uint8_t>(this->hf32Enable);
     tiling.hf32TransMode = static_cast<uint8_t>(this->hf32TransMode);
     tiling.outputOrder = static_cast<uint8_t>(this->outputOrder);
+
+    // Weight 5HD 模式（NCDHW weight，不限 outputOrder，M/HW 模式均可路由）：host 侧路由，命中时写入
+    // bUbKStep/bUbNStep（真实 UB 切分尺寸）；未命中保持 tiling 结构体默认 0，回退 Dn2Nz 路径。
+    // bUbKStep/bUbNStep 由 tilingkey 的 GetWeightUbTransVal 反推 WeightUbTrans=OPEN。
+    if (IsWeight5HDMode3D()) {
+        CalcWeight5HDUbTiling(tiling.bUbKStep, tiling.bUbNStep);
+        // kBL1 不覆盖：kBL1 是 L1 tiling 的 chunk 粒度（CV 同步一次 = cout × kBL1），
+        // 与 UB 的 bUbKStep 独立；一个 chunk 内按 bUbKStep 分多个 UB tile。
+        OP_LOGD(nodeType, "conv3d weight 5hd: bUbKStep=%u, bUbNStep=%u, kBL1=%lu.", tiling.bUbKStep, tiling.bUbNStep,
+                l1TilingInfo.kBL1);
+    }
+
     SetScalarParams(tiling);
 }
 
