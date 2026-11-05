@@ -11,13 +11,25 @@
 |  <term>Atlas推理系列产品</term>    |     ×    |
 |  <term>Atlas训练系列产品</term>    |     ×    |
 
+## 算子目录说明
+
+本目录包含**两个仅大小写不同的独立算子**，按SoC分区，接口与执行模型随之配套：
+
+| | `DeformableConv2d`（小写d，上游存量） | `DeformableConv2D`（大写D，图接口） |
+|:---|:---|:---|
+| SoC | ascend910b / ascend910_93 | ascend950 / ascend350 |
+| 接口 | aclnn（torch/ATB 调用） | 图/ONNX（onnx 插件映射 `DeformConv`） |
+| 执行模型 | 自有融合 kernel | 无自有 kernel：编译期由 `ADeformableConv2dPass` 分解为 `DeformableOffsets` + `Conv2D` 执行 |
+| dtype | float32 / float16 / bfloat16 | float16 / float32 |
+| 输出 | 两个：`out` + `deform_out`（供反向 kernel 复用变形特征） | 一个：`y`（变形特征是分解图中间节点，不需作为算子输出暴露） |
+
 ## 功能说明
 
 - 算子功能：实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。
 
 - 计算公式：
 
-  假定输入（input）的shape是[N, inH, inW, inC]，输出的（out）的shape为[N, outH, outC, outW]，根据已有参数计算outH、outW：
+  假定输入（input）的shape是[N, inC, inH, inW]，输出的（out）的shape为[N, outC, outH, outW]，根据已有参数计算outH、outW：
 
   $$
   outH = (inH + padding[0] + padding[1] - ((K_H - 1) * dilation[2] + 1)) // stride[2] + 1
@@ -88,23 +100,23 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示输入的原始数据。对应公式中的`input`。shape为[N, inH, inW, inC]，其中inH * inW不能超过2147483647。</td>
+      <td>表示输入的原始数据。对应公式中的`input`。shape为[N, inC, inH, inW]，其中inH * inW不能超过2147483647。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
       </tr>
     <tr>
       <td>weight</td>
       <td>输入</td>
-      <td>表示可学习过滤器的4D张量，对应公式中的`weight`。数据类型、数据格式与入参`x`保持一致。shape为[outC, K_H, K_W, inC/groups]。</td>
+      <td>表示可学习过滤器的4D张量，对应公式中的`weight`。数据类型、数据格式与入参`x`保持一致。shape为[outC, inC/groups, K_H, K_W]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
-      <td>offsets</td>
+      <td>offset</td>
       <td>输入</td>
-      <td>表示x-y坐标偏移和掩码的4D张量。对应公式中的`offset`。数据类型、数据格式与入参`x`保持一致。当`modulated`为true时，shape为[N, outH, outW, 3 * deformable_groups * K_H * K_W]；当`modulated`为false时，shape为[N, outH, outW, 2 * deformable_groups * K_H * K_W]。</td>
+      <td>表示x-y坐标偏移和掩码的4D张量。对应公式中的`offset`。数据类型、数据格式与入参`x`保持一致。当`modulated`为true时，shape为[N, 3 * deformable_groups * K_H * K_W, outH, outW]；当`modulated`为false时，shape为[N, 2 * deformable_groups * K_H * K_W, outH, outW]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
       <td>bias</td>
@@ -165,25 +177,31 @@
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>表示计算的输出张量。对应公式中的`out`。数据类型、数据格式与`x`保持一致。shape为[N, outH, outC, outW]。</td>
+      <td>表示计算的输出张量。对应公式中的`out`。数据类型、数据格式与`x`保持一致。shape为[N, outC, outH, outW]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
       <td>deform_out</td>
       <td>输出</td>
-      <td>表示计算的输出张量。对应公式中的`deformOut`。数据类型、数据格式与`x`保持一致。shape为[N, outH * K_H, outW * K_W, inC]。</td>
+      <td>表示计算的输出张量。对应公式中的`deformOut`。数据类型、数据格式与`x`保持一致。shape为[N, inC, outH * K_H, outW * K_W]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
   </tbody></table>
 
 ## 约束说明
 
-无
+- 图模式（DeformableConv2D 原型）约束：
+
+  - `x`、`filter`、`offsets` 仅支持4D；`x` 的format支持NCHW、NHWC，`filter` 的format支持NCHW、HWCN。
+  - `modulated` 当前仅支持true（`DeformableOffsets` 的限制）。
+  - `offsets` 的通道数需等于 `deformable_groups * kernel_h * kernel_w * 3`，且空间维与输出一致。
+  - `x` 与 `filter` 的数据类型需一致；`strides`/`dilations` 的N、C维必须为1；`pads` 不能为负。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | 通过[aclnnDeformableConv2d](docs/aclnnDeformableConv2d.md)接口方式调用DeformableConv2d算子。 |
+| 图模式 | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | 通过算子IR原型（`DeformableConv2D`，见`common/inc/op_graph/op_nn_proto_extend.h`）构图方式调用，构图后经融合pass分解为`DeformableOffsets`+`Conv2D`执行。 |
