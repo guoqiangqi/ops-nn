@@ -108,12 +108,13 @@ public:
                                             uint16_t wKernel, uint16_t repeatElem, Reg::RegTensor<int32_t>& maxIndexReg,
                                             uint32_t hDilation, uint32_t wDilation);
 
+    template <const bool IS_OVERLAP>
     __simd_vf__ inline void BackwardIntComputeSimdVf(__ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
                                                      __ubuf__ int32_t* argmaxAddr, uint16_t hArgmax, uint16_t wArgmax,
                                                      int32_t wArgmaxAligned, uint16_t highAxis, uint16_t wPro,
-                                                     bool isOverlap, int32_t wFull, int32_t wOutAligned,
-                                                     int32_t wOutActual, int32_t hOutActual, int32_t curH, int32_t curW,
-                                                     int32_t ncStride);
+                                                     int32_t wFull, int32_t wOutAligned, int32_t wOutActual,
+                                                     int32_t hOutActual, int32_t curH, int32_t curW, int32_t ncStride,
+                                                     uint32_t wDivMagic, uint32_t wDivShift);
     __simd_vf__ inline void SingleRowGatherSimdVf(__ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr,
                                                   uint16_t loopW, uint16_t repeatsElem, uint16_t tailRepeatsElem,
                                                   uint16_t hKernel, uint16_t wKernel, uint32_t wStride,
@@ -258,7 +259,8 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::B
     if constexpr (std::is_integral<TYPE_ORIG_X>::value) {
         BackwardInt();
     } else {
-        uint32_t calCount = Base::outputBufferSize_ / sizeof(computeType);
+        // 只处理当前 tile 的实际元素，尾块不再清零整个最大 buffer。
+        uint32_t calCount = static_cast<uint32_t>(Base::highAxisActual_ * Base::hOutputActual_ * Base::wOutputAligned_);
         LocalTensor<computeType> yLocal = Base::outputQue_.template AllocTensor<computeType>();
         Duplicate(yLocal, computeType(0), calCount);
         LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.template DeQue<TYPE_ORIG_X>();
@@ -280,7 +282,8 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::B
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::BackwardInt()
 {
-    uint32_t calCount = static_cast<uint32_t>(Base::outputBufferSize_ / sizeof(TYPE_ORIG_X));
+    // 只处理当前 tile 的实际元素，尾块不再清零整个最大 buffer。
+    uint32_t calCount = static_cast<uint32_t>(Base::highAxisActual_ * Base::hOutputActual_ * Base::wOutputAligned_);
     LocalTensor<TYPE_ORIG_X> yLocal = Base::outputQue_.template AllocTensor<TYPE_ORIG_X>();
     Duplicate(yLocal, TYPE_ORIG_X(0), calCount);
     LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.template DeQue<TYPE_ORIG_X>();
@@ -314,29 +317,42 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::B
     const int32_t curW = static_cast<int32_t>(Base::wAxisIndex_ * Base::wOutputInner_);
     const int32_t ncStride = hOutActual * wOutAligned;
 
-    BackwardIntComputeSimdVf(yAddr, gradAddr, argmaxAddr, hArgmax, wArgmax, wArgmaxAligned, highAxis, wPro, isOverlap,
-                             wFull, wOutAligned, wOutActual, hOutActual, curH, curW, ncStride);
+    uint32_t wDivMagic = 0;
+    uint32_t wDivShift = 0;
+    GetUintDivMagicAndShift<uint32_t>(wDivMagic, wDivShift, static_cast<uint32_t>(wFull));
+
+    if (isOverlap) {
+        BackwardIntComputeSimdVf<true>(yAddr, gradAddr, argmaxAddr, hArgmax, wArgmax, wArgmaxAligned, highAxis, wPro,
+                                       wFull, wOutAligned, wOutActual, hOutActual, curH, curW, ncStride, wDivMagic,
+                                       wDivShift);
+    } else {
+        BackwardIntComputeSimdVf<false>(yAddr, gradAddr, argmaxAddr, hArgmax, wArgmax, wArgmaxAligned, highAxis, wPro,
+                                        wFull, wOutAligned, wOutActual, hOutActual, curH, curW, ncStride, wDivMagic,
+                                        wDivShift);
+    }
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
+template <const bool IS_OVERLAP>
 __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::BackwardIntComputeSimdVf(
     __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ int32_t* argmaxAddr, uint16_t hArgmax,
-    uint16_t wArgmax, int32_t wArgmaxAligned, uint16_t highAxis, uint16_t wPro, bool isOverlap, int32_t wFull,
-    int32_t wOutAligned, int32_t wOutActual, int32_t hOutActual, int32_t curH, int32_t curW, int32_t ncStride)
+    uint16_t wArgmax, int32_t wArgmaxAligned, uint16_t highAxis, uint16_t wPro, int32_t wFull, int32_t wOutAligned,
+    int32_t wOutActual, int32_t hOutActual, int32_t curH, int32_t curW, int32_t ncStride, uint32_t wDivMagic,
+    uint32_t wDivShift)
 {
     Reg::RegTensor<int32_t> laneIdx;
     Reg::RegTensor<int32_t> wLocal;
     Reg::RegTensor<int32_t> argOff;
     Reg::RegTensor<int32_t> gradOff;
     Reg::RegTensor<int32_t> targetIdx;
-    Reg::RegTensor<int32_t> hIdx;
     Reg::RegTensor<int32_t> wIdx;
     Reg::RegTensor<int32_t> hLocal;
     Reg::RegTensor<int32_t> wLocalIn;
     Reg::RegTensor<int32_t> yOff;
-    Reg::RegTensor<int32_t> wFullReg;
+    Reg::RegTensor<uint32_t> divResult;
+    Reg::RegTensor<uint32_t> wDivMagicReg;
     Reg::MaskReg allMask = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
-    Reg::Duplicate(wFullReg, wFull);
+    Reg::Duplicate(wDivMagicReg, wDivMagic);
 
     for (uint16_t nc = 0; nc < highAxis; nc++) {
         const int64_t argBase = static_cast<int64_t>(nc) * hArgmax * wArgmax;
@@ -346,6 +362,12 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
             const int64_t gradRowBase = gradBase + static_cast<int64_t>(h) * wArgmaxAligned;
             const uint16_t rowResidues = wPro < wArgmax ? wPro : wArgmax;
             for (uint16_t r = 0; r < rowResidues; r++) {
+                // 同一余数组内各 chunk 的目标地址互不重叠，屏障只需在组间/行间切换时插入。
+                if constexpr (IS_OVERLAP) {
+                    if (r != 0 || h != 0) {
+                        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+                    }
+                }
                 const uint16_t cols = static_cast<uint16_t>((wArgmax - r + wPro - 1) / wPro);
                 const uint16_t chunks = static_cast<uint16_t>((cols + INT_INDEX_LANES - 1) / INT_INDEX_LANES);
                 for (uint16_t chunk = 0; chunk < chunks; chunk++) {
@@ -363,19 +385,16 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
                     Reg::MaskReg mask32 = Reg::UpdateMask<int32_t>(count32);
                     Reg::DataCopyGather(targetIdx, argmaxAddr, (Reg::RegTensor<uint32_t>&)argOff, mask32);
 
-                    // argmax 中是全局 h/w 扁平偏移，需要换算到当前 block 的 y 缓冲布局。
-                    Reg::Div(hIdx, targetIdx, wFullReg, mask32);
-                    Reg::Muls(wIdx, hIdx, wFull, mask32);
+                    // argmax 中是全局 h/w 扁平偏移，用 fast-div 换算到当前 block 的 y 缓冲布局。
+                    PoolUtils::Index::FastDivImplVF(divResult, (Reg::RegTensor<uint32_t>&)targetIdx, wDivMagicReg,
+                                                    static_cast<int16_t>(wDivShift), mask32);
+                    Reg::Muls(wIdx, (Reg::RegTensor<int32_t>&)divResult, wFull, mask32);
                     Reg::Sub(wIdx, targetIdx, wIdx, mask32);
-                    Reg::Adds(hLocal, hIdx, -curH, mask32);
+                    Reg::Adds(hLocal, (Reg::RegTensor<int32_t>&)divResult, -curH, mask32);
                     Reg::Adds(wLocalIn, wIdx, -curW, mask32);
                     Reg::Muls(yOff, hLocal, wOutAligned, mask32);
                     Reg::Add(yOff, yOff, wLocalIn, mask32);
                     Reg::Adds(yOff, yOff, static_cast<int32_t>(nc) * ncStride, mask32);
-
-                    if (isOverlap) {
-                        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-                    }
 
                     if constexpr (sizeof(TYPE_ORIG_X) == 1) {
                         Reg::RegTensor<uint16_t> yOffU16;
@@ -614,7 +633,6 @@ __simd_callee__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANG
 {
     Reg::RegTensor<int32_t> indexWithOffset;
     Reg::RegTensor<TYPE_ORIG_X> calcReg;
-    Reg::RegTensor<int32_t> calcMaxIndexReg;
     Reg::RegTensor<uint16_t> indexConvert;
     uint32_t maskCount = repeatElem;
     Reg::MaskReg allMaskU32 = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
@@ -623,7 +641,6 @@ __simd_callee__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANG
     Reg::MaskReg neMask;
     Reg::MaskReg gtMask;
     Reg::MaskReg tmpMask;
-    Reg::UnalignReg u0;
     PoolUtils::Compute::DuplicateNegInfRegVF<TYPE_ORIG_X>(maxReg);
 
     Reg::Adds(maxIndexReg, indexReg, hOffset, allMaskU32);
@@ -797,16 +814,13 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
     uint32_t shift, uint32_t strideH)
 {
     Reg::RegTensor<int32_t> indexRegInit;
-    Reg::MaskReg allMaskI32 = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
     PoolUtils::Index::GenInitial1DIndicesVF<int32_t>(indexRegInit, static_cast<int64_t>(wStride));
 
     for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
         for (uint16_t hLoop = 0; hLoop < static_cast<uint16_t>(hOutputActual); hLoop++) {
-            Reg::RegTensor<int32_t> indexReg;
             Reg::RegTensor<int32_t> maxIndexReg;
             Reg::RegTensor<int32_t> maxIndexConvertReg;
             Reg::UnalignReg u1;
-            Reg::Copy(indexReg, indexRegInit, allMaskI32);
             int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
             int32_t ncOutOffset = nc * hOutputActual * wOutputActual;
             int32_t vfMaxAddrOffset = ncOutOffset + hLoop * wOutputActual;
@@ -814,7 +828,7 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
             for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
                 int32_t wOffset = ncInputOffset + hLoop * wInputActualAlignedPad * strideH +
                                   wLoop * repeatsElem * wStride;
-                ProcessW(computeAddr, wOffset, static_cast<uint16_t>(wInputActualAlignedPad), indexReg, hKernel,
+                ProcessW(computeAddr, wOffset, static_cast<uint16_t>(wInputActualAlignedPad), indexRegInit, hKernel,
                          wKernel, repeatsElem, maxIndexReg, hDilation, wDilation);
                 ConvertIndexWithoutPadAlignInt32VF(maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left,
                                                    wInput, hIndexBase, maxIndexConvertReg, ncInputOffset, magic, shift);
@@ -823,7 +837,7 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
             }
             int32_t wOffsetTail = ncInputOffset + hLoop * wInputActualAlignedPad * strideH +
                                   loopW * repeatsElem * wStride;
-            ProcessW(computeAddr, wOffsetTail, static_cast<uint16_t>(wInputActualAlignedPad), indexReg, hKernel,
+            ProcessW(computeAddr, wOffsetTail, static_cast<uint16_t>(wInputActualAlignedPad), indexRegInit, hKernel,
                      wKernel, tailRepeatsElem, maxIndexReg, hDilation, wDilation);
             ConvertIndexWithoutPadAlignInt32VF(maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput,
                                                hIndexBase, maxIndexConvertReg, ncInputOffset, magic, shift);
@@ -1066,7 +1080,8 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::I
 {
     LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.template DeQue<TYPE_ORIG_X>();
     LocalTensor<TYPE_ORIG_X> yLocal = Base::outputQue_.template AllocTensor<TYPE_ORIG_X>();
-    uint32_t calCount = static_cast<uint32_t>(Base::outputBufferSize_ / sizeof(TYPE_ORIG_X));
+    // 只处理当前 tile 的实际元素，尾块不再清零整个最大 buffer。
+    uint32_t calCount = static_cast<uint32_t>(Base::highAxisActual_ * Base::hOutputActual_ * Base::wOutputAligned_);
 
     DataCopy(yLocal, gradLocal, calCount);
 

@@ -70,6 +70,15 @@ bool MaxPoolV3GradNCHWTiling::IsCapable()
     return commonTiling.CheckUBSize();
 }
 
+void MaxPoolV3GradNCHWTilingHelper::SetTilingData(gert::TilingContext* context, uint64_t key)
+{
+    // H/W 只有一个 tile 时 argmax 不会落到 tile 外，可关闭 kernel 侧越界过滤。
+    if (splitData.isCheckRange == 1 && splitData.hOutputOuter == 1 && splitData.wOutputOuter == 1) {
+        splitData.isCheckRange = 0;
+    }
+    MaxPoolGradNCHWTilingCommon::SetTilingData(context, key);
+}
+
 ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
 {
     hwInfo.coreNum = coreNum_;
@@ -92,7 +101,17 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolV3GradNCHWTiling::PostTiling() { return commonTiling.PostTiling(context_); }
+ge::graphStatus MaxPoolV3GradNCHWTiling::PostTiling()
+{
+    // commonTiling 内部按传入的 key 写 tilingData；最终 key 依赖 tiling 结束后的 isCheckRange，
+    // 这里用最终值回填，避免 tilingData->tilingKey 与框架 SetTilingKey 不一致。
+    auto* tilingData = context_->GetTilingData<
+        MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
+    if (tilingData != nullptr) {
+        tilingData->tilingKey = static_cast<int64_t>(GetTilingKey());
+    }
+    return commonTiling.PostTiling(context_);
+}
 
 REGISTER_TILING_TEMPLATE("MaxPoolV3Grad", MaxPoolV3GradNCHWTiling, 0);
 
