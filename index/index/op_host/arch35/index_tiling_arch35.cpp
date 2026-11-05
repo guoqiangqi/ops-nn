@@ -13,6 +13,8 @@
  * \brief SIMT tiling implementation for Index/IndexPutV2 operators
  */
 
+#include <algorithm>
+#include <limits>
 #include <string_view>
 #include "op_common/op_host/util/const_util.h"
 #include "log/log.h"
@@ -39,6 +41,7 @@ constexpr uint32_t MAX_THREAD = 512;
 constexpr uint32_t LIMIT_THREAD = 256;
 #endif
 constexpr int32_t DIM_2 = 2;
+constexpr uint64_t GM_ALIGN_BYTES = 128;
 
 template <typename T>
 ge::graphStatus InitTilingData(gert::TilingContext* context, T*& tilingData)
@@ -200,6 +203,29 @@ uint64_t IndexSimtTiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(xDtype_, 0, isPerfTemplate_, 0, 0, accumulateMode_, isOverlength, 0);
 }
 
+ge::graphStatus IndexSimtTiling::GetWorkspaceSize()
+{
+    size_t* workspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
+    workspace[0] = SYS_WORKSPACE;
+    auto inputDesc = context_->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+    if (isIndexPut_ && accumulateMode_ && inputDesc->GetDataType() == ge::DT_INT16) {
+        if (inputLength_ == 0 || outputLength_ == 0) {
+            workspace[0] = 0;
+            return ge::GRAPH_SUCCESS;
+        }
+        constexpr size_t maxWorkspaceSize = std::numeric_limits<size_t>::max();
+        OP_CHECK_IF(inputLength_ > (maxWorkspaceSize - GM_ALIGN_BYTES + 1) / DTYPE_SIZE_B32,
+                    OP_LOGE(context_->GetNodeName(), "int16 accumulation workspace size overflows size_t"),
+                    return ge::GRAPH_FAILED);
+        const size_t alignedSize = Ops::Base::CeilAlign(static_cast<size_t>(inputLength_ * DTYPE_SIZE_B32),
+                                                        static_cast<size_t>(GM_ALIGN_BYTES));
+        workspace[0] = alignedSize;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus IndexSimtTiling::PostTiling()
 {
     uint64_t usedThread = indexedDimNum_ >= LIMIT_DIM ? LIMIT_THREAD : MAX_THREAD;
@@ -223,7 +249,35 @@ ge::graphStatus IndexSimtTiling::PostTiling()
         tilingData_->outputLength = outputLength_;
     }
     context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
-    context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
+    auto inputDesc = context_->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+    if (isIndexPut_ && accumulateMode_ && inputDesc->GetDataType() == ge::DT_INT16) {
+        if (inputLength_ == 0 || outputLength_ == 0) {
+            context_->SetBlockDim(1);
+            context_->SetLocalMemorySize(0);
+            context_->SetScheduleMode(1);
+            return ge::GRAPH_SUCCESS;
+        }
+        OP_CHECK_IF(ubSize_ < INT16_WORKSPACE_DCACHE_BYTES + INT16_WORKSPACE_MIN_LOCAL_BYTES,
+                    OP_LOGE(context_->GetNodeName(), "UB is too small for int16 workspace SIMT buffers"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(context_->SetLocalMemorySize(ubSize_ - INT16_WORKSPACE_DCACHE_BYTES) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "failed to reserve int16 workspace SIMT local memory"),
+                    return ge::GRAPH_FAILED);
+        constexpr uint64_t minElementsPerCore = 1024;
+        constexpr uint64_t elementAlign = 32;
+        const uint64_t workLength = std::max(inputLength_, outputLength_);
+        uint64_t perCore = std::max(Ops::Base::CeilAlign(Ops::Base::CeilDiv(workLength, coreNum_), elementAlign),
+                                    minElementsPerCore);
+        uint64_t needCore = std::max<uint64_t>(1, Ops::Base::CeilDiv(workLength, perCore));
+        perCore = std::max(Ops::Base::CeilAlign(Ops::Base::CeilDiv(workLength, needCore), elementAlign),
+                           minElementsPerCore);
+        needCore = std::max<uint64_t>(1, Ops::Base::CeilDiv(workLength, perCore));
+        context_->SetBlockDim(needCore);
+        context_->SetScheduleMode(1);
+    } else {
+        context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
