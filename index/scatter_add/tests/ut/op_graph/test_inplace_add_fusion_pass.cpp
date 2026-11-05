@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include "ut_platform_utils.h"
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -95,6 +96,7 @@ void SetPlatform(const std::string& socVersion, const std::string& shortSocVersi
     optiCompilationInfo.soc_version = socVersion;
     fe::PlatformInfoManager::Instance().platform_info_map_[socVersion] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 }
 } // namespace
 
@@ -323,6 +325,28 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusion950SkipsNativeShapeBoundaries)
     for (const auto& shapes : nativeShapeBoundaries) {
         SCOPED_TRACE(testing::PrintToString(shapes.x));
         auto graph = BuildInplaceAddGraph(shapes.x, DT_FLOAT, shapes.indices, DT_INT32, shapes.v, DT_FLOAT);
+        CustomPassContext passContext;
+        ops::AInplaceAddFusionPass pass;
+        Status status = pass.Run(graph, passContext);
+
+        EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+        EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
+        EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
+        EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
+    }
+}
+
+TEST_F(InplaceAddFusionPassTest, inplaceAddFusion350SkipsAllNativeDataDtypes)
+{
+    SetPlatform("Ascend350");
+
+    const std::vector<DataType> nativeDataDtypes = {
+        DT_FLOAT16, DT_FLOAT,  DT_BF16,   DT_INT8,   DT_INT16,     DT_INT32,     DT_INT64,
+        DT_UINT8,   DT_UINT16, DT_UINT32, DT_UINT64, DT_COMPLEX32, DT_COMPLEX64,
+    };
+    for (const auto dtype : nativeDataDtypes) {
+        SCOPED_TRACE(static_cast<int32_t>(dtype));
+        auto graph = BuildInplaceAddGraph({4, 8}, dtype, {2}, DT_INT32, {2, 8}, dtype);
         CustomPassContext passContext;
         ops::AInplaceAddFusionPass pass;
         Status status = pass.Run(graph, passContext);
