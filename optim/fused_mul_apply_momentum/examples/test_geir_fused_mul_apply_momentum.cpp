@@ -20,12 +20,13 @@
 #include <map>
 #include "assert.h"
 #include "graph.h"
+#include "graph/error_codes.h"
+#include "graph/operator_factory.h"
 #include "types.h"
 #include "tensor.h"
 #include "graph/error_codes.h"
 #include "ge_api_types.h"
 #include "ge_api.h"
-#include "ops_proto_math.h"
 #include "ge_ir_build.h"
 #include "../op_graph/fused_mul_apply_momentum_proto.h"
 
@@ -40,7 +41,9 @@ using std::vector;
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                                 \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                                  \
     std::string placeholder##intputIndex##_name = std::string("placeholder") + std::to_string(intputIndex);         \
-    auto placeholder##intputIndex = op::Data(placeholder##intputIndex##_name.c_str()).set_attr_index(intputIndex);  \
+    auto placeholder##intputIndex = ge::OperatorFactory::CreateOperator(placeholder##intputIndex##_name.c_str(),    \
+                                                                        "Data")                                     \
+                                        .SetAttr("index", static_cast<int64_t>(intputIndex));                       \
     TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, \
                                                             intputDtype);                                           \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
@@ -52,8 +55,8 @@ using std::vector;
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                              \
         return FAILED;                                                                                              \
     }                                                                                                               \
-    placeholder##intputIndex.update_input_desc_x(placeholder##intputIndex##_desc);                                  \
-    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                                 \
+    placeholder##intputIndex.UpdateInputDesc("x", placeholder##intputIndex##_desc);                                 \
+    placeholder##intputIndex.UpdateOutputDesc("y", placeholder##intputIndex##_desc);                                \
     input.push_back(tensor_placeholder##intputIndex);                                                               \
     graph.AddOp(placeholder##intputIndex);                                                                          \
     fusedMomentum1.set_input_##intputName(placeholder##intputIndex);                                                \
