@@ -2,16 +2,16 @@
 
 ## 产品支持情况
 
-下表为本仓库Embedding计算内核的产品支持情况。`aclnnEmbedding`接口还可通过GatherV2完成计算，其产品支持范围请参见[aclnnEmbedding](./docs/aclnnEmbedding.md#产品支持情况)。
+下表为通过`aclnnEmbedding`接口调用Embedding算子时的产品支持情况，与[接口文档](./docs/aclnnEmbedding.md#产品支持情况)保持一致。
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT系列产品</term>                          |    √  |
-| <term>Atlas A3系列产品</term>    |    ×     |
-| <term>Atlas A2系列产品</term>     |    ×     |
-| <term>Atlas 200I/500 A2推理产品</term>                      |    ×    |
-| <term>Atlas推理系列产品</term>                             |    ×     |
-| <term>Atlas训练系列产品</term>                              |    ×   |
+| <term>Atlas A3系列产品</term>    |    √     |
+| <term>Atlas A2系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    √    |
+| <term>Atlas推理系列产品</term>                             |    √     |
+| <term>Atlas训练系列产品</term>                              |    √   |
 
 ## 功能说明
 
