@@ -166,6 +166,8 @@ private:
         const int64_t ngCount, const float s);
     // ==================== stage3：计算dx（NGCpgLoop分核、cpg切UB） ====================
     __aicore__ inline void BatchGroupRecomputeStage3Init();
+    // HW1为编译期分支：true走HW=1 flat直出块、false走通用按行计算块（块分解/取数口径共用）
+    template <bool HW1>
     __aicore__ inline void BatchGroupRecomputeStage3Process();
     // 单个NGCpg数据块处理：gamma搬入+rstd*gamma行驻留UB -> HW方向分块内循环（dy/x搬入+
     // VF计算dx+搬出）；c2/c3/rstd标量按ngIdx取一次（块内共享）
@@ -424,7 +426,12 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Process()
     if (dxIsRequire) {
         if (curBlockIdx_ < static_cast<int32_t>(stage3UsedCoreNum)) {
             BatchGroupRecomputeStage3Init();
-            BatchGroupRecomputeStage3Process();
+            // HW=1高速分支：[Cpg,1]块行列为元素连续flat向量，逐行BRC/1/64掩码替代为全VL向量化
+            if (HxW == 1) {
+                BatchGroupRecomputeStage3Process<true>();
+            } else {
+                BatchGroupRecomputeStage3Process<false>();
+            }
         }
     }
 
@@ -1281,8 +1288,10 @@ __aicore__ inline float GroupNormGradBatchGroupRecompute<T, U>::LoadRstdScalar(i
     }
 }
 
-// UB切分层：本核NGCpg块loop（块序号取余/取商定位cpg/ng），单块交给ComputeBlock完整处理
+// UB切分层：本核NGCpg块loop（块序号取余/取商定位cpg/ng），单块交给ComputeBlock完整处理；
+// HW=1由编译期参数HW1决定单块走flat直出，块分解与c2/c3/rstd取数口径与通用路径完全共用
 template <typename T, typename U>
+template <bool HW1>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage3Process()
 {
     LocalTensor<float> rstdMulGamma = rstdMulGammaBuf.Get<float>();
@@ -1299,23 +1308,22 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         int64_t gIdx = ngIdx % G;
         int64_t nIdx = ngIdx / G;
         int64_t cpgOffset = gIdx * CPerG + cpgIdx * stage3CpgFactor;
-        BatchGroupRecomputeStage3ComputeBlock(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
+        if constexpr (HW1) {
+            BatchGroupRecomputeStage3ComputeBlockHw1(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
+        } else {
+            BatchGroupRecomputeStage3ComputeBlock(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
+        }
     }
 }
 
 // 单个NGCpg数据块计算：gamma搬入cast -> rstd广播乘出rstd*gamma行驻留UB -> HW方向分块内循环
-// （dy/x按[curCpg, curHw]搬入 + VF计算dx + 搬出）；HW=1高速分支flat直出
-// （BatchGroupRecomputeStage3ComputeBlockHw1：[Cpg,1]块元素连续，dy/x/dx 1D直搬+全VL向量化）
+// （dy/x按[curCpg, curHw]搬入 + VF计算dx + 搬出）；HW=1不下发到本函数，由调用点
+// （BatchGroupRecomputeStage3Process<true>）直接分派到BatchGroupRecomputeStage3ComputeBlockHw1
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage3ComputeBlock(
     int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar, float c2, float c3,
     const LocalTensor<float>& rstdMulGamma)
 {
-    if (HxW == 1) {
-        // HW=1高速分支：[Cpg,1]块行列为元素连续flat向量，逐行BRC/1/64掩码替代为全VL向量化
-        BatchGroupRecomputeStage3ComputeBlockHw1(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
-        return;
-    }
     // 搬入stage3CpgFactor的gamma（GM源cpgOffset无对齐限制），rstd brc到一个VL乘出中间结果写UB
     LocalTensor<U> gammaU = inQueueGamma3.AllocTensor<U>();
     CopyIn(gammaU, gammaInTensorGM[cpgOffset], curCpg);
