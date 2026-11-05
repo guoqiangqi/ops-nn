@@ -36,7 +36,9 @@ static graphStatus ScatterNdUpdateHostExecuteFunc(OpExecuteContext* hostApiCtx)
     OP_CHECK_IF(updates == nullptr, OP_LOGE("aclnnfallback", "updates is null"), return GRAPH_FAILED);
 
     auto apiRet = CANN_OPS_OPB_SYN_EXEC_ACLNN(hostApiCtx, aclnnScatterNdUpdate, var, indices, updates);
-    OP_CHECK_IF(apiRet != GRAPH_SUCCESS, OP_LOGE("aclnnfallback", "apiRet failed:%d", apiRet), return GRAPH_FAILED);
+    OP_CHECK_IF(apiRet != GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT("ScatterNdUpdate", "aclnnScatterNdUpdate fallback failed, apiRet=%d", apiRet),
+                return GRAPH_FAILED);
 
     return GRAPH_SUCCESS;
 }
