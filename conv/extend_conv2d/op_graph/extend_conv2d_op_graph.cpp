@@ -29,6 +29,7 @@
 
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 
 namespace ops {
@@ -645,11 +646,27 @@ std::vector<T> FilterListByC04Flag(const std::vector<T>& list, bool c04EnableFla
 
 static ge::graphStatus ExtendConv2dOpSelectFormatByFlag(bool c04EnableFlag, ge::AscendString& result);
 
+// 5162不支持走FRACTAL_Z_C04分支
+bool IsArch5162()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVerison(platformInfo, optiInfo) != 0) {
+        return false;
+    }
+    return platformInfo.str_info.short_soc_version == "Ascend5162";
+}
+
 static ge::graphStatus ExtendConv2dOpSelectFormat(const gert::OpCheckContext* context, ge::AscendString& result)
 {
     OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
             "[OpSelectFormat] ExtendConv2dOpSelectFormat enter, context=%p.", context);
     bool c04EnableFlag = false;
+    if (IsArch5162()) {
+        OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
+                "[OpSelectFormat] Conv2dV2CheckHelper: Arch5162 not support C04, disable it.");
+        return ExtendConv2dOpSelectFormatByFlag(false, result);
+    }
     if (context != nullptr) {
         const auto* fmapDesc = context->GetInputDesc(0);
         const auto* fmapShape = context->GetInputShape(0);

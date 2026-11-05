@@ -16,8 +16,10 @@
 #include "op_host/tiling_templates_registry.h"
 #include "error_util.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
 #include "avg_pool_simt_tiling.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -29,7 +31,18 @@ static constexpr uint64_t POOL_TILING_KEY_SIMT_NHWC_INT32 = 911101;
 static constexpr uint64_t POOL_TILING_KEY_SIMT_NCHW_INT64 = 911110;
 static constexpr uint64_t POOL_TILING_KEY_SIMT_NHWC_INT64 = 911111;
 
-bool PoolSimtTiling::IsCapable() { return true; }
+bool PoolSimtTiling::IsCapable()
+{
+    auto platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return true;
+    }
+    auto curNpuArch = platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
+    if (curNpuArch == NpuArch::DAV_RESV) {
+        return true;
+    }
+    return Ops::NN::OpTiling::IsSimtSupportedNpuArch(curNpuArch);
+}
 
 ge::graphStatus PoolSimtTiling::DoOpTiling()
 {
