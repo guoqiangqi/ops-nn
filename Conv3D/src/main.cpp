@@ -94,9 +94,20 @@ static constexpr int64_t kOutW = kInW;
 
 /* 用例配置表: 命令行 -c <case_id> 按数组下标选择(从 0 起); 新增 case 按相同注释格式在末尾追加条目 */
 static const CaseConfig kCaseTable[] = {
-    /* ---- case 0: float16 基准 ---- */
+    /* ---- case 0: float16 + 均匀分布 U(0,1) ---- */
     {
-        "case0_fp16",                       /* name: case 名称 */
+        "case0_fp16_uniform",               /* name: case 名称 */
+        DT_FLOAT16,                         /* dtype: input/weight/output 数据类型 */
+        PATTERN_UNIFORM,                   /* pattern: input/weight 数据分布模式 */
+        0.0f,                               /* distLo: 均匀分布下界(高斯分布时为均值) */
+        1.0f,                               /* distHi: 均匀分布上界(高斯分布时为标准差) */
+        {kN, kInC, kInD, kInH, kInW},       /* inShape: input (N,C,D,H,W) */
+        {kOutC, kInC, 3, 3, 3},             /* wShape: weight (outC, inC/groups, kD, kH, kW) */
+        {kN, kOutC, kOutD, kOutH, kOutW},   /* outShape: output (N,C,D,H,W) */
+    },
+    /* ---- case 1: float16 + 高斯分布 N(0,1) ---- */
+    {
+        "case1_fp16_gaussian",              /* name: case 名称 */
         DT_FLOAT16,                         /* dtype: input/weight/output 数据类型 */
         PATTERN_GAUSSIAN,                   /* pattern: input/weight 数据分布模式 */
         0.0f,                               /* distLo: 高斯分布均值(均匀分布时为下界) */
@@ -105,9 +116,9 @@ static const CaseConfig kCaseTable[] = {
         {kOutC, kInC, 3, 3, 3},             /* wShape: weight (outC, inC/groups, kD, kH, kW) */
         {kN, kOutC, kOutD, kOutH, kOutW},   /* outShape: output (N,C,D,H,W) */
     },
-    /* ---- case 1: input/weight/output 全部 dtype 改为 bfloat16, 其余同 case 0 ---- */
+    /* ---- case 2: input/weight/output 全部 dtype 改为 bfloat16, 其余同 case 1 ---- */
     {
-        "case1_bfloat16",                   /* name: case 名称 */
+        "case2_bfloat16",                   /* name: case 名称 */
         DT_BFLOAT16,                        /* dtype: input/weight/output 数据类型 */
         PATTERN_GAUSSIAN,                   /* pattern: input/weight 数据分布模式 */
         0.0f,                               /* distLo: 高斯分布均值(均匀分布时为下界) */
