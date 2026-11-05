@@ -38,8 +38,17 @@ import numpy as np
 import torch
 
 __golden__ = {
-    "kernel": {"bn_training_reduce": "bn_training_reduce_golden"},
-    "aclnn": {"aclnnBatchNormReduce": "bn_training_reduce_golden"},
+    "kernel": {
+        "bn_training_reduce": "bn_training_reduce_golden",
+        "BNTrainingReduce": "bn_training_reduce_golden",
+    },
+    "aclnn": {"aclnnBatchNormReduce": "aclnn_batch_norm_reduce_golden"},
+    "e2e": {
+        "torch_npu.batch_norm_reduce": "batch_norm_reduce_e2e_golden",
+        "torch.ops.npu.batch_norm_reduce": "batch_norm_reduce_e2e_golden",
+        "torch.ops.npu.batch_norm_reduce.default": "batch_norm_reduce_e2e_golden",
+        "npu.batch_norm_reduce": "batch_norm_reduce_e2e_golden",
+    },
 }
 
 
@@ -74,8 +83,21 @@ def _to_torch_fp32(x) -> torch.Tensor:
     return torch.from_numpy(arr)
 
 
+def _resolve_format(data_format, kwargs):
+    """Read the layout metadata supplied by TTK Kernel/GEIR and ACLNN routes."""
+    if data_format is not None:
+        return str(data_format).upper()
+    for name in ("input_formats", "input_ori_formats", "tensor_formats"):
+        formats = kwargs.get(name)
+        if isinstance(formats, (tuple, list)):
+            formats = formats[0] if formats else None
+        if formats is not None and str(formats).upper() != "ND":
+            return str(formats).upper()
+    return "NCHW"
+
+
 def bn_training_reduce_golden(
-    x, sum=None, square_sum=None, format: str = "NCHW", **kwargs
+    x, sum=None, square_sum=None, format=None, **kwargs
 ) -> list:
     """
     Golden function for bn_training_reduce kernel (BN training statistics reduce).
@@ -96,7 +118,10 @@ def bn_training_reduce_golden(
     assert x_np is not None, "必选输入 x 不能为空"
     assert x_np.ndim >= 2, "x 需 rank>=2"
 
-    fmt = str(format).upper()
+    fmt = _resolve_format(format, kwargs)
+    valid_rank = {"NCHW": (2, 3, 4), "NHWC": (4,), "NCDHW": (5,)}
+    if fmt not in valid_rank or x_np.ndim not in valid_rank[fmt]:
+        raise ValueError(f"Unsupported Kernel/GEIR layout: {fmt}, rank={x_np.ndim}")
 
     # C 轴索引按格式决定（NCHW/NCDHW → dim 1；NHWC → dim 3，即末维）
     if fmt == "NHWC":
@@ -121,6 +146,21 @@ def bn_training_reduce_golden(
     square_sum_out = square_sum_t.numpy().reshape(out_shape).astype(np.float32)
 
     return [sum_out, square_sum_out]
+
+
+def aclnn_batch_norm_reduce_golden(x, sum=None, squareSum=None, **kwargs):
+    """The ACLNN contract is NCHW rank 4, with two ND [C] outputs."""
+    fmt = _resolve_format(kwargs.pop("format", None), kwargs)
+    if fmt != "NCHW" or x.ndim != 4:
+        raise ValueError("aclnnBatchNormReduce requires NCHW rank 4")
+    return bn_training_reduce_golden(x, format=fmt)
+
+
+def batch_norm_reduce_e2e_golden(input, eps=1.0e-5, **kwargs):
+    """Independent CPU reference; eps is unused by the raw reduction."""
+    del eps
+    results = aclnn_batch_norm_reduce_golden(input, **kwargs)
+    return [torch.from_numpy(result) for result in results]
 
 
 if __name__ == "__main__":

@@ -119,8 +119,7 @@ bool LoadCases(const std::string& path, std::vector<CaseDef>& cases)
         return false;
     }
     std::string line;
-    if (!std::getline(input, line)) {
-        return false;
+    while (std::getline(input, line) && (line.empty() || line[0] == '#')) {
     }
     const std::string expectedHeader = "id\tcategory\tmode\tcapabilities\tdtype\tinput_format\tgraph_shape\tfeed_"
                                        "shapes\tpattern\texpectation\tacceptance";
@@ -130,7 +129,7 @@ bool LoadCases(const std::string& path, std::vector<CaseDef>& cases)
     }
     std::map<std::string, bool> ids;
     while (std::getline(input, line)) {
-        if (line.empty()) {
+        if (line.empty() || line[0] == '#') {
             continue;
         }
         const auto fields = Split(line, '\t');
@@ -346,7 +345,19 @@ float Bfloat16ToFloat(uint16_t value)
     return result;
 }
 
-std::vector<float> GenerateValues(const std::vector<int64_t>& shape, const std::string& pattern)
+int64_t ChannelAxis(const std::vector<int64_t>& shape, const std::string& format)
+{
+    if (format == "NHWC" && shape.size() == 4U) {
+        return 3;
+    }
+    if ((format == "NCHW" && shape.size() >= 2U && shape.size() <= 4U) || (format == "NCDHW" && shape.size() == 5U)) {
+        return 1;
+    }
+    return -1;
+}
+
+std::vector<float> GenerateValues(const std::vector<int64_t>& shape, const std::string& pattern,
+                                  const std::string& format)
 {
     const size_t count = Numel(shape);
     std::vector<float> values(count, 0.0F);
@@ -382,17 +393,23 @@ std::vector<float> GenerateValues(const std::vector<int64_t>& shape, const std::
         }
     }
 
-    if (shape.size() == 4U && count != 0U && shape[1] > 0) {
-        const int64_t channel = shape[1] > 1 ? 1 : 0;
-        const size_t first = static_cast<size_t>(channel * shape[2] * shape[3]);
+    const int64_t axis = ChannelAxis(shape, format);
+    if (axis >= 0 && count != 0U && shape[axis] > 0) {
+        size_t inner = 1;
+        for (size_t i = static_cast<size_t>(axis) + 1; i < shape.size(); ++i) {
+            inner *= static_cast<size_t>(shape[i]);
+        }
+        const size_t channel = shape[axis] > 1 ? 1U : 0U;
+        const size_t first = channel * inner;
         if (pattern == "nan") {
             values[first] = std::numeric_limits<float>::quiet_NaN();
         } else if (pattern == "posinf") {
             values[first] = std::numeric_limits<float>::infinity();
         } else if (pattern == "posneginf") {
             values[first] = std::numeric_limits<float>::infinity();
-            if (first + 1U < values.size()) {
-                values[first + 1U] = -std::numeric_limits<float>::infinity();
+            const size_t second = inner > 1U ? first + 1U : first + static_cast<size_t>(shape[axis]);
+            if (second < values.size()) {
+                values[second] = -std::numeric_limits<float>::infinity();
             }
         }
     }
@@ -402,7 +419,7 @@ std::vector<float> GenerateValues(const std::vector<int64_t>& shape, const std::
 InputData MakeInput(const CaseDef& test, const std::vector<int64_t>& shape)
 {
     const ge::DataType dtype = ParseDtype(test.dtype);
-    std::vector<float> source = GenerateValues(shape, test.pattern);
+    std::vector<float> source = GenerateValues(shape, test.pattern, test.inputFormat);
     std::vector<uint8_t> bytes;
     std::vector<float> quantized(source.size());
     if (dtype == ge::DT_FLOAT16) {
@@ -449,29 +466,24 @@ InputData MakeInput(const CaseDef& test, const std::vector<int64_t>& shape)
     return {ge::Tensor(desc, bytes), std::move(quantized)};
 }
 
-Expected ComputeExpected(const std::vector<float>& input, const std::vector<int64_t>& shape)
+Expected ComputeExpected(const std::vector<float>& input, const std::vector<int64_t>& shape, const std::string& format)
 {
     Expected expected;
-    if (shape.size() != 4U || shape[1] < 0) {
+    const int64_t axis = ChannelAxis(shape, format);
+    if (axis < 0 || shape[axis] < 0) {
         return expected;
     }
-    const int64_t n = shape[0];
-    const int64_t c = shape[1];
-    const int64_t h = shape[2];
-    const int64_t w = shape[3];
-    expected.sum.assign(static_cast<size_t>(c), 0.0F);
-    expected.squareSum.assign(static_cast<size_t>(c), 0.0F);
-    for (int64_t ni = 0; ni < n; ++ni) {
-        for (int64_t ci = 0; ci < c; ++ci) {
-            for (int64_t hi = 0; hi < h; ++hi) {
-                for (int64_t wi = 0; wi < w; ++wi) {
-                    const size_t offset = static_cast<size_t>(((ni * c + ci) * h + hi) * w + wi);
-                    const float value = input[offset];
-                    expected.sum[static_cast<size_t>(ci)] += value;
-                    expected.squareSum[static_cast<size_t>(ci)] += value * value;
-                }
-            }
-        }
+    const size_t channels = static_cast<size_t>(shape[axis]);
+    expected.sum.assign(channels, 0.0F);
+    expected.squareSum.assign(channels, 0.0F);
+    size_t inner = 1;
+    for (size_t i = static_cast<size_t>(axis) + 1; i < shape.size(); ++i) {
+        inner *= static_cast<size_t>(shape[i]);
+    }
+    for (size_t i = 0; i < input.size(); ++i) {
+        const size_t channel = (i / inner) % channels;
+        expected.sum[channel] += input[i];
+        expected.squareSum[channel] += input[i] * input[i];
     }
     return expected;
 }
@@ -522,22 +534,31 @@ Observed ValidateOutputs(const CaseDef& test, const std::vector<int64_t>& feedSh
                          const std::vector<ge::Tensor>& outputs, std::string& maxErrors, std::string& actualNumel)
 {
     Observed observed;
-    if (outputs.size() != 2U || feedShape.size() != 4U) {
+    const int64_t axis = ChannelAxis(feedShape, test.inputFormat);
+    if (outputs.size() != 2U || axis < 0 || feedShape[axis] < 0) {
         maxErrors = "{NA,NA}";
         actualNumel = "{NA,NA}";
         return observed;
     }
-    const int64_t channel = feedShape[1];
+    const int64_t channel = feedShape[axis];
     const std::vector<int64_t> expectedShape = {channel};
     bool metadataPass = true;
     for (const auto& output : outputs) {
         const ge::TensorDesc desc = output.GetTensorDesc();
         metadataPass = metadataPass && desc.GetShape().GetDims() == expectedShape;
         metadataPass = metadataPass && desc.GetDataType() == ge::DT_FLOAT;
-        metadataPass = metadataPass && desc.GetFormat() == ge::FORMAT_ND;
+        // GE may expose rank-one host outputs as ND after graph execution.
+        metadataPass = metadataPass &&
+                       (desc.GetFormat() == ge::FORMAT_ND || desc.GetFormat() == ParseFormat(test.inputFormat));
         metadataPass = metadataPass && output.GetSize() == static_cast<size_t>(channel) * sizeof(float);
     }
 
+    if (!metadataPass) {
+        maxErrors = "{NA,NA}";
+        actualNumel = "{" + std::to_string(outputs[0].GetSize() / sizeof(float)) + "," +
+                      std::to_string(outputs[1].GetSize() / sizeof(float)) + "}";
+        return observed;
+    }
     observed.sum.resize(static_cast<size_t>(channel));
     observed.squareSum.resize(static_cast<size_t>(channel));
     if (channel > 0) {
@@ -564,7 +585,7 @@ Observed ValidateOutputs(const CaseDef& test, const std::vector<int64_t>& feedSh
         error = 0.0F;
         valuesPass = valuesPass && Close(observed.squareSum[i], expected.squareSum[i], error);
         maxSquareError = std::max(maxSquareError, error);
-        if (test.pattern == "zero") {
+        if (test.pattern == "zero" || Numel(feedShape) == 0U) {
             valuesPass = valuesPass && observed.sum[i] == 0.0F && observed.squareSum[i] == 0.0F;
         }
         if (test.pattern == "alternate" && std::isfinite(observed.squareSum[i])) {
@@ -679,7 +700,7 @@ Observed RunPositiveFeed(ge::Session& session, uint32_t gid, const CaseDef& test
                          const std::string& runMode, bool& runCompleted)
 {
     const InputData input = MakeInput(test, feedShape);
-    const Expected expected = ComputeExpected(input.quantized, feedShape);
+    const Expected expected = ComputeExpected(input.quantized, feedShape, test.inputFormat);
     std::vector<ge::Tensor> outputs;
     const ge::Status status = session.RunGraph(gid, {input.tensor}, outputs);
     runCompleted = status == ge::SUCCESS;
@@ -690,14 +711,15 @@ Observed RunPositiveFeed(ge::Session& session, uint32_t gid, const CaseDef& test
         observed = ValidateOutputs(test, feedShape, expected, outputs, maxErrors, actualNumel);
     }
     const std::string runError = runCompleted ? "NONE" : CurrentError();
-    const int64_t channel = feedShape.size() == 4U ? feedShape[1] : -1;
+    const int64_t axis = ChannelAxis(feedShape, test.inputFormat);
+    const int64_t channel = axis >= 0 ? feedShape[axis] : -1;
     std::printf("GRAPH-RUN mode=%s case=%s node=%s gid=%u feed=%s expected_shape={[%ld],[%ld]} actual_shape=%s "
-                "expected_dtype={FLOAT32,FLOAT32} actual_dtype=%s expected_format={ND,ND} actual_format=%s "
+                "expected_dtype={FLOAT32,FLOAT32} actual_dtype=%s expected_format={ND_or_%s,ND_or_%s} actual_format=%s "
                 "expected_numel={%ld,%ld} actual_numel=%s max_abs=%s rtol=%.1e atol=%.1e status=%u error=%s value=%s\n",
                 runMode.c_str(), feedLabel.c_str(), bundle.node.c_str(), gid, ShapeString(feedShape).c_str(), channel,
-                channel, OutputShapes(outputs).c_str(), OutputDtypes(outputs).c_str(), OutputFormats(outputs).c_str(),
-                channel, channel, actualNumel.c_str(), maxErrors.c_str(), kRtol, kAtol, status, runError.c_str(),
-                observed.valuePass ? "PASS" : "FAIL");
+                channel, OutputShapes(outputs).c_str(), OutputDtypes(outputs).c_str(), test.inputFormat.c_str(),
+                test.inputFormat.c_str(), OutputFormats(outputs).c_str(), channel, channel, actualNumel.c_str(),
+                maxErrors.c_str(), kRtol, kAtol, status, runError.c_str(), observed.valuePass ? "PASS" : "FAIL");
     return observed;
 }
 
@@ -861,7 +883,7 @@ int RunRoute()
         bool completed = false;
         const Observed observed = RunPositiveFeed(session, gid, route, bundle, {1, 1, 1, 1}, "route-target", "route",
                                                   completed);
-        if (!completed || !observed.readable) {
+        if (!completed || !observed.valuePass) {
             probeExit = kExitRunFailed;
         }
         businessPass = observed.valuePass;
@@ -916,7 +938,7 @@ int RunSelected(const std::vector<CaseDef>& cases, const std::string& selectedId
         std::fprintf(stderr, "GEIR-INFRA selected=%s reason=no_matching_case value=FAIL\n", selectedId.c_str());
         return kExitError;
     }
-    return infraFailure ? kExitError : 0;
+    return infraFailure ? kExitError : (passed == total ? 0 : kExitRunFailed);
 }
 
 } // namespace

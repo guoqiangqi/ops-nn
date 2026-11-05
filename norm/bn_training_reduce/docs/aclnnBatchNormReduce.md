@@ -1,5 +1,11 @@
 # aclnnBatchNormReduce
 
+本 ACLNN 接口仅接受 NCHW 4维输入；[BNTrainingReduce](../README.md) 的多格式、多维度能力
+适用于 GE/Kernel 通路。两个输出均为 ND `[C]`：C>0 且归约集合为空时填充C个精确零，
+C=0时输出为空。支持非连续输出视图，保持调用方指定的 shape、stride 和 storage offset。
+`workspaceSize` 和 `executor` 均不得为空指针。
+
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -94,7 +100,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>sum（aclTensor*）</td>
       <td>输出</td>
       <td>表示求和的输出Tensor，对应公式中的`sum`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x`的第二维的值一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape必须为一维 `[C]`，其中 `C=x.shape[1]`。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -104,7 +110,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>squareSum（aclTensor*）</td>
       <td>输出</td>
       <td>表示求平方和的输出Tensor，对应公式中的`squareSum`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x`的第二维的值一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape必须为一维 `[C]`，其中 `C=x.shape[1]`。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
