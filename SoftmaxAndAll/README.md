@@ -140,14 +140,14 @@ bash loop_run.sh --core-list "0 2 5"       # 指定第一轮候选核列表(默�
 - **fail-fast**(常量 `FAIL_FAST`, 默认开): 每核测试发现首个 FAIL 即停止该核剩余轮次(向用例传 `--fail-fast`),
   复现核快速排除, 不复现核跑满全程确认.
 
-## 电压随机扫描(dvfs_run.sh)
+## 电压顺序扫描(dvfs_run.sh)
 
-按最低电压/步长/档位数计算待测档位(等差数列, 含最低档), 每轮从档位集合中**独立随机抽取**一个电压, 调压后执行用例, 将各档位分散到不同时间段, 避免同一档位集中在某段时间测试:
+按最低电压/步长/档位数计算待测档位(等差数列, 含最低档), 每个**整体循环**内**从低到高逐档递增**调压并执行用例; 整体循环次数由 `--run` 控制(默认 1), 各档位迭代数与失败数跨循环累计:
 
 ```
-MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
-随机轮 x TEST_COUNT: 抽档 -> lptest1d0/1d1 调压 -> 执行用例 -> 记录 -> 下一轮
-结束: 恢复 RESTORE_VOLT, 输出各档位统计表
+MIN_VOLT=750, VOLT_STEP=30, LEVEL_COUNT=3 -> 档位 750 780 810
+RUN n: 750 -> 780 -> 810 (低到高逐档: lptest 调压 -> 执行用例 -> 记录)
+结束: 恢复 RESTORE_VOLT, 每个 RUN 有当轮小结, 最终输出跨 run 累计统计表
 ```
 
 用法(先按脚本头部常量区修改 `CASE_DIR`/`TOOL_DIR` 等实际路径, 再设置 CANN 环境变量):
@@ -155,19 +155,18 @@ MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
 ```bash
 source /path/to/cann/set_env.sh
 cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
-bash dvfs_run.sh                     # 前台执行(case 默认 0, device 默认 0)
-bash dvfs_run.sh -d 0 -c 1          # 指定 device id 与用例编号
-nohup bash dvfs_run.sh -d 0 -c 1 > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
+bash dvfs_run.sh                          # 前台执行(case 默认 0, device 默认 0, 单轮)
+bash dvfs_run.sh -d 0 -c 1 --run 3       # 指定 device/case/整体循环次数
+nohup bash dvfs_run.sh -d 0 --run 3 > dvfs_console.log 2>&1 &   # 后台执行
 ```
 
 行为说明:
 
-- 每轮调压执行两个命令(参数一致): `./lptest1d0 ${LPTEST_FIXED_ARGS} <volt>` && `./lptest1d1 ${LPTEST_FIXED_ARGS} <volt>`;
+- 每轮调压执行两个命令(参数一致): `./lptest<device_id>d0 ${LPTEST_FIXED_ARGS} <volt>` && `./lptest<device_id>d1 ${LPTEST_FIXED_ARGS} <volt>`;
 - 单次测试迭代数由 `src/main.cpp` 的 `kLoopCount` 控制(自行修改控制单次时长);
-- 每次运行创建独立日志目录 `dvfs_log_<时间戳>/`, 其中 `dvfs.log` 记录每轮 RESULT(带轮次与电压标注)与结束统计表, FAIL 轮的不一致条目备份为 `err.round.N.log`;
-- 结束统计表: 各档位的选中轮数 / 总迭代次数 / 失败迭代次数(从每轮 RESULT 解析 `N iterations executed` 与 `failed iters` 列表按档位累加)及总计行;
-- 某轮 FAIL 不中止流程; 调压失败则恢复 `RESTORE_VOLT` 并跳过该轮(单独计数 set-voltage skipped); 脚本中断(EXIT trap)自动恢复 `RESTORE_VOLT`;
-- `RANDOM_SEED` 默认 0(每次序列不同), 设为 >0 可复现轮次序列;
+- 每次运行创建独立日志目录 `dvfs_log_<时间戳>/`, 其中 `dvfs.log` 记录每轮 RESULT(带 run/电压标注)与各级统计表, FAIL 轮的不一致条目备份为 `err.run<N>.v<volt>.log`(跨 run 唯一);
+- 每个 RUN 结束输出当轮小结(各档位 iterations/failed), 最终输出跨 run 累计统计表(轮数列 = run 数)及总计行;
+- 某轮 FAIL 不中止流程; 调压失败则恢复 `RESTORE_VOLT` 并跳过该档(单独计数 set-voltage skipped); 脚本中断(EXIT trap)自动恢复 `RESTORE_VOLT`;
 - 固定其它域(如 aic)电压仅扫描目标域(如 bus)时: 外部手动固定 aic 电压, 将 `LPTEST_FIXED_ARGS` 改为 `dvfsbus 0 0 1650` 即可(注意结束时脚本只恢复扫描域的电压).
 
 ## 迁移与可移植性
