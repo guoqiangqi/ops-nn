@@ -259,7 +259,7 @@ def _rope_p_alias_ring(kv_ring, heads):
     )
     alias = object.__new__(RingBuffer)
     alias._depth, alias._mem_loc = len(slots), MemLoc.L1
-    alias._size_bytes, alias._alignment = heads * 64 * 2, 512
+    alias._size_bytes, alias._alignment = ((heads + 15) // 16 * 16) * 64 * 2, 512
     alias._layout_policy = _captured_layout_policy(slots[0])
     alias._logical_layout_value = unwrap_operand(slots[0].layout)
     alias._physical_layout_value = unwrap_operand(slots[0].physical_layout)
@@ -283,6 +283,16 @@ def _rope_p_alias_ring(kv_ring, heads):
     return alias
 
 
+def _head_c_view(tensor, rows, cols):
+    return reinterpret(
+        tensor, layout=make_layout((rows, cols)), data_format=tensor.data_format
+    )
+
+
+def _head_nz_view(tensor, rows, cols):
+    return reinterpret(tensor, layout=make_layout((rows, cols)), data_format="nz")
+
+
 class Matmul:
     """Load Q/KV into L1, compute QK and PV, and send results through FIXPIPE.
 
@@ -292,7 +302,7 @@ class Matmul:
     accumulator; PV has eight independent [64,64] accumulators.
     """
 
-    def __init__(self, tile_cube_m, tile_vec_m, tile_n):
+    def __init__(self, tile_cube_m, tile_vec_m, tile_n, general_heads=False):
         self.tile_cube_m = tile_cube_m
         self.tile_vec_m = tile_vec_m
         self.tile_n = tile_n
@@ -302,7 +312,9 @@ class Matmul:
             MemLoc.L1,
             _q_storage_dtype(),
             make_layout(
-                (tile_cube_m, 384) if tile_cube_m == 48 else (tile_vec_m, D_QK)
+                (tile_cube_m, 384)
+                if general_heads or tile_cube_m % 32 != 0
+                else (tile_vec_m, D_QK)
             ),
             data_format="nz",
         )
@@ -332,12 +344,14 @@ class Matmul:
             MemLoc.L1,
             _q_storage_dtype(),
             make_layout(
-                (tile_cube_m, 192) if tile_cube_m == 48 else (tile_vec_m, D_QK)
+                (tile_cube_m, 192)
+                if general_heads or tile_cube_m % 32 != 0
+                else (tile_vec_m, D_QK)
             ),
             data_format="nz",
         )
-        # Preserve the original L1 footprint and all KV/P addresses for N96.
-        if tile_cube_m == 48:
+        # Preserve the N96 tail reservation. M>48 already has a full M64 Q footprint.
+        if tile_cube_m % 32 != 0 and tile_cube_m <= 48:
             self.q_tail_pad = Buffer(
                 MemLoc.L1, dtypes.uint8, make_layout((18432,)), data_format="nd"
             )
@@ -351,7 +365,8 @@ class Matmul:
             depth=4,
             data_format="nz",
             physical_layout=make_layout(
-                (8, tile_cube_m // 16, 16, 16), stride=(tile_cube_m * 16, 256, 16, 1)
+                (8, (tile_cube_m + 15) // 16, 16, 16),
+                stride=(((tile_cube_m + 15) // 16 * 16) * 16, 256, 16, 1),
             ),
         )
         self.l0b = [
@@ -376,8 +391,45 @@ class Matmul:
 
     @jit
     def load_q(self, q_tile_gm):
+        if const_expr(self.general_heads):
+            q = q_tile_gm
+            if const_expr(True):
+                mem_copy(
+                    self.q_lower_heads_l1[0 : self.valid_heads, 0:384],
+                    q[self.head_start : self.head_start + self.valid_heads, 0:384],
+                    copy_options(l2_cache_ctl=4),
+                )
+                mem_copy(
+                    self.q_upper_heads_l1[0 : self.valid_heads, 0:192],
+                    q[self.head_start : self.head_start + self.valid_heads, 384:D_QK],
+                    copy_options(l2_cache_ctl=4),
+                )
+            else:
+                lower = min(self.tile_vec_m, self.valid_heads)
+                upper = max(0, self.valid_heads - self.tile_vec_m)
+                mem_copy(
+                    self.q_lower_heads_l1[0:lower, 0:D_QK],
+                    q[self.head_start : self.head_start + lower, 0:D_QK],
+                    copy_options(l2_cache_ctl=4),
+                )
+                if upper > 0:
+                    mem_copy(
+                        self.q_upper_heads_l1[0:upper, 0:D_QK],
+                        q[
+                            self.head_start + self.tile_vec_m : self.head_start
+                            + self.tile_vec_m
+                            + upper,
+                            0:D_QK,
+                        ],
+                        copy_options(l2_cache_ctl=4),
+                    )
+        else:
+            self.load_q_fixed(q_tile_gm)
+
+    @jit
+    def load_q_fixed(self, q_tile_gm):
         q = q_tile_gm.view(self.tile_cube_m, D_QK)
-        if const_expr(self.tile_cube_m == 48):
+        if const_expr(self.tile_cube_m % 32 != 0):
             # Two D segments, each containing all 48 real heads.
             mem_copy(
                 self.q_lower_heads_l1,
@@ -403,6 +455,14 @@ class Matmul:
 
     @jit
     def bmm1_fanout_q(self, kv_lower_rows_l1, kv_upper_rows_l1):
+        self.bmm1_heads(
+            kv_lower_rows_l1,
+            kv_upper_rows_l1,
+            self.valid_heads if const_expr(self.general_heads) else self.front_heads,
+        )
+
+    @jit
+    def bmm1_heads(self, kv_lower_rows_l1, kv_upper_rows_l1, actual_heads):
         set_mmad_direction("m")
         q_lo, q_hi = self.q_lower_heads_l1, self.q_upper_heads_l1
         for col in range_constexpr(9):
@@ -410,7 +470,25 @@ class Matmul:
             a_slot = reinterpret(
                 a_raw, layout=make_layout((self.tile_cube_m, 64)), data_format="nz"
             )
-            if const_expr(self.tile_cube_m == 48):
+            if const_expr(self.general_heads):
+                a_slot = reinterpret(
+                    a_raw,
+                    layout=make_layout((actual_heads, 64)),
+                    data_format="nz",
+                    physical_layout=make_layout(
+                        (4, (actual_heads + 15) // 16, 16, 16),
+                        stride=(((actual_heads + 15) // 16) * 256, 256, 16, 1),
+                    ),
+                )
+                source = q_lo if const_expr(col < 6) else q_hi
+                source_col = col if const_expr(col < 6) else col - 6
+                mem_copy(
+                    a_slot,
+                    tile_slice(source, (self.tile_cube_m, 64), (0, source_col))[
+                        0:actual_heads, 0:64
+                    ],
+                )
+            elif const_expr(self.tile_cube_m % 32 != 0):
                 if const_expr(col < 6):
                     mem_copy(a_slot, tile_slice(q_lo, (self.tile_cube_m, 64), (0, col)))
                 else:
@@ -457,25 +535,67 @@ class Matmul:
                     (0, col),
                 ),
             )
-            matmul(
-                self.l0c_qk,
-                a_slot,
-                b_slot,
-                init=(col == 0),
-                unit_flag=3 if col == 8 else 2,
-            )
+            if const_expr(self.general_heads):
+                matmul(
+                    _head_c_view(self.l0c_qk, actual_heads, self.tile_n),
+                    _head_nz_view(a_slot, actual_heads, 64),
+                    b_slot,
+                    init=(col == 0),
+                    unit_flag=3 if col == 8 else 2,
+                )
+            else:
+                matmul(
+                    self.l0c_qk,
+                    a_slot,
+                    b_slot,
+                    init=(col == 0),
+                    unit_flag=3 if col == 8 else 2,
+                )
 
     def store_s(self, buf_score):
-        mem_copy(
-            buf_score, self.l0c_qk.partition(dim=0), options=copy_options(unit_flag=3)
-        )
+        if const_expr(self.general_heads):
+            view = _head_c_view(self.l0c_qk, self.valid_heads, self.tile_n)
+            mem_copy(
+                buf_score[0 : (self.valid_heads + 1) // 2, 0 : self.tile_n],
+                view.partition(dim=0),
+                options=copy_options(unit_flag=3),
+            )
+        else:
+            mem_copy(
+                buf_score,
+                self.l0c_qk.partition(dim=0),
+                options=copy_options(unit_flag=3),
+            )
 
     @jit
     def compute_pv_fanout(
         self, p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first
     ):
+        self.pv_heads(
+            p_l1,
+            results,
+            kv_lower_rows_l1,
+            kv_upper_rows_l1,
+            is_first,
+            self.valid_heads if const_expr(self.general_heads) else self.front_heads,
+        )
+
+    @jit
+    def pv_heads(
+        self, p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first, actual_heads
+    ):
         set_mmad_direction("n")
         a_slot = self.l0a.next_write()
+        if const_expr(self.general_heads):
+            a_slot = reinterpret(
+                a_slot,
+                layout=make_layout((actual_heads, self.tile_n)),
+                data_format="nz",
+                physical_layout=make_layout(
+                    (self.tile_n // 16, (actual_heads + 15) // 16, 16, 16),
+                    stride=(((actual_heads + 15) // 16) * 256, 256, 16, 1),
+                ),
+            )
         for col in range_constexpr(8):
             b_slot = reinterpret(
                 self.l0b[col % 4],
@@ -519,23 +639,52 @@ class Matmul:
             if const_expr(col == 0):
                 for p_half in range_constexpr(2):
                     mem_copy(
-                        tile_slice(
+                        a_slot[
+                            0:actual_heads,
+                            p_half * (self.tile_n // 2) : (p_half + 1)
+                            * (self.tile_n // 2),
+                        ]
+                        if const_expr(self.general_heads)
+                        else tile_slice(
                             a_slot, (self.tile_cube_m, self.tile_n // 2), (0, p_half)
                         ),
-                        p_l1[p_half],
+                        p_l1[p_half][0:actual_heads, 0 : self.tile_n // 2]
+                        if const_expr(self.general_heads)
+                        else p_l1[p_half],
                     )
-            matmul(self.l0c_pv[col], a_slot, b_slot, init=True, unit_flag=0)
+            if const_expr(self.general_heads):
+                matmul(
+                    _head_c_view(self.l0c_pv[col], actual_heads, 64),
+                    _head_nz_view(a_slot, actual_heads, self.tile_n),
+                    b_slot,
+                    init=True,
+                    unit_flag=0,
+                )
+            else:
+                matmul(self.l0c_pv[col], a_slot, b_slot, init=True, unit_flag=0)
             acc_target, pv_target = results[(col // 4) * 2], results[(col // 4) * 2 + 1]
             if is_first == 1:
                 mem_copy(
-                    tile_slice(acc_target, (self.tile_vec_m, 64), (0, col % 4)),
-                    self.l0c_pv[col].partition(dim=0),
+                    tile_slice(acc_target, (self.tile_vec_m, 64), (0, col % 4))[
+                        0 : (actual_heads + 1) // 2, 0:64
+                    ]
+                    if const_expr(self.general_heads)
+                    else tile_slice(acc_target, (self.tile_vec_m, 64), (0, col % 4)),
+                    _head_c_view(self.l0c_pv[col], actual_heads, 64).partition(dim=0)
+                    if const_expr(self.general_heads)
+                    else self.l0c_pv[col].partition(dim=0),
                     options=copy_options(unit_flag=0),
                 )
             else:
                 mem_copy(
-                    tile_slice(pv_target, (self.tile_vec_m, 64), (0, col % 4)),
-                    self.l0c_pv[col].partition(dim=0),
+                    tile_slice(pv_target, (self.tile_vec_m, 64), (0, col % 4))[
+                        0 : (actual_heads + 1) // 2, 0:64
+                    ]
+                    if const_expr(self.general_heads)
+                    else tile_slice(pv_target, (self.tile_vec_m, 64), (0, col % 4)),
+                    _head_c_view(self.l0c_pv[col], actual_heads, 64).partition(dim=0)
+                    if const_expr(self.general_heads)
+                    else self.l0c_pv[col].partition(dim=0),
                     options=copy_options(unit_flag=0),
                 )
 
@@ -688,7 +837,9 @@ class Vector:
             # Explicit int32 loop values select the VF scalar ABI.
             for query_head_row in cannbotdsl.range(
                 dtypes.int32(0),
-                dtypes.int32(self.tile_vec_m),
+                dtypes.int32(self.valid_heads)
+                if const_expr(self.general_heads)
+                else dtypes.int32(self.tile_vec_m),
                 dtypes.int32(1),
                 unroll=1,
             ):
@@ -741,7 +892,9 @@ class Vector:
             sum_cursor = rr.vstore_unalign_begin(sm_sum)
             for query_head_row in cannbotdsl.range(
                 dtypes.int32(0),
-                dtypes.int32(self.tile_vec_m),
+                dtypes.int32(self.valid_heads)
+                if const_expr(self.general_heads)
+                else dtypes.int32(self.tile_vec_m),
                 dtypes.int32(1),
                 unroll=1,
             ):
@@ -842,7 +995,9 @@ class Vector:
         out = self.out_halves[half]
         with vf(mode="simd"):
             mask = rr.full_mask(elem_bits=32)
-            for row in range(self.tile_vec_m):
+            for row in range(
+                self.valid_heads if const_expr(self.general_heads) else self.tile_vec_m
+            ):
                 alpha = rr.vdups(1.0, dtypes.float32)
                 denorm = rr.vdups(1.0, dtypes.float32)
                 if const_expr(not first):
@@ -876,6 +1031,68 @@ class Vector:
                         )
                     else:
                         rr.vstore(accumulator, offset, value, mask)
+
+    @jit
+    def finalize_general(self, out, start, half, sum_idx, lse, enable_lse):
+        if self.valid_heads > 0:
+            mem_copy(
+                out[start : start + self.valid_heads, half * 256 : (half + 1) * 256],
+                self.out_halves[half][0 : self.valid_heads, 0:256],
+                options=copy_options(l2_cache_ctl=4),
+            )
+            if const_expr(half == 0):
+                if enable_lse != 0:
+                    for statistic in range_constexpr(2):
+                        source = (
+                            self.sm_max_tb[sum_idx]
+                            if const_expr(statistic == 0)
+                            else self.sm_sum_tb[sum_idx]
+                        )
+                        with vf(mode="simd"):
+                            mk, _ = rr.update_mask(self.valid_heads, elem_bits=32)
+                            rr.vstore(self.lse_ub, 0, rr.vload(source, 0), mk)
+                        base = start + statistic * (lse.shape[0] // 2)
+                        mem_copy(
+                            lse[base : base + self.valid_heads,],
+                            reinterpret(
+                                self.lse_ub, layout=make_layout((self.tile_vec_m,))
+                            )[0 : self.valid_heads,],
+                        )
+
+    @jit
+    def empty_general(self, out, start, lse, enable_lse):
+        if self.valid_heads > 0:
+            zero = Buffer(MemLoc.UB, _q_storage_dtype(), make_layout((1, 512)))
+            with vf(mode="simd"):
+                zero_mask = rr.full_mask(elem_bits=16)
+                for col in range(0, 512, 128):
+                    rr.vstore(
+                        zero,
+                        col,
+                        rr.vdups(0.0, _q_storage_dtype(), mask=zero_mask),
+                        zero_mask,
+                    )
+            for row in range(self.valid_heads):
+                mem_copy(out[start + row : start + row + 1, 0:512], zero)
+            if enable_lse != 0:
+                for statistic in range_constexpr(2):
+                    with vf(mode="simd"):
+                        stats_mask, _ = rr.update_mask(self.valid_heads, elem_bits=32)
+                        val = (
+                            rr.vreinterpret_lanes(
+                                rr.vdups(0xFF800000, dtypes.uint32), dtypes.float32
+                            )
+                            if const_expr(statistic == 0)
+                            else rr.vdups(0.0, dtypes.float32)
+                        )
+                        rr.vstore(self.lse_ub, 0, val, stats_mask)
+                    base = start + statistic * (lse.shape[0] // 2)
+                    mem_copy(
+                        lse[base : base + self.valid_heads,],
+                        reinterpret(
+                            self.lse_ub, layout=make_layout((self.tile_vec_m,))
+                        )[0 : self.valid_heads,],
+                    )
 
     @jit
     def finalize_o(
@@ -1016,7 +1233,7 @@ class SlotMajorDelayLineGroup:
 class QsfaKernel:
     """Device attention pipeline; tensor views and launch live in _run_qsfa."""
 
-    def __init__(self, tile_cube_m, tile_vec_m, tile_n, head_groups=1):
+    def __init__(self, tile_cube_m, tile_vec_m, tile_n, head_groups=1, total_heads=64):
         self.tile_cube_m = tile_cube_m
         self.tile_vec_m = tile_vec_m
         # N96 ORI: process the same 32 rows in one VF/MTE3 operation.
@@ -1025,6 +1242,9 @@ class QsfaKernel:
         self.tile_n = tile_n
         self.tile_d = D
         self.head_groups = head_groups
+        self.total_heads = total_heads
+        self.general_heads = total_heads not in (64, 96, 128)
+        self.group_heads = (total_heads + head_groups - 1) // head_groups
         # Cross-core chains: QK (AIC to AIV, depth 1), P (AIV to AIC, depth 1),
         # and PV (AIC to AIV, depth 1). UB shapes cover one AIV; P covers both halves.
 
@@ -1034,7 +1254,11 @@ class QsfaKernel:
 
         self.sinks_span = tile_vec_m
 
-        self.matmul = Matmul(tile_cube_m, tile_vec_m, tile_n)
+        self.matmul = Matmul(tile_cube_m, tile_vec_m, tile_n, self.general_heads)
+        self.matmul.front_heads = self.group_heads
+        self.matmul.back_heads = (
+            total_heads - self.group_heads if head_groups == 2 else self.group_heads
+        )
         self.kvcache = Kvcache()
 
     def __call__(
@@ -1067,6 +1291,24 @@ class QsfaKernel:
         self._batch_consistency = batch_consistency
         self._ori_page_stride = pa_phys_gm.stride[0]
         self._pa_bs_rt = pa_phys_gm.shape[1]
+        self.head_start = self._head_group * self.group_heads
+        self.valid_cube_heads = min(
+            self.group_heads, self.total_heads - self.head_start
+        )
+        self.vec_heads = (self.valid_cube_heads + 1) // 2
+        self.vec_head_start = self.head_start + self.subblock_idx * self.vec_heads
+        self.valid_vec_heads = max(
+            0,
+            min(
+                self.vec_heads,
+                self.valid_cube_heads - self.subblock_idx * self.vec_heads,
+            ),
+        )
+        self.matmul.general_heads = self.general_heads
+        self.matmul.head_start = self.head_start
+        self.matmul.valid_heads = self.valid_cube_heads
+        self.matmul.head_group = self._head_group
+        self.matmul.total_heads = self.total_heads
         self._q = q_gm
         self._sinks = sinks_gm
         self._out = out_gm
@@ -1218,17 +1460,25 @@ class QsfaKernel:
         for m_seq in range(0, row_count):
             m_idx = self._m_idx(m_seq)
             if self._n_end_rt(m_idx) == 0:
-                o_tile = tile_slice(
-                    self._out, (self.tile_cube_m, self.tile_d), (self._q_tile(m_seq), 0)
-                )
-                lse_base = (
-                    self._q_tile(m_seq) * 2 + self.subblock_idx
-                    if const_expr(self._lse is not None)
-                    else None
-                )
-                self.vector.finalize_empty(
-                    o_tile, self._lse, lse_base, (self._dynamic_flags // 2) % 2
-                )
+                if const_expr(self.general_heads):
+                    start = m_idx * self.total_heads + self.vec_head_start
+                    self.vector.empty_general(
+                        self._out, start, self._lse, (self._dynamic_flags // 2) % 2
+                    )
+                else:
+                    o_tile = tile_slice(
+                        self._out,
+                        (self.tile_cube_m, self.tile_d),
+                        (self._q_tile(m_seq), 0),
+                    )
+                    lse_base = (
+                        self._q_tile(m_seq) * 2 + self.subblock_idx
+                        if const_expr(self._lse is not None)
+                        else None
+                    )
+                    self.vector.finalize_empty(
+                        o_tile, self._lse, lse_base, (self._dynamic_flags // 2) % 2
+                    )
 
     @jit
     def _setup_main_ub(self):
@@ -1265,7 +1515,19 @@ class QsfaKernel:
             sinks_span=self.sinks_span,
         )
 
-        if const_expr(self._sinks is not None):
+        self.vector.general_heads = self.general_heads
+        self.vector.valid_heads = self.valid_vec_heads
+        if const_expr(self.general_heads):
+            if self.valid_vec_heads > 0:
+                mem_copy(
+                    self.vector.sinks_ub[0:1, 0 : self.valid_vec_heads],
+                    self._sinks[
+                        0:1,
+                        self.vec_head_start : self.vec_head_start
+                        + self.valid_vec_heads,
+                    ],
+                )
+        elif const_expr(self._sinks is not None):
             mem_copy(
                 tile_slice(self.vector.sinks_ub, (1, self.sinks_span), (0, 0)),
                 tile_slice(
@@ -2090,19 +2352,51 @@ class QsfaKernel:
                     actual_n,
                     True,
                 )
-        source = self.p_out.view(self.tile_n // 16, (self.tile_vec_m + 1) * 16)
-        for p_half in range_constexpr(2):
-            src = source[p_half * 4 : p_half * 4 + 4, 0 : self.tile_vec_m * 16]
-            dst = tile_slice(
-                reinterpret(
+        if const_expr(self.general_heads):
+            source = self.p_out.view(self.tile_n // 16, (self.tile_vec_m + 1) * 16)
+            for p_half in range_constexpr(2):
+                dst = reinterpret(
                     p_l1_write[p_half],
-                    layout=make_layout((4, self.tile_cube_m * 16)),
+                    layout=make_layout((4, ((self.tile_cube_m + 15) // 16) * 256)),
                     data_format="nd",
-                ),
-                (4, self.tile_vec_m * 16),
-                (0, self.subblock_idx),
-            )
-            mem_copy(dst, src)
+                )
+                for head in range(self.valid_vec_heads):
+                    src = reinterpret(
+                        self.p_out,
+                        layout=make_layout(
+                            (4, 16), stride=((self.tile_vec_m + 1) * 16, 1)
+                        ),
+                        offset=(p_half * 4 * (self.tile_vec_m + 1) * 16 + head * 16)
+                        * 2,
+                        data_format="nd",
+                    )
+                    offset = (self.subblock_idx * self.vec_heads + head) * 16
+                    target = reinterpret(
+                        p_l1_write[p_half],
+                        layout=make_layout(
+                            (4, 16), stride=(((self.tile_cube_m + 15) // 16) * 256, 1)
+                        ),
+                        offset=offset * 2,
+                        data_format="nd",
+                    )
+                    mem_copy(target, src)
+
+        else:
+            source = self.p_out.view(self.tile_n // 16, (self.tile_vec_m + 1) * 16)
+            for p_half in range_constexpr(2):
+                src = source[p_half * 4 : p_half * 4 + 4, 0 : self.tile_vec_m * 16]
+                dst = tile_slice(
+                    reinterpret(
+                        p_l1_write[p_half],
+                        layout=make_layout(
+                            (4, ((self.tile_cube_m + 15) // 16 * 16) * 16)
+                        ),
+                        data_format="nd",
+                    ),
+                    (4, self.tile_vec_m * 16),
+                    (0, self.subblock_idx),
+                )
+                mem_copy(dst, src)
         if is_last == 1:
             self.vector.finalize_softmax_state(job, self._scale)
 
@@ -2180,6 +2474,9 @@ class QsfaKernel:
         return m_seq
 
     def query_view(self, m_seq):
+        if const_expr(self.general_heads):
+            start = self._m_idx(m_seq) * self.total_heads
+            return self._q[start : start + self.total_heads, 0:D_QK]
         return self._q.view(
             self._q.shape[0] // self.tile_cube_m, self.tile_cube_m, D_QK
         )[self._q_tile(m_seq), None, None]
@@ -2347,17 +2644,29 @@ class QsfaKernel:
                 self.vector.update_o(half, True, True, exp_idx, sum_idx, True)
             else:
                 self.vector.update_o(half, False, True, exp_idx, sum_idx, True)
-            o_tile_gm = tile_slice(
-                self._out, (self.tile_cube_m, self.tile_d), (o_row_tile, 0)
-            )
-            self.vector.finalize_o(
-                o_tile_gm,
-                half,
-                sum_idx,
-                lse_gm=self._lse,
-                lse_base=lse_tile_base,
-                enable_lse=(self._dynamic_flags // 2) % 2,
-            )
+            if const_expr(self.general_heads):
+                start = self._m_idx(m_seq) * self.total_heads + self.vec_head_start
+                self.vector.finalize_general(
+                    self._out,
+                    start,
+                    half,
+                    sum_idx,
+                    self._lse,
+                    (self._dynamic_flags // 2) % 2,
+                )
+            else:
+                o_tile_gm = tile_slice(
+                    self._out, (self.tile_cube_m, self.tile_d), (o_row_tile, 0)
+                )
+                self.vector.finalize_o(
+                    o_tile_gm,
+                    half,
+                    sum_idx,
+                    lse_gm=self._lse,
+                    lse_base=lse_tile_base,
+                    enable_lse=(self._dynamic_flags // 2) % 2,
+                )
+
         else:
             if is_first == 1:
                 pass
@@ -2468,6 +2777,13 @@ def construct_workspace(device_tensor, addr_bytes=0):
     )
 
 
+def _kernel_head_tile(total_heads):
+    heads = (total_heads + _kernel_head_groups(total_heads) - 1) // _kernel_head_groups(
+        total_heads
+    )
+    return heads
+
+
 def _kernel_head_groups(total_heads):
     return 2 if total_heads > 64 else 1
 
@@ -2516,10 +2832,11 @@ def _run_qsfa(
     if const_expr(lse_gm is not None):
         lse_flat = lse_gm.view(2 * lse_gm.shape[1] * lse_gm.shape[2])
     op = QsfaKernel(
-        tile_cube_m=q_gm.shape[1] // (_kernel_head_groups(q_gm.shape[1])),
-        tile_vec_m=q_gm.shape[1] // (_kernel_head_groups(q_gm.shape[1])) // 2,
+        tile_cube_m=_kernel_head_tile(q_gm.shape[1]),
+        tile_vec_m=(_kernel_head_tile(q_gm.shape[1]) + 1) // 2,
         tile_n=TILE_N,
         head_groups=_kernel_head_groups(q_gm.shape[1]),
+        total_heads=q_gm.shape[1],
     )
     # Preserve the per-Cube workspace unit used to recover the dynamic launch grid.
     blocks = workspace_gm.shape[0] // _LAUNCH_BYTES_PER_CORE
@@ -2864,11 +3181,11 @@ def _kv_quant_sparse_flash_attention_impl(
     expected_rank = 4 if layout_query == "BSND" else 3
     if (
         query.ndim != expected_rank
-        or query.shape[-2] not in (64, 96, 128)
+        or not 1 <= query.shape[-2] <= 128
         or query.shape[-1] != D_QK
     ):
         raise ValueError(
-            "query must be [B,S1,64/96/128,576] BSND or [T,64/96/128,576] TND"
+            "query must be [B,S1,N1,576] BSND or [T,N1,576] TND, N1 in 1..128"
         )
     if query.numel() == 0:
         raise ValueError("query must be nonempty")
@@ -3080,7 +3397,7 @@ def _kv_quant_sparse_flash_attention_impl(
 
 @export("qsfa")
 def export_qsfa():
-    """Collect 36 public profiles; query layout and LSE remain runtime inputs."""
+    """Collect 48 public profiles; query layout and LSE remain runtime inputs."""
     import json
 
     defaults = {
@@ -3091,7 +3408,7 @@ def export_qsfa():
     }
     profiles = [
         dict(num_heads_q=n, q_dtype=q, kv_dtype=kv, addr_mode=mode)
-        for n in (64, 96, 128)
+        for n in (8, 64, 96, 128)
         for q in ("bfloat16", "float16")
         for kv in ("fp8", "int8")
         for mode in _ADDR_VEC_MODES
@@ -3115,8 +3432,8 @@ def export_qsfa():
                 )
             config = dict(defaults, **profile)
             n = config["num_heads_q"]
-            if type(n) is not int or n not in (64, 96, 128):
-                raise ValueError("QSFA num_heads_q must be 64, 96 or 128")
+            if type(n) is not int or not 1 <= n <= 128:
+                raise ValueError("QSFA num_heads_q must be in 1..128")
             identity = tuple(config[key] for key in defaults)
             if identity in seen:
                 continue
