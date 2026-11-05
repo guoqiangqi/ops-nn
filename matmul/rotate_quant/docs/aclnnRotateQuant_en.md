@@ -5,22 +5,22 @@
 ## Applicable Products
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT products</term>: Supported
+- Ascend 950PR&950DT products: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 products</term>: Supported
+- Atlas A3 products: Supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 products</term>: Supported
+- Atlas A2 products: Supported
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 inference products</term>: Not supported
+- Atlas 200I/500 A2 inference products: Not supported
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas inference products</term>: Not supported
+- Atlas inference products: Not supported
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas training products</term>: Not supported
+- Atlas training products: Not supported
 <!-- end id6 -->
 
 ## Function
@@ -232,7 +232,7 @@ aclnnStatus aclnnRotateQuant(
       <td>alpha(aclTensor*)</td>
       <td>Input</td>
       <td>Scale factor of the range to be clamped.</td>
-      <td>Optional. The shape is (1,) and the data type is BFLOAT16. The valid value range is (0.0, 1.0). If the value is out of the valid range, clamp is not performed.</td>
+      <td>Optional. The shape is (1,) and the data type is BFLOAT16. The valid value range is [0.0, 1.0]. If the value is out of the valid range, clamp is not performed.</td>
       <td>BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -262,7 +262,7 @@ aclnnStatus aclnnRotateQuant(
       <td>scaleAlg(int64_t)</td>
       <td>Input</td>
       <td>Indicates the scale calculation algorithm.</td>
-      <td>Supported values: 0, 1, and 2.</td>
+      <td>Values: 0, 1, 2. Default value: 0.</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -309,7 +309,7 @@ aclnnStatus aclnnRotateQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize(uint64_t*)</td>
+      <td>workspaceSize(uint64_t)</td>
       <td>Output</td>
       <td>Returns the size of the workspace to be allocated on the Device side.</td>
       <td>-</td>
@@ -319,7 +319,7 @@ aclnnStatus aclnnRotateQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor(aclOpExecutor**)</td>
+      <td>executor(aclOpExecutor*)</td>
       <td>Output</td>
       <td>Returns the op executor containing the operator computation flow.</td>
       <td>-</td>
@@ -343,7 +343,7 @@ aclnnStatus aclnnRotateQuant(
   </colgroup>
   <thead>
     <tr>
-      <th>Return Code</th>
+      <th>Error Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -409,14 +409,14 @@ aclnnStatus aclnnRotateQuant(
 
 <!-- npu="950" id9 -->
 - <term>Ascend 950PR&950DT products</term>:
-  - The shape of x is (*, N), with dimensions in the range [1, 7]; the shape of rotation is (K, K) or (N/K, K, K), with dimensions in the range [2, 3]. In the current version, K only supports 32, 64, 128, and 256.
+  - The shape of x is (*, N), with dimensions in the range [1, 7]; the shape of rotation is (K, K) or (N/K, K, K), with dimensions in the range [2, 3]. In the current version, K only supports 32, 64, and 128.
   - The length (N) of the last dimension of x must be an integer multiple of K.
   - The output type of yOut is FLOAT4_E2M1, FLOAT8_E4M3FN, or FLOAT8_E5M2, and the shape is the same as that of x.
   - x and rotation must have the same data type, and both must be BFLOAT16 or FLOAT16.
   - The lengths of the last two dimensions of rotation must be the same.
   - The shape of scaleOut must be (*, CeilDiv(N,64), 2). The number of dimensions of the shape ranges from 2 to 8, and the data type is FLOAT8_E8M0.
   - The data type of yOut must be in [FLOAT4_E2M1,FLOAT8_E4M3FN,FLOAT8_E5M2], and the shape of yOut must be the same as that of x.
-  - alpha is an optional input. If it is not a null pointer, the shape is (1,), the data type is BFLOAT16, and the valid value range is (0.0, 1.0). If a null pointer is passed in or the value is out of the valid range, no clamp operation is performed.
+  - alpha is an optional input. If it is not a null pointer, the shape is (1,), the data type is BFLOAT16, and the valid value range is [0.0, 1.0]. If a null pointer is passed in or the value is out of the valid range, no clamp operation is performed.
   - Currently, only -1 or D-1 is supported for axis, where D is the number of dimensions of the shape of x.
   - roundMode supports "rint", "round", and "floor". If a null pointer is passed in, the "rint" mode is used. When the data type of yOut is FLOAT8_E4M3FN or FLOAT8_E5M2, only "rint" is supported for roundMode.
   - The valid values of scaleAlg are 0, 1, and 2. When the data type of yOut is FLOAT8_E4M3FN or FLOAT8_E5M2, only 0 and 1 are supported; when the data type of yOut is FLOAT4_E2M1, only 0 and 2 are supported.
@@ -425,7 +425,7 @@ aclnnStatus aclnnRotateQuant(
 
 <!-- end id9 -->
 <!-- npu="A3,910b" id10 -->
-- <term>Atlas A3 products</term>, <term>Atlas A2 products</term>:
+- x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
   - The shape of x is (M, N), and the shape of rotation is (K, K).
   - The shape of rotation must be a square matrix (K, K).
   - The length (N) of the second dimension of x must be a multiple of K, and N must be divisible by 8.
