@@ -68,13 +68,13 @@ private:
     double EstimateMacTimeUs() const;
     void UpdateAFullLoadStatus();
     bool CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
+    bool IsWithoutBatchTilingData() const;
     void SetWithoutBatchTilingData();
     void NormalizeSingleRoundTailSplitBasicBlock();
     void AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const;
     bool IsHif4BlazeCapable() const;
 
 protected:
-    virtual bool IsWithoutBatchTilingData() const;
     void ResetTilingData() override;
     bool IsCapable() override;
     bool CheckDtype() const override;
