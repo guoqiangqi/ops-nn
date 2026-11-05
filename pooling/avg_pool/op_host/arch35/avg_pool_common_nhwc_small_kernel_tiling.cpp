@@ -85,7 +85,9 @@ bool AvgPoolCommonNHWCSmallKernelTiling::IsCapable()
         // stride 较大的离散场景不处理
         auto avgPoolPlatformInfo = context_->GetPlatformInfo();
         return avgPoolPlatformInfo != nullptr &&
-               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() == Ops::Base::DAV_5162;
+               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+               !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+                   platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch());
     }
     if (IsBufferCapable()) {
         return true;
@@ -193,7 +195,9 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcDivisorMode()
     int64_t needInt64 = static_cast<int64_t>(colNeedInt64 || rowNeedInt64 || outNeedInt64);
     auto davPlatformPtr = context_->GetPlatformInfo();
     if (davPlatformPtr != nullptr &&
-        platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() == Ops::Base::DAV_5162) {
+        platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+            platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch())) {
         needInt64 = 0;
     }
     int64_t includePad = inputData_.countIncludePad;

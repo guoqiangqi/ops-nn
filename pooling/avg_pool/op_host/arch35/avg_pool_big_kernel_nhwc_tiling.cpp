@@ -52,7 +52,9 @@ bool AvgPoolCommonNHWCBigKernelTiling::IsCapable()
         MIN_KERNEL) {
         auto avgPoolPlatformInfo = context_->GetPlatformInfo();
         return avgPoolPlatformInfo != nullptr &&
-               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() == Ops::Base::DAV_5162;
+               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+               !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+                   platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch());
     }
     return true;
 }
