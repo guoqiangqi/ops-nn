@@ -14,6 +14,7 @@
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
+using LayerNormV3::TransposeParamMode;
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
 
@@ -32,8 +33,7 @@ constexpr uint64_t BUFFER_COUNT = NUM_TWO;
 
 bool LayerNormV3RegBaseTransposeTiling::IsCapable()
 {
-    return commonParams.isRegBase && commonParams.rowSize <= TRANSPOSE_R_LIMIT && commonParams.normToParamsSize == 1 &&
-           commonParams.paramsToNormSize == 1;
+    return commonParams.isRegBase && commonParams.rowSize <= TRANSPOSE_R_LIMIT;
 }
 
 uint64_t LayerNormV3RegBaseTransposeTiling::GetTilingKey() const
@@ -53,19 +53,47 @@ ge::graphStatus LayerNormV3RegBaseTransposeTiling::DoOpTiling()
     const uint64_t rAlignment = TRANSPOSE_BLOCK_BYTES / xBytes;
     const uint64_t aAlignment = commonParams.vlFp32;
     const uint64_t rAlign = CeilAlign(r, rAlignment);
-    const uint64_t paramAlign = CeilAlign(r * paramBytes, blockBytes) / paramBytes;
+    uint64_t paramAlign = CeilAlign(r * paramBytes, blockBytes) / paramBytes;
     // FP32 input/centered data, AR output double buffers, shared reduce/RA-output storage,
     // and two slots for each FP32 statistic. Keep this budget consistent with Init.
     const uint64_t tempBytesPerA = rAlign * BFP32_SIZE;
     const uint64_t bytesPerA = BUFFER_COUNT * (r * BFP32_SIZE + rAlign * xBytes) + tempBytesPerA +
                                NUM_TWO * BUFFER_COUNT * BFP32_SIZE;
-    const uint64_t paramsSize = NUM_TWO * paramAlign * paramBytes;
+    uint64_t paramsSize = NUM_TWO * paramAlign * paramBytes;
     const uint64_t rowsPerCore = CeilDiv(commonParams.colSize, commonParams.coreNum);
-    const uint64_t maxTileA = std::min((commonParams.ubSizePlatForm - paramsSize) / bytesPerA,
-                                       TRANSPOSE_ROWS * TRANSPOSE_MAX_REPEATS);
+    const uint64_t repeatLimit = TRANSPOSE_ROWS * TRANSPOSE_MAX_REPEATS / aAlignment * aAlignment;
+    const uint64_t b = commonParams.paramsToNormSize;
+    uint64_t paramStride = 0;
+    uint64_t maxTileA = 0;
+    auto paramMode = commonParams.normToParamsSize == 1 ? TransposeParamMode::SAME : TransposeParamMode::BRC_P;
+    if (b == 1) {
+        maxTileA = std::min((commonParams.ubSizePlatForm - paramsSize) / bytesPerA, repeatLimit);
+    } else {
+        paramMode = TransposeParamMode::TILE_PARAMS;
+        if (b <= repeatLimit) {
+            const uint64_t paramLoadLen = aAlignment * BFP32_SIZE / paramBytes;
+            paramStride = CeilAlign(b + paramLoadLen - 1, blockBytes / paramBytes);
+            paramsSize = NUM_TWO * r * paramStride * paramBytes;
+            if (paramsSize < commonParams.ubSizePlatForm) {
+                maxTileA = std::min((commonParams.ubSizePlatForm - paramsSize) / bytesPerA, repeatLimit);
+                if (b <= maxTileA / aAlignment * aAlignment) {
+                    paramMode = TransposeParamMode::FULL_PARAMS;
+                    paramAlign = r * paramStride;
+                }
+            }
+        }
+        if (paramMode == TransposeParamMode::TILE_PARAMS) {
+            const uint64_t tileBytesPerA = bytesPerA + NUM_TWO * BUFFER_COUNT * r * paramBytes;
+            maxTileA = std::min({commonParams.ubSizePlatForm / tileBytesPerA, repeatLimit, b});
+        }
+    }
     const uint64_t tileA = std::min(maxTileA / aAlignment * aAlignment, CeilAlign(rowsPerCore, aAlignment));
     if (tileA == 0) {
         return ge::GRAPH_PARAM_INVALID;
+    }
+    if (paramMode == TransposeParamMode::TILE_PARAMS) {
+        paramStride = tileA;
+        paramAlign = r * tileA;
     }
     td_.set_a(commonParams.colSize);
     td_.set_aBlockFactor(rowsPerCore);
@@ -75,6 +103,10 @@ ge::graphStatus LayerNormV3RegBaseTransposeTiling::DoOpTiling()
     td_.set_paramAlign(paramAlign);
     td_.set_usedCoreNum(CeilDiv(commonParams.colSize, rowsPerCore));
     td_.set_epsilon(commonParams.eps);
+    td_.set_paramRows(b);
+    td_.set_paramR(r / commonParams.normToParamsSize);
+    td_.set_paramStride(paramStride);
+    td_.set_paramMode(static_cast<uint32_t>(paramMode));
     return ge::GRAPH_SUCCESS;
 }
 

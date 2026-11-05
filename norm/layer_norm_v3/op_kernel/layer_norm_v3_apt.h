@@ -160,15 +160,42 @@ __aicore__ inline void RegbaseWelfordMultiParamsImpl(GM_ADDR x, GM_ADDR gamma, G
     op.Process();
 }
 
+template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd, TransposeParamMode PARAM_MODE>
+__aicore__ inline void RunRegbaseTranspose(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                           GM_ADDR lastout, const LayerNormV3TilingDataRegBaseTranspose* tiling,
+                                           TPipe* pipe)
+{
+    LayerNormV3RegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, PARAM_MODE> op(tiling, pipe);
+    op.Init(x, gamma, beta, y, mean, lastout);
+    op.Process();
+}
+
 template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
 __aicore__ inline void RegbaseTransposeImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
                                             GM_ADDR lastout, GM_ADDR tiling)
 {
     TPipe pipe;
     GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataRegBaseTranspose, tilingData, tiling);
-    LayerNormV3RegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd> op(&tilingData, &pipe);
-    op.Init(x, gamma, beta, y, mean, lastout);
-    op.Process();
+    switch (static_cast<TransposeParamMode>(tilingData.paramMode)) {
+        case TransposeParamMode::SAME:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TransposeParamMode::SAME>(x, gamma, beta, y, mean,
+                                                                                          lastout, &tilingData, &pipe);
+            break;
+        case TransposeParamMode::BRC_P:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TransposeParamMode::BRC_P>(x, gamma, beta, y, mean,
+                                                                                           lastout, &tilingData, &pipe);
+            break;
+        case TransposeParamMode::FULL_PARAMS:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TransposeParamMode::FULL_PARAMS>(
+                x, gamma, beta, y, mean, lastout, &tilingData, &pipe);
+            break;
+        case TransposeParamMode::TILE_PARAMS:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TransposeParamMode::TILE_PARAMS>(
+                x, gamma, beta, y, mean, lastout, &tilingData, &pipe);
+            break;
+        default:
+            break;
+    }
 }
 
 template <bool IsOutRstd>
