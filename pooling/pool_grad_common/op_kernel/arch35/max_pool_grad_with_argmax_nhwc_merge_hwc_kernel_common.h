@@ -111,7 +111,7 @@ public:
                             DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                                 yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0, curHIndex, curWIndex,
                                 wOutputActual, hOutputActual, cOutputAligned, 0, nOffset, cOutputActual,
-                                wOutputConstReg);
+                                static_cast<int32_t>(cOutput), wOutputConstReg);
                         }
                         // 尾段零散点
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
@@ -124,7 +124,7 @@ public:
                             DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                                 yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1, curHIndex, curWIndex,
                                 wOutputActual, hOutputActual, cOutputAligned, 0, nOffset, cOutputActual,
-                                wOutputConstReg);
+                                static_cast<int32_t>(cOutput), wOutputConstReg);
                         }
                     }
                 }
@@ -159,7 +159,8 @@ public:
 
                         DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2, curHIndex, curWIndex, wOutputActual,
-                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
+                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, static_cast<int32_t>(cOutput),
+                            wOutputConstReg);
                     }
 
                     // 尾段零散点
@@ -172,7 +173,8 @@ public:
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask3, curHIndex, curWIndex, wOutputActual,
-                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
+                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, static_cast<int32_t>(cOutput),
+                            wOutputConstReg);
                     }
                 }
                 // 尾行  零散hProBatch
@@ -187,7 +189,8 @@ public:
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask4, curHIndex, curWIndex, wOutputActual,
-                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
+                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, static_cast<int32_t>(cOutput),
+                            wOutputConstReg);
                     }
 
                     // 尾段零散点
@@ -201,7 +204,8 @@ public:
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, int32_t, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask5, curHIndex, curWIndex, wOutputActual,
-                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
+                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, static_cast<int32_t>(cOutput),
+                            wOutputConstReg);
                     }
                 }
             }

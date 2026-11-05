@@ -30,6 +30,7 @@ public:
                                       __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
     {
         int64_t wOutput = this->wOutput_;
+        int64_t cOutput = this->cOutput_;
         uint16_t cOutputActual = this->cOutputActual_;
         uint16_t cOutputAligned = this->cOutputAligned_;
 
@@ -93,7 +94,7 @@ public:
                             DoMulCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                                 yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0, curHIndex, curWIndex,
                                 wOutputActual, hOutputActual, cOutputAligned, 0, nOffset, cOutputActual,
-                                wOutputConstReg);
+                                static_cast<int32_t>(cOutput), wOutputConstReg);
                         }
                     }
                 }
@@ -125,7 +126,8 @@ public:
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1, curHIndex, curWIndex, wOutputActual,
-                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
+                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, static_cast<int32_t>(cOutput),
+                            wOutputConstReg);
                     }
                 }
             }
@@ -154,7 +156,8 @@ public:
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2, curHIndex, curWIndex, wOutputActual,
-                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
+                            hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, static_cast<int32_t>(cOutput),
+                            wOutputConstReg);
                     }
                 }
             }
