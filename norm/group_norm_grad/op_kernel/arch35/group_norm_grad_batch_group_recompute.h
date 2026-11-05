@@ -210,8 +210,6 @@ private:
     int64_t G = 0;
     int64_t CPerG = 0;
     int64_t HxW = 1;
-    int64_t NG = 0;
-    int64_t allEleNum = 0;
     uint32_t ubSize = 0;
     bool dxIsRequire = true;
     bool dgammaIsRequire = true;
@@ -355,8 +353,6 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     stage1UsedCoreNum = baseTd.stage1UsedCoreNum;
     stage2UsedCoreNum = baseTd.stage2UsedCoreNum;
     stage3UsedCoreNum = baseTd.stage3UsedCoreNum;
-    NG = N * G;
-    allEleNum = N * C * HxW;
     // base pool持有整个UB区域，供各stage pool共享
     pipe_->InitBufPool(baseBufPool, ubSize);
 }
@@ -374,6 +370,9 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Init(GM_ADDR dy, 
     workspaceAddr_ = workspace;
     BatchGroupRecomputeBaseInit();
 
+    // 仅Init使用，不做成员：dy/x/dx总元素数、NG行数（mean/rstd/c2/c3长度）
+    int64_t allEleNum = N * C * HxW;
+    int64_t NG = N * G;
     dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy, allEleNum);
     xInTensorGM.SetGlobalBuffer((__gm__ T*)x, allEleNum);
     dxOutTensorGM.SetGlobalBuffer((__gm__ T*)dx, allEleNum);
@@ -1276,7 +1275,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     // PerCore×blockIdx）
     uint32_t ngcpgPerCore = stage3Td.stage3NGCpgLoopPerCore;
     bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(stage3UsedCoreNum - 1));
-    int64_t ngcpgBlocks = NG * stage3CpgLoopCnt;
+    int64_t ngcpgBlocks = N * G * stage3CpgLoopCnt; // NG×CpgLoopCnt
     stage3NGCpgLoopCurCore = isTailCore ? ngcpgBlocks - static_cast<int64_t>(ngcpgPerCore) *
                                                             (static_cast<int64_t>(stage3UsedCoreNum) - 1) :
                                           static_cast<int64_t>(ngcpgPerCore);
