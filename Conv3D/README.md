@@ -122,14 +122,14 @@ bash loop_run.sh --core-list "0 2 5"       # 指定第一轮候选核列表(默�
 - **fail-fast**(常量 `FAIL_FAST`, 默认开): 每核测试发现首个 FAIL 即停止该核剩余轮次(向用例传 `--fail-fast`),
   复现核快速排除, 不复现核跑满全程确认.
 
-## 电压随机扫描(dvfs_run.sh)
+## 电压顺序扫描(dvfs_run.sh)
 
-按最低电压/步长/档位数计算待测档位(等差数列, 含最低档), 每轮从档位集合中**独立随机抽取**一个电压, 调压后执行用例, 将各档位分散到不同时间段, 避免同一档位集中在某段时间测试:
+按最低电压/步长/档位数计算待测档位(等差数列, 含最低档), 每个**整体循环**内**从低到高逐档递增**调压并执行用例; 整体循环次数由 `--run` 控制(默认 1), 各档位迭代数与失败数跨循环累计:
 
 ```
-MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
-随机轮 x TEST_COUNT: 抽档 -> lptest1d0/1d1 调压 -> 执行用例 -> 记录 -> 下一轮
-结束: 恢复 RESTORE_VOLT, 输出各档位统计表
+MIN_VOLT=750, VOLT_STEP=30, LEVEL_COUNT=3 -> 档位 750 780 810
+RUN n: 750 -> 780 -> 810 (低到高逐档: lptest 调压 -> 执行用例 -> 记录)
+结束: 恢复 RESTORE_VOLT, 每个 RUN 有当轮小结, 最终输出跨 run 累计统计表
 ```
 
 用法(先按脚本头部常量区修改 `CASE_DIR`/`TOOL_DIR` 等实际路径, 再设置 CANN 环境变量):
@@ -137,14 +137,16 @@ MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
 ```bash
 source /path/to/cann/set_env.sh
 cd /path/to/Conv3Dcase
-bash dvfs_run.sh                     # 前台执行(case 默认 0, device 默认 0)
-bash dvfs_run.sh -d 0 -c 1          # 指定 device id 与用例编号
-nohup bash dvfs_run.sh -d 0 -c 1 > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
+bash dvfs_run.sh                          # 前台执行(case 默认 0, device 默认 0, 单轮)
+bash dvfs_run.sh -d 0 -c 1 --run 3       # 指定 device/case/整体循环次数
+nohup bash dvfs_run.sh -d 0 --run 3 > dvfs_console.log 2>&1 &   # 后台执行
 ```
 
-case 选择: 命令行选项 `-c <case_id>`(默认 0, 亦可用常量区 `CASE_ID` 修改默认值), 透传给 run.sh; 打屏与 dvfs.log 均带 case 标识; 非法格式在脚本入口拦截, 超范围编号由用例首轮报错体现(WARN + 无 RESULT).
+case 选择: 命令行选项 `-c <case_id>`(默认 0), 透传给 run.sh; 打屏与 dvfs.log 均带 case 标识; 非法格式在脚本入口拦截, 超范围编号由用例首轮报错体现(WARN + 无 RESULT).
 
-device 选择: 命令行选项 `-d <device_id>`(默认 0, 亦可用常量区 `DEVICE_ID` 修改默认值), 透传给 run.sh; 调压工具按 device_id 动态命名(`lptest<device_id>d0` / `lptest<device_id>d1`), 执行前检查二者是否存在于 `TOOL_DIR` 且可执行, 缺失则报错并列出现存工具后退出.
+device 选择: 命令行选项 `-d <device_id>`(默认 0), 透传给 run.sh; 调压工具按 device_id 动态命名(`lptest<device_id>d0` / `lptest<device_id>d1`), 执行前检查二者是否存在于 `TOOL_DIR` 且可执行, 缺失则报错并列出现存工具后退出.
+
+整体循环: `--run <count>`(默认 1, 正整数校验), 每个循环完整从低到高扫描一遍, 各档位累计统计随循环叠加(轮数列 = 执行次数 = run 数).
 
 行为说明:
 
