@@ -35,6 +35,8 @@
 
 #include <cmath>
 #include <cfloat>
+#include <cstdint>
+#include <limits>
 #include <algorithm>
 
 namespace optiling {
@@ -48,19 +50,24 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
 constexpr int64_t MIN_TILING_BITS = 32768; // 4KB，单位 bits
 constexpr int64_t ELEM_ALIGN_FACTOR = 512; // 多核切分元素对齐因子
-constexpr int64_t ALIGN_256 = 256;         // UB 对齐字节数
-constexpr int64_t BUFFER_NUM = 4;          // 双缓冲: 2 input + 2 output
-constexpr size_t MAX_TENSOR_RANK = 8;      // Tensor 最大支持维数（0-8 维，9D+ 拒绝）
+static_assert(MIN_TILING_BITS % 16 == 0 && MIN_TILING_BITS % 32 == 0,
+              "MIN_TILING_BITS must be divisible by supported dtype bits");
+constexpr int64_t ALIGN_256 = 256;    // UB 对齐字节数
+constexpr int64_t BUFFER_NUM = 4;     // 双缓冲: 2 input + 2 output
+constexpr size_t MAX_TENSOR_RANK = 8; // Tensor 最大支持维数（0-8 维，9D+ 拒绝）
 
-// FP16 下溢保护阈值：epsilon <= 此值时提升为 FP16 最小可表示正规数
+// FP16 次正规数阈值：1e-7 是次正规数，不是最小正规数（2^-14≈6.1e-5）
 constexpr float FP16_EPSILON_FLOOR = 1e-7f;
-// sqrt 分支 p 判定阈值（对齐 np.isclose 默认参数）
-constexpr float SQRT_RTOL = 1e-5f;
-constexpr float SQRT_ATOL = 1e-8f;
+// sqrt 分支 p 判定阈值（对齐 Python math.isclose 默认参数：rel_tol=1e-9, abs_tol=0）
+constexpr float SQRT_RTOL = 1e-9f;
+constexpr float SQRT_ATOL = 0.0f;
 constexpr float SQRT_P_TARGET = 2.0f;
 // 默认属性值
 constexpr float DEFAULT_P = 2.0f;
 constexpr float DEFAULT_EPSILON = 1e-12f;
+// 适配层用 ±INT_MAX/±INT_MIN 编码 ±inf；float32 下两者的实际值为 ±2^31
+constexpr float INT_SENTINEL_MAX = static_cast<float>(std::numeric_limits<int32_t>::max());
+constexpr float INT_SENTINEL_MIN = static_cast<float>(std::numeric_limits<int32_t>::min());
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -70,6 +77,35 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
         return g_vec_1_shape;
     }
     return inShape;
+}
+
+static ge::graphStatus ComputeElementCount(gert::TilingContext* context, const gert::Shape& shape, int64_t* totalIdx)
+{
+    bool hasZero = false;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim < 0) {
+            OP_LOGE(context, "LpNormUpdateV2: invalid shape: dim[%zu]=%ld is negative", i, dim);
+            return ge::GRAPH_FAILED;
+        }
+        hasZero = hasZero || (dim == 0);
+    }
+    if (hasZero) {
+        *totalIdx = 0;
+        return ge::GRAPH_SUCCESS;
+    }
+
+    int64_t product = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (product > std::numeric_limits<int64_t>::max() / dim) {
+            OP_LOGE(context, "LpNormUpdateV2: element count overflow at dim[%zu]=%ld", i, dim);
+            return ge::GRAPH_FAILED;
+        }
+        product *= dim;
+    }
+    *totalIdx = product;
+    return ge::GRAPH_SUCCESS;
 }
 
 // 获取平台信息
@@ -97,7 +133,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 return ge::GRAPH_FAILED);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
 
-    *totalIdx = inputShapeX.GetShapeSize();
+    OP_CHECK_IF(ComputeElementCount(context, inputShapeX, totalIdx) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "LpNormUpdateV2: invalid input shape"), return ge::GRAPH_FAILED);
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
@@ -132,8 +169,9 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static int32_t ComputeTilingKey(float p)
 {
     // p ∈ {0, 1, ±inf} → identity (TilingKey=0)
-    // inf 用 FLT_MAX / -FLT_MAX 表示（spec attributes semantics）
-    if (p == 0.0f || p == 1.0f || std::isinf(p) || p == FLT_MAX || p == -FLT_MAX) {
+    // inf 可能由真实 ±inf 或适配层的 ±INT_MAX/±INT_MIN 编码传入
+    if (p == 0.0f || p == 1.0f || std::isinf(p) || p == FLT_MAX || p == -FLT_MAX || p == INT_SENTINEL_MAX ||
+        p == INT_SENTINEL_MIN) {
         return 0; // identity
     }
     // p ≈ 2.0 → sqrt (TilingKey=1)，对齐 np.isclose 默认 rtol/atol
@@ -147,8 +185,8 @@ static int32_t ComputeTilingKey(float p)
 // Step 3: 计算 epsilonEff
 static float ComputeEpsilonEff(ge::DataType dtype, float epsilon)
 {
-    if (dtype == ge::DT_FLOAT16 && epsilon <= FP16_EPSILON_FLOOR) {
-        return FP16_EPSILON_FLOOR; // fp16 最小亚正规数约 6e-8，1e-12 下溢为 0
+    if (dtype == ge::DT_FLOAT16 && epsilon > 0.0f && epsilon <= FP16_EPSILON_FLOOR) {
+        return FP16_EPSILON_FLOOR; // fp16 最小亚正规数约 6e-8，1e-12 下溢为 0；ε=0 保持 0
     }
     return epsilon;
 }
@@ -172,13 +210,22 @@ static ge::graphStatus ComputeTilingSplit(gert::TilingContext* context, LpNormUp
     int64_t elemBytes = static_cast<int64_t>((dataType == ge::DT_FLOAT) ? 4 : 2);
 
     // 多核切分
-    int64_t coreNum = (dim0 * minDtypeBits + MIN_TILING_BITS - 1) / MIN_TILING_BITS;
+    const int64_t elemsPerTiling = MIN_TILING_BITS / minDtypeBits;
+    OP_CHECK_IF(MIN_TILING_BITS % minDtypeBits != 0,
+                OP_LOGE(context, "LpNormUpdateV2: MIN_TILING_BITS=%ld not divisible by minDtypeBits=%ld",
+                        MIN_TILING_BITS, minDtypeBits),
+                return ge::GRAPH_FAILED);
+    int64_t coreNum = CeilDiv(dim0, elemsPerTiling);
     coreNum = std::min(coreNum, availableCoreNum);
     coreNum = std::max(coreNum, static_cast<int64_t>(1));
 
     tiling->blockFormer = CeilAlign(CeilDiv(dim0, coreNum), ELEM_ALIGN_FACTOR);
     tiling->blockNum = CeilDiv(dim0, tiling->blockFormer);
     tiling->coreNum = static_cast<int32_t>(tiling->blockNum);
+    OP_CHECK_IF(tiling->blockFormer <= 0 || tiling->blockNum <= 0,
+                OP_LOGE(context, "LpNormUpdateV2: invalid split blockFormer=%ld blockNum=%ld", tiling->blockFormer,
+                        tiling->blockNum),
+                return ge::GRAPH_FAILED);
 
     // UB 切分
     int64_t K = ComputeK(tilingKey, dataType);

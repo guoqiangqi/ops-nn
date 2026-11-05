@@ -13,7 +13,22 @@
 import numpy as np
 
 
-__golden__ = {"kernel": {"lp_norm_update_v2": "lp_norm_update_v2_golden"}}
+__golden__ = {
+    "kernel": {
+        "lp_norm_update_v2": "lp_norm_update_v2_golden",
+        "LpNormUpdateV2": "lp_norm_update_v2_golden",
+    }
+}
+
+_FLOAT32_MAX = float(np.finfo(np.float32).max)
+_P32_POS_INF = float(np.float32(2**31))
+_P32_NEG_INF = float(np.float32(-(2**31)))
+_IDENTITY_P32 = {0.0, 1.0, _P32_POS_INF, _P32_NEG_INF, _FLOAT32_MAX, -_FLOAT32_MAX}
+
+
+def _is_identity_p(p):
+    p32 = float(np.float32(float(p)))
+    return p32 in _IDENTITY_P32 or np.isinf(p32)
 
 
 def lp_norm_update_v2_golden(x, **kwargs):
@@ -24,12 +39,12 @@ def lp_norm_update_v2_golden(x, **kwargs):
         y = max(f_p(x), epsilon_eff)
     where f_p depends on p:
         - p in {0, 1, +/-inf}  -> identity:  f_p = x
-        - p ~= 2.0             -> sqrt:      f_p = sqrt(max(x, FLT_MIN))
-        - other p              -> pow:       f_p = exp(ln(max(x, FLT_MIN)) / p)
+        - p ~= 2.0             -> sqrt:      f_p = sqrt(max(x, 0))
+        - other p              -> pow:       f_p = exp(ln(max(x, 0)) / p)
 
     epsilon_eff:
-        - float16 and epsilon <= 1e-7  -> 1e-7 (avoid subnormal underflow)
-        - otherwise                    -> epsilon
+        - float16 and 0 < epsilon <= 1e-7  -> 1e-7 (avoid subnormal underflow)
+        - otherwise                         -> epsilon
 
     Inputs:
         x: input tensor (non-negative, from LpNormReduceV2)
@@ -44,12 +59,9 @@ def lp_norm_update_v2_golden(x, **kwargs):
     p = float(kwargs.get("p", 2.0))
     epsilon = float(kwargs.get("epsilon", 1e-12))
 
-    # FLT_MIN: FP32 minimum normal value
-    FLT_MIN = 1.1754943508e-38
-
-    # epsilon_eff: fp16 underflow protection
+    # epsilon_eff: fp16 underflow protection (epsilon=0 stays 0)
     is_fp16 = input_dtype == np.float16
-    eps_eff = 1e-7 if (is_fp16 and epsilon <= 1e-7) else epsilon
+    eps_eff = 1e-7 if (is_fp16 and 0.0 < epsilon <= 1e-7) else epsilon
 
     if x.size == 0:
         return [x.astype(input_dtype)]
@@ -58,25 +70,45 @@ def lp_norm_update_v2_golden(x, **kwargs):
     x_f = x.astype(np.float64)
 
     # p branch selection (aligned with kernel ComputeTilingKey)
-    if (
-        p == 0.0
-        or p == 1.0
-        or np.isinf(p)
-        or p == np.finfo(np.float32).max
-        or p == -np.finfo(np.float32).max
-    ):
+    if _is_identity_p(p):
         # identity branch
         f_p = x_f
-    elif abs(p - 2.0) <= (1e-5 * abs(2.0) + 1e-8):
-        # sqrt branch: clamp to FLT_MIN to avoid log(0)/sqrt(0)
-        f_p = np.sqrt(np.maximum(x_f, FLT_MIN))
+    elif abs(p - 2.0) <= (1e-9 * abs(2.0)):
+        # sqrt branch: negative inputs are clamped to 0
+        f_p = np.sqrt(np.maximum(x_f, 0.0))
     else:
-        # pow branch: exp(ln(x) / p) with invP saturation
-        inv_p = 1.0 / p
+        # pow branch: exp(ln(x) / p), negative inputs are clamped to 0
+        with np.errstate(over="ignore"):
+            inv_p = float(np.float32(1.0 / p))
         if np.isinf(inv_p):
             inv_p = np.finfo(np.float32).max if inv_p > 0 else -np.finfo(np.float32).max
-        f_p = np.exp(np.log(np.maximum(x_f, FLT_MIN)) * inv_p)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            f_p = np.exp(np.log(np.maximum(x_f, 0.0)) * inv_p)
 
     y = np.maximum(f_p, eps_eff)
 
     return [y.astype(input_dtype)]
+
+
+_L2 = {
+    "float16": {
+        "standard": "close",
+        "rtol": 2**-9,
+        "atol": 0.0,
+        "ptol": 0.0,
+        "level": "L2",
+    },
+    "bfloat16": {"standard": "cross_check", "level": "L2"},
+    "float32": {"standard": "cross_check", "level": "L2"},
+}
+
+
+class LpNormUpdateV2KernelSpec:
+    golden = staticmethod(lp_norm_update_v2_golden)
+    tolerance = _L2
+
+
+__spec__ = {
+    "lp_norm_update_v2": "LpNormUpdateV2KernelSpec",
+    "LpNormUpdateV2": "LpNormUpdateV2KernelSpec",
+}

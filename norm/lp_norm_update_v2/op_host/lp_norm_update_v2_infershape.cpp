@@ -32,7 +32,6 @@ static ge::graphStatus InferShape4LpNormUpdateV2(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const gert::Shape* inputShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
-
     gert::Shape* outputShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
 

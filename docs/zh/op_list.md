@@ -4002,10 +4002,10 @@
      <td><a href="../../norm/lp_norm_update_v2/README.md">lp_norm_update_v2</a></td>
      <td>✓</td>
      <td>✓</td>
-     <td>✓</td>
+     <td>×</td>
      <td>✓</td>
      <td>AI Core</td>
-     <td>Lp范数两步计算的更新阶段算子，计算y=max(x^(1/p),epsilon)。</td>
+     <td>Lp范数两步计算的更新阶段算子，按 p 分支计算 y=max(f_p(x), ε_eff)，详见算子 README。</td>
    </tr>
   <tr>
     <td>norm</td>
