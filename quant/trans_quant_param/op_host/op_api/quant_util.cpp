@@ -41,7 +41,7 @@ aclnnStatus TransQuantScaleToM1(const float* scaleArray, uint64_t scaleSize, uin
     } quantScale;
     for (int64_t idx = 0; idx < static_cast<int64_t>(scaleSize); idx++) {
         quantScale.scaleFloat = scaleArray[idx];
-        (*quantParam)[idx] = static_cast<uint64_t>(quantScale.scaleUint32) | kQuantScale;
+        (*quantParam)[idx] = (static_cast<uint64_t>(quantScale.scaleUint32) & kDeqScaleMul) | kQuantScale;
     }
     return ACLNN_SUCCESS;
 }
