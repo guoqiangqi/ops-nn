@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""BatchNormGrad kernel/GEIR golden and Torch/TensorFlow third-party references.
+"""BatchNormGrad CPU/Promote/NPU golden and native TensorFlow third party.
 
 Training consumes saved mean and inverse standard deviation, not variance.
 Inference consumes running mean/variance and only writes enabled output_mask
@@ -84,8 +84,12 @@ def batch_norm_grad_golden(
             to_device(value)
             for value in (y_backprop, x, scale, reserve_space_1, reserve_space_2)
         ]
-        return _BatchNormGradTorch(epsilon, data_format, is_training, output_mask)(
-            *inputs
+        return _native_npu_golden(
+            *inputs,
+            epsilon=epsilon,
+            data_format=data_format,
+            is_training=is_training,
+            output_mask=output_mask,
         )
     axes, broadcast, count = _geometry(x.shape, data_format)
     compute_dtype = np.result_type(y_backprop.dtype, x.dtype, scale.dtype, np.float32)
@@ -118,68 +122,60 @@ def batch_norm_grad_golden(
     return _mask_outputs(outputs, is_training, output_mask)
 
 
-class _BatchNormGradTorch:
-    """Device-preserving Torch composition using the supplied saved statistics."""
+def _native_npu_golden(
+    y_backprop,
+    x,
+    scale,
+    reserve_space_1,
+    reserve_space_2,
+    *,
+    epsilon,
+    data_format,
+    is_training,
+    output_mask,
+):
+    """NPU-only native reference, not a Torch third-party baseline.
 
-    def __init__(
-        self,
-        epsilon=1e-4,
-        data_format="NHWC",
-        is_training=True,
-        output_mask=(True, False, False),
-        **kwargs,
-    ):
-        self.epsilon = epsilon
-        self.data_format = data_format
-        self.is_training = is_training
-        self.output_mask = output_mask
+    No backward formula is composed. The native ATen NPU operator accepts
+    saved mean/invstd in training and running mean/variance in inference.
+    """
+    import torch
 
-    def __call__(
-        self,
-        y_backprop,
-        x,
-        scale,
-        reserve_space_1,
-        reserve_space_2,
-        reserve_space_3=None,
-        **kwargs,
-    ):
-        import torch
-
-        axes, broadcast, count = _geometry(x.shape, self.data_format)
-        dtype = torch.float64 if x.dtype == torch.float64 else torch.float32
-        dy = y_backprop.to(dtype)
-        centered = x.to(dtype) - reserve_space_1.to(dtype).reshape(broadcast)
-        stats = reserve_space_2.to(dtype)
-        rstd = stats if self.is_training else torch.rsqrt(stats + self.epsilon)
-        rstd = rstd.reshape(broadcast)
-        normalized = centered * rstd
-        dscale = (dy * normalized).sum(dim=axes)
-        doffset = dy.sum(dim=axes)
-        dx = dy
-        if self.is_training:
-            dx = (
-                dy
-                - doffset.reshape(broadcast) / count
-                - normalized * dscale.reshape(broadcast) / count
-            )
-        dx = dx * scale.to(dtype).reshape(broadcast) * rstd
-        outputs = [
-            dx.to(x.dtype),
-            dscale.to(scale.dtype),
-            doffset.to(scale.dtype),
-            scale.new_empty((0,)),
-            scale.new_empty((0,)),
-        ]
-        return _mask_outputs(outputs, self.is_training, self.output_mask)
+    _geometry(x.shape, data_format)
+    channel_last = data_format in ("NHWC", "NDHWC")
+    native_x = x.movedim(-1, 1).contiguous() if channel_last else x
+    native_dy = y_backprop.movedim(-1, 1).contiguous() if channel_last else y_backprop
+    running_mean = None if is_training else reserve_space_1
+    running_var = None if is_training else reserve_space_2
+    saved_mean = reserve_space_1 if is_training else None
+    saved_invstd = reserve_space_2 if is_training else None
+    outputs = list(
+        torch.ops.aten.native_batch_norm_backward(
+            native_dy,
+            native_x,
+            scale,
+            running_mean,
+            running_var,
+            saved_mean,
+            saved_invstd,
+            is_training,
+            epsilon,
+            [True, True, True],
+        )
+    )
+    if channel_last:
+        outputs[0] = outputs[0].movedim(1, -1)
+    outputs.extend((scale.new_empty((0,)), scale.new_empty((0,))))
+    return _mask_outputs(outputs, is_training, output_mask)
 
 
-class _BatchNormGradTensorFlow:
-    """TensorFlow composition, including CPU-safe channel-first and 5D paths.
+class ThirdPartyImpl:
+    """Native TF counterpart registered by batch_norm_grad_tf_plugin.cpp.
 
-    FusedBatchNormGradV3's reserve_space_2 is backend-specific (CPU variance,
-    GPU invstd). Compose explicitly so the Ascend saved-invstd contract also
-    works for arbitrary supplied statistics on either TensorFlow backend.
+    Only layout/statistics adapters surround FusedBatchNormGradV3; no backward
+    formula is composed here. GPU training consumes saved invstd directly.
+    TF's CPU kernel instead expects variance, so CPU-only reference tests
+    convert positive saved invstd to that backend's representation.
     """
 
     def __init__(
@@ -207,43 +203,50 @@ class _BatchNormGradTensorFlow:
     ):
         import tensorflow as tf
 
-        axes, broadcast, count = _geometry(x.shape, self.data_format)
-        dtype = tf.float64 if x.dtype == tf.float64 else tf.float32
-        dy = tf.cast(y_backprop, dtype)
-        centered = tf.cast(x, dtype) - tf.reshape(
-            tf.cast(reserve_space_1, dtype), broadcast
+        _geometry(x.shape, self.data_format)
+        if x.dtype not in (tf.float16, tf.bfloat16, tf.float32):
+            raise TypeError("FusedBatchNormGradV3 supports FP16/BF16/FP32 activations")
+        shape = tuple(int(dim) for dim in x.shape)
+        channel_first = self.data_format in ("NCHW", "NCDHW")
+        perm = (
+            (0, *range(2, len(shape)), 1) if channel_first else tuple(range(len(shape)))
         )
-        stats = tf.cast(reserve_space_2, dtype)
-        rstd = (
-            stats
-            if self.is_training
-            else tf.math.rsqrt(stats + tf.constant(self.epsilon, dtype=dtype))
-        )
-        rstd = tf.reshape(rstd, broadcast)
-        normalized = centered * rstd
-        dscale = tf.reduce_sum(dy * normalized, axis=axes)
-        doffset = tf.reduce_sum(dy, axis=axes)
-        dx = dy
-        if self.is_training:
-            dx = (
-                dy
-                - tf.reshape(doffset, broadcast) / count
-                - normalized * tf.reshape(dscale, broadcast) / count
+        channel_last_shape = tuple(shape[i] for i in perm)
+        # TF GPU inference fused grad supports NHWC only. Flattening spatial
+        # dimensions is a layout adaptation, preserving N, C and reduce count.
+        native_shape = (shape[0], -1, 1, int(scale.shape[0]))
+        native_x = tf.reshape(tf.transpose(x, perm), native_shape)
+        native_dy = tf.reshape(tf.transpose(y_backprop, perm), native_shape)
+        stats = reserve_space_2
+        if self.is_training and "GPU:" not in x.device.upper():
+            tf.debugging.assert_positive(
+                stats, message="TF CPU variance adapter requires positive saved invstd"
             )
-        dx = dx * tf.reshape(tf.cast(scale, dtype), broadcast) * rstd
-        outputs = [
-            tf.cast(dx, x.dtype),
-            tf.cast(dscale, scale.dtype),
-            tf.cast(doffset, scale.dtype),
-            tf.zeros((0,), dtype=scale.dtype),
-            tf.zeros((0,), dtype=scale.dtype),
-        ]
+            stats = tf.math.reciprocal(tf.square(stats)) - tf.constant(
+                self.epsilon, dtype=stats.dtype
+            )
+        outputs = list(
+            tf.raw_ops.FusedBatchNormGradV3(
+                y_backprop=native_dy,
+                x=native_x,
+                scale=scale,
+                reserve_space_1=reserve_space_1,
+                reserve_space_2=stats,
+                # The Ascend optional input is unused, not a TF opaque workspace.
+                reserve_space_3=tf.zeros((0,), dtype=scale.dtype),
+                epsilon=self.epsilon,
+                data_format="NHWC",
+                is_training=self.is_training,
+            )
+        )
+        dx = tf.reshape(outputs[0], channel_last_shape)
+        outputs[0] = tf.transpose(dx, tuple(int(i) for i in np.argsort(perm)))
         return _mask_outputs(outputs, self.is_training, self.output_mask)
 
 
 class BatchNormGradSpec:
     golden = staticmethod(batch_norm_grad_golden)
-    third_party = {"torch": _BatchNormGradTorch, "tf": _BatchNormGradTensorFlow}
+    third_party = {"tf": ThirdPartyImpl}
     tolerance = {
         dtype: {"standard": "cross_check", "level": "L1"}
         for dtype in ("float16", "bfloat16", "float32")

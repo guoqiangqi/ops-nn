@@ -15,6 +15,7 @@ Torch and TensorFlow are imported lazily so either dependency can be absent.
 import importlib.util
 import itertools
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -70,8 +71,7 @@ def scalar_reference(values, data_format, training, epsilon):
 @pytest.mark.parametrize("data_format", FORMATS)
 @pytest.mark.parametrize("dtype", [np.float16, np.float32, np.float64, "bfloat16"])
 @pytest.mark.parametrize("training", [True, False])
-@pytest.mark.parametrize("provider", ["numpy", "torch"])
-def test_numpy_and_torch(data_format, dtype, training, provider):
+def test_numpy(data_format, dtype, training):
     if dtype == "bfloat16":
         dtype = pytest.importorskip("ml_dtypes").bfloat16
     values = inputs(FORMATS[data_format], dtype)
@@ -83,21 +83,6 @@ def test_numpy_and_torch(data_format, dtype, training, provider):
     )
     expected = scalar_reference(values, data_format, training, 0.03)
     actual = golden.batch_norm_grad_golden(*values, **attrs)
-    if provider == "torch":
-        torch = pytest.importorskip("torch")
-        torch_values = [
-            torch.from_numpy(v.astype(np.float32)).to(torch.bfloat16)
-            if v.dtype.name == "bfloat16"
-            else torch.from_numpy(v)
-            for v in values
-        ]
-        torch_actual = golden._BatchNormGradTorch(**attrs)(*torch_values)
-        assert torch_actual[0].dtype == torch_values[0].dtype
-        assert all(v.dtype == torch_values[2].dtype for v in torch_actual[1:])
-        actual = [
-            v.double().numpy().astype(dtype if index == 0 else np.float32)
-            for index, v in enumerate(torch_actual)
-        ]
     for index in range(3):
         # fp16/bf16 dx is rounded on output; parameter gradients remain fp32.
         low_precision = index == 0 and np.dtype(dtype).name in ("float16", "bfloat16")
@@ -117,7 +102,7 @@ def test_numpy_and_torch(data_format, dtype, training, provider):
 
 @pytest.mark.parametrize("data_format", FORMATS)
 @pytest.mark.parametrize("training", [True, False])
-@pytest.mark.parametrize("dtype", ["float16", "bfloat16", "float32", "float64"])
+@pytest.mark.parametrize("dtype", ["float16", "bfloat16", "float32"])
 def test_tensorflow(data_format, training, dtype):
     tf = pytest.importorskip("tensorflow")
     np_dtype = (
@@ -132,9 +117,7 @@ def test_tensorflow(data_format, training, dtype):
         epsilon=0.03,
         output_mask=(True,) * 3,
     )
-    result = golden._BatchNormGradTensorFlow(**attrs)(
-        *[tf.convert_to_tensor(v) for v in values]
-    )
+    result = golden.ThirdPartyImpl(**attrs)(*[tf.convert_to_tensor(v) for v in values])
     expected = golden.batch_norm_grad_golden(*values, **attrs)
     for index, (actual, reference) in enumerate(zip(result, expected)):
         low_precision = index == 0 and dtype in ("float16", "bfloat16")
@@ -151,7 +134,7 @@ def test_tensorflow(data_format, training, dtype):
 
 @pytest.mark.parametrize("mask", list(itertools.product((False, True), repeat=3)))
 @pytest.mark.parametrize("training", [False, True])
-@pytest.mark.parametrize("provider", ["numpy", "torch", "tf"])
+@pytest.mark.parametrize("provider", ["numpy", "tf"])
 def test_masks_and_optional_reserve(mask, training, provider):
     values = inputs(FORMATS["NHWC"], np.float32)
     reserve = np.array([np.nan], np.float32)
@@ -160,16 +143,9 @@ def test_masks_and_optional_reserve(mask, training, provider):
 
         def reference(*args):
             return golden.batch_norm_grad_golden(*args, **attrs)
-    elif provider == "torch":
-        torch = pytest.importorskip("torch")
-        reference = golden._BatchNormGradTorch(**attrs)
-        values, reserve = (
-            [torch.from_numpy(v) for v in values],
-            torch.from_numpy(reserve),
-        )
     else:
         tf = pytest.importorskip("tensorflow")
-        reference = golden._BatchNormGradTensorFlow(**attrs)
+        reference = golden.ThirdPartyImpl(**attrs)
         values, reserve = (
             [tf.convert_to_tensor(v) for v in values],
             tf.convert_to_tensor(reserve),
@@ -226,3 +202,61 @@ def test_declared_output_dtypes():
         *inputs(FORMATS["NHWC"], np.float32), output_dtypes=[np.float64] * 5
     )
     assert all(value.dtype == np.float64 for value in result)
+
+
+@pytest.mark.parametrize("data_format", FORMATS)
+@pytest.mark.parametrize("training", [True, False])
+def test_npu_native_call_contract(data_format, training):
+    """Host-only signature/layout check; actual NPU precision is tested on board."""
+    torch = pytest.importorskip("torch")
+    values = [torch.from_numpy(v) for v in inputs(FORMATS[data_format], np.float32)]
+    captured = []
+
+    def native(*args):
+        captured.append(args)
+        return (
+            torch.zeros_like(args[1]),
+            torch.zeros_like(args[2]),
+            torch.zeros_like(args[2]),
+        )
+
+    with mock.patch.object(
+        torch.ops.aten, "native_batch_norm_backward", side_effect=native
+    ):
+        result = golden._native_npu_golden(
+            *values,
+            epsilon=0.03,
+            data_format=data_format,
+            is_training=training,
+            output_mask=(False, True, False),
+        )
+    assert len(captured) == 1
+    args = captured[0]
+    assert args[1].shape[1] == 3
+    assert args[3] is (None if training else values[3])
+    assert args[4] is (None if training else values[4])
+    assert args[5] is (values[3] if training else None)
+    assert args[6] is (values[4] if training else None)
+    assert args[7:] == (training, 0.03, [True, True, True])
+    if training:
+        assert result[0].shape == values[1].shape
+    else:
+        assert result[0] is result[2] is None
+
+
+def test_tf_native_registration_and_call():
+    tf = pytest.importorskip("tensorflow")
+    assert golden.BatchNormGradSpec.third_party == {"tf": golden.ThirdPartyImpl}
+    values = [tf.convert_to_tensor(v) for v in inputs(FORMATS["NHWC"], np.float32)]
+    with mock.patch.object(
+        tf.raw_ops, "FusedBatchNormGradV3", wraps=tf.raw_ops.FusedBatchNormGradV3
+    ) as native:
+        golden.ThirdPartyImpl()(*values)
+    native.assert_called_once()
+
+
+def test_tf_native_rejects_fp64():
+    tf = pytest.importorskip("tensorflow")
+    values = [tf.convert_to_tensor(v) for v in inputs(FORMATS["NHWC"], np.float64)]
+    with pytest.raises(TypeError, match="FP16/BF16/FP32"):
+        golden.ThirdPartyImpl()(*values)
