@@ -17,7 +17,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
     target_link_libraries(fused_bias_leaky_relu_grad_graph_registry_ut PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17> register graph exe_graph)
     target_include_directories(fused_bias_leaky_relu_grad_graph_registry_ut PRIVATE
-        ${ASCEND_DIR}/include ${ASCEND_DIR}/include/external)
+        ${OPBASE_INC_DIRS} ${ASCEND_DIR}/include ${ASCEND_DIR}/include/external)
     target_compile_definitions(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
         FUSED_BIAS_LEAKY_RELU_GRAD_GRAPH_REGISTRY_SO="$<TARGET_FILE:fused_bias_leaky_relu_grad_graph_registry_ut>")
     add_dependencies(${OP_GRAPH_MODULE_NAME}_cases_obj fused_bias_leaky_relu_grad_graph_registry_ut)
