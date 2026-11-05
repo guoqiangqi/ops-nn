@@ -5920,6 +5920,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/sparse_apply_adagrad/README.md">sparse_apply_adagrad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Adagrad优化算法的稀疏更新算子，根据indices原地更新参数变量和梯度平方累加器，常用于Embedding稀疏训练场景。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/sparse_apply_rms_prop/README.md">sparse_apply_rms_prop</a></td>
     <td>✓</td>
     <td>✓</td>
