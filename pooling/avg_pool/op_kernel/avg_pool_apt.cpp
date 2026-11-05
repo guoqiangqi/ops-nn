@@ -19,9 +19,7 @@
 #include "arch35/avg_pool_nhwc_small_kernel.h"
 #include "arch35/avg_pool_nhwc_small_kernel_pad.h"
 #include "arch35/avg_pool_nchw_small_kernel.h"
-#ifdef __CCE_AICORE_SUPPORT_SIMT__
 #include "arch35/avg_pool_simt.h"
-#endif
 #include "arch35/avg_pool_nchw_small_kernel_pad.h"
 #include "arch35/avg_pool_big_kernel_nhwc.h"
 #include "arch35/avg_pool_big_kernel.h"
@@ -103,9 +101,7 @@ extern "C" __global__ __aicore__ void avg_pool(GM_ADDR x, GM_ADDR y, GM_ADDR wor
         AvgPool::AvgPoolBigKernel<DTYPE_X> op(&pipeBase, &tilingData);
         op.Init(x, y);
         op.Process();
-    }
-#ifdef __CCE_AICORE_SUPPORT_SIMT__
-    else if (TILING_KEY_IS(AVG_POOL_TILING_KEY_SIMT_NCHW_INT32)) {
+    } else if (TILING_KEY_IS(AVG_POOL_TILING_KEY_SIMT_NCHW_INT32)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 911100", AvgPoolSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(AvgPool::AvgPoolSimtTilingData, tilingData, tiling);
         AvgPoolSimt::AvgPoolSimtImpl<DTYPE_X, int32_t, NCHW> op(&pipeBase, &tilingData);
@@ -130,5 +126,4 @@ extern "C" __global__ __aicore__ void avg_pool(GM_ADDR x, GM_ADDR y, GM_ADDR wor
         op.Init(x, y);
         op.Process();
     }
-#endif
 }
