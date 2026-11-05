@@ -215,7 +215,10 @@ def derive_space(case, cfg):
     k_value = case["ho"] * case["wo"]
 
     m_cands = list(range(bc, min(bbmax, m_value) + 1, bc))
-    n_step = case["hkwk"] * bc if case["hkwk"] == 9 else bc
+    # safe N space: multiples of the kernel N-axis slab unit (hkwk*C0).
+    # sub-slab baseN empirically deadlocks the deterministic kernel path
+    # (64 vs 16 control experiment); use n_cands_override to probe it anyway.
+    n_step = case["hkwk"] * bc
     n_cands = list(range(n_step, min(bbmax, n_value) + 1, n_step))
     if cfg.get("m_cands_override"):
         m_cands = [m for m in cfg["m_cands_override"] if m % bc == 0 and m <= min(bbmax, m_value)]
