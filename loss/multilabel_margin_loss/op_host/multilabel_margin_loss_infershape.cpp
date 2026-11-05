@@ -50,9 +50,9 @@ static ge::graphStatus InferShapeMultilabelMarginLoss(gert::InferShapeContext* c
     // invalid static graphs fail early while runtime-resolved shapes remain guarded.
     if (!IsUnknownRank(x1_shape) && !IsUnknownRank(target_shape)) {
         if (x1_shape->GetDimNum() != target_shape->GetDimNum()) {
-            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 context->GetNodeName(), "x, target",
-                (std::to_string(x1_shape->GetDimNum()) + ", " + std::to_string(target_shape->GetDimNum())).c_str(),
+                (Ops::Base::ToString(*x1_shape) + ", " + Ops::Base::ToString(*target_shape)).c_str(),
                 "the rank of x must be equal to target");
             return GRAPH_FAILED;
         }
