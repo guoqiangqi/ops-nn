@@ -460,9 +460,9 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      135185UL,
-     "32 35 744 192 192 256 256 192 256 256 128 4 4 1 1 0 0 0 0 18432 8192 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
+     "32 35 744 192 192 48 256 192 48 256 128 4 4 1 1 0 0 0 0 18432 8192 0 1 1 1 1 2 2 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 16843009 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 48 256 256 16843264 256 1 0 1 1 4 "
+     "0 0 0 16843009 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 48 256 256 16843776 48 1 0 1 1 4 "
      "4 1 256 ",
      1,
      32,
@@ -845,10 +845,10 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
     ASSERT_EQ(opImpl->tiling(tiling_context), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    string golden_tiling_data = "32 425 64 640 640 256 256 640 256 256 128 4 4 1 1 0 0 0 0 98304 8192 0 1 1 1 1 2 2 0 "
-                                "0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+    string golden_tiling_data = "32 425 64 640 640 256 64 640 256 64 128 8 8 1 1 0 0 0 0 98304 8192 0 1 1 1 1 4 4 0 "
+                                "0 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 "
                                 "0 0 0 16843266 1 1 1 1 1 0 0 0 4 1 2057 2057 2057 1 1 1 1 1 1 1 1 1 1 2057 2057 2057 "
-                                "0 1 1 256 64 256 16843264 256 1 0 1 1 4 4 1 256 ";
+                                "0 1 1 256 64 512 16843264 256 1 0 1 1 4 4 1 1024 ";
     ASSERT_EQ(tiling_key, 135169);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
@@ -927,10 +927,10 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_1)
     ASSERT_EQ(opImpl->tiling(tiling_context), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    string golden_tiling_data = "32 284 192 1472 1472 256 256 1472 256 256 128 4 4 1 1 0 0 0 0 172032 12288 0 1 1 1 1 "
-                                "2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                                "0 0 0 16844037 1 1 1 1 1 0 0 0 4 0 1172 1172 1172 1 1 1 1 1 1 1 1 1 1 1172 1172 1172 "
-                                "0 1 1 256 192 256 16843264 256 1 0 1 1 4 4 1 256 ";
+    string golden_tiling_data = "32 284 192 1472 1472 256 192 1472 256 192 128 8 8 1 1 0 0 0 0 172032 12288 0 1 1 1 1 "
+                                "4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                                "0 0 0 16843523 2 2 1 1 1 0 0 0 4 0 1172 1172 1172 1 1 1 1 1 1 1 1 1 1 1172 1172 1172 "
+                                "0 1 1 256 192 512 16843264 256 1 0 1 1 4 4 1 1536 ";
     ASSERT_EQ(tiling_key, 135185);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
