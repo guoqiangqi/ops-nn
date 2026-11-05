@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 namespace ops {
@@ -29,7 +30,32 @@ struct ScewlInputsDims {
     int64_t labels_dim_1 = 0;
     int64_t labels_dim_2 = 0;
     int64_t labels_dim_3 = 0;
+    int64_t merged_dim_0 = 0;
+    int64_t merged_dim_1 = 0;
+    int64_t merged_dim_2 = 0;
+    int64_t merged_dim_3 = 0;
 };
+
+static bool MergeBroadcastDim(int64_t features_dim, int64_t labels_dim, int64_t& merged_dim)
+{
+    if (features_dim == labels_dim) {
+        merged_dim = features_dim;
+        return true;
+    }
+    if (features_dim == 1) {
+        merged_dim = labels_dim;
+        return true;
+    }
+    if (labels_dim == 1) {
+        merged_dim = features_dim;
+        return true;
+    }
+    if (features_dim == UNKNOWN_DIM || labels_dim == UNKNOWN_DIM) {
+        merged_dim = UNKNOWN_DIM;
+        return true;
+    }
+    return false;
+}
 
 static bool GetInputsDimsForScewl(const size_t& input_features_dim_num, const size_t& input_labels_dim_num,
                                   const gert::Shape* input_features_shape, const gert::Shape* input_labels_shape,
@@ -72,6 +98,16 @@ static bool GetInputsDimsForScewl(const size_t& input_features_dim_num, const si
 static bool ScewlCheckInputsDims(const size_t& input_features_dim_num, const size_t& input_labels_dim_num,
                                  ScewlInputsDims& inputs_dims, gert::InferShapeContext* context)
 {
+    auto checkAndMergeDim = [context](int64_t features_dim, int64_t labels_dim, int64_t& merged_dim) -> bool {
+        if (MergeBroadcastDim(features_dim, labels_dim, merged_dim)) {
+            return true;
+        }
+        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+            context->GetNodeName(), "features,labels", std::to_string(features_dim) + "," + std::to_string(labels_dim),
+            "Corresponding dimensions must match or one dimension must be 1 for broadcasting.");
+        return false;
+    };
+
     if (input_features_dim_num == 4 && input_labels_dim_num == 4) { // 4 dims inputs
         OP_LOGI(context->GetNodeName(), "after complete, input_features_dim is [%ld, %ld, %ld, %ld]",
                 inputs_dims.features_dim_0, inputs_dims.features_dim_1, inputs_dims.features_dim_2,
@@ -79,20 +115,10 @@ static bool ScewlCheckInputsDims(const size_t& input_features_dim_num, const siz
         OP_LOGI(context->GetNodeName(), "after complete, input_labels_dim is [%ld, %ld, %ld, %ld]",
                 inputs_dims.labels_dim_0, inputs_dims.labels_dim_1, inputs_dims.labels_dim_2, inputs_dims.labels_dim_3);
 
-        if (inputs_dims.features_dim_2 != inputs_dims.labels_dim_2 && inputs_dims.features_dim_2 != 1 &&
-            inputs_dims.labels_dim_2 != 1) {
-            OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                context->GetNodeName(), "features,labels",
-                std::to_string(inputs_dims.features_dim_2) + "," + std::to_string(inputs_dims.labels_dim_2),
-                "Corresponding dimensions must match or one dimension must be 1 for broadcasting.");
+        if (!checkAndMergeDim(inputs_dims.features_dim_2, inputs_dims.labels_dim_2, inputs_dims.merged_dim_2)) {
             return false;
         }
-        if (inputs_dims.features_dim_3 != inputs_dims.labels_dim_3 && inputs_dims.features_dim_3 != 1 &&
-            inputs_dims.labels_dim_3 != 1) {
-            OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                context->GetNodeName(), "features,labels",
-                std::to_string(inputs_dims.features_dim_3) + "," + std::to_string(inputs_dims.labels_dim_3),
-                "Corresponding dimensions must match or one dimension must be 1 for broadcasting.");
+        if (!checkAndMergeDim(inputs_dims.features_dim_3, inputs_dims.labels_dim_3, inputs_dims.merged_dim_3)) {
             return false;
         }
     } else {
@@ -102,20 +128,10 @@ static bool ScewlCheckInputsDims(const size_t& input_features_dim_num, const siz
                 inputs_dims.labels_dim_1);
     }
 
-    if (inputs_dims.features_dim_0 != inputs_dims.labels_dim_0 && inputs_dims.features_dim_0 != 1 &&
-        inputs_dims.labels_dim_0 != 1) {
-        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-            context->GetNodeName(), "features,labels",
-            std::to_string(inputs_dims.features_dim_0) + "," + std::to_string(inputs_dims.labels_dim_0),
-            "Corresponding dimensions must match or one dimension must be 1 for broadcasting.");
+    if (!checkAndMergeDim(inputs_dims.features_dim_0, inputs_dims.labels_dim_0, inputs_dims.merged_dim_0)) {
         return false;
     }
-    if (inputs_dims.features_dim_1 != inputs_dims.labels_dim_1 && inputs_dims.features_dim_1 != 1 &&
-        inputs_dims.labels_dim_1 != 1) {
-        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-            context->GetNodeName(), "features,labels",
-            std::to_string(inputs_dims.features_dim_1) + "," + std::to_string(inputs_dims.labels_dim_1),
-            "Corresponding dimensions must match or one dimension must be 1 for broadcasting.");
+    if (!checkAndMergeDim(inputs_dims.features_dim_1, inputs_dims.labels_dim_1, inputs_dims.merged_dim_1)) {
         return false;
     }
     return true;
@@ -131,7 +147,6 @@ static graphStatus InferShapeForSoftmaxCrossEntropyWithLogits(gert::InferShapeCo
                                                                                    (context)->GetNodeName()),
                     "features"),
                 return ge::GRAPH_FAILED);
-    size_t input_features_dim_num = input_features_shape->GetDimNum();
     const gert::Shape* input_labels_shape = context->GetInputShape(1);
     OP_CHECK_IF(input_labels_shape == nullptr,
                 OP_LOGE_WITH_INVALID_INPUT(
@@ -139,24 +154,6 @@ static graphStatus InferShapeForSoftmaxCrossEntropyWithLogits(gert::InferShapeCo
                                                                                    (context)->GetNodeName()),
                     "labels"),
                 return ge::GRAPH_FAILED);
-    size_t input_labels_dim_num = input_labels_shape->GetDimNum();
-    OP_LOGD(context->GetNodeName(), "input_features_dim_num is %zu, input_labels_dim_num is %zu",
-            input_features_dim_num, input_labels_dim_num);
-
-    ScewlInputsDims inputs_dims;
-    if (!GetInputsDimsForScewl(input_features_dim_num, input_labels_dim_num, input_features_shape, input_labels_shape,
-                               inputs_dims)) {
-        return GRAPH_FAILED;
-    }
-
-    if (!ScewlCheckInputsDims(input_features_dim_num, input_labels_dim_num, inputs_dims, context)) {
-        return GRAPH_FAILED;
-    }
-
-    int64_t dim_0 = inputs_dims.features_dim_0 >= inputs_dims.labels_dim_0 ? inputs_dims.features_dim_0 :
-                                                                             inputs_dims.labels_dim_0;
-    int64_t dim_1 = inputs_dims.features_dim_1 >= inputs_dims.labels_dim_1 ? inputs_dims.features_dim_1 :
-                                                                             inputs_dims.labels_dim_1;
 
     gert::Shape* output_loss_shape = context->GetOutputShape(0);
     if (output_loss_shape == nullptr) {
@@ -173,11 +170,6 @@ static graphStatus InferShapeForSoftmaxCrossEntropyWithLogits(gert::InferShapeCo
                                       "operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
-    output_loss_shape->SetDimNum(0);
-    output_loss_shape->AppendDim(dim_0);
-    if (input_features_dim_num == 4 && input_labels_dim_num == 4) { // 4 dims inputs
-        output_loss_shape->AppendDim(1);
-    }
 
     gert::Shape* output_backprop_shape = context->GetOutputShape(1);
     if (output_backprop_shape == nullptr) {
@@ -194,20 +186,45 @@ static graphStatus InferShapeForSoftmaxCrossEntropyWithLogits(gert::InferShapeCo
                                       "operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
+
+    if (Ops::Base::IsUnknownRank(*input_features_shape) || Ops::Base::IsUnknownRank(*input_labels_shape)) {
+        Ops::Base::SetUnknownRank(*output_loss_shape);
+        Ops::Base::SetUnknownRank(*output_backprop_shape);
+        OP_LOGD(context->GetNodeName(), "Input rank is unknown, set loss and backprop to unknown rank.");
+        return GRAPH_SUCCESS;
+    }
+
+    size_t input_features_dim_num = input_features_shape->GetDimNum();
+    size_t input_labels_dim_num = input_labels_shape->GetDimNum();
+    OP_LOGD(context->GetNodeName(), "input_features_dim_num is %zu, input_labels_dim_num is %zu",
+            input_features_dim_num, input_labels_dim_num);
+
+    ScewlInputsDims inputs_dims;
+    if (!GetInputsDimsForScewl(input_features_dim_num, input_labels_dim_num, input_features_shape, input_labels_shape,
+                               inputs_dims)) {
+        return GRAPH_FAILED;
+    }
+
+    if (!ScewlCheckInputsDims(input_features_dim_num, input_labels_dim_num, inputs_dims, context)) {
+        return GRAPH_FAILED;
+    }
+
+    const bool is_4d_input = (input_features_dim_num == 4 && input_labels_dim_num == 4);
+    output_loss_shape->SetDimNum(0);
+    output_loss_shape->AppendDim(inputs_dims.merged_dim_0);
+    if (is_4d_input) { // 4 dims inputs
+        output_loss_shape->AppendDim(1);
+    }
+
     output_backprop_shape->SetDimNum(0);
-    output_backprop_shape->AppendDim(dim_0);
-    output_backprop_shape->AppendDim(dim_1);
+    output_backprop_shape->AppendDim(inputs_dims.merged_dim_0);
+    output_backprop_shape->AppendDim(inputs_dims.merged_dim_1);
 
-    if (input_features_dim_num == 4 && input_labels_dim_num == 4) { // 4 dims inputs
-        int64_t dim_2 = inputs_dims.features_dim_2 >= inputs_dims.labels_dim_2 ? inputs_dims.features_dim_2 :
-                                                                                 inputs_dims.labels_dim_2;
-        int64_t dim_3 = inputs_dims.features_dim_3 >= inputs_dims.labels_dim_3 ? inputs_dims.features_dim_3 :
-                                                                                 inputs_dims.labels_dim_3;
-
-        output_loss_shape->AppendDim(dim_2);
-        output_backprop_shape->AppendDim(dim_2);
-        output_loss_shape->AppendDim(dim_3);
-        output_backprop_shape->AppendDim(dim_3);
+    if (is_4d_input) { // 4 dims inputs
+        output_loss_shape->AppendDim(inputs_dims.merged_dim_2);
+        output_backprop_shape->AppendDim(inputs_dims.merged_dim_2);
+        output_loss_shape->AppendDim(inputs_dims.merged_dim_3);
+        output_backprop_shape->AppendDim(inputs_dims.merged_dim_3);
     }
 
     return GRAPH_SUCCESS;
