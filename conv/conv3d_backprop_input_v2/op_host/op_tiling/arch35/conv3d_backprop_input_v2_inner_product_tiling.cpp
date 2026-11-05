@@ -2117,9 +2117,9 @@ bool Conv3DDXV2InnerProductTiling::CheckSearchL0Constraint(const SearchMNContext
                                                            uint64_t blockLimit, const L0TilingParams& l0Params) const
 {
     uint32_t l0cPhysicalMax = static_cast<uint32_t>(platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT));
-    // L0C 有效上限：物理容量 ≥ BIG_BLOCK 时直接使用物理容量，否则扣除 ping-pong 帧数
-    uint32_t l0cMaxNum = (l0cPhysicalMax >= BIG_BLOCK_SIZE_LIMIT) ?
-                             l0cPhysicalMax :
+    // L0C 有效上限按 ping-pong 帧数折算, 与 AdjustBaseMWhenSmallN 等处的 l0_c_size/cl0Pbuffer 口径一致
+    uint32_t l0cMaxNum = (l0cPhysicalMax >= BIG_BLOCK_SIZE_LIMIT * l0Params.cl0Pbuffer) ?
+                             l0cPhysicalMax / l0Params.cl0Pbuffer :
                              std::min(l0cPhysicalMax / l0Params.cl0Pbuffer,
                                       static_cast<uint32_t>(SMALL_BLOCK_SIZE_LIMIT));
     uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByteL0a_);
@@ -2146,51 +2146,14 @@ uint64_t Conv3DDXV2InnerProductTiling::CalcBlockCompute(uint64_t blockM, uint64_
 uint32_t Conv3DDXV2InnerProductTiling::CalcMaxBaseK(uint32_t baseM, uint32_t baseN,
                                                     const L0TilingParams& l0Params) const
 {
-    uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
-    uint32_t maxBaseK = std::max(l0abMaxNum / std::max(baseM, baseN) / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0;
+    // baseK 上限需同时满足 L0A(baseM 侧)与 L0B(baseN 侧)容量, 取两侧预算的较小者
+    uint32_t l0aMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
+    uint32_t l0bMaxNum = platformInfo_.l0_ab_size / l0Params.bl0Pbuffer / dtypeByteL0b_;
+    uint32_t maxBaseK = std::max(std::min(l0aMaxNum / baseM, l0bMaxNum / baseN) / tilingRunInfo_.k0, ONE_U32) *
+                        tilingRunInfo_.k0;
     maxBaseK = std::min(static_cast<uint64_t>(maxBaseK), tilingRunInfo_.kValue);
     uint32_t ret = maxBaseK < tilingRunInfo_.k0 ? tilingRunInfo_.k0 : maxBaseK;
     return ret;
-}
-
-/*
- * CalcKAxisTaskCnt —— 计算 K 轴任务数 = ceilDiv(kValue, baseK)
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcKAxisTaskCnt(uint32_t baseM, uint32_t baseN,
-                                                        const L0TilingParams& l0Params) const
-{
-    uint32_t baseK = CalcMaxBaseK(baseM, baseN, l0Params);
-    if (baseK == 0) {
-        return 1ULL;
-    }
-    return Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(baseK));
-}
-
-/*
- * CalcKAxisCompute —— 计算 K 轴总计算量 = kAxisTaskCnt × baseK
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcKAxisCompute(uint32_t baseM, uint32_t baseN,
-                                                        const L0TilingParams& l0Params) const
-{
-    uint32_t baseK = CalcMaxBaseK(baseM, baseN, l0Params);
-    uint64_t kAxisTaskCnt = CalcKAxisTaskCnt(baseM, baseN, l0Params);
-    uint64_t kAxisCompute = std::min(kAxisTaskCnt * baseK, tilingRunInfo_.kValue);
-    return kAxisCompute;
-}
-
-/*
- * CalcSchemeWorkload —— 计算方案的等效工作量（IsBetterSearchScheme 专用，含完整 K 轴计算量）
- *
- * workload = tasksPerCore × CalcBlockCompute(baseM, baseN) × kAxisCompute
- *   - kAxisCompute 由 CalcKAxisCompute 提供（= kAxisTaskCnt × baseK）
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcSchemeWorkload(uint64_t tasksPerCore, uint32_t baseM, uint32_t baseN,
-                                                          const L0TilingParams& l0Params) const
-{
-    uint64_t kAxisCompute = CalcKAxisCompute(baseM, baseN, l0Params);
-    uint64_t blockCompute = CalcBlockCompute(baseM, baseN);
-    uint64_t workload = tasksPerCore * blockCompute * kAxisCompute;
-    return workload;
 }
 
 /*
@@ -2392,20 +2355,19 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
 
     // 预计算 L0 约束不变量，避免内层循环重复调用 CheckSearchL0Constraint
     uint32_t l0cPhysicalMax = static_cast<uint32_t>(platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT));
-    uint32_t l0cMaxNum = (l0cPhysicalMax >= BIG_BLOCK_SIZE_LIMIT) ?
-                             l0cPhysicalMax :
+    uint32_t l0cMaxNum = (l0cPhysicalMax >= BIG_BLOCK_SIZE_LIMIT * l0Params.cl0Pbuffer) ?
+                             l0cPhysicalMax / l0Params.cl0Pbuffer :
                              std::min(l0cPhysicalMax / l0Params.cl0Pbuffer,
                                       static_cast<uint32_t>(SMALL_BLOCK_SIZE_LIMIT));
     uint32_t maxL0BBaseN = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.bl0Pbuffer * dtypeByteL0b_);
     // maxBaseM 已含 CeilAlign(hwI,m0) 约束；maxL0ABaseM 通常 >= maxBaseM，不额外限制
 
-    CandidateScheme initScheme{baseM, baseN, CalcSearchTotalIter(ctx, baseM, baseN),
-                               CalcSearchTotalIter(ctx, baseM, baseN) % coreNum_};
+    CandidateScheme initScheme{baseM, baseN, CalcSearchTotalIter(ctx, baseM, baseN)};
     bool limitBaseN256Init = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w == 1) &&
                              (baseN > BASIC_BLOCK_SIZE_256);
     bool initSchemeValid = (static_cast<uint64_t>(baseM) * baseN <= blockLimit) && !limitBaseN256Init &&
                            CheckSearchL0Constraint(ctx, baseM, baseN, blockLimit, l0Params);
-    CandidateScheme best = initSchemeValid ? initScheme : CandidateScheme{0, 0, UINT64_MAX, 0};
+    CandidateScheme best = initSchemeValid ? initScheme : CandidateScheme{0, 0, UINT64_MAX};
     bool bestInitialized = initSchemeValid;
     // hkwkdk=1 时约束 baseN <= 256
     bool limitBaseN256 = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w == 1);
@@ -2445,7 +2407,7 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
             }
 
             uint64_t candTotalIter = CalcSearchTotalIter(ctx, candBaseM, candBaseN);
-            CandidateScheme cand{candBaseM, candBaseN, candTotalIter, candTotalIter % coreNum_};
+            CandidateScheme cand{candBaseM, candBaseN, candTotalIter};
             if (maxTasksPerCore > 0) {
                 uint64_t candTasksPerCore = (candTotalIter + coreNum_ - 1) / coreNum_;
                 if (candTasksPerCore > maxTasksPerCore) {
