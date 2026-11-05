@@ -31,9 +31,13 @@ FP16_EPS_THRESHOLD = 1e-7
 
 
 class TorchLpNormUpdate:
-    """Native Torch reference used by cross_check/third_party."""
+    """Native Torch reference used by cross_check/third_party.
 
-    def __init__(self, *, p=2, epsilon=1e-12, **kwargs):
+    ``__init__`` receives the input tensor so dtype/device-dependent
+    preparation can be done once; ``__call__`` keeps only the formula.
+    """
+
+    def __init__(self, x, *, p=2, epsilon=1e-12, **kwargs):
         self.p = int(p)
         self.epsilon = float(epsilon)
         if self.epsilon == 0.0:
@@ -45,23 +49,27 @@ class TorchLpNormUpdate:
         self.identity = self.p in (0, 1, P_POS_INF, P_NEG_INF)
         self.inv_p = None if self.identity or self.p == 2 else 1.0 / float(self.p)
 
-    def __call__(self, x, **kwargs):
         if not isinstance(x, torch.Tensor):
             x = torch.as_tensor(x)
-        dtype = x.dtype
-        calc = x.to(torch.float32) if dtype in (torch.float16, torch.bfloat16) else x
-        eps_eff = self.epsilon_fp16 if dtype == torch.float16 else self.epsilon
-        std_no = torch.tensor(eps_eff, dtype=calc.dtype, device=calc.device)
+        self.dtype = x.dtype
+        self.calc = (
+            x.to(torch.float32) if self.dtype in (torch.float16, torch.bfloat16) else x
+        )
+        eps_eff = self.epsilon_fp16 if self.dtype == torch.float16 else self.epsilon
+        self.std_no = torch.tensor(
+            eps_eff, dtype=self.calc.dtype, device=self.calc.device
+        )
 
+    def __call__(self, x=None, **kwargs):
         if self.identity:
-            y = torch.max(calc, std_no)
+            y = torch.max(self.calc, self.std_no)
         else:
-            clamped = torch.clamp(calc, min=0.0)
+            clamped = torch.clamp(self.calc, min=0.0)
             if self.p == 2:
-                y = torch.max(torch.sqrt(clamped), std_no)
+                y = torch.max(torch.sqrt(clamped), self.std_no)
             else:
-                y = torch.max(torch.pow(clamped, self.inv_p), std_no)
-        return [y.to(dtype)]
+                y = torch.max(torch.pow(clamped, self.inv_p), self.std_no)
+        return [y.to(self.dtype)]
 
 
 def lp_norm_update_golden(x, p, epsilon):
@@ -77,7 +85,7 @@ def lp_norm_update_golden(x, p, epsilon):
     """
     is_numpy = isinstance(x, np.ndarray)
     x_torch = torch.from_numpy(x) if is_numpy else x
-    y = TorchLpNormUpdate(p=p, epsilon=epsilon)(x_torch)[0]
+    y = TorchLpNormUpdate(x_torch, p=p, epsilon=epsilon)()[0]
     return y.numpy() if is_numpy else y
 
 
