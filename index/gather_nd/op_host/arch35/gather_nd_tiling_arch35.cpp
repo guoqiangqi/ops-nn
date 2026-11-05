@@ -452,7 +452,8 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
     } else if (rank_ == static_cast<uint64_t>(0)) {
         auto dav5162PlatformInfo = context_->GetPlatformInfo();
     if (dav5162PlatformInfo != nullptr &&
-        platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch() == Ops::Base::DAV_5162) {
+        platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch())) {
             isSimd_ = true;
             CalcSimdTiling();
             return ge::GRAPH_SUCCESS;
@@ -476,7 +477,8 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
     }
     auto dav5162PlatformInfo = context_->GetPlatformInfo();
     if (dav5162PlatformInfo != nullptr &&
-        platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch() == Ops::Base::DAV_5162) {
+        platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch())) {
         if (ubSize_ < BUFFER_NUM * INDICES_SIZE) {
             OP_LOGE("GatherNdSimt", "ubSize_ %lu is less than %lu, not support on no-simt arch", ubSize_,
                     BUFFER_NUM * INDICES_SIZE);

@@ -37,7 +37,11 @@ bool PoolSimtTiling::IsCapable()
     if (platformInfo == nullptr) {
         return true;
     }
-    return platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() != Ops::Base::DAV_5162;
+    auto curNpuArch = platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
+    if (curNpuArch == NpuArch::DAV_RESV) {
+        return true;
+    }
+    return Ops::NN::OpTiling::IsSimtSupportedNpuArch(curNpuArch);
 }
 
 ge::graphStatus PoolSimtTiling::DoOpTiling()
