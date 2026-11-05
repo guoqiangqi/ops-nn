@@ -112,8 +112,10 @@ __aicore__ inline bool PeekNextValidBatchDoutAddr(Intf* self, uint64_t curBatchD
         int64_t aAddrIncre = 0;
         int64_t bAddrIncre = 0;
         if (!CalcBatchDoutAddrStep<Intf>(self, batchDoutIdx - 1, batchDoutIdx, aAddrIncre, bAddrIncre)) {
-            nextA1SrcAddr = curA1SrcAddr + static_cast<uint64_t>(aAddrAcc);
-            nextB1SrcAddr = curB1SrcAddr + static_cast<uint64_t>(bAddrAcc);
+            // off-by-one修复：aAddrAcc只累计到被跳过轮，还需加上本轮（首个有效轮）自身的到达增量，
+            // 否则预取的是上一轮地址，而isB1NormalLoad=false会跳过下一轮正常加载，MMAD吃到错数据
+            nextA1SrcAddr = curA1SrcAddr + static_cast<uint64_t>(aAddrAcc + aAddrIncre);
+            nextB1SrcAddr = curB1SrcAddr + static_cast<uint64_t>(bAddrAcc + bAddrIncre);
             return true;
         }
         aAddrAcc += aAddrIncre;
