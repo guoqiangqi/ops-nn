@@ -350,10 +350,6 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
     if (!IsSocVersion960() || runInfo_.groups != 1) {
         return false;
     }
-    // N 过小(nValue < 64)时 H 直出的重排/装载代价不成比例, 不翻转
-    if (static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE < BASIC_BLOCK_SIZE_64) {
-        return false;
-    }
     // 仅对 kernel == stride 的完美切分建模(HW 限定 stride=2, 此时 kernel 即 2x2);
     // kernel > stride 场景 H 的 W 向放大倍数未建模, 维持 HW 优先
     if (runInfo_.kernel_h != runInfo_.stride_h || runInfo_.kernel_w != runInfo_.stride_w) {
