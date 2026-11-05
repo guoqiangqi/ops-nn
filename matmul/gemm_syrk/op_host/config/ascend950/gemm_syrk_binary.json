@@ -1,0 +1,389 @@
+{
+ "op_type": "GemmSyrk",
+ "op_list": [
+  {
+   "bin_filename": "GemmSyrk_ND_ND_FP16_FP16_FP16",
+   "inputs": [
+    {
+     "name": "a",
+     "index": 0,
+     "dtype": "float16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    },
+    {
+     "name": "c",
+     "index": 1,
+     "dtype": "float16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "outputs": [
+    {
+     "name": "c",
+     "index": 0,
+     "dtype": "float16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "attrs": [
+    {
+     "name": "alpha",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "beta",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "transpose_x",
+     "dtype": "bool",
+     "value": false
+    },
+    {
+     "name": "fill_mode",
+     "dtype": "string",
+     "value": null
+    },
+    {
+     "name": "op_impl_mode",
+     "dtype": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "bin_filename": "GemmSyrk_ND_ND_FP16_FP16_FP16_T",
+   "inputs": [
+    {
+     "name": "a",
+     "index": 0,
+     "dtype": "float16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    },
+    {
+     "name": "c",
+     "index": 1,
+     "dtype": "float16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "outputs": [
+    {
+     "name": "c",
+     "index": 0,
+     "dtype": "float16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "attrs": [
+    {
+     "name": "alpha",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "beta",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "transpose_x",
+     "dtype": "bool",
+     "value": true
+    },
+    {
+     "name": "fill_mode",
+     "dtype": "string",
+     "value": null
+    },
+    {
+     "name": "op_impl_mode",
+     "dtype": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "bin_filename": "GemmSyrk_ND_ND_BF16_BF16_BF16",
+   "inputs": [
+    {
+     "name": "a",
+     "index": 0,
+     "dtype": "bfloat16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    },
+    {
+     "name": "c",
+     "index": 1,
+     "dtype": "bfloat16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "outputs": [
+    {
+     "name": "c",
+     "index": 0,
+     "dtype": "bfloat16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "attrs": [
+    {
+     "name": "alpha",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "beta",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "transpose_x",
+     "dtype": "bool",
+     "value": false
+    },
+    {
+     "name": "fill_mode",
+     "dtype": "string",
+     "value": null
+    },
+    {
+     "name": "op_impl_mode",
+     "dtype": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "bin_filename": "GemmSyrk_ND_ND_BF16_BF16_BF16_T",
+   "inputs": [
+    {
+     "name": "a",
+     "index": 0,
+     "dtype": "bfloat16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    },
+    {
+     "name": "c",
+     "index": 1,
+     "dtype": "bfloat16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "outputs": [
+    {
+     "name": "c",
+     "index": 0,
+     "dtype": "bfloat16",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "attrs": [
+    {
+     "name": "alpha",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "beta",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "transpose_x",
+     "dtype": "bool",
+     "value": true
+    },
+    {
+     "name": "fill_mode",
+     "dtype": "string",
+     "value": null
+    },
+    {
+     "name": "op_impl_mode",
+     "dtype": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "bin_filename": "GemmSyrk_ND_ND_FP32_FP32_FP32",
+   "inputs": [
+    {
+     "name": "a",
+     "index": 0,
+     "dtype": "float32",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    },
+    {
+     "name": "c",
+     "index": 1,
+     "dtype": "float32",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "outputs": [
+    {
+     "name": "c",
+     "index": 0,
+     "dtype": "float32",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "attrs": [
+    {
+     "name": "alpha",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "beta",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "transpose_x",
+     "dtype": "bool",
+     "value": false
+    },
+    {
+     "name": "fill_mode",
+     "dtype": "string",
+     "value": null
+    },
+    {
+     "name": "op_impl_mode",
+     "dtype": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "bin_filename": "GemmSyrk_ND_ND_FP32_FP32_FP32_T",
+   "inputs": [
+    {
+     "name": "a",
+     "index": 0,
+     "dtype": "float32",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    },
+    {
+     "name": "c",
+     "index": 1,
+     "dtype": "float32",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "outputs": [
+    {
+     "name": "c",
+     "index": 0,
+     "dtype": "float32",
+     "format": "ND",
+     "paramType": "required",
+     "shape": [
+      -2
+     ]
+    }
+   ],
+   "attrs": [
+    {
+     "name": "alpha",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "beta",
+     "dtype": "float",
+     "value": null
+    },
+    {
+     "name": "transpose_x",
+     "dtype": "bool",
+     "value": true
+    },
+    {
+     "name": "fill_mode",
+     "dtype": "string",
+     "value": null
+    },
+    {
+     "name": "op_impl_mode",
+     "dtype": "int",
+     "value": 1
+    }
+   ]
+  }
+ ]
+}
