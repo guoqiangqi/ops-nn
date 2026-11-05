@@ -183,6 +183,9 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     EXPECT_GT(syrkTilingData->usedCoreNum, 0U);
     EXPECT_LE(syrkTilingData->usedCoreNum, 32U);
     EXPECT_EQ(block_dim, syrkTilingData->usedCoreNum);
+    // fill_mode code: 0 = full, 1 = up, 2 = low.
+    const uint32_t expectFill = param.fill_mode == "up" ? 1U : (param.fill_mode == "low" ? 2U : 0U);
+    EXPECT_EQ(syrkTilingData->fillMode, expectFill) << param.case_name;
 }
 
 static const string kAscend950CompileInfo = R"({
@@ -487,8 +490,9 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1,
      0,
      ge::GRAPH_FAILED},
-    // Reject: fill_mode "up" is declared but not implemented.
-    {"GemmSyrk_950_reject_fill_mode_up",
+    // Accept: fill_mode "up" writes only the upper triangle (cublas syrk
+    // uplo semantics); the tiling data carries the mapped code (1 = up).
+    {"GemmSyrk_950_accept_fill_mode_up",
      kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
@@ -500,12 +504,12 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1.0F,
      false,
      "up",
-     0,
-     0,
-     0,
+     256,
+     256,
+     512,
      1,
      0,
-     ge::GRAPH_FAILED},
+     ge::GRAPH_SUCCESS},
     // Reject: aicNum:aivNum != 1:2 (cube=32, vector=48): the basic tiling's
     // IsCapable fails and the strategy has no further priority.
     {"GemmSyrk_950_reject_aiv_not_double_aic",

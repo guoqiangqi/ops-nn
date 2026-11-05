@@ -29,6 +29,8 @@ static constexpr uint64_t INT32_MAX_LIMIT = static_cast<uint64_t>(INT32_MAX);
 static constexpr size_t MIN_SHAPE_DIM = 2;
 static constexpr size_t MAX_SHAPE_DIM = 6;
 static const char* FILL_MODE_FULL = "full";
+static const char* FILL_MODE_UP = "up";
+static const char* FILL_MODE_LOW = "low";
 static const char* SYRK_OP_NAME = "GemmSyrk";
 
 // needUpdate = true: the ASW basic template hands its TilingResult back
@@ -209,15 +211,26 @@ ge::graphStatus GemmSyrkTiling::ValidateShape() const
 
 ge::graphStatus GemmSyrkTiling::ValidateAttrs() const
 {
-    // fill_mode is declared as "full"/"up"/"low" in the prototype; only the
-    // complete-symmetric-matrix "full" mode is implemented by this kernel.
-    OP_TILING_CHECK(fillMode_ != FILL_MODE_FULL,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                                          "fill_mode only supports \"full\" currently, \"up\"/\"low\" are not "
-                                          "implemented, got %s",
-                                          fillMode_.c_str()),
-                    return ge::GRAPH_FAILED);
+    // fill_mode follows the cublas syrk uplo semantics: "full" writes the
+    // complete symmetric matrix, "up"/"low" write only the named triangle
+    // (incl. the diagonal) and leave the other triangle untouched.
+    OP_TILING_CHECK(
+        fillMode_ != FILL_MODE_FULL && fillMode_ != FILL_MODE_UP && fillMode_ != FILL_MODE_LOW,
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "fill_mode must be one of \"full\"/\"up\"/\"low\", got %s",
+                              fillMode_.c_str()),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
+}
+
+uint32_t GemmSyrkTiling::GetFillModeCode() const
+{
+    if (fillMode_ == FILL_MODE_UP) {
+        return 1U; // SYRK_FILL_MODE_UP
+    }
+    if (fillMode_ == FILL_MODE_LOW) {
+        return 2U; // SYRK_FILL_MODE_LOW
+    }
+    return 0U; // SYRK_FILL_MODE_FULL
 }
 
 // ====== GetShapeAttrsInfo: orchestrates extract + validate phases ======
@@ -314,6 +327,7 @@ void GemmSyrkTiling::SetTilingData(const BatchMatMulV3BasicTilingData& bmmTiling
     tilingData_.baseK = bmmTiling.matMulTilingData.baseK;
     tilingData_.kL1 = bmmTiling.matMulTilingData.kL1;
     tilingData_.usedCoreNum = bmmTiling.matMulTilingData.usedCoreNum;
+    tilingData_.fillMode = GetFillModeCode();
     tilingData_.alpha = alpha_;
     tilingData_.beta = beta_;
 }
@@ -341,6 +355,7 @@ ge::graphStatus GemmSyrkTiling::DoTiling()
         tilingData_.baseK = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
         tilingData_.kL1 = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
         tilingData_.usedCoreNum = 1U;
+        tilingData_.fillMode = GetFillModeCode();
         tilingData_.alpha = alpha_;
         tilingData_.beta = beta_;
         context_->SetTilingKey(GetTilingKey());

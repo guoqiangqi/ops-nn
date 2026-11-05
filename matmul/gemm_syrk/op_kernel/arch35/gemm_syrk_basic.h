@@ -96,12 +96,14 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
                            // accumulator layout -- sub 0 runs the (i, j) epilogue on the ND
                            // fixpipe image, sub 1 the (j, i) epilogue on the DN-transposed
                            // (nz2dn) image, reading the genuine beta * C[j, i] rows.
-                           {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES},
+                           {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES,
+                            static_cast<uint8_t>(tilingData.fillMode)},
                            // x3 == output == C: in-place read of beta * C and overwrite with the result.
                            {cInGm, cGm, tilingData.alpha, tilingData.beta},
                            // Scheduler params: the single symmetric block; no tail splitting (a
-                           // single tail block per axis carries the remainder).
-                           {block}};
+                           // single tail block per axis carries the remainder); the runtime
+                           // fill_mode selects which triangles the epilogue stores.
+                           {block, static_cast<uint8_t>(tilingData.fillMode)}};
 
     params.epilogueParams.problemShape = params.problemShape;
 

@@ -34,6 +34,9 @@ struct alignas(8) GemmSyrkTilingData {
     uint32_t baseK{0};     // L0 K step, 16-aligned
     uint32_t kL1{0};       // L1 K chunk (>= baseK), 16-aligned
     uint32_t usedCoreNum{0};
+    // Output region: 0 = full symmetric matrix, 1 = upper triangle,
+    // 2 = lower triangle (must stay in sync with Blaze SYRK_FILL_MODE_*).
+    uint32_t fillMode{0};
     float alpha{1.0F};
     float beta{1.0F};
 };
