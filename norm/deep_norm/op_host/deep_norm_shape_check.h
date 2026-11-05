@@ -10,9 +10,8 @@
 
 /*!
  * \file deep_norm_shape_check.h
- * \brief Shared DeepNorm input/output shape legality checks used by both the
- *        arch22 and arch35 tiling. Keeping a single copy avoids the two
- *        implementations drifting (arch35 previously dropped these guards).
+ * \brief DeepNorm input/output shape and dtype checks used by arch35 tiling.
+ *        The arch22 tiling maintains its own checks.
  */
 #ifndef OPS_NORM_DEEP_NORM_SHAPE_CHECK_H
 #define OPS_NORM_DEEP_NORM_SHAPE_CHECK_H
