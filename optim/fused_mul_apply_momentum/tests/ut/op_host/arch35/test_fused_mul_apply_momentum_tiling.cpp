@@ -369,11 +369,11 @@ TEST_F(TestFusedMulApplyMomentumTiling, learning_rate_non_scalar_is_rejected)
 TEST_F(TestFusedMulApplyMomentumTiling, large_index_thresholds_use_metadata_only)
 {
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
-        for (int64_t threshold : {int64_t(1) << 30, int64_t(1) << 31, int64_t(1) << 32}) {
+        for (int64_t threshold : {int64_t(1) << 30, (int64_t(1) << 31) - 1, int64_t(1) << 31, int64_t(1) << 32}) {
             for (int64_t delta : {-1, 0, 1}) {
                 const int64_t n = threshold + delta;
                 int64_t factor = 1;
-                for (int64_t candidate = 2; candidate <= 256; ++candidate) {
+                for (int64_t candidate = 2; candidate <= 1024; ++candidate) {
                     if (n % candidate == 0) {
                         factor = candidate;
                         break;
@@ -384,7 +384,10 @@ TEST_F(TestFusedMulApplyMomentumTiling, large_index_thresholds_use_metadata_only
                     std::initializer_list<int64_t> multi = {factor, n / factor};
                     auto tensor = multidimensional ? multi : flat;
                     SCOPED_TRACE(n);
-                    DoTilingCase(tensor, dtype, ge::FORMAT_ND, false);
+                    for (bool nesterov : {false, true}) {
+                        SCOPED_TRACE(nesterov);
+                        DoTilingCase(tensor, dtype, ge::FORMAT_ND, nesterov);
+                    }
                 }
             }
         }
