@@ -345,7 +345,7 @@ REG_OP(ApplyAdamWithAmsgradV2)
  * @brief Computes GlobalLpPool, GlobalLpPool consumes an input tensor X and applies lp pool pooling across the
  * values in the same channel.
  * @par Inputs:
- * x: A 4D or 5D Tensor of type float16 or float32, with format ND. \n
+ * x: A 4D or 5D Tensor of type float16, float32 or bfloat16, with format ND. \n
  * @par Attributes:
  * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32.
  * Defaults to 2.0. \n
@@ -356,14 +356,13 @@ REG_OP(ApplyAdamWithAmsgradV2)
  * @par Third-party framework compatibility
  * Compatible with the onnx operator GlobalLpPool.
  * @par Restrictions:
- * Warning: THIS FUNCTION IS DEPRECATED.
- * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+ * p must be non-zero (p != 0); positive and negative finite values are supported.
  */
 #ifndef OPS_PROTO_DEF_GLOBALLPPOOL
 #define OPS_PROTO_DEF_GLOBALLPPOOL
         REG_OP(GlobalLpPool)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(p, Float, 2.0)
     .OP_END_FACTORY_REG(GlobalLpPool)
 #endif

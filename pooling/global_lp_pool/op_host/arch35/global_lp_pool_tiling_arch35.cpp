@@ -29,6 +29,7 @@ namespace {
 // interface (Ops::Base::GetCacheLineSize) — hard-coding is forbidden.
 // On Ascend950 it is 256 B → fp32 = 64 elements, fp16/bf16 = 128 elements.
 static constexpr int64_t CACHE_BUF_UB_SIZE = 16384; // 16 KB for cache tree
+static constexpr int64_t UB_TAIL_RESERVE = 1024;    // reserve for full-VL LoadAlign tail padding
 static constexpr int64_t INNER_A_PROD = 1;          // single A axis: no inner A bundle
 static constexpr int64_t INNER_R_PROD = 1;          // single R axis: no inner R bundle
 
@@ -184,6 +185,9 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "p", "GetAttrPointer<float>(0) returned nullptr"),
         return ge::GRAPH_FAILED);
     tc.p = *pPtr;
+    OP_CHECK_IF(tc.p == 0.0f,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "p", "p must be non-zero"),
+                return ge::GRAPH_FAILED);
 
     OP_LOGD(ctx, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", Ops::Base::ToString(storageShape).c_str(),
             static_cast<int>(tc.dtype), tc.dimNum, tc.dtypeSize, tc.p);
@@ -263,7 +267,7 @@ ge::graphStatus ComputeAUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
 //                FloorAlign multi-chunk
 ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    int64_t ubAvailable = static_cast<int64_t>(tc.ubSize) - CACHE_BUF_UB_SIZE;
+    int64_t ubAvailable = static_cast<int64_t>(tc.ubSize) - CACHE_BUF_UB_SIZE - UB_TAIL_RESERVE;
     OP_CHECK_IF(ubAvailable <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "ubAvailable",
                                                          "ubSize=" + std::to_string(tc.ubSize) + " minus cacheBuf=" +
@@ -336,7 +340,7 @@ ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* ctx, TilingCtx& tc)
         return ge::GRAPH_SUCCESS;
     }
 
-    const int64_t ubAvailable = static_cast<int64_t>(tc.ubSize) - CACHE_BUF_UB_SIZE;
+    const int64_t ubAvailable = static_cast<int64_t>(tc.ubSize) - CACHE_BUF_UB_SIZE - UB_TAIL_RESERVE;
     const int64_t rPaddedElems = tc.rUbFactorAlign; // × innerRProdAlign (=1)
     const int64_t coeff = tc.maxDtypeSize * ((P_PRE + P_PRE_EXT) * rPaddedElems + P_POST);
     OP_CHECK_IF(coeff <= 0,
@@ -584,6 +588,7 @@ static void FillEmptyRTilingData(gert::TilingContext* ctx, TilingCtx& tc)
     td->tmpBufUbSize = 0;
     td->cacheBufUbSize = CACHE_BUF_UB_SIZE;
     td->cacheLevelStride = CeilAlign(aUb, blockF32);
+    td->is_fast_path = 1;
 }
 
 } // anonymous namespace
@@ -596,7 +601,7 @@ static void FillEmptyRTilingData(gert::TilingContext* ctx, TilingCtx& tc)
 //   tail-A burst 尾轴方向 FloorAlign 到 block 对齐。
 static ge::graphStatus ComputeAraTiling(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const int64_t ubAvailable = static_cast<int64_t>(tc.ubSize) - CACHE_BUF_UB_SIZE;
+    const int64_t ubAvailable = static_cast<int64_t>(tc.ubSize) - CACHE_BUF_UB_SIZE - UB_TAIL_RESERVE;
     OP_CHECK_IF(ubAvailable <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "ubAvailable",
                                                          "ubSize=" + std::to_string(tc.ubSize) + " minus cacheBuf=" +

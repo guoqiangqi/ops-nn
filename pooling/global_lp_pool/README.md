@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Ascend 950PR&950DT系列产品|√|
-|Atlas A3系列产品|√|
-|Atlas A2系列产品|√|
-|Atlas 200I/500 A2推理产品|×|
-|Atlas推理系列产品|×|
-|Atlas训练系列产品|×|
+|<term>Ascend 950PR&950DT系列产品</term>|√|
+|<term>Atlas A3系列产品</term>|√|
+|<term>Atlas A2系列产品</term>|√|
+|<term>Atlas 200I/500 A2推理产品</term>|×|
+|<term>Atlas推理系列产品</term>|×|
+|<term>Atlas训练系列产品</term>|×|
 
 ## 功能说明
 
@@ -42,7 +42,7 @@
     </tr>
     <tr>
       <td>p</td>
-      <td>属性</td>
+      <td>可选属性</td>
       <td>Lp范数的指数p。默认值为2.0（即L2范数）。</td>
       <td>FLOAT</td>
       <td>-</td>
@@ -59,9 +59,19 @@
 ## 约束说明
 
 - 输入张量维度仅支持4D(NCHW)或5D(NCD0D1D2)。
+- 属性p不能为0（p≠0）；正负有限值具有确定的公式语义；p=0为非法输入。
+- 动态Shape/Rank：支持动态shape（维度-1）与未知Rank（-2）；未知Rank输入时输出同样为未知Rank。
+- 空Tensor：N×C=0时输出为空；空间维乘积为0（空归约）时输出空间维为1、值恒为0（零恒等元约定，对所有p一致）。
+- p为±Inf/NaN时作为输入接受；实现不做特判，实测输出均为 NaN（p=±Inf 与 p=NaN 均为 NaN），不保证数学极限语义（参考实现按 max/min/NaN 计算，差异作为观测记录）。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | 图模式接口 | [test_geir_global_lp_pool](examples/arch35/test_geir_global_lp_pool.cpp) | 通过[算子IR](./op_graph/global_lp_pool_proto.h)构图方式调用GlobalLpPool算子。 |
+
+图模式样例位于 `examples/arch35`，需显式指定 arch35 芯片（未指定 `--soc` 时默认按 ascend910b 只搜索 `examples/arch22`）：
+
+```bash
+bash build.sh --run_example global_lp_pool graph --soc=ascend950
+```

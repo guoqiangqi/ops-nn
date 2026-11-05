@@ -9,7 +9,9 @@
  */
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "exe_graph/runtime/infer_datatype_context.h"
 #include "graph/types.h"
+#include "util/shape_util.h"
 #include <vector>
 
 using namespace ge;
@@ -26,12 +28,16 @@ ge::graphStatus GlobalLpPoolInferShape(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // Handle unknown rank: output shape also unknown
-    if (xShape->GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM)) {
+    // Handle unknown rank: output shape also unknown (rank marker -2).
+    // NOTE: `GetDimNum() == size_t(UNKNOWN_DIM_NUM)` is never true because
+    // UNKNOWN_DIM_NUM is -2 and the cast becomes SIZE_MAX-1; use the platform
+    // helper which understands Shape{-2}.
+    if (Ops::Base::IsUnknownRank(*xShape)) {
         gert::Shape* yShape = context->GetOutputShape(0);
-        if (yShape != nullptr) {
-            yShape->SetDimNum(static_cast<size_t>(UNKNOWN_DIM_NUM));
+        if (yShape == nullptr) {
+            return ge::GRAPH_FAILED;
         }
+        Ops::Base::SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -60,4 +66,13 @@ ge::graphStatus GlobalLpPoolInferShape(gert::InferShapeContext* context)
 
 } // anonymous namespace
 
-IMPL_OP_INFERSHAPE(GlobalLpPool).InferShape(GlobalLpPoolInferShape);
+// Output dtype is identical to the input dtype (no promotion).
+ge::graphStatus GlobalLpPoolInferDataType(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(GlobalLpPool)
+    .InferShape(GlobalLpPoolInferShape)
+    .InferDataType(GlobalLpPoolInferDataType);

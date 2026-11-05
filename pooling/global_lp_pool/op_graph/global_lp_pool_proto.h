@@ -29,7 +29,7 @@ namespace ge {
  * x: A 4D or 5D Tensor of type float16, float32 or bfloat16, with format ND. \n
  *
  * @par Attributes:
- * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32. Defaults
+ * @li p: p value of the Lp norm used to pool over the input data. Must be non-zero. Must be one of the following types: float32. Defaults
  * to 2.0. \n
  *
  * @par Outputs:
@@ -41,8 +41,7 @@ namespace ge {
  * Compatible with the ONNX operator GlobalLpPool.
  *
  * @par Restrictions:
- * Warning: THIS FUNCTION IS DEPRECATED.
- * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+ * p must be non-zero (p != 0); positive and negative finite values are supported.
  */
 #ifndef OPS_PROTO_DEF_GLOBALLPPOOL
 #define OPS_PROTO_DEF_GLOBALLPPOOL

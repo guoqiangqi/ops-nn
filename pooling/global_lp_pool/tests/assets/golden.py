@@ -20,13 +20,15 @@ y = (sum_spatial |x|^p)^(1/p), keepdims=True.
                  （op_name = global_lp_pool），不单独注册。
     __golden__ —— 兼容旧插件的 kernel 入口，与 __spec__ 共用同一实现。
 
-数值口径：kernel 内部把 fp16/bf16 抬到 fp32 计算后再舍回原 dtype，golden 采用
-相同口径（fp32 计算 + 舍回 x.dtype），不额外抬 fp64。
+数值口径：golden 作为参考实现统一抬到 fp64 计算后再舍回 x.dtype，避免 |x|^p 与
+Σ 在中间精度溢出/下溢；不代表 kernel 内部计算域。
 """
+
+import math
 
 import numpy as np
 
-__spec__ = {"global_lp_pool": "GlobalLpPoolKernelSpec"}
+__spec__ = {"global_lp_pool": "GlobalLpPoolKernelSpec", "GlobalLpPool": "GlobalLpPoolKernelSpec"}
 
 
 def global_lp_pool_golden(x, **kwargs):
@@ -49,26 +51,33 @@ def global_lp_pool_golden(x, **kwargs):
     for d in x.shape[2:]:
         spatial_size *= d
     if spatial_size == 0:
+        # Empty reduction convention: output the zero identity (0.0) for all p,
+        # matching the kernel EMPTY_R path (differs from the naive p<0 +inf limit).
         out_shape = (x.shape[0], x.shape[1]) + (1,) * (x.ndim - 2)
-        return [np.zeros(out_shape, dtype=x.dtype)]
+        return [np.full(out_shape, 0.0, dtype=np.float64).astype(x.dtype)]
 
-    # fp16/bf16 抬 fp32 计算（与 kernel 内部计算域一致）
-    x_f32 = x.astype(np.float32)
+    # 参考实现统一抬 fp64 计算，避免中间量溢出/下溢（最后再舍回原 dtype）
+    xh = x.astype(np.float64)
 
     # Spatial axes: dims[2:]
-    spatial_axes = tuple(range(2, x_f32.ndim))
+    spatial_axes = tuple(range(2, xh.ndim))
 
     # p<0 时含 0 输入会 |x|^p -> inf、Σ -> inf、(inf)^(1/p) -> 0（自然延拓），
     # 与 kernel 的 exp/ln 链一致；抑制 numpy 的 divide/over 警告。
     with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
-        # |x|^p
-        powered = np.power(np.abs(x_f32), p)
-
-        # Sum along spatial dims
-        summed = np.sum(powered, axis=spatial_axes, keepdims=True)
-
-        # (sum)^(1/p)
-        result = np.power(summed, 1.0 / p)
+        if math.isinf(p):
+            result = (np.max if p > 0.0 else np.min)(np.abs(xh), axis=spatial_axes, keepdims=True)
+        elif math.isnan(p):
+            out_shape = (x.shape[0], x.shape[1]) + (1,) * (x.ndim - 2)
+            result = np.full(out_shape, np.nan, dtype=np.float32)
+        else:
+            # log-domain: log(Σ a^p) = logsumexp(p·log a)，避免 a^p 中间溢出/下溢
+            la = np.log(np.abs(xh))
+            a = p * la
+            m = np.max(a, axis=spatial_axes, keepdims=True)
+            m = np.where(np.isfinite(m), m, 0.0)
+            lse = m + np.log(np.sum(np.exp(a - m), axis=spatial_axes, keepdims=True))
+            result = np.exp(lse / p)
 
     # 输出与输入同 dtype
     return [result.astype(x.dtype, copy=False)]
@@ -81,4 +90,4 @@ class GlobalLpPoolKernelSpec:
         return global_lp_pool_golden(x, **kwargs)
 
 
-__golden__ = {"kernel": {"global_lp_pool": "global_lp_pool_golden"}}
+__golden__ = {"kernel": {"global_lp_pool": "global_lp_pool_golden", "GlobalLpPool": "global_lp_pool_golden"}}

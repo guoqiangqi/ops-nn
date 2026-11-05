@@ -22,7 +22,14 @@ static Status ParseParamsGlobalLpPool(const Message* op_src, ge::Operator& op_de
 
     float p = 2;
     for (auto attr : node->attribute()) {
-        p = static_cast<float>(attr.i());
+        if (attr.name() != "p") {
+            continue;
+        }
+        if (attr.type() == ge::onnx::AttributeProto::FLOAT) {
+            p = attr.f();
+        } else if (attr.type() == ge::onnx::AttributeProto::INT) {
+            p = static_cast<float>(attr.i());
+        }
     }
     op_dest.SetAttr("p", p);
     return SUCCESS;

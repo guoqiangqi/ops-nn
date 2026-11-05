@@ -20,7 +20,7 @@ struct GlobalLpPoolTilingData {
     // ─── pattern description ───
     int32_t axisNum;                       // = GLLP_AXIS_NUM_AR / GLLP_AXIS_NUM_ARA
     int64_t axisShape[GLLP_MAX_AXIS_NUM];  // axis sizes after merge: [A, R, 1, ...]
-    int64_t axisStride[GLLP_MAX_AXIS_NUM]; // GM strides in elements: [C*H*W, W, 0, ...]
+    int64_t axisStride[GLLP_MAX_AXIS_NUM]; // GM strides in elements: AR [R,1]; ARA [A,A,1]; remaining 0
 
     // ─── multi-core split ───
     int64_t aLoopCntTotal;     // = aSplitChunkCnt (only one outer A axis)
