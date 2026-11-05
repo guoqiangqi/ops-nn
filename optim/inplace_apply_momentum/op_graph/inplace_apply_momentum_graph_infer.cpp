@@ -18,21 +18,44 @@
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
 
+#include <set>
+
 namespace ops {
 using namespace ge;
 
 static constexpr int64_t IDX_0 = 0;
 static constexpr int64_t IDX_1 = 1;
+static constexpr size_t TOTAL_INPUTS = 5;
 
 static ge::graphStatus InferDataTypeInplaceApplyMomentum(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeInplaceApplyMomentum");
 
-    ge::DataType varDtype = context->GetInputDataType(IDX_0);
-    context->SetOutputDataType(IDX_0, varDtype);
+    // dtype 合法域与 def.cpp 注册面一致（校验面不超注册面）；
+    // 必选输入缺失时 GetInputDataType 返回 DT_UNDEFINED，同样在此拒绝
+    const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    const char* inputNames[TOTAL_INPUTS] = {"var", "accum", "lr", "grad", "momentum"};
+    ge::DataType inputDtypes[TOTAL_INPUTS] = {ge::DT_UNDEFINED, ge::DT_UNDEFINED, ge::DT_UNDEFINED, ge::DT_UNDEFINED,
+                                              ge::DT_UNDEFINED};
+    for (size_t i = 0; i < TOTAL_INPUTS; ++i) {
+        inputDtypes[i] = context->GetInputDataType(i);
+        OP_CHECK_IF(supportedDtypes.count(inputDtypes[i]) == 0,
+                    OP_LOGE(context, "input %s dtype %d not in supported set {DT_FLOAT, DT_FLOAT16, DT_BF16}",
+                            inputNames[i], static_cast<int>(inputDtypes[i])),
+                    return GRAPH_FAILED);
+    }
 
-    ge::DataType accumDtype = context->GetInputDataType(IDX_1);
-    context->SetOutputDataType(IDX_1, accumDtype);
+    // 跨输入 dtype 一致性：README 约束 lr/grad/momentum 与 var 数据类型一致
+    // （canndev ApplyMomentumD dynamic impl 对 var/accum/grad/lr/momentum 四组两两比对先例）
+    for (size_t i = 1; i < TOTAL_INPUTS; ++i) {
+        OP_CHECK_IF(inputDtypes[i] != inputDtypes[0],
+                    OP_LOGE(context, "input %s dtype %d mismatch with var dtype %d", inputNames[i],
+                            static_cast<int>(inputDtypes[i]), static_cast<int>(inputDtypes[0])),
+                    return GRAPH_FAILED);
+    }
+
+    context->SetOutputDataType(IDX_0, inputDtypes[0]);
+    context->SetOutputDataType(IDX_1, inputDtypes[1]);
 
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeInplaceApplyMomentum");
     return GRAPH_SUCCESS;
