@@ -13,8 +13,11 @@
 import numpy as np
 import torch
 from atk.configs.dataset_config import InputDataset
+from atk.configs.results_config import OutputData
 from atk.tasks.api_execute import register
+from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.tasks.api_execute.base_api import BaseApi
+from atk.tasks.backends.lib_interface.acl_wrapper import TensorPtr
 
 
 def compute_golden(
@@ -28,7 +31,7 @@ def compute_golden(
     epsilon=1e-05,
     reduce_axis=-1,
 ):
-    if "fp16" in str(input_dtype) or "bf16" in str(input_dtype):
+    if "float16" in str(input_dtype):
         np_data_type = np.float32
         x1_hp = input_x1.astype(np_data_type)
         x2_hp = input_x2.astype(np_data_type)
@@ -53,7 +56,7 @@ def compute_golden(
     input_y = np.subtract(input_x, input_mean) * input_rstd
     input_y = input_y * gamma_hp + beta_hp
 
-    if "bf16" in str(input_dtype):
+    if "bfloat16" in str(input_dtype):
         tensor_y = torch.from_numpy(input_y.astype(np.float32)).to(torch.bfloat16)
         tensor_x = torch.from_numpy(input_x.astype(np.float32)).to(torch.bfloat16)
     elif "float16" in str(input_dtype):
@@ -92,11 +95,11 @@ class FunctionApi(BaseApi):
 
         if self.device == "cpu" or self.device == "gpu":
             return compute_golden(
-                input_x1.detach().clone().cpu().numpy(),
-                input_x2.detach().clone().cpu().numpy(),
-                beta.detach().clone().cpu().numpy(),
-                gamma.detach().clone().cpu().numpy(),
-                biasOptional.detach().clone().cpu().numpy(),
+                input_x1.detach().clone().float().cpu().numpy(),
+                input_x2.detach().clone().float().cpu().numpy(),
+                beta.detach().clone().float().cpu().numpy(),
+                gamma.detach().clone().float().cpu().numpy(),
+                biasOptional.detach().clone().float().cpu().numpy(),
                 dtype,
                 additional_output,
                 eps,
@@ -121,3 +124,34 @@ class FunctionApi(BaseApi):
     def init_by_input_data(self, input_data: InputDataset):
         if self.device == "aclnn":
             input_data.kwargs["eps"] = 1e-6
+
+
+@register("aclnn_add_layer_norm_optional_output")
+class OptionalOutputAclnnApi(AclnnBaseApi):
+    def init_by_input_data(self, input_data: InputDataset):
+        additional_output = input_data.kwargs["additional_output"]
+        x_out = input_data.kwargs["x_out"]
+        aclnn_input = InputDataset(
+            args=input_data.args,
+            kwargs={
+                name: value
+                for name, value in input_data.kwargs.items()
+                if name != "x_out"
+            },
+        )
+        input_args, output_packages = super().init_by_input_data(aclnn_input)
+        if input_data.kwargs["biasOptional"].dim() == 0:
+            input_args[4] = TensorPtr()
+        if not additional_output:
+            if x_out:
+                output_data = OutputData(
+                    dtype=str(input_data.kwargs["x1"].dtype),
+                    shape=list(input_data.kwargs["x1"].shape),
+                )
+                input_args.extend(self.backend.convert_output_data(output_data, 3))
+            else:
+                input_args.append(TensorPtr())
+        elif not x_out:
+            input_args[-1] = TensorPtr()
+            output_packages.pop()
+        return input_args, output_packages

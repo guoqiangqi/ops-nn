@@ -199,7 +199,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>xOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示Add的结果输出`x`。对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>在`additionalOutput=false`时，支持传入`nullptr`；其他情况下，需提供合法的Tensor。</li><li>传入Tensor时，shape需要与输入`x1`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>传入Tensor时，shape需要与输入`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -228,10 +228,19 @@ aclnnStatus aclnnAddLayerNorm(
   </tbody>
   </table>
 
+  <!-- npu="A3,910b" id13 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：`additionalOutput=false`时，`xOut`支持传入`nullptr`。
+  <!-- end id13 -->
+
+  <!-- npu="950" id14 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：`xOut`需提供合法的Tensor。
+  <!-- end id14 -->
+
   <!-- npu="310p" id7 -->
   - <term>Atlas推理系列产品</term>：
     - 参数`x1`、`x2`、`beta`、`gamma`、`biasOptional`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
     - 参数`meanOut`、`rstdOut`在当前产品使用场景下无效。
+    - 参数`xOut`需提供合法的Tensor。
   <!-- end id7 -->
 
 - **返回值**
@@ -346,7 +355,7 @@ aclnnStatus aclnnAddLayerNorm(
     - <term>Atlas推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16。
     <!-- end id8 -->
     <!-- npu="A3,910b" id9 -->
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
+    - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
     <!-- end id9 -->
     - rstdOut、meanOut支持：FLOAT32。
   - 数据格式支持：ND。
@@ -363,7 +372,7 @@ aclnnStatus aclnnAddLayerNorm(
 - **各产品支持数据类型说明**
 
   <!-- npu="A3,910b" id11 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
 
     | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | biasOptional数据类型 | yOut数据类型 | meanOut数据类型 | rstdOut数据类型 | xOut数据类型 |
     | -------- | -------- | ------------- | ------------- | ----------- | --------- | --------- | --------- | :-------- |

@@ -136,7 +136,7 @@
     <tr>
       <td>x</td>
       <td>输出</td>
-      <td>表示LayerNorm的结果输出`x`，对应公式中的`x`。shape需要与输入`x1`一致。</td>
+      <td>表示Add的结果输出`x`，对应公式中的`x`。shape需要与输入`x1`一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -153,7 +153,6 @@
 
 - 是否支持空tensor：不支持空进空出。
 - 是否支持非连续tensor：输入支持非连续Tensor，输出不支持非连续Tensor。
-- ACLNN接口中，<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>在`additional_output=false`时，`xOut`支持传入`nullptr`；其他情况下，需提供合法的`xOut`。
 
 ## 调用说明
 

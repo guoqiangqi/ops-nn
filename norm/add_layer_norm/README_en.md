@@ -138,7 +138,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>x</td>
       <td>Output</td>
-      <td>Denotes the result output `x` of LayerNorm, corresponding to `x` in the formula. The shape must be consistent with input `x1`.</td>
+      <td>Denotes the result output `x` of Add, corresponding to `x` in the formula. The shape must be consistent with input `x1`.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -155,7 +155,6 @@ English | [简体中文](./README.md)
 
 - Empty tensor support: empty input and empty output are not supported.
 - Non-contiguous tensor support: inputs support non-contiguous tensors, and outputs do not support non-contiguous tensors.
-- For ACLNN calls on <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, `xOut` supports `nullptr` when `additional_output=false`. A valid `xOut` is required in other cases.
 
 ## Invocation Description
 

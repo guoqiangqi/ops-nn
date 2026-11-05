@@ -201,7 +201,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>xOut (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the result output `x` of Add, corresponding to `x` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>On <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, supports `nullptr` when `additionalOutput=false`. A valid tensor is required in other cases.</li><li>When a tensor is provided, its shape must be consistent with input `x1`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>When a tensor is provided, its shape must be consistent with input `x1`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -230,10 +230,19 @@ aclnnStatus aclnnAddLayerNorm(
   </tbody>
   </table>
 
+  <!-- npu="A3,910b" id13 -->
+  - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>: `xOut` supports `nullptr` when `additionalOutput=false`.
+  <!-- end id13 -->
+
+  <!-- npu="950" id14 -->
+  - <term>Ascend 950PR&950DT products</term>: A valid tensor must be provided for `xOut`.
+  <!-- end id14 -->
+
   <!-- npu="310p" id7 -->
   - <term>Atlas inference products</term>:
     - The data types of the parameters `x1`, `x2`, `beta`, `gamma`, `biasOptional`, `yOut`, and `xOut` do not support BFLOAT16.
     - The parameters `meanOut` and `rstdOut` are invalid in the current product usage scenario.
+    - A valid tensor must be provided for `xOut`.
   <!-- end id7 -->
 
 - **Return Value**
@@ -365,7 +374,7 @@ aclnnStatus aclnnAddLayerNorm(
 - **Supported Data Types by Product**
 
   <!-- npu="A3,910b" id11 -->
-  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
+  - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>:
 
     | x1 Data Type | x2 Data Type | Gamma Data Type | Beta Data Type | biasOptional Data Type | yOut Data Type | meanOut Data Type | rstdOut Data Type | xOut Data Type |
     | -------- | -------- | ------------- | ------------- | ----------- | --------- | --------- | --------- | :-------- |
