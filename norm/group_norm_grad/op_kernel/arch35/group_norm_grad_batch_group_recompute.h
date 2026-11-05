@@ -214,7 +214,6 @@ private:
     bool dxIsRequire = true;
     bool dgammaIsRequire = true;
     bool dbetaIsRequire = true;
-    bool N1Direct = false; // N=1直出链路总开关（NC reduce恒等：dgamma/dbeta直出GM、stage4整体跳过）
     // 各stage使用核数（Process派发守卫先于各stage Init执行，从base tilingdata解析）
     uint32_t stage1UsedCoreNum = 0;
     uint32_t stage2UsedCoreNum = 0;
@@ -350,7 +349,6 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     dxIsRequire = (baseTd.dxIsRequire != 0);
     dgammaIsRequire = (baseTd.dgammaIsRequire != 0);
     dbetaIsRequire = (baseTd.dbetaIsRequire != 0);
-    N1Direct = (N == 1);
     stage1UsedCoreNum = baseTd.stage1UsedCoreNum;
     stage2UsedCoreNum = baseTd.stage2UsedCoreNum;
     stage3UsedCoreNum = baseTd.stage3UsedCoreNum;
@@ -437,7 +435,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Process()
     if (!dgammaIsRequire && !dbetaIsRequire) {
         return;
     }
-    if (N1Direct) {
+    if (N == 1) {
         // N=1高速分支：NC reduce退化为恒等——dbeta已由stage1直接cast写出dbetaOut（通用路径
         // BatchGroupRecomputeStage1CopyOutDbetaDirect/HW=1路径flat直出）、dgamma由stage2直出dgammaOut
         // （BatchGroupRecomputeStage2DgammaN1Direct），stage4整体跳过（省末尾SyncAll与wsDgamma/wsDb读回；
@@ -530,6 +528,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     // N=1高速分支：dbeta=本stage的db行和（NC reduce恒等），结果行直接cast写出dbetaOut；
     // wsDs/wsDb仅stage2消费（dx/dgamma），N=1且无消费者时不落GM
     bool wsWriteNeeded = (N != 1) || (dxIsRequire || dgammaIsRequire);
+    bool N1Direct = (N == 1) && dbetaIsRequire; // N=1且dbeta有输出：db行和即dbeta，结果行直出
     for (int64_t ncLoopIdx = 0; ncLoopIdx < ncLoopCnt; ncLoopIdx++) {
         int64_t curNC = (ncLoopIdx == stage1NcBasicBlockCnt && stage1NcTailBlockLen != 0) ? stage1NcTailBlockLen :
                                                                                             stage1NcFactor;
@@ -573,7 +572,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
             BatchGroupRecomputeStage1CopyOutResult(outQueueDb, dbWorkspaceGMStage1[ncOff],
                                                    dbCache[stage1ResultCacheId * stage1RowsAlign], curNC);
         }
-        if (N1Direct && dbetaIsRequire) {
+        if (N1Direct) {
             // N=1高速分支：db结果行即dbeta（NC reduce恒等），直接cast写出dbetaOut
             BatchGroupRecomputeStage1CopyOutDbetaDirect(dbCache[stage1ResultCacheId * stage1RowsAlign], ncOff, curNC);
         }
@@ -697,6 +696,7 @@ template <typename T, typename U>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1ProcessHw1()
 {
     bool wsWriteNeeded = (N != 1) || (dxIsRequire || dgammaIsRequire); // wsDs/wsDb仅stage2消费
+    bool N1Direct = (N == 1) && dbetaIsRequire; // N=1且dbeta有输出：db流值即dbeta，同块内直出
     int64_t ncLoopCnt = stage1NcBasicBlockCnt + ((stage1NcTailBlockLen != 0) ? 1 : 0);
     for (int64_t ncLoopIdx = 0; ncLoopIdx < ncLoopCnt; ncLoopIdx++) {
         int64_t curNC = (ncLoopIdx == stage1NcBasicBlockCnt && stage1NcTailBlockLen != 0) ? stage1NcTailBlockLen :
@@ -978,7 +978,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         // 2. dgamma中间量：用原始ds/db先行计算搬出（先于乘gamma，mean/rstd按行BRC广播）；
         // N=1时中间量即最终输出（NC reduce恒等），直出dgammaOut并跳过wsDgamma，N>1才落中间量
         if (dgammaIsRequire) {
-            if (N1Direct) {
+            if (N == 1) {
                 BatchGroupRecomputeStage2DgammaN1Direct(cStart, dsMain, dbMain, meanF32, rstdF32, curG, curCpg);
             } else {
                 BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain,
@@ -1010,7 +1010,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
                                                                foldCpg);
             }
             if (dgammaIsRequire) {
-                if (N1Direct) {
+                if (N == 1) {
                     BatchGroupRecomputeStage2DgammaN1Direct(foldCStart, dsFold, dbFold, meanF32, rstdF32, curG,
                                                             foldCpg);
                 } else {
