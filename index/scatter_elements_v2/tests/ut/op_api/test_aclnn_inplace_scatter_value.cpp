@@ -141,6 +141,7 @@ TEST_F(l2_inplace_scatter_value_test, l2_inplace_scatter_value_test_18)
     test_run_invalid({10, 15, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {3, 5, 3}, ACL_INT64, ACL_FORMAT_ND, {0, 2},
                      -12, "int", 0);
 }
+
 // 空index时，aclnnInplaceScatterValue 的参数校验同样不能被跳过
 TEST_F(l2_inplace_scatter_value_test, empty_index_dtype_invalid_float32)
 {

@@ -137,7 +137,9 @@ TEST_F(l2_scatter_add_test_elements, case_10)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}// 空index时index dtype仍需校验：非法dtype应返回ACLNN_ERR_PARAM_INVALID
+}
+
+// 空index时index dtype仍需校验：非法dtype应返回ACLNN_ERR_PARAM_INVALID
 TEST_F(l2_scatter_add_test_elements, empty_index_dtype_invalid_float32)
 {
     auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
@@ -205,6 +207,7 @@ TEST_F(l2_scatter_add_test_elements, empty_index_dtype_valid_int32)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
     ut.TestPrecision();
 }
+
 // 空index时，形状/dim相关参数校验同样不能被跳过
 TEST_F(l2_scatter_add_test_elements, empty_index_dim_out_of_range)
 {
