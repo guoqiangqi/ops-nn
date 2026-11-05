@@ -81,11 +81,13 @@ ge::Status DWConv2DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContex
         return GRAPH_NOT_CHANGED;
     }
     passContext.SetPassName(FUSION_NAME.c_str());
+    OP_LOGI(FUSION_NAME, "[DBG] DWConv2DQuantProcessFusionPass::Run entered.");
 
     std::vector<GNode> cubeNodes;
     if (!ConvFusionUtilsPass::GetMatchedNodes(graph, cubeNodes, {DEPTHWISE_CONV2D})) {
         return FAILED;
     }
+    OP_LOGI(FUSION_NAME, "[DBG] GetMatchedNodes returned %zu DepthwiseConv2D node(s).", cubeNodes.size());
     if (cubeNodes.empty()) {
         return GRAPH_NOT_CHANGED;
     }
@@ -157,6 +159,10 @@ void DWConv2DQuantProcessFusionPass::InitMember()
 
 bool DWConv2DQuantProcessFusionPass::CheckQuantChain(const ge::GNode& cubeNode)
 {
+    ge::AscendString cubeName;
+    (void)cubeNode.GetName(cubeName);
+    const char* cubeNameStr = (cubeName.GetString() == nullptr ? "null" : cubeName.GetString());
+    OP_LOGI(FUSION_NAME, "[DBG] CheckQuantChain enter: %s", cubeNameStr);
     padNode_ = nullptr;
     auto in0Pair = cubeNode.GetInDataNodesAndPortIndexs(INPUT_FMAP_INDEX);
     ge::GNodePtr in0Node = in0Pair.first;
@@ -169,19 +175,32 @@ bool DWConv2DQuantProcessFusionPass::CheckQuantChain(const ge::GNode& cubeNode)
         quantNode_ = quantPair.first;
         padNode_ = in0Node;
     } else {
+        OP_LOGI(FUSION_NAME, "[DBG]   %s input producer is not AscendQuant or Pad.", cubeNameStr);
         OP_LOGD(FUSION_NAME, "DepthwiseConv2D input producer is not AscendQuant or Pad, no fusion.");
         return false;
     }
 
     dequantNode_ = nullptr;
     for (auto& consumerPair : cubeNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX)) {
-        if (consumerPair.first == nullptr || consumerPair.second != INPUT_FMAP_INDEX) {
+        if (consumerPair.first == nullptr) {
+            continue;
+        }
+        ge::AscendString consumerType;
+        (void)consumerPair.first->GetType(consumerType);
+        OP_LOGI(FUSION_NAME, "[DBG]   %s consumer type=[%s], inPort=%d", cubeNameStr,
+                (consumerType.GetString() == nullptr ? "null" : consumerType.GetString()), consumerPair.second);
+        if (consumerPair.second != INPUT_FMAP_INDEX) {
             continue;
         }
         if (IsNodeType(consumerPair.first, ASCEND_DEQUANT)) {
             dequantNode_ = consumerPair.first;
             break;
         }
+    }
+    if (dequantNode_ == nullptr) {
+        OP_LOGI(FUSION_NAME, "[DBG]   %s NOT matched: no direct AscendDequant consumer.", cubeNameStr);
+    } else {
+        OP_LOGI(FUSION_NAME, "[DBG]   %s MATCHED quant chain, will process.", cubeNameStr);
     }
     FUSION_PASS_CHECK(dequantNode_ == nullptr,
                       OP_LOGD(FUSION_NAME, "DepthwiseConv2D output consumer is not AscendDequant, no fusion."),
