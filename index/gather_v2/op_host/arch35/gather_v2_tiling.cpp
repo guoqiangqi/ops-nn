@@ -784,7 +784,9 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
     }
     auto gatherV2PlatformInfo = context_->GetPlatformInfo();
     if (gatherV2PlatformInfo != nullptr &&
-        platform_ascendc::PlatformAscendC(gatherV2PlatformInfo).GetCurNpuArch() == Ops::Base::DAV_5162) {
+        platform_ascendc::PlatformAscendC(gatherV2PlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+            platform_ascendc::PlatformAscendC(gatherV2PlatformInfo).GetCurNpuArch())) {
         tilingMode_ = TILING_SIMD;
         CalcSimdTiling();
         return ge::GRAPH_SUCCESS;
