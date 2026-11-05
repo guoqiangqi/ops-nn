@@ -81,8 +81,11 @@ static inline bool CheckNpuArchIsSupportBf16(void)
 
 static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor)
 {
-    // 获取shape信息
-    op::Shape bmmEmptyShape = {(self->GetViewShape())[0], (self->GetViewShape())[1], (mat2->GetViewShape())[2]};
+    // 获取shape信息：batch 维允许单侧为 1 广播，结果 batch = max(self[0], mat2[0])。
+    // 当 self[0]==0 且 mat2[0]==1 时结果非空（如 [1,M,N]），需按广播后 shape 走零填充分支，
+    // 否则若按 self[0] 构造出 [0,M,N] 空 tensor 直接返回，调用方的 out 将不会被写入。
+    op::Shape bmmEmptyShape = {std::max((self->GetViewShape())[0], (mat2->GetViewShape())[0]),
+                               (self->GetViewShape())[1], (mat2->GetViewShape())[2]};
     auto output = executor->AllocTensor(bmmEmptyShape, self->GetDataType());
     OP_CHECK_NULL(output, return nullptr);
     if (output->IsEmpty()) {
