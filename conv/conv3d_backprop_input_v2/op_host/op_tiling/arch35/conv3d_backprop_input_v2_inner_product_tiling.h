@@ -249,7 +249,6 @@ private:
         uint32_t schemeM;
         uint32_t schemeN;
         uint64_t schemeTotalIter;
-        uint64_t schemeRemainIter;
     };
 
     // 搜索上下文：缓存 SearchOptimalBaseMN 中用到的局部参数，避免在每个子函数中重复计算
@@ -302,13 +301,6 @@ private:
                               const L0TilingParams& l0Params) const;
     // 计算 baseK：L0A/L0B 能装载的最大值（kValue 上限保护）
     uint32_t CalcMaxBaseK(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params) const;
-    // 计算 K 轴任务数 = ceilDiv(kValue, baseK)
-    uint64_t CalcKAxisTaskCnt(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params) const;
-    // 计算 K 轴总计算量 = kAxisTaskCnt × baseK
-    uint64_t CalcKAxisCompute(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params) const;
-    // 计算方案的等效工作量：tasksPerCore × CalcBlockCompute(M, N) × kAxisCompute
-    uint64_t CalcSchemeWorkload(uint64_t tasksPerCore, uint32_t baseM, uint32_t baseN,
-                                const L0TilingParams& l0Params) const;
     // 在 blockLimit 约束下搜索最优 (baseM, baseN) 组合
     CandidateScheme DoSearchWithBlockLimit(const SearchMNContext& ctx, uint32_t baseM, uint32_t baseN,
                                            uint64_t blockLimit, const L0TilingParams& l0Params,
