@@ -14,7 +14,7 @@
 # 编译器自动插入的同步与 kernel 末尾全量 dcache flush
 add_kernel_sources(
     KERNEL_SRC arch35/scatter_sub.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    NPU_ARCH dav_3510
     IMPL_MODE high_precision,support_out_of_bound_index,optional
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"

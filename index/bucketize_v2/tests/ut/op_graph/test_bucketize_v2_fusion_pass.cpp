@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "ut_platform_utils.h"
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
@@ -36,6 +37,7 @@ protected:
         optiCompilationInfo.soc_version = "Ascend950";
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
     }
 
     static GNode CreateBucketizeNode(es::EsGraphBuilder& graphBuilder, const std::string& nodeName)
@@ -268,6 +270,7 @@ TEST_F(BucketizeFusionPassTest, unsupportedPlatform910_93Fail)
     optiCompilationInfo.soc_version = "Ascend910_93";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     std::vector<int64_t> dimsX{2, 3, 4};
     Shape shapeX(dimsX);
@@ -307,6 +310,7 @@ TEST_F(BucketizeFusionPassTest, unsupportedPlatform910BFail)
     optiCompilationInfo.soc_version = "Ascend910B";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     std::vector<int64_t> dimsX{2, 3, 4};
     Shape shapeX(dimsX);
@@ -334,4 +338,35 @@ TEST_F(BucketizeFusionPassTest, unsupportedPlatform910BFail)
     Status runStatus = pass.Run(graph, passContext);
     EXPECT_EQ(runStatus, GRAPH_NOT_CHANGED);
     EXPECT_FALSE(FindBucketizeV2Node(graph));
+}
+
+TEST_F(BucketizeFusionPassTest, fusionSuccessDav3510WithUnlistedSoc)
+{
+    Ops::NN::Test::SetPlatformNpuArch("Unlisted3510", "3510");
+    std::vector<int64_t> dimsX{2, 3, 4};
+    Shape shapeX(dimsX);
+    DataType dtype = DT_FLOAT;
+    DataType outputDtype = DT_INT32;
+    std::vector<float32_t> boundaries{1.0f, 2.0f, 3.0f};
+
+    auto graphBuilder = es::EsGraphBuilder("bucketize_fusion_test");
+    auto x = graphBuilder.CreateInput(0, "x", dtype, FORMAT_ND, dimsX);
+    auto bucketize = CreateBucketizeNode(graphBuilder, "BucketizeNode");
+
+    SetBucketizeAttrs(bucketize, boundaries, false, outputDtype);
+    auto status = es::AddEdgeAndUpdatePeerDesc(*graphBuilder.GetCGraphBuilder()->GetGraph(), *x.GetProducer(),
+                                               x.GetProducerOutIndex(), bucketize, 0);
+    ASSERT_EQ(status, GRAPH_SUCCESS);
+
+    InferShapeForBucketize(dtype, shapeX, x, bucketize);
+
+    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bucketize, 0);
+    auto bucketizeTensor = es::EsTensorHolder(yHolder);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({bucketizeTensor});
+    CustomPassContext passContext;
+    ops::BucketizeFusionPass pass;
+    Status runStatus = pass.Run(graph, passContext);
+    EXPECT_EQ(runStatus, SUCCESS);
+    EXPECT_TRUE(FindBucketizeV2Node(graph));
 }

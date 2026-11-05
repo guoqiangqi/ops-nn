@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "ut_platform_utils.h"
 #include <gtest/gtest.h>
 
 #include <string>
@@ -38,6 +39,7 @@ void SetPlatform(const std::string& soc)
     optionalInfo.soc_version = soc;
     fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optionalInfo.soc_version);
 }
 
 // Build a SparseSegmentMeanGrad node (no ES API) via CompliantNodeBuilder, wiring its 4 inputs.
@@ -204,6 +206,19 @@ TEST_F(SortedSparseSegmentMeanGradFusionPassTest, sortedSparseSegmentMeanGradFus
 {
     SetPlatform("MC62CM12A");
     auto graph = BuildGraph("fusion_mc62", DT_FLOAT, DT_INT32);
+
+    CustomPassContext passContext;
+    SortedSparseSegmentMeanGradFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    EXPECT_TRUE(FindNodeType(graph, kSortOpType));
+    EXPECT_TRUE(FindNodeType(graph, kTargetOpType));
+    EXPECT_FALSE(FindNodeType(graph, kSourceOpType));
+}
+
+TEST_F(SortedSparseSegmentMeanGradFusionPassTest, sortedSparseSegmentMeanGradDav3510UnlistedSocSuccess)
+{
+    Ops::NN::Test::SetPlatformNpuArch("Unlisted3510", "3510");
+    auto graph = BuildGraph("fusion_fp32_int32", DT_FLOAT, DT_INT32);
 
     CustomPassContext passContext;
     SortedSparseSegmentMeanGradFusionPass pass;

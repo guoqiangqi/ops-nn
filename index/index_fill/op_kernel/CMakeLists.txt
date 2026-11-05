@@ -19,7 +19,7 @@ add_kernel_sources(
 # A5(arch35) 使用 arch35 目录下的 index_fill.cpp 作为 kernel 入口
 add_kernel_sources(
     KERNEL_SRC arch35/index_fill.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    NPU_ARCH dav_3510
     SIMPLIFIED_KEY 0
     IMPL_MODE high_performance
     AUTO_SYNC false

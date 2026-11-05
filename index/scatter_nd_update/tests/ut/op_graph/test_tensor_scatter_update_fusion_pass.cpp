@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "ut_platform_utils.h"
 #include <gtest/gtest.h>
 #include <vector>
 #include "platform/platform_infos_def.h"
@@ -156,6 +157,7 @@ protected:
         optiCompilationInfo.soc_version = "Ascend950";
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
     }
 
     void SetUp() override
@@ -167,6 +169,7 @@ protected:
         optiCompilationInfo.soc_version = "Ascend950";
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
     }
 };
 
@@ -190,6 +193,7 @@ TEST_F(TensorScatterUpdateFusionPassTest, pattern_test_mc62)
     optiCompilationInfo.soc_version = "MC62";
     fe::PlatformInfoManager::Instance().platform_info_map_["MC62"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     OPS::NN::TensorScatterUpdateFusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
@@ -206,6 +210,7 @@ TEST_F(TensorScatterUpdateFusionPassTest, tensor_scatter_update_bool_non_regbase
     optiCompilationInfo.soc_version = "Ascend910B";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     auto graph = BuildTestGraph("TensorScatterUpdate", DT_BOOL, {4, 4}, {2, 1}, {2, 4});
     CustomPassContext pass_context;
@@ -253,6 +258,7 @@ TEST_F(TensorScatterUpdateFusionPassTest, tensor_scatter_update_string_mc62cm12a
     optiCompilationInfo.soc_version = "MC62CM12A";
     fe::PlatformInfoManager::Instance().platform_info_map_["MC62CM12A"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     auto graph = BuildTestGraph("TensorScatterUpdate", DT_STRING, {4, 4}, {2, 1}, {2, 4});
     CustomPassContext pass_context;
