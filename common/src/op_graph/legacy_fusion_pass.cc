@@ -13,8 +13,8 @@
  * \brief 把桩头编入 libopgraph_nn.so，并在满足条件时登记 canndev 遗留（日落）fe 融合 pass 名字。
  */
 
-// 仅当编译 soc 为 ascend950/ascend910_93 时，当前 cpp 中的打桩注册内容才编入
-#if defined(OP_GRAPH_NN_LEGACY)
+// 仅当编译 soc 为 ascend950 时，当前 cpp 中的打桩注册内容才编入
+#if defined(OP_GRAPH_NN_ASCEND950)
 
 #include "version/ge-compiler_version.h"
 #include "fe_fusion_pass_registry_stub.h"
@@ -30,6 +30,11 @@
 //      不在 kCompatibleInherited 表里，登记后 fe 查不到实现会报 "pattern fusion is nullptr"
 //   2. canndev 无同名注册的 9 个 nn 新增 pass（如 SoftmaxGradExtFusionPass，canndev 注册名为
 //      SoftmaxGradExtFusion），无 fe 表名字需要接管
+// 白名单说明：46 个中 37 个在 OPP 白名单 3510(ascend950) 名单内、正常生效；其余 9 个（仅 5102
+// 名单的 Conv2DTransposeWeightTransFusionPass、FusedMatMulFusionPass，及名单暂未收录的
+// AConv2dMulFusion、Conv2DSqueezeBiasaddFusionPass、MatMulBiasAddOpenFusionPass、PadConv2dFusionPass、
+// PadDepthwiseConv2dFusionPass、QuantBatchMatmulV3TransposeLimitFusionPass、
+// WeightQuantBatchMatmulV2TransposeNZFusionPass）fe 会 force close 跳过，待 OPP 侧补名单后生效，故保留登记
 STUB_REG_PASS("AConv2dMulFusion", fe::BUILT_IN_GRAPH_PASS, 0x04);
 STUB_REG_PASS("ADepthwiseFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
 STUB_REG_PASS("AInplaceAddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
@@ -78,4 +83,4 @@ STUB_REG_PASS("WhereFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
 STUB_REG_PASS("ZZMatMulTOQBMMV3FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, 0x04);
 
 #endif // GE_COMPILER_VERSION_NUM >= GE_COMPILER_VERSION_900
-#endif // OP_GRAPH_NN_LEGACY
+#endif // OP_GRAPH_NN_ASCEND950
