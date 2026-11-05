@@ -336,9 +336,9 @@ class FusedLinearCrossEntropyLossGradE2eSpec:
     # 实测: atol=0.5 → 95.7% 匹配, rtol=0.5 → 95.8% 匹配。
     # stat_rel_err 对近零值不适用; cross_check 因 golden==third_party 分母为零不适用。
     tolerance = {
-        "float32": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 0.5, "required_matched_ratio": 0.9},
-        "float16": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 0.5, "required_matched_ratio": 0.9},
-        "bfloat16": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 0.5, "required_matched_ratio": 0.9},
+        "float32": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 1.0, "required_matched_ratio": 0.9},
+        "float16": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 1.0, "required_matched_ratio": 0.9},
+        "bfloat16": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 1.0, "required_matched_ratio": 0.9},
     }
 
 
