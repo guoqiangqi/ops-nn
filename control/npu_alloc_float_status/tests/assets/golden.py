@@ -14,14 +14,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
-
 __spec__ = {
     "npu_alloc_float_status": "NpuAllocFloatStatusTestSpec",
+    "NPUAllocFloatStatus": "NpuAllocFloatStatusTestSpec",
 }
 
 
 def _torch_compute():
+    import torch
+
     return torch.zeros(8, dtype=torch.float32)
 
 
@@ -38,7 +39,16 @@ class NpuAllocFloatStatusTestSpec:
             result = _torch_compute()
             return [result]
 
-    third_party = {"torch": ThirdPartyImpl}
+    class TFThirdPartyImpl:
+        def __init__(self, **kwargs):
+            pass
+
+        def __call__(self, **kwargs):
+            import tensorflow as tf
+
+            return [tf.zeros([8], dtype=tf.float32)]
+
+    third_party = {"torch": ThirdPartyImpl, "tf": TFThirdPartyImpl}
     tolerance = {
         "float32": {"standard": "binary_equal"},
     }
