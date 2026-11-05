@@ -399,8 +399,10 @@ private:
     {
         const int64_t b1Block = tileId % tilingData_->innerTileCount;
         const int64_t ncIndex = tileId / tilingData_->innerTileCount;
-        const int64_t channel = ncIndex % tilingData_->c;
-        const int64_t batch = ncIndex / tilingData_->c;
+        // Keep the channel fixed across batches so its folded parameters stay
+        // cached instead of being copied and recomputed for every small tile.
+        const int64_t channel = ncIndex / tilingData_->n;
+        const int64_t batch = ncIndex % tilingData_->n;
         const int64_t b1Begin = b1Block * tilingData_->tileElements;
         const int64_t count = tilingData_->inner - b1Begin < tilingData_->tileElements ? tilingData_->inner - b1Begin :
                                                                                          tilingData_->tileElements;
