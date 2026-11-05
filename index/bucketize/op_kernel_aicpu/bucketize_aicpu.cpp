@@ -12,6 +12,7 @@
 #include "aicpu/nn_aicpu_register.h"
 
 #include <algorithm>
+#include <cmath>
 #include <type_traits>
 #include <vector>
 
@@ -31,6 +32,37 @@ constexpr int64_t kSmallBoundariesThreshold = 128;
 constexpr uint32_t kReservedCores = 2U;
 const char* const kBucketize = "Bucketize";
 
+// Return -1/0/1 for boundary < / == / > input, and 2 for NaN.
+inline int CompareBoundaryToInt64(float boundary, int64_t input)
+{
+    constexpr float kInt64LowerBound = -9223372036854775808.0F;
+    constexpr float kInt64UpperBound = 9223372036854775808.0F;
+    constexpr int64_t kFloatExactIntegerLimit = 16777216;
+    if (std::isnan(boundary)) {
+        return 2;
+    }
+    if (boundary >= kInt64UpperBound) {
+        return 1;
+    }
+    if (boundary < kInt64LowerBound) {
+        return -1;
+    }
+    if (boundary <= -static_cast<float>(kFloatExactIntegerLimit) ||
+        boundary >= static_cast<float>(kFloatExactIntegerLimit)) {
+        const int64_t integerBoundary = static_cast<int64_t>(boundary);
+        return (integerBoundary < input) ? -1 : ((integerBoundary > input) ? 1 : 0);
+    }
+    if (input < -kFloatExactIntegerLimit) {
+        return 1;
+    }
+    if (input > kFloatExactIntegerLimit) {
+        return -1;
+    }
+    const double doubleBoundary = static_cast<double>(boundary);
+    const double doubleInput = static_cast<double>(input);
+    return (doubleBoundary < doubleInput) ? -1 : ((doubleBoundary > doubleInput) ? 1 : 0);
+}
+
 // Linear scan: float uses four f32 compares and double uses two f64 compares
 // per NEON instruction; integer inputs use wider scalar comparisons.
 template <typename T>
@@ -39,8 +71,11 @@ inline bool BoundaryLessThanInput(float boundary, T input)
     if (std::is_same<T, double>::value) {
         return static_cast<double>(boundary) < input;
     }
+    if (std::is_same<T, int64_t>::value) {
+        return CompareBoundaryToInt64(boundary, static_cast<int64_t>(input)) < 0;
+    }
     if (std::is_integral<T>::value) {
-        return static_cast<long double>(boundary) < static_cast<long double>(input);
+        return static_cast<double>(boundary) < static_cast<double>(input);
     }
     return boundary < static_cast<float>(input);
 }
@@ -51,8 +86,11 @@ inline bool InputLessThanBoundary(T input, float boundary)
     if (std::is_same<T, double>::value) {
         return input < static_cast<double>(boundary);
     }
+    if (std::is_same<T, int64_t>::value) {
+        return CompareBoundaryToInt64(boundary, static_cast<int64_t>(input)) > 0;
+    }
     if (std::is_integral<T>::value) {
-        return static_cast<long double>(input) < static_cast<long double>(boundary);
+        return static_cast<double>(input) < static_cast<double>(boundary);
     }
     return static_cast<float>(input) < boundary;
 }
@@ -63,8 +101,11 @@ inline bool BoundaryLessThanOrEqualInput(float boundary, T input)
     if (std::is_same<T, double>::value) {
         return static_cast<double>(boundary) <= input;
     }
+    if (std::is_same<T, int64_t>::value) {
+        return CompareBoundaryToInt64(boundary, static_cast<int64_t>(input)) <= 0;
+    }
     if (std::is_integral<T>::value) {
-        return static_cast<long double>(boundary) <= static_cast<long double>(input);
+        return static_cast<double>(boundary) <= static_cast<double>(input);
     }
     return boundary <= static_cast<float>(input);
 }
