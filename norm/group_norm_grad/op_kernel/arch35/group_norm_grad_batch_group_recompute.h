@@ -436,15 +436,13 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Process()
     }
 
     // stage4：NC reduce成C（dgamma/dbeta），复用NlaseReduce（tiling解析、buffer分配与执行
-    // 核数包裹均由其Init/Process自管理，mode1/mode2对主kernel不可见）
-    if (!dgammaIsRequire && !dbetaIsRequire) {
-        return;
-    }
-    if (N == 1) {
-        // N=1高速分支：NC reduce退化为恒等——dbeta已由stage1直接cast写出dbetaOut（通用路径
-        // BatchGroupRecomputeStage1CopyOutDbetaDirect/HW=1路径flat直出）、dgamma由stage2直出dgammaOut
-        // （BatchGroupRecomputeStage2DgammaN1Direct），stage4整体跳过（省末尾SyncAll与wsDgamma/wsDb读回；
-        // N为全核一致量，各核同分支无同步问题）
+    // 核数包裹均由其Init/Process自管理，mode1/mode2对主kernel不可见）。两种情形整体跳过：
+    //   (a) dgamma/dbeta都不需要：无stage4输出；
+    //   (b) N=1：NC reduce退化为恒等——dbeta已由stage1直接cast写出dbetaOut（通用路径
+    //       BatchGroupRecomputeStage1CopyOutDbetaDirect / HW=1路径flat直出），dgamma已由stage2直出
+    //       dgammaOut（BatchGroupRecomputeStage2DgammaN1Direct），省末尾SyncAll与wsDgamma/wsDb读回
+    // （N为全核一致量，各核同分支无同步问题）
+    if ((!dgammaIsRequire && !dbetaIsRequire) || (N == 1)) {
         return;
     }
     // 前置屏障：stage2/stage3的buffer/queue未释放（free/reset收敛在stage4的Init），需等
