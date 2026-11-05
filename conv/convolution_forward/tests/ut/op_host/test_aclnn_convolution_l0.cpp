@@ -25,17 +25,7 @@
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
-// UT的include序中CANN头先于opbase，CANN版op_const_def.h缺DAV_5162(上游合入的新arch)，
-// 此处补齐定义使 convolution.cpp 引用的 common/inc/op_api/aclnn_util.h 可编译
 #include "opdev/platform.h"
-#ifndef DAV_5162_DEFINED_FOR_UT
-#define DAV_5162_DEFINED_FOR_UT
-#endif
-namespace Ops {
-namespace Base {
-constexpr ::NpuArch DAV_5162 = static_cast<::NpuArch>(5162);
-} // namespace Base
-} // namespace Ops
 // UnsqueezeNd未从任何UT链接库导出(实现于common/stub但该stub库未入链接线)，按桩语义就地定义
 namespace l0op {
 const aclTensor* UnsqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/) { return x; }
