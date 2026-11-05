@@ -11,6 +11,7 @@
 #include "platform/platform_info.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "op_common/op_host/infershape_broadcast_util.h"
 #include <list>
 
 using namespace ge;
@@ -51,4 +52,44 @@ static ge::graphStatus InferDataType4PReluGrad(gert::InferDataTypeContext* conte
 }
 
 IMPL_OP_INFERSHAPE(PReluGrad).InferShape(InferShape4PReluGrad).InferDataType(InferDataType4PReluGrad);
+
+constexpr size_t GRADS_INDEX = 0;
+constexpr size_t UPDATE_INDEX = 1;
+
+static ge::graphStatus InferShape4PReluGradUpdate(gert::InferShapeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "InferShape4PReluGradUpdate begin");
+    auto gradsShape = context->GetInputShape(GRADS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsShape);
+    auto featuresShape = context->GetInputShape(FEATURES_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, featuresShape);
+
+    auto dxShape = context->GetOutputShape(DX_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dxShape);
+    auto updateShape = context->GetOutputShape(UPDATE_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, updateShape);
+
+    OP_CHECK(!Ops::Base::BroadcastShape(gradsShape, featuresShape, dxShape),
+             OP_LOGE(context->GetNodeName(), "grads shape %s and features shape %s cannot broadcast.",
+                     Ops::Base::ToString(*gradsShape).c_str(), Ops::Base::ToString(*featuresShape).c_str()),
+             return ge::GRAPH_FAILED);
+    OP_CHECK(!Ops::Base::BroadcastShape(gradsShape, featuresShape, updateShape),
+             OP_LOGE(context->GetNodeName(), "grads shape %s and features shape %s cannot broadcast.",
+                     Ops::Base::ToString(*gradsShape).c_str(), Ops::Base::ToString(*featuresShape).c_str()),
+             return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "InferShape4PReluGradUpdate end");
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InferDataType4PReluGradUpdate(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "InferDataType4PReluGradUpdate begin");
+    auto gradsDtype = context->GetInputDataType(GRADS_INDEX);
+    context->SetOutputDataType(DX_INDEX, gradsDtype);
+    context->SetOutputDataType(UPDATE_INDEX, gradsDtype);
+    OP_LOGD(context->GetNodeName(), "InferDataType4PReluGradUpdate end");
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(PReluGradUpdate).InferShape(InferShape4PReluGradUpdate).InferDataType(InferDataType4PReluGradUpdate);
 } // namespace ops
