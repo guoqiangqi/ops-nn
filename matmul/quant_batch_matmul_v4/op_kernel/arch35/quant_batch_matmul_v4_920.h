@@ -25,10 +25,9 @@
 #include "quant_batch_matmul_v4_tiling_data_apt.h"
 #include "quant_batch_matmul_v4_general.h"
 
-#if defined(IS_QUANT_MX_BLAZE_TYPE)
+#if (defined(IS_MX_TYPE))
 #include "quant_batch_matmul_v4_quant_mx_without_batch_blaze.h"
-#endif
-#if !defined(IS_MX_TYPE)
+#else
 #include "quant_batch_matmul_v4_pergroup_fixpipe.h"
 #include "quant_batch_matmul_v4_pergroup_vector.h"
 #endif
@@ -55,32 +54,29 @@ __aicore__ inline void InvokeWeightQuantMatmulOpImpl920(GM_ADDR x1, GM_ADDR x2, 
                                                         GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y,
                                                         GM_ADDR workspace, GM_ADDR tiling)
 {
-#if defined(IS_QUANT_MX_BLAZE_TYPE)
-    if constexpr (KERNEL_TEMPLATE_TYPE == QBMMV4_MX_BLAZE || KERNEL_TEMPLATE_TYPE == QBMMV4_MX_BLAZE_A_FULL_LOAD) {
-        static_assert(TRANS == QBMMV4_B_TRANS && QUANT_TYPE == QBMMV4_MX,
-                      "QuantMx without-batch kernels require B transpose and MX quantization.");
+    GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
+    if (userWS == nullptr) {
+        return;
+    }
+    constexpr bool TRANS_B = TRANS == QBMMV4_B_TRANS || TRANS == QBMMV4_ALL_TRANS;
+    REGISTER_TILING_DEFAULT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams);
+
+#if (defined(IS_MX_TYPE) || defined(IS_FP8FP4_TYPE))
+#if (defined(IS_MX_TYPE))
+    if constexpr (QUANT_TYPE == QBMMV4_MX) {
         constexpr uint64_t FULL_LOAD_MODE = KERNEL_TEMPLATE_TYPE == QBMMV4_MX_BLAZE_A_FULL_LOAD ?
                                                 Blaze::Gemm::A_FULL_LOAD_MODE :
                                                 Blaze::Gemm::NONE_FULL_LOAD_MODE;
         InvokeQuantMxWithoutBatch<FULL_LOAD_MODE>(x1, x2, bias, x1_scale, x2_scale, y, tiling);
-    } else {
+    }
 #endif
-        GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
-        if (userWS == nullptr) {
-            return;
-        }
-        constexpr bool TRANS_B = TRANS == QBMMV4_B_TRANS || TRANS == QBMMV4_ALL_TRANS;
-        REGISTER_TILING_DEFAULT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams);
-
-#if (defined(IS_MX_TYPE) || defined(IS_FP8FP4_TYPE))
-        if constexpr (QUANT_TYPE == QBMMV4_TCG) {
-            KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-            GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4PerGroupTilingDataParams, tilingDataIn,
-                                        tiling);
-            QuantBatchMatmulV4GeneralKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, TRANS_B, DTYPE_Y> op;
-            op.Init(x1, x2, x2_scale, y_scale, y, userWS, &tilingDataIn);
-            op.Process();
-        }
+    if constexpr (QUANT_TYPE == QBMMV4_TCG) {
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+        GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4PerGroupTilingDataParams, tilingDataIn, tiling);
+        QuantBatchMatmulV4GeneralKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, TRANS_B, DTYPE_Y> op;
+        op.Init(x1, x2, x2_scale, y_scale, y, userWS, &tilingDataIn);
+        op.Process();
+    }
 #else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
     GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4PerGroupTilingDataParams, tilingDataIn, tiling);
@@ -93,9 +89,6 @@ __aicore__ inline void InvokeWeightQuantMatmulOpImpl920(GM_ADDR x1, GM_ADDR x2, 
         QuantBatchMatmulV4PerGroupFixpipeKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, TRANS_B, float, uint64_t> op;
         op.Init(x1, x2, x1_scale, x2_scale, y_scale, y, userWS, &tilingDataIn, &tPipe);
         op.Process();
-    }
-#endif
-#if defined(IS_QUANT_MX_BLAZE_TYPE)
     }
 #endif
 }

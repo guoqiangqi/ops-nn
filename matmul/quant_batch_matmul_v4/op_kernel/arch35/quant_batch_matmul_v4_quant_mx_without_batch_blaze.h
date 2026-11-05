@@ -78,7 +78,6 @@ __aicore__ inline void InvokeQuantMxWithoutBatch(GM_ADDR x1, GM_ADDR x2, GM_ADDR
                                                  GM_ADDR y, const GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData);
     GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData, tiling);
     RunQuantMxWithoutBatch<FULL_LOAD_MODE>(x1, x2, bias, x1Scale, x2Scale, y, tilingData);
 }

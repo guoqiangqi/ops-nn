@@ -38,17 +38,6 @@
 #define IS_FP8FP4_TYPE
 #endif
 
-#if defined(ORIG_DTYPE_X1) && defined(DT_FLOAT8_E4M3FN) && (ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN) &&                 \
-    defined(ORIG_DTYPE_X1_SCALE) && defined(DT_FLOAT8_E8M0) && (ORIG_DTYPE_X1_SCALE == DT_FLOAT8_E8M0) &&         \
-    defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_X2_SCALE) &&                                                     \
-    ((defined(DT_FLOAT4_E2M1) && (ORIG_DTYPE_X2 == DT_FLOAT4_E2M1) && (ORIG_DTYPE_X2_SCALE == DT_FLOAT8_E8M0)) || \
-     (defined(DT_HIFLOAT4) && defined(DT_HIFLOAT4_SCALE) && (ORIG_DTYPE_X2 == DT_HIFLOAT4) &&                     \
-      (ORIG_DTYPE_X2_SCALE == DT_HIFLOAT4_SCALE))) &&                                                             \
-    defined(ORIG_DTYPE_Y) &&                                                                                      \
-    ((defined(DT_FLOAT16) && (ORIG_DTYPE_Y == DT_FLOAT16)) || (defined(DT_BF16) && (ORIG_DTYPE_Y == DT_BF16)))
-#define IS_QUANT_MX_BLAZE_TYPE
-#endif
-
 #define QBMMV4_NOT_TRANS 0
 #define QBMMV4_B_TRANS 1
 #define QBMMV4_A_TRANS 2
@@ -92,7 +81,7 @@ ASCENDC_TPL_ARGS_DECL(QuantBatchMatmulV4,
 
 ASCENDC_TPL_SEL(
 #if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
-#if !defined(__CCE_AICORE__) || defined(IS_QUANT_MX_BLAZE_TYPE)
+#if !defined(__CCE_AICORE__) || (defined(IS_MX_TYPE) || defined(IS_FP8FP4_TYPE))
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
         ASCENDC_TPL_UINT_SEL(TRANS, ASCENDC_TPL_UI_LIST, QBMMV4_B_TRANS),
@@ -101,9 +90,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(WEIGHTNZ, ASCENDC_TPL_UI_LIST, QBMMV4_IS_WEIGHT_NZ),
         ASCENDC_TPL_UINT_SEL(KERNEL_TEMPLATE_TYPE, ASCENDC_TPL_UI_LIST, QBMMV4_MX_BLAZE, QBMMV4_MX_BLAZE_A_FULL_LOAD),
         ASCENDC_TPL_TILING_STRUCT_SEL(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData), ),
-#endif
 
-#if !defined(__CCE_AICORE__) || (defined(IS_MX_TYPE) || defined(IS_FP8FP4_TYPE))
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
                          ASCENDC_TPL_UINT_SEL(TRANS, ASCENDC_TPL_UI_LIST, QBMMV4_NOT_TRANS),
                          ASCENDC_TPL_UINT_SEL(QUANT_TYPE, ASCENDC_TPL_UI_LIST, QBMMV4_TCG),
