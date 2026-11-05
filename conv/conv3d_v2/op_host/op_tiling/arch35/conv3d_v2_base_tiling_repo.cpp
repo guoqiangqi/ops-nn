@@ -105,6 +105,8 @@ bool Conv3dBaseTilingV2::TranslateRepoTiling(tuningtiling::TuningTilingDefPtr& t
         return false;
     }
 
+    SetWeight5HDUbTiling(convRepoTiling);
+
     return true;
 }
 
@@ -181,6 +183,28 @@ void Conv3dBaseTilingV2::TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DV2
     tilingData_.cinOpt = optGroupInfo_.cinOpt;
     tilingData_.coutOpt = optGroupInfo_.coutOpt;
     tilingData_.groupOpt = optGroupInfo_.groupOpt;
+}
+
+void Conv3dBaseTilingV2::SetWeight5HDUbTiling(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)
+{
+    uint64_t kernelHxkernelW = convRepoTiling->kernelH * convRepoTiling->kernelW;
+    bool is5HD = conv_tiling::IsWeight5HDMode3D(apiInputPlatformInfo_.npuArch, convRepoTiling->groups,
+                                                formatMap[descInfo_.weightFormat], dtypeMap[descInfo_.weightDtype],
+                                                kernelHxkernelW, convRepoTiling->orgCi, convRepoTiling->orgCo,
+                                                apiInputPlatformInfo_.ubSize);
+    OP_LOGD(paramInfo_.nodeType.c_str(),
+            "conv3d weight 5hd mode check(repo): selected=%d, kBL1=%lu, khkw=%lu, orgCi=%lu, orgCo=%lu.",
+            static_cast<int>(is5HD), convRepoTiling->kBL1, kernelHxkernelW, convRepoTiling->orgCi,
+            convRepoTiling->orgCo);
+    if (!is5HD) {
+        return;
+    }
+    conv_tiling::CalcWeight5HDUbTiling(kernelHxkernelW, convRepoTiling->orgCi, convRepoTiling->orgCo,
+                                       convOpsConstParams_.k0, convRepoTiling->kBL1,
+                                       dtypeMap[descInfo_.weightDtype], apiInputPlatformInfo_.ubSize,
+                                       tilingData_.bUbKStep, tilingData_.bUbNStep);
+    OP_LOGD(paramInfo_.nodeType.c_str(), "conv3d weight 5hd(repo): bUbKStep=%u, bUbNStep=%u, kBL1=%lu.",
+            tilingData_.bUbKStep, tilingData_.bUbNStep, convRepoTiling->kBL1);
 }
 
 uint32_t Conv3dBaseTilingV2::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)
