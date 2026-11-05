@@ -26,6 +26,7 @@
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "array_ops.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -42,6 +43,48 @@ protected:
 
     static void TearDownTestCase() { std::cout << "QuantizedBatchNormTiling TearDown" << std::endl; }
 };
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
 
 TEST_F(QuantizedBatchNormTiling, quantized_batch_norm_1000)
 {
@@ -778,4 +821,145 @@ TEST_F(QuantizedBatchNormTiling, quantized_batch_norm_1002_full_reduce_not_suppo
     //           "4800 0 1 0 1344 0 28 0 28 0 32 0 28 0 1 0 1 0 28 0 1 0 12120 0 1 0 1515 0 4 0 8 0 255 0 925353388 0
     //           ");
     // dlog_setlevel(0, 3, 0);
+}
+// namespace error_message
+
+#define EXPECT_ERROR_CODE(expected) EXPECT_TRUE(HasEZCode(expected)) << "Expected error code " << expected
+#define EXPECT_NO_EZ9999() EXPECT_FALSE(HasEZCode("EZ9999")) << "EZ9999 still generated"
+#define EXPECT_ERROR_REPORTED() EXPECT_GT(GetEZCodeCount(), 0) << "No error reported"
+
+class QuantizedBatchNormErrorTest : public testing::Test {
+protected:
+    void SetUp() override { InitErrMgr(); }
+};
+
+static ge::graphStatus RunTilingWithErr(ge::DataType xDtype, ge::Format xFormat, gert::StorageShape& xShape,
+                                        gert::StorageShape& weightShape, gert::StorageShape& inScaleShape,
+                                        ge::DataType weightDtype, ge::DataType biasDtype)
+{
+    gert::StorageShape bias_shape = {{256}, {256}};
+    gert::StorageShape in_zero_point_shape = {{1}, {1}};
+    gert::StorageShape out_scale_shape = {{1}, {1}};
+    gert::StorageShape out_zero_point_shape = {{1}, {1}};
+    gert::StorageShape mean_shape = {{256}, {256}};
+    gert::StorageShape variance_shape = {{256}, {256}};
+    gert::StorageShape y_shape = xShape;
+    QuantizedBatchNormCompileInfo compile_info = {48, 196608};
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    std::string op_type("QuantizedBatchNorm");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    if (tiling_func == nullptr)
+        return ge::GRAPH_FAILED;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_size = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(9, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&xShape, &mean_shape, &variance_shape, &inScaleShape, &in_zero_point_shape,
+                                    &out_scale_shape, &out_zero_point_shape, &weightShape, &bias_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, xDtype, xFormat, xFormat)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, weightDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(8, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT32, xFormat, xFormat)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5)}})
+                      .TilingData(param.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(ws_size.get()))
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    return tiling_func(tiling_context);
+}
+
+TEST_F(QuantizedBatchNormErrorTest, err_dtype_x_ez0020)
+{
+    gert::StorageShape x = {{1, 256, 13, 982}, {1, 256, 13, 982}};
+    gert::StorageShape w = {{256}, {256}};
+    gert::StorageShape s = {{1}, {1}};
+    auto ret = RunTilingWithErr(ge::DT_BOOL, ge::FORMAT_NCHW, x, w, s, ge::DT_FLOAT, ge::DT_FLOAT);
+    EXPECT_NE(ret, ge::GRAPH_SUCCESS);
+    EXPECT_ERROR_REPORTED();
+    EXPECT_ERROR_CODE("EZ0020");
+    EXPECT_NO_EZ9999();
+}
+
+TEST_F(QuantizedBatchNormErrorTest, err_format_x_ez0017)
+{
+    gert::StorageShape x = {{1, 256, 13, 982}, {1, 256, 13, 982}};
+    gert::StorageShape w = {{256}, {256}};
+    gert::StorageShape s = {{1}, {1}};
+    auto ret = RunTilingWithErr(ge::DT_INT32, ge::FORMAT_NC1HWC0, x, w, s, ge::DT_FLOAT, ge::DT_FLOAT);
+    EXPECT_NE(ret, ge::GRAPH_SUCCESS);
+    EXPECT_ERROR_REPORTED();
+    EXPECT_ERROR_CODE("EZ0017");
+    EXPECT_NO_EZ9999();
+}
+
+TEST_F(QuantizedBatchNormErrorTest, err_rank_x_ez0011)
+{
+    gert::StorageShape x = {{1, 256, 982}, {1, 256, 982}};
+    gert::StorageShape w = {{256}, {256}};
+    gert::StorageShape s = {{1}, {1}};
+    auto ret = RunTilingWithErr(ge::DT_INT32, ge::FORMAT_NCHW, x, w, s, ge::DT_FLOAT, ge::DT_FLOAT);
+    EXPECT_NE(ret, ge::GRAPH_SUCCESS);
+    EXPECT_ERROR_REPORTED();
+    EXPECT_ERROR_CODE("EZ0011");
+    EXPECT_NO_EZ9999();
+}
+
+TEST_F(QuantizedBatchNormErrorTest, err_weight_shape_ez0010)
+{
+    gert::StorageShape x = {{1, 256, 13, 982}, {1, 256, 13, 982}};
+    gert::StorageShape w = {{128}, {128}};
+    gert::StorageShape s = {{1}, {1}};
+    auto ret = RunTilingWithErr(ge::DT_INT32, ge::FORMAT_NCHW, x, w, s, ge::DT_FLOAT, ge::DT_FLOAT);
+    EXPECT_NE(ret, ge::GRAPH_SUCCESS);
+    EXPECT_ERROR_REPORTED();
+    EXPECT_ERROR_CODE("EZ0010");
+    EXPECT_NO_EZ9999();
+}
+
+TEST_F(QuantizedBatchNormErrorTest, err_scale_size_ez0014)
+{
+    gert::StorageShape x = {{1, 256, 13, 982}, {1, 256, 13, 982}};
+    gert::StorageShape w = {{256}, {256}};
+    gert::StorageShape s = {{2}, {2}};
+    auto ret = RunTilingWithErr(ge::DT_INT32, ge::FORMAT_NCHW, x, w, s, ge::DT_FLOAT, ge::DT_FLOAT);
+    EXPECT_NE(ret, ge::GRAPH_SUCCESS);
+    EXPECT_ERROR_REPORTED();
+    EXPECT_ERROR_CODE("EZ0014");
+    EXPECT_NO_EZ9999();
+}
+
+TEST_F(QuantizedBatchNormErrorTest, err_dim_zero_ez0009)
+{
+    gert::StorageShape x = {{1, 256, 0, 982}, {1, 256, 0, 982}};
+    gert::StorageShape w = {{256}, {256}};
+    gert::StorageShape s = {{1}, {1}};
+    auto ret = RunTilingWithErr(ge::DT_INT32, ge::FORMAT_NCHW, x, w, s, ge::DT_FLOAT, ge::DT_FLOAT);
+    EXPECT_NE(ret, ge::GRAPH_SUCCESS);
+    EXPECT_ERROR_REPORTED();
+    EXPECT_ERROR_CODE("EZ0009");
+    EXPECT_NO_EZ9999();
+}
+
+TEST_F(QuantizedBatchNormErrorTest, err_bias_dtype_ez0021)
+{
+    gert::StorageShape x = {{1, 256, 13, 982}, {1, 256, 13, 982}};
+    gert::StorageShape w = {{256}, {256}};
+    gert::StorageShape s = {{1}, {1}};
+    auto ret = RunTilingWithErr(ge::DT_INT32, ge::FORMAT_NCHW, x, w, s, ge::DT_FLOAT, ge::DT_FLOAT16);
+    EXPECT_NE(ret, ge::GRAPH_SUCCESS);
+    EXPECT_ERROR_REPORTED();
+    EXPECT_ERROR_CODE("EZ0021");
+    EXPECT_NO_EZ9999();
 }

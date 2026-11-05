@@ -19,6 +19,7 @@
 #include "platform/platform_ascendc.h"
 #include "platform/soc_spec.h"
 #include "log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace Ops {
 namespace NN {
@@ -27,7 +28,8 @@ static const gert::Shape g_vec_1_shape = {1};
 
 static bool IsRegbaseNpuArch(NpuArch npuArch)
 {
-    const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510, NpuArch::DAV_5102, NpuArch::DAV_9201};
+    const static std::set<NpuArch> regbaseNpuArchs = {Ops::Base::DAV_3510, Ops::Base::DAV_5102, Ops::Base::DAV_9201,
+                                                      Ops::Base::DAV_9202, Ops::Base::DAV_5162};
     return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
@@ -45,6 +47,27 @@ static inline bool IsRegbaseSocVersion(const gert::TilingContext* context)
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     OP_LOGI(context, "Current NpuArch is %u", static_cast<uint32_t>(npuArch));
     return IsRegbaseNpuArch(npuArch);
+}
+
+static bool IsSimtSupportedNpuArch(NpuArch npuArch)
+{
+    const static std::set<NpuArch> simtSupportedNpuArchs = {Ops::Base::DAV_3510, Ops::Base::DAV_5102,
+                                                            Ops::Base::DAV_9201, Ops::Base::DAV_9202};
+    return simtSupportedNpuArchs.find(npuArch) != simtSupportedNpuArchs.end();
+}
+
+static inline bool IsSimtSupported(const gert::TilingParseContext* context)
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    return IsSimtSupportedNpuArch(npuArch);
+}
+
+static inline bool IsSimtSupported(const gert::TilingContext* context)
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    return IsSimtSupportedNpuArch(npuArch);
 }
 
 inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)

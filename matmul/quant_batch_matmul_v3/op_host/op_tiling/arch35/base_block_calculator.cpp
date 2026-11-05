@@ -15,9 +15,12 @@
 #include "base_block_calculator.h"
 
 #include <algorithm>
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "error_util.h"
+#include "platform/soc_spec.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "util/math_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 constexpr uint64_t PER_BLOCK_BASE_SIZE_256 = 256UL;
@@ -64,7 +67,8 @@ double GetMemoryComputeScore(uint64_t baseM, uint64_t baseN)
 
 double GetDtypeBytes(ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == Ops::NN::DT_HIFLOAT4) {
         return FOUR_BIT_DTYPE_BYTES;
     }
     return static_cast<double>(ge::GetSizeByDataType(dtype));
@@ -90,8 +94,9 @@ uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype)
 }
 
 BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
-                                         const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
-    : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt)
+                                         const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt,
+                                         fe::PlatFormInfos* platformInfo)
+    : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt), platformInfo_(platformInfo)
 {}
 
 bool BaseBlockCalculator::Compute(BaseBlockMode mode)
@@ -112,6 +117,12 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
                 return false;
             }
             break;
+        case BaseBlockMode::LOAD_BALANCE:
+            // DAV_9201/9202(960DT/960PR)专用：负载均衡基块搜索为完整独立流程，不再叠加3510的小shape调整。
+            if (!ComputeBaseBlockLoadBalance()) {
+                return false;
+            }
+            break;
         case BaseBlockMode::DEFAULT:
         default:
             ComputeBaseBlockDefault();
@@ -119,7 +130,8 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
     }
     // StreamK base block is bound to split-K scheduling. ASWT base optimization can change baseM/baseN without
     // recomputing streamKCnt and singleCoreK, so skip those adjustments and use the common validation below.
-    if (mode != BaseBlockMode::STREAMK) {
+    // LOAD_BALANCE already folds the small-shape rearrange and the balance search inside its own flow.
+    if (mode != BaseBlockMode::STREAMK && mode != BaseBlockMode::LOAD_BALANCE) {
         if (!OptimizeBaseBlockForCoreUtilization(mode)) {
             OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
             return false;
@@ -173,13 +185,8 @@ bool BaseBlockCalculator::ValidateBaseBlock() const
 
 void BaseBlockCalculator::ComputeBaseBlockDefault()
 {
-    baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseMAlignSize());
-    baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
-
-    uint64_t baseKDefaultSize = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
-    baseBlockRes_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
+    // 基本块自适应l0csize
+    baseBlockRes_ = ComputeBaseBlockPlain();
 }
 
 void BaseBlockCalculator::ComputeBaseBlockPerblock()
@@ -334,8 +341,9 @@ uint64_t BaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 
 uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
 {
-    return inputParams_.isMxPerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
-                                       GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+    return HasPerGroupScale(inputParams_) ?
+               qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+               GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
 }
 
 bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)
@@ -346,7 +354,7 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
         return true;
     }
     switch (compileInfo_.npuArch) {
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
         case NpuArch::DAV_9201:
         case NpuArch::DAV_9202:
             return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault();
@@ -362,7 +370,7 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
 void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
 {
     const bool enableLoadBalance = inputParams_.isMxPerGroup || mode == BaseBlockMode::CUBE_BASIC;
-    if (!enableLoadBalance || compileInfo_.npuArch != NpuArch::DAV_3510) {
+    if (!enableLoadBalance || compileInfo_.npuArch != Ops::Base::DAV_3510) {
         return;
     }
     // For pure Cube K-inner operands, conservatively keep the original base below the unscaled K threshold.
@@ -510,11 +518,11 @@ bool BaseBlockCalculator::ShouldKeepOriginForRoofline(uint64_t curBaseM, uint64_
 
     // Match EstimateMatmulMacTimeUs: B8 peak is scaled by input element size and replicated over active AICs.
     const double macsPerCycle = static_cast<double>(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE) / dtypeBytes;
-    const double cubeMacsPerUs = macsPerCycle * qmmv3_tiling_const::ASCEND_950_CUBE_FREQ_MHZ *
+    const double cubeMacsPerUs = macsPerCycle * qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ *
                                  static_cast<double>(compileInfo_.aicNum);
     // Use effective L2 bandwidth here to avoid over-constraining MX candidates at the early base-block stage.
-    const double l2BytesPerUs = qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS *
-                                qmmv3_tiling_const::MTE2_BW_UTILIZATION * qmmv3_tiling_const::BYTES_PER_US_PER_TBPS;
+    const double l2BytesPerUs = qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION *
+                                qmmv3_tiling_const::BYTES_PER_US_PER_TBPS;
     const double rooflineIntensity = cubeMacsPerUs / l2BytesPerUs;
     const double originComputeBoundLimit = rooflineIntensity * (1.0 + LOAD_BALANCE_ROOFLINE_MARGIN);
     const double candidateMte2BoundLimit = rooflineIntensity * (1.0 - LOAD_BALANCE_ROOFLINE_MARGIN);

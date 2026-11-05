@@ -33,10 +33,13 @@ namespace ge {
  *y: A 4D Tensor (NHWC or NCHW). Must be the same type as x (float16).
  *
  *@par Attributes:
- * @li strides: Required. ListInt. 4 integers, [stride_n, stride_h, stride_w, stride_c].
- * @li rates: Required. ListInt. 4 integers, [rate_n, rate_h, rate_w, rate_c].
- * @li padding_mode: Optional. String. Default "SAME". One of "SAME", "VALID".
- * @li pads: Optional. ListInt. Default {0,0,0,0}.
+ * @li strides: Required. ListInt. 4 integers. NHWC: [stride_n, stride_h, stride_w, stride_c]; NCHW:
+ * [stride_n, stride_c, stride_h, stride_w].
+ * @li rates: Required. ListInt. 4 integers. NHWC: [rate_n, rate_h, rate_w, rate_c]; NCHW:
+ * [rate_n, rate_c, rate_h, rate_w].
+ * @li padding_mode: Optional. String. Default "SAME". One of "SAME", "VALID", "CALCULATED".
+ * @li pads: Optional. ListInt. Default {0,0,0,0}. Four non-negative integers
+ * [H_top, H_bottom, W_left, W_right], used only in CALCULATED mode.
  * @li ceil_mode: Optional. Bool. Default false.
  * @li data_format: Optional. String. Default "NHWC". One of "NHWC", "NCHW".
  *
