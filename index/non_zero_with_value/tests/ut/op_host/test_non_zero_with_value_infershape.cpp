@@ -14,7 +14,7 @@
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
 #include "platform/platform_info.h"
-#include "index/non_zero_with_value/op_graph/non_zero_with_value_proto.h"
+#include "../../../op_graph/non_zero_with_value_proto.h"
 
 class NonZeroWithValueProtoTest : public testing::Test {
 protected:
