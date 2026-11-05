@@ -327,45 +327,35 @@ public:
         }
     }
 
-    // Weight 5HD 模式：从 GM workspace 的 5HD 区域 Nd2Nz 搬运本 block 的 n 窗口到
-    // ctx.bl1（weight5HDGM 已按本块 weight5HDStartAddr 做块级偏移，此处不再叠加 cout 起始）。
-    // 每 c1 一次调用：
-    //   源（5HD 全局 [COUT, C1total, HW, C0]，C1total = CeilDiv(cin, k0)）：
-    //     n 行距 = C1total*HW*C0，(hw, c0) 平面连续；
-    //   目的（BL1 契约 [k1 = c1*HW + hw][n][c0]，与 950 UB2L1 路径一致）：
-    //     dstNzC0Stride = nBL1（单位 32B，相邻 hw 行 → k1 步距），dstNzNStride = 1（相邻 cout → 32B），
-    //     dst 偏移 = c1Local * HW * nBL1 * C0（组内 k1 连续切片）。
     __aicore__ inline void LoadBL1From5HD(uint64_t kBL1Iter, uint64_t nBL1Iter)
     {
-        const Conv2DTilingData* td = self_->ctx.convTilingData;
-        const uint64_t hw = td->kernelHxkernelW;
-        const uint64_t k0 = Intf::k0;
-        const uint64_t c1PerChunk = td->kBL1 / (hw * k0);
-        const uint64_t c1Total = CeilDiv(static_cast<uint64_t>(td->orgCi), k0); // cin 非 k0 整数倍时不能丢尾块 c1
-        const uint64_t c1Base = kBL1Iter * c1PerChunk;
-        const uint64_t c1Cnt = c1PerChunk < (c1Total - c1Base) ? c1PerChunk : (c1Total - c1Base);
-
-        uint64_t curNBL1;
+        uint64_t bL1GmOffset = kBL1Iter * self_->ctx.convTilingData->cinBInCore;
         if constexpr (Intf::hasNL1IterFlag) {
-            curNBL1 = (nBL1Iter == self_->ctx.maxNBL1Iter) ? self_->ctx.nBL1Tail : td->nBL1;
-        } else {
-            curNBL1 = self_->ctx.nBL1Tail;
+            bL1GmOffset += nBL1Iter * self_->ctx.convTilingData->nBL1 * self_->ctx.convTilingData->coutOffsetBlock;
+            self_->ctx.currentNBL1 = nBL1Iter == self_->ctx.maxNBL1Iter ? self_->ctx.nBL1Tail :
+                                                                          self_->ctx.convTilingData->nBL1;
         }
 
-        const uint64_t nBase = nBL1Iter * td->nBL1 * c1Total * hw * k0;
+        uint64_t c1 = CeilDiv(self_->ctx.convTilingData->orgCi, Intf::k0);
         Nd2NzParams nd2nzParams;
-        nd2nzParams.ndNum = 1;
-        nd2nzParams.nValue = curNBL1; // 行 = n(cout)（本 block n 窗口）
-        nd2nzParams.dValue = hw * k0; // 列 = (hw, c0) 平面（源上连续）
-        nd2nzParams.srcNdMatrixStride = 0;
-        nd2nzParams.srcDValue = c1Total * hw * k0; // 元素：5HD 全局 n 行距（超 65535 场景待 ndNum 拆分实现）
-        nd2nzParams.dstNzC0Stride = td->nBL1; // 32B 块：相邻 hw 行 → k1 步距
-        nd2nzParams.dstNzNStride = 1;         // 32B 块：行(n) 距 16 元素
-        nd2nzParams.dstNzMatrixStride = 0;
-        for (uint64_t c = 0; c < c1Cnt; ++c) {
-            DataCopy<typename Intf::WeightT>(self_->ctx.bl1[c * hw * td->nBL1 * k0],
-                                             self_->ctx.weight5HDGM[nBase + (c1Base + c) * hw * k0], nd2nzParams);
+        nd2nzParams.nValue = self_->ctx.currentNBL1;
+        nd2nzParams.dValue = kBL1Iter == self_->ctx.maxKBL1Iter ? self_->ctx.kBL1Tail : self_->ctx.convTilingData->kBL1;
+        nd2nzParams.dstNzC0Stride = self_->ctx.convTilingData->nBL1;
+        nd2nzParams.dstNzNStride = 1;
+        uint64_t totalDVale = c1 * self_->ctx.convTilingData->kernelHxkernelW * Intf::k0;
+
+        if (totalDVale <= 65535) {
+            nd2nzParams.ndNum = 1;
+            nd2nzParams.srcNdMatrixStride = 0;
+            nd2nzParams.srcDValue = totalDVale;
+            nd2nzParams.dstNzMatrixStride = 0;
+        } else {
+            nd2nzParams.ndNum = c1 * self_->ctx.convTilingData->orgKh;
+            nd2nzParams.srcNdMatrixStride = self_->ctx.convTilingData->orgKw * Intf::k0;
+            nd2nzParams.srcDValue = self_->ctx.convTilingData->orgKw * Intf::k0;
+            nd2nzParams.dstNzMatrixStride = self_->ctx.convTilingData->nBL1 * Intf::k0;
         }
+        DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.weight5HDGM[bL1GmOffset], nd2nzParams);
     }
 
 private:

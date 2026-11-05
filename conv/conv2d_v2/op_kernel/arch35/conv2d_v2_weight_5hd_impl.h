@@ -55,6 +55,7 @@ struct Weight5HDCfg {
     uint32_t bUbNStep = 0;     // 单批 cout 数（UB 容量约束）
     uint32_t bUbKStep = 0;     // 单段 cin 数（k0 对齐）
     uint64_t aivNum = 0;       // 参与 N 分摊的 AIV 总数
+    uint64_t blockDim = 0;
 };
 
 /* 与宿主解耦的 AIV 转换载体（主路径 Weight5HDProcessTools 与 full_mn RunWeight5HDVec 共用）：
@@ -130,10 +131,12 @@ public:
             if (nOwn_ > 0U) {
                 ConvertChunk(c);
             }
-            // 全 AIV barrier：本 chunk 全部 MTE3 写出落盘后才通知配对 AIC
-            CrossCoreSetFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
-            CrossCoreWaitFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
-            CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
+            if (aivIdx_ < cfg_.blockDim) {
+                // 全 AIV barrier：本 chunk 全部 MTE3 写出落盘后才通知配对 AIC
+                CrossCoreSetFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
+                CrossCoreWaitFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
+                CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
+            }
         }
     }
 
@@ -168,13 +171,14 @@ private:
 
     /* 批处理：nd 整批驻留（nCnt 个 cout 槽位）+ nz 双槽流水
      * ① MTE2 批发射：逐 cout 搬入各自槽位（每块 = 一个 cin 通道的 hw 元素，Normal 模式 32B 补齐 → 行宽 alignedHW）
-     * ② V + MTE3 逐 cout：TransDataTo5HD 三形态 + 整段 tile 一次写出
+     * ② V + MTE3 逐 cout：nz 槽先 Duplicate 刷 0（兜底未写区域）→ TransDataTo5HD 三形态 + tileCnt 个 tile 一次写出
      */
     __aicore__ inline void ConvertBatch(uint64_t nBase, uint64_t nCnt, uint64_t kLocal, uint64_t cinCnt)
     {
         // hif8 不被 DataCopyPad/TransDataTo5HD 支持，指令操作数统一用位等价的 uint8_t（其余 dtype 原类型）
         LocalTensor<Weight5HDT> nd = ndUbBuf_->template Get<Weight5HDT>();
         LocalTensor<Weight5HDT> nz = nzUbBuf_->template Get<Weight5HDT>();
+        const uint64_t tileCnt = CeilDiv(cinCnt, static_cast<uint64_t>(K0)); // 本段 c1 tile 数
 
         // MTE2 批发射
         WaitFlag<HardEvent::V_MTE2>(evV2M_); // 上一批 V 已全部读走 nd，才可整批复写
@@ -195,12 +199,14 @@ private:
         for (uint64_t i = 0; i < nCnt; i++) {
             const uint64_t nzSlot = i & 1U;
             WaitFlag<HardEvent::MTE3_V>(evM3V_[nzSlot]); // nz 槽已被上轮 MTE3 读空
-            TransTile(nd[i * ndSlotSize_], nz[nzSlot * nzSlotSize_], CeilDiv(cinCnt, static_cast<uint64_t>(K0)));
+            // 槽级预刷 0：保证 MTE3 读出范围内不存在上批残留（置于 WaitFlag 之后，避免与在途 MTE3 竞争）
+            Duplicate(nz[nzSlot * nzSlotSize_], static_cast<WeightT>(0), static_cast<int32_t>(nzSlotSize_));
+            TransTile(nd[i * ndSlotSize_], nz[nzSlot * nzSlotSize_], tileCnt);
             SetFlag<HardEvent::V_MTE3>(evV2M3_[nzSlot]);
             WaitFlag<HardEvent::V_MTE3>(evV2M3_[nzSlot]);
             const uint64_t dstBase = (nBase + i) * AlignB(cfg_.cin, static_cast<uint64_t>(K0)) * hw_ * K0 + kLocal;
             DataCopyExtParams copyOutParams;
-            copyOutParams.blockCount = static_cast<uint16_t>(cinCnt);
+            copyOutParams.blockCount = static_cast<uint16_t>(tileCnt); // c1 tile 数（按 cinCnt 传会 K0 倍越界读）
             copyOutParams.blockLen = static_cast<uint32_t>(hw_ * K0 * sizeof(Weight5HDT));
             copyOutParams.srcStride = (alignedHW_ - hw_) * K0 * sizeof(Weight5HDT) / 32; // DB，跳 pad 行
             copyOutParams.dstStride = 0;                                                 // 字节，GM 紧凑
@@ -243,12 +249,15 @@ private:
                     srcList[i] = static_cast<uint64_t>(
                         nd[(c1 * K0 + WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
                 }
+                transParams.srcHighHalf = true;
                 transParams.dstHighHalf = true;
                 TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
+                transParams.srcHighHalf = false;
                 transParams.dstHighHalf = false;
             }
         } else if constexpr (IS_FP32) {
             // b32 单次调用输出 C0=16（2 个 conv-c1）；dstList 拆分到相邻两个 c1 的 tile
+            transParams.dstRepStride = transParams.repeatTimes > 1U ? 8 : 0;
             const uint64_t c1Pairs = CeilDiv(tileCnt, 2U);
             const uint64_t scratchTile = segTileNum_ * nzTileElems_; // 槽末 scratch（尾单 c1 用）
             for (uint64_t p = 0; p < c1Pairs; p++) {
@@ -373,6 +382,8 @@ private:
         cfg.bUbNStep = self->ctx.convTilingData->bUbNStep;
         cfg.bUbKStep = self->ctx.convTilingData->bUbKStep;
         cfg.aivNum = static_cast<uint64_t>(GetBlockNum());
+        cfg.blockDim = static_cast<uint64_t>(self->ctx.convTilingData->batchDim * self->ctx.convTilingData->hoDim *
+                                             self->ctx.convTilingData->nDim);
         cfg.kb_ = Weight5HDVecTools<typename Intf::WeightT>::CalcKB(cfg);
         return cfg;
     }
@@ -403,7 +414,8 @@ __aicore__ inline void RunWeight5HDVec(const TilingData& tiling, GM_ADDR filter,
     cfg.singleCoreCi = tiling.singleCoreCi;
     cfg.bUbNStep = tiling.bUbNStep;
     cfg.bUbKStep = tiling.bUbKStep;
-    cfg.aivNum = static_cast<uint64_t>(tiling.batchDim) * tiling.nDim * tiling.hoDim;
+    cfg.aivNum = static_cast<uint64_t>(GetBlockNum());
+    cfg.blockDim = static_cast<uint64_t>(tiling.batchDim * tiling.nDim * tiling.hoDim);
 
     Weight5HDVecTools<WeightT> tools;
     tools.Init(cfg, pipe, ndUbBuf, nzUbBuf, srcGm, dstGm);

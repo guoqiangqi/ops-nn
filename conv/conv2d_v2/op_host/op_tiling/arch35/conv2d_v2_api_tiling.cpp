@@ -331,7 +331,8 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
     if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
         bool isWeight5HD = attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
                            kernelHxkernelW > 1 && shapeInfo.orgCi > 64 && shapeInfo.orgCo > 64 &&
-                           descInfo.weightType.dtype != ConvDtype::FLOAT8_E4M3FN;
+                           descInfo.weightType.dtype != ConvDtype::FLOAT8_E4M3FN &&
+                           AlignB(kernelHxkernelW, cubeInfo.k0) * DTYPE_SIZE_TAB.at(params.weightDtype) / 32 <= 255;
         if (!isWeight5HD) {
             return;
         }
