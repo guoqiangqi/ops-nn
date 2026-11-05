@@ -336,8 +336,8 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
     return true;
 }
 
-// H 与 HW 拆分模式选择: 按临界核形式比较两模式的管道时间(无量纲引擎周期, 总量口径,
-// 核数两侧同除抵消, 频率在比值中消去)。
+// H 与 HW 拆分模式选择: 比较两模式各管道的引擎周期(总量口径, 核数两侧同除抵消,
+// 频率在比值中消去), 时长由最慢管道决定, H 优于 HW 当且仅当其最慢管道严格更快。
 //   HW: 输出经 workspace 中转, L0C->workspace(fixpipe) -> workspace->UB(MTE2) -> UB->GM(MTE2)
 //       共 3 趟串行搬运;
 //   H:  直出 L0C->GM 仅 1 趟, 但 K 轴含全部 kw 个 tap(kernel==stride 时 kw=stride_w),
@@ -360,7 +360,8 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
         return false;
     }
 
-    constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64;                      // MTE2(GM->L1) 每周期搬运字节数(规格)
+    // MTE2(GM->L1) 每周期有效搬运字节数: 多核并发及跳读/跳写场景下无法达到规格带宽, 取保守值
+    constexpr uint64_t MTE2_BYTES_PER_CYCLE = 48;
     constexpr uint64_t L0_LOAD_BYTES_PER_CYCLE = 128;                  // L1->L0 片内装载每周期字节数
     constexpr uint64_t OUTPUT_PASSES_HW = 3;                           // HW 输出链路串行搬运趟数
     const uint64_t amplify = static_cast<uint64_t>(runInfo_.kernel_w); // H 的 K 轴 tap 放大倍数
