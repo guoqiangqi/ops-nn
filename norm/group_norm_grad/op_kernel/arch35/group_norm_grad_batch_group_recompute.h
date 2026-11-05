@@ -382,13 +382,18 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Init(GM_ADDR dy, 
     dgammaOutTensorGM.SetGlobalBuffer((__gm__ U*)dgamma, C);
     dbetaOutTensorGM.SetGlobalBuffer((__gm__ U*)dbeta, C);
     // workspace布局（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]
-    __gm__ float* wsBase = (__gm__ float*)workspaceAddr_;
+    // 各段按前一段尾址递推，不以“段序号×段长”作魔数偏移
+    __gm__ float* wsDs = (__gm__ float*)workspaceAddr_;
     int64_t nc = N * C;
-    dsWorkspaceGM.SetGlobalBuffer(wsBase, nc);
-    dbWorkspaceGM.SetGlobalBuffer(wsBase + nc, nc);
-    dgammaWorkspaceGM.SetGlobalBuffer(wsBase + 2 * nc, nc);
-    c2GM.SetGlobalBuffer(wsBase + 3 * nc, NG);
-    c3GM.SetGlobalBuffer(wsBase + 3 * nc + NG, NG);
+    __gm__ float* wsDb = wsDs + nc;
+    __gm__ float* wsDgamma = wsDb + nc;
+    __gm__ float* wsC2 = wsDgamma + nc;
+    __gm__ float* wsC3 = wsC2 + NG;
+    dsWorkspaceGM.SetGlobalBuffer(wsDs, nc);
+    dbWorkspaceGM.SetGlobalBuffer(wsDb, nc);
+    dgammaWorkspaceGM.SetGlobalBuffer(wsDgamma, nc);
+    c2GM.SetGlobalBuffer(wsC2, NG);
+    c3GM.SetGlobalBuffer(wsC3, NG);
 }
 
 template <typename T, typename U>
