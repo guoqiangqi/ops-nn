@@ -21,6 +21,8 @@
 - <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
+本节描述`aclnnEmbedding`接口的产品支持范围，本目录[Embedding内核](../README.md#产品支持情况)的支持范围见算子说明。接口根据产品和输入选择Embedding或GatherV2；在上述Atlas产品上通过GatherV2实现，依赖配套CANN的`ops-legacy`组件。
+
 ## 功能说明
 
 - **接口说明：**
