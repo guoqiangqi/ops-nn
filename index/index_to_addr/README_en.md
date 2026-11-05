@@ -35,9 +35,9 @@ English | [简体中文](./README.md)
 
 - The data types of `base_addr` and `x` must be identical.
 - `base_addr` and `x` must be 1D tensors with 2 elements.
-- `ori_shape` and `block_size` must be ListInt values of length 2.
+- `ori_shape` and `block_size` must be ListInt values of length 2, and every dimension must be positive.
 - `ori_storage_mode` and `block_storage_mode` currently support only `Matrix`.
-- `x[0] * block_size[0]` must be less than `ori_shape[0]`, and `x[1] * block_size[1]` must be less than `ori_shape[1]`.
+- `x[0]` and `x[1]` must be non-negative. In addition, `x[0] * block_size[0]` must be less than `ori_shape[0]`, and `x[1] * block_size[1]` must be less than `ori_shape[1]`.
 - The number of elements of the output tensor must not be less than `block_size[0] * 4`.
 
 ## Invocation Description
