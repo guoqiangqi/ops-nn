@@ -76,7 +76,6 @@ from cannbotdsl.ops.sync import (
     cube_sync_all,
     cube_sync_pipe,
     vec_sync_all,
-    vec_sync_pipe,
     vec_sync_block_arrive,
     vec_sync_block_wait,
     vec_sync_notify,
@@ -86,7 +85,6 @@ from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import reinterpret, tile_slice
 import torch
 
-from . import pair_rows as _pair_rows
 
 from .flash_kda_metadata import (
     ABI_VERSION,

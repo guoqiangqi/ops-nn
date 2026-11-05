@@ -29,12 +29,15 @@ from cannbotdsl.lang.host import host
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.ops import reg as reg_ops
-from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id, get_system_cycle, is_aiv
-from cannbotdsl.ops.scalar import cube_store_bypass
+from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
 from cannbotdsl.ops.reg import vpack, vreinterpret, vreinterpret_lanes, vstore_strided
 from cannbotdsl.ops.reg import (
+    vgather,
+    vmadd,
+    vbitwise_and,
+    vshl,
     PackMode,
     UnpackMode,
     mask_xor,
@@ -69,7 +72,6 @@ from cannbotdsl.ops.sync import (
     cube_sync_pipe,
     onchip_rewind,
     vec_sync_all,
-    vec_sync_pipe,
     vec_sync_block_arrive,
     vec_sync_block_wait,
     vec_sync_notify,
@@ -80,12 +82,10 @@ from cannbotdsl.tensor import idx2crd, reinterpret, tile_slice
 from cannbotdsl import Array
 import torch
 
-from . import pair_rows as _pair_rows
 
 from .flash_kda_metadata import (
     ABI_VERSION,
     HEADER_ABI_VERSION,
-    HEADER_BATCH,
     HEADER_CORE_NUM,
     HEADER_MAGIC,
     HEADER_STAGE12_ROUND_NUM,
@@ -96,13 +96,6 @@ from .flash_kda_metadata import (
     MAX_AIC_CORES,
     STATUS_OK,
     TEMPLATE_STAGED,
-    TEMPLATE_WARPED,
-    WARPED_GROUP_CHUNKS,
-    WARPED_SEQUENCE_LENGTH,
-    WARPED_WORDS,
-    WARPED_PRODUCER_CORES,
-    WARPED_VALUE_SPLITS,
-    WORKSPACE_SLOTS,
 )
 
 
@@ -116,6 +109,233 @@ _L2_CACHE_DISABLE = 4
 
 
 
+
+
+
+# Paired-row preprocessing shared by the staged providers.
+@jit
+def normalize_rows(q, k, scratch, rows: int = 32):
+    """Reduce full-D locally, evaluate inverse norms in two vector operations."""
+    with vf(mode="simd"):
+        m, _ = reg_ops.update_mask(64, elem_bits=32)
+        scalar, _ = reg_ops.update_mask(1, elem_bits=32)
+        for row in dsl_range(0, rows, 1, unroll=2):
+            q0 = reg_ops.vcast(reg_ops.vload_unpack(q, row * 128, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=m)
+            q1 = reg_ops.vcast(reg_ops.vload_unpack(q, row * 128 + 64, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=m)
+            k0 = reg_ops.vcast(reg_ops.vload_unpack(k, row * 128, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=m)
+            k1 = reg_ops.vcast(reg_ops.vload_unpack(k, row * 128 + 64, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=m)
+            qs = reg_ops.vadd(reg_ops.vreduce_sum(reg_ops.vmul(q0, q0, mask=m), mask=m), reg_ops.vreduce_sum(reg_ops.vmul(q1, q1, mask=m), mask=m), mask=scalar)
+            ks = reg_ops.vadd(reg_ops.vreduce_sum(reg_ops.vmul(k0, k0, mask=m), mask=m), reg_ops.vreduce_sum(reg_ops.vmul(k1, k1, mask=m), mask=m), mask=scalar)
+            reg_ops.vstore_first(scratch, row, qs)
+            reg_ops.vstore_first(scratch, rows + row, ks)
+        reg_ops.vmem_bar("vst_vld")
+        norm_mask, _ = reg_ops.update_mask(rows, elem_bits=32)
+        one = reg_ops.vdups(1.0, dtypes.float32, mask=norm_mask)
+        qi = reg_ops.vdiv(one, reg_ops.vsqrt(reg_ops.vadds(reg_ops.vload(scratch, 0), 1e-6, mask=norm_mask), mask=norm_mask), mask=norm_mask)
+        ki = reg_ops.vdiv(one, reg_ops.vsqrt(reg_ops.vadds(reg_ops.vload(scratch, rows), 1e-6, mask=norm_mask), mask=norm_mask), mask=norm_mask)
+        reg_ops.vstore(scratch, 0, qi, norm_mask)
+        reg_ops.vstore(scratch, rows, ki, norm_mask)
+        reg_ops.vmem_bar("vst_vld")
+        for row in dsl_range(0, rows, 1, unroll=2):
+            qi = reg_ops.vload_broadcast(scratch, row)
+            ki = reg_ops.vload_broadcast(scratch, rows + row)
+            for d in range_constexpr(2):
+                off = row * 128 + d * 64
+                qv = reg_ops.vcast(reg_ops.vload_unpack(q, off, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=m)
+                kv = reg_ops.vcast(reg_ops.vload_unpack(k, off, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=m)
+                reg_ops.vstore_pack(q, off, reg_ops.vcast(reg_ops.vmul(qv, qi, mask=m), dtypes.bfloat16, mask=m), m, pack_mode=reg_ops.PackMode.B32_TO_B16)
+                reg_ops.vstore_pack(k, off, reg_ops.vcast(reg_ops.vmul(kv, ki, mask=m), dtypes.bfloat16, mask=m), m, pack_mode=reg_ops.PackMode.B32_TO_B16)
+        reg_ops.vmem_bar("vst_vld")
+
+
+@jit
+def activate_gate(raw, bias, alpha, bound, valid, cs, outgoing):
+    """Two independent64-wide prefix chains advance through only32 rows."""
+    with vf(mode="simd"):
+        m, _ = reg_ops.update_mask(64, elem_bits=32)
+        one = reg_ops.vdups(1.0, dtypes.float32, mask=m)
+        b = reg_ops.vdups(bound, dtypes.float32, mask=m)
+        neg_a = reg_ops.vmuls(reg_ops.vexp(reg_ops.vload_broadcast(alpha, 0), mask=m), -1.0, mask=m)
+        bias0 = reg_ops.vload(bias, 0)
+        bias1 = reg_ops.vload(bias, 64)
+        prefix0 = reg_ops.vdups(0.0, dtypes.float32, mask=m)
+        prefix1 = reg_ops.vdups(0.0, dtypes.float32, mask=m)
+        for row in dsl_range(0, valid, 1, unroll=2):
+            g0 = reg_ops.vcast(reg_ops.vload_unpack(raw, row * 128, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=m)
+            g1 = reg_ops.vcast(reg_ops.vload_unpack(raw, row * 128 + 64, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=m)
+            gate0 = reg_ops.vdiv(b, reg_ops.vadd(one, reg_ops.vexp(reg_ops.vmul(neg_a, reg_ops.vadd(g0, bias0, mask=m), mask=m), mask=m), mask=m), mask=m)
+            gate1 = reg_ops.vdiv(b, reg_ops.vadd(one, reg_ops.vexp(reg_ops.vmul(neg_a, reg_ops.vadd(g1, bias1, mask=m), mask=m), mask=m), mask=m), mask=m)
+            prefix0 = reg_ops.vadd(prefix0, gate0, mask=m)
+            prefix1 = reg_ops.vadd(prefix1, gate1, mask=m)
+            reg_ops.vstore(cs, row * 128, prefix0, m)
+            reg_ops.vstore(cs, row * 128 + 64, prefix1, m)
+        for row in dsl_range(valid, 32, 1, unroll=2):
+            reg_ops.vstore(cs, row * 128, prefix0, m)
+            reg_ops.vstore(cs, row * 128 + 64, prefix1, m)
+        reg_ops.vstore(outgoing, 0, prefix0, m)
+        reg_ops.vstore(outgoing, 64, prefix1, m)
+        reg_ops.vmem_bar("vst_vld")
+        reg_ops.vstore(outgoing, 128, reg_ops.vload(cs, 16 * 128), m)
+        reg_ops.vstore(outgoing, 192, reg_ops.vload(cs, 16 * 128 + 64), m)
+        reg_ops.vstore(outgoing, 256, reg_ops.vload(cs, 0), m)
+        reg_ops.vstore(outgoing, 320, reg_ops.vload(cs, 64), m)
+        reg_ops.vmem_bar("vst_vld")
+
+
+@jit
+def begin_exchange_gate(gm, block, subblock, outgoing, incoming, event_out: int, event_in: int):
+    vec_sync_notify(PIPE.V, PIPE.MTE3, event_out)
+    vec_sync_wait(PIPE.V, PIPE.MTE3, event_out)
+    mem_copy(gm[block, subblock, 0:outgoing.shape[0] * 2, None].reshape((outgoing.shape[0] * 2, 64)), outgoing.reshape((outgoing.shape[0] * 2, 64)))
+    vec_sync_block_arrive(PIPE.MTE3, 10, mode=1)
+    vec_sync_block_wait(PIPE.MTE2, 10, mode=1)
+    mem_copy(incoming.reshape((incoming.shape[0] * 2, 64)), gm[block, 1 - subblock, 0:incoming.shape[0] * 2, None].reshape((incoming.shape[0] * 2, 64)))
+    vec_sync_notify(PIPE.MTE2, PIPE.V, event_in)
+
+
+@jit
+def finish_exchange_gate(event_in: int):
+    vec_sync_wait(PIPE.MTE2, PIPE.V, event_in)
+    vec_sync_block_arrive(PIPE.MTE2, 11, mode=1)
+    vec_sync_block_wait(PIPE.MTE3, 11, mode=1)
+
+
+@jit
+def exchange_gate(gm, block, subblock, outgoing, incoming, event_out: int, event_in: int):
+    begin_exchange_gate(gm, block, subblock, outgoing, incoming, event_out, event_in)
+    finish_exchange_gate(event_in)
+
+
+@jit
+def compute_row_norm_scales(q0, q1, k0, k1, norms):
+    with vf(mode="simd"):
+        mask, _ = reg_ops.update_mask(64, elem_bits=32)
+        scalar, _ = reg_ops.update_mask(1, elem_bits=32)
+        for panel in range_constexpr(2):
+            q = q0 if panel == 0 else q1
+            k = k0 if panel == 0 else k1
+            for row in dsl_range(0, 16, 1, unroll=2):
+                qa = reg_ops.vcast(reg_ops.vload_unpack(q, row * 128, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                qb = reg_ops.vcast(reg_ops.vload_unpack(q, row * 128 + 64, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                ka = reg_ops.vcast(reg_ops.vload_unpack(k, row * 128, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                kb = reg_ops.vcast(reg_ops.vload_unpack(k, row * 128 + 64, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                qs = reg_ops.vadd(reg_ops.vreduce_sum(reg_ops.vmul(qa, qa, mask=mask), mask=mask), reg_ops.vreduce_sum(reg_ops.vmul(qb, qb, mask=mask), mask=mask), mask=scalar)
+                ks = reg_ops.vadd(reg_ops.vreduce_sum(reg_ops.vmul(ka, ka, mask=mask), mask=mask), reg_ops.vreduce_sum(reg_ops.vmul(kb, kb, mask=mask), mask=mask), mask=scalar)
+                reg_ops.vstore_first(norms, panel * 16 + row, qs)
+                reg_ops.vstore_first(norms, 32 + panel * 16 + row, ks)
+        reg_ops.vmem_bar("vst_vld")
+        norms_mask, _ = reg_ops.update_mask(32, elem_bits=32)
+        one = reg_ops.vdups(1.0, dtypes.float32, mask=norms_mask)
+        for kind in range_constexpr(2):
+            value = reg_ops.vload(norms, kind * 32)
+            inv = reg_ops.vdiv(one, reg_ops.vsqrt(reg_ops.vadds(value, 1e-6, mask=norms_mask), mask=norms_mask), mask=norms_mask)
+            reg_ops.vstore(norms, kind * 32, inv, norms_mask)
+        reg_ops.vmem_bar("vst_vld")
+
+
+@jit
+def compute_row_norm_scales_cached(q0, q1, k0, k1, norms, qcache, kcache):
+    with vf(mode="simd"):
+        mask, _ = reg_ops.update_mask(64, elem_bits=32)
+        scalar, _ = reg_ops.update_mask(1, elem_bits=32)
+        for panel in range_constexpr(2):
+            q = q0 if panel == 0 else q1
+            k = k0 if panel == 0 else k1
+            for row in dsl_range(0, 16, 1, unroll=2):
+                qa = reg_ops.vcast(reg_ops.vload_unpack(q, row * 128, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                qb = reg_ops.vcast(reg_ops.vload_unpack(q, row * 128 + 64, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                ka = reg_ops.vcast(reg_ops.vload_unpack(k, row * 128, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                kb = reg_ops.vcast(reg_ops.vload_unpack(k, row * 128 + 64, unpack_mode=reg_ops.UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                off = (panel * 16 + row) * 128
+                reg_ops.vstore(qcache, off, qa, mask)
+                reg_ops.vstore(qcache, off + 64, qb, mask)
+                reg_ops.vstore(kcache, off, ka, mask)
+                reg_ops.vstore(kcache, off + 64, kb, mask)
+                qs = reg_ops.vadd(reg_ops.vreduce_sum(reg_ops.vmul(qa, qa, mask=mask), mask=mask), reg_ops.vreduce_sum(reg_ops.vmul(qb, qb, mask=mask), mask=mask), mask=scalar)
+                ks = reg_ops.vadd(reg_ops.vreduce_sum(reg_ops.vmul(ka, ka, mask=mask), mask=mask), reg_ops.vreduce_sum(reg_ops.vmul(kb, kb, mask=mask), mask=mask), mask=scalar)
+                reg_ops.vstore_first(norms, panel * 16 + row, qs)
+                reg_ops.vstore_first(norms, 32 + panel * 16 + row, ks)
+        reg_ops.vmem_bar("vst_vld")
+        norms_mask, _ = reg_ops.update_mask(32, elem_bits=32)
+        one = reg_ops.vdups(1.0, dtypes.float32, mask=norms_mask)
+        for kind in range_constexpr(2):
+            value = reg_ops.vload(norms, kind * 32)
+            inv = reg_ops.vdiv(one, reg_ops.vsqrt(reg_ops.vadds(value, 1e-6, mask=norms_mask), mask=norms_mask), mask=norms_mask)
+            reg_ops.vstore(norms, kind * 32, inv, norms_mask)
+        reg_ops.vmem_bar("vst_vld")
+
+
+@jit
+def compose_gate(cs, outgoing, incoming, refs, total, subblock, per16: bool = False):
+    """Convert local prefixes to64-token coordinates and retain exact total."""
+    with vf(mode="simd"):
+        m, _ = reg_ops.update_mask(64, elem_bits=32)
+        for d in range_constexpr(2):
+            own_total = reg_ops.vload(outgoing, d * 64)
+            peer_total = reg_ops.vload(incoming, d * 64)
+            own_center = reg_ops.vload(outgoing, 128 + d * 64)
+            peer_center = reg_ops.vload(incoming, 128 + d * 64)
+            front = own_center
+            back = reg_ops.vadd(own_total, peer_center, mask=m)
+            full_total = reg_ops.vadd(own_total, peer_total, mask=m)
+            if subblock == 1:
+                front = peer_center
+                back = reg_ops.vadd(peer_total, own_center, mask=m)
+                full_total = reg_ops.vadd(peer_total, own_total, mask=m)
+                for row in dsl_range(0, 32, 1, unroll=2):
+                    local = reg_ops.vload(cs, row * 128 + d * 64)
+                    reg_ops.vstore(cs, row * 128 + d * 64, reg_ops.vadd(peer_total, local, mask=m), m)
+            reg_ops.vstore(refs, 128 + d * 64, front, m)
+            reg_ops.vstore(refs, 384 + d * 64, back, m)
+            if const_expr(per16):
+                own_first = reg_ops.vload(outgoing, 256 + d * 64)
+                peer_first = reg_ops.vload(incoming, 256 + d * 64)
+                front0 = own_first
+                back0 = reg_ops.vadd(own_total, peer_first, mask=m)
+                if subblock == 1:
+                    front0 = peer_first
+                    back0 = reg_ops.vadd(peer_total, own_first, mask=m)
+                reg_ops.vstore(refs, d * 64, front0, m)
+                reg_ops.vstore(refs, 256 + d * 64, back0, m)
+            reg_ops.vstore(total, d * 64, full_total, m)
+        reg_ops.vmem_bar("vst_vld")
+
+
+@jit
+def snapshot_gate_boundaries(outgoing, incoming, refs, total, offset, subblock, per16: bool = False):
+    """Save boundary constants only; leave both local32 prefixes unchanged."""
+    with vf(mode="simd"):
+        m, _ = reg_ops.update_mask(64, elem_bits=32)
+        zero = reg_ops.vdups(0.0, dtypes.float32, mask=m)
+        for d in range_constexpr(2):
+            own_total = reg_ops.vload(outgoing, d * 64)
+            peer_total = reg_ops.vload(incoming, d * 64)
+            own_center = reg_ops.vload(outgoing, 128 + d * 64)
+            peer_center = reg_ops.vload(incoming, 128 + d * 64)
+            front = own_center
+            back = reg_ops.vadd(own_total, peer_center, mask=m)
+            full_total = reg_ops.vadd(own_total, peer_total, mask=m)
+            peer_offset = zero
+            if subblock == 1:
+                front = peer_center
+                back = reg_ops.vadd(peer_total, own_center, mask=m)
+                full_total = reg_ops.vadd(peer_total, own_total, mask=m)
+                peer_offset = peer_total
+            reg_ops.vstore(refs, 128 + d * 64, front, m)
+            reg_ops.vstore(refs, 384 + d * 64, back, m)
+            if per16:
+                own_first = reg_ops.vload(outgoing, 256 + d * 64)
+                peer_first = reg_ops.vload(incoming, 256 + d * 64)
+                front0 = own_first
+                back0 = reg_ops.vadd(own_total, peer_first, mask=m)
+                if subblock == 1:
+                    front0 = peer_first
+                    back0 = reg_ops.vadd(peer_total, own_first, mask=m)
+                reg_ops.vstore(refs, d * 64, front0, m)
+                reg_ops.vstore(refs, 256 + d * 64, back0, m)
+            reg_ops.vstore(total, d * 64, full_total, m)
+            reg_ops.vstore(offset, d * 64, peer_offset, m)
+        reg_ops.vmem_bar("vst_vld")
 
 
 
@@ -1732,20 +1952,20 @@ class StageOneVectorRow32(_LegacyStageOneVector):
         incoming = self.ub_qk_exchange.flatten()[384:768,].reshape((3, 128))
         cs = self.ub_cs_snapshot[buffer_parity]
         rows = self.local_valid(valid_rows)
-        _pair_rows.activate_gate(self.ub_g_raw, self.ub_dt_bias, self.ub_alpha, lower_bound, rows, cs, outgoing)
+        activate_gate(self.ub_g_raw, self.ub_dt_bias, self.ub_alpha, lower_bound, rows, cs, outgoing)
         if self.scale_value >= -0.125 and self.scale_value <= 0.125:
             # Full32 coordinates need only total and center, two full-D rows.
-            _pair_rows.begin_exchange_gate(self.pair_exchange, self.pair_block, self.subblock_idx, outgoing[0:2, 0:128], incoming[0:2, 0:128], QK_V_TO_MTE3_EVENT_ID, QK_MTE2_TO_V_EVENT_ID)
+            begin_exchange_gate(self.pair_exchange, self.pair_block, self.subblock_idx, outgoing[0:2, 0:128], incoming[0:2, 0:128], QK_V_TO_MTE3_EVENT_ID, QK_MTE2_TO_V_EVENT_ID)
         else:
-            _pair_rows.begin_exchange_gate(self.pair_exchange, self.pair_block, self.subblock_idx, outgoing, incoming, QK_V_TO_MTE3_EVENT_ID, QK_MTE2_TO_V_EVENT_ID)
+            begin_exchange_gate(self.pair_exchange, self.pair_block, self.subblock_idx, outgoing, incoming, QK_V_TO_MTE3_EVENT_ID, QK_MTE2_TO_V_EVENT_ID)
         # The parity raw-K snapshot is dead until prepare_normalized_chunk_inputs
         # replaces its complete32x128 payload. Borrow its first256 bytes for norms.
         # This distinct root avoids the gate handoff root's MTE2 -> Vector lock.
         norm_scratch = reinterpret(self.ub_raw_k[buffer_parity], dtype=dtypes.float32, layout=make_layout((64,)), data_format="nd")
         if rows > 0:
-            _pair_rows.normalize_rows(self.ub_q[buffer_parity], self.ub_k[buffer_parity], norm_scratch)
-        _pair_rows.finish_exchange_gate(QK_MTE2_TO_V_EVENT_ID)
-        _pair_rows.snapshot_gate_boundaries(outgoing, incoming, self.pair_refs, self.pair_totals[buffer_parity], self.pair_offsets[buffer_parity], self.subblock_idx, self.scale_value < -0.125 or self.scale_value > 0.125)
+            normalize_rows(self.ub_q[buffer_parity], self.ub_k[buffer_parity], norm_scratch)
+        finish_exchange_gate(QK_MTE2_TO_V_EVENT_ID)
+        snapshot_gate_boundaries(outgoing, incoming, self.pair_refs, self.pair_totals[buffer_parity], self.pair_offsets[buffer_parity], self.subblock_idx, self.scale_value < -0.125 or self.scale_value > 0.125)
         return cs
 
 
@@ -3029,21 +3249,8 @@ def _run_stage2_dynamic(
         )
 
 
-# Two producer/consumer teams overlap consecutive chunk groups.
-# The metadata producer publishes template 3 and its group/sequence descriptor.
-WARPED_FLAG_WORDS = MAX_AIC_CORES * 2
 
 
-@jit
-def _warped_clear_flags(flags):
-    zeros = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((WARPED_FLAG_WORDS,)), depth=1).next_write()
-    with vf(mode="simd"):
-        mask, _ = update_mask(VL, elem_bits=32)
-        value = vdups(0, dtypes.int32, mask=mask)
-        for offset in range(0, WARPED_FLAG_WORDS, VL):
-            vstore(zeros, offset, value, mask)
-    if get_subblock_id() == 0:
-        mem_copy(flags, zeros)
 
 
 @jit
@@ -3057,34 +3264,6 @@ def _warped_pair_finish():
     vec_sync_block_wait(PIPE.S, 3, mode=2)
 
 
-@jit
-def _warped_wait_all(flags, start, count, generation, allow_newer: bool = False):
-    # One aligned flag line for the normal case; two only if the interval crosses it.
-    poll = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((WARPED_FLAG_WORDS,)), depth=1)
-    first_word = start // VL * VL
-    local_start = start - first_word
-    matched = 0
-    while matched != count:
-        slot = poll.next_write()
-        mem_copy(slot[0:VL,], flags[first_word:first_word + VL,], options=copy_options(l2_cache_ctl=0))
-        if local_start + count > VL:
-            mem_copy(slot[VL:2 * VL,], flags[first_word + VL:first_word + 2 * VL,], options=copy_options(l2_cache_ctl=0))
-        current = poll.next_read()
-        matched = 0
-        for offset in range(0, count):
-            if const_expr(allow_newer):
-                if current[local_start + offset] >= dtypes.int32(generation):
-                    matched = matched + 1
-            else:
-                if current[local_start + offset] == dtypes.int32(generation):
-                    matched = matched + 1
-        if is_aiv():
-            if matched != count:
-                pause_start = get_system_cycle()
-                while get_system_cycle() - pause_start < 1024:
-                    pass
-    vec_sync_block_arrive(PIPE.MTE2, 4, mode=2)
-    cube_sync_block_wait(PIPE.S, 4, mode=2)
 
 
 
@@ -3199,183 +3378,8 @@ def _run_staged_serial(
             vec_sync_all()
 
 
-@jit
-def _run_warped_groups(
-    gm_K: Tensor,
-    gm_V: Tensor,
-    gm_Q: Tensor,
-    gm_beta: Tensor,
-    gm_g: Tensor,
-    gm_qk_exchange: Tensor,
-    gm_A_log: Tensor,
-    gm_dt_bias: Tensor,
-    gm_k_restored: Tensor,
-    gm_gamma: Tensor,
-    gm_q_decayed: Tensor,
-    gm_w: Tensor,
-    gm_Mqk: Tensor,
-    gm_U: Tensor,
-    gm_O: Tensor,
-    gm_state_in: Tensor,
-    gm_state_out: Tensor,
-    gm_identity16: Tensor,
-    gm_metadata: Tensor,
-    scale_value: float,
-    lower_bound: float,
-    *,
-    vector_type=StageOneVector,
-):
-    block_idx = get_block_idx()
-    block_num = get_block_num()
-    seq_len = gm_V.shape[2]
-    chunks_total = (seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE
-    batch_count = gm_V.shape[0]
-    head_total = batch_count * gm_V.shape[1]
-    group_chunks = dtypes.int64(gm_metadata[WARPED_GROUP_CHUNKS])
-    groups_total = dtypes.int64(gm_metadata[HEADER_STAGE12_ROUND_NUM])
-    slot_stride = head_total * group_chunks
-    producer_core_num = dtypes.int64(gm_metadata[WARPED_PRODUCER_CORES])
-    consumer_core_num = block_num - producer_core_num
-    dv_splits = dtypes.int64(gm_metadata[WARPED_VALUE_SPLITS])
-    consumer_items = head_total * dv_splits
-    # Consumer blocks do not use Q/K exchange; reserve only that unused suffix.
-    flags = gm_qk_exchange[producer_core_num, 0, None, None].flatten().view(dtype=dtypes.int32)
-    if block_idx == 0:
-        _warped_clear_flags(flags)
-    # Exactly one all-core initialization barrier before the teams diverge.
-    _stage_boundary_reset(STAGE2_BOUNDARY_FLAG_ID)
-    if block_idx < producer_core_num:
-        onchip_rewind(reset_sync_id=False)
-        for group_idx in range(0, groups_total):
-            slot = group_idx % 2
-            if group_idx >= 2:
-                release_first = 0
-                release_end = consumer_core_num
-                # A shortened final group repacks head slots. Release the whole old window:
-                # it protects both old ready-flag generations and every overwritten byte.
-                if consumer_items >= consumer_core_num and head_total * group_chunks >= producer_core_num and (group_idx + 1) * group_chunks <= chunks_total:
-                    old_first_task = block_idx * (head_total * group_chunks) // producer_core_num
-                    old_end_task = (block_idx + 1) * (head_total * group_chunks) // producer_core_num
-                    first_item = (old_first_task // group_chunks) * dv_splits
-                    end_item = ((old_end_task - 1) // group_chunks + 1) * dv_splits
-                    release_first = ((first_item + 1) * consumer_core_num - 1) // consumer_items
-                    release_end = (end_item * consumer_core_num + consumer_items - 1) // consumer_items
-                _warped_wait_all(flags, 2 * producer_core_num + slot * consumer_core_num + release_first, release_end - release_first, group_idx - 1, True)
-            group_start = group_idx * group_chunks
-            group_count = group_chunks
-            if group_start + group_count > chunks_total:
-                group_count = chunks_total - group_start
-            workspace_base = slot * slot_stride
-            task_count = head_total * group_count
-            task_start = block_idx * task_count // producer_core_num
-            task_end = (block_idx + 1) * task_count // producer_core_num
-            tail_group = group_start + group_count == chunks_total
-            tail_rows = seq_len - (chunks_total - 1) * CHUNK_SIZE
-            _run_stage1_body(
-                tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
-                gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
-                gm_U, gm_w, gm_identity16, workspace_base, batch_count,
-                head_total, chunks_total, seq_len, 0, group_start, group_count,
-                group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, vector_type=vector_type,
-            )
-            _warped_pair_finish()
-            cube_store_bypass(flags.ptr(slot * producer_core_num + block_idx), dtypes.int32(group_idx + 1))
-            _rewind_buffers()
-    else:
-        onchip_rewind(reset_sync_id=False)
-        consumer = block_idx - producer_core_num
-        for group_idx in range(0, groups_total):
-            slot = group_idx % 2
-            group_start = group_idx * group_chunks
-            group_count = group_chunks
-            if group_start + group_count > chunks_total:
-                group_count = chunks_total - group_start
-            ready_first = 0
-            ready_end = producer_core_num
-            if consumer_items >= consumer_core_num and head_total * group_count >= producer_core_num:
-                item_first = consumer * consumer_items // consumer_core_num
-                item_end = (consumer + 1) * consumer_items // consumer_core_num
-                first_task = (item_first // dv_splits) * group_count
-                end_task = ((item_end - 1) // dv_splits + 1) * group_count
-                ready_first = ((first_task + 1) * producer_core_num - 1) // (head_total * group_count)
-                ready_end = (end_task * producer_core_num + head_total * group_count - 1) // (head_total * group_count)
-            _warped_wait_all(flags, slot * producer_core_num + ready_first, ready_end - ready_first, group_idx + 1)
-            resources = _StageTwoResources()
-            if dv_splits == 4:
-                _run_stage2_body(
-                    gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                    gm_state_in, gm_state_out, gm_Mqk,
-                    workspace_task_base=slot * slot_stride, dv_base=32, head_base=0,
-                    head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                    group_start=group_start, group_count=group_count, eff_group=group_count,
-                    logical_core_num=block_num, item_start=consumer * (head_total * 4) // consumer_core_num, item_end=(consumer + 1) * (head_total * 4) // consumer_core_num,
-                    resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                )
-            elif dv_splits == 2:
-                if seq_len % CHUNK_SIZE == 0:
-                    _run_stage2_seed_body(
-                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                        gm_state_in, gm_state_out, gm_Mqk,
-                        workspace_task_base=slot * slot_stride, dv_base=64, head_base=0,
-                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                        group_start=group_start, group_count=group_count, eff_group=group_count,
-                        logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
-                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                    )
-                else:
-                    _run_stage2_body(
-                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                        gm_state_in, gm_state_out, gm_Mqk,
-                        workspace_task_base=slot * slot_stride, dv_base=64, head_base=0,
-                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                        group_start=group_start, group_count=group_count, eff_group=group_count,
-                        logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
-                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                    )
-            else:
-                if seq_len % CHUNK_SIZE == 0:
-                    _run_stage2_seed_body(
-                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                        gm_state_in, gm_state_out, gm_Mqk,
-                        workspace_task_base=slot * slot_stride, dv_base=128, head_base=0,
-                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                        group_start=group_start, group_count=group_count, eff_group=group_count,
-                        logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
-                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                    )
-                else:
-                    _run_stage2_body(
-                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                        gm_state_in, gm_state_out, gm_Mqk,
-                        workspace_task_base=slot * slot_stride, dv_base=128, head_base=0,
-                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                        group_start=group_start, group_count=group_count, eff_group=group_count,
-                        logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
-                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                    )
-            _warped_pair_finish()
-            release_index = 2 * producer_core_num + slot * consumer_core_num + consumer
-            cube_store_bypass(flags.ptr(release_index), dtypes.int32(group_idx + 1))
-            _rewind_buffers()
 
 
-@jit
-def _warped_required_workspace(gm_V, gm_metadata):
-    heads = gm_V.shape[0] * gm_V.shape[1]
-    required = dtypes.int64(862)
-    if heads >= 1 and heads <= 384:
-        group = dtypes.int64(gm_metadata[WARPED_GROUP_CHUNKS])
-        chunks = (gm_V.shape[2] + CHUNK_SIZE - 1) // CHUNK_SIZE
-        first = chunks
-        if first > group:
-            first = group
-        required = heads * first
-        if chunks > group:
-            second = chunks - group
-            if second > group:
-                second = group
-            required = heads * (group + second)
-    return required
 
 
 @jit
@@ -3408,8 +3412,235 @@ def run_staged_flash_kda(
     _run_staged_serial(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=vector_type)
 
 
+
+
+# Tail-aware stage-two scheduling.
 @jit
-def run_warped_flash_kda(
+def _full_stage2_chunks(seq_len, group_start, group_count):
+    full_count = group_count
+    if seq_len % CHUNK_SIZE != 0:
+        if group_start + group_count == (seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE:
+            full_count = full_count - 1
+    return full_count
+
+
+@jit
+def _run_stage2_prefill_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, *, workspace_task_base: int, dv_base: int, head_base: int, head_count: int, chunks_total: int, seq_len: int, group_start: int, group_count: int, eff_group: int, logical_core_num: int, item_start: int, item_end: int, resources, state_batch, direct_u_nz: bool=False, early_u_delta: bool=False, seed_resources):
+    full_count = _full_stage2_chunks(seq_len, group_start, group_count)
+    if full_count > 0:
+        _run_stage2_seed_shared_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, workspace_task_base=workspace_task_base, dv_base=dv_base, head_base=head_base, head_count=head_count, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=full_count, eff_group=eff_group, logical_core_num=logical_core_num, item_start=item_start, item_end=item_end, resources=resources, state_batch=state_batch, direct_u_nz=direct_u_nz, early_u_delta=early_u_delta, seed_resources=seed_resources)
+    if full_count < group_count:
+        if full_count > 0:
+            _warped_pair_finish()
+        _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, workspace_task_base=workspace_task_base + full_count, dv_base=dv_base, head_base=head_base, head_count=head_count, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start + full_count, group_count=group_count - full_count, eff_group=eff_group, logical_core_num=logical_core_num, item_start=item_start, item_end=item_end, resources=resources, state_batch=state_batch, direct_u_nz=direct_u_nz, early_u_delta=early_u_delta)
+
+
+@jit
+def _run_stage2_seed_shared_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, *, workspace_task_base: int, dv_base: int, head_base: int, head_count: int, chunks_total: int, seq_len: int, group_start: int, group_count: int, eff_group: int, logical_core_num: int, item_start: int, item_end: int, resources, state_batch, direct_u_nz: bool=False, early_u_delta: bool=False, seed_resources):
+    block_idx = get_block_idx()
+    subblock_idx = get_subblock_id()
+    num_dv_base = SUPPORTED_HEAD_DIM // dv_base
+    half_dk = D_HALF
+    u_row_block = CHUNK_SIZE // 2
+    q_l1 = resources.q_l1
+    w_l1 = resources.w_l1
+    k_restored_l1 = resources.k_restored_l1
+    mqk_l1 = resources.mqk_l1
+    state_l1 = resources.state_l1
+    u_l1 = seed_resources.u_seed_l1
+    s2_matmul = StageTwoMatmul(dv_base=dv_base, shared=resources.matmul)
+    gamma_ub = resources.gamma_ub
+    tmp_delta = resources.tmp_delta.flatten()[0:dv_base * half_dk,].reshape((dv_base, half_dk))
+    s2_vector = StageTwoVector(u_row_block=u_row_block, dv_base=dv_base, shared=resources.vector)
+    if block_idx < logical_core_num and item_start < item_end:
+        seed_resources.produce_seed_identity(resources.u_l1, subblock_idx)
+        identity_seed = resources.u_l1.next_read()[0:CHUNK_SIZE, 0:CHUNK_SIZE]
+        for item in range(item_start, item_end):
+            head_id, dv_idx = idx2crd(item, [head_count, num_dv_base])
+            seq_idx = head_base + head_id
+            state_head_idx = seq_idx
+            actual_state_batch = dtypes.int64(state_batch)
+            if state_batch < 0:
+                state_heads = gm_state_out.shape[1]
+                actual_state_batch = seq_idx // state_heads
+                state_head_idx = seq_idx - actual_state_batch * state_heads
+            write_state_ref = gm_state_out[actual_state_batch, state_head_idx, None, None]
+            first_linear = workspace_task_base + seq_idx * eff_group
+            first_w_chunk = tile_slice(gm_w, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (first_linear, 0))
+            first_q_chunk = tile_slice(gm_q_decayed, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (first_linear, 0))
+            first_k_restored_chunk = tile_slice(gm_k_restored, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (first_linear, 0))
+            first_mqk_tile = tile_slice(gm_Mqk, (CHUNK_SIZE, CHUNK_SIZE), (first_linear, 0))
+            first_gamma_col_full = tile_slice(gm_gamma, (SUPPORTED_HEAD_DIM, 1), (first_linear, 0))
+            first_gamma_col = tile_slice(first_gamma_col_full, (half_dk, 1), (subblock_idx, 0))
+            first_u_tile_full = tile_slice(gm_U, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (first_linear, 0))
+            first_u_tile = tile_slice(first_u_tile_full, (CHUNK_SIZE, dv_base), (0, dv_idx))
+            s2_matmul.load_k_cumdecay(w_l1, first_w_chunk)
+            s2_matmul.load_q_decayed(q_l1, first_q_chunk)
+            s2_matmul.load_k_restored(k_restored_l1, first_k_restored_chunk)
+            s2_matmul.load_mqk(mqk_l1, first_mqk_tile)
+            if group_start == 0:
+                in_state_ref = gm_state_in[actual_state_batch, state_head_idx, None, None]
+                first_state_rows = tile_slice(in_state_ref, (dv_base, half_dk), (dv_idx, subblock_idx))
+                s2_vector.load_initial_state_and_write_l1(first_state_rows, state_l1, subblock_idx)
+            else:
+                first_state_rows = tile_slice(write_state_ref, (dv_base, half_dk), (dv_idx, subblock_idx))
+                s2_vector.load_initial_state_and_write_l1(first_state_rows, state_l1, subblock_idx)
+            s2_vector.load_gamma_col(gamma_ub, first_gamma_col)
+            seed_resources.load_u_pre(first_u_tile)
+            for chunk_id in range(0, group_count):
+                k = group_start + chunk_id
+                linear = workspace_task_base + seq_idx * eff_group + chunk_id
+                valid_rows = CHUNK_SIZE
+                if k + 1 == chunks_total:
+                    valid_rows = seq_len - k * CHUNK_SIZE
+                o_chunk = _o_head_chunk_tile(gm_O, seq_idx, k, dv_base, dv_idx, valid_rows)
+                if chunk_id + 1 < group_count:
+                    next_linear = linear + 1
+                    next_q_chunk = tile_slice(gm_q_decayed, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
+                    next_w_chunk = tile_slice(gm_w, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
+                    next_gamma_col_full = tile_slice(gm_gamma, (SUPPORTED_HEAD_DIM, 1), (next_linear, 0))
+                    next_gamma_col = tile_slice(next_gamma_col_full, (half_dk, 1), (subblock_idx, 0))
+                    s2_matmul.load_q_decayed(q_l1, next_q_chunk)
+                    s2_matmul.load_k_cumdecay(w_l1, next_w_chunk)
+                    s2_vector.load_gamma_col(gamma_ub, next_gamma_col)
+                    next_u_tile_full = tile_slice(gm_U, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
+                    next_u_tile = tile_slice(next_u_tile_full, (CHUNK_SIZE, dv_base), (0, dv_idx))
+                    seed_resources.load_u_pre(next_u_tile)
+                    next_k_restored_chunk = tile_slice(gm_k_restored, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
+                    next_mqk_tile = tile_slice(gm_Mqk, (CHUNK_SIZE, CHUNK_SIZE), (next_linear, 0))
+                    s2_matmul.load_k_restored(k_restored_l1, next_k_restored_chunk)
+                    s2_matmul.load_mqk(mqk_l1, next_mqk_tile)
+                s2_matmul.load_state(state_l1)
+                s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1, identity_seed)
+                s2_matmul.accumulate_w_state_seed(w_l1)
+                s2_matmul.publish_seeded_u(u_l1)
+                s2_matmul.compute_q_state(q_l1)
+                s2_matmul.load_k_restored_operand(k_restored_l1, valid_rows)
+                s2_matmul.load_mqk_operand(mqk_l1, valid_rows)
+                u_slot = u_l1.next_read()
+                s2_matmul.update_state(u_slot, valid_rows)
+                s2_matmul.store_state_delta(tmp_delta)
+                s2_matmul.accumulate_mqk_u(u_slot, valid_rows)
+                s2_matmul.store_output(o_chunk)
+                if chunk_id + 1 < group_count:
+                    s2_vector.update_and_publish_state(tmp_delta, gamma_ub, state_l1, subblock_idx)
+                else:
+                    s2_vector.scale_and_add_delta(tmp_delta, gamma_ub)
+                    state_rows = tile_slice(write_state_ref, (dv_base, half_dk), (dv_idx, subblock_idx))
+                    s2_vector.store_state_to_gm(state_rows)
+
+
+@jit
+def _run_stage2_round_tail(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, gm_o, gm_state_in, gm_state_out, gm_mqk, gm_metadata, *, dv_base: int, value_heads, active_batch_num, batch_idx_base, storage_batch_idx_base, token_start_base, valid_seq_len_base, chunk_start_base, chunk_num_base, stage1_task_prefix_base, stage2_task_prefix_base, stage2_core_start, stage2_core_end, logical_core_num, resources):
+    for active_batch_idx in range(0, active_batch_num):
+        prefix_start = gm_metadata[stage2_task_prefix_base + active_batch_idx]
+        prefix_end = gm_metadata[stage2_task_prefix_base + active_batch_idx + 1]
+        intersection_start = stage2_core_start
+        if intersection_start < prefix_start:
+            intersection_start = prefix_start
+        intersection_end = stage2_core_end
+        if intersection_end > prefix_end:
+            intersection_end = prefix_end
+        item_start = 0
+        item_end = 0
+        if intersection_start < intersection_end:
+            item_start = intersection_start - prefix_start
+            item_end = intersection_end - prefix_start
+        logical_batch = gm_metadata[batch_idx_base + active_batch_idx]
+        storage_batch = gm_metadata[storage_batch_idx_base + active_batch_idx]
+        token_start = gm_metadata[token_start_base + active_batch_idx]
+        seq_len = dtypes.int64(gm_metadata[valid_seq_len_base + active_batch_idx])
+        group_start = gm_metadata[chunk_start_base + active_batch_idx]
+        chunk_num_per_group = gm_metadata[chunk_num_base + active_batch_idx]
+        chunks_total = (seq_len + (CHUNK_SIZE - 1)) // CHUNK_SIZE
+        token_stop = token_start + seq_len
+        o = gm_o[storage_batch, None, token_start:token_stop, None]
+        workspace_slot_start = gm_metadata[stage1_task_prefix_base + active_batch_idx]
+        if const_expr(dv_base >= 64):
+            seed_resources = _StageTwoSeedResources(dv_base=dv_base)
+            if seq_len % CHUNK_SIZE == 0:
+                _run_stage2_seed_shared_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, o, gm_state_in, gm_state_out, gm_mqk, workspace_task_base=workspace_slot_start, dv_base=dv_base, head_base=0, head_count=value_heads, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=chunk_num_per_group, eff_group=chunk_num_per_group, logical_core_num=logical_core_num, item_start=item_start, item_end=item_end, resources=resources, state_batch=logical_batch, seed_resources=seed_resources)
+            elif seq_len >= 2048:
+                _run_stage2_prefill_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, o, gm_state_in, gm_state_out, gm_mqk, workspace_task_base=workspace_slot_start, dv_base=dv_base, head_base=0, head_count=value_heads, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=chunk_num_per_group, eff_group=chunk_num_per_group, logical_core_num=logical_core_num, item_start=item_start, item_end=item_end, resources=resources, state_batch=logical_batch, seed_resources=seed_resources)
+            else:
+                _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, o, gm_state_in, gm_state_out, gm_mqk, workspace_task_base=workspace_slot_start, dv_base=dv_base, head_base=0, head_count=value_heads, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=chunk_num_per_group, eff_group=chunk_num_per_group, logical_core_num=logical_core_num, item_start=item_start, item_end=item_end, resources=resources, state_batch=logical_batch)
+        else:
+            _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, o, gm_state_in, gm_state_out, gm_mqk, workspace_task_base=workspace_slot_start, dv_base=dv_base, head_base=0, head_count=value_heads, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=chunk_num_per_group, eff_group=chunk_num_per_group, logical_core_num=logical_core_num, item_start=item_start, item_end=item_end, resources=resources, state_batch=logical_batch)
+
+
+@jit
+def _run_stage2_dynamic_tail(
+    gm_k_restored,
+    gm_gamma,
+    gm_q_decayed,
+    gm_w,
+    gm_u,
+    gm_o,
+    gm_state_in,
+    gm_state_out,
+    gm_mqk,
+    gm_metadata,
+    *,
+    dv_splits_num,
+    value_heads,
+    active_batch_num,
+    batch_idx_base,
+    storage_batch_idx_base,
+    token_start_base,
+    valid_seq_len_base,
+    chunk_start_base,
+    chunk_num_base,
+    stage1_task_prefix_base,
+    stage2_task_prefix_base,
+    stage2_core_start,
+    stage2_core_end,
+    logical_core_num,
+):
+    resources = _StageTwoResources()
+    if dv_splits_num == 1:
+        _run_stage2_round_tail(
+            gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, gm_o, gm_state_in, gm_state_out, gm_mqk, gm_metadata,
+            dv_base=128, value_heads=value_heads, active_batch_num=active_batch_num, batch_idx_base=batch_idx_base,
+            storage_batch_idx_base=storage_batch_idx_base, token_start_base=token_start_base,
+            valid_seq_len_base=valid_seq_len_base, chunk_start_base=chunk_start_base, chunk_num_base=chunk_num_base,
+            stage1_task_prefix_base=stage1_task_prefix_base, stage2_task_prefix_base=stage2_task_prefix_base,
+            stage2_core_start=stage2_core_start, stage2_core_end=stage2_core_end, logical_core_num=logical_core_num,
+            resources=resources,
+        )
+    elif dv_splits_num == 2:
+        _run_stage2_round_tail(
+            gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, gm_o, gm_state_in, gm_state_out, gm_mqk, gm_metadata,
+            dv_base=64, value_heads=value_heads, active_batch_num=active_batch_num, batch_idx_base=batch_idx_base,
+            storage_batch_idx_base=storage_batch_idx_base, token_start_base=token_start_base,
+            valid_seq_len_base=valid_seq_len_base, chunk_start_base=chunk_start_base, chunk_num_base=chunk_num_base,
+            stage1_task_prefix_base=stage1_task_prefix_base, stage2_task_prefix_base=stage2_task_prefix_base,
+            stage2_core_start=stage2_core_start, stage2_core_end=stage2_core_end, logical_core_num=logical_core_num,
+            resources=resources,
+        )
+    elif dv_splits_num == 4:
+        _run_stage2_round_tail(
+            gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, gm_o, gm_state_in, gm_state_out, gm_mqk, gm_metadata,
+            dv_base=32, value_heads=value_heads, active_batch_num=active_batch_num, batch_idx_base=batch_idx_base,
+            storage_batch_idx_base=storage_batch_idx_base, token_start_base=token_start_base,
+            valid_seq_len_base=valid_seq_len_base, chunk_start_base=chunk_start_base, chunk_num_base=chunk_num_base,
+            stage1_task_prefix_base=stage1_task_prefix_base, stage2_task_prefix_base=stage2_task_prefix_base,
+            stage2_core_start=stage2_core_start, stage2_core_end=stage2_core_end, logical_core_num=logical_core_num,
+            resources=resources,
+        )
+    else:
+        _run_stage2_round_tail(
+            gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_u, gm_o, gm_state_in, gm_state_out, gm_mqk, gm_metadata,
+            dv_base=16, value_heads=value_heads, active_batch_num=active_batch_num, batch_idx_base=batch_idx_base,
+            storage_batch_idx_base=storage_batch_idx_base, token_start_base=token_start_base,
+            valid_seq_len_base=valid_seq_len_base, chunk_start_base=chunk_start_base, chunk_num_base=chunk_num_base,
+            stage1_task_prefix_base=stage1_task_prefix_base, stage2_task_prefix_base=stage2_task_prefix_base,
+            stage2_core_start=stage2_core_start, stage2_core_end=stage2_core_end, logical_core_num=logical_core_num,
+            resources=resources,
+        )
+
+
+@jit
+def _run_staged_serial_tail(
     gm_K: Tensor,
     gm_V: Tensor,
     gm_Q: Tensor,
@@ -3434,31 +3665,618 @@ def run_warped_flash_kda(
     *,
     vector_type=StageOneVector,
 ):
-    head_count = gm_V.shape[0] * gm_V.shape[1]
-    chunks_total = (gm_V.shape[2] + CHUNK_SIZE - 1) // CHUNK_SIZE
+    block_idx = get_block_idx()
+    block_num = get_block_num()
+    metadata_status = gm_metadata[HEADER_STATUS]
+    metadata_core_num = gm_metadata[HEADER_CORE_NUM]
     if (
-        get_block_num() >= 2 and get_block_num() <= MAX_AIC_CORES
-        and head_count >= 1 and head_count <= 384
-        and gm_state_in.shape[0] == gm_V.shape[0] and gm_state_in.shape[1] == gm_V.shape[1]
-        and gm_Q.shape[1] == gm_K.shape[1] and gm_K.shape[1] > 0 and gm_V.shape[1] % gm_K.shape[1] == 0
-        and gm_metadata.shape[0] >= WARPED_WORDS
-        and gm_metadata[HEADER_MAGIC] == MAGIC
+        gm_metadata[HEADER_MAGIC] == MAGIC
         and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION
-        and gm_metadata[HEADER_STATUS] == STATUS_OK
-        and gm_metadata[HEADER_CORE_NUM] == get_block_num()
-        and gm_metadata[HEADER_BATCH] == gm_V.shape[0]
-        and gm_metadata[HEADER_TEMPLATE] == TEMPLATE_WARPED
-        and gm_metadata[WARPED_SEQUENCE_LENGTH] == gm_V.shape[2]
-        and gm_metadata[WARPED_PRODUCER_CORES] >= 1
-        and gm_metadata[WARPED_PRODUCER_CORES] < get_block_num()
-        and (gm_metadata[WARPED_VALUE_SPLITS] == 1 or gm_metadata[WARPED_VALUE_SPLITS] == 2 or gm_metadata[WARPED_VALUE_SPLITS] == 4)
-        and gm_metadata[WARPED_GROUP_CHUNKS] >= 1
-        and gm_metadata[WARPED_GROUP_CHUNKS] <= (WORKSPACE_SLOTS // (2 * gm_metadata[WARPED_PRODUCER_CORES]) * gm_metadata[WARPED_PRODUCER_CORES]) // head_count
-        and gm_metadata[HEADER_STAGE12_ROUND_NUM] == (chunks_total - 1) // gm_metadata[WARPED_GROUP_CHUNKS] + 1
-        and gm_w.shape[0] >= _warped_required_workspace(gm_V, gm_metadata) * CHUNK_SIZE
+        and (metadata_status == STATUS_OK)
+        and (metadata_core_num == block_num)
+        and (gm_metadata[HEADER_TEMPLATE] == TEMPLATE_STAGED)
     ):
-        onchip_rewind(reset_sync_id=True)
-        _run_warped_groups(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=vector_type)
+        stage12_round_num = gm_metadata[HEADER_STAGE12_ROUND_NUM]
+        for global_round_idx in range(0, stage12_round_num):
+            record = gm_metadata[HEADER_WORDS + global_round_idx]
+            active_batch_num = gm_metadata[record + 1]
+            batch_idx_base = record + 2
+            storage_batch_idx_base = batch_idx_base + active_batch_num
+            token_start_base = storage_batch_idx_base + active_batch_num
+            valid_seq_len_base = token_start_base + active_batch_num
+            group_num_index = valid_seq_len_base + active_batch_num
+            chunk_start_base = group_num_index + 1
+            chunk_num_base = chunk_start_base + active_batch_num
+            stage1_task_prefix_base = chunk_num_base + active_batch_num
+            stage1_core_ranges_base = stage1_task_prefix_base + active_batch_num + 1
+            dv_splits_num_base = stage1_core_ranges_base + MAX_AIC_CORES * 2
+            stage2_task_prefix_base = dv_splits_num_base + active_batch_num
+            stage2_core_ranges_base = stage2_task_prefix_base + active_batch_num + 1
+            stage1_core_range_word = stage1_core_ranges_base + block_idx * 2
+            stage1_core_start = gm_metadata[stage1_core_range_word]
+            stage1_core_end = gm_metadata[stage1_core_range_word + 1]
+            for active_batch_idx in range(0, active_batch_num):
+                prefix_start = gm_metadata[stage1_task_prefix_base + active_batch_idx]
+                prefix_end = gm_metadata[stage1_task_prefix_base + active_batch_idx + 1]
+                intersection_start = stage1_core_start
+                if intersection_start < prefix_start:
+                    intersection_start = prefix_start
+                intersection_end = stage1_core_end
+                if intersection_end > prefix_end:
+                    intersection_end = prefix_end
+                task_start = 0
+                task_end = 0
+                if intersection_start < intersection_end:
+                    task_start = intersection_start - prefix_start
+                    task_end = intersection_end - prefix_start
+                storage_batch = gm_metadata[storage_batch_idx_base + active_batch_idx]
+                token_start = gm_metadata[token_start_base + active_batch_idx]
+                seq_len = dtypes.int64(gm_metadata[valid_seq_len_base + active_batch_idx])
+                group_start = gm_metadata[chunk_start_base + active_batch_idx]
+                chunk_num_per_group = gm_metadata[chunk_num_base + active_batch_idx]
+                chunks_total = (seq_len + (CHUNK_SIZE - 1)) // CHUNK_SIZE
+                tail_rows = seq_len - (chunks_total - 1) * CHUNK_SIZE
+                tail_group = group_start + chunk_num_per_group == chunks_total
+                token_stop = token_start + seq_len
+                k = gm_K[storage_batch, None, token_start:token_stop, None]
+                v = gm_V[storage_batch, None, token_start:token_stop, None]
+                q = gm_Q[storage_batch, None, token_start:token_stop, None]
+                beta = gm_beta[storage_batch, None, token_start:token_stop, None]
+                gate = gm_g[storage_batch, None, token_start:token_stop, None]
+                value_heads = v.shape[1]
+                _run_stage1_body(
+                    tail_group, tail_rows, k, v, q, beta, gate, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_q_decayed,
+                    gm_Mqk, gm_k_restored, gm_gamma, gm_U, gm_w, gm_identity16, prefix_start, value_heads, value_heads,
+                    chunks_total, seq_len, 0, group_start, chunk_num_per_group, chunk_num_per_group, block_num,
+                    task_start, task_end, scale_value, lower_bound, vector_type=vector_type,
+                )
+            _stage_boundary_reset(STAGE1_BOUNDARY_FLAG_ID)
+            stage2_core_range_word = stage2_core_ranges_base + block_idx * 2
+            stage2_core_start = gm_metadata[stage2_core_range_word]
+            stage2_core_end = gm_metadata[stage2_core_range_word + 1]
+            round_dv_splits_num = gm_metadata[dv_splits_num_base]
+            _run_stage2_dynamic_tail(
+                gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, gm_metadata,
+                dv_splits_num=round_dv_splits_num, value_heads=gm_V.shape[1], active_batch_num=active_batch_num,
+                batch_idx_base=batch_idx_base, storage_batch_idx_base=storage_batch_idx_base,
+                token_start_base=token_start_base, valid_seq_len_base=valid_seq_len_base,
+                chunk_start_base=chunk_start_base, chunk_num_base=chunk_num_base,
+                stage1_task_prefix_base=stage1_task_prefix_base, stage2_task_prefix_base=stage2_task_prefix_base,
+                stage2_core_start=stage2_core_start, stage2_core_end=stage2_core_end, logical_core_num=block_num,
+            )
+            if global_round_idx + 1 < stage12_round_num:
+                _stage_boundary_reset(STAGE2_BOUNDARY_FLAG_ID)
+            cube_sync_all()
+            vec_sync_all()
+
+
+@jit
+def run_staged_flash_kda_tail(
+    gm_K: Tensor,
+    gm_V: Tensor,
+    gm_Q: Tensor,
+    gm_beta: Tensor,
+    gm_g: Tensor,
+    gm_qk_exchange: Tensor,
+    gm_A_log: Tensor,
+    gm_dt_bias: Tensor,
+    gm_k_restored: Tensor,
+    gm_gamma: Tensor,
+    gm_q_decayed: Tensor,
+    gm_w: Tensor,
+    gm_Mqk: Tensor,
+    gm_U: Tensor,
+    gm_O: Tensor,
+    gm_state_in: Tensor,
+    gm_state_out: Tensor,
+    gm_identity16: Tensor,
+    gm_metadata: Tensor,
+    scale_value: float,
+    lower_bound: float,
+    *,
+    vector_type=StageOneVector,
+):
+    onchip_rewind(reset_sync_id=True)
+    _run_staged_serial_tail(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=vector_type)
+
+
+# Pipeline1 stage-one implementation and scheduling.
+def _init_pipeline1_legacy(self, *, scale_value, subblock_idx):
+    self.scale_value = scale_value
+    self.subblock_idx = subblock_idx
+    self.ub_q = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
+    self.ub_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
+    self.ub_qk_exchange = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
+    self.ub_diag_inv_nz = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1, physical_layout=make_layout((4, 2, 16, 16), stride=(528, 256, 16, 1)), data_format='nz').next_write()
+    self.ub_inverse_input_full = Buffer(MemLoc.UB, dtypes.float32, make_layout((32, 64)))
+    self.ub_inverse_prefix = Buffer(MemLoc.UB, dtypes.float32, make_layout((16, 32)))
+    self.ub_inverse_indices = reinterpret(self.ub_inverse_prefix, layout=make_layout((2, 32)), offset=11 * 32 * 4, dtype=dtypes.uint32)
+    self.ub_g_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
+    self.ub_dt_bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((128,)))
+    self.ub_alpha = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1,)), depth=1).next_write()
+    self.ub_beta_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, 1)), depth=1).next_write()
+    self.ub_beta = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, 1)))
+    self.ub_v_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
+    self.ub_gamma_c = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)), depth=1).next_write()
+    self.ub_cs_snapshot = [Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
+    self.ub_mqk = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((32, 64)), depth=2)
+    self.ub_bf16_nz = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((32, 128)), depth=2, physical_layout=make_layout((8, 2, 16, 16), stride=(528, 256, 16, 1)), data_format='nz')
+    self.ub_cast_bf16 = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
+    self.ub_mqk_bf16 = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
+    self.ub_raw_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
+    self.ub_kkt = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
+    self.ub_kkt_nz = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1, physical_layout=make_layout(((CHUNK_SIZE + 16 - 1) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)), data_format='nz').next_write()
+    self.ub_per_d_nd = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, D_HALF)), depth=2)
+    self.ub_per_d_nz = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, D_HALF)), depth=2, physical_layout=make_layout(((D_HALF + 16 - 1) // 16, (NEUMANN_BLOCK_SIZE + 15) // 16, 16, 16), stride=((NEUMANN_BLOCK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)), data_format='nz')
+    self.l1_per_d_operand = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
+    self.beta_packet = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((64, 256)), depth=1).next_write()
+    self.l1_K_decayed_beta_for_W = self.beta_packet[0:64, 0:128]
+    self.l1_v_beta = self.beta_packet[0:64, 128:256]
+    self.ub_pair_score_fast = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((32, 512)), physical_layout=make_layout((32, 2, 16, 16), stride=(528, 256, 16, 1)), data_format='nz')
+    self.ub_shared_score_nz = reinterpret(self.ub_pair_score_fast, layout=make_layout((128, 128)), data_format='nz', physical_layout=make_layout((8, 8, 16, 16), stride=(2064, 256, 16, 1)))
+
+
+class StageOneMatmulPipeline1(StageOneMatmul):
+    """Original P1 inverse composition and early score publication."""
+
+    @jit
+    def compute_pair_inverse(self, vector, identity, inverse_index):
+        vector.compute_diagonal_inverse16(self, inverse_index)
+        self.compute_pair_inverse_from_ready(identity)
+
+
+    @jit
+    def compute_pair_inverse_from_ready(self, identity):
+        negative = self.neumann_power_handoff_l1
+        diagonal = self.tile_inv_l1
+        self.issue_odd_lower_even_inv_full64(negative, diagonal)
+        self.begin_mmad_raw_l0ab_db_packed64(self.raw_l0c_aux, init_c=True, unit_flag=3)
+        self.fixpipe_packed64_full_to_half_l1(self.tile_power_l1, self.raw_l0c_aux)
+        left = self.raw_l0a_db.next_write()
+        right = self.raw_l0b_db.next_write()
+        mem_copy(left, self.zero_l1)
+        for block in range_constexpr(NEUMANN_DIAG_BLOCK_NUM):
+            source = tile_slice(diagonal, (NEUMANN_BLOCK_SIZE, NEUMANN_BLOCK_SIZE), (block, block))
+            target = reinterpret(left, layout=make_layout((NEUMANN_BLOCK_SIZE, NEUMANN_BLOCK_SIZE)), offset=self.l0_matrix_block_offset_elems(block, block) * 2, physical_layout=make_layout(((NEUMANN_BLOCK_SIZE + 15) // 16, (NEUMANN_BLOCK_SIZE + 15) // 16, 16, 16), stride=left.physical_layout.stride))
+            mem_copy(target, source)
+        mem_copy(reinterpret(right, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), data_format='nz'), identity.permute(1, 0))
+        self._load_packed16_pair_to_full64_l0b_trans_with_gap(self.tile_power_l1, right, src0_row_block=1, src0_col_block=0, src1_row_block=3, src1_col_block=2, dst_offset_elems=4 * 256, dst_gap_fractals=self.c64_odd_even_pair_dst_gap_fractals())
+        self.begin_mmad_raw_l0ab_db_packed64(self.raw_l0c_main, init_c=True, unit_flag=3)
+        mem_copy(self.packed_inv64_l1, self.raw_l0c_main, options=copy_options(unit_flag=2))
+        self.compose_odd_even_lower32_to64_accum_full64(negative, self.packed_inv64_l1)
+
+
+    @jit
+    def prepare_fast_score_inputs(self, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf):
+        self.score_scale = vector.scale_value
+        destination = self.l1_score_ring.next_write()
+        fast_destination = reinterpret(destination, layout=make_layout((64, 512)), data_format='nz', physical_layout=make_layout((32, 4, 16, 16)))
+        vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 0)
+        vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 1)
+        vector.publish_pair_scores(fast_destination)
+        source = reinterpret(self.l1_score_ring.next_read(), layout=make_layout((64, 512)), data_format='nz', physical_layout=make_layout((32, 4, 16, 16)))
+        return source
+
+
+    @jit
+    def compute_per16_scores(self, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, inverse_index, buffer_parity):
+        self.score_scale = vector.scale_value
+        destination = self.l1_score_ring.next_write()
+        vector.pack_per16_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 0, destination)
+        vector.pack_per16_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 1, destination)
+        self.l1_shared_score_cache = self.l1_score_ring.next_read()
+        self.issue_per16_cached_scores()
+
+
+class StageOneVectorRow32Pipeline1(StageOneVectorRow32):
+    """Owned full-pitch N32 survives current-score FIX through delayed D16."""
+
+    def __init__(self, *, scale_value, subblock_idx):
+        _init_pipeline1_legacy(self, scale_value=scale_value, subblock_idx=subblock_idx)
+        self.ub_q = [x.reshape((32, 128)) for x in self.ub_q]
+        self.ub_k = [x.reshape((32, 128)) for x in self.ub_k]
+        self.ub_g_raw = self.ub_g_raw.reshape((32, 128))
+        self.ub_v_raw = self.ub_v_raw.reshape((32, 128))
+        self.ub_cs_snapshot = [x.reshape((32, 128)) for x in self.ub_cs_snapshot]
+        self.ub_raw_k = [x.reshape((32, 128)) for x in self.ub_raw_k]
+        self.ub_cast_bf16 = self.ub_cast_bf16.reshape((32, 128))
+        self.pair_refs = self.ub_qk_exchange.flatten()[768:1280,].reshape((4, 128))
+        self.pair_totals = [self.ub_qk_exchange.flatten()[1280:1408,], self.ub_qk_exchange.flatten()[1408:1536,]]
+        self.pair_offsets = [self.ub_qk_exchange.flatten()[1600:1728,], self.ub_qk_exchange.flatten()[1728:1856,]]
+
+    @jit
+    def apply_beta_and_finish_t_for_neumann(
+        self, beta_slot, power_handoff_l1, subblock_base: int, buffer_parity: int
+    ):
+        row_base = subblock_base * HALF_CHUNK_SIZE
+        with vf(mode="simd"):
+            row_mask, _ = update_mask(VL, elem_bits=32)
+            zero_reg = vdups(0.0, dtypes.float32, mask=row_mask)
+            store_mask, _ = update_mask(CHUNK_SIZE, elem_bits=16)
+            nz_stride = self.ub_kkt_nz.physical_layout.stride[0]
+            for row in dsl_range(0, HALF_CHUNK_SIZE, 1, unroll=4):
+                row_off = row * CHUNK_SIZE
+                t_true = vload(self.ub_kkt, row_off)
+                beta_brc = vload_broadcast(beta_slot, row_base + row)
+                t_beta = vmul(t_true, beta_brc, mask=row_mask)
+                tril_mask, _ = update_mask(row_base + row, elem_bits=32)
+                t_tril = vselect_raw(t_beta, zero_reg, cond_mask=tril_mask)
+                neg_t = vmuls(t_tril, -1.0, mask=row_mask)
+                vstore(self.ub_inverse_input_full, row_off, neg_t, row_mask)
+                neg_t_fp16 = vcast(neg_t, dtypes.float16, mask=row_mask)
+                packed = vpack(vreinterpret_lanes(neg_t_fp16, dtypes.uint32), dtypes.uint16)
+                packed_half = vreinterpret(packed, dtypes.float16)
+                vstore_strided(self.ub_kkt_nz, row * 16, packed_half, store_mask, block_stride=nz_stride // 16)
+        self._store_neumann_tmp_to_handoff_l1(power_handoff_l1, subblock_base)
+
+
+    @jit
+    def compute_diagonal_inverse16(self, matmul_stage, chunk_idx):
+        if chunk_idx == 0:
+            with vf(mode="simd"):
+                inverse_fp32, _ = update_mask(CHUNK_SIZE, elem_bits=32)
+                low, _ = update_mask(CHUNK_SIZE, elem_bits=16)
+                zero = vdups(0.0, dtypes.float32, mask=inverse_fp32)
+                inverse_fp16 = vcast(zero, dtypes.float16, mask=inverse_fp32)
+                packed_inverse = vreinterpret(
+                    vpack(vreinterpret_lanes(inverse_fp16, dtypes.uint32), dtypes.uint16), dtypes.float16,
+                )
+                for row in dsl_range(0, HALF_CHUNK_SIZE, 1, unroll=4):
+                    vstore_strided(
+                        self.ub_diag_inv_nz, row * 16, packed_inverse, low,
+                        block_stride=self.ub_diag_inv_nz.physical_layout.stride[0] // 16,
+                    )
+                vmem_bar("vst_vld")
+        for start, count in ((0, 11), (11, 5)):
+            with vf(mode="simd"):
+                self.solve_diagonal_inverse_rows(start, count)
+                vmem_bar("vst_vld")
+        copy_destination = matmul_stage.tile_inv_l1.partition(dim=0, part_id=self.subblock_idx)
+        copy_source = self.ub_diag_inv_nz
+        mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
+
+
+    @jit
+    def solve_diagonal_inverse_rows(self, start, count):
+        """Solve consecutive rows of each 16x16 diagonal inverse with ascending FP32 FMA."""
+        lane_mask, _ = update_mask(32, elem_bits=32)
+        mask_b16, _ = update_mask(32, elem_bits=16)
+        zero = vdups(0.0, dtypes.float32, mask=lane_mask)
+        one = vdups(1.0, dtypes.float32, mask=lane_mask)
+        if const_expr(start == 0):
+            lane_idx = varange(0, dtypes.uint32)
+            block_idx = vbitwise_and(lane_idx, vdups(16, dtypes.uint32), mask=lane_mask)
+            lane_in_block = vbitwise_and(lane_idx, vdups(15, dtypes.uint32), mask=lane_mask)
+            block_base = vadd(vshl(block_idx, 6, mask=lane_mask), block_idx, mask=lane_mask)
+            block_base = vadds(block_base, self.subblock_idx * 32, mask=lane_mask)
+            vstore(self.ub_inverse_indices, 0, lane_in_block, lane_mask)
+            vstore(self.ub_inverse_indices, 32, block_base, lane_mask)
+        else:
+            lane_in_block = vload(self.ub_inverse_indices, 0)
+            block_base = vload(self.ub_inverse_indices, 32)
+        inverse_rows = []
+        for row in range_constexpr(start, start + count):
+            diagonal = veq(lane_in_block, vdups(row, dtypes.uint32), mask=lane_mask)
+            inverse_rows.append(vselect_raw(one, zero, cond_mask=diagonal))
+        if const_expr(start > 0):
+            row_acc0 = inverse_rows[0]
+            row_acc1 = inverse_rows[1]
+            row_acc2 = inverse_rows[2]
+            row_acc3 = inverse_rows[3]
+            row_acc4 = inverse_rows[4]
+            for col in dsl_range(0, start, 1, unroll=1):
+                prefix_inverse = vload(self.ub_inverse_prefix, col * 32)
+                indices = vadds(block_base, (start + 0) * 64 + col, mask=lane_mask)
+                value = vgather(self.ub_inverse_input_full, indices, mask=lane_mask)
+                row_acc0 = vmadd(value, prefix_inverse, row_acc0, mask=lane_mask)
+                indices = vadds(block_base, (start + 1) * 64 + col, mask=lane_mask)
+                value = vgather(self.ub_inverse_input_full, indices, mask=lane_mask)
+                row_acc1 = vmadd(value, prefix_inverse, row_acc1, mask=lane_mask)
+                indices = vadds(block_base, (start + 2) * 64 + col, mask=lane_mask)
+                value = vgather(self.ub_inverse_input_full, indices, mask=lane_mask)
+                row_acc2 = vmadd(value, prefix_inverse, row_acc2, mask=lane_mask)
+                indices = vadds(block_base, (start + 3) * 64 + col, mask=lane_mask)
+                value = vgather(self.ub_inverse_input_full, indices, mask=lane_mask)
+                row_acc3 = vmadd(value, prefix_inverse, row_acc3, mask=lane_mask)
+                indices = vadds(block_base, (start + 4) * 64 + col, mask=lane_mask)
+                value = vgather(self.ub_inverse_input_full, indices, mask=lane_mask)
+                row_acc4 = vmadd(value, prefix_inverse, row_acc4, mask=lane_mask)
+            inverse_rows = [row_acc0, row_acc1, row_acc2, row_acc3, row_acc4]
+        for row in range_constexpr(start, start + count):
+            acc = inverse_rows[row - start]
+            for col in range_constexpr(start, row):
+                indices = vadds(block_base, row * 64 + col, mask=lane_mask)
+                value = vgather(self.ub_inverse_input_full, indices, mask=lane_mask)
+                acc = vmadd(value, inverse_rows[col - start], acc, mask=lane_mask)
+            inverse_rows[row - start] = acc
+            if const_expr(start == 0):
+                vstore(self.ub_inverse_prefix, row * 32, acc, lane_mask)
+            inverse_fp16 = vcast(acc, dtypes.float16, mask=lane_mask)
+            packed_inverse = vreinterpret(
+                vpack(vreinterpret_lanes(inverse_fp16, dtypes.uint32), dtypes.uint16), dtypes.float16,
+            )
+            vstore_strided(
+                self.ub_diag_inv_nz, self.subblock_idx * 2 * self.ub_diag_inv_nz.physical_layout.stride[0] + row * 16,
+                packed_inverse, mask_b16, block_stride=16 + self.ub_diag_inv_nz.physical_layout.stride[0] // 16,
+            )
+
+
+@jit
+def _run_stage1_body_pipeline1_fast(tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta_brc, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma, gm_U_pre, gm_w, gm_identity16, workspace_task_base: int, batch: int, head_count: int, chunks_total: int, seq_len: int, head_base: int, group_start: int, group_count: int, eff_group: int, active_core_num: int, task_start: int, task_end: int, scale_value: float, lower_bound: float, *, vector_type=StageOneVectorRow32Pipeline1):
+    """Chunk Kimi Delta Attention Stage1。
+
+    Stage1 对每个 chunk 计算 K_inv、K_decayed、Q_decayed 和 beta 加权的 KKT 下三角矩阵，
+    使用 Neumann 展开求解块内三角系统，生成 Mqk、U_pre、W、K_restored 和 gamma_C。
+
+    计算 [head_base, head_base+head_count) 这些(平铺后)head 一组 chunk 的 StageOne workspace。
+    输入保持原始 (B, N, S, D)；用 idx2crd 把平铺 head 反解回 (batch, head) 再 2D 索引（免 reshape）。"""
+    subblock_idx = get_subblock_id()
+    block_idx = get_block_idx()
+    batch_count = gm_K.shape[0]
+    value_head_count = gm_V.shape[1]
+    key_head_count = gm_K.shape[1]
+    heads_per_key_head = value_head_count // key_head_count
+    if block_idx < active_core_num:
+        stage1_matmul = StageOneMatmulPipeline1()
+        stage1_matmul.score_scale = scale_value
+        vector = vector_type(scale_value=scale_value, subblock_idx=subblock_idx)
+        task_indices = Array(dtypes.int64, 2)
+        task_valid_row_counts = Array(dtypes.int64, 2)
+        identity = stage1_matmul.prepare_packed64_identity_l1(gm_identity16)
+        stage1_matmul.zero_half_l1(stage1_matmul.zero_l1)
+        pipeline_tick = 0
+        issued_task_count = 0
+        qk_halves_prefetched = False
+        for local_task_index in range(task_start, task_end):
+            current_local_head_index = local_task_index // group_count
+            current_group_chunk_index = local_task_index - current_local_head_index * group_count
+            current_chunk_index = group_start + current_group_chunk_index
+            current_global_head_index = head_base + current_local_head_index
+            current_batch_index, current_value_head_index = idx2crd(current_global_head_index, [batch_count, value_head_count])
+            current_query_key_head_index = current_value_head_index // heads_per_key_head
+            current_valid_rows = CHUNK_SIZE
+            if tail_group:
+                if current_group_chunk_index + 1 == group_count:
+                    current_valid_rows = tail_rows
+            buffer_parity = local_task_index % 2
+            vector.issue_raw_gate(gm_g, gm_A_log, gm_dt_bias, current_batch_index, current_value_head_index, current_chunk_index, current_valid_rows)
+            if not qk_halves_prefetched:
+                vector.issue_qk_local_halves(gm_Q, gm_K, current_batch_index, current_query_key_head_index, current_chunk_index, current_valid_rows, buffer_parity)
+            else:
+                vector.notify_qk_local_halves_ready()
+            has_delayed_task = pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count
+            delayed_inverse_index = 0
+            delayed_workspace_task_index = 0
+            delayed_buffer_parity = 0
+            if has_delayed_task:
+                delayed_task_slot = (pipeline_tick - 1) % 2
+                delayed_task_index = task_indices[delayed_task_slot]
+                local_head_index = delayed_task_index // group_count
+                group_chunk_index = delayed_task_index - local_head_index * group_count
+                chunk_index = group_start + group_chunk_index
+                global_head_index = head_base + local_head_index
+                batch_index, value_head_index = idx2crd(global_head_index, [batch_count, value_head_count])
+                buffer_parity = delayed_task_index % 2
+                delayed_valid_rows = task_valid_row_counts[delayed_task_slot]
+                delayed_inverse_index = delayed_task_index - task_start
+                delayed_workspace_task_index = workspace_task_base + global_head_index * eff_group + group_chunk_index
+                delayed_buffer_parity = buffer_parity
+                vector.apply_beta_and_finish_t_for_neumann(vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity)
+                vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows)
+            vector.issue_beta_weighted_v(gm_V, current_batch_index, current_value_head_index, current_chunk_index, current_valid_rows)
+            task_write_slot = pipeline_tick % 2
+            task_indices[task_write_slot] = dtypes.int64(local_task_index)
+            task_valid_row_counts[task_write_slot] = dtypes.int64(current_valid_rows)
+            local_head_index = current_local_head_index
+            group_chunk_index = current_group_chunk_index
+            chunk_index = current_chunk_index
+            global_head_index = current_global_head_index
+            batch_index = current_batch_index
+            value_head_index = current_value_head_index
+            workspace_task_index = workspace_task_base + global_head_index * eff_group + group_chunk_index
+            buffer_parity = local_task_index % 2
+            vector.finish_and_publish_qk_partials(gm_qk_exchange, block_idx, current_valid_rows, buffer_parity)
+            vector.issue_peer_qk_partials(gm_qk_exchange, block_idx)
+            gate_cumsum_dhalf = vector.activate_issued_gate(lower_bound, current_valid_rows, buffer_parity)
+            normalized_k_dhalf, normalized_q_dhalf = vector.finish_qk_partial_exchange(buffer_parity)
+            vector.issue_raw_beta(gm_beta_brc, batch_index, value_head_index, chunk_index, current_valid_rows)
+            if local_task_index + 1 < task_end:
+                next_local_task_index = local_task_index + 1
+                next_local_head_index = next_local_task_index // group_count
+                next_group_chunk_index = next_local_task_index - next_local_head_index * group_count
+                next_chunk_index = group_start + next_group_chunk_index
+                next_global_head_index = head_base + next_local_head_index
+                next_batch_index, next_value_head_index = idx2crd(next_global_head_index, [batch_count, value_head_count])
+                next_query_key_head_index = next_value_head_index // heads_per_key_head
+                next_valid_rows = CHUNK_SIZE
+                if tail_group:
+                    if next_group_chunk_index + 1 == group_count:
+                        next_valid_rows = tail_rows
+                next_buffer_parity = next_local_task_index % 2
+                vector.prefetch_qk_local_halves(gm_Q, gm_K, next_batch_index, next_query_key_head_index, next_chunk_index, next_valid_rows, next_buffer_parity)
+                qk_halves_prefetched = True
+            else:
+                qk_halves_prefetched = False
+            score_inputs = stage1_matmul.prepare_fast_score_inputs(vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf)
+            stage1_matmul.issue_six_complete32_scores(vector, score_inputs, local_task_index - task_start, buffer_parity)
+            if has_delayed_task:
+                log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, delayed_workspace_task_index, subblock_idx, delayed_buffer_parity)
+                vector.store_restored_state_inputs(gm_k_restored, gm_gamma, delayed_workspace_task_index, log_gamma_c_dhalf, delayed_buffer_parity)
+                vector.compute_diagonal_inverse16(stage1_matmul, delayed_inverse_index)
+                stage1_matmul.compute_pair_inverse_from_ready(identity)
+                stage1_matmul.compute_u_pre_and_w_from_resident_inv_beta(gm_U_pre, gm_w, delayed_workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W)
+            vector.prepare_normalized_chunk_inputs(normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, buffer_parity)
+            vector.store_q_decayed_scratch(gm_q_decayed, workspace_task_index, vector.ub_cast_bf16)
+            vector.activate_issued_beta(current_valid_rows)
+            stage1_matmul.finish_per_d_kkt(vector.ub_kkt)
+            stage1_matmul.finish_per_d_mqk(vector.ub_mqk)
+            issued_task_count = issued_task_count + 1
+            pipeline_tick = pipeline_tick + 1
+        if pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count:
+            delayed_task_slot = (pipeline_tick - 1) % 2
+            delayed_task_index = task_indices[delayed_task_slot]
+            local_head_index = delayed_task_index // group_count
+            group_chunk_index = delayed_task_index - local_head_index * group_count
+            chunk_index = group_start + group_chunk_index
+            global_head_index = head_base + local_head_index
+            batch_index, value_head_index = idx2crd(global_head_index, [batch_count, value_head_count])
+            workspace_task_index = workspace_task_base + global_head_index * eff_group + group_chunk_index
+            buffer_parity = delayed_task_index % 2
+            delayed_valid_rows = task_valid_row_counts[delayed_task_slot]
+            vector.apply_beta_and_finish_t_for_neumann(vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity)
+            vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows)
+            stage1_matmul.compute_pair_inverse(vector, identity, delayed_task_index - task_start)
+            log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, workspace_task_index, subblock_idx, buffer_parity)
+            vector.store_restored_state_inputs(gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity)
+            stage1_matmul.compute_u_pre_and_w_from_resident_inv_beta(gm_U_pre, gm_w, workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W)
+
+
+@jit
+def _run_staged_serial_pipeline1(gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor, gm_g: Tensor, gm_qk_exchange: Tensor, gm_A_log: Tensor, gm_dt_bias: Tensor, gm_k_restored: Tensor, gm_gamma: Tensor, gm_q_decayed: Tensor, gm_w: Tensor, gm_Mqk: Tensor, gm_U: Tensor, gm_O: Tensor, gm_state_in: Tensor, gm_state_out: Tensor, gm_identity16: Tensor, gm_metadata: Tensor, scale_value: float, lower_bound: float, *, vector_type=StageOneVectorRow32Pipeline1):
+    block_idx = get_block_idx()
+    block_num = get_block_num()
+    metadata_status = gm_metadata[HEADER_STATUS]
+    metadata_core_num = gm_metadata[HEADER_CORE_NUM]
+    if gm_metadata[HEADER_MAGIC] == MAGIC and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION and (metadata_status == STATUS_OK) and (metadata_core_num == block_num) and (gm_metadata[HEADER_TEMPLATE] == TEMPLATE_STAGED):
+        stage12_round_num = gm_metadata[HEADER_STAGE12_ROUND_NUM]
+        for global_round_idx in range(0, stage12_round_num):
+            record = gm_metadata[HEADER_WORDS + global_round_idx]
+            active_batch_num = gm_metadata[record + 1]
+            batch_idx_base = record + 2
+            storage_batch_idx_base = batch_idx_base + active_batch_num
+            token_start_base = storage_batch_idx_base + active_batch_num
+            valid_seq_len_base = token_start_base + active_batch_num
+            group_num_index = valid_seq_len_base + active_batch_num
+            chunk_start_base = group_num_index + 1
+            chunk_num_base = chunk_start_base + active_batch_num
+            stage1_task_prefix_base = chunk_num_base + active_batch_num
+            stage1_core_ranges_base = stage1_task_prefix_base + active_batch_num + 1
+            dv_splits_num_base = stage1_core_ranges_base + MAX_AIC_CORES * 2
+            stage2_task_prefix_base = dv_splits_num_base + active_batch_num
+            stage2_core_ranges_base = stage2_task_prefix_base + active_batch_num + 1
+            stage1_core_range_word = stage1_core_ranges_base + block_idx * 2
+            stage1_core_start = gm_metadata[stage1_core_range_word]
+            stage1_core_end = gm_metadata[stage1_core_range_word + 1]
+            for active_batch_idx in range(0, active_batch_num):
+                prefix_start = gm_metadata[stage1_task_prefix_base + active_batch_idx]
+                prefix_end = gm_metadata[stage1_task_prefix_base + active_batch_idx + 1]
+                intersection_start = stage1_core_start
+                if intersection_start < prefix_start:
+                    intersection_start = prefix_start
+                intersection_end = stage1_core_end
+                if intersection_end > prefix_end:
+                    intersection_end = prefix_end
+                task_start = 0
+                task_end = 0
+                if intersection_start < intersection_end:
+                    task_start = intersection_start - prefix_start
+                    task_end = intersection_end - prefix_start
+                storage_batch = gm_metadata[storage_batch_idx_base + active_batch_idx]
+                token_start = gm_metadata[token_start_base + active_batch_idx]
+                seq_len = dtypes.int64(gm_metadata[valid_seq_len_base + active_batch_idx])
+                group_start = gm_metadata[chunk_start_base + active_batch_idx]
+                chunk_num_per_group = gm_metadata[chunk_num_base + active_batch_idx]
+                chunks_total = (seq_len + (CHUNK_SIZE - 1)) // CHUNK_SIZE
+                tail_rows = seq_len - (chunks_total - 1) * CHUNK_SIZE
+                tail_group = group_start + chunk_num_per_group == chunks_total
+                token_stop = token_start + seq_len
+                k = gm_K[storage_batch, None, token_start:token_stop, None]
+                v = gm_V[storage_batch, None, token_start:token_stop, None]
+                q = gm_Q[storage_batch, None, token_start:token_stop, None]
+                beta = gm_beta[storage_batch, None, token_start:token_stop, None]
+                gate = gm_g[storage_batch, None, token_start:token_stop, None]
+                value_heads = v.shape[1]
+                _run_stage1_body_pipeline1_fast(tail_group, tail_rows, k, v, q, beta, gate, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma, gm_U, gm_w, gm_identity16, prefix_start, value_heads, value_heads, chunks_total, seq_len, 0, group_start, chunk_num_per_group, chunk_num_per_group, block_num, task_start, task_end, scale_value, lower_bound, vector_type=vector_type)
+            _stage_boundary_reset(STAGE1_BOUNDARY_FLAG_ID)
+            stage2_core_range_word = stage2_core_ranges_base + block_idx * 2
+            stage2_core_start = gm_metadata[stage2_core_range_word]
+            stage2_core_end = gm_metadata[stage2_core_range_word + 1]
+            round_dv_splits_num = gm_metadata[dv_splits_num_base]
+            _run_stage2_dynamic(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, gm_metadata, dv_splits_num=round_dv_splits_num, value_heads=gm_V.shape[1], active_batch_num=active_batch_num, batch_idx_base=batch_idx_base, storage_batch_idx_base=storage_batch_idx_base, token_start_base=token_start_base, valid_seq_len_base=valid_seq_len_base, chunk_start_base=chunk_start_base, chunk_num_base=chunk_num_base, stage1_task_prefix_base=stage1_task_prefix_base, stage2_task_prefix_base=stage2_task_prefix_base, stage2_core_start=stage2_core_start, stage2_core_end=stage2_core_end, logical_core_num=block_num)
+            if global_round_idx + 1 < stage12_round_num:
+                _stage_boundary_reset(STAGE2_BOUNDARY_FLAG_ID)
+            cube_sync_all()
+            vec_sync_all()
+
+
+@jit
+def run_staged_pipeline1(gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor, gm_g: Tensor, gm_qk_exchange: Tensor, gm_A_log: Tensor, gm_dt_bias: Tensor, gm_k_restored: Tensor, gm_gamma: Tensor, gm_q_decayed: Tensor, gm_w: Tensor, gm_Mqk: Tensor, gm_U: Tensor, gm_O: Tensor, gm_state_in: Tensor, gm_state_out: Tensor, gm_identity16: Tensor, gm_metadata: Tensor, scale_value: float, lower_bound: float, *, vector_type=StageOneVectorRow32Pipeline1):
+    onchip_rewind(reset_sync_id=True)
+    _run_staged_serial_pipeline1(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=vector_type)
+
+
+@jit
+def _run_staged_serial_pipeline1_tail(gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor, gm_g: Tensor, gm_qk_exchange: Tensor, gm_A_log: Tensor, gm_dt_bias: Tensor, gm_k_restored: Tensor, gm_gamma: Tensor, gm_q_decayed: Tensor, gm_w: Tensor, gm_Mqk: Tensor, gm_U: Tensor, gm_O: Tensor, gm_state_in: Tensor, gm_state_out: Tensor, gm_identity16: Tensor, gm_metadata: Tensor, scale_value: float, lower_bound: float, *, vector_type=StageOneVectorRow32Pipeline1):
+    block_idx = get_block_idx()
+    block_num = get_block_num()
+    metadata_status = gm_metadata[HEADER_STATUS]
+    metadata_core_num = gm_metadata[HEADER_CORE_NUM]
+    if gm_metadata[HEADER_MAGIC] == MAGIC and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION and (metadata_status == STATUS_OK) and (metadata_core_num == block_num) and (gm_metadata[HEADER_TEMPLATE] == TEMPLATE_STAGED):
+        stage12_round_num = gm_metadata[HEADER_STAGE12_ROUND_NUM]
+        for global_round_idx in range(0, stage12_round_num):
+            record = gm_metadata[HEADER_WORDS + global_round_idx]
+            active_batch_num = gm_metadata[record + 1]
+            batch_idx_base = record + 2
+            storage_batch_idx_base = batch_idx_base + active_batch_num
+            token_start_base = storage_batch_idx_base + active_batch_num
+            valid_seq_len_base = token_start_base + active_batch_num
+            group_num_index = valid_seq_len_base + active_batch_num
+            chunk_start_base = group_num_index + 1
+            chunk_num_base = chunk_start_base + active_batch_num
+            stage1_task_prefix_base = chunk_num_base + active_batch_num
+            stage1_core_ranges_base = stage1_task_prefix_base + active_batch_num + 1
+            dv_splits_num_base = stage1_core_ranges_base + MAX_AIC_CORES * 2
+            stage2_task_prefix_base = dv_splits_num_base + active_batch_num
+            stage2_core_ranges_base = stage2_task_prefix_base + active_batch_num + 1
+            stage1_core_range_word = stage1_core_ranges_base + block_idx * 2
+            stage1_core_start = gm_metadata[stage1_core_range_word]
+            stage1_core_end = gm_metadata[stage1_core_range_word + 1]
+            for active_batch_idx in range(0, active_batch_num):
+                prefix_start = gm_metadata[stage1_task_prefix_base + active_batch_idx]
+                prefix_end = gm_metadata[stage1_task_prefix_base + active_batch_idx + 1]
+                intersection_start = stage1_core_start
+                if intersection_start < prefix_start:
+                    intersection_start = prefix_start
+                intersection_end = stage1_core_end
+                if intersection_end > prefix_end:
+                    intersection_end = prefix_end
+                task_start = 0
+                task_end = 0
+                if intersection_start < intersection_end:
+                    task_start = intersection_start - prefix_start
+                    task_end = intersection_end - prefix_start
+                storage_batch = gm_metadata[storage_batch_idx_base + active_batch_idx]
+                token_start = gm_metadata[token_start_base + active_batch_idx]
+                seq_len = dtypes.int64(gm_metadata[valid_seq_len_base + active_batch_idx])
+                group_start = gm_metadata[chunk_start_base + active_batch_idx]
+                chunk_num_per_group = gm_metadata[chunk_num_base + active_batch_idx]
+                chunks_total = (seq_len + (CHUNK_SIZE - 1)) // CHUNK_SIZE
+                tail_rows = seq_len - (chunks_total - 1) * CHUNK_SIZE
+                tail_group = group_start + chunk_num_per_group == chunks_total
+                token_stop = token_start + seq_len
+                k = gm_K[storage_batch, None, token_start:token_stop, None]
+                v = gm_V[storage_batch, None, token_start:token_stop, None]
+                q = gm_Q[storage_batch, None, token_start:token_stop, None]
+                beta = gm_beta[storage_batch, None, token_start:token_stop, None]
+                gate = gm_g[storage_batch, None, token_start:token_stop, None]
+                value_heads = v.shape[1]
+                _run_stage1_body_pipeline1_fast(tail_group, tail_rows, k, v, q, beta, gate, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma, gm_U, gm_w, gm_identity16, prefix_start, value_heads, value_heads, chunks_total, seq_len, 0, group_start, chunk_num_per_group, chunk_num_per_group, block_num, task_start, task_end, scale_value, lower_bound, vector_type=vector_type)
+            _stage_boundary_reset(STAGE1_BOUNDARY_FLAG_ID)
+            stage2_core_range_word = stage2_core_ranges_base + block_idx * 2
+            stage2_core_start = gm_metadata[stage2_core_range_word]
+            stage2_core_end = gm_metadata[stage2_core_range_word + 1]
+            round_dv_splits_num = gm_metadata[dv_splits_num_base]
+            _run_stage2_dynamic_tail(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, gm_metadata, dv_splits_num=round_dv_splits_num, value_heads=gm_V.shape[1], active_batch_num=active_batch_num, batch_idx_base=batch_idx_base, storage_batch_idx_base=storage_batch_idx_base, token_start_base=token_start_base, valid_seq_len_base=valid_seq_len_base, chunk_start_base=chunk_start_base, chunk_num_base=chunk_num_base, stage1_task_prefix_base=stage1_task_prefix_base, stage2_task_prefix_base=stage2_task_prefix_base, stage2_core_start=stage2_core_start, stage2_core_end=stage2_core_end, logical_core_num=block_num)
+            if global_round_idx + 1 < stage12_round_num:
+                _stage_boundary_reset(STAGE2_BOUNDARY_FLAG_ID)
+            cube_sync_all()
+            vec_sync_all()
+
+
+@jit
+def run_staged_pipeline1_tail(gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor, gm_g: Tensor, gm_qk_exchange: Tensor, gm_A_log: Tensor, gm_dt_bias: Tensor, gm_k_restored: Tensor, gm_gamma: Tensor, gm_q_decayed: Tensor, gm_w: Tensor, gm_Mqk: Tensor, gm_U: Tensor, gm_O: Tensor, gm_state_in: Tensor, gm_state_out: Tensor, gm_identity16: Tensor, gm_metadata: Tensor, scale_value: float, lower_bound: float, *, vector_type=StageOneVectorRow32Pipeline1):
+    onchip_rewind(reset_sync_id=True)
+    _run_staged_serial_pipeline1_tail(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=vector_type)
 
 
 @kernel(
