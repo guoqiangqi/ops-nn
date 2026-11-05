@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 |:-----|:-------:|
-| <term>Ascend 950PR&950DT系列产品</term> | √ |
-| <term>Atlas A3系列产品</term> | √ |
-| <term>Atlas A2系列产品</term> | √ |
-| <term>Atlas 200I/500 A2推理产品</term> | √ |
-| <term>Atlas推理系列产品</term> | √ |
-| <term>Atlas训练系列产品</term> | √ |
+| <term>Ascend 950PR&950DT系列产品</term> | √（本目录实现） |
+| <term>Atlas A3系列产品</term> | √（CANN软件栈） |
+| <term>Atlas A2系列产品</term> | √（CANN软件栈） |
+| <term>Atlas 200I/500 A2推理产品</term> | √（CANN软件栈） |
+| <term>Atlas推理系列产品</term> | √（CANN软件栈） |
+| <term>Atlas训练系列产品</term> | √（CANN软件栈） |
 
 产品支持表描述CANN软件栈中该算子的支持情况；本目录的Ascend C实现面向Ascend 950PR/950DT系列产品。
 
@@ -39,6 +39,8 @@
   $$
 
   其中 $var$ 为模型参数，$accum$ 为动量累积器，$x_1$ 为梯度张量，$x_2$ 为梯度缩放因子，$m$ 为动量系数，$\eta$ 为学习率。
+
+- 精度（Ascend 950PR/950DT）：FP16 路径的中间张量结果按 FP16 舍入，最终输出数据类型与输入一致。
 
 ## 参数说明
 
