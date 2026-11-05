@@ -71,14 +71,15 @@ TEST_F(EmbeddingHashTableExportProtoTest, embedding_hash_table_export_infer_shap
                                   {"filtered_export_flag", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key_shape.GetDimNum(), 1U);
-    EXPECT_EQ(key_shape.GetDim(0), -1);
-    EXPECT_EQ(counter_shape.GetDim(0), -1);
-    EXPECT_EQ(filter_shape.GetDim(0), -1);
-    EXPECT_EQ(value_shape.GetDimNum(), 2U);
-    EXPECT_EQ(value_shape.GetDim(0), -1);
-    EXPECT_EQ(value_shape.GetDim(1), -1);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 1U);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(3)->GetDimNum(), 2U);
+    EXPECT_EQ(context->GetOutputShape(3)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(3)->GetDim(1), -1);
 }
 
 TEST_F(EmbeddingHashTableExportProtoTest, rejects_negative_table_size)
