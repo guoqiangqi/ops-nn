@@ -23,7 +23,7 @@ using namespace ge;
 
 static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferDataType4FusedBiasLeakyReluGrad(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataType4FusedBiasLeakyReluGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4FusedBiasLeakyReluGrad");
 

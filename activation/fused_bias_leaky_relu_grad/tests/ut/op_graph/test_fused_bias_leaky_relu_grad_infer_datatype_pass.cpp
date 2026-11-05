@@ -9,27 +9,14 @@
  */
 
 #include <gtest/gtest.h>
-#include <memory>
-#include "base/registry/op_impl_space_registry_v2.h"
 #include "base/context_builder/op_infer_datatype_context_builder.h"
+
+namespace ops {
+ge::graphStatus InferDataType4FusedBiasLeakyReluGrad(gert::InferDataTypeContext* context);
+} // namespace ops
 
 class FusedBiasLeakyReluGradInferDataTypeTest : public testing::Test {
 protected:
-    using InferDataTypeFunc = ge::graphStatus (*)(gert::InferDataTypeContext*);
-
-    void SetUp() override
-    {
-        registry_ = std::make_shared<gert::OpImplSpaceRegistryV2>();
-        gert::OppSoDesc graphSo({ge::AscendString(FUSED_BIAS_LEAKY_RELU_GRAD_GRAPH_REGISTRY_SO)},
-                                "fused_bias_leaky_relu_grad_graph_ut");
-        ASSERT_EQ(registry_->AddSoToRegistry(graphSo), ge::GRAPH_SUCCESS);
-
-        const auto* opImpl = registry_->GetOpImpl("FusedBiasLeakyReluGrad");
-        ASSERT_NE(opImpl, nullptr);
-        inferDataType_ = opImpl->infer_datatype;
-        ASSERT_NE(inferDataType_, nullptr);
-    }
-
     static auto BuildContext(ge::DataType yGradDtype, ge::DataType featuresDtype)
     {
         gert::OpInferDataTypeContextBuilder builder;
@@ -41,9 +28,6 @@ protected:
         holder.GetContext()->SetOutputDataType(0, ge::DT_UNDEFINED);
         return holder;
     }
-
-    std::shared_ptr<gert::OpImplSpaceRegistryV2> registry_;
-    InferDataTypeFunc inferDataType_ = nullptr;
 };
 
 TEST_F(FusedBiasLeakyReluGradInferDataTypeTest, SupportsFloatAndFloat16)
@@ -55,7 +39,7 @@ TEST_F(FusedBiasLeakyReluGradInferDataTypeTest, SupportsFloatAndFloat16)
         auto* context = holder.GetContext();
 
         ASSERT_NE(context, nullptr);
-        EXPECT_EQ(inferDataType_(context), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(ops::InferDataType4FusedBiasLeakyReluGrad(context), ge::GRAPH_SUCCESS);
         EXPECT_EQ(context->GetOutputDataType(0), dtype);
     }
 }
@@ -68,7 +52,7 @@ TEST_F(FusedBiasLeakyReluGradInferDataTypeTest, RejectsDouble)
     auto* context = holder.GetContext();
 
     ASSERT_NE(context, nullptr);
-    EXPECT_EQ(inferDataType_(context), ge::GRAPH_FAILED);
+    EXPECT_EQ(ops::InferDataType4FusedBiasLeakyReluGrad(context), ge::GRAPH_FAILED);
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_UNDEFINED);
 }
 
@@ -80,6 +64,6 @@ TEST_F(FusedBiasLeakyReluGradInferDataTypeTest, RejectsMismatchedInputTypes)
     auto* context = holder.GetContext();
 
     ASSERT_NE(context, nullptr);
-    EXPECT_EQ(inferDataType_(context), ge::GRAPH_FAILED);
+    EXPECT_EQ(ops::InferDataType4FusedBiasLeakyReluGrad(context), ge::GRAPH_FAILED);
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_UNDEFINED);
 }
