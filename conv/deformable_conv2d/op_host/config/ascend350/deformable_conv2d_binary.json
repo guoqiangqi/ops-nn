@@ -1,0 +1,5 @@
+{
+    "_comment": "This self-config binary.json intentionally has an empty op_list: the graph-interface DeformableConv2D is decomposed at compile time by ADeformableConv2dPass into DeformableOffsets + Conv2D, so it has no standalone kernel binary to build. The file exists solely to make the binary build flow (which greps ${OP_NAME}_def.cpp for AddConfig) skip kernel compilation for this kernel-less operator via the self-config path (Gate 2), preventing a spurious 'missing gen json' build failure on ascend350 CI.",
+    "op_type": "DeformableConv2D",
+    "op_list": []
+}
