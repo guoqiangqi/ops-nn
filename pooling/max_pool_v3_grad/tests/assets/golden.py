@@ -209,9 +209,9 @@ class MaxPoolV3GradKernelSpec:
 
     third_party = {"tf": ThirdPartyImpl}
     tolerance = {
-        "float16": {"standard": "cross_check", "level": "L1"},
-        "float32": {"standard": "cross_check", "level": "L1"},
-        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "stat_rel_err", "level": "L1"},
+        "float32": {"standard": "stat_rel_err", "level": "L1"},
+        "bfloat16": {"standard": "stat_rel_err", "level": "L1"},
         "int8": {"standard": "binary_equal"},
         "uint8": {"standard": "binary_equal"},
         "int16": {"standard": "binary_equal"},

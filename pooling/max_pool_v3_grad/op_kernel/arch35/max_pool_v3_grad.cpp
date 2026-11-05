@@ -62,28 +62,32 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
             op.Process();
         }
     } else if constexpr (KERNEL_MODE == TPL_NCHW_SMALL_KERNEL) {
+        // 统一tiling模板: 大小核实现按tiling数据中的ksize在kernel入口运行时分发,
+        // tiling侧DoBufferCalculate按同一阈值分流缓冲公式
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
+        const bool isBigKernel =
+            tilingData.hKernel * tilingData.wKernel >= MaxPoolV3GradNCHWSmallKernelNameSpace::V3_GRAD_KSIZE_THRESHOLD;
 
         if constexpr (IS_CHECK_RANGE == TPL_CHECK_RANGE) {
-            PoolGradNCHWSmallKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
-            op.Init(orig_input, orig_output, grad, out_grad);
-            op.Process();
+            if (isBigKernel) {
+                PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
+                op.Init(orig_input, orig_output, grad, out_grad);
+                op.Process();
+            } else {
+                PoolGradNCHWSmallKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
+                op.Init(orig_input, orig_output, grad, out_grad);
+                op.Process();
+            }
         } else if constexpr (IS_CHECK_RANGE == TPL_NO_CHECK_RANGE) {
-            PoolGradNCHWSmallKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
-            op.Init(orig_input, orig_output, grad, out_grad);
-            op.Process();
-        }
-    } else if constexpr (KERNEL_MODE == TPL_NCHW_BIG_KERNEL) {
-        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
-
-        if constexpr (IS_CHECK_RANGE == TPL_CHECK_RANGE) {
-            PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
-            op.Init(orig_input, orig_output, grad, out_grad);
-            op.Process();
-        } else if constexpr (IS_CHECK_RANGE == TPL_NO_CHECK_RANGE) {
-            PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
-            op.Init(orig_input, orig_output, grad, out_grad);
-            op.Process();
+            if (isBigKernel) {
+                PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
+                op.Init(orig_input, orig_output, grad, out_grad);
+                op.Process();
+            } else {
+                PoolGradNCHWSmallKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
+                op.Init(orig_input, orig_output, grad, out_grad);
+                op.Process();
+            }
         }
     }
 }

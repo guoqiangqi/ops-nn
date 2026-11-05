@@ -33,6 +33,11 @@
 
 namespace MaxPoolV3GradNCHWSmallKernelNameSpace {
 using namespace AscendC;
+
+// 大小核分发阈值(ksize元素数), 与op_host侧KSIZE_THRESHOLD保持一致:
+// 统一tiling模板按此值分流缓冲公式, kernel入口按tiling数据中的ksize运行时分发实现
+constexpr int64_t V3_GRAD_KSIZE_THRESHOLD = 128;
+
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
