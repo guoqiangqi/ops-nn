@@ -43,7 +43,7 @@ SOC_TO_SHORT_SOC_MAP = {
     "bs9sx1aa": "bs9sx1a",
     "kirinx90": "kirinx90",
     "kirin9030": "kirin9030",
-    "ascend5162a": "ascend5162",
+    "ascend5162a": "ascend5162a",
 }
 CONFLICT_KEYWORDS = {
     "and",

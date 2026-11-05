@@ -367,8 +367,10 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         }
         CheckApiLevelAndModel();
     } else {
-        // 非全载fixpipe优化场景支持非连续sliceM
-        CheckApiLevelAndModel();
+        // fixpipe优化场景
+        if (!isSlice_) {
+            CheckApiLevelAndModel();
+        }
     }
     return ge::GRAPH_SUCCESS;
 }

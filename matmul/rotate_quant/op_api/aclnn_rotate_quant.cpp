@@ -9,7 +9,6 @@
  */
 
 #include "../../../common/inc/op_host/op_const_def_nn.h"
-#include "matmul/common/op_host/matmul_error_report.h"
 #include "aclnn_rotate_quant.h"
 #include "aclnn_rotate_quant_v2.h"
 #include <algorithm>
@@ -32,7 +31,6 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/contiguous.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using namespace Ops::NN;
@@ -46,10 +44,6 @@ static const char* const kOpName = "aclnnRotateQuantGetWorkspaceSize";
 static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
 static constexpr int64_t DIM_MIN = 2;
 static constexpr int64_t N_DIM_ALIGNMENT = 8;
-static constexpr int64_t N_MIN = 128;
-static constexpr int64_t N_MAX = 16000;
-static constexpr int64_t K_MIN = 16;
-static constexpr int64_t K_MAX = 1024;
 static constexpr double ZERO = 0.0;
 static constexpr double SIX = 6.0;
 static constexpr double TWELVE = 12.0;
@@ -59,12 +53,12 @@ constexpr uint32_t MAX_ROT_DIM_NUM = 3;
 constexpr int64_t MIN_GROUP_NUM = 1;
 constexpr int64_t MAX_GROUP_NUM = 1024;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
-constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 constexpr int64_t ROT_K_SIZE_32 = 32;
 constexpr int64_t ROT_K_SIZE_64 = 64;
 constexpr int64_t ROT_K_SIZE_128 = 128;
 constexpr int64_t ROT_K_SIZE_256 = 256;
 constexpr std::array<int64_t, 4> SUPPORTED_ROT_K_SIZES = {ROT_K_SIZE_32, ROT_K_SIZE_64, ROT_K_SIZE_128, ROT_K_SIZE_256};
+constexpr int64_t HIF4_BLOCK_SIZE = 64;
 constexpr int64_t HIF4_SCALE_LAST_SIZE = 1;
 
 static const std::initializer_list<op::DataType> EMPTY_LIST = {};
@@ -90,19 +84,19 @@ static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 =
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
-    {Ops::Base::DAV_3510, &IN_DTYPE_SUPPORT_LIST},
+    {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST},
     {NpuArch::DAV_9201, &IN_DTYPE_SUPPORT_LIST},
     {NpuArch::DAV_9202, &IN_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST_INT},
-    {Ops::Base::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_MX},
+    {NpuArch::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_MX},
     {NpuArch::DAV_9201, &OUT_DTYPE_SUPPORT_LIST_MX},
     {NpuArch::DAV_9202, &OUT_DTYPE_SUPPORT_LIST_MX}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST_INT},
-    {Ops::Base::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_MX},
+    {NpuArch::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_MX},
     {NpuArch::DAV_9201, &SCALE_DTYPE_SUPPORT_LIST_MX},
     {NpuArch::DAV_9202, &SCALE_DTYPE_SUPPORT_LIST_MX}};
 
@@ -114,21 +108,14 @@ static const std::initializer_list<op::DataType>& GetDtypeSupportList(
     if (found != socSupportDtypes.end()) {
         return *(found->second);
     }
-    Ops::NN::ReportMatmulExecutionError(
-        kOpName, Ops::NN::FormatString("Architecture %u has no RotateQuant implementation; supported "
-                                       "architectures are DAV_2201, DAV_3510, DAV_9201 and DAV_9202.",
-                                       static_cast<uint32_t>(curArch))
-                     .c_str());
+    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for arch %u is not implemented", static_cast<uint32_t>(curArch));
     return EMPTY_LIST;
 }
 
 static bool CheckOutDtypeValid(const aclTensor* yOut)
 {
     auto yDtype = yOut->GetDataType();
-    const auto& outList = GetDtypeSupportList(SOC_OUT_SUPPORT_DTYPES);
-    if (outList.size() == 0) {
-        return false;
-    }
+    auto outList = GetDtypeSupportList(SOC_OUT_SUPPORT_DTYPES);
     if (std::find(outList.begin(), outList.end(), yDtype) != outList.end()) {
         return true;
     }
@@ -160,9 +147,6 @@ static bool CheckScaleDtypeValid(const aclTensor* scaleOut, const aclTensor* yOu
     auto yDtype = yOut->GetDataType();
     auto scaleDtype = scaleOut->GetDataType();
     const std::initializer_list<op::DataType>* scaleList = &GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES);
-    if (scaleList->size() == 0) {
-        return false;
-    }
     if (yDtype == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4)) {
         scaleList = &SCALE_DTYPE_SUPPORT_LIST_HIF4;
     }
@@ -201,19 +185,19 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* rotation, const ac
 static bool CheckDtypeValid(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut,
                             const aclTensor* scaleOut)
 {
-    const auto& inList = GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES);
-    if (inList.size() == 0) {
-        return false;
-    }
-    OP_CHECK(CheckType(x->GetDataType(), inList),
+    OP_CHECK(CheckType(x->GetDataType(), GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES)),
              OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                  kOpName, "x", op::ToString(x->GetDataType()).GetString(),
-                 FormatString("The dtype of %s must be in %s", "x", op::ToString(inList).GetString()).c_str()),
+                 FormatString("The dtype of %s must be in %s", "x",
+                              op::ToString(GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES)).GetString())
+                     .c_str()),
              return false);
-    OP_CHECK(CheckType(rotation->GetDataType(), inList),
+    OP_CHECK(CheckType(rotation->GetDataType(), GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES)),
              OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                  kOpName, "rotation", op::ToString(rotation->GetDataType()).GetString(),
-                 FormatString("The dtype of %s must be in %s", "rotation", op::ToString(inList).GetString()).c_str()),
+                 FormatString("The dtype of %s must be in %s", "rotation",
+                              op::ToString(GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES)).GetString())
+                     .c_str()),
              return false);
     OP_CHECK(x->GetDataType() == rotation->GetDataType(),
              OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -289,8 +273,7 @@ static bool CheckMxRotationShape(const aclTensor* x, const aclTensor* rotation)
     return true;
 }
 
-// MX/HIF4输出共用: yOut与x同shape(仅dtype位宽不同); scaleOut为(*, CeilDiv(N,64), scaleLastDim)
-static bool CheckOutputShape(const aclTensor* x, const aclTensor* yOut, const aclTensor* scaleOut, int64_t scaleLastDim)
+static bool CheckMxOutputShape(const aclTensor* x, const aclTensor* yOut, const aclTensor* scaleOut)
 {
     auto xShape = x->GetViewShape();
     int64_t N = xShape.GetDim(xShape.GetDimNum() - 1);
@@ -303,7 +286,7 @@ static bool CheckOutputShape(const aclTensor* x, const aclTensor* yOut, const ac
     }
     op::Shape expectScaleShape = xShape;
     expectScaleShape.SetDim(expectScaleShape.GetDimNum() - 1, (N + MX_SCALE_CEIL_NUM - 1) / MX_SCALE_CEIL_NUM);
-    expectScaleShape.AppendDim(scaleLastDim);
+    expectScaleShape.AppendDim(2);
     if (scaleOut->GetViewShape() != expectScaleShape) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             kOpName, "scaleOut", op::ToString(scaleOut->GetViewShape()).GetString(),
@@ -316,7 +299,7 @@ static bool CheckOutputShape(const aclTensor* x, const aclTensor* yOut, const ac
 static bool CheckMxShape(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut,
                          const aclTensor* scaleOut)
 {
-    return CheckMxRotationShape(x, rotation) && CheckOutputShape(x, yOut, scaleOut, MX_SCALE_LAST_SIZE);
+    return CheckMxRotationShape(x, rotation) && CheckMxOutputShape(x, yOut, scaleOut);
 }
 
 static bool CheckHif4RotKSize(int64_t k)
@@ -345,19 +328,22 @@ static bool CheckHif4RotMatrixShape(const op::Shape& rotShape, int64_t k)
     return true;
 }
 
+static bool CheckHif4ScaleShape(const op::Shape& xShape, const aclTensor* scaleOut, int64_t n)
+{
+    op::Shape expectScaleShape = xShape;
+    expectScaleShape.SetDim(expectScaleShape.GetDimNum() - 1, (n + HIF4_BLOCK_SIZE - 1) / HIF4_BLOCK_SIZE);
+    expectScaleShape.AppendDim(HIF4_SCALE_LAST_SIZE);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(scaleOut, expectScaleShape, return false);
+    return true;
+}
+
 static bool CheckHif4Shape(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut,
                            const aclTensor* scaleOut, int64_t n, int64_t k)
 {
     if (!CheckHif4RotKSize(k)) {
         return false;
     }
-    OP_CHECK(n % k == 0,
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                 kOpName, "N", FormatString("%ld", n).c_str(),
-                 FormatString("The value of %s must be divisible by %s", "N", "K").c_str()),
-             return false);
-    return CheckHif4RotMatrixShape(rotation->GetViewShape(), k) &&
-           CheckOutputShape(x, yOut, scaleOut, HIF4_SCALE_LAST_SIZE);
+    return CheckHif4RotMatrixShape(rotation->GetViewShape(), k) && CheckHif4ScaleShape(x->GetViewShape(), scaleOut, n);
 }
 
 static bool CheckIntRotationShape(const aclTensor* x, const aclTensor* rotation)
@@ -382,18 +368,6 @@ static bool CheckIntRotationShape(const aclTensor* x, const aclTensor* rotation)
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "M, N", FormatString("%ld, %ld", M, N).c_str(),
                                               FormatString("The value of %s must be non-negative", "M and N").c_str()),
         return false);
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
-        OP_CHECK(N >= N_MIN && N <= N_MAX,
-                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                     kOpName, "N", FormatString("%ld", N).c_str(),
-                     FormatString("The value of %s must be in range [%ld, %ld]", "N", N_MIN, N_MAX).c_str()),
-                 return false);
-        OP_CHECK(K >= K_MIN && K <= K_MAX,
-                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                     kOpName, "rotK", FormatString("%ld", K).c_str(),
-                     FormatString("The value of %s must be in range [%ld, %ld]", "rotK", K_MIN, K_MAX).c_str()),
-                 return false);
-    }
     OP_CHECK(N % N_DIM_ALIGNMENT == 0,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                  kOpName, "N", FormatString("%ld", N).c_str(),
@@ -689,7 +663,7 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
                                                    .c_str(),
                                                "rotation dim1 must equal N/K for 4D grouped rotation"),
         return false);
-    return CheckOutputShape(x, yOut, scaleOut, MX_SCALE_LAST_SIZE);
+    return CheckMxOutputShape(x, yOut, scaleOut);
 }
 
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,

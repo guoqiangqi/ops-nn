@@ -36,7 +36,6 @@ public:
         eventSToMte3_ = static_cast<event_t>(pipe_->FetchEventID(HardEvent::S_MTE3));
         eventMte3ToMte2_ = static_cast<event_t>(pipe_->FetchEventID(HardEvent::MTE3_MTE2));
         eventMte2ToS_ = static_cast<event_t>(pipe_->FetchEventID(HardEvent::MTE2_S));
-        InitScale();
     }
 
     __aicore__ inline void Process()
@@ -54,31 +53,12 @@ private:
     static constexpr int64_t kTileElements = 1024;
     static constexpr int64_t kReduceLayerElements = 256;
     static constexpr int64_t kWorkspaceElements = 32 / sizeof(float);
-    static constexpr uint16_t kMaxAccSlots = 16;
     static constexpr bool kUseCompensatedReduce = IsSameType<T, float>::value || IsSameType<T, half>::value;
 
     struct CompensatedSum {
         float sum;
         float correction;
     };
-
-    // 通用 2 的幂输入缩放：z = x * inputScale, y = ((z - mean_z) - meanLow_z) * outputScale
-    // power 取 >= 2*reduceCount 的 2 的幂，保证 sum(z) <= max|x| < FLT_MAX，永不溢出。
-    // power 使用 uint64_t，避免 reduceCount 接近 int64 上限时有符号左移溢出。
-    float inputScale_ = 1.0f;
-    float outputScale_ = 1.0f;
-
-    __aicore__ inline void InitScale()
-    {
-        uint64_t power = 1;
-        const uint64_t reduceCount = static_cast<uint64_t>(tiling_->reduceCount);
-        while (power < reduceCount) {
-            power <<= 1;
-        }
-        power <<= 1; // 1 bit headroom
-        inputScale_ = 1.0f / static_cast<float>(power);
-        outputScale_ = static_cast<float>(power);
-    }
 
     __aicore__ inline int64_t Min(int64_t lhs, int64_t rhs) const { return lhs < rhs ? lhs : rhs; }
 
@@ -144,8 +124,6 @@ private:
             PipeBarrier<PIPE_V>();
         }
 
-        Muls(calc, calc, inputScale_, static_cast<uint32_t>(alignedElements));
-        PipeBarrier<PIPE_V>();
         LocalTensor<float> sum = sumBuf_.Get<float>();
         uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignedElements)};
         ReduceSum<float, Pattern::Reduce::AR, true>(sum, calc, srcShape, true);
@@ -176,8 +154,6 @@ private:
             PipeBarrier<PIPE_V>();
         }
 
-        Muls(calc, calc, inputScale_, static_cast<uint32_t>(alignedElements));
-        PipeBarrier<PIPE_V>();
         LocalTensor<float> sum = sumBuf_.Get<float>();
         CompensatedSum partial{0.0f, 0.0f};
         for (int64_t layer = 0; layer < validElements; layer += kReduceLayerElements) {
@@ -203,52 +179,28 @@ private:
     {
         const int64_t chunkCount = (tiling_->reduceCount + kTileElements - 1) / kTileElements;
         const int64_t rowBase = RowBase(row);
-        const uint16_t numSlots = static_cast<uint16_t>(
-            (tiling_->numAccSlots > 0 && tiling_->numAccSlots <= kMaxAccSlots) ? tiling_->numAccSlots : 1);
-        float slots[kMaxAccSlots] = {0.0f};
-        uint16_t slot = 0;
+        float partial = 0.0f;
         for (int64_t chunk = 0; chunk < chunkCount; ++chunk) {
             const int64_t col = chunk * kTileElements;
             const int64_t validElements = Min(kTileElements, tiling_->reduceCount - col);
-            slots[slot] += ReduceTile(rowBase + col, validElements);
-            slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+            partial += ReduceTile(rowBase + col, validElements);
         }
-        for (uint16_t active = numSlots; active > 1; active = static_cast<uint16_t>(active / 2)) {
-            const uint16_t half = static_cast<uint16_t>(active / 2);
-            for (uint16_t g = 0; g < half; ++g) {
-                slots[g] += slots[g + half];
-            }
-        }
-        return slots[0] / static_cast<float>(tiling_->reduceCount);
+        return partial / static_cast<float>(tiling_->reduceCount);
     }
 
     __aicore__ inline float ReduceRowSingleCoreCompensated(int64_t row)
     {
         const int64_t chunkCount = (tiling_->reduceCount + kTileElements - 1) / kTileElements;
         const int64_t rowBase = RowBase(row);
-        const uint16_t numSlots = static_cast<uint16_t>(
-            (tiling_->numAccSlots > 0 && tiling_->numAccSlots <= kMaxAccSlots) ? tiling_->numAccSlots : 1);
-        CompensatedSum slots[kMaxAccSlots];
-        for (uint16_t i = 0; i < kMaxAccSlots; ++i) {
-            slots[i] = CompensatedSum{0.0f, 0.0f};
-        }
-        uint16_t slot = 0;
+        CompensatedSum partial{0.0f, 0.0f};
         for (int64_t chunk = 0; chunk < chunkCount; ++chunk) {
             const int64_t col = chunk * kTileElements;
             const int64_t validElements = Min(kTileElements, tiling_->reduceCount - col);
             const CompensatedSum tilePartial = ReduceTileCompensated(rowBase + col, validElements);
-            AddCompensated(slots[slot], tilePartial.sum);
-            AddCompensated(slots[slot], tilePartial.correction);
-            slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+            AddCompensated(partial, tilePartial.sum);
+            AddCompensated(partial, tilePartial.correction);
         }
-        for (uint16_t active = numSlots; active > 1; active = static_cast<uint16_t>(active / 2)) {
-            const uint16_t half = static_cast<uint16_t>(active / 2);
-            for (uint16_t g = 0; g < half; ++g) {
-                AddCompensated(slots[g], slots[g + half].sum);
-                AddCompensated(slots[g], slots[g + half].correction);
-            }
-        }
-        return TotalCompensated(slots[0]) / static_cast<float>(tiling_->reduceCount);
+        return TotalCompensated(partial) / static_cast<float>(tiling_->reduceCount);
     }
 
     __aicore__ inline void CopyInTile(int64_t offset, int64_t validElements)
@@ -273,17 +225,12 @@ private:
             PipeBarrier<PIPE_V>();
         }
 
-        Muls(calc, calc, inputScale_, static_cast<uint32_t>(alignedElements));
-        PipeBarrier<PIPE_V>();
-
         LocalTensor<float> meanTensor = meanBuf_.Get<float>();
         Duplicate(meanTensor, mean, static_cast<int32_t>(alignedElements));
 
         PipeBarrier<PIPE_V>();
 
         Sub(calc, calc, meanTensor, static_cast<uint32_t>(alignedElements));
-        PipeBarrier<PIPE_V>();
-        Muls(calc, calc, outputScale_, static_cast<uint32_t>(alignedElements));
         PipeBarrier<PIPE_V>();
 
         LocalTensor<T> output = outQueue_.AllocTensor<T>();
@@ -469,8 +416,8 @@ private:
     __aicore__ inline void ProcessMultiCoreReduce(uint32_t core, uint32_t /*cores*/)
     {
         const uint32_t coresPerRow = static_cast<uint32_t>(tiling_->coresPerRow);
-        const int64_t row = static_cast<int64_t>(core) / static_cast<int64_t>(coresPerRow);
-        if (row >= tiling_->groupCount) {
+        const uint32_t row = core / coresPerRow;
+        if (row >= static_cast<uint32_t>(tiling_->groupCount)) {
             return;
         }
         const uint32_t localCore = core % coresPerRow;

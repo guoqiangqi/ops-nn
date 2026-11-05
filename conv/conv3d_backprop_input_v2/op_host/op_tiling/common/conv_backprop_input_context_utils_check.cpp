@@ -35,13 +35,7 @@ bool GetFusionMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const 
         return true;
     }
     auto attrs = context->GetAttrs();
-    OP_CHECK_IF(
-        attrs == nullptr,
-        OP_LOGE(opName,
-                "GetFusionMode: framework ComputeNodeInfo is missing; RuntimeAttrs cannot be read for operator %s. "
-                "Initialize framework tiling metadata before attribute access.",
-                opName == nullptr ? "<unknown>" : opName),
-        return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "attrs"), return false);
     size_t idx = K_FUSION_MODE_CONV3D_TRANSPOSE_IDX;
     if (idx < attrs->GetAttrNum()) {
         const int64_t* fusionMode = attrs->GetAttrPointer<int64_t>(idx);
@@ -66,10 +60,7 @@ bool GetImplMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const ge
     }
 
     auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr,
-                OP_LOGE(opName, "GetImplMode: missing RuntimeAttrs in framework tiling context;"
-                                " ComputeNodeInfo must be initialized before attribute access."),
-                return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "attrs"), return false);
     auto inputDesc = context->GetInputDesc(OUT_BACKPROP_INDEX);
     OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "out_backprop"), return false);
     ge::DataType aDtype = inputDesc->GetDataType();
@@ -782,10 +773,7 @@ bool CheckOffsetXAndOffsetW(const char* opName, const gert::TilingContext* conte
 bool CheckTranspose(const char* opName, const gert::TilingContext* context)
 {
     auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr,
-                OP_LOGE(opName, "CheckTranspose: missing RuntimeAttrs in framework tiling context;"
-                                " ComputeNodeInfo must be initialized before attribute access."),
-                return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "attrs"), return false);
 
     auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_PADDING_INDEX);
     if (outputPadding != nullptr) {

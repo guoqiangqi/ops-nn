@@ -610,3 +610,70 @@ TEST_F(l2_max_pool3d_with_argmax_test, ascend910B1_case_aicore_incorrect_indices
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+TEST_F(l2_max_pool3d_with_argmax_test, rejects_empty_out_for_nonempty_input)
+{
+    auto self = TensorDesc({1, 1, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({1, 1, 0, 0, 0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({1, 1, 0, 0, 0}, ACL_INT32, ACL_FORMAT_ND);
+    auto kernel = IntArrayDesc({1, 1, 1});
+    auto stride = IntArrayDesc({1, 1, 1});
+    auto padding = IntArrayDesc({0, 0, 0});
+    auto dilation = IntArrayDesc({1, 1, 1});
+    auto ut = OP_API_UT(aclnnMaxPool3dWithArgmax, INPUT(self, kernel, stride, padding, dilation, false),
+                        OUTPUT(out, indices));
+    uint64_t workspace = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_max_pool3d_with_argmax_test, empty_input_preserves_zero_workspace)
+{
+    auto self = TensorDesc({0, 1, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({0, 1, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({0, 1, 4, 4, 4}, ACL_INT32, ACL_FORMAT_ND);
+    auto kernel = IntArrayDesc({1, 1, 1});
+    auto stride = IntArrayDesc({1, 1, 1});
+    auto padding = IntArrayDesc({0, 0, 0});
+    auto dilation = IntArrayDesc({1, 1, 1});
+    auto ut = OP_API_UT(aclnnMaxPool3dWithArgmax, INPUT(self, kernel, stride, padding, dilation, false),
+                        OUTPUT(out, indices));
+    uint64_t workspace = 123;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_SUCCESS);
+    EXPECT_EQ(workspace, 0);
+}
+
+TEST_F(l2_max_pool3d_with_argmax_test, validates_each_output_independently)
+{
+    const vector<int64_t> correct = {1, 1, 4, 4, 4};
+    // Include a nonempty wrong shape, as well as each individual empty output.
+    for (const vector<int64_t>& wrong : vector<vector<int64_t>>{{1, 1, 3, 3, 3}, {1, 1, 0, 0, 0}}) {
+        for (bool wrongIndices : {false, true}) {
+            SCOPED_TRACE(wrongIndices);
+            auto self = TensorDesc(correct, ACL_FLOAT, ACL_FORMAT_ND);
+            auto out = TensorDesc(wrongIndices ? correct : wrong, ACL_FLOAT, ACL_FORMAT_ND);
+            auto indices = TensorDesc(wrongIndices ? wrong : correct, ACL_INT32, ACL_FORMAT_ND);
+            auto kernel = IntArrayDesc({1, 1, 1});
+            auto stride = IntArrayDesc({1, 1, 1});
+            auto padding = IntArrayDesc({0, 0, 0});
+            auto dilation = IntArrayDesc({1, 1, 1});
+            auto ut = OP_API_UT(aclnnMaxPool3dWithArgmax, INPUT(self, kernel, stride, padding, dilation, false),
+                                OUTPUT(out, indices));
+            uint64_t workspace = 0;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+}
+
+TEST_F(l2_max_pool3d_with_argmax_test, empty_indices_does_not_bypass_dtype_validation)
+{
+    auto self = TensorDesc({1, 1, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({1, 1, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({1, 1, 0, 0, 0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto kernel = IntArrayDesc({1, 1, 1});
+    auto stride = IntArrayDesc({1, 1, 1});
+    auto padding = IntArrayDesc({0, 0, 0});
+    auto dilation = IntArrayDesc({1, 1, 1});
+    auto ut = OP_API_UT(aclnnMaxPool3dWithArgmax, INPUT(self, kernel, stride, padding, dilation, false),
+                        OUTPUT(out, indices));
+    uint64_t workspace = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_ERR_PARAM_INVALID);
+}

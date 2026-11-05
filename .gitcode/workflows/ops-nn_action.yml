@@ -12,10 +12,10 @@ on:
   pull_request_comment:
     types: [created]
     branches: [ '**' ]
-    comments: [ '^/?compile(@[A-Za-z0-9._-]+)?$' ]
+    comments: [ '^(?:\/)?compile*' ]
   pr_comment:
       types: [ created ]
-      keyword: '^/?compile(@[A-Za-z0-9._-]+)?$'
+      keyword: '^(?:\/)?compile*'
 
 env:
   org_name: "${{ vars.ORG_NAME }}"

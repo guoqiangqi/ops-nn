@@ -20,7 +20,6 @@
 
 #include "tiling/platform/platform_ascendc.h"
 #include "op_host/tiling_base.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
@@ -28,7 +27,7 @@ namespace strategy {
 constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> TransposeBatchMatMulPrioritiesMap = {
-    {Ops::Base::DAV_3510, {strategy::BASE}},
+    {NpuArch::DAV_3510, {strategy::BASE}},
     {NpuArch::DAV_9201, {strategy::BASE}},
     {NpuArch::DAV_9202, {strategy::BASE}},
 };

@@ -140,8 +140,8 @@ private:
         __ubuf__ float* scale = this->ScaleAddr();
         __ubuf__ float* beta = this->BiasAddr();
         __ubuf__ float* restore = this->VarAddr();
-        __ubuf__ float* scaleError = this->ScaleErrorAddr();
-        __ubuf__ float* biasError = this->BiasErrorAddr();
+        const float negativeInvR = -this->tiling_->invR;
+        const float negativeInvRCorrection = -this->tiling_->invRCorrection;
         const uint16_t rowLoops = static_cast<uint16_t>(rows);
         __VEC_SCOPE__
         {
@@ -150,28 +150,26 @@ private:
             RegTensor<float> scaleReg;
             RegTensor<float> betaReg;
             RegTensor<float> restoreReg;
-            RegTensor<float> scaleErrorReg;
-            RegTensor<float> biasErrorReg;
             RegTensor<float> xReg;
             RegTensor<float> yReg;
             uint32_t validCount = static_cast<uint32_t>(currentC);
             MaskReg validMask = UpdateMask<float>(validCount);
             Reg::LoadAlign<float, LoadDist::DIST_NORM>(scaleReg, scale);
-            Reg::LoadAlign<float, LoadDist::DIST_NORM>(scaleErrorReg, scaleError);
-            Reg::LoadAlign<float, LoadDist::DIST_NORM>(biasErrorReg, biasError);
             if constexpr (HAS_AFFINE) {
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(betaReg, beta);
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(restoreReg, restore);
             } else {
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sum);
-                Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
+                if constexpr (ZERO_EPSILON) {
+                    Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
+                }
             }
             for (uint16_t row = 0; row < rowLoops; ++row) {
                 const uint32_t offset = static_cast<uint32_t>(row * rowStrideElems);
                 LoadXToFp32(x, xReg, validMask, offset);
-                ComputeNormalizedY<T, HAS_AFFINE, ZERO_EPSILON>(yReg, xReg, sumReg, meanReg, scaleReg, betaReg,
-                                                                restoreReg, scaleErrorReg, biasErrorReg, validMask);
+                ComputeNormalizedY<HAS_AFFINE, ZERO_EPSILON>(yReg, xReg, sumReg, meanReg, scaleReg, betaReg, restoreReg,
+                                                             negativeInvR, negativeInvRCorrection, validMask);
                 StoreFp32ToY(y, yReg, validMask, offset);
             }
         }

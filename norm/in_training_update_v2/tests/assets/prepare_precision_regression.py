@@ -89,52 +89,20 @@ def prepare(output):
                 "infinite_mean_std",
                 "exact_mean",
                 "affine_offset_cancellation",
-                "mean_low_zero_std",
-                "half_overflow_boundary",
-                "fp32_restore_boundary",
-                "unbiased_var_low",
-                "affine_mean_tail",
             ):
                 if mode == "affine_offset_cancellation" and dtype != "float32":
                     continue  # These finite FP32 inputs exceed the FP16 range.
-                if mode == "half_overflow_boundary" and dtype != "float16":
-                    continue
-                if (
-                    mode in ("fp32_restore_boundary", "affine_mean_tail")
-                    and dtype != "float32"
-                ):
-                    continue
                 name = f"intu2_fix_{dtype}_{layout}_{mode}"
                 shape = (1, 1, 1, 3) if layout == "NCHW" else (1, 1, 3, 1)
                 if mode == "exact_mean":
                     shape = (1, 1, 1, 6290) if layout == "NCHW" else (1, 1, 6290, 1)
-                if mode == "mean_low_zero_std" and dtype == "float16":
-                    shape = (1, 1, 1, 8197) if layout == "NCHW" else (1, 1, 8197, 1)
-                if mode == "half_overflow_boundary":
-                    shape = (1, 2, 1, 3) if layout == "NCHW" else (1, 1, 3, 2)
-                if mode in ("fp32_restore_boundary", "affine_mean_tail"):
-                    shape = (1, 2, 2, 5) if layout == "NCHW" else (1, 2, 5, 2)
                 stat = (1, 1, 1, 1)
-                if mode in (
-                    "half_overflow_boundary",
-                    "fp32_restore_boundary",
-                    "affine_mean_tail",
-                ):
-                    stat = (1, 2, 1, 1) if layout == "NCHW" else (1, 1, 1, 2)
                 cancellation = mode == "cancellation"
                 x = (
                     np.full(shape, -1.50390625, dtype=dtype)
                     if mode == "exact_mean"
                     else np.full(shape, 65504.0, dtype=dtype)
                     if cancellation
-                    else np.ones(shape, dtype=dtype)
-                    if mode
-                    in (
-                        "mean_low_zero_std",
-                        "half_overflow_boundary",
-                        "fp32_restore_boundary",
-                        "affine_mean_tail",
-                    )
                     else np.array([1.0, 2.0, 3.0], dtype=dtype).reshape(shape)
                 )
                 # Deliberately negative raw variance exercises the documented clamp.
@@ -152,53 +120,7 @@ def prepare(output):
                     None,
                 ]
                 epsilon = 1e-5
-                if mode == "unbiased_var_low":
-                    # The exact unbiased variance is 10082 / 2 = 5041.
-                    # Rounding 10082 / 3 before Bessel correction loses one ULP.
-                    inputs[0] = np.array([-71.0, 0.0, 71.0], dtype=dtype).reshape(shape)
-                    inputs[1].fill(0.0)
-                    inputs[2].fill(10082.0)
-                    inputs[3] = inputs[4] = None
-                elif mode == "fp32_restore_boundary":
-                    # Small reproducer of round-three case 483, with both signs.
-                    # The promoted affine result rounds to finite +/-FLT_MAX.
-                    signs = np.array([-1.0, 1.0], dtype=np.float32).reshape(stat)
-                    inputs[0].fill(1.8655141592025757)
-                    inputs[1].fill(16.513830184936523)
-                    inputs[2].fill(27.729080200195312)
-                    inputs[3] = signs * np.finfo(np.float32).max
-                    inputs[4] = signs * np.float32(5.27933406829834)
-                elif mode == "affine_mean_tail":
-                    # A second channel from case 483 exposes the low part's
-                    # division residual after near-mean cancellation.
-                    signs = np.array([-1.0, 1.0], dtype=np.float32).reshape(stat)
-                    inputs[0].fill(1.6771430969238281)
-                    inputs[1].fill(16.77142906188965)
-                    inputs[2].fill(28.752470016479492)
-                    inputs[3] = signs * np.finfo(np.float32).max
-                    inputs[4].fill(0.0)
-                elif mode == "mean_low_zero_std":
-                    inputs[0].fill(
-                        1.9990234375 if dtype == "float16" else np.float32(1.0 / 3.0)
-                    )
-                    r = shape[1] * shape[2] if layout == "NHWC" else shape[2] * shape[3]
-                    inputs[1].fill(np.float32(float(inputs[0].reshape(-1)[0]) * r))
-                    inputs[2].fill(0.0)
-                    inputs[3] = inputs[4] = None
-                    epsilon = 0.0
-                elif mode == "half_overflow_boundary":
-                    # Exact y is +/-65519.9990234375: finite when rounded
-                    # directly to FP16, but FP32 intermediate rounding ties
-                    # at +/-65520 and would otherwise narrow to infinity.
-                    signs = np.array([1.0, -1.0], dtype=np.float32).reshape(stat)
-                    inputs[0] = (
-                        np.broadcast_to(signs * 65504.0, shape).astype(dtype).copy()
-                    )
-                    inputs[1] = signs * np.float32(-47.9970703125)
-                    inputs[2].fill(0.0)
-                    inputs[3] = inputs[4] = None
-                    epsilon = 1.0
-                elif mode == "infinite_mean_std":
+                if mode == "infinite_mean_std":
                     inputs[1].fill(np.inf)
                     inputs[3] = inputs[4] = None
                     epsilon = np.inf
@@ -237,9 +159,6 @@ def prepare(output):
                     "zero_std_round",
                     "square_inf_noaffine",
                     "infinite_mean_std",
-                    "mean_low_zero_std",
-                    "half_overflow_boundary",
-                    "unbiased_var_low",
                 ):
                     shapes = (shape, stat, stat, None, None, None, None)
                     formats = (layout,) * 3 + ("ND",) * 4

@@ -11,7 +11,6 @@
 #ifndef NN_CONV_FUSION_UTILS_PASS_H
 #define NN_CONV_FUSION_UTILS_PASS_H
 
-#include <cmath>
 #include <map>
 #include <memory>
 #include <set>
@@ -97,23 +96,6 @@ const std::string NPU_ARCH_KEY_FUSE = "FUSE";
 
 std::string GeFormatToString(const ge::Format& geFormat);
 std::string GeDtypeToString(const ge::DataType& geDtype);
-
-inline bool IsNodeOfType(const ge::GNodePtr& node, const ge::AscendString& type)
-{
-    if (node == nullptr) {
-        return false;
-    }
-    ge::AscendString nodeType;
-    if (node->GetType(nodeType) != ge::GRAPH_SUCCESS) {
-        return false;
-    }
-    return nodeType == type;
-}
-
-inline bool FloatEqual(const ge::float32_t lhs, const ge::float32_t rhs)
-{
-    return std::fabs(lhs - rhs) < 1.1920929e-07F;
-}
 
 inline std::string SocListToString(const std::map<std::string, NpuArch>& socList)
 {
@@ -221,7 +203,6 @@ public:
     static std::vector<int64_t> ReorderNchwToNhwc(const std::vector<int64_t>& attr);
     static std::vector<int64_t> ReorderNhwcToNchw(const std::vector<int64_t>& attr);
     static bool CopyConvOtherAttrs(const ge::GNode& srcNode, ge::GNode& dstNode);
-    static bool CopyDumpOutputMapping(const ge::GNode& source, ge::GNode& target);
     static std::set<std::string> CollectNodeTypeNames(const ge::GraphPtr& graph, const ge::AscendString& nodeType);
     static bool FindNewNodeOfType(const ge::GraphPtr& graph, const ge::AscendString& nodeType,
                                   const std::set<std::string>& namesBefore, ge::GNode& newNode);

@@ -36,13 +36,7 @@
     $$
 
     $$
-    y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
-    $$
-
-    where $x_i$ denotes the $i$-th tensor in the input list, $m_i$ denotes the number of elements in $x_i$, and $y_i$ denotes the norm result of $x_i$:
-
-    $$
-    y_i = \left(\sum_{j=0}^{m_i-1}|x_{i,j}|^{p}\right)^{\frac{1}{{p}}}
+    y = \left(\sum_{i=0}^{n-1}|x_i|^{p}\right)^{\frac{1}{{p}}}  (i=0,1,...n-1)
     $$
   <!-- end id7 -->
 
@@ -53,28 +47,22 @@
     x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
     $$
 
-    $$
-    y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
-    $$
-
-    where $x_i$ denotes the $i$-th tensor in the input list, $m_i$ denotes the number of elements in $x_i$, and $y_i$ denotes the norm result of $x_i$:
-
     - scalar = +Inf:
 
       $$
-      y_i = \max_{0 \le j < m_i}|x_{i,j}|
+      y = \max|x_i|
       $$
 
     - int(scalar) = 1:
 
       $$
-      y_i = \sum_{j=0}^{m_i-1}|x_{i,j}|
+      y = \sum_{i=0}^{n-1}|x_i|
       $$
 
     - other:
 
       $$
-      y_i = \left(\sum_{j=0}^{m_i-1}|x_{i,j}|^{2}\right)^{\frac{1}{{2}}}
+      y = \left(\sum_{i=0}^{n-1}|x_i|^{2}\right)^{\frac{1}{{2}}}
       $$
   <!-- end id8 -->
 
@@ -153,7 +141,7 @@ aclnnStatus aclnnForeachNorm(
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
