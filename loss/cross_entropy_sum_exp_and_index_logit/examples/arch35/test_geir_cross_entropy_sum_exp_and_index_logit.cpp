@@ -32,7 +32,7 @@
 #include "array_ops.h"
 #include "ge_ir_build.h"
 
-#include "../op_graph/cross_entropy_sum_exp_and_index_logit_proto.h"
+#include "../../op_graph/cross_entropy_sum_exp_and_index_logit_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0

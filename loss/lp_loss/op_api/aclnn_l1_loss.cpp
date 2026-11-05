@@ -53,8 +53,9 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_SUPPORT_BF16
 
 static const std::initializer_list<op::DataType> CheckSocVersionIsSupportBf16(void)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if ((GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+        GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201) {
         return DTYPE_SUPPORT_LIST_SUPPORT_BF16;
     }
     return DTYPE_SUPPORT_LIST_NOT_SUPPORT_BF16;
@@ -99,7 +100,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, cons
         return false;
     }
 
-    // LpLoss算子入参和出参的dtype一致，检查promote后的数据类型能否cast为out的数据类型
+    // LpLoss算子入参和出参的dtype一致，检查out的数据类型是否在支持列表内。
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(promoteType, out->GetDataType(), return false);
     return true;
 }

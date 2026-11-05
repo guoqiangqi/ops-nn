@@ -1,6 +1,5 @@
 # aclnnAdvanceStep
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -31,11 +30,7 @@
 - 计算公式：
 
   $$
-  blockIdx是当前代码被执行的核的index。
-  $$
-
-  $$
-  blockTablesStride = blockTables.stride(0)
+  blockIdx是当前查询序列的索引，取值范围为0到numQueries-1，与AIV核数无关。
   $$
 
   $$
@@ -51,7 +46,7 @@
   $$
 
   $$
-  slotMapping[blockIdx] = (blockTables[blockIdx] + blockTablesStride * blockIdx) * blockSize + (seqLens[blockIdx] \% blockSize)
+  slotMapping[blockIdx] = blockTables[blockIdx][inputPositions[blockIdx] / blockSize] * blockSize + (inputPositions[blockIdx] \% blockSize)
   $$
 
 ## 函数原型
