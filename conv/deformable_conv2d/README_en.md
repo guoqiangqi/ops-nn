@@ -13,13 +13,25 @@ English | [简体中文](./README.md)
 |  <term>Atlas inference products</term>    |     ×    |
 |  <term>Atlas training products</term>    |     ×    |
 
+## Operators in This Directory
+
+This directory hosts **two independent operators that differ only in letter case**, partitioned by SoC, with matching interfaces and execution models:
+
+| | `DeformableConv2d` (lowercase d, upstream) | `DeformableConv2D` (uppercase D, graph interface) |
+|:---|:---|:---|
+| SoC | ascend910b / ascend910_93 | ascend950 / ascend350 |
+| Interface | aclnn (torch/ATB) | Graph/ONNX (onnx plugin maps `DeformConv`) |
+| Execution | Own fused kernel | No kernel of its own: decomposed at compile time by `ADeformableConv2dPass` into `DeformableOffsets` + `Conv2D` |
+| dtype | float32 / float16 / bfloat16 | float16 / float32 |
+| Outputs | Two: `out` + `deform_out` (deformed features reused by the backward kernel) | One: `y` (deformed features are intermediate nodes of the decomposed graph and are not exposed as an operator output) |
+
 ## Function
 
 - Operator function: Implements the convolution function, supports 2D convolution, and also supports deformable convolution and grouped convolution.
 
 - Formula:
 
-  Assume the shape of the input (input) is [N, inH, inW, inC] and the shape of the output (out) is [N, outH, outC, outW]. Compute outH and outW from the existing parameters:
+  Assume the shape of the input (input) is [N, inC, inH, inW] and the shape of the output (out) is [N, outC, outH, outW]. Compute outH and outW from the existing parameters:
 
   $$
   outH = (inH + padding[0] + padding[1] - ((K_H - 1) * dilation[2] + 1)) // stride[2] + 1
@@ -90,23 +102,23 @@ English | [简体中文](./README.md)
     <tr>
       <td>x</td>
       <td>Input</td>
-      <td>Represents the original input data, corresponding to `input` in the formula. The shape is [N, inH, inW, inC], where inH * inW cannot exceed 2147483647.</td>
+      <td>Represents the original input data, corresponding to `input` in the formula. The shape is [N, inC, inH, inW], where inH * inW cannot exceed 2147483647.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
       </tr>
     <tr>
       <td>weight</td>
       <td>Input</td>
-      <td>Represents the 4D tensor of learnable filters, corresponding to `weight` in the formula. The data type and data format are the same as those of input parameter `x`. The shape is [outC, K_H, K_W, inC/groups].</td>
+      <td>Represents the 4D tensor of learnable filters, corresponding to `weight` in the formula. The data type and data format are the same as those of input parameter `x`. The shape is [outC, inC/groups, K_H, K_W].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
-      <td>offsets</td>
+      <td>offset</td>
       <td>Input</td>
-      <td>Represents the 4D tensor of x-y coordinate offsets and the mask, corresponding to `offset` in the formula. The data type and data format are the same as those of input parameter `x`. When `modulated` is true, the shape is [N, outH, outW, 3 * deformable_groups * K_H * K_W]; when `modulated` is false, the shape is [N, outH, outW, 2 * deformable_groups * K_H * K_W].</td>
+      <td>Represents the 4D tensor of x-y coordinate offsets and the mask, corresponding to `offset` in the formula. The data type and data format are the same as those of input parameter `x`. When `modulated` is true, the shape is [N, 3 * deformable_groups * K_H * K_W, outH, outW]; when `modulated` is false, the shape is [N, 2 * deformable_groups * K_H * K_W, outH, outW].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
       <td>bias</td>
@@ -167,25 +179,31 @@ English | [简体中文](./README.md)
     <tr>
       <td>out</td>
       <td>Output</td>
-      <td>Represents the computed output tensor, corresponding to `out` in the formula. The data type and data format are the same as those of `x`. The shape is [N, outH, outC, outW].</td>
+      <td>Represents the computed output tensor, corresponding to `out` in the formula. The data type and data format are the same as those of `x`. The shape is [N, outC, outH, outW].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
     <tr>
       <td>deform_out</td>
       <td>Output</td>
-      <td>Represents the computed output tensor, corresponding to `deformOut` in the formula. The data type and data format are the same as those of `x`. The shape is [N, outH * K_H, outW * K_W, inC].</td>
+      <td>Represents the computed output tensor, corresponding to `deformOut` in the formula. The data type and data format are the same as those of `x`. The shape is [N, inC, outH * K_H, outW * K_W].</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCHW</td>
     </tr>
   </tbody></table>
 
 ## Constraints
 
-None
+- Graph mode (DeformableConv2D prototype) constraints:
+
+  - `x`, `filter`, and `offsets` support only 4D; the format of `x` supports NCHW and NHWC, and the format of `filter` supports NCHW and HWCN.
+  - `modulated` currently supports only true (a limitation of `DeformableOffsets`).
+  - The number of channels in `offsets` must equal `deformable_groups * kernel_h * kernel_w * 3`, and the spatial dimensions must match the output.
+  - The data types of `x` and `filter` must be the same; the N and C dimensions of `strides`/`dilations` must be 1; `pads` must not be negative.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn invocation  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | Calls the DeformableConv2d operator through the [aclnnDeformableConv2d](docs/aclnnDeformableConv2d_en.md) interface. |
+| Graph mode | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | Calls the DeformableConv2D operator through the operator IR prototype (`DeformableConv2D`, see `common/inc/op_graph/op_nn_proto_extend.h`). After graph construction, it is decomposed into `DeformableOffsets` + `Conv2D` by the fusion pass. |
