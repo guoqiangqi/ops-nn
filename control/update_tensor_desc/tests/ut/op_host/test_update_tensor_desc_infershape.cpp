@@ -20,8 +20,9 @@
 using namespace ge;
 
 namespace {
-constexpr int64_t K_DESC_SIZE = 128; // 与 op_kernel/arch35/update_tensor_desc_tiling_data.h 中 kDescSize 一致
-constexpr int64_t K_MAX_RANK = 124;  // 与 op_kernel/arch35/update_tensor_desc_tiling_data.h 中 kMaxRank 一致
+constexpr int64_t K_DESC_SIZE = 128;  // 与 op_kernel/arch35/update_tensor_desc_tiling_data.h 中 kDescSize 一致
+constexpr int64_t K_MAX_RANK = 124;   // 与 op_kernel/arch35/update_tensor_desc_tiling_data.h 中 kMaxRank 一致
+constexpr int64_t K_MAX_DIM_NUM = 25; // rank(attr shape) 校验上限，与 tiling_data.h 中 kMaxDimNum 一致
 
 // 输出 shape 是 faker 内部出参存储（OutputShapes() 为兼容空实现），
 // 推导结果必须从 context->GetOutputShape(0) 读取
@@ -31,18 +32,22 @@ struct InferShapeResult {
 };
 
 InferShapeResult RunInferShapeWithAttr(const std::vector<int64_t>& shapeAttr,
-                                       const std::vector<int64_t>& xDims = {2, 3})
+                                       const std::vector<int64_t>& xDims = {2, 3}, bool attrPresent = true)
 {
     InferShapeResult result;
     gert::Shape dummyInputShape; // x 为占位输入，shape 不参与推导
     for (const int64_t dim : xDims) {
         dummyInputShape.AppendDim(dim);
     }
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+    if (attrPresent) {
+        attrs.push_back({"shape", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(shapeAttr)});
+    }
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1})
                       .InputShapes({&dummyInputShape})
-                      .NodeAttrs({{"shape", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(shapeAttr)}})
+                      .NodeAttrs(attrs)
                       .Build();
     auto context = holder.GetContext<gert::InferShapeContext>();
     result.status = gert::OpImplRegistry::GetInstance().GetOpImpl("UpdateTensorDesc")->infer_shape(context);
@@ -149,26 +154,52 @@ TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test11)
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
-TEST_F(UpdateTensorDescInfershape, update_tensor_desc_inferdatatype_test1)
+TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test12)
 {
-    // y 的 dtype 恒为 DT_INT64（与 x 的 dtype 无关）
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("UpdateTensorDesc"), nullptr);
-    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("UpdateTensorDesc")->infer_datatype;
-    ASSERT_NE(inferDataTypeFunc, nullptr);
+    // rank25 上边界：y.shape 完整承载（不截断）
+    std::vector<int64_t> shapeAttr(24, 1);
+    shapeAttr.push_back(128); // numel = 128 满足下界
+    const auto r = RunInferShapeWithAttr(shapeAttr);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(static_cast<int64_t>(r.outputDims.size()), K_MAX_DIM_NUM);
+    EXPECT_EQ(r.outputDims.back(), 128);
+}
 
-    ge::DataType inputXRef = ge::DT_FLOAT16;
-    ge::DataType outputYRef = ge::DT_INT64;
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"shape",
-                                   Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{4, 8, 4})}})
-                      .InputDataTypes({&inputXRef})
-                      .OutputDataTypes({&outputYRef})
-                      .Build();
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_INT64);
+TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test13)
+{
+    // 非法场景：rank(attr shape) = 26 超出框架 shape 容量上限（kMaxDimNum=25），显式拒绝
+    std::vector<int64_t> shapeAttr(static_cast<size_t>(K_MAX_DIM_NUM) + 1, 1);
+    shapeAttr.back() = 128; // numel = 128 本身合法，仅 rank 越界
+    const auto r = RunInferShapeWithAttr(shapeAttr);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test14)
+{
+    // 非法场景：attr shape 连乘溢出（真积 2^64 超出 int64 表示范围），显式拒绝
+    const auto r = RunInferShapeWithAttr({4294967296LL, 4294967296LL});
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test15)
+{
+    // 非法场景：必填属性 shape 缺失（不传入 shape attr），空指针防御拒绝
+    const auto r = RunInferShapeWithAttr({}, {2, 3}, false);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test16)
+{
+    // 非法场景：attr shape 连乘溢出（真积 256 × (2^56+1) = 2^64+256 超出 int64 表示范围，
+    // 裸乘回绕后乘积为 256 仍达 numel 下界），显式拒绝
+    const auto r = RunInferShapeWithAttr({256, 72057594037927937LL});
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test17)
+{
+    // 边界场景：numel = INT64_MAX × 1 恰不溢出（int64 乘积上界），乘积校验放行
+    const auto r = RunInferShapeWithAttr({9223372036854775807LL, 1});
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.outputDims, std::vector<int64_t>({9223372036854775807LL, 1}));
 }

@@ -21,7 +21,9 @@
 
 constexpr int64_t kDescSize = 128; // 描述缓冲元素数：128 × int64 = 1 KB（kernel RMW 粒度）
 constexpr int64_t kDimBaseIdx = 3; // rank 写入下标基址：y[3] = N
-constexpr int64_t kMaxRank = 124;  // rank(attr shape) 上限 = kDescSize - kDimBaseIdx - 1
+constexpr int64_t kMaxRank = 124;  // TilingData shape 数组容量 = kDescSize - kDimBaseIdx - 1
+constexpr int64_t kMaxDimNum = 25; // rank(attr shape) 校验上限：gert::Shape 容量上限同为 25，
+                                   // 超出后输出 shape 元数据无法完整承载（AppendDim 静默截断）
 
 struct UpdateTensorDescTilingData {
     int64_t rank;            // N = len(attr shape) ∈ [1, kMaxRank]

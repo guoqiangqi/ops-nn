@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file update_tensor_desc_apt.cpp
+ * \file update_tensor_desc.cpp
  * \brief UpdateTensorDesc kernel 入口（非模板，tilingKey 恒 0）。
  *   x 为占位输入（不读取），y 为 128×int64 描述缓冲区 RMW 对象，
  *   workspace 恒 0（形参按框架契约保留，不传入 kernel）。

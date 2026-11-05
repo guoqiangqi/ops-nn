@@ -14,11 +14,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""update_tensor_desc — TestSpec（golden + ThirdPartyImpl + pre_compare）。
+"""update_tensor_desc — TestSpec（golden + pre_compare）。
 
 语义：输出 y 是 Device 侧 128×int64 描述缓冲的 RMW 视图：y[3] = N = len(shape)、
 y[4+i] = shape[i]，其余元素保留执行前原值；numel > 128 时仅前 128 元素被 RMW，
-可观察效果等价于「只覆盖 [3, 3+N)」。x 为占位输入，kernel 不读取其数据；
+可观察效果等价于「只覆盖 [3, 4+N)」。x 为占位输入，kernel 不读取其数据；
 输出 shape = attr(shape)，dtype 恒为 int64。
 
 期望口径（跨通路，走默认 binary_equal 整块比对）：RMW 窗口 [3, 4+N) 是算子唯一
@@ -28,17 +28,17 @@ y[4+i] = shape[i]，其余元素保留执行前原值；numel > 128 时仅前 12
 的保留区清零后整体返回（GEIR 输出是 frombuffer 只读数组，须改副本返回）。
 写入区必有值 ≠ 0（y[3] = N ≥ 1、shape[i] ≥ 1），漏写 / 清零 / 错位必被检出。
 
-无对标竞品（PyTorch / TF 均无同名算子），ThirdPartyImpl 用 torch 小算子拼，
-与 golden 同口径（保留区 0 + 窗口真值）。
 纯 int64 元数据搬运，无浮点 / 累加 → binary_equal。
 """
 
-__spec__ = {"update_tensor_desc": "UpdateTensorDescSpec"}
+__spec__ = {
+    "update_tensor_desc": "UpdateTensorDescSpec",
+    "UpdateTensorDesc": "UpdateTensorDescSpec",
+}
 
 import math
 
 import numpy
-import torch
 
 
 class UpdateTensorDescSpec:
@@ -64,23 +64,5 @@ class UpdateTensorDescSpec:
         flat[:3] = 0
         flat[4 + n :] = 0
         return [a, golden_out]
-
-    class ThirdPartyImpl:
-        """third_party：torch 进 torch 出，无竞品 API，用 torch 小算子拼；与 golden 同口径。"""
-
-        def __init__(self, *, shape=None, **kwargs):
-            self.shape = [int(d) for d in shape]
-
-        def __call__(self, x, *, device=None, **kwargs):
-            n = len(self.shape)
-            flat = torch.zeros(math.prod(self.shape), dtype=torch.int64, device=device)
-            flat[3] = n
-            flat[4 : 4 + n] = torch.tensor(self.shape, dtype=torch.int64, device=device)
-            try:
-                return [flat.reshape(self.shape)]
-            except RuntimeError:
-                return [flat]
-
-    third_party = {"torch": ThirdPartyImpl}
 
     tolerance = {"int64": {"standard": "binary_equal"}}

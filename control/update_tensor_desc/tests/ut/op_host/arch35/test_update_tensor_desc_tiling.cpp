@@ -38,7 +38,7 @@ struct TilingResult {
 };
 
 TilingResult RunTilingCase(const std::vector<int64_t>& xDims, ge::DataType xDtype, const std::vector<int64_t>& yDims,
-                           ge::DataType yDtype, const std::vector<int64_t>& shapeAttr)
+                           ge::DataType yDtype, const std::vector<int64_t>& shapeAttr, bool attrPresent = true)
 {
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;
@@ -67,6 +67,11 @@ TilingResult RunTilingCase(const std::vector<int64_t>& xDims, ge::DataType xDtyp
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+    if (attrPresent) {
+        attrs.push_back({"shape", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(shapeAttr)});
+    }
+
     auto holder = gert::TilingContextFaker()
                       .SetOpType("UpdateTensorDesc")
                       .NodeIoNum(1, 1)
@@ -77,7 +82,7 @@ TilingResult RunTilingCase(const std::vector<int64_t>& xDims, ge::DataType xDtyp
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"shape", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(shapeAttr)}})
+                      .NodeAttrs(attrs)
                       .TilingData(tilingData.get())
                       .Workspace(workspace)
                       .Build();
@@ -236,4 +241,59 @@ TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test14)
     // 非法场景：attr shape 为 [-2]（未知秩），host 侧校验链 fail-fast 拒绝
     const auto r = RunTilingCase({-2}, ge::DT_FLOAT, {-2}, ge::DT_INT64, {-2});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test15)
+{
+    // rank25 上边界：attr 与 y TensorDesc 均完整承载，tiling 数据写入前 25 个槽位
+    std::vector<int64_t> shapeAttr(24, 1);
+    shapeAttr.push_back(128); // numel = 128 满足下界
+    const auto r = RunTilingCase({2, 3}, ge::DT_FLOAT, shapeAttr, ge::DT_INT64, shapeAttr);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingData.rank, 25);
+    EXPECT_EQ(r.tilingData.shape[24], 128);
+}
+
+TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test16)
+{
+    // 非法场景：rank(attr shape) = 26 超出框架 shape 容量上限（kMaxDimNum=25），显式拒绝
+    std::vector<int64_t> shapeAttr(25, 1);
+    shapeAttr.push_back(128); // numel = 128 本身合法，仅 rank 越界
+    const auto r = RunTilingCase({2, 3}, ge::DT_FLOAT, shapeAttr, ge::DT_INT64, shapeAttr);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test17)
+{
+    // 非法场景：attr shape 连乘溢出（真积 2^64 超出 int64 表示范围），显式拒绝
+    const auto r = RunTilingCase({2, 3}, ge::DT_FLOAT, {4294967296LL, 4294967296LL}, ge::DT_INT64,
+                                 {4294967296LL, 4294967296LL});
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test18)
+{
+    // 非法场景：必填属性 shape 缺失（不传入 shape attr），空指针防御拒绝
+    const auto r = RunTilingCase({2, 3}, ge::DT_FLOAT, {4, 8, 4}, ge::DT_INT64, {}, false);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test19)
+{
+    // 非法场景：attr shape 连乘溢出（真积 256 × (2^56+1) = 2^64+256 超出 int64 表示范围，
+    // 裸乘回绕后乘积为 256 仍达 numel 下界），显式拒绝
+    const auto r = RunTilingCase({2, 3}, ge::DT_FLOAT, {256, 72057594037927937LL}, ge::DT_INT64,
+                                 {256, 72057594037927937LL});
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test20)
+{
+    // 边界场景：numel = INT64_MAX × 1 恰不溢出（int64 乘积上界），乘积校验放行
+    const auto r = RunTilingCase({2, 3}, ge::DT_FLOAT, {9223372036854775807LL, 1}, ge::DT_INT64,
+                                 {9223372036854775807LL, 1});
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingData.rank, 2);
+    EXPECT_EQ(r.tilingData.shape[0], 9223372036854775807LL);
+    EXPECT_EQ(r.tilingData.shape[1], 1);
 }
