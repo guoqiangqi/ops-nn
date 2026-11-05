@@ -22,10 +22,10 @@
 #include "graph.h"
 #include "types.h"
 #include "tensor.h"
-#include "ge_error_codes.h"
+#include "graph/error_codes.h"
 #include "ge_api_types.h"
 #include "ge_api.h"
-#include "array_ops.h"
+#include "ops_proto_math.h"
 #include "ge_ir_build.h"
 #include "../op_graph/fused_mul_apply_momentum_proto.h"
 
