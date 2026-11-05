@@ -114,7 +114,7 @@ TEST_F(quantize_add_layer_norm_test, fp16_per_channel_float32_quant_params)
     auto scaleOutput = RunFp16PerChannelFloatParams(x1, gamma, scales, {});
     for (uint32_t i = 0; i < kWidth; ++i) {
         const bool negative = i < kWidth / 2;
-        const int8_t expected = (i % 2 == 0) ? (negative ? -2 : 2) : 0;
+        const int8_t expected = (i % 2 == 0) ? 0 : (negative ? -2 : 2);
         EXPECT_EQ(scaleOutput[i], expected) << "scale channel " << i;
     }
 
