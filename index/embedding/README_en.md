@@ -80,7 +80,7 @@ $$
 
 ## Constraints
 
-Each element of `indices` must satisfy `0 <= indices[i] < weight.shape[0]`. For index value constraints and the effects of invalid indices, see [aclnnEmbedding](./docs/aclnnEmbedding_en.md#constraints).
+None
 
 ## Invocation Description
 
