@@ -100,3 +100,22 @@ TEST(CentralizationInferShape, InferDataTypeRegistered)
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization"), nullptr);
     EXPECT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization")->infer_datatype, nullptr);
 }
+
+TEST(CentralizationInferShape, RejectRank0)
+{
+    ge::op::Centralization op;
+    auto input = create_desc_with_ori({}, ge::DT_FLOAT, ge::FORMAT_ND, {}, ge::FORMAT_ND);
+    op.UpdateInputDesc("x", input);
+    op.SetAttr("axes", std::vector<int64_t>{-1});
+    EXPECT_EQ(InferShapeTest(op, Runtime2TestParam{{"axes"}}), ge::GRAPH_FAILED);
+}
+
+TEST(CentralizationInferShape, RejectRank9)
+{
+    ge::op::Centralization op;
+    auto input = create_desc_with_ori({2, 1, 1, 1, 1, 1, 1, 1, 4}, ge::DT_FLOAT, ge::FORMAT_ND,
+                                      {2, 1, 1, 1, 1, 1, 1, 1, 4}, ge::FORMAT_ND);
+    op.UpdateInputDesc("x", input);
+    op.SetAttr("axes", std::vector<int64_t>{0});
+    EXPECT_EQ(InferShapeTest(op, Runtime2TestParam{{"axes"}}), ge::GRAPH_FAILED);
+}
