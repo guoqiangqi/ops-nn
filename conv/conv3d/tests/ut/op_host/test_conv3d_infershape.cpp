@@ -1138,6 +1138,40 @@ TEST_F(Conv3DRuntimeInferShape, Conv3dShapeRangeDynamicKernel)
     ASSERT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), targetRange);
 }
 
+// InferShapeRange：非单位 stride/dilation 与非零 pads 下的动态卷积核端点配对
+TEST_F(Conv3DRuntimeInferShape, Conv3dShapeRangeDynamicKernelStrideDilation)
+{
+    auto inferShapeRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3D")->infer_shape_range;
+
+    gert::Shape xMin = {1, 32, 8, 8, 8};
+    gert::Shape xMax = {1, 32, 64, 64, 64};
+    gert::Shape wMin = {16, 32, 3, 3, 3};
+    gert::Shape wMax = {16, 32, 5, 5, 5};
+    gert::Shape yMin;
+    gert::Shape yMax;
+    gert::Range<gert::Shape> xRange(&xMin, &xMax);
+    gert::Range<gert::Shape> wRange(&wMin, &wMax);
+    gert::Range<gert::Shape> yRange(&yMin, &yMax);
+
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInputNum(2)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .InputShapeRanges({&xRange, &wRange})
+                      .OutputShapeRanges({&yRange})
+                      .NodeAttrs(MakeConv3DAttrs({1, 1, 2, 2, 2}, {2, 2, 2, 2, 2, 2}, {1, 1, 2, 2, 2}, 1, "NCDHW", ""))
+                      .Build();
+
+    ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
+    // 下界：(8 + 4 - 2*(5-1) - 1) / 2 + 1 = 2；上界：(64 + 4 - 2*(3-1) - 1) / 2 + 1 = 32。
+    gert::Shape targetMin = {1, 16, 2, 2, 2};
+    gert::Shape targetMax = {1, 16, 32, 32, 32};
+    gert::Range<gert::Shape> targetRange(&targetMin, &targetMax);
+    ASSERT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), targetRange);
+}
+
 // InferShapeRange：N/C 维不参与 4096 封顶（对齐 RT1.0：clamp 仅对 D/H/W 生效）
 TEST_F(Conv3DRuntimeInferShape, Conv3dShapeRangeNcNotCapped)
 {
