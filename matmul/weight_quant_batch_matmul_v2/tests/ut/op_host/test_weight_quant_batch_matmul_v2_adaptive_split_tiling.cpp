@@ -575,8 +575,8 @@ TEST_F(TestWeightQuantBatchMatmulV2AdaptiveSplitTiling, mxfp4_nz_not_transpose_p
 
 namespace {
 constexpr uint64_t kL1SizeBytes = 512UL * 1024UL;
-constexpr uint64_t kBiasL1Size = 4UL * 1024UL; // 与tiling侧BIAS_L1_SIZE(kernel BT_SIZE)一致
-constexpr uint64_t kBf16ElemSize = 2UL;
+constexpr uint64_t kBiasL1Size = 4UL * 1024UL; // kernel侧bias单块固定4KB(cube_compute.h写死4*KB_UNIT)
+constexpr uint64_t kBf16ElemSize = 2UL; // 锚点x均为BF16(2B); kernel WeightL1存反量化后xType, elemSize取xType宽度
 constexpr uint64_t kBlockCube = 16UL;
 
 uint64_t UtCeilDiv(uint64_t a, uint64_t b) { return (a + b - 1) / b; }
