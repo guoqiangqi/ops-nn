@@ -196,7 +196,9 @@ bool AvgPoolCommonNCHWSmallKernelTiling::IsCapable()
          inputData.kernelSize[W_DIM] / inputData.stride[W_DIM] >= OVERLEAP_THREHOULD)) {
         auto avgPoolPlatformInfo = context_->GetPlatformInfo();
         return avgPoolPlatformInfo != nullptr &&
-               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() == Ops::Base::DAV_5162;
+               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+               !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+                   platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch());
     }
 
     InitializationVars();
@@ -445,7 +447,9 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcDivisorMode()
     int64_t needInt64 = static_cast<int64_t>(colNeedInt64 || rowNeedInt64 || outNeedInt64);
     auto davPlatformPtr = context_->GetPlatformInfo();
     if (davPlatformPtr != nullptr &&
-        platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() == Ops::Base::DAV_5162) {
+        platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+            platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch())) {
         needInt64 = 0;
     }
     int64_t includePad = inputData.countIncludePad;

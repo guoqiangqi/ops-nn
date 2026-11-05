@@ -38,7 +38,11 @@ bool BucketizeV2CascadeTiling::IsCapable()
     if (platformInfo == nullptr) {
         return true;
     }
-    return platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() != Ops::Base::DAV_5162;
+    auto curNpuArch = platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
+    if (curNpuArch == NpuArch::DAV_RESV) {
+        return true;
+    }
+    return Ops::NN::OpTiling::IsSimtSupportedNpuArch(curNpuArch);
 }
 
 uint64_t BucketizeV2CascadeTiling::GetTilingKey() const

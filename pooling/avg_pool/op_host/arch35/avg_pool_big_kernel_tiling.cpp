@@ -49,7 +49,9 @@ bool AvgPoolCommonBigKernelTiling::IsCapable()
          NCHW_THREHOLD)) {
         auto avgPoolPlatformInfo = context_->GetPlatformInfo();
         return avgPoolPlatformInfo != nullptr &&
-               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() == Ops::Base::DAV_5162;
+               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+               !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+                   platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch());
     }
     if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
         static_cast<int64_t>(coreNum_ * TWO)) {
