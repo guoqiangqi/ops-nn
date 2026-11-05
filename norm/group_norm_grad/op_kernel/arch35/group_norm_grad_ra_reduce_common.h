@@ -55,32 +55,20 @@ public:
     // dgammaRequired/dbetaRequired只决定Process里跑哪一遍（buffer分配与require无关，恒按单流一套）。
     // 分配空间前先把本类pool reset并挂回basePool（与主kernel各stage Init同模式）；执行核数包裹
     // 收敛于此：非参与核在pool reset前直接返回，不做任何分配。
+    // 结构：InitCommon（核号/require收纳+公共字段+pipe/pool接管）→ 按mode各自的
+    //       tilingdata解析（InitMode1TilingData / InitMode2TilingData，后者含loop/tail派生）
+    //       → 各自的buffer分配（InitMode1Buffer / InitMode2Buffer）
     __aicore__ inline void Init(const ra_reduce_common* __restrict tilingData, TPipe* pipeIn, uint32_t ubSizeIn,
                                 NlaseReduceBufPool& basePool, bool dgammaRequired, bool dbetaRequired)
     {
-        curBlockIdx_ = GetBlockIdx();
-        dgammaRequired_ = dgammaRequired;
-        dbetaRequired_ = dbetaRequired;
-        cTotal = static_cast<uint32_t>(tilingData->C);
-        reduceNCnt = static_cast<int32_t>(tilingData->N);
-        cFactor = tilingData->CFactorAlign;
-        cBlockFactor = tilingData->CPerCore;
-        cTailBlockFactor = tilingData->CTailCore;
-        coreUsed = tilingData->coreNum;
-        stage4Mode = tilingData->ReduceMode;
-        binaryAddQuotient = tilingData->binaryAddQuotient;
-        binaryAddK = tilingData->binaryAddK;
-        if (curBlockIdx_ >= static_cast<int32_t>(coreUsed)) {
-            return;
+        if (!InitCommon(tilingData, pipeIn, ubSizeIn, basePool, dgammaRequired, dbetaRequired)) {
+            return; // 非参与核：pool reset前退出，不做任何分配
         }
-        pipe_ = pipeIn;
-        ubSize = ubSizeIn;
-        bufPool.Reset();
-        pipe_->InitBufPool(bufPool, ubSize, basePool);
         if (stage4Mode == STAGE4_MODE_1) {
+            InitMode1TilingData(tilingData);
             InitMode1Buffer();
         } else {
-            InitMode2Tiling(tilingData);
+            InitMode2TilingData(tilingData);
             InitMode2Buffer();
         }
     }
@@ -103,6 +91,38 @@ public:
     }
 
 private:
+    // 公共段init：核号与两输出require收纳、公共切分字段解析、pipe/pool接管。
+    // 返回false=本核不参与stage4（在pool reset前退出，不做任何分配）
+    __aicore__ inline bool InitCommon(const ra_reduce_common* __restrict tilingData, TPipe* pipeIn, uint32_t ubSizeIn,
+                                      NlaseReduceBufPool& basePool, bool dgammaRequired, bool dbetaRequired)
+    {
+        curBlockIdx_ = GetBlockIdx();
+        dgammaRequired_ = dgammaRequired;
+        dbetaRequired_ = dbetaRequired;
+        cTotal = static_cast<uint32_t>(tilingData->C);
+        reduceNCnt = static_cast<int32_t>(tilingData->N);
+        cFactor = tilingData->CFactorAlign;
+        cBlockFactor = tilingData->CPerCore;
+        cTailBlockFactor = tilingData->CTailCore;
+        coreUsed = tilingData->coreNum;
+        stage4Mode = tilingData->ReduceMode;
+        if (curBlockIdx_ >= static_cast<int32_t>(coreUsed)) {
+            return false;
+        }
+        pipe_ = pipeIn;
+        ubSize = ubSizeIn;
+        bufPool.Reset();
+        pipe_->InitBufPool(bufPool, ubSize, basePool);
+        return true;
+    }
+
+    // mode1专属tiling字段（N<=8时kernel走逐行累加路径，binaryAdd*不使用，保持0）
+    __aicore__ inline void InitMode1TilingData(const ra_reduce_common* __restrict tilingData)
+    {
+        binaryAddQuotient = tilingData->binaryAddQuotient;
+        binaryAddK = tilingData->binaryAddK;
+    }
+
     // mode1 buffer分配（2份：输入+输出，各自队列多buffer；b16的cast中间态与N>8的折叠scratch
     // 为共享scratch。分配与require无关——dgamma/dbeta两遍顺序复用同一套）
     __aicore__ inline void InitMode1Buffer()
@@ -119,6 +139,22 @@ private:
         if (reduceNCnt > 8) {
             bufPool.InitBuffer(foldTmpBuf, tempSize);
         }
+    }
+
+    // mode2专属tiling字段：解析后其余loop/tail参考stage2在init内直接计算
+    // （所有核处理同样的N数量，N不分主尾核；C轴主尾核块数由CPerCore/CTailCore算出）
+    __aicore__ inline void InitMode2TilingData(const ra_reduce_common* __restrict tilingData)
+    {
+        nFactor = tilingData->NFactor;
+        basicBlockLoop = tilingData->BasicBlock;
+        resultCacheID = tilingData->ResultCacheId;
+        int64_t nFullLoop = reduceNCnt / nFactor; // N轴满块轮数
+        nMainFoldCount = nFullLoop - basicBlockLoop;
+        nTail = reduceNCnt - nFullLoop * nFactor;
+        cacheBufferCount = tilingData->cacheBufferCount;
+        int64_t curCoreC = (curBlockIdx_ == static_cast<int32_t>(coreUsed) - 1) ? cTailBlockFactor : cBlockFactor;
+        cBlockLoop = CeilDiv(curCoreC, static_cast<int64_t>(cFactor));
+        cTail = curCoreC - (cBlockLoop - 1) * cFactor;
     }
 
     // mode2 buffer分配（3份：输入inQueueDsDbM2+输出outQueueReduceM2共享，cacheBuf两流各自独立——
@@ -229,22 +265,6 @@ private:
         }
         Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, workspace, gmOut, inQueueDsDbM2, outQueueReduceM2, cacheBuf);
     }
-    // mode2：解析专属tiling字段，其余loop/tail参考stage2在init内直接计算
-    // （所有核处理同样的N数量，N不分主尾核；C轴主尾核块数由CPerCore/CTailCore算出）
-    __aicore__ inline void InitMode2Tiling(const ra_reduce_common* __restrict tilingData)
-    {
-        nFactor = tilingData->NFactor;
-        basicBlockLoop = tilingData->BasicBlock;
-        resultCacheID = tilingData->ResultCacheId;
-        int64_t nFullLoop = reduceNCnt / nFactor; // N轴满块轮数
-        nMainFoldCount = nFullLoop - basicBlockLoop;
-        nTail = reduceNCnt - nFullLoop * nFactor;
-        cacheBufferCount = tilingData->cacheBufferCount;
-        int64_t curCoreC = (curBlockIdx_ == static_cast<int32_t>(coreUsed) - 1) ? cTailBlockFactor : cBlockFactor;
-        cBlockLoop = CeilDiv(curCoreC, static_cast<int64_t>(cFactor));
-        cTail = curCoreC - (cBlockLoop - 1) * cFactor;
-    }
-
     // ---------------- mode1：提取自 stage2Mode1Process ----------------
     __aicore__ inline void ReduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 2>& inQueue,
                                               const GlobalTensor<float>& workspaceIn, int64_t gmOffset,
