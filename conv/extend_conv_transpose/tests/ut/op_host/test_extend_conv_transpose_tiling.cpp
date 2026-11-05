@@ -12,6 +12,8 @@
  * \file test_extend_conv_transpose_tilling_runtime.cpp
  * \brief
  */
+#include <base/err_mgr.h>
+#include <base/err_msg.h>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -1459,3 +1461,36 @@ INSTANTIATE_TEST_CASE_P(Conv3DDX_cases_params_fuse, ExtendConvTransposeTilingRun
                         testing::ValuesIn(cases_params_fuse));
 
 } // namespace
+
+TEST(OwnerErrorCodeCoverage, ExtendMissingPlatformContractFirstReport)
+{
+    for (const char* opType : {"ExtendConvTranspose"}) {
+        (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+        (void)error_message::GetErrMgrRawErrorMessages();
+        Ops::NN::Conv::Conv3DBackpropV2CompileInfo compileInfo{};
+        const char compiledJson[] = "{}";
+        fe::PlatFormInfos platform;
+        ASSERT_TRUE(platform.Init());
+        auto holder = gert::KernelRunContextFaker()
+                          .KernelIONum(2, 1)
+                          .Inputs({const_cast<char*>(compiledJson), &platform})
+                          .Outputs({&compileInfo})
+                          .Build();
+        ASSERT_NE(holder.GetContext<gert::TilingParseContext>(), nullptr) << opType;
+        auto parseContext = holder.GetContext<gert::TilingParseContext>();
+        ASSERT_NE(holder.GetContext<gert::KernelContext>()->GetInput(1), nullptr);
+        const_cast<gert::Chain*>(holder.GetContext<gert::KernelContext>()->GetInput(1))->Set(nullptr, nullptr);
+        const auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+        ASSERT_NE(impl, nullptr);
+        ASSERT_NE(impl->tiling_parse, nullptr);
+        EXPECT_EQ(impl->tiling_parse(holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED) << opType;
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U) << opType;
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_STREQ(errors[0].error_id.get(), "EZ1008") << opType;
+        ASSERT_NE(errors[0].error_message, nullptr);
+        EXPECT_NE(std::string(errors[0].error_message.get()).find("platformInfoPtr is null"), std::string::npos)
+            << opType;
+        EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+    }
+}

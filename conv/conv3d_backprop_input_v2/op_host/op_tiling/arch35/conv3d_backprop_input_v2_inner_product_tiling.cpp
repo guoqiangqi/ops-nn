@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
 #include <map>
 #include <numeric>
@@ -31,6 +34,17 @@
 #include "op_common/op_host/util/platform_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
+
+namespace {
+void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+}
+} // namespace
 
 namespace {
 constexpr uint8_t NO_TILING_HWK = 0;
@@ -359,7 +373,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
     // input attribute 支持判断 （stride dilation）
     if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
-        OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetRunInfoToV2 failed");
         return ge::GRAPH_FAILED;
     }
 
@@ -392,11 +406,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     dtypeByteL0c_ = runInfo_.c_dtype_bytes;
 
     coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
-    OP_TILING_CHECK(
-        coreNum_ <= 0,
-        CUBE_INNER_ERR_REPORT(this->opName_, "Failed to get valid core number from platform information. core num: %d",
-                              coreNum_),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(coreNum_ <= 0,
+                    ReportConvolutionTilingFailure(
+                        this->opName_, "GetPublicShapeAttrsInfo: compiled core_num=" + std::to_string(coreNum_) +
+                                           "; required >0. Reinitialize platform compile information"),
+                    return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_);
     return ge::GRAPH_SUCCESS;
 }
@@ -478,11 +492,14 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment()
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
 {
-    OP_TILING_CHECK(context_ == nullptr, CUBE_INNER_ERR_REPORT(this->opName_, "context is null"),
+    OP_TILING_CHECK(context_ == nullptr, OP_LOGE_WITHOUT_REPORT(this->opName_, "context is null"),
                     return ge::GRAPH_FAILED);
     fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
-    OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(this->opName_, "platformInfoPtr is null"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        platformInfo == nullptr,
+        ReportConvolutionTilingFailure(
+            this->opName_, "SetCoreMemSizeInfo: platformInfoPtr is null; actual=null. Reinitialize platform resources"),
+        return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, platformInfo_.l0_ab_size);
@@ -507,16 +524,27 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
     }
 
     const auto out_backprop_desc = context_->GetInputDesc(aMatrixIndex);
-    OP_TILING_CHECK(out_backprop_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "out_backprop_desc is null"),
+    OP_TILING_CHECK(out_backprop_desc == nullptr,
+                    ReportConvolutionTilingFailure(
+                        opName_, "Conv3DDXV2InnerProductTiling::GetShapeFormatInfo: out_backprop_desc is null; "
+                                 "actual=null, required non-null framework metadata. Rebuild the operator context"),
                     return false);
     runInfo_.outBackpropFormat = out_backprop_desc->GetStorageFormat();
 
     const auto filter_desc = context_->GetInputDesc(bMatrixIndex);
-    OP_TILING_CHECK(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "filter_desc is null"), return false);
+    OP_TILING_CHECK(filter_desc == nullptr,
+                    ReportConvolutionTilingFailure(
+                        opName_, "Conv3DDXV2InnerProductTiling::GetShapeFormatInfo: filter_desc is null; actual=null, "
+                                 "required non-null framework metadata. Rebuild the operator context"),
+                    return false);
     runInfo_.filterFormat = filter_desc->GetStorageFormat();
 
     const auto y_desc = context_->GetOutputDesc(Y_INDEX);
-    OP_TILING_CHECK(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "y_desc is null"), return false);
+    OP_TILING_CHECK(y_desc == nullptr,
+                    ReportConvolutionTilingFailure(
+                        opName_, "Conv3DDXV2InnerProductTiling::GetShapeFormatInfo: y_desc is null; actual=null, "
+                                 "required non-null framework metadata. Rebuild the operator context"),
+                    return false);
     runInfo_.yFormat = y_desc->GetStorageFormat();
     return true;
 }
@@ -607,9 +635,9 @@ bool Conv3DDXV2InnerProductTiling::AnalyzeDtype() const
         filterIndex = OUTPUT_BP_INDEX;
     }
     OP_TILING_CHECK(
-        context_->GetInputDesc(outputBackpropIndex) == nullptr || context_->GetInputDesc(filterIndex) == nullptr ||
-            context_->GetOutputDesc(Y_INDEX) == nullptr || context_->GetInputDesc(inputSizeIndex) == nullptr,
-        CUBE_INNER_ERR_REPORT(opName_, "failed to get out_backprop/filter/y/input_size tensor desc from context"),
+        context_->GetInputDesc(inputSizeIndex) == nullptr,
+        ReportConvolutionTilingFailure(opName_, "AnalyzeDtype: GetInputDesc(input_size) returned null; actual=null, "
+                                                "required non-null framework metadata. Rebuild the operator context"),
         return false);
 
     ge::DataType outputBackpropDtype = context_->GetInputDesc(outputBackpropIndex)->GetDataType();
@@ -620,7 +648,7 @@ bool Conv3DDXV2InnerProductTiling::AnalyzeDtype() const
     DtypeFlags flags = ComputeDtypeFlags(outputBackpropDtype, filterDtype, yDtype);
     if (IsSocVersionFuse(context_)) {
         OP_TILING_CHECK(!AnalyzeFuseDtype(flags, outputBackpropDtype, filterDtype, yDtype),
-                        CUBE_INNER_ERR_REPORT(opName_, "check dtype failed!"), return false);
+                        OP_LOGE_WITHOUT_REPORT(opName_, "check dtype failed!"), return false);
     } else {
         OP_TILING_CHECK(!flags.hif8flag && !flags.fp8e4m3flag && !flags.bf16flag && !flags.f16flag && !flags.f32flag &&
                             !flags.int8flag,
@@ -695,9 +723,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase()
         return ge::GRAPH_FAILED;
     }
 
-    OP_TILING_CHECK(!GetShapeFormatInfo(), CUBE_INNER_ERR_REPORT(opName_, "fail to shape format info"),
+    OP_TILING_CHECK(!GetShapeFormatInfo(), OP_LOGE_WITHOUT_REPORT(opName_, "fail to shape format info"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!AnalyzeDtype(), CUBE_INNER_ERR_REPORT(opName_, "fail to analyze context info"),
+    OP_TILING_CHECK(!AnalyzeDtype(), OP_LOGE_WITHOUT_REPORT(opName_, "fail to analyze context info"),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -714,7 +742,7 @@ void Conv3DDXV2InnerProductTiling::SetGroupConvMode(optiling::Conv3DBackpropInpu
 uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
 {
     auto platformInfoPtr = context_->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfoPtr is null"),
+    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "platformInfoPtr is null"),
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
@@ -748,12 +776,14 @@ bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
     }
 
     auto platformInfoPtr = context_->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(opName_, "platformInfoPtr is null"), return false);
+    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE_WITHOUT_REPORT(opName_, "platformInfoPtr is null"), return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();
     uint64_t aicCoreCount = ascendcPlatform.GetCoreNumAic();
     if (aicCoreCount == 0) {
-        OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
+        ReportConvolutionTilingFailure(
+            opName_,
+            "CheckVectorCoreNum: platform AIC core count=0; required >0. Check platform resource initialization");
         return false;
     }
     uint64_t aivAicRatio = AIV_AIC_RATIO_1;
@@ -761,9 +791,11 @@ bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
         aivAicRatio = AIV_AIC_RATIO_2;
     }
     if (aivCoreCount < aicCoreCount * aivAicRatio) {
-        OP_LOGE(opName_,
-                "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aivAicRatio);
+        ReportConvolutionTilingFailure(
+            opName_, "CheckVectorCoreNum: platform AIV cores=" + std::to_string(aivCoreCount) + ", AIC cores=" +
+                         std::to_string(aicCoreCount) + ", required AIV/AIC ratio=" + std::to_string(aivAicRatio) +
+                         "; architecture=" + std::to_string(static_cast<int>(ascendcPlatform.GetCurNpuArch())) +
+                         ". Use a supported platform resource configuration");
         return false;
     }
     return true;
@@ -1397,7 +1429,7 @@ std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::Get
 
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
     auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compileInfo is null"),
+    OP_TILING_CHECK(compileInfo == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropInputV2", "compileInfo is null"),
                     return nullptr);
     const std::string& socVersion = compileInfo->soc_version;
     const std::string& socVersionFuse = "FUSE";
@@ -1616,14 +1648,25 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         if (IsL1ParamsValid(l1Params, l0Params)) {
             SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
         } else {
-            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
+            const std::string reason = "No valid L1 tiling remains after legal protection: baseM=" +
+                                       std::to_string(l0Params.baseM) + ", baseN=" + std::to_string(l0Params.baseN) +
+                                       ", baseK=" + std::to_string(l0Params.baseK) +
+                                       ", stepKa=" + std::to_string(l1Params.stepKa) +
+                                       ", stepKb=" + std::to_string(l1Params.stepKb) + ", L1 capacity=" +
+                                       std::to_string(
+                                           context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->l1_size) +
+                                       " bytes. Check supported shape limits and collect tiling context";
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+            const std::vector<const char*> keys = {"opName", "reason"};
+            const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
             return ge::GRAPH_FAILED;
         }
     }
 
     SetTilingCondition(coreParams, l1Params, l0Params);
     if (!CheckVectorCoreNum()) {
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
 
@@ -1650,7 +1693,17 @@ size_t Conv3DDXV2InnerProductTiling::GetSysWorkspaceSize()
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (workspaces == nullptr) {
+        const std::string reason = "GetWorkspaceSizes failed: required workspace count=1, current count=" +
+                                   std::to_string(context_->GetWorkspaceNum()) +
+                                   "; framework workspace holder is missing or its capacity is insufficient. Rebuild "
+                                   "the tiling context";
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    };
     workspaces[0] = GetSysWorkspaceSize();
     if (IsSocVersion960()) {
         workspaces[0] += WORKSIZE;
@@ -1710,13 +1763,25 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
     OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
                     CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingDataSize),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(tilingDataSize > context_->GetRawTilingData()->GetCapacity(),
-                    CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] exceeds capacity[%zu]", tilingDataSize,
-                                          context_->GetRawTilingData()->GetCapacity()),
-                    return ge::GRAPH_FAILED);
+    if (tilingDataSize > context_->GetRawTilingData()->GetCapacity()) {
+        const std::string reason = "PostTiling serialization requires " + std::to_string(tilingDataSize) +
+                                   " bytes, but framework buffer capacity is " +
+                                   std::to_string(context_->GetRawTilingData()->GetCapacity()) +
+                                   ". Rebuild the tiling buffer with sufficient capacity";
+        OP_LOGE_WITHOUT_REPORT(opName_, "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {opName_, reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     uint32_t dstStride = tilingData_.get_baseM() / blockSize_; // 为load3d的dstStride做截断保护
-    OP_TILING_CHECK(dstStride > MAX_UINT16, CUBE_INNER_ERR_REPORT(opName_, "dstStride > MAX_UINT16"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        dstStride > MAX_UINT16,
+        ReportConvolutionTilingFailure(
+            opName_, "PostTiling: load3d dstStride=" + std::to_string(dstStride) + " exceeds maximum=" +
+                         std::to_string(MAX_UINT16) + "; baseM=" + std::to_string(tilingData_.get_baseM()) +
+                         ", blockSize=" + std::to_string(blockSize_) + ". Check the selected tiling configuration"),
+        return ge::GRAPH_FAILED);
     context_->SetBlockDim(tilingData_.get_coreNum());
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
@@ -2114,7 +2179,9 @@ bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
         l1Params.isBiasFullLoad = 0U;
         OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: false", biasSize, BT_BUFFER_SIZE);
         if (hasBiasFlag_ && IsArchAfter35(context_)) {
-            OP_LOGE(opName_, "bias size exceeds BT buffer limit, not support");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                opName_, "bias tile bytes", std::to_string(biasSize).c_str(),
+                ("Bias tile must fit BT buffer of " + std::to_string(BT_BUFFER_SIZE) + " bytes").c_str());
             return false;
         }
     } else {
@@ -2660,7 +2727,7 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
                                    TRANSPOSE_ENABLE_HF32_INDEX :
                                    ENABLE_HF32_INDEX; // dx hf32 idx 5 | transpose hf32 idx 7
     const auto enableHf32 = attrs->GetAttrPointer<bool>(enable_hf32_index);
-    OP_CHECK_IF(groups == nullptr, CUBE_INNER_ERR_REPORT(opName, "get groups from context fail."), return);
+    OP_CHECK_IF(groups == nullptr, OP_LOGE_WITHOUT_REPORT(opName, "get groups from context fail."), return);
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
         const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);

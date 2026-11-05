@@ -80,7 +80,7 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
 
     SetTilingCondition(coreParams, l1Params, l0Params);
     if (!Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()) {
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);

@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include "conv3d_backprop_filter_v2_basic_block_tiling_arch35.h"
 #include <map>
 #include <numeric>
@@ -32,6 +35,17 @@
 
 using Ops::NN::Optiling::RecursiveSum;
 using namespace optiling::conv_ops_tiling;
+
+namespace {
+void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+}
+} // namespace
 
 namespace {
 constexpr size_t Y_INDEX = 2;
@@ -65,12 +79,18 @@ bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
 {
     auto platformInfoPtr = context_->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(opName_, "platformInfoPtr is null"), return false);
+    OP_CHECK_IF(
+        platformInfoPtr == nullptr,
+        ReportConvolutionTilingFailure(
+            opName_, "CheckVectorCoreNum: platformInfoPtr is null; actual=null. Reinitialize platform resources"),
+        return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();
     uint64_t aicCoreCount = ascendcPlatform.GetCoreNumAic();
     if (aicCoreCount == 0) {
-        OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
+        ReportConvolutionTilingFailure(
+            opName_,
+            "CheckVectorCoreNum: platform AIC core count=0; required >0. Check platform resource initialization");
         return false;
     }
     uint64_t aivAicRatio = AIV_AIC_RATIO_1;
@@ -78,9 +98,11 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
         aivAicRatio = AIV_AIC_RATIO_2;
     }
     if (aivCoreCount < aicCoreCount * aivAicRatio) {
-        OP_LOGE(opName_,
-                "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aivAicRatio);
+        ReportConvolutionTilingFailure(
+            opName_, "CheckVectorCoreNum: platform AIV cores=" + std::to_string(aivCoreCount) + ", AIC cores=" +
+                         std::to_string(aicCoreCount) + ", required AIV/AIC ratio=" + std::to_string(aivAicRatio) +
+                         "; architecture=" + std::to_string(static_cast<int>(platformInfo_.npuArch)) +
+                         ". Use a supported platform resource configuration");
         return false;
     }
     return true;
@@ -98,16 +120,19 @@ void Conv3DDWV2BasicBlockTilingArch35::Reset()
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::SetPlatformCompileInfo()
 {
-    OP_TILING_CHECK(context_ == nullptr, CUBE_INNER_ERR_REPORT(opName_, "context is null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_ == nullptr, OP_LOGE_WITHOUT_REPORT(opName_, "context is null"), return ge::GRAPH_FAILED);
 
     opName_ = context_->GetNodeName();
     auto compileInfoPtr = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(opName_, "compileInfoPtr is null"),
+    OP_TILING_CHECK(compileInfoPtr == nullptr, OP_LOGE_WITHOUT_REPORT(opName_, "compileInfoPtr is null"),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(compileInfoPtr->core_num <= 0,
-                    CUBE_INNER_ERR_REPORT(opName_, "core_num is invalid, core_num: %u", compileInfoPtr->core_num),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        compileInfoPtr->core_num <= 0,
+        ReportConvolutionTilingFailure(
+            opName_, "SetPlatformCompileInfo: compiled core_num=" + std::to_string(compileInfoPtr->core_num) +
+                         "; required >0. Reinitialize platform compile information"),
+        return ge::GRAPH_FAILED);
 
     platformInfo_.socVersion = compileInfoPtr->shortSocVersion;
     platformInfo_.core_num = compileInfoPtr->core_num;
@@ -141,14 +166,14 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     }
 
     if (!SetConv3dBpFilterV2RunInfo(context_, runInfo_)) {
-        OP_LOGE(opName_, "SetConv3dBpFilterV2RunInfo failed.");
+        OP_LOGE_WITHOUT_REPORT(opName_, "SetConv3dBpFilterV2RunInfo failed.");
         return ge::GRAPH_FAILED;
     }
 
     isHiF8Flag_ = runInfo_.a_dtype == ge::DT_HIFLOAT8 && runInfo_.b_dtype == ge::DT_HIFLOAT8 &&
                   runInfo_.c_dtype == ge::DT_FLOAT;
     if (!CheckAttrs() || !CheckFormat() || !CheckKernelSize()) {
-        OP_LOGE(context_->GetNodeName(), "params is invalid");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "params is invalid");
         return ge::GRAPH_FAILED;
     }
     dtypeByte_ = runInfo_.a_dtype_bytes;
@@ -849,7 +874,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFromRepo()
 
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
     auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "compileInfo is null"),
+    OP_TILING_CHECK(compileInfo == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropFilterV2", "compileInfo is null"),
                     return false);
     const std::string& socVersion = compileInfo->soc_version;
     OP_LOGD(context_, "socVersion = %s, core_num = %u", socVersion.c_str(), platformInfo_.core_num);
@@ -871,7 +896,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFilterArgs(std::shared_ptr<void>
     try {
         conv3DBackpropFilter = std::make_shared<tuningtiling::Conv3DBackpropFilterArgs>();
     } catch (const std::bad_alloc& e) {
-        OP_LOGE(context_, "Failed to allocate memory for Conv3DBackpropFilterArgs, error: %s", e.what());
+        OP_LOGW(context_, "Failed to allocate memory for Conv3DBackpropFilterArgs, error: %s", e.what());
         return false;
     }
 
@@ -1049,7 +1074,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
     dwt.singleCoreCin = l1Cin1 * BLOCK_CUBE;
 
     if (!CheckVectorCoreNum()) {
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
     PrintBasickBlockTilingData();
@@ -1077,7 +1102,14 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            &tilingData_, tilingData_size);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        const std::string reason = "PostTiling memcpy_s failed: rc=" + std::to_string(ret) +
+                                   ", required bytes=" + std::to_string(tilingData_size) +
+                                   ", buffer capacity=" + std::to_string(context_->GetRawTilingData()->GetCapacity()) +
+                                   ". Rebuild the tiling buffer with sufficient capacity";
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
         return ge::GRAPH_FAILED;
     }
 
@@ -1128,15 +1160,15 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckAttrs()
 bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
 {
     const auto fmapDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
-    OP_TILING_CHECK(fmapDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"),
+    OP_TILING_CHECK(fmapDesc == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"),
                     return false);
     format_.fmapFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(fmapDesc->GetStorageFormat()));
     const auto dedyDesc = context_->GetInputDesc(Y_INDEX);
-    OP_TILING_CHECK(dedyDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "dedyDesc is null"),
+    OP_TILING_CHECK(dedyDesc == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropFilterV2", "dedyDesc is null"),
                     return false);
     format_.dedyFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(dedyDesc->GetStorageFormat()));
     const auto filterDesc = context_->GetOutputDesc(FILTER_INDEX);
-    OP_TILING_CHECK(filterDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"),
+    OP_TILING_CHECK(filterDesc == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"),
                     return false);
     format_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
 
@@ -1254,7 +1286,7 @@ void Conv3DDWV2BasicBlockTilingArch35::InitTilingValue(TilingValueDwArch35& tili
 
     // 由于format差异和随路转换1982和1971对于tilingParams中参数不同处理函数
     const auto fmapDesc = context_->GetInputDesc(0);
-    OP_TILING_CHECK(fmapDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"), return);
+    OP_TILING_CHECK(fmapDesc == nullptr, OP_LOGE_WITHOUT_REPORT("Conv3DBackpropFilterV2", "fmap_desc is null"), return);
 
     // cin1G,cout1G在group和非group场景都需要赋值
     int64_t ciPerRealGroup = static_cast<int64_t>(runInfo_.ci);
@@ -1404,10 +1436,10 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
     auto dilationsShape = GetAttrVector(context_, DILATION_INDEX, CONV3D_BP_DIM, "dilations"); // dilation idx 2
 
     auto attrs = context_->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE(opName_, "get attrs from context fail."), return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITHOUT_REPORT(opName_, "get attrs from context fail."), return false);
     const auto groups = attrs->GetAttrPointer<int64_t>(GROUPS_INDEX);       // groups idx 3
     const auto enableHf32 = attrs->GetAttrPointer<bool>(ENABLE_HF32_INDEX); // enable_hf32 idx 5
-    OP_CHECK_IF(groups == nullptr, OP_LOGE(opName_, "get groups from context fail."), return false);
+    OP_CHECK_IF(groups == nullptr, OP_LOGE_WITHOUT_REPORT(opName_, "get groups from context fail."), return false);
 
     OP_LOGD(opName_, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.",
             DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(),

@@ -100,10 +100,9 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
            << "]. "
            << "dilation is [1, 1, " << runInfo_.dilation_d << ", " << runInfo_.dilation_h << ", " << runInfo_.dilation_w
            << "]. ";
-        CUBE_INNER_ERR_REPORT(opName_,
-                              "StreamK tiling template do optiling failed. Exceed L1 buffer size, please check the "
-                              "shape and attribute. %s",
-                              ss.str().c_str());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName_, "x, out_backprop and filter", ss.str().c_str(),
+                                               "StreamK minimum tile exceeds the available L1 buffer; reduce the "
+                                               "input/filter shape or convolution attributes");
         return ge::GRAPH_FAILED;
     }
     if (blockTiling_.isSplitKernelHW) {
@@ -441,7 +440,17 @@ uint32_t Conv3DBackpropFilterV2StreamKTiling::CalcUsedCoreNum(uint64_t totalCnt)
 ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (workspaces == nullptr) {
+        const std::string reason = "GetWorkspaceSizes failed: required workspace count=1, current count=" +
+                                   std::to_string(context_->GetWorkspaceNum()) +
+                                   "; framework workspace holder is missing or its capacity is insufficient. Rebuild "
+                                   "the tiling context";
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    };
     size_t userWorkSpaceSize = 0;
     if (blockTiling_.streamkType != NO_STREAMK_CALC) {
         constexpr uint64_t WORKSPACE_PIECE_NUM = 2; // 2: 1 space for Cube and 1 space for Vector
