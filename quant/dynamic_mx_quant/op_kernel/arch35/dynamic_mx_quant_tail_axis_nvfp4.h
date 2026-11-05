@@ -340,8 +340,8 @@ private:
         Nvfp4Pipeline<T>::template CopyOut<false>(1, batch.yOffset, batch.elements / 2, batch.scaleOffset,
                                                   batch.scaleBytes);
     }
-    // Dense input: fixed-size batches share all VF and DMA lengths. Only
-    // offsets advance in the steady loop; a partial batch is handled once.
+    // Keep one final batch, even for an exact multiple of capacity. Prefetch
+    // the next batch before computing each former batch; drain the last once.
     template <int Mode>
     __aicore__ inline void ProcessDense(int64_t startTask, int64_t endTask)
     {
@@ -349,46 +349,28 @@ private:
         const int64_t endBlock = endTask * 32 < data_->rows * data_->blocks ? endTask * 32 :
                                                                               data_->rows * data_->blocks;
         const uint32_t capacity = data_->ubBlockNum;
-        const int64_t fullBatches = (endBlock - firstBlock) / capacity;
-        const uint32_t tailBlocks = (endBlock - firstBlock) % capacity;
-        Batch current{firstBlock * 16, firstBlock * 8, firstBlock, capacity * 16, capacity, capacity};
-        if (fullBatches == 0) {
-            current.elements = tailBlocks * 16;
-            current.blocks = tailBlocks;
-            current.scaleBytes = (tailBlocks + 1) / 2 * 2;
-            CopyIn(current);
-            Compute<Mode>(Nvfp4GetVfParams(current));
-            CopyOut(current);
-            return;
-        }
+        const int64_t loopNum = (endBlock - firstBlock - 1) / capacity + 1;
+        const uint32_t lastBlocks = endBlock - firstBlock - (loopNum - 1) * capacity;
+        const uint32_t firstBlocks = loopNum > 1 ? capacity : lastBlocks;
+        Batch current{firstBlock * 16, firstBlock * 8, firstBlock, firstBlocks * 16, firstBlocks, firstBlocks};
         const Nvfp4VfParams fullParams = Nvfp4GetVfParams(current);
         CopyIn(current);
-        for (int64_t i = 1; i < fullBatches; ++i) {
+        for (int64_t i = 0; i < loopNum - 1; ++i) {
+            const uint32_t nextBlocks = i + 2 == loopNum ? lastBlocks : capacity;
             Batch next = current;
             next.xOffset += capacity * 16;
             next.yOffset += capacity * 8;
             next.scaleOffset += capacity;
+            next.elements = nextBlocks * 16;
+            next.blocks = nextBlocks;
+            next.scaleBytes = nextBlocks;
             CopyIn(next);
             Compute<Mode>(fullParams);
             CopyOut(current);
             current = next;
         }
-        if (tailBlocks != 0) {
-            Batch tail{current.xOffset + capacity * 16,
-                       current.yOffset + capacity * 8,
-                       current.scaleOffset + capacity,
-                       tailBlocks * 16,
-                       tailBlocks,
-                       (tailBlocks + 1) / 2 * 2};
-            CopyIn(tail);
-            Compute<Mode>(fullParams);
-            CopyOut(current);
-            Compute<Mode>(Nvfp4GetVfParams(tail));
-            CopyOut(tail);
-        } else {
-            Compute<Mode>(fullParams);
-            CopyOut(current);
-        }
+        Compute<Mode>(Nvfp4GetVfParams(current));
+        CopyOut(current);
     }
     template <int Mode>
     __aicore__ inline void ProcessBatches()
@@ -546,8 +528,7 @@ private:
                                                       batch.scaleBytes);
         }
     }
-    // Dense input: fixed-size batches share all VF and DMA lengths. Only
-    // offsets advance in the steady loop; a partial batch is handled once.
+    // Flat block16 batches also include the per-row scale padding bytes.
     __aicore__ inline Batch MakeDenseBatch(int64_t first, uint32_t blocks)
     {
         const int64_t scaleStart = first / data_->blocks * data_->scaleStride + first % data_->blocks;
@@ -560,16 +541,17 @@ private:
         int64_t first = startTask * 32;
         const int64_t total = data_->rows * data_->blocks;
         const int64_t end = endTask * 32 < total ? endTask * 32 : total;
-        uint32_t count = end - first < data_->ubBlockNum ? end - first : data_->ubBlockNum;
-        Batch current = MakeDenseBatch(first, count);
-        first += count;
+        const uint32_t capacity = data_->ubBlockNum;
+        const int64_t loopNum = (end - first - 1) / capacity + 1;
+        const uint32_t lastBlocks = end - first - (loopNum - 1) * capacity;
+        Batch current = MakeDenseBatch(first, loopNum > 1 ? capacity : lastBlocks);
+        const Nvfp4VfParams fullParams = Nvfp4GetVfParams(current);
         CopyIn(current);
-        while (first < end) {
-            count = end - first < data_->ubBlockNum ? end - first : data_->ubBlockNum;
-            Batch next = MakeDenseBatch(first, count);
-            first += count;
+        for (int64_t i = 0; i < loopNum - 1; ++i) {
+            first += capacity;
+            Batch next = MakeDenseBatch(first, i + 2 == loopNum ? lastBlocks : capacity);
             CopyIn(next);
-            Compute<Mode>(Nvfp4GetVfParams(current), current);
+            Compute<Mode>(fullParams, current);
             CopyOut(current);
             current = next;
         }
@@ -591,12 +573,14 @@ private:
             ProcessDense<Mode>(cursor, end);
             return;
         }
+        const int64_t loopNum = (end - cursor - 1) / ext_->rowsPerBatch + 1;
         Batch current = NextPaddedBatch(cursor, end);
+        const Nvfp4VfParams fullParams = Nvfp4GetVfParams(current);
         CopyIn(current);
-        while (cursor < end) {
+        for (int64_t i = 0; i < loopNum - 1; ++i) {
             Batch next = NextPaddedBatch(cursor, end);
             CopyIn(next);
-            Compute<Mode>(Nvfp4GetVfParams(current), current);
+            Compute<Mode>(fullParams, current);
             CopyOut(current);
             current = next;
         }
