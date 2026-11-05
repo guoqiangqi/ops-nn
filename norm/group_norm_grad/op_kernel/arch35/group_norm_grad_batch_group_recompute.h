@@ -229,8 +229,7 @@ private:
     int64_t stage1MainFoldCnt = 0;       // HW方向折叠块数量
     int64_t stage1HwFullBlockCnt = 0;    // HW整块数量（hasFold末项判定用）
     int64_t stage1HwTail = 0;            // HW尾块大小
-    int64_t stage1ResultCacheId = 0;     // 二分树最终结果所在cache层
-    uint32_t stage1CacheBufferCount = 0; // UpdataCache二分树cache层数
+    uint32_t stage1ResultCacheId = 0;    // 二分树最终结果所在cache层（tiling下发）
     uint32_t stage1RowsAlign = 0;        // reduce结果/cache/搬出Que行距（factor按fp32块32B对齐）
     // stage2（NGLoop分核 + G/Cpg方向切分量）
     uint32_t stage2GFactor = 0;             // G方向标准块长度
@@ -476,15 +475,14 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     dbetaOutTensorGMStage1.SetGlobalBuffer(dbetaOutTensorGM.GetPhyAddr(ncOffset), stage1NcCurCore);
 
     // HW方向派生（Init内计算不下发）：主块轮数自tiling来，折叠块轮数/尾块按下式派生；
-    // HwFactor<=HW故主块轮数>=1恒成立，二分树cache层数/结果层直接派生（主块数为2的幂：
-    // cache层数=GetCacheId(主块数-1)+1）；折叠块与主块配对关系与stage2的Cpg方向一致
+    // HwFactor<=HW故主块轮数>=1恒成立；二分树结果层随tiling下发（层数=结果层+1仅分配用），
+    // 折叠块与主块配对关系与stage2的Cpg方向一致
     stage1BasicBlockLoopCnt = stage1Td.stage1BasicBlockLoopCnt;
     stage1HwFullBlockCnt = HxW / stage1HwFactor;
     stage1HwTail = HxW % stage1HwFactor;
     stage1MainFoldCnt = stage1HwFullBlockCnt - stage1BasicBlockLoopCnt;
     stage1RowsAlign = CeilAlign(stage1NcFactor, static_cast<uint32_t>(BLOCK_BYTES / sizeof(float)));
-    stage1ResultCacheId = GetCacheId(stage1BasicBlockLoopCnt - 1);
-    stage1CacheBufferCount = stage1ResultCacheId + 1;
+    stage1ResultCacheId = stage1Td.stage1ResultCacheId;
 
     stageBufPool.Reset();
     pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
@@ -503,9 +501,10 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     // ds/db结果搬出（二分树cache层->GM过渡，行宽按rowsAlign吸收块对齐拷贝）
     stageBufPool.InitBuffer(outQueueDs, DOUBLE_BUFFER, stage1RowsAlign * sizeof(float));
     stageBufPool.InitBuffer(outQueueDb, DOUBLE_BUFFER, stage1RowsAlign * sizeof(float));
-    // ds/db二分树cache：[cacheBufferCount][rowsAlign]
-    stageBufPool.InitBuffer(dsCacheBuf, stage1CacheBufferCount * stage1RowsAlign * sizeof(float));
-    stageBufPool.InitBuffer(dbCacheBuf, stage1CacheBufferCount * stage1RowsAlign * sizeof(float));
+    // ds/db二分树cache：[cacheBufferCount][rowsAlign]（结果层随tiling下发，层数=结果层+1）
+    uint32_t cacheBufferCount = stage1ResultCacheId + 1; // 二分树cache层数（仅分配用，不跨函数）
+    stageBufPool.InitBuffer(dsCacheBuf, cacheBufferCount * stage1RowsAlign * sizeof(float));
+    stageBufPool.InitBuffer(dbCacheBuf, cacheBufferCount * stage1RowsAlign * sizeof(float));
 }
 
 // UB切分层：NC块外层loop + HW主块轮内层loop，单块物化到数据块后按lngv3顺序执行：

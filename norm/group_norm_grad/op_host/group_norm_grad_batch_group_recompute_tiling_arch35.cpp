@@ -126,6 +126,7 @@ private:
     int64_t stage1HwFactor_ = 0;          // HW方向标准块长度（元素）
     int64_t stage1BasicBlockLoopCnt_ = 0; // HW方向主块数量（二分树）
     uint32_t stage1ReduceTmpSize_ = 0;    // LastReduceSum折叠临时行距（元素，按fp32块对齐后下发，kernel不再推导）
+    uint32_t stage1ResultCacheId_ = 0;    // 二分树最终结果所在cache层（层数=本值+1）
     // stage2（NGLoop分核与G/Cpg方向切分量）
     uint32_t stage2UsedCoreNum_ = 0;
     uint32_t stage2NGLoopPerCore_ = 0;       // 主核处理NGLoop块数
@@ -291,6 +292,7 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage1Tiling()
     int64_t rounds = Ops::Base::CeilDiv(commonParams.HxW, stage1HwFactor_);
     stage1BasicBlockLoopCnt_ = CalBasicBlockLoopCnt(rounds);
     int64_t cacheBufferCount = CalCacheBufferCount(stage1BasicBlockLoopCnt_);
+    stage1ResultCacheId_ = static_cast<uint32_t>(cacheBufferCount - 1); // 结果层=层数-1，随tiling下发
 
     // ---------- LastReduceSum折叠临时行距 ----------
     // 主块数据块按行reduce的中间量行距：对齐foldPoint（foldPoint=不超过ceil(HwF/VL)的二次幂），
@@ -602,6 +604,7 @@ void GroupNormGradBatchGroupRecomputeTiling::SetTilingData()
     tilingData.cPerGStage1.set_stage1BasicBlockLoopCnt(
         static_cast<uint32_t>(stage1BasicBlockLoopCnt_));                // HW方向主块数量
     tilingData.cPerGStage1.set_stage1ReduceTmpSize(stage1ReduceTmpSize_); // 折叠临时行距（元素）
+    tilingData.cPerGStage1.set_stage1ResultCacheId(stage1ResultCacheId_); // 二分树结果层
 
     tilingData.cPerGStage2.set_stage2NGLoopPerCore(stage2NGLoopPerCore_); // stage2主核NGLoop块数
     tilingData.cPerGStage2.set_stage2GFactor(stage2GFactor_);             // G方向标准块
@@ -634,6 +637,7 @@ void GroupNormGradBatchGroupRecomputeTiling::PrintTilingData()
     OP_LOGD(opName, "stage1HwFactor:          %ld.", stage1HwFactor_);
     OP_LOGD(opName, "stage1BasicBlockLoopCnt: %ld.", stage1BasicBlockLoopCnt_);
     OP_LOGD(opName, "stage1ReduceTmpSize:     %d.", stage1ReduceTmpSize_);
+    OP_LOGD(opName, "stage1ResultCacheId:     %d.", stage1ResultCacheId_);
     OP_LOGD(opName, "stage2UsedCoreNum:       %d.", stage2UsedCoreNum_);
     OP_LOGD(opName, "stage2NGLoopPerCore:     %d.", stage2NGLoopPerCore_);
     OP_LOGD(opName, "stage2GFactor:           %d.", stage2GFactor_);
