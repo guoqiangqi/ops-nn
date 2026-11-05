@@ -741,7 +741,7 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
             const int64_t pitch = Ops::Base::CeilAlign(width, int64_t(64));
             const int64_t paddedBlocks = pitch / 16;
             const int64_t budget = flat ? 90 : 88;
-            int64_t capacity = (tilingParam.ubSize - 4096) / budget / 64 * 64;
+            const int64_t capacity = (tilingParam.ubSize - 4096) / budget / 64 * 64;
             const bool validCapacity = capacity >= 64 && capacity <= 32767 && blocks + 2 * capacity < 65536;
             if (validCapacity && (flat || paddedBlocks <= capacity)) {
                 auto* ext = context->GetTilingData<DynamicMxQuantNvfp4Block16TilingData>();
@@ -757,10 +757,6 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
                 const int64_t cores = std::max(int64_t(1), std::min(data.totalTasks, tilingParam.totalCoreNum));
                 data.tasksPerCore = data.totalTasks / cores;
                 data.formerCoreNum = data.totalTasks % cores;
-                const int64_t maxCoreBlocks = (data.tasksPerCore + (data.formerCoreNum != 0 ? 1 : 0)) * 32;
-                const int64_t inPlaceCapacity = (tilingParam.ubSize - 4096) / 72 / 64 * 64;
-                if (flat && maxCoreBlocks > capacity && maxCoreBlocks <= 6 * inPlaceCapacity)
-                    capacity = std::min(capacity, int64_t(2048));
                 data.ubBlockNum = capacity;
                 data.isDense = 2;
                 data.roundMode = tilingParam.roundMode;
@@ -810,18 +806,6 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
         // Keep 4KiB for queue/runtime alignment; align batches to 64 blocks.
         const int64_t ubBlocks = (tilingParam.ubSize - 4096) / 88;
         data->ubBlockNum = ubBlocks / 64 * 64;
-        // Short dense streams pay a larger fraction of pipeline fill/drain.
-        // For two to six capacity-sized batches, use 64 KiB input slots;
-        // long streams retain maximum capacity to amortize per-batch work.
-        constexpr int64_t shortStreamBatchLimit = 6;
-        constexpr int64_t shortStreamBlockLimit = 2048;
-        const int64_t maxCoreBlocks = (data->tasksPerCore + (data->formerCoreNum != 0 ? 1 : 0)) * blocksPerTask;
-        // Keep the previous short-stream cutoff when splitting output storage.
-        const int64_t inPlaceBlockCapacity = (tilingParam.ubSize - 4096) / 72 / 64 * 64;
-        if (data->isDense && maxCoreBlocks > data->ubBlockNum &&
-            maxCoreBlocks <= shortStreamBatchLimit * inPlaceBlockCapacity) {
-            data->ubBlockNum = std::min(data->ubBlockNum, shortStreamBlockLimit);
-        }
         OP_CHECK_IF(data->ubBlockNum < blocksPerTask,
                     OP_LOGE(context->GetNodeName(), "Insufficient UB for NVFP4 batch."), return ge::GRAPH_FAILED);
         data->roundMode = tilingParam.roundMode;
