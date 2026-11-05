@@ -8284,23 +8284,16 @@ class OutputProjectionStage_TP8MB8:
         self.ks = OPROJ_KS
         if self.resident_weight:
             self.resident_weight_rows = self.tile_width * self.tiles_per_core
-            self.b_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.resident_weight_rows, self.num_heads * TILE)), data_format='nz')
+            self.b_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.resident_weight_rows, self.num_heads * TILE)))
         else:
-            self._mc2_b_l1_layout = make_layout((self.tile_width, self.kc))
-            self._mc2_b_l1_format = 'nz'
-            self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.tile_width, self.kc)), depth=2, data_format='nz')
-        self._mc2_a_l1_layout = make_layout((self.row_count, self.num_heads * TILE if self.resident_input else self.kc))
-        self._mc2_a_l1_format = 'nz'
-        self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.row_capacity, self.num_heads * TILE if self.resident_input else self.kc)), depth=1 if self.resident_input else 2, data_format='nz')
-        self._mc2_l0a_layout = make_layout((self.row_count, self.ks))
-        self._mc2_l0a_format = 'nz'
-        self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((self.row_capacity, self.ks)), depth=2, data_format='nz')
-        self._mc2_l0b_layout = make_layout((self.tile_width, self.ks))
-        self._mc2_l0b_format = 'nz'
-        self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((self.tile_width, self.ks)), depth=2, data_format='nz')
-        self._mc2_l0c_layout = make_layout((self.row_count, self.tile_width))
-        self._mc2_l0c_format = 'nz'
-        self.l0c = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((self.row_capacity, self.tile_width)), depth=l0c_depth, data_format='nz')
+            self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.tile_width, self.kc)), depth=2)
+        self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.row_capacity * (self.num_heads * TILE if self.resident_input else self.kc),)), depth=1 if self.resident_input else 2, data_format='nd')
+        self.a_l1_shape = (self.row_count, self.num_heads * TILE if self.resident_input else self.kc)
+        self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((self.row_capacity * self.ks,)), depth=2, data_format='nd')
+        self.l0a_shape = (self.row_count, self.ks)
+        self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((self.tile_width, self.ks)), depth=2)
+        self.l0c = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((self.row_capacity * self.tile_width,)), depth=l0c_depth, data_format='nd')
+        self.l0c_shape = (self.row_count, self.tile_width)
 
     @jit
     def prefetch_weight(self, weight_gm: Tensor):
@@ -8312,24 +8305,61 @@ class OutputProjectionStage_TP8MB8:
 
     @jit
     def project(self, out_gm: Tensor, gated_workspace_gm: Tensor, weight_gm: Tensor, k_tiles: int, row_tile: int):
+        """Compute each AIC's assigned output tiles."""
         tile_count = ceil_div(out_gm.shape[1], self.tile_width)
+        wave_start = row_tile * self.row_count
+        wave_end = wave_start + self.row_count
+        if const_expr(self.allow_tail):
+            if wave_end > out_gm.shape[0]:
+                wave_end = out_gm.shape[0]
+        valid = wave_end - wave_start
+        gated_wave = gated_workspace_gm[wave_start:wave_end, None]
+        out_wave = out_gm[wave_start:wave_end, None]
+        if const_expr(self.resident_input):
+            resident_a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format='nz')
+            mem_copy(resident_a, tile_slice(gated_wave, (self.row_capacity, self.num_heads * TILE), (0, 0)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
         first_tile = get_block_idx() * self.tiles_per_core
         for local_tile in range(self.tiles_per_core):
-            output_tile = first_tile + local_tile
+            if const_expr(self.resident_input):
+                output_tile = get_block_idx() * self.tiles_per_core + local_tile
+            elif const_expr(self.tile_stride != 1):
+                output_tile = get_block_idx() + local_tile * self.tile_stride
+            else:
+                output_tile = first_tile + local_tile
             if output_tile < tile_count:
-                accumulator = self.l0c.next_write().reinterpret(layout=self._mc2_l0c_layout, data_format=self._mc2_l0c_format)
+                accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format='nz')
                 for kc_idx in range(k_tiles * TILE // self.kc):
-                    a_panel = self.a_l1.next_write().reinterpret(layout=self._mc2_a_l1_layout, data_format=self._mc2_a_l1_format)
-                    mem_copy(a_panel, tile_slice(gated_workspace_gm, (self.row_capacity, self.kc), (row_tile, kc_idx)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
-                    b_panel = self.b_l1.next_write().reinterpret(layout=self._mc2_b_l1_layout, data_format=self._mc2_b_l1_format)
-                    mem_copy(b_panel, tile_slice(weight_gm, (self.tile_width, self.kc), (output_tile, kc_idx)), options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
+                    if const_expr(self.resident_input):
+                        a_panel = tile_slice(resident_a, (self.row_capacity, self.kc), (0, kc_idx))
+                    else:
+                        a_panel = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format='nz')
+                        if const_expr(self.allow_tail):
+                            mem_copy(a_panel[0:valid, None], gated_wave[None, kc_idx * self.kc:(kc_idx + 1) * self.kc], options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+                        else:
+                            mem_copy(a_panel, tile_slice(gated_wave, (self.row_capacity, self.kc), (0, kc_idx)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+                    if const_expr(self.resident_weight):
+                        b_panel = tile_slice(self.b_l1, (self.tile_width, self.kc), (local_tile, kc_idx))
+                    else:
+                        b_panel = self.b_l1.next_write()
+                        mem_copy(b_panel, tile_slice(weight_gm, (self.tile_width, self.kc), (output_tile, kc_idx)), options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
                     for ks_idx in range(self.kc // self.ks):
-                        l0a_slot = self.l0a.next_write().reinterpret(layout=self._mc2_l0a_layout, data_format=self._mc2_l0a_format)
-                        mem_copy(l0a_slot, tile_slice(a_panel, (self.row_capacity, self.ks), (0, ks_idx)))
-                        l0b_slot = self.l0b.next_write().reinterpret(layout=self._mc2_l0b_layout, data_format=self._mc2_l0b_format)
-                        mem_copy(l0b_slot, tile_slice(b_panel, (self.tile_width, self.ks), (0, ks_idx)))
+                        l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                        l0a_slot_source_6 = tile_slice(a_panel, (self.row_capacity, self.ks), (0, ks_idx))
+                        l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_6.shape))]
+                        mem_copy(l0a_slot, l0a_slot_source_6)
+                        l0b_slot = self.l0b.next_write()
+                        l0b_slot_source_15 = tile_slice(b_panel, (self.tile_width, self.ks), (0, ks_idx))
+                        l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_15.shape))]
+                        mem_copy(l0b_slot, l0b_slot_source_15)
                         matmul(accumulator, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
-                mem_copy(tile_slice(out_gm, (self.row_capacity, self.tile_width), (row_tile, output_tile)), accumulator, options=copy_options(l2_cache_ctl=self.store_l2_cache_ctl))
+                if const_expr(self.allow_tail):
+                    if valid < self.row_count:
+                        for row in range(valid // 32):
+                            mem_copy(tile_slice(out_wave, (32, self.tile_width), (row, output_tile)), tile_slice(accumulator, (32, self.tile_width), (row, 0)), options=copy_options(l2_cache_ctl=self.store_l2_cache_ctl))
+                    else:
+                        mem_copy(tile_slice(out_wave, (self.row_capacity, self.tile_width), (0, output_tile)), accumulator, options=copy_options(l2_cache_ctl=self.store_l2_cache_ctl))
+                else:
+                    mem_copy(tile_slice(out_wave, (self.row_capacity, self.tile_width), (0, output_tile)), accumulator, options=copy_options(l2_cache_ctl=self.store_l2_cache_ctl))
 
 class TPSchedule_TP8MB8(_GridSchedule_TP8MB8):
 
@@ -8409,7 +8439,7 @@ class TPSchedule_TP8MB8(_GridSchedule_TP8MB8):
                 projection = _BaseProjection256_TP4MB8(self.main_rows, self.config.ragged_main)
                 projection.weight_l2_cache_ctl = self.config.main_weight_l2_cache_ctl
                 convolution = ConvSiluStage_TP4MB8(8, self.main_rows // 2, self.main_rows // 2)
-                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((2 * batches * 3, 128)), data_format='nd')
+                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((2 * batches * 3, 128)))
                 batch_base = group * (self.main_rows // 8) + subblock * batches
                 if macro < 3 * self.num_heads // 2:
                     projection.matmul_hidden2(x, wqkv, group, macro)
@@ -8433,7 +8463,7 @@ class TPSchedule_TP8MB8(_GridSchedule_TP8MB8):
                 projection = _BaseProjection384_TP4MB8(self.main_rows, 0, self.config.main_weight_l2_cache_ctl)
                 convolution = ConvSiluStage_TP4MB8(8, self.main_rows // 2, self.main_rows // 2)
                 batches = self.main_rows // 16
-                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * batches * 3, TILE)), data_format='nd')
+                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * batches * 3, TILE)))
                 if macro < self.num_heads:
                     projection.matmul_hidden3(x, wqkv, group, macro, 56)
                 else:
@@ -8487,11 +8517,11 @@ class TPSchedule_TP8MB8(_GridSchedule_TP8MB8):
                 group = task % groups
                 hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
                 if task < groups:
-                    stage = BetaProjectionStage_TP4MB8(self.auxiliary_rows, 0, 4, tile_width=(self.num_heads + 15) // 16 * 16, row_capacity=self.auxiliary_rows)
+                    stage = BetaProjectionStage_TP4MB8(self.auxiliary_rows, 0, self.config.auxiliary_weight_l2_cache_ctl, tile_width=(self.num_heads + 15) // 16 * 16, row_capacity=self.auxiliary_rows)
                     stage.project_to_gm(hidden, wbeta, tile_slice(beta, (self.auxiliary_rows, (self.num_heads + 15) // 16 * 16), (group, 0)), 0, 56)
                     vec_sync_all()
                 else:
-                    stage = ProjectionStage_TP4MB8(self.auxiliary_rows, 0, 4, row_capacity=self.auxiliary_rows)
+                    stage = ProjectionStage_TP4MB8(self.auxiliary_rows, 0, self.config.auxiliary_weight_l2_cache_ctl, row_capacity=self.auxiliary_rows)
                     if const_expr(self.config.split_fb):
                         stage.project_to_gm(hidden, wa, tile_slice(fa, (self.auxiliary_rows, TILE), (group, 0)), 0, 56)
                         vec_sync_all()
@@ -8508,7 +8538,7 @@ class TPSchedule_TP8MB8(_GridSchedule_TP8MB8):
             subblock = get_subblock_id()
             for group in range(get_block_idx(), groups, CORE_NUM):
                 onchip_rewind(reset_sync_id=True)
-                stage = BetaProjectionStage_TP4MB8(self.auxiliary_rows, 0, 4, tile_width=(self.num_heads + 15) // 16 * 16, row_capacity=self.auxiliary_rows)
+                stage = BetaProjectionStage_TP4MB8(self.auxiliary_rows, 0, self.config.auxiliary_weight_l2_cache_ctl, tile_width=(self.num_heads + 15) // 16 * 16, row_capacity=self.auxiliary_rows)
                 hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
                 stage.project_to_gm(hidden, wbeta, tile_slice(beta, (self.auxiliary_rows, (self.num_heads + 15) // 16 * 16), (group, 0)), 0, 56)
                 vec_sync_all()
@@ -8516,7 +8546,7 @@ class TPSchedule_TP8MB8(_GridSchedule_TP8MB8):
             onchip_rewind(reset_sync_id=True)
             for group in range(get_block_idx(), groups, CORE_NUM):
                 onchip_rewind(reset_sync_id=True)
-                stage = ProjectionStage_TP4MB8(self.auxiliary_rows, 0, 4, row_capacity=self.auxiliary_rows)
+                stage = ProjectionStage_TP4MB8(self.auxiliary_rows, 0, self.config.auxiliary_weight_l2_cache_ctl, row_capacity=self.auxiliary_rows)
                 hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
                 if const_expr(self.config.split_fb):
                     stage.project_to_gm(hidden, wa, tile_slice(fa, (self.auxiliary_rows, TILE), (group, 0)), 0, 56)
@@ -8533,8 +8563,8 @@ class TPSchedule_TP8MB8(_GridSchedule_TP8MB8):
             head = task % self.num_heads
             onchip_rewind(reset_sync_id=True)
             stage = ProjectionStage_TP4MB8(self.auxiliary_rows, 0, 0, row_capacity=self.auxiliary_rows)
-            a = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.auxiliary_rows, TILE)), depth=1, data_format='nz').next_write()
-            b = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((TILE, TILE)), depth=1, data_format='nz').next_write()
+            a = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.auxiliary_rows, TILE)), depth=1).next_write()
+            b = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((TILE, TILE)), depth=1).next_write()
             mem_copy(a, tile_slice(fa, (self.auxiliary_rows, TILE), (group, 0)))
             mem_copy(b, tile_slice(wb, (TILE, TILE), (head, 0)))
             stage.matmul_resident(a, b)
@@ -8708,7 +8738,7 @@ class _Core32ProjectionSchedule_TP8MB8(_ProjectionScheduleOperations_TP8MB8):
                 projection = _Core32Projection256_TP4MB8(self.main_rows, self.config.ragged_main)
                 projection.weight_l2_cache_ctl = self.main_policy
                 convolution = ConvSiluStage_TP4MB8(8, self.main_rows // 2, self.row_capacity // 2)
-                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * (self.row_capacity // 16) * 3, TILE)), data_format='nd').reinterpret(layout=make_layout((2 * batches * 3, 128)), data_format='nd')
+                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * (self.row_capacity // 16) * 3 * TILE,))).view(2 * batches * 3, 128)
                 batch_base = group * (self.main_rows // 8) + subblock * batches
                 if macro < 3 * self.num_heads // 2:
                     projection.matmul_hidden2(x, wqkv, group, macro)
@@ -8735,7 +8765,7 @@ class _Core32ProjectionSchedule_TP8MB8(_ProjectionScheduleOperations_TP8MB8):
                 projection.weight_l2_cache_ctl = self.main_policy
                 convolution = ConvSiluStage_TP4MB8(8, self.main_rows // 2, self.row_capacity // 2)
                 batches = self.main_rows // 16
-                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * (self.row_capacity // 16) * 3, TILE)), data_format='nd').reinterpret(layout=make_layout((3 * batches * 3, TILE)), data_format='nd')
+                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * (self.row_capacity // 16) * 3 * TILE,))).view(3 * batches * 3, TILE)
                 if macro < self.num_heads:
                     projection.matmul_hidden3(x, wqkv, group, macro, 56)
                 else:
@@ -8768,9 +8798,9 @@ class _Fixed32Stages_TP8MB8:
 
     def __init__(self):
         self.main384 = _Core32ProjectionSchedule_TP8MB8(12, 128, 384)
-        self.aux0 = TPSchedule_TP8MB8(12, 128, 32, 64, Schedule(fa_width=32))
-        self.aux1 = TPSchedule_TP8MB8(12, 128, 64, 64, Schedule(fa_width=64))
-        self.back2 = _PhaseSchedule_TP8MB8(12, 128, 64, 64, Schedule(publish_rows=64, ragged_output=True, output_kc=256))
+        self.aux0 = TPSchedule_TP8MB8(12, 128, 32, 64, _OriginalProducerSchedule(fa_width=32))
+        self.aux1 = TPSchedule_TP8MB8(12, 128, 64, 64, _OriginalProducerSchedule(fa_width=64))
+        self.back2 = _PhaseSchedule_TP8MB8(12, 128, 64, 64, _OriginalProducerSchedule(publish_rows=64, ragged_output=True, output_kc=256))
 
 class MegaRecurrentKDAReplaySSMKernel_TP8MB8:
 
@@ -8787,7 +8817,7 @@ class MegaRecurrentKDAReplaySSMKernel_TP8MB8:
         stage = self.stage
         stage.main384.main_policy = dtypes.int32(1)
         stage.main384.main(q, k, v, gate, x, wqkv12, wz12, conv, conv_indices, conv_accepted, wc, 12, 128, True)
-        global_sync_all()
+        cube_sync_all()
         onchip_rewind(reset_sync_id=True)
         stage.aux1.frontend_auxiliary(decay, beta, fa, x, wa, wb12, wbeta12)
         global_sync_all()
@@ -9385,3 +9415,52 @@ def plan_TP8MB4(model_batch, tp, cores):
 _COMPILED_FNS_TP8MB4 = {}
 _LAUNCHES_TP8MB4 = {}
 _KERNELS = {'tp8_mb8_single_mc2': SimpleNamespace(MegaRecurrentKDAReplaySSMKernel=MegaRecurrentKDAReplaySSMKernel_TP8MB8, specification=specification_TP8MB8, compiled_entry=compiled_entry_TP8MB8, _prepare_mega_launch=_prepare_mega_launch_TP8MB8, _validate_replay_call=_validate_replay_call_TP8MB8, _ReplayCall=_ReplayCall_TP4MB8, _invoke_multicore_launch=_invoke_multicore_launch_TP8MB8, _pack_conv_weights=_pack_conv_weights, plan=plan_TP8MB8, compiled_cache=_COMPILED_FNS_TP8MB8)}
+
+@dataclasses.dataclass(frozen=True)
+class _OriginalProducerSchedule:
+    """Compile-time geometry and cache policies for each TP and batch."""
+    ragged_output: bool = False
+    ragged_main: bool = False
+    main_rows: int = 128
+    auxiliary_rows: int = 0
+    main_width: int = 384
+    split_fb: bool = True
+    publish_rows: int = 64
+    resident_output_weight: bool = True
+    state_update_unroll: int = 2
+    main_weight_l2_cache_ctl: int = 4
+    state_store_l2_cache_ctl: int = 4
+    state_load_l2_cache_ctl: int = 2
+    fa_width: int = 128
+    auxiliary_weight_l2_cache_ctl: int = 4
+    output_kc: int = 0
+
+    def __post_init__(self):
+        if self.fa_width not in (32, 64, 128):
+            raise ValueError('unsupported Fa partition width')
+        if self.fa_width != 128 and (not self.split_fb):
+            raise ValueError('partitioned Fa requires split_fb')
+        if self.main_weight_l2_cache_ctl not in (0, 4):
+            raise ValueError('main_weight_l2_cache_ctl must be 0 or 4')
+        if self.auxiliary_weight_l2_cache_ctl not in (0, 4):
+            raise ValueError('auxiliary_weight_l2_cache_ctl must be 0 or 4')
+        if self.output_kc not in (0, 128, 256, 384):
+            raise ValueError('output_kc must be 0,128,256 or384')
+        if self.state_store_l2_cache_ctl not in (0, 4):
+            raise ValueError('state_store_l2_cache_ctl must be 0 or 4')
+        if self.state_load_l2_cache_ctl not in (0, 2, 4):
+            raise ValueError('state_load_l2_cache_ctl must be 0, 2 or 4')
+        if self.ragged_main and self.main_width != 256:
+            raise ValueError('ragged_main requires N256')
+        if self.main_width not in (128, 256, 384):
+            raise ValueError('main_width must be 128,256,384')
+        if self.main_rows not in (32, 64, 128, 256):
+            raise ValueError('main_rows must be 32,64,128,256')
+        if self.main_rows == 256 and self.main_width != 256:
+            raise ValueError('M256 requires the N256 projection stage')
+        if self.auxiliary_rows not in (0, 16, 32, 64, 128):
+            raise ValueError('auxiliary_rows must be 0,16,32,64,128')
+        if self.publish_rows not in (16, 32, 64, 128, 256):
+            raise ValueError('publish_rows must be 16,32,64,128,256')
+        if self.state_update_unroll not in (1, 2, 4):
+            raise ValueError('state_update_unroll must be 1,2,4')
