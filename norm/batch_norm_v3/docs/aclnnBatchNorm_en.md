@@ -182,8 +182,8 @@ aclnnStatus aclnnBatchNorm(
     <tr>
       <td>saveMean (aclTensor*)</td>
       <td>Output</td>
-      <td>Output only in training scenarios. Indicates the saved mean, corresponding to `E(x)` in the formula. In inference scenarios, no valid content is calculated or written.</td>
-      <td><ul><li>Supports empty tensors.</li><li>In training scenarios, this parameter is a mandatory output, and the shape length must be equal to the channel axis length in the input parameter `input`.</li><li>In inference scenarios, this parameter is ignored. A null pointer can be passed in, the data type and shape are not validated, the output content is undefined, and it should not be used for numerical comparison.</li></ul></td>
+      <td>Output only in training scenarios. Indicates the saved mean, corresponding to `E(x)` in the formula.</td>
+      <td><ul><li>Supports empty tensors.</li><li>The shape length is equal to the channel axis length in the input parameter `input`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -192,8 +192,8 @@ aclnnStatus aclnnBatchNorm(
     <tr>
       <td>saveInvstd (aclTensor*)</td>
       <td>Output</td>
-      <td>Output only in training scenarios. Indicates the saved input variance or the reciprocal of the input standard deviation, corresponding to `Var(x)` and the reciprocal of the square root of (Var(x) + eps) in the formula, respectively. In inference scenarios, no valid content is calculated or written.</td>
-      <td><ul><li>Supports empty tensors.</li><li>In training scenarios, this parameter is a mandatory output, and the shape length must be equal to the channel axis length in the input parameter `input`.</li><li>In inference scenarios, this parameter is ignored. A null pointer can be passed in, the data type and shape are not validated, the output content is undefined, and it should not be used for numerical comparison.</li></ul></td>
+      <td>Output only in training scenarios. Indicates the saved input variance or the reciprocal of the input standard deviation, corresponding to `Var(x)` and the reciprocal of the square root of (Var(x) + eps) in the formula, respectively.</td>
+      <td><ul><li>Supports empty tensors.</li><li>The shape length is equal to the channel axis length in the input parameter `input`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
