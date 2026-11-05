@@ -375,12 +375,15 @@ static ge::graphStatus CheckOutputShape(gert::TilingContext* context)
     // lossOut的元素个数必须与reduction自洽：reduction为none时为N（input第0维），否则为1；
     // 不自洽时直接报错，避免kernel按reduction推导的元素数写入导致只写部分元素后静默返回成功。
     const bool isReductionNone = crossEntropyLossTiling.get_reduction() == REDUCTION_NONE;
+    // 动态shape下input第0维可能为-1，reduction为none时无法确定lossOut期望元素数，跳过lossOut强校验；
+    // 非none时期望元素数恒为1，不依赖inputDim0。
+    const bool canCheckLoss = !isReductionNone || inputDim0 >= 0;
     const int64_t expectedLossNum = isReductionNone ? inputDim0 : 1;
 
     auto lossOut = context->GetOutputShape(OUTPUT_LOSS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, lossOut);
     int64_t lossNum = 0;
-    if (GetOutputShapeNum(lossOut->GetStorageShape(), lossNum)) {
+    if (canCheckLoss && GetOutputShapeNum(lossOut->GetStorageShape(), lossNum)) {
         OP_CHECK_IF(lossNum != expectedLossNum,
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                         context->GetNodeName(), "lossOut",
