@@ -101,7 +101,7 @@ contract, and the exact published runtime/CCU sources were checked remotely and
 the downloaded wheel RECORD/source was independently checked locally. Three CPU
 contract tests passed, including actual Torch fullgraph with mocked compute and
 communication. The isolated source snapshot used an explicit two-operator catalog;
-the repository's original catalog and K3 group were not changed. See the package
-receipt under `test/mega_recurrent_kda_replayssm_mc2/evidence/`.
+the repository's original catalog and K3 group were not changed. Validation
+receipts and raw profiles are retained outside the source repository.
 This build is separate from the source-level hardware run above; installed-wheel
 hardware validation and stable-gain selection remain pending.
