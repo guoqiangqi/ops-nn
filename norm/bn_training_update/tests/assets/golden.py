@@ -29,10 +29,10 @@ negative values; they are NOT clamped, and the denominator takes the absolute
 value of ``batch_variance + epsilon``). For fp16 x the y output is clamped to
 +-65504 and NaN is replaced by 0 before the cast back to fp16; fp32/bf16
 outputs are not clamped.
-The empty-tensor semantics follow the TF-aligned contract: when any dimension
-(including C) is zero the operator returns empty outputs without computing.
-The CPU true-value path lifts fp16/bf16 to fp32 and casts ``y`` back to the
-input dtype, mirroring the arch35 kernel's float32 arithmetic chain.
+For an empty batch with C > 0, y is empty, running statistics are NaN and
+batch statistics are zero. C == 0 is rejected by the host.
+The CPU reference normally uses fp32 arithmetic. Promote retains fp64
+arithmetic while preserving the original FP16 saturation and NaN semantics.
 """
 
 import numpy as np
@@ -96,16 +96,17 @@ def golden(
     epsilon=None,
     **kwargs,
 ):
-    """Compute BNTrainingUpdate on the CPU with numpy float32 chain."""
+    """Compute in FP32, retaining the higher precision supplied by Promote."""
     if factor is None or epsilon is None:
         raise ValueError("factor/epsilon attributes are required")
     x = np.asarray(x)
-    sum = np.asarray(sum, dtype=np.float32)
-    square_sum = np.asarray(square_sum, dtype=np.float32)
-    scale = np.asarray(scale, dtype=np.float32)
-    offset = np.asarray(offset, dtype=np.float32)
-    mean = np.asarray(mean, dtype=np.float32)
-    variance = np.asarray(variance, dtype=np.float32)
+    work_dtype = np.float64 if kwargs.get("golden_mode") == "Promote" else np.float32
+    sum = np.asarray(sum, dtype=work_dtype)
+    square_sum = np.asarray(square_sum, dtype=work_dtype)
+    scale = np.asarray(scale, dtype=work_dtype)
+    offset = np.asarray(offset, dtype=work_dtype)
+    mean = np.asarray(mean, dtype=work_dtype)
+    variance = np.asarray(variance, dtype=work_dtype)
 
     channel_count = int(scale.size)
     if x.size == 0:
@@ -123,32 +124,69 @@ def golden(
     channel_shape = tuple(channel_shape)
     sample_count = x.size // channel_count
 
-    x32 = x.astype(np.float32)
-    batch_mean = sum / np.float32(sample_count)
-    batch_variance = square_sum / np.float32(sample_count) - batch_mean * batch_mean
+    x32 = x.astype(work_dtype)
+    batch_mean = sum / work_dtype(sample_count)
+    batch_variance = square_sum / work_dtype(sample_count) - batch_mean * batch_mean
 
     scale_b = scale.reshape(channel_shape)
     offset_b = offset.reshape(channel_shape)
     mean_b = batch_mean.reshape(channel_shape)
     variance_b = batch_variance.reshape(channel_shape)
-    multiplier = scale_b / np.sqrt(np.abs(variance_b + np.float32(epsilon)))
+    multiplier = scale_b / np.sqrt(np.abs(variance_b + work_dtype(np.float32(epsilon))))
     addend = offset_b - multiplier * mean_b
     y32 = multiplier * x32 + addend
-    if x.dtype == np.float16:
+    # Promote changes the array dtype, but not the FP16 output semantics.
+    input_dtypes = kwargs.get("input_dtypes")
+    original_dtype = str(input_dtypes[0]) if input_dtypes else x.dtype.name
+    if original_dtype.lower() == "float16":
         y = np.clip(y32, -65504.0, 65504.0)
-        y = np.nan_to_num(y, nan=0.0).astype(np.float16)
+        y = np.nan_to_num(y, nan=0.0).astype(x.dtype)
     else:
         y = y32.astype(x.dtype)
 
     bessel = 0.0 if sample_count == 1 else sample_count / (sample_count - 1)
-    unbiased = batch_variance * np.float32(bessel)
-    factor32 = np.float32(factor)
-    reverse = np.float32(1.0) - factor32
+    unbiased = batch_variance * work_dtype(bessel)
+    factor32 = work_dtype(np.float32(factor))
+    reverse = work_dtype(1.0) - factor32
     mean_out = batch_mean * factor32 + mean * reverse
     variance_out = unbiased * factor32 + variance * reverse
     return [y, mean_out, variance_out, batch_mean, batch_variance]
 
 
+class BnTrainingUpdateThirdParty:
+    def __init__(self, factor, epsilon, **kwargs):
+        self.factor = np.float32(factor).item()
+        self.epsilon = np.float32(epsilon).item()
+        formats = kwargs.get("input_ori_formats") or kwargs.get("input_formats") or ()
+        self.axis = 3 if formats and str(formats[0]).upper() == "NHWC" else 1
+
+    def __call__(self, x, sum, square_sum, scale, offset, mean, variance):
+        import torch
+
+        channels = scale.numel()
+        if x.numel() == 0:
+            zeros = torch.zeros_like(scale)
+            stats = torch.full_like(scale, float("nan"))
+            return [torch.empty_like(x), stats, stats.clone(), zeros, zeros.clone()]
+        count = x.numel() // channels
+        count32 = np.float32(count).item()
+        batch_mean = sum / count32
+        batch_variance = square_sum / count32 - batch_mean * batch_mean
+        shape = [1] * x.dim()
+        shape[self.axis] = channels
+        multiplier = scale / torch.sqrt(torch.abs(batch_variance + self.epsilon))
+        addend = offset - multiplier * batch_mean
+        y = x.float() * multiplier.reshape(shape) + addend.reshape(shape)
+        if x.dtype == torch.float16:
+            y = torch.where(torch.isnan(y), 0.0, y).clamp(-65504.0, 65504.0)
+        bessel = np.float32(0.0 if count == 1 else count / (count - 1)).item()
+        reverse = np.float32(1.0 - self.factor).item()
+        mean_out = batch_mean * self.factor + mean * reverse
+        variance_out = (batch_variance * bessel) * self.factor + variance * reverse
+        return [y.to(x.dtype), mean_out, variance_out, batch_mean, batch_variance]
+
+
 class BnTrainingUpdateTestSpec:
     golden = staticmethod(golden)
+    third_party = {"torch": BnTrainingUpdateThirdParty}
     tolerance = TOLERANCE
