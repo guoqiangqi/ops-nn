@@ -294,7 +294,6 @@ public:
     uint64_t cinUbChunks_ = 0;    // chunk 内 cin 方向 UB chunk 数（cin 完整，从 0 切）
     uint64_t dkUbChunks_ = 0;     // chunk 内 dk 方向 UB chunk 数（CeilDiv 兜住尾块）
     uint64_t cinAlign_ = 0;    // cin 对齐到 k0 的通道数（尾块覆盖范围/补零的基准）
-    uint64_t dkPerUbChunk_ = 0;
     uint64_t nStart_ = 0;      // 本 AIV 的 cout 窗口起点
     uint64_t nCnt_ = 0;        // 本 AIV 的 cout 窗口大小
     uint64_t bUbNStep_ = 0;    // 一个 UB chunk 的 cout 批数（host 搜出）
