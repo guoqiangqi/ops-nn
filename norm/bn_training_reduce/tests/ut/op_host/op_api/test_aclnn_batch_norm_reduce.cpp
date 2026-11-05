@@ -83,7 +83,7 @@ TEST_F(l2BatchNormReduceTest, l2_batch_norm_reduce_rejects_nhwc)
 
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2BatchNormReduceTest, l2_batch_norm_reduce_rejects_empty_nhwc)
@@ -96,7 +96,29 @@ TEST_F(l2BatchNormReduceTest, l2_batch_norm_reduce_rejects_empty_nhwc)
 
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2BatchNormReduceTest, l2_batch_norm_reduce_rejects_float64)
+{
+    auto x = TensorDesc({1, 2, 3, 4}, ACL_DOUBLE, ACL_FORMAT_NCHW);
+    auto sum = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto squareSum = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnBatchNormReduce, INPUT(x), OUTPUT(sum, squareSum));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2BatchNormReduceTest, l2_batch_norm_reduce_rejects_rank_nine)
+{
+    auto x = TensorDesc({1, 2, 1, 1, 1, 1, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto sum = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto squareSum = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnBatchNormReduce, INPUT(x), OUTPUT(sum, squareSum));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2BatchNormReduceTest, l2_batch_norm_reduce_rejects_null_workspace_size)
