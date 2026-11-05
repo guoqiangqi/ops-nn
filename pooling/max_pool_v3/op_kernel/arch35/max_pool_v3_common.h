@@ -218,11 +218,23 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
         for (uint16_t j = 0; j < loopCols; j++) {
             auto curDstAddr = dstAddr2 + j * repeatElm;
             auto curSrcAddr = srcAddr1 + j * repeatElm;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            uint32_t curSreg = sreg - j * repeatElm;
+            if (curSreg > repeatElm) {
+                curSreg = repeatElm;
+            }
+            if constexpr (sizeof(T) == B64) {
+                preg = Reg::UpdateMask<U, Reg::RegTraitNumTwo>(curSreg);
+            } else {
+                preg = Reg::UpdateMask<U>(curSreg);
+            }
+#else
             if constexpr (sizeof(T) == B64) {
                 preg = Reg::UpdateMask<U, Reg::RegTraitNumTwo>(sreg);
             } else {
                 preg = Reg::UpdateMask<U>(sreg);
             }
+#endif
             for (uint16_t k = 0; k < rows; k++) {
                 if constexpr (sizeof(T) == B8) {
                     Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B8>(v0, curSrcAddr + k * srcRowStride);
