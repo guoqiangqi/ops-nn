@@ -4,10 +4,11 @@
 
 **多 case 支持**: 命令行参数 `-c <case_id>` 选择用例(默认 case 0), 不同 case 的输入/输出 shape、dtype、format 与数据分布由 `src/main.cpp` 中的 `kCaseTable` 配置表定义(当前各 case 均为 NCDHW 五维, 卷积属性保持固定). 比对所有 dtype 均按**位级精度**(按 dtype 字节宽度逐字节比较). 已定义:
 
-| case | 名称 | dtype | 与 case0 差异 |
-|---|---|---|---|
-| 0 | case0_fp16 | float16 | 基准 |
-| 1 | case1_bfloat16 | bfloat16 | input/weight/output 全部 dtype 改为 bfloat16 |
+| case | 名称 | dtype | 分布 | 与 case0 差异 |
+|---|---|---|---|---|
+| 0 | case0_fp16_uniform | float16 | 均匀 U(0,1) | 基准 |
+| 1 | case1_fp16_gaussian | float16 | 高斯 N(0,1) | 仅分布不同 |
+| 2 | case2_bfloat16 | bfloat16 | 高斯 N(0,1) | dtype 改为 bfloat16(其余同 case1) |
 
 dtype 框架支持 float16 / float32 / bfloat16 / hifloat8 四种(CANN 官方 `op::fp16_t` / `op::bfloat16` / `op::HiFloat8` 标准转换), 新增 case 只需在 `kCaseTable` 追加一行配置.
 
