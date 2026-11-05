@@ -1,87 +1,107 @@
-# TP8 ReplaySSM M64/B1 + CCU (validation pending)
+# TP8/B8 ReplaySSM M64/B1 + CCU-MS
 
-This experimental operator derives its recurrence from the ReplaySSM on master
-`3e5cf5b2cf3e90cb448299259f746d12e866bf14`, including PR!11's FP32 FMA changes.
-The existing pure ReplaySSM operator is unchanged.
+This draft packages the TP8 producer and the r25 CCU path measured on 2026-11-05.
+The existing pure ReplaySSM operator and the K3 selection are unchanged.
 
-## Scope
+## Supported configuration
 
-- Ascend 950, 32 AIC / 64 AIV, CANNBotDSL 0.8.0 Native contracts.
-- TP8 only; per-rank batch 4 or 8, gathered batch 32 or 64.
-- S=8, N=12, H=7168, D=128. Other TP/batch values raise.
-- M64/B1 production, four/eight rounds, each round publishes one B1 slice
-  for each of eight destinations. OProj writes the chunk-major RS input.
-- CCU-MS performs the complete eight-rank ReduceScatter. No missing-rank proxy.
-- Commit and AllGather remain caller responsibilities. Replace Mega + RS
-  together; do not apply another RS to this operator's output.
+- Ascend 950, CANNBotDSL 0.8.0 Native, 32 AIC / 64 AIV.
+- Exactly TP8 and **per-rank B8**, gathered B64; S8, N12, H7168, D128.
+- M64/B1, eight publication/data chunks, complete contributions from all 8 ranks.
+- Per-rank ReduceScatter input 7,340,032 bytes, output 917,504 bytes, BF16.
+- Other TP/batch values fail explicitly. This is not batch-general support.
 
-This is a draft for review, not an accepted performance release. The latest
-compute providers have compiled and installed in an isolated ARM environment.
-A compute-only probe on 10090 has verified complete output/state bitwise equivalence
-with the latest pure operator for one saved TP8/B4 rank0 fixture, unchanged
-checkpoint/Conv slot0, three poisoned eager repeats and three NPUGraph replays.
-Repository-fixture validation now passes: upstream TP8/B8 and the TP8/B4
-extension each passed two repetitions of the pinned repository precision test,
-including exact checkpoint and untouched Conv-slot checks. On the repository
-B4 fixture, the separate M64/B1 compute probe passes every output/state field,
-matches latest pure bitwise, and passes three poisoned eager and graph replays.
-Maximum absolute errors are 7.6294e-6 for output and 3.8147e-6 for replay U.
-The earlier model-diagnostic fixture is a separate dataset (hidden std about
-1.0 versus 0.02 in the repository generator); it still has one Conv mismatch
-and three replay-decay mismatches shared by pure/probe. Those results remain
-preserved and do not describe a failure of the repository fixture test.
-B4 is an extended test case, absent from the original batch parametrization.
-Communication/all-rank/npugraph_ex validation and hardware Task performance remain
-pending. Historical results do not constitute acceptance of this revision.
+The compute stages retain the latest pure FP32-FMA mathematics. Output projection
+writes the chunk-major communication input directly. The r25 ready control sends
+base/token notifications before its original readiness checks. Eight data missions
+and the original ready/finish/full-reader protocol remain; finish joins ready/data
+on the existing data stream. No AIV network or packing kernel is added.
 
-## Interface
+## Operator interface
 
 ```python
-from ops.mega_recurrent_kda_replayssm_mc2 import (
-    mega_recurrent_kda_replayssm_mc2,
-    clear_mega_recurrent_kda_replayssm_mc2_cache,
-)
+from ops.mega_recurrent_kda_replayssm_mc2 import mega_recurrent_kda_replayssm_mc2
 
-# Same 18 tensor arguments and three scalars as pure ReplaySSM.
-# rs_group is an existing, warmed-up, eight-rank CCU-MS group.
 output = mega_recurrent_kda_replayssm_mc2(
-    *tensors, 128**-0.5, -5.0, 1e-5, group=rs_group,
+    *original_18_tensors, scale, lower_bound, rms_norm_eps, group=rs_group,
 )
 ```
 
-The output is BF16 `[per_rank_batch, 8, 7168]`. Checkpoint is read-only;
-Conv/replay buffers update in place. Prepare six NZ projection weights and
-the Conv packing exactly as required by the original ReplaySSM API.
-Keep allocations, group identity and invocation order stable. All ranks warm
-the same shapes before graph capture. Release graphs before calling
-`clear_mega_recurrent_kda_replayssm_mc2_cache(rs_group)`, then destroy the group.
+The original 18 tensors and three scalars keep their order. `rs_group` is the
+caller's existing full eight-rank CCU-MS process group. Input is `[64,8,7168]`;
+output is BF16 `[8,8,7168]`, already reduced/scattered. Replace computation **and**
+its trailing RS together. Commit and AllGather stay in the caller.
+Conv/replay buffers update in place; the checkpoint is read-only. Six projection
+weights retain their original NZ storage. A complete-call opaque boundary retains
+these readonly tensors and declares the four mutable states and CCU buffers.
+Hidden/checkpoint storage and layer roots must stay stable; contents remain live.
 
-The source retains internal historical schedule classes; only the B4/B8
-entries selected by `select_plan` are exported in this package. Their presence
-does not expand supported shapes or imply historical performance applies.
+The operator owns only its cached plan and buffers. Existing framework warmup,
+graph capture/release, process-group creation/destruction, and reservation remain
+in the calling framework; this sample does not run a validation lifecycle in the
+operator. Prepare resources through the framework's eager warmup before capture.
+The existing cache-clear utility is optional teardown support after users retire
+their graphs, not a new step required in the mathematical invocation. Calls using
+the same binding reuse output/workspaces and must be serialized.
 
-## Build and validate
+Configure `HCCL_OP_EXPANSION_MODE=CCU_MS`, `HCCL_USE_NEW_SELECTOR=1`, the packaged
+strict `HCCL_TUNER_PLUGIN`, and `CANNBOTDSL_NATIVE_BINARY_MODE=require` before group
+initialization. The tuner rejects non-MS candidates; actual engine evidence must
+still be checked on the target system.
 
-Opt in with `--group tp8_mc2` in `net/native_package/build.py`; existing K3
-selection is unchanged. Configure the matching CANN root via `MC2_CANN_ROOT`
-or the environment produced by its `set_env.sh`. The builder publishes both
-compute Native entries, the CCU library, tuner and source/hash receipt together.
-Use `CANNBOTDSL_NATIVE_BINARY_MODE=require` at runtime.
-
-CPU contract check (does not import Torch/DSL or access a device):
+## Standard Native/wheel build
 
 ```sh
-python test/mega_recurrent_kda_replayssm_mc2/test_tp8_source_contract.py
+python net/native_package/build.py --group tp8_mc2 --target dav-3510
+python -m unittest discover -s test/mega_recurrent_kda_replayssm_mc2
 ```
 
-CPU golden arithmetic comes directly from the repository ReplaySSM test at
-master `3e5cf5b2cf3e90cb448299259f746d12e866bf14`. Generate it from the actual
-saved CPU inputs and preserve its source identity and CPU environment. Use the
-repository common `rtol=0.005, atol=0.005` criterion for the B4 extension; keep
-the earlier `atol=0.00005` reports as additional diagnostics. The upstream
-batch1 output exception is a separate case. Test full outputs and state,
-unchanged checkpoint and poisoned graph replays.
-Compute-only testing must use a separate probe without communication waits;
-its success cannot substitute for testing the communication binary. Performance
-requires complete per-call hardware Task spans, including packing, CCU and
-synchronization, and max across all eight ranks before aggregation.
+The opt-in group publishes the B8 compute entry, the pure reference entry,
+CCU library, strict tuner, source/hash receipts and Native metadata together.
+Use the matching configured CANN toolkit (`MC2_CANN_ROOT` or its environment).
+Do not infer arbitrary-B Native variants from internal historical classes.
+The tests check the B8-only selector, original recurrence, and CPU/Torch fullgraph
+storage/mutation contract with mocked compute/communication. CPU mocks do not
+establish NPU math, communication support, or package hardware performance.
+
+## Same-job hardware observation
+
+Job `e209fe9fb9de4299` completed on 8 cards, exit 0. Every rank passed pre/post
+original-golden math/state, readonly checkpoint, untouched Conv, eager/graph and
+three NaN replay checks. All 24 profiles had zero ForeachCopy. Raw/CSV and all 240
+actual model invocation Task sets, positive CCU instructions, source-flow roles,
+CCU-MS engine contexts and the original device clock metadata were audited.
+
+| Path | Complete own-device Task span, max8 then fixed calls1..9 median (us) |
+|---|---:|
+| Original pure API + original recipe whole CCU-MS RS | 430.462 |
+| Same-producer MC2 serial | 491.402 |
+| MC2 overlap | 402.435 |
+
+This single observation is 6.51% below the native baseline and 18.10% below the
+same-producer serial control. All 10 calls and original waits were retained.
+Separate original MIX and whole-HCOM component medians are 246.125/179.880 us;
+component medians must not be added. The historical 37.004 us RS is not substituted
+for this run. In the selected RS-median call, rank2's 179.880 us includes 148.615 us
+before the first Loop; the exact cause of that interval is not established.
+
+The hardware run used the same compute mathematics, r25 CCU source and stream
+joins; the packaging/opaque-host consolidation is checked separately. It is not
+an installed-wheel hardware run or proof of stable gains. Keep this PR draft
+until the resulting package and stability are validated in the target workflow.
+
+## 2026-11-05 standard package build
+
+The standard ARM Native/wheel build completed with exit 0 in an isolated device-free
+namespace using the pinned 0.8.0 SDK. It produced
+`cannbot_arena_net-0.3.0-cp311-cp311-linux_aarch64.whl` (2,705,801 bytes), SHA256
+`02d794ec029916c659cc1dd26af09f6130c47a4261111dc3c30f7327863f2186`.
+All 22 RECORD payload files, four ARM ELF libraries, the 39-argument/six-NZ Native
+contract, and the exact published runtime/CCU sources were checked remotely and
+the downloaded wheel RECORD/source was independently checked locally. Three CPU
+contract tests passed, including actual Torch fullgraph with mocked compute and
+communication. The isolated source snapshot used an explicit two-operator catalog;
+the repository's original catalog and K3 group were not changed. See the package
+receipt under `test/mega_recurrent_kda_replayssm_mc2/evidence/`.
+This build is separate from the source-level hardware run above; installed-wheel
+hardware validation and stable-gain selection remain pending.

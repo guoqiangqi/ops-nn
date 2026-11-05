@@ -46,8 +46,14 @@ static void PublishError(c::Variable done,c::Variable status){
 static CcuResult Control(CcuKernelArg raw){
  auto& p=*static_cast<Plan*>(raw);c::Variable flags,done,mode,status,one;one=1;status=0;
  c::LoadArg(flags,0);c::LoadArg(done,1);c::LoadArg(mode,2);
- CCU_IF(mode==0){
+ CCU_IF(mode!=1){
+  c::Variable sendBase,sendToken;c::LoadArg(sendBase,3);c::LoadArg(sendToken,4);
+  for(auto channel:p.channels){c::WriteVariableWithNotify(channel,sendBase,0,0,1);c::WriteVariableWithNotify(channel,sendToken,2,0,4);}
   c::Variable address,offset;
+  CCU_IF(mode==3){
+   address=flags;offset=uint64_t(FlagRow(p,p.pubs-1))*64;address+=offset;
+   CheckLocalReady(address,status);
+  }
   for(uint32_t chunk=0;chunk<p.pubs;++chunk){
    address=flags;offset=uint64_t(FlagRow(p,chunk))*64;address+=offset;CheckLocalReady(address,status);
    uint16_t mask=uint16_t(1u<<chunk);for(auto channel:p.channels)c::NotifyRecord(channel,1,mask);
@@ -68,11 +74,11 @@ static CcuResult Data(CcuKernelArg raw){
  auto& p=*static_cast<Plan*>(raw);std::vector<c::Variable> inputs(p.world),tokens(p.world);uint32_t ch=0;
  for(uint32_t peer=0;peer<p.world;++peer)if(peer!=p.rank){inputs[peer]=c::GetResByChannel<c::Variable>(p.channels[ch],0);tokens[peer]=c::GetResByChannel<c::Variable>(p.channels[ch],2);++ch;}
  c::Variable destination,destToken,flags,done,status,offset,length,loopParam,parallel,resourceOffset;
- c::LoadArg(inputs[p.rank],0);c::LoadArg(destination,1);c::LoadArg(tokens[p.rank],2);c::LoadArg(destToken,3);c::LoadArg(flags,4);c::LoadArg(done,5);c::Variable chunk;c::LoadArg(chunk,6);c::LoadArg(offset,7);status=0;length=4096;
+ c::LoadArg(inputs[p.rank],0);c::LoadArg(destination,1);c::LoadArg(tokens[p.rank],2);c::LoadArg(destToken,3);c::LoadArg(flags,4);c::LoadArg(done,5);c::Variable fullReady;c::LoadArg(fullReady,8);c::Variable chunk;c::LoadArg(chunk,6);c::LoadArg(offset,7);status=0;length=4096;
  CCU_IF(chunk==0){
-  for(auto channel:p.channels){c::WriteVariableWithNotify(channel,inputs[p.rank],0,0,1);c::WriteVariableWithNotify(channel,tokens[p.rank],2,0,4);}
  for(auto channel:p.channels)c::NotifyWait(channel,0,5);
  }
+ CCU_IF(fullReady!=0){CheckLocalReady(fullReady,status);}
  CheckLocalReady(flags,status);
  for(uint32_t index=0;index<p.pubs;++index){CCU_IF(chunk==uint64_t(index)){for(auto channel:p.channels)c::NotifyWait(channel,1,uint16_t(1u<<index));}}
  PublishError(done,status);
@@ -151,25 +157,27 @@ extern "C" void* mc2_column_prepare(void* comm,uint32_t rank,uint32_t world,uint
 #else
   auto name=std::string("MegaKDA_mc2_CCUMS_B4_REUSE_BASE_DIRECT_TP")+std::to_string(world)+"_B"+std::to_string(mb);
 #endif // MC2_CHUNK_ROWS
-  Check((int)HcommCcuKernelRegister(p->instance,p->die,(name+"_ready_finish").c_str(),reinterpret_cast<const void*>(&Control),args,1,&p->control),"register ready/finish mission");
-  Check((int)HcommCcuKernelRegister(p->instance,p->die,(name+"_data"+std::to_string(MC2_FANOUT)).c_str(),reinterpret_cast<const void*>(&Data),args,1,&p->data),"register independent data mission");
-  Check((int)HcommCcuKernelRegisterEnd(p->instance),"register end");uint32_t n=0;Check((int)HcommCcuGetTaskArgsNum(p->control,&n),"control argument count");if(n!=3)throw std::runtime_error("control requires 3 arguments");Check((int)HcommCcuGetTaskArgsNum(p->data,&n),"data argument count");if(n!=8)throw std::runtime_error("data requires 8 arguments");return p.release();
+  Check((int)HcommCcuKernelRegister(p->instance,p->die,(name+"_comparison_r25_B8_ready_base_send_ready_finish").c_str(),reinterpret_cast<const void*>(&Control),args,1,&p->control),"register ready/finish mission");
+  Check((int)HcommCcuKernelRegister(p->instance,p->die,(name+"_comparison_r25_B8_ready_base_send_data"+std::to_string(MC2_FANOUT)).c_str(),reinterpret_cast<const void*>(&Data),args,1,&p->data),"register independent data mission");
+  Check((int)HcommCcuKernelRegisterEnd(p->instance),"register end");uint32_t n=0;Check((int)HcommCcuGetTaskArgsNum(p->control,&n),"control argument count");if(n!=5)throw std::runtime_error("control requires 5 arguments");Check((int)HcommCcuGetTaskArgsNum(p->data,&n),"data argument count");if(n!=9)throw std::runtime_error("comparison data requires 9 arguments");return p.release();
  }catch(const std::exception& e){error=e.what();std::fprintf(stderr,"MC2_COLUMN_ERROR %s\n",error.c_str());return nullptr;}
 }
 static int Launch(void* handle,void* stream,uint32_t stage,uint32_t chunk=0){
  try{auto& p=*static_cast<Plan*>(handle);ThreadHandle thread=0;Check(HcclThreadAcquireWithStream(p.comm,COMM_ENGINE_CPU_TS,stream,0,&thread),"acquire thread");
 #if MC2_CHUNK_ROWS == 0
-  uint64_t controlArgs[]={p.flags,p.done,stage==2?1ULL:0ULL};uint64_t chunkBytes=uint64_t(p.mb)*8*7168*2;uint64_t dataArgs[]={p.source,p.target+uint64_t(chunk)*chunkBytes,p.sourceToken,p.targetToken,p.flags+uint64_t(FlagRow(p,chunk))*64,p.done,chunk,(uint64_t(chunk)*p.packWorld+p.rank)*chunkBytes};
+  uint64_t controlArgs[]={p.flags,p.done,stage==2?1ULL:(stage==3?3ULL:0ULL),p.source,p.sourceToken};uint64_t chunkBytes=uint64_t(p.mb)*8*7168*2;uint64_t dataArgs[]={p.source,p.target+uint64_t(chunk)*chunkBytes,p.sourceToken,p.targetToken,p.flags+uint64_t(FlagRow(p,chunk))*64,p.done,chunk,(uint64_t(chunk)*p.packWorld+p.rank)*chunkBytes,stage==4?p.flags+uint64_t(FlagRow(p,p.pubs-1))*64:0ULL};
 #elif MC2_CHUNK_ROWS == 1
-  uint64_t controlArgs[]={p.flags,p.done,stage==2?1ULL:0ULL};uint64_t chunkBytes=uint64_t(1)*8*7168*2;uint64_t dataArgs[]={p.source,p.target+uint64_t(chunk)*chunkBytes,p.sourceToken,p.targetToken,p.flags+uint64_t(FlagRow(p,chunk))*64,p.done,chunk,(uint64_t(chunk)*p.packWorld+p.rank)*chunkBytes};
+  uint64_t controlArgs[]={p.flags,p.done,stage==2?1ULL:(stage==3?3ULL:0ULL),p.source,p.sourceToken};uint64_t chunkBytes=uint64_t(1)*8*7168*2;uint64_t dataArgs[]={p.source,p.target+uint64_t(chunk)*chunkBytes,p.sourceToken,p.targetToken,p.flags+uint64_t(FlagRow(p,chunk))*64,p.done,chunk,(uint64_t(chunk)*p.packWorld+p.rank)*chunkBytes,stage==4?p.flags+uint64_t(FlagRow(p,p.pubs-1))*64:0ULL};
 #else
-  uint64_t controlArgs[]={p.flags,p.done,stage==2?1ULL:0ULL};uint64_t chunkBytes=uint64_t(4)*8*7168*2;uint64_t dataArgs[]={p.source,p.target+uint64_t(chunk)*chunkBytes,p.sourceToken,p.targetToken,p.flags+uint64_t(FlagRow(p,chunk))*64,p.done,chunk,(uint64_t(chunk)*p.packWorld+p.rank)*chunkBytes};
+  uint64_t controlArgs[]={p.flags,p.done,stage==2?1ULL:(stage==3?3ULL:0ULL),p.source,p.sourceToken};uint64_t chunkBytes=uint64_t(4)*8*7168*2;uint64_t dataArgs[]={p.source,p.target+uint64_t(chunk)*chunkBytes,p.sourceToken,p.targetToken,p.flags+uint64_t(FlagRow(p,chunk))*64,p.done,chunk,(uint64_t(chunk)*p.packWorld+p.rank)*chunkBytes,stage==4?p.flags+uint64_t(FlagRow(p,p.pubs-1))*64:0ULL};
 #endif // MC2_CHUNK_ROWS
-  Check((int)HcommCcuKernelLaunch(thread,stage==1?p.data:p.control,stage==1?dataArgs:controlArgs,stage==1?8:3),"launch CCU stage");return 0;
+  bool dataStage=(stage==1 || stage==4);Check((int)HcommCcuKernelLaunch(thread,dataStage?p.data:p.control,dataStage?dataArgs:controlArgs,dataStage?9:5),"launch CCU stage");return 0;
  }catch(const std::exception& e){error=e.what();return 1;}
 }
 extern "C" int mc2_column_launch_ready(void* handle,void* stream){return Launch(handle,stream,0);}
 extern "C" int mc2_column_launch_data(void* handle,void* stream){auto& p=*static_cast<Plan*>(handle);for(uint32_t chunk=0;chunk<p.pubs;++chunk){auto ret=Launch(handle,stream,1,chunk);if(ret)return ret;}return 0;}
+extern "C" int mc2_column_launch_ready_serial(void* handle,void* stream){return Launch(handle,stream,3);}
+extern "C" int mc2_column_launch_data_serial(void* handle,void* stream){auto& p=*static_cast<Plan*>(handle);for(uint32_t chunk=0;chunk<p.pubs;++chunk){auto ret=Launch(handle,stream,4,chunk);if(ret)return ret;}return 0;}
 extern "C" int mc2_column_launch_finish(void* handle,void* stream){return Launch(handle,stream,2);}
 extern "C" int mc2_column_launch(void* handle,void* stream){int ret=mc2_column_launch_ready(handle,stream);if(ret)return ret;ret=mc2_column_launch_data(handle,stream);if(ret)return ret;return mc2_column_launch_finish(handle,stream);}
 extern "C" void mc2_column_free(void* handle){delete static_cast<Plan*>(handle);}

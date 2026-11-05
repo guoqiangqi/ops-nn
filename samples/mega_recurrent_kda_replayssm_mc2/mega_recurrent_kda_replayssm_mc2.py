@@ -8956,9 +8956,9 @@ DSL_VERSION = '0.8.0'
 MEASURED = {(4, 8): (4, 112, 128), (4, 16): (4, 112, 128), (8, 8): (1, 28, 64), (8, 16): (4, 112, 256)}
 
 def select_plan(tp, mb):
-    if type(tp) is not int or tp != 8 or type(mb) is not int or (mb not in (4, 8)):
-        raise ValueError('This experimental release supports TP8 per-rank B4/B8 only')
-    return dict(tp=tp, mb=mb, heads=12, batch=tp * mb, module=f'tp8_mb{mb}_single_mc2', layout='chunk-major', local_chunk=1, chunks=mb, fanout=28, publish_rows=64, publications=mb, flags_shape=[64, 16], CCU_tasks_per_call=mb + 2, full_RS_input_bytes=tp * mb * 8 * 7168 * 2, full_RS_output_bytes=mb * 8 * 7168 * 2, tuning_status='UNMEASURED_PR6_M64_B1_CANDIDATE', historical_schedule_hardware_validated=False, current_revision_hardware_validated=False, all_TP_ranks_required=True)
+    if type(tp) is not int or tp != 8 or type(mb) is not int or mb != 8:
+        raise ValueError('This release supports TP8 per-rank B8 only')
+    return dict(tp=tp, mb=mb, heads=12, batch=tp * mb, module=f'tp8_mb{mb}_single_mc2', layout='chunk-major', local_chunk=1, chunks=mb, fanout=28, publish_rows=64, publications=mb, flags_shape=[64, 16], CCU_tasks_per_call=mb + 2, full_RS_input_bytes=tp * mb * 8 * 7168 * 2, full_RS_output_bytes=mb * 8 * 7168 * 2, tuning_status='B8_R25_SINGLE_ROUND_SOURCE_VALIDATED_PACKAGE_PENDING', historical_schedule_hardware_validated=False, current_revision_hardware_validated=False, all_TP_ranks_required=True)
 
 def acquire_mesh(comm, group, memory, tag):
     rank = dist.get_rank(group)
@@ -9041,19 +9041,28 @@ def acquire_mesh(comm, group, memory, tag):
 PACKAGE = Path(__file__).resolve().parent
 _BOUND = {}
 _NEXT = 1
+_READONLY = (1,2,3,4,5,6,7,8,14,15,16,17)
 _SCHEMA = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu', 'DEF')
-_SCHEMA.define('run(Tensor hidden, Tensor wqkv, Tensor wa, Tensor wb, Tensor wbeta, Tensor wz, Tensor gamma, Tensor wo, Tensor wc, Tensor(a!) conv, Tensor checkpoint, Tensor(b!) replay_u, Tensor(c!) replay_k, Tensor(d!) replay_decay, Tensor indices, Tensor accepted, Tensor alog, Tensor bias, float scale, float lower, float eps, Tensor(e!) output, int plan_id) -> ()')
+_SCHEMA.define('run(Tensor hidden, Tensor(a!) conv, Tensor checkpoint, Tensor(b!) replay_u, Tensor(c!) replay_k, Tensor(d!) replay_decay, Tensor(e!) packed, Tensor(f!) output, Tensor(g!) flags, Tensor(h!) done, int plan_id) -> ()')
 
-def _dispatch(hidden, wqkv, wa, wb, wbeta, wz, gamma, wo, wc, conv, checkpoint, replay_u, replay_k, replay_decay, indices, accepted, alog, bias, scale, lower, eps, output, plan_id):
-    arguments = (hidden, wqkv, wa, wb, wbeta, wz, gamma, wo, wc, conv, checkpoint, replay_u, replay_k, replay_decay, indices, accepted, alog, bias, scale, lower, eps)
-    _BOUND[plan_id]._execute(arguments, output)
-_IMPL = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu', 'IMPL', 'PrivateUse1')
-_IMPL.impl('run', _dispatch)
-_META = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu', 'IMPL', 'Meta')
+def _dispatch(hidden,conv,checkpoint,replay_u,replay_k,replay_decay,packed,output,flags,done,plan_id):
+    binding=_BOUND[plan_id]
+    values=list(binding.arguments)
+    if (hidden.data_ptr(),checkpoint.data_ptr())!=binding._static_input_roots:
+        raise ValueError('Bound hidden/checkpoint storage changed')
+    if tuple(values[i].data_ptr() for i in _READONLY)!=binding._readonly_roots:
+        raise ValueError('Bound readonly storage changed')
+    if tuple(t.data_ptr() for t in (packed,output,flags,done))!=binding._buffer_roots:
+        raise ValueError('Bound CCU buffer storage changed')
+    values[0]=hidden
+    for i,value in zip((9,10,11,12,13),(conv,checkpoint,replay_u,replay_k,replay_decay)):
+        values[i]=value
+    binding._execute(tuple(values),output)
 
-def _meta(*arguments):
-    return None
-_META.impl('run', _meta)
+_IMPL = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu','IMPL','PrivateUse1')
+_IMPL.impl('run',_dispatch)
+_META = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu','IMPL','Meta')
+_META.impl('run',lambda *args:None)
 
 def _sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -9071,7 +9080,7 @@ def _checked_file(root, name, expected):
 class MegaKDAReplaySSM_Single_mc2:
     """One registered op, one MIX kernel, internal CCU data/control tasks.
 
-    TP8/MB8 uses measured M64/B1; the other measured cases use B4. Other batches use one full native-layout RS after computation, with no overlap claim.
+    This publication supports only TP8, per-rank B8, M64/B1 and eight complete data chunks.
 
     Pass the original 18 tensors followed by explicit scale, lower_bound,
     rms_norm_eps (use the caller's model value, e.g. 1e-5). Weights must already use FRACTAL_NZ and
@@ -9079,7 +9088,7 @@ class MegaKDAReplaySSM_Single_mc2:
     CCU-MS instance, e.g. run the native baseline ReduceScatter once first.
 
     The caller supplies a stream with 32 AIC / 64 AIV. The full input is
-    [TP*MB,8,7168], N=96/TP; the result is [MB,8,7168]. TP16 requires a complete 16-rank CCU mesh. No smaller
+    [TP*MB,8,7168], N=12; the result is [8,8,7168]. No other TP/batch or smaller
     core-count fallback is provided. This class does not launch AllGather.
     """
 
@@ -9160,8 +9169,9 @@ class MegaKDAReplaySSM_Single_mc2:
         self.data_stream = torch.npu.Stream()
         comm_name = group._get_backend(torch.device('npu')).get_hccl_comm_name(self.device.index)
         self.comm = _hccl.get_comm_handle(comm_name)
-        self.memory = _hccl.register_mem(self.comm, 'MegaKDA_mc2_B4', self.packed_full.data_ptr(), self.packed_full.numel() * 2)
-        self.channels, die, self.topology = acquire_mesh(self.comm, group, self.memory, f'B4-TP{self.tp}-MB{self.mb}')
+        self.memory_tag = f'MegaKDA_TP{self.tp}_MB{self.mb}_P{_NEXT}'
+        self.memory = _hccl.register_mem(self.comm, self.memory_tag, self.packed_full.data_ptr(), self.packed_full.numel() * 2)
+        self.channels, die, self.topology = acquire_mesh(self.comm, group, self.memory, self.memory_tag)
         library = next((row for row in receipt['CCU_libraries'] if row['fanout'] == self.fanout and row['layout'] == self.spec['layout'] and (row['local_chunk'] == self.local_chunk or row['local_chunk'] == 0)))
         _checked_file(PACKAGE, library['source'], library['source_sha256'])
         path = _checked_file(native_dir, library['binary'], library['binary_sha256'])
@@ -9181,6 +9191,11 @@ class MegaKDAReplaySSM_Single_mc2:
             raise RuntimeError(self.lib.mc2_column_error().decode())
         self.plan_id = _NEXT
         _NEXT += 1
+        self._static_input_roots = (self.arguments[0].data_ptr(), self.arguments[10].data_ptr())
+        self._readonly_roots = tuple(self.arguments[i].data_ptr() for i in _READONLY)
+        self._buffer_roots = tuple(t.data_ptr() for t in (self.packed_full,self.output,self.flags,self.done))
+        for i in (0,10):
+            torch._dynamo.mark_static_address(self.arguments[i])
         _BOUND[self.plan_id] = self
         for tensor in (self.flags, self.done, self.packed_full, self.output):
             tensor.record_stream(self.comm_stream)
@@ -9223,11 +9238,11 @@ class MegaKDAReplaySSM_Single_mc2:
         for function, stream in ((self.lib.mc2_column_launch_ready, self.comm_stream), (self.lib.mc2_column_launch_data, self.data_stream)):
             if function(self.plan, stream.npu_stream):
                 raise RuntimeError(self.lib.mc2_column_error().decode())
-        self.comm_stream.wait_stream(self.data_stream)
-        if self.lib.mc2_column_launch_finish(self.plan, self.comm_stream.npu_stream):
+        self.data_stream.wait_stream(self.comm_stream)
+        if self.lib.mc2_column_launch_finish(self.plan, self.data_stream.npu_stream):
             raise RuntimeError(self.lib.mc2_column_error().decode())
         self.module._invoke_multicore_launch(self.launch, self.packed_full, call, self.scalars, self.geometry)
-        current.wait_stream(self.comm_stream)
+        current.wait_stream(self.data_stream)
         return output
 
     def __call__(self, hidden=None):
@@ -9245,7 +9260,9 @@ class MegaKDAReplaySSM_Single_mc2:
         arguments = tuple(arguments)
         if len(arguments) != 21:
             raise ValueError('Pass 18 tensors and three explicit scalars')
-        torch.ops.megakda_replayssm_pr6_b4b8_ccu.run(*arguments, self.output, self.plan_id)
+        if arguments[18:] != self.arguments[18:] or any(arguments[i] is not self.arguments[i] for i in _READONLY):
+            raise ValueError('Use a separate layer binding for other readonly inputs or scalars')
+        torch.ops.megakda_replayssm_pr6_b4b8_ccu.run(arguments[0],arguments[9],arguments[10],arguments[11],arguments[12],arguments[13],self.packed_full,self.output,self.flags,self.done,self.plan_id)
         return self.output.view(self.mb, 8, 7168)
 
     def natural_full_output(self):
@@ -9308,7 +9325,7 @@ def mega_recurrent_kda_replayssm_mc2(hidden_states, qkv_projection_weight, decay
 
 @export('mega_recurrent_kda_replayssm_mc2')
 def export_mega_recurrent_kda_replayssm_mc2():
-    for name in ('tp8_mb4_single_mc2', 'tp8_mb8_single_mc2'):
+    for name in ('tp8_mb8_single_mc2',):
         variant = _KERNELS[name]
         handle = cannbotdsl.compile(variant.MegaRecurrentKDAReplaySSMKernel().run, *variant.specification())
         handle.close()
@@ -9367,4 +9384,4 @@ def plan_TP8MB4(model_batch, tp, cores):
     return dict(main_m=128, main_n=384, weight_policy=1)
 _COMPILED_FNS_TP8MB4 = {}
 _LAUNCHES_TP8MB4 = {}
-_KERNELS = {'tp8_mb4_single_mc2': SimpleNamespace(MegaRecurrentKDAReplaySSMKernel=MegaRecurrentKDAReplaySSMKernel_TP8MB8, specification=specification_TP8MB4, compiled_entry=compiled_entry_TP8MB4, _prepare_mega_launch=_prepare_mega_launch_TP8MB4, _validate_replay_call=_validate_replay_call_TP8MB4, _ReplayCall=_ReplayCall_TP4MB8, _invoke_multicore_launch=_invoke_multicore_launch_TP8MB8, _pack_conv_weights=_pack_conv_weights, plan=plan_TP8MB4, compiled_cache=_COMPILED_FNS_TP8MB4), 'tp8_mb8_single_mc2': SimpleNamespace(MegaRecurrentKDAReplaySSMKernel=MegaRecurrentKDAReplaySSMKernel_TP8MB8, specification=specification_TP8MB8, compiled_entry=compiled_entry_TP8MB8, _prepare_mega_launch=_prepare_mega_launch_TP8MB8, _validate_replay_call=_validate_replay_call_TP8MB8, _ReplayCall=_ReplayCall_TP4MB8, _invoke_multicore_launch=_invoke_multicore_launch_TP8MB8, _pack_conv_weights=_pack_conv_weights, plan=plan_TP8MB8, compiled_cache=_COMPILED_FNS_TP8MB8)}
+_KERNELS = {'tp8_mb8_single_mc2': SimpleNamespace(MegaRecurrentKDAReplaySSMKernel=MegaRecurrentKDAReplaySSMKernel_TP8MB8, specification=specification_TP8MB8, compiled_entry=compiled_entry_TP8MB8, _prepare_mega_launch=_prepare_mega_launch_TP8MB8, _validate_replay_call=_validate_replay_call_TP8MB8, _ReplayCall=_ReplayCall_TP4MB8, _invoke_multicore_launch=_invoke_multicore_launch_TP8MB8, _pack_conv_weights=_pack_conv_weights, plan=plan_TP8MB8, compiled_cache=_COMPILED_FNS_TP8MB8)}

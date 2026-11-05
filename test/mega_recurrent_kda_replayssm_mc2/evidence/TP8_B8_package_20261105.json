@@ -1,0 +1,21 @@
+{
+  "standard_ARM_wheel_build_exit": 0,
+  "wheel_name": "cannbot_arena_net-0.3.0-cp311-cp311-linux_aarch64.whl",
+  "wheel_bytes": 2705801,
+  "wheel_sha256": "02d794ec029916c659cc1dd26af09f6130c47a4261111dc3c30f7327863f2186",
+  "all_4_ELF_machine": 183,
+  "RECORD_payload_files_verified": 22,
+  "Native_parameters": 39,
+  "NZ_weights": 6,
+  "public_runtime_source_sha256": "f92a85cffd295b9c903de79e36203d92d4ceb61089308e59bd4d5b9e0fd2828b",
+  "r25_CCU_source_byte_exact": true,
+  "CPU_source_tests": 2,
+  "real_Torch_CPU_fullgraph_and_storage_contract_test": true,
+  "compute_and_collectives_mocked_in_CPU_test": true,
+  "hardware_access_during_build": false,
+  "torch_npu_imported": false,
+  "isolated_build_catalog_sha256": "2236d1720715464b886489747c64cb8fbd70fe66d0dc6e44cf1bd86bc9dfb043",
+  "build_elapsed_seconds": 400.72457671165466,
+  "installed_wheel_hardware_validated": false,
+  "stable_gain_proven": false
+}

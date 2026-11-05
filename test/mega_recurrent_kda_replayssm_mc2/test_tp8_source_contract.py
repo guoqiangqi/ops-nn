@@ -29,14 +29,14 @@ class TP8SourceContract(unittest.TestCase):
         namespace = {}
         exec(compile(ast.Module(body=[function], type_ignores=[]), '<select_plan>', 'exec'), namespace)
         select = namespace['select_plan']
-        for batch in (4, 8):
+        for batch in (8,):
             plan = select(8, batch)
             self.assertEqual(plan['batch'], 8 * batch)
             self.assertEqual(plan['chunks'], batch)
             self.assertEqual(plan['full_RS_input_bytes'], 8 * batch * 8 * 7168 * 2)
             self.assertEqual(plan['full_RS_output_bytes'], batch * 8 * 7168 * 2)
             self.assertFalse(plan['current_revision_hardware_validated'])
-        for tp, batch in ((4, 4), (16, 4), (8, 1), (8, 16), (True, 4), (8, True)):
+        for tp, batch in ((4, 4), (16, 4), (8, 1), (8, 4), (8, 16), (True, 4), (8, True)):
             with self.assertRaises(ValueError):
                 select(tp, batch)
 

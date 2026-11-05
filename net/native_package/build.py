@@ -359,7 +359,7 @@ import hashlib
 import importlib.metadata
 import json
 
-_mc2_KERNEL_VARIANTS = ('tp8_mb4_single_mc2', 'tp8_mb8_single_mc2')
+_mc2_KERNEL_VARIANTS = ('tp8_mb8_single_mc2',)
 
 _mc2_SOURCE_MODULE = 'mega_recurrent_kda_replayssm_mc2.py'
 
@@ -390,7 +390,7 @@ def _stage_mc2_communication(source, staged_ops):
     inventory = native_root / 'operators/mega_recurrent_kda_replayssm_mc2/operator.json'
     operator = json.loads(inventory.read_text())
     if len(operator['variants']) != len(_mc2_KERNEL_VARIANTS):
-        raise RuntimeError('MC2 Native publication must contain both scoped TP8 entries')
+        raise RuntimeError('MC2 Native publication must contain exactly the scoped TP8/B8 entry')
     destination = staged_ops / '_mc2'
     resources = staged_ops / '_mc2_sources'
     if destination.exists() or resources.exists():
