@@ -100,27 +100,12 @@ class FusedLinearOnlineMaxSumSpec:
 
             dt_map = {"float16": torch.float16, "bfloat16": torch.bfloat16}
             dt0 = str(tensor_dtypes[0])
-            str(tensor_dtypes[1])
             if dt0 in dt_map:
                 input = input.to(dt_map[dt0])
                 weight = weight.to(dt_map[dt0])
-            if dt0 == "bfloat16" and vocabParallelLogitsOutOptional is not None:
-                vocabParallelLogitsOutOptional = vocabParallelLogitsOutOptional.to(
-                    torch.bfloat16
-                )
-        return (
-            input,
-            weight,
-            target,
-            vocabStartIndex,
-            vocabEndIndex,
-            logitsMaxLocalOut,
-            sumExpLogitsLocalOut,
-            predictedLogitsLocalOut,
-            targetMaskOut,
-            maskedTargetOut,
-            vocabParallelLogitsOutOptional,
-        )
+        # TTK v3.0.0 契约：返回值仅含纯输入张量（与形参同序，纯输出槽排除），
+        # 输出槽 dtype 由框架按 CSV 生成；返回 None 表示原地改写。
+        return (input, weight, target)
 
     tolerance = {
         "float32": {"standard": "stat_rel_err"},

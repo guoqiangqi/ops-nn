@@ -9,7 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""E2E golden spec for torch_npu.fused_linear_online_max_sum.
+"""E2E golden spec for torch_npu.npu_fused_linear_online_max_sum.
 
 E2E 路径：入参为 torch.Tensor（CPU），返回 torch.Tensor 列表。
 框架 (_to_numpy_result) 负责将 torch.Tensor 转为 numpy 供精度比对。
@@ -28,7 +28,9 @@ import torch
 # stat_rel_err 为未带 CLI 时的兜底标准；int/uint -> binary_equal。
 
 
-__spec__ = {"torch_npu.fused_linear_online_max_sum": "E2EFusedLinearOnlineMaxSumSpec"}
+__spec__ = {
+    "torch_npu.npu_fused_linear_online_max_sum": "E2EFusedLinearOnlineMaxSumSpec"
+}
 
 
 class E2EFusedLinearOnlineMaxSumSpec:
