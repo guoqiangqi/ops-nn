@@ -13,9 +13,6 @@
  * \brief
  */
 
-#include <string>
-#include <vector>
-#include "base/err_msg.h"
 #include "op_api/runtime2_util_nn.h"
 #include "op_api/op_util.h"
 #include "log/log.h"
@@ -51,34 +48,18 @@ ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInput
     }
 
     auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided platformInfo is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     bool isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
 
-    if (!isAscend960DT) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("dtype=" + std::to_string(static_cast<int32_t>(inputData.dtype)) +
-                                    "; actual NPU arch=" +
-                                    std::to_string(static_cast<int32_t>(ascendcPlatform.GetCurNpuArch())) +
-                                    "; 4-bit dtypes require Ascend 960DT (DAV_9201)");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1009", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(
+        !isAscend960DT,
+        OP_LOGE(context->GetNodeName(), "DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2 not support on this platform"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(inputData.Q % TWO != 0,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON("IndexFill", "x", std::to_string(inputData.Q),
-                                                          "the trailing segment size must be even for 4-bit dtypes"),
+                OP_LOGE(context->GetNodeName(), "The number of input in each line must be an even number when dtype is \
+                    DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2."),
                 return ge::GRAPH_FAILED);
     // HIFLOAT4在kernel按int8进行搬运，尾轴长度减半
     inputData.Q = inputData.Q / TWO;
@@ -94,27 +75,11 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 {
     // 校验x和y的shape是否一致；并且dtype是否相同
     auto inputDesc = context->GetInputDesc(INDEX_INPUT_X);
-    if (inputDesc == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided inputDesc is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType xDtype = inputDesc->GetDataType();
 
     auto outputDesc = context->GetOutputDesc(INDEX_OUTPUT_Y);
-    if (outputDesc == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided outputDesc is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     ge::DataType yDtype = outputDesc->GetDataType();
     if (xDtype != yDtype) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -126,19 +91,11 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     }
 
     auto xShapePtr = context->GetInputShape(INDEX_INPUT_X);
-    OP_CHECK_IF(xShapePtr == nullptr, OP_LOGE_WITH_INVALID_INPUT("IndexFill", "x"), return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = Ops::Base::EnsureNotScalar(xShapePtr->GetStorageShape());
 
     auto yShapePtr = context->GetOutputShape(INDEX_OUTPUT_Y);
-    if (yShapePtr == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided yShapePtr is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = Ops::Base::EnsureNotScalar(yShapePtr->GetStorageShape());
     if (xShape != yShape) {
         auto shapeStr = [](const gert::Shape& s) {
@@ -160,15 +117,7 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 
     // 校验x和value是否是相同的类型，aclnn侧已经将value转为了x的同类型，这里需要进一步添加校验。
     auto valueDesc = context->GetInputDesc(INDEX_INPUT_VALUE);
-    if (valueDesc == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided valueDesc is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, valueDesc);
     ge::DataType valueDtype = valueDesc->GetDataType();
     if (xDtype != valueDtype) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -181,15 +130,7 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 
     int64_t xDims = xShape.GetDimNum();
     auto attrs = context->GetAttrs();
-    if (attrs == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided attrs is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     int64_t dim = *(attrs->GetAttrPointer<int64_t>(0)); // 获取算子输入的dim属性值.
     dim = dim >= 0 ? dim : dim + xDims;
     if (dim < 0 || dim >= xDims) {
@@ -206,24 +147,15 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 
     // 获取总处理数据
     auto indicesShape = context->GetInputShape(INDEX_INPUT_INDICES);
-    OP_CHECK_IF(indicesShape == nullptr, OP_LOGE_WITH_INVALID_INPUT("IndexFill", "indices"), return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     uint64_t indicesNum = indicesShape->GetStorageShape().GetShapeSize();
     inputData.indicesNum = indicesNum;
     inputData.numel = xShape.GetShapeSize();
     OP_CHECK_IF(CheckSupportForHif4(context, inputData) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT("IndexFill", "CheckSupportForHif4 failed; propagate the root cause."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "CheckSupportForHif4 failed."), return ge::GRAPH_FAILED);
 
     auto indicesDesc = context->GetInputDesc(INDEX_INPUT_INDICES);
-    if (indicesDesc == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided indicesDesc is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     ge::DataType indicesDtype = indicesDesc->GetDataType();
     inputData.indicesDtype = indicesDtype;
     inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDtype);
@@ -239,15 +171,7 @@ ge::graphStatus IndexFillCommonTiling::GetShapeAttrsInfo()
 ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
 {
     auto compileInfo = context_->GetCompileInfo<IndexFillCompileInfoArch35>();
-    if (compileInfo == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided compileInfo is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
 
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
@@ -282,15 +206,7 @@ ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()
 {
     uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    if (currentWorkspace == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided currentWorkspace is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
     return ge::GRAPH_SUCCESS;
 }

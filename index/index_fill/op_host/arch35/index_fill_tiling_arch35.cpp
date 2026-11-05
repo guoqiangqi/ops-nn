@@ -13,9 +13,6 @@
  * \brief
  */
 
-#include <string>
-#include <vector>
-#include "base/err_msg.h"
 #include "register/op_impl_registry.h"
 #include "op_host/util/math_util.h"
 #include "log/log.h"
@@ -43,7 +40,7 @@ constexpr uint32_t COMPARE_ALIGNED = 128;
 
 class IndexFillTilingArch35 {
 public:
-    explicit IndexFillTilingArch35(gert::TilingContext* context_) : context(context_) {};
+    explicit IndexFillTilingArch35(gert::TilingContext* context_) : context(context_){};
     void Init();
 
 private:
@@ -63,25 +60,9 @@ ge::graphStatus TilingArch35PrepareForIndexFill(gert::TilingParseContext* contex
 {
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill start.");
     auto compileInfo = context->GetCompiledInfo<IndexFillCompileInfoArch35>();
-    if (compileInfo == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided compileInfo is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        const std::string reason = std::string(__func__) + ": " +
-                                   ("framework-provided platformInfo is nullptr; check context construction");
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
-        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSizePlatForm;
