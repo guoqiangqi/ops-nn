@@ -183,7 +183,7 @@ aclnnStatus aclnnL1Loss(
       <td class="tg-0pky">self和target的数据类型不满足数据类型推导规则，或者推导后的dtype不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self和target进行数据类型推导后的类型无法cast为out的数据类型。</td>
+      <td class="tg-0pky">out的数据类型不在支持范围内，或self和target进行数据类型推导后的类型无法cast为out的数据类型。</td>
     </tr>
     <tr>
       <td class="tg-0pky">self或target的维度大于8。</td>
