@@ -48,6 +48,14 @@ TEST_F(GeluMul, GeluMul_infershape_rejects_rank_one)
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
 }
 
+TEST_F(GeluMul, GeluMul_infershape_rejects_rank_zero)
+{
+    ge::op::GeluMul op;
+    op.UpdateInputDesc("x", create_desc({}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
 TEST_F(GeluMul, GeluMul_infershape_preserves_unknown_rank)
 {
     ge::op::GeluMul op;
