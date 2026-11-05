@@ -118,8 +118,6 @@ private:
     // 与stage4的VFCastFloat2T同castTrait位级等价）
     __aicore__ inline void Stage1CastRowToUVF(const LocalTensor<float>& srcRow, const LocalTensor<U>& dstU,
                                               int64_t curNC);
-    // HW=1 N=1 dbeta-only单流直出VF：dy直接cast落U（x不搬入；db=dy且无ws消费者）
-    __aicore__ inline void Stage1Hw1DyToUVF(const LocalTensor<T>& dyTile, const LocalTensor<U>& dstU, int64_t curNC);
     // ==================== stage2：NC reduce成NG + dgamma中间量 + c2/c3（NGLoop分核） ====================
     __aicore__ inline void BatchGroupRecomputeStage2Init();
     __aicore__ inline void BatchGroupRecomputeStage2Process();
@@ -689,9 +687,9 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 // ==================== HW=1高速分支：stage1 flat直出 ====================
 // [NC,1]的行列为元素连续的flat向量（HW=1行和=元素本身）：物化ds/db块+LastReduceSum+UpdataCache+
 // 结果行CopyUB2UB过渡链路整体跳过——dy/x按[curNC]1D直搬，ds=x*dy/db=dy双流elementwise VF直写
-// outQue tensor（段masked全VL向量化，替代通用路径逐行1/64掩码），1D搬出wsDs/wsDb。
-// N=1时db流值即dbeta（NC reduce恒等）：同块内直接cast落U写出dbetaOut；N=1且dbeta-only
-// （stage2无消费者）时wsDs/wsDb不落GM、x不搬入（dy单流直落U）
+// outQue tensor（段masked全VL向量化，替代通用路径逐行1/64掩码）。
+// 与非HW=1通路一致：块内先把ds/db算完，末尾才按输出需求决定搬运目标——wsWriteNeeded落wsDs/wsDb
+// （stage2消费），N1Direct时db流值即dbeta（NC reduce恒等）cast落U直出dbetaOut
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1ProcessHw1()
 {
@@ -702,57 +700,45 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         int64_t curNC = (ncLoopIdx == stage1NcBasicBlockCnt && stage1NcTailBlockLen != 0) ? stage1NcTailBlockLen :
                                                                                             stage1NcFactor;
         int64_t ncOff = ncLoopIdx * stage1NcFactor; // 本核视图内NC行偏移
+        // 1. 计算：dy/x 1D直搬 → ds=x*dy、db=dy 双流VF直写outQue（与输出需求无关，先算完）
+        LocalTensor<T> dyTile = inQueueDy.AllocTensor<T>();
+        CopyIn(dyTile, dyInTensorGMStage1[ncOff], curNC);
+        inQueueDy.EnQue(dyTile);
+        LocalTensor<T> xTile = inQueueX.AllocTensor<T>();
+        CopyIn(xTile, xInTensorGMStage1[ncOff], curNC);
+        inQueueX.EnQue(xTile);
+        dyTile = inQueueDy.DeQue<T>();
+        xTile = inQueueX.DeQue<T>();
+        LocalTensor<float> dsOut = outQueueDs.AllocTensor<float>();
+        LocalTensor<float> dbOut = outQueueDb.AllocTensor<float>();
+        LocalTensor<U> dbetaOut;
+        if (N1Direct) {
+            dbetaOut = outQueueDb.AllocTensor<U>(); // 双buffer第二段承载U tensor（fp32口径富余）
+        }
+        Stage1Hw1FlatDualVF(dyTile, xTile, dsOut, dbOut, curNC);
+        if (N1Direct) {
+            // db流值即dbeta：dbOut（未Free的fp32段）cast落U（VF读安全）
+            Stage1CastRowToUVF(dbOut, dbetaOut, curNC);
+        }
+        inQueueDy.FreeTensor(dyTile);
+        inQueueX.FreeTensor(xTile);
+        // 2. 搬出：仅在此按输出需求决定搬到哪（wsDs/wsDb给stage2、dbetaOut给dbeta）
         if (wsWriteNeeded) {
-            // ds/db双流：dy/x 1D直搬→elementwise VF直写outQue→1D搬出wsDs/wsDb
-            LocalTensor<T> dyTile = inQueueDy.AllocTensor<T>();
-            CopyIn(dyTile, dyInTensorGMStage1[ncOff], curNC);
-            inQueueDy.EnQue(dyTile);
-            LocalTensor<T> xTile = inQueueX.AllocTensor<T>();
-            CopyIn(xTile, xInTensorGMStage1[ncOff], curNC);
-            inQueueX.EnQue(xTile);
-            dyTile = inQueueDy.DeQue<T>();
-            xTile = inQueueX.DeQue<T>();
-            LocalTensor<float> dsOut = outQueueDs.AllocTensor<float>();
-            LocalTensor<float> dbOut = outQueueDb.AllocTensor<float>();
-            LocalTensor<U> dbetaOut;
-            if (N1Direct) {
-                dbetaOut = outQueueDb.AllocTensor<U>(); // 双buffer第二段承载U tensor（fp32口径富余）
-            }
-            Stage1Hw1FlatDualVF(dyTile, xTile, dsOut, dbOut, curNC);
-            if (N1Direct) {
-                // db流值即dbeta：dbOut（未Free的fp32段）cast落U（VF读安全）
-                Stage1CastRowToUVF(dbOut, dbetaOut, curNC);
-            }
-            inQueueDy.FreeTensor(dyTile);
-            inQueueX.FreeTensor(xTile);
             outQueueDs.EnQue(dsOut);
             outQueueDb.EnQue(dbOut);
             dsOut = outQueueDs.DeQue<float>();
             dbOut = outQueueDb.DeQue<float>();
             CopyOut(dsWorkspaceGMStage1[ncOff], dsOut, curNC);
             CopyOut(dbWorkspaceGMStage1[ncOff], dbOut, curNC);
-            outQueueDs.FreeTensor(dsOut);
-            if (N1Direct) {
-                outQueueDb.EnQue(dbetaOut);
-                dbetaOut = outQueueDb.DeQue<U>();
-                CopyOut(dbetaOutTensorGMStage1[ncOff], dbetaOut, curNC); // 核基址视图+核内偏移（N=1时NC偏移即C偏移）
-                outQueueDb.FreeTensor(dbetaOut);
-            }
-            outQueueDb.FreeTensor(dbOut);
-        } else {
-            // N=1且dbeta-only：wsDs/wsDb无消费者，dy单流直落U写出dbetaOut（x不搬入）
-            LocalTensor<T> dyTile = inQueueDy.AllocTensor<T>();
-            CopyIn(dyTile, dyInTensorGMStage1[ncOff], curNC);
-            inQueueDy.EnQue(dyTile);
-            dyTile = inQueueDy.DeQue<T>();
-            LocalTensor<U> dbetaOut = outQueueDb.AllocTensor<U>();
-            Stage1Hw1DyToUVF(dyTile, dbetaOut, curNC);
-            inQueueDy.FreeTensor(dyTile);
+        }
+        outQueueDs.FreeTensor(dsOut);
+        if (N1Direct) {
             outQueueDb.EnQue(dbetaOut);
             dbetaOut = outQueueDb.DeQue<U>();
-            CopyOut(dbetaOutTensorGMStage1[ncOff], dbetaOut, curNC);
+            CopyOut(dbetaOutTensorGMStage1[ncOff], dbetaOut, curNC); // 核基址视图+核内偏移（N=1时NC偏移即C偏移）
             outQueueDb.FreeTensor(dbetaOut);
         }
+        outQueueDb.FreeTensor(dbOut);
     }
 }
 
@@ -819,27 +805,6 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1CastRowToUV
             MaskReg preg = UpdateMask<float>(sreg);
             LoadAlign(srcReg, ubSrc + i * VecLen_);
             StoreOneTensorForDtypeT<U>(ubDst, srcReg, preg, i * VecLen_);
-        }
-    }
-}
-
-// HW=1 N=1 dbeta-only单流直出VF：dy直接cast落U（x不搬入；db=dy且无ws消费者）
-template <typename T, typename U>
-__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1Hw1DyToUVF(const LocalTensor<T>& dyTile,
-                                                                                const LocalTensor<U>& dstU,
-                                                                                int64_t curNC)
-{
-    __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
-    __ubuf__ U* ubDst = (__ubuf__ U*)dstU.GetPhyAddr();
-    uint16_t loopCnt = static_cast<uint16_t>((curNC + VecLen_ - 1) / VecLen_);
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vregDy;
-        uint32_t sreg = static_cast<uint32_t>(curNC);
-        for (uint16_t i = 0; i < loopCnt; i++) {
-            MaskReg preg = UpdateMask<float>(sreg);
-            LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, i * VecLen_);
-            StoreOneTensorForDtypeT<U>(ubDst, vregDy, preg, i * VecLen_);
         }
     }
 }
