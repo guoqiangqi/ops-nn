@@ -58,7 +58,7 @@ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     return 0;
 }
 
-bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize)
+bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize, int32_t paramDtSize)
 {
     uint32_t ubRequired = 0;
     OP_CHECK_IF(dtSize == 0,
@@ -73,7 +73,7 @@ bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int64_t axis, int32_t dtSize)
                      CONST_6 * numColAligned * sizeof(float);
     } else {
         // 1 inQue, 1 outQue, 2 Tbuf + 2 gammabeta
-        ubRequired = (1 + 1) * numColAligned * dtSize + numColAligned * sizeof(int8_t) +
+        ubRequired = numColAligned * (dtSize + std::max(dtSize, paramDtSize) + sizeof(int8_t)) +
                      TILING_MUL_MODE * numColAligned * sizeof(float) + TILING_MUL_MODE * numColAligned * dtSize;
     }
     OP_LOGI("CheckUbLimit", "maxUB: %lu, ubRequired: %u", ubSize, ubRequired);
@@ -205,6 +205,9 @@ static ge::graphStatus Tiling4QuantizeAddLayerNormMembase(gert::TilingContext* c
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto dataType = context->GetInputDesc(0)->GetDataType();
     auto dataTypeSize = GetSizeByDataType(dataType);
+    auto scaleDesc = context->GetInputDesc(SCALE_IDX);
+    OP_CHECK_IF(scaleDesc == nullptr, OP_LOGE(context, "scales desc is nullptr"), return ge::GRAPH_FAILED);
+    auto scaleDataTypeSize = GetSizeByDataType(scaleDesc->GetDataType());
     OP_LOGD("QuantizeAddLayerNorm", "dataTypeSize: %d", dataTypeSize);
 
     int64_t qdtype = 0;
@@ -224,8 +227,9 @@ static ge::graphStatus Tiling4QuantizeAddLayerNormMembase(gert::TilingContext* c
 
     uint64_t ubSize = -1;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(!(CheckUbLimit(ubSize, numCol, axis, dataTypeSize)),
-                OP_LOGE_WITHOUT_REPORT("QuantizeAddLayerNorm", "CheckUbLimit Failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!(CheckUbLimit(ubSize, numCol, axis, dataTypeSize, scaleDataTypeSize)),
+                ReportTilingStageError("QuantizeAddLayerNorm", "insufficient UB for the requested shape and dtypes"),
+                return ge::GRAPH_FAILED);
 
     auto firstdimPerCore = CEIL_DIV(numRow, maxCoreNum);
     uint32_t numCore = CEIL_DIV(numRow, firstdimPerCore);

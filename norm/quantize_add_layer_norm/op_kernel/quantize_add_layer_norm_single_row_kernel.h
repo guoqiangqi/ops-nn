@@ -18,7 +18,7 @@
 
 #include "quantize_add_layer_norm_base.h"
 
-template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
+template <typename T, typename S, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelQuantizeAddLayerNormSingleRow {
 #define IS_MUL_MODE ((TILING_KEY % 10) == 2)
 public:
@@ -55,9 +55,9 @@ public:
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma);
         betaGm.SetGlobalBuffer((__gm__ T*)beta);
         biasGm.SetGlobalBuffer((__gm__ T*)bias);
-        scalesGm.SetGlobalBuffer((__gm__ T*)scales);
+        scalesGm.SetGlobalBuffer((__gm__ S*)scales);
         if (offsets != nullptr) {
-            offsetsGm.SetGlobalBuffer((__gm__ T*)offsets);
+            offsetsGm.SetGlobalBuffer((__gm__ S*)offsets);
             hasOffset = true;
         }
         uint64_t workspaceOffset = static_cast<uint64_t>(block_idx) * 2 * numLastDim;
@@ -68,7 +68,7 @@ public:
 
         // single row
         Ppipe->InitBuffer(rowInQue, BUFFER_NUM, numLastDimAligned * sizeof(T));
-        Ppipe->InitBuffer(rowOutQue, BUFFER_NUM, numLastDimAligned * sizeof(T));
+        Ppipe->InitBuffer(rowOutQue, BUFFER_NUM, numLastDimAligned * (sizeof(T) > sizeof(S) ? sizeof(T) : sizeof(S)));
         Ppipe->InitBuffer(quantizeOutQue, BUFFER_NUM, numLastDimAligned * sizeof(int8_t));
         Ppipe->InitBuffer(tmpBuf, 2 * numLastDimAligned * sizeof(float));
         Ppipe->InitBuffer(gammaBetaBuf, 2 * numLastDimAligned * sizeof(T));
@@ -171,7 +171,7 @@ private:
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
 
-        LocalTensor<T> inTensor = rowOutQue.template AllocTensor<T>();
+        LocalTensor<S> inTensor = rowOutQue.template AllocTensor<S>();
         event_t eventMTE3MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
@@ -199,7 +199,11 @@ private:
         event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMTE2V);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
-        Cast(tmpTensor, inTensor, RoundMode::CAST_NONE, numLastDim);
+        if constexpr (is_same<S, float>::value) {
+            Adds(tmpTensor, inTensor, 0.0f, numLastDim);
+        } else {
+            Cast(tmpTensor, inTensor, RoundMode::CAST_NONE, numLastDim);
+        }
         PipeBarrier<PIPE_V>();
 
         event_t eventVMTE2;
@@ -221,9 +225,13 @@ private:
             eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
-            Cast(tmpTensor, inTensor, RoundMode::CAST_NONE, numLastDim);
-            PipeBarrier<PIPE_V>();
-            Add(xTensor, xTensor, tmpTensor, numLastDim);
+            if constexpr (is_same<S, float>::value) {
+                Add(xTensor, xTensor, inTensor, numLastDim);
+            } else {
+                Cast(tmpTensor, inTensor, RoundMode::CAST_NONE, numLastDim);
+                PipeBarrier<PIPE_V>();
+                Add(xTensor, xTensor, tmpTensor, numLastDim);
+            }
             PipeBarrier<PIPE_V>();
         }
 
@@ -274,8 +282,8 @@ private:
     GlobalTensor<T> betaGm;
     GlobalTensor<T> xGm;
     GlobalTensor<T> biasGm;
-    GlobalTensor<T> scalesGm;
-    GlobalTensor<T> offsetsGm;
+    GlobalTensor<S> scalesGm;
+    GlobalTensor<S> offsetsGm;
     TQue<QuePosition::VECIN, BUFFER_NUM> rowInQue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> rowOutQue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> quantizeOutQue;
