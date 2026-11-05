@@ -124,8 +124,8 @@ void RunConv3dInputTest(const Conv3dInputParams& params)
     gert::StorageShape scale;
     bool hasScaleLocal = (params.hasScale == 1);
     if (hasScaleLocal) {
-        int64_t cout = params.weightShape[0];
-        scale = {{cout}, {cout}};
+        int64_t co = params.weightShape[0];
+        scale = {{co}, {co}};
     }
 
     std::vector<void*> input_shape_ref;
@@ -337,7 +337,7 @@ CONV3D_INPUT_ERR(extra_fmap_n_zero_fail, {"xn0",
 
 // fmap N超上限: N上限校验分支
 CONV3D_INPUT_ERR(extra_fmap_n_over_fail, {"xn_ov",
-                                          {1000001, 16, 8, 16, 16},
+                                          {MAX_VAL + 1, 16, 8, 16, 16},
                                           {},
                                           DFL_WT_SHAPE,
                                           {},
@@ -377,7 +377,7 @@ CONV3D_INPUT_ERR(extra_fmap_c_zero_fail, {"xc0",
 
 // fmap C超上限
 CONV3D_INPUT_ERR(extra_fmap_c_over_fail, {"xc_ov",
-                                          {1, 1000001, 8, 16, 16},
+                                          {1, MAX_VAL + 1, 8, 16, 16},
                                           {},
                                           DFL_WT_SHAPE,
                                           {},
@@ -417,7 +417,7 @@ CONV3D_INPUT_ERR(extra_fmap_d_zero_fail, {"xd0",
 
 // fmap D超上限
 CONV3D_INPUT_ERR(extra_fmap_d_over_fail, {"xd_ov",
-                                          {1, 16, 1000001, 16, 16},
+                                          {1, 16, MAX_VAL + 1, 16, 16},
                                           {},
                                           DFL_WT_SHAPE,
                                           {},
@@ -457,7 +457,7 @@ CONV3D_INPUT_ERR(extra_fmap_h_zero_fail, {"xh0",
 
 // fmap H超上限
 CONV3D_INPUT_ERR(extra_fmap_h_over_fail, {"xh_ov",
-                                          {1, 16, 8, 1000001, 16},
+                                          {1, 16, 8, MAX_VAL + 1, 16},
                                           {},
                                           DFL_WT_SHAPE,
                                           {},
@@ -497,7 +497,7 @@ CONV3D_INPUT_ERR(extra_fmap_w_zero_fail, {"xw0",
 
 // fmap W超上限
 CONV3D_INPUT_ERR(extra_fmap_w_over_fail, {"xw_ov",
-                                          {1, 16, 8, 16, 1000001},
+                                          {1, 16, 8, 16, MAX_VAL + 1},
                                           {},
                                           DFL_WT_SHAPE,
                                           {},
@@ -519,7 +519,7 @@ CONV3D_INPUT_ERR(extra_fmap_w_over_fail, {"xw_ov",
 CONV3D_INPUT_ERR(extra_weight_kd_over_fail, {"xkd_ov",
                                              DFL_FM_SHAPE,
                                              {},
-                                             {16, 16, 1000001, 1, 1},
+                                             {16, 16, MAX_VAL + 1, 1, 1},
                                              {},
                                              DFL_BIAS,
                                              {},

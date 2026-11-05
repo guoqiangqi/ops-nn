@@ -25,6 +25,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <memory>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -111,7 +112,7 @@ struct OpCheckContextMocker {
     gert::StorageShape xShape;
     gert::StorageShape filterShape;
     std::vector<uint8_t> buffer;
-    std::vector<gert::Chain*> chains;
+    std::vector<std::unique_ptr<gert::Chain>> chains;
     int64_t inputCount = static_cast<int64_t>(kIrInputs);
     int64_t outputCount = static_cast<int64_t>(kIrOutputs);
     gert::OpCheckContext* ctx = nullptr;
@@ -166,20 +167,14 @@ struct OpCheckContextMocker {
         ctx = reinterpret_cast<gert::OpCheckContext*>(buffer.data());
     }
 
-    ~OpCheckContextMocker()
-    {
-        for (auto* chain : chains) {
-            chain->Set(nullptr, nullptr);
-            delete chain;
-        }
-    }
+    ~OpCheckContextMocker() = default; // unique_ptr自动释放Chain
 
     AsyncAnyValue* AsChain(void* data)
     {
-        auto* chain = new gert::Chain();
-        chains.push_back(chain);
+        auto chain = std::make_unique<gert::Chain>();
         chain->Set(data, nullptr);
-        return reinterpret_cast<AsyncAnyValue*>(chain);
+        chains.push_back(std::move(chain));
+        return reinterpret_cast<AsyncAnyValue*>(chains.back().get());
     }
 };
 

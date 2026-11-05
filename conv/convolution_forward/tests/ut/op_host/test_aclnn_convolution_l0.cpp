@@ -26,6 +26,10 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
+// UT的include序中CANN头先于opbase，本地CANN(9.2.0)的op_const_def.h缺DAV_5162。
+// 先用相对路径引入third_party版(含DAV_5162)，二者共用同一include guard，
+// 后续经include path解析的CANN版自动变no-op，新旧CANN环境下均不重复定义。
+#include "../../../../third_party/opbase/include/op_common/op_host/util/op_const_def.h"
 // UnsqueezeNd未从任何UT链接库导出(实现于common/stub但该stub库未入链接线)，按桩语义就地定义
 namespace l0op {
 const aclTensor* UnsqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/) { return x; }

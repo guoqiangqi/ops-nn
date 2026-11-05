@@ -16,6 +16,8 @@
 #include <gtest/gtest.h>
 #include <cstdlib>
 #include <fstream>
+#include <filesystem>
+#include <unistd.h>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -122,9 +124,9 @@ protected:
     {
         // repo命中机制：TUNE_BANK_PATH/{soc}/unified_bank/{soc}_{core}_AiCore_Conv3DV2_runtime_kb.json
         // 懒加载(见RuntimeBankManager::Query->InitAtcOpBank)；info_dict须与运行时InputArgs逐字段一致
-        bankDir_ = "/tmp/ut_bank_conv3d_repo_extra";
+        bankDir_ = "/tmp/ut_bank_conv3d_repo_extra_" + std::to_string(getpid());
         std::string bankSocDir = bankDir_ + "/Ascend950PR_9589/unified_bank";
-        (void)system(("mkdir -p " + bankSocDir).c_str());
+        std::filesystem::create_directories(bankSocDir);
         std::string bankFile = bankSocDir + "/Ascend950PR_9589_32_AiCore_Conv3DV2_runtime_kb.json";
         std::ofstream ofs(bankFile, std::ios::trunc);
         ASSERT_TRUE(ofs.is_open());

@@ -11,7 +11,7 @@
 /*!
  * \file test_conv2d_v2_ascendc_check_input_extra_tiling.cpp
  * \brief conv2d_v2_base_tiling_check_input.cpp 校验分支补测：与现有 check_input 用例互补，
- *        覆盖 filter 维度数非法、k0=0 的异常dtype、bias 与 cout 不匹配及 bias 多维非1维度分支。
+ *        覆盖 filter 维度数非法、k0=0 的异常dtype、bias 与 co 不匹配及 bias 多维非1维度分支。
  *        helper 复刻自 test_conv2d_v2_ascendc_check_input_tiling.cpp，扩展 biasShape 参数化。
  */
 
@@ -37,13 +37,13 @@ using namespace ut_util;
 using namespace conv_tiling_utils;
 
 namespace {
-// 复刻 RunInputCheckTest 并参数化 biasShape(现有helper固定bias为{cout})
+// 复刻 RunInputCheckTest 并参数化 biasShape(现有helper固定bias为{co})
 void RunInputCheckTestExtra(const std::string& caseName, const std::vector<int64_t>& fmShape,
                             const std::vector<int64_t>& weightShape, ge::DataType dtype,
                             const std::vector<int64_t>& biasShape, bool expectFail)
 {
     int64_t batch = fmShape[0], cin = fmShape[1], hi = fmShape[2], wi = fmShape[3];
-    int64_t cout = weightShape[0], kH = weightShape[2], kW = weightShape[3];
+    int64_t co = weightShape[0], kH = weightShape[2], kW = weightShape[3];
 
     gert::StorageShape featuremap = {{batch, cin, hi, wi}, {batch, cin, hi, wi}};
     gert::StorageShape weight;
@@ -61,7 +61,7 @@ void RunInputCheckTestExtra(const std::string& caseName, const std::vector<int64
     ConvShape convShapeW = {static_cast<uint64_t>(wi), static_cast<uint64_t>(kW), 0U, 0U, 1U, 1U};
     ho = InferOut(convShapeH);
     wo = InferOut(convShapeW);
-    gert::StorageShape output = {{batch, cout, ho, wo}, {batch, cout, ho, wo}};
+    gert::StorageShape output = {{batch, co, ho, wo}, {batch, co, ho, wo}};
 
     bool hasBias = !biasShape.empty();
     std::vector<void*> input_shape_ref;
