@@ -286,7 +286,7 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
                                  platform_ascendc::SocVersion::ASCEND950;
     const auto npuArch = platformInfo == nullptr ? NpuArch::DAV_RESV :
                                                    platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
-    const bool enableXFp32Cache = isRmsNorm && xDataType == ge::DT_BF16 &&
+    const bool enableXFp32Cache = isRmsNorm && (xDataType == ge::DT_FLOAT16 || xDataType == ge::DT_BF16) &&
                                   (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202);
     const bool enableNewTemplates = isRmsNorm && isAscend950 &&
                                     context->GetDeterministicLevel() != BATCH_INVARIANT_LEVEL;

@@ -50,7 +50,7 @@ extern "C" __global__ __aicore__ void rms_norm(GM_ADDR x, GM_ADDR gamma, GM_ADDR
         op.Process();
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     } else if (TILING_KEY_IS(RMSNORM_REGBASE_XFP32_CACHE)) {
-        if constexpr (IsSameType<DTYPE_X, bfloat16_t>::value) {
+        if constexpr (IsSameType<DTYPE_X, half>::value || IsSameType<DTYPE_X, bfloat16_t>::value) {
             GET_TILING_DATA_WITH_STRUCT(RMSNormArch35TilingData, tilingData, tiling);
             KernelRmsNormRegBasePerf<DTYPE_X, DTYPE_GAMMA, false, true> op;
             op.Init(x, gamma, y, rstd, &tilingData);

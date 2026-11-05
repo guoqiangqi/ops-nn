@@ -1615,6 +1615,11 @@ const std::array<std::pair<ge::DataType, ge::DataType>, 5> DTYPES = {{{ge::DT_FL
                                                                       {ge::DT_FLOAT16, ge::DT_FLOAT},
                                                                       {ge::DT_BF16, ge::DT_FLOAT}}};
 
+const std::array<std::pair<ge::DataType, ge::DataType>, 4> CACHE_DTYPES = {{{ge::DT_FLOAT16, ge::DT_FLOAT16},
+                                                                            {ge::DT_BF16, ge::DT_BF16},
+                                                                            {ge::DT_FLOAT16, ge::DT_FLOAT},
+                                                                            {ge::DT_BF16, ge::DT_FLOAT}}};
+
 const std::array<std::pair<const char*, const char*>, 2> A6_PLATFORMS = {
     {{"Ascend960DT", "9201"}, {"Ascend960PR", "9202"}}};
 
@@ -1634,12 +1639,13 @@ TEST(RmsNormTemplatesTiling, XFp32CacheAdmissionAndBufferBudget)
     const std::array<int64_t, 16> reductionLengths = {1,   63,  64,   65,   127,  128,  129,   511,
                                                       512, 513, 4096, 8191, 8192, 8193, 16383, 16384};
     for (const auto& [soc, arch] : A6_PLATFORMS) {
-        for (ge::DataType dg : {ge::DT_BF16, ge::DT_FLOAT}) {
+        for (const auto& [dx, dg] : CACHE_DTYPES) {
             for (int64_t a : {1L, 65L, 39936L}) {
                 for (int64_t r : reductionLengths) {
-                    SCOPED_TRACE(::testing::Message() << soc << " A=" << a << " R=" << r << " gamma=" << dg);
-                    auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
-                                                 "RmsNorm", 64, ubSize, soc, arch);
+                    SCOPED_TRACE(::testing::Message()
+                                 << soc << " A=" << a << " R=" << r << " dx=" << dx << " gamma=" << dg);
+                    auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, "RmsNorm",
+                                                 64, ubSize, soc, arch);
                     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
                     ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_XFP32_CACHE);
                     const auto data = Decode<FullLoadPacket>(result);
@@ -1676,8 +1682,8 @@ TEST(RmsNormTemplatesTiling, XFp32CacheProductAndDtypeGate)
             auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, "RmsNorm", 64,
                                          393216, soc, arch);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-            EXPECT_EQ(result.key,
-                      dx == ge::DT_BF16 ? optiling::RMSNORM_REGBASE_XFP32_CACHE : optiling::RMSNORM_REGBASE_NORMAL);
+            EXPECT_EQ(result.key, (dx == ge::DT_FLOAT16 || dx == ge::DT_BF16) ? optiling::RMSNORM_REGBASE_XFP32_CACHE :
+                                                                                optiling::RMSNORM_REGBASE_NORMAL);
             auto gemma = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, "GemmaRmsNorm", 64,
                                         393216, soc, arch);
             ASSERT_EQ(gemma.status, ge::GRAPH_SUCCESS);
@@ -1700,13 +1706,13 @@ TEST(RmsNormTemplatesTiling, XFp32CacheFallsBackToSplitWhenCacheDoesNotFit)
     constexpr int64_t a = 128;
     constexpr int64_t r = 16384;
     for (const auto& [soc, arch] : A6_PLATFORMS) {
-        for (ge::DataType dg : {ge::DT_BF16, ge::DT_FLOAT}) {
+        for (const auto& [dx, dg] : CACHE_DTYPES) {
             // Includes the outer 1 KiB reserve, the full-load reserve and one cached row.
-            const uint64_t firstCachedRowUb = dg == ge::DT_BF16 ? 232588 : 265356;
+            const uint64_t firstCachedRowUb = dg == ge::DT_FLOAT ? 265356 : 232588;
             for (uint64_t ubSize : {firstCachedRowUb - 1, firstCachedRowUb, firstCachedRowUb + 1}) {
-                SCOPED_TRACE(::testing::Message() << soc << " gamma=" << dg << " UB=" << ubSize);
-                auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
-                                             "RmsNorm", 64, ubSize, soc, arch);
+                SCOPED_TRACE(::testing::Message() << soc << " dx=" << dx << " gamma=" << dg << " UB=" << ubSize);
+                auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, "RmsNorm", 64,
+                                             ubSize, soc, arch);
                 ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
                 const bool cached = ubSize >= firstCachedRowUb;
                 ASSERT_EQ(result.key, cached ? optiling::RMSNORM_REGBASE_XFP32_CACHE : optiling::RMSNORM_REGBASE_SPLIT);
@@ -1719,8 +1725,8 @@ TEST(RmsNormTemplatesTiling, XFp32CacheFallsBackToSplitWhenCacheDoesNotFit)
                     EXPECT_LE(FullLoadAllocatedBytes(data, dg == ge::DT_FLOAT ? 4 : 2, true), ubSize - 1024);
                 } else {
                     // The documented cache path falls back to split-D instead of dropping the cache.
-                    auto original = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
-                                                   "RmsNorm", 64, ubSize, "Ascend950", "3510");
+                    auto original = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, "RmsNorm",
+                                                   64, ubSize, "Ascend950", "3510");
                     ASSERT_EQ(original.status, ge::GRAPH_SUCCESS);
                     ASSERT_EQ(original.key, optiling::RMSNORM_REGBASE_NORMAL);
                     const auto data = Decode<FullLoadPacket>(original);
@@ -1728,8 +1734,8 @@ TEST(RmsNormTemplatesTiling, XFp32CacheFallsBackToSplitWhenCacheDoesNotFit)
                     EXPECT_LE(FullLoadAllocatedBytes(data, dg == ge::DT_FLOAT ? 4 : 2, false), ubSize - 1024);
                 }
             }
-            auto split = RunShapeTiling({{a, r + 1}, {a, r + 1}}, {{r + 1}, {r + 1}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg,
-                                        0, "RmsNorm", 64, 393216, soc, arch);
+            auto split = RunShapeTiling({{a, r + 1}, {a, r + 1}}, {{r + 1}, {r + 1}}, {{a, 1}, {a, 1}}, dx, dg, 0,
+                                        "RmsNorm", 64, 393216, soc, arch);
             ASSERT_EQ(split.status, ge::GRAPH_SUCCESS);
             EXPECT_EQ(split.key, optiling::RMSNORM_REGBASE_SPLIT);
         }
@@ -1739,18 +1745,22 @@ TEST(RmsNormTemplatesTiling, XFp32CacheFallsBackToSplitWhenCacheDoesNotFit)
 TEST(RmsNormTemplatesTiling, XFp32CacheKeepsDeterministicTiling)
 {
     for (const auto& [soc, arch] : A6_PLATFORMS) {
-        for (ge::DataType dg : {ge::DT_BF16, ge::DT_FLOAT}) {
-            auto reference = RunShapeTiling({{39936, 513}, {39936, 513}}, {{513}, {513}}, {{39936, 1}, {39936, 1}},
-                                            ge::DT_BF16, dg, 0, "RmsNorm", 64, 393216, soc, arch);
-            ASSERT_EQ(reference.status, ge::GRAPH_SUCCESS);
-            ASSERT_EQ(reference.key, optiling::RMSNORM_REGBASE_XFP32_CACHE);
-            for (int32_t level : {1, 2, 3}) {
-                auto result = RunShapeTiling({{39936, 513}, {39936, 513}}, {{513}, {513}}, {{39936, 1}, {39936, 1}},
-                                             ge::DT_BF16, dg, level, "RmsNorm", 64, 393216, soc, arch);
-                ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-                EXPECT_EQ(result.key, reference.key);
-                EXPECT_EQ(result.blockDim, reference.blockDim);
-                EXPECT_EQ(std::memcmp(result.data.data(), reference.data.data(), sizeof(FullLoadPacket)), 0);
+        for (const auto& [dx, dg] : CACHE_DTYPES) {
+            // Exercise all four reduction ranges, retaining the original R=513 regression.
+            for (int64_t r : {63L, 65L, 129L, 513L, 8193L}) {
+                SCOPED_TRACE(::testing::Message() << soc << " R=" << r << " dx=" << dx << " gamma=" << dg);
+                auto reference = RunShapeTiling({{39936, r}, {39936, r}}, {{r}, {r}}, {{39936, 1}, {39936, 1}}, dx, dg,
+                                                0, "RmsNorm", 64, 393216, soc, arch);
+                ASSERT_EQ(reference.status, ge::GRAPH_SUCCESS);
+                ASSERT_EQ(reference.key, optiling::RMSNORM_REGBASE_XFP32_CACHE);
+                for (int32_t level : {1, 2, 3}) {
+                    auto result = RunShapeTiling({{39936, r}, {39936, r}}, {{r}, {r}}, {{39936, 1}, {39936, 1}}, dx, dg,
+                                                 level, "RmsNorm", 64, 393216, soc, arch);
+                    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                    EXPECT_EQ(result.key, reference.key);
+                    EXPECT_EQ(result.blockDim, reference.blockDim);
+                    EXPECT_EQ(std::memcmp(result.data.data(), reference.data.data(), sizeof(FullLoadPacket)), 0);
+                }
             }
         }
     }
@@ -1758,42 +1768,46 @@ TEST(RmsNormTemplatesTiling, XFp32CacheKeepsDeterministicTiling)
 
 TEST(RmsNormTemplatesTiling, XFp32CacheNetworkShapesAndA5Regression)
 {
-    // batch, sequence, reduction length, established A5 rows per UB tile.
+    // batch, sequence, reduction length, established A5 rows per UB tile for 16-bit X.
     const std::array<std::array<int64_t, 4>, 2> cases = {{{624, 64, 512, 60}, {2, 4096, 4096, 7}}};
     for (const auto& shape : cases) {
         const int64_t batch = shape[0];
         const int64_t sequence = shape[1];
         const int64_t r = shape[2];
         const int64_t a = batch * sequence;
-        for (const auto& [soc, arch] : A6_PLATFORMS) {
-            SCOPED_TRACE(::testing::Message() << soc << " shape=" << batch << "," << sequence << "," << r);
-            auto result = RunShapeTiling({{batch, sequence, r}, {batch, sequence, r}}, {{r}, {r}},
-                                         {{batch, sequence, 1}, {batch, sequence, 1}}, ge::DT_BF16, ge::DT_BF16, 0,
-                                         "RmsNorm", 64, 393216, soc, arch);
-            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-            ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_XFP32_CACHE);
-            const auto data = Decode<FullLoadPacket>(result);
+        for (const auto& [dx, dg] : CACHE_DTYPES) {
+            const uint64_t gammaBytes = dg == ge::DT_FLOAT ? sizeof(float) : sizeof(uint16_t);
+            for (const auto& [soc, arch] : A6_PLATFORMS) {
+                SCOPED_TRACE(::testing::Message() << soc << " shape=" << batch << "," << sequence << "," << r
+                                                  << " dx=" << dx << " gamma=" << dg);
+                auto result = RunShapeTiling({{batch, sequence, r}, {batch, sequence, r}}, {{r}, {r}},
+                                             {{batch, sequence, 1}, {batch, sequence, 1}}, dx, dg, 0, "RmsNorm", 64,
+                                             393216, soc, arch);
+                ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_XFP32_CACHE);
+                const auto data = Decode<FullLoadPacket>(result);
+                EXPECT_EQ(data.numRow, a);
+                EXPECT_EQ(data.numCol, r);
+                EXPECT_EQ((result.blockDim - 1) * data.blockFactor + data.lastBlockFactor, a);
+                EXPECT_LE(FullLoadAllocatedBytes(data, gammaBytes, true), 393216 - 1024);
+                auto flattened = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, "RmsNorm",
+                                                64, 393216, soc, arch);
+                ASSERT_EQ(flattened.status, ge::GRAPH_SUCCESS);
+                EXPECT_EQ(result.key, flattened.key);
+                EXPECT_EQ(result.blockDim, flattened.blockDim);
+                EXPECT_EQ(std::memcmp(result.data.data(), flattened.data.data(), sizeof(FullLoadPacket)), 0);
+            }
+            auto original = RunShapeTiling({{batch, sequence, r}, {batch, sequence, r}}, {{r}, {r}},
+                                           {{batch, sequence, 1}, {batch, sequence, 1}}, dx, dg, 0, "RmsNorm", 56,
+                                           253952, "Ascend950", "3510");
+            ASSERT_EQ(original.status, ge::GRAPH_SUCCESS);
+            ASSERT_EQ(original.key, optiling::RMSNORM_REGBASE_NORMAL);
+            const auto data = Decode<FullLoadPacket>(original);
             EXPECT_EQ(data.numRow, a);
             EXPECT_EQ(data.numCol, r);
-            EXPECT_EQ((result.blockDim - 1) * data.blockFactor + data.lastBlockFactor, a);
-            EXPECT_LE(FullLoadAllocatedBytes(data, sizeof(uint16_t), true), 393216 - 1024);
-            auto flattened = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, ge::DT_BF16, 0,
-                                            "RmsNorm", 64, 393216, soc, arch);
-            ASSERT_EQ(flattened.status, ge::GRAPH_SUCCESS);
-            EXPECT_EQ(result.key, flattened.key);
-            EXPECT_EQ(result.blockDim, flattened.blockDim);
-            EXPECT_EQ(std::memcmp(result.data.data(), flattened.data.data(), sizeof(FullLoadPacket)), 0);
+            EXPECT_EQ(data.ubFactor, shape[3]);
+            EXPECT_LE(FullLoadAllocatedBytes(data, gammaBytes, false), 253952 - 1024);
         }
-        auto original = RunShapeTiling({{batch, sequence, r}, {batch, sequence, r}}, {{r}, {r}},
-                                       {{batch, sequence, 1}, {batch, sequence, 1}}, ge::DT_BF16, ge::DT_BF16, 0,
-                                       "RmsNorm", 56, 253952, "Ascend950", "3510");
-        ASSERT_EQ(original.status, ge::GRAPH_SUCCESS);
-        ASSERT_EQ(original.key, optiling::RMSNORM_REGBASE_NORMAL);
-        const auto data = Decode<FullLoadPacket>(original);
-        EXPECT_EQ(data.numRow, a);
-        EXPECT_EQ(data.numCol, r);
-        EXPECT_EQ(data.ubFactor, shape[3]);
-        EXPECT_LE(FullLoadAllocatedBytes(data, sizeof(uint16_t), false), 253952 - 1024);
     }
 }
 
@@ -1802,12 +1816,12 @@ TEST(RmsNormTemplatesTiling, XFp32CacheCoreCountsAndUbBoundaries)
     constexpr uint64_t ubSize = 384 * 1024;
     for (const auto& [soc, arch] : A6_PLATFORMS) {
         for (uint32_t cores : {32U, 56U, 64U}) {
-            for (ge::DataType dg : {ge::DT_BF16, ge::DT_FLOAT}) {
+            for (const auto& [dx, dg] : CACHE_DTYPES) {
                 for (int64_t a : {int64_t(cores) - 1, int64_t(cores), int64_t(cores) + 1, int64_t(39936)}) {
-                    for (int64_t r : {512L, 513L, 4096L}) {
-                        SCOPED_TRACE(::testing::Message()
-                                     << soc << " cores=" << cores << " A=" << a << " R=" << r << " gamma=" << dg);
-                        auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
+                    for (int64_t r : {1L, 64L, 65L, 128L, 129L, 512L, 513L, 4096L, 8192L, 8193L, 16384L}) {
+                        SCOPED_TRACE(::testing::Message() << soc << " cores=" << cores << " A=" << a << " R=" << r
+                                                          << " dx=" << dx << " gamma=" << dg);
+                        auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0,
                                                      "RmsNorm", cores, ubSize, soc, arch);
                         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
                         ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_XFP32_CACHE);
@@ -1825,12 +1839,12 @@ TEST(RmsNormTemplatesTiling, XFp32CacheCoreCountsAndUbBoundaries)
                 }
                 const int64_t a = 2 * cores;
                 constexpr int64_t r = 16384;
-                const uint64_t firstCachedRowUb = dg == ge::DT_BF16 ? 232588 : 265356;
+                const uint64_t firstCachedRowUb = dg == ge::DT_FLOAT ? 265356 : 232588;
                 for (uint64_t limit : {firstCachedRowUb - 1, firstCachedRowUb, firstCachedRowUb + 1}) {
                     SCOPED_TRACE(::testing::Message()
-                                 << soc << " cores=" << cores << " gamma=" << dg << " UB=" << limit);
-                    auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
-                                                 "RmsNorm", cores, limit, soc, arch);
+                                 << soc << " cores=" << cores << " dx=" << dx << " gamma=" << dg << " UB=" << limit);
+                    auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, 0, "RmsNorm",
+                                                 cores, limit, soc, arch);
                     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
                     ASSERT_EQ(result.key, limit < firstCachedRowUb ? optiling::RMSNORM_REGBASE_SPLIT :
                                                                      optiling::RMSNORM_REGBASE_XFP32_CACHE);
@@ -1858,7 +1872,7 @@ TEST(RmsNormTemplatesTiling, A6ProductFallbackAndInvalidInputs)
                                                      cores, 393216, soc, arch);
                         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
                         const bool isRmsNorm = std::string(opType) == "RmsNorm";
-                        const uint64_t fullLoadKey = isRmsNorm && dx == ge::DT_BF16 ?
+                        const uint64_t fullLoadKey = isRmsNorm && (dx == ge::DT_FLOAT16 || dx == ge::DT_BF16) ?
                                                          optiling::RMSNORM_REGBASE_XFP32_CACHE :
                                                          optiling::RMSNORM_REGBASE_NORMAL;
                         EXPECT_EQ(result.key, r == 8 ? fullLoadKey : optiling::RMSNORM_REGBASE_SPLIT);
