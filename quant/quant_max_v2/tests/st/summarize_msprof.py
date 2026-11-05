@@ -26,7 +26,10 @@ def collect(profile_dir):
                 for row in csv.DictReader(handle):
                     name = first_present(row, NAME_COLUMNS)
                     duration = first_present(row, DURATION_COLUMNS)
-                    if name and duration and "groupedquantmaxv2" in name.lower().replace("_", ""):
+                    if name and duration and (
+                        "quantmaxv2" in name.lower().replace("_", "")
+                        or "groupedquantmax" in name.lower().replace("_", "")
+                    ):
                         matches.append((float(duration), str(path)))
         except (UnicodeError, ValueError, OSError):
             continue
@@ -39,8 +42,8 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     matches = collect(args.profile_dir)
-    if len(matches) != 20:
-        raise SystemExit(f"Expected exactly 20 V2 kernel rows, found {len(matches)}. "
+    if len(matches) not in range(20, 31):
+        raise SystemExit(f"Expected 20~30 kernel rows (20 measured or 30 with warmup), found {len(matches)}. "
                          "Inspect msprof CSV schema/filters before reporting a mean.")
     values = [value for value, _ in matches]
     best10 = sorted(values)[:10]

@@ -8,6 +8,7 @@ Reads op_summary CSVs under PROF_<case>/ dirs and reports, per case:
   - four-tuple (U_vec, U_mte2, dur, S) at hot median
 U = max(vec_r, mte2_r); S = aiv_time - max(aiv_mte2_time, aiv_vec_time + aiv_scalar_time).
 """
+import argparse
 import csv
 import glob
 import json
@@ -53,7 +54,8 @@ def main(root):
         for name in ("op_summary.csv", "kernel_rows.csv"):
             try:
                 rows = [r for r in csv.DictReader(open(d + "/" + name))
-                        if "GroupedQuantMax" in (r.get("Op Name") or "")]
+                        if "QuantMaxV2" in (r.get("Op Name") or "")
+                        or "GroupedQuantMax" in (r.get("Op Name") or "")]
                 if rows:
                     break
             except OSError:
@@ -69,24 +71,30 @@ def main(root):
         hot = stats[skip:] if len(stats) > skip else stats[1:]
         med = {k: round(st.median(s[k] for s in hot), 3) for k in
                ("dur", "vec_r", "mte2_r", "scal_r", "U", "S")}
+        # Q1/Q3 for knife-edge stability check (mid >= 85 AND Q1 >= 84 rule)
+        sorted_u = sorted(s["U"] for s in hot)
+        n = len(sorted_u)
+        q1 = sorted_u[n // 4] if n >= 4 else sorted_u[0]
+        q3 = sorted_u[(3 * n) // 4] if n >= 4 else sorted_u[-1]
         best_u = max(hot, key=lambda s: s["U"])
         min_dur = min(hot, key=lambda s: s["dur"])
         out[case] = {
             "calls": len(stats), "hot_calls": len(hot), "warmup_discarded": args.warmup,
             "first": first, "hot_median": med,
+            "hot_U_q1": round(q1, 4), "hot_U_q3": round(q3, 4),
             "hot_best_U": best_u, "hot_min_dur": min_dur,
             "four_tuple_median": {"U_vec": med["vec_r"], "U_mte2": med["mte2_r"],
                                   "dur": med["dur"], "S": med["S"]},
         }
     dst = args.root.rstrip("/") + "/bound_stats.json"
     json.dump(out, open(dst, "w"), ensure_ascii=False, indent=1)
-    print(f"{'case':30s} {'dur_med':>8s} {'U_med':>7s} {'U_best':>7s} {'S_med':>7s} {'vec':>6s} {'mte2':>6s} {'scal':>6s} {'first_dur':>9s}")
+    print(f"{'case':30s} {'dur_med':>8s} {'U_med':>7s} {'U_Q1':>7s} {'U_best':>7s} {'S_med':>7s} {'vec':>6s} {'mte2':>6s} {'scal':>6s} {'first_dur':>9s}")
     for c, v in out.items():
         if "error" in v:
             print(f"{c:30s} ERROR {v['error']}")
             continue
         m, b = v["hot_median"], v["hot_best_U"]
-        print(f"{c:30s} {m['dur']:8.2f} {m['U']*100:6.1f}% {b['U']*100:6.1f}% {m['S']:7.2f} "
+        print(f"{c:30s} {m['dur']:8.2f} {m['U']*100:6.1f}% {v['hot_U_q1']*100:6.1f}% {b['U']*100:6.1f}% {m['S']:7.2f} "
               f"{m['vec_r']*100:5.1f}% {m['mte2_r']*100:5.1f}% {m['scal_r']*100:5.1f}% {v['first']['dur']:9.2f}")
     print("written:", dst)
 
