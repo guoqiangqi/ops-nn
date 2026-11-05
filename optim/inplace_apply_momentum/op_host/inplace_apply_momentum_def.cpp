@@ -64,8 +64,8 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Attr("use_nesterov").Bool(false);
-        this->Attr("use_locking").Bool(false);
+        this->Attr("use_nesterov").Bool(false).AttrType(OPTIONAL);
+        this->Attr("use_locking").Bool(false).AttrType(OPTIONAL);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

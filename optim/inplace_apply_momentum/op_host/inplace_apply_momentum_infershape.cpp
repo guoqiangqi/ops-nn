@@ -15,6 +15,11 @@
  * \brief InplaceApplyMomentum 形状推导：2 个输出 var + accum
  *
  * Output shapes identical to corresponding inputs (in-place update).
+ * Host 门校验（与 tiling 门各自独立拦截）：
+ *   - 5 个必选输入存在性（未连接时 GetInputShape 返回空指针）；
+ *   - ND 布局维度数上限（rank 0..8）；
+ *   - var/accum/grad 严格同形（README 约束：就地写要求逐维一致）；
+ *   - lr/momentum 为标量（0 维或元素数为 1）。
  * InferDataType 移至 op_graph/inplace_apply_momentum_graph_infer.cpp。
  */
 
@@ -27,22 +32,52 @@ namespace ops {
 
 static constexpr size_t VAR_INDEX = 0;
 static constexpr size_t ACCUM_INDEX = 1;
+static constexpr size_t LR_INDEX = 2;
+static constexpr size_t GRAD_INDEX = 3;
+static constexpr size_t MOMENTUM_INDEX = 4;
+static constexpr size_t TOTAL_INPUTS = 5;
+static constexpr size_t MAX_RANK = 8;
+static constexpr int64_t SCALAR_ELEM_COUNT = 1;
 
 static ge::graphStatus InferShape4InplaceApplyMomentum(gert::InferShapeContext* context)
 {
-    const gert::Shape* varShape = context->GetInputShape(VAR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    // 5 个必选输入存在性：缺失（未连接）时 GetInputShape 返回空指针，须拒绝而非透传
+    const gert::Shape* inputShapes[TOTAL_INPUTS] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    const char* inputNames[TOTAL_INPUTS] = {"var", "accum", "lr", "grad", "momentum"};
+    for (size_t i = 0; i < TOTAL_INPUTS; ++i) {
+        inputShapes[i] = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputShapes[i]);
+    }
+
+    // ND 布局维度数上限 0..8（溢出/越界形态在此拦截，与 tiling 门独立）
+    for (size_t i = 0; i < TOTAL_INPUTS; ++i) {
+        OP_CHECK_IF(
+            inputShapes[i]->GetDimNum() > MAX_RANK,
+            OP_LOGE(context, "input %s rank %zu exceeds max %zu", inputNames[i], inputShapes[i]->GetDimNum(), MAX_RANK),
+            return ge::GRAPH_FAILED);
+    }
+
+    // var/accum/grad 严格同形（就地写要求逐维一致；元素总数相同但维度不同的形态同样拒绝）
+    OP_CHECK_IF(
+        *inputShapes[VAR_INDEX] != *inputShapes[ACCUM_INDEX] || *inputShapes[VAR_INDEX] != *inputShapes[GRAD_INDEX],
+        OP_LOGE(context, "var/accum/grad shape mismatch"), return ge::GRAPH_FAILED);
+
+    // lr/momentum 为标量：0 维（shape size 为 1）或元素数为 1；空/多元素/维度乘积溢出均拒绝
+    const size_t scalarIndices[2] = {LR_INDEX, MOMENTUM_INDEX};
+    for (size_t i = 0; i < sizeof(scalarIndices) / sizeof(scalarIndices[0]); ++i) {
+        OP_CHECK_IF(inputShapes[scalarIndices[i]]->GetShapeSize() != SCALAR_ELEM_COUNT,
+                    OP_LOGE(context, "%s must be a scalar (element count %ld), got %ld", inputNames[scalarIndices[i]],
+                            static_cast<int64_t>(SCALAR_ELEM_COUNT), inputShapes[scalarIndices[i]]->GetShapeSize()),
+                    return ge::GRAPH_FAILED);
+    }
 
     gert::Shape* varOutShape = context->GetOutputShape(VAR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
-    *varOutShape = *varShape;
-
-    const gert::Shape* accumShape = context->GetInputShape(ACCUM_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, accumShape);
+    *varOutShape = *inputShapes[VAR_INDEX];
 
     gert::Shape* accumOutShape = context->GetOutputShape(ACCUM_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
-    *accumOutShape = *accumShape;
+    *accumOutShape = *inputShapes[ACCUM_INDEX];
 
     return ge::GRAPH_SUCCESS;
 }

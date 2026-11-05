@@ -85,3 +85,218 @@ TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_1d_bf16)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+
+// rank 上限负向：var 维度数 9 超过 MAX_RANK(8)，应拒绝
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_rank9_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2}};
+    gert::StorageShape accumShape = {{2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2}};
+    gert::StorageShape momentumShape = {{1}, {1}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .OutputShapes({&varShape, &accumShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// rank 上限边界正向：var 维度数恰为 8，应放行
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_rank8_boundary_pass)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{1, 1, 1, 1, 1, 1, 1, 2}, {1, 1, 1, 1, 1, 1, 1, 2}};
+    gert::StorageShape accumShape = {{1, 1, 1, 1, 1, 1, 1, 2}, {1, 1, 1, 1, 1, 1, 1, 2}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{1, 1, 1, 1, 1, 1, 1, 2}, {1, 1, 1, 1, 1, 1, 1, 2}};
+    gert::StorageShape momentumShape = {{1}, {1}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .OutputShapes({&varShape, &accumShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+// 严格同形负向：var/accum/grad 元素总数相同但维度不同，应拒绝（就地写要求逐维一致）
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_shape_mismatch_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{2, 3}, {2, 3}};
+    gert::StorageShape accumShape = {{6, 1}, {6, 1}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{2, 3}, {2, 3}};
+    gert::StorageShape momentumShape = {{1}, {1}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .OutputShapes({&varShape, &accumShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// 严格同形负向（grad 分支）：grad 与 var 维度不同，应拒绝
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_grad_mismatch_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{2, 3}, {2, 3}};
+    gert::StorageShape accumShape = {{2, 3}, {2, 3}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{3, 2}, {3, 2}};
+    gert::StorageShape momentumShape = {{1}, {1}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .OutputShapes({&varShape, &accumShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// 标量校验负向：lr 元素数为 2，应拒绝
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_lr_not_scalar_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape accumShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape lrShape = {{2}, {2}};
+    gert::StorageShape gradShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape momentumShape = {{1}, {1}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .OutputShapes({&varShape, &accumShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// 标量校验负向：momentum 元素数为 2，应拒绝
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_momentum_not_scalar_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape accumShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape momentumShape = {{1, 2}, {1, 2}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .OutputShapes({&varShape, &accumShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// 标量校验边界正向：lr/momentum 为 0 维张量（shape size 为 1），应放行
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_zero_dim_scalar_pass)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape accumShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape lrShape = {{}, {}};
+    gert::StorageShape gradShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape momentumShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .OutputShapes({&varShape, &accumShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+// 必选输入存在性负向：momentum 实例数为 0（未连接），末位输入槽缺失返回空指针，应拒绝
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_missing_input_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape accumShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{4, 3, 4}, {4, 3, 4}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 0}, {1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(context->GetInputShape(4), nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+}
+
+// 必选输出存在性负向：2 个输出实例数全 0（不传任何输出 shape），GetOutputShape 返回空指针，应拒绝
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_infershape_missing_output_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyMomentum")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape accumShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape momentumShape = {{1}, {1}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1}, {0, 0})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(context->GetOutputShape(0), nullptr);
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+}
+
+// GE IR 原型类实例化：触发 proto.h 的 REG_OP 惰性注册并可更新输入描述
+TEST_F(InplaceApplyMomentum, InplaceApplyMomentum_proto_class_usable)
+{
+    ge::op::InplaceApplyMomentum op;
+    EXPECT_EQ(op.UpdateInputDesc("var", ge::TensorDesc(ge::Shape({4, 3}), ge::FORMAT_ND, ge::DT_FLOAT)),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.UpdateInputDesc("accum", ge::TensorDesc(ge::Shape({4, 3}), ge::FORMAT_ND, ge::DT_FLOAT)),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.UpdateInputDesc("lr", ge::TensorDesc(ge::Shape({1}), ge::FORMAT_ND, ge::DT_FLOAT)), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.UpdateInputDesc("grad", ge::TensorDesc(ge::Shape({4, 3}), ge::FORMAT_ND, ge::DT_FLOAT)),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.UpdateInputDesc("momentum", ge::TensorDesc(ge::Shape({1}), ge::FORMAT_ND, ge::DT_FLOAT)),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputsSize(), 2u);
+}

@@ -87,8 +87,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *totalElements = varShape.GetShapeSize();
 
     OP_CHECK_IF(varShape.GetDimNum() > MAX_RANK,
-                OP_LOGE(context, "InplaceApplyMomentum: rank %zu exceeds max %u", varShape.GetDimNum(), MAX_RANK),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "rank %zu exceeds max %u", varShape.GetDimNum(), MAX_RANK), return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -96,8 +95,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     OP_CHECK_IF(supportedDtypes.count(*dataType) == 0,
-                OP_LOGE(context, "InplaceApplyMomentum: unsupported dtype %d", static_cast<int>(*dataType)),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "unsupported dtype %d", static_cast<int>(*dataType)), return ge::GRAPH_FAILED);
 
     constexpr int64_t TOTAL_INPUTS = 5;
     const char* inputNames[] = {"var", "accum", "lr", "grad", "momentum"};
@@ -106,8 +104,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         auto dt = desc->GetDataType();
         OP_CHECK_IF(dt != *dataType,
-                    OP_LOGE(context, "InplaceApplyMomentum: input %s dtype %d mismatch with var dtype %d",
-                            inputNames[i], static_cast<int>(dt), static_cast<int>(*dataType)),
+                    OP_LOGE(context, "input %s dtype %d mismatch with var dtype %d", inputNames[i],
+                            static_cast<int>(dt), static_cast<int>(*dataType)),
                     return ge::GRAPH_FAILED);
     }
 
@@ -117,11 +115,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto gradInput = context->GetInputShape(3);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradInput);
     auto gradShape = EnsureNotScalar(gradInput->GetStorageShape());
-    OP_CHECK_IF(
-        varShape.GetShapeSize() != accumShape.GetShapeSize() || varShape.GetShapeSize() != gradShape.GetShapeSize(),
-        OP_LOGE(context, "InplaceApplyMomentum: var/accum/grad shape size mismatch: var=%ld accum=%ld grad=%ld",
-                varShape.GetShapeSize(), accumShape.GetShapeSize(), gradShape.GetShapeSize()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varShape != accumShape || varShape != gradShape,
+                OP_LOGE(context, "var/accum/grad shape mismatch: var=%ld accum=%ld grad=%ld", varShape.GetShapeSize(),
+                        accumShape.GetShapeSize(), gradShape.GetShapeSize()),
+                return ge::GRAPH_FAILED);
 
     const char* scalarNames[] = {"lr", "momentum"};
     constexpr int64_t scalarIndices[] = {LR_INPUT_INDEX, MOMENTUM_INPUT_INDEX};
@@ -129,13 +126,18 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto scalarInput = context->GetInputShape(scalarIndices[i]);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
         auto scalarShape = EnsureNotScalar(scalarInput->GetStorageShape());
+        OP_CHECK_IF(scalarShape.GetDimNum() > MAX_RANK,
+                    OP_LOGE(context, "%s rank %zu exceeds max %u", scalarNames[i], scalarShape.GetDimNum(), MAX_RANK),
+                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(scalarShape.GetShapeSize() != SCALAR_ELEM_COUNT,
-                    OP_LOGE(context, "InplaceApplyMomentum: %s must be a scalar (shape_size=%ld), got %ld",
-                            scalarNames[i], static_cast<int64_t>(SCALAR_ELEM_COUNT), scalarShape.GetShapeSize()),
+                    OP_LOGE(context, "%s must be a scalar (shape_size=%ld), got %ld", scalarNames[i],
+                            static_cast<int64_t>(SCALAR_ELEM_COUNT), scalarShape.GetShapeSize()),
                     return ge::GRAPH_FAILED);
     }
 
-    const bool* useNesterovAttr = context->GetAttrs()->GetAttrPointer<bool>(0);
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const bool* useNesterovAttr = attrs->GetAttrPointer<bool>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, useNesterovAttr);
     *useNesterov = (*useNesterovAttr) ? 1 : 0;
 
@@ -172,22 +174,34 @@ static void CalcUbTiling(InplaceApplyMomentumTilingData* tiling, uint64_t ubSize
 static void CalcBlockTiling(InplaceApplyMomentumTilingData* tiling, int64_t totalElements, uint32_t minDtypeBits,
                             int64_t coreNum)
 {
+    // SetBlockDim 的块数按 16 位调度：超过 65535 的块不会被任何核执行，对应输出区间
+    // 将保持输入原值。将并行度钳制到 MAX_BLOCK_NUM，超出部分通过增大 blockFormer
+    // （每块多次 UB 迭代）吸收。
+    constexpr uint32_t MAX_BLOCK_NUM = 65535;
     uint32_t calcCoreNum = static_cast<uint32_t>((totalElements * minDtypeBits + MIN_TILING_BITS - 1) /
                                                  MIN_TILING_BITS);
     calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(coreNum));
+    calcCoreNum = std::min(calcCoreNum, MAX_BLOCK_NUM);
     if (calcCoreNum == 0)
         calcCoreNum = 1;
 
-    tiling->blockFormer = CeilAlign(
-        static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(calcCoreNum))),
-        static_cast<int64_t>(ELEM_ALIGN_FACTOR));
-    if (tiling->blockFormer > tiling->tileLength) {
-        tiling->blockFormer = (tiling->tileLength / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
-        if (tiling->blockFormer == 0)
-            tiling->blockFormer = ELEM_ALIGN_FACTOR;
+    int64_t blockFormer = CeilAlign(static_cast<int64_t>(CeilDiv(totalElements, static_cast<int64_t>(calcCoreNum))),
+                                    static_cast<int64_t>(ELEM_ALIGN_FACTOR));
+    if (blockFormer > tiling->tileLength) {
+        blockFormer = (tiling->tileLength / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
+        if (blockFormer == 0)
+            blockFormer = ELEM_ALIGN_FACTOR;
     }
-    tiling->blockNum = static_cast<uint32_t>(
-        CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFormer)));
+    int64_t blockNum = CeilDiv(totalElements, blockFormer);
+    // blockFormer 被 tileLength 钳制后 blockNum 仍可能超过 MAX_BLOCK_NUM，此时按
+    // MAX_BLOCK_NUM 反推 blockFormer，保证最终 blockNum 不越过 16 位调度上限。
+    if (blockNum > MAX_BLOCK_NUM) {
+        blockFormer = CeilAlign(static_cast<int64_t>(CeilDiv(totalElements, static_cast<int64_t>(MAX_BLOCK_NUM))),
+                                static_cast<int64_t>(ELEM_ALIGN_FACTOR));
+        blockNum = CeilDiv(totalElements, blockFormer);
+    }
+    tiling->blockFormer = static_cast<uint32_t>(blockFormer);
+    tiling->blockNum = static_cast<uint32_t>(blockNum);
     tiling->blockDim = tiling->blockNum;
 }
 
@@ -219,6 +233,18 @@ static ge::graphStatus InplaceApplyMomentumTilingFunc(gert::TilingContext* conte
     OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType, &useNesterov) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
+    // 必选输出存在性：def 注册 2 个 REQUIRED 输出，未连接（缺失）时 GetOutputShape 返回空指针
+    auto varOutShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
+    auto accumOutShape = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
+
+    // GetShapeSize 维度乘积溢出时返回负值哨兵；totalElements 亦作为 uint32 字段消费，
+    // 超出 [0, UINT32_MAX] 时块切分算术不可信，须在任何切分计算前拒绝。
+    OP_CHECK_IF(totalElements < 0 || totalElements > static_cast<int64_t>(UINT32_MAX),
+                OP_LOGE(context, "totalElements(%ld) out of range [0, %u]", totalElements, UINT32_MAX),
+                return ge::GRAPH_FAILED);
+
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
 
@@ -241,9 +267,6 @@ static ge::graphStatus InplaceApplyMomentumTilingFunc(gert::TilingContext* conte
     CalcBlockTiling(tiling, totalElements, minDtypeBits, coreNum);
     CalcUbLoopInfo(tiling, totalElements);
 
-    OP_CHECK_IF(totalElements > static_cast<int64_t>(UINT32_MAX),
-                OP_LOGE(context, "totalElements(%ld) exceeds UINT32_MAX(%u), not supported", totalElements, UINT32_MAX),
-                return ge::GRAPH_FAILED);
     tiling->totalElements = static_cast<uint32_t>(totalElements);
     tiling->dtypeSize = static_cast<uint8_t>(dtypeSize);
     tiling->useNesterov = useNesterov;
