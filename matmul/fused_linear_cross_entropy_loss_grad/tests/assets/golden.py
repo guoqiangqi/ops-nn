@@ -331,14 +331,14 @@ class FusedLinearCrossEntropyLossGradE2eSpec:
             label_smoothing, logits_max, sum_exp_logits, softmax, **kwargs)
 
     third_party = {"torch": _fused_grad_torch}
-    # mix_tolerance: 大 shape(V=19392) + softmax 值域 (0.01,1.0) 下,
-    # kernel V 分块累加路径与 golden 参考存在 ~5.5e-2 中位差/5.5e-1 最大差。
-    # 实测: atol=0.5 → 95.7% 匹配, rtol=0.5 → 95.8% 匹配。
+    # mix_tolerance: 大 shape(V=19392) 下 kernel V 分块累加路径与 golden 参考
+    # 存在 ~6e-4 中位差(算法固有数值特性, 近零元素相对误差爆炸)。
     # stat_rel_err 对近零值不适用; cross_check 因 golden==third_party 分母为零不适用。
+    # mix_tolerance 的 atol=0.01 可兜底绝对差, rtol=0.01 覆盖非零区域。
     tolerance = {
-        "float32": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 1.0, "required_matched_ratio": 0.9},
-        "float16": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 1.0, "required_matched_ratio": 0.9},
-        "bfloat16": {"standard": "mix_tolerance", "rtol": 0.5, "atol": 1.0, "required_matched_ratio": 0.9},
+        "float32": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
+        "float16": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
+        "bfloat16": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
     }
 
 
