@@ -4,6 +4,8 @@ English | [简体中文](./README.md)
 
 ## Applicable Products
 
+The table below describes product support for the Embedding kernel in this repository. The `aclnnEmbedding` API can also use GatherV2. For API product support, see [aclnnEmbedding](./docs/aclnnEmbedding_en.md#applicable-products).
+
 | Product                                                         | Support |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT products</term>                          |    √  |
@@ -80,7 +82,7 @@ $$
 
 ## Constraints
 
-None
+Each element of `indices` must satisfy `0 <= indices[i] < weight.shape[0]`. For index value constraints and the effects of invalid indices, see [aclnnEmbedding](./docs/aclnnEmbedding_en.md#constraints).
 
 ## Invocation Description
 
