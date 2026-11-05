@@ -604,6 +604,7 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "groupMode:    [%u]", tiling.groupMode);
     OP_LOGD(inputParams_.opName, "groupNum:     [%u]", tiling.groupNum);
     OP_LOGD(inputParams_.opName, "groupListType:[%d]", tiling.groupListType);
+    OP_LOGD(inputParams_.opName, "ubStageCount: [%u]", tiling.ubStageCount);
     OP_LOGD(inputParams_.opName, "=== End Tiling Data ===");
 }
 
@@ -779,6 +780,26 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     return true;
 }
 
+void RotateQuantAptTiling::SetMxUbStageCount()
+{
+    tilingData_.ubStageCount = 1;
+    if (!IsMxBlaze()) {
+        return;
+    }
+    const uint64_t effectiveM = tilingData_.B == SINGLE_ROTATION_B_SIZE ?
+        static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio : tilingData_.M;
+    const uint64_t tileNum = (effectiveM + tilingData_.mL1 - 1) / tilingData_.mL1 * tilingData_.B;
+    // A second workspace only helps when at least one core executes another tile.
+    if (tileNum <= inputParams_.realCoreNum) {
+        return;
+    }
+    // Both regions are 32-byte aligned. Keep the existing tile if two workspaces do not fit.
+    const uint64_t workspaceBytes = MX_FIXED_UB_BYTES + static_cast<uint64_t>(tilingData_.mL1) * MX_SCALE_ROW_BYTES;
+    if (workspaceBytes <= compileInfo_.ubSize / DOUBLE_BUFFER) {
+        tilingData_.ubStageCount = DOUBLE_BUFFER;
+    }
+}
+
 ge::graphStatus RotateQuantAptTiling::DoOpTiling()
 {
     OP_TILING_CHECK(CalcTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "CalcTilingData failed."),
@@ -787,6 +808,7 @@ ge::graphStatus RotateQuantAptTiling::DoOpTiling()
     OP_TILING_CHECK(!SetMatmulTiling(), OP_LOGE(inputParams_.opName, "SetMatmulTiling failed."),
                     return ge::GRAPH_FAILED);
 
+    SetMxUbStageCount();
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }

@@ -65,6 +65,7 @@ __aicore__ inline void RotateQuantTbmmKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM_
     params.mmadParams.l0cStages = 2;
     params.mmadParams.splitM = L0COutModel == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
     params.mmadParams.ubDB = 1;
+    params.epiloguePipeline = {tilingData.ubStageCount, BlockEpilogue::WorkspaceBytes(tilingData.mL1)};
 
     params.epilogueParams = {yGM,
                             scaleGM,
