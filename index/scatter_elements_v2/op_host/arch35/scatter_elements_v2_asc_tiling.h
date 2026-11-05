@@ -77,6 +77,8 @@ TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
 TILING_DATA_FIELD_DEF_STRUCT(ScatterElementsV2SortTilingData, sortTiling);
 TILING_DATA_FIELD_DEF(int64_t, indicesUpdatesSameShape);
 TILING_DATA_FIELD_DEF(int64_t, enableAdaptiveReduce);
+// === 阶段 7 R6 快路参数（host 计算，kernel 只读）===
+TILING_DATA_FIELD_DEF(int64_t, hotSlabBytes);   // CB13 末轴热行每核 slab 字节数
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)
@@ -112,6 +114,11 @@ protected:
     bool IsSortTemplateAdmitted(int64_t aAxisCoreNum) const;
     bool IsSortAdmittedInt() const;
     bool IsSortAdmittedFloat(int64_t aAxisCoreNum) const;
+    bool IsSmallScalarAdmitted() const;
+    bool IsHotRowAdmitted() const;
+    bool IsFastStoreAdmitted() const;
+    bool IsSortedWriteAdmitted() const;
+    ge::graphStatus DoFastPathTiling();
 
 private:
     int16_t dim_ = 0;
@@ -130,6 +137,22 @@ private:
     int64_t castTypeSize_ = 0;
     int64_t isDeterministic_ = 0;     // 局部确定性模板准入（none，或 add 且为浮点类型）
     int64_t isSortDeterministic_ = 0; // 排序模板 dtype/reduction 资格
+    // === 阶段 7 快路（仅 ascend950）===
+    bool isSoc950_ = false;
+    bool useSmallScalar_ = false;   // CB12: 小 M 非 SIMT 标量直写（TilingKey 41xxxxx）
+    bool useHotRow_ = false;        // CB13: 末轴热行 slab 快路（TilingKey 43xxxxx）
+    bool useFastStore_ = false;     // CB1 : C1 rank-1 asc_stcg（TilingKey 31xxxxx）
+    bool useSortedWrite_ = false;   // CB5 : C1 每核私有 tile 桶 + 全合并写（TilingKey 35xxxxx）
+    int64_t scalarUsedCoreNum_ = 0;
+    int64_t scalarChunk_ = 0;
+    int64_t fastUsedCoreNum_ = 0;
+    int64_t sortedTiles_ = 0;
+    int64_t sortedCap_ = 0;
+    int64_t sortedTileBits_ = 0;
+    int64_t sortedEntryBytes_ = 0;
+    int64_t sortedWsBytes_ = 0;
+    int64_t sortedLocalMemorySize_ = 0;
+    int64_t fastLocalMemorySize_ = 0;
 
     int64_t preAxis_ = 1;
     int64_t midAxis_ = 1;
