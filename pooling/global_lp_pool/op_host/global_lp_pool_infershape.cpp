@@ -11,7 +11,6 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
 #include "graph/types.h"
-#include "util/shape_util.h"
 #include <vector>
 
 using namespace ge;
@@ -28,19 +27,8 @@ ge::graphStatus GlobalLpPoolInferShape(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // Handle unknown rank: output shape also unknown (rank marker -2).
-    // NOTE: `GetDimNum() == size_t(UNKNOWN_DIM_NUM)` is never true because
-    // UNKNOWN_DIM_NUM is -2 and the cast becomes SIZE_MAX-1; use the platform
-    // helper which understands Shape{-2}.
-    if (Ops::Base::IsUnknownRank(*xShape)) {
-        gert::Shape* yShape = context->GetOutputShape(0);
-        if (yShape == nullptr) {
-            return ge::GRAPH_FAILED;
-        }
-        Ops::Base::SetUnknownRank(*yShape);
-        return ge::GRAPH_SUCCESS;
-    }
-
+    // Unknown rank (-2) is NOT supported (consistent with the canndev
+    // reference); it falls through to the rank check below and is rejected.
     int64_t rank = static_cast<int64_t>(xShape->GetDimNum());
     if (rank != 4 && rank != 5) {
         return ge::GRAPH_FAILED;
