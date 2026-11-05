@@ -1,12 +1,5 @@
 # aclnnBatchNormReduce
 
-This ACLNN interface accepts NCHW rank 4 only. The broader format/rank support in
-[BNTrainingReduce](../README_en.md) applies to GE/Kernel. Both outputs are ND `[C]`.
-For C > 0 and an empty reduction set, both outputs contain C exact zeros; for C = 0,
-both outputs are empty. Non-contiguous output views retain the caller's shape,
-strides and storage offset. `workspaceSize` and `executor` must be non-null.
-
-
 <!-- md-trans-meta sourceCommit=unknown translatedAt=2026-09-22T19:58:32.229Z -->
 
 ## Applicable Products
