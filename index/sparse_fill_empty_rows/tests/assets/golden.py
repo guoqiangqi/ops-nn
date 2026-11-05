@@ -16,8 +16,24 @@ __golden__ = {"kernel": {"sparse_fill_empty_rows": "sparse_fill_empty_rows_golde
 __input__ = {"kernel": {"sparse_fill_empty_rows": "sparse_fill_empty_rows_input"}}
 
 
-def sparse_fill_empty_rows_input(indices, values, dense_shape, default_value, **kwargs):
-    """Provide the empty sparse input for the zero-width dense-shape case."""
+def sparse_fill_empty_rows_input(
+    indices, values, dense_shape, default_value, *, testcase_name="", **kwargs
+):
+    """Provide deterministic inputs for sparse fill regression cases."""
+    if testcase_name == "golden_missing_first_row":
+        return [
+            np.array([[1, 0]], dtype=indices.dtype),
+            np.array([5], dtype=values.dtype),
+            np.array([3, 2], dtype=dense_shape.dtype),
+            np.asarray(7, dtype=default_value.dtype),
+        ]
+    if testcase_name == "golden_unordered_duplicate_rows":
+        return [
+            np.array([[2, 1], [0, 0], [2, 0]], dtype=indices.dtype),
+            np.array([9, 5, 6], dtype=values.dtype),
+            np.array([4, 3], dtype=dense_shape.dtype),
+            np.asarray(7, dtype=default_value.dtype),
+        ]
     return [
         np.empty((0, 2), dtype=indices.dtype),
         np.empty((0,), dtype=values.dtype),
