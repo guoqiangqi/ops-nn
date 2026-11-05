@@ -2,10 +2,6 @@
 
 ## 产品支持情况
 
-下表描述本目录Embedding内核的产品支持情况，构建配置见[CMakeLists.txt](./CMakeLists.txt)。
-
-`aclnnEmbedding`接口会根据产品和输入选择Embedding或GatherV2。上述Atlas产品通过GatherV2实现，依赖配套CANN的`ops-legacy`组件。接口支持的产品及参数范围请参见[接口文档](./docs/aclnnEmbedding.md#产品支持情况)。
-
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT系列产品</term>                          |    √  |
