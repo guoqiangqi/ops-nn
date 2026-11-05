@@ -456,7 +456,6 @@ convolution_backprop@ops-nn:
       style:
         - ops/ops-nn/conv/common/op_host/op_tiling/convbp_tiling_debug_util.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch51/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2_arch35.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h
@@ -466,7 +465,6 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util_arch35.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func_arch35.h
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch51/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h
         - ops/ops-nn/conv/conv3d_transpose_v2/op_host/op_tiling/arch35/
         - ops/ops-nn/conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_arch35_tiling_key.h
@@ -503,6 +501,22 @@ convolution_backprop@ops-nn:
       - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*.h
       - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*/*.h
       - ops/ops-nn/conv/extend_conv_transpose_v2/op_kernel/
+
+convolution_backprop_51@ops-nn:
+  src:
+    release:
+      style:
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch51/
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch51/
+      opensource_style: null
+      kernel_style: null
+    unrelease:
+      test_code: null
+      non_delivery: null
+      open_source: null
+  llt:
+    ut_filter: null
+
 activation-c@ops-nn:
   src:
     release:
@@ -1198,6 +1212,7 @@ matmul@ops-nn:
         - ops/ops-nn/matmul/transpose_batch_mat_mul/op_api/
         - ops/ops-nn/matmul/transpose_batch_mat_mul/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/transpose_batch_mat_mul/op_kernel/arch35/
+        - ops/ops-nn/matmul/transpose_batch_mat_mul/torch_extension/
         - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/
         - ops/ops-nn/common/src/framework/matmul_onnx_plugin.cpp
       opensource_style: null
@@ -1236,6 +1251,7 @@ matmul@ops-nn:
       - ops/ops-nn/matmul/fused_mat_mul/torch_extension/
       - ops/ops-nn/matmul/matmul_emu_split_weight/torch_extension/
       - ops/ops-nn/matmul/flat_quant/torch_extension/
+      - ops/ops-nn/matmul/transpose_batch_mat_mul/torch_extension/
       - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/torch_extension/
       - ops/ops-nn/common/src/framework/matmul_onnx_plugin.cpp
 
@@ -2611,6 +2627,10 @@ VC8@ops-nn:
       - ops/ops-nn/pooling/avg_pool/avg_pool_infershape.cpp
       - ops/ops-nn/pooling/avg_pool/avg_pool_infershape_common.h
       - ops/ops-nn/pooling/avg_pool/op_host/
+      - ops/ops-nn/index/arg_max_grad/op_kernel/arch35/arg_max_grad_tiling_key.h
+      - ops/ops-nn/index/arg_max_grad/op_kernel/arch35/arg_max_grad_tiling_data.h
+      - ops/ops-nn/index/arg_max_grad/op_kernel/arch35/arg_max_grad_vf.h
+      - ops/ops-nn/index/arg_max_grad/op_kernel/arch35/arg_max_grad_nd.h
 sort@ops-nn:
   src:
     release:
