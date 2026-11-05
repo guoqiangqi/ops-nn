@@ -29,6 +29,11 @@ English | [简体中文](./README.md)
 
 The formulas use 4D NCHW as an example. All other supported ranks and data formats also keep the C axis and reduce all other axes; the NCDHW scenario additionally includes the D axis.
 
+The following format table describes the GE/Kernel interface. The ACLNN interface
+[`aclnnBatchNormReduce`](./docs/aclnnBatchNormReduce_en.md) accepts only NCHW rank 4;
+its two outputs are ND rank-one `[C]` tensors. NHWC and NCDHW support belongs to
+GE/Kernel and does not extend the ACLNN input contract.
+
 ## Parameters
 
 <table style="table-layout: fixed; width: 1576px"><colgroup>
@@ -77,7 +82,7 @@ The formulas use 4D NCHW as an example. All other supported ranks and data forma
   - Graph mode supports dynamic shapes (-1 for an unknown dimension) and dynamic ranks (-2 for an unknown rank).
 - The logical shapes of sum and square_sum are both 1D [C], with a length equal to the C dimension of x, and the data type is fixed to FLOAT.
 - FLOAT16 and BFLOAT16 inputs perform squaring and accumulation at FLOAT precision.
-- The operator has no attributes and supports empty tensors. When the reduction set is empty, the output is zero or an empty vector.
+- The operator has no attributes and supports empty tensors. When C > 0 and any reduction axis is zero, both outputs contain C exact zeros. When C = 0, both outputs have shape [0].
 
 ## Invocation Description
 
@@ -99,3 +104,9 @@ The formulas use 4D NCHW as an example. All other supported ranks and data forma
     <td>Builds the graph through the operator IR and calls the BNTrainingReduce operator.</td>
   </tr>
 </tbody></table>
+
+See [sample build and execution instructions](./examples/README.md) for the GEIR manifest and commands.
+PyTorch Eager uses `torch_npu.batch_norm_reduce(input, eps)`; `eps` does not affect the raw sums.
+Its independent CPU reference is registered in `tests/assets/bn_training_reduce_golden.py`.
+The TorchAIR converter is not implemented; the TensorFlow plugin registers an offline graph mapping,
+which does not establish an online TensorFlow API.
