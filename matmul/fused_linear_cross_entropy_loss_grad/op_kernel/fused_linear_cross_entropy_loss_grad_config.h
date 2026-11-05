@@ -49,9 +49,8 @@ constexpr uint32_t SIZE_3 = 3;
 constexpr uint32_t SIZE_8 = 8;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 // mem_friendly 模板 per-core workspace 数组的编译期容量。
-// 当前覆盖的 950 变体: 950PR_957b(28 AIC) / 950DT_9583(32 AIC)。
-// 如后续支持 950PR_9599(36 AIC) 等更多核变体，需同步增大此值。
-constexpr uint32_t SIZE_MAX_AIC_NUM = 32;
+// 当前覆盖的 950 变体: 950PR_957b(28 AIC) / 950DT_9583(32 AIC) / 950PR_9599(36 AIC)。
+constexpr uint32_t SIZE_MAX_AIC_NUM = 36;
 #else
 constexpr uint32_t SIZE_MAX_AIC_NUM = 30;
 #endif
