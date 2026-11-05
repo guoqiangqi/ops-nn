@@ -63,4 +63,97 @@ public:
     }
 };
 OP_ADD(DeformableConv2d);
+
+// dtype and format pairs for the graph-interface DeformableConv2D, declared per SoC on the
+// AICore config below: the RT1.0 surface (dtype float16/float independent of the per-input
+// format set) is encoded as the full cross product, the same style as DepthwiseConv2D.
+static const std::vector<ge::DataType> dfmHwDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT};
+static const std::vector<ge::DataType> dfmBiasDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT};
+static const std::vector<ge::Format> dfmXFormats = {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC};
+static const std::vector<ge::Format> dfmFilterFormats = {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN,
+                                                         ge::FORMAT_HWCN};
+static const std::vector<ge::Format> dfmNdFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+
+class DeformableConv2D : public OpDef {
+public:
+    explicit DeformableConv2D(const char* name) : OpDef(name)
+    {
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("filter")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("offsets")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Output("y")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+
+        this->Attr("strides").AttrType(REQUIRED).ListInt();
+        this->Attr("pads").AttrType(REQUIRED).ListInt();
+        this->Attr("dilations").AttrType(OPTIONAL).ListInt({1, 1, 1, 1});
+        this->Attr("groups").AttrType(OPTIONAL).Int(1);
+        this->Attr("data_format").AttrType(OPTIONAL).String("NHWC");
+        this->Attr("deformable_groups").AttrType(OPTIONAL).Int(1);
+        this->Attr("modulated").AttrType(OPTIONAL).Bool(true);
+
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .PrecisionReduceFlag(true);
+        SetAscendConfig(aicoreConfig, "ascend950");
+        this->AICore().AddConfig("ascend350", aicoreConfig);
+    }
+
+private:
+    void SetAscendConfig(OpAICoreConfig& aicoreConfig, const char* version)
+    {
+        aicoreConfig.Input("x")
+            .ParamType(REQUIRED)
+            .DataType(dfmHwDtypes)
+            .Format(dfmXFormats)
+            .UnknownShapeFormat(dfmXFormats);
+        aicoreConfig.Input("filter")
+            .ParamType(REQUIRED)
+            .DataType(dfmHwDtypes)
+            .Format(dfmFilterFormats)
+            .UnknownShapeFormat(dfmFilterFormats);
+        aicoreConfig.Input("offsets")
+            .ParamType(REQUIRED)
+            .DataType(dfmHwDtypes)
+            .Format(dfmXFormats)
+            .UnknownShapeFormat(dfmXFormats);
+        aicoreConfig.Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType(dfmBiasDtypes)
+            .Format(dfmNdFormats)
+            .UnknownShapeFormat(dfmNdFormats);
+        aicoreConfig.Output("y")
+            .ParamType(REQUIRED)
+            .DataType(dfmHwDtypes)
+            .Format(dfmXFormats)
+            .UnknownShapeFormat(dfmXFormats);
+
+        this->AICore().AddConfig(version, aicoreConfig);
+    }
+};
+
+OP_ADD(DeformableConv2D);
+
 } // namespace ops
