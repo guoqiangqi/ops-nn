@@ -987,8 +987,9 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
             // 若向下对齐后 totalCnt 超过 coreNum_（轮次由 1 增为 2），则改为在合法范围内向上对齐。
             uint64_t origSingleCoreM = Ops::Base::CeilAlign(kernelSplitPara_.splitHiWi / mCnt,
                                                             static_cast<uint64_t>(splitWi));
-            // 向下对齐候选：按 splitWi 向下对齐（保证 H 方向 sub-kernel 切分对齐）
-            uint64_t downBySplitWi = std::max(origSingleCoreM / splitWi, ONE_U64) * splitWi;
+            // 向下对齐候选：以未向上对齐的原始商为基准按 splitWi 向下对齐，
+            // 才能真正缩小跨度切出更多核参与计算（对已对齐值再向下取整恒等于原值）
+            uint64_t downBySplitWi = std::max((kernelSplitPara_.splitHiWi / mCnt) / splitWi, ONE_U64) * splitWi;
             // 评估向下对齐后的分核数：若仍 <= coreNum_ 则采用（切出更多核参与计算）
             uint64_t batchDepthDn = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
             uint64_t nCntDn = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
