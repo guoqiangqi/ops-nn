@@ -974,10 +974,14 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
             gammaMain = BatchGroupRecomputeStage2LoadBlock(inQueueGamma, gammaInTensorGM[cStart], curG, curCpg);
         }
         // 2. dgamma中间量：用原始ds/db先行计算搬出（先于乘gamma，mean/rstd按行BRC广播）；
-        // N=1高速分支内部直出dgammaOut（直出行基址cStart一并下发）
+        // N=1时中间量即最终输出（NC reduce恒等），直出dgammaOut并跳过wsDgamma，N>1才落中间量
         if (dgammaIsRequire) {
-            BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain, meanF32,
-                                                        rstdF32, curG, curCpg);
+            if (N == 1) {
+                BatchGroupRecomputeStage2DgammaN1Direct(cStart, dsMain, dbMain, meanF32, rstdF32, curG, curCpg);
+            } else {
+                BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain,
+                                                            meanF32, rstdF32, curG, curCpg);
+            }
         }
         // 3. 主块乘gamma（物化乘积到数据块本体，reduce阶段纯求和）
         if (dxIsRequire) {
@@ -1004,8 +1008,13 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
                                                                foldCpg);
             }
             if (dgammaIsRequire) {
-                BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[foldNcStart], foldCStart, dsFold, dbFold,
-                                                            meanF32, rstdF32, curG, foldCpg);
+                if (N == 1) {
+                    BatchGroupRecomputeStage2DgammaN1Direct(foldCStart, dsFold, dbFold, meanF32, rstdF32, curG,
+                                                            foldCpg);
+                } else {
+                    BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[foldNcStart], foldCStart, dsFold,
+                                                                dbFold, meanF32, rstdF32, curG, foldCpg);
+                }
             }
             if (dxIsRequire) {
                 BatchGroupRecomputeStage2MulBlockByGamma(dsFold, gammaFold, curG, foldCpg);
@@ -1083,18 +1092,14 @@ __aicore__ inline LocalTensor<V> GroupNormGradBatchGroupRecompute<T, U>::BatchGr
 
 // dgamma中间量：dgamma[g][c] = (ds[g][c] - db[g][c]*mean[g]) * rstd[g]（mean/rstd按行取单元素
 // BRC广播；Neg + MulAddDst构成FMA结构，括号次序与标量版逐序一致），计算直接写入outQue
-// tensor后搬出GM（GM行距CPerG）；N=1高速分支直出dgammaOut（BatchGroupRecomputeStage2DgammaN1Direct）
+// tensor后搬出GM（GM行距CPerG）；N=1高速分支由调用点先行分派到
+// BatchGroupRecomputeStage2DgammaN1Direct（直出dgammaOut），本函数只处理N>1落中间量
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2ComputeDgammaBlock(
     const GlobalTensor<float>& dgammaGM, int64_t cStart, const LocalTensor<float>& dsBlock,
     const LocalTensor<float>& dbBlock, const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
     int64_t curG, int64_t curCpg)
 {
-    if (N == 1) {
-        // N=1高速分支：中间量即最终输出（NC reduce恒等），直出dgammaOut跳过wsDgamma落GM
-        BatchGroupRecomputeStage2DgammaN1Direct(cStart, dsBlock, dbBlock, meanF32, rstdF32, curG, curCpg);
-        return;
-    }
     LocalTensor<float> dgammaBlock = outQueueDgamma.AllocTensor<float>();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsBlock.GetPhyAddr();
     __ubuf__ float* ubDb = (__ubuf__ float*)dbBlock.GetPhyAddr();
