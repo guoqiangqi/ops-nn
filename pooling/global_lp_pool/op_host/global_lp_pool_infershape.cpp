@@ -9,7 +9,6 @@
  */
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 #include "graph/types.h"
 #include <vector>
 
@@ -54,13 +53,4 @@ ge::graphStatus GlobalLpPoolInferShape(gert::InferShapeContext* context)
 
 } // anonymous namespace
 
-// Output dtype is identical to the input dtype (no promotion).
-ge::graphStatus GlobalLpPoolInferDataType(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(GlobalLpPool)
-    .InferShape(GlobalLpPoolInferShape)
-    .InferDataType(GlobalLpPoolInferDataType);
+IMPL_OP_INFERSHAPE(GlobalLpPool).InferShape(GlobalLpPoolInferShape);
