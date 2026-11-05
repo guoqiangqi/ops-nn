@@ -207,6 +207,9 @@ class SparseApplyRMSPropTfGatherScatter:
         use_locking=False,
         **kwargs,
     ):
+        valid = (indices >= 0) & (indices < tf.shape(var)[0])
+        indices = tf.boolean_mask(indices, valid)
+        grad = tf.boolean_mask(grad, valid)
         self.v_var = tf.Variable(var, name="var")
         self.v_ms = tf.Variable(ms, name="ms")
         self.v_mom = tf.Variable(mom, name="mom")
