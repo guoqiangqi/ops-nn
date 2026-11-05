@@ -712,12 +712,11 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         LocalTensor<float> dsOut = outQueueDs.AllocTensor<float>();
         LocalTensor<float> dbOut = outQueueDb.AllocTensor<float>();
         LocalTensor<U> dbetaOut;
-        if (N1Direct) {
-            dbetaOut = outQueueDb.AllocTensor<U>(); // 双buffer第二段承载U tensor（fp32口径富余）
-        }
         Stage1Hw1FlatDualVF(dyTile, xTile, dsOut, dbOut, curNC);
         if (N1Direct) {
-            // db流值即dbeta：dbOut（未Free的fp32段）cast落U（VF读安全）
+            // db流值即dbeta：dbOut未Free，U tensor落到outQueueDb第二段（fp32口径富余）；
+            // cast与VF同在VEC段，读刚写好的dbOut安全
+            dbetaOut = outQueueDb.AllocTensor<U>();
             Stage1CastRowToUVF(dbOut, dbetaOut, curNC);
         }
         inQueueDy.FreeTensor(dyTile);
