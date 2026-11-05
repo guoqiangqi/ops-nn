@@ -24,7 +24,6 @@
 #include "arch35/dynamic_mx_quant_not_tail_axis_optimize_high_perf_small_tail.h"
 #include "arch35/dynamic_mx_quant_struct.h"
 #include "arch35/dynamic_mx_quant_tail_axis_nvfp4.h"
-#include "arch35/dynamic_mx_quant_tail_axis_nvfp4_block16.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 

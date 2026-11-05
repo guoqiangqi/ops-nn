@@ -10,7 +10,7 @@
 
 #ifndef DYNAMIC_MX_QUANT_NVFP4_BLOCK16_TILING_H
 #define DYNAMIC_MX_QUANT_NVFP4_BLOCK16_TILING_H
-#include "../../op_kernel/arch35/dynamic_mx_quant_nvfp4_block16_tilingdata.h"
+#include "../../op_kernel/arch35/dynamic_mx_quant_tilingdata.h"
 #include "platform/platform_info.h"
 namespace optiling {
 using namespace DynamicMxQuant;
