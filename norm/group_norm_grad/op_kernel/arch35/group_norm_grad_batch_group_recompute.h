@@ -457,12 +457,11 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     // HW分块行pitch派生（行首32B对齐；只有1块且块长<32B/T时行距同样要撑到32B，故不可省）
     stage1HwFactorAlign = CeilAlign(stage1HwFactor, static_cast<uint32_t>(BLOCK_BYTES / sizeof(T)));
 
-    // 本核NC范围（尾核行数派生=N*C-PerCore*(used-1)；compute只感知主块/尾块；单核处理其NC行
-    // 的完整HW，HW不再跨核切分）
+    // 本核NC范围（主核PerCore行/尾核行数均由tiling下发；compute只感知主块/尾块；单核处理其
+    // NC行的完整HW，HW不再跨核切分）
     uint32_t ncPerCore = stage1Td.stage1NcPerCore;
-    bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(stage1UsedCoreNum - 1));
-    stage1NcCurCore = isTailCore ?
-                          N * C - static_cast<int64_t>(ncPerCore) * (static_cast<int64_t>(stage1UsedCoreNum) - 1) :
+    stage1NcCurCore = (curBlockIdx_ == static_cast<int32_t>(stage1UsedCoreNum - 1)) ?
+                          static_cast<int64_t>(stage1Td.stage1NcTailCore) :
                           static_cast<int64_t>(ncPerCore);
     stage1NcBasicBlockCnt = stage1NcCurCore / stage1NcFactor;
     stage1NcTailBlockLen = stage1NcCurCore % stage1NcFactor;

@@ -122,6 +122,7 @@ private:
     // stage1（NC分核与HW二分折叠分块切分量）
     uint32_t stage1UsedCoreNum_ = 0;
     uint32_t stage1NcPerCore_ = 0;        // 主核处理的NC数量
+    uint32_t stage1NcTailCore_ = 0;       // 尾核处理的NC数量
     uint32_t stage1NcFactor_ = 0;         // NC方向标准块长度
     int64_t stage1HwFactor_ = 0;          // HW方向标准块长度（元素）
     int64_t stage1BasicBlockLoopCnt_ = 0; // HW方向主块数量（二分树）
@@ -277,9 +278,11 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage1Tiling()
     int64_t tPerBlock = commonParams.blockSize / tTypeBytes;
 
     // ---------- NC分核 ----------
-    // NC均分到各核：主核stage1NcPerCore行（尾核行数kernel侧派生），单核处理其NC行的完整HW
+    // NC均分到各核：主核stage1NcPerCore行，尾核stage1NcTailCore行，单核处理其NC行的完整HW
     stage1NcPerCore_ = static_cast<uint32_t>(Ops::Base::CeilDiv(nc, coreNum));
     stage1UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(nc, static_cast<int64_t>(stage1NcPerCore_)));
+    stage1NcTailCore_ = static_cast<uint32_t>(nc - static_cast<int64_t>(stage1NcPerCore_) *
+                                                       (static_cast<int64_t>(stage1UsedCoreNum_) - 1));
 
     // ---------- HW方向切分 ----------
     // 标准块HwFactor=min(HW,上限)，行距hwAlign=按T类型32B对齐（kernel侧派生量，仅参与预算）
@@ -599,6 +602,7 @@ void GroupNormGradBatchGroupRecomputeTiling::SetTilingData()
     tilingData.cPerGBase.set_stage3UsedCoreNum(stage3UsedCoreNum_);                     // stage3使用的核数
 
     tilingData.cPerGStage1.set_stage1NcPerCore(stage1NcPerCore_);                      // stage1主核处理NC数量
+    tilingData.cPerGStage1.set_stage1NcTailCore(stage1NcTailCore_);                    // stage1尾核处理NC数量
     tilingData.cPerGStage1.set_stage1NcFactor(stage1NcFactor_);                        // stage1 NC方向标准块
     tilingData.cPerGStage1.set_stage1HwFactor(static_cast<uint32_t>(stage1HwFactor_)); // HW方向标准块
     tilingData.cPerGStage1.set_stage1BasicBlockLoopCnt(
@@ -633,6 +637,7 @@ void GroupNormGradBatchGroupRecomputeTiling::PrintTilingData()
     OP_LOGD(opName, "dbetaIsRequire:          %d.", commonParams.dbetaIsRequire);
     OP_LOGD(opName, "stage1UsedCoreNum:       %d.", stage1UsedCoreNum_);
     OP_LOGD(opName, "stage1NcPerCore:         %d.", stage1NcPerCore_);
+    OP_LOGD(opName, "stage1NcTailCore:        %d.", stage1NcTailCore_);
     OP_LOGD(opName, "stage1NcFactor:          %d.", stage1NcFactor_);
     OP_LOGD(opName, "stage1HwFactor:          %ld.", stage1HwFactor_);
     OP_LOGD(opName, "stage1BasicBlockLoopCnt: %ld.", stage1BasicBlockLoopCnt_);

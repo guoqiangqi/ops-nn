@@ -256,6 +256,7 @@ REGISTER_TILING_DATA_CLASS(batch_group_recompute_baseOp, batch_group_recompute_b
 // 单核持有完整HW无需多核同步，结果直接从cache层取出走GM
 BEGIN_TILING_DATA_DEF(batch_group_recompute_stage1)
 TILING_DATA_FIELD_DEF(uint32_t, stage1NcPerCore);         // stage1主核处理NC数量
+TILING_DATA_FIELD_DEF(uint32_t, stage1NcTailCore);        // stage1尾核处理NC数量
 TILING_DATA_FIELD_DEF(uint32_t, stage1NcFactor);          // stage1 NC方向标准块长度
 TILING_DATA_FIELD_DEF(uint32_t, stage1HwFactor);          // stage1 HW方向标准块长度（元素）
 TILING_DATA_FIELD_DEF(uint32_t, stage1BasicBlockLoopCnt); // HW方向主块数量（二分树；无整块时为0）
