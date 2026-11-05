@@ -1,4 +1,14 @@
 /**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
  * FullLoadProcessor: fmap + weight fully resident in L1, M/HW chunk loop with
  * L0A/L0B ping-pong and a K-loop per chunk. Keeps the FULL ops-nn feature set:
  * group-axis loop (M-mode), inner-batch double buffering, N-split, dual-output.
@@ -9,6 +19,7 @@
 #include "../conv2d_small_kernel_common.h"
 #include "../conv2d_small_kernel_block_ctx.h"
 #include "../conv2d_small_kernel_tile_ops.h"
+#include "full_load_group_preload.h"
 
 namespace small_conv {
 
@@ -22,22 +33,21 @@ struct FullLoadProcessor {
     using L0cT = typename BlockCtx::L0cT;
     static constexpr uint32_t GK0 = BlockCtx::GK0;
 
-    ResolveFmapRangeTool<BlockCtx, TilingData>  resolveRange_;
-    ComputeL1LayoutTool<BlockCtx, TilingData>   l1Layout_;
-    SetupGmTool<BlockCtx, TilingData>           setupGm_;
-    LoadFmapL1Tool<BlockCtx, TilingData>        loadFmap_;
-    LoadWeightL1Tool<BlockCtx, TilingData>      loadWeight_;
-    LoadBiasScaleL1Tool<BlockCtx, TilingData>   loadBiasScale_;
-    LoadBiasToBTTool<BlockCtx, TilingData>      loadBiasToBt_;
-    SetupLoad3DBaseTool<BlockCtx, TilingData>   setupLoad3d_;
-    LoadAL0Tool<BlockCtx>                       loadAl0_;
-    LoadBL0Tool<BlockCtx>                       loadBl0_;
-    InitMmadParamsTool<BlockCtx, TilingData>    initMmadParams_;
-    CopyOutTool<BlockCtx, TilingData>           copyOut_;
+    ResolveFmapRangeTool<BlockCtx, TilingData> resolveRange_;
+    ComputeL1LayoutTool<BlockCtx, TilingData> l1Layout_;
+    SetupGmTool<BlockCtx, TilingData> setupGm_;
+    LoadFmapL1Tool<BlockCtx, TilingData> loadFmap_;
+    LoadWeightL1Tool<BlockCtx, TilingData> loadWeight_;
+    LoadBiasScaleL1Tool<BlockCtx, TilingData> loadBiasScale_;
+    LoadBiasToBTTool<BlockCtx, TilingData> loadBiasToBt_;
+    SetupLoad3DBaseTool<BlockCtx, TilingData> setupLoad3d_;
+    LoadAL0Tool<BlockCtx> loadAl0_;
+    LoadBL0Tool<BlockCtx> loadBl0_;
+    InitMmadParamsTool<BlockCtx, TilingData> initMmadParams_;
+    CopyOutTool<BlockCtx, TilingData> copyOut_;
 
-    __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling,
-                                      GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                                      const ExtendParams* ep) const
+    __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling, GM_ADDR x, GM_ADDR filter,
+                                      GM_ADDR bias, GM_ADDR y, const ExtendParams* ep) const
     {
         uint32_t kL0MaxIter = static_cast<uint32_t>(CeilDiv(bc.kTotalFmap, tiling.kL0));
         uint32_t mmadN = static_cast<uint32_t>(AlignB(bc.actualCo, GN0));
@@ -60,8 +70,8 @@ struct FullLoadProcessor {
         GlobalTensor<Output1T> output1Gm;
         GlobalTensor<uint64_t> scale0Gm, scale1Gm;
         GlobalTensor<float> reluWeight0Gm, reluWeight1Gm;
-        setupGm_(bc, tiling, x, filter, bias, y, ep, 0, 0, 0,
-                 fmapGm, filterGm, biasGm, outputGm, output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
+        setupGm_(bc, tiling, x, filter, bias, y, ep, 0, 0, 0, fmapGm, filterGm, biasGm, outputGm, output1Gm, scale0Gm,
+                 scale1Gm, reluWeight0Gm, reluWeight1Gm);
 
         LocalTensor<FmapT> al1(TPosition::A1, 0, l1.al1ElemCount);
         LocalTensor<WeightT> bl1(TPosition::B1, l1.bl1OffBytes, l1.bl1ElemCount);
@@ -85,11 +95,10 @@ struct FullLoadProcessor {
 
 private:
     // K-loop: accumulates one output chunk over all K0 blocks.
-    __aicore__ inline void MmadAccumulateTile(const BlockCtx& bc, const TilingData& tiling,
-                                              LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
-                                              LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
-                                              uint32_t kL0MaxIter, const Load3DCtx& ctx, const L1Layout& l1,
-                                              bool& needLoadBias, uint32_t nOff, uint32_t curN,
+    __aicore__ inline void MmadAccumulateTile(const BlockCtx& bc, const TilingData& tiling, LocalTensor<FmapT>& al1,
+                                              LocalTensor<WeightT>& bl1, LocalTensor<L0cT>& cl0, uint32_t curMAlign,
+                                              uint32_t mmadN, uint32_t kL0MaxIter, const Load3DCtx& ctx,
+                                              const L1Layout& l1, bool& needLoadBias, uint32_t nOff, uint32_t curN,
                                               uint32_t& l0pp) const
     {
         MmadParams mp;
@@ -229,10 +238,12 @@ private:
         bool needRowSplit = (bc.actualWo < wout);
         for (uint32_t hoOff = 0; hoOff < bc.actualHo; hoOff += bc.hoL0) {
             uint32_t curHo = bc.hoL0;
-            if (hoOff + curHo > bc.actualHo) curHo = bc.actualHo - hoOff;
+            if (hoOff + curHo > bc.actualHo)
+                curHo = bc.actualHo - hoOff;
             for (uint32_t woOff = 0; woOff < bc.actualWo; woOff += bc.woL0) {
                 uint32_t curWo = bc.woL0;
-                if (woOff + curWo > bc.actualWo) curWo = bc.actualWo - woOff;
+                if (woOff + curWo > bc.actualWo)
+                    curWo = bc.actualWo - woOff;
                 uint32_t curM = curHo * curWo;
                 uint32_t curMAlign = static_cast<uint32_t>(AlignB(curM, GM0));
                 uint32_t posM = hoOff * wout + woOff;
@@ -252,14 +263,15 @@ private:
                 uint32_t fpDstDnStride = needRowSplit ? wout : static_cast<uint32_t>(hwOut);
                 for (uint32_t nOff = 0; nOff < bc.actualCo; nOff += tiling.nL0) {
                     uint32_t curN = tiling.nL0;
-                    if (nOff + curN > bc.actualCo) curN = bc.actualCo - nOff;
+                    if (nOff + curN > bc.actualCo)
+                        curN = bc.actualCo - nOff;
                     uint32_t curMmadN = static_cast<uint32_t>(AlignB(curN, GN0));
                     LocalTensor<L0cT> cl0(TPosition::CO1, 0, BlockCtx::L0C_ELEMS);
                     MmadAccumulateTile(bc, tiling, al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter, ctx, l1,
                                        needLoadBias, nOff, curN, l0pp);
-                    copyOut_.template DoCopyOut<OutputT, 0>(bc, tiling, y, cl0, l1, outOff, fpMSize, curMAlign,
-                                                            curN, fpDnNum, fpDstDnStride, nOff, groupCoutOff,
-                                                            scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
+                    copyOut_.template DoCopyOut<OutputT, 0>(bc, tiling, y, cl0, l1, outOff, fpMSize, curMAlign, curN,
+                                                            fpDnNum, fpDstDnStride, nOff, groupCoutOff, scale0Gm,
+                                                            scale1Gm, reluWeight0Gm, reluWeight1Gm);
                     if (tiling.dualOutput) {
                         copyOut_.template DoCopyOut<Output1T, 1>(bc, tiling, y1, cl0, l1, outOff, fpMSize, curMAlign,
                                                                  curN, fpDnNum, fpDstDnStride, nOff, groupCoutOff,
@@ -270,9 +282,8 @@ private:
         }
     }
 
-    __aicore__ inline void setupFmapGmBatch(const BlockCtx& bc, const TilingData& tiling, GM_ADDR x,
-                                            uint32_t curBatch, uint32_t groupChanOff,
-                                            GlobalTensor<FmapT>& fmapGm) const
+    __aicore__ inline void setupFmapGmBatch(const BlockCtx& bc, const TilingData& tiling, GM_ADDR x, uint32_t curBatch,
+                                            uint32_t groupChanOff, GlobalTensor<FmapT>& fmapGm) const
     {
         uint64_t groupFmapOff;
         if constexpr (BlockCtx::isNHWCin) {
@@ -296,6 +307,28 @@ private:
                                     LocalTensor<WeightT>& bl1, uint32_t& l0pp) const
     {
         GM_ADDR y1 = (tiling.dualOutput != 0) ? ep->y1 : y;
+        // Single-batch group-axis preload (board-verified DB path): event-gated
+        // ping-pong over the group sequence when the two-buffer layout fits —
+        // fmap halves plus weight halves when both fit, else fmap halves with a
+        // single weight region reloading under the adjacent drain gate.
+        if (bc.singleCoreBatch == 1 && bc.singleGroupIter > 1) {
+            uint32_t al1PerBufDb = r.curHi * r.orgWin * bc.cinAligned;
+            uint32_t bl1HalfDb = bc.k1Total * bc.n1PerCore * GN0 * BlockCtx::GK0;
+            L1Layout l1Full = l1Layout_(tiling, 2, al1PerBufDb, bl1HalfDb * 2);
+            if (l1Full.endBytes <= TOTAL_L1_SIZE) {
+                GroupPreloadProcessor<BlockCtx, TilingData> preload;
+                preload(bc, tiling, r, l1Full, true, al1PerBufDb, bl1HalfDb, x, filter, bias, y, y1, ep, kL0MaxIter,
+                        hwOut, l0pp);
+                return;
+            }
+            L1Layout l1Fmap = l1Layout_(tiling, 2, al1PerBufDb, bl1HalfDb);
+            if (l1Fmap.endBytes <= TOTAL_L1_SIZE) {
+                GroupPreloadProcessor<BlockCtx, TilingData> preload;
+                preload(bc, tiling, r, l1Fmap, false, al1PerBufDb, bl1HalfDb, x, filter, bias, y, y1, ep, kL0MaxIter,
+                        hwOut, l0pp);
+                return;
+            }
+        }
         bool needLoadBias = true;
         SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
         SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
@@ -314,8 +347,8 @@ private:
             uint32_t groupChanOff = (bc.groupIdx * bc.groupBlockStride + groupIter) * bc.groupCinStep;
 
             WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
-            setupGm_(bc, tiling, x, filter, bias, y, ep, groupIter, groupCoutOff, groupChanOff,
-                     fmapGm, filterGm, biasGm, outputGm, output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
+            setupGm_(bc, tiling, x, filter, bias, y, ep, groupIter, groupCoutOff, groupChanOff, fmapGm, filterGm,
+                     biasGm, outputGm, output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
 
             // Bias-L1 handoff wait: only when a bias reload actually happens.
             // The event is armed once at entry and re-armed by the BT load /
@@ -348,8 +381,7 @@ private:
                     SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
                     WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
                     ProcessMBatch(bc, tiling, l1, outputGm, output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
-                                  curMmadN, kL0MaxIter, hwOut, y, y1, groupCoutOff, needLoadBias, al1, bl1, ctx,
-                                  l0pp);
+                                  curMmadN, kL0MaxIter, hwOut, y, y1, groupCoutOff, needLoadBias, al1, bl1, ctx, l0pp);
                     if (b + 1 < bc.singleCoreBatch) {
                         SetFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
                         WaitFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
@@ -413,22 +445,23 @@ private:
         uint32_t wout = static_cast<uint32_t>(tiling.wout);
         for (uint32_t mOff = 0; mOff < bc.actualM; mOff += bc.hoL0) {
             uint32_t curM = bc.hoL0;
-            if (mOff + curM > bc.actualM) curM = bc.actualM - mOff;
+            if (mOff + curM > bc.actualM)
+                curM = bc.actualM - mOff;
             uint32_t curMAlign = static_cast<uint32_t>(AlignB(curM, GM0));
             uint32_t posM = mOff + (bc.mIdxStart % wout);
 
             ctx.xmTmp = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
                         ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-            SetLoadDataRepeatWithStride(
-                LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+            SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
 
             for (uint32_t nOff = 0; nOff < bc.actualCo; nOff += tiling.nL0) {
                 uint32_t curN = tiling.nL0;
-                if (nOff + curN > bc.actualCo) curN = bc.actualCo - nOff;
+                if (nOff + curN > bc.actualCo)
+                    curN = bc.actualCo - nOff;
                 uint32_t curMmadN = static_cast<uint32_t>(AlignB(curN, GN0));
                 LocalTensor<L0cT> cl0(TPosition::CO1, 0, BlockCtx::L0C_ELEMS);
-                MmadAccumulateTile(bc, tiling, al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter, ctx, l1,
-                                   needLoadBias, nOff, curN, l0pp);
+                MmadAccumulateTile(bc, tiling, al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter, ctx, l1, needLoadBias,
+                                   nOff, curN, l0pp);
                 copyOut_.template DoCopyOut<OutputT, 0>(bc, tiling, y, cl0, l1, bc.mIdxStart + mOff, curM, curMAlign,
                                                         curN, 1, static_cast<uint32_t>(hwOut), nOff, groupCoutOff,
                                                         scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
@@ -443,6 +476,6 @@ private:
     }
 };
 
-}  // namespace small_conv
+} // namespace small_conv
 
-#endif  // FULL_LOAD_PROCESSOR_H
+#endif // FULL_LOAD_PROCESSOR_H
