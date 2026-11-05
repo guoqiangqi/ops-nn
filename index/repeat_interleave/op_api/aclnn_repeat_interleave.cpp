@@ -304,6 +304,20 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
     return repeatsTensor;
 }
 
+// 校验输入不含负 stride: 当前框架 Contiguous/AsStrided 链路不支持负 stride 视图
+// (as_strided tiling 拒绝负 output_stride 后错误传播未防护, 会触发段错误),
+// 先行拒绝以保证接口健壮性; 框架支持后可放开。
+static bool HasNegativeStride(const aclTensor* t)
+{
+    const auto& strides = t->GetViewStrides();
+    for (int64_t i = 0; i < static_cast<int64_t>(strides.size()); ++i) {
+        if (strides[i] < 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // 无dim, tensor repeats
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* repeats, const aclTensor* out)
 {
@@ -311,6 +325,12 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* repeats, 
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
+
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(self) || HasNegativeStride(repeats)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self/repeats is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
@@ -341,6 +361,12 @@ static aclnnStatus CheckParamsDim(const aclTensor* self, const aclTensor* repeat
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
 
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(self)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, inputDtypeSupportList, return ACLNN_ERR_PARAM_INVALID);
@@ -369,6 +395,12 @@ static aclnnStatus CheckParamsInt(const aclTensor* self, int64_t repeats, const 
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
 
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(self)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, inputDtypeSupportList, return ACLNN_ERR_PARAM_INVALID);
@@ -389,6 +421,12 @@ static aclnnStatus CheckParamsDimInt(const aclTensor* self, int64_t repeats, int
     // 1. 检查参数是否为空指针
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
+
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(self)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
@@ -413,6 +451,12 @@ static aclnnStatus CheckParamsTensor(const aclTensor* repeats, const aclTensor* 
     // 1. 检查参数是否为空指针
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
+
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(repeats)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of repeats is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     OP_CHECK_DTYPE_NOT_SUPPORT(repeats, DTYPE_SUPPORT_LIST_REPEATS_TENSOR, return ACLNN_ERR_PARAM_INVALID);
