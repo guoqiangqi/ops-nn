@@ -71,7 +71,7 @@ $$
 
 ## 约束说明
 
-- GE IR 下，`threshold`支持与输入 `x` 广播的标量或张量 shape，不要求固定为 `(1)`；具体 shape 约束以算子推导规则为准。
+- GE IR 下，`threshold`必须为 shape `(1)` 的单元素张量，作为标量阈值使用。
 - GE IR 下，`value`可省略；存在时必须为单元素 shape `(1)`，省略时输出公式中的替换值为 0。
 - `aclnnThreshold`和`aclnnInplaceThreshold`接口要求提供 `value`，且 `value` 为必选标量参数；仅 GE IR 支持省略 `value`。
 

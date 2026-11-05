@@ -381,7 +381,7 @@ aclnnStatus aclnnInplaceThreshold(
 ## Constraints
 
 - The `value` parameter is mandatory for `aclnnThreshold` and `aclnnInplaceThreshold`; omission is supported only by the GE IR interface.
-- For GE IR, `threshold` may be a scalar or a tensor shape that broadcasts with the input `x`; it is not restricted to shape `(1)`. When present, GE IR `value` must have a single-element shape `(1)`; when omitted, its replacement value in the formula is `0`.
+- For GE IR, `threshold` must be a single-element tensor with shape `(1,)`. When present, GE IR `value` must also have a single-element shape `(1,)`; when omitted, its replacement value in the formula is `0`.
 
 - Deterministic computation:
   - aclnnThreshold&aclnnInplaceThreshold default to a deterministic implementation.
