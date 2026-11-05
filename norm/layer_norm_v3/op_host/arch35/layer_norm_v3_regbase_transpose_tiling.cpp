@@ -54,9 +54,10 @@ ge::graphStatus LayerNormV3RegBaseTransposeTiling::DoOpTiling()
     const uint64_t aAlignment = commonParams.vlFp32;
     const uint64_t rAlign = CeilAlign(r, rAlignment);
     const uint64_t paramAlign = CeilAlign(r * paramBytes, blockBytes) / paramBytes;
-    // Same allocations as Init: two input slots, two output transpose slots,
-    // one reusable FP32 reduce input, and two slots for each FP32 statistic.
-    const uint64_t bytesPerA = NUM_TWO * BUFFER_COUNT * rAlign * xBytes + r * BFP32_SIZE +
+    // FP32 input/centered data, AR output double buffers, shared reduce/RA-output storage,
+    // and two slots for each FP32 statistic. Keep this budget consistent with Init.
+    const uint64_t tempBytesPerA = rAlign * BFP32_SIZE;
+    const uint64_t bytesPerA = BUFFER_COUNT * (r * BFP32_SIZE + rAlign * xBytes) + tempBytesPerA +
                                NUM_TWO * BUFFER_COUNT * BFP32_SIZE;
     const uint64_t paramsSize = NUM_TWO * paramAlign * paramBytes;
     const uint64_t rowsPerCore = CeilDiv(commonParams.colSize, commonParams.coreNum);
