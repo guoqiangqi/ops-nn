@@ -24,7 +24,7 @@
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
 #include "platform/platform_info.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "common/inc/op_graph/arch_utils.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include "version/ge-compiler_version.h"
@@ -43,20 +43,7 @@ constexpr int32_t GE_COMPILER_VERSION_9_0 = 90000000;
 // ---------------------------------------------------------------------------
 // 工具函数
 // ---------------------------------------------------------------------------
-bool IsTargetPlatform()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-               false, PASS_NAME.c_str(), "Get platformInfo failed.");
-    const std::string soc = platformInfo.str_info.short_soc_version;
-    bool isSupported = (soc == "MC62" || soc == "Ascend950" || soc == "Ascend960DT" || ops::IsDav3510Arch());
-    if (!isSupported) {
-        OPS_LOG_D(PASS_NAME.c_str(), "Platform %s is not supported.", soc.c_str());
-        return false;
-    }
-    return true;
-}
+bool IsTargetPlatform() { return ops::CheckNpuArch(PASS_NAME, {"3510", "5102", "9201"}); }
 
 static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
                           std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)

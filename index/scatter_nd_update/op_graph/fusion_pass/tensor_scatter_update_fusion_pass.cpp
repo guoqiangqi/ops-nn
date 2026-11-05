@@ -25,6 +25,7 @@
  *                                         y
  */
 
+#include "common/inc/op_graph/arch_utils.h"
 #include "tensor_scatter_update_fusion_pass.h"
 #include "es_nn_ops.h"
 #include "compliant_node_builder.h"
@@ -55,19 +56,7 @@ constexpr int64_t NANO_BLOCK_SIZE = 16;
 // 工具函数
 // ---------------------------------------------------------------------------
 
-static bool IsRegbasePlatform()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        OPS_LOG_D(PASS_NAME.c_str(), "Get platformInfo failed.");
-        return false;
-    }
-    const std::string socVersion = platformInfo.str_info.short_soc_version;
-    bool isRegbase = (socVersion == "Ascend950" || socVersion == "MC62CM12A");
-    OPS_LOG_D(PASS_NAME.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbase);
-    return isRegbase;
-}
+static bool IsRegbasePlatform() { return ops::CheckNpuArch(PASS_NAME, {"3510", "5102"}); }
 
 static bool IsNanoPlatform()
 {
