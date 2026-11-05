@@ -17,6 +17,7 @@
 #include <dlfcn.h>
 #include <sstream>
 #include "ge/ge_api.h"
+#include "ge/fusion/pattern_matcher.h"
 #include "../../common/rms_norm_fusion_cases.h"
 
 namespace {
@@ -76,9 +77,72 @@ protected:
 
     static void TearDownTestSuite() { EXPECT_EQ(ge::GEFinalize(), ge::SUCCESS); }
 };
+
+class ExposedRmsNormPass : public ops::RmsNormFusionPass {
+public:
+    using ops::RmsNormFusionPass::MeetRequirements;
+    using ops::RmsNormFusionPass::Patterns;
+    using ops::RmsNormFusionPass::Replacement;
+};
+
+void CheckInterleavedCallbacks()
+{
+    Case a;
+    a.name = "interleaved_a";
+    Case b;
+    b.name = "interleaved_b";
+    b.dims = {3, 32};
+    b.gamma = {32};
+    b.eps = 0.125F;
+    auto graphA = Build(a);
+    auto graphB = Build(b);
+    ASSERT_NE(graphA, nullptr);
+    ASSERT_NE(graphB, nullptr);
+    const auto beforeA = Snapshot(*graphA);
+    const auto beforeB = Snapshot(*graphB);
+    ExposedRmsNormPass pass;
+    auto patternsA = pass.Patterns();
+    auto patternsB = pass.Patterns();
+    ASSERT_FALSE(patternsA.empty());
+    ASSERT_FALSE(patternsB.empty());
+    ge::fusion::PatternMatcher matcherA(std::move(patternsA[0]), graphA);
+    ge::fusion::PatternMatcher matcherB(std::move(patternsB[0]), graphB);
+    auto matchA = matcherA.MatchNext();
+    auto matchB = matcherB.MatchNext();
+    ASSERT_NE(matchA, nullptr);
+    ASSERT_NE(matchB, nullptr);
+    ge::CustomPassContext context;
+    ASSERT_TRUE(pass.MeetRequirements(matchA, context));
+    ASSERT_TRUE(pass.MeetRequirements(matchB, context));
+    EXPECT_FALSE(pass.MeetRequirements(nullptr, context));
+    for (int index : {0, 1, 0}) {
+        auto replacement = pass.Replacement(index == 0 ? matchA : matchB, context);
+        ASSERT_NE(replacement, nullptr);
+        size_t count = 0;
+        for (const auto& node : replacement->GetAllNodes()) {
+            if (Type(node) != "RmsNorm")
+                continue;
+            ++count;
+            float epsilon = -1;
+            ASSERT_EQ(node.GetAttr("epsilon", epsilon), ge::GRAPH_SUCCESS);
+            EXPECT_FLOAT_EQ(epsilon, index == 0 ? a.eps : b.eps);
+            ge::TensorDesc desc;
+            ASSERT_EQ(node.GetOutputDesc(0, desc), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(desc.GetShape().GetDims(), index == 0 ? a.dims : b.dims);
+        }
+        EXPECT_EQ(count, 1U);
+    }
+    EXPECT_EQ(Snapshot(*graphA), beforeA);
+    EXPECT_EQ(Snapshot(*graphB), beforeB);
+}
+
 TEST_P(RmsNormFusionPassTest, Contract)
 {
     const auto& c = GetParam();
+    if (c.name == "interleaved_callbacks") {
+        CheckInterleavedCallbacks();
+        return;
+    }
     auto graph = Build(c);
     ASSERT_NE(graph, nullptr);
     const auto originalCount = graph->GetAllNodes().size();
@@ -159,6 +223,7 @@ std::vector<Case> Cases()
         c.valid = valid;
         cases.push_back(std::move(c));
     };
+    add("interleaved_callbacks", [](Case&) {});
     add("multi_axis", [](Case& c) {
         c.dims = {2, 4, 16};
         c.gamma = {4, 16};

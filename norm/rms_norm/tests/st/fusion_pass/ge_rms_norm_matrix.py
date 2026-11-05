@@ -28,9 +28,13 @@ import uuid
 import numpy as np
 import torch
 
+from ge_runner_device import input_device
+
 _STATE = None
+_DEVICE = None
 _CATALOG = None
 _EXPECTED = None
+_REPLAY = None
 _COMPLETED = set()
 _DTYPES = {0: torch.float32, 1: torch.float16, 27: torch.bfloat16}
 
@@ -93,8 +97,10 @@ def _expected():
     return _EXPECTED
 
 
-def _server():
-    global _STATE
+def _server(device):
+    global _STATE, _DEVICE
+    if _STATE is not None and _DEVICE != device:
+        shutdown()
     if _STATE is None:
         _expected()
         runner = Path(os.environ["RMSNORM_MATRIX_RUNNER"]).resolve(strict=True)
@@ -110,6 +116,7 @@ def _server():
             JOBS="8",
             MAKEFLAGS="-j8",
             CMAKE_BUILD_PARALLEL_LEVEL="8",
+            RMSNORM_TEST_DEVICE=device,
         )
         environment.pop("DUMP_GRAPH_PATH", None)
         with (server_root / "startup.log").open("w") as log:
@@ -133,20 +140,74 @@ def _server():
                         (runner.parent / "librms_norm_fusion.so").read_bytes()
                     ).hexdigest(),
                     "soc": environment["RMSNORM_TEST_SOC"],
+                    "device": device,
                 },
                 indent=2,
             )
         )
         _STATE = process, server_root, runner
+        _DEVICE = device
     return _STATE
 
 
+def _replay_inputs(case, values):
+    global _REPLAY
+    manifest = os.environ.get("RMSNORM_MATRIX_REPLAY")
+    if manifest is None:
+        return None
+    if _REPLAY is None:
+        _REPLAY = json.loads(Path(manifest).read_text())
+    key = case["name"] + "\t" + values
+    request_path = Path(_REPLAY[key])
+    request = json.loads(request_path.read_text())
+    # Fusion expectations may change when a guard is fixed; input and graph
+    # contracts must remain identical to the recorded request.
+    recorded = {k: v for k, v in request["case"].items() if k != "expected_fusions"}
+    current = {k: v for k, v in case.items() if k != "expected_fusions"}
+    if recorded != current or request["values"] != values:
+        raise ValueError("replay case does not match the current catalog")
+    specs = [(case["shape"], case["dtype"]), (case["gamma_shape"], case["gamma_dtype"])]
+    if case["extra"] == "residual":
+        specs.append((case["residual_shape"], case["residual_dtype"]))
+    elif case["extra"] == "epsilon":
+        specs.append(([], 0))
+    elif case["extra"] == "other_x":
+        specs.append((case["shape"], 0 if case["casts"] != 0 else case["dtype"]))
+    if len(specs) != len(request["input_sha256"]):
+        raise ValueError("replay input count mismatch")
+    tensors = []
+    for i, (shape, dtype) in enumerate(specs):
+        raw = (request_path.parent / ("input" + str(i) + ".bin")).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != request["input_sha256"][i]:
+            raise ValueError("replay input checksum mismatch")
+        tensors.append(
+            torch.from_numpy(np.frombuffer(raw, dtype=np.uint8).copy())
+            .view(_DTYPES[dtype])
+            .reshape(shape)
+        )
+    return tensors
+
+
 def _inputs(x, gamma, case, values):
+    replay = _replay_inputs(case, values)
+    if replay is not None:
+        return replay
     x = x.detach().cpu().contiguous()
     gamma = gamma.detach().cpu().contiguous()
-    if values in {"frozen_t1_small_r0", "frozen_t1_small_r1", "frozen_t1_small_r2"}:
+    fixtures = {
+        f"{name}_r{repeat}": filename
+        for name, filename in (
+            ("frozen_t1_small", "fp16_t1_small"),
+            ("frozen_fp16_t2_residual", "fp16_t2_residual"),
+            ("frozen_bf16_t2_residual", "bf16_t2_residual"),
+        )
+        for repeat in range(3)
+    }
+    if values in fixtures:
         fixture = json.loads(
-            (Path(__file__).parent / "fixtures/fp16_t1_small.json").read_text()
+            (
+                Path(__file__).parent / "fixtures" / (fixtures[values] + ".json")
+            ).read_text()
         )
         inputs = []
         for i, data in enumerate(fixture["data_hex"]):
@@ -154,7 +215,7 @@ def _inputs(x, gamma, case, values):
             if hashlib.sha256(raw).hexdigest() != fixture["input_sha256"][i]:
                 raise ValueError("frozen input checksum mismatch")
             tensor = torch.from_numpy(np.frombuffer(raw, dtype=np.uint16).copy()).view(
-                torch.float16
+                getattr(torch, fixture["dtype"])
             )
             inputs.append(tensor.reshape(fixture["shapes"][i]))
         return inputs
@@ -170,7 +231,12 @@ def _inputs(x, gamma, case, values):
     elif values != "normal":
         raise ValueError("unknown input distribution: " + values)
     inputs = [x, gamma]
-    if case["extra"] == "epsilon":
+    if case["extra"] == "residual":
+        shape = case["residual_shape"]
+        count = int(np.prod(shape))
+        residual = torch.arange(count, dtype=torch.float32).reshape(shape)
+        inputs.append(((residual % 17 - 8) / 16).to(_DTYPES[case["residual_dtype"]]))
+    elif case["extra"] == "epsilon":
         inputs.append(torch.tensor(1e-5, dtype=torch.float32))
     elif case["extra"] == "other_x":
         inputs.append((x.float() + 1).to(x.dtype))
@@ -185,7 +251,8 @@ def _execute(x, gamma, enabled, case_name, values):
     ):
         if list(tensor.shape) != shape or tensor.dtype != _DTYPES[dtype]:
             raise ValueError("matrix input does not match catalog: " + case_name)
-    process, server_root, runner = _server()
+    device = input_device(x, gamma)
+    process, server_root, runner = _server(device)
     directory = server_root / (
         case_name + ("_fused_" if enabled else "_baseline_") + uuid.uuid4().hex
     )
@@ -202,6 +269,7 @@ def _execute(x, gamma, enabled, case_name, values):
         "input_sha256": fingerprints,
         "runner": str(runner),
         "server": str(server_root),
+        "device": device,
     }
     (directory / "request.json").write_text(json.dumps(manifest, indent=2))
     if process.poll() is not None:

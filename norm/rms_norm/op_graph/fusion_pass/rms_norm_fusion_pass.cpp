@@ -30,6 +30,7 @@
 namespace ops {
 namespace {
 constexpr const char* kPassName = "RmsNormFusionPass";
+constexpr size_t kMaxRank = 8;
 using Edge = std::pair<ge::GNodePtr, int32_t>;
 using Dims = std::vector<int64_t>;
 using ge::fusion::NodeIo;
@@ -79,7 +80,8 @@ bool Option(const ge::CustomPassContext& context, const char* key, bool fallback
     if (context.GetOptionValue(ge::AscendString(key), value) != ge::GRAPH_SUCCESS) {
         return fallback;
     }
-    return value.GetString() != nullptr && std::string(value.GetString()) == "1";
+    const std::string option = value.GetString() == nullptr ? "" : value.GetString();
+    return option == "1" || option == "true" || option == "on";
 }
 
 struct Match {
@@ -398,7 +400,7 @@ bool Shapes(Match& match)
         return false;
     }
     const auto dims = x.GetShape().GetDims();
-    if (dims.empty() || dims.size() > 64 || match.axes.empty() || match.axes.size() > dims.size() ||
+    if (dims.empty() || dims.size() > kMaxRank || match.axes.empty() || match.axes.size() > dims.size() ||
         std::any_of(dims.begin(), dims.end(), [](int64_t d) { return d == 0 || d < -1; })) {
         return false;
     }
@@ -474,8 +476,68 @@ bool Shapes(Match& match)
            (!match.downcast || (Half(x.GetDataType()) && match.computeType == ge::DT_FLOAT));
 }
 
+bool ResidualAdd(const Edge& output, const Edge& consumer, size_t prefixRank)
+{
+    const auto& add = *consumer.first;
+    if (add.GetInputsSize() != 2 || (consumer.second != 0 && consumer.second != 1)) {
+        return false;
+    }
+    ge::TensorDesc y;
+    ge::TensorDesc residual;
+    if (!Describe(output, y) || !Describe(add.GetInDataNodesAndPortIndexs(1 - consumer.second), residual) ||
+        !SameDesc(y, residual)) {
+        return false;
+    }
+    const auto dims = y.GetShape().GetDims();
+    if (prefixRank > dims.size() || std::any_of(dims.begin(), dims.end(), [](int64_t d) { return d <= 0; })) {
+        return false;
+    }
+    // A nontrivial prefix distinguishes a full elementwise residual from a
+    // channel-only beta. Rank-1/all-singleton-prefix cases remain ambiguous.
+    return std::any_of(dims.begin(), dims.begin() + prefixRank, [](int64_t d) { return d > 1; });
+}
+
+bool OutputConsumers(const Match& match)
+{
+    ge::TensorDesc x;
+    if (!Describe(match.x, x)) {
+        return false;
+    }
+    const size_t prefixRank = x.GetShape().GetDims().size() - match.axes.size();
+    std::vector<Edge> pending{match.output};
+    std::set<std::string> visited;
+    while (!pending.empty()) {
+        const auto output = pending.back();
+        pending.pop_back();
+        if (!visited.insert(Name(*output.first)).second) {
+            continue;
+        }
+        for (const auto& consumer : output.first->GetOutDataNodesAndPortIndexs(output.second)) {
+            if (consumer.first == nullptr) {
+                return false;
+            }
+            const auto type = Type(*consumer.first);
+            if (type == "Add" || type == "AddV2") {
+                // T2/T4 round the normalized value before multiplying gamma.
+                // RmsNorm removes that rounding; residual cancellation can
+                // amplify the difference beyond the output precision contract.
+                if (match.downcast || !ResidualAdd(output, consumer, prefixRank)) {
+                    return false;
+                }
+            }
+            if (type == "Cast") {
+                pending.push_back({consumer.first, 0});
+            }
+        }
+    }
+    return true;
+}
+
 bool Closed(const Match& match)
 {
+    if (!OutputConsumers(match)) {
+        return false;
+    }
     for (const auto& item : match.nodes) {
         const auto& node = item.second;
         // Candidate accepts only built-in arithmetic/shape primitives with fixed
@@ -507,22 +569,6 @@ bool Closed(const Match& match)
             }
         }
         if (item.first == Name(*match.output.first)) {
-            // A beta path is outside standard RMSNorm and is intentionally not handled by this pass.
-            for (const auto& consumer : node.GetOutDataNodesAndPortIndexs(0)) {
-                if (consumer.first != nullptr && (Type(*consumer.first) == "Add" || Type(*consumer.first) == "AddV2")) {
-                    return false;
-                }
-                // T3 keeps its final Cast outside the pattern. A beta after that
-                // Cast is still outside the standard RMSNorm contract.
-                if (consumer.first != nullptr && Type(*consumer.first) == "Cast") {
-                    for (const auto& afterCast : consumer.first->GetOutDataNodesAndPortIndexs(0)) {
-                        if (afterCast.first != nullptr &&
-                            (Type(*afterCast.first) == "Add" || Type(*afterCast.first) == "AddV2")) {
-                            return false;
-                        }
-                    }
-                }
-            }
             continue;
         }
         if (constant) {
@@ -538,7 +584,7 @@ bool Closed(const Match& match)
     return true;
 }
 
-bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, bool lowPrecision, Match& match)
+bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& match)
 {
     match.output = output;
     match.gamma = Input(output, gammaPort);
@@ -562,8 +608,9 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, bool lo
         return false;
     }
     ge::TensorDesc compute;
-    if (!Describe(normalized, compute) || !Floating(compute.GetDataType()) ||
-        (Half(compute.GetDataType()) && !lowPrecision)) {
+    // T1 rounds every intermediate to FP16/BF16; standard RmsNorm accumulates
+    // in FP32. The legacy low-precision option cannot make these equivalent.
+    if (!Describe(normalized, compute) || compute.GetDataType() != ge::DT_FLOAT) {
         return false;
     }
     match.computeType = compute.GetDataType();
@@ -657,9 +704,9 @@ ge::fusion::GraphUniqPtr MakeReplacement(const Match& match, const ge::fusion::M
         if (!Captured(result, index, source) || !Describe(source, descs[index])) {
             return nullptr;
         }
-        inputs.push_back(builder.CreateInput(index, ("input" + std::to_string(index)).c_str(),
-                                             descs[index].GetDataType(), descs[index].GetFormat(),
-                                             descs[index].GetShape().GetDims()));
+        const std::string inputName = "input" + std::to_string(index);
+        inputs.push_back(builder.CreateInput(index, inputName.c_str(), descs[index].GetDataType(),
+                                             descs[index].GetFormat(), descs[index].GetShape().GetDims()));
         auto* inputNode = inputs.back().GetProducer();
         if (inputNode == nullptr || inputNode->UpdateInputDesc(0, descs[index]) != ge::GRAPH_SUCCESS ||
             inputNode->UpdateOutputDesc(0, descs[index]) != ge::GRAPH_SUCCESS) {
@@ -729,23 +776,21 @@ std::vector<ge::fusion::PatternUniqPtr> RmsNormFusionPass::Patterns()
     return patterns;
 }
 
-bool RmsNormFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& result,
-                                         ge::CustomPassContext& context)
+namespace {
+ge::fusion::GraphUniqPtr CheckedReplacement(const std::unique_ptr<ge::fusion::MatchResult>& result,
+                                            const ge::CustomPassContext& context)
 {
-    replacement_.reset();
-    outputName_.clear();
     if (result == nullptr || !Option(context, "ge.rmsNormFusionEnable", true)) {
-        return false;
+        return nullptr;
     }
     Edge output;
     if (!Captured(*result, 3, output)) {
-        return false;
+        return nullptr;
     }
-    const bool lowPrecision = Option(context, "ge.rmsNormFusionLowPrecision", false);
     for (int32_t gammaPort = 0; gammaPort < 2; ++gammaPort) {
         for (int32_t scalePort = 0; scalePort < 2; ++scalePort) {
             Match match;
-            if (!Candidate(output, gammaPort, scalePort, lowPrecision, match)) {
+            if (!Candidate(output, gammaPort, scalePort, match)) {
                 continue;
             }
             Edge x;
@@ -755,30 +800,25 @@ bool RmsNormFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::Match
                 !Same(x, match.computeX) || !Same(scale, match.scale) || !Same(gamma, match.gamma)) {
                 continue;
             }
-            replacement_ = MakeReplacement(match, *result);
-            if (replacement_ != nullptr) {
-                outputName_ = Name(*output.first);
-                OPS_LOG_D(kPassName, "guard accepted: %s", outputName_.c_str());
-                return true;
-            }
-            return false;
+            return MakeReplacement(match, *result);
         }
     }
     OPS_LOG_D(kPassName, "skip: statistics/dtype/shape/boundary guard: %s", Name(*output.first).c_str());
-    return false;
+    return nullptr;
+}
+} // namespace
+
+bool RmsNormFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& result,
+                                         ge::CustomPassContext& context)
+{
+    return CheckedReplacement(result, context) != nullptr;
 }
 
 ge::fusion::GraphUniqPtr RmsNormFusionPass::Replacement(const std::unique_ptr<ge::fusion::MatchResult>& result,
                                                         ge::CustomPassContext& context)
 {
-    (void)context;
-    Edge output;
-    if (result == nullptr || !Captured(*result, 3, output) || Name(*output.first) != outputName_) {
-        return nullptr;
-    }
-    OPS_LOG_D(kPassName, "Replacement: %s", outputName_.c_str());
-    outputName_.clear();
-    return std::move(replacement_);
+    // Re-derive from this match: no state is shared with another callback.
+    return CheckedReplacement(result, context);
 }
 
 REG_FUSION_PASS(RmsNormFusionPass).Stage(ge::CustomPassStage::kAfterInferShape);

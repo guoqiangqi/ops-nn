@@ -43,6 +43,55 @@ def operator_types(graph):
     return result
 
 
+def check_statistics_removed(graph, residual=False):
+    statistical_ops = {
+        "Square",
+        "ReduceMean",
+        "ReduceSum",
+        "ReduceMeanD",
+        "ReduceSumD",
+        "Rsqrt",
+        "Sqrt",
+        "Reciprocal",
+        "Pow",
+        "Div",
+        "RealDiv",
+        "Mul",
+        "Adds",
+    }
+    types = operator_types(graph)
+    assert not ({"ge:" + op for op in statistical_ops} & set(types)), (
+        "statistical chain survived"
+    )
+    adds = [n for n in graph["nodes"] if n["op_type"] in {"ge:Add", "ge:AddV2"}]
+    total = types["ge:Add"] + types["ge:AddV2"]
+    assert total == (1 if residual else 0), (
+        "unexpected Add outside the statistical chain"
+    )
+    if not residual:
+        return
+    assert len(adds) == 1, "residual Add must remain in the root graph"
+    nodes = {n["id"]: n for n in graph["nodes"]}
+
+    def from_norm(edge):
+        seen = set()
+        while edge.get("from_node") in nodes and edge.get("from_port") == 0:
+            node = nodes[edge["from_node"]]
+            if node["id"] in seen:
+                return False
+            seen.add(node["id"])
+            if node["op_type"] == "ge:RmsNorm":
+                return True
+            if node["op_type"] != "ge:Cast" or len(node["inputs"]) != 1:
+                return False
+            edge = node["inputs"][0]
+        return False
+
+    assert any(from_norm(edge) for edge in adds[0]["inputs"]), (
+        "residual Add disconnected from RmsNorm"
+    )
+
+
 def normalize(path, evidence):
     result = evidence._load_graph(path)
     assert not evidence._graph_integrity(result), "invalid data/control edge in graph"
@@ -100,12 +149,14 @@ def audit(arguments):
     row_by_name = {row["testcase_name"]: row for row in rows}
     executions = {}
     servers = {}
+    server_devices = {}
     for manifest in arguments.artifacts.glob("server_*/process.json"):
         server = manifest.parent
         assert (server / "finished").is_file(), "GEFinalize did not complete: " + str(
             server
         )
         metadata = json.loads(manifest.read_text())
+        server_devices[str(server.resolve())] = metadata["device"]
         runner = Path(metadata["command"][0])
         assert sha256(runner) == metadata["runner_sha256"], "runner binary changed"
         assert (
@@ -144,7 +195,11 @@ def audit(arguments):
             fused_dir, fused = modes[1]
             result["evidence"] = [str(base_dir), str(fused_dir)]
             assert baseline["input_sha256"] == fused["input_sha256"], "different inputs"
+            assert baseline["device"] == fused["device"], "different devices"
             for directory, execution in modes.values():
+                assert execution["device"] == server_devices[execution["server"]], (
+                    "runner device mismatch"
+                )
                 for i, expected_hash in enumerate(execution["input_sha256"]):
                     assert (
                         sha256(directory / ("input" + str(i) + ".bin")) == expected_hash
@@ -183,26 +238,9 @@ def audit(arguments):
                 base_types["ge:RmsNorm"] == 0 and fused_types["ge:RmsNorm"] == count
             ), "unexpected compiled RmsNorm count (including subgraphs)"
             if count:
-                statistical_ops = {
-                    "Square",
-                    "ReduceMean",
-                    "ReduceSum",
-                    "ReduceMeanD",
-                    "ReduceSumD",
-                    "Rsqrt",
-                    "Sqrt",
-                    "Reciprocal",
-                    "Pow",
-                    "Div",
-                    "RealDiv",
-                    "Mul",
-                    "Add",
-                    "AddV2",
-                    "Adds",
-                }
-                assert not (
-                    {"ge:" + op for op in statistical_ops} & set(fused_types)
-                ), "statistical chain survived"
+                check_statistics_removed(
+                    fused_graph, fused["case"]["extra"] == "residual"
+                )
             else:
                 assert base_types == fused_types, (
                     "rejected graph operator inventory changed"

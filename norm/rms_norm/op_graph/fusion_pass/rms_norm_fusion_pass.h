@@ -14,7 +14,6 @@
 
 // PatternFusionPassV2 is unavailable in the CANN 9.0 compatibility build.
 #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90100000U)
-#include <string>
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 
 namespace ops {
@@ -25,10 +24,6 @@ protected:
                           ge::CustomPassContext& context) override;
     ge::fusion::GraphUniqPtr Replacement(const std::unique_ptr<ge::fusion::MatchResult>& match,
                                          ge::CustomPassContext& context) override;
-
-private:
-    ge::fusion::GraphUniqPtr replacement_;
-    std::string outputName_;
 };
 } // namespace ops
 #endif // GE_COMPILER_VERSION_NUM >= 90100000U

@@ -9,6 +9,7 @@
  */
 #include "../../common/rms_norm_fusion_cases.h"
 #include "ge/ge_api.h"
+#include "rms_norm_runner_device.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -57,11 +58,16 @@ void Catalog(const std::vector<Case>& cases)
                   << ",\"restore_at_root\":" << (c.restoreAtRoot ? "true" : "false")
                   << ",\"axes\":" << Dimensions(c.axes) << ",\"device\":" << (c.device ? "true" : "false")
                   << ",\"expected_fusions\":" << (c.valid ? (c.repeat == 0 ? 1 : 2) : 0) << ",\"extra\":\""
-                  << (c.dynamicEpsilon ? "epsilon" :
+                  << (c.residual       ? "residual" :
+                      c.dynamicEpsilon ? "epsilon" :
                       c.differentX     ? "other_x" :
                                          "")
-                  << "\",\"coverage\":\"" << c.coverage << "\",\"enable_option\":\"" << c.enableOption
-                  << "\",\"low_precision_option\":\"" << c.lowPrecisionOption << "\"}";
+                  << "\",\"residual_shape\":"
+                  << Dimensions(c.residualShape.empty() ? (c.runtimeDims.empty() ? c.dims : c.runtimeDims) :
+                                                          c.residualShape)
+                  << ",\"residual_dtype\":" << (c.outputCasts % 2 == 1 ? ge::DT_FLOAT : c.dtype) << ",\"coverage\":\""
+                  << c.coverage << "\",\"enable_option\":\"" << c.enableOption << "\",\"low_precision_option\":\""
+                  << c.lowPrecisionOption << "\"}";
     }
     std::cout << "]\n";
 }
@@ -128,8 +134,10 @@ int Serve(const fs::path& root, const std::vector<Case>& cases)
     if (protocol < 0)
         throw std::runtime_error("cannot create response channel");
     Redirect(root / "initialize.log");
-    const Options common{
-        {"ge.exec.deviceId", "0"}, {"ge.socVersion", soc}, {"ge.exec.precision_mode", "must_keep_origin_dtype"}};
+    const auto device = RmsNormTestDevice();
+    const Options common{{"ge.exec.deviceId", device.c_str()},
+                         {"ge.socVersion", soc},
+                         {"ge.exec.precision_mode", "must_keep_origin_dtype"}};
     Check(ge::GEInitialize(common), "initialize");
     std::map<std::string, std::unique_ptr<ge::Session>> sessions;
     uint32_t graphId = 0;
@@ -161,7 +169,10 @@ int Serve(const fs::path& root, const std::vector<Case>& cases)
             const auto shape = c.runtimeDims.empty() ? c.dims : c.runtimeDims;
             std::vector<ge::Tensor> inputs{ReadInput(0, shape, c.dtype),
                                            ReadInput(1, c.gamma, c.casts == 3 ? ge::DT_FLOAT : c.dtype)};
-            if (c.dynamicEpsilon)
+            if (c.residual)
+                inputs.push_back(ReadInput(2, c.residualShape.empty() ? shape : c.residualShape,
+                                           c.outputCasts % 2 == 1 ? ge::DT_FLOAT : c.dtype));
+            else if (c.dynamicEpsilon)
                 inputs.push_back(ReadInput(2, {}, ge::DT_FLOAT));
             else if (c.differentX)
                 inputs.push_back(ReadInput(2, shape, c.casts != 0 ? ge::DT_FLOAT : c.dtype));

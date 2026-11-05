@@ -264,8 +264,94 @@ inline std::vector<Case> ExtendedCases()
     add("non_tail_axis", [](Case& c) { c.axes = {0}; }, false);
     add("batch_gamma", [](Case& c) { c.gamma = {2, 64}; }, false);
     add("unrelated_square", [](Case& c) { c.differentX = true; }, false);
-    for (const std::string value : {"0", "invalid", "true", "1"})
-        add("enable_option_" + value, [&](Case& c) { c.enableOption = value; }, value == "1");
+    for (const std::string value : {"0", "invalid", "false", "off", "true", "on", "1"})
+        add(
+            "enable_option_" + value, [&](Case& c) { c.enableOption = value; },
+            value == "1" || value == "true" || value == "on");
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (bool addV2 : {false, true}) {
+            for (bool swap : {false, true}) {
+                for (int casts : {1, 2, 3}) {
+                    if (dtype == ge::DT_FLOAT && casts != 1)
+                        continue;
+                    const auto name = "residual_d" + std::to_string(dtype) + "v" + std::to_string(addV2) + "s" +
+                                      std::to_string(swap) + "c" + std::to_string(casts);
+                    auto configure = [&](Case& c) {
+                        c.dtype = dtype;
+                        c.casts = dtype == ge::DT_FLOAT ? 0 : casts;
+                        c.residual = true;
+                        c.residualSwap = swap;
+                        c.residualAddV2 = addV2;
+                    };
+                    add(name, configure, dtype == ge::DT_FLOAT || casts == 3);
+                    add(
+                        name + "_channel_beta",
+                        [&](Case& c) {
+                            configure(c);
+                            c.residualShape = {64};
+                        },
+                        false);
+                }
+            }
+        }
+    }
+    add("residual_multi_axis", [](Case& c) {
+        c.residual = true;
+        c.dims = {2, 4, 16};
+        c.gamma = {4, 16};
+        c.axes = {-2, -1};
+        c.tail = 2;
+    });
+    for (bool beta : {false, true})
+        add(
+            beta ? "beta_after_two_casts" : "residual_after_two_casts",
+            [&](Case& c) {
+                c.dtype = ge::DT_FLOAT16;
+                c.casts = 3;
+                c.outputCasts = 1;
+                c.beta = beta;
+                c.residual = !beta;
+            },
+            !beta);
+    add(
+        "residual_and_beta_consumers",
+        [](Case& c) {
+            c.residual = true;
+            c.residualAlsoBeta = true;
+        },
+        false);
+    for (const auto& dims : {Dims{64}, Dims{1, 64}, Dims{1, 1, 64}})
+        add(
+            "residual_ambiguous_rank" + std::to_string(dims.size()),
+            [&](Case& c) {
+                c.residual = true;
+                c.dims = dims;
+            },
+            false);
+    add(
+        "residual_dynamic_prefix",
+        [](Case& c) {
+            c.residual = true;
+            c.dims = {-1, 64};
+            c.runtimeDims = {3, 64};
+        },
+        false, false);
+    add(
+        "residual_broadcast_prefix",
+        [](Case& c) {
+            c.residual = true;
+            c.residualShape = {1, 64};
+        },
+        false);
+    for (int rank : {8, 9, 64})
+        add(
+            "rank_" + std::to_string(rank),
+            [&](Case& c) {
+                c.dims = Dims(rank, 1);
+                c.dims.front() = 2;
+                c.dims.back() = 64;
+            },
+            rank == 8, rank == 8);
     add(
         "four_restore_nodes",
         [](Case& c) {
@@ -323,14 +409,19 @@ inline std::vector<Case> ExtendedCases()
                 c.mean = mean;
             });
     }
+    // Even an explicit legacy option must preserve low-precision intermediate
+    // rounding. Keep these as executable rejection tests, including frozen failures.
+    for (auto& c : cases) {
+        if ((c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16) && c.casts == 0)
+            c.valid = false;
+    }
     return cases;
 }
 
 inline std::vector<Case> ExtendedUtCases()
 {
     auto cases = ExtendedCases();
-    cases.erase(std::remove_if(cases.begin(), cases.end(),
-                               [](const Case& c) { return !c.enableOption.empty() || !c.lowPrecisionOption.empty(); }),
+    cases.erase(std::remove_if(cases.begin(), cases.end(), [](const Case& c) { return !c.enableOption.empty(); }),
                 cases.end());
     return cases;
 }

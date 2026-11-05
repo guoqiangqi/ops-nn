@@ -34,6 +34,7 @@ struct Case {
     int repeat = 0;
     int gammaMode = 1;
     int restoreDepth = 1;
+    int outputCasts = 0;
     bool realDiv = false;
     bool axesInt32 = false;
     bool reverseMean = false;
@@ -48,6 +49,10 @@ struct Case {
     bool keep = true;
     bool side = false;
     bool beta = false;
+    bool residual = false;
+    bool residualSwap = false;
+    bool residualAddV2 = false;
+    bool residualAlsoBeta = false;
     bool differentX = false;
     bool wrongOutput = false;
     bool control = false;
@@ -66,6 +71,7 @@ struct Case {
     Dims axes{-1};
     Dims epsilonShape{};
     Dims runtimeDims{};
+    Dims residualShape{};
     ge::DataType dtype = ge::DT_FLOAT;
 };
 
@@ -294,11 +300,32 @@ inline ge::GraphPtr Build(const Case& c)
         y = ge::es::Cast(y, c.dtype);
         Describe(y, c.dims, c.dtype);
     }
+    for (int i = 0; i < c.outputCasts; ++i) {
+        const auto dtype = i % 2 == 0 ? ge::DT_FLOAT : c.dtype;
+        y = ge::es::Cast(y, dtype);
+        Describe(y, c.dims, dtype);
+    }
+    const auto normOutput = y;
+    const auto outputDtype = c.outputCasts % 2 == 1 ? ge::DT_FLOAT : c.dtype;
+    if (c.residual) {
+        const auto shape = c.residualShape.empty() ? c.dims : c.residualShape;
+        auto residual = builder.CreateInput(2, "residual", outputDtype, ge::FORMAT_ND, shape);
+        Describe(residual, shape, outputDtype);
+        const auto left = c.residualSwap ? residual : y;
+        const auto right = c.residualSwap ? y : residual;
+        y = c.residualAddV2 ? ge::es::AddV2(left, right) : ge::es::Add(left, right);
+        Describe(y, c.dims, outputDtype);
+    }
     if (c.beta) {
-        y = ge::es::Add(y, builder.CreateScalar(1.0F));
-        Describe(y, c.dims, c.dtype);
+        y = ge::es::Add(y, Scalar(builder, 1.0F, outputDtype));
+        Describe(y, c.dims, outputDtype);
     }
     std::vector<Tensor> outputs{y};
+    if (c.residualAlsoBeta) {
+        auto beta = ge::es::Add(normOutput, Scalar(builder, 1.0F, outputDtype));
+        Describe(beta, c.dims, outputDtype);
+        outputs.push_back(beta);
+    }
     if (c.repeat != 0) {
         auto input = c.repeat == 2 ? y : x;
         auto q = ge::es::Square(input);

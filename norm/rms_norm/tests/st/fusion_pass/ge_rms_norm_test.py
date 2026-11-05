@@ -23,6 +23,8 @@ import uuid
 import numpy as np
 import torch
 
+from ge_runner_device import input_device
+
 
 def _require_fusion(directory):
     try:
@@ -51,6 +53,7 @@ def _execute(x, gamma, enabled, casts, square, mean, root, restore):
             + str(tuple(x.shape))
         )
     rows, columns = x.shape
+    device = input_device(x, gamma)
     runner = Path(os.environ["RMSNORM_TEST_RUNNER"]).resolve(strict=True)
     directory = Path(os.environ["RMSNORM_TEST_ARTIFACTS"]).resolve()
     directory.mkdir(parents=True, exist_ok=True)
@@ -84,6 +87,7 @@ def _execute(x, gamma, enabled, casts, square, mean, root, restore):
         DUMP_GRAPH_LEVEL="1",
         TE_PARALLEL_COMPILER="8",
         MAX_COMPILE_CORE_NUMBER="8",
+        RMSNORM_TEST_DEVICE=device,
     )
     with (directory / "run.log").open("w") as log:
         subprocess.run(
@@ -102,6 +106,7 @@ def _execute(x, gamma, enabled, casts, square, mean, root, restore):
                 "input_sha256": fingerprints,
                 "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
                 "soc": env["RMSNORM_TEST_SOC"],
+                "device": device,
             },
             indent=2,
         )

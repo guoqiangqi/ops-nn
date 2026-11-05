@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "../../common/rms_norm_fusion_graph_builder.h"
+#include "rms_norm_runner_device.h"
 using namespace rms_norm_test;
 #include "ge/ge_api.h"
 #include <chrono>
@@ -46,7 +47,8 @@ int main(int argc, char** argv)
         c.root = std::stoi(argv[8]);
         c.restore = std::stoi(argv[9]);
         const int runs = argc > 13 ? std::stoi(argv[13]) : 1;
-        std::map<ge::AscendString, ge::AscendString> options{{"ge.exec.deviceId", "0"},
+        const auto device = RmsNormTestDevice();
+        std::map<ge::AscendString, ge::AscendString> options{{"ge.exec.deviceId", device.c_str()},
                                                              {"ge.socVersion", std::getenv("RMSNORM_TEST_SOC")},
                                                              {"ge.exec.precision_mode", "must_keep_origin_dtype"},
                                                              {"ge.rmsNormFusionEnable", enabled ? "1" : "0"}};

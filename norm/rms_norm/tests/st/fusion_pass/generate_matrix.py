@@ -57,16 +57,21 @@ def generate(runner, destination, catalog_path):
                 attributes=repr({"case_name": name, "values": values}),
             )
             rows.append(row)
-    original = next(row for row in rows if row["testcase_name"] == "fp16_t1_q0a0r0")
-    for repeat in range(3):
-        value = "frozen_t1_small_r" + str(repeat)
-        rows.append(
-            dict(
-                original,
-                testcase_name=value,
-                attributes=repr({"case_name": "fp16_t1_q0a0r0", "values": value}),
+    for name, prefix in (
+        ("fp16_t1_q0a0r0", "frozen_t1_small"),
+        ("residual_d1v0s1c1", "frozen_fp16_t2_residual"),
+        ("residual_d27v0s1c1", "frozen_bf16_t2_residual"),
+    ):
+        original = next(row for row in rows if row["testcase_name"] == name)
+        for repeat in range(3):
+            value = prefix + "_r" + str(repeat)
+            rows.append(
+                dict(
+                    original,
+                    testcase_name=value,
+                    attributes=repr({"case_name": name, "values": value}),
+                )
             )
-        )
     with destination.open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
