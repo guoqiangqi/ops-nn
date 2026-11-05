@@ -27,31 +27,36 @@
 
 ## 功能说明
 
-- 接口功能：对输入 x 进行旋转变换和可选的 clamp 操作，再沿尾轴执行两级动态量化，
-  输出量化结果 yOut、第一级尺度 level0ScaleOut 和第二级尺度 level1ScaleOut。
-- 输入及属性沿用 [aclnnRotateQuantV2](../../rotate_quant/docs/aclnnRotateQuantV2.md) 的 A5 接口。
-  相比 RotateQuantV2，增加每 512 个元素的 FP32 一级归一化，原 MX 尺度输出更名为 level1ScaleOut。
-- 两级量化的分块顺序参照
-  [aclnnDynamicDualLevelMxQuant](../../../quant/dynamic_dual_level_mx_quant/docs/aclnnDynamicDualLevelMxQuant.md)。
-  一级块大小固定为 512，二级块大小固定为 32，均不作为公开参数传入。
-  yOut 支持 FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2，一级分母取对应类型的最大有限值。
+- 接口功能：对输入 x 进行矩阵乘旋转变换，执行可选的 clamp 操作，再沿尾轴依次进行
+  level0 量化和 level1 MX 量化。
+  输出量化结果 yOut、FP32 一级尺度 level0ScaleOut 和 E8M0 二级尺度 level1ScaleOut。
+  yOut 支持 FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2。
+- 可选功能：groupList 用于沿 M 轴划分连续行组，各组使用对应的旋转矩阵；
+  alpha 用于控制每 32 个元素的 clamp 范围。
+- 计算公式：先计算旋转及 clamp 后的数据 V，再按每 512 个元素计算一级尺度及归一化中间值 temp，
+  最后对 temp 每 32 个元素计算一个二级 MX 尺度并生成 yOut。
 
-### 计算公式
-
-记 x 的维数为 D，shape 为 `(d0,...,d[D-2],N)`，将前导维合并为 M；一维输入时 M=1。
-K 为旋转矩阵的阶数，B=N/K 为每行的旋转块数。
+记 x 的维数为 D、shape 为 `(d0,...,d[D-2],N)`，令 `X=x.reshape(M,N)`，
+M 为前导维的乘积，一维输入时 M=1。K 为旋转矩阵的阶数，B=N/K 为每行的旋转块数。
+K 支持 32、64、128、256；两级量化块大小固定为 512、32，不作为公开参数传入。
 以下公式描述有效数据为有限数、块最大绝对值非零且尺度处于可表示范围内的计算。
 
-#### 1. 旋转变换
+### 1. 旋转变换
 
-将每行沿 N 划分为 B 个 K 元素块，执行右乘旋转：
+当所有行和列块共享一个 `(K,K)` 旋转矩阵 R 时，执行右乘旋转：
 
 $$
-Z_{m,bK:(b+1)K}
-=\operatorname{cast}_{\mathrm{BF16}}\left(X_{m,bK:(b+1)K}R_{e(m),b}\right)
+U=\left(X.\operatorname{reshape}(MB,K)\ @\ R\right).\operatorname{reshape}(M,N)
 $$
 
-其中，m 为原始行号，b 为列块号，`R[e(m),b]` 的选择规则如下：
+对普通及分组模式，统一写为：
+
+$$
+U_{m,bK+c}=\sum_{i=0}^{K-1}X_{m,bK+i}\,R_{e(m),b,i,c},\qquad 0\le c<K
+$$
+
+其中，m 为本次处理的原始行号，`0≤b<B`。普通模式处理全部 M 行，分组模式处理 groupList 指定的连续前缀。
+`R[e(m),b]` 的选择规则如下：
 
 | 模式 | rotation 的 shape | 旋转矩阵的选择 |
 |---|---|---|
@@ -60,10 +65,11 @@ $$
 | M 轴分组模式 | `(E,K,K)` | 第 e 组的所有列块共享 rotation[e] |
 | M 轴分组模式 | `(E,B,K,K)` | 第 e 组、第 b 个列块使用 rotation[e,b] |
 
-普通模式由 `groupList=nullptr` 指定；分组模式由 groupList 描述连续行组，e(m) 表示第 m 行所属的组。
-旋转结果按 BF16 域处理，即使 x 和 rotation 的类型为 FLOAT16，也不将该中间结果改为 FLOAT16。
+普通模式由 `groupList=nullptr` 指定，可令 e(m)=0；分组模式由 groupList 描述连续行组，
+e(m) 表示第 m 行所属的组。
+矩阵乘中间结果采用 BF16 数据域，记 `Z=cast_BF16(U)`；即使 x 和 rotation 为 FLOAT16，Z 仍为 BF16。
 
-#### 2. 可选 clamp
+### 2. 可选 clamp
 
 每行沿 N 每 32 个元素为一组。记第 h 个组为
 `H[h]=[32*h,min(32*(h+1),N))`，计算：
@@ -76,31 +82,52 @@ $$
 当 alpha 不为 nullptr 且数值在 `(0.0,1.0)` 内时：
 
 $$
-z_{m,j}=\operatorname{clamp}\left(Z_{m,j},-L_{m,h(j)},L_{m,h(j)}\right)
+V_{m,j}=\operatorname{clamp}\left(Z_{m,j},-L_{m,h(j)},L_{m,h(j)}\right)
 $$
 
-否则 `z=Z`。其中 `h(j)=floor(j/32)`。后续一级量化使用 clamp 处理后的 BF16 数据 z。
+否则 `V=Z`。其中 `h(j)=floor(j/32)`。V 为进入二级量化前的 BF16 数据。
+clamp 发生在 level0 之前，level0 以 V 为输入。
 
-#### 3. 一级量化
+### 3. 二级量化
+
+对每行的一个一级块，先计算一级尺度 s0 和归一化中间值 temp：
+
+$$
+\{V_{m,j}\}_{j\in G[g]}
+\xrightarrow{\mathrm{level0}}
+\left\{s_{0,m,g},\{temp_{m,j}\}_{j\in G[g]}\right\}
+$$
+
+再将 temp 划分为二级块：
+
+$$
+\{temp_{m,j}\}_{j\in H[h]}
+\xrightarrow{\mathrm{level1\ MX}}
+\left\{s_{1,m,h},\{y_{m,j}\}_{j\in H[h]}\right\}
+$$
+
+#### 3.1 level0：一级量化
 
 每行沿原始 N 轴按 512 个元素划分一级块，记
 `G[g]=[512*g,min(512*(g+1),N))`。最后一个块不足 512 时，仅统计有效元素。
 
 $$
-A_{m,g}=\max_{j\in G[g]}|z_{m,j}|
+input\_max_{m,g}=\max_{j\in G[g]}|V_{m,j}|
 $$
 
 $$
 s_{0,m,g}=\operatorname{cast}_{\mathrm{FP32}}
-\left(\frac{A_{m,g}}{C_{\mathrm{MAX}}}\right)
+\left(\frac{input\_max_{m,g}}{C_{\mathrm{MAX}}}\right)
 $$
 
 $$
-t_{m,j}=\operatorname{cast}_{\mathrm{BF16}}
-\left(\frac{z_{m,j}}{s_{0,m,g(j)}}\right),\qquad g(j)=\lfloor j/512\rfloor
+temp_{m,j}=\operatorname{cast}_{\mathrm{BF16}}
+\left(\frac{V_{m,j}}{s_{0,m,g(j)}}\right),\qquad g(j)=\lfloor j/512\rfloor
 $$
 
-`s0` 写入 level0ScaleOut，t 为第二级量化的输入。一级分母由 yOut 的类型决定：
+`s0` 按 FLOAT32 类型写入 level0ScaleOut。V 除以对应的一级尺度后转换为 BF16，得到 temp，
+作为第二级量化的输入。
+一级分母由 yOut 的类型决定，FP8 场景使用对应类型的最大有限值：
 
 | yOut 数据类型 | 一级分母 CMAX | scaleAlg=0 使用的 emax |
 |---|---:|---:|
@@ -111,19 +138,19 @@ $$
 一级块可以包含多个 K 宽旋转块。512/32 两级分块始终沿原始 N 轴进行，每行独立计算，
 不按旋转块重新划分一级块，也不跨原始行或 M 轴分组边界归约。
 
-#### 4. 二级 MX 量化
+#### 3.2 level1：MX 量化
 
-对 t 沿 N 每 32 个元素计算一个共享的 E8M0 尺度。记：
+对 temp 每行沿 N 每 32 个元素计算一个共享的 E8M0 尺度。记：
 
 $$
-a_{m,h}=\max_{j\in H[h]}|t_{m,j}|
+a_{m,h}=\max_{j\in H[h]}|temp_{m,j}|
 $$
 
 根据 scaleAlg 选择第二级尺度 `s1`，再执行最终的类型转换：
 
 $$
 y_{m,j}=\operatorname{cast}_{\mathrm{yOut.dtype}}
-\left(\frac{t_{m,j}}{s_{1,m,h(j)}},\operatorname{roundMode}\right)
+\left(\frac{temp_{m,j}}{s_{1,m,h(j)}},\operatorname{roundMode}\right)
 $$
 
 **场景一：scaleAlg=0，支持 FP4 和 FP8。**
@@ -150,13 +177,13 @@ u_{m,h}=\operatorname{cast}_{\mathrm{FP32}}\left(\frac{a_{m,h}}{C_{\mathrm{MAX}}
 s_{1,m,h}=2^{\lceil\log_2(u_{m,h})\rceil}
 $$
 
-该公式适用于尺度的常规正规数范围；E8M0 范围和非正规数边界沿用 RotateQuantV2 的尺度选择规则。
+该公式适用于尺度的常规正规数范围；特殊数值与尺度边界的开发状态见约束说明。
 
 **场景三：scaleAlg=2，仅支持 FLOAT4_E2M1。**
 
 dstTypeMax 必须为 `[6.0,12.0]` 内的有限值，分两类处理：
 
-- dstTypeMax 为 **6.0 或 7.0**：沿用 RotateQuantV2 的尾数判定规则。
+- dstTypeMax 为 **6.0 或 7.0**：根据块最大值的 BF16 尾数字段选择共享指数。
   对常规 BF16 正规数块最大值，写作 `a=2^p*(1+f)`，其中 `0<=f<1`，有：
 
   $$
@@ -172,9 +199,8 @@ dstTypeMax 必须为 `[6.0,12.0]` 内的有限值，分两类处理：
   $$
 
   等价地，BF16 的 7 位尾数字段分别大于 64 或 96 时，对共享指数加一。
-  这里的“6.0 或 7.0”表示两个取值，不表示分数 6/7。
 
-- dstTypeMax 为 `[6.0,12.0]` 内的其他值：先计算浮点尺度，再按 RotateQuantV2 的 FP4 规则选取 E8M0 尺度。
+- dstTypeMax 为 `[6.0,12.0]` 内的其他值：先计算浮点尺度，再向上选择 E8M0 二次幂尺度。
   对常规有限正规数尺度，有：
 
   $$
@@ -186,16 +212,26 @@ dstTypeMax 必须为 `[6.0,12.0]` 内的有限值，分两类处理：
 `scaleAlg`、`dstTypeMax` 仅影响第二级尺度计算，不改变一级分母 CMAX。
 roundMode 控制最终 y 的类型转换，不改变两个 BF16 中间结果的类型。
 
-#### 5. 输出及恢复关系
+#### 3.3 量化输出
 
-两级尺度按原始尾轴的块位置写入输出，概念上的恢复关系为：
+量化数据 y 按原始元素位置写入 yOut；s0 和 s1 分别按 512、32 元素的块位置写入
+level0ScaleOut 和 level1ScaleOut。概念上的恢复关系为：
 
 $$
-\hat z_{m,j}=s_{0,m,g(j)}\,s_{1,m,h(j)}\,y_{m,j}
+\hat V_{m,j}=s_{0,m,g(j)}\,s_{1,m,h(j)}\,y_{m,j}
 $$
 
 该关系包含 BF16 中间转换、尺度存储和最终低精度量化造成的误差。
-它恢复的是旋转及可选 clamp 后的数据 z，不直接恢复原始输入 x。
+它恢复的是旋转及可选 clamp 后的数据 V，不直接恢复原始输入 x。
+
+以 N=576、K=64 为例，每行包含 9 个旋转块，一级量化仍按原始 N 轴划分：
+
+| 一级块 | 原始列范围（含端点） | 覆盖的旋转块 | 对应二级尺度数 |
+|---|---|---|---:|
+| g=0 | 0～511 | b=0～7，共 8 个 K 宽块 | 16 |
+| g=1 | 512～575 | b=8，共 1 个 K 宽块 | 2 |
+
+因此每行有 2 个一级尺度和 18 个有效二级尺度，后者按 9 对 E8M0 编码存放。
 
 ## 函数原型
 
@@ -232,7 +268,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
 
 ## aclnnDualLevelRotateQuantGetWorkspaceSize
 
-### 参数说明
+- **参数说明**
 
 所有 Tensor 均为 Device 侧 Tensor，数据格式为 ND。三路输出须由调用方预先分配。
 
@@ -274,7 +310,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
       <td>alpha（const aclTensor*）</td>
       <td>可选输入</td>
       <td>clamp 范围的缩放系数。</td>
-      <td>可传 nullptr；数值仅在 (0.0,1.0) 内时启用 clamp。</td>
+      <td>可传 nullptr；数值仅在 (0.0,1.0) 内时启用 clamp，发生在 level0 之前。</td>
       <td>BFLOAT16</td>
       <td>ND</td>
       <td>(1,)，一维。</td>
@@ -283,7 +319,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
     <tr>
       <td>groupList（const aclTensor*）</td>
       <td>可选输入</td>
-      <td>M 轴连续行的分组列表，各组使用对应 rotation。</td>
+      <td>M 轴连续行分组列表，各组使用对应 rotation。</td>
       <td>nullptr 表示普通模式；非空指针时不支持空 Tensor，1≤E≤1024。</td>
       <td>INT64</td>
       <td>ND</td>
@@ -303,7 +339,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
     <tr>
       <td>axis（int64_t）</td>
       <td>输入</td>
-      <td>量化发生的轴。</td>
+      <td>level0、level1 量化共同使用的尾轴。</td>
       <td>仅支持 -1 或 D-1；分组模式仅支持 -1 或 1。</td>
       <td>INT64</td>
       <td>-</td>
@@ -313,7 +349,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
     <tr>
       <td>roundMode（char*）</td>
       <td>输入</td>
-      <td>最终量化结果的类型转换模式。</td>
+      <td>level1 阶段最终 y 的类型转换模式，不改变 level0 的 BF16 中间数据域。</td>
       <td>nullptr 时采用 rint；FP4 支持 rint、round、floor，FP8 仅支持 rint。</td>
       <td>STRING</td>
       <td>-</td>
@@ -323,7 +359,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
     <tr>
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
-      <td>第二级 MX 尺度的计算算法。</td>
+      <td>level1 MX 尺度的计算算法，不参与 level0 尺度计算。</td>
       <td>FP4 支持 0、2；FP8 支持 0、1。常用取值为 0，调用时须显式传入。</td>
       <td>INT64</td>
       <td>-</td>
@@ -353,7 +389,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
     <tr>
       <td>yOut（aclTensor*）</td>
       <td>必选输出</td>
-      <td>量化后的结果。</td>
+      <td>经过旋转、可选 clamp、level0 及 level1 后的最终量化结果。</td>
       <td>须预先分配，shape 与 x 一致。其 dtype 决定目标类型，无须额外传入 y_dtype。</td>
       <td>FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
@@ -363,7 +399,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
     <tr>
       <td>level0ScaleOut（aclTensor*）</td>
       <td>必选输出</td>
-      <td>第一级量化的 FP32 尺度，对应公式中的 s0。</td>
+      <td>由旋转及 clamp 后的数据 V 计算的 FP32 一级尺度，对应公式中的 s0。</td>
       <td>须预先分配；前导维与 x 一致，尾维为 ceil(N/512)。</td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -373,7 +409,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
     <tr>
       <td>level1ScaleOut（aclTensor*）</td>
       <td>必选输出</td>
-      <td>第二级 MX 尺度，对应公式中的 s1。</td>
+      <td>由归一化中间值 temp 计算的 E8M0 二级尺度，对应公式中的 s1。</td>
       <td>须预先分配；尾两维为 (ceil(N/64),2)，相邻两个尺度成对存放。</td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
@@ -403,7 +439,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
   </tbody>
 </table>
 
-### 返回值
+- **返回值**
 
 返回 aclnnStatus 状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 本接口的主要返回情况如下：
@@ -421,7 +457,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
 
 ## aclnnDualLevelRotateQuant
 
-### 参数说明
+- **参数说明**
 
 | 参数名 | 输入/输出 | 描述 |
 |---|---|---|
@@ -430,7 +466,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
 | executor（aclOpExecutor*） | 输入 | 第一段成功返回的执行器，不可为 nullptr，执行后不可复用。 |
 | stream（aclrtStream） | 输入 | 指定执行任务的 Stream。 |
 
-### 返回值
+- **返回值**
 
 返回 aclnnStatus 状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 executor 为 nullptr，或 workspaceSize 非零而 workspace 为 nullptr 时，返回
@@ -442,6 +478,8 @@ executor 为 nullptr，或 workspaceSize 非零而 workspace 为 nullptr 时，�
 ### 输入、类型及属性
 
 - 仅支持 A5。所有输入、输出均须使用 ND 格式，支持非连续 Tensor。
+- clamp 在 level0 之前执行。level1 的输入为 level0 归一化后的 temp；
+  两级尺度分别计算，输出 Tensor 均须由调用方预先分配。
 - x 和 rotation 必须同时为 FLOAT16 或同时为 BFLOAT16；alpha 非空时必须为 BFLOAT16 的 `(1,)` Tensor。
 - K 只能取 32、64、128、256，rotation 最后两维须相等，N 必须为 K 的整数倍。
   因此非空输入的 N 也是 32 的整数倍，但不要求 N 为 512 的整数倍。
@@ -479,6 +517,7 @@ executor 为 nullptr，或 workspaceSize 非零而 workspace 为 nullptr 时，�
 - groupList 的设备数据值由调用方保证满足上述条件，Host 仅检查其类型、格式及 shape。
   列表值不合法时，不保证输出符合预期。
 - M 轴分组用于选择旋转矩阵；每行沿 N 轴的 512/32 两级量化粒度不随 groupList 改变。
+  一个一级块内最多有 16 个完整的 32 元素二级块，末尾不足 512 时仅处理其有效二级块。
 
 ### 输出 shape 与尺度布局
 
@@ -616,8 +655,8 @@ struct Resources {
     }
 };
 
-aclTensor* CreateTensor(Resources& resources, const std::vector<int64_t>& shape, aclDataType dtype,
-                        const void* initial, size_t bytes, void*& address)
+aclTensor* CreateTensor(Resources& resources, const std::vector<int64_t>& shape, aclDataType dtype, const void* initial,
+                        size_t bytes, void*& address)
 {
     // Give empty tensors a valid backing address without copying nonexistent elements.
     Check(aclrtMalloc(&address, std::max<size_t>(bytes, 1), ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc");
@@ -629,8 +668,8 @@ aclTensor* CreateTensor(Resources& resources, const std::vector<int64_t>& shape,
     for (size_t i = shape.size(); i > 1; --i) {
         strides[i - 2] = strides[i - 1] * shape[i - 1];
     }
-    auto* tensor = aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0, ACL_FORMAT_ND,
-                                   shape.data(), shape.size(), address);
+    auto* tensor = aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                                   shape.size(), address);
     if (tensor == nullptr) {
         throw std::runtime_error("aclCreateTensor failed");
     }
@@ -676,8 +715,7 @@ int main(int argc, char** argv)
         const int64_t e = grouped ? 2 : 1;
         const int64_t level0Count = (n + 511) / 512;
         const int64_t level1Pairs = (n + 63) / 64;
-        const auto dtype = type == "fp4" ? ACL_FLOAT4_E2M1 :
-                           (type == "e4m3" ? ACL_FLOAT8_E4M3FN : ACL_FLOAT8_E5M2);
+        const auto dtype = type == "fp4" ? ACL_FLOAT4_E2M1 : (type == "e4m3" ? ACL_FLOAT8_E4M3FN : ACL_FLOAT8_E5M2);
         const size_t yBytes = static_cast<size_t>(m * n) / (type == "fp4" ? 2 : 1);
         std::vector<uint16_t> xData(static_cast<size_t>(m * n), 0x3c00); // FP16 1.0.
         std::vector<uint16_t> rotData(static_cast<size_t>(e * k * k), 0);
@@ -690,8 +728,7 @@ int main(int argc, char** argv)
         std::vector<float> level0Data(static_cast<size_t>(m * level0Count), -1.0f);
         std::vector<uint8_t> level1Data(static_cast<size_t>(m * level1Pairs * 2), 0);
         // Groups cover rows [0,3); row 3 retains initial y/level0/level1 values.
-        std::vector<int64_t> groupData = mode == "cumsum" ? std::vector<int64_t>{2, 3} :
-                                                               std::vector<int64_t>{2, 1};
+        std::vector<int64_t> groupData = mode == "cumsum" ? std::vector<int64_t>{2, 3} : std::vector<int64_t>{2, 1};
         void* xAddress = nullptr;
         void* rotAddress = nullptr;
         void* yAddress = nullptr;
@@ -708,23 +745,26 @@ int main(int argc, char** argv)
         auto* level1 = CreateTensor(resources, {m, level1Pairs, 2}, ACL_FLOAT8_E8M0, level1Data.data(),
                                     level1Data.size(), level1Address);
         aclTensor* groups = grouped ? CreateTensor(resources, {e}, ACL_INT64, groupData.data(),
-                                                   groupData.size() * sizeof(int64_t), groupsAddress) : nullptr;
+                                                   groupData.size() * sizeof(int64_t), groupsAddress) :
+                                      nullptr;
         char roundMode[] = "rint";
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
         const auto status = aclnnDualLevelRotateQuantGetWorkspaceSize(
-            x, rotation, nullptr, groups, mode == "cumsum" ? 0 : 1, -1, roundMode, 0, 0.0, false,
-            y, level0, level1, &workspaceSize, &executor);
+            x, rotation, nullptr, groups, mode == "cumsum" ? 0 : 1, -1, roundMode, 0, 0.0, false, y, level0, level1,
+            &workspaceSize, &executor);
         if (status != ACL_SUCCESS) {
-            std::fprintf(stderr, "First API returned %d. Nonempty execution currently returns 361001 because "
-                                 "the ops-tensor kernel is not enabled.\n", static_cast<int>(status));
+            std::fprintf(stderr,
+                         "First API returned %d. Nonempty execution currently returns 361001 because "
+                         "the ops-tensor kernel is not enabled.\n",
+                         static_cast<int>(status));
             return 1;
         }
         if (workspaceSize != 0) {
             Check(aclrtMalloc(&resources.workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "workspace allocation");
         }
         Check(aclnnDualLevelRotateQuant(resources.workspace, workspaceSize, executor, resources.stream),
-               "aclnnDualLevelRotateQuant");
+              "aclnnDualLevelRotateQuant");
         Check(aclrtSynchronizeStream(resources.stream), "aclrtSynchronizeStream");
         if (m == 0) {
             std::printf("Empty input: execution completed with workspaceSize=%llu.\n",
@@ -733,9 +773,11 @@ int main(int argc, char** argv)
         }
         Check(aclrtMemcpy(yData.data(), yBytes, yAddress, yBytes, ACL_MEMCPY_DEVICE_TO_HOST), "copy y");
         Check(aclrtMemcpy(level0Data.data(), level0Data.size() * sizeof(float), level0Address,
-                          level0Data.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST), "copy level0");
+                          level0Data.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST),
+              "copy level0");
         Check(aclrtMemcpy(level1Data.data(), level1Data.size(), level1Address, level1Data.size(),
-                          ACL_MEMCPY_DEVICE_TO_HOST), "copy level1");
+                          ACL_MEMCPY_DEVICE_TO_HOST),
+              "copy level1");
         for (size_t i = 0; i < std::min<size_t>(16, yData.size()); ++i) {
             std::printf("y byte[%zu]=0x%02x\n", i, static_cast<unsigned>(yData[i]));
         }
