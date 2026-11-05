@@ -856,6 +856,9 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
                                                bool includeSelf = true)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
     bool supportNoTranspose = includeSelf && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
     aclnnStatus ret;
     if (supportNoTranspose) {
@@ -908,6 +911,9 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
                                                             src->GetViewShape(), dim,
                                                             GetCurrentPlatformInfo().GetVectorCoreNum())) {
         auto uniqueExecutor = CREATE_EXECUTOR();
+        OP_CHECK(uniqueExecutor.get() != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
+                 return ACLNN_ERR_INNER_CREATE_EXECUTOR);
         auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -967,6 +973,9 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
                                                     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // index为nullptr直接报错返回
     CHECK_COND(((self != nullptr) && (index != nullptr) && (value != nullptr) && (out != nullptr)),

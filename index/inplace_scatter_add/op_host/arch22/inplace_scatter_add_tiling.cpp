@@ -25,9 +25,10 @@ namespace optiling {
 namespace {
 void ReportInplaceScatterAddTilingError(const char* opName, const char* reason)
 {
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason);
+    const char* name = (opName == nullptr || opName[0] == '\0') ? "InplaceScatterAdd" : opName;
+    OP_LOGE_WITHOUT_REPORT(name, "%s", reason);
     const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {opName, reason};
+    const std::vector<const char*> values = {name, reason};
     REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
 }
 } // namespace

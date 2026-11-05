@@ -405,6 +405,7 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     L2_DFX_PHASE_1(aclnnIndexAdd, DFX_IN(self, dim, index, source, alpha), DFX_OUT(out));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     if (index != nullptr && index->GetViewShape().GetDimNum() == 0) {
         int64_t zero = 0;
         index = l0op::UnsqueezeNd(index, zero, uniqueExecutor.get());

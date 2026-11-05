@@ -29,7 +29,7 @@ using Ops::NN::Optiling::TilingRegistry;
 namespace {
 void ReportScatterElementsV2TilingError(const char* opName, const char* reason)
 {
-    const char* name = opName == nullptr ? "ScatterElementsV2" : opName;
+    const char* name = (opName == nullptr || opName[0] == '\0') ? "ScatterElementsV2" : opName;
     OP_LOGE_WITHOUT_REPORT(name, "%s", reason);
     const std::vector<const char*> keys = {"opName", "reason"};
     const std::vector<const char*> values = {name, reason};
@@ -217,6 +217,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init()
     auto attrs = context->GetAttrs();
 
     int64_t axis = *(attrs->GetAttrPointer<int64_t>(0));
+    const int64_t originalAxis = axis;
     const char* reduce = attrs->GetAttrPointer<char>(1);
     if (strcmp(reduce, "none") == 0) {
         tilingData.computeMode = 0;
@@ -231,7 +232,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init()
     size_t varDims = static_cast<size_t>(varShape->GetStorageShape().GetDimNum());
     axis = axis >= 0 ? axis : axis + varDims; // do not support 0dim tensor.
     if (axis != static_cast<int>(varDims) - 1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(axis).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(originalAxis).c_str(),
                                                "only the last dimension is supported on the 310P tiling path");
         return ge::GRAPH_FAILED;
     }
