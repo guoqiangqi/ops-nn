@@ -68,12 +68,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式接口 | [test_geir_global_lp_pool](examples/arch35/test_geir_global_lp_pool.cpp) | 通过[算子IR](./op_graph/global_lp_pool_proto.h)构图方式调用GlobalLpPool算子。 |
-
-图模式样例位于 `examples/arch35`。`build.sh --run_example` 依据 `--soc` 选择样例目录，未指定时默认按 `ascend910b` 搜索 `examples/arch22`，因此需显式指定 arch35 芯片。在仓库根目录执行：
-
-```bash
-bash build.sh --run_example global_lp_pool graph --soc=ascend950
-```
-
-该命令会编译并执行样例（输入数据由样例内置生成），校验输出形状/dtype 及与参考结果的数值一致性。
+| 图模式接口 | [test_geir_global_lp_pool](examples/arch35/test_geir_global_lp_pool.cpp) | 通过[算子IR](./op_graph/global_lp_pool_proto.h)构图方式调用GlobalLpPool算子。编译运行：`bash build.sh --run_example global_lp_pool graph --soc=ascend950`。 |
