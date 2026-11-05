@@ -26,13 +26,11 @@ namespace ge {
  *@brief Computes morphological dilation 2D.
  *@par Inputs:
  *Two inputs, including:
- * @li x: A 4D Tensor (NHWC or NCHW). Dtype declared as real number types (f16/f32/f64/i32/i64/u8/i16/i8/u16);
- * only float16 is actually enabled (filtered at runtime by InferDataType). \n
- * @li filter: A 3D Tensor (fH, fW, C). Must be the same type as x. \n
- * Proto TensorType is restricted to DT_FLOAT16.
+ * @li x: A 4D Tensor (NHWC or NCHW). Must be float16.
+ * @li filter: A 3D Tensor (fH, fW, C). Must be the same type as x (float16).
 
  *@par Outputs:
- *y: A 4D Tensor (NHWC or NCHW). Must be the same type as x.
+ *y: A 4D Tensor (NHWC or NCHW). Must be the same type as x (float16).
  *
  *@par Attributes:
  * @li strides: Required. ListInt. 4 integers, [stride_n, stride_h, stride_w, stride_c].
