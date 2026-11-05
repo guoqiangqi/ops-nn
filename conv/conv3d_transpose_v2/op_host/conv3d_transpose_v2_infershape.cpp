@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include <algorithm>
 #include <log/log.h>
 #include <graph/utils/type_utils.h>
@@ -21,6 +24,17 @@
 #include "conv/common/op_host/conv_common_cube_util.h"
 
 using namespace std;
+
+namespace {
+void ReportConvolutionInferFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", keys, values);
+}
+} // namespace
 
 namespace {
 constexpr size_t kConv2dInputSizeLimit = 4;
@@ -65,7 +79,7 @@ static bool GetConv3DXShape(const InferShapeContext* context, size_t x_idx, Form
                             Conv3DInputShapes& shapes)
 {
     const auto x_shape = context->GetInputShape(x_idx);
-    OP_CHECK_IF(x_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get x shape."),
+    OP_CHECK_IF(x_shape == nullptr, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get x shape."),
                 return false);
     OP_CHECK_IF(x_shape->GetDimNum() != kConv3dInputSizeLimit,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(x_shape->GetDimNum()).c_str(),
@@ -104,11 +118,13 @@ static bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter
 {
     const auto filter_desc = context->GetInputDesc(filter_idx);
     OP_CHECK_IF(filter_desc == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter tensor desc."), return false);
+                ReportConvolutionInferFailure(context->GetNodeName(),
+                                              "GetConv3DFilterShape: failed to get filter tensor desc.; actual=null, "
+                                              "required non-null framework metadata. Rebuild the operator context"),
+                return false);
     const auto filter_format = filter_desc->GetOriginFormat();
     const auto filter_shape = context->GetInputShape(filter_idx);
-    OP_CHECK_IF(filter_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter shape."),
-                return false);
+    OP_CHECK_IF(filter_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "filter"), return false);
     // already checked in shape range infer logic, no need to use error manager here
     OP_CHECK_IF(filter_shape->GetDimNum() != kConv3dInputSizeLimit,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "filter",
@@ -148,7 +164,10 @@ static bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter
 static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Format x_format, Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
-    OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."),
+    OP_CHECK_IF(runtime_attrs == nullptr,
+                ReportConvolutionInferFailure(
+                    context->GetNodeName(), "GetConv3DStridesAndDilations: failed to get runtime attrs.; actual=null, "
+                                            "required non-null framework metadata. Rebuild the operator context"),
                 return false);
     const auto strides_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(kConv3DStridesIdx);
     OP_CHECK_IF(strides_list == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "strides"), return false);
@@ -221,8 +240,8 @@ static bool GetConv3DPads(const InferShapeContext* context, const Conv3DInputSha
                           size_t padding_idx, Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
-    OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."),
-                return false);
+    OP_CHECK_IF(runtime_attrs == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get runtime attrs."), return false);
     const auto pads_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(pads_idx);
     OP_CHECK_IF(pads_list == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "pads"), return false);
     OP_CHECK_IF(pads_list->GetSize() != LEN_6 and pads_list->GetSize() != LEN_3 and pads_list->GetSize() != LEN_1,
@@ -270,8 +289,8 @@ static bool GetConv3DPads(const InferShapeContext* context, const Conv3DInputSha
 static bool GetConvGroups(const gert::InferShapeContext* context, size_t groups_idx, Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
-    OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."),
-                return false);
+    OP_CHECK_IF(runtime_attrs == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get runtime attrs."), return false);
     const auto groups = runtime_attrs->GetAttrPointer<int64_t>(groups_idx);
     OP_CHECK_IF(groups == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "groups"), return false);
     attrs.groups = *groups;
@@ -300,8 +319,8 @@ static bool GetConv3DTransposeOutputPadding(const gert::InferShapeContext* const
                 return false);
     // 3: DHW
     const auto runtime_attrs = context->GetAttrs();
-    OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."),
-                return false);
+    OP_CHECK_IF(runtime_attrs == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get runtime attrs."), return false);
     const auto output_padding_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(
         kConv3DTransposeOutputPaddingIdx);
     OP_CHECK_IF(output_padding_list == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "output_padding"),
@@ -331,7 +350,10 @@ static bool GetConv3DTransposeOutputPadding(const gert::InferShapeContext* const
 static ge::graphStatus InferShapeForConv3DTransposeZeroOutput(gert::InferShapeContext* context, gert::Shape* y_shape)
 {
     const auto x_desc = context->GetInputDesc(kConv3DTransposeXIdx);
-    OP_CHECK_IF(x_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "x desc is null"),
+    OP_CHECK_IF(x_desc == nullptr,
+                ReportConvolutionInferFailure(context->GetNodeName(),
+                                              "InferShapeForConv3DTransposeZeroOutput: x desc is null; actual=null, "
+                                              "required non-null framework metadata. Rebuild the operator context"),
                 return ge::GRAPH_FAILED);
     const auto x_format = x_desc->GetOriginFormat();
 
@@ -381,7 +403,7 @@ static ge::graphStatus InferShapeForConv3DTransposeZeroOutput(gert::InferShapeCo
 static ge::graphStatus InferShapeForConv3DTranspose(gert::InferShapeContext* context)
 {
     auto const_tensor = context->GetInputTensor(0);
-    OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
+    OP_CHECK_IF(const_tensor == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "input_size"),
                 return ge::GRAPH_FAILED);
     size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
 
@@ -396,10 +418,13 @@ static ge::graphStatus InferShapeForConv3DTranspose(gert::InferShapeContext* con
     }
 
     auto y_shape = context->GetOutputShape(0);
-    OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y shape is null"),
+    OP_CHECK_IF(y_shape == nullptr, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "y shape is null"),
                 return ge::GRAPH_FAILED);
     const auto y_desc = context->GetOutputDesc(0);
-    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"),
+    OP_CHECK_IF(y_desc == nullptr,
+                ReportConvolutionInferFailure(context->GetNodeName(),
+                                              "InferShapeForConv3DTranspose: y desc is null; actual=null, required "
+                                              "non-null framework metadata. Rebuild the operator context"),
                 return ge::GRAPH_FAILED);
     const auto y_format = y_desc->GetOriginFormat();
     int32_t d_index = GetConvBackpropIndex(y_format);

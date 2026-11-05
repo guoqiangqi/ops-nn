@@ -19,11 +19,23 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_common/log/log.h"
 #include "opdev/shape_utils.h"
 
 using namespace op;
 
 namespace l0op {
+
+// The target opbase convenience macro uses "paramName", while the registered EZ0038 key is "param_name".
+static void ReportConvolutionListSize(const char* opName, const char* parameter, const std::string& actual,
+                                      const char* reason)
+{
+    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Parameter %s of %s has list size %s. Reason: %s", parameter, opName,
+                           actual.c_str(), reason);
+    const std::vector<const char*> keys = {"param_name", "op_name", "incorrect_size", "reason"};
+    const std::vector<const char*> values = {parameter, opName, actual.c_str(), reason};
+    REPORT_PREDEFINED_ERR_MSG("EZ0038", keys, values);
+}
 OP_TYPE_REGISTER(ExtendConv2D);
 OP_TYPE_REGISTER(QuantConv3D);
 
@@ -79,11 +91,15 @@ static aclnnStatus ExtendConv2dL0Inner(const aclTensor* input, const aclTensor* 
 {
     L0_DFX(ExtendConv2dL0Inner, input, weight, scale, bias, stride, padding, dilation, groups, offsetx, roundMode);
     if (stride->Size() < DIM_2) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func got stride dim < 2.");
+        ReportConvolutionListSize("QuantConvolution", "strides", std::to_string(stride->Size()).c_str(),
+                                  "At least 2 elements are required for 2D quantized convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     if (dilation->Size() < DIM_2) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func got dilation dim < 2.");
+        ReportConvolutionListSize("QuantConvolution", "dilations", std::to_string(dilation->Size()).c_str(),
+                                  "At least 2 elements are required for 2D quantized convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     aclIntArray* stride4;
@@ -95,8 +111,15 @@ static aclnnStatus ExtendConv2dL0Inner(const aclTensor* input, const aclTensor* 
     stride4 = executor->AllocIntArray(newStrides.data(), QUANT_CONV2D_DIM);
     dilation4 = executor->AllocIntArray(newDilation.data(), QUANT_CONV2D_DIM);
     pad4 = ConstructQuantConvNewPad(padding, executor);
+    if (pad4 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for pad4");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (pad4->Size() != QUANT_CONV2D_PAD_DIM_4) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct quant conv2d new pad failed.");
+        ReportConvolutionListSize("QuantConvolution", "pads", std::to_string(padding->Size()).c_str(),
+                                  "2D quantized convolution padding must contain 2 or 4 elements");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     ge::AscendString originalFormat = op::ToString(input->GetOriginalFormat());
@@ -114,7 +137,7 @@ static aclnnStatus ExtendConv2dL0Inner(const aclTensor* input, const aclTensor* 
                            OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, offsetx, roundMode, tmpPadMode,
                                    tmpEnableHf32, tmpEnableRelu0, tmpEnableRelu1, tmpDualOutput, tmpDtype0, tmpDtype1));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -133,11 +156,15 @@ static aclnnStatus QuantConv3dL0Inner(const aclTensor* input, const aclTensor* w
 {
     L0_DFX(QuantConv3dL0Inner, input, weight, scale, bias, stride, padding, dilation, groups, offsetx, roundMode);
     if (stride->Size() < DIM_3) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func got stride dim < 3.");
+        ReportConvolutionListSize("QuantConvolution", "strides", std::to_string(stride->Size()).c_str(),
+                                  "At least 3 elements are required for 3D quantized convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     if (dilation->Size() < DIM_3) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func got dilation dim < 3.");
+        ReportConvolutionListSize("QuantConvolution", "dilations", std::to_string(dilation->Size()).c_str(),
+                                  "At least 3 elements are required for 3D quantized convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     aclIntArray* stride5;
@@ -148,8 +175,16 @@ static aclnnStatus QuantConv3dL0Inner(const aclTensor* input, const aclTensor* w
     stride5 = executor->AllocIntArray(newStrides.data(), QUANT_CONV3D_DIM);
     dilation5 = executor->AllocIntArray(newDilation.data(), QUANT_CONV3D_DIM);
     pad6 = ConstructQuantConvNewPad(padding, executor);
+    if (pad6 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for pad6");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (pad6->Size() != QUANT_CONV3D_PAD_DIM_6) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct quant conv3d new pad failed.");
+        ReportConvolutionListSize("QuantConvolution", "pads", std::to_string(padding->Size()).c_str(),
+                                  "3D quantized convolution L0 padding must contain 6 elements; use the public API to "
+                                  "expand symmetric padding");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     ge::AscendString originalFormat = op::ToString(input->GetOriginalFormat());
@@ -158,7 +193,7 @@ static aclnnStatus QuantConv3dL0Inner(const aclTensor* input, const aclTensor* w
     auto ret = INFER_SHAPE(QuantConv3D, OP_INPUT(input, weight, scale, bias, nullptr), OP_OUTPUT(output),
                            OP_ATTR(0, stride5, pad6, dilation5, groups, dataFormat, offsetx, roundMode, tmpPadMode));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -178,13 +213,13 @@ const aclTensor* ExtendConv2dNCHW(const aclTensor* input, const aclTensor* weigh
            roundMode);
     auto extendConvOut = executor->AllocTensor(outputDtype, input->GetStorageFormat(), input->GetOriginalFormat());
     if (extendConvOut == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER, "AllocTensor failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocTensor failed.");
         return nullptr;
     }
     auto ret = ExtendConv2dL0Inner(input, weight, scale, bias, stride, padding, dilation, groups, offsetx, roundMode,
                                    extendConvOut, executor);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "ExtendConv2dL0Inner failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "ExtendConv2dL0Inner failed.");
         return nullptr;
     }
     return extendConvOut;
@@ -198,13 +233,13 @@ const aclTensor* QuantConv3dNCDHW(const aclTensor* input, const aclTensor* weigh
            roundMode);
     auto quantConvOut = executor->AllocTensor(outputDtype, input->GetStorageFormat(), input->GetOriginalFormat());
     if (quantConvOut == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER, "AllocTensor failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocTensor failed.");
         return nullptr;
     }
     auto ret = QuantConv3dL0Inner(input, weight, scale, bias, stride, padding, dilation, groups, offsetx, roundMode,
                                   quantConvOut, executor);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "QuantConv3dL0Inner failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "QuantConv3dL0Inner failed.");
         return nullptr;
     }
     return quantConvOut;

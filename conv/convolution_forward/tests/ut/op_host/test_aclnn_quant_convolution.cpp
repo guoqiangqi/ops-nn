@@ -26,6 +26,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 
 #include "opdev/platform.h"
+#include "base/err_mgr.h"
 
 using namespace op;
 using namespace std;
@@ -2389,4 +2390,27 @@ TEST_F(quant_convolution_test, ascend960dt_quant_conv3d_aclnn_weight_nhwc_suppor
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
         // EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
+}
+
+TEST_F(quant_convolution_test, owner_missing_argument_single_formal_report)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    EXPECT_EQ(
+        aclnnQuantConvolutionGetWorkspaceSize(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                              false, nullptr, 1, 0, nullptr, nullptr, &workspaceSize, &executor),
+        ACLNN_ERR_PARAM_NULLPTR);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0024");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    const std::string message(errors[0].error_message.get());
+    EXPECT_TRUE(message.find("bias") != std::string::npos || message.find("x") != std::string::npos) << message;
+    EXPECT_NE(message.find("nullptr"), std::string::npos) << message;
+    EXPECT_NE(message.find("not nullptr"), std::string::npos) << message;
+    EXPECT_NE(message.find("aclnnQuantConvolutionGetWorkspaceSize"), std::string::npos) << message;
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }

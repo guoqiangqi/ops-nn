@@ -62,12 +62,12 @@ using CONV3D_V2_FUNCTION = const aclTensor* (*)(const aclTensor* input, const ac
                                                 const aclIntArray* dilation, int groups, bool useHf32,
                                                 aclOpExecutor* executor);
 
-#define CHECK_NULLPTR(param, ret_value)                                        \
-    do {                                                                       \
-        if ((param) == (nullptr)) {                                            \
-            OP_LOGE(ret_value, "expected %s != nullptr, get nullptr", #param); \
-            return ret_value;                                                  \
-        }                                                                      \
+#define CHECK_NULLPTR(param, ret_value)                                                   \
+    do {                                                                                  \
+        if ((param) == (nullptr)) {                                                       \
+            OP_LOGE_WITHOUT_REPORT(ret_value, "Lower call returned null for %s", #param); \
+            return ret_value;                                                             \
+        }                                                                                 \
     } while (0)
 
 #define REG_L0_FUNCTION_BY_OPTYPE(map, function, functionType) ((map).emplace(functionType, (L0FUNCTION(&(function)))))
@@ -910,7 +910,10 @@ private:
         switch (outputDtype) {
             case DataType::DT_INT8:
             case DataType::DT_FLOAT8_E4M3FN:
-                CHECK_NULLPTR(engine.params.roundMode, ACLNN_ERR_PARAM_NULLPTR);
+                if (engine.params.roundMode == nullptr) {
+                    OP_LOGE_WITH_INVALID_INPUT(engine.entityName, "round_mode");
+                    return ACLNN_ERR_PARAM_NULLPTR;
+                }
                 roundModeStr = std::string(engine.params.roundMode);
                 if (roundModeStr != "rint") {
                     OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "round_mode", roundModeStr, "'rint'");
@@ -918,7 +921,10 @@ private:
                 }
                 break;
             case DataType::DT_HIFLOAT8:
-                CHECK_NULLPTR(engine.params.roundMode, ACLNN_ERR_PARAM_NULLPTR);
+                if (engine.params.roundMode == nullptr) {
+                    OP_LOGE_WITH_INVALID_INPUT(engine.entityName, "round_mode");
+                    return ACLNN_ERR_PARAM_NULLPTR;
+                }
                 roundModeStr = std::string(engine.params.roundMode);
                 if (roundModeStr != "round") {
                     OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "round_mode", roundModeStr, "'round'");
@@ -1229,7 +1235,7 @@ static aclnnStatus CheckQuantConvParams(QuantConvEngine& engine)
     for (size_t i = 0; i < checkList.size(); i++) {
         aclnnStatus ret = checkList[i]->Check(engine);
         if (ret != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quant conv checker failed, index: %zu", i);
+            OP_LOGE_WITHOUT_REPORT(ret, "quant conv checker failed, index=%zu, rc=%d", i, ret);
             return ret;
         }
     }
@@ -1419,7 +1425,7 @@ public:
         if (padding->Size() == QUANT_CONV_3D_PAD_DIM) {
             padding = ViewQuantConv3dPad3dAs6d(padding, executor);
             if (padding == nullptr) {
-                OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d view padding as 6dim failed");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d view padding as 6dim failed");
                 return ACLNN_ERR_RUNTIME_ERROR;
             }
         }
@@ -1456,12 +1462,14 @@ public:
         outputDtype = output->GetDataType();
         auto retContiguous = ContiguousPreProcess(input, weight, scale, bias, executor, is_weight_nz);
         if (retContiguous != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d contiguous preprocess failed");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d contiguous preprocess failed, rc=%d",
+                                   retContiguous);
             return retContiguous;
         }
         auto retTransData = TransDataPreProcess(input, weight, groups, executor, is_weight_nz);
         if (retTransData != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d transdata preprocess failed");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d transdata preprocess failed, rc=%d",
+                                   retTransData);
             return retTransData;
         }
         if (bias->GetDataType() == DataType::DT_BF16 || bias->GetDataType() == DataType::DT_FLOAT16) {
@@ -1501,7 +1509,7 @@ public:
         }
 
         if (quantConvOut == nullptr) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d impl raise an unknown error");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d impl raise an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;
@@ -1520,12 +1528,12 @@ public:
                 CHECK_RET(permPre != nullptr, ACLNN_ERR_INNER_NULLPTR);
                 resConvOut = l0op::Transpose(quantConvOut, permPre, executor);
                 if (resConvOut == nullptr) {
-                    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "l0 func failed, op Transpose returned nullptr");
+                    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "l0 func failed, op Transpose returned nullptr");
                     return ACLNN_ERR_RUNTIME_ERROR;
                 }
                 resConvOut = l0op::ReFormat(resConvOut, op::Format::FORMAT_NCDHW);
                 if (resConvOut == nullptr) {
-                    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "l0 func failed, op ReFormat returned nullptr");
+                    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "l0 func failed, op ReFormat returned nullptr");
                     return ACLNN_ERR_RUNTIME_ERROR;
                 }
             }
@@ -1556,13 +1564,13 @@ public:
         if (padding->Size() == QUANT_CONV_2D_PAD_DIM) {
             padding = ViewQuantConv2dPad2dAs4d(padding, executor);
             if (padding == nullptr) {
-                OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d view padding as 4dim failed");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d view padding as 4dim failed");
                 return ACLNN_ERR_RUNTIME_ERROR;
             }
         }
         auto ret = ContiguousPreProcess(input, weight, scale, bias, executor, false);
         if (ret != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d contiguous preprocess failed");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d contiguous preprocess failed");
             return ret;
         }
 
@@ -1581,7 +1589,7 @@ public:
                                                stride, padding, dilation, groups, offsetx, roundMode, outputDtype,
                                                outputFormat, executor);
         if (quantConvOut == nullptr) {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d impl raise an unknown error");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d impl raise an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;
@@ -1663,25 +1671,25 @@ aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor* input, const 
             quantConvEngine.entityName, input, weight, bias, scale, offset, stride, padding, dilation, transposed,
             outputPadding, groups, offsetx, roundMode, output, false, uniqueExecutor.get());
     if (quantConvImpl == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER, "create quant convolution failed, convolution = nullptr");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "create quant convolution failed, convolution = nullptr");
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus preProcessRet = quantConvImpl->PreProcess();
     if (preProcessRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution run preprocess failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution run preprocess failed, rc=%d", preProcessRet);
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus implRet = quantConvImpl->Impl();
     if (implRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution run impl failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution run impl failed, rc=%d", implRet);
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus postProcessRet = quantConvImpl->PostProcess();
     if (postProcessRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution run impl postprocess failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution run impl postprocess failed, rc=%d", postProcessRet);
         return ACLNN_ERR_INNER;
     }
 
@@ -1725,25 +1733,27 @@ aclnnStatus aclnnQuantConvolutionWeightNzGetWorkspaceSize(
             quantConvEngine.entityName, input, weight, bias, scale, offset, stride, padding, dilation, transposed,
             outputPadding, groups, offsetx, roundMode, output, true, uniqueExecutor.get());
     if (quantConvImpl == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER, "create quant convolution weight nz failed, convolution = nullptr");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "create quant convolution weight nz failed, convolution = nullptr");
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus preProcessRet = quantConvImpl->PreProcess();
     if (preProcessRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run preprocess failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution weight nz run preprocess failed, rc=%d",
+                               preProcessRet);
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus implRet = quantConvImpl->Impl();
     if (implRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run impl failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution weight nz run impl failed, rc=%d", implRet);
         return ACLNN_ERR_INNER;
     }
 
     aclnnStatus postProcessRet = quantConvImpl->PostProcess();
     if (postProcessRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run impl postprocess failed");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "quant convolution weight nz run impl postprocess failed, rc=%d",
+                               postProcessRet);
         return ACLNN_ERR_INNER;
     }
 

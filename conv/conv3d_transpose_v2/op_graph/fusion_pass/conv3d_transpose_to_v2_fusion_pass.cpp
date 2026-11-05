@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "graph/utils/type_utils.h"
 #include "conv3d_transpose_to_v2_fusion_pass.h"
 
 #include <algorithm>
@@ -95,7 +96,7 @@ bool Conv3DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)
 bool Conv3DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
 {
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeDesc(node),
-                OP_LOGE(GetNodeType().GetString(), "Base GetNodeDesc failed"), return false);
+                OP_LOGE_WITHOUT_REPORT(GetNodeType().GetString(), "Base GetNodeDesc failed"), return false);
 
     hasBias = false;
     hasOffsetW = false;
@@ -117,7 +118,7 @@ bool Conv3DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
 bool Conv3DTransposeToV2FusionPass::GetNodeAttrs(const GNode& node)
 {
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
-                OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
+                OP_LOGE_WITHOUT_REPORT(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
 
     outputPadding = DEFAULT_OUTPUT_PADDING;
     offsetX = DEFAULT_OFFSET_X;
@@ -144,18 +145,34 @@ bool Conv3DTransposeToV2FusionPass::CheckDtypeSupported()
     auto yDtype = outputDesc.GetDataType();
 
     OP_CHECK_IF(xDtype == DT_HIFLOAT8 || xDtype == DT_FLOAT8_E4M3FN,
-                OP_LOGE(GetNodeType().GetString(), "x dtype is not supported"), return false);
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    GetNodeType().GetString(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
+                    "This graph replacement does not support DT_HIFLOAT8 or DT_FLOAT8_E4M3FN"),
+                return false);
     OP_CHECK_IF(filterDtype == DT_HIFLOAT8 || filterDtype == DT_FLOAT8_E4M3FN,
-                OP_LOGE(GetNodeType().GetString(), "filter dtype is not supported"), return false);
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    GetNodeType().GetString(), "filter", ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
+                    "This graph replacement does not support DT_HIFLOAT8 or DT_FLOAT8_E4M3FN"),
+                return false);
     OP_CHECK_IF(yDtype == DT_HIFLOAT8 || yDtype == DT_FLOAT8_E4M3FN,
-                OP_LOGE(GetNodeType().GetString(), "y dtype is not supported"), return false);
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    GetNodeType().GetString(), "y", ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                    "This graph replacement does not support DT_HIFLOAT8 or DT_FLOAT8_E4M3FN"),
+                return false);
 
     if (hasBias) {
         auto biasDtype = biasDesc.GetDataType();
         OP_CHECK_IF(biasDtype != DT_FLOAT16 && biasDtype != DT_BF16 && biasDtype != DT_FLOAT,
-                    OP_LOGE(GetNodeType().GetString(), "bias dtype is not supported"), return false);
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(GetNodeType().GetString(), "bias",
+                                                          ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
+                                                          "bias must be DT_FLOAT16, DT_BF16 or DT_FLOAT"),
+                    return false);
         OP_CHECK_IF(biasDtype != filterDtype && biasDtype != DT_FLOAT,
-                    OP_LOGE(GetNodeType().GetString(), "bias dtype must match filter dtype or be float32"),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(GetNodeType().GetString(), "bias and filter",
+                                                           (ge::TypeUtils::DataTypeToSerialString(biasDtype) + " and " +
+                                                            ge::TypeUtils::DataTypeToSerialString(filterDtype))
+                                                               .c_str(),
+                                                           "bias must have the filter dtype or be DT_FLOAT"),
                     return false);
     }
 
@@ -210,7 +227,7 @@ bool Conv3DTransposeToV2FusionPass::CreateFilterTranspose(EsGraphBuilder& builde
 
     OP_CHECK_IF(
         !ConvBackpropFusionUtilsPass::CreateTransposeNode(builder, config, transFilter, transFilterDesc, GetNodeType()),
-        OP_LOGE(GetNodeType().GetString(), "Create filter transpose node failed"), return false);
+        OP_LOGE_WITHOUT_REPORT(GetNodeType().GetString(), "Create filter transpose node failed"), return false);
 
     return true;
 }
@@ -219,13 +236,14 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
 {
     OP_LOGD(GetNodeType().GetString(), "Replacement start");
 
-    OP_CHECK_IF(!GetNodeDesc(convTransposeNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"),
-                return nullptr);
+    OP_CHECK_IF(!GetNodeDesc(convTransposeNode),
+                OP_LOGE_WITHOUT_REPORT(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
 
-    OP_CHECK_IF(!GetNodeAttrs(convTransposeNode), OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"),
-                return nullptr);
+    OP_CHECK_IF(!GetNodeAttrs(convTransposeNode),
+                OP_LOGE_WITHOUT_REPORT(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
 
-    OP_CHECK_IF(!CheckDtypeSupported(), OP_LOGE(GetNodeType().GetString(), "Dtype check failed"), return nullptr);
+    OP_CHECK_IF(!CheckDtypeSupported(), OP_LOGE_WITHOUT_REPORT(GetNodeType().GetString(), "Dtype check failed"),
+                return nullptr);
 
     auto builder = EsGraphBuilder("replacement");
 
@@ -239,7 +257,8 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     if (needTranspose) {
         EsTensorHolder transFilter;
         OP_CHECK_IF(!CreateFilterTranspose(builder, filter, transFilter, transFilterDesc),
-                    OP_LOGE(GetNodeType().GetString(), "Create filter transpose failed"), return nullptr);
+                    OP_LOGE_WITHOUT_REPORT(GetNodeType().GetString(), "Create filter transpose failed"),
+                    return nullptr);
         finalFilter = transFilter;
     }
     EsTensorHolder bias;
@@ -257,7 +276,8 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
                                                convBpAttr.dataFormat.c_str(), outputPadding, offsetX, convBpAttr.hf32);
 
     auto* v2Node = conv3dTransposeV2.GetProducer();
-    OP_CHECK_IF(v2Node == nullptr, OP_LOGE(GetNodeType().GetString(), "Create Conv3DTransposeV2 node failed"),
+    OP_CHECK_IF(v2Node == nullptr,
+                OP_LOGE_WITHOUT_REPORT(GetNodeType().GetString(), "Create Conv3DTransposeV2 node failed"),
                 return nullptr);
 
     v2Node->SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);

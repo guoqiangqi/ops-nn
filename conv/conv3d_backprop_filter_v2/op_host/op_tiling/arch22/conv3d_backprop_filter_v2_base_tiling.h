@@ -112,6 +112,7 @@ protected:
     void InitSinglecoreParam(TilingValueDw& tilingParams);
     void InitCalTilingValue(TilingValueDw& tilingParams);
     void SetTilingValue(TConv3DDwTiling& dwt, const TilingValueDw& tilingParams);
+    ge::graphStatus ValidateLegacyBlockMetadata() const;
     void SetDwTilingFromTbeTiling();
     void PrintTilingData();
 

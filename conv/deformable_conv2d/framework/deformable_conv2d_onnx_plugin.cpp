@@ -80,13 +80,13 @@ static Status ParseParamsNPUDeformableConv2D(const Message* op_src, ge::Operator
     if (set_strides) {
         op_dest.SetAttr("strides", strides);
     } else {
-        OP_LOGE("DeformableConv2D", "onnx DeformableConv2D op has no strides attr.");
+        OP_LOGE_WITH_INVALID_INPUT("DeformableConv2D", "strides");
         return FAILED;
     }
     if (set_pads) {
         op_dest.SetAttr("pads", pads);
     } else {
-        OP_LOGE("DeformableConv2D", "onnx DeformableConv2D op has no pads attr.");
+        OP_LOGE_WITH_INVALID_INPUT("DeformableConv2D", "paddings");
         return FAILED;
     }
 
@@ -154,19 +154,19 @@ static Status ParseOpToGraphDeformableConv2D(const ge::Operator& op, ge::Graph& 
                                 .set_attr_deformable_groups(deformable_groups)
                                 .set_attr_modulated(modulated);
     if (ChangeFormatFromOnnx(DeformableConv2D, 0, ge::FORMAT_NCHW, true) != SUCCESS) {
-        OP_LOGE(GetOpName(op).c_str(), "update input format failed.");
+        OP_LOGE_WITHOUT_REPORT(GetOpName(op).c_str(), "update input format failed.");
         return FAILED;
     }
     if (ChangeFormatFromOnnx(DeformableConv2D, 1, ge::FORMAT_NCHW, true) != SUCCESS) {
-        OP_LOGE(GetOpName(op).c_str(), "update weight format failed.");
+        OP_LOGE_WITHOUT_REPORT(GetOpName(op).c_str(), "update weight format failed.");
         return FAILED;
     }
     if (ChangeFormatFromOnnx(DeformableConv2D, OFFSET_INPUT_INDEX, ge::FORMAT_NCHW, true) != SUCCESS) {
-        OP_LOGE(GetOpName(op).c_str(), "update offset format failed.");
+        OP_LOGE_WITHOUT_REPORT(GetOpName(op).c_str(), "update offset format failed.");
         return FAILED;
     }
     if (ChangeFormatFromOnnx(DeformableConv2D, 0, ge::FORMAT_NCHW, false) != SUCCESS) {
-        OP_LOGE(GetOpName(op).c_str(), "update output format failed.");
+        OP_LOGE_WITHOUT_REPORT(GetOpName(op).c_str(), "update output format failed.");
         return FAILED;
     }
 

@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include "conv3d_dx_v2_basic_block_tiling.h"
 #include "conv3d_backprop_input_v2_base_tiling.h"
 #include "../../../op_kernel/arch22/conv3d_backprop_input_v2_tiling_data.h"
@@ -32,6 +35,17 @@
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_tiling_key.h"
 
 using Ops::NN::GetTbeTiling;
+
+namespace {
+void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+}
+} // namespace
 
 namespace {
 constexpr int32_t BYTE_BLOCK = 32;
@@ -66,7 +80,7 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
     }
 
     if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
-        OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetRunInfoToV2 failed");
         return ge::GRAPH_FAILED;
     }
     // vector 兜底组合（filter 为 NCDHW 原始格式）：无分形数据，TBE cube tiling 无法计算也无需计算，
@@ -74,19 +88,26 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
     auto filterDesc = context_->GetInputDesc(1); // 1 = filter 输入索引
     bool isVecCombo = (filterDesc != nullptr &&
                        ge::GetPrimaryFormat(filterDesc->GetStorageFormat()) == ge::FORMAT_NCDHW);
-    if (!isVecCombo && !GetTbeTiling(context_, tbeTiling_, opType_)) {
-        OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
-        return ge::GRAPH_FAILED;
+    if (!isVecCombo) {
+        const auto tbeResult = GetTbeTilingWithReportStatus(context_, tbeTiling_, opType_);
+        if (!tbeResult.success) {
+            if (tbeResult.failureReported) {
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetTbeTiling provider is unavailable");
+            } else {
+                OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
+            }
+            return ge::GRAPH_FAILED;
+        }
     }
     blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
     dtypeByte_ = runInfo_.a_dtype_bytes;
     coreNum_ = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
 
-    OP_TILING_CHECK(
-        coreNum_ <= 0,
-        CUBE_INNER_ERR_REPORT(this->opName_, "Failed to get valid core number from platform information. core num: %d",
-                              coreNum_),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(coreNum_ <= 0,
+                    ReportConvolutionTilingFailure(this->opName_,
+                                                   "GetShapeAttrsInfo: compiled core_num=" + std::to_string(coreNum_) +
+                                                       "; required >0. Reinitialize platform compile information"),
+                    return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_.conv3DDxTiling);
 
     mmInfo_.mValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w,
@@ -494,7 +515,18 @@ bool Conv3DDXV2BasicBlockTiling::MultiCoreSplitMN(BasicBlockTilingParams& tiling
     // L1合法性兜底
     LegalProtection(tilingParams);
     if (!IsStepL1Valid(tilingParams.stepKa, tilingParams.stepKb, tilingParams)) {
-        OP_LOGE(context_, "params exceed max L1 limit size");
+        const std::string reason = "No valid L1 tiling remains after legal protection: baseM=" +
+                                   std::to_string(tilingParams.baseM) +
+                                   ", baseN=" + std::to_string(tilingParams.baseN) +
+                                   ", baseK=" + std::to_string(tilingParams.baseK) +
+                                   ", stepKa=" + std::to_string(tilingParams.stepKa) +
+                                   ", stepKb=" + std::to_string(tilingParams.stepKb) + ", L1 capacity=" +
+                                   std::to_string(context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->l1_size) +
+                                   " bytes. Check supported shape limits and collect tiling context";
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
         return false;
     }
 

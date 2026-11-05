@@ -42,6 +42,22 @@ if(UT_TEST_ALL OR OP_API_UT)
           ut_main.cpp
           $<$<TARGET_EXISTS:${OP_API_MODULE_NAME}_cases_obj>:$<TARGET_OBJECTS:${OP_API_MODULE_NAME}_cases_obj>>
           )
+  # L0 symbols stay private in the product library. Reuse its single production
+  # object in the test executable to exercise failure propagation without exporting an ABI.
+  if((UT_TEST_ALL OR NOT ASCEND_OP_NAME OR "convolution_forward" IN_LIST ASCEND_OP_NAME)
+      AND TARGET ${OPHOST_NAME}_opapi_obj)
+    get_target_property(_conv_l0_sources ${OPHOST_NAME}_opapi_obj SOURCES)
+    list(FILTER _conv_l0_sources INCLUDE REGEX "/convolution[.]cpp$")
+    list(LENGTH _conv_l0_sources _conv_l0_source_count)
+    if(NOT _conv_l0_source_count EQUAL 1)
+      message(FATAL_ERROR "Convolution L0 UT requires exactly one production convolution.cpp object")
+    endif()
+    set(_conv_l0_objects "$<FILTER:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>,INCLUDE,/convolution[.]cpp[.]o$>")
+    target_sources(${OP_API_UT_EXE} PRIVATE "${_conv_l0_objects}")
+    target_link_libraries(${OP_API_UT_EXE} PRIVATE unified_dlog)
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/convolution_l0_ut_objects.txt"
+        CONTENT "${_conv_l0_objects}\n")
+  endif()
   target_compile_definitions(${OP_API_UT_EXE} PRIVATE
           LOG_CPP
           )

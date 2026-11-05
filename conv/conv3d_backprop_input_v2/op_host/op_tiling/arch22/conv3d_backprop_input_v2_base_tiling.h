@@ -97,7 +97,7 @@ protected:
     ge::graphStatus CheckContext();
     bool AnalyzeDtype() const;
     void InitCompileInfo() const;
-    void SetDxTilingFromTbeTiling();
+    ge::graphStatus SetDxTilingFromTbeTiling();
     void PrintTilingData();
     void PrintTbeTiling();
     int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLits) const;

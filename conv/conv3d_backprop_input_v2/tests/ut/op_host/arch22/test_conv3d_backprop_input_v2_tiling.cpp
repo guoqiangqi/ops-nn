@@ -31,6 +31,36 @@
 #include "test_cube_util.h"
 #include "../../../../op_host/op_tiling/common/conv_backprop_input_context_utils_internal.h"
 
+// Compile the actual loader source under test-only entrypoint names.
+#include "conv/common/op_host/tbe_tiling_api.h"
+#ifndef NN_ENABLE_DLOPEN_LEGACY
+#define OWNER_TEST_DEFINED_DLOPEN
+#define NN_ENABLE_DLOPEN_LEGACY
+#endif
+#define GetTbeTiling OwnerGetTbeTiling
+#define GetTbeTilingWithReportStatus OwnerGetTbeTilingWithReportStatus
+#include "../../../../../common/op_host/tbe_tiling_api.cpp"
+#undef GetTbeTilingWithReportStatus
+#undef GetTbeTiling
+#ifdef OWNER_TEST_DEFINED_DLOPEN
+#undef NN_ENABLE_DLOPEN_LEGACY
+#undef OWNER_TEST_DEFINED_DLOPEN
+#endif
+
+namespace Ops {
+namespace NN {
+namespace Conv {
+// Production helper has external linkage; keep its declaration local to this test.
+bool CheckAttrRange(gert::TilingContext* context, const int64_t* strides, const int64_t* pads, const int64_t* dilations,
+                    const int64_t* groups, optiling::OpTypeV2 opType);
+bool CheckTransposeOutputShape(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
+                               const OtherParams& otherParams);
+} // namespace Conv
+} // namespace NN
+} // namespace Ops
+
+#include "../../../../op_host/op_tiling/arch22/conv3d_dx_v2_vec_tiling.h"
+
 #define SUCCESS 0
 
 using namespace std;
@@ -205,7 +235,8 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
 // the ErrorManager reported the expected predefined error code (EZ00xx) together with the offending field.
 static void TestInputNegativeCase(const string& case_name,
                                   const std::vector<std::pair<string, Ops::NN::AnyValue>>& attrs,
-                                  const string& expect_code, const string& expect_field)
+                                  const string& expect_code, const string& expect_field,
+                                  ge::DataType dtype = ge::DT_BF16, bool requireUnique = false)
 {
     std::cout << "run negative case " << case_name << std::endl;
     (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
@@ -266,10 +297,10 @@ static void TestInputNegativeCase(const string& case_name,
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<void*>(&platform_info))
                       .NodeAttrs(attrs)
-                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D)
-                      .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0)
-                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0)
+                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, dtype, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D)
+                      .NodeInputTd(2, dtype, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0)
                       .CompileInfo(&compile_info)
                       .Workspace(workspace)
                       .TilingData(tiling_data.get())
@@ -277,6 +308,21 @@ static void TestInputNegativeCase(const string& case_name,
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED) << case_name;
+
+    if (requireUnique) {
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U);
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_STREQ(errors[0].error_id.get(), expect_code.c_str());
+        ASSERT_NE(errors[0].error_message, nullptr);
+        const std::string message(errors[0].error_message.get());
+        EXPECT_NE(message.find(expect_field), std::string::npos) << message;
+        EXPECT_NE(message.find("DT_INT32"), std::string::npos) << message;
+        EXPECT_NE(message.find("same dtype"), std::string::npos) << message;
+        EXPECT_NE(message.find("DT_FLOAT16"), std::string::npos) << message;
+        EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+        return;
+    }
 
     auto errMsg = error_message::GetErrMgrErrorMessage();
     ASSERT_NE(errMsg, nullptr) << case_name;
@@ -1341,4 +1387,445 @@ TEST(FrameworkAttrsContract, InputTranspose)
     EXPECT_NE(message.find("ComputeNodeInfo"), std::string::npos) << message;
     EXPECT_NE(message.find("RuntimeAttrs"), std::string::npos) << message;
     EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST(OwnerErrorCodeCoverage, InputDtypePublicFirstReport)
+{
+    TestInputNegativeCase("unsupported_dtype",
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}},
+                          "EZ0021", "out_backprop, filter and y", ge::DT_INT32, true);
+}
+
+TEST(OwnerErrorCodeCoverage, OutputPaddingDtypeFirstReport)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo ownerCompileInfo{};
+    fe::PlatFormInfos ownerPlatform;
+    ASSERT_TRUE(ownerPlatform.Init());
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    gert::StorageShape ownerShape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&ownerShape, &ownerShape, &ownerShape})
+                      .OutputShapes({&ownerShape})
+                      .Workspace(workspace)
+                      .TilingData(tilingData.get())
+                      .CompileInfo(&ownerCompileInfo)
+                      .PlatformInfo(&ownerPlatform)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+    EXPECT_FALSE(Ops::NN::Conv::CheckOutputPaddingDtype("Conv3DTransposeV2", holder.GetContext<gert::TilingContext>(),
+                                                        {0, 0, 1, 0, 0}, false, true));
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0021");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    const std::string message(errors[0].error_message.get());
+    EXPECT_NE(message.find("filter and out_backprop"), std::string::npos) << message;
+    EXPECT_NE(message.find("DT_INT32"), std::string::npos) << message;
+    EXPECT_NE(message.find("output_padding [0, 0, 1, 0, 0]"), std::string::npos) << message;
+    EXPECT_NE(message.find("DT_FLOAT16"), std::string::npos) << message;
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST(OwnerErrorCodeCoverage, TransposeOutputShapeFirstReport)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo ownerCompileInfo{};
+    fe::PlatFormInfos ownerPlatform;
+    ASSERT_TRUE(ownerPlatform.Init());
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    gert::StorageShape ownerShape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&ownerShape, &ownerShape, &ownerShape})
+                      .OutputShapes({&ownerShape})
+                      .Workspace(workspace)
+                      .TilingData(tilingData.get())
+                      .CompileInfo(&ownerCompileInfo)
+                      .PlatformInfo(&ownerPlatform)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+    Ops::NN::Conv::Conv3dBpInputV2RunInfo info{};
+    info.stride_d = info.stride_h = info.stride_w = 1;
+    info.dilation_d = info.dilation_h = info.dilation_w = 1;
+    Ops::NN::Conv::OtherParams params{};
+    params.a_shape.d = params.a_shape.h = params.a_shape.w = 2;
+    params.b_shape.d = params.b_shape.h = params.b_shape.w = 1;
+    params.c_shape.d = params.c_shape.h = params.c_shape.w = 3;
+    EXPECT_FALSE(Ops::NN::Conv::CheckTransposeOutputShape(holder.GetContext<gert::TilingContext>(), info, params));
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0008");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    const std::string message(errors[0].error_message.get());
+    EXPECT_NE(message.find("y DHW"), std::string::npos) << message;
+    EXPECT_NE(message.find("3, 3, 3"), std::string::npos) << message;
+    EXPECT_NE(message.find("2, 2, 2"), std::string::npos) << message;
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST(OwnerErrorCodeCoverage, NullFrameworkContextFirstReport)
+{
+    for (const char* opType : {"Conv3DBackpropInputV2", "Conv3DBackpropFilterV2"}) {
+        (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+        (void)error_message::GetErrMgrRawErrorMessages();
+        const auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+        ASSERT_NE(impl, nullptr);
+        ASSERT_NE(impl->tiling, nullptr);
+        EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U);
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_STREQ(errors[0].error_id.get(), "EZ1008");
+        ASSERT_NE(errors[0].error_message, nullptr);
+        EXPECT_NE(std::string(errors[0].error_message.get()).find("context is null"), std::string::npos);
+        EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+    }
+}
+
+TEST(OwnerErrorCodeCoverage, NullCapabilityProbeDoesNotReport)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_FALSE(Ops::NN::Conv::IsSocVersionFuse(nullptr));
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST(OwnerErrorCodeCoverage, MissingPlatformContractFirstReport)
+{
+    for (const char* opType : {"Conv3DBackpropInputV2", "Conv3DBackpropFilterV2", "Conv3DTransposeV2"}) {
+        (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+        (void)error_message::GetErrMgrRawErrorMessages();
+        Ops::NN::Conv::Conv3DBackpropV2CompileInfo compileInfo{};
+        const char compiledJson[] = "{}";
+        fe::PlatFormInfos platform;
+        ASSERT_TRUE(platform.Init());
+        auto holder = gert::KernelRunContextFaker()
+                          .KernelIONum(2, 1)
+                          .Inputs({const_cast<char*>(compiledJson), &platform})
+                          .Outputs({&compileInfo})
+                          .Build();
+        ASSERT_NE(holder.GetContext<gert::TilingParseContext>(), nullptr) << opType;
+        auto parseContext = holder.GetContext<gert::TilingParseContext>();
+        ASSERT_NE(parseContext->GetInput(1), nullptr);
+        const_cast<gert::Chain*>(parseContext->GetInput(1))->Set(nullptr, nullptr);
+        const auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+        ASSERT_NE(impl, nullptr);
+        ASSERT_NE(impl->tiling_parse, nullptr);
+        EXPECT_EQ(impl->tiling_parse(holder.GetContext<gert::TilingParseContext>()), ge::GRAPH_FAILED) << opType;
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U) << opType;
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_STREQ(errors[0].error_id.get(), "EZ1008") << opType;
+        ASSERT_NE(errors[0].error_message, nullptr);
+        EXPECT_NE(std::string(errors[0].error_message.get()).find("platformInfoPtr is null"), std::string::npos)
+            << opType;
+        EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+    }
+}
+
+TEST(OwnerErrorCodeCoverage, AttributeRangeDelegatesSingleFirstReport)
+{
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> socInfo = {{"cube_vector_combine", "split"}};
+    platform.SetPlatformRes("SoCInfo", socInfo);
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compileInfo{};
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo ownerCompileInfo{};
+    fe::PlatFormInfos ownerPlatform;
+    ASSERT_TRUE(ownerPlatform.Init());
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    gert::StorageShape ownerShape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&ownerShape, &ownerShape, &ownerShape})
+                      .OutputShapes({&ownerShape})
+                      .Workspace(workspace)
+                      .TilingData(tilingData.get())
+                      .CompileInfo(&ownerCompileInfo)
+                      .PlatformInfo(&ownerPlatform)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .PlatformInfo(&platform)
+                      .CompileInfo(&compileInfo)
+                      .Build();
+    for (size_t invalid = 0; invalid < 3; ++invalid) {
+        (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+        (void)error_message::GetErrMgrRawErrorMessages();
+        int64_t strides[] = {1, 1, 1, 1, 1};
+        int64_t pads[] = {0, 0, 0, 0, 0, 0};
+        int64_t dilations[] = {1, 1, 1, 1, 1};
+        int64_t group = 1;
+        if (invalid == 0) {
+            dilations[0] = 2;
+        }
+        if (invalid == 1) {
+            strides[0] = 2;
+        }
+        if (invalid == 2) {
+            pads[0] = -2;
+        }
+        EXPECT_FALSE(Ops::NN::Conv::CheckAttrRange(holder.GetContext<gert::TilingContext>(), strides, pads, dilations,
+                                                   &group, optiling::OpTypeV2::kConv3DBackpropInputV2));
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U) << invalid;
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_STREQ(errors[0].error_id.get(), invalid == 1 ? "EZ0024" : "EZ0026") << invalid;
+        ASSERT_NE(errors[0].error_message, nullptr);
+        const std::string message(errors[0].error_message.get());
+        EXPECT_NE(message.find(invalid == 0 ? "dilation_n" : (invalid == 1 ? "stride_n" : "pad_h")), std::string::npos)
+            << message;
+        EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+    }
+}
+
+static void AssertOwnerInputSingleError(const char* code, const std::vector<std::string>& fields)
+{
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), code);
+    ASSERT_NE(errors[0].error_message, nullptr);
+    const std::string message(errors[0].error_message.get());
+    for (const auto& field : fields) {
+        EXPECT_NE(message.find(field), std::string::npos) << message;
+    }
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST(OwnerErrorCodeCoverage, WorkspaceCapacityFirstReport)
+{
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo ownerCompileInfo{};
+    fe::PlatFormInfos ownerPlatform;
+    ASSERT_TRUE(ownerPlatform.Init());
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(0);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    gert::StorageShape ownerShape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&ownerShape, &ownerShape, &ownerShape})
+                      .OutputShapes({&ownerShape})
+                      .Workspace(workspace)
+                      .TilingData(tilingData.get())
+                      .CompileInfo(&ownerCompileInfo)
+                      .PlatformInfo(&ownerPlatform)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+    ASSERT_NE(holder.GetContext<gert::TilingContext>(), nullptr);
+    Ops::NN::Conv::Conv3DBackpropInputV2Tiling tiling(holder.GetContext<gert::TilingContext>());
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(tiling.GetWorkspaceSize(), ge::GRAPH_FAILED);
+    AssertOwnerInputSingleError("EZ1008", {"GetWorkspaceSizes", "count=1", "current count=0", "capacity"});
+}
+
+TEST(OwnerErrorCodeCoverage, SerializationCapacityFirstReport)
+{
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo ownerCompileInfo{};
+    fe::PlatFormInfos ownerPlatform;
+    ASSERT_TRUE(ownerPlatform.Init());
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingData = gert::TilingData::CreateCap(1);
+    gert::StorageShape ownerShape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&ownerShape, &ownerShape, &ownerShape})
+                      .OutputShapes({&ownerShape})
+                      .Workspace(workspace)
+                      .TilingData(tilingData.get())
+                      .CompileInfo(&ownerCompileInfo)
+                      .PlatformInfo(&ownerPlatform)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+    ASSERT_NE(holder.GetContext<gert::TilingContext>(), nullptr);
+    Ops::NN::Conv::Conv3DBackpropInputV2Tiling tiling(holder.GetContext<gert::TilingContext>());
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(tiling.PostTiling(), ge::GRAPH_FAILED);
+    AssertOwnerInputSingleError("EZ1008", {"memcpy_s", "rc=", "required bytes=", "buffer capacity=1"});
+}
+
+TEST(OwnerErrorCodeCoverage, WeightUbBudgetFirstReport)
+{
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo ownerCompileInfo{};
+    fe::PlatFormInfos ownerPlatform;
+    ASSERT_TRUE(ownerPlatform.Init());
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    gert::StorageShape ownerShape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&ownerShape, &ownerShape, &ownerShape})
+                      .OutputShapes({&ownerShape})
+                      .Workspace(workspace)
+                      .TilingData(tilingData.get())
+                      .CompileInfo(&ownerCompileInfo)
+                      .PlatformInfo(&ownerPlatform)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+    ASSERT_NE(holder.GetContext<gert::TilingContext>(), nullptr);
+    Ops::NN::Conv::Conv3DDXV2VecTiling tiling(holder.GetContext<gert::TilingContext>());
+    tiling.opName_ = "Conv3DBackpropInputV2";
+    tiling.dtypeByte_ = 2;
+    auto& data = tiling.tilingData_.conv3DDxTiling;
+    data.vecScalarOnly = 1;
+    data.useScalarAcc = 0;
+    data.dilatedHk = 128;
+    data.alignedDilatedW = 128;
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(tiling.CheckWeightUbBudget(16384), ge::GRAPH_FAILED);
+    AssertOwnerInputSingleError("EZ0026", {"weightDilated buffer bytes", "32768", "8192", "dilatedHk=128"});
+}
+
+TEST(OwnerErrorCodeCoverage, DilationKernelCombinationFirstReport)
+{
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo ownerCompileInfo{};
+    fe::PlatFormInfos ownerPlatform;
+    ASSERT_TRUE(ownerPlatform.Init());
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    gert::StorageShape ownerShape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&ownerShape, &ownerShape, &ownerShape})
+                      .OutputShapes({&ownerShape})
+                      .Workspace(workspace)
+                      .TilingData(tilingData.get())
+                      .CompileInfo(&ownerCompileInfo)
+                      .PlatformInfo(&ownerPlatform)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+    ASSERT_NE(holder.GetContext<gert::TilingContext>(), nullptr);
+    for (int axis = 0; axis < 3; ++axis) {
+        Ops::NN::Conv::Conv3dBpInputV2RunInfo info{};
+        info.dilation_d = axis == 0 ? 2 : 1;
+        info.dilation_h = axis == 1 ? 2 : 1;
+        info.dilation_w = axis == 2 ? 2 : 1;
+        Ops::NN::Conv::OtherParams params{};
+        params.b_shape.d = params.b_shape.h = params.b_shape.w = 1;
+        (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+        (void)error_message::GetErrMgrRawErrorMessages();
+        EXPECT_FALSE(
+            Ops::NN::Conv::CheckAttrs(holder.GetContext<gert::TilingContext>(), info, "Conv3DBackpropInputV2", params));
+        AssertOwnerInputSingleError("EZ0027",
+                                    {axis == 0 ? "dilation_d and kernel_d" :
+                                                 (axis == 1 ? "dilation_h and kernel_h" : "dilation_w and kernel_w"),
+                                     "2 and 1", "must be 1"});
+    }
+}
+
+TEST(OwnerErrorCodeCoverage, MissingDescriptorMetadataSingleFirstReport)
+{
+    gert::TilingContext context{};
+    ASSERT_EQ(context.GetInputDesc(0), nullptr);
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_FALSE(Ops::NN::Conv::ValidateConvBackpropContext(&context));
+    AssertOwnerInputSingleError("EZ1008", {"input_size", "desc", "context"});
+}
+
+TEST(OwnerErrorCodeCoverage, MissingCoreResourcePropagatesFailure)
+{
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo ownerCompileInfo{};
+    fe::PlatFormInfos ownerPlatform;
+    ASSERT_TRUE(ownerPlatform.Init());
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    gert::StorageShape ownerShape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&ownerShape, &ownerShape, &ownerShape})
+                      .OutputShapes({&ownerShape})
+                      .Workspace(workspace)
+                      .TilingData(tilingData.get())
+                      .CompileInfo(&ownerCompileInfo)
+                      .PlatformInfo(&ownerPlatform)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+    ASSERT_NE(holder.GetContext<gert::TilingContext>(), nullptr);
+    Ops::NN::Conv::Conv3DBackpropInputV2Tiling tiling(holder.GetContext<gert::TilingContext>());
+    tiling.opName_ = "OwnerCoreResource";
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_FAILED);
+    AssertOwnerInputSingleError("EZ1008", {"SetDxTilingFromTbeTiling", "core_num=0", "required >0"});
+}
+
+TEST(OwnerErrorCodeCoverage, MissingLegacyProviderSingleFirstReport)
+{
+    for (bool supported : {false, true}) {
+        Ops::NN::LegacyCommonMgr manager;
+        const bool savedSupported = manager.isSupported_;
+        void* savedHandle = manager.handle_;
+        manager.isSupported_ = supported;
+        manager.handle_ = nullptr;
+        (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+        (void)error_message::GetErrMgrRawErrorMessages();
+        optiling::Conv3dBackpropV2TBETilingData tiling{};
+        const auto result = Ops::NN::LoadAndCallLegacyTiling(manager, nullptr, tiling,
+                                                             optiling::OpTypeV2::kConv3DBackpropInputV2);
+        manager.handle_ = savedHandle;
+        manager.isSupported_ = savedSupported;
+        EXPECT_FALSE(result.success);
+        EXPECT_TRUE(result.failureReported);
+        AssertOwnerInputSingleError(
+            "EZ1008", supported ? std::vector<std::string>{"LegacyGenTbeConvBackwardTiling", "libophost_comm_legacy.so",
+                                                           "missing"} :
+                                  std::vector<std::string>{"unsupported", "libophost_comm_legacy.so", "build target"});
+    }
 }

@@ -30,16 +30,23 @@ static Status ParseParamsConv2DBackpropInput(const ge::Operator& op_src, ge::Ope
     OP_LOGD(op_name.GetString(), "Enter ParseParamsConv2DBackpropInput.");
 
     if (AutoMappingByOpFn(op_src, op) != SUCCESS) {
-        OP_LOGE(op_name.GetString(), "AutoMappingFn failed.");
+        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "AutoMappingFn failed.");
         return FAILED;
     }
 
+    if (op.GetInputsSize() <= static_cast<size_t>(CV_NUM_1)) {
+        OP_LOGE_WITH_INVALID_INPUT(op_name.GetString(), "filter");
+        return FAILED;
+    }
     ge::TensorDesc org_tensor_w = op.GetInputDesc(CV_NUM_1);
     org_tensor_w.SetOriginFormat(ge::FORMAT_HWCN);
     org_tensor_w.SetFormat(ge::FORMAT_HWCN);
     auto ret = op.UpdateInputDesc(CV_NUM_1, org_tensor_w);
 
-    OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update filter format.");
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "failed to update filter format.");
+        return FAILED;
+    };
     OP_LOGD(op_name.GetString(), "update filter format succeeded, now is [%s]",
             ge::TypeUtils::FormatToAscendString(op.GetInputDesc(CV_NUM_1).GetFormat()).GetString());
 

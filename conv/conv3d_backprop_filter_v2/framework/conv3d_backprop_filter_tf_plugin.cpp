@@ -33,7 +33,7 @@ static Status ParseParamsConv3DBackpropFilter(const ge::Operator& op_src, ge::Op
 
     OP_LOGD(op_name.GetString(), "Enter ParseParamsConv3DBackpropFilter.");
     if (AutoMappingByOpFn(op_src, op) != SUCCESS) {
-        OP_LOGE(op_name.GetString(), "AutoMappingFn failed.");
+        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "AutoMappingFn failed.");
         return FAILED;
     }
 
@@ -45,23 +45,40 @@ static Status ParseParamsConv3DBackpropFilter(const ge::Operator& op_src, ge::Op
         }
     }
 
+    if (op.GetInputsSize() <= static_cast<size_t>(kInputIdx0)) {
+        OP_LOGE_WITH_INVALID_INPUT(op_name.GetString(), "x");
+        return FAILED;
+    }
     ge::TensorDesc org_tensor_x = op.GetInputDesc(kInputIdx0);
     org_tensor_x.SetOriginFormat(data_format);
     org_tensor_x.SetFormat(data_format);
     auto ret = op.UpdateInputDesc(kInputIdx0, org_tensor_x);
-    OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update input_x format.");
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "failed to update input_x format.");
+        return FAILED;
+    };
 
+    if (op.GetInputsSize() <= static_cast<size_t>(kInputIdx1)) {
+        OP_LOGE_WITH_INVALID_INPUT(op_name.GetString(), "out_backprop");
+        return FAILED;
+    }
     ge::TensorDesc org_tensor_y = op.GetInputDesc(kInputIdx1);
     org_tensor_y.SetOriginFormat(data_format);
     org_tensor_y.SetFormat(data_format);
     ret = op.UpdateInputDesc(kInputIdx1, org_tensor_y);
-    OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update out_backprop format.");
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "failed to update out_backprop format.");
+        return FAILED;
+    };
 
     ge::TensorDesc org_tensor_w = op.GetOutputDesc(kOutputIdx0);
     org_tensor_w.SetOriginFormat(ge::FORMAT_DHWCN);
     org_tensor_w.SetFormat(ge::FORMAT_DHWCN);
     ret = op.UpdateOutputDesc(kInputIdx0, org_tensor_w);
-    OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update output dw format.");
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "failed to update output dw format.");
+        return FAILED;
+    };
 
     std::string padding;
     std::vector<int32_t> pad_list = {0, 0, 0, 0, 0, 0};

@@ -13,6 +13,9 @@
  * \brief
  */
 #include "tbe_tiling_api.h"
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include "log/log.h"
 #include "legacy_common_manager.h"
 
@@ -20,21 +23,54 @@
 namespace Ops {
 namespace NN {
 #ifdef NN_ENABLE_DLOPEN_LEGACY
-bool GetTbeTiling(gert::TilingContext* context, optiling::Conv3dBackpropV2TBETilingData& tbeTilingForV2,
+namespace {
+void ReportLegacyTilingProviderFailure(const gert::TilingContext* context, const std::string& reason)
+{
+    const char* opName = context == nullptr ? "Conv3DBackprop" : context->GetNodeName();
+    if (opName == nullptr) {
+        opName = "Conv3DBackprop";
+    }
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+}
+
+TbeTilingResult LoadAndCallLegacyTiling(const LegacyCommonMgr& manager, gert::TilingContext* context,
+                                        optiling::Conv3dBackpropV2TBETilingData& tiling,
+                                        const optiling::OpTypeV2 opType)
+{
+    if (!manager.IsSupport()) {
+        ReportLegacyTilingProviderFailure(
+            context, "GetTbeTiling: legacy tiling provider is unsupported for the current build target; "
+                     "required provider=libophost_comm_legacy.so. Use a matching CANN operator package");
+        return {false, true};
+    }
+    using FuncType = bool (*)(gert::TilingContext*, optiling::Conv3dBackpropV2TBETilingData&, optiling::OpTypeV2);
+    static FuncType func = manager.GetFunc<FuncType>("LegacyGenTbeConvBackwardTiling");
+    if (func == nullptr) {
+        ReportLegacyTilingProviderFailure(
+            context, "GetTbeTiling: required symbol LegacyGenTbeConvBackwardTiling is unavailable in "
+                     "libophost_comm_legacy.so; the provider failed to load or the symbol is missing. "
+                     "Check the installed CANN operator package and library paths");
+        return {false, true};
+    }
+    // A dynamic provider's false result has no first-report contract here.
+    return {func(context, tiling, opType), false};
+}
+} // namespace
+
+TbeTilingResult GetTbeTilingWithReportStatus(gert::TilingContext* context,
+                                             optiling::Conv3dBackpropV2TBETilingData& tiling,
+                                             const optiling::OpTypeV2 opType)
+{
+    return LoadAndCallLegacyTiling(LegacyCommonMgr::GetInstance(), context, tiling, opType);
+}
+
+bool GetTbeTiling(gert::TilingContext* context, optiling::Conv3dBackpropV2TBETilingData& tiling,
                   const optiling::OpTypeV2 opType)
 {
-    if (!Ops::NN::LegacyCommonMgr::GetInstance().IsSupport()) {
-        return false;
-    }
-    using FuncType = bool (*)(gert::TilingContext*, optiling::Conv3dBackpropV2TBETilingData&, const optiling::OpTypeV2);
-    const char* symbolName = "LegacyGenTbeConvBackwardTiling";
-    static FuncType func = Ops::NN::LegacyCommonMgr::GetInstance().GetFunc<FuncType>(symbolName);
-    if (func == nullptr) {
-        OP_LOGW("LegacyCommonMgr", "dest func %s pointer is null.", symbolName);
-        return false;
-    } else {
-        return func(context, tbeTilingForV2, opType);
-    }
+    return GetTbeTilingWithReportStatus(context, tiling, opType).success;
 }
 #endif
 } // namespace NN

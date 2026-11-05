@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <base/err_mgr.h>
+#include <base/err_msg.h>
 #include <functional>
 #include <vector>
 
@@ -579,6 +581,27 @@ TEST_F(ADeformableConv2dPassTest, dfm_conv2d_graph_topology)
         SCOPED_TRACE(p.pointName);
         p.run(*this);
     }
+}
+
+TEST_F(ADeformableConv2dPassTest, owner_missing_match_attribute_has_no_formal_error)
+{
+    auto cfg = MakeDfmCfg("dfm_missing_match_attr", DT_FLOAT16, false);
+    cfg.listIntAttrs.erase("strides");
+    auto graph = TestGraph("owner_optional_decomposition")
+                     .SetSocAscend950()
+                     .AddNode(cfg, {0, 1, 2})
+                     .SetOutput(cfg.name)
+                     .Build();
+    CustomPassContext passContext;
+    passContext.SetPassName("owner_optional_decomposition");
+    ADeformableConv2dPass pass({DFM_CONV2D});
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, DFM_CONV2D.GetString()), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "DeformableOffsets"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 0);
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }
 
 #endif

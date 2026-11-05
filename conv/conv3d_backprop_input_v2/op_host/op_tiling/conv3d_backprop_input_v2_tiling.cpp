@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include "arch22/conv3d_backprop_input_v2_base_tiling.h"
 
 #include <map>
@@ -24,16 +27,33 @@
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "error_util.h"
 
+namespace {
+void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+}
+} // namespace
+
 namespace Ops {
 namespace NN {
 namespace Conv {
 
 static ge::graphStatus Conv3DBackpropInputV2TilingFunc(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "context is null"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        context == nullptr,
+        ReportConvolutionTilingFailure(
+            "Conv3DBackpropInputV2", "TilingEntry: context is null; actual=null, required non-null framework context"),
+        return ge::GRAPH_FAILED);
     auto compileInfoPtr = context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "compileInfo is null"),
+    OP_CHECK_IF(compileInfoPtr == nullptr,
+                ReportConvolutionTilingFailure(context->GetNodeName(),
+                                               "TilingFunc: compileInfo is null; actual=null, required non-null "
+                                               "framework resource. Reinitialize platform compile information"),
                 return ge::GRAPH_FAILED);
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
@@ -41,11 +61,17 @@ static ge::graphStatus Conv3DBackpropInputV2TilingFunc(gert::TilingContext* cont
 static ge::graphStatus TilingParseForConv3DBackpropInputV2(gert::TilingParseContext* context)
 {
     auto platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null"),
+    OP_CHECK_IF(platformInfoPtr == nullptr,
+                ReportConvolutionTilingFailure(context->GetNodeName(),
+                                               "TilingParse: platformInfoPtr is null; actual=null, required non-null "
+                                               "framework resource. Reinitialize platform compile information"),
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto compileInfoPtr = context->GetCompiledInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "compileInfo is null"),
+    OP_CHECK_IF(compileInfoPtr == nullptr,
+                ReportConvolutionTilingFailure(context->GetNodeName(),
+                                               "TilingParse: compileInfo is null; actual=null, required non-null "
+                                               "framework resource. Reinitialize platform compile information"),
                 return ge::GRAPH_FAILED);
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
 

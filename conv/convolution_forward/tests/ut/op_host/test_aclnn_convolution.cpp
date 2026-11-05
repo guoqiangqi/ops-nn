@@ -26,6 +26,9 @@
 #include "op_api_ut_common/tensor_desc.h"
 
 #include "opdev/platform.h"
+#include "base/err_mgr.h"
+#include "opdev/make_op_executor.h"
+#include "../../../op_host/op_api/convolution.h"
 
 using namespace op;
 using namespace std;
@@ -5195,4 +5198,59 @@ TEST_F(convolution_test, ascend960dt_test_conv1D_LNC)
 
         // ut.TestPrecision();
     }
+}
+
+TEST_F(convolution_test, owner_missing_input_single_formal_report)
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    EXPECT_EQ(aclnnConvolutionGetWorkspaceSize(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false, nullptr, 1,
+                                               nullptr, 0, &workspaceSize, &executor),
+              ACLNN_ERR_PARAM_NULLPTR);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0024");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    const std::string message(errors[0].error_message.get());
+    EXPECT_NE(message.find("x"), std::string::npos) << message;
+    EXPECT_NE(message.find("nullptr"), std::string::npos) << message;
+    EXPECT_NE(message.find("not nullptr"), std::string::npos) << message;
+    EXPECT_NE(message.find("aclnnConvolutionGetWorkspaceSize"), std::string::npos) << message;
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST_F(convolution_test, owner_l0_list_failure_returns_null)
+{
+    auto executor = CREATE_EXECUTOR();
+    ASSERT_NE(executor.get(), nullptr);
+    auto input = executor->AllocTensor(op::Shape({1, 1, 3, 3}), op::DataType::DT_FLOAT16, op::Format::FORMAT_NCHW);
+    auto weight = executor->AllocTensor(op::Shape({1, 1, 1, 1}), op::DataType::DT_FLOAT16, op::Format::FORMAT_NCHW);
+    ASSERT_NE(input, nullptr);
+    ASSERT_NE(weight, nullptr);
+    const int64_t one[] = {1};
+    const int64_t two[] = {1, 1};
+    const int64_t pad[] = {0, 0};
+    auto invalidStride = executor->AllocIntArray(one, 1);
+    auto validDilation = executor->AllocIntArray(two, 2);
+    auto validPad = executor->AllocIntArray(pad, 2);
+    ASSERT_NE(invalidStride, nullptr);
+    ASSERT_NE(validDilation, nullptr);
+    ASSERT_NE(validPad, nullptr);
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(l0op::Conv2d5HdFp16(input, weight, nullptr, invalidStride, validPad, validDilation, 1, executor.get()),
+              nullptr);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0038");
+    ASSERT_NE(errors[0].error_message, nullptr);
+    const std::string message(errors[0].error_message.get());
+    EXPECT_NE(message.find("strides"), std::string::npos) << message;
+    EXPECT_NE(message.find("1"), std::string::npos) << message;
+    EXPECT_NE(message.find("At least 2"), std::string::npos) << message;
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }

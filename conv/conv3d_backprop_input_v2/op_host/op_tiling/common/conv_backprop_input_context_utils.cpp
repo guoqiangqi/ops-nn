@@ -12,6 +12,9 @@
  * \file conv_backprop_input_context_utils.cpp
  * \brief
  */
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include "conv_backprop_input_context_utils.h"
 #include "conv_backprop_input_context_utils_internal.h"
 #include <cstring>
@@ -27,6 +30,17 @@
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
 
 using namespace optiling::conv_ops_tiling;
+namespace {
+void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+}
+} // namespace
+
 namespace Ops {
 namespace NN {
 namespace Conv {
@@ -81,22 +95,39 @@ bool ValidateConvBackpropContext(const gert::TilingContext* context)
 {
     // 校验输入张量描述是否获取成功
     auto input_size_desc = context->GetInputDesc(INPUT_SIZE_INDEX);
-    OP_CHECK_IF(input_size_desc == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get input_size desc from context fail."), return false);
+    OP_CHECK_IF(
+        input_size_desc == nullptr,
+        ReportConvolutionTilingFailure(
+            context->GetNodeName(), "ValidateConvBackpropContext: get input_size desc from context fail.; actual=null, "
+                                    "required non-null framework metadata. Rebuild the operator context"),
+        return false);
     auto filter_desc = context->GetInputDesc(FILTER_INDEX);
-    OP_CHECK_IF(filter_desc == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get filter desc from context fail."), return false);
+    OP_CHECK_IF(
+        filter_desc == nullptr,
+        ReportConvolutionTilingFailure(context->GetNodeName(),
+                                       "ValidateConvBackpropContext: get filter desc from context fail.; actual=null, "
+                                       "required non-null framework metadata. Rebuild the operator context"),
+        return false);
     auto out_backprop_desc = context->GetInputDesc(OUT_BACKPROP_INDEX);
-    OP_CHECK_IF(out_backprop_desc == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get out_backprop desc from context fail."),
-                return false);
+    OP_CHECK_IF(
+        out_backprop_desc == nullptr,
+        ReportConvolutionTilingFailure(
+            context->GetNodeName(), "ValidateConvBackpropContext: get out_backprop desc from context fail.; "
+                                    "actual=null, required non-null framework metadata. Rebuild the operator context"),
+        return false);
     // 校验输出张量描述是否获取成功
     auto y_desc = context->GetOutputDesc(Y_INDEX);
-    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get y desc from context fail."),
+    OP_CHECK_IF(y_desc == nullptr,
+                ReportConvolutionTilingFailure(
+                    context->GetNodeName(), "ValidateConvBackpropContext: get y desc from context fail.; actual=null, "
+                                            "required non-null framework metadata. Rebuild the operator context"),
                 return false);
     // 校验属性参数获取是否成功
     auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs."),
+    OP_CHECK_IF(attrs == nullptr,
+                ReportConvolutionTilingFailure(
+                    context->GetNodeName(), "ValidateConvBackpropContext: failed to get runtime attrs.; actual=null, "
+                                            "required non-null framework metadata. Rebuild the operator context"),
                 return false);
 
     return true;
@@ -300,14 +331,15 @@ bool CheckAttrRange(gert::TilingContext* context, const int64_t* strides, const 
                     const int64_t* groups, optiling::OpTypeV2 op_type)
 {
     const auto op_name = context->GetNodeName();
-    OP_CHECK_IF(!CheckAttrRangeDilations(context, dilations, op_type), OP_LOGE(op_name, "check dilations range failed"),
-                return false);
-    OP_CHECK_IF(!CheckAttrRangeStrides(context, strides, op_type), OP_LOGE(op_name, "check strides range failed"),
-                return false);
+    OP_CHECK_IF(!CheckAttrRangeDilations(context, dilations, op_type),
+                OP_LOGE_WITHOUT_REPORT(op_name, "check dilations range failed"), return false);
+    OP_CHECK_IF(!CheckAttrRangeStrides(context, strides, op_type),
+                OP_LOGE_WITHOUT_REPORT(op_name, "check strides range failed"), return false);
     // Exclude (pad_u,pad_d,pad_l,pad_r) =-1 while paddings is "SAME"
     if (pads[K_CONV3D_PAD_UP_IDX] != -1 && pads[K_CONV3D_PAD_DOWN_IDX] != -1 && pads[K_CONV3D_PAD_LEFT_IDX] != -1 &&
         pads[K_CONV3D_PAD_RIGHT_IDX] != -1) {
-        OP_CHECK_IF(!CheckAttrRangePads(context, pads), OP_LOGE(op_name, "check pads range failed"), return false);
+        OP_CHECK_IF(!CheckAttrRangePads(context, pads), OP_LOGE_WITHOUT_REPORT(op_name, "check pads range failed"),
+                    return false);
     }
 
     // groups: [1, 2G - 1 ]
@@ -328,7 +360,10 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
     auto attrs = context->GetAttrs();
     auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(K_OUTPUT_PADDING_CONV3D_TRANSPOSE_IDX);
     OP_CHECK_IF(outputPadding == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs."), return false);
+                ReportConvolutionTilingFailure(context->GetNodeName(),
+                                               "CheckTransposeAttr: failed to get output_padding attrs.; actual=null, "
+                                               "required non-null framework metadata. Rebuild the operator context"),
+                return false);
     OP_CHECK_IF(outputPadding->GetSize() != K_ORI_SHAPE_DIM_3D,
                 OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "output_padding",
                                              std::to_string(outputPadding->GetSize()).c_str(), "5"),
@@ -359,7 +394,7 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
     }
     if (attrs->GetAttrNum() > K_OFFSET_X_CONV3D_TRANSPOSE_IDX) {
         const auto offsetX = attrs->GetAttrPointer<int64_t>(K_OFFSET_X_CONV3D_TRANSPOSE_IDX);
-        OP_CHECK_IF(offsetX == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get offsetX attrs"),
+        OP_CHECK_IF(offsetX == nullptr, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get offsetX attrs"),
                     return false);
         if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
             OP_CHECK_IF(
@@ -372,7 +407,8 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
         if (attrs->GetAttrNum() > K_FUSION_MODE_CONV3D_TRANSPOSE_IDX) {
             const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
             OP_CHECK_IF(fusion_mode == nullptr,
-                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get fusion_mode attrs"), return false);
+                        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get fusion_mode attrs"),
+                        return false);
             OP_CHECK_IF(*fusion_mode < 0 || *fusion_mode > 3,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "fusion_mode",
                                                               std::to_string(*fusion_mode).c_str(),
@@ -382,7 +418,7 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
         if (attrs->GetAttrNum() > K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX) {
             const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
             OP_CHECK_IF(y_quant_mode == nullptr,
-                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get quant_mode attrs"), return false);
+                        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get quant_mode attrs"), return false);
             OP_CHECK_IF(*y_quant_mode != 0,
                         OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "y_quant_mode",
                                                   std::to_string(*y_quant_mode).c_str(), "0"),
@@ -777,7 +813,7 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filt
 
     OP_CHECK_IF(!UpdateShapeParams(context, runInfoV2, out_backprop_shape_ncdhw, filter_shape_ncdhw, y_shape_ncdhw,
                                    otherParams),
-                OP_LOGE(op_name, "update shape params failed."), return false);
+                OP_LOGE_WITHOUT_REPORT(op_name, "update shape params failed."), return false);
     return true;
 }
 
@@ -794,7 +830,7 @@ static bool CheckShapeFormatsArchAfter35(const gert::TilingContext* context, siz
                                    enableFractalZ ? "NDHWC or NCDHW or DHWCN or NCHW" : "NDHWC or NCDHW or DHWCN"),
         return false);
     OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index, op_type),
-                OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
+                OP_LOGE_WITHOUT_REPORT(op_name, "Check storage format From Desc fail."), return false);
     return true;
 }
 
@@ -889,11 +925,16 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     const auto filter_shape = context->GetInputShape(filter_input_index);
     const auto y_shape = context->GetOutputShape(Y_INDEX);
     OP_CHECK_IF(out_backprop_desc == nullptr || filter_desc == nullptr || y_desc == nullptr,
-                CUBE_INNER_ERR_REPORT(op_name, "failed to get out_backprop/filter/y tensor desc from context."),
+                OP_LOGE_WITHOUT_REPORT(op_name, "failed to get out_backprop/filter/y tensor desc from context."),
                 return false);
-    OP_CHECK_IF(out_backprop_shape == nullptr || filter_shape == nullptr || y_shape == nullptr,
-                CUBE_INNER_ERR_REPORT(op_name, "failed to get out_backprop/filter/y shape from context."),
-                return false);
+    OP_CHECK_IF(out_backprop_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "out_backprop"), return false);
+    OP_CHECK_IF(filter_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "filter"), return false);
+    OP_CHECK_IF(
+        y_shape == nullptr,
+        ReportConvolutionTilingFailure(
+            op_name, "GetShapeParams: GetOutputShape(y) returned null; actual=null, required non-null output holder. "
+                     "Rebuild the operator context"),
+        return false);
 
     const bool enableFractalZ = EnableLoadB1FractalZ(context, filter_desc->GetStorageFormat(),
                                                      out_backprop_desc->GetDataType(), filter_desc->GetDataType());
@@ -902,7 +943,7 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     }
 
     OP_CHECK_IF(!CalShapeInfoFromDesc(context, filter_input_index, out_backprop_input_index, runInfoV2, otherParams),
-                OP_LOGE(op_name, "Cal Shape Info From Desc fail."), return false);
+                OP_LOGE_WITHOUT_REPORT(op_name, "Cal Shape Info From Desc fail."), return false);
     return true;
 }
 
@@ -966,14 +1007,16 @@ bool CalGroups(gert::TilingContext* context, OtherParams& otherParams, Conv3dBpI
         bool invalidYFormat = runInfoV2.yFormat != ge::FORMAT_NCDHW && runInfoV2.yFormat != ge::FORMAT_NDHWC;
         bool invalidFormat = invalidOutBackpropFormat || invalidFilterFormat || invalidYFormat;
         OP_CHECK_IF(runInfoV2.groups != 1 && invalidFormat,
-                    CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-                                          "When groups(%d) > 1, out_backprop_format[%s] is limited to NCDHW/NDHWC, "
-                                          "y_format[%s] is limited to NCDHW/NDHWC, "
-                                          "filter_format[%s] are limited to NCDHW/NDHWC/DHWCN/FRACTAL_Z.",
-                                          runInfoV2.groups,
-                                          ge::TypeUtils::FormatToSerialString(runInfoV2.outBackpropFormat).c_str(),
-                                          ge::TypeUtils::FormatToSerialString(runInfoV2.yFormat).c_str(),
-                                          ge::TypeUtils::FormatToSerialString(runInfoV2.filterFormat).c_str()),
+                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+                        context->GetNodeName(), "out_backprop, y and filter",
+                        (ge::TypeUtils::FormatToSerialString(runInfoV2.outBackpropFormat) + ", " +
+                         ge::TypeUtils::FormatToSerialString(runInfoV2.yFormat) + " and " +
+                         ge::TypeUtils::FormatToSerialString(runInfoV2.filterFormat))
+                            .c_str(),
+                        FormatString("When groups=%d > 1, out_backprop and y must be NCDHW/NDHWC, "
+                                     "and filter must be NCDHW/NDHWC/DHWCN/FRACTAL_Z",
+                                     runInfoV2.groups)
+                            .c_str()),
                     return false);
     }
     return true;
@@ -997,7 +1040,7 @@ bool CheckAllZero(const T* tensor_data, size_t dim_size)
 bool CheckInputSizeAllZero(const gert::TilingContext* context, bool& allzero)
 {
     auto input_size = context->GetInputTensor(INPUT_SIZE_INDEX);
-    OP_CHECK_IF(input_size == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get input size fail"),
+    OP_CHECK_IF(input_size == nullptr, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "get input size fail"),
                 return false);
     size_t input_size_dim_num = static_cast<size_t>(input_size->GetOriginShape().GetShapeSize());
     OP_CHECK_IF(input_size_dim_num != K_ORI_SHAPE_DIM_3D && input_size_dim_num != K_ORI_SHAPE_DIM_2D,
@@ -1165,7 +1208,7 @@ bool CalPads(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, op
     if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
         op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         OP_CHECK_IF(!HandleConv3DTranspose(context, runInfoV2, otherParams),
-                    OP_LOGE(context, "Failed to process Conv3DTranspose."), return false);
+                    OP_LOGE_WITHOUT_REPORT(context, "Failed to process Conv3DTranspose."), return false);
     }
 
     return CheckCalPads(context, runInfoV2, op_type, otherParams);
@@ -1209,7 +1252,7 @@ bool IsNeedTilingHkWk(gert::TilingContext* context, const Conv3dBpInputV2RunInfo
     uint64_t l1_size = 0;
 
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null."),
+    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "platformInfoPtr is null."),
                 return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1_size);
@@ -1264,7 +1307,7 @@ static bool ValidateFractalZStorageShape(const gert::TilingContext* context, con
         filterInputIndex = OUT_BACKPROP_INDEX;
     }
     const auto filterShape = context->GetInputShape(filterInputIndex);
-    OP_CHECK_IF(filterShape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "filter shape is null"),
+    OP_CHECK_IF(filterShape == nullptr, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "filter shape is null"),
                 return false);
 
     const auto& storageShape = filterShape->GetStorageShape();
@@ -1327,14 +1370,18 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
     const bool enableFractalZGroup = enableFractalZ && runInfoV2.groups > 1;
     // A16W8 fractal_z 当前仅支持 filter 的逻辑 D=1。
     OP_CHECK_IF(enableFractalZ && otherParams.b_shape.d != 1,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-                                      "FRACTAL_Z filter only supports kernel_d == 1, but got kernel_d = %ld.",
-                                      otherParams.b_shape.d),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "filter D",
+                                                      std::to_string(otherParams.b_shape.d).c_str(),
+                                                      "FRACTAL_Z filter requires kernel_d == 1"),
                 return false);
     // A16W8 fractal_z 仅支持完整加载 Hk/Wk。
-    OP_CHECK_IF(enableFractalZ && IsNeedTilingHkWk(context, runInfoV2, otherParams),
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "FRACTAL_Z filter does not support tiling Hk/Wk."),
-                return false);
+    OP_CHECK_IF(
+        enableFractalZ && IsNeedTilingHkWk(context, runInfoV2, otherParams),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "filter HW",
+            FormatString("%ld, %ld", otherParams.b_shape.h, otherParams.b_shape.w).c_str(),
+            "FRACTAL_Z filter requires loading the complete kernel H/W; select a smaller kernel or a supported format"),
+        return false);
 
     // calc real g and check shape
     int32_t dy_c_ori = otherParams.a_shape.c / runInfoV2.groups;
@@ -1461,9 +1508,9 @@ bool CalModifyBackpropPadHW(gert::TilingContext* context, Conv3dBpInputV2RunInfo
 bool CalModify(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams)
 {
     OP_CHECK_IF(!CalModifyBackpropPadD(context, runInfoV2, otherParams),
-                OP_LOGE(context, "Calculate backprop pad d invalid"), return false);
+                OP_LOGE_WITHOUT_REPORT(context, "Calculate backprop pad d invalid"), return false);
     OP_CHECK_IF(!CalModifyBackpropPadHW(context, runInfoV2, otherParams),
-                OP_LOGE(context, "Calculate backprop pad h,w invalid"), return false);
+                OP_LOGE_WITHOUT_REPORT(context, "Calculate backprop pad h,w invalid"), return false);
     return true;
 }
 
@@ -1597,7 +1644,8 @@ bool CheckParamsWithLog(Conv3dBpInputV2RunInfo& runInfoV2, gert::TilingContext* 
     if (!CheckDilationAndStrideRange(op_name, runInfoV2, kDilationUpTmp, kStrideHWUpTmp, kStrideDUpTmp)) {
         return false;
     }
-    OP_CHECK_IF(!CheckPadParamsWithLog(runInfoV2, context), OP_LOGE(op_name, "check pad params failed"), return false);
+    OP_CHECK_IF(!CheckPadParamsWithLog(runInfoV2, context), OP_LOGE_WITHOUT_REPORT(op_name, "check pad params failed"),
+                return false);
     if (!CheckFilterDilationAndPadding(op_name, otherParams)) {
         return false;
     }
@@ -1708,7 +1756,12 @@ bool CheckL1SizeLimit(Conv3dBpInputV2RunInfo& runInfoV2, gert::TilingContext* co
            << context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->l1_size
            << "B, width may exceed limits, actual width: " << std::max(otherParams.c_shape.w, w_value)
            << ", width limit: " << kDimWNormalUp;
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Error msg: %s", ss.str().c_str());
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context->GetNodeName(), "minimum L1 load bytes and expanded width",
+            FormatString("%ld and %ld", a_l1_size + b_l1_size + fill_zero_size,
+                         std::max(otherParams.c_shape.w, w_value))
+                .c_str(),
+            (ss.str() + ". Reduce the input/filter shape or use a supported storage format.").c_str());
         return false;
     }
 
@@ -1827,15 +1880,16 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
     }
 
     const auto out_backprop_desc = context->GetInputDesc(aMatrixIndex);
-    OP_CHECK_IF(out_backprop_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "out_backprop_desc is null"), return false);
+    OP_CHECK_IF(out_backprop_desc == nullptr, OP_LOGE_WITHOUT_REPORT(opName, "out_backprop_desc is null"),
+                return false);
     ge::Format outBackpropFormat = out_backprop_desc->GetStorageFormat();
 
     const auto filter_desc = context->GetInputDesc(bMatrixIndex);
-    OP_CHECK_IF(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "filter_desc is null"), return false);
+    OP_CHECK_IF(filter_desc == nullptr, OP_LOGE_WITHOUT_REPORT(opName, "filter_desc is null"), return false);
     ge::Format filterFormat = filter_desc->GetStorageFormat();
 
     const auto y_desc = context->GetOutputDesc(Y_INDEX);
-    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "y_desc is null"), return false);
+    OP_CHECK_IF(y_desc == nullptr, OP_LOGE_WITHOUT_REPORT(opName, "y_desc is null"), return false);
     ge::Format yFormat = y_desc->GetStorageFormat();
 
     runInfoV2.outBackpropFormat = outBackpropFormat;
@@ -1886,21 +1940,21 @@ bool Conv3DBackpropInputParseFunc(gert::TilingContext* context, optiling::OpType
 
 bool IsSocVersionFuse(const gert::TilingContext* context)
 {
-    const auto op_name = context->GetNodeName();
+    const auto op_name = context == nullptr ? "Conv3DBackpropInputV2" : context->GetNodeName();
     if (context == nullptr) {
-        CUBE_INNER_ERR_REPORT(op_name, "context is null");
+        OP_LOGE_WITHOUT_REPORT(op_name, "context is null");
         return false;
     }
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        CUBE_INNER_ERR_REPORT(op_name, "platformInfoPtr is null");
+        OP_LOGE_WITHOUT_REPORT(op_name, "platformInfoPtr is null");
         return false;
     }
 
     std::string cube_vec_state_str;
     platformInfo->GetPlatformRes("SoCInfo", "cube_vector_combine", cube_vec_state_str);
     if (cube_vec_state_str.empty()) {
-        CUBE_INNER_ERR_REPORT(op_name, "get cube_vector_combine failed");
+        OP_LOGE_WITHOUT_REPORT(op_name, "get cube_vector_combine failed");
         return false;
     }
     if (cube_vec_state_str == "fuse") {
@@ -1923,9 +1977,10 @@ bool CheckTransposeOutputShape(const gert::TilingContext* context, const Conv3dB
                         otherParams.output_padding.output_padding_w + 1;
     OP_CHECK_IF(
         do_expect != otherParams.c_shape.d || ho_expect != otherParams.c_shape.h || wo_expect != otherParams.c_shape.w,
-        OP_LOGE(context->GetNodeName(),
-                "transpose's output shape dhw [%ld,%ld,%ld] is not equal to inferred shape dhw [%ld,%ld,%ld]",
-                otherParams.c_shape.d, otherParams.c_shape.h, otherParams.c_shape.w, do_expect, ho_expect, wo_expect),
+        OP_LOGE_FOR_INVALID_SHAPE(
+            context->GetNodeName(), "y DHW",
+            FormatString("%ld, %ld, %ld", otherParams.c_shape.d, otherParams.c_shape.h, otherParams.c_shape.w).c_str(),
+            FormatString("%ld, %ld, %ld", do_expect, ho_expect, wo_expect).c_str()),
         return false);
     return true;
 }

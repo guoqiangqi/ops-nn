@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include <register/op_impl_registry.h>
 #include <log/log.h>
 #include "op_host/tiling_templates_registry.h"
@@ -21,6 +24,17 @@
 #include "../../op_kernel/conv3d_transpose_v2_tiling_key.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/arch22/conv3d_backprop_input_v2_tiling_data.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch22/conv3d_backprop_input_v2_base_tiling.h"
+
+namespace {
+void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+}
+} // namespace
 
 namespace Ops {
 namespace NN {
@@ -34,12 +48,18 @@ static ge::graphStatus Conv3DTransposeV2TilingFunc(gert::TilingContext* context)
 static ge::graphStatus TilingParseForConv3DTransposeV2(gert::TilingParseContext* context)
 {
     auto platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null."),
+    OP_CHECK_IF(platformInfoPtr == nullptr,
+                ReportConvolutionTilingFailure(context->GetNodeName(),
+                                               "TilingParse: platformInfoPtr is null; actual=null, required non-null "
+                                               "framework resource. Reinitialize platform compile information"),
                 return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto compileInfoPtr = context->GetCompiledInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "compileInfo is null."),
+    OP_CHECK_IF(compileInfoPtr == nullptr,
+                ReportConvolutionTilingFailure(context->GetNodeName(),
+                                               "TilingParse: compileInfo is null; actual=null, required non-null "
+                                               "framework resource. Reinitialize platform compile information"),
                 return ge::GRAPH_FAILED);
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
     compileInfoPtr->core_num = ascendcPlatform.GetCoreNumAic();

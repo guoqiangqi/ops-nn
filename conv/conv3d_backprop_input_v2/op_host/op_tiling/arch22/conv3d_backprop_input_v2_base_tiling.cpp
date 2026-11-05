@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include <map>
 #include <numeric>
 #include <util/math_util.h>
@@ -32,6 +35,17 @@
 #include "conv3d_backprop_input_v2_base_tiling.h"
 
 using Ops::NN::GetTbeTiling;
+
+namespace {
+void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+}
+} // namespace
 
 namespace {
 constexpr int32_t BYTE_BLOCK = 32;
@@ -230,7 +244,7 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
-    OP_TILING_CHECK(!AnalyzeDtype(), CUBE_INNER_ERR_REPORT(opName_, "fail to analyze context info"),
+    OP_TILING_CHECK(!AnalyzeDtype(), OP_LOGE_WITHOUT_REPORT(opName_, "fail to analyze context info"),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -254,11 +268,16 @@ bool Conv3DBackpropInputV2Tiling::IsCapable()
 ge::graphStatus Conv3DBackpropInputV2Tiling::DoOpTiling()
 {
     if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
-        OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetRunInfoToV2 failed");
         return ge::GRAPH_FAILED;
     }
-    if (!GetTbeTiling(context_, tbeTiling_, opType_)) {
-        OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
+    const auto tbeResult = GetTbeTilingWithReportStatus(context_, tbeTiling_, opType_);
+    if (!tbeResult.success) {
+        if (tbeResult.failureReported) {
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetTbeTiling provider is unavailable");
+        } else {
+            OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
+        }
         return ge::GRAPH_FAILED;
     }
     blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
@@ -269,7 +288,10 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::DoOpTiling()
 
 ge::graphStatus Conv3DBackpropInputV2Tiling::DoLibApiTiling()
 {
-    SetDxTilingFromTbeTiling();
+    const auto ret = SetDxTilingFromTbeTiling();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -287,14 +309,24 @@ uint64_t Conv3DBackpropInputV2Tiling::GetTilingKey() const
 ge::graphStatus Conv3DBackpropInputV2Tiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (workspaces == nullptr) {
+        const std::string reason = "GetWorkspaceSizes failed: required workspace count=1, current count=" +
+                                   std::to_string(context_->GetWorkspaceNum()) +
+                                   "; framework workspace holder is missing or its capacity is insufficient. Rebuild "
+                                   "the tiling context";
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    };
 
     // 框架预留16M
     workspaces[0] = WORKSIZE;
 
     // 仅在支持TBE的架构上，dx融合输出transdata时，需要分配临时GM空间
     OP_TILING_CHECK(context_->GetOutputDesc(Y_INDEX) == nullptr,
-                    CUBE_INNER_ERR_REPORT(opName_, "failed to get y tensor desc from context"),
+                    OP_LOGE_WITHOUT_REPORT(opName_, "failed to get y tensor desc from context"),
                     return ge::GRAPH_FAILED);
     if (context_->GetOutputDesc(Y_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) {
         size_t singleCoreUsrSpaceSize = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()
@@ -315,7 +347,14 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            &tilingData_, tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        const std::string reason = "PostTiling memcpy_s failed: rc=" + std::to_string(ret) +
+                                   ", required bytes=" + std::to_string(tilingDataSize) +
+                                   ", buffer capacity=" + std::to_string(context_->GetRawTilingData()->GetCapacity()) +
+                                   ". Rebuild the tiling buffer with sufficient capacity";
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
@@ -338,7 +377,10 @@ bool Conv3DBackpropInputV2Tiling::AnalyzeDtype() const
     OP_TILING_CHECK(
         context_->GetInputDesc(aMatrixesIndex) == nullptr || context_->GetInputDesc(bMatrixesIndex) == nullptr ||
             context_->GetOutputDesc(Y_INDEX) == nullptr,
-        CUBE_INNER_ERR_REPORT(opName_, "failed to get out_backprop/filter/y tensor desc from context"), return false);
+        ReportConvolutionTilingFailure(
+            opName_, "Conv3DBackpropInputV2Tiling::AnalyzeDtype: failed to get out_backprop/filter/y tensor desc from "
+                     "context; actual=null, required non-null framework metadata. Rebuild the operator context"),
+        return false);
     ge::DataType aDtype = context_->GetInputDesc(aMatrixesIndex)->GetDataType();
     ge::DataType bDtype = context_->GetInputDesc(bMatrixesIndex)->GetDataType();
     ge::DataType cDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
@@ -347,12 +389,12 @@ bool Conv3DBackpropInputV2Tiling::AnalyzeDtype() const
         !((aDtype == ge::DT_BF16 && bDtype == ge::DT_BF16 && cDtype == ge::DT_BF16) ||
           (aDtype == ge::DT_FLOAT && bDtype == ge::DT_FLOAT && cDtype == ge::DT_FLOAT) ||
           (aDtype == ge::DT_FLOAT16 && bDtype == ge::DT_FLOAT16 && cDtype == ge::DT_FLOAT16)),
-        CUBE_INNER_ERR_REPORT(
-            opName_,
-            "x/weight/y only supports DT_BF16/DT_FLOAT16/DT_FLOAT dtype, get actual aDtype[%s] bDtype[%s] cDtype[%s]",
-            ge::TypeUtils::DataTypeToAscendString(aDtype).GetString(),
-            ge::TypeUtils::DataTypeToAscendString(bDtype).GetString(),
-            ge::TypeUtils::DataTypeToAscendString(cDtype).GetString()),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            opName_, "out_backprop, filter and y",
+            (ge::TypeUtils::DataTypeToSerialString(aDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(bDtype) +
+             " and " + ge::TypeUtils::DataTypeToSerialString(cDtype))
+                .c_str(),
+            "out_backprop, filter and y must have the same dtype, selected from DT_BF16, DT_FLOAT16 and DT_FLOAT"),
         return false);
     return true;
 }
@@ -957,7 +999,7 @@ static bool HitTilingKnowledgeMap(const int32_t coreNum, const uint32_t dtypeByt
     return isHitKnowledgeMap;
 }
 
-void Conv3DBackpropInputV2Tiling::SetDxTilingFromTbeTiling()
+ge::graphStatus Conv3DBackpropInputV2Tiling::SetDxTilingFromTbeTiling()
 {
     TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     TilingValue tilingParams;
@@ -980,9 +1022,10 @@ void Conv3DBackpropInputV2Tiling::SetDxTilingFromTbeTiling()
     coreNum_ = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
 
     OP_TILING_CHECK(coreNum_ <= 0,
-                    CUBE_INNER_ERR_REPORT(
-                        opName_, "Failed to get valid core number from platform information. core num: %d", coreNum_),
-                    return);
+                    ReportConvolutionTilingFailure(
+                        opName_, "SetDxTilingFromTbeTiling: compiled core_num=" + std::to_string(coreNum_) +
+                                     "; required >0. Reinitialize platform compile information"),
+                    return ge::GRAPH_FAILED);
     bool useBasicBlockHit = false;
     bool isHitKnowledgeMap = HitTilingKnowledgeMap(coreNum_, dtypeByte_, runInfo_.real_g, key, tilingParams,
                                                    useBasicBlockHit);
@@ -996,6 +1039,7 @@ void Conv3DBackpropInputV2Tiling::SetDxTilingFromTbeTiling()
     }
     SetRunInfoTiling(dxt);
     SetTilingValue(dxt, tilingParams);
+    return ge::GRAPH_SUCCESS;
 }
 
 void Conv3DBackpropInputV2Tiling::PrintTilingData()

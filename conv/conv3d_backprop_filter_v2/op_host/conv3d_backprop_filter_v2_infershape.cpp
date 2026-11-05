@@ -12,7 +12,21 @@
  * \file conv3d_backprop_filter_v2_infershape.cpp
  * \brief
  */
+#include <string>
+#include <vector>
+#include "op_common/log/log.h"
 #include "common/op_host/conv_backprop_infershape.h"
+
+namespace {
+void ReportConvolutionInferFailure(const char* opName, const std::string& reason)
+{
+    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
+    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {safeOpName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", keys, values);
+}
+} // namespace
 
 namespace Ops {
 namespace NN {
@@ -32,20 +46,24 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
         return ret;
     }
 
-    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE_WITHOUT_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
     auto y_shape = context->GetOutputShape(0);
-    OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "y shape"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(y_shape == nullptr, OP_LOGE_WITHOUT_REPORT("", "Get %s failed", "y shape"), return ge::GRAPH_FAILED);
 
     const auto runtime_attrs = context->GetAttrs();
-    OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        runtime_attrs == nullptr,
+        ReportConvolutionInferFailure(
+            context->GetNodeName(), "InferShapeForDepthwiseConv2DBackpropFilter: failed to get runtime attrs; "
+                                    "actual=null, required non-null framework metadata. Rebuild the operator context"),
+        return ge::GRAPH_FAILED);
     if (runtime_attrs->GetAttrNum() <= FROM_DEPTHWISE_INDEX) {
         return ret;
     }
 
     const bool* from_depthwise = runtime_attrs->GetAttrPointer<bool>(FROM_DEPTHWISE_INDEX);
     OP_CHECK_IF(from_depthwise == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs from_depthwise"),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get runtime attrs from_depthwise"),
                 return ge::GRAPH_FAILED);
 
     if (!*from_depthwise) {
@@ -54,7 +72,10 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
 
     OP_LOGD(context->GetNodeName(), "transfer from DepthwiseConv2DBackpropFilter, need to reset y shape");
     const auto y_desc = context->GetOutputDesc(0);
-    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"),
+    OP_CHECK_IF(y_desc == nullptr,
+                ReportConvolutionInferFailure(
+                    context->GetNodeName(), "InferShapeForDepthwiseConv2DBackpropFilter: y desc is null; actual=null, "
+                                            "required non-null framework metadata. Rebuild the operator context"),
                 return ge::GRAPH_FAILED);
     const auto y_format = y_desc->GetOriginFormat();
     if (y_format == ge::FORMAT_NCDHW) {
@@ -72,7 +93,7 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
 static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext* context)
 {
     auto const_tensor = context->GetInputTensor(1);
-    OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
+    OP_CHECK_IF(const_tensor == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "filter_size"),
                 return ge::GRAPH_FAILED);
     size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
 
@@ -103,8 +124,17 @@ static ge::graphStatus InferDataTypeForConv3DBackpropFilterV2(gert::InferDataTyp
     OP_LOGD(context->GetNodeName(), "InferDataTypeForConv3DBackpropFilterV2 enter");
     // V2 kernel仅注册fp32-y组合，输出固定fp32；声明dtype由fusion pass插入的Cast节点恢复
     ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_FLOAT);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
-                return ge::GRAPH_FAILED);
+    if (ret != ge::GRAPH_SUCCESS) {
+        const char* name = context->GetNodeName() == nullptr ? "Conv3DBackpropFilterV2" : context->GetNodeName();
+        const std::string reason = "InferDataType: SetOutputDataType(index=0, dtype=DT_FLOAT) failed; rc=" +
+                                   std::to_string(ret) +
+                                   "; required output dtype holder is missing. Rebuild the operator context";
+        OP_LOGE_WITHOUT_REPORT(name, "%s", reason.c_str());
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {name, reason.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1009", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "InferDataTypeForConv3DBackpropFilterV2 end");
     return ge::GRAPH_SUCCESS;
 }

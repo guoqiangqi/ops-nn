@@ -85,10 +85,11 @@ static aclnnStatus InputTransProcess(const aclTensor*& inputTensor, const string
 {
     // API输入预处理 l0 InputTensor -> l0op::Contiguous -> l0op::Transpose -> inputTensor
     inputTensor = l0op::Contiguous(inputTensor, executor);
-    OP_CHECK(inputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
-                     tensorName.c_str()),
-             return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK(
+        inputTensor != nullptr,
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                               "The input preprocess failed, %s with Contiguous return nullptr.", tensorName.c_str()),
+        return ACLNN_ERR_INNER_NULLPTR);
 
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch != NpuArch::DAV_3510 || tensorName != "weight") {
@@ -97,8 +98,9 @@ static aclnnStatus InputTransProcess(const aclTensor*& inputTensor, const string
         CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputTensor = l0op::Transpose(inputTensor, perm, executor);
         OP_CHECK(inputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Transpose return nullptr.",
-                         tensorName.c_str()),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "The input preprocess failed, %s with Transpose return nullptr.",
+                                        tensorName.c_str()),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -183,10 +185,11 @@ static aclnnStatus InputProcess(const aclTensor*& inputTensor, const string& ten
 {
     // API输入预处理 l0 InputTensor -> l0op::Contiguous -> inputTensor
     inputTensor = l0op::Contiguous(inputTensor, executor);
-    OP_CHECK(inputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
-                     tensorName.c_str()),
-             return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK(
+        inputTensor != nullptr,
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                               "The input preprocess failed, %s with Contiguous return nullptr.", tensorName.c_str()),
+        return ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
 }
@@ -222,12 +225,14 @@ static aclnnStatus ResultViewProcess(DeformableConv2dInputTensor& inputTensor, C
         CHECK_RET(outPermArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
         resultTensor.out = l0op::Transpose(resultTensor.out, outPermArray, executor);
         OP_CHECK(resultTensor.out != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, out with Transpose return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "The output viewprocess failed, out with Transpose return nullptr."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
     auto resultOut = l0op::ViewCopy(resultTensor.out, outputTensor.out, executor);
     OP_CHECK(resultOut != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, out with ViewCopy return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "The output viewprocess failed, out with ViewCopy return nullptr."),
              return ACLNN_ERR_INNER_NULLPTR);
 
     if (outputTensor.deformOutOptional != nullptr) {
@@ -240,16 +245,17 @@ static aclnnStatus ResultViewProcess(DeformableConv2dInputTensor& inputTensor, C
             auto perm = executor->AllocIntArray(deformOutPerm, 4);
             CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
             resultTensor.deformOutOptional = l0op::Transpose(resultTensor.deformOutOptional, perm, executor);
-            OP_CHECK(resultTensor.deformOutOptional != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                             "The output viewprocess failed, deformableOut with Transpose return nullptr."),
-                     return ACLNN_ERR_INNER_NULLPTR);
+            OP_CHECK(
+                resultTensor.deformOutOptional != nullptr,
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                       "The output viewprocess failed, deformableOut with Transpose return nullptr."),
+                return ACLNN_ERR_INNER_NULLPTR);
         }
         auto resultDeformableOut = l0op::ViewCopy(resultTensor.deformOutOptional, outputTensor.deformOutOptional,
                                                   executor);
         OP_CHECK(resultDeformableOut != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The output viewprocess failed, deformableOut with ViewCopy return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "The output viewprocess failed, deformableOut with ViewCopy return nullptr."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
@@ -287,11 +293,13 @@ static aclnnStatus DeformableConv2dV2(DeformableConv2dInputTensor& inputTensor, 
     auto deformOut = l0op::DeformableOffsetsNHWC(inputTensor.input, inputTensor.offset, params.kernelSize,
                                                  outputTensor.out->GetDataType(), params.stride, params.padding,
                                                  params.dilation, params.deformableGroups, params.modulated, executor);
+    CHECK_RET(deformOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     int64_t deformOutPerm[4] = {0, 3, 1, 2};
     auto perm = executor->AllocIntArray(deformOutPerm, 4);
     CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
     deformOut = l0op::Transpose(deformOut, perm, executor);
-    OP_CHECK(deformOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "DeformableOut with Transpose return nullptr."),
+    OP_CHECK(deformOut != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "DeformableOut with Transpose return nullptr."),
              return ACLNN_ERR_INNER_NULLPTR);
     const_cast<aclTensor*>(deformOut)->SetStorageFormat(Format::FORMAT_NCHW);
     const_cast<aclTensor*>(deformOut)->SetOriginalFormat(Format::FORMAT_NCHW);
