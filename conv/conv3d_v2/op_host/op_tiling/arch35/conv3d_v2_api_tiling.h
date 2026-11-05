@@ -39,7 +39,8 @@ inline bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weigh
     // k0 取标准表（fp16/bf16=16、fp32=8、int8/hif8/fp8=32，与 kernel 侧 C0_SIZE/sizeof(WeightT) 同口径）；
     // 5HD 转置统一按 16 通道分组（fp32 相邻 2 个 c1 拼一组），8 位档整 c1（32 通道）驻留，
     // 故最小转置组宽 c0 = max(k0, 16)
-    const uint64_t k0 = static_cast<uint64_t>(CUBE_MKN_MAP.GetMKN(weightDtype, MKN_K_IDX));
+    const uint64_t k0 = static_cast<uint64_t>(
+        CUBE_MKN_MAP.GetMKN(weightDtype, optiling::conv_ops_tiling::MKN_K_IDX));
     const uint64_t c0 = k0 > 16U ? k0 : 16U;
     const uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * dtypeSize;
     // repeatTimes = m（每行占的 DB 数）承担行内 DB 遍历，受指令 uint8 上限 255 约束，超限不使能
