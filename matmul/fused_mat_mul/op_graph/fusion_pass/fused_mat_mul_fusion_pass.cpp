@@ -33,9 +33,11 @@
  *
  * The s8s4 path reuses the open-sourced PostCube utils (common/op_graph/cube_utils, the renamed
  * FixPipe capability) to fold the post op chain into a FixPipe node and then replace
- * {matmul + FixPipe} with a single FusedMatMul node; the Relu->AscendQuant chain swap and the
- * forbidden-node ability flag are provided by the canndev collaboration passes (see the notes
- * before the s8s4 section).
+ * {matmul + FixPipe} with a single FusedMatMul node. The graph-order [Relu, AscendQuant] chain
+ * folds the Relu only (the postcube units require the quant before the activation): the trailing
+ * AscendQuant is then absorbed into the FusedMatMul(relu_quant) replace (the canndev
+ * TransferOpToFusedMatMul semantics), while the forbidden-node ability flag stays provided by
+ * the canndev FixPipeAbilityProcessPass (see the notes before the s8s4 section).
  */
 
 #include "fused_mat_mul_fusion_pass.h"
@@ -74,6 +76,21 @@ using namespace ge::es;
 using namespace ge::fusion;
 using namespace fe;
 
+namespace fe {
+// The FE resolved precision mode holder (libaicore_utils): the same fe::Configuration::
+// GetPrecisionModeStr() the canndev FusedMatMulFusionPass reads (the explicit option, the v2
+// option form and the FE default branches, every signal lazily read inside). Declared WEAK on
+// purpose: the UT link interposes a strong definition of the same symbol (reading the injected
+// option map, the same interposition pattern as CustomPassContext::GetOptionValue), while the
+// plugin runtime resolves it from libaicore_utils - always loaded in-process (the
+// SetDefaultPrecisionMode / GetPrecisionModeFromGraph device logs come from this very lib).
+// The null case only guards a hypothetical runtime without the lib.
+class Configuration {
+public:
+    static std::string GetPrecisionModeStr() __attribute__((weak));
+};
+} // namespace fe
+
 namespace ops {
 namespace {
 
@@ -101,6 +118,7 @@ constexpr size_t kMatmulDimNum = 2;
 constexpr int64_t kMaxMergedMDim = INT32_MAX;
 constexpr int64_t kFmmX3InputIdx = 3;          // FusedMatMul.x3 (quant scale/offset scalar)
 constexpr int64_t kPostCubeQuantScale0Idx = 2; // FixPipe.quant_scale_0
+constexpr int64_t kFmmQuantInputStrategy = 21; // canndev FMM_QUANT_INPUT_STRATEGY (SetQuantOffsetScale)
 constexpr size_t kReluQuantChainOpNum = 2;     // op count of the [Relu, AscendQuant] post-cube chain
 
 // x1/x2/out/bias dtype combinations: DAV_3510 supports fp16/bf16/fp32(hf32), s8s4 fp16 only
@@ -651,14 +669,39 @@ Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
 // set by the canndev FixPipeAbilityProcessPass (FORBIDDEN_CLOSE, always runs) and consumed by
 // the PostCubeUtils::GetPostCubeNodeList entry, the same collaboration the canndev pass relies on.
 
+// The resolved session precision mode via the FE (the exact fe::Configuration::
+// GetPrecisionModeStr() call the canndev pass makes): the explicit option (the
+// ge.exec.precision_mode / ge.exec.precision_mode_v2 keys, the v2 form included) or the FE
+// default branches (inference -> force_fp16, train -> must_keep_origin_dtype /
+// allow_fp32_to_fp16). Every signal is lazily read inside the FE (the session context options
+// via GetGeContextValue and the platform info), so the resolution needs no FE
+// pre-initialization and is timing-independent for the pass.
+// The device evidence for this single channel: with BOTH the option and the graph attr unset,
+// SetDefaultPrecisionMode resolves empty -> default[0] (force_fp16) inside the FE while
+// fe::FeGraphUtils::GetPrecisionModeFromGraph itself reads -1 from the graph and falls back to
+// this same internal resolution - no other channel carries the mode there.
+std::string ResolvePrecisionModeStr()
+{
+    using FeGetPrecisionModeStrFn = std::string (*)();
+    auto feGetPrecisionModeStr = static_cast<FeGetPrecisionModeStrFn>(&fe::Configuration::GetPrecisionModeStr);
+    if (feGetPrecisionModeStr != nullptr) {
+        return feGetPrecisionModeStr();
+    }
+    return "";
+}
+
 // Under force_fp16 on DAV_5102, the whole-FP32 chain is temporarily reduced to FP16 so the
 // dtype check can pass (the FE inserts the conversion nodes later); the descs are restored on
 // destruction when the fusion is rejected (RAII), aligned with canndev Fp16FusionPreparation.
 class Fp16FusionPreparation {
 public:
     Fp16FusionPreparation(const GNodePtr& matmulNode, const GNodePtr& reluNode, const GNodePtr& quantNode,
-                          const CustomPassContext& passContext)
-        : matmulNode_(matmulNode), reluNode_(reluNode), quantNode_(quantNode), passContext_(passContext)
+                          const CustomPassContext& passContext, const std::string& precisionMode)
+        : matmulNode_(matmulNode),
+          reluNode_(reluNode),
+          quantNode_(quantNode),
+          passContext_(passContext),
+          precisionMode_(precisionMode)
     {}
 
     ~Fp16FusionPreparation()
@@ -678,7 +721,7 @@ public:
     void Prepare()
     {
         // Only a consistently FP32 chain under force_fp16 needs the preparation.
-        if (GetPrecisionModeStr(passContext_) != kFp16FusionPrecisionMode || !CanReducePrecision(matmulNode_) ||
+        if (precisionMode_ != kFp16FusionPrecisionMode || !CanReducePrecision(matmulNode_) ||
             !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
             return;
         }
@@ -826,14 +869,17 @@ private:
     GNodePtr reluNode_;
     GNodePtr quantNode_;
     const CustomPassContext& passContext_;
+    std::string precisionMode_;
     std::vector<DescBackup> descBackups_;
     bool committed_ = false;
 };
 
-// The Relu->AscendQuant swap is NOT inlined: it is carried by the canndev FixPipeReluQuantPass
-// (a builtin pass scheduled before the ops-nn plugin passes). The postcube units require the
-// quant (pre_conv) before the activation (pre_act), so the chain matching below consumes the
-// already-swapped graph.
+// The Relu->AscendQuant swap never applies to a matmul head: the canndev FixPipeReluQuantPass
+// white list is Conv2D/Conv2DTranspose only, so the graph-order [Relu, AscendQuant] chain is the
+// production form (the swapped [AscendQuant, Relu] order is also accepted when some producer
+// already emits it). The postcube units require the quant (pre_conv) before the activation
+// (pre_act), so the graph-order chain folds the Relu only and ReplacePostCubeWithFusedMatMul
+// absorbs the trailing AscendQuant for the full relu_quant fusion.
 
 // Get the in-graph GNodePtr of the matmul node: the PostCube utils works on GNodePtr, resolve it
 // through the first output node and back to its input source (same way as the conv pass does).
@@ -1062,10 +1108,34 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
         return FAILED;
     }
 
+    // The trailing AscendQuant of the graph-order [Relu, AscendQuant] chain: the postcube units
+    // require the quant (pre_conv) before the activation (pre_act) and the unit walk is
+    // forward-only, so the chain folds the Relu only and the FixPipe output feeds the original
+    // AscendQuant. canndev never swaps a matmul chain (the FixPipeReluQuantPass white list is
+    // Conv2D/Conv2DTranspose only); it derives relu_quant from the matched pattern instead and
+    // absorbs this trailing quant in TransferOpToFusedMatMul (the FusedMatMul output takes over
+    // the quant output and the x3 scalar is built from the quant scale/offset attrs with
+    // FMM_QUANT_INPUT_STRATEGY=21). The single-consumer gate matches the canndev pattern
+    // requirement that the intermediate Relu is exclusively consumed by the quant.
+    GNodePtr trailingQuantNode = nullptr;
+    auto fixPipeConsumers = postCubeNode->GetOutDataNodesAndPortIndexs(0);
+    if (fixPipeConsumers.size() == 1 && fixPipeConsumers[0].first != nullptr) {
+        AscendString consumerType;
+        if (fixPipeConsumers[0].first->GetType(consumerType) == GRAPH_SUCCESS && consumerType == kOpTypeAscendQuant) {
+            trailingQuantNode = fixPipeConsumers[0].first;
+        }
+    }
+
     std::vector<AscendString> fusionOpList;
     FUSION_PASS_CHECK(postCubeNode->GetAttr(kAttrFusionOpList, fusionOpList) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get fusion_op_list from FixPipe failed."), return FAILED);
-    const std::string fusedOpType = GetFusedOpTypeFromChain(fusionOpList);
+    std::string fusedOpType = GetFusedOpTypeFromChain(fusionOpList);
+    // The partial [Relu] fold of a graph-order [Relu, AscendQuant] chain fuses as relu_quant
+    // (aligned with the canndev fused_op_type derived from the matched pattern, not from the
+    // folded op list).
+    if (trailingQuantNode != nullptr && fusedOpType == kFusedOpTypeRelu) {
+        fusedOpType = kFusedOpTypeReluQuant;
+    }
     FUSION_PASS_CHECK(fusedOpType.empty(), OPS_LOG_E(kPassName, "Fusion op list is not supported by FusedMatMul."),
                       return FAILED);
 
@@ -1087,13 +1157,28 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
         FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
                           OPS_LOG_E(kPassName, "Failed to get bias input desc."), return FAILED);
     }
+    if (trailingQuantNode != nullptr) {
+        // The trailing quant was not folded by the postcube utils: build the x3 scalar provider
+        // (offset const + scale const + SetQuantOffsetScale) and wire it into the FixPipe
+        // quant_scale_0 input, the same scalar the utils' Strategy21 creates for a folded
+        // quant, so the boundary transfer below maps it onto FusedMatMul.x3.
+        auto functionParam = std::make_shared<PostCubeFunctionParam>("quant_scale_0", postCubeNode,
+                                                                     static_cast<uint32_t>(kPostCubeQuantScale0Idx));
+        PostCubeAddInputBase addInput;
+        FUSION_PASS_CHECK(addInput.CreateScalarInputNode(*graph, functionParam, trailingQuantNode,
+                                                         kFmmQuantInputStrategy) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Create the x3 scalar input from the trailing quant failed."),
+                          return FAILED);
+    }
     if (hasX3) {
         FUSION_PASS_CHECK(postCubeNode->GetInputDesc(kPostCubeQuantScale0Idx, x3Desc) != SUCCESS,
                           OPS_LOG_E(kPassName, "Failed to get FixPipe quant_scale_0 desc."), return FAILED);
     }
 
-    // Boundary inputs: matmul x1/x2/bias and FixPipe quant_scale_0 (-> FusedMatMul.x3),
-    // the output is the FixPipe output 0.
+    // Boundary inputs: matmul x1/x2/bias and FixPipe quant_scale_0 (-> FusedMatMul.x3), the
+    // output is the FixPipe output 0, or the trailing quant output 0 when the [Relu, AscendQuant]
+    // chain absorbs the quant (the quant node is then part of the replaced region, the same
+    // canndev oldNodes semantics).
     int64_t graphIndex = 0;
     SubgraphBoundary boundary;
     if (AddMatmulBoundaryInputs(boundary, matmulNode, hasBias, graphIndex) != SUCCESS) {
@@ -1107,7 +1192,8 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
     }
     {
         SubgraphOutput subgraphOutput;
-        FUSION_PASS_CHECK(subgraphOutput.SetOutput({*postCubeNode, 0}) != GRAPH_SUCCESS ||
+        const GNode& boundaryOutNode = (trailingQuantNode != nullptr) ? *trailingQuantNode : *postCubeNode;
+        FUSION_PASS_CHECK(subgraphOutput.SetOutput({boundaryOutNode, 0}) != GRAPH_SUCCESS ||
                               boundary.AddOutput(0, std::move(subgraphOutput)) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName, "Add boundary output failed."), return FAILED);
     }
@@ -1124,16 +1210,18 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
     // s8s4 only supports fp16, enable_hf32 keeps the default value (false).
     auto rY = es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, rX3, transX1, transX2, false, fusedOpType.c_str());
 
-    // Inputs inherit the matmul/fixpipe descs, the output inherits the FixPipe output desc.
+    // Inputs inherit the matmul/fixpipe descs, the output inherits the FixPipe output desc, or
+    // the trailing quant output desc (int8) when the quant is absorbed.
     GNode fusedMatMulNode = *rY.GetProducer();
     InheritMatmulInputDescs(fusedMatMulNode, matmulNode);
     if (hasX3) {
         fusedMatMulNode.UpdateInputDesc(kFmmX3InputIdx, x3Desc);
     }
-    TensorDesc fixPipeOutputDesc;
-    FUSION_PASS_CHECK(postCubeNode->GetOutputDesc(0, fixPipeOutputDesc) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get FixPipe output desc."), return FAILED);
-    fusedMatMulNode.UpdateOutputDesc(0, fixPipeOutputDesc);
+    const GNodePtr& fusedOutputSrcNode = (trailingQuantNode != nullptr) ? trailingQuantNode : postCubeNode;
+    TensorDesc fusedOutputDesc;
+    FUSION_PASS_CHECK(fusedOutputSrcNode->GetOutputDesc(0, fusedOutputDesc) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Failed to get fusion output desc."), return FAILED);
+    fusedMatMulNode.UpdateOutputDesc(0, fusedOutputDesc);
 
     FUSION_PASS_CHECK(!CopyOtherAttrs(matmulNode, fusedMatMulNode, kPassName),
                       OPS_LOG_E(kPassName, "Copy other attrs failed."), return FAILED);
@@ -1145,8 +1233,9 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
     FUSION_PASS_CHECK(ReplaceSubgraphWithReport(boundary, *replaceGraph, passContext) != SUCCESS,
                       OPS_LOG_E(kPassName, "SubgraphRewriter replace failed."), return FAILED);
-    OPS_LOG_I(kPassName, "FusedMatMul fusion success! matmul=%s, fused_op_type=%s, path=postcube(s8s4).",
-              NodeName(matmulNode).c_str(), fusedOpType.c_str());
+    OPS_LOG_I(kPassName, "FusedMatMul fusion success! matmul=%s, fused_op_type=%s, path=postcube(s8s4)%s.",
+              NodeName(matmulNode).c_str(), fusedOpType.c_str(),
+              (trailingQuantNode != nullptr) ? ", trailing quant absorbed" : "");
     return SUCCESS;
 }
 
@@ -1185,6 +1274,10 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
     FUSION_PASS_CHECK(matmulNodes.empty(), OPS_LOG_D(kPassName, "No matmul node found, exit."),
                       return GRAPH_NOT_CHANGED);
 
+    // The resolved session precision mode (via the FE): resolved once, the FE state does not
+    // change within one compilation.
+    const std::string precisionMode = ResolvePrecisionModeStr();
+
     bool changed = false;
     for (auto& matmulNode : matmulNodes) {
         if (IsMatmulSkippable(matmulNode)) {
@@ -1201,16 +1294,18 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
         const GNodePtr matmulNodePtr = GetMatmulNodePtr(matmulNode);
         Fp16FusionPreparation fp16Preparation(
             (matmulNodePtr != nullptr) ? matmulNodePtr : std::make_shared<GNode>(matmulNode), prepareReluNode,
-            prepareQuantNode, passContext);
+            prepareQuantNode, passContext, precisionMode);
         fp16Preparation.Prepare();
 
         if (!CheckMatmulCommon(matmulNode, false)) {
             continue;
         }
 
-        // The Relu->AscendQuant chain is expected to have been swapped into quant-first (see
-        // the note above); when the swap pass is absent, the Relu-only partial fusion applies -
-        // the canndev behavior in the same environment.
+        // The graph-order [Relu, AscendQuant] chain folds the Relu only (see the note above);
+        // ReplacePostCubeWithFusedMatMul absorbs the trailing AscendQuant into the
+        // FusedMatMul(relu_quant) replace, the same way the canndev pass derives relu_quant from
+        // the matched pattern and absorbs the quant node in TransferOpToFusedMatMul. The
+        // swapped [AscendQuant, Relu] order (when a producer already emits it) folds fully.
 
         // Fold the post-cube chain into a FixPipe node.
         Status preRes = PostCubeFusionImpl(graph, matmulNode, passContext);
@@ -1268,9 +1363,9 @@ Status FusedMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContex
     return GRAPH_NOT_CHANGED;
 }
 
-// #if GE_COMPILER_VERSION_NUM >= GE_COMPILER_TARGET_VERSION_NUM
-// REG_FUSION_PASS(FusedMatMulFusionPass)
-//     .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
-// #endif
+#if GE_COMPILER_VERSION_NUM >= GE_COMPILER_TARGET_VERSION_NUM
+REG_FUSION_PASS(FusedMatMulFusionPass)
+    .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+#endif
 
 } // namespace ops

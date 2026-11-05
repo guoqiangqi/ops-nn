@@ -9,7 +9,14 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""Torch CPU input and golden plugin for DeepNorm."""
+"""Torch CPU input and golden plugin for DeepNorm.
+
+Enable mode uses FP32 intermediates and returns the declared output dtypes.
+Promote mode keeps an FP64 reference for cross_check error ratios; the
+third-party implementation uses FP32 intermediates and declared output dtypes.
+Empty reductions produce NaN mean/rstd, while zero leading dimensions leave
+all outputs empty, matching the arch35 empty-input kernel.
+"""
 
 import hashlib
 
@@ -121,9 +128,11 @@ def _validate_inputs(x, gx, beta, gamma):
 def _compute_deep_norm(x, gx, beta, gamma, alpha, epsilon, promoted=False):
     _validate_inputs(x, gx, beta, gamma)
     operands = tuple(_to_torch(value) for value in (x, gx, beta, gamma))
-    if not promoted:
-        # Both arch35 kernels use FP32 intermediates, including FP16/BF16 loads.
-        operands = tuple(value.to(torch.float32) for value in operands)
+    # Keep a high-precision anchor for cross_check, including when the
+    # framework supplies promoted FP32 inputs for FP16/BF16 cases. Ordinary
+    # execution and the third-party implementation retain FP32 intermediates.
+    compute_dtype = torch.float64 if promoted else torch.float32
+    operands = tuple(value.to(compute_dtype) for value in operands)
     x_work, gx_work, beta_work, gamma_work = operands
     gamma_ndim = gamma_work.dim()
     if x_work.dim() <= gamma_ndim:
