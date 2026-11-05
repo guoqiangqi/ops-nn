@@ -504,6 +504,12 @@ bool BNInferenceTiling::GetParamLedger(int64_t paramLen, int64_t cacheLen, bool 
 
     int64_t cacheBytes = 0;
     int64_t cacheCount = (packed ? 3 : 2) + (hasScale_ ? 1 : 0) + (hasOffset_ ? 1 : 0);
+    if (!preFolded_ && !hasScale_ && !hasOffset_) {
+        ++cacheCount; // Post-multiply correction for an overflowing folded shift.
+    }
+    if (!preFolded_ && hasScale_ && !hasOffset_ && xBytes_ == FP32_BYTES && varianceBytes_ == FP32_BYTES) {
+        ++cacheCount; // Low component of the compensated reciprocal square root.
+    }
     int64_t allCacheBytes = 0;
     int64_t total = 0;
     return TryAlignedTensorBytes(cacheLen, FP32_BYTES, blockSize_, cacheBytes) &&

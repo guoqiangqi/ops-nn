@@ -1,6 +1,5 @@
 # aclnnL1Loss
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -128,7 +127,7 @@ aclnnStatus aclnnL1Loss(
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">存放L1Loss计算结果。</td>
       <td class="tg-0pky">输出tensor，存放L1Loss计算结果。out的数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。<br><b>注意</b>：本接口按PyTorch的torch.can_cast语义校验，当self与target推导结果为浮点类型时，out<b>不可</b>为整型（如INT64），否则返回161002。即INT64的out仅在推导结果同为整型时可用。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape一致；当reduction的值不为0时，out为0维tensor。<br>空Tensor场景（self或target含0元素）：reduction为0时out为空tensor；为1时out填充NaN；为2时out填充0。</td>
-      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT64</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT64、DOUBLE</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
@@ -184,7 +183,7 @@ aclnnStatus aclnnL1Loss(
       <td class="tg-0pky">self和target的数据类型不满足数据类型推导规则，或者推导后的dtype不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self和target进行数据类型推导后的类型无法cast为out的数据类型。</td>
+      <td class="tg-0pky">out的数据类型不在支持范围内，或self和target进行数据类型推导后的类型无法cast为out的数据类型。</td>
     </tr>
     <tr>
       <td class="tg-0pky">self或target的维度大于8。</td>
@@ -255,6 +254,7 @@ aclnnStatus aclnnL1Loss(
 ## 约束说明
 
 - LpLoss中p为计算loss的阶数，只支持p=1，aclnn API名称为aclnnL1Loss。
+- out为int64数据类型时，仅reduction=2时可用。
 
 - 数据类型域的层级差异：本接口的数据类型域与底层LpLoss kernel（IR层）不同，使用时请勿混用两层口径。
     - 本接口（aclnn层）：self与target推导后支持FLOAT、FLOAT16、INT64，以及BFLOAT16（按产品，见下）。其中INT64由本接口内部的小算子组合（Sub/Abs/ReduceSum）实现，**不经LpLoss kernel**。

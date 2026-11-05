@@ -180,6 +180,8 @@ constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
 constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK_WIDE = 48;
 constexpr int32_t LOCAL_W_G1_WIDE_MIN_W = 2 * 1024;
 constexpr uint32_t LOCAL_W_BASE_N_CAP = 128;
+constexpr uint64_t AIV_AIC_RATIO_1 = 1;
+constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 } // namespace
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
@@ -721,7 +723,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
     if (aicCoreCount && (aivCoreCount >= aicCoreCount)) {
         return aivCoreCount / aicCoreCount;
     }
-    return 2; // v100, v120 C:V=1:2
+    return AIV_AIC_RATIO_2; // v100, v120 V:C = 2:1
 }
 
 bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
@@ -754,14 +756,14 @@ bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    uint64_t aicAivRatio = 1;
+    uint64_t aivAicRatio = AIV_AIC_RATIO_1;
     if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
-        aicAivRatio = 2;
+        aivAicRatio = AIV_AIC_RATIO_2;
     }
-    if (aivCoreCount < aicCoreCount * aicAivRatio) {
+    if (aivCoreCount < aicCoreCount * aivAicRatio) {
         OP_LOGE(opName_,
                 "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aicAivRatio);
+                aivCoreCount, aicCoreCount, aivAicRatio);
         return false;
     }
     return true;
@@ -1310,6 +1312,11 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
     uint8_t reserved[4] = {0};
     dxt.set_reserved(reserved);
+    dxt.set_polyphaseMode(0);
+    dxt.set_polyphaseStrategy(0);
+    dxt.set_polyphaseDense(0);
+    dxt.set_polyphaseDualAiv(0);
+    dxt.set_polyphaseBulkFilter(0);
     if (enableLocalWSplit_ || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     }
@@ -1367,6 +1374,11 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
     uint8_t reserved[4] = {0};
     tilingData_.set_reserved(reserved);
+    tilingData_.set_polyphaseMode(0);
+    tilingData_.set_polyphaseStrategy(0);
+    tilingData_.set_polyphaseDense(0);
+    tilingData_.set_polyphaseDualAiv(0);
+    tilingData_.set_polyphaseBulkFilter(0);
     if (tilingData_.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
@@ -1832,7 +1844,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * l0Params.baseN, static_cast<uint64_t>(BYTE_64));
     }
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
-    return aL1Size + bL1Size + biasSize + scaleSize < platformInfo_.l1_size;
+    return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
 }
 
 void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
