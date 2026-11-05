@@ -47,7 +47,11 @@ static constexpr int64_t SPLIT_BATCHS = 3;
 void MaxPoolV3NHWCSmallKernelTiling::InitializationVars()
 {
     int64_t ubReservedSize = UB_RESVERVED_SIZE;
-    if (Ops::Base::GetVRegSize(context_) == 32) {
+    auto ubMarginPlatformInfo = context_->GetPlatformInfo();
+    if (ubMarginPlatformInfo != nullptr &&
+        platform_ascendc::PlatformAscendC(ubMarginPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+            platform_ascendc::PlatformAscendC(ubMarginPlatformInfo).GetCurNpuArch())) {
         ubReservedSize += DAV5162_UB_MARGIN;
     }
     availableUb_ = static_cast<int64_t>(ubSize - ubReservedSize) / dtypeSize;
