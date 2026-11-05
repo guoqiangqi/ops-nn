@@ -141,17 +141,17 @@ private:
     float maxValueNoSym = 0.0;
 
     constexpr static AscendC::Reg::CastTrait castTrait0 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
     constexpr static AscendC::Reg::CastTrait castTraitF32toI16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castTraitI16toF16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::CAST_ROUND};
     constexpr static AscendC::Reg::CastTrait castTraitF16toI8 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::CAST_TRUNC};
     constexpr static AscendC::Reg::CastTrait castTrait32tofp8 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::CAST_RINT};
@@ -604,8 +604,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
             AscendC::Reg::Cast<float, T, castTrait0>(vreg1, vreg0, mask);
             if constexpr (hasSmooth == 1) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                             smoothLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, smoothLocalAddr + i * VL);
                 AscendC::Reg::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
                 AscendC::Reg::Mul(vreg1, vreg1, vreg3, mask);
             }
@@ -631,8 +630,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
             AscendC::Reg::Cast<float, T, castTrait0>(vreg1, vreg0, mask);
             if constexpr (hasSmooth == 1) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                             smoothLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, smoothLocalAddr + i * VL);
                 AscendC::Reg::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
                 AscendC::Reg::Mul(vreg1, vreg1, vreg3, mask);
             }
@@ -655,13 +653,11 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             }
         }
         if constexpr (isSymmertrical == false) {
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr,
-                                                                                                     vreg8_1, mask);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(minLocalAddr,
-                                                                                                     vreg8_2, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr, vreg8_1, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(minLocalAddr, vreg8_2, mask);
         } else {
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr,
-                                                                                                     vreg8_1, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr, vreg8_1,
+                                                                                           mask);
         }
     }
 }
@@ -702,15 +698,12 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             mask = AscendC::Reg::UpdateMask<float>(maskNum);
 
             if constexpr (isSymmertrical == false) {
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                           maxLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1, maxLocalAddr + i * VL);
                 AscendC::Reg::Max(vreg1_1, vreg0_1, vreg1_1, mask);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_2,
-                                                                                           minLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_2, minLocalAddr + i * VL);
                 AscendC::Reg::Min(vreg1_2, vreg0_2, vreg1_2, mask);
             } else {
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                           scaleLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1, scaleLocalAddr + i * VL);
                 AscendC::Reg::Max(vreg1_1, vreg0_1, vreg1_1, mask);
             }
         }
@@ -725,33 +718,30 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             maskNum = elementNum - i * VL;
             mask = AscendC::Reg::UpdateMask<float>(maskNum);
             if constexpr (isSymmertrical == false) {
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                           maxLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1, maxLocalAddr + i * VL);
                 AscendC::Reg::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                 AscendC::Reg::ReduceMax<float>(vreg3_1, vreg1_1, mask);
                 AscendC::Reg::Max(vreg3_1, vreg2_1, vreg3_1, mask);
 
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_2,
-                                                                                           minLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_2, minLocalAddr + i * VL);
                 AscendC::Reg::Min(vreg1_2, vreg0_2, vreg1_2, mask);
                 AscendC::Reg::ReduceMin<float>(vreg3_2, vreg1_2, mask);
                 AscendC::Reg::Min(vreg3_2, vreg2_2, vreg3_2, mask);
             } else {
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                           scaleLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1, scaleLocalAddr + i * VL);
                 AscendC::Reg::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                 AscendC::Reg::ReduceMax<float>(vreg3_1, vreg1_1, mask);
                 AscendC::Reg::Max(vreg3_1, vreg2_1, vreg3_1, mask);
             }
         }
         if constexpr (isSymmertrical == false) {
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxOutLocalAddr,
-                                                                                                     vreg3_1, mask);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(minOutLocalAddr,
-                                                                                                     vreg3_2, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxOutLocalAddr, vreg3_1,
+                                                                                           mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(minOutLocalAddr, vreg3_2,
+                                                                                           mask);
         } else {
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleOutLocalAddr,
-                                                                                                     vreg3_1, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleOutLocalAddr, vreg3_1,
+                                                                                           mask);
         }
     }
 }
@@ -813,8 +803,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg1, minLocalAddr + i * VL);
             AscendC::Reg::Sub(vreg1, vreg0, vreg1, mask);
             AscendC::Reg::Muls(vreg1, vreg1, float(1.0) / maxValueNoSym, mask);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr,
-                                                                                                     vreg1, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr, vreg1, mask);
         }
     }
 }
@@ -847,8 +836,8 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             AscendC::Reg::Muls(vreg1, vreg1, float(-1.0), mask);
             AscendC::Reg::Adds(vreg1, vreg1, maxValue, mask);
 
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(offsetLocalAddr,
-                                                                                                     vreg1, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(offsetLocalAddr, vreg1,
+                                                                                           mask);
         }
     }
 }
@@ -893,8 +882,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             AscendC::Reg::Cast<float, T, castTrait0>(vreg1, vreg0, mask);
 
             if constexpr (hasSmooth == 1) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                             smoothLocalAddr + i * VL);
+                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, smoothLocalAddr + i * VL);
                 AscendC::Reg::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
                 AscendC::Reg::Mul(vreg4, vreg1, vreg3, mask);
                 AscendC::Reg::Div(vreg5, vreg4, vreg9, mask);
@@ -908,8 +896,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             if constexpr (IsSameType<yDtype, int8_t>::value) {
                 AscendC::Reg::Cast<int16_t, float, castTraitF32toI16>(vreg6, vreg5, mask);
                 AscendC::Reg::Cast<half, int16_t, castTraitI16toF16>(vreg7, vreg6, mask);
-                AscendC::Reg::DataCopy<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(halfAddr + i * VL, vreg7,
-                                                                                               mask);
+                AscendC::Reg::DataCopy<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(halfAddr + i * VL, vreg7, mask);
             } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value) {
                 AscendC::Reg::Cast<yDtype, float, castTrait32tofp8>(vreg8, vreg5, mask);
                 auto addr = outAddr + i * VL;

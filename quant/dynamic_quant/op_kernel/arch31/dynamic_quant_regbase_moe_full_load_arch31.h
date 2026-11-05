@@ -282,20 +282,17 @@ private:
 
         __VEC_SCOPE__
         {
-            static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING,
-                                                                        true};
+            static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING, true};
             AscendC::Reg::RegTensor<xDtype> vreg1; // 搬入的x
             AscendC::Reg::RegTensor<xDtype> vreg2; // 搬入的smooth_scales
-            AscendC::Reg::RegTensor<float>
-                vreg3; // cast成float之后的x，如果有smooth_scale，就是x*smooth_scales的结果
+            AscendC::Reg::RegTensor<float> vreg3; // cast成float之后的x，如果有smooth_scale，就是x*smooth_scales的结果
             AscendC::Reg::RegTensor<float> vreg4; // cast成float之后的smooth_scales
             AscendC::Reg::RegTensor<float> vreg6; // x的绝对值absvalue
             AscendC::Reg::RegTensor<float> vreg7; // x的abs与-inf比较的结果，可以认为是x的absvalue的一些最大值
 
             AscendC::Reg::RegTensor<float> vreg8; // reduceMax
             AscendC::Reg::RegTensor<float> vreg9; // scale————isSymmetric可复用
-            AscendC::Reg::RegTensor<float>
-                vreg10; // Duplicate之后的scale，为了和input一起得到y————isSymmetric可复用
+            AscendC::Reg::RegTensor<float> vreg10; // Duplicate之后的scale，为了和input一起得到y————isSymmetric可复用
 
             AscendC::Reg::RegTensor<float> vreg16; // input/scale————isSymmetric可复用，作为input/scale+offset
             AscendC::Reg::RegTensor<int16_t> vreg17; // cast成最终y之前的int16类型
@@ -319,14 +316,11 @@ private:
             AscendC::Reg::RegTensor<float> vregFinalMin;
 
             AscendC::Reg::MaskReg preg0;
-            AscendC::Reg::MaskReg
-                preg1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg preg1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg preg2;
-            AscendC::Reg::MaskReg
-                preg3 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
+            AscendC::Reg::MaskReg preg3 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
             AscendC::Reg::MaskReg preg4;
-            AscendC::Reg::MaskReg
-                preg5 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
+            AscendC::Reg::MaskReg preg5 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
 
             AscendC::Reg::UnalignReg ureg0;
             AscendC::Reg::UnalignReg ureg1;
@@ -339,8 +333,7 @@ private:
                     AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                         vreg1, xAddr + multiRow * rowCount + j * VL);
                     AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg0);
-                    AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vreg2, smoothAddr + j * VL);
+                    AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
                     AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
                     AscendC::Reg::Mul(vreg3, vreg3, vreg4, preg0);
                     AscendC::Reg::Abs(vreg6, vreg3, preg0);
@@ -349,8 +342,8 @@ private:
                 AscendC::Reg::ReduceMax(vreg8, vreg7, preg1);
                 AscendC::Reg::Muls(vreg9, vreg8, maxValue, preg1);
                 AscendC::Reg::Duplicate(vreg10, vreg9, preg1);
-                AscendC::Reg::DataCopyUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                    scaleAddr, vreg9, ureg0, 1);
+                AscendC::Reg::DataCopyUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(scaleAddr, vreg9,
+                                                                                                  ureg0, 1);
             }
 
             if constexpr (isSymmetrical == false) {
@@ -360,8 +353,7 @@ private:
                     AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                         vreg1, xAddr + multiRow * rowCount + j * VL);
                     AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg0);
-                    AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vreg2, smoothAddr + j * VL);
+                    AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
                     AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
                     AscendC::Reg::Mul(vreg3, vreg3, vreg4, preg0);
                     AscendC::Reg::Max(vreg7, vreg3, vreg7, preg1);
@@ -374,8 +366,8 @@ private:
                 AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vreg1, xAddr + multiRow * rowCount + (vfLoop - 1) * VL);
                 AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg4);
-                AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vreg2, smoothAddr + (vfLoop - 1) * VL);
+                AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
+                                                                                        smoothAddr + (vfLoop - 1) * VL);
                 AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg4);
                 AscendC::Reg::Mul(vreg3, vreg3, vreg4, preg4);
                 AscendC::Reg::Max(vreg7, vreg3, vreg7, preg4);
@@ -389,14 +381,14 @@ private:
                 AscendC::Reg::Sub(vregMaxSubMin, vregFinalMax, vregFinalMin, preg5);
                 AscendC::Reg::Muls(vreg9, vregMaxSubMin, offsetDivValue, preg5);
                 AscendC::Reg::Duplicate(vreg10, vreg9, preg1);
-                AscendC::Reg::DataCopyUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                    scaleAddr, vreg9, ureg0, 1);
+                AscendC::Reg::DataCopyUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(scaleAddr, vreg9,
+                                                                                                  ureg0, 1);
                 AscendC::Reg::Div<float, &mode>(vregMaxDivScale, vregFinalMax, vreg9, preg5);
                 AscendC::Reg::Muls(vregNegMaxDivScale, vregMaxDivScale, NEGATIVE_ONE, preg5);
                 AscendC::Reg::Adds(vregOffset, vregNegMaxDivScale, offsetValue, preg5); //
                 AscendC::Reg::Duplicate(vregDupOffset, vregOffset, preg1);
-                AscendC::Reg::DataCopyUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                    offsetAddr, vregOffset, ureg1, 1);
+                AscendC::Reg::DataCopyUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(offsetAddr,
+                                                                                                  vregOffset, ureg1, 1);
             }
 
             uint32_t sreg1 = rowCount;
@@ -406,8 +398,7 @@ private:
                 AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vreg1, xAddr + multiRow * rowCount + j * VL);
                 AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg2);
-                AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                                  smoothAddr + j * VL);
+                AscendC::Reg::DataCopy<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
                 AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg2);
                 AscendC::Reg::Mul(vreg3, vreg3, vreg4, preg2);
                 if constexpr (isSymmetrical == true) {
@@ -423,8 +414,7 @@ private:
                         halfAddr + multiRow * outAlignLen + j * VL, vreg18, preg2);
                 } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value) {
                     AscendC::Reg::Cast<yDtype, float, castTraitF32tofp8>(vreg19, vreg16, preg2);
-                    AscendC::Reg::DataCopy<yDtype, AscendC::Reg::StoreDist::DIST_PACK_B16>(addr, vreg19,
-                                                                                                     preg2);
+                    AscendC::Reg::DataCopy<yDtype, AscendC::Reg::StoreDist::DIST_PACK_B16>(addr, vreg19, preg2);
                 }
             }
             AscendC::Reg::DataCopyUnAlignPost(scaleAddr, ureg0, 0);
@@ -476,17 +466,17 @@ private:
     uint32_t tailNum = 0;
 
     constexpr static AscendC::Reg::CastTrait castTraitB16ToB32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
     constexpr static AscendC::Reg::CastTrait castTraitF32ToI16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castTraitI16ToF16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_ROUND};
     constexpr static AscendC::Reg::CastTrait castTraitF16ToI8 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_TRUNC};
     constexpr static AscendC::Reg::CastTrait castTraitF32tofp8 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::CAST_RINT};
