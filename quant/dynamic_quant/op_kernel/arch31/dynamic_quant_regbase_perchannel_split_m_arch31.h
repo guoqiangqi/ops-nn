@@ -362,8 +362,8 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                         vregIn, (__ubuf__ xDtype*)(inAddr + i * vl + j * nSize));
                     Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
-                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(
-                            vregSmooth, (__ubuf__ xDtype*)(smoothAddr + j));
+                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
+                                                                           (__ubuf__ xDtype*)(smoothAddr + j));
                         Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                         Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
@@ -383,7 +383,7 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                     Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
                         Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
-                                                                                     (__ubuf__ xDtype*)smoothAddr + j);
+                                                                           (__ubuf__ xDtype*)smoothAddr + j);
                         Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                         Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
@@ -510,8 +510,8 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                         vregIn, (__ubuf__ xDtype*)(inAddr + i * vl + j * nSize));
                     Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
-                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(
-                            vregSmooth, (__ubuf__ xDtype*)(smoothAddr + j));
+                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
+                                                                           (__ubuf__ xDtype*)(smoothAddr + j));
                         Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                         Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
@@ -522,7 +522,7 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                         Reg::Cast<int16_t, float, castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
                         Reg::Cast<half, int16_t, castTraitI16toF16>(vregCastF16, vregCastI16, preg0);
                         Reg::DataCopy<half, Reg::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut,
-                                                                                     vregCastF16, preg0);
+                                                                           vregCastF16, preg0);
                     } else {
                         CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
                         Reg::DataCopy<yDtype, Reg::StoreDist::DIST_PACK_B16>(outAddr, vregOut, preg0);
@@ -547,8 +547,8 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                         vregIn, (__ubuf__ xDtype*)inAddr + i * vl + j * nSize);
                     Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
-                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(
-                            vregSmooth, (__ubuf__ xDtype*)(smoothAddr + j));
+                        Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
+                                                                           (__ubuf__ xDtype*)(smoothAddr + j));
                         Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                         Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
@@ -560,7 +560,7 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                         Reg::Cast<int16_t, float, castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
                         Reg::Cast<half, int16_t, castTraitI16toF16>(vregCastF16, vregCastI16, preg0);
                         Reg::DataCopy<half, Reg::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut,
-                                                                                     vregCastF16, preg0);
+                                                                           vregCastF16, preg0);
                     } else {
                         CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
                         Reg::DataCopy<yDtype, Reg::StoreDist::DIST_PACK_B16>(outAddr, vregOut, preg0);

@@ -445,7 +445,7 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
                 Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, mask);
                 if constexpr (hasSmooth) {
                     Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
-                                                                                 (__ubuf__ xDtype*)(smoothAddr + mIdx));
+                                                                       (__ubuf__ xDtype*)(smoothAddr + mIdx));
                     Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, mask);
                     Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, mask);
                 }
@@ -501,7 +501,7 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
                 Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, mask);
                 if constexpr (hasSmooth) {
                     Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
-                                                                                 (__ubuf__ xDtype*)(smoothAddr + mIdx));
+                                                                       (__ubuf__ xDtype*)(smoothAddr + mIdx));
                     Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, mask);
                     Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, mask);
                 }
@@ -552,7 +552,7 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
                 Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                 if constexpr (hasSmooth) {
                     Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
-                                                                                 (__ubuf__ xDtype*)(smoothAddr + mIdx));
+                                                                       (__ubuf__ xDtype*)(smoothAddr + mIdx));
                     Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                     Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                 }
@@ -640,7 +640,7 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
                 Reg::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                 if constexpr (hasSmooth) {
                     Reg::DataCopy<xDtype, Reg::LoadDist::DIST_BRC_B16>(vregSmooth,
-                                                                                 (__ubuf__ xDtype*)(smoothAddr + mIdx));
+                                                                       (__ubuf__ xDtype*)(smoothAddr + mIdx));
                     Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                     Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                 }

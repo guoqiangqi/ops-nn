@@ -20,21 +20,17 @@ using namespace AscendC;
 
 constexpr static Reg::DivSpecificMode divHighPrecisionMode = {Reg::MaskMergeMode::ZEROING, true};
 inline constexpr Reg::CastTrait castTraitB16ToB32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                          Reg::MaskMergeMode::ZEROING,
-                                                          AscendC::RoundMode::UNKNOWN};
+                                                     Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
 inline constexpr Reg::CastTrait castTraitF32ToI16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                          Reg::MaskMergeMode::ZEROING,
-                                                          AscendC::RoundMode::CAST_RINT};
+                                                     Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 inline constexpr Reg::CastTrait castTraitI16ToF16 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                          Reg::MaskMergeMode::ZEROING,
-                                                          AscendC::RoundMode::CAST_ROUND};
+                                                     Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
 inline constexpr Reg::CastTrait castTraitF16ToI8 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                         Reg::MaskMergeMode::ZEROING,
-                                                         AscendC::RoundMode::CAST_TRUNC};
+                                                    Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
 inline constexpr Reg::CastTrait castTraitF32tofp8 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                          Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                     Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 inline constexpr Reg::CastTrait castTraitF32toh8 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+                                                    Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
 
 constexpr float FP8_E5M2_MAX_VALUE = 57344.0f;
 constexpr float FP8_E4M3FN_MAX_VALUE = 448.0f;
