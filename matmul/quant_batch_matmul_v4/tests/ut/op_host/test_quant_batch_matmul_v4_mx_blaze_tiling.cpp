@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstddef>
 #include <cstring>
 #include <map>
 #include <string>
@@ -21,7 +22,8 @@
 
 namespace {
 using MxTilingData = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData;
-static_assert(sizeof(MxTilingData) == 56, "V4 MX uses the shared 56-byte compact ABI");
+static_assert(sizeof(MxTilingData) == 64, "V4 MX uses the shared 64-byte compact ABI");
+static_assert(offsetof(MxTilingData, windowLen) == 56, "windowLen follows the original compact fields");
 static_assert(
     std::is_base_of<optiling::AdaptiveSlidingWindowTiling, optiling::AdaptiveSlidingWindowMXBasicAPITilingV4>::value,
     "V4 MX reuses the ASW tiling pipeline");
@@ -134,7 +136,7 @@ struct MxCase {
     int64_t k = 192;
     ge::DataType output = ge::DT_FLOAT16;
     InvalidInput invalid = InvalidInput::NONE;
-    size_t capacity = 56;
+    size_t capacity = 64;
 };
 
 class MxContext {
@@ -248,7 +250,7 @@ public:
 
 private:
     fe::PlatFormInfos platform_;
-    decltype(gert::TilingData::CreateCap(56)) raw_;
+    decltype(gert::TilingData::CreateCap(64)) raw_;
     decltype(gert::ContinuousVector::Create<size_t>(1)) workspace_;
     gert::KernelRunContextHolder holder_;
 };
@@ -259,6 +261,7 @@ TEST(QuantBatchMatmulV4MxBlaze, ConstructorAndResetAlwaysUseCompactData)
     MxV4Probe tiling(nullptr);
     EXPECT_EQ(tiling.TilingDataSize(), sizeof(MxTilingData));
     EXPECT_EQ(tiling.CompactData().k, 0U);
+    EXPECT_EQ(tiling.CompactData().windowLen, 4U);
     tiling.ConfigureL1Case(true, true, 512UL * 1024UL);
     ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.CompactData().k, 96U);
@@ -279,6 +282,7 @@ TEST(QuantBatchMatmulV4MxBlaze, ConstructorAndResetAlwaysUseCompactData)
     EXPECT_EQ(data.mBaseTailSplitCnt, 1U);
     EXPECT_EQ(data.nBaseTailSplitCnt, 1U);
     EXPECT_EQ(data.weightMustHitL2, 1U);
+    EXPECT_EQ(data.windowLen, 4U);
 }
 
 TEST(QuantBatchMatmulV4MxBlaze, FourBuffersRequireSpareL1AndPreserveSolverWindows)
@@ -332,7 +336,7 @@ TEST(QuantBatchMatmulV4MxBlaze, BothArchitecturesSerializeMixedModesAndLogicalKT
                         MxContext context({hif4, bias, arch9202, k, output});
                         MxV4Probe tiling(context.Get());
                         ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
-                        ASSERT_EQ(context.Get()->GetRawTilingData()->GetDataSize(), 56U);
+                        ASSERT_EQ(context.Get()->GetRawTilingData()->GetDataSize(), 64U);
                         MxTilingData data{};
                         std::memcpy(&data, context.Get()->GetRawTilingData()->GetData(), sizeof(data));
                         EXPECT_EQ(data.m, 33U);
@@ -344,6 +348,7 @@ TEST(QuantBatchMatmulV4MxBlaze, BothArchitecturesSerializeMixedModesAndLogicalKT
                         EXPECT_EQ(data.x1QuantMode, 8U);
                         EXPECT_EQ(data.x2QuantMode, hif4 ? 64U : 8U);
                         EXPECT_EQ(data.isBias, bias);
+                        EXPECT_EQ(data.windowLen, 8U);
                         EXPECT_TRUE(context.Get()->GetTilingKey() == 2321UL || context.Get()->GetTilingKey() == 2833UL);
                         EXPECT_GT(context.Get()->GetBlockDim(), 0U);
                         EXPECT_LE(context.Get()->GetBlockDim(), 64U);
@@ -351,6 +356,23 @@ TEST(QuantBatchMatmulV4MxBlaze, BothArchitecturesSerializeMixedModesAndLogicalKT
                 }
             }
         }
+    }
+}
+
+TEST(QuantBatchMatmulV4MxBlaze, FinalCompactRefreshPreservesArchitectureWindow)
+{
+    for (bool arch9202 : {false, true}) {
+        MxContext context({true, false, arch9202, 96});
+        MxV4Probe tiling(context.Get());
+        ASSERT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
+        ASSERT_TRUE(tiling.IsCapable());
+        ASSERT_EQ(tiling.DoOpTiling(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling.CompactData().windowLen, 8U);
+        ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling.CompactData().windowLen, 8U);
+        tiling.ResetTilingData();
+        EXPECT_EQ(tiling.CompactData().windowLen, 4U);
     }
 }
 
@@ -414,9 +436,18 @@ TEST(QuantBatchMatmulV4MxBlaze, KeysKeepV4FiveArgumentLayout)
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_FAILED);
 }
 
-TEST(QuantBatchMatmulV4MxBlaze, RejectsInsufficientCompactBuffer)
+TEST(QuantBatchMatmulV4MxBlaze, CompactBufferCapacityMatches64ByteAbi)
 {
-    MxContext context({false, false, false, 192, ge::DT_FLOAT16, InvalidInput::NONE, 32});
-    MxV4Probe tiling(context.Get());
-    EXPECT_NE(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    for (size_t capacity : {32UL, 56UL, 63UL, 64UL}) {
+        SCOPED_TRACE(::testing::Message() << "capacity=" << capacity);
+        MxContext context({false, false, false, 192, ge::DT_FLOAT16, InvalidInput::NONE, capacity});
+        MxV4Probe tiling(context.Get());
+        if (capacity < sizeof(MxTilingData)) {
+            EXPECT_NE(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+        } else {
+            ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(context.Get()->GetRawTilingData()->GetDataSize(), 64U);
+            EXPECT_EQ(tiling.CompactData().windowLen, 8U);
+        }
+    }
 }

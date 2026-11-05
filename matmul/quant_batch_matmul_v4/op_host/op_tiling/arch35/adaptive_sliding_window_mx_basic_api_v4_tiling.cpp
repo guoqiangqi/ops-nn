@@ -426,6 +426,7 @@ void AdaptiveSlidingWindowMXBasicAPITilingV4::SetWithoutBatchTilingData()
     withoutBatchTilingData_.nBufferNum = mxTilingData_.matmulTiling.nBufferNum;
     withoutBatchTilingData_.dbL0C = mxTilingData_.matmulTiling.dbL0C;
     withoutBatchTilingData_.weightMustHitL2 = mxTilingData_.matmulTiling.weightMustHitL2;
+    withoutBatchTilingData_.windowLen = mxTilingData_.adaptiveSlidingWin.windowLen;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITilingV4::SetTilingData()

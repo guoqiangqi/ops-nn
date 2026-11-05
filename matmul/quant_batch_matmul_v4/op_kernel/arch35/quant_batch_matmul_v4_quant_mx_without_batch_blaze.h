@@ -24,8 +24,8 @@
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 
-static_assert(sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) == 56U,
-              "QuantMx without-batch tiling must preserve the shared 56-byte ABI.");
+static_assert(sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) == 64U,
+              "QuantMx without-batch tiling must preserve the shared 64-byte ABI.");
 
 template <uint64_t FULL_LOAD_MODE>
 __aicore__ inline void RunQuantMxWithoutBatch(
@@ -66,7 +66,7 @@ __aicore__ inline void RunQuantMxWithoutBatch(
         {static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
          static_cast<int64_t>(tilingData.mTailTile), static_cast<int64_t>(tilingData.nTailTile),
          static_cast<int64_t>(tilingData.mBaseTailSplitCnt), static_cast<int64_t>(tilingData.nBaseTailSplitCnt),
-         static_cast<int64_t>(tilingData.mTailMain), static_cast<int64_t>(tilingData.nTailMain)},
+         static_cast<int64_t>(tilingData.mTailMain), static_cast<int64_t>(tilingData.nTailMain), tilingData.windowLen},
         {tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.isBias, tilingData.dbL0C,
          tilingData.weightMustHitL2}};
     KernelImpl kernel;
