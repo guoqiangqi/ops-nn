@@ -24,6 +24,16 @@
  *     Step 5: if l1 > 0: var_new = sign(prox_var) * max(|prox_var| - lr1*l1, 0) * lr2
  *             else:       var_new = prox_var * lr2
  *
+ *   Step 3 evaluates grad*lr1 as lr * (grad/sqrt(accum_new)): for accum >= 0
+ *   the ratio |grad|/sqrt(accum_new) stays <= 1, so the product never exceeds lr
+ *   and cannot overflow f32, even when lr/l1 sit at the f32 limit while the true
+ *   var_new stays finite and representable (the unscaled order overflows to
+ *   spurious inf in that domain). The ratio is taken as sign(grad) *
+ *   sqrt(grad^2/accum_new), which keeps |ratio| <= 1 under rounding and hits
+ *   exactly +-1 when accum_new == grad^2; a plain quotient is used only where
+ *   grad^2/accum_new is subnormal (below ~1e-30), where the ratio loses
+ *   precision but the product stays far below the overflow boundary.
+ *
  *  Global grid-stride pattern (matches sparse_apply_rms_prop):
  *    Tiling sets SetBlockDim(needCoreNum), Process does NOT split work
  *    VF uses blockIdx.x * THREAD_NUM + threadIdx.x with blockDim.x * gridDim.x stride
@@ -88,13 +98,33 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void SparseApplyProx
         float fAccum = detail::ToComputeFloat(accum[rowOffset]);
         float fGrad = detail::ToComputeFloat(grad[gradOffset]);
 
-        float fNewAccum = fAccum + fGrad * fGrad;
-        float fLr1 = fLr / sqrtf(fNewAccum);
-        float fProxVar = fVar - fGrad * fLr1;
-        float fLr2 = 1.0f / (1.0f + fL2 * fLr1);
+        float fGradSq = fGrad * fGrad;
+        float fNewAccum = fAccum + fGradSq;
+        float fSqrtAccum = sqrtf(fNewAccum);
+        float fGradRatio;
+        if (fGradSq != 0.0f && fNewAccum == fGradSq) {
+            // accum fully absorbed by rounding: grad^2/accum_new == 1 exactly, so
+            // lr*(+-1) == +-lr with zero rounding error
+            fGradRatio = copysignf(1.0f, fGrad);
+        } else {
+            float fRatio = fGradSq / fNewAccum;
+            if (fRatio < 1.0e-30f) {
+                fGradRatio = fGrad / fSqrtAccum;
+            } else {
+                fGradRatio = copysignf(sqrtf(fRatio), fGrad);
+            }
+        }
+        float fProxVar = fVar - fLr * fGradRatio;
+        float fLr1 = fLr / fSqrtAccum;
+        // l2 == 0 makes lr2 exactly 1; the explicit case avoids the 0*inf NaN
+        // artifact when lr1 itself overflows (accum_new < (lr/f32_max)^2)
+        float fLr2 = (fL2 == 0.0f) ? 1.0f : 1.0f / (1.0f + fL2 * fLr1);
 
         float fNewVar;
         if (fL1 > 0.0f) {
+            // lr1*l1 may overflow to +inf exactly when the true clamped value is
+            // negative (|prox_var| <= f32_max while lr1*l1 exceeds it), so
+            // fmaxf(..., 0) still yields the correct 0
             float fAbsProx = fabsf(fProxVar);
             float fClamped = fmaxf(fAbsProx - fLr1 * fL1, 0.0f);
             float fSign = (fProxVar > 0.0f) ? 1.0f : ((fProxVar < 0.0f) ? -1.0f : 0.0f);
