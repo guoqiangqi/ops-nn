@@ -772,7 +772,8 @@ TEST_F(l2_matmul_test, dav3510_test_mm_slice_invalid)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    // 推导元素数 5*2*4=40 与 out (15,4) 的 60 不符，第一段入参校验即拦截（issue #7997）
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_matmul_test, dav3510_test_mm_slice_valid)
