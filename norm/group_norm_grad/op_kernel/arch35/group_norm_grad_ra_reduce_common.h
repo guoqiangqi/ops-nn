@@ -198,8 +198,8 @@ private:
 
     // mode1单流计算段：DeQue→按N档位折叠→EnQue（fp32直接折叠写入outQue tensor，b16先折叠
     // 到castTmp再VFCastFloat2T——两dtype路径统一于此；N档位选择与原B32/B16Compute逐字一致）
-    __aicore__ inline void Mode1ComputeOnce(TQue<QuePosition::VECIN, 2>& inQueue,
-                                            TQue<QuePosition::VECOUT, 2>& outQueue,
+    __aicore__ inline void Mode1ComputeOnce(TQue<QuePosition::VECIN, 1>& inQueue,
+                                            TQue<QuePosition::VECOUT, 1>& outQueue,
                                             TBuf<TPosition::VECCALC>& castTmpBuf, TBuf<TPosition::VECCALC>& foldTmpBuf,
                                             uint32_t currentCNum)
     {
@@ -231,7 +231,7 @@ private:
     }
 
     // mode1单流搬出段：DeQue→DataCopyPad→Free
-    __aicore__ inline void Mode1CopyOutOnce(TQue<QuePosition::VECOUT, 2>& outQueue, GlobalTensor<U>& gmOut,
+    __aicore__ inline void Mode1CopyOutOnce(TQue<QuePosition::VECOUT, 1>& outQueue, GlobalTensor<U>& gmOut,
                                             int64_t cOffset, uint32_t currentCNum)
     {
         LocalTensor<U> outResultUb = outQueue.template DeQue<U>();
@@ -263,7 +263,7 @@ private:
         Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, workspace, gmOut, inQueueDsDbM2, outQueueReduceM2, cacheBuf);
     }
     // ---------------- mode1：提取自 stage2Mode1Process ----------------
-    __aicore__ inline void ReduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 2>& inQueue,
+    __aicore__ inline void ReduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 1>& inQueue,
                                               const GlobalTensor<float>& workspaceIn, int64_t gmOffset,
                                               uint32_t currentCNum)
     {
@@ -566,8 +566,8 @@ private:
     // ---------------- mode2：提取自 ProcessStage2Mode2 ----------------
     __aicore__ inline void Stage4Mode2ComputeOnce(int64_t ubTimes, int64_t currentCNum,
                                                   const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
-                                                  TQue<QuePosition::VECIN, 3>& inQueueChannel,
-                                                  TQue<QuePosition::VECOUT, 2>& outQueueReduce,
+                                                  TQue<QuePosition::VECIN, 1>& inQueueChannel,
+                                                  TQue<QuePosition::VECOUT, 1>& outQueueReduce,
                                                   TBuf<TPosition::VECCALC>& cacheBuf)
     {
         int64_t baseOffset = static_cast<int64_t>(cBlockFactor) * curBlockIdx_; // 本核C slice起点
@@ -624,7 +624,7 @@ private:
         outQueueReduce.FreeTensor(outTensor);
     }
 
-    __aicore__ inline void CopyInMode2(TQue<QuePosition::VECIN, 3>& inQueue, const GlobalTensor<float>& inGm,
+    __aicore__ inline void CopyInMode2(TQue<QuePosition::VECIN, 1>& inQueue, const GlobalTensor<float>& inGm,
                                        int64_t offset, int64_t currentNNum, int64_t currentCNum)
     {
         DataCopyExtParams dataCopyExtParams;
@@ -669,13 +669,13 @@ private:
     uint32_t ubSize = 0;
     NlaseReduceBufPool bufPool;
     // mode1 buffer（2份：输入+输出，两输出顺序复用；castTmp/foldTmp为共享scratch）
-    TQue<QuePosition::VECIN, 2> inQueueDsDb;
-    TQue<QuePosition::VECOUT, 2> outQueueReduce;
+    TQue<QuePosition::VECIN, 1> inQueueDsDb;
+    TQue<QuePosition::VECOUT, 1> outQueueReduce;
     TBuf<TPosition::VECCALC> castTmpBuf;
     TBuf<TPosition::VECCALC> foldTmpBuf;
     // mode2 buffer（3份：输入+输出共享，cache因跨basicBlock累积两输出各自独立）
-    TQue<QuePosition::VECIN, 3> inQueueDsDbM2;
-    TQue<QuePosition::VECOUT, 2> outQueueReduceM2;
+    TQue<QuePosition::VECIN, 1> inQueueDsDbM2;
+    TQue<QuePosition::VECOUT, 1> outQueueReduceM2;
     TBuf<TPosition::VECCALC> cacheBufM2Dg;
     TBuf<TPosition::VECCALC> cacheBufM2Db;
     // 两输出require（Init自调用方收纳，只决定Process跑哪一遍；buffer分配与require无关）

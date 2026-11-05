@@ -181,7 +181,7 @@ private:
                                                     uint32_t curFlat, uint32_t CPerG, uint32_t cpgAlignBlock);
     // mean/rstd整行搬入（ngOffset起curG个）并落到fp32行（U=fp32时CopyUB2UB过渡，U=b16时cast；
     // batch_group_recompute Stage2LoadNgRow样式）
-    __aicore__ inline void FuseStageLoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
+    __aicore__ inline void FuseStageLoadNgRow(TQue<QuePosition::VECIN, 1>& inQueue, const GlobalTensor<U>& srcGM,
                                               uint32_t curG, const LocalTensor<float>& f32Row);
     // gamma块[curG,Cpg]逐行cast到fp32块（行距CpgAlignBlock统一口径；fp32时CopyUB2UB过渡，
     // b16时CastToFp32From，按行调用防越界；stage2乘gamma与stage3单数brc共用同一fp32块）
@@ -342,20 +342,20 @@ private:
     NlaseReduceBufPool baseBufPool;
     NlaseReduceBufPool stageBufPool;
     // FuseStage buffer：per-g dy/x tile搬入（双buffer流水，stage1/stage3部分共用）
-    TQue<QuePosition::VECIN, 2> inQueueDy;
-    TQue<QuePosition::VECIN, 2> inQueueX;
+    TQue<QuePosition::VECIN, 1> inQueueDy;
+    TQue<QuePosition::VECIN, 1> inQueueX;
     // per-g dx tile搬出（双buffer）
-    TQue<QuePosition::VECOUT, 2> outQueueDx;
+    TQue<QuePosition::VECOUT, 1> outQueueDx;
     // 批级搬入：mean/rstd整行（双buffer[U]）+ fp32行；gamma块（双buffer[curG,CpgAlignBlock][U]）
-    TQue<QuePosition::VECIN, 2> inQueueMean;
-    TQue<QuePosition::VECIN, 2> inQueueRstd;
-    TQue<QuePosition::VECIN, 2> inQueueGamma;
+    TQue<QuePosition::VECIN, 1> inQueueMean;
+    TQue<QuePosition::VECIN, 1> inQueueRstd;
+    TQue<QuePosition::VECIN, 1> inQueueGamma;
     TBuf<TPosition::VECCALC> meanF32Buf;
     TBuf<TPosition::VECCALC> rstdF32Buf;
     TBuf<TPosition::VECCALC> gammaF32Buf;
     // 批级搬出：dgamma中间量/db块（双buffer[curG,CpgAlignBlock]，fp32落wsDg/wsDb）
-    TQue<QuePosition::VECOUT, 2> outQueueDgamma;
-    TQue<QuePosition::VECOUT, 2> outQueueDb;
+    TQue<QuePosition::VECOUT, 1> outQueueDgamma;
+    TQue<QuePosition::VECOUT, 1> outQueueDb;
     // ds/db块（[gF,CpgAlignBlock]fp32，行AR reduce结果驻留；sum1/sum2前置原位乘gamma）
     TBuf<TPosition::VECCALC> dsBlockBuf;
     TBuf<TPosition::VECCALC> dbBlockBuf;
@@ -1374,7 +1374,7 @@ __aicore__ inline void GroupNormGradBatchGroupFullLoad<T, U>::FuseStageFlatPerGU
 // mean/rstd整行搬入并落到fp32行：U=fp32时CopyUB2UB过渡（CastToFp32From对fp32为空操作，直接
 // 写入独立行前需经Que tensor过渡），U=b16时cast
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBatchGroupFullLoad<T, U>::FuseStageLoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue,
+__aicore__ inline void GroupNormGradBatchGroupFullLoad<T, U>::FuseStageLoadNgRow(TQue<QuePosition::VECIN, 1>& inQueue,
                                                                                  const GlobalTensor<U>& srcGM,
                                                                                  uint32_t curG,
                                                                                  const LocalTensor<float>& f32Row)

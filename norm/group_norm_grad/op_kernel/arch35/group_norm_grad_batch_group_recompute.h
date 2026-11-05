@@ -97,7 +97,7 @@ private:
                                                      const LocalTensor<float>& dsBlock,
                                                      const LocalTensor<float>& dbBlock, int64_t curNC, int64_t foldHw);
     // 二分树结果cache层经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
-    __aicore__ inline void BatchGroupRecomputeStage1CopyOutResult(TQue<QuePosition::VECOUT, 2>& outQueue,
+    __aicore__ inline void BatchGroupRecomputeStage1CopyOutResult(TQue<QuePosition::VECOUT, 1>& outQueue,
                                                                   const GlobalTensor<float>& dstGM,
                                                                   const LocalTensor<float>& cacheRow, int64_t curNC);
     // ==================== HW=1高速分支：stage1 flat直出（[NC,1]元素连续） ====================
@@ -128,12 +128,12 @@ private:
         const LocalTensor<float>& rstdF32, const LocalTensor<float>& dsSumCache, const LocalTensor<float>& dbSumCache,
         const LocalTensor<float>& sumPart, const LocalTensor<float>& reduceSumTmp);
     // mean/rstd整行搬入（ngOffset，长度curG）并落到fp32行（块内dgamma/c2c3共用，vector方式）
-    __aicore__ inline void BatchGroupRecomputeStage2LoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue,
+    __aicore__ inline void BatchGroupRecomputeStage2LoadNgRow(TQue<QuePosition::VECIN, 1>& inQueue,
                                                               const GlobalTensor<U>& srcGM, int64_t curG,
                                                               const LocalTensor<float>& f32Row);
     // [curG,curCpg]数据块搬入（GM行距CPerG、UB行距CpgFactorAlign），主块/折叠块共用
     template <typename V>
-    __aicore__ inline LocalTensor<V> BatchGroupRecomputeStage2LoadBlock(TQue<QuePosition::VECIN, 2>& inQueue,
+    __aicore__ inline LocalTensor<V> BatchGroupRecomputeStage2LoadBlock(TQue<QuePosition::VECIN, 1>& inQueue,
                                                                         const GlobalTensor<V>& srcGM, int64_t curG,
                                                                         int64_t curCpg);
     // dgamma中间量：dgamma[g][c] = (ds[g][c] - db[g][c]*mean[g]) * rstd[g]（mean/rstd按行取单元素
@@ -289,10 +289,10 @@ private:
     NlaseReduceBufPool baseBufPool;
     NlaseReduceBufPool stageBufPool;
     // stage1 buffer
-    TQue<QuePosition::VECIN, 2> inQueueDy;
-    TQue<QuePosition::VECIN, 2> inQueueX;
-    TQue<QuePosition::VECOUT, 2> outQueueDs;
-    TQue<QuePosition::VECOUT, 2> outQueueDb;
+    TQue<QuePosition::VECIN, 1> inQueueDy;
+    TQue<QuePosition::VECIN, 1> inQueueX;
+    TQue<QuePosition::VECOUT, 1> outQueueDs;
+    TQue<QuePosition::VECOUT, 1> outQueueDb;
     // stage1 专属buffer：ds/db乘法物化fp32数据块 + LastReduceSum折叠临时 +
     // ds/db二分树cache（轮内reduce结果行复用stage2的sumPartBuf——各stage Init独立reset
     // pool后按本stage口径重新分配，成员共用不冲突）
@@ -302,13 +302,13 @@ private:
     TBuf<TPosition::VECCALC> dsCacheBuf;
     TBuf<TPosition::VECCALC> dbCacheBuf;
     // stage2 buffer：mean/rstd/ds/db/gamma搬入 + dgamma/c2/c3搬出 + 二分树cache + 轮内reduce行
-    TQue<QuePosition::VECIN, 2> inQueueMean;
-    TQue<QuePosition::VECIN, 2> inQueueRstd;
-    TQue<QuePosition::VECIN, 2> inQueueDs;
-    TQue<QuePosition::VECIN, 2> inQueueDb;
-    TQue<QuePosition::VECIN, 2> inQueueGamma;
-    TQue<QuePosition::VECOUT, 2> outQueueDgamma;
-    TQue<QuePosition::VECOUT, 2> outQueueNgRow;
+    TQue<QuePosition::VECIN, 1> inQueueMean;
+    TQue<QuePosition::VECIN, 1> inQueueRstd;
+    TQue<QuePosition::VECIN, 1> inQueueDs;
+    TQue<QuePosition::VECIN, 1> inQueueDb;
+    TQue<QuePosition::VECIN, 1> inQueueGamma;
+    TQue<QuePosition::VECOUT, 1> outQueueDgamma;
+    TQue<QuePosition::VECOUT, 1> outQueueNgRow;
     TBuf<TPosition::VECCALC> meanF32Buf;
     TBuf<TPosition::VECCALC> rstdF32Buf;
     TBuf<TPosition::VECCALC> dsSumCacheBuf;
@@ -316,12 +316,12 @@ private:
     TBuf<TPosition::VECCALC> sumPartBuf;
     TBuf<TPosition::VECCALC> reduceSumTmpBuf;
     // stage3 buffer
-    TQue<QuePosition::VECIN, 2> inQueueDy3;
-    TQue<QuePosition::VECIN, 2> inQueueX3;
-    TQue<QuePosition::VECOUT, 2> outQueueDx;
+    TQue<QuePosition::VECIN, 1> inQueueDy3;
+    TQue<QuePosition::VECIN, 1> inQueueX3;
+    TQue<QuePosition::VECOUT, 1> outQueueDx;
     // gamma搬入Que（双buffer）+ rstd*gamma行（块内一次计算块间复用；其计算与hw循环同在
     // VEC单元串行，双buffer无收益故单buffer）
-    TQue<QuePosition::VECIN, 2> inQueueGamma3;
+    TQue<QuePosition::VECIN, 1> inQueueGamma3;
     TBuf<TPosition::VECCALC> rstdMulGammaBuf;
 
     constexpr static int64_t ONE_BUFFER = 1;
@@ -678,7 +678,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1ComputeFold
 // 二分树结果cache层经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1CopyOutResult(
-    TQue<QuePosition::VECOUT, 2>& outQueue, const GlobalTensor<float>& dstGM, const LocalTensor<float>& cacheRow,
+    TQue<QuePosition::VECOUT, 1>& outQueue, const GlobalTensor<float>& dstGM, const LocalTensor<float>& cacheRow,
     int64_t curNC)
 {
     LocalTensor<float> outT = outQueue.AllocTensor<float>();
@@ -1020,13 +1020,14 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         BatchGroupRecomputeComputeC2C3Rows(dsSumCache[stage2ResultCacheId * stage2GFactorAlign],
                                            dbSumCache[stage2ResultCacheId * stage2GFactorAlign], meanF32, rstdF32,
                                            c2Row, c3Row, curG, s);
+        // 队列深度1：c2/c3行各自EnQue→DeQue→搬出→释放，不做连续入队
         outQueueNgRow.EnQue(c2Row);
-        outQueueNgRow.EnQue(c3Row);
         c2Row = outQueueNgRow.DeQue<float>();
-        c3Row = outQueueNgRow.DeQue<float>();
         CopyOut(c2GM[ngOffset], c2Row, curG);
-        CopyOut(c3GM[ngOffset], c3Row, curG);
         outQueueNgRow.FreeTensor(c2Row);
+        outQueueNgRow.EnQue(c3Row);
+        c3Row = outQueueNgRow.DeQue<float>();
+        CopyOut(c3GM[ngOffset], c3Row, curG);
         outQueueNgRow.FreeTensor(c3Row);
     }
 }
@@ -1035,7 +1036,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 // 直接写入独立行前需经Que tensor过渡——家族ReinterpretCast范式的等价落地），U=b16时cast
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2LoadNgRow(
-    TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM, int64_t curG, const LocalTensor<float>& f32Row)
+    TQue<QuePosition::VECIN, 1>& inQueue, const GlobalTensor<U>& srcGM, int64_t curG, const LocalTensor<float>& f32Row)
 {
     LocalTensor<U> ngRow = inQueue.AllocTensor<U>();
     CopyIn(ngRow, srcGM, curG);
@@ -1053,7 +1054,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 template <typename T, typename U>
 template <typename V>
 __aicore__ inline LocalTensor<V> GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2LoadBlock(
-    TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<V>& srcGM, int64_t curG, int64_t curCpg)
+    TQue<QuePosition::VECIN, 1>& inQueue, const GlobalTensor<V>& srcGM, int64_t curG, int64_t curCpg)
 {
     LocalTensor<V> block = inQueue.AllocTensor<V>();
     CopyIn(block, srcGM, curG, curCpg, stage2CpgFactorAlign, CPerG);
