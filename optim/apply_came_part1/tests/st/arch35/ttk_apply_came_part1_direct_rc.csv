@@ -1,0 +1,4 @@
+testcase_name,op_name,input_dtypes,input_formats,input_shapes,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,absolute_precision
+ub_live_direct_vector,apply_came_part1,"('float32', 'float32')","('ND', 'ND')","((3, 63, 61), (1,))","((3, 63), (3, 61), (3,))","('float32', 'float32', 'float32')","('ND', 'ND', 'ND')",{},"((-1,1),(0.001,0.001))",1e-8
+ub_live_direct_vector_float16,apply_came_part1,"('float16', 'float32')","('ND', 'ND')","((3, 63, 61), (1,))","((3, 63), (3, 61), (3,))","('float32', 'float32', 'float32')","('ND', 'ND', 'ND')",{},"((-1,1),(0.001,0.001))",1e-8
+ub_live_direct_vector_bfloat16,apply_came_part1,"('bfloat16', 'float32')","('ND', 'ND')","((3, 63, 61), (1,))","((3, 63), (3, 61), (3,))","('float32', 'float32', 'float32')","('ND', 'ND', 'ND')",{},"((-1,1),(0.001,0.001))",1e-8
