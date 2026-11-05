@@ -38,7 +38,7 @@ target_include_directories(conv3d_test PRIVATE
     "${CANN_INCLUDE_DIR}/aclnn"       # bfloat16.h/hifloat8.h 内部以 "opdev/xxx.h" 引用同级头文件
     "${CANN_INCLUDE_DIR}/aclnnop") # aclnn_convolution.h 依赖的 aclnn_util.h 位于 CANN 的 aclnnop 目录下
 target_link_directories(conv3d_test PRIVATE "${CANN_LIB_DIR}")
-target_link_libraries(conv3d_test PRIVATE ascendcl opapi nnopbase)
+target_link_libraries(conv3d_test PRIVATE ascendcl opapi nnopbase c_sec)  # c_sec: CANN 头文件 inline 代码引用 memcpy_s(libc_sec.so 提供)
 # 使用旧式 DT_RPATH(优先级高于环境变量 LD_LIBRARY_PATH), 防止运行时被环境中其他版本 CANN 的库路径抢占
 target_link_options(conv3d_test PRIVATE "-Wl,--disable-new-dtags")
 
