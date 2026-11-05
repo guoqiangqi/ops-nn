@@ -400,9 +400,14 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Process()
 {
     // stage1：reduce HW得ds/db（NC分核、HW二分折叠分块；单核处理完整HW，结果直接从cache层
     // 搬出GM）；stage1完成后SyncAll（stage2读wsDs/wsDb需全核可见）
+    // HW=1高速分支：行和=元素本身，物化/折叠/缓存链路整体跳过，flat双流直出（Init仍需先行建视图）
     if (curBlockIdx_ < static_cast<int32_t>(stage1UsedCoreNum)) {
         BatchGroupRecomputeStage1Init();
-        BatchGroupRecomputeStage1Process();
+        if (HxW == 1) {
+            BatchGroupRecomputeStage1ProcessHw1();
+        } else {
+            BatchGroupRecomputeStage1Process();
+        }
     }
     SyncAll();
 
@@ -511,11 +516,6 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1Process()
 {
-    if (HxW == 1) {
-        // HW=1高速分支：行和=元素本身，物化/折叠/缓存链路整体跳过，flat双流直出
-        BatchGroupRecomputeStage1ProcessHw1();
-        return;
-    }
     LocalTensor<float> dsBlock = dsBlockBuf.Get<float>();
     LocalTensor<float> dbBlock = dbBlockBuf.Get<float>();
     LocalTensor<float> sumPart = sumPartBuf.Get<float>();
