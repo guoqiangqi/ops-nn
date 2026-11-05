@@ -4017,6 +4017,16 @@
      <td>AI Core</td>
      <td>Lp范数两步计算的更新阶段算子，计算y=max(x^(1/p),epsilon)。</td>
    </tr>
+   <tr>
+    <td>norm</td>
+    <td><a href="../../norm/lp_norm_reduce_v2/README.md">lp_norm_reduce_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算Lp范数的归约阶段，按axes对|x|执行计数、求和、幂和、最大值或最小值归约，不执行1/p次开方。相比lp_norm_reduce，p支持FLOAT非整数阶与负阶。</td>
+  </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/lp_norm_reduce/README.md">lp_norm_reduce</a></td>
