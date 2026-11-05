@@ -214,6 +214,7 @@ private:
     bool dxIsRequire = true;
     bool dgammaIsRequire = true;
     bool dbetaIsRequire = true;
+    bool N1Direct = false; // N=1直出链路总开关（NC reduce恒等：dgamma/dbeta直出GM、stage4整体跳过）
     // 各stage使用核数（Process派发守卫先于各stage Init执行，从base tilingdata解析）
     uint32_t stage1UsedCoreNum = 0;
     uint32_t stage2UsedCoreNum = 0;
@@ -349,6 +350,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
     dxIsRequire = (baseTd.dxIsRequire != 0);
     dgammaIsRequire = (baseTd.dgammaIsRequire != 0);
     dbetaIsRequire = (baseTd.dbetaIsRequire != 0);
+    N1Direct = (N == 1);
     stage1UsedCoreNum = baseTd.stage1UsedCoreNum;
     stage2UsedCoreNum = baseTd.stage2UsedCoreNum;
     stage3UsedCoreNum = baseTd.stage3UsedCoreNum;
@@ -435,7 +437,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Process()
     if (!dgammaIsRequire && !dbetaIsRequire) {
         return;
     }
-    if (N == 1) {
+    if (N1Direct) {
         // N=1高速分支：NC reduce退化为恒等——dbeta已由stage1直接cast写出dbetaOut（通用路径
         // BatchGroupRecomputeStage1CopyOutDbetaDirect/HW=1路径flat直出）、dgamma由stage2直出dgammaOut
         // （BatchGroupRecomputeStage2DgammaN1Direct），stage4整体跳过（省末尾SyncAll与wsDgamma/wsDb读回；
@@ -571,7 +573,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
             BatchGroupRecomputeStage1CopyOutResult(outQueueDb, dbWorkspaceGMStage1[ncOff],
                                                    dbCache[stage1ResultCacheId * stage1RowsAlign], curNC);
         }
-        if (N == 1 && dbetaIsRequire) {
+        if (N1Direct && dbetaIsRequire) {
             // N=1高速分支：db结果行即dbeta（NC reduce恒等），直接cast写出dbetaOut
             BatchGroupRecomputeStage1CopyOutDbetaDirect(dbCache[stage1ResultCacheId * stage1RowsAlign], ncOff, curNC);
         }
@@ -713,11 +715,11 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
             LocalTensor<float> dsOut = outQueueDs.AllocTensor<float>();
             LocalTensor<float> dbOut = outQueueDb.AllocTensor<float>();
             LocalTensor<U> dbetaOut;
-            if (N == 1) {
+            if (N1Direct) {
                 dbetaOut = outQueueDb.AllocTensor<U>(); // 双buffer第二段承载U tensor（fp32口径富余）
             }
             Stage1Hw1FlatDualVF(dyTile, xTile, dsOut, dbOut, curNC);
-            if (N == 1) {
+            if (N1Direct) {
                 // db流值即dbeta：dbOut（未Free的fp32段）cast落U（VF读安全）
                 Stage1CastRowToUVF(dbOut, dbetaOut, curNC);
             }
@@ -730,7 +732,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
             CopyOut(dsWorkspaceGMStage1[ncOff], dsOut, curNC);
             CopyOut(dbWorkspaceGMStage1[ncOff], dbOut, curNC);
             outQueueDs.FreeTensor(dsOut);
-            if (N == 1) {
+            if (N1Direct) {
                 outQueueDb.EnQue(dbetaOut);
                 dbetaOut = outQueueDb.DeQue<U>();
                 CopyOut(dbetaOutTensorGMStage1[ncOff], dbetaOut, curNC); // 核基址视图+核内偏移（N=1时NC偏移即C偏移）
@@ -976,7 +978,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         // 2. dgamma中间量：用原始ds/db先行计算搬出（先于乘gamma，mean/rstd按行BRC广播）；
         // N=1时中间量即最终输出（NC reduce恒等），直出dgammaOut并跳过wsDgamma，N>1才落中间量
         if (dgammaIsRequire) {
-            if (N == 1) {
+            if (N1Direct) {
                 BatchGroupRecomputeStage2DgammaN1Direct(cStart, dsMain, dbMain, meanF32, rstdF32, curG, curCpg);
             } else {
                 BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain,
@@ -1008,7 +1010,7 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
                                                                foldCpg);
             }
             if (dgammaIsRequire) {
-                if (N == 1) {
+                if (N1Direct) {
                     BatchGroupRecomputeStage2DgammaN1Direct(foldCStart, dsFold, dbFold, meanF32, rstdF32, curG,
                                                             foldCpg);
                 } else {
