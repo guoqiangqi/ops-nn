@@ -82,22 +82,15 @@ public:
         CopyInParams();
         paramsLocal_ = paramsQueue_.template DeQue<U>();
         NdDmaDci();
-        CopyInX(begin, tileCount == 1 ? tailA : tileA_);
-        for (uint64_t idx = 0; idx + 1 < tileCount; ++idx) {
+        for (uint64_t idx = 0; idx < tileCount; ++idx) {
             const uint64_t row = begin + idx * tileA_;
-            const uint32_t nextA = idx + NUM_TWO == tileCount ? tailA : tileA_;
-            ComputeMeanRstd(tileA_);
-            CopyInX(row + tileA_, nextA);
-            ComputeOutput(tileA_);
-            CopyOutY(row, tileA_);
-            CopyOutMeanLastout(row, tileA_);
+            const uint32_t curA = idx + 1 == tileCount ? tailA : tileA_;
+            CopyInX(row, curA);
+            ComputeMeanRstd(curA);
+            ComputeOutput(curA);
+            CopyOutY(row, curA);
+            CopyOutMeanLastout(row, curA);
         }
-
-        const uint64_t lastRow = begin + (tileCount - 1) * tileA_;
-        ComputeMeanRstd(tailA);
-        ComputeOutput(tailA);
-        CopyOutY(lastRow, tailA);
-        CopyOutMeanLastout(lastRow, tailA);
         paramsQueue_.FreeTensor(paramsLocal_);
     }
 
