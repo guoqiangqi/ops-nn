@@ -2,6 +2,8 @@
 
 ## 产品支持情况
 
+- Ascend 960DT/960PR（A6）：支持普通 MX 和 HiFloat4 输出，HiFloat4 的参数范围见下文补充说明。
+
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
@@ -23,7 +25,7 @@
 
 ## 功能说明
 
-- 接口功能：对张量x进行旋转变换，然后执行可选的clamp操作，最后执行对称动态量化（目的数据类型为int8或者quint4x2）或者MX量化（目的数据类型为FLOAT4类、FLOAT8类）。
+- 接口功能：对张量x进行旋转变换，然后按输出类型执行对称动态量化、MX量化或 A6 HiFloat4 量化。MX 路径支持可选 clamp，HiFloat4 不支持 alpha/clamp。
 - 计算公式：
   1. 旋转变换
 
@@ -150,6 +152,16 @@
           - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
     <!-- end id8 -->
+
+### A6 HiFloat4 输出
+
+在 Ascend 960（DAV_9201/DAV_9202）上，还支持 `HIFLOAT4` 输出。该路径将旋转矩阵乘的 FP32 累加结果先转换为 BF16，再按连续 64 个元素执行 HiFloat4 量化；与上述按 32 元素的 MX 量化不同，不执行 clamp。
+
+- x 和 rotation 同为 FLOAT16 或 BFLOAT16；rotation 仅支持二维共享矩阵，K=64 或 128，N 为 K 的整数倍。
+- alpha 必须为空；axis 为最后一维；roundMode 为 `rint`，scaleAlg=0、dstTypeMax=0、trans=false。
+- yOut 的逻辑 shape 与 x 相同，存储为每字节两个 4bit 元素。
+- scaleOut 的 dtype 为 `HIFLOAT4_SCALE`，shape 为 `(*, CeilDiv(N,64), 1)`。每个元素是四字节编码记录，包含 E6M2 主尺度和每 8/4 元素的微指数，不是普通 FLOAT 数值。
+- HiFloat4 与 MX 共用 Tensor API TBMM/Fixpipe 实现；A6 使用 AIC:AIV=1:1，量化后处理按 dtype 选择，单/双 UB 工作区按实际容量决定。
 
 ## 函数原型
 

@@ -89,6 +89,8 @@ constexpr uint32_t MX_SCALE_ROW_BYTES = 32;
 constexpr uint32_t MX_SCALE_ELEMENTS = EPILOGUE_ELEMENTS / MX_GROUP_SIZE;
 constexpr uint32_t MX_FIXED_UB_BYTES = EPILOGUE_ELEMENTS * (ELEMENT_BYTES_16BIT + sizeof(int8_t)) +
                                        MX_SCALE_ELEMENTS * (3 * ELEMENT_BYTES_16BIT + sizeof(int8_t));
+// Match the HiFloat4 epilogue's 256-group payload and nine guarded VF regions.
+constexpr uint32_t HIF4_WORKSPACE_BYTES = 75008;
 constexpr uint32_t SINGLE_ROTATION_B_SIZE = 1;
 constexpr uint32_t SCHEDULE_MODE_STATIC = 1;
 constexpr int32_t TEMPLATE_PRIORITY = 0;
@@ -635,16 +637,28 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-bool RotateQuantAptTiling::IsMxBlaze() const
+bool RotateQuantAptTiling::IsOrdinaryTensorApi() const
 {
-    return !inputParams_.groupMode && context_->GetOutputDesc(Y_INDEX)->GetDataType() != Ops::NN::DT_HIFLOAT4;
+    return !inputParams_.groupMode;
 }
 
-bool RotateQuantAptTiling::SetMxBaseBlockTiling()
+bool RotateQuantAptTiling::IsHiFloat4Output() const
+{
+    return context_->GetOutputDesc(Y_INDEX)->GetDataType() == Ops::NN::DT_HIFLOAT4;
+}
+
+uint64_t RotateQuantAptTiling::GetEpilogueWorkspaceBytes(uint32_t maxRows) const
+{
+    return IsHiFloat4Output() ? HIF4_WORKSPACE_BYTES :
+        MX_FIXED_UB_BYTES + static_cast<uint64_t>(maxRows) * MX_SCALE_ROW_BYTES;
+}
+
+bool RotateQuantAptTiling::SetTensorApiBaseBlockTiling()
 {
     const uint64_t r = tilingData_.K;
     const uint64_t rotBytes = r * r * ELEMENT_BYTES_16BIT;
-    if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes || compileInfo_.ubSize <= MX_FIXED_UB_BYTES) {
+    if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes ||
+        compileInfo_.ubSize < GetEpilogueWorkspaceBytes(MIN_M)) {
         return false;
     }
 
@@ -660,7 +674,8 @@ bool RotateQuantAptTiling::SetMxBaseBlockTiling()
                             (DOUBLE_BUFFER * r * ELEMENT_BYTES_16BIT);
     const uint64_t l0ARows = compileInfo_.l0ASize / DOUBLE_BUFFER / tilingData_.baseK / ELEMENT_BYTES_16BIT;
     const uint64_t l0CRows = compileInfo_.l0CSize / DOUBLE_BUFFER / r / ELEMENT_BYTES_32BIT;
-    const uint64_t ubRows = (compileInfo_.ubSize - MX_FIXED_UB_BYTES) / MX_SCALE_ROW_BYTES;
+    const uint64_t ubRows = IsHiFloat4Output() ? EPILOGUE_ELEMENTS / r :
+        (compileInfo_.ubSize - MX_FIXED_UB_BYTES) / MX_SCALE_ROW_BYTES;
     // Keep the existing whole-tile budget; split-M does not enlarge the Cube tile.
     const uint64_t maxRows = std::min({l1Rows, l0ARows, l0CRows, ubRows,
                                        static_cast<uint64_t>(EPILOGUE_ELEMENTS) / r});
@@ -670,8 +685,8 @@ bool RotateQuantAptTiling::SetMxBaseBlockTiling()
 
 bool RotateQuantAptTiling::SetBaseBlockTiling()
 {
-    if (IsMxBlaze()) {
-        return SetMxBaseBlockTiling();
+    if (IsOrdinaryTensorApi()) {
+        return SetTensorApiBaseBlockTiling();
     }
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
@@ -711,7 +726,7 @@ bool RotateQuantAptTiling::SetMatmulTiling()
 {
     tilingData_.kL1 = tilingData_.K;
     tilingData_.nL1 = tilingData_.K;
-    // Match the MIX launch profile; the MX wrapper uses it to select split-M delivery.
+    // Match the MIX launch profile; the Tensor API wrapper selects split-M delivery from it.
     tilingData_.aivNumRatio = IsDav920Series(compileInfo_.npuArch) ? 1 : AIC_AIV_RATIO_950;
     if (!SetBaseBlockTiling()) {
         return false;
@@ -747,18 +762,15 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     }
     if (tilingData_.B == SINGLE_ROTATION_B_SIZE) {
         const uint64_t totalEffectiveM = static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio;
-        // The retained CMCT scheduler stores the flattened row count in uint32_t.
+        // Preserve the ordinary shared-rotation flattened-row contract.
         OP_TILING_CHECK(
             totalEffectiveM > std::numeric_limits<uint32_t>::max(),
             OP_LOGE(inputParams_.opName, "M * (N / K) must not exceed UINT32_MAX for ordinary shared rotation."),
             return false);
-        uint32_t mL1Max = IsMxBlaze() ? tilingData_.baseM : static_cast<uint32_t>(
-            (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /
-            (tilingData_.kL1 * ELEMENT_BYTES_16BIT));
         uint64_t mL1PerCore = (totalEffectiveM + totalCoreNum - 1) / totalCoreNum;
         mL1PerCore = (mL1PerCore + MIN_M - 1) / MIN_M * MIN_M;
         tilingData_.mL1 = static_cast<uint32_t>(
-            std::min({static_cast<uint64_t>(mL1Max), mL1PerCore, static_cast<uint64_t>(tilingData_.baseM)}));
+            std::min(mL1PerCore, static_cast<uint64_t>(tilingData_.baseM)));
         const uint64_t tileNum = (totalEffectiveM + tilingData_.mL1 - 1) / tilingData_.mL1;
         inputParams_.realCoreNum = static_cast<uint32_t>(std::min(tileNum, static_cast<uint64_t>(totalCoreNum)));
         uint32_t remainderM = static_cast<uint32_t>(totalEffectiveM % tilingData_.mL1);
@@ -780,10 +792,10 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     return true;
 }
 
-void RotateQuantAptTiling::SetMxUbStageCount()
+void RotateQuantAptTiling::SetUbStageCount()
 {
     tilingData_.ubStageCount = 1;
-    if (!IsMxBlaze()) {
+    if (!IsOrdinaryTensorApi()) {
         return;
     }
     const uint64_t effectiveM = tilingData_.B == SINGLE_ROTATION_B_SIZE ?
@@ -794,7 +806,7 @@ void RotateQuantAptTiling::SetMxUbStageCount()
         return;
     }
     // Both regions are 32-byte aligned. Keep the existing tile if two workspaces do not fit.
-    const uint64_t workspaceBytes = MX_FIXED_UB_BYTES + static_cast<uint64_t>(tilingData_.mL1) * MX_SCALE_ROW_BYTES;
+    const uint64_t workspaceBytes = GetEpilogueWorkspaceBytes(tilingData_.mL1);
     if (workspaceBytes <= compileInfo_.ubSize / DOUBLE_BUFFER) {
         tilingData_.ubStageCount = DOUBLE_BUFFER;
     }
@@ -808,7 +820,7 @@ ge::graphStatus RotateQuantAptTiling::DoOpTiling()
     OP_TILING_CHECK(!SetMatmulTiling(), OP_LOGE(inputParams_.opName, "SetMatmulTiling failed."),
                     return ge::GRAPH_FAILED);
 
-    SetMxUbStageCount();
+    SetUbStageCount();
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -824,7 +836,7 @@ uint64_t RotateQuantAptTiling::GetTilingKey() const
 ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 {
     workspaceSize_ = SYS_WORKSPACE_SIZE;
-    if (!IsMxBlaze()) {
+    if (!IsOrdinaryTensorApi()) {
         workspaceSize_ +=
             static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * ELEMENT_BYTES_32BIT;
     }

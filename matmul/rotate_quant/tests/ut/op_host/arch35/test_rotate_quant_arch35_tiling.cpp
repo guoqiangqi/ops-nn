@@ -26,6 +26,7 @@
 using namespace std;
 
 constexpr size_t ROTATE_QUANT_SYS_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
+constexpr size_t ROTATE_QUANT_HIF4_WORKSPACE_BYTES = 75008;
 
 struct RotateQuantArch35Data {
     string case_name;
@@ -153,30 +154,23 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
         if (test_params.expectedUbStageCount != 0) {
             EXPECT_EQ(data->ubStageCount, test_params.expectedUbStageCount) << test_params.case_name;
         }
-        const bool mxBlaze = test_params.yDataType != Ops::NN::DT_HIFLOAT4;
+        const bool hif4 = test_params.yDataType == Ops::NN::DT_HIFLOAT4;
         auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
         ASSERT_NE(workspaceSizes, nullptr);
-        const size_t expectedWorkspace = ROTATE_QUANT_SYS_WORKSPACE_BYTES +
-            (mxBlaze ? 0 : static_cast<size_t>(data->M) * data->N * sizeof(float));
-        EXPECT_EQ(workspaceSizes[0], expectedWorkspace);
-        if (mxBlaze) {
-            EXPECT_LE(data->mL1 * data->K, 16384);
-            const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
-            const uint64_t rotationBytes = static_cast<uint64_t>(data->K) * data->K * 2;
-            EXPECT_LE(2 * (alignedM * data->K * 2 + rotationBytes), stoull(aicore_spec.at("l1_size")));
-            EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
-            EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
-            // Fixed BF16/output/MX regions plus the staged scale rows must fit in actual UB.
-            EXPECT_GE(data->ubStageCount, 1);
-            EXPECT_LE(data->ubStageCount, 2);
-            EXPECT_LE(data->ubStageCount * (52736UL + static_cast<uint64_t>(data->mL1) * 32),
-                      stoull(aicore_spec.at("ub_size")));
-        } else {
-            EXPECT_EQ(data->ubStageCount, 1);
-        }
-        const uint32_t l0Buffers = mxBlaze || data->aivNumRatio == 2 ? 2 : 1;
+        EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES);
+        EXPECT_LE(data->mL1 * data->K, 16384);
+        const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
+        const uint64_t rotationBytes = static_cast<uint64_t>(data->K) * data->K * 2;
+        EXPECT_LE(2 * (alignedM * data->K * 2 + rotationBytes), stoull(aicore_spec.at("l1_size")));
+        EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
+        EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
+        EXPECT_GE(data->ubStageCount, 1);
+        EXPECT_LE(data->ubStageCount, 2);
+        const uint64_t ubWorkspace = hif4 ? ROTATE_QUANT_HIF4_WORKSPACE_BYTES :
+            52736UL + static_cast<uint64_t>(data->mL1) * 32;
+        EXPECT_LE(data->ubStageCount * ubWorkspace, stoull(aicore_spec.at("ub_size")));
         EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2,
-                  stoull(aicore_spec.at("l0_b_size")) / l0Buffers);
+                  stoull(aicore_spec.at("l0_b_size")) / 2);
         if (data->K == 256) {
             EXPECT_EQ(data->baseK, 64);
             EXPECT_LE(data->mL1, 64);
@@ -213,7 +207,7 @@ static const string COMPILE_INFO_950_BAD_RATIO = R"({
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";
 
-// Exercise the 1:1 MX Blaze route and the retained HiFloat4 CMCT route.
+// Exercise the common 1:1 Tensor API route for MX and HiFloat4 outputs.
 static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, bool multiRot,
                                                   uint32_t vectorCores = 32)
 {
@@ -423,6 +417,11 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
                                                         gert::StorageShape{{k, k}, {k, k}};
                             const int64_t scaleLastDim = hif4 ? 1 : 2;
                             data.scale_shape = {{m, (n + 63) / 64, scaleLastDim}, {m, (n + 63) / 64, scaleLastDim}};
+                            if (hif4 && m == 32769) {
+                                data.expectedML1 = 16384 / k;
+                                data.expectedTailML1 = 3;
+                                data.expectedUbStageCount = 2;
+                            }
                             cases.push_back(data);
                         }
                     }
@@ -572,6 +571,77 @@ static vector<RotateQuantArch35Data> MakeMxWorkspacePipelineCases()
 static const auto mxWorkspacePipelineCases = MakeMxWorkspacePipelineCases();
 INSTANTIATE_TEST_SUITE_P(RotateQuantMxWorkspacePipelineCases, TilingRotateQuantArch35,
                           testing::ValuesIn(mxWorkspacePipelineCases));
+
+static vector<RotateQuantArch35Data> MakeHif4TensorApiResourceCases()
+{
+    struct ResourceBoundary {
+        const char* resource;
+        uint64_t bytes;
+        bool succeeds;
+        bool minimumRows;
+        uint32_t stages;
+    };
+    vector<RotateQuantArch35Data> cases;
+    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        for (int64_t k : {64, 128}) {
+            const uint32_t rows = 16384 / k;
+            auto data = MakeDav920SeriesCase(soc, true, false);
+            data.case_name = string(soc) + "_hif4_tensor_api_k" + to_string(k);
+            const int64_t m = 32 * rows + 1;
+            data.x_shape = {{m, k}, {m, k}};
+            data.y_shape = data.x_shape;
+            data.rot_shape = {{k, k}, {k, k}};
+            data.scale_shape = {{m, k / 64, 1}, {m, k / 64, 1}};
+            data.expectedML1 = rows;
+            data.expectedTailML1 = 1;
+            data.expectedUbStageCount = 2;
+            cases.push_back(data);
+
+            const ResourceBoundary boundaries[] = {
+                {"UB_SIZE", ROTATE_QUANT_HIF4_WORKSPACE_BYTES, true, false, 1},
+                {"UB_SIZE", ROTATE_QUANT_HIF4_WORKSPACE_BYTES - 1, false, false, 0},
+                {"UB_SIZE", 2 * ROTATE_QUANT_HIF4_WORKSPACE_BYTES, true, false, 2},
+                {"UB_SIZE", 2 * ROTATE_QUANT_HIF4_WORKSPACE_BYTES - 1, true, false, 1},
+                {"L1_SIZE", static_cast<uint64_t>(4 * k * k + 4 * 16 * k), true, true, 2},
+                {"L1_SIZE", static_cast<uint64_t>(4 * k * k + 4 * 16 * k - 1), false, false, 0},
+                {"L0A_SIZE", static_cast<uint64_t>(4 * 16 * k), true, true, 2},
+                {"L0A_SIZE", static_cast<uint64_t>(4 * 16 * k - 1), false, false, 0},
+                {"L0B_SIZE", static_cast<uint64_t>(4 * 16 * k), true, false, 2},
+                {"L0B_SIZE", static_cast<uint64_t>(4 * 16 * k - 1), false, false, 0},
+                {"L0C_SIZE", static_cast<uint64_t>(8 * 16 * k), true, true, 2},
+                {"L0C_SIZE", static_cast<uint64_t>(8 * 16 * k - 1), false, false, 0},
+            };
+            for (const auto& resource : boundaries) {
+                auto boundary = data;
+                boundary.case_name += "_" + string(resource.resource) + "_" + to_string(resource.bytes);
+                const string key = "\"" + string(resource.resource) + "\": ";
+                const size_t begin = boundary.compile_info.find(key) + key.size();
+                const size_t end = boundary.compile_info.find_first_of(",}", begin);
+                boundary.compile_info.replace(begin, end - begin, to_string(resource.bytes));
+                boundary.expect_status = resource.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+                boundary.expectedUbStageCount = resource.stages;
+                if (resource.minimumRows) {
+                    boundary.expectedML1 = 16;
+                }
+                cases.push_back(boundary);
+            }
+
+            auto oneWave = data;
+            oneWave.case_name += "_one_wave";
+            oneWave.x_shape = {{m - 1, k}, {m - 1, k}};
+            oneWave.y_shape = oneWave.x_shape;
+            oneWave.scale_shape = {{m - 1, k / 64, 1}, {m - 1, k / 64, 1}};
+            oneWave.expectedTailML1 = rows;
+            oneWave.expectedUbStageCount = 1;
+            cases.push_back(oneWave);
+        }
+    }
+    return cases;
+}
+
+static const auto hif4TensorApiResourceCases = MakeHif4TensorApiResourceCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantHif4TensorApiResourceCases, TilingRotateQuantArch35,
+                          testing::ValuesIn(hif4TensorApiResourceCases));
 
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType, ge::DataType groupDtype,
                                ge::graphStatus expected, bool hasAlpha = true, const string& socVersion = "Ascend950",

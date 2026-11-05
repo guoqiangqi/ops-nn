@@ -17,37 +17,14 @@
 #include "rotate_quant_tiling_data.h"
 #include "blaze/rotate_quant_tbmm_kernel.h"
 
-// MX outputs share the Tensor API implementation; HiFloat4 keeps its CMCT path.
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-#include "rotate_quant_basic_cmct.h"
-#else
+// The retained grouped route is only available on the dual-AIV platform.
+#if !defined(__NPU_ARCH__) || ((__NPU_ARCH__ != 9201) && (__NPU_ARCH__ != 9202))
 #include "blaze/rotate_quant_blaze_kernel.h"
 #endif
 
 using namespace AscendC;
 using namespace RotateQuantNS;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
-
-namespace RotateQuantNS {
-
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE>
-__aicore__ inline void RunOrdinaryRotateQuant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale,
-                                             GM_ADDR workspace, const RotateQuantAptTilingData& tilingData)
-{
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-    if constexpr (AscendC::Std::is_same_v<Y_TYPE, hifloat4x2_t>) {
-        // Preserve the raw workspace convention and avoid instantiating the MX epilogue for HiFloat4.
-        RotateQuantCmctKernel<X_TYPE, Y_TYPE, SCALE_TYPE, Cmct::Gemm::layout::RowMajor>(
-            x, rot, alpha, y, scale, workspace, tilingData);
-    } else {
-        RotateQuantTbmmKernel<X_TYPE, Y_TYPE, SCALE_TYPE>(x, rot, alpha, y, scale, tilingData);
-    }
-#else
-    RotateQuantTbmmKernel<X_TYPE, Y_TYPE, SCALE_TYPE>(x, rot, alpha, y, scale, tilingData);
-#endif
-}
-
-} // namespace RotateQuantNS
 
 extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR groupList, GM_ADDR y,
                                                    GM_ADDR scale, GM_ADDR workSpace, GM_ADDR tiling)
@@ -62,7 +39,7 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
     GET_TILING_DATA_WITH_STRUCT(RotateQuantAptTilingData, tilingData, tiling);
 
     if (TILING_KEY_IS(0)) {
-        RunOrdinaryRotateQuant<DTYPE_X, DTYPE_Y, DTYPE_SCALE>(x, rot, alpha, y, scale, workSpace, tilingData);
+        RotateQuantTbmmKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE>(x, rot, alpha, y, scale, tilingData);
         return;
     }
 #if !defined(__NPU_ARCH__) || ((__NPU_ARCH__ != 9201) && (__NPU_ARCH__ != 9202))
