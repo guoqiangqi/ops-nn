@@ -373,16 +373,14 @@ __aicore__ inline void ExecuteMmad(Intf* self, const LocalTensor<typename Intf::
 template <class Intf>
 __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params, LocalTensor<typename Intf::SrcT>& l0a,
                                    LocalTensor<typename Intf::SrcT>& l0b, LocalTensor<typename Intf::L0cT>& l0c,
-                                   bool& isFirstMmad, uint64_t curMKL1Idx, uint64_t curNKL1Idx, uint64_t hkIdx)
+                                   bool& isFirstMmad, uint64_t curMKL1Idx, uint64_t curNKL1Idx, uint64_t hkIdx,
+                                   A1B1PreloadState& preloadState)
 {
     bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
     bool isBL1PingPong = self->ctx.tiling_->bl1Pbuffer > 1;
     uint32_t kaIdx = 0, kbIdx = 0;
     uint64_t kaStepIdx = 0, kbStepIdx = 0;
     bool skipCurrentHiCompute = false;
-    bool skipCurrentHiComputePreLoad = false;
-    bool isB1NormalLoad = true;
-    bool isA1NormalLoad = true;
 
     for (uint64_t k = 0; k < self->ctx.kIter_; k++) {
         bool isLastKIter = k + 1 == self->ctx.kIter_;
@@ -408,15 +406,16 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
             b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
         }
         if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
-            ComputeLoadToB1<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, isB1NormalLoad, isBL1PingPong,
-                                  isLoadB1, skipCurrentHiCompute, skipCurrentHiComputePreLoad);
+            ComputeLoadToB1<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, preloadState.isB1NormalLoad,
+                                  isBL1PingPong, isLoadB1, skipCurrentHiCompute,
+                                  preloadState.skipCurrentHiComputePreLoad);
         } else {
             LoadToB1SplitKernelHW<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, hkIdx, isLoadB1,
                                         skipCurrentHiCompute);
         }
         if (skipCurrentHiCompute) {
-            isB1NormalLoad = true;
-            isA1NormalLoad = true;
+            preloadState.isB1NormalLoad = true;
+            preloadState.isA1NormalLoad = true;
             UpdateIdx(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
             continue;
         }
@@ -424,15 +423,15 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
         if (isAL1PingPong) {
             a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
         }
-        ComputeLoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isA1NormalLoad, isAL1PingPong,
-                              isLoadA1);
+        ComputeLoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, preloadState.isA1NormalLoad,
+                              isAL1PingPong, isLoadA1);
 
         // MTE2流水中对L1B、L1A进行预取处理
         if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
-            ComputeLoadToB1PreLoad<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, k, isB1NormalLoad,
-                                         isBL1PingPong, isLoadB1, skipCurrentHiComputePreLoad);
-            ComputeLoadToA1PreLoad<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isA1NormalLoad,
-                                         isAL1PingPong, isLoadA1, skipCurrentHiComputePreLoad);
+            ComputeLoadToB1PreLoad<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, k, preloadState.isB1NormalLoad,
+                                         isBL1PingPong, isLoadB1, preloadState.skipCurrentHiComputePreLoad);
+            ComputeLoadToA1PreLoad<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, preloadState.isA1NormalLoad,
+                                         isAL1PingPong, isLoadA1, preloadState.skipCurrentHiComputePreLoad);
         }
 
         WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_ & 1);

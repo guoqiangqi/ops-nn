@@ -48,6 +48,12 @@ struct A1L1Params {
     uint64_t alignedL1UseM{0};
 };
 
+struct A1B1PreloadState {
+    bool skipCurrentHiComputePreLoad{false};
+    bool isB1NormalLoad{true};
+    bool isA1NormalLoad{true};
+};
+
 __aicore__ inline uint64_t Ceil(uint64_t a, uint32_t b)
 {
     if (b == 0) {

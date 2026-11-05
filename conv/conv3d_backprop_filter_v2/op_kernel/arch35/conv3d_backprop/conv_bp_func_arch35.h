@@ -69,6 +69,19 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
     ComputeInit<Intf>(self, out2L1Params, l0c, baseUseMBak);
     bool isFirstMmad = true;
 
+    // 跨batchDout边界预取的启用条件：
+    // 1. wo方向不切分（保证下一个ComputeLoop是下一个有效batchDout轮，标量参数与本轮完全一致）
+    // 2. B1 L1开pingpong且stepKbRound为偶数（保证下一轮首块与本轮末块互为对侧槽位）
+    // 3. A1 L1开pingpong且stepKaRound为偶数（同上；A1预取依赖B1预取先行判定skip，故需canPreloadB1成立）
+    const int32_t splitWo = self->ctx.tiling_->splitWo;
+    int32_t woIterateTimes = 1;
+    calculateWoIterTimes(self, woIterateTimes, splitWo);
+    bool canPreloadB1 = (woIterateTimes == 1) && (self->ctx.tiling_->bl1Pbuffer > 1) &&
+                        ((self->ctx.stepKbRound & 1) == 0);
+    bool canPreloadA1 = canPreloadB1 && (self->ctx.tiling_->al1Pbuffer > 1) && ((self->ctx.stepKaRound & 1) == 0);
+
+    A1B1PreloadState preloadState;
+
     uint64_t batchDoutEndIdx = self->ctx.batchDoutStartIdx_ + self->ctx.singleShapeBatch_;
     for (uint64_t batchDoutIdx = self->ctx.batchDoutStartIdx_; batchDoutIdx < batchDoutEndIdx; batchDoutIdx++) {
         bool skipCurrentDinCompute = false; // dinIdx小于padFront或大于din+padFront则跳过本轮计算
@@ -80,9 +93,6 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
         uint64_t out2A1SrcAddrStart = out2L1Params.out2A1SrcAddr;
         uint64_t out2B1SrcAddrStart = out2L1Params.out2B1SrcAddr;
 
-        int32_t woIterateTimes = 1;
-        const int32_t splitWo = self->ctx.tiling_->splitWo;
-        calculateWoIterTimes(self, woIterateTimes, splitWo);
         for (int32_t splitWoIdx = 0; splitWoIdx < woIterateTimes; splitWoIdx++) {
             updateSingleShapeWoI(self, out2L1Params, woIterateTimes, splitWoIdx, splitWo);
             if (unlikely(self->ctx.isSplitWo_)) {
@@ -93,10 +103,16 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
             }
             uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
             uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
-            ComputeLoop<Intf>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0);
+            ComputeLoop<Intf>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0, preloadState);
         }
         out2L1Params.out2A1SrcAddr = out2A1SrcAddrStart;
         out2L1Params.out2B1SrcAddr = out2B1SrcAddrStart;
+
+        // 跨batchDout边界预取：预取下一个有效轮的首块到对侧槽位，与当前轮尾部计算重叠
+        if (canPreloadB1) {
+            PreloadNextBatchDoutFirstBlock<Intf>(self, batchDoutIdx, batchDoutEndIdx, out2L1Params, canPreloadA1,
+                                                 preloadState);
+        }
     }
     if (isFirstMmad == true) {
         ClearBaseMNL0C<Intf>(self, l0c);

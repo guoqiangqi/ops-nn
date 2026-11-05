@@ -49,30 +49,20 @@ static __aicore__ inline void CalOut2L1ScalarParams(Intf* self, Out2L1ScalarPara
 }
 
 template <class Intf>
-__aicore__ inline void UpdateSrcAddrBaseOnBatchDoutIdx(Intf* self, uint64_t curLoopBatchDoutIdx,
-                                                       Out2L1ScalarParams& params, bool& skipCurrentDinCompute)
+__aicore__ inline bool CalcBatchDoutAddrStep(Intf* self, uint64_t preLoopBatchDoutIdx, uint64_t curLoopBatchDoutIdx,
+                                             int64_t& aAddrIncre, int64_t& bAddrIncre)
 {
     int32_t curBatchIdx = curLoopBatchDoutIdx / self->ctx.tiling_->dout;
     int32_t curDoutIdx = curLoopBatchDoutIdx - curBatchIdx * self->ctx.tiling_->dout;
     uint64_t curDinIdx = static_cast<uint64_t>(curDoutIdx) * self->ctx.tiling_->strideD +
                          self->ctx.dkStartIdx_ * self->ctx.tiling_->dilationD;
     // 在拆分dk的情况下，如果涉及到的dinIdx在padding部分，则跳过Compute计算
-    if (curDinIdx < self->ctx.tiling_->padFront || curDinIdx >= (self->ctx.tiling_->di + self->ctx.tiling_->padFront)) {
-        // dinIdx当前在padding部分，因此跳过本轮mmad的计算。
-        // 由于每次A, B矩阵的偏移计算依赖于前一次BatchDoutIdx迭代中的偏移，因此不能直接return跳过接下来偏移的计算
-        skipCurrentDinCompute = true;
-    }
-    // 当batchLoopBatchDoutIdx为起始Idx时，无需更新地址
-    if (curLoopBatchDoutIdx == self->ctx.batchDoutStartIdx_) {
-        return;
-    }
+    bool skipCurrentDinCompute = (curDinIdx < self->ctx.tiling_->padFront) ||
+                                 (curDinIdx >= (self->ctx.tiling_->di + self->ctx.tiling_->padFront));
+
     // 更新batchIdx和doutIdx，重新计算offsetA和offsetB的值，优先循环dout方向；offsetC不需要更新
-    int32_t preBatchIdx = curBatchIdx;
-    int32_t preDoutIdx = curDoutIdx - 1;
-    if (curDoutIdx == 0) {
-        preBatchIdx--;
-        preDoutIdx = (curLoopBatchDoutIdx - 1) - preBatchIdx * self->ctx.tiling_->dout;
-    }
+    int32_t preBatchIdx = preLoopBatchDoutIdx / self->ctx.tiling_->dout;
+    int32_t preDoutIdx = preLoopBatchDoutIdx - preBatchIdx * self->ctx.tiling_->dout;
 
     int64_t batchOffsetAIncre = static_cast<int64_t>(curBatchIdx - preBatchIdx) * self->ctx.tiling_->cout *
                                 self->ctx.tiling_->dout * self->ctx.tiling_->ho * self->ctx.tiling_->wo;
@@ -81,7 +71,7 @@ __aicore__ inline void UpdateSrcAddrBaseOnBatchDoutIdx(Intf* self, uint64_t curL
     if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NDHWC) {
         doutOffsetAIncre = doutOffsetAIncre * self->ctx.tiling_->cout;
     }
-    params.out2A1SrcAddr = params.out2A1SrcAddr + (batchOffsetAIncre + doutOffsetAIncre);
+    aAddrIncre = batchOffsetAIncre + doutOffsetAIncre;
 
     int64_t batchOffsetBIncre = static_cast<int64_t>(curBatchIdx - preBatchIdx) * self->ctx.tiling_->cin *
                                 self->ctx.tiling_->di * self->ctx.tiling_->hi * self->ctx.tiling_->wi;
@@ -90,7 +80,46 @@ __aicore__ inline void UpdateSrcAddrBaseOnBatchDoutIdx(Intf* self, uint64_t curL
     if constexpr (Intf::Config::cType::format == ConvolutionBackprop::CubeFormat::NDHWC) {
         doutOffsetBIncre = doutOffsetBIncre * self->ctx.tiling_->cin;
     }
-    params.out2B1SrcAddr = params.out2B1SrcAddr + (batchOffsetBIncre + doutOffsetBIncre);
+    bAddrIncre = batchOffsetBIncre + doutOffsetBIncre;
+    return skipCurrentDinCompute;
+}
+
+template <class Intf>
+__aicore__ inline void UpdateSrcAddrBaseOnBatchDoutIdx(Intf* self, uint64_t curLoopBatchDoutIdx,
+                                                       Out2L1ScalarParams& params, bool& skipCurrentDinCompute)
+{
+    // 当batchLoopBatchDoutIdx为起始Idx时，无需更新地址；skip轮的地址仍需推进
+    // （每次A, B矩阵的偏移计算依赖于前一次BatchDoutIdx迭代中的偏移，因此不能直接return跳过接下来偏移的计算）
+    uint64_t preLoopBatchDoutIdx = (curLoopBatchDoutIdx == self->ctx.batchDoutStartIdx_) ? curLoopBatchDoutIdx :
+                                                                                           (curLoopBatchDoutIdx - 1);
+    int64_t aAddrIncre = 0;
+    int64_t bAddrIncre = 0;
+    skipCurrentDinCompute = CalcBatchDoutAddrStep<Intf>(self, preLoopBatchDoutIdx, curLoopBatchDoutIdx, aAddrIncre,
+                                                        bAddrIncre);
+    params.out2A1SrcAddr = params.out2A1SrcAddr + aAddrIncre;
+    params.out2B1SrcAddr = params.out2B1SrcAddr + bAddrIncre;
+}
+
+// 前瞻计算下一个非skip轮batchDout的GM源地址，供跨batchDout边界预取使用
+template <class Intf>
+__aicore__ inline bool PeekNextValidBatchDoutAddr(Intf* self, uint64_t curBatchDoutIdx, uint64_t batchDoutEndIdx,
+                                                  uint64_t curA1SrcAddr, uint64_t curB1SrcAddr, uint64_t& nextA1SrcAddr,
+                                                  uint64_t& nextB1SrcAddr)
+{
+    int64_t aAddrAcc = 0;
+    int64_t bAddrAcc = 0;
+    for (uint64_t batchDoutIdx = curBatchDoutIdx + 1; batchDoutIdx < batchDoutEndIdx; batchDoutIdx++) {
+        int64_t aAddrIncre = 0;
+        int64_t bAddrIncre = 0;
+        if (!CalcBatchDoutAddrStep<Intf>(self, batchDoutIdx - 1, batchDoutIdx, aAddrIncre, bAddrIncre)) {
+            nextA1SrcAddr = curA1SrcAddr + static_cast<uint64_t>(aAddrAcc);
+            nextB1SrcAddr = curB1SrcAddr + static_cast<uint64_t>(bAddrAcc);
+            return true;
+        }
+        aAddrAcc += aAddrIncre;
+        bAddrAcc += bAddrIncre;
+    }
+    return false;
 }
 
 template <class Intf>
@@ -309,6 +338,39 @@ __aicore__ inline void LoadToB1SplitKernelHW(Intf* self, bool cachePosB1, const 
             self->ctx.bL1PadUpPong = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
             self->ctx.b1Pong_.EnQue(useB1Buf);
         }
+    }
+}
+
+// 跨batchDout边界预取：当前轮ComputeLoop结束后，将下一个有效轮的首块A1/B1提前加载到对侧pingpong槽位，
+// 使MTE2搬运与当前轮尾部计算重叠，消除batchDout边界处的MTE2断流。
+// 依赖条件（由调用方保证）：wo方向不切分；B1 L1开pingpong且stepKbRound为偶数
+// （保证下一轮首块与本轮末块互为对侧槽位，不会覆盖正在消费的数据）
+template <class Intf>
+__aicore__ inline void PreloadNextBatchDoutFirstBlock(Intf* self, uint64_t curBatchDoutIdx, uint64_t batchDoutEndIdx,
+                                                      const Out2L1ScalarParams& out2L1Params, bool canPreloadA1,
+                                                      A1B1PreloadState& preloadState)
+{
+    uint64_t nextA1SrcAddr = 0;
+    uint64_t nextB1SrcAddr = 0;
+    if (!PeekNextValidBatchDoutAddr<Intf>(self, curBatchDoutIdx, batchDoutEndIdx, out2L1Params.out2A1SrcAddr,
+                                          out2L1Params.out2B1SrcAddr, nextA1SrcAddr, nextB1SrcAddr)) {
+        return;
+    }
+    Out2L1ScalarParams nextParams = out2L1Params;
+    nextParams.out2A1SrcAddr = nextA1SrcAddr;
+    nextParams.out2B1SrcAddr = nextB1SrcAddr;
+
+    // 下一轮首块的pingpong槽位，与下一轮ComputeLoop中kbStepIdx/kaStepIdx=0时的计算结果一致
+    bool b1FirstBlockFlag = (self->ctx.stepKbRound * self->ctx.curNIdx_ + 1) & 1;
+    LoadToB1<Intf>(self, b1FirstBlockFlag, nextParams, 0, preloadState.skipCurrentHiComputePreLoad);
+    // B1预取判定下一轮首块需要skip时，A1不预取，避免buffer泄漏
+    if (canPreloadA1 && !preloadState.skipCurrentHiComputePreLoad) {
+        bool a1FirstBlockFlag = (self->ctx.stepKaRound * self->ctx.curMIdx_ + 1) & 1;
+        LoadToA1<Intf>(self, a1FirstBlockFlag, 0, nextParams, 0);
+        preloadState.isA1NormalLoad = false;
+    }
+    if (!preloadState.skipCurrentHiComputePreLoad) {
+        preloadState.isB1NormalLoad = false;
     }
 }
 
