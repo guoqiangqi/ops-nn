@@ -94,9 +94,8 @@ uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype)
 }
 
 BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
-                                         const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt,
-                                         fe::PlatFormInfos* platformInfo)
-    : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt), platformInfo_(platformInfo)
+                                         const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
+    : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt)
 {}
 
 bool BaseBlockCalculator::Compute(BaseBlockMode mode)
