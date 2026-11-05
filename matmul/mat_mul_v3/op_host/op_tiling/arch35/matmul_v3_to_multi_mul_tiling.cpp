@@ -35,10 +35,6 @@ bool MatMulV3ToVectorTiling::IsCapable()
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         return false;
     }
-    // !ATrans && BTrans
-    if (args_.isATrans || !args_.isBTrans) {
-        return false;
-    }
     // 暂时不支持bias
     if (args_.hasBias) {
         return false;
