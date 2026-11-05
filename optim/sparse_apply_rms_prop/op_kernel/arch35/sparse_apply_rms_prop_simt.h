@@ -97,6 +97,12 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void SparseApplyRMSP
         // Step 2: mom_new = momentum * mom_old + lr * grad / sqrt(ms_new + epsilon)
         float fMomNew = fMomentum * fMomOld + fLr * fGrad * rsqrtf(fMsNew + fEpsilon);
 
+        if (idxIdx < 4) {
+            printf("[dbg] idx=%llu row=%lld eps=%f msnew=%f sum=%f rsqrt=%f momold=%f momentum=%f lr=%f grad=%f\n",
+                   (unsigned long long)idxIdx, (long long)row, fEpsilon, fMsNew, fMsNew + fEpsilon,
+                   rsqrtf(fMsNew + fEpsilon), fMomOld, fMomentum, fLr, fGrad);
+        }
+
         // Step 3: var_new = var_old - mom_new
         float fVarNew = fVarOld - fMomNew;
 
