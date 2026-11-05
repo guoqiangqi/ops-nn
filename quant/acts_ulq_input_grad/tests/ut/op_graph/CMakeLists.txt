@@ -15,6 +15,6 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
     # op_graph UT 通路不含 tests/ut/common 的 faker 编译（其仅挂接 op_host 通路），
     # 此处显式补编 InferDataTypeContextFaker 实现供用例构造推导上下文。
     target_sources(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/test_acts_ulq_input_grad_graph_infer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/test_acts_ulq_input_grad_infer_datatype.cpp
         ${OPS_NN_DIR}/tests/ut/common/infer_datatype_context_faker.cpp)
 endif()
