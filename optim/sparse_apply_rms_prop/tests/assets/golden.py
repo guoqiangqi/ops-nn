@@ -167,19 +167,19 @@ class SparseApplyRMSPropTestSpec:
         def __call__(
             self, var, ms, mom, lr, rho, momentum, epsilon, grad, indices, **kwargs
         ):
-            result = sparse_apply_rms_prop_golden(
+            impl = SparseApplyRMSPropTfGatherScatter(
                 var,
                 ms,
                 mom,
+                grad,
+                indices,
                 lr,
                 rho,
                 momentum,
                 epsilon,
-                grad,
-                indices,
                 use_locking=self.use_locking,
             )
-            return list(result)
+            return impl()
 
     third_party = {"tf": ThirdPartyImpl}
     tolerance = {
