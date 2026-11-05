@@ -21,6 +21,7 @@ namespace ops {
 namespace {
 void ReportGatherElementsInferShapeError(const char* opName, const char* detail)
 {
+    opName = opName != nullptr ? opName : "GatherElements";
     OP_LOGE_WITHOUT_REPORT(opName, "%s", detail);
     const std::vector<const char*> keys = {"opName", "reason"};
     const std::vector<const char*> values = {
@@ -33,12 +34,12 @@ ge::graphStatus CopyShapeInput2OutputWithIdxForGatherElements(gert::InferShapeCo
 {
     OP_CHECK_IF(context == nullptr, ReportGatherElementsInferShapeError("GatherElements", "InferShape context is null"),
                 return ge::GRAPH_FAILED);
+    const char* nodeName = context->GetNodeName();
+    const char* opName = nodeName != nullptr ? nodeName : "GatherElements";
     auto in_shape = context->GetInputShape(input_idx);
-    OP_CHECK_IF(in_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "index"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(in_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "index"), return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(output_idx);
-    OP_CHECK_IF(out_shape == nullptr,
-                ReportGatherElementsInferShapeError(context->GetNodeName(), "Output shape storage is null"),
+    OP_CHECK_IF(out_shape == nullptr, ReportGatherElementsInferShapeError(opName, "Output shape storage is null"),
                 return ge::GRAPH_FAILED);
     *out_shape = *in_shape;
     return ge::GRAPH_SUCCESS;

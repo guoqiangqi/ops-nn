@@ -223,7 +223,8 @@ const aclTensor* GatherElements(const aclTensor* self, const int64_t dim, const 
 
     auto out = executor->AllocTensor(index->GetViewShape(), self->GetDataType());
     if (out == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "GatherElements AllocTensor returned nullptr.");
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "GatherElements failed to allocate output tensor, shape=%s, dtype=%s.",
+                op::ToString(index->GetViewShape()).GetString(), op::ToString(self->GetDataType()).GetString());
         return nullptr;
     }
     auto ret = ACL_SUCCESS;

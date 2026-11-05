@@ -423,10 +423,6 @@ static aclnnStatus TopKCopy(const aclTensor* self, int64_t k, int64_t positiveDi
     }
     CHECK_RET(indiceRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto indicesRetCast = l0op::Cast(indiceRet, op::DataType::DT_INT64, executor);
-    if (indicesRetCast == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "TopKCopy Cast returned nullptr.");
-        return ACLNN_ERR_INNER_NULLPTR;
-    }
     CHECK_RET(CopyContiguousOrView(indicesRetCast, indices, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -439,12 +435,12 @@ static const aclTensor* TopKSplit(aclTensor* x, int64_t k, int64_t positiveDim, 
     splitVector[1] = sortDimValue - k;
     aclIntArray* splitSize = executor->AllocIntArray(splitVector.data(), splitVector.size());
     if (splitSize == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "TopKSplit AllocIntArray returned nullptr.");
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SplitSize is nullptr, please check");
         return nullptr;
     }
     auto splitRes = l0op::SplitV(x, splitSize, positiveDim, executor);
     if ((splitRes == nullptr)) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "TopKSplit SplitV returned nullptr.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "splitRes is nullptr, please check");
         return nullptr;
     }
     return (*splitRes)[0];
@@ -456,14 +452,10 @@ static std::tuple<const aclTensor*, const aclTensor*> SortAndTopK(const aclTenso
 {
     auto sortOut = l0op::Sort(self, -1, largest, true, indicesType, executor);
     if (std::get<0>(sortOut) == nullptr || std::get<1>(sortOut) == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "SortAndTopK Sort returned nullptr.");
-        return std::make_tuple(nullptr, nullptr);
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Sort result is null, Please check Sort");
     }
 
     const aclTensor* values = TopKSplit(std::get<0>(sortOut), k, lastDim, sortDimValue, executor);
-    if (values == nullptr) {
-        return std::make_tuple(nullptr, nullptr);
-    }
     const aclTensor* indices = TopKSplit(std::get<1>(sortOut), k, lastDim, sortDimValue, executor);
     return std::tie(values, indices);
 }
@@ -776,11 +768,7 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
 
     if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
         OP_LOGD("aclnn topk copy, positiveDim = %ld, lastDim = %ld", positiveDim, lastDim);
-        ret = TopKCopy(selfCast, k, positiveDim, lastDim, valuesOut, indicesOut, uniqueExecutor.get());
-        if (ret != ACLNN_SUCCESS) {
-            OP_LOGE_WITHOUT_REPORT(ret, "TopKCopy failed, ret=%d.", ret);
-            return ret;
-        }
+        TopKCopy(selfCast, k, positiveDim, lastDim, valuesOut, indicesOut, uniqueExecutor.get());
         // 获取计算过程中需要使用的workspace大小
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);

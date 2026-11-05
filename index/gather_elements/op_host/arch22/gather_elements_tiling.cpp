@@ -118,6 +118,7 @@ inline T floorDiv(T value, U factor)
 
 void ReportGatherElementsTilingError(const char* opName, const char* detail)
 {
+    opName = opName != nullptr ? opName : "GatherElements";
     OP_LOGE_WITHOUT_REPORT(opName, "%s", detail);
     const std::vector<const char*> keys = {"opName", "reason"};
     const std::vector<const char*> values = {
@@ -203,25 +204,26 @@ ge::graphStatus GatherElementsTiling::GetPlatformInfo()
 
 bool GatherElementsTiling::CheckTensorShape() const
 {
+    const char* nodeName = tilingContext_->GetNodeName();
+    const char* opName = nodeName != nullptr ? nodeName : "GatherElements";
     int32_t paramsDims = paramsShape_.GetDimNum();
     int32_t indicesDims = indicesShape_.GetDimNum();
     int32_t yDims = yShape_.GetDimNum();
     if (paramsDims != yDims) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(tilingContext_->GetNodeName(), "x, y",
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x, y",
                                                   std::to_string(paramsDims) + ", " + std::to_string(yDims),
                                                   "x and y must have the same rank");
         return false;
     }
     if (yDims != indicesDims) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(tilingContext_->GetNodeName(), "index, y",
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "index, y",
                                                   std::to_string(indicesDims) + ", " + std::to_string(yDims),
                                                   "index and y must have the same rank");
         return false;
     }
     for (int32_t i = 0; i < yDims; i++) {
         if (yShape_.GetDim(i) != indicesShape_.GetDim(i)) {
-            OP_LOGE_FOR_INVALID_SHAPE(tilingContext_->GetNodeName(), "y", Ops::Base::ToString(yShape_),
-                                      Ops::Base::ToString(indicesShape_));
+            OP_LOGE_FOR_INVALID_SHAPE(opName, "y", Ops::Base::ToString(yShape_), Ops::Base::ToString(indicesShape_));
             return false;
         }
     }
@@ -1103,23 +1105,20 @@ ge::graphStatus GatherElementsTiling::TryRouteToV2()
 
 ge::graphStatus GatherElementsTiling::Init()
 {
-    OP_LOGD(tilingContext_->GetNodeName(), "GatherElementsTiling initing");
+    const char* nodeName = tilingContext_->GetNodeName();
+    const char* opName = nodeName != nullptr ? nodeName : "GatherElements";
+    OP_LOGD(opName, "GatherElementsTiling initing");
     compileInfo_ = static_cast<const GatherElementsCompileInfo*>(tilingContext_->GetCompileInfo());
-    OP_CHECK_IF(compileInfo_ == nullptr,
-                ReportGatherElementsTilingError(tilingContext_->GetNodeName(), "Compile info is null"),
+    OP_CHECK_IF(compileInfo_ == nullptr, ReportGatherElementsTilingError(opName, "Compile info is null"),
                 return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(GetPlatformInfo() != ge::GRAPH_SUCCESS,
-                    OP_LOGE_WITHOUT_REPORT(tilingContext_->GetNodeName(), "GetPlatformInfo failed"),
+    OP_TILING_CHECK(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(opName, "GetPlatformInfo failed"),
                     return ge::GRAPH_FAILED);
     auto inputDesc = tilingContext_->GetInputDesc(0);
-    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(tilingContext_->GetNodeName(), "x"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "x"), return ge::GRAPH_FAILED);
     auto indicesDesc = tilingContext_->GetInputDesc(1);
-    OP_CHECK_IF(indicesDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(tilingContext_->GetNodeName(), "index"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "index"), return ge::GRAPH_FAILED);
     auto attrs = tilingContext_->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(tilingContext_->GetNodeName(), "dim"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "dim"), return ge::GRAPH_FAILED);
 
     uint32_t paramsTypeLen = 0;
     uint32_t indicesTypeLen = 0;
@@ -1128,7 +1127,7 @@ ge::graphStatus GatherElementsTiling::Init()
     paramsDsize_ = static_cast<int32_t>(paramsTypeLen);
     indicesDsize_ = static_cast<int32_t>(indicesTypeLen);
     OP_CHECK_IF((paramsDsize_ <= 0 || indicesDsize_ <= 0),
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext_->GetNodeName(), "x, index",
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName, "x, index",
                                                        Ops::Base::ToString(inputDesc->GetDataType()) + ", " +
                                                            Ops::Base::ToString(indicesDesc->GetDataType()),
                                                        "x and index must have data types with a positive storage size"),
@@ -1139,35 +1138,31 @@ ge::graphStatus GatherElementsTiling::Init()
     const auto* indicesShape = tilingContext_->GetInputShape(1);
     const auto* outputShape = tilingContext_->GetOutputShape(0);
     OP_CHECK_IF(inputShape == nullptr || indicesShape == nullptr || outputShape == nullptr,
-                ReportGatherElementsTilingError(tilingContext_->GetNodeName(), "Tensor shape storage is null"),
-                return ge::GRAPH_FAILED);
+                ReportGatherElementsTilingError(opName, "Tensor shape storage is null"), return ge::GRAPH_FAILED);
     paramsShape_ = inputShape->GetStorageShape();
     indicesShape_ = indicesShape->GetStorageShape();
     yShape_ = outputShape->GetStorageShape();
     dims_ = static_cast<int32_t>(paramsShape_.GetDimNum());
 
     const int64_t* axisPtr = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
-    OP_CHECK_IF(axisPtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(tilingContext_->GetNodeName(), "dim"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(axisPtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "dim"), return ge::GRAPH_FAILED);
     int32_t axis = static_cast<int32_t>(*axisPtr);
 
     // check inputs shape
     int32_t indicesDims = static_cast<int32_t>(indicesShape_.GetDimNum());
-    OP_TILING_CHECK(
-        dims_ <= 0 || indicesDims <= 0,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(tilingContext_->GetNodeName(), "x, index",
-                                                  std::to_string(dims_) + ", " + std::to_string(indicesDims),
-                                                  "x and index must have ranks greater than 0"),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(dims_ <= 0 || indicesDims <= 0,
+                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                        opName, "x, index", std::to_string(dims_) + ", " + std::to_string(indicesDims),
+                        "x and index must have ranks greater than 0"),
+                    return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(axis < -dims_ || axis >= dims_,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        tilingContext_->GetNodeName(), "dim", std::to_string(axis),
+                        opName, "dim", std::to_string(axis),
                         "dim must be in [" + std::to_string(-dims_) + ", " + std::to_string(dims_) + ")"),
                     return ge::GRAPH_FAILED);
     axis_ = axis < 0 ? axis + dims_ : axis;
-    OP_TILING_CHECK(!CheckTensorShape(),
-                    OP_LOGE_WITHOUT_REPORT(tilingContext_->GetNodeName(), "CheckTensorShape failed"),
+    OP_TILING_CHECK(!CheckTensorShape(), OP_LOGE_WITHOUT_REPORT(opName, "CheckTensorShape failed"),
                     return ge::GRAPH_FAILED);
 
     tilingData_.set_axis(axis_);
@@ -1181,7 +1176,7 @@ ge::graphStatus GatherElementsTiling::Init()
         return v2Ret;
     }
     if (useV2_) {
-        OP_LOGD(tilingContext_->GetNodeName(), "GatherElementsTiling routed to gather_elements_v2");
+        OP_LOGD(opName, "GatherElementsTiling routed to gather_elements_v2");
         return ge::GRAPH_SUCCESS;
     }
 
@@ -1191,10 +1186,10 @@ ge::graphStatus GatherElementsTiling::Init()
         return tilingStatus;
     }
     if (!tilingChosen) {
-        OP_LOGW(tilingContext_->GetNodeName(), "choose tiling mode failed, route to scalar branch.");
+        OP_LOGW(opName, "choose tiling mode failed, route to scalar branch.");
         return ComputeScalarTiling();
     }
-    OP_LOGD(tilingContext_->GetNodeName(), "GatherElementsTiling inited");
+    OP_LOGD(opName, "GatherElementsTiling inited");
     return ge::GRAPH_SUCCESS;
 }
 
