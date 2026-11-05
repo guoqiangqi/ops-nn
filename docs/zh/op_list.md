@@ -4516,7 +4516,7 @@
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>执行RMSProp优化器（非centered版本）的单步参数更新，根据当前梯度更新梯度平方移动平均ms和动量累积mom，原地更新权重参数var以及ms、mom。对标TensorFlow的tf.raw_ops.ApplyRMSProp接口。</td>
+    <td>执行RMSProp优化器（非centered版本）的单步参数更新，根据当前梯度更新梯度平方移动平均ms和动量累积mom；ms、mom原地写回输入，var更新值写入输出（GE图执行时输出与输入var复用Device内存）。对标TensorFlow的tf.raw_ops.ApplyRMSProp接口。</td>
   </tr>
   <tr>
     <td>optim</td>

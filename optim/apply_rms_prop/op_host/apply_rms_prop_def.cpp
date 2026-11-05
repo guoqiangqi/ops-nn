@@ -103,6 +103,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        // Ascend350 与 Ascend950 共享 arch35 kernel/tiling（见顶层 CMakeLists
+        // SUPPORT_TILING_DIR），对齐同仓 adam_apply_one 的多平台注册方式。
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 OP_ADD(ApplyRMSProp);
