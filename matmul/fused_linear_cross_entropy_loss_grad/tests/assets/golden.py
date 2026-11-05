@@ -310,12 +310,22 @@ class FusedLinearCrossEntropyLossGradAclnnSpec:
 
 
 class FusedLinearCrossEntropyLossGradE2eSpec:
-    """e2e spec: torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward,
+    """e2e spec: torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward.
+
+    版本要求: torch_npu >= 2.12.0 (新名 API, 语义正确).
+    torch_npu 2.10 的旧名 fused_linear_cross_entropy_loss_with_max_sum_grad
+    是无配套 forward 的独立遗留 op, 其 backward 不含 grad 链式乘法,
+    与本算子数学定义不一致 — 在旧版环境本 spec 返回 UNSUPPORTED.
+
     默认 stat_rel_err 快速验证; 更严格对比通过 --compare 显式指定."""
 
     @staticmethod
     def golden(grad, input, weight, target_mask, masked_target,
                label_smoothing=0.0, logits_max=None, sum_exp_logits=None, softmax=None, **kwargs):
+        import torch_npu as _tn
+        if not hasattr(_tn, "npu_fused_linear_cross_entropy_loss_with_max_sum_backward"):
+            return ["UNSUPPORTED: torch_npu >= 2.12 required "
+                    "(old API lacks grad chain multiplication, see README PyTorch table)"]
         return e2e_fused_linear_cross_entropy_loss_grad_golden(
             grad, input, weight, target_mask, masked_target,
             label_smoothing, logits_max, sum_exp_logits, softmax, **kwargs)
