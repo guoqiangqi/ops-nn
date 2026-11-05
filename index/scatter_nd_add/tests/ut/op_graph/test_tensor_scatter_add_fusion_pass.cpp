@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "ut_platform_utils.h"
 #include <gtest/gtest.h>
 #include <vector>
 #include "platform/platform_infos_def.h"
@@ -140,6 +141,7 @@ protected:
         optiCompilationInfo.soc_version = "Ascend950";
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
     }
 
     void SetUp() override
@@ -151,6 +153,7 @@ protected:
         optiCompilationInfo.soc_version = "Ascend950";
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
     }
 };
 
@@ -174,6 +177,7 @@ TEST_F(TensorScatterAddFusionPassTest, pattern_test_mc62)
     optiCompilationInfo.soc_version = "MC62";
     fe::PlatformInfoManager::Instance().platform_info_map_["MC62"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     OPS::NN::TensorScatterAddFusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
@@ -225,6 +229,7 @@ TEST_F(TensorScatterAddFusionPassTest, scatter_non_aliasing_add_mc62_success)
     optiCompilationInfo.soc_version = "MC62";
     fe::PlatformInfoManager::Instance().platform_info_map_["MC62"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     auto graph = BuildTestGraph("ScatterNonAliasingAdd", DT_FLOAT, {4, 4, 4}, {2, 1}, {2, 4, 4});
     CustomPassContext pass_context;
@@ -245,6 +250,7 @@ TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_ascend950_success)
     optiCompilationInfo.soc_version = "Ascend950";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     auto graph = BuildTestGraph("TensorScatterAdd", DT_FLOAT, {4, 4, 4}, {2, 1}, {2, 4, 4});
     CustomPassContext pass_context;
@@ -265,6 +271,7 @@ TEST_F(TensorScatterAddFusionPassTest, all_platform_fusion_success)
     optiCompilationInfo.soc_version = "Ascend910B";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 
     auto graph = BuildTestGraph("TensorScatterAdd", DT_FLOAT, {4, 4, 4}, {2, 1}, {2, 4, 4});
     CustomPassContext pass_context;
@@ -306,4 +313,17 @@ TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_int32_success)
     EXPECT_EQ(status, SUCCESS);
     EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
     EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
+}
+
+TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_dav3510_unlisted_soc_success)
+{
+    Ops::NN::Test::SetPlatformNpuArch("Unlisted3510", "3510");
+    auto graph = BuildTestGraph("TensorScatterAdd", DT_FLOAT, {4, 4, 4}, {2, 1}, {2, 4, 4});
+    CustomPassContext pass_context;
+    OPS::NN::TensorScatterAddFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
+    EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
+    EXPECT_FALSE(FindNodeByType(graph, "TensorScatterAdd"));
 }

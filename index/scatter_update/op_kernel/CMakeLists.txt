@@ -14,7 +14,7 @@
 # support_out_of_bound_index 两套二进制在 ascend950/ascend350 上丢失（功能回退）。
 add_kernel_sources(
     KERNEL_SRC arch35/scatter_update.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    NPU_ARCH dav_3510
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"

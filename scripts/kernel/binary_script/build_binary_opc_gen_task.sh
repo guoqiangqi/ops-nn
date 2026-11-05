@@ -255,7 +255,13 @@ main() {
     fi
     local ascendc_config_file="${workdir}/../binary_config/ascendc_config.json"
     local key_word_in_list="\"name\":\s*\"${op_type}\""
-    local ascendc_op_conf=$(grep ${key_word_in_list} ${ascendc_config_file} | grep -w $soc_version_lower)
+    local config_unit_patterns=(-e "${soc_version_lower}")
+    case "${soc_version_lower}" in
+      ascend950|ascend350)
+        config_unit_patterns+=(-e "dav_3510")
+        ;;
+    esac
+    local ascendc_op_conf=$(grep "${key_word_in_list}" "${ascendc_config_file}" | grep -w "${config_unit_patterns[@]}")
 
     if [ "$key_mode_default" != "" ]; then
       key_mode=${key_mode_default}

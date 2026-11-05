@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "ut_platform_utils.h"
 #include <gtest/gtest.h>
 #include <vector>
 #include "platform/platform_infos_def.h"
@@ -134,6 +135,7 @@ static void SetPlatform(const std::string& socVersion)
     optiCompilationInfo.soc_version = socVersion;
     fe::PlatformInfoManager::Instance().platform_info_map_[socVersion] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    Ops::NN::Test::SetPlatformNpuArch(optiCompilationInfo.soc_version);
 }
 
 // ===========================================================================
@@ -329,6 +331,25 @@ TEST_F(AInplaceSubFusionPassTest, native950PreservesDynamicAndEmptyShapes)
         OPS::NN::AInplaceSubFusionPass pass;
         EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
         EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));
+        EXPECT_FALSE(FindNodeByType(graph, "ScatterSub"));
+    }
+}
+
+TEST_F(AInplaceSubFusionPassTest, native350PreservesAllDataDtypes)
+{
+    SetPlatform("Ascend350");
+    const std::vector<DataType> dtypes = {
+        DT_FLOAT16, DT_FLOAT,  DT_BF16,   DT_INT8,   DT_INT16,     DT_INT32,     DT_INT64,
+        DT_UINT8,   DT_UINT16, DT_UINT32, DT_UINT64, DT_COMPLEX32, DT_COMPLEX64,
+    };
+    for (const auto dtype : dtypes) {
+        SCOPED_TRACE(static_cast<int32_t>(dtype));
+        auto graph = BuildTestGraph(dtype, {4, 8}, {2}, {2, 8});
+        CustomPassContext passContext;
+        OPS::NN::AInplaceSubFusionPass pass;
+        EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+        EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));
+        EXPECT_FALSE(FindNodeByType(graph, "TensorMove"));
         EXPECT_FALSE(FindNodeByType(graph, "ScatterSub"));
     }
 }

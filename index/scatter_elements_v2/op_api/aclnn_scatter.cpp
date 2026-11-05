@@ -12,6 +12,7 @@
  * \file aclnn_scatter.cc
  * \brief
  */
+#include "op_common/op_host/util/op_const_def.h"
 #include "aclnn_scatter.h"
 #include "aclnn_scatter_reduce.h"
 #include "aclnn_scatter_add.h"
@@ -988,7 +989,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
     OP_CHECK(src != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
     aclnnStatus res;
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 &&
         l0op::UseScatterElementsV2(self, index, src, dim, self->GetViewShape().GetDimNum(), GetReduceStr(reduce))) {
         res = ExecScatterScalar(self, dim, index, src, reduce, out, uniqueExecutor.get());
         CHECK_RET(res == ACLNN_SUCCESS, res);

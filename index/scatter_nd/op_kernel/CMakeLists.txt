@@ -11,7 +11,7 @@
 # A5(arch35) 使用 arch35 目录下的 scatter_nd_apt.cpp 作为 kernel 入口
 add_kernel_sources(
     KERNEL_SRC arch35/scatter_nd_apt.cpp
-    COMPUTE_UNITS ascend950 ascend350 mc62
+    NPU_ARCH dav_3510 dav_5102
 )
 # A6(arch92) 使用 arch92 目录下的入口，额外引入 arch92 的 SIMD DMA 模板
 add_kernel_sources(

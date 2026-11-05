@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "aclnn_gather_nd.h"
 #include "gather_nd.h"
 #include "aclnn_kernels/cast.h"
@@ -90,7 +91,7 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
         case NpuArch::DAV_9201: {
             return DTYPE_SUPPORT_LIST_950;
         }
