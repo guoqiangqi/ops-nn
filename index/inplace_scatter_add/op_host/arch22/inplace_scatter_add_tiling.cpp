@@ -53,7 +53,7 @@ struct TilingDataStructInplaceScatterAdd {
 
 class InplaceScatterAddTilingOp {
 public:
-    explicit InplaceScatterAddTilingOp(gert::TilingContext* context_) : context(context_){};
+    explicit InplaceScatterAddTilingOp(gert::TilingContext* context_) : context(context_) {};
     ge::graphStatus Init();
 
 private:

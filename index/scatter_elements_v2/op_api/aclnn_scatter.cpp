@@ -374,8 +374,7 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
                                                            executor, includeSelf);
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-        OP_CHECK(viewCopyResult != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
@@ -383,8 +382,7 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
                                                        executor, includeSelf);
     CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-    OP_CHECK(viewCopyResult != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+    OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -593,14 +591,12 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
              OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
     auto srcContiguous = InitializeTensor(src, executor);
-    OP_CHECK(srcContiguous != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor src failed!"),
+    OP_CHECK(srcContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor src failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     if (index->IsEmpty()) {
         auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, executor);
-        OP_CHECK(viewCopyResult != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
@@ -623,12 +619,10 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         // 转换BF16数据类型为FP32，因算子暂不支持BF16
         if (selfType == op::DataType::DT_BF16 || srcContiguous->GetDataType() == op::DataType::DT_BF16) {
             selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
-            OP_CHECK(selfContiguous != nullptr,
-                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast self failed!"),
+            OP_CHECK(selfContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast self failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
             srcContiguous = l0op::Cast(srcContiguous, op::DataType::DT_FLOAT, executor);
-            OP_CHECK(srcContiguous != nullptr,
-                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast src failed!"),
+            OP_CHECK(srcContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast src failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
         }
         aicoreSupport = CheckType(selfContiguous->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
@@ -661,12 +655,10 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     if (expandFlag) {
         if (selfType == op::DataType::DT_UINT8) {
             selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_INT32, executor);
-            OP_CHECK(selfContiguous != nullptr,
-                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast self failed!"),
+            OP_CHECK(selfContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast self failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
             srcContiguous = l0op::Cast(srcContiguous, op::DataType::DT_INT32, executor);
-            OP_CHECK(srcContiguous != nullptr,
-                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast src failed!"),
+            OP_CHECK(srcContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast src failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
         }
         auto scatterRes = DoScatterAddWithSorted(selfContiguous, index, srcContiguous, out, reduction, dimFinal,
@@ -714,19 +706,16 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
-        OP_CHECK(scatterRes != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
+        OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
         // 转换scatter数据类型和out保持一致
         scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
-        OP_CHECK(scatterRes != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
+        OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
         auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-        OP_CHECK(viewCopyResult != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
         return ACLNN_SUCCESS;
@@ -748,19 +737,16 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
-        OP_CHECK(scatterRes != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
+        OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
         // 转换scatter数据类型和out保持一致
         scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
-        OP_CHECK(scatterRes != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
+        OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
         auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-        OP_CHECK(viewCopyResult != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
         return ACLNN_SUCCESS;
@@ -778,8 +764,7 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     }
     std::swap(perm[dimFinal], perm[selfDimNum - 1]);
     auto valuePerm = executor->AllocIntArray(perm.data(), selfDimNum);
-    OP_CHECK(valuePerm != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "alloc intarray failed!"),
+    OP_CHECK(valuePerm != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "alloc intarray failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     int64_t dimInput = dimFinal;
@@ -787,16 +772,13 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     bool needTranspose = (dimFinal != (selfDimNum - 1)) && aicoreSupport && (!Ops::NN::AclnnUtil::IsRegbase(curArch));
     if (needTranspose) {
         selfContiguous = l0op::Transpose(selfContiguous, valuePerm, executor);
-        OP_CHECK(selfContiguous != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose self failed!"),
+        OP_CHECK(selfContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose self failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
         indexContiguous = l0op::Transpose(indexContiguous, valuePerm, executor);
-        OP_CHECK(indexContiguous != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose index failed!"),
+        OP_CHECK(indexContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose index failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
         srcContiguous = l0op::Transpose(srcContiguous, valuePerm, executor);
-        OP_CHECK(srcContiguous != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose src failed!"),
+        OP_CHECK(srcContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose src failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
         dimInput = selfDimNum - 1;
     }
@@ -804,37 +786,31 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     if (aicore910b) {
         // linear index，转换负数索引并输出int32索引
         indexContiguous = l0op::LinearIndex(indexContiguous, selfContiguous, -1, false, executor);
-        OP_CHECK(indexContiguous != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "LinearIndex failed!"),
+        OP_CHECK(indexContiguous != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "LinearIndex failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
     bool isCopy = (flagRebase || aicore910b) && self->GetData() != out->GetData();
     const aclTensor* scatterRes = DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimInput, isCopy,
                                                     reduction, executor, includeSelf);
-    OP_CHECK(scatterRes != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "DoScatterElements failed!"),
+    OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "DoScatterElements failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     scatterRes = needTranspose ? l0op::Transpose(scatterRes, valuePerm, executor) : scatterRes;
-    OP_CHECK(scatterRes != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose output failed!"),
+    OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "transpose output failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
-    OP_CHECK(scatterRes != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
+    OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     // 转换scatter数据类型和out保持一致
     scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
-    OP_CHECK(scatterRes != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
+    OP_CHECK(scatterRes != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast output failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-    OP_CHECK(viewCopyResult != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+    OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
@@ -962,8 +938,7 @@ static aclnnStatus ExecScatterScalar(const aclTensor* self, int64_t dim, const a
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
-    OP_CHECK(viewCopyResult != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
+    OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -994,8 +969,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
                  return ACLNN_ERR_INNER_NULLPTR);
 
         auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get());
-        OP_CHECK(viewCopyResult != nullptr,
-                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
+        OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -1004,8 +978,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
     }
 
     auto src = uniqueExecutor.get()->ConvertToTensor(value, self->GetDataType());
-    OP_CHECK(src != nullptr,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!"),
+    OP_CHECK(src != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!"),
              return ACLNN_ERR_INNER_NULLPTR);
     aclnnStatus res;
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
@@ -1016,12 +989,10 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
         bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
         if (self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
             auto indexShape = GetTensorShape(index, uniqueExecutor.get());
-            OP_CHECK(indexShape != nullptr,
-                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!"),
+            OP_CHECK(indexShape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
             src = l0op::BroadcastTo(src, indexShape, uniqueExecutor.get());
-            OP_CHECK(src != nullptr,
-                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!"),
+            OP_CHECK(src != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
         }
 

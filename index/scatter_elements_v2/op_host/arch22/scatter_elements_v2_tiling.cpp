@@ -225,7 +225,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init()
         tilingData.computeMode = 1;
     } else {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reduce,
-                                               "supported reductions on the 310P tiling path are none and add");
+                                              "supported reductions on the 310P tiling path are none and add");
         return ge::GRAPH_FAILED;
     }
 
@@ -233,7 +233,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init()
     axis = axis >= 0 ? axis : axis + varDims; // do not support 0dim tensor.
     if (axis != static_cast<int>(varDims) - 1) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(originalAxis).c_str(),
-                                               "only the last dimension is supported on the 310P tiling path");
+                                              "only the last dimension is supported on the 310P tiling path");
         return ge::GRAPH_FAILED;
     }
 
@@ -406,8 +406,8 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         inputSize = SIZE_OF_BF16;
     } else {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "var",
-                                               Ops::Base::ToString(inputDtype).c_str(),
-                                               "supported dtypes are FLOAT, FLOAT16, INT32, UINT8, INT8 and BF16");
+                                              Ops::Base::ToString(inputDtype).c_str(),
+                                              "supported dtypes are FLOAT, FLOAT16, INT32, UINT8, INT8 and BF16");
         return ge::GRAPH_FAILED;
     }
     uint32_t indicesSize = 0;
@@ -420,8 +420,8 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         indicesSize = SIZE_OF_INT64;
     } else {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "indices",
-                                               Ops::Base::ToString(indicesDtype).c_str(),
-                                               "supported dtypes are INT64 and INT32");
+                                              Ops::Base::ToString(indicesDtype).c_str(),
+                                              "supported dtypes are INT64 and INT32");
         return ge::GRAPH_FAILED;
     }
 
@@ -437,7 +437,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     const char* reduce = attrs->GetAttrPointer<char>(1);
     if (reduce == nullptr) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "reduction",
-                                                  "required attribute is missing");
+                                                 "required attribute is missing");
         return ge::GRAPH_FAILED;
     }
     isDeterministic = IsArch22DeterministicMode(tilingContext, reduce);
@@ -461,7 +461,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         mode = MUL;
     } else {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "reduction", reduce,
-                                               "supported reductions are none, add, mul, min, max and mean");
+                                              "supported reductions are none, add, mul, min, max and mean");
         return ge::GRAPH_FAILED;
     }
 
@@ -470,7 +470,8 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             tilingContext->GetNodeName(), "var, indices, updates",
             (std::to_string(inputDimNum) + ", " + std::to_string(indicesShape.GetDimNum()) + ", " +
-             std::to_string(tilingContext->GetInputShape(INPUT_2)->GetStorageShape().GetDimNum())).c_str(),
+             std::to_string(tilingContext->GetInputShape(INPUT_2)->GetStorageShape().GetDimNum()))
+                .c_str(),
             "all inputs must have the same rank");
         return ge::GRAPH_FAILED;
     }
@@ -483,7 +484,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
 
     if (realDim != inputDimNum - 1) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "dim", std::to_string(*dim).c_str(),
-                                               "only the last dimension is supported");
+                                              "only the last dimension is supported");
         return ge::GRAPH_FAILED;
     }
 
@@ -512,8 +513,8 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         updatesCount == 0) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             tilingContext->GetNodeName(), "var, indices, updates",
-            (std::to_string(inputCount) + ", " + std::to_string(indicesCount) + ", " +
-             std::to_string(updatesCount)).c_str(),
+            (std::to_string(inputCount) + ", " + std::to_string(indicesCount) + ", " + std::to_string(updatesCount))
+                .c_str(),
             "shape size and last-dimension size must be greater than zero");
         return ge::GRAPH_FAILED;
     }
