@@ -101,7 +101,7 @@ aclnnStatus aclnnForeachSign(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行符号值提取运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`对应位置的Tensor一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT8、INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -173,12 +173,9 @@ aclnnStatus aclnnForeachSign(
     <tr>
       <td>x或out的Tensor列表中存在空指针的Tensor。</td>
     </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561002</td>
-      <td>x或out中单个Tensor列表的Tensor数量超过256。</td>
-    </tr>
   </tbody></table>
+
+  内部异常（561xxx）的返回码说明详见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnForeachSign
 
@@ -225,7 +222,7 @@ aclnnStatus aclnnForeachSign(
 
 ## 约束说明
 
-- x/out中单个Tensor列表的Tensor数量不能超过256。
+- x/out中Tensor数量不设上限，接口内部按256个Tensor分片下发。
 - x与out数量为0（空列表）时，接口直接返回成功，不执行计算。
 - 确定性计算：
   - aclnnForeachSign默认确定性实现。

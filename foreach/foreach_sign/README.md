@@ -75,7 +75,7 @@
 - x与out的Tensor数量一致，且对应位置Tensor的shape完全相等。
 - x或out的单个Tensor列表内所有Tensor的数据类型保持一致，且x与out的数据类型一致，均须在参数表声明的支持范围内。
 - 单个Tensor的维度不超过8。
-- x/y中单个Tensor列表的Tensor数量不能超过256。
+- aclnn API通路：x/out中Tensor数量不设上限，接口内部按256个Tensor分片下发；GE图模式：x/out中单个Tensor列表的Tensor数量不能超过256。
 - x与out数量为0（空列表）时直接返回成功，不执行计算。
 
 ## 调用说明
