@@ -266,3 +266,16 @@ TEST_F(TEST_BUCKETIZE_UT, NAN_RIGHT_LINEAR_PRESERVES_LEGACY_RESULT)
     int32_t outputExp[1] = {0};
     EXPECT_EQ(CompareResult(output, outputExp, 1), true);
 }
+
+TEST_F(TEST_BUCKETIZE_UT, NAN_DOUBLE_RIGHT_LINEAR_PRESERVES_LEGACY_RESULT)
+{
+    vector<DataType> dataTypes = {DT_DOUBLE, DT_INT32};
+    vector<vector<int64_t>> shapes = {{1}, {1}};
+    double input[1] = {std::numeric_limits<double>::quiet_NaN()};
+    int32_t output[1] = {-1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({1.0F}), DT_INT32, true);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[1] = {0};
+    EXPECT_EQ(CompareResult(output, outputExp, 1), true);
+}

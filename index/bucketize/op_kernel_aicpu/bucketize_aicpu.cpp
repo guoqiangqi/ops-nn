@@ -25,11 +25,8 @@ constexpr uint32_t kInputNum = 1U;
 // Lowered from 32KB -> 8KB: element-level work is non-trivial, so enabling
 // parallelism at medium tensor sizes pays off.
 constexpr int64_t kParallelDataNumSameShape = 8 * 1024;
-// For M <= threshold, the branchless linear scan beats std::lower_bound on
-// aarch64 by 2.29x-10x (measured with g++-11 -O3 -march=armv8-a).
-// For M > threshold the linear scan starts to lose, so we fall back to
-// std::lower_bound / std::upper_bound (which compile to csel-based binary
-// search) to guarantee zero regression at every M.
+// The 128-boundary threshold was measured for float inputs on aarch64. The
+// crossover for double and integer comparisons has not been measured.
 constexpr int64_t kSmallBoundariesThreshold = 128;
 constexpr uint32_t kReservedCores = 2U;
 const char* const kBucketize = "Bucketize";
@@ -178,9 +175,8 @@ void BucketizeCpuKernel::DoComputeBound(const T* input_data, T2* output_data, in
 {
     const float* bnd = boundaries_data_.data();
     const int64_t m = static_cast<int64_t>(boundaries_data_.size());
-    // Large M: std::lower_bound/std::upper_bound is faster than our linear scan
-    // (measured crossover near M=128 on aarch64). Using the library ensures no
-    // regression for large M while we still win at small M with the linear scan.
+    // Large M: use binary search. The 128-boundary crossover was measured for
+    // float inputs on aarch64; the double and integer crossover is unmeasured.
     if (m > kSmallBoundariesThreshold) {
         for (int64_t i = start; i < end; ++i) {
             const T x = input_data[i];
