@@ -136,7 +136,7 @@ static __aicore__ inline void IssueA1LoadFast(Intf* self, uint64_t srcOff, uint3
 
 // ============================================================
 // B1 快速装载 — 严格镜像 LoadGmDataToB1 的分派结构
-// [B1分派修复] 按 (enableVecTrans, xType格式, loadB2Condition, kernelSplitMode)
+// 按 (enableVecTrans, xType格式, loadB2Condition, kernelSplitMode)
 // 完整分派, 修复既有缺口: NDHWC+REVERSE_ONLY+dkHkWk>1 原走 Dn2NzTranspose(错),
 // vecTrans 前置转置布局原走 NCDHU 公式(错); KS 模式分派到 ForKernelSplit* 变体
 // ============================================================
@@ -297,8 +297,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
 
         // stepKa/stepKb 尾部切换(与原 UpdateL1KParams 一致, 无 kIdx>0 守卫):
         // kIterStepKaTail==0 时(kIter<=stepKa, 整个K循环是一个尾窗)必须从 kIdx=0
-        // 就切换到 stepKaTail, 否则 CalcL0KIdx 窗口循环和 PreLoad 目标都错(REVERSE_ONLY
-        // observed 2% precision mismatch)
+        // 就切换到 stepKaTail, 否则 CalcL0KIdx 窗口循环和 PreLoad 目标都错
         if (kIdx == self->ctx.kIterStepKaTail) {
             curStepKa = self->ctx.stepKaTail;
         }

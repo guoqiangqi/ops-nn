@@ -503,7 +503,7 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
 // B1头部搬运发射(跨块预取触发点专用): 头部位置(kIdx=0,kd=0,hk=0,wk=0)的GM源偏移恒为0,
 // cin/cout尺寸由武装点预计算; 本函数仅做格式分派+DataCopy, 保证触发点标量开销最小。
 // 调用前需将ctx.weightGlobal_临时切换为下一块的权重基址。
-// [vecTrans修复] 前置转置布局头偏移同为0, 但装载函数必须走 Nd2NzTranspose(KS 走
+// 前置转置布局头偏移同为0, 但装载函数必须走 Nd2NzTranspose(KS 走
 // ForKernelSplit)而非 xType 格式分派 — 原实现漏了该分支, vecTrans 场景B头内容错。
 template <class Intf>
 __aicore__ inline void IssueB1HeadCopy(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
