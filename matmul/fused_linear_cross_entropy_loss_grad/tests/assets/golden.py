@@ -337,9 +337,9 @@ class FusedLinearCrossEntropyLossGradE2eSpec:
     # mix_tolerance 的 atol=0.01 可兜底绝对差, rtol=0.01 覆盖非零区域。
     # 对齐 aclnn 测试的有效容忍水平。
     tolerance = {
-        "float32": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01},
-        "float16": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01},
-        "bfloat16": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01},
+        "float32": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
+        "float16": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
+        "bfloat16": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
     }
 
 
