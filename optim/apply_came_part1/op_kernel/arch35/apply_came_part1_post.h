@@ -35,6 +35,7 @@ public:
 private:
     __aicore__ inline void ParseTilingData(const ApplyCamePart1TilingData* tilingData);
     __aicore__ inline void Pre_Core_Compute(uint64_t gmOffsets, uint64_t cal_m, uint64_t base_m);
+    __aicore__ inline void ReduceNarrowC(uint64_t gmOffsets, uint64_t outputCount, uint64_t rowCount);
     __aicore__ inline void ReduceWorkspaceRPartial(LocalTensor<float> inputLocal, int64_t base, int64_t partialRows);
     __aicore__ inline void ReduceWorkspaceR();
     __aicore__ inline void ReduceWorkspaceRCPair(LocalTensor<float> high, LocalTensor<float> highRight,
@@ -408,9 +409,55 @@ __aicore__ inline void ApplyCamePart1Post<T>::CopyWorkspaceCChunk(LocalTensor<fl
 }
 
 template <typename T>
+__aicore__ inline void ApplyCamePart1Post<T>::ReduceNarrowC(uint64_t gmOffsets, uint64_t outputCount,
+                                                          uint64_t rowCount)
+{
+    constexpr uint64_t width = 64;
+    constexpr uint64_t rowsPerChunk = 256;
+    LocalTensor<float> input = inputBuf_.Get<float>();
+    LocalTensor<float> high = input[rowsPerChunk * width];
+    LocalTensor<float> low = input[(rowsPerChunk + 1) * width];
+    Duplicate(high, 0.0f, width);
+    Duplicate(low, 0.0f, width);
+    for (uint64_t start = 0; start < rowCount; start += rowsPerChunk) {
+        Duplicate(input, 0.0f, rowsPerChunk * width);
+        event_t vToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(vToMte2);
+        WaitFlag<HardEvent::V_MTE2>(vToMte2);
+        const uint64_t count = rowCount - start < rowsPerChunk ? rowCount - start : rowsPerChunk;
+        CopyWorkspaceCChunk(input, start, count, gmOffsets, width);
+        event_t mte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(mte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(mte2ToV);
+        ReduceAdd(input, rowsPerChunk, width);
+        event_t vToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(vToS);
+        WaitFlag<HardEvent::V_S>(vToS);
+        for (uint64_t col = 0; col < outputCount; ++col) {
+            float h = 0.0f;
+            float l = 0.0f;
+            CompensatedAddApplyCamePart1(high.GetValue(col), low.GetValue(col), input.GetValue(col), 0.0f, h, l);
+            high.SetValue(col, h);
+            low.SetValue(col, l);
+        }
+        event_t sToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(sToV);
+        WaitFlag<HardEvent::S_V>(sToV);
+    }
+    // One final rounded update, rather than an atomic update for every chunk.
+    Add(input, high, low, width);
+    CopyOutCReduceResult(gmSumGradC_, input, batchIdx_ * M + gmOffsets, outputCount);
+}
+
+template <typename T>
 __aicore__ inline void ApplyCamePart1Post<T>::Pre_Core_Compute(uint64_t gmOffsets, uint64_t cal_m, uint64_t base_m)
 {
     uint64_t total_n = (nCoreNum_ - 1) * nLoopNormCore_ + nLoopTailCore_;
+    if (cal_m == ONCE_HANDLE_NUM64 && total_n > ONCE_HANDLE_NUM512) {
+        const uint64_t outputCount = (M - gmOffsets < base_m) ? M - gmOffsets : base_m;
+        ReduceNarrowC(gmOffsets, outputCount, total_n);
+        return;
+    }
     uint64_t pre_loop_n = 1;
     while (pre_loop_n < total_n) {
         pre_loop_n = pre_loop_n << 1;
