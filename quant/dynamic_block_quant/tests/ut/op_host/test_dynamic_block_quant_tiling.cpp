@@ -26,6 +26,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 using namespace ge;
@@ -240,6 +241,48 @@ static void ExecuteTestCaseA2(ge::DataType inDtype, ge::DataType outDtype, gert:
     auto raw_tiling_data = tiling_context->GetRawTilingData();
     auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize() - 600);
     EXPECT_EQ(tiling_data_result, expectTilingData);
+}
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
 }
 
 TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2)
@@ -649,6 +692,36 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_fploat16_1)
                       dstTypeMax, expectTilingData);
 }
 
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_int8_round_mode_round)
+{
+    gert::StorageShape shape = {{40, 256}, {40, 256}};
+    gert::StorageShape scaleShape = {{40, 2}, {40, 2}};
+    float minScale = 0.0;
+    string roundMode = "round";
+    int64_t rowBlockSize = 1;
+    int64_t colBlockSize = 128;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCaseA2(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+                      dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
+}
+
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_int8_round_mode_undefined_string)
+{
+    gert::StorageShape shape = {{40, 256}, {40, 256}};
+    gert::StorageShape scaleShape = {{40, 2}, {40, 2}};
+    float minScale = 0.0;
+    string roundMode = "xyz";
+    int64_t rowBlockSize = 1;
+    int64_t colBlockSize = 128;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCaseA2(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+                      dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
+}
+
 TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_largeShape)
 {
     gert::StorageShape shape = {{851, 312}, {851, 312}};
@@ -1006,3 +1079,37 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_hifloat
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
 }
+
+// namespace error_message
+
+// Global listener: after each test, verify no EZ9999 was captured
+class DYNAMIC_BLOCK_QUANTNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"DynamicBlockQuantTiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_DYNAMIC_BLOCK_QUANT = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new DYNAMIC_BLOCK_QUANTNoEz9999Check());
+    return 0;
+}();
