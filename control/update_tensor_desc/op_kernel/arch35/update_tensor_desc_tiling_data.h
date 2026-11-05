@@ -21,9 +21,11 @@
 
 constexpr int64_t kDescSize = 128; // 描述缓冲元素数：128 × int64 = 1 KB（kernel RMW 粒度）
 constexpr int64_t kDimBaseIdx = 3; // rank 写入下标基址：y[3] = N
-constexpr int64_t kMaxRank = 124;  // rank(attr shape) 上限 = kDescSize - kDimBaseIdx - 1
+constexpr int64_t kMaxRank = 124;  // TilingData shape 数组容量 = kDescSize - kDimBaseIdx - 1
+constexpr int64_t kMaxDimNum = 8;  // rank(attr shape) 校验上限：与 canndev TBE 实现
+                                   // para_check.check_shape 的 max_rank 上限一致（RANK_LIMIT=8）
 
 struct UpdateTensorDescTilingData {
-    int64_t rank;            // N = len(attr shape) ∈ [1, kMaxRank]
+    int64_t rank;            // N = len(attr shape) ∈ [1, kMaxDimNum]
     int64_t shape[kMaxRank]; // attr shape 各维大小，仅前 rank 个槽位有效
 };
