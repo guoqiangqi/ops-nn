@@ -27,10 +27,13 @@ using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
 
-// 32 位循环路由守卫：totalElements 为 32 位变体的循环上界（N-split 是 K*blockLength、K-split 是 blockLength*N，
-// 乘积在 uint32 中会先回绕，必须在 uint64 中求积比较）；且框架 Simt::UintDiv<uint32_t> 的 dividend+q 加法在
-// 被除数达到 2^(32-shift)*divisor 时回绕（divisor 为 2 的幂时该阈值恰为 2^32，即无额外限制），上界不得越过该阈值；
-// divisor > 2^31 且非 2 的幂时 shift==32，uint32 被移 32 位是越界移位（行为未定义）→ 一律排除。
+// 32-bit loop routing guard: totalElements is the loop upper bound of the 32-bit variants (N-split uses
+// K * blockLength and K-split uses blockLength * N; the product wraps in uint32, so it must be computed and
+// compared in uint64). Also, the dividend + q addition inside the framework Simt::UintDiv<uint32_t> wraps
+// once the dividend reaches 2^(32 - shift) * divisor (for power-of-two divisors this threshold is exactly
+// 2^32, i.e. no extra restriction), so the upper bound must not exceed that threshold. For divisor > 2^31
+// that is not a power of two, shift == 32 and shifting a uint32 by 32 bits is an out-of-range shift
+// (undefined behavior), so such divisors are excluded altogether.
 __aicore__ inline bool CanUse32BitLoop(uint64_t totalElements, uint64_t divisor, uint32_t shift)
 {
     return shift < UINT32_C(32) && totalElements <= UINT32_MAX &&
@@ -158,8 +161,9 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
         if (blockOffset + remain > static_cast<uint64_t>(N)) {
             remain = static_cast<uint64_t>(N) - blockOffset;
         }
-        // 守卫失败（乘积回绕或 UintDiv 回绕域）时路由 64 位变体
-        uint32_t magic = 0, shift = 0;
+        // Route to the 64-bit variant when the guard fails (product wraparound or UintDiv wraparound domain)
+        uint32_t magic = 0;
+        uint32_t shift = 0;
         if (canUse32Bit && remain > 1) {
             GetUintDivMagicAndShift<uint32_t>(magic, shift, static_cast<uint32_t>(remain));
         }
@@ -169,7 +173,8 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                 static_cast<uint32_t>(blockOffset), static_cast<uint32_t>(remain), magic, shift, (__gm__ T*)var,
                 (__gm__ IDX_T*)indices, (__gm__ T*)updates);
         } else {
-            uint64_t magic64 = 0, shift64 = 0;
+            uint64_t magic64 = 0;
+            uint64_t shift64 = 0;
             if (remain > 1) {
                 GetUintDivMagicAndShift<uint64_t>(magic64, shift64, remain);
             }
@@ -187,8 +192,9 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
         if (blockOffset + remain > static_cast<uint64_t>(K)) {
             remain = static_cast<uint64_t>(K) - blockOffset;
         }
-        // 守卫失败（乘积回绕或 UintDiv 回绕域）时路由 64 位变体
-        uint32_t magic = 0, shift = 0;
+        // Route to the 64-bit variant when the guard fails (product wraparound or UintDiv wraparound domain)
+        uint32_t magic = 0;
+        uint32_t shift = 0;
         if (canUse32Bit && N > 1) {
             GetUintDivMagicAndShift<uint32_t>(magic, shift, static_cast<uint32_t>(N));
         }
@@ -198,7 +204,8 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                 static_cast<uint32_t>(blockOffset), static_cast<uint32_t>(remain), magic, shift, (__gm__ T*)var,
                 (__gm__ IDX_T*)indices, (__gm__ T*)updates);
         } else {
-            uint64_t magic64 = 0, shift64 = 0;
+            uint64_t magic64 = 0;
+            uint64_t shift64 = 0;
             if (N > 1) {
                 GetUintDivMagicAndShift<uint64_t>(magic64, shift64, static_cast<uint64_t>(N));
             }

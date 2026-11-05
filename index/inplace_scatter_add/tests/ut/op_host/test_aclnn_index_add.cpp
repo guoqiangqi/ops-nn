@@ -213,8 +213,9 @@ TEST_F(l2_index_add_test, case_index_dtype_FLOAT_out_dtype_INT32)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// T13 看护（fix-6②）: 0 维 self 第一段直接拒绝 161002（"DimNum of self should be in range [1, 8]"），
-// 不再逃逸维数检查由 InplaceIndexAddAiCore tiling 拒为 561103。
+// A 0-dim self is rejected by the first-stage validation with 161002 ("DimNum of self should be in
+// range [1, 8]") instead of escaping the dim check and being rejected as 561103 by the
+// InplaceIndexAddAiCore tiling.
 TEST_F(l2_index_add_test, case_self_zero_dim)
 {
     auto tensor_desc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_NCHW);
@@ -231,7 +232,7 @@ TEST_F(l2_index_add_test, case_self_zero_dim)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// T13 看护（fix-6 CheckShape 重构）: dim 越界拒绝分支（dim ∈ [-self.dims(), self.dims()) 之外 → 161002）。
+// Out-of-range dim is rejected with 161002 (dim outside [-self.dims(), self.dims())).
 TEST_F(l2_index_add_test, case_dim_out_of_range)
 {
     auto tensor_desc = TensorDesc({5, 3}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(-10, 10);
@@ -248,14 +249,16 @@ TEST_F(l2_index_add_test, case_dim_out_of_range)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// T13 看护（fix-8②）: 确定性 index_put 路径的 definedStride[0] > INT32_MAX 守卫——超限走 AICPU IndexPut
-// 回退而非 ConvertToTensor(DT_INT32) 窄化。UT 以描述符构造（GetWorkspaceSize 不分配实存），
-// NpuArchManager(DAV_3510) 使 IsRegbase 生效、aclrtSetSysParamOpt 使确定性开关生效（符号经 dlsym
-// 运行时解析——UT 链接线不含 libacl_rt，与被测源内 aclrtGetSysParamOpt 的运行期解析同源），
-// 结束后恢复确定性开关为 0（进程级全局量，防跨用例污染）。
+// Guard for definedStride[0] > INT32_MAX on the deterministic index_put path: overflowing strides
+// fall back to the AICPU IndexPut path instead of ConvertToTensor(DT_INT32) narrowing. The UT builds
+// descriptors only (GetWorkspaceSize does not allocate real memory); NpuArchManager(DAV_3510) enables
+// IsRegbase and aclrtSetSysParamOpt enables the deterministic switch (the symbol is resolved at runtime
+// via dlsym — the UT link line has no libacl_rt, mirroring the runtime resolution of
+// aclrtGetSysParamOpt in the source under test). The deterministic switch is restored to 0 afterwards
+// (process-wide global, to avoid cross-case pollution).
 TEST_F(l2_index_add_test, case_index_put_stride_overflow_fallback)
 {
-    // stride[0] = dim1 = 2^31 > INT32_MAX(2^31-1)：命中 fix-8② 新增守卫条件
+    // stride[0] = dim1 = 2^31 > INT32_MAX (2^31-1): hits the new guard condition
     auto tensor_desc = TensorDesc({2, 2147483648L}, ACL_FLOAT, ACL_FORMAT_NCHW);
     int64_t dims = 0;
     auto index_desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_NCHW).Value(vector<int32_t>{0, 1, 1});
@@ -274,7 +277,7 @@ TEST_F(l2_index_add_test, case_index_put_stride_overflow_fallback)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // 先恢复全局确定性开关再断言：断言失败/通过都不留下进程级污染
+    // Restore the process-wide deterministic switch before asserting, so neither pass nor fail leaves pollution behind
     (void)setSysParamOpt(ACL_OPT_DETERMINISTIC, 0);
     ASSERT_EQ(setRet, ACL_SUCCESS);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);

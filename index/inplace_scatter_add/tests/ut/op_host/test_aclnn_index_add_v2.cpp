@@ -384,8 +384,9 @@ TEST_F(l2_index_add_v2_test, Ascend910B_case_FLOAT_empty_self)
     EXPECT_EQ(workspace_size, 0);
 }
 
-// T13 看护（fix-5①②，DEC-007=A）: 浮点 alpha × 整型 self 受理（原 CanCast 语义拒绝 161002），
-// 第一段校验通过后 mode=1 正常分派（截断语义由 aclnn 层 L0_004/062/112 与 supplement 用例看护数值面）。
+// A float alpha with an integer self is accepted (previously rejected with 161002 by the CanCast
+// semantics); after the first-stage validation passes, mode=1 dispatches normally (the truncation
+// semantics are guarded numerically by the aclnn-level test cases).
 TEST_F(l2_index_add_v2_test, case_alpha_float_self_int32_accept)
 {
     auto tensor_desc = TensorDesc({5, 3}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-10, 10);
@@ -403,7 +404,7 @@ TEST_F(l2_index_add_v2_test, case_alpha_float_self_int32_accept)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// T13 看护（fix-5① BOOL 方向维持 + fix-10⑦ 口径）: 非 BOOL alpha × BOOL self 仍拒绝 161002。
+// A non-BOOL alpha with a BOOL self is still rejected with 161002.
 TEST_F(l2_index_add_v2_test, case_alpha_float_self_bool_reject)
 {
     auto tensor_desc = TensorDesc({5, 3}, ACL_BOOL, ACL_FORMAT_NCHW);
@@ -421,7 +422,8 @@ TEST_F(l2_index_add_v2_test, case_alpha_float_self_bool_reject)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// T13 看护（fix-6②）: 0 维 self 第一段直接拒绝 161002（V2 路由，"DimNum of self should be in range [1, 8]"）。
+// A 0-dim self is rejected by the first-stage validation with 161002 (V2 route, "DimNum of self should
+// be in range [1, 8]").
 TEST_F(l2_index_add_v2_test, case_self_zero_dim)
 {
     auto tensor_desc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_NCHW);
@@ -439,7 +441,7 @@ TEST_F(l2_index_add_v2_test, case_self_zero_dim)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// T13 看护（fix-6⑤ 相关行）: self 与 out dtype 不一致拒绝 161002（日志文案 "out dtype"）。
+// Mismatched self and out dtypes are rejected with 161002 (log message mentions "out dtype").
 TEST_F(l2_index_add_v2_test, case_out_dtype_mismatch)
 {
     auto tensor_desc = TensorDesc({5, 3}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(-10, 10);
@@ -458,8 +460,9 @@ TEST_F(l2_index_add_v2_test, case_out_dtype_mismatch)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// T13 看护（fix-5④）: mode=0 违例（dim ∉ {0,-2}）直接 161002（"Do not support mode == 0"），
-// 不再经 nullptr 中转落 561103。source 形状与 self 匹配（dimStd 以外逐维相等）以越过 CheckShape。
+// A mode=0 violation (dim not in {0, -2}) is rejected directly with 161002 ("Do not support
+// mode == 0") instead of falling through a nullptr detour to 561103. The source shape matches
+// self (equal on every dim except dimStd) to get past CheckShape.
 TEST_F(l2_index_add_v2_test, case_mode0_dim_violation)
 {
     auto tensor_desc = TensorDesc({5, 3}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(-10, 10);
@@ -477,11 +480,14 @@ TEST_F(l2_index_add_v2_test, case_mode0_dim_violation)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// T13 看护（fix-5③ 目标行为）: ASCEND350 平台 mode=0 非白名单 dtype（INT64 ∉ {FLOAT,FLOAT16,INT32,INT16,BF16}）
-// 被 IsAICoreSupport 白名单门控拒绝 161002，而非静默 Cast 精度损失。
-// 注：UT stub 的 SocVersion 枚举序（ASCEND350=4 ∈ [ASCEND910B=1, ASCEND910E=5]）与真实 CANN 枚举
-// （ASCEND350=12 > ASCEND910E=4）不同——stub 下门控经区间子句生效，真实硬件经 ==ASCEND350 子句生效，
-// 观测行为一致（350 上白名单生效）；:61 行级求值由 case_mode0_soc_out_of_interval_gate_skipped 补充。
+// On ASCEND350, a mode=0 non-whitelisted dtype (INT64 not in {FLOAT, FLOAT16, INT32, INT16, BF16})
+// is rejected with 161002 by the IsAICoreSupport whitelist gate instead of silently losing
+// precision through Cast.
+// Note: the UT stub's SocVersion enum order (ASCEND350=4 within [ASCEND910B=1, ASCEND910E=5])
+// differs from the real CANN enum (ASCEND350=12 > ASCEND910E=4) — under the stub the gate takes the
+// interval clause, on real hardware the ==ASCEND350 clause, and the observed behaviour is identical
+// (the whitelist applies on 350); line-level evaluation is covered additionally by
+// case_mode0_soc_out_of_interval_gate_skipped.
 TEST_F(l2_index_add_v2_test, case_mode0_ascend350_nonwhitelist_dtype_reject)
 {
     auto tensor_desc = TensorDesc({5, 3}, ACL_INT64, ACL_FORMAT_NCHW).ValueRange(-10, 10);
@@ -500,9 +506,11 @@ TEST_F(l2_index_add_v2_test, case_mode0_ascend350_nonwhitelist_dtype_reject)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// T13 看护（fix-5③ :61 行级求值）: SocVersion 在 [ASCEND910B, ASCEND910E] 区间外（ASCEND910）时
-// 短路求值 `|| SocVersion == ASCEND350` 操作数（:61 行被执行），门控整段跳过——mode=0 非白名单 dtype
-// 在未注册平台上放行（区间外平台不属 fix-5③ 已注册平台门控范围）。
+// Line-level evaluation of the platform gate: when SocVersion is outside the [ASCEND910B,
+// ASCEND910E] interval (ASCEND910), the `|| SocVersion == ASCEND350` operand gets evaluated
+// (source line 61 is executed, not short-circuited away) and the whole gate is skipped — a
+// mode=0 non-whitelisted dtype is allowed on unregistered platforms (platforms outside the
+// interval are not part of the registered-platform gating scope).
 TEST_F(l2_index_add_v2_test, case_mode0_soc_out_of_interval_gate_skipped)
 {
     auto tensor_desc = TensorDesc({5, 3}, ACL_INT64, ACL_FORMAT_NCHW).ValueRange(-10, 10);

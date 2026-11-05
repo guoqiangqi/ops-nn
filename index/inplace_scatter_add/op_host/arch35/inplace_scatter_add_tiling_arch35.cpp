@@ -72,7 +72,7 @@ static ge::graphStatus ValidateUpdatesInput(gert::TilingContext* context, const 
                                                        (Ops::Base::ToString(updatesDesc->GetDataType()) + " and " +
                                                         Ops::Base::ToString(varDesc->GetDataType()))
                                                            .c_str(),
-                                                       "The dtypes of updates and var must be same."),
+                                                       "The dtypes of updates and var must be the same."),
                 return ge::GRAPH_FAILED);
 
     size_t varDimNum = varShape.GetDimNum();

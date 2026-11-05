@@ -207,8 +207,9 @@ TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_001)
 }
 
 namespace {
-// T13 看护（fix-3 ValidateUpdatesInput）：updates 形状/类型违例拒绝 + 零 case 过校验的公共 faker 骨架。
-// 与 _000/_001 同款 TilingContextFaker 形态，仅形状/dtype/期望不同；正向主链已由存量 2 例覆盖。
+// Common faker skeleton for the updates shape/dtype violation-rejection cases and the zero-case
+// validation-pass case (ValidateUpdatesInput). Same TilingContextFaker shape as _000/_001, differing
+// only in shapes/dtypes/expectation; the positive main path is covered by the two pre-existing cases.
 void RunUpdatesInputGuardCase(gert::StorageShape& varShape, gert::StorageShape& indicesShape,
                               gert::StorageShape& updatesShape, ge::DataType updatesDtype, ge::DataType varDtype,
                               ge::graphStatus expected)
@@ -281,12 +282,15 @@ void RunUpdatesInputGuardCase(gert::StorageShape& varShape, gert::StorageShape& 
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // 构建面行为探测: 下方 updates 违例拒绝用例依赖的跨输入校验（ValidateUpdatesInput）
-    // 仅存在于 arch35 tiling；arch22 tiling 未引入该校验（目标芯片 ascend950 不经该路径）。
-    // 期望拒绝的用例在 ascend910b（arch22）构建面不可满足——探测到放行即 SKIP
-    // （该放行为 arch22 面既有行为，非看护目标面失效）；ascend950（arch35）面守卫正常时
-    // 违例仍被拒绝，断言原样生效。arch35 面守卫若丢失（回归），本探测同样 SKIP，
-    // 检出由 kernel/GEIR 通路的 updates 形状违例回归用例（预期拒绝形态）兜底。
+    // Build-target behaviour probe: the cross-input validation (ValidateUpdatesInput) that the
+    // updates violation-rejection cases below rely on exists only in the arch35 tiling; the arch22
+    // tiling does not have it (the target chip ascend950 never takes that path). Cases expecting
+    // rejection are unsatisfiable on the ascend910b (arch22) build — if a pass-through is detected,
+    // SKIP (that pass-through is pre-existing arch22 behaviour, not a guard-target failure);
+    // on the ascend950 (arch35) build the violations are still rejected with the assertions in
+    // force. If the arch35 guard is ever lost (regression), this probe SKIPs as well, and detection
+    // falls back to the updates shape-violation regression cases on the kernel/GEIR paths
+    // (expected-rejection form).
     const ge::graphStatus actual = tilingFunc(tilingContext);
     if (expected == ge::GRAPH_FAILED && actual == ge::GRAPH_SUCCESS) {
         GTEST_SKIP() << "updates cross-input validation absent on this build target "
@@ -296,7 +300,8 @@ void RunUpdatesInputGuardCase(gert::StorageShape& varShape, gert::StorageShape& 
 }
 } // namespace
 
-// fix-3 看护: updates dtype 与 var 不一致 → ValidateUpdatesInput dtype 分支拒绝（GRAPH_FAILED，kernel 不执行）
+// Mismatched updates dtype vs var → rejected by the ValidateUpdatesInput dtype branch (GRAPH_FAILED,
+// kernel not executed)
 TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_002_updates_dtype_mismatch)
 {
     gert::StorageShape varShape = {{4, 8}, {4, 8}};
@@ -305,7 +310,7 @@ TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_002_updates_dtyp
     RunUpdatesInputGuardCase(varShape, indicesShape, updatesShape, ge::DT_INT32, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
-// fix-3 看护: updates rank 与 var 不一致 → shape dims 分支拒绝
+// Mismatched updates rank vs var → rejected by the shape dims branch
 TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_003_updates_rank_mismatch)
 {
     gert::StorageShape varShape = {{4, 8}, {4, 8}};
@@ -314,7 +319,7 @@ TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_003_updates_rank
     RunUpdatesInputGuardCase(varShape, indicesShape, updatesShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
-// fix-3 看护: updates.dim0 != K（K=indices 元素数）→ shapesize 分支拒绝
+// updates.dim0 != K (K = number of indices elements) → rejected by the shapesize branch
 TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_004_updates_dim0_not_equal_k)
 {
     gert::StorageShape varShape = {{4, 8}, {4, 8}};
@@ -323,7 +328,7 @@ TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_004_updates_dim0
     RunUpdatesInputGuardCase(varShape, indicesShape, updatesShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
-// fix-3 看护: updates 其余维与 var 不一致（dim0 正确、dim1 不等）→ 逐维 shape 分支拒绝
+// Remaining updates dims mismatch var (dim0 correct, dim1 different) → rejected by the per-dim shape branch
 TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_005_updates_shape_mismatch)
 {
     gert::StorageShape varShape = {{4, 8}, {4, 8}};
@@ -332,7 +337,8 @@ TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_005_updates_shap
     RunUpdatesInputGuardCase(varShape, indicesShape, updatesShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
-// fix-3 看护: K=0 空输入过校验走零 case（静态形状校验不因空输入豁免）→ HandleZeroCase 成功返回
+// K=0 empty input passes validation and takes the zero-case path (static shape checks are not waived
+// for empty inputs) → HandleZeroCase returns success
 TEST_F(InplaceScatterAddTiling, test_inplace_scatter_add_tiling_006_zero_case_passes_validation)
 {
     gert::StorageShape varShape = {{4, 8}, {4, 8}};

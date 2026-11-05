@@ -137,7 +137,7 @@ static bool CheckDtypeValid(const op::DataType selfDtype, const op::DataType ind
         return false;
     }
     if (selfDtype != outDtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self dtype %s and out dtype %s must same.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self dtype %s and out dtype %s must be the same.",
                 op::ToString(selfDtype).GetString(), op::ToString(outDtype).GetString());
         return false;
     }
