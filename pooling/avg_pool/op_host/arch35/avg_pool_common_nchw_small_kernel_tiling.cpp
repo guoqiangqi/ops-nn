@@ -448,8 +448,7 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcDivisorMode()
     auto davPlatformPtr = context_->GetPlatformInfo();
     if (davPlatformPtr != nullptr &&
         platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() != NpuArch::DAV_RESV &&
-        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
-            platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch())) {
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch())) {
         needInt64 = 0;
     }
     int64_t includePad = inputData.countIncludePad;
