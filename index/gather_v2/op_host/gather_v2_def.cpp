@@ -244,6 +244,7 @@ public:
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
+D
 
         OpAICoreConfig config_kirin;
         config_kirin.DynamicCompileStaticFlag(true)
@@ -275,6 +276,8 @@ public:
             .UnknownShapeFormat(gatherV2FormatKirin);
         this->AICore().AddConfig("kirinx90", config_kirin);
         this->AICore().AddConfig("kirin9030", config_kirin);
+        this->AICore().AddConfig("ascend5162", aicoreConfig);
+feat: Ascend5162A 标准形态适配（纯注册验证基线）——8 算子仅 CMakeLists/def/add_kernel_sources 登记，不含任何 tiling 判断与 kernel workaround；用于黄区真机验证 upstream 原始实现的 5162 行为基线
     }
 };
 
