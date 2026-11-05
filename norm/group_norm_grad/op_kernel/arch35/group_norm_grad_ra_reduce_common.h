@@ -702,27 +702,27 @@ private:
     int64_t cBlockLoop = 0;     // 本核C满块数
     int64_t cTail = 0;          // 本核C尾块
 
-    const int32_t STAGE4_MODE_1 = 1;
-    const int32_t STAGE4_MODE_2 = 2;
+    constexpr static int32_t STAGE4_MODE_1 = 1;
+    constexpr static int32_t STAGE4_MODE_2 = 2;
     constexpr static int64_t DOUBLE_BUFFER = 2;
     constexpr static int64_t TRIPLE_BUFFER = 3;
-    const int64_t SCALE_COEF_TWO = 2;
-    const int64_t SCALE_COEF_FOUR = 4;
-    const int64_t SCALE_COEF_EIGHT = 8;
-    const uint16_t ROW_ZERO = 0;
-    const uint16_t ROW_ONE = 1;
-    const uint16_t ROW_TWO = 2;
-    const uint16_t ROW_THREE = 3;
-    const uint16_t ROW_FOUR = 4;
-    const uint16_t ROW_FIVE = 5;
-    const uint16_t ROW_SIX = 6;
-    const uint16_t ROW_SEVEN = 7;
-    const uint32_t ROW_TWO_OFFSET = 2;
-    const uint32_t ROW_THREE_OFFSET = 3;
-    const uint32_t ROW_FOUR_OFFSET = 4;
-    const uint32_t ROW_FIVE_OFFSET = 5;
-    const uint32_t ROW_SIX_OFFSET = 6;
-    const uint32_t ROW_SEVEN_OFFSET = 7;
+    constexpr static int64_t SCALE_COEF_TWO = 2;
+    constexpr static int64_t SCALE_COEF_FOUR = 4;
+    constexpr static int64_t SCALE_COEF_EIGHT = 8;
+    constexpr static uint16_t ROW_ZERO = 0;
+    constexpr static uint16_t ROW_ONE = 1;
+    constexpr static uint16_t ROW_TWO = 2;
+    constexpr static uint16_t ROW_THREE = 3;
+    constexpr static uint16_t ROW_FOUR = 4;
+    constexpr static uint16_t ROW_FIVE = 5;
+    constexpr static uint16_t ROW_SIX = 6;
+    constexpr static uint16_t ROW_SEVEN = 7;
+    constexpr static uint32_t ROW_TWO_OFFSET = 2;
+    constexpr static uint32_t ROW_THREE_OFFSET = 3;
+    constexpr static uint32_t ROW_FOUR_OFFSET = 4;
+    constexpr static uint32_t ROW_FIVE_OFFSET = 5;
+    constexpr static uint32_t ROW_SIX_OFFSET = 6;
+    constexpr static uint32_t ROW_SEVEN_OFFSET = 7;
 };
 } // namespace GroupNormGrad
 #endif // GROUP_NORM_GRAD_RA_REDUCE_COMMON_H
