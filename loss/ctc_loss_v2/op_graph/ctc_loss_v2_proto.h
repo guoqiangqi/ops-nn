@@ -18,7 +18,6 @@
 
 #include "graph/operator.h"
 #include "graph/operator_reg.h"
-#include "../ctc_loss_v2_reduction_default.h"
 
 namespace ge {
 
@@ -62,7 +61,7 @@ REG_OP(CTCLossV2)
     .OUTPUT(neg_log_likelihood, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_DOUBLE}))
     .OUTPUT(log_alpha, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_DOUBLE}))
     .ATTR(blank, Int, 0)
-    .ATTR(reduction, String, CTC_LOSS_V2_REDUCTION_DEFAULT)
+    .ATTR(reduction, String, "mean")
     .ATTR(zero_infinity, Bool, false)
     .OP_END_FACTORY_REG(CTCLossV2)
 
