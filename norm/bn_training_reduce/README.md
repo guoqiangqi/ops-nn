@@ -27,10 +27,6 @@
 
 上述公式以4维NCHW为例；其他支持的Rank和数据格式均保留C轴并归约其余所有轴，NCDHW场景还包括D轴。
 
-下表的数据格式描述 GE/Kernel 通路。[aclnnBatchNormReduce](./docs/aclnnBatchNormReduce.md)
-仅接受 NCHW 4维输入，两个输出为 ND 一维 `[C]`。NHWC、NCDHW 以及 NCHW 2/3维
-属于 GE/Kernel 能力，不能作为 ACLNN 的合法输入。
-
 ## 参数说明
 
 <table style="table-layout: fixed; width: 1576px"><colgroup>
@@ -79,7 +75,7 @@
   - 图模式支持动态Shape（-1未知维）和动态Rank（-2未知秩）。
 - sum和square_sum的逻辑shape均为一维[C]，长度等于x的C维，数据类型固定为FLOAT。
 - FLOAT16和BFLOAT16输入按FLOAT精度执行平方与累加。
-- 算子无属性，支持空Tensor；C>0 且任一归约轴为0时，两个输出均为长度C的精确全零向量；C=0时，两个输出均为 shape [0] 的空向量。
+- 算子无属性，支持空Tensor；C=0时输出为空Tensor，C>0且归约集合为空时输出为shape [C]的全零Tensor。
 
 ## 调用说明
 
@@ -101,8 +97,3 @@
     <td>通过算子IR构图并调用BNTrainingReduce算子。</td>
   </tr>
 </tbody></table>
-
-样例的构建、运行及 GEIR 用例清单见[样例说明](./examples/README.md)。
-PyTorch Eager 使用 `torch_npu.batch_norm_reduce(input, eps)`；`eps` 不参与原始和与平方和计算。
-独立 CPU 参考在 `tests/assets/bn_training_reduce_golden.py` 中注册。
-TorchAIR 转换器尚未实现；TensorFlow 插件为离线图映射，不代表提供在线 TensorFlow API。

@@ -1,11 +1,5 @@
 # aclnnBatchNormReduce
 
-本 ACLNN 接口仅接受 NCHW 4维输入；[BNTrainingReduce](../README.md) 的多格式、多维度能力
-适用于 GE/Kernel 通路。两个输出均为 ND `[C]`：C>0 且归约集合为空时填充C个精确零，
-C=0时输出为空。支持非连续输出视图，保持调用方指定的 shape、stride 和 storage offset。
-`workspaceSize` 和 `executor` 均不得为空指针。
-
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
