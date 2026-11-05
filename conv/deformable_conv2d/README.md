@@ -1,15 +1,18 @@
 # DeformableConv2d
 
+本目录包含两个仅大小写不同的独立算子：`DeformableConv2d`（aclnn接口，供torch/ATB以单算子方式调用，自有融合kernel，SoC为ascend910b/ascend910_93）与`DeformableConv2D`（图模式/ONNX接口，无自有kernel，编译期由`ADeformableConv2dPass`分解为`DeformableOffsets` + `Conv2D`执行，SoC为ascend950/ascend350）。两者输入输出与执行模型不同，图模式的差异见"约束说明"，调用方式见"调用说明"。
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>  |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
 |  <term>Atlas推理系列产品</term>    |     ×    |
 |  <term>Atlas训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
@@ -180,10 +183,19 @@
 
 ## 约束说明
 
-无
+- 图模式（DeformableConv2D 原型）约束：
+
+  - `x`、`filter`、`offsets` 仅支持4D；`x` 的format支持NCHW、NHWC，`filter` 的format支持NCHW、HWCN。
+  - 图模式仅支持float16、float32（aclnn接口另支持bfloat16）。
+  - 图模式仅有输出`y`：变形特征是分解图中`DeformableOffsets`节点的输出边，不作为算子输出暴露（aclnn接口的`deform_out`由反向kernel复用需求引入，图模式反向由独立原语组合）。
+  - 图模式算子无自有kernel，编译期由`ADeformableConv2dPass`分解为`DeformableOffsets` + `Conv2D`执行，SoC支持ascend950、ascend350。
+  - `modulated` 当前仅支持true（`DeformableOffsets` 的限制）。
+  - `offsets` 的通道数需等于 `deformable_groups * kernel_h * kernel_w * 3`，且空间维与输出一致。
+  - `x` 与 `filter` 的数据类型需一致；`strides`/`dilations` 的N、C维必须为1；`pads` 不能为负。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | 通过[aclnnDeformableConv2d](docs/aclnnDeformableConv2d.md)接口方式调用DeformableConv2d算子。 |
+| 图模式 | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | 通过算子IR原型（`DeformableConv2D`，见`common/inc/op_graph/op_nn_proto_extend.h`）构图方式调用，构图后经融合pass分解为`DeformableOffsets`+`Conv2D`执行。 |
