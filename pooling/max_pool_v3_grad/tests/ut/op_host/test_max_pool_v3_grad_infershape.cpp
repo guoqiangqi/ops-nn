@@ -315,3 +315,31 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pads_ge_ksize)
     RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
                   {2, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
 }
+
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_known_rank_with_unknown_rank_dim)
+{
+    // -2 只能作为 unknown rank 的占位（[-2]），不能出现在已知 4D shape 中。
+    RunInfershape({-2, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_unknown_rank_orig_output_grad_nc_mismatch)
+{
+    // 对齐 canndev VerifyMaxPoolV3GradTensor：orig_output 为 unknown rank 时仍需校验 input/grad 的 N/C。
+    RunInfershape({1, 2, 4, 4}, {-2}, {2, 2, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_unknown_output_n_input_grad_mismatch)
+{
+    // orig_output N 为 -1 时，input 与 grad 已知的 N 仍需一致。
+    RunInfershape({1, 2, 4, 4}, {-1, 2, 2, 2}, {2, 2, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_unknown_output_c_input_grad_mismatch)
+{
+    // orig_output C 为 -1 时，input 与 grad 已知的 C 仍需一致。
+    RunInfershape({1, 2, 4, 4}, {1, -1, 2, 2}, {1, 3, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
