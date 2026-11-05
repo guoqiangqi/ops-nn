@@ -122,8 +122,17 @@ run_test()
     echo ""
     echo "================ [${label}] voltage=${volt}: run SoftmaxAndAll test ================"
     local out
+    local runLogsBefore
+    runLogsBefore=$(ls "${CASE_DIR}"/run_*.log 2>/dev/null || true) # 记录测试前已有 run log, 用于识别本轮新产生的
     out=$(cd "${CASE_DIR}" && bash run.sh -d "${DEVICE_ID}" -c "${CASE_ID}" 2>&1)
     local rc=$?
+    # 将本轮 run.sh 落盘的完整输出日志移入本次运行日志目录(以标签重命名, 与 err 备份命名对称)
+    local newRunLog
+    newRunLog=$(comm -13 <(printf '%s\n' "${runLogsBefore}" | sort) <(ls "${CASE_DIR}"/run_*.log 2>/dev/null | sort) | head -1)
+    if [ -n "${newRunLog}" ]; then
+        mv "${newRunLog}" "${RUN_LOG_DIR}/run.${label}.log"
+        echo "[dvfs] full console log of [${label}] moved to ${RUN_LOG_DIR}/run.${label}.log"
+    fi
     if [ "${rc}" -ne 0 ]; then
         echo "[dvfs][WARN] test [${label}] exited with code ${rc}"
     fi
