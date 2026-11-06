@@ -480,6 +480,11 @@ static aclnnStatus ProcessBroadcast(const aclTensor* selfRef, const aclTensor* m
         }
         if (!isInt64Mask_ && maskSize > Threshold) {
             maskCumSum = l0op::Cast(maskCumSum, DataType::DT_INT64, executor);
+            if (maskCumSum == nullptr) {
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                       "Cast of mask cumsum failed; preserve lower-layer error.");
+                return ACLNN_ERR_INNER_NULLPTR;
+            }
         }
         const aclTensor* maskCumSumReshape = l0op::Reshape(maskCumSum, maskWithPosition->GetViewShape(), executor);
         if (maskCumSumReshape == nullptr) {
@@ -526,6 +531,10 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(aclTensor* selfRef, const 
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
+    if (uniqueExecutor.get() == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Create op executor failed.");
+        return ACLNN_ERR_INNER_CREATE_EXECUTOR;
+    }
 
     // 固定写法，参数检查
     auto ret = CheckParams(selfRef, mask, source);
