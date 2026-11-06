@@ -12,11 +12,12 @@
 
 """BNTrainingUpdate kernel/GEIR golden in the TestSpec multi-path format.
 
-Numerical contract (official tbetoolkits golden_funcs for bn_training_update):
+Numerical contract (Ascend910B dynamic bn_training_update):
 
-    batch_mean[c]     = sum[c] / num
-    batch_variance[c] = square_sum[c] / num - batch_mean[c] ** 2        (raw, no clamp)
-    multiplier[c]     = scale[c] / sqrt(|batch_variance[c] + epsilon|)
+    num_rec           = 1 / num
+    batch_mean[c]     = sum[c] * num_rec
+    batch_variance[c] = max(square_sum[c] * num_rec - batch_mean[c] ** 2, 0)
+    multiplier[c]     = scale[c] / sqrt(batch_variance[c] + epsilon)
     addend[c]         = offset[c] - multiplier[c] * batch_mean[c]
     y                 = multiplier[c] * x + addend[c]
     mean[c]           = factor * batch_mean[c] + (1 - factor) * mean_old[c]
@@ -24,15 +25,13 @@ Numerical contract (official tbetoolkits golden_funcs for bn_training_update):
                           + (1 - factor) * variance_old[c]
 
 The Bessel factor ``num / (num - 1)`` is replaced by 0 when ``num == 1``.
-``batch_variance`` is the raw biased variance (cancellation may leave tiny
-negative values; they are NOT clamped, and the denominator takes the absolute
-value of ``batch_variance + epsilon``). For fp16 x the y output is clamped to
-+-65504 and NaN is replaced by 0 before the cast back to fp16; fp32/bf16
-outputs are not clamped.
-For an empty batch with C > 0, y is empty, running statistics are NaN and
-batch statistics are zero. C == 0 is rejected by the host.
-The CPU reference normally uses fp32 arithmetic. Promote retains fp64
-arithmetic while preserving the original FP16 saturation and NaN semantics.
+``batch_variance`` is the biased variance clamped to zero before computing y,
+updating running variance, and returning batch statistics. The denominator
+does not take an absolute value. The y result is cast directly to x's dtype,
+without explicit saturation or NaN replacement. For arch35's empty-batch
+extension, y is empty, running statistics are NaN and batch statistics are
+zero. C == 0 is rejected. The CPU reference normally uses fp32 arithmetic,
+including the rounded reciprocal multiplication. Promote retains fp64 arithmetic.
 """
 
 import numpy as np
@@ -101,11 +100,8 @@ def golden(
         raise ValueError("factor/epsilon attributes are required")
     x = np.asarray(x)
     promoted = kwargs.get("golden_mode") == "Promote"
-    input_dtypes = kwargs.get("original_input_dtypes")
-    if promoted and not input_dtypes:
-        raise ValueError("Promote requires original_input_dtypes metadata to preserve output semantics")
-    input_dtypes = input_dtypes or kwargs.get("input_dtypes")
-    original_dtype = str(input_dtypes[0]).lower() if input_dtypes else x.dtype.name
+    if promoted and not kwargs.get("original_input_dtypes"):
+        raise ValueError("Promote requires original_input_dtypes metadata")
     work_dtype = np.float64 if promoted else np.float32
     sum = np.asarray(sum, dtype=work_dtype)
     square_sum = np.asarray(square_sum, dtype=work_dtype)
@@ -118,10 +114,10 @@ def golden(
     if channel_count == 0:
         raise ValueError("C must be greater than zero")
     if x.size == 0:
-        y = np.zeros(x.shape, dtype=x.dtype)
+        y = np.empty(x.shape, dtype=x.dtype)
         nan_stats = np.full((channel_count,), np.nan, dtype=work_dtype)
         zero_stats = np.zeros((channel_count,), dtype=work_dtype)
-        return [y, nan_stats, nan_stats, zero_stats, zero_stats]
+        return [y, nan_stats, nan_stats.copy(), zero_stats, zero_stats.copy()]
 
     axis = _channel_axis(x, channel_count, kwargs)
     channel_shape = [1] * x.ndim
@@ -129,23 +125,29 @@ def golden(
     channel_shape = tuple(channel_shape)
     sample_count = x.size // channel_count
 
-    x32 = x.astype(work_dtype)
-    batch_mean = sum / work_dtype(sample_count)
-    batch_variance = square_sum / work_dtype(sample_count) - batch_mean * batch_mean
+    num_rec = work_dtype(1.0 / sample_count)
+    batch_mean = sum * num_rec
+    batch_variance = square_sum * num_rec - batch_mean * batch_mean
+    batch_variance = np.maximum(batch_variance, work_dtype(0.0))
 
     scale_b = scale.reshape(channel_shape)
     offset_b = offset.reshape(channel_shape)
     mean_b = batch_mean.reshape(channel_shape)
     variance_b = batch_variance.reshape(channel_shape)
-    multiplier = scale_b / np.sqrt(np.abs(variance_b + work_dtype(np.float32(epsilon))))
+    multiplier = scale_b / np.sqrt(variance_b + work_dtype(np.float32(epsilon)))
     addend = offset_b - multiplier * mean_b
-    y32 = multiplier * x32 + addend
-    # Promote changes the array dtype, but not the FP16 output semantics.
-    if original_dtype == "float16":
-        y = np.clip(y32, -65504.0, 65504.0)
-        y = np.nan_to_num(y, nan=0.0).astype(x.dtype)
-    else:
-        y = y32.astype(x.dtype)
+    # Bound temporary storage for large batches, including Promote's FP64 work arrays.
+    y = np.empty_like(x)
+    with np.nditer(
+        [x, np.broadcast_to(multiplier, x.shape), np.broadcast_to(addend, x.shape), y],
+        flags=["external_loop", "buffered"],
+        op_flags=[["readonly"], ["readonly"], ["readonly"], ["writeonly"]],
+        op_dtypes=[work_dtype, work_dtype, work_dtype, x.dtype],
+        casting="unsafe",
+        buffersize=1 << 20,
+    ) as blocks:
+        for x_block, multiplier_block, addend_block, y_block in blocks:
+            y_block[...] = multiplier_block * x_block + addend_block
 
     bessel = 0.0 if sample_count == 1 else sample_count / (sample_count - 1)
     unbiased = batch_variance * work_dtype(bessel)
@@ -174,18 +176,21 @@ class BnTrainingUpdateThirdParty:
             stats = torch.full_like(scale, float("nan"))
             return [torch.empty_like(x), stats, stats.clone(), zeros, zeros.clone()]
         count = x.numel() // channels
-        count32 = np.float32(count).item()
-        batch_mean = sum / count32
-        batch_variance = square_sum / count32 - batch_mean * batch_mean
+        promote_stats = sum.dtype == torch.float64
+        num_rec = (np.float64 if promote_stats else np.float32)(1.0 / count).item()
+        batch_mean = sum * num_rec
+        batch_variance = torch.clamp_min(square_sum * num_rec - batch_mean * batch_mean, 0.0)
         shape = [1] * x.dim()
         shape[self.axis] = channels
-        multiplier = scale / torch.sqrt(torch.abs(batch_variance + self.epsilon))
+        multiplier = scale / torch.sqrt(batch_variance + self.epsilon)
         addend = offset - multiplier * batch_mean
-        y = x.float() * multiplier.reshape(shape) + addend.reshape(shape)
-        if x.dtype == torch.float16:
-            y = torch.where(torch.isnan(y), 0.0, y).clamp(-65504.0, 65504.0)
-        bessel = np.float32(0.0 if count == 1 else count / (count - 1)).item()
-        reverse = np.float32(1.0 - self.factor).item()
+        # Keep the promoted arithmetic width. In the regular path this is
+        # float32 for fp16/bf16/float32 inputs; Promote may provide float64.
+        y = x.to(dtype=multiplier.dtype) * multiplier.reshape(shape) + addend.reshape(shape)
+        bessel = (np.float64 if promote_stats else np.float32)(
+            0.0 if count == 1 else count / (count - 1)
+        ).item()
+        reverse = (np.float64 if promote_stats else np.float32)(1.0 - self.factor).item()
         mean_out = batch_mean * self.factor + mean * reverse
         variance_out = (batch_variance * bessel) * self.factor + variance * reverse
         return [y.to(x.dtype), mean_out, variance_out, batch_mean, batch_variance]
