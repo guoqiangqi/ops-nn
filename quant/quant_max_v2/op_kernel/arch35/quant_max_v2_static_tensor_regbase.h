@@ -81,6 +81,7 @@ private:
     const QuantMaxV2TilingData* tilingData_;
     int32_t coreIdx_ = 0;
     float scaleValue_ = 0.0f;
+    TEventID scaleReadyEvent_;
     int64_t groupStride_ = 0; // fixed: align8(1) = 8
     uint16_t vectorLength_ = 0;
     // S-3: full-tile copies reuse prebuilt descriptor params.
@@ -135,29 +136,24 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Init(GM_A
     DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
     DataCopyPad(scaleLocal_, scaleGm_[0], scaleCopyParams, {false, 0, 0, 0});
 
-    Duplicate<float>(maxLocal_, 0.0f, groupStride_);
+    // Record readiness before any X DMA; reserve the ID until Process consumes
+    // it so queue setup and prefetch cannot reuse this outstanding event.
+    scaleReadyEvent_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_S>();
+    SetFlag<HardEvent::MTE2_S>(scaleReadyEvent_);
 
-    // scale is consumed by scalar GetValue in Process; MTE2 alone does not
-    // order the copy against the scalar pipe (RED-7).
-    int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
-    SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
-    WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
-    int32_t eventIDMTE2ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
-    SetFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
-    WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+    Duplicate<float>(maxLocal_, 0.0f, groupStride_);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
 {
     if (coreIdx_ >= actualCoreNum_) {
+        WaitFlag<HardEvent::MTE2_S>(scaleReadyEvent_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_S>(scaleReadyEvent_);
         return;
     }
 
     scaleLocal_ = scaleBuf_.Get<float>();
-    // Scene 2: one scale for the whole tensor — read once, no per-group load.
-    scaleValue_ = scaleLocal_.GetValue(0);
-
     int64_t coreStart = 0;
     int64_t blockLen = 0;
     if (coreIdx_ < actualCoreNum_ - blockTailCoreNum_) {
@@ -183,6 +179,12 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
         const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
         CopyInX(seedLen, coreStart + s * ubFactor);
     }
+    // The scale is consumed only by Scalar GetValue. Delay its wait until X
+    // prefetch has been issued; max initialization stays ordered on Vector.
+    WaitFlag<HardEvent::MTE2_S>(scaleReadyEvent_);
+    scaleValue_ = scaleLocal_.GetValue(0);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_S>(scaleReadyEvent_);
+
     for (int64_t i = 0; i < tileCount; ++i) {
         if (i + PREFETCH_DEPTH < tileCount) {
             const int64_t next = i + PREFETCH_DEPTH;
