@@ -167,17 +167,20 @@ class GoldenContractTest(unittest.TestCase):
                     tensors = reference(*(torch.from_numpy(a) for a in [x, *self.stats(np.float32)]))
                     self.check_outputs([a.numpy() for a in tensors], expected, np.float32, np.float32)
 
-    def test_promote_requires_original_dtype_and_rejects_zero_channels(self):
-        x = np.ones((1, 2, 1, 1), dtype=np.float64)
-        for metadata in ({}, {"input_dtypes": ["float16"]}, {"original_input_dtypes": []}):
-            with self.subTest(metadata=metadata):
-                with self.assertRaisesRegex(ValueError, "original_input_dtypes"):
-                    target.golden(x, *self.stats(), factor=0.3, epsilon=0.125,
-                                  golden_mode="Promote", **metadata)
+    def test_promote_accepts_missing_metadata_and_rejects_zero_channels(self):
+        for dtype in (np.float32, np.float64):
+            x = np.array([np.nan, np.inf, -np.inf, 1e8], dtype=dtype).reshape(1, 2, 1, 2)
+            stats = self.stats()
+            expected = decimal_reference(x, stats, "NCHW", 0.3, 0.125, "float32")
+            for metadata in ({}, {"input_dtypes": [np.dtype(dtype).name]},
+                             {"original_input_dtypes": []}, {"original_input_dtypes": ["float16"]}):
+                with self.subTest(dtype=dtype, metadata=metadata), np.errstate(invalid="ignore"):
+                    result = target.golden(x, *stats, factor=0.3, epsilon=0.125,
+                                           golden_mode="Promote", **metadata)
+                    self.check_outputs(result, expected, dtype, np.float64)
         with self.assertRaisesRegex(ValueError, "C must be greater than zero"):
             target.golden(np.empty((1, 0, 2, 2)), *[np.empty(0) for _ in range(6)],
-                          factor=0.3, epsilon=0.125, golden_mode="Promote",
-                          original_input_dtypes=["float32"])
+                          factor=0.3, epsilon=0.125, golden_mode="Promote")
 
     def test_torch_fp32_independently_and_consumes_both_stats(self):
         import torch

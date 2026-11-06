@@ -100,8 +100,6 @@ def golden(
         raise ValueError("factor/epsilon attributes are required")
     x = np.asarray(x)
     promoted = kwargs.get("golden_mode") == "Promote"
-    if promoted and not kwargs.get("original_input_dtypes"):
-        raise ValueError("Promote requires original_input_dtypes metadata")
     work_dtype = np.float64 if promoted else np.float32
     sum = np.asarray(sum, dtype=work_dtype)
     square_sum = np.asarray(square_sum, dtype=work_dtype)

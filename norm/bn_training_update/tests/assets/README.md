@@ -19,17 +19,9 @@ running variance update. The arch35 empty-batch extension returns empty y,
 NaN running statistics and zero batch statistics. Otherwise y is cast directly
 to the input array dtype without explicit saturation or NaN replacement.
 
-TTK Promote must supply `original_input_dtypes` in addition to its promoted
-`input_dtypes`, preserving the existing metadata contract. Promote uses FP64
-arithmetic; the promoted array dtype determines the dtype of reference y.
-
-For the tested TTK 3.0.0 checkout, `ttk_original_input_dtypes.patch` implements
-this metadata handoff. Apply it from the TTK repository root with
-`git apply --unidiff-zero` after checking `git apply --unidiff-zero --check`.
-The patch leaves promoted inputs and the
-existing dtype metadata unchanged. It only adds the original dtype metadata
-to custom Golden calls. This local dependency change must be retained when
-recreating the test environment.
+Promote uses FP64 arithmetic; the promoted array dtype determines the dtype of
+reference y. The Golden does not require private TTK metadata, so the same
+plugin works with an unmodified TTK checkout.
 
 Run GEIR with the operator package environment loaded, `--plugin` pointing to
 this directory, and `--compare cross_check`. The declared PyTorch third-party
