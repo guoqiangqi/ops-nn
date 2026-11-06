@@ -2414,6 +2414,9 @@ class StageTwoMatmul:
                 make_layout((CHUNK_SIZE, CHUNK_SIZE)),
                 depth=1,
             ).next_write()
+            self.l0a_seed_identity = RingBuffer(
+                MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1,
+            ).next_write()
             self.l0b_u = RingBuffer(
                 MemLoc.L0B,
                 dtypes.bfloat16,
@@ -2444,6 +2447,7 @@ class StageTwoMatmul:
             self.l0a_chunk = shared.l0a_chunk
             self.l0a_kr_t = reinterpret(shared.l0a_kr_t, layout=make_layout((dv_base, CHUNK_SIZE)), data_format="nz")
             self.l0a_mqk = shared.l0a_mqk
+            self.l0a_seed_identity = shared.l0a_seed_identity
             self.l0b_u = reinterpret(shared.l0b_u, layout=make_layout((dv_base, CHUNK_SIZE)), data_format="nz")
             self.l0b_state = reinterpret(shared.l0b_state, layout=make_layout((dv_base, SUPPORTED_HEAD_DIM)), data_format="nz")
             self.l0b_kr = shared.l0b_kr
@@ -2480,11 +2484,13 @@ class StageTwoMatmul:
             self.l0b_state, init=True,
         )
 
-    def seed_u_pre_fp32(self, u_pre_l1, identity_seed):
+    def load_seed_identity(self, identity_seed):
+        mem_copy(self.l0a_seed_identity, identity_seed)
+
+    def seed_u_pre_fp32(self, u_pre_l1):
         # U_pre is already BF16 in the Stage1 workspace; no new checkpoint.
-        mem_copy(self.l0a_mqk, identity_seed)
         mem_copy(self.l0b_u, u_pre_l1.next_read().permute(1, 0))
-        matmul(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_mqk, self.l0b_u, init=True)
+        matmul(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_seed_identity, self.l0b_u, init=True)
 
 
     def accumulate_w_state_seed(self, w_l1):
@@ -2892,6 +2898,8 @@ def _run_stage2_seed_body(
                 s2_vector.load_initial_state_and_write_l1(first_state_rows, state_l1, subblock_idx)
             s2_vector.load_gamma_col(gamma_ub, first_gamma_col)
             seed_resources.load_u_pre(first_u_tile)
+            if item == item_start:
+                s2_matmul.load_seed_identity(identity_seed)
             for chunk_id in range(0, group_count):
                 k = group_start + chunk_id
                 linear = workspace_task_base + seq_idx * eff_group + chunk_id
@@ -2916,11 +2924,11 @@ def _run_stage2_seed_body(
                     s2_matmul.load_k_restored(k_restored_l1, next_k_restored_chunk)
                     s2_matmul.load_mqk(mqk_l1, next_mqk_tile)
                 if const_expr(dv_base == 128):
-                    s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1, identity_seed)
+                    s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1)
                     s2_matmul.load_state(state_l1)
                 else:
                     s2_matmul.load_state(state_l1)
-                    s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1, identity_seed)
+                    s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1)
                 s2_matmul.accumulate_w_state_seed(w_l1)
                 s2_matmul.publish_seeded_u(u_l1)
                 s2_matmul.compute_q_state(q_l1)
@@ -3495,6 +3503,8 @@ def _run_stage2_seed_shared_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm
                 s2_vector.load_initial_state_and_write_l1(first_state_rows, state_l1, subblock_idx)
             s2_vector.load_gamma_col(gamma_ub, first_gamma_col)
             seed_resources.load_u_pre(first_u_tile)
+            if item == item_start:
+                s2_matmul.load_seed_identity(identity_seed)
             for chunk_id in range(0, group_count):
                 k = group_start + chunk_id
                 linear = workspace_task_base + seq_idx * eff_group + chunk_id
@@ -3519,7 +3529,7 @@ def _run_stage2_seed_shared_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm
                     s2_matmul.load_k_restored(k_restored_l1, next_k_restored_chunk)
                     s2_matmul.load_mqk(mqk_l1, next_mqk_tile)
                 s2_matmul.load_state(state_l1)
-                s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1, identity_seed)
+                s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1)
                 s2_matmul.accumulate_w_state_seed(w_l1)
                 s2_matmul.publish_seeded_u(u_l1)
                 s2_matmul.compute_q_state(q_l1)
