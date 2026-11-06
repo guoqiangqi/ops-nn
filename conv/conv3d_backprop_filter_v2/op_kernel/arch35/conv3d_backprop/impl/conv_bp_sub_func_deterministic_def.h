@@ -67,14 +67,6 @@ struct CutDeterMinisticMNSize {
     bool isNTail = false;
 };
 
-// 确定性累加的分块流水事件: MTE2->V与V->MTE3各两份, 支持"读尾块/加首块/写首块"三段重叠
-struct DeterAddEvent {
-    AscendC::TEventID mte2ToVec0 = 0;
-    AscendC::TEventID mte2ToVec1 = 0;
-    AscendC::TEventID vecToMte30 = 0;
-    AscendC::TEventID vecToMte31 = 0;
-};
-
 template <typename DstT>
 struct ScatterDeterCtx {
     uint64_t baseCin;
