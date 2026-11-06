@@ -98,11 +98,11 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_weight_not_none_bf16_11)
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
-    auto param = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    ASSERT_NE(param, nullptr);
     for (float smoothing : {0.0F, 0.5F, 1.0F, -0.5F, 2.0F}) {
+        auto param = gert::TilingData::CreateCap(4096);
+        auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+        auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+        ASSERT_NE(param, nullptr);
         auto holder = gert::TilingContextFaker()
                           .SetOpType("CrossEntropyLossGrad")
                           .NodeIoNum(4, 1)

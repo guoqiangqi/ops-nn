@@ -300,7 +300,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context, uint64_t& red
     ceLossGradTiling.set_ignoreIndex(static_cast<int64_t>(*ignoreIndex));
     auto labelSmoothing = attrs->GetAttrPointer<float>(LABEL_SMOOTHING_ATTR_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, labelSmoothing);
-    // The 910B kernel only enqueues x_grad when smoothing is zero; reject other values before it can copy UB to output.
+    // The non-regbase kernel only enqueues x_grad for zero smoothing; otherwise CopyOut writes uninitialized UB.
     OP_CHECK_IF(*labelSmoothing != 0.0F,
                 OP_LOGE(nodeName, "label_smoothing must be 0.0 on this platform."), return ge::GRAPH_FAILED);
     ceLossGradTiling.set_labelSmoothing(static_cast<float>(*labelSmoothing));
