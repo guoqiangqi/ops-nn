@@ -47,7 +47,7 @@ private:
     ge::graphStatus PostTiling() override;
 
     MaxPoolV3GradNCHWTilingHelper commonTiling{&inputData};
-    MaxPoolGradWithArgmaxHardwareInfo hwInfo;
+    MaxPoolGradWithArgmaxHardwareInfo hwInfo{};
 };
 
 } // namespace optiling

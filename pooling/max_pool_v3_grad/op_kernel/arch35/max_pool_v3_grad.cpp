@@ -43,6 +43,12 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
 
+    // BIG 模式当前未配置；构建系统仍会实例化该模板组合，这里允许其编译通过，
+    // 运行时 tiling 只会下发 SIMT 或 NCHW small-kernel key。
+    static_assert(
+        KERNEL_MODE == TPL_SIMT_KERNEL || KERNEL_MODE == TPL_NCHW_SMALL_KERNEL || KERNEL_MODE == TPL_NCHW_BIG_KERNEL,
+        "MaxPoolV3Grad supports SIMT, NCHW small-kernel or reserved NCHW big-kernel mode");
+
     if constexpr (KERNEL_MODE == TPL_SIMT_KERNEL) {
         if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr) {
             return;
@@ -71,4 +77,5 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
             op.Process();
         }
     }
+    // TPL_NCHW_BIG_KERNEL 当前未配置，MaxPoolV3Grad 只使用 SIMT 与 NCHW small-kernel 两种模式。
 }

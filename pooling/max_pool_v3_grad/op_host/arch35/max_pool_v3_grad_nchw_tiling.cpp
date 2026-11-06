@@ -20,23 +20,30 @@ namespace optiling {
 
 void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
 {
-    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
-    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
+    // splitData.hOutputInner/wOutputInner 是 out_grad（= orig_input）的 tile 尺寸；
+    // hArgmaxInner/wArgmaxInner 是这个输入 tile 会影响到的池化输出（argmax）行/列数。
+    // 因此 grad/argmax buffer 按 ceil((inputTile + kernelSpan - 1) / stride) 估算，
+    // 而 input buffer 按输入 tile + 2*(kernel-1)*dilation 的 halo 估算。
+    int64_t hArgmaxInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
+    int64_t wArgmaxInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
+    int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
     int64_t wInputAligned = Ops::Base::CeilAlign(
         splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
         baseData.maxDataNumInOneBlock);
 
-    int64_t inputPlaneSizeHW = hInputInner * wInputInnerAligned;
+    int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
     int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
+    // 注意：inputBufferSize 必须按输入行/列窗口计算，不能用 hArgmaxInner（已除 stride 的
+    // 池化输出行数），否则 hStride/wStride>1 时会低估 kernel 的 calcbuffer 写入量。
+    // 这里额外预留 2*(kernel-1)*dilation 的 halo，覆盖 top/bottom/left/right pad。
     splitData.inputBufferSize = splitData.highAxisInner *
                                 (splitData.hOutputInner +
                                  ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
                                 wInputAligned * baseData.inputBytes;
-    splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
-    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW *
+    splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
+    splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW *
                                  (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
     const bool isFpCompute = inputData->inputDtype == ge::DT_FLOAT || inputData->inputDtype == ge::DT_FLOAT16 ||
                              inputData->inputDtype == ge::DT_BF16;
@@ -47,6 +54,12 @@ void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize;
     if (baseData.isPad == 1) {
         splitData.totalBufferSize += splitData.inputBufferSize;
+    }
+
+    // b8/b16 gather 使用 uint16 索引；限制单个 tile 的 calcbuffer 元素数，避免 Pack 截断。
+    constexpr int64_t MAX_U16_GATHER_ELEMS = 65536;
+    if (baseData.inputBytes <= 2 && splitData.inputBufferSize / baseData.inputBytes > MAX_U16_GATHER_ELEMS) {
+        splitData.totalBufferSize = baseData.availableUb + 1;
     }
 }
 
@@ -84,7 +97,36 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
     hwInfo.coreNum = coreNum_;
     hwInfo.ubSize = ubSize_;
     commonTiling.InitializationVars(context_, &hwInfo);
-    return commonTiling.DoOpTiling(context_, GetTilingKey());
+    auto status = commonTiling.DoOpTiling(context_, GetTilingKey());
+    if (status != ge::GRAPH_SUCCESS) {
+        return status;
+    }
+
+    const int64_t inputBytes = GetDtypeBytes(inputData.inputDtype);
+    const auto baseData = commonTiling.GetBaseData();
+    const auto splitData = commonTiling.GetSplitData();
+
+    // 兜底校验：inputBufferSize 必须覆盖 kernel 按输入行/列窗口可能写入的最大范围。
+    const int64_t maxInputRows = splitData.hOutputInner +
+                                 (inputData.hKernel - KERNEL_OFFSET) * inputData.hDilation * DOUBLE;
+    const int64_t maxInputCols = Ops::Base::CeilAlign(
+        splitData.wOutputInner + (inputData.wKernel - KERNEL_OFFSET) * inputData.wDilation * DOUBLE,
+        baseData.maxDataNumInOneBlock);
+    const int64_t maxInputBytes = splitData.highAxisInner * maxInputRows * maxInputCols * inputBytes;
+    OP_TILING_CHECK(splitData.inputBufferSize < maxInputBytes,
+                    OP_LOGE(context_->GetNodeName(),
+                            "max_pool_v3_grad NCHW small-kernel input buffer is smaller than kernel write range."),
+                    return ge::GRAPH_FAILED);
+
+    // 最终分块也不允许超过 b8/b16 gather 的 uint16 索引范围。
+    if (inputBytes <= 2) {
+        constexpr int64_t MAX_U16_GATHER_ELEMS = 65536;
+        OP_TILING_CHECK(splitData.inputBufferSize / inputBytes > MAX_U16_GATHER_ELEMS,
+                        OP_LOGE(context_->GetNodeName(),
+                                "max_pool_v3_grad NCHW small-kernel tile exceeds uint16 gather index range."),
+                        return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 uint64_t MaxPoolV3GradNCHWTiling::GetTilingKey() const
@@ -104,13 +146,19 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::GetWorkspaceSize()
 ge::graphStatus MaxPoolV3GradNCHWTiling::PostTiling()
 {
     // commonTiling 内部按传入的 key 写 tilingData；最终 key 依赖 tiling 结束后的 isCheckRange，
-    // 这里用最终值回填，避免 tilingData->tilingKey 与框架 SetTilingKey 不一致。
+    // 这里用最终值回填，并显式设置 context key，避免 tilingData 与框架 key 不一致。
+    const uint64_t finalKey = GetTilingKey();
     auto* tilingData = context_->GetTilingData<
         MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData>();
     if (tilingData != nullptr) {
-        tilingData->tilingKey = static_cast<int64_t>(GetTilingKey());
+        tilingData->tilingKey = static_cast<int64_t>(finalKey);
     }
-    return commonTiling.PostTiling(context_);
+    auto status = commonTiling.PostTiling(context_);
+    if (status != ge::GRAPH_SUCCESS) {
+        return status;
+    }
+    context_->SetTilingKey(finalKey);
+    return ge::GRAPH_SUCCESS;
 }
 
 REGISTER_TILING_TEMPLATE("MaxPoolV3Grad", MaxPoolV3GradNCHWTiling, 0);

@@ -496,12 +496,14 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::F
     if (isPad_) {
         int64_t tRelBoundDistance = Base::hArgmaxActualStart_ * tilingData_.hStride - tilingData_.padH;
         int64_t bRelBoundDistance = Base::hArgmaxActualStart_ * tilingData_.hStride +
-                                    (hOutputReal_ - 1) * tilingData_.hStride + tilingData_.hKernel -
-                                    tilingData_.hOutput - tilingData_.padH;
+                                    (hOutputReal_ - 1) * tilingData_.hStride +
+                                    (tilingData_.hKernel - 1) * tilingData_.dilationH + 1 - tilingData_.hOutput -
+                                    tilingData_.padH;
         int64_t lRelBoundDistance = Base::wArgmaxActualStart_ * tilingData_.wStride - tilingData_.padW;
         int64_t rRelBoundDistance = Base::wArgmaxActualStart_ * tilingData_.wStride +
-                                    (wOutputReal_ - 1) * tilingData_.wStride + tilingData_.wKernel -
-                                    tilingData_.wOutput - tilingData_.padW;
+                                    (wOutputReal_ - 1) * tilingData_.wStride +
+                                    (tilingData_.wKernel - 1) * tilingData_.dilationW + 1 - tilingData_.wOutput -
+                                    tilingData_.padW;
         leftOffsetToInputLeft_ = lRelBoundDistance >= 0 ? 0 : -lRelBoundDistance;
         rightOffsetToInputRight_ = rRelBoundDistance >= 0 ? rRelBoundDistance : 0;
         topOffsetToInputTop_ = tRelBoundDistance >= 0 ? 0 : -tRelBoundDistance;
@@ -545,13 +547,17 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::F
     if (isPad_) {
         copyParams.blockCount = static_cast<uint16_t>(hInputActualNoPad_);
         copyParams.blockLen = static_cast<uint32_t>(wInputActualNoPad_ * sizeof(TYPE_ORIG_X));
-        copyParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualNoPad_) * sizeof(TYPE_ORIG_X));
+        const int64_t srcGap = Base::wOutput_ - wInputActualNoPad_;
+        const int64_t clampedSrcGap = srcGap > 0 ? srcGap : 0;
+        copyParams.srcStride = static_cast<uint32_t>(clampedSrcGap * sizeof(TYPE_ORIG_X));
         copyParams.dstStride = 0;
         copyParams.rsv = 0;
     } else {
         copyParams.blockCount = static_cast<uint16_t>(hInputActualPad_);
         copyParams.blockLen = static_cast<uint32_t>(wInputActualPad_ * sizeof(TYPE_ORIG_X));
-        copyParams.srcStride = static_cast<uint32_t>((Base::wOutput_ - wInputActualPad_) * sizeof(TYPE_ORIG_X));
+        const int64_t srcGap = Base::wOutput_ - wInputActualPad_;
+        const int64_t clampedSrcGap = srcGap > 0 ? srcGap : 0;
+        copyParams.srcStride = static_cast<uint32_t>(clampedSrcGap * sizeof(TYPE_ORIG_X));
         copyParams.dstStride = 0;
         copyParams.rsv = 0;
     }

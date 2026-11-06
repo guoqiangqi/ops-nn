@@ -213,7 +213,11 @@ void SplitUnalignHw(SplitInfo& splitData, const PoolGradNchwDims& d, int64_t isP
         }
     }
 
-    splitData.wOutputInner = std::min(d.wX, proDataNumInOneBeat);
+    // 仅在 H 已切到 1 时才能把 W 放回整行；minTileArea 提前 break 时
+    // hOutputInner 可能仍 >1，此时放大会绕过 UB 校验。
+    if (splitData.hOutputInner == 1) {
+        splitData.wOutputInner = std::min(d.wX, proDataNumInOneBeat);
+    }
     return;
 }
 

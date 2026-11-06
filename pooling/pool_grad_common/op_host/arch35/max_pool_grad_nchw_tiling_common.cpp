@@ -72,7 +72,10 @@ void MaxPoolGradNCHWTilingCommon::DoBufferCalculate()
     splitData.inputBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
+    const bool isFpCompute = inputData->inputDtype == ge::DT_FLOAT || inputData->inputDtype == ge::DT_FLOAT16 ||
+                             inputData->inputDtype == ge::DT_BF16;
+    const int64_t outputBytes = isFpCompute ? FLOAT32_SIZE : baseData.inputBytes;
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * outputBytes;
 
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
