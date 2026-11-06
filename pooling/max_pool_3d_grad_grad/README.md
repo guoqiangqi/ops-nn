@@ -134,10 +134,5 @@ $$
     <td><a href="./examples/test_geir_max_pool_3d_grad_grad.cpp">test_geir_max_pool_3d_grad_grad</a></td>
     <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证；算子 IR 定义见<a href="./op_graph/max_pool_3d_grad_grad_proto.h">max_pool_3d_grad_grad_proto.h</a>。</td>
   </tr>
-  <tr>
-    <td>TensorFlow E2E验证</td>
-    <td><a href="./tests/st/arch35/ttk_e2e_max_pool_3d_grad_grad_tf_st.csv">TF E2E用例</a></td>
-    <td>通过<code>tf.raw_ops.MaxPool3DGradGrad</code>验证TF解析插件；使用<a href="./tests/assets/golden.py">独立NumPy Golden</a>，覆盖SAME、VALID、首匹配及无匹配/NaN分支。</td>
-  </tr>
 </tbody>
 </table>

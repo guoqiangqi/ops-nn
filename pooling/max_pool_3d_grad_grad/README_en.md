@@ -136,10 +136,5 @@ where $q=(n,od,oh,ow,c)$, and $W_{valid}$ contains only the valid input position
     <td><a href="./examples/test_geir_max_pool_3d_grad_grad.cpp">test_geir_max_pool_3d_grad_grad</a></td>
     <td>See <a href="../../docs/zh/invocation/quick_op_invocation.md">Operator Invocation</a> to complete operator compilation and verification; the operator IR is defined in <a href="./op_graph/max_pool_3d_grad_grad_proto.h">max_pool_3d_grad_grad_proto.h</a>.</td>
   </tr>
-  <tr>
-    <td>TensorFlow E2E validation</td>
-    <td><a href="./tests/st/arch35/ttk_e2e_max_pool_3d_grad_grad_tf_st.csv">TF E2E cases</a></td>
-    <td>Exercise the TF parser through <code>tf.raw_ops.MaxPool3DGradGrad</code>, with an <a href="./tests/assets/golden.py">independent NumPy golden</a> covering SAME, VALID, first-match selection, and no-match/NaN branches.</td>
-  </tr>
 </tbody>
 </table>

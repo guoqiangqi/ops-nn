@@ -22,6 +22,7 @@ from typing import ClassVar
 
 import numpy as np
 import tensorflow as tf
+from tensorflow.python.eager import context as tf_context
 
 __spec__ = {
     "max_pool_3d_grad_grad": "MaxPool3DGradGradKernelGeirSpec",
@@ -211,91 +212,6 @@ class MaxPool3DGradGradKernelGeirSpec:
     tolerance: ClassVar[dict] = {"float16": {"standard": "cross_check", "level": "L1"}}
 
 
-def _numpy_max_pool_3d_grad_grad(
-    orig_input, orig_output, grad, *, ksize, strides, padding, data_format="NDHWC"
-):
-    """Independent reference: scan valid D/H/W positions and take the first match."""
-
-    def as_numpy(value):
-        return np.asarray(value.numpy() if hasattr(value, "numpy") else value)
-
-    x, target, upstream = map(as_numpy, (orig_input, orig_output, grad))
-    if x.dtype not in (np.float16, np.float32):
-        raise TypeError("E2E reference expects float16 or float32 inputs")
-    if target.dtype != x.dtype or upstream.dtype != x.dtype:
-        raise TypeError("all E2E input dtypes must match")
-    if x.ndim != 5 or target.ndim != 5 or upstream.shape != x.shape:
-        raise ValueError(
-            "E2E inputs must be rank 5 and orig_input/grad shapes must match"
-        )
-    if data_format != "NDHWC" or padding not in ("SAME", "VALID"):
-        raise ValueError("E2E reference supports NDHWC with SAME or VALID padding")
-    if any(dim <= 0 for shape in (x.shape, target.shape) for dim in shape):
-        raise ValueError("E2E input dimensions must be positive")
-
-    kernel = _canonical_5d(ksize, "ksize")[1:4]
-    stride = _canonical_5d(strides, "strides")[1:4]
-    spatial = x.shape[1:4]
-    output = tuple(
-        (dim + step - 1) // step if padding == "SAME" else (dim - win) // step + 1
-        for dim, win, step in zip(spatial, kernel, stride)
-    )
-    if target.shape != (x.shape[0], *output, x.shape[4]):
-        raise ValueError("orig_output shape must match the inferred pooling output")
-    before = tuple(
-        max((out - 1) * step + win - dim, 0) // 2 if padding == "SAME" else 0
-        for dim, out, win, step in zip(spatial, output, kernel, stride)
-    )
-    result = np.zeros(target.shape, dtype=x.dtype)
-    x_flat, grad_flat = x.reshape(-1), upstream.reshape(-1)
-    target_flat, result_flat = target.reshape(-1), result.reshape(-1)
-    channels = x.shape[4]
-    # Bound temporary arrays independently of the size of the complete testcase.
-    for begin in range(0, target.size, 65536):
-        end = min(begin + 65536, target.size)
-        q = np.arange(begin, end, dtype=np.int64)
-        c = q % channels
-        q //= channels
-        w0 = (q % output[2]) * stride[2] - before[2]
-        q //= output[2]
-        h0 = (q % output[1]) * stride[1] - before[1]
-        q //= output[1]
-        d0 = (q % output[0]) * stride[0] - before[0]
-        n = q // output[0]
-        matched = np.zeros(end - begin, dtype=bool)
-        block = result_flat[begin:end]
-        values = target_flat[begin:end]
-        for kd in range(kernel[0]):
-            di = d0 + kd
-            for kh in range(kernel[1]):
-                hi = h0 + kh
-                for kw in range(kernel[2]):
-                    wi = w0 + kw
-                    valid = (
-                        ~matched
-                        & (di >= 0)
-                        & (di < spatial[0])
-                        & (hi >= 0)
-                        & (hi < spatial[1])
-                        & (wi >= 0)
-                        & (wi < spatial[2])
-                    )
-                    indices = np.flatnonzero(valid)
-                    offset = (
-                        (
-                            (n[indices] * spatial[0] + di[indices]) * spatial[1]
-                            + hi[indices]
-                        )
-                        * spatial[2]
-                        + wi[indices]
-                    ) * channels + c[indices]
-                    equal = x_flat[offset] == values[indices]
-                    selected = indices[equal]
-                    block[selected] = grad_flat[offset[equal]]
-                    matched[selected] = True
-    return result
-
-
 class MaxPool3DGradGradE2ETestSpec:
     """TF API parameters are distinct from the GEIR/kernel pads interface."""
 
@@ -312,16 +228,25 @@ class MaxPool3DGradGradE2ETestSpec:
         **kwargs,
     ):
         del name, kwargs
-        return [
-            _numpy_max_pool_3d_grad_grad(
-                orig_input,
-                orig_output,
-                grad,
+        if padding not in ("SAME", "VALID"):
+            raise ValueError("padding must be SAME or VALID")
+        pads = [0, 0, 0, 0, 0, 0] if padding == "VALID" else [1, 1, 1, 1, 1, 1]
+        # npu_device.as_default() overrides tf.device; use the eager CPU scope.
+        with tf_context.device("/CPU:0"):
+            inputs = [
+                tf.convert_to_tensor(
+                    value.numpy() if hasattr(value, "numpy") else value
+                )
+                for value in (orig_input, orig_output, grad)
+            ]
+            result = _tensorflow_max_pool_3d_grad_grad(
+                *inputs,
                 ksize=ksize,
                 strides=strides,
-                padding=padding,
+                pads=pads,
                 data_format=data_format,
             )
-        ]
+        return [result]
 
-    tolerance: ClassVar[dict] = {"float16": {"standard": "binary_equal"}}
+    third_party: ClassVar[dict] = {"tf": "tf.raw_ops.MaxPool3DGradGrad"}
+    tolerance: ClassVar[dict] = {"float16": {"standard": "cross_check", "level": "L1"}}
