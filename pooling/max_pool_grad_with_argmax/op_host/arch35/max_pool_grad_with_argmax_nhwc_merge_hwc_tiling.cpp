@@ -45,6 +45,8 @@ uint64_t MaxPoolGradWithArgmaxMergeHWCTiling::GetTilingKey() const
 
 ge::graphStatus MaxPoolGradWithArgmaxMergeHWCTiling::DoOpTiling()
 {
+    // MergeHWC 的 Argmax 解码尚未支持块内 C，禁止为填满核而收缩 C 轴。
+    NHWCBase->SetNoCoreFillCSplit(true);
     return NHWCBase->DoOpTiling(context_, GetTilingKey());
 }
 

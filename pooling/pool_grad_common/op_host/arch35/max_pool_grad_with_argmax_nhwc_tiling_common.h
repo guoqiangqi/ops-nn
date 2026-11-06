@@ -87,6 +87,8 @@ public:
     MaxPoolGradWithArgmaxNHWCSplitInfo GetSplitData();
     MaxPoolGradWithArgmaxNHWCBaseInfo GetBaseData();
     bool CheckUBSize();
+    // MergeHWC kernel 尚未支持按完整 C 解码 Argmax，禁止为填满核而收缩 C 轴。
+    void SetNoCoreFillCSplit(bool flag) { noCoreFillCSplit_ = flag; }
 
 private:
     void DoUBTiling() override;
@@ -103,6 +105,8 @@ private:
     void DoBufferCalculate() override;
     void AdjustInnerSplitForMultiCore() override;
     PoolGradTiling::PoolGradNhwcDims GetNhwcDims() const;
+
+    bool noCoreFillCSplit_{false};
 };
 
 } // namespace optiling
