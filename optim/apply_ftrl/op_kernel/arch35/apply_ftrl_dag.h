@@ -144,8 +144,8 @@ __simd_vf__ inline void Quad(__ubuf__ float* dst, __ubuf__ float* powDivLr, floa
     }
 }
 
-__simd_vf__ inline void VarSelect(__ubuf__ float* dst, __ubuf__ float* linear, __ubuf__ float* varSelectTrue,
-                                  float l1, uint32_t count)
+__simd_vf__ inline void VarSelect(__ubuf__ float* dst, __ubuf__ float* linear, __ubuf__ float* varSelectTrue, float l1,
+                                  uint32_t count)
 {
     constexpr uint32_t LANES = AscendC::GetVecLen() / sizeof(float);
     const uint16_t repeats = static_cast<uint16_t>((count + LANES - 1) / LANES);
