@@ -1565,7 +1565,38 @@ static TilingTestParam dav3510_cases_params[] = {
      ge::FORMAT_ND,
      {229678},
      {229678},
-     DT_FLOAT}};
+     DT_FLOAT},
+    {"MatMulV3_dav3510_low_output_tile_splitk",
+     "MatMulV3",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "npuArch": "dav3510" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     false,
+     0,
+     0,
+     {256, 4096},
+     {4096, 256},
+     {256, 256},
+     {256, 4096},
+     {4096, 256},
+     {256, 256},
+     false,
+     0,
+     0,
+     32,
+     4098UL,
+     "32 256 256 4096 128 128 256 128 128 128 512 1 1 1 1 0 0 16843264 0 128 1 4096 0 1 1024 ",
+     DT_FLOAT16,
+     DT_FLOAT16}};
 INSTANTIATE_TEST_CASE_P(MatMulV3Dav3510, MatMulV3TilingRuntime, testing::ValuesIn(dav3510_cases_params));
 
 // 9201/9202(ascend960dt/ascend960pr)回归case：golden期望值留空待回填，
@@ -3751,6 +3782,14 @@ public:
     uint64_t GetRunInfoDepthB1() const { return runInfo_.depthB1; }
 
     uint64_t GetRunInfoKCnt() const { return runInfo_.tailInfo.kCnt; }
+
+    size_t GetWorkspaceSizePublic() const
+    {
+        auto workspace = GetWorkspaceSize();
+        return workspace.empty() ? 0UL : workspace.front();
+    }
+
+    uint64_t GetNumBlocksPublic() const { return GetNumBlocks(); }
 };
 
 class MatMulV3StreamKTilingDirectTest : public testing::Test {
@@ -3854,6 +3893,69 @@ TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Dav3510_SktEnablePositiveContr
     compileInfo_.npuArch = Ops::Base::DAV_3510;
     auto tiling = CreateTiling();
     EXPECT_FALSE(tiling->IsCapablePublic());
+}
+
+TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Dav3510_LowOutputTileStreamK)
+{
+    compileInfo_.npuArch = Ops::Base::DAV_3510;
+    compileInfo_.aicNum = 32UL;
+    compileInfo_.aivNum = 64UL;
+    SetShape(256UL, 256UL, 4096UL);
+    RebuildContext();
+
+    auto tiling = CreateTiling();
+    ASSERT_TRUE(tiling->IsCapablePublic());
+}
+
+TEST_F(MatMulV3StreamKTilingDirectTest, DoOpTiling_Dav3510_LowOutputTileStreamKContract)
+{
+    compileInfo_.npuArch = Ops::Base::DAV_3510;
+    compileInfo_.aicNum = 32UL;
+    compileInfo_.aivNum = 64UL;
+    SetShape(256UL, 256UL, 4096UL);
+    RebuildContext();
+
+    auto tiling = CreateTiling();
+    ASSERT_TRUE(tiling->IsCapablePublic());
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoKCnt(), 8UL);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreK(), 512UL);
+    EXPECT_EQ(tiling->GetNumBlocksPublic(), 32UL);
+    EXPECT_EQ(tiling->GetWorkspaceSizePublic(), 2UL * 1024UL * 1024UL);
+
+    uint64_t expectedKey = optiling::matmul_v3_advanced::MatMulV3TilingKey()
+                               .SetTrans(false, false)
+                               .SetModel(MatMulV3Model::STREAM_K)
+                               .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+                               .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
+                               .GetTilingKey();
+    EXPECT_EQ(tiling->GetTilingKeyPublic(), expectedKey);
+}
+
+TEST_F(MatMulV3StreamKTilingDirectTest, DoOpTiling_Dav3510_NonTargetKDoesNotUseLowOutputContract)
+{
+    compileInfo_.npuArch = Ops::Base::DAV_3510;
+    compileInfo_.aicNum = 32UL;
+    compileInfo_.aivNum = 64UL;
+    SetShape(256UL, 256UL, 4080UL);
+    RebuildContext();
+
+    auto tiling = CreateTiling();
+    // K=4080 may still be accepted by the generic StreamK/DPSK policy. The
+    // contract under test is that it must not reuse the exact low-output-tile
+    // specialization introduced for K=4096.
+    ASSERT_TRUE(tiling->IsCapablePublic());
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    const bool usesLowOutputTileContract = tiling->GetRunInfoBaseM() == 128UL && tiling->GetRunInfoBaseN() == 128UL &&
+                                           tiling->GetRunInfoBaseK() == 128UL && tiling->GetRunInfoKCnt() == 8UL &&
+                                           tiling->GetRunInfoSingleCoreK() == 512UL &&
+                                           tiling->GetNumBlocksPublic() == 32UL &&
+                                           tiling->GetWorkspaceSizePublic() == 2UL * 1024UL * 1024UL;
+    EXPECT_FALSE(usesLowOutputTileContract);
 }
 
 // L91：DAV_2201下GetL0C2OutFlag回落Default返回ON_THE_FLY（经totalMNCnt_=1 <= aicNum/2分支触发）；
