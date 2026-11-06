@@ -16,26 +16,50 @@
 #ifndef FOREACH_NULL_CHECK_HELPER_H
 #define FOREACH_NULL_CHECK_HELPER_H
 
+#include <cstdint>
+
 #include "opdev/op_log.h"
 #include "opdev/common_types.h"
 
 namespace op {
 
-/* 检查 TensorList 中每个 aclTensor 指针非空且 shape size 可表示,
+namespace detail {
+// Defensive upper bound: reject shapes whose element count cannot be represented after multiplying by the
+// largest element size (8 bytes, i.e. double), which prevents numel x elementSize overflow in downstream code.
+constexpr int64_t MAX_TENSOR_SHAPE_SIZE = INT64_MAX / 8;
+
+// Shape::GetShapeSize() detects multiplication overflow and returns a negative sentinel (kInvalidDimValue),
+// so both the negative case and the over-large positive case are rejected here.
+inline bool CheckOneTensorShapeSize(const aclTensor* tensor, const char* name, uint64_t index)
+{
+    const int64_t viewShapeSize = tensor->GetViewShape().GetShapeSize();
+    if (viewShapeSize < 0 || viewShapeSize > MAX_TENSOR_SHAPE_SIZE) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%lu] view shape size %ld exceeds representable range.", name, index,
+                (long)viewShapeSize);
+        return false;
+    }
+    // Some call paths may only carry a view shape; an empty/absent storage shape has shape size 1 and passes.
+    // When storage shape is present (tiling consumes GetStorageShape()), validate it with the same bound.
+    const int64_t storageShapeSize = tensor->GetStorageShape().GetShapeSize();
+    if (storageShapeSize < 0 || storageShapeSize > MAX_TENSOR_SHAPE_SIZE) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%lu] storage shape size %ld exceeds representable range.", name, index,
+                (long)storageShapeSize);
+        return false;
+    }
+    return true;
+}
+} // namespace detail
+
+/* 检查 TensorList 中每个 aclTensor 指针非空且 view/storage shape size 可表示,
    避免 CheckDtype/CheckShape/CheckFormat 解引用空指针及 numel×elementSize 溢出导致 SIGSEGV */
 inline bool CheckTensorListNotNull(const aclTensorList* tensorList, const char* name)
 {
-    // 防御：shape size 超过可表示范围时拒绝，避免后续 numel×elementSize 溢出导致 SIGSEGV
-    constexpr int64_t MAX_TENSOR_SHAPE_SIZE = INT64_MAX / 8; // 8 = 最大元素字节数(double)
     for (uint64_t i = 0; i < tensorList->Size(); i++) {
         if ((*tensorList)[i] == nullptr) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%lu] is null.", name, i);
             return false;
         }
-        int64_t shapeSize = (*tensorList)[i]->GetViewShape().GetShapeSize();
-        if (shapeSize < 0 || shapeSize > MAX_TENSOR_SHAPE_SIZE) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%lu] shape size %ld exceeds representable range.", name, i,
-                    (long)shapeSize);
+        if (!detail::CheckOneTensorShapeSize((*tensorList)[i], name, i)) {
             return false;
         }
     }
