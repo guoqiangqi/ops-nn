@@ -107,18 +107,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
     return IsTensorApiEnabled() && inputParams_.batchC == 1UL &&
-           (compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == Ops::Base::DAV_9201) &&
-           IsHif4BlazeCapable();
-}
-
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsHif4BlazeCapable() const
-{
-    // 9202 上 hif4 内核只实现 CMCT(basic) 路径，不消费 WithoutBatchTilingData，禁止走 blaze/without-batch
-    if (inputParams_.isHif4PerGroup && compileInfo_.npuArch != Ops::Base::DAV_9201) {
-        return false;
-    }
-    // tensor-api crd2idx 对 hif4_scale 暂不支持奇数坐标，baseK 需为 64 的偶数倍
-    return !(inputParams_.isHif4PerGroup && basicTiling_.baseK % (qmmv3_tiling_const::MXFP_DIVISOR_SIZE * 2UL) != 0UL);
+           (compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201);
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
@@ -148,25 +137,17 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
-    const bool supportsBlaze = npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201;
-    return IsTensorApiEnabled() && supportsBlaze && IsHif4BlazeCapable() ?
-               static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-               static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+    const bool supportsBlaze = npuArch == Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201;
+    return IsTensorApiEnabled() && supportsBlaze ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                                   static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
 {
     return IsWithoutBatchTilingData() ? static_cast<uint64_t>(BatchMode::WITHOUT_BATCH) :
-                                        static_cast<uint64_t>(BatchMode::WITH_BATCH);
-}
-
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
-{
-    // L0C ping-pong remains a DAV_3510-only template; DAV_9201/DAV_9202 does not register kernel type 9/10.
     const bool useMxL0CPingpong = compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_);
     if (isAFullLoad_ && useMxL0CPingpong) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
-    }
     if (useMxL0CPingpong) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG);
     }
