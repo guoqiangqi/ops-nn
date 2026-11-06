@@ -291,7 +291,13 @@ aclnnStatus aclnnRreluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
             reluOut = l0op::RreluWithNoise(selfReshapeOut, seed, offset, lower->ToFloat(), upper->ToFloat(), &noiseOut,
                                            uniqueExecutor.get());
             CHECK_RET(reluOut != nullptr && noiseOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto noiseCopyOut = l0op::ViewCopy(noiseOut, noise, uniqueExecutor.get());
+            // 与 y 路径对称：>8 维时 x 已拍平为 1-D，noiseOut 需先还原 oldSelfShape 再写回
+            const aclTensor* noiseReshapeOut = noiseOut;
+            if (noiseOut->GetViewShape() != oldSelfShape) {
+                noiseReshapeOut = l0op::Reshape(noiseOut, oldSelfShape, uniqueExecutor.get());
+                CHECK_RET(noiseReshapeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            auto noiseCopyOut = l0op::ViewCopy(noiseReshapeOut, noise, uniqueExecutor.get());
             CHECK_RET(noiseCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         } else {
             auto status = ComputeTrainingMode(selfReshapeOut, self, noise, selfContiguous, lower, upper, seed, offset,
