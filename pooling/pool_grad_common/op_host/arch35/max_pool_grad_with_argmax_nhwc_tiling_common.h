@@ -78,9 +78,10 @@ class MaxPoolGradWithArgmaxNHWCTilingCommon
                                       MaxPoolGradWithArgmaxInputInfoCommon> {
 public:
     bool IsMeetTargetCoreNum() const;
-    MaxPoolGradWithArgmaxNHWCTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input)
+    MaxPoolGradWithArgmaxNHWCTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input, bool noCoreFillCSplit = false)
         : PoolGradTilingCommonBase<MaxPoolGradWithArgmaxNHWCBaseInfo, MaxPoolGradWithArgmaxNHWCSplitInfo,
-                                   MaxPoolGradWithArgmaxInputInfoCommon>(input)
+                                   MaxPoolGradWithArgmaxInputInfoCommon>(input),
+          noCoreFillCSplit_(noCoreFillCSplit)
     {}
     void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
     ge::graphStatus PostTiling(gert::TilingContext* context_);
@@ -103,6 +104,9 @@ private:
     void DoBufferCalculate() override;
     void AdjustInnerSplitForMultiCore() override;
     PoolGradTiling::PoolGradNhwcDims GetNhwcDims() const;
+
+    // MergeHWC 的 Argmax 解码尚未支持块内 C，禁止为填满核而收缩 C 轴。
+    bool noCoreFillCSplit_{false};
 };
 
 } // namespace optiling

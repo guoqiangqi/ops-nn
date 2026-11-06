@@ -167,7 +167,10 @@ void MaxPoolGradWithArgmaxNHWCTilingCommon::AdjustInnerSplitForMultiCore()
         return;
     }
 
-    SearchOuterSingle(splitData.cOutputInner, 1);
+    // MergeHWC 的 Argmax 解码尚未支持块内 C，禁止仅为填满核而收缩 C 轴。
+    if (!noCoreFillCSplit_) {
+        SearchOuterSingle(splitData.cOutputInner, 1);
+    }
     DoBufferCalculate();
 }
 

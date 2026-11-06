@@ -23,7 +23,8 @@ namespace optiling {
 class MaxPoolGradWithArgmaxMergeHWCTiling : public MaxPoolGradWithArgmaxBaseTiling {
 public:
     explicit MaxPoolGradWithArgmaxMergeHWCTiling(gert::TilingContext* context)
-        : MaxPoolGradWithArgmaxBaseTiling(context), NHWCBase(new MaxPoolGradWithArgmaxNHWCTilingCommon(&inputData))
+        : MaxPoolGradWithArgmaxBaseTiling(context),
+          NHWCBase(new MaxPoolGradWithArgmaxNHWCTilingCommon(&inputData, /*noCoreFillCSplit=*/true))
     {}
 
     ~MaxPoolGradWithArgmaxMergeHWCTiling() override { delete NHWCBase; }
