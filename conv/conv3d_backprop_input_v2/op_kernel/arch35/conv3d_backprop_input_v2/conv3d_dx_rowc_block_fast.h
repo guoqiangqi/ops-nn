@@ -195,9 +195,11 @@ static __aicore__ inline void IssueB1LoadFast(Intf* self, uint64_t srcOff, uint3
 // 目标 ~50 条标量指令/迭代(原 ~410)
 // ============================================================
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
-// 注意: 本函数不可加 noinline — kp[32] 预计算表(~1.3KB局部数组)在独立栈帧下
-// 与 KS-HW 模板的深调用链(IterateAllForKernelSplit→Iterate→Compute)叠加会触发
-// AICore 执行异常(TTK OpenSora KS-HW 用例实测), 内联进调用者帧后正常
+// 注意: 本函数及 ArmCrossBlockPreload/CrossBlockPreloadA1/PrefetchNextRoundA1Head
+// 均不可加 noinline — 这些函数的深栈帧(本函数含kp[32]预计算表~1.3KB局部数组)在
+// 独立栈帧下与 KS-HW 模板的深调用链(KsBlock继承OswBlock, IterateAllForKernelSplit→
+// Iterate→Compute→块循环)叠加会栈溢出触发 AICore 执行异常(TTK OpenSora KS-HW 用例
+// 实测, 2809fb400 曾引入); 内联进调用者帧后编译器跨作用域合并优化, 实际栈深更小
 static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                                 LocalTensor<typename Intf::SrcBT>& l0b,
                                                 LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,

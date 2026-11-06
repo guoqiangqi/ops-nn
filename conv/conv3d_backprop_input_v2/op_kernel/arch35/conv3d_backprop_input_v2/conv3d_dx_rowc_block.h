@@ -363,8 +363,7 @@ protected:
         this->fullLoadBiasFlag_ = false;
     }
 
-    __attribute__((noinline)) __aicore__ void PrefetchNextRoundA1Head(uint64_t nextBasicIdx, uint64_t singleCoreM,
-                                                                      uint32_t singleCoreCin)
+    __aicore__ inline void PrefetchNextRoundA1Head(uint64_t nextBasicIdx, uint64_t singleCoreM, uint32_t singleCoreCin)
     {
         // 跨块预取shadow参数预计算: 计算下一轮基本块的GM地址/起始索引/块尺寸,
         // 存入ctx的xblk*字段(不修改当前块使用的ctx字段)。

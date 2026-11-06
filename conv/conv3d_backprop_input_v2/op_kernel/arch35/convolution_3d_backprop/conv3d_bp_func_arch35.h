@@ -1123,11 +1123,10 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 }
 
 template <class Intf>
-__attribute__((noinline)) static __aicore__ void ArmCrossBlockPreload(Intf* self, uint64_t nextMStart, uint64_t nextDin,
-                                                                      int32_t nextHoStart, uint32_t nextMIter,
-                                                                      uint32_t nextTailM, uint32_t nextSingleCin,
-                                                                      uint8_t nextSameWeightB,
-                                                                      uint32_t nextBatchCoreIdx)
+static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMStart, uint64_t nextDin,
+                                                   int32_t nextHoStart, uint32_t nextMIter, uint32_t nextTailM,
+                                                   uint32_t nextSingleCin, uint8_t nextSameWeightB,
+                                                   uint32_t nextBatchCoreIdx)
 {
     // 允许 KS-HW: 块边界的 split 状态自同步(见IsCrossBlockPreloadEligible注释),
     // 武装点所见 splitIndex_/filterW/H/kIter_/stepK 即下一块首子kernel的正确值;
@@ -1264,7 +1263,7 @@ __attribute__((noinline)) static __aicore__ void ArmCrossBlockPreload(Intf* self
 // 修复: 仅当 kIdx+stepKb >= kIter(B侧预载窗口同迭代已耗尽, 无后续B预载冲突)时
 // 才执行B1头预取; 否则跳过, 下一块正常自装载。
 template <class Intf, bool ksCoutFullLoad>
-__attribute__((noinline)) static __aicore__ void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
 {
     if (unlikely(self->ctx.xblkPreloadValid_ == 0)) {
         return;
