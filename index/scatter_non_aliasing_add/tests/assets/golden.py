@@ -9,6 +9,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 import tensorflow as tf
 
 __spec__ = {
@@ -26,10 +27,29 @@ def _validate_indices_rank(indices):
     return indices
 
 
+def _tensor_rank(tensor):
+    rank = tensor.shape.rank
+    if rank is None:
+        rank = int(tf.rank(tensor).numpy())
+    return rank
+
+
+def _numpy_scatter_add_rank1(x, indices, updates):
+    """TF ScatterNdNonAliasingAdd rejects rank-1 indices; use NumPy for it."""
+    x_np = x.numpy() if hasattr(x, "numpy") else np.asarray(x)
+    indices_np = indices.numpy() if hasattr(indices, "numpy") else np.asarray(indices)
+    updates_np = updates.numpy() if hasattr(updates, "numpy") else np.asarray(updates)
+    out = np.array(x_np, copy=True)
+    out[tuple(int(v) for v in indices_np)] += updates_np
+    return out
+
+
 class ScatterNonAliasingAddKernelSpec:
     @staticmethod
     def golden(x, indices, updates, **kwargs):
         indices = _validate_indices_rank(indices)
+        if _tensor_rank(indices) == 1:
+            return _numpy_scatter_add_rank1(x, indices, updates)
         out = tf.raw_ops.ScatterNdNonAliasingAdd(
             input=x,
             indices=indices,
@@ -47,6 +67,12 @@ class ScatterNonAliasingAddKernelSpec:
             self.updates = tf.convert_to_tensor(updates)
 
         def __call__(self):
+            if _tensor_rank(self.indices) == 1:
+                k = int(self.indices.shape[0])
+                tail = list(self.x.shape[k:])
+                indices = tf.reshape(self.indices, [1, -1])
+                updates = tf.reshape(self.updates, [1] + tail)
+                return tf.tensor_scatter_nd_add(self.x, indices, updates)
             out = tf.raw_ops.ScatterNdNonAliasingAdd(
                 input=self.x,
                 indices=self.indices,
