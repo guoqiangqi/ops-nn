@@ -86,7 +86,7 @@ from cannbotdsl.tensor import reinterpret, tile_slice
 import torch
 
 
-from .flash_kda_metadata import (
+from .flash_kda_metadata_dev import (
     ABI_VERSION,
     HEADER_ABI_VERSION,
     HEADER_CORE_NUM,
@@ -1895,7 +1895,7 @@ class PersistentFlashKDA:
 
 def _device_block_num(ref: Optional[torch.Tensor] = None) -> int:
     """Use the shared stream quota while retaining this direct entry's launch hook."""
-    from .flash_kda import _device_block_num as device_block_num
+    from .flash_kda_dev import _device_block_num as device_block_num
     return device_block_num(ref)
 
 
@@ -1906,7 +1906,7 @@ def _identity_matrix16(device):
 
 @compile_cache
 def _compile_flash_kda():
-    from .flash_kda import _sequence_spec
+    from .flash_kda_dev import _sequence_spec
     physical_batches = cannbotdsl.Dim("P")
     storage_length = cannbotdsl.Dim("L")
     output_length = cannbotdsl.Dim("OL")
@@ -1945,7 +1945,7 @@ def persistent_flash_kda(
     metadata: torch.Tensor,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Run the direct persistent AICore template; see :func:`flash_kda` for arguments."""
-    from .flash_kda import _flash_kda_impl
+    from .flash_kda_dev import _flash_kda_impl
     return _flash_kda_impl(
         q, k, v, g, beta, scale, initial_state, A_log, dt_bias, lower_bound, layout_qkv, metadata,
         internal_template=TEMPLATE_PERSISTENT,
@@ -1991,7 +1991,7 @@ def _flash_kda_meta(
     layout_qkv,
     metadata,
 ):
-    from .flash_kda import _flash_kda_meta_impl
+    from .flash_kda_dev import _flash_kda_meta_impl
     return _flash_kda_meta_impl(
         q, k, v, g, beta, scale, initial_state, a_log, dt_bias, lower_bound, layout_qkv, metadata,
     )

@@ -27,7 +27,7 @@ from cannbotdsl.ops.arch import get_block_num
 from cannbotdsl.ops.sync import onchip_rewind
 import torch
 
-from .flash_kda_metadata import (
+from .flash_kda_metadata_dev import (
     ABI_VERSION,
     HEADER_ABI_VERSION,
     HEADER_HAS_CU,
@@ -44,8 +44,8 @@ from .flash_kda_metadata import (
     TEMPLATE_STAGED,
     WORKSPACE_SLOTS,
 )
-from . import flash_kda_staged as _staged_template
-from .flash_kda_staged import (
+from . import flash_kda_staged_dev as _staged_template
+from .flash_kda_staged_dev import (
     StageOneVector,
     StageOneVectorRow32,
     allocate_qk_exchange_workspace,
@@ -54,14 +54,14 @@ from .flash_kda_staged import (
     _compile_flash_kda as compile_staged_kernel,
     _device_block_num as staged_device_block_num,
 )
-from .flash_kda_staged import (
+from .flash_kda_staged_dev import (
     StageOneVectorRow32Pipeline1,
     run_staged_flash_kda_tail,
     run_staged_pipeline1,
     run_staged_pipeline1_tail,
 )
-from .flash_kda_warped import run_warped_flash_kda
-from .flash_kda_persistent import (
+from .flash_kda_warped_dev import run_warped_flash_kda
+from .flash_kda_persistent_dev import (
     run_persistent_flash_kda,
     _compile_flash_kda as compile_persistent_kernel,
     _device_block_num as persistent_device_block_num,
