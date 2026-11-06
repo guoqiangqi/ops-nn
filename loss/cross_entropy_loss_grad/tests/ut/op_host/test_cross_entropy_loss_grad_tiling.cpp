@@ -138,9 +138,11 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_weight_not_none_bf16_11)
     ASSERT_EQ(tiling_key, 11);
 
     // A reduced loss consumes exactly one scalar gradient.
-    grad_loss_shape = {{30}, {30}};
+    auto* context_grad_shape = const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0));
+    ASSERT_NE(context_grad_shape, nullptr);
+    *context_grad_shape = {{30}, {30}};
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    grad_loss_shape = {{}, {}};
+    *context_grad_shape = {{}, {}};
 
     // Invalid attributes must not inherit the default none tiling key.
     auto invalid_holder = gert::TilingContextFaker()
@@ -454,7 +456,11 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_none_weight_none_bf16_1
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10);
     // None reads one gradient per target; a scalar would make later rows read past the buffer.
-    grad_loss_shape = {{}, {}};
+    auto* context_grad_shape = const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0));
+    ASSERT_NE(context_grad_shape, nullptr);
+    *context_grad_shape = {{}, {}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    *context_grad_shape = {{29}, {29}};
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
