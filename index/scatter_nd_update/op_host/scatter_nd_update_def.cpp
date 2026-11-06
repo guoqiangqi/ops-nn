@@ -162,7 +162,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "scatter_nd_update_apt");
-        this->AICore().AddConfig("ascend960dt", aicoreConfigArch35Hif4);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfigArch35Hif4);
 
         OpAICoreConfig aicoreConfigArch22;
         aicoreConfigArch22.Input("var")

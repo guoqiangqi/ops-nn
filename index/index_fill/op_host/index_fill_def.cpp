@@ -134,7 +134,7 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
-        this->AICore().AddConfig("ascend960dt", config_960);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, config_960);
 #endif
     }
 };
