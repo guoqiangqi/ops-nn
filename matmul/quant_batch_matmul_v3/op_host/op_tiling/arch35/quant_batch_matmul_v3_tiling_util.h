@@ -29,10 +29,6 @@
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
-namespace fe {
-class PlatFormInfos;
-}
-
 namespace optiling {
 
 namespace qmmv3_tiling_const {
