@@ -46,13 +46,13 @@ ignore:
   - scripts/run_codespell.sh
   - test/test_config.yaml
 
-mla_prolog:
+mla_prolog_v4:
   module: True
   src:
-    - samples/mla_prolog
-    - test/mla_prolog
+    - samples/mla_prolog_v4
+    - test/mla_prolog_v4
   options:
-    - mla_prolog
+    - mla_prolog_v4
 
 add:
   module: True

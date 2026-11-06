@@ -32,6 +32,7 @@ commit_recurrent_kda = ["commit_recurrent_kda.py"]
 commit_recurrent_kda_replayssm = ["commit_recurrent_kda_replayssm.py"]
 mega_recurrent_kda_replayssm = ["mega_recurrent_kda_replayssm.py"]
 quant_mla_prolog = ["quant_mla_prolog.py"]
+mla_prolog_v4 = ["mla_prolog_v4.py"]
 
 [groups]
 ds41 = ["mqsmla", "qli", "qsli", "indexer_prologue_qw", "indexer_prologue_k", "engram_gate", "attn_epilogue"]
