@@ -53,6 +53,7 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::FB, opInfo_->fbSize);
         tilingCache.SetSocVersion(opInfo_->npuArch, *opInfo_);
     }
+    SetArch5162BufferSize();
     apiInputPlatformInfo.aivPerAic = opInfo_->aivNum / opInfo_->aicoreNum;
     SetApiInputPlatformInfo();
     return ge::GRAPH_SUCCESS;
@@ -239,7 +240,7 @@ void Conv2dBaseTiling::GetDescInfo()
         descInfo_.biasFormat = static_cast<ge::Format>(
             GetPrimaryFormat(context_->GetOptionalInputDesc(biasIndex)->GetStorageFormat()));
     }
-    if (opInfo_->isCubeVectorFuse) {
+    if (opInfo_->isCubeVectorFuse || IsArch5162(opInfo_->npuArch)) {
         paramInfo_.paramsFormat = {descInfo_.fMapFormat, GetWeightFormat(), descInfo_.outFormat};
     } else {
         paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
@@ -255,6 +256,10 @@ bool Conv2dBaseTiling::IsEnableC04()
 {
     if (opInfo_->isCubeVectorFuse) {
         return descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04;
+    }
+
+    if (IsArch5162(opInfo_->npuArch)) {
+        return false;
     }
 
     if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG || descInfo_.weightFormat == ge::Format::FORMAT_NHWC) {
@@ -381,6 +386,24 @@ ge::graphStatus Conv2dBaseTiling::ParseAndCheckInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+void Conv2dBaseTiling::SetArch5162BufferSize()
+{
+    if (IsArch5162(opInfo_->npuArch)) {
+        opInfo_->l1Size = L1_SIZE;
+        opInfo_->l0aSize = L0A_VIRTUAL_SIZE_5162;
+        opInfo_->l0cSize = L0C_SIZE;
+    }
+}
+
+void Conv2dBaseTiling::RestoreKhConvTiling(uint64_t khConv)
+{
+    tilingData_.set_khConv(khConv);
+    bool isWeightBypass = tilingData_.get_nBL1() == tilingData_.get_nL0() &&
+                          tilingData_.get_kBL1() == tilingData_.get_kL0() && khConv == tilingData_.get_kernelH();
+    conv2dApiTiling_.SetIsWeightBypassL1(isWeightBypass);
+    conv2dApiTiling_.SetIsTilingKh(khConv < tilingData_.get_kernelH());
+}
+
 ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
 {
     if (GetAndCheckInfo() != ge::GRAPH_SUCCESS) {
@@ -433,8 +456,10 @@ ge::graphStatus Conv2dBaseTiling::CheckNullPtr()
         auto clipValue0Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_CLIP_VALUE_0_INDEX);
         auto clipValue1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_CLIP_VALUE_1_INDEX);
         OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, offsetWDesc);
-        OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue0Desc);
-        OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue1Desc);
+        if (!IsArch5162(opInfo_->npuArch)) {
+            OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue0Desc);
+            OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue1Desc);
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -626,7 +651,7 @@ bool Conv2dBaseTiling::IsMNFullLoadKPartia()
            descInfo_.outFormat == ge::Format::FORMAT_NCHW && tilingKeyPara_.fmpTiling == ONLY_M_FULLLOAD_AL1_AL0 &&
            tilingKeyPara_.weightTiling == ONLY_N_FULLLOAD_BL1_BL0 && tilingKeyPara_.l1PingPong == L1_PB_ALL_OPEN &&
            tilingKeyPara_.l0PingPong == L0_PB_ALL_OPEN && flagInfo_.mSplitModeFlag && // OutputOrder
-           tilingKeyPara_.iterOrder == static_cast<uint64_t>(IterateMNOrder::ITER_M_FST) &&
+           tilingData_.get_iterateMNOrder() == static_cast<uint64_t>(IterateMNOrder::ITER_M_FST) &&
            tilingKeyPara_.groupType == static_cast<uint64_t>(ConvGroupType::NORMAL_CONV) &&
            !flagInfo_.enableC04Flag && // enableSmallChannel
            tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_CLOSE && tilingKeyPara_.fmapCppyMode == FMAP_LOAD3D_MODE &&

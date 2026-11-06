@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachAtan(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Represents the list of output tensors for the arctangent operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format must be the same as those of input `x`, and the shape size must be greater than or equal to the shape size of input `x`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format must be the same as those of input `x`, and the shape size must be equal to the shape size of input `x`.</li><li>The TensorList length of `out` must be the same as that of `x`.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -151,25 +151,26 @@ aclnnStatus aclnnForeachAtan(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>The data type of x or out is not in the supported range.</td>
     </tr>
     <tr>
       <td>The data types of x and out are inconsistent.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td>The dimensions of tensors in x or out exceed 8.</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
       <td>The shapes of x and out do not meet the constraints.</td>
     </tr>
     <tr>
       <td>The data types of Tensors in x or out are inconsistent.</td>
     </tr>
     <tr>
-      <td>The dimensions of Tensors in x or out exceed 8.</td>
-    </tr>
-  </tbody></table>
+        </tbody></table>
 
 ## aclnnForeachAtan
 
