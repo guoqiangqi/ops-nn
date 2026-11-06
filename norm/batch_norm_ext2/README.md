@@ -132,7 +132,7 @@
     <tr>
       <td>output_reserve_space_2</td>
       <td>输出</td>
-      <td><ul><li>为梯度计算预留。训练模式：保存的inv_var：1/sqrt(epsilon + variance)，用于反向梯度计算中重用，推理模式：等于输入input_variance。</li><li>一个1D张量，shape与入参input_scale保持一致。</li></ul></td>
+      <td><ul><li>为梯度计算预留。训练模式：保存的有偏方差 E[(x-mean)^2]，推理模式：等于输入input_variance。</li><li>一个1D张量，shape与入参input_scale保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -156,4 +156,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式调用 | [test_geir_batch_norm_ext2](./examples/arch35/test_geir_batch_norm_ext2.cpp)   | 通过[算子IR](./op_graph/batch_norm_ext2_proto.h)构图方式调用BatchNormExt2算子。 |
+| GE图模式 | [test_geir_batch_norm_ext2](./examples/arch35/test_geir_batch_norm_ext2.cpp)   | 通过[算子IR](./op_graph/batch_norm_ext2_proto.h)构图方式调用BatchNormExt2算子。 |

@@ -222,7 +222,7 @@ aclnnStatus aclnnAddLayerNormGrad(
     <tr>
       <td>dsumOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入，表示额外的反向梯度累加输入。对应公式中的`dsumOptional`。</td>
+      <td>可选输入，表示额外的反向梯度累加输入。对应公式中的`dsumOptional`，可传入nullptr；非空时shape需与`dy`一致。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape、数据类型与`dy`的shape、数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -314,6 +314,11 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
       <td>必选输入或必选输出的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td rowspan="1">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="1">561002</td>
+      <td>tiling计算失败，包括输入或输出的shape不满足上述约束。</td>
     </tr>
   </tbody></table>
 
