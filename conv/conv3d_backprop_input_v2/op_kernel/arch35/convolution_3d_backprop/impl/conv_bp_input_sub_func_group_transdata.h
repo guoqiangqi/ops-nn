@@ -497,7 +497,7 @@ __aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t 
                 uint64_t rowElems = ((self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) << self->ctx.tiling_->c0BitsB) +
                                     self->ctx.vselrScatterPadElems_;
                 srcUbOffset += static_cast<uint32_t>(static_cast<uint64_t>(curCout1Idx) * self->ctx.tiling_->hkWk *
-                                                    rowElems);
+                                                     rowElems);
                 GroupTransdataWeightCore<Intf, true>(self, curCinSize, curCoutSize, srcGmOffset, srcUbOffset,
                                                      useB1Tbuf);
                 return;
