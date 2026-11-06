@@ -355,7 +355,7 @@ __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ub
     AscendC::Reg::Duplicate<uint16_t>(vregTileMax1, 0, maskAll);
     AscendC::Reg::Duplicate<uint16_t>(vregTileMax2, 0, maskAll);
     AscendC::Reg::Duplicate<uint16_t>(vregTileMax3, 0, maskAll);
-    uint16_t fullLoopNum = (loopNum / 4) * 4;
+    uint16_t fullLoopNum = ((dataCount / vectorLengthB16) / 4) * 4;
     for (uint16_t block = 0; block < fullLoopNum; block += 4) {
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
                                                                              xAddr + block * vectorLengthB16);
@@ -380,9 +380,9 @@ __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ub
     }
     uint16_t tailStart = fullLoopNum;
     for (uint16_t i = tailStart; i < loopNum; ++i) {
-        // No runtime branch inside a VF body (KERNEL-13): the tail is at most
-        // 3 blocks, so it accumulates into a single chain — Max is
-        // associative, the merged result is bit-identical.
+        // At most three complete vectors plus one partial vector remain.
+        // Keep the exact mask on the partial vector so stale UB padding
+        // cannot contribute to the maximum.
         uint32_t remaining = static_cast<uint32_t>(dataCount - i * vectorLengthB16);
         mask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xAddr + i * vectorLengthB16);
