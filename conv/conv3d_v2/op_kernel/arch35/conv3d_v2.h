@@ -81,6 +81,8 @@ public:
 #else
     constexpr static bool IS_WEIGHT_5HD = false;
 #endif
+    // 公共 CalcStartAddrMMode/HWode 的 weight5HDStartAddr 公式引用 convOps->k0（与 Conv2dBase 对齐）
+    constexpr static uint8_t k0 = SINGLE_BLOCK_SIZE / sizeof(WEIGHT_T);
 
     // Conv3D API
     Conv3d<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG> conv;
