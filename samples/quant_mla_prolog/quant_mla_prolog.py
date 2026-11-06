@@ -170,7 +170,13 @@ def _ring_buffer(
     data_format=None,
     cross_core=False,
     raw_bytes=False,
+    transpose_storage=False,
 ):
+    if transpose_storage:
+        ring = _ring_buffer(
+            mem_loc, shape[::-1], dtype, depth=depth, data_format=data_format
+        )
+        return _TransposedWeightRing(ring)
     logical_shape = shape
     view_format = data_format
     if data_format == "zn":
@@ -225,6 +231,17 @@ def _ring_buffer(
         data_format=data_format,
     )
     return ring
+
+
+class _TransposedWeightRing:
+    def __init__(self, ring):
+        self._ring = ring
+
+    def next_write(self):
+        return self._ring.next_write().permute(1, 0)
+
+    def next_read(self):
+        return self._ring.next_read().permute(1, 0)
 
 
 class _RingBufferView:
@@ -287,6 +304,7 @@ def _copy_plan(*, format_transform=None, split_axis=None):
     if format_transform not in (
         None,
         "identity",
+        "nz_weight",
         "nd2nz",
         "mx_scale_and",
         "mx_scale_bdn",
@@ -324,6 +342,8 @@ def _copy(
         source = source.permute(1, 0)
     if plan is not None:
         transform, split_axis = plan
+        if transform == "nz_weight":
+            destination = destination.permute(1, 0)
         if transform == "mx_scale_and":
             source = source.flatten(1, 2)
         elif transform == "mx_scale_bdn":
@@ -366,6 +386,13 @@ def _copy(
             }
         )
     _dsl_mem_copy(destination, source, options=options)
+
+
+@jit
+def _weight_tile(weight, shape, coord, nz):
+    if dsl.const_expr(nz):
+        return tile_slice(weight, (shape[1], shape[0]), (coord[1], coord[0]))
+    return tile_slice(weight, shape, coord)
 
 
 @jit
@@ -496,6 +523,7 @@ class QaRowPipeline:
             dtype,
             depth=2,
             data_format="nz",
+            transpose_storage=self.nz,
         )
         a0 = _ring_buffer(
             MemLoc.L0A,
@@ -515,7 +543,7 @@ class QaRowPipeline:
         ae = _copy_plan(format_transform="nd2nz")
         be = _copy_plan(format_transform="nd2nz")
         if dsl.const_expr(self.nz):
-            be = _copy_plan(format_transform="identity")
+            be = _copy_plan(format_transform="nz_weight")
         if dsl.const_expr(self.mode == 1):
             sa = _ring_buffer(
                 MemLoc.L1,
@@ -598,7 +626,9 @@ class QaRowPipeline:
                     )
                     _copy(
                         b1.next_write(),
-                        tile_slice(weight, (self.columns, self.l1_reduction), (nt, kt)),
+                        _weight_tile(
+                            weight, (self.columns, self.l1_reduction), (nt, kt), self.nz
+                        ),
                         plan=be,
                     )
                 if kt > start:
@@ -1352,7 +1382,7 @@ class WqbStripeProjection:
     ):
         rows = activation.shape[0]
         reduction = activation.shape[1]
-        stripes_per_row = weight.shape[0] // STRIPE_COLUMNS
+        stripes_per_row = weight.shape[1] // STRIPE_COLUMNS
         task_count = ((rows + self.tile_rows - 1) // self.tile_rows) * stripes_per_row
         panels = reduction // REDUCTION_PANEL
         a_l1 = _ring_buffer(
@@ -1370,6 +1400,7 @@ class WqbStripeProjection:
                 dtypes.float8_e4m3fn,
                 depth=2,
                 data_format="nz",
+                transpose_storage=True,
             )
         a_l0 = _ring_buffer(
             MemLoc.L0A,
@@ -1411,16 +1442,18 @@ class WqbStripeProjection:
             raw_bytes=True,
         )
         nd_engine = _copy_plan(format_transform="nd2nz")
-        weight_engine = _copy_plan(format_transform="identity")
+        weight_engine = _copy_plan(format_transform="nz_weight")
         scale_engine = _copy_plan(format_transform="mx_scale_and")
         packed_width = reduction // (MX_GROUP * SCALE_PAIR) * NZ_COLUMNS * SCALE_PAIR
-        packed_scales = weight_scale.view((weight.shape[0] // NZ_COLUMNS, packed_width))
+        packed_scales = weight_scale.view((weight.shape[1] // NZ_COLUMNS, packed_width))
 
         if get_block_idx() < task_count:
             stripe = get_block_idx() % stripes_per_row
             _copy(
                 b_l1.next_write(),
-                tile_slice(weight, (STRIPE_COLUMNS, REDUCTION_PANEL), (stripe, 0)),
+                _weight_tile(
+                    weight, (STRIPE_COLUMNS, REDUCTION_PANEL), (stripe, 0), True
+                ),
                 plan=weight_engine,
             )
             scale_target = _view(
@@ -1528,10 +1561,11 @@ class WqbStripeProjection:
                     if task != get_block_idx() or panel != 0:
                         _copy(
                             b_l1.next_write(),
-                            tile_slice(
+                            _weight_tile(
                                 weight,
                                 (STRIPE_COLUMNS, REDUCTION_PANEL),
                                 (stripe, panel),
+                                True,
                             ),
                             plan=weight_engine,
                         )
@@ -1783,7 +1817,9 @@ class WqbCompactHeadProjection(WqbStripeProjection):
     ):
         rows = activation.shape[0]
         reduction = activation.shape[1]
-        stripes_per_row = weight.shape[0] // self.stripe_columns
+        stripes_per_row = (
+            weight.shape[1] if self.weight_is_nz else weight.shape[0]
+        ) // self.stripe_columns
         task_count = ((rows + self.tile_rows - 1) // self.tile_rows) * stripes_per_row
         panels = reduction // self.reduction_panel
         a_l1 = _ring_buffer(
@@ -1821,13 +1857,17 @@ class WqbCompactHeadProjection(WqbStripeProjection):
         nd_engine = _copy_plan(format_transform="nd2nz")
         weight_engine = _copy_plan(format_transform="nd2nz")
         if dsl.const_expr(self.weight_is_nz):
-            weight_engine = _copy_plan(format_transform="identity")
+            weight_engine = _copy_plan(format_transform="nz_weight")
         weight_scale_engine = _copy_plan(format_transform="mx_scale_bdn")
         scale_engine = _copy_plan(format_transform="mx_scale_and")
         packed_width = reduction // (MX_GROUP * SCALE_PAIR) * NZ_COLUMNS * SCALE_PAIR
         if dsl.const_expr(self.weight_is_nz):
             packed_scales = weight_scale.view(
-                (weight.shape[0] // NZ_COLUMNS, packed_width)
+                (
+                    (weight.shape[1] if self.weight_is_nz else weight.shape[0])
+                    // NZ_COLUMNS,
+                    packed_width,
+                )
             )
 
         if get_block_idx() < task_count:
@@ -1836,8 +1876,11 @@ class WqbCompactHeadProjection(WqbStripeProjection):
                 _view(
                     b_l1.next_write(), shape=(self.stripe_columns, self.reduction_panel)
                 ),
-                tile_slice(
-                    weight, (self.stripe_columns, self.reduction_panel), (stripe, 0)
+                _weight_tile(
+                    weight,
+                    (self.stripe_columns, self.reduction_panel),
+                    (stripe, 0),
+                    self.weight_is_nz,
                 ),
                 plan=weight_engine,
             )
@@ -1959,10 +2002,11 @@ class WqbCompactHeadProjection(WqbStripeProjection):
                                 b_l1.next_write(),
                                 shape=(self.stripe_columns, self.reduction_panel),
                             ),
-                            tile_slice(
+                            _weight_tile(
                                 weight,
                                 (self.stripe_columns, self.reduction_panel),
                                 (stripe, panel),
+                                self.weight_is_nz,
                             ),
                             plan=weight_engine,
                         )
@@ -2104,7 +2148,7 @@ class _Projection:
         c_to_v=None,
     ):
         rows = activation.shape[0]
-        columns = weight_input.shape[0]
+        columns = weight_input.shape[1] if self.weight_is_nz else weight_input.shape[0]
         reduction = activation.shape[1]
         dtype = dtypes.float8_e4m3fn
         if dsl.const_expr(self.w_qr_quant_mode == 2):
@@ -2122,6 +2166,7 @@ class _Projection:
             dtype,
             depth=3 if self.weight_lookahead else 2,
             data_format="nz",
+            transpose_storage=self.weight_is_nz,
         )
         cube_dtype = dtypes.float8_e4m3fn
         if dsl.const_expr(self.w_qr_quant_mode == 2):
@@ -2187,7 +2232,7 @@ class _Projection:
         nd_engine = _copy_plan(format_transform="nd2nz")
         b_engine = _copy_plan(format_transform="nd2nz")
         if dsl.const_expr(self.weight_is_nz):
-            b_engine = _copy_plan(format_transform="identity")
+            b_engine = _copy_plan(format_transform="nz_weight")
         tasks_per_row = columns // self.tile_columns
         task_count = (rows + self.tile_rows - 1) // self.tile_rows * tasks_per_row
         task_stride = get_block_num()
@@ -2198,10 +2243,11 @@ class _Projection:
                 first_col = (get_block_idx() - core_begin) % tasks_per_row
                 _copy(
                     b_l1.next_write(),
-                    tile_slice(
+                    _weight_tile(
                         weight_input,
                         (self.tile_columns, self.tile_reduction),
                         (first_col, 0),
+                        self.weight_is_nz,
                     ),
                     plan=b_engine,
                 )
@@ -2211,10 +2257,11 @@ class _Projection:
                 col_tile = get_block_idx() % tasks_per_row
                 _copy(
                     b_l1.next_write(),
-                    tile_slice(
+                    _weight_tile(
                         weight_input,
                         (self.tile_columns, self.tile_reduction),
                         (col_tile, 0),
+                        self.weight_is_nz,
                     ),
                     plan=b_engine,
                 )
@@ -2321,10 +2368,11 @@ class _Projection:
                 ):
                     _copy(
                         b_l1.next_write(),
-                        tile_slice(
+                        _weight_tile(
                             weight_input,
                             (self.tile_columns, self.tile_reduction),
                             (col_tile, 0),
+                            self.weight_is_nz,
                         ),
                         plan=b_engine,
                     )
@@ -2343,10 +2391,11 @@ class _Projection:
                         if reduction_tile + 1 < reduction // self.tile_reduction:
                             _copy(
                                 b_l1.next_write(),
-                                tile_slice(
+                                _weight_tile(
                                     weight_input,
                                     (self.tile_columns, self.tile_reduction),
                                     (col_tile, reduction_tile + 1),
+                                    self.weight_is_nz,
                                 ),
                                 plan=b_engine,
                             )
@@ -2362,10 +2411,11 @@ class _Projection:
                         ):
                             _copy(
                                 b_l1.next_write(),
-                                tile_slice(
+                                _weight_tile(
                                     weight_input,
                                     (self.tile_columns, self.tile_reduction),
                                     (col_tile, reduction_tile),
+                                    self.weight_is_nz,
                                 ),
                                 plan=b_engine,
                             )
@@ -2528,7 +2578,7 @@ class _Projection:
         defer_qr: bool = False,
     ):
         rows = activation.shape[0]
-        columns = weight_input.shape[0]
+        columns = weight_input.shape[1] if self.weight_is_nz else weight_input.shape[0]
         reduction = activation.shape[1]
         dtype = dtypes.float8_e4m3fn
         if dsl.const_expr(self.w_qr_quant_mode == 2):
@@ -2546,6 +2596,7 @@ class _Projection:
             dtype,
             depth=2,
             data_format="nz",
+            transpose_storage=self.weight_is_nz,
         )
         cube_dtype = dtypes.float8_e4m3fn
         if dsl.const_expr(self.w_qr_quant_mode == 2):
@@ -2626,7 +2677,7 @@ class _Projection:
         nd_engine = _copy_plan(format_transform="nd2nz")
         b_engine = _copy_plan(format_transform="nd2nz")
         if dsl.const_expr(self.weight_is_nz):
-            b_engine = _copy_plan(format_transform="identity")
+            b_engine = _copy_plan(format_transform="nz_weight")
         tasks_per_row = columns // self.tile_columns
         task_count = (rows + self.tile_rows - 1) // self.tile_rows * tasks_per_row
         task_stride = get_block_num()
@@ -2638,10 +2689,11 @@ class _Projection:
                     col_tile = get_block_idx() % tasks_per_row
                     _copy(
                         b_l1.next_write(),
-                        tile_slice(
+                        _weight_tile(
                             weight_input,
                             (self.tile_columns, self.tile_reduction),
                             (col_tile, 0),
+                            self.weight_is_nz,
                         ),
                         plan=b_engine,
                     )
@@ -2686,10 +2738,11 @@ class _Projection:
                 first_col = (get_block_idx() - core_begin) % tasks_per_row
                 _copy(
                     b_l1.next_write(),
-                    tile_slice(
+                    _weight_tile(
                         weight_input,
                         (self.tile_columns, self.tile_reduction),
                         (first_col, 0),
+                        self.weight_is_nz,
                     ),
                     plan=b_engine,
                 )
@@ -2774,10 +2827,11 @@ class _Projection:
                         ):
                             _copy(
                                 b_l1.next_write(),
-                                tile_slice(
+                                _weight_tile(
                                     weight_input,
                                     (self.tile_columns, self.tile_reduction),
                                     (col_tile, reduction_tile),
+                                    self.weight_is_nz,
                                 ),
                                 plan=b_engine,
                             )
@@ -2789,10 +2843,11 @@ class _Projection:
                         ):
                             _copy(
                                 b_l1.next_write(),
-                                tile_slice(
+                                _weight_tile(
                                     weight_input,
                                     (self.tile_columns, self.tile_reduction),
                                     (col_tile, reduction_tile),
+                                    self.weight_is_nz,
                                 ),
                                 plan=b_engine,
                             )
@@ -7186,6 +7241,7 @@ class _QuantMlaPrologKernel:
                     dtypes.float8_e4m3fn,
                     depth=2,
                     data_format="nz",
+                    transpose_storage=self.qa_projection.weight_is_nz,
                 )
                 shared_l0_b = _ring_buffer(
                     MemLoc.L0B,
@@ -7747,20 +7803,20 @@ def _validate_inputs(
     for name, weight in (("wqa", wqa), ("wqb", wqb), ("wkva", wkva)):
         _require(
             isinstance(weight, _torch.Tensor) and weight.ndim == 2,
-            f"{name} Torch logical shape must use (O,K); a rank-4 ND carrier is not NZ",
+            f"{name} Torch weight must have rank 2: ND (O,K), NZ (K,O)",
         )
-    Dr = wkva.shape[0] - 512
-    _require(
-        (Dn, Dr) in ((128, 64), (192, 64), (256, 0)),
-        "(Dn,Dr) must be (128,64)/(192,64)/(256,0)",
-    )
-    _require(Dr != 0 or rope_mode == 0, "Dr=0 requires rope_mode=0")
     formats = tuple(_torch_npu.get_npu_format(w) for w in (wqa, wqb, wkva))
     _require(
         formats in ((2, 2, 2), (_NZ_FORMAT,) * 3),
         "wqa/wqb/wkva must be uniformly ND or true NZ",
     )
     weight_is_nz = formats[0] == _NZ_FORMAT
+    Dr = wkva.shape[1 if weight_is_nz else 0] - 512
+    _require(
+        (Dn, Dr) in ((128, 64), (192, 64), (256, 0)),
+        "(Dn,Dr) must be (128,64)/(192,64)/(256,0)",
+    )
+    _require(Dr != 0 or rope_mode == 0, "Dr=0 requires rope_mode=0")
     device = x.device
     data_dtype = _E4 if w_qr_quant_mode == 1 else _torch.uint8
     _tensor("x", x, (T, dim), data_dtype, device)
@@ -7772,7 +7828,7 @@ def _validate_inputs(
         _tensor(
             name,
             weight,
-            (width, reduction),
+            (reduction, width) if weight_is_nz else (width, reduction),
             data_dtype,
             device,
             weight_is_nz=weight_is_nz,
@@ -7974,7 +8030,9 @@ def _build_fused_program(
     x_spec = _dsl.TensorSpec((T, reduction), data_dtype)
     weight_specs = tuple(
         _dsl.TensorSpec(
-            shape, data_dtype, storage_format="nz" if weight_is_nz else "nd"
+            shape[::-1] if weight_is_nz else shape,
+            data_dtype,
+            storage_format="nz" if weight_is_nz else "nd",
         )
         for shape in (
             (q_lora, reduction),
@@ -8786,7 +8844,7 @@ def _fake(
     _validate_scalars(norm_eps, qr_scale, kvr_scale)
     T = x.shape[0]
     N = wkb.shape[0]
-    Dr = wkva.shape[0] - 512
+    Dr = 0 if wkb.shape[1] == 256 else 64
     q_lora = norm_weight_qa.shape[0]
     _require(
         Dr != 0 or rope_mode == RopeMode.NO_ROPE.value, "Dr=0 requires rope_mode=0"
@@ -8966,8 +9024,8 @@ def quant_mla_prolog(
                 raise TypeError(f"{name} must be a Tensor")
             # FakeTensor cannot query NPU formats; device dispatch validates NZ storage.
             byte_weight_scale = value.dtype == _torch.uint8 and tuple(value.shape) == (
-                weight.shape[1] // 64,
-                weight.shape[0],
+                weight.shape[0] // 64,
+                weight.shape[1],
                 2,
             )
             if value.dtype != _E8 and not byte_weight_scale:

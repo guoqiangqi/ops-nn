@@ -312,7 +312,7 @@ class QbFourHeads:
         self.b_l1 = RingBuffer(
             MemLoc.L1,
             dtypes.bfloat16,
-            make_layout((self.width, self.panel_k)),
+            make_layout((self.panel_k, self.width)),
             depth=2,
             data_format="nz",
         )
@@ -327,11 +327,11 @@ class QbFourHeads:
         columns = valid_heads * self.head_dim
         for k_idx in range_constexpr(self.q_lora // self.panel_k):
             mem_copy(
-                tile_slice(self.b_l1.next_write(), (columns, self.panel_k), (0, 0)),
-                tile_slice(weight, (columns, self.panel_k), (group, k_idx)),
+                tile_slice(self.b_l1.next_write(), (self.panel_k, columns), (0, 0)),
+                tile_slice(weight, (self.panel_k, columns), (k_idx, group)),
                 options=copy_options(l2_cache_ctl=4),
             )
-            b_panel = self.b_l1.next_read()
+            b_panel = self.b_l1.next_read().permute(1, 0)
             for inner in range_constexpr(self.panel_k // CUBE_BK):
                 a_view = reinterpret(
                     self.a_full,
@@ -369,7 +369,7 @@ class QbFourHeads:
         tail_columns = n_total % self.width
         groups = (n_total + self.width - 1) // self.width
         full_columns = full_groups * self.width
-        full_weight = tile_slice(weight, (full_columns, self.q_lora), (0, 0))
+        full_weight = tile_slice(weight, (self.q_lora, full_columns), (0, 0))
         full_output = tile_slice(out_gm, (out_gm.shape[0], full_columns), (0, 0))
         if block < groups:
             for m_tile in cannbotdsl.range(0, m_tiles):
@@ -403,8 +403,8 @@ class QbFourHeads:
                             self.project_tile(
                                 tile_slice(
                                     weight,
-                                    (self.width, self.q_lora),
-                                    (full_groups, 0),
+                                    (self.q_lora, self.width),
+                                    (0, full_groups),
                                 ),
                                 tile_slice(
                                     out_gm,
@@ -415,6 +415,17 @@ class QbFourHeads:
                                 m_tile,
                                 tail_columns // self.head_dim,
                             )
+
+
+class _TransposedWeightRing:
+    def __init__(self, ring):
+        self._ring = ring
+
+    def next_write(self):
+        return self._ring.next_write().permute(1, 0)
+
+    def next_read(self):
+        return self._ring.next_read().permute(1, 0)
 
 
 class NzProjection:
@@ -429,6 +440,7 @@ class NzProjection:
         weight_l2_hint=0,
         use_actual_rows=False,
     ):
+        self.weight_nz = weight_nz
         self.bm = bm
         self.width = width
         self.l2_hint = l2_hint
@@ -448,10 +460,12 @@ class NzProjection:
         self.b_l1 = RingBuffer(
             MemLoc.L1,
             dtypes.bfloat16,
-            make_layout((width, self.panel_k)),
+            make_layout((self.panel_k, width) if weight_nz else (width, self.panel_k)),
             depth=2,
             data_format="nz",
         )
+        if weight_nz:
+            self.b_l1 = _TransposedWeightRing(self.b_l1)
         self.a_l0 = RingBuffer(
             MemLoc.L0A, dtypes.bfloat16, make_layout((bm, CUBE_BK)), depth=2
         )
@@ -470,6 +484,17 @@ class NzProjection:
             self.a_full = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((bm, 1024)))
 
     @jit
+    def copy_weight(self, destination, weight, shape, coord, options=None):
+        if self.weight_nz:
+            mem_copy(
+                destination.permute(1, 0),
+                tile_slice(weight, (shape[1], shape[0]), (coord[1], coord[0])),
+                options=options,
+            )
+        else:
+            mem_copy(destination, tile_slice(weight, shape, coord), options=options)
+
+    @jit
     def project_tile(self, a_gm, weight, out_gm, k_total, n_idx, m_tiles, m_begin=0):
         bm = self.bm
         width = self.width
@@ -481,9 +506,11 @@ class NzProjection:
                     tile_slice(a_gm, (bm, self.panel_k), (m_tile, k_idx)),
                     options=copy_options(l2_cache_ctl=self.l2_hint),
                 )
-                mem_copy(
+                self.copy_weight(
                     self.b_l1.next_write(),
-                    tile_slice(weight, (width, self.panel_k), (n_idx, k_idx)),
+                    weight,
+                    (width, self.panel_k),
+                    (n_idx, k_idx),
                     options=copy_options(l2_cache_ctl=self.weight_l2_hint),
                 )
                 a_panel = self.a_l1.next_read()
@@ -621,9 +648,11 @@ class NzProjection:
                 tile_slice(a_gm, (bm, self.panel_k), (m_tile, k_idx)),
                 options=copy_options(l2_cache_ctl=self.l2_hint),
             )
-            mem_copy(
+            self.copy_weight(
                 self.b_l1.next_write(),
-                tile_slice(weight, (width, self.panel_k), (n_idx, k_idx)),
+                weight,
+                (width, self.panel_k),
+                (n_idx, k_idx),
                 options=copy_options(l2_cache_ctl=self.weight_l2_hint),
             )
             a_panel = self.actual_row_view(
@@ -693,9 +722,11 @@ class NzProjection:
                         tile_slice(a_gm, (self.bm, self.panel_k), (m_idx, k_idx)),
                         options=copy_options(l2_cache_ctl=self.l2_hint),
                     )
-                    mem_copy(
+                    self.copy_weight(
                         self.b_l1.next_write(),
-                        tile_slice(weight, (self.width, self.panel_k), (n_idx, k_idx)),
+                        weight,
+                        (self.width, self.panel_k),
+                        (n_idx, k_idx),
                     )
                     a_panel = self.a_l1.next_read()
                     b_panel = self.b_l1.next_read()
@@ -737,9 +768,11 @@ class NzProjection:
                     self.a_l0.next_write(),
                     tile_slice(self.a_full, (self.bm, CUBE_BK), (0, k_idx)),
                 )
-                mem_copy(
+                self.copy_weight(
                     self.b_l1.next_write(),
-                    tile_slice(weight, (self.width, CUBE_BK), (n_idx, k_idx)),
+                    weight,
+                    (self.width, CUBE_BK),
+                    (n_idx, k_idx),
                 )
                 mem_copy(self.b_l0.next_write(), self.b_l1.next_read())
                 matmul(
@@ -3572,12 +3605,12 @@ def _run_phases(
     subblock = get_subblock_id()
     tokens = x.shape[0]
     dim = x.shape[1]
-    q_lora = wqa.shape[0]
-    kvr = wkva.shape[0]
+    q_lora = wqa.shape[1] if nz_active else wqa.shape[0]
+    kvr = wkva.shape[1] if nz_active else wkva.shape[0]
     heads = wkb.shape[0]
     nope_dim = wkb.shape[1]
     head_dim = nope_dim + kvr - 512
-    rows_qb = wqb.shape[0]
+    rows_qb = wqb.shape[1] if nz_active else wqb.shape[0]
     m_tiles = ws_x_pad.shape[0] // bm
     owner = block * 2 + subblock
     if (
@@ -4789,7 +4822,7 @@ class GlobalSplitFront:
         self.b_l1 = RingBuffer(
             MemLoc.L1,
             dtypes.bfloat16,
-            make_layout((self.width, 256)),
+            make_layout((256, self.width)),
             depth=2,
             data_format="nz",
         )
@@ -4804,7 +4837,7 @@ class GlobalSplitFront:
         )
 
         rows = x.shape[0]
-        tiles = weight.shape[0] // self.width
+        tiles = weight.shape[1] // self.width
         m_tiles = rows // self.bm
         panels = x.shape[1] // 256
         for task in cannbotdsl.range(block, m_tiles * tiles * 4, blocks):
@@ -4823,10 +4856,10 @@ class GlobalSplitFront:
                 )
                 mem_copy(
                     self.b_l1.next_write(),
-                    tile_slice(weight, (self.width, 256), (col, panel)),
+                    tile_slice(weight, (256, self.width), (panel, col)),
                 )
                 a = self.a_l1.next_read()
-                b = self.b_l1.next_read()
+                b = self.b_l1.next_read().permute(1, 0)
                 for inner in range_constexpr(2):
                     mem_copy(
                         self.a_l0.next_write(),
@@ -5463,9 +5496,9 @@ def build_program(key):
     spec = TensorSpec
     if key.fmt == "nz":
         weight_specs = (
-            spec((d["q_lora"], d["dim"]), dtypes.bfloat16, storage_format="nz"),
-            spec((d["rows_qb"], d["q_lora"]), dtypes.bfloat16, storage_format="nz"),
-            spec((d["kvr"], d["dim"]), dtypes.bfloat16, storage_format="nz"),
+            spec((d["dim"], d["q_lora"]), dtypes.bfloat16, storage_format="nz"),
+            spec((d["q_lora"], d["rows_qb"]), dtypes.bfloat16, storage_format="nz"),
+            spec((d["dim"], d["kvr"]), dtypes.bfloat16, storage_format="nz"),
         )
     else:
         weight_specs = (
@@ -5745,17 +5778,17 @@ def _validate(
             isinstance(weight, torch.Tensor) and weight.ndim == 2,
             f"{name} logical shape must be rank 2; rank-4 ND is not true NZ",
         )
-    rope_dim = wkva.shape[0] - 512
-    _require(
-        (nope_dim, rope_dim) in ((128, 64), (192, 64), (256, 0)), "illegal (Dn,Dr) pair"
-    )
-    _require(rope_dim != 0 or rope_mode == 0, "Dr=0 requires rope_mode=0")
     formats = tuple((torch_npu.get_npu_format(weight) for weight in (wqa, wqb, wkva)))
     _require(
         formats in ((2, 2, 2), (29, 29, 29)),
         "wqa/wqb/wkva must be uniformly ND or true NZ; no mixed Format",
     )
     nz = formats[0] == 29
+    rope_dim = wkva.shape[1 if nz else 0] - 512
+    _require(
+        (nope_dim, rope_dim) in ((128, 64), (192, 64), (256, 0)), "illegal (Dn,Dr) pair"
+    )
+    _require(rope_dim != 0 or rope_mode == 0, "Dr=0 requires rope_mode=0")
     device = x.device
     _tensor("x", x, (tokens, dim), torch.bfloat16, device)
     for name, weight, shape in (
@@ -5763,7 +5796,9 @@ def _validate(
         ("wqb", wqb, (heads * (nope_dim + rope_dim), q_lora)),
         ("wkva", wkva, (512 + rope_dim, dim)),
     ):
-        _tensor(name, weight, shape, torch.bfloat16, device, nz=nz)
+        _tensor(
+            name, weight, shape[::-1] if nz else shape, torch.bfloat16, device, nz=nz
+        )
     _tensor("wkb", wkb, (heads, nope_dim, 512), torch.bfloat16, device)
     _tensor("norm_weight_qa", norm_weight_qa, (q_lora,), torch.float32, device)
     _tensor("norm_weight_kva", norm_weight_kva, (512,), torch.float32, device)
@@ -6024,9 +6059,9 @@ def mla_prolog_v2_native(
 
     Args:
         x: BF16 ND input, (T, dim).
-        wqa: BF16 weight, logical (q_lora, dim).
-        wqb: BF16 weight, logical (N*(Dn+Dr), q_lora).
-        wkva: BF16 weight, logical (512+Dr, dim).
+        wqa: BF16 weight, ND (q_lora, dim), NZ (dim, q_lora).
+        wqb: BF16 weight, ND (N*(Dn+Dr), q_lora), NZ (q_lora, N*(Dn+Dr)).
+        wkva: BF16 weight, ND (512+Dr, dim), NZ (dim, 512+Dr).
             wqa/wqb/wkva must be all ND or all true NZ.
         wkb: BF16 ND weight, (N, Dn, 512).
         norm_weight_qa: FP32 gamma, (q_lora,).
@@ -6323,7 +6358,7 @@ def mla_prolog_v2_fake(
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Describe fixed output slots without reading device data or launching DSL."""
     _validate_schema_modes(qkv_quant_mode, cache_mode, rope_mode)
-    (t, heads, dr) = (x.shape[0], wkb.shape[0], wkva.shape[0] - 512)
+    (t, heads, dr) = (x.shape[0], wkb.shape[0], 0 if wkb.shape[1] == 256 else 64)
     q_dtype = (
         torch.bfloat16
         if qkv_quant_mode < 2
@@ -6420,7 +6455,9 @@ def _register_torch():
     for name, schema, implementation in schemas:
         _LIBRARY.define(schema)
         impl(_LIBRARY, name, "PrivateUse1")(implementation)
-        torch.library.register_fake("cannbot_dsl_mla_prolog_v4::" + name)(mla_prolog_v2_fake)
+        torch.library.register_fake("cannbot_dsl_mla_prolog_v4::" + name)(
+            mla_prolog_v2_fake
+        )
 
 
 _register_torch()

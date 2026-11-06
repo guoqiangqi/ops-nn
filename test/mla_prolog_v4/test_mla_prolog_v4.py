@@ -1509,10 +1509,10 @@ CASES = (
 )
 
 
-def make_inputs(case, device):
+def make_inputs(case, device, dimensions=(3, 1024, 640, 2)):
     mode, weight_format, cache_mode, dn, dr, rope_mode, return_qr = case
     rng = torch.Generator().manual_seed(20261027 + mode)
-    tokens, dim, q_lora, heads = 3, 1024, 640, 2
+    tokens, dim, q_lora, heads = dimensions
 
     def random_bf16(shape):
         return (torch.randn(shape, generator=rng) * 0.1).bfloat16()
@@ -1533,19 +1533,24 @@ def make_inputs(case, device):
         norm_weight_qa=torch.linspace(0.75, 1.25, q_lora),
         norm_weight_kva=torch.linspace(0.75, 1.25, 512),
         kv_cache=torch.full((2, 128, 1, width), 0.25).to(cache_dtype),
-        cache_index=torch.tensor([128, 0, 127], dtype=torch.int64),
+        cache_index=(
+            torch.tensor([128, 0, 127], dtype=torch.int64)
+            if tokens == 3
+            else torch.arange(tokens, dtype=torch.int64)
+        ),
         quant_scale_kv=torch.tensor([1.25]) if mode >= 2 else None,
         rope_sin=random_bf16((tokens, dr)) if dr else None,
         rope_cos=random_bf16((tokens, dr)) if dr else None,
     )
-    cpu["x"] *= torch.tensor([0.5, 1.0, 2.0], dtype=torch.bfloat16)[:, None]
+    if tokens == 3:
+        cpu["x"] *= torch.tensor([0.5, 1.0, 2.0], dtype=torch.bfloat16)[:, None]
     actual = {
         name: value.to(device) if value is not None else None
         for name, value in cpu.items()
     }
     if weight_format == "NZ":
         for name in ("wqa", "wqb", "wkva"):
-            actual[name] = torch_npu.npu_format_cast(actual[name], 29)
+            actual[name] = torch_npu.npu_format_cast(actual[name].t().contiguous(), 29)
             assert torch_npu.get_npu_format(actual[name]) == 29
     attrs = dict(
         norm_eps=1e-5,
@@ -1824,3 +1829,34 @@ def test_mla_prolog_v2(case):
             json.dumps(report, ensure_ascii=False, indent=2)
         )
     print(json.dumps(report, ensure_ascii=False), flush=True)
+
+
+@pytest.mark.parametrize("name", ("wqa", "wqb", "wkva"))
+def test_nz_weight_orientation(name):
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU required")
+    device = torch.device(f"npu:{os.environ.get('MLA_PROLOG_DEVICE', '0')}")
+    cpu, actual, _, attrs = make_inputs((0, "NZ", "PA_BSND", 128, 64, 1, False), device)
+    assert actual[name].shape == cpu[name].shape[::-1]
+    actual[name] = torch_npu.npu_format_cast(cpu[name].to(device), 29)
+    with pytest.raises(ValueError):
+        op.mla_prolog_v2(**actual, **attrs)
+
+
+@pytest.mark.parametrize("tokens", (8, 32, 64))
+def test_kimi_nz_optimized_projections(tokens):
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU required")
+    verify_reference_integrity()
+    torch.set_num_threads(int(os.environ.get("MLA_PROLOG_CPU_THREADS", "8")))
+    device = torch.device(f"npu:{os.environ.get('MLA_PROLOG_DEVICE', '0')}")
+    torch.npu.set_device(device)
+    cpu, actual, attrs, public = make_inputs(
+        (0, "NZ", "PA_BSND", 128, 64, 1, False),
+        device,
+        dimensions=(tokens, 7168, 1536, 96),
+    )
+    before = cpu["kv_cache"].clone()
+    outputs = op.mla_prolog_v2(**actual, **public)
+    torch.npu.synchronize()
+    compare_outputs(cpu, actual, attrs, outputs, before)
