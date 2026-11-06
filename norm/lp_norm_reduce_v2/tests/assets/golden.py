@@ -1,0 +1,229 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the License).
+# Please refer to the License for details on how to use this file. You should have received a copy of the License
+# along with this program. If not, refer to the CANN Open Software License Agreement Version 2.0 for more details.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+# See the License for the specific language governing permissions and limitations under the License.
+"""Independent CPU oracle and native Torch reference for LpNormReduceV2.
+
+Kernel/GEIR only (no aclnn layer). The oracle computes the Lp-norm reduction
+segment (no final 1/p root), migrated from the standalone delivery workspace
+(tests/st golden): 6 p-branches, fp32 intermediate semantics, fp64 accumulation,
+round-to-nearest-even write-back for fp16/bf16.
+
+p is a **float** attribute (IEEE 754): +-inf and the fp32 storage aliases
+2147483647.0/2147483648.0 (+inf) and -2147483648.0 (-inf) route to the
+max/min branches; NaN p is rejected.
+"""
+
+import hashlib
+import importlib
+import math
+
+import numpy as np
+
+__spec__ = {
+    "lp_norm_reduce_v2": "LpNormReduceV2TestSpec",
+    "LpNormReduceV2": "LpNormReduceV2TestSpec",
+}
+
+# fp32 存储别名：fp32(2147483647.0) == 2^31，与 +inf 同判（tiling JudgePBranch 口径）
+P_POS_ALIAS = 2147483648.0
+P_POS_ALIAS_INPUT = 2147483647.0
+P_NEG_ALIAS = -2147483648.0
+
+
+def _number(value, name):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a real number, got {type(value).__name__}")
+    return float(value)
+
+
+def _parameters(shape, p, axes):
+    """Validate metadata only; no shared numerical implementation with Torch."""
+    p = _number(p, "p")
+    if math.isnan(p):
+        raise ValueError("p must not be NaN")
+    rank = len(shape)
+    if rank > 8:
+        raise ValueError("rank must be in [0, 8]")
+    if axes is None:
+        axes = ()
+    if not isinstance(axes, (list, tuple)):
+        raise TypeError("axes must be a list or tuple of integers")
+    dims = []
+    for axis in axes:
+        axis = int(axis)
+        if axis < -rank or axis >= rank:
+            raise ValueError(f"axis {axis} outside [-rank, rank)")
+        axis %= rank
+        if axis in dims:
+            # V2 语义：归一化后重复轴显式拒绝（infershape/tiling 同口径）
+            raise ValueError(f"duplicate reduce axis {axis} after normalization")
+        dims.append(axis)
+    dims = tuple(dims) if axes else tuple(range(rank))
+    return p, dims
+
+
+def _classify_branch(p):
+    """Mirror of op_host/arch35 JudgePBranch priority: +inf alias > -inf alias
+    > 0 > 1 > integer [2,15] > other finite float."""
+    if math.isinf(p):
+        return "max" if p > 0 else "min"
+    if p in (P_POS_ALIAS, P_POS_ALIAS_INPUT):
+        return "max"
+    if p == P_NEG_ALIAS:
+        return "min"
+    if p == 0.0:
+        return "count"
+    if p == 1.0:
+        return "sum"
+    return "pow"
+
+
+def _reduce_abs(x64, dims, keepdim, branch, p):
+    """Branch dispatch over |x| (float64 view); NaN propagates per IEEE."""
+    a = np.abs(x64)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        if branch == "max":
+            return np.max(a, axis=dims, keepdims=keepdim)
+        if branch == "min":
+            return np.min(a, axis=dims, keepdims=keepdim)
+        if branch == "count":
+            # NaN 计为非零元素（IEEE：NaN != 0）
+            return np.sum(a != 0, axis=dims, keepdims=keepdim, dtype=np.float64)
+        if branch == "sum":
+            return np.sum(a, axis=dims, keepdims=keepdim)
+        return np.sum(np.power(a, p), axis=dims, keepdims=keepdim)
+
+
+def _cast_bf16_rne(f32):
+    """float32 -> bfloat16 round-to-nearest-even（对齐 kernel CAST_RINT / tbe.round）。"""
+    u = np.ascontiguousarray(f32, dtype=np.float32).view(np.uint32)
+    lsb = (u >> 16) & np.uint32(1)
+    bf16 = (u + np.uint32(0x7FFF) + lsb) >> 16
+    return (bf16.astype(np.uint32) << 16).view(np.float32)
+
+
+def _write_back(y64, dtype):
+    """fp64 结果回写原 dtype：先 RNE 到 fp32（设备回写路径），再 fp16 RNE / bf16 RNE。"""
+    f32 = np.asarray(y64, dtype=np.float64).astype(np.float32)
+    if dtype == np.float16:
+        return f32.astype(np.float16)
+    if dtype == np.float32:
+        return f32
+    return _cast_bf16_rne(f32)
+
+
+def _customize_inputs(x, **kwargs):
+    """Inject deterministic special values by testcase name.
+
+    - ``zeros_*``: about n/3 exact zeros (plus a few -0.0) so the p=0 nonzero
+      count semantics is actually exercised.
+    - ``infnan_*``: inject +inf/-inf/NaN/±0.0 for IEEE propagation checks.
+    - Other cases pass through unchanged.
+
+    Seed is the first 8 hex digits of md5(testcase_name), keeping runs
+    reproducible across processes.
+    """
+    name = str(kwargs.get("testcase_name", ""))
+    if not (name.startswith("zeros_") or name.startswith("infnan_")):
+        return (x,)
+
+    arr = np.asarray(x)
+    if arr.size == 0:
+        return (x,)
+    seed = int(hashlib.md5(name.encode("utf-8")).hexdigest()[:8], 16)
+    rng = np.random.default_rng(seed)
+    flat = arr.reshape(-1).copy()
+    n = flat.size
+
+    if name.startswith("zeros_"):
+        idx = rng.choice(n, size=max(1, n // 3), replace=False)
+        flat[idx] = 0.0
+        # |-0.0| == 0 must not count as nonzero either.
+        flat[idx[: max(1, idx.size // 10)]] = -0.0
+    else:
+        specials = np.array([np.inf, -np.inf, np.nan, 0.0, -0.0], dtype=flat.dtype)
+        k = min(n, max(specials.size, n // 20))
+        idx = rng.choice(n, size=k, replace=False)
+        flat[idx] = specials[rng.integers(0, specials.size, size=k)]
+
+    return (np.ascontiguousarray(flat).reshape(arr.shape),)
+
+
+class TorchLpNormReduceV2:
+    """Native Torch composition; FP16/BF16 intermediates use FP32 per spec.
+
+    p is a float: +-inf (and the fp32 storage aliases) route to amax/amin.
+    """
+
+    def __init__(self, *, p=2.0, axes=None, keepdim=False, epsilon=1e-12, **kwargs):
+        self.p = p
+        self.axes = axes
+        self.keepdim = keepdim
+
+    def __call__(self, x, **kwargs):
+        # Dynamic import: keep torch out of TTK worker preload (forkserver
+        # segfault); only the remote third_party server imports torch.
+        torch = importlib.import_module("torch")
+
+        p, dims = _parameters(x.shape, self.p, self.axes)
+        calc = x.to(torch.float32) if x.dtype in (torch.float16, torch.bfloat16) else x
+        a = torch.abs(calc)
+        branch = _classify_branch(p)
+        if branch == "max":
+            y = torch.amax(a, dim=dims, keepdim=self.keepdim)
+        elif branch == "min":
+            y = torch.amin(a, dim=dims, keepdim=self.keepdim)
+        elif branch == "count":
+            y = (a != 0).to(calc.dtype).sum(dim=dims, keepdim=self.keepdim)
+        elif branch == "sum":
+            y = torch.sum(a, dim=dims, keepdim=self.keepdim)
+        else:
+            y = torch.sum(torch.pow(a, p), dim=dims, keepdim=self.keepdim)
+        return [y.to(x.dtype)]
+
+
+class LpNormReduceV2TestSpec:
+    """CPU NumPy reference for the mathematical formula in the operator README."""
+
+    @staticmethod
+    def golden(x, p=2.0, axes=None, keepdim=False, epsilon=1e-12, **kwargs):
+        """FP64 intermediates over FP32-representable inputs; input dtype on return.
+
+        epsilon is intentionally unused. Empty tensor / empty reduce domain
+        (R==0, O>0) returns zeros (spec boundary); no clamping. NaN propagates
+        per IEEE (counts as nonzero for p=0). Scalar shape is retained.
+        """
+        x = np.asarray(x)
+        p, dims = _parameters(x.shape, p, axes)
+        if x.size == 0:
+            # 归约域为空（含 O==0 空输出与 R==0 置零路径）：输出全 0（spec boundary）
+            shape = _output_shape(x.shape, dims, keepdim)
+            return [np.zeros(shape, dtype=x.dtype)]
+        branch = _classify_branch(p)
+        x64 = x.astype(np.float64)
+        y = _reduce_abs(x64, dims, keepdim, branch, p)
+        return [_write_back(y, x.dtype)]
+
+    third_party = {"torch": TorchLpNormReduceV2}
+    customize_inputs = _customize_inputs
+    tolerance = {
+        "float16": {"standard": "mix_tolerance"},
+        "bfloat16": {"standard": "mix_tolerance"},
+        "float32": {"standard": "mix_tolerance"},
+    }
+
+
+def _output_shape(shape, dims, keepdim):
+    out = []
+    for i, d in enumerate(shape):
+        if i in dims:
+            if keepdim:
+                out.append(1)
+        else:
+            out.append(d)
+    return tuple(out)
