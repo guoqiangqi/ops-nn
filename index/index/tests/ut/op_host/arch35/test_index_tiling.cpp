@@ -144,7 +144,7 @@ TEST_F(IndexTiling, Index_AC_tiling_int32_continue_index64)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{4096}, {4096}};
     gert::StorageShape y = {{4096}, {4096}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -225,7 +225,7 @@ TEST_F(IndexTiling, Index_AC_tiling_bool_continue_2)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{55968}, {55968}};
     gert::StorageShape y = {{55968, 200}, {55968, 200}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -306,7 +306,7 @@ TEST_F(IndexTiling, Index_AC_tiling_int32)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{55968}, {55968}};
     gert::StorageShape y = {{55968, 200}, {55968, 200}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -387,7 +387,7 @@ TEST_F(IndexTiling, Index_AC_tiling_int64)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{55968}, {55968}};
     gert::StorageShape y = {{55968, 200}, {55968, 200}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -468,7 +468,7 @@ TEST_F(IndexTiling, Index_AC_tiling_float16)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{55968}, {55968}};
     gert::StorageShape y = {{55968, 200}, {55968, 200}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -549,7 +549,7 @@ TEST_F(IndexTiling, Index_AC_tiling_int16_not_support)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{55968}, {55968}};
     gert::StorageShape y = {{55968, 200}, {55968, 200}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -630,7 +630,7 @@ TEST_F(IndexTiling, Index_AC_tiling_bool_continue_3)
     gert::StorageShape indexedStrides = {{1}, {1}};
     gert::StorageShape indices = {{4096}, {4096}};
     gert::StorageShape y = {{4096}, {4096}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -727,7 +727,7 @@ TEST_F(IndexTiling, Index_AC_tiling_dim2_int32)
     gert::StorageShape indexedStrides = {{1}, {1}};
     gert::StorageShape indices = {{4096}, {4096}};
     gert::StorageShape y = {{4096}, {4096}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -809,7 +809,7 @@ TEST_F(IndexTiling, Index_AC_tiling_dim2_int32_2)
     gert::StorageShape indexedStrides = {{4}, {4}};
     gert::StorageShape indices = {{4096}, {4096}};
     gert::StorageShape y = {{4096}, {4096}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -896,7 +896,7 @@ TEST_F(IndexTiling, Index_AC_tiling_broadcast_a01_repro)
     gert::StorageShape indices0 = {{3, 1}, {3, 1}};
     gert::StorageShape indices1 = {{1, 4}, {1, 4}};
     gert::StorageShape y = {{4, 3, 4, 5}, {4, 3, 4, 5}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[4] = {0, 1, 1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -982,7 +982,7 @@ TEST_F(IndexTiling, Index_AC_tiling_int32_large_index)
     gert::StorageShape indexedStrides = {{4}, {4}};
     gert::StorageShape indices = {{4096}, {4096}};
     gert::StorageShape y = {{4096}, {4096}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 2};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -1059,7 +1059,7 @@ TEST_F(IndexTiling, Index_AC_tiling_no_continuous_x_view)
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     gert::StorageShape y = {{4, 5}, {4, 5}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     // x为非连续视图：shape{4, 5}，stride{10, 1}
     gert::TensorV2 xTensor({{4, 5}, {4, 5}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
@@ -1144,7 +1144,7 @@ TEST_F(IndexTiling, Index_AC_tiling_no_continuous_indices_view)
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     gert::StorageShape y = {{4, 5}, {4, 5}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     // indices为非连续视图：shape{4}，stride{2}
     gert::TensorV2 xTensor({{4, 5}, {4, 5}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
@@ -1230,7 +1230,7 @@ TEST_F(IndexTiling, Index_AC_tiling_no_continuous_multi_indices_diff_stride)
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     gert::StorageShape y = {{4, 5}, {4, 5}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     // 两个index tensor stride不一致：{2}与{1}，无法合并
     gert::TensorV2 xTensor({{4, 5}, {4, 5}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
@@ -1323,7 +1323,7 @@ TEST_F(IndexTiling, Index_AC_tiling_simt_perf_dim2_two_indices)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{4096}, {4096}};
     gert::StorageShape y = {{4096}, {4096}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     // 2维输入且2个index tensor，走Simt perf模板
     int64_t mask[2] = {1, 1};
@@ -1404,7 +1404,7 @@ TEST_F(IndexTiling, Index_AC_tiling_simt_dtype_improve_b32)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{4096}, {4096}};
     gert::StorageShape y = {{4096, 2}, {4096, 2}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -1484,7 +1484,7 @@ TEST_F(IndexTiling, Index_AC_tiling_simt_dtype_improve_b16)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{4096}, {4096}};
     gert::StorageShape y = {{4096, 2}, {4096, 2}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -1559,7 +1559,7 @@ TEST_F(IndexTiling, Index_AC_tiling_no_continuous_index_merge)
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     gert::StorageShape y = {{4, 5}, {4, 5}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     // x为非连续视图；index为3维连续{1,2,2}/stride{4,2,1}，覆盖dim==1跳过与多维合并分支
     gert::TensorV2 xTensor({{4, 5}, {4, 5}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
@@ -1650,7 +1650,7 @@ TEST_F(IndexTiling, Index_AC_tiling_full_load_2d_mask0)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{20}, {20}};
     gert::StorageShape y = {{20, 32}, {20, 32}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -1730,7 +1730,7 @@ TEST_F(IndexTiling, Index_AC_tiling_simd_zero_one_zero)
     gert::StorageShape indexedStrides = {{3}, {3}};
     gert::StorageShape indices = {{32}, {32}};
     gert::StorageShape y = {{4, 32, 300}, {4, 32, 300}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[3] = {0, 1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -1814,7 +1814,7 @@ TEST_F(IndexTiling, Index_AC_tiling_full_load_2d_mask1)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{20}, {20}};
     gert::StorageShape y = {{20}, {20}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {1, 1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -1894,7 +1894,7 @@ TEST_F(IndexTiling, Index_AC_tiling_full_load_invalid_mask_fallback)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{20}, {20}};
     gert::StorageShape y = {{4, 20}, {4, 20}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[2] = {0, 1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -1974,7 +1974,7 @@ TEST_F(IndexTiling, Index_AC_tiling_full_load_dma_1d_960)
     gert::StorageShape indexedStrides = {{1}, {1}};
     gert::StorageShape indices = {{64}, {64}};
     gert::StorageShape y = {{64}, {64}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend960DT"}, {"NpuArch", "9201"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_9201"}, {"NpuArch", "9201"}};
 
     int64_t mask[1] = {1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -2056,7 +2056,7 @@ TEST_F(IndexTiling, Index_AC_tiling_full_load_dma_2d_mask0_960)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{64}, {64}};
     gert::StorageShape y = {{64, 32}, {64, 32}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend960DT"}, {"NpuArch", "9201"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_9201"}, {"NpuArch", "9201"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -2138,7 +2138,7 @@ TEST_F(IndexTiling, Index_AC_tiling_full_load_960_small_input_no_dma)
     gert::StorageShape indexedStrides = {{2}, {2}};
     gert::StorageShape indices = {{20}, {20}};
     gert::StorageShape y = {{20, 32}, {20, 32}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend960DT"}, {"NpuArch", "9201"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_9201"}, {"NpuArch", "9201"}};
 
     int64_t mask[2] = {1, 0};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
@@ -2220,7 +2220,7 @@ TEST_F(IndexTiling, Index_AC_tiling_simd_eight_indices)
     gert::StorageShape indexedStrides = {{8}, {8}};
     gert::StorageShape indices = {{2}, {2}};
     gert::StorageShape y = {{2}, {2}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "DAV_3510"}, {"NpuArch", "3510"}};
 
     int64_t mask[8] = {1, 1, 1, 1, 1, 1, 1, 1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
