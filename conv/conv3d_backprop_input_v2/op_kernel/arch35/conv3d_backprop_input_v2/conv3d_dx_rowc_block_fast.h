@@ -195,12 +195,14 @@ static __aicore__ inline void IssueB1LoadFast(Intf* self, uint64_t srcOff, uint3
 // 目标 ~50 条标量指令/迭代(原 ~410)
 // ============================================================
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
-__attribute__((noinline)) static __aicore__ void ComputeForKIterV2(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
-                                                                   LocalTensor<typename Intf::SrcBT>& l0b,
-                                                                   LocalTensor<typename Intf::L0cT>& l0c,
-                                                                   uint64_t curInnerKdIdx, int64_t curDoutIdx,
-                                                                   bool isFirstDk, uint8_t& l0PingPongFlag,
-                                                                   bool isLastKd)
+// 注意: 本函数不可加 noinline — kp[32] 预计算表(~1.3KB局部数组)在独立栈帧下
+// 与 KS-HW 模板的深调用链(IterateAllForKernelSplit→Iterate→Compute)叠加会触发
+// AICore 执行异常(TTK OpenSora KS-HW 用例实测), 内联进调用者帧后正常
+static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
+                                                LocalTensor<typename Intf::SrcBT>& l0b,
+                                                LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,
+                                                int64_t curDoutIdx, bool isFirstDk, uint8_t& l0PingPongFlag,
+                                                bool isLastKd)
 {
     const uint64_t kIter = self->ctx.kIter_;
     uint32_t curStepKa = self->ctx.curStepKa_;
