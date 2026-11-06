@@ -158,6 +158,8 @@ TEST_F(MultilabelMarginLossInferShapeTest, multilabelmarginloss_infer_datatype)
 TEST_F(MultilabelMarginLossInferShapeTest, target_shape_mismatch_rejected)
 {
     gert::Shape x = {2, 4}, target = {2, 1}, y, it;
+    gert::Shape validY, validIt;
+    ASSERT_EQ(RunInfer(x, "none", validY, validIt), ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunInfer(x, "none", y, it, true, &target), ge::GRAPH_FAILED);
 }
 
