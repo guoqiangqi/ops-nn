@@ -110,9 +110,13 @@ ge::graphStatus ClippedSwigluTiling::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(coreNumAll_);
-    uint32_t batchMode = static_cast<uint32_t>(BATCH_MODE);
-    auto scheduleRet = context_->SetScheduleMode(batchMode); // kernel 使用 SyncAll，核间同步算子需设置为 batch mode
-    OP_CHECK_IF(scheduleRet != ge::GRAPH_SUCCESS, OP_LOGE(context_, "SetScheduleMode error"), return ge::GRAPH_FAILED);
+    if (isGroup_ == 1) {
+        // group 路径 kernel 使用 SyncAll 核间同步，需设置为 batch mode；
+        // 非 group 路径核间无依赖，保持默认调度，避免多余的同步开销
+        uint32_t batchMode = static_cast<uint32_t>(BATCH_MODE);
+        auto scheduleRet = context_->SetScheduleMode(batchMode);
+        OP_CHECK_IF(scheduleRet != ge::GRAPH_SUCCESS, OP_LOGE(context_, "SetScheduleMode error"), return ge::GRAPH_FAILED);
+    }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize_;
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
