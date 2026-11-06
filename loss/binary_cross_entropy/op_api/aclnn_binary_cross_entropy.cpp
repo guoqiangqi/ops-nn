@@ -30,6 +30,7 @@
 using namespace op;
 
 static const int64_t NUM_TWO = 2;
+constexpr size_t MAX_DIM_LEN = 8;
 
 static bool CheckNotNull(const aclTensor* self, const aclTensor* target, const aclTensor* out)
 {
@@ -82,9 +83,10 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, cons
     return true;
 }
 
-static bool CheckShapeValid(const aclTensor* self, const aclTensor* target)
+static bool CheckShapeValid(const aclTensor* self, const aclTensor* target, const aclTensor* out)
 {
     OP_CHECK_SHAPE_NOT_EQUAL(self, target, return false);
+    OP_CHECK_MAX_DIM(out, MAX_DIM_LEN, return false);
     return true;
 }
 
@@ -98,7 +100,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, c
     CHECK_RET(CheckDtypeValid(self, target, weight, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查tensor的shape是否合理
-    CHECK_RET(CheckShapeValid(self, target), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeValid(self, target, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
