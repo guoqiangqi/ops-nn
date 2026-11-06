@@ -215,7 +215,7 @@ __aicore__ inline void InitParamsPart3(Intf* self)
     self->ctx.tailWi_ = 0;
     self->ctx.curBackPropPadUp_ = 0;
 #endif
-    if (EnableVecGroupEnlarge(self)) {
+    if (unlikely(EnableVecGroupEnlarge(self))) {
         self->ctx.groupIterIdx_ = 0;
     }
     if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
@@ -363,7 +363,7 @@ __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize,
         uint32_t hoSize = CalFmapHMaxForKernelSplit(self, self->ctx.tiling_->baseM);
         hoSize = self->ctx.tiling_->ho < hoSize ? self->ctx.tiling_->ho : hoSize;
         aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.channelSize_ * sizeof(typename Intf::SrcAT);
-        if (self->ctx.kSCoutFullLoad_) {
+        if (unlikely(self->ctx.kSCoutFullLoad_ != 0)) {
             bMatrixByteSize = self->ctx.tiling_->baseN * self->ctx.channelSize_ * self->ctx.singleShapeHWk_ *
                               sizeof(typename Intf::SrcBT);
         } else {
@@ -531,7 +531,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     }
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if (EnableVecGroupEnlarge(self)) {
+        if (unlikely(EnableVecGroupEnlarge(self))) {
             self->ctx.groupIterIdx_ = 0;
         }
 
@@ -548,7 +548,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             isFirstDk = false;
             continue;
         }
-        if (self->ctx.kSCoutFullLoad_) {
+        if (unlikely(self->ctx.kSCoutFullLoad_ != 0)) {
             ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
                                                  l0PingPongFlag, isLastKd);
         } else {
@@ -1012,7 +1012,7 @@ struct SetBatchCoreIdx {
 template <class Intf>
 static __aicore__ inline void InitFirstIterState(Intf* self)
 {
-    if (EnableVecGroupEnlarge(self)) {
+    if (unlikely(EnableVecGroupEnlarge(self))) {
         // 初始化 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ = 0;
     }

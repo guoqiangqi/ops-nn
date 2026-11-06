@@ -171,7 +171,7 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf* self)
     self->ctx.splitWi_ = CeilDivision(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
 
     uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
-    if (self->ctx.kSCoutFullLoad_) {
+    if (unlikely(self->ctx.kSCoutFullLoad_ != 0)) {
         self->ctx.channelSize_ = alignedCout;
     } else {
         uint32_t curChannelSize = (self->ctx.curStepKa_ * self->ctx.tiling_->baseK) /
