@@ -61,12 +61,13 @@ endif()
 target_link_libraries(rms_norm_sdk INTERFACE graph graph_base register ge_compiler
     c_sec eager_style_graph_builder_base ge_common ge_common_base ascendalog)
 add_library(rms_norm_fusion SHARED ../../../op_graph/fusion_pass/rms_norm_fusion_pass.cpp)
-target_link_libraries(rms_norm_fusion PUBLIC rms_norm_sdk)
+target_link_libraries(rms_norm_fusion PUBLIC rms_norm_sdk PRIVATE platform)
 target_include_directories(rms_norm_fusion SYSTEM PRIVATE
     "${CANN_ROOT}/include/op_common" "${CANN_ROOT}/pkg_inc/op_common" "${CANN_ROOT}/pkg_inc"
     "${CANN_ROOT}/pkg_inc/base")
 target_include_directories(rms_norm_fusion PRIVATE "${REPO_ROOT}/common/inc")
-target_compile_definitions(rms_norm_fusion PRIVATE LOG_CPP)
+# The platform API passes std::string across the SDK boundary and uses the old C++ ABI.
+target_compile_definitions(rms_norm_fusion PRIVATE LOG_CPP _GLIBCXX_USE_CXX11_ABI=0)
 target_compile_options(rms_norm_fusion PRIVATE -Wall -Wextra -Werror)
 foreach(RUNNER rms_norm_ge_runner rms_norm_matrix_runner rms_norm_offline_runner)
     add_executable(${RUNNER} ${RUNNER}.cpp)
@@ -79,3 +80,8 @@ if(RMSNORM_BUILD_UT)
     add_executable(test_rms_norm_fusion ../../ut/op_graph/test_rms_norm_fusion_pass.cpp)
     target_link_libraries(test_rms_norm_fusion PRIVATE rms_norm_fusion GTest::gtest_main ge_runner ascendcl dl)
 endif()
+
+# The platform probe modifies only process-local SDK metadata, with the SDK's C++ ABI.
+add_executable(rms_norm_platform_probe rms_norm_platform_probe.cpp)
+target_compile_definitions(rms_norm_platform_probe PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
+target_link_libraries(rms_norm_platform_probe PRIVATE rms_norm_fusion platform ge_runner ascendcl)

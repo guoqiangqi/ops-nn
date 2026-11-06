@@ -7,8 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-// 图合约 UT：检验 pass 对真实 GE 图的改写、拒绝和幂等行为，不运行 NPU 数值计算。
-// 数值等价性由 tests/st/fusion_pass 的 TTK 链路验证。详见 test_rms_norm_fusion_pass.cpp.guide.md。
 #include <gtest/gtest.h>
 #include "../../../op_graph/fusion_pass/rms_norm_fusion_pass.h"
 
@@ -24,7 +22,6 @@
 namespace {
 using namespace rms_norm_test;
 
-// 把节点、连线、描述符和控制依赖序列化，拒绝融合时逐项比较，防止图被悄悄改坏。
 std::string Snapshot(const ge::Graph& graph)
 {
     std::ostringstream stream;
@@ -58,7 +55,6 @@ std::string Snapshot(const ge::Graph& graph)
     }
     return stream.str();
 }
-// 全部参数化用例共用一次 GE 初始化，使用真实 registry 和目标能力检查器。
 class RmsNormFusionPassTest : public testing::TestWithParam<Case> {
 protected:
     static void SetUpTestSuite()
@@ -66,7 +62,6 @@ protected:
         // Exercise the real GE infer-shape registry and target capability checker.
         // The repository generates a subset ES library. GEInitialize also loads
         // installed passes, which require the full SDK's ES symbol set.
-        // 先加载 SDK 完整 ES 库，避免仓库 UT 的裁剪版接口缺少 GE 内置插件需要的符号。
         const char* cann = std::getenv("ASCEND_HOME_PATH");
         ASSERT_NE(cann, nullptr);
         for (const char* library : {"libes_math.so", "libes_nn.so"}) {
@@ -85,7 +80,12 @@ protected:
     static void TearDownTestSuite() { EXPECT_EQ(ge::GEFinalize(), ge::SUCCESS); }
 };
 
-// 同一基类实例跨图调用，检查 shape/epsilon 不串用，不在测试端构造 context。
+bool ExpectedPlatformEnabled()
+{
+    const char* expected = std::getenv("RMSNORM_TEST_EXPECT_PLATFORM_ENABLED");
+    return expected == nullptr || std::string(expected) == "1";
+}
+
 void CheckInterleavedCallbacks()
 {
     Case a;
@@ -117,7 +117,7 @@ void CheckInterleavedCallbacks()
             ASSERT_EQ(node.GetOutputDesc(0, desc), ge::GRAPH_SUCCESS);
             EXPECT_EQ(desc.GetShape().GetDims(), index == 0 ? a.dims : b.dims);
         }
-        EXPECT_EQ(count, 1U);
+        EXPECT_EQ(count, ExpectedPlatformEnabled() ? 1U : 0U);
     }
 }
 
@@ -146,7 +146,7 @@ void CheckExecutionAttributes(const std::string& name)
     }
     const auto before = Snapshot(*graph);
     ops::RmsNormFusionPass pass;
-    const bool valid = name == "stream_same";
+    const bool valid = name == "stream_same" && ExpectedPlatformEnabled();
     ASSERT_EQ(pass.RunGraph(graph), valid ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED);
     if (!valid) {
         EXPECT_EQ(Snapshot(*graph), before);
@@ -165,7 +165,6 @@ void CheckExecutionAttributes(const std::string& name)
     EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
 }
 
-// 每个 Case 都检查是否改图、RmsNorm 数量及属性；拒绝图必须原样保留，第二次运行不得重复融合。
 TEST_P(RmsNormFusionPassTest, Contract)
 {
     const auto& c = GetParam();
@@ -188,8 +187,9 @@ TEST_P(RmsNormFusionPassTest, Contract)
     const auto originalCount = graph->GetAllNodes().size();
     const auto originalGraph = Snapshot(*graph);
 
+    const bool expectedFusion = c.valid && ExpectedPlatformEnabled();
     ops::RmsNormFusionPass pass;
-    ASSERT_EQ(pass.RunGraph(graph), c.valid ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED);
+    ASSERT_EQ(pass.RunGraph(graph), expectedFusion ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED);
     size_t norms = 0;
     for (const auto& node : graph->GetAllNodes()) {
         if (Type(node) != "RmsNorm")
@@ -204,8 +204,8 @@ TEST_P(RmsNormFusionPassTest, Contract)
         EXPECT_EQ(y.GetDataType(), c.casts == 3 ? ge::DT_FLOAT : c.dtype);
         EXPECT_EQ(y.GetFormat(), ge::FORMAT_ND);
     }
-    EXPECT_EQ(norms, c.valid ? (c.repeat == 0 ? 1U : 2U) : 0U);
-    if (!c.valid) {
+    EXPECT_EQ(norms, expectedFusion ? (c.repeat == 0 ? 1U : 2U) : 0U);
+    if (!expectedFusion) {
         EXPECT_EQ(graph->GetAllNodes().size(), originalCount);
         EXPECT_EQ(Snapshot(*graph), originalGraph);
     }
@@ -213,7 +213,6 @@ TEST_P(RmsNormFusionPassTest, Contract)
     EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
 }
 
-// 基础定向用例与公共扩展矩阵汇总到同一个测试套件，覆盖正例、反例和边界形态。
 std::vector<Case> Cases()
 {
     std::vector<Case> cases;
@@ -374,7 +373,6 @@ std::vector<Case> Cases()
     }
     return cases;
 }
-// 用 Case.name 生成可读的测试名，失败日志可直接反查具体图形态。
 INSTANTIATE_TEST_SUITE_P(Variants, RmsNormFusionPassTest, testing::ValuesIn(Cases()),
                          [](const testing::TestParamInfo<Case>& info) { return info.param.name; });
 } // namespace

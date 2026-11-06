@@ -7,8 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-// 无设备离线验证：用正式插件编译同一份共享图，用 GE dump 证明实际改写。
-// OM 构建成功只能证明编译链路，不能替代 TTK 的上板数值验证。
 #include "../../common/rms_norm_fusion_cases.h"
 #include "rms_norm_test_plugin.h"
 #include "ge/ge_ir_build.h"

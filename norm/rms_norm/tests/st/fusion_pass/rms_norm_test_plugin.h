@@ -15,8 +15,7 @@
 #include <stdexcept>
 #include <string>
 
-// 测试专用：每个进程在 GEInitialize 前选定加载状态，此后不卸载注册器。
-// 生产 pass 没有测试开关。保存 /proc/self/maps 供审计器核验基线没有链接/加载本插件。
+// Each process fixes its plugin mode before GEInitialize; registration cannot be undone by dlclose.
 inline void RmsNormLoadTestPlugin(bool enabled, const std::filesystem::path& evidence)
 {
     const auto library = std::filesystem::canonical("/proc/self/exe").parent_path() / "librms_norm_fusion.so";

@@ -393,7 +393,6 @@ inline std::vector<Case> ExtendedCases()
                 c.mean = mean;
             });
     }
-    // 跨版本补测 rank 1..8、1..rank 个连续尾轴及非对齐尾维；实际输入量保持较小。
     for (int rank = 1; rank <= 8; ++rank) {
         for (int tail = 1; tail <= rank; ++tail) {
             for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
@@ -417,7 +416,6 @@ inline std::vector<Case> ExtendedCases()
             }
         }
     }
-    // T1 必须保留原有中间舍入，始终拒绝；冻结输入用于持续验证精度失败保护。
     for (auto& c : cases) {
         if ((c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16) && c.casts == 0)
             c.valid = false;

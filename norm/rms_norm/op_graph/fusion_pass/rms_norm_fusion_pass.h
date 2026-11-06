@@ -12,12 +12,10 @@
 #include "ge/fusion/pass/fusion_base_pass.h"
 
 namespace ops {
-// 直接继承稳定的图级入口；不依赖 Pattern V1/V2，也没有跨候选暂存状态。
 class RmsNormFusionPass : public ge::fusion::FusionBasePass {
 public:
-    // context 只因框架虚函数签名而保留，不读取选项、不调用其任何方法。
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext&) override;
-    // 独立图逻辑入口使旧版 SDK 的 UT 无需构造由框架管理的 context。
+    // Tests can invoke graph logic without constructing a framework-owned context.
     ge::Status RunGraph(ge::GraphPtr& graph);
 };
 } // namespace ops
