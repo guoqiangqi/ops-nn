@@ -293,7 +293,24 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context, uint64_t& red
     } else if (strcmp(reduction, "sum") == 0) {
         OP_LOGD(nodeName, "Attr reduction is sum.");
         reductionKey = TILING_KEY_SUM;
+    } else {
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "reduction", reduction, "none, mean or sum");
+        return ge::GRAPH_FAILED;
     }
+    // The kernel reads one gradient for reduced losses and one per row for none.
+    const gert::StorageShape* gradLossShape = context->GetInputShape(INPUT_GRAD_LOSS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradLossShape);
+    const auto& gradShape = gradLossShape->GetStorageShape();
+    const gert::StorageShape* logProbShape = context->GetInputShape(INPUT_LOG_PROB_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, logProbShape);
+    const bool invalidGradShape = reductionKey == TILING_KEY_NONE
+                                      ? (gradShape.GetDimNum() != 1 ||
+                                         gradShape.GetDim(0) != logProbShape->GetStorageShape().GetDim(0))
+                                      : gradShape.GetDimNum() != 0;
+    OP_CHECK_IF(invalidGradShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "grad_loss", "invalid rank or length",
+                                                       "grad_loss must be [N] for none and scalar for mean or sum"),
+                return ge::GRAPH_FAILED);
     ceLossGradTiling.set_reduction(reductionKey);
     auto ignoreIndex = attrs->GetAttrPointer<int64_t>(IGNORE_INDEX_ATTR_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, ignoreIndex);

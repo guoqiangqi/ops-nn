@@ -335,7 +335,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
       <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>传入的logProb、target、weightOptional的shape不在支持范围内。</td>
+      <td>传入的logProb、target、weightOptional的shape不在支持范围内，或gradLoss的shape与reductionOptional不匹配，或reductionOptional不是none、mean、sum。</td>
       </tr>
     </tbody>
     </table>

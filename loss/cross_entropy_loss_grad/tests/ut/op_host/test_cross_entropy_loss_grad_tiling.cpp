@@ -136,6 +136,35 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_weight_not_none_bf16_11)
 
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 11);
+
+    // A reduced loss consumes exactly one scalar gradient.
+    auto* context_grad_shape = const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0));
+    ASSERT_NE(context_grad_shape, nullptr);
+    *context_grad_shape = {{30}, {30}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    *context_grad_shape = {{}, {}};
+
+    // Invalid attributes must not inherit the default none tiling key.
+    auto invalid_holder = gert::TilingContextFaker()
+                              .SetOpType("CrossEntropyLossGrad")
+                              .NodeIoNum(4, 1)
+                              .IrInstanceNum({1, 1, 1, 1})
+                              .InputShapes({&grad_loss_shape, &log_prob_shape, &target_shape, &weight_shape})
+                              .OutputShapes({&x_grad_shape})
+                              .CompileInfo(&compile_info)
+                              .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                              .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("MEAN")},
+                                          {"ignore_index", Ops::NN::AnyValue::CreateFrom<int64_t>(-100)},
+                                          {"label_smoothing", Ops::NN::AnyValue::CreateFrom<float>(0.0)}})
+                              .TilingData(param.get())
+                              .Workspace(ws_size)
+                              .Build();
+    EXPECT_EQ(tiling_func(invalid_holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
 }
 
 TEST_F(CrossEntropyLossGradTiling, test_tiling_weight_none_bf16_10)
@@ -426,6 +455,13 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_none_weight_none_bf16_1
 
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10);
+    // None reads one gradient per target; a scalar would make later rows read past the buffer.
+    auto* context_grad_shape = const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0));
+    ASSERT_NE(context_grad_shape, nullptr);
+    *context_grad_shape = {{}, {}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    *context_grad_shape = {{29}, {29}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
 TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_none_weight_none_float_30)
@@ -530,12 +566,7 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_none_weight_none_float_
 
 TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_sum_weight_none_bf16)
 {
-    gert::StorageShape grad_loss_shape = {{
-                                              30,
-                                          },
-                                          {
-                                              30,
-                                          }};
+    gert::StorageShape grad_loss_shape = {{}, {}};
     gert::StorageShape log_prob_shape = {{30, 1024}, {30, 1024}};
     gert::StorageShape target_shape = {{
                                            30,
@@ -626,6 +657,11 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_sum_weight_none_bf16)
 
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10);
+    // A vector gradient would be silently truncated to its first element by the sum kernel.
+    auto* context_grad_shape = const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0));
+    ASSERT_NE(context_grad_shape, nullptr);
+    *context_grad_shape = {{30}, {30}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
 TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_sum_weight_none_float)
