@@ -13,6 +13,10 @@ set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350" "ascend960dt")
 # 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
 set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35")
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/op_graph/ctc_loss_v2_proto.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/op_host/ctc_loss_v2_def.cpp")
+
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/op_graph/ctc_loss_v2_proto.h" ctc_loss_v2_proto_source)
 string(REGEX MATCH "\\.ATTR\\(reduction, String, \"([^\"]+)\"\\)" ctc_loss_v2_proto_reduction_match
     "${ctc_loss_v2_proto_source}")
