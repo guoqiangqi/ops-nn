@@ -45,10 +45,10 @@ constexpr uint64_t UT_BT_SIZE = 4096;
 void BuildPlatformRes(fe::PlatFormInfos& platformInfo)
 {
     std::map<std::string, std::string> socInfo = {{"ai_core_cnt", std::to_string(UT_AICORE_NUM)},
-                                                  {"l2_size", "33554432"}};
+                                                  {"l2_size", "134217728"}};
     std::map<std::string, std::string> aicoreSpec = {{"ub_size", std::to_string(UT_UB_SIZE)},
                                                      {"l1_size", std::to_string(UT_L1_SIZE)},
-                                                     {"l2_size", "33554432"},
+                                                     {"l2_size", "134217728"},
                                                      {"l0_a_size", std::to_string(UT_L0A_SIZE)},
                                                      {"l0_b_size", std::to_string(UT_L0B_SIZE)},
                                                      {"l0_c_size", std::to_string(UT_L0C_SIZE)},
@@ -139,7 +139,7 @@ TEST_F(ConvCommonUtilsTest, PlatformUtilParseRuntimePlatformInfo)
     PlatformUtil::ParseRuntimePlatformInfo(compileInfo, "Conv3DV2", platformInfo);
     EXPECT_EQ(compileInfo.ub_size, UT_UB_SIZE);
     EXPECT_EQ(compileInfo.l1_size, UT_L1_SIZE);
-    EXPECT_EQ(compileInfo.l2_size, 33554432);
+    EXPECT_EQ(compileInfo.l2_size, 134217728);
     EXPECT_EQ(compileInfo.l0a_size, UT_L0A_SIZE);
     EXPECT_EQ(compileInfo.l0b_size, UT_L0B_SIZE);
     EXPECT_EQ(compileInfo.l0c_size, UT_L0C_SIZE);

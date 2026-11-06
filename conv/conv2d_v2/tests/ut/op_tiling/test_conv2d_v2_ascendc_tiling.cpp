@@ -974,8 +974,8 @@ void Conv2DTestCase(const Conv2DParams& params)
             {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
             "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
             "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 196608,
-            "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
-            "BT_SIZE": 4096, "L0C_SIZE": 524288, "CORE_NUM": 80}})";
+            "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
+            "BT_SIZE": 4096, "L0C_SIZE": 262144, "CORE_NUM": 48}})";
     }
     std::map<std::string, std::string> soc_infos, aicore_spec, intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
@@ -987,8 +987,8 @@ void Conv2DTestCase(const Conv2DParams& params)
     platform_info.Init();
     optiling::conv_ops_tiling::ConvTilingParseInfo compile_info;
     if (params.npuArch == "9201") {
-        compile_info.aicoreNum = 80;
-        compile_info.l0cSize = MEM_SIZE_512K;
+        compile_info.aicoreNum = 48;
+        compile_info.l0cSize = MEM_SIZE_256K;
     } else {
         compile_info.aicoreNum = AIC_NUM;
         compile_info.l0cSize = MEM_SIZE_256K;

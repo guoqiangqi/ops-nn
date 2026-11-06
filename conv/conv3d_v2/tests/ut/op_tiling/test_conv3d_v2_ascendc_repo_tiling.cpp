@@ -366,7 +366,7 @@ void InitRepoTilingState3D(Conv3dBaseTilingV2& sut, ConvTilingParseInfo& opInfo,
     opInfo.l0cSize = 262144;
     opInfo.ubSize = 196608;
     opInfo.btSize = 4096;
-    opInfo.npuArch = NpuArch::DAV_3510;
+    opInfo.npuArch = NpuArch::DAV_9201;
     opInfo.socVersion = "Ascend960DT";
     sut.opInfo_ = &opInfo;
 
@@ -404,7 +404,7 @@ void InitRepoTilingState3D(Conv3dBaseTilingV2& sut, ConvTilingParseInfo& opInfo,
     sut.convOpsConstParams_.k0 = 16;
     sut.convOpsConstParams_.n0 = 16;
     sut.apiInputPlatformInfo_.ubSize = 196608;
-    sut.apiInputPlatformInfo_.npuArch = NpuArch::DAV_3510;
+    sut.apiInputPlatformInfo_.npuArch = NpuArch::DAV_9201;
 
     conv_tiling::PlatformInfo platform;
     platform.l1Size = 524288;
@@ -414,7 +414,7 @@ void InitRepoTilingState3D(Conv3dBaseTilingV2& sut, ConvTilingParseInfo& opInfo,
     platform.l0BSize = 65536;
     platform.btSize = 4096;
     platform.aivPerAic = 2;
-    platform.npuArch = NpuArch::DAV_3510;
+    platform.npuArch = NpuArch::DAV_9201;
     sut.conv3dApiTiling_ = conv_tiling::Conv3dTiling(platform);
 
     tunner.groups = 1;

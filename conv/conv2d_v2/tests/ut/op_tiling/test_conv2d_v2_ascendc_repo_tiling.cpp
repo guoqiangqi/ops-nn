@@ -377,7 +377,7 @@ void InitRepoTilingState(Conv2dBaseTiling& sut, ConvTilingParseInfo& opInfo, tun
     opInfo.l0cSize = MEM_SIZE_256K;
     opInfo.ubSize = MEM_SIZE_200K;
     opInfo.btSize = MEM_SIZE_4K;
-    opInfo.npuArch = NpuArch::DAV_3510;
+    opInfo.npuArch = NpuArch::DAV_9201;
     opInfo.socVersion = "Ascend960DT";
     sut.opInfo_ = &opInfo;
 
@@ -419,7 +419,7 @@ void InitRepoTilingState(Conv2dBaseTiling& sut, ConvTilingParseInfo& opInfo, tun
     platform.l0BSize = MEM_SIZE_64K;
     platform.btSize = MEM_SIZE_4K;
     platform.aivPerAic = NUM_2;
-    platform.npuArch = NpuArch::DAV_3510;
+    platform.npuArch = NpuArch::DAV_9201;
     sut.conv2dApiTiling_ = conv_tiling::Conv2dTiling(platform);
 
     tunner.groups = 1;
