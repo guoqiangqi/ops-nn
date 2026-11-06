@@ -13,23 +13,60 @@
 
 ## 功能说明
 
-- 算子功能：将hidden与可选的markov_emb沿最后一维逻辑拼接，与weight做矩阵向量乘，加上可选的bias，经temperature缩放、可选截断和Sigmoid计算后，输出每行的置信度。矩阵乘累加、后处理及输出的数据类型为FLOAT32。
+- 算子功能：将hidden与可选的markov_emb沿最后一维逻辑拼接，与weight做矩阵向量乘，加上可选的bias，经temperature缩放、clamp_low与clamp_high截断和Sigmoid计算后，输出每行的置信度。矩阵乘累加、后处理及输出的数据类型为FLOAT32。
 - 计算公式：
 
-  $$
-  z_{b,n}=\sum_{k=0}^{K_1-1}hidden_{b,n,k}\,weight_k
-  +\sum_{k=0}^{K_2-1}markov\_emb_{b,n,k}\,weight_{K_1+k}+bias_n
-  $$
+  以下以三维输入为例；二维输入省略batch下标$b$。$K_1$为hidden的最后一维长度。markov_emb缺省时$K_2=0$，否则$K_2$为markov_emb的最后一维长度。weight的长度为$K_1+K_2$。
 
-  $$
-  u_{b,n}=-z_{b,n}/T_{\mathrm{eff}},\qquad
-  v_{b,n}=\min(\max(u_{b,n},L),H),\qquad
-  out_{b,n}=\frac{1}{1+\exp(v_{b,n})}
-  $$
+  1. 沿最后一维逻辑拼接后，计算矩阵向量乘并加偏置：
 
-  二维输入省略下标b。markov_emb缺省时K2=0，第二项为0；bias缺省时偏置为0，传入时按N维在batch之间广播。temperature缺省或其值为正零、负零时$T_{\mathrm{eff}}=1$，其他情况下$T_{\mathrm{eff}}$为temperature的值。
+     $$
+     z_{b,n}=\sum_{k=0}^{K_1-1}\mathrm{hidden}_{b,n,k}\,\mathrm{weight}_k
+     +\sum_{k=0}^{K_2-1}\mathrm{markov\_emb}_{b,n,k}\,\mathrm{weight}_{K_1+k}+p_n
+     $$
 
-  L和H分别为clamp_low和clamp_high转换成FLOAT32后的值。未传入下限或L等于-2147483648.0时，跳过下限截断；未传入上限或H等于2147483648.0时，跳过上限截断。两侧均生效时先计算max，再计算min，不要求下限小于上限；显式传入0时正常截断。
+     $K_2=0$时第二项为$0$。bias缺省时$p_n=0$；传入bias时$p_n=\mathrm{bias}_n$，各batch共用同一个$p_n$。
+
+  2. 按温度缩放，得到指数函数的输入：
+
+     $$
+     T=\begin{cases}
+     1, & \mathrm{temperature}=\mathrm{None}\text{或}\mathrm{temperature}[0]=0,\\
+     \mathrm{temperature}[0], & \text{其他情况},
+     \end{cases}
+     \qquad u_{b,n}=-\frac{z_{b,n}}{T}
+     $$
+
+  3. 先按clamp_low处理下限，再按clamp_high处理上限，最后计算Sigmoid。设$C=\operatorname{FP32}(\mathrm{INT32\_MAX})=2147483648.0$：
+
+     $$
+     \begin{aligned}
+     L&=\begin{cases}
+     -C, & \mathrm{clamp\_low}=\mathrm{None},\\
+     \operatorname{FP32}(\mathrm{clamp\_low}), & \text{其他情况},
+     \end{cases}\\
+     H&=\begin{cases}
+     C, & \mathrm{clamp\_high}=\mathrm{None},\\
+     \operatorname{FP32}(\mathrm{clamp\_high}), & \text{其他情况}
+     \end{cases}
+     \end{aligned}
+     $$
+
+     $$
+     \begin{aligned}
+     v_{b,n}&=\begin{cases}
+     u_{b,n}, & L=-C,\\
+     \max(u_{b,n},L), & L\ne-C,
+     \end{cases}\\
+     w_{b,n}&=\begin{cases}
+     v_{b,n}, & H=C,\\
+     \min(v_{b,n},H), & H\ne C,
+     \end{cases}\\
+     \mathrm{out}_{b,n}&=\frac{1}{1+\exp(w_{b,n})}
+     \end{aligned}
+     $$
+
+     显式传入的clamp_low等于$-C$或clamp_high等于$C$时，算子也会跳过对应的截断。
 
 ## 参数说明
 
@@ -49,7 +86,6 @@
 - 支持合法基础格式和非连续Tensor，不支持FRACTAL_NZ。
 - hidden、weight、markov_emb的数据类型须同为FLOAT16或同为BFLOAT16；temperature、bias和out为FLOAT32。weight的长度为K1+K2，markov_emb的前导维度与hidden一致，bias的shape为[N]，out的shape与hidden去掉最后一维后的shape一致。
 - 各维度、B*N和K1+K2须位于[0,UINT32_MAX]。二维输入按B=1理解。
-- B*N>0且K1+K2>0时，须满足$2\times(\operatorname{align}(K1,16)+\operatorname{align}(K2,16))+262144+C_{bias}<L1$。其中$\operatorname{align}(x,16)$表示将x向上对齐到16的倍数，L1为设备的L1容量，单位为字节；传入bias时$C_{bias}=2048$字节，否则为0。
 - K1+K2=0时仍执行bias、temperature、可选截断和Sigmoid计算；B=0或N=0时输出为空。
 
 ## 调用说明
