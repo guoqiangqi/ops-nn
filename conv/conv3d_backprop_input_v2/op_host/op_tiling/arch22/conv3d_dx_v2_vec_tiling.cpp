@@ -76,7 +76,7 @@ ge::graphStatus Conv3DDXV2VecTiling::GetShapeAttrsInfo()
     // arch3510 直接返回，IsCapable 会返回 false 跳过本模板
     auto compileInfo = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
     if (compileInfo == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetCompileInfo returned nullptr in VecTiling");
+        OP_LOGE(context_->GetNodeName(), "GetCompileInfo returned nullptr in VecTiling");
         return ge::GRAPH_FAILED;
     }
     if (IsArchAfter35(context_)) {
@@ -91,7 +91,7 @@ ge::graphStatus Conv3DDXV2VecTiling::GetShapeAttrsInfo()
     // 填充 runInfo_，供 IsCapable 和 ComputeVecTiling 使用
     // 注意：Vec 模式不调用 GetTbeTiling，无需 Cube 的 tiling 参数
     if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetRunInfoToV2 failed in VecTiling");
+        OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed in VecTiling");
         return ge::GRAPH_FAILED;
     }
 
@@ -300,12 +300,11 @@ ge::graphStatus Conv3DDXV2VecTiling::CheckWeightUbBudget(uint64_t ubSize)
     if (dx.vecScalarOnly != 0 && dx.useScalarAcc == 0) {
         const uint64_t weightUbNeed = static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * dtypeByte_;
         if (weightUbNeed > ubBudget) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                opName_, "weightDilated buffer bytes", std::to_string(weightUbNeed).c_str(),
-                ("Required buffer must not exceed UB budget " + std::to_string(ubBudget) +
-                 " bytes (dilatedHk=" + std::to_string(dx.dilatedHk) +
-                 ", alignedDilatedW=" + std::to_string(dx.alignedDilatedW) + "). Reduce the filter/dilation shape")
-                    .c_str());
+            OP_LOGE(opName_,
+                    "vec weightDilated buffer %uKB exceeds UB budget %uKB (dilatedHk=%u, "
+                    "alignedDilatedW=%u): fail-stop, cannot degrade safely",
+                    static_cast<uint32_t>(weightUbNeed / KB_UNIT), static_cast<uint32_t>(ubBudget / KB_UNIT),
+                    dx.dilatedHk, dx.alignedDilatedW);
             return ge::GRAPH_FAILED;
         }
     }
@@ -387,17 +386,7 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
 ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    if (workspaces == nullptr) {
-        const std::string reason = "GetWorkspaceSizes failed: required workspace count=1, current count=" +
-                                   std::to_string(context_->GetWorkspaceNum()) +
-                                   "; framework workspace holder is missing or its capacity is insufficient. Rebuild "
-                                   "the tiling context";
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    };
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
 
     // Vec 模式 workspace 用于存放展开后的 gradOutput。
     // 注意：kernel 侧 GetUserWorkspace 返回的是 workspace 基址 + RESERVED_WORKSPACE(2201为16MB)，

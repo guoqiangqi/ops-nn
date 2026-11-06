@@ -592,7 +592,7 @@ static aclnnStatus Conv2dV2InferShapeAndAddLauncher(const aclTensor* input, cons
     auto ret = INFER_SHAPE(Conv2DV2, OP_INPUT(input, weight, bias, nullptr), OP_OUTPUT(output),
                            OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, 0, "SPECIFIC", hf32));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
+        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -1092,15 +1092,10 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor* input, const aclTens
     }
 
     auto pad4 = ConstructNewPad(padding, executor);
-    if (pad4 == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for pad4");
-        output = nullptr;
-        return ACLNN_ERR_INNER;
-    }
     if (pad4->Size() != PAD_DIM_4) {
-        ReportConvolutionListSize("Conv2DTranspose", "pads", std::to_string(padding->Size()).c_str(),
-                                  "2D transposed convolution padding must contain 2 or 4 elements");
-        output = nullptr;
+        OP_LOGE(ACLNN_ERR_INNER,
+                "L0 func construct conv2dTranspose new pad failed, the legal pad dim is %ld, but got %lu.", PAD_DIM_4,
+                pad4->Size());
         return ACLNN_ERR_INNER;
     }
     OP_LOGD("new pad: [%ld] [%ld] [%ld] [%ld]", (*pad4)[PAD_TOP_INDEX], (*pad4)[PAD_BOTTOM_INDEX],
@@ -1122,7 +1117,7 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor* input, const aclTens
         Conv2DTranspose, OP_INPUT(inputSize, input, weight, bias), OP_OUTPUT(output),
         OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPad4, 0, padding_p, auto_pad, output_shape1, hf32));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
+        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -1389,10 +1384,10 @@ aclnnStatus N2HChangeInput(const aclTensor*& input, aclOpExecutor* executor)
     auto permInput = executor->AllocIntArray(INPUT_N2H_SHAPE_DIMS.data(), INPUT_N2H_SHAPE_DIMS.size());
     CHECK_RET(permInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     input = l0op::Transpose(input, permInput, executor);
-    CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
     input->SetStorageShape(originShape);
     input->SetOriginalShape(originShape);
     // change input format
+    CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const_cast<aclTensor*>(input)->SetViewFormat(Format::FORMAT_NDHWC);
     return ACLNN_SUCCESS;
 }
@@ -1483,7 +1478,7 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor* input, const aclTens
     auto ret = INFER_SHAPE(Conv3DTranspose, OP_INPUT(inputSize, input, weight, bias), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad5, dilation5, groups, dataFormat, outputPad5, 0, paddingP));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
+        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }

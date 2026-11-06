@@ -60,25 +60,11 @@ bool GetTbeTiling(gert::TilingContext* context, optiling::Conv3dBackpropV2TBETil
 
 namespace Ops {
 namespace NN {
-// Internal per-call status: a known provider-loading failure already owns its first report.
-struct TbeTilingResult {
-    bool success;
-    bool failureReported;
-};
 #ifdef NN_ENABLE_DLOPEN_LEGACY
-TbeTilingResult GetTbeTilingWithReportStatus(gert::TilingContext* context,
-                                             optiling::Conv3dBackpropV2TBETilingData& tbeTilingForV2,
-                                             optiling::OpTypeV2 opType);
 bool GetTbeTiling(gert::TilingContext* context, optiling::Conv3dBackpropV2TBETilingData& tbeTilingForV2,
                   const optiling::OpTypeV2 opType);
 #else
 using optiling::GetTbeTiling;
-inline TbeTilingResult GetTbeTilingWithReportStatus(gert::TilingContext* context,
-                                                    optiling::Conv3dBackpropV2TBETilingData& tbeTilingForV2,
-                                                    optiling::OpTypeV2 opType)
-{
-    return {optiling::GetTbeTiling(context, tbeTilingForV2, opType), false};
-}
 #endif
 } // namespace NN
 } // namespace Ops

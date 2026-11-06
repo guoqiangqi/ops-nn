@@ -62,7 +62,15 @@ using CONV3D_V2_FUNCTION = const aclTensor* (*)(const aclTensor* input, const ac
                                                 const aclIntArray* dilation, int groups, bool useHf32,
                                                 aclOpExecutor* executor);
 
-#define CHECK_NULLPTR(param, ret_value)                                                   \
+#define CHECK_NULLPTR(param, ret_value)                                        \
+    do {                                                                       \
+        if ((param) == (nullptr)) {                                            \
+            OP_LOGE(ret_value, "expected %s != nullptr, get nullptr", #param); \
+            return ret_value;                                                  \
+        }                                                                      \
+    } while (0)
+
+#define CHECK_LOWER_RESULT(param, ret_value)                                              \
     do {                                                                                  \
         if ((param) == (nullptr)) {                                                       \
             OP_LOGE_WITHOUT_REPORT(ret_value, "Lower call returned null for %s", #param); \
@@ -910,10 +918,7 @@ private:
         switch (outputDtype) {
             case DataType::DT_INT8:
             case DataType::DT_FLOAT8_E4M3FN:
-                if (engine.params.roundMode == nullptr) {
-                    OP_LOGE_WITH_INVALID_INPUT(engine.entityName, "round_mode");
-                    return ACLNN_ERR_PARAM_NULLPTR;
-                }
+                CHECK_NULLPTR(engine.params.roundMode, ACLNN_ERR_PARAM_NULLPTR);
                 roundModeStr = std::string(engine.params.roundMode);
                 if (roundModeStr != "rint") {
                     OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "round_mode", roundModeStr, "'rint'");
@@ -921,10 +926,7 @@ private:
                 }
                 break;
             case DataType::DT_HIFLOAT8:
-                if (engine.params.roundMode == nullptr) {
-                    OP_LOGE_WITH_INVALID_INPUT(engine.entityName, "round_mode");
-                    return ACLNN_ERR_PARAM_NULLPTR;
-                }
+                CHECK_NULLPTR(engine.params.roundMode, ACLNN_ERR_PARAM_NULLPTR);
                 roundModeStr = std::string(engine.params.roundMode);
                 if (roundModeStr != "round") {
                     OP_LOGE_FOR_INVALID_VALUE(engine.entityName, "round_mode", roundModeStr, "'round'");
@@ -1273,11 +1275,11 @@ static aclnnStatus TransDataPreProcess(const aclTensor*& input, const aclTensor*
                                        aclOpExecutor* executor, bool isWeightNz)
 {
     input = l0op::TransData(input, Format::FORMAT_NDC1HWC0, groups, executor);
-    CHECK_NULLPTR(input, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_LOWER_RESULT(input, ACLNN_ERR_INNER_NULLPTR);
 
     if (!isWeightNz) {
         weight = l0op::TransData(weight, Format::FORMAT_FRACTAL_Z_3D, groups, executor);
-        CHECK_NULLPTR(weight, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_LOWER_RESULT(weight, ACLNN_ERR_INNER_NULLPTR);
     }
 
     return ACLNN_SUCCESS;
@@ -1287,18 +1289,18 @@ static aclnnStatus ContiguousPreProcess(const aclTensor*& input, const aclTensor
                                         const aclTensor*& bias, aclOpExecutor* executor, bool isWeightNz)
 {
     input = l0op::Contiguous(input, executor);
-    CHECK_NULLPTR(input, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_LOWER_RESULT(input, ACLNN_ERR_INNER_NULLPTR);
     if (!isWeightNz) {
         weight = l0op::Contiguous(weight, executor);
-        CHECK_NULLPTR(weight, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_LOWER_RESULT(weight, ACLNN_ERR_INNER_NULLPTR);
     }
 
     scale = l0op::Contiguous(scale, executor);
-    CHECK_NULLPTR(scale, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_LOWER_RESULT(scale, ACLNN_ERR_INNER_NULLPTR);
 
     if (bias != nullptr) {
         bias = l0op::Contiguous(bias, executor);
-        CHECK_NULLPTR(bias, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_LOWER_RESULT(bias, ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
 }
@@ -1425,7 +1427,7 @@ public:
         if (padding->Size() == QUANT_CONV_3D_PAD_DIM) {
             padding = ViewQuantConv3dPad3dAs6d(padding, executor);
             if (padding == nullptr) {
-                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d view padding as 6dim failed");
+                OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d view padding as 6dim failed");
                 return ACLNN_ERR_RUNTIME_ERROR;
             }
         }
@@ -1528,18 +1530,18 @@ public:
                 CHECK_RET(permPre != nullptr, ACLNN_ERR_INNER_NULLPTR);
                 resConvOut = l0op::Transpose(quantConvOut, permPre, executor);
                 if (resConvOut == nullptr) {
-                    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "l0 func failed, op Transpose returned nullptr");
+                    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "l0 func failed, op Transpose returned nullptr");
                     return ACLNN_ERR_RUNTIME_ERROR;
                 }
                 resConvOut = l0op::ReFormat(resConvOut, op::Format::FORMAT_NCDHW);
                 if (resConvOut == nullptr) {
-                    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "l0 func failed, op ReFormat returned nullptr");
+                    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "l0 func failed, op ReFormat returned nullptr");
                     return ACLNN_ERR_RUNTIME_ERROR;
                 }
             }
         }
         auto quantConv3dViewCopyRet = l0op::ViewCopy(resConvOut, output, executor);
-        CHECK_NULLPTR(quantConv3dViewCopyRet, ACLNN_ERR_RUNTIME_ERROR);
+        CHECK_LOWER_RESULT(quantConv3dViewCopyRet, ACLNN_ERR_RUNTIME_ERROR);
         return ACLNN_SUCCESS;
     }
 };
@@ -1564,13 +1566,13 @@ public:
         if (padding->Size() == QUANT_CONV_2D_PAD_DIM) {
             padding = ViewQuantConv2dPad2dAs4d(padding, executor);
             if (padding == nullptr) {
-                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d view padding as 4dim failed");
+                OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d view padding as 4dim failed");
                 return ACLNN_ERR_RUNTIME_ERROR;
             }
         }
         auto ret = ContiguousPreProcess(input, weight, scale, bias, executor, false);
         if (ret != ACLNN_SUCCESS) {
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d contiguous preprocess failed");
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d contiguous preprocess failed");
             return ret;
         }
 
@@ -1589,7 +1591,7 @@ public:
                                                stride, padding, dilation, groups, offsetx, roundMode, outputDtype,
                                                outputFormat, executor);
         if (quantConvOut == nullptr) {
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d impl raise an unknown error");
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d impl raise an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;

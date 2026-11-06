@@ -77,18 +77,13 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
-    const auto tbeResult = GetTbeTilingWithReportStatus(context_, tbeTiling_, OpTypeV2::kConv3DBackpropFilterV2);
-    if (!tbeResult.success) {
-        if (tbeResult.failureReported) {
-            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetTbeTiling provider is unavailable");
-        } else {
-            OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
-        }
+    if (!GetTbeTiling(context_, tbeTiling_, OpTypeV2::kConv3DBackpropFilterV2)) {
+        OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }
 
     if (!SetConv3dBpFilterV2RunInfo(context_, runInfo_)) {
-        OP_LOGE_WITHOUT_REPORT(opName_, "SetConv3dBpFilterV2RunInfo failed.");
+        OP_LOGE(opName_, "SetConv3dBpFilterV2RunInfo failed.");
         return ge::GRAPH_FAILED;
     }
 
@@ -905,17 +900,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
 ge::graphStatus Conv3DDWV2BasicBlockTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    if (workspaces == nullptr) {
-        const std::string reason = "GetWorkspaceSizes failed: required workspace count=1, current count=" +
-                                   std::to_string(context_->GetWorkspaceNum()) +
-                                   "; framework workspace holder is missing or its capacity is insufficient. Rebuild "
-                                   "the tiling context";
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-        return ge::GRAPH_FAILED;
-    };
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t userWorkspaceSize = 0;
 
     if (context_->GetDeterministic() && blockTiling_.streamKType != NO_STREAMK_CALC) {
@@ -957,14 +942,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            &tilingData_, sizeof(Conv3DBackpropFilterV2TilingData));
     if (ret != EOK) {
-        const std::string reason = "PostTiling memcpy_s failed: rc=" + std::to_string(ret) +
-                                   ", required bytes=" + std::to_string(sizeof(Conv3DBackpropFilterV2TilingData)) +
-                                   ", buffer capacity=" + std::to_string(context_->GetRawTilingData()->GetCapacity()) +
-                                   ". Rebuild the tiling buffer with sufficient capacity";
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
-        const std::vector<const char*> keys = {"opName", "reason"};
-        const std::vector<const char*> values = {context_->GetNodeName(), reason.c_str()};
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(tilingData_.basicBlockTiling.usedCoreNum);

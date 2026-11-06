@@ -8,9 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <base/err_mgr.h>
-#include <base/err_msg.h>
-#include "infer_datatype_context_faker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
@@ -212,35 +209,4 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, depthwise_2d_extend_3d_dynamic)
     ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output), "[35, 1, 1, 3, 3]");
-}
-
-TEST_F(Conv3DBackpropFilterV2ProtoTest, OwnerMissingDtypeOutputSlotFirstReport)
-{
-    ge::DataType dtype = ge::DT_FLOAT16;
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputDataTypes({&dtype, &dtype, &dtype})
-                      .OutputDataTypes({&dtype})
-                      .Build();
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_NE(context, nullptr);
-    // Inject a missing output slot in the real runtime context while retaining valid node metadata.
-    holder.GetContext<gert::KernelContext>()->GetContext()->output_size = 0;
-    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
-    (void)error_message::GetErrMgrRawErrorMessages();
-    const auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DBackpropFilterV2");
-    ASSERT_NE(impl, nullptr);
-    ASSERT_NE(impl->infer_datatype, nullptr);
-    EXPECT_EQ(impl->infer_datatype(context), ge::GRAPH_FAILED);
-    const auto errors = error_message::GetErrMgrRawErrorMessages();
-    ASSERT_EQ(errors.size(), 1U);
-    ASSERT_NE(errors[0].error_id, nullptr);
-    EXPECT_STREQ(errors[0].error_id.get(), "EZ1009");
-    ASSERT_NE(errors[0].error_message, nullptr);
-    const std::string message(errors[0].error_message.get());
-    EXPECT_NE(message.find("index=0"), std::string::npos);
-    EXPECT_NE(message.find("DT_FLOAT"), std::string::npos);
-    EXPECT_NE(message.find("rc="), std::string::npos);
-    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
 }

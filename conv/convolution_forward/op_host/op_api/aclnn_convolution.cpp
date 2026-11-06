@@ -5091,7 +5091,7 @@ public:
         convOut = FUNCTION_CALL(l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed,
                                 outputPadding, groups, useHf32, executor);
         if (convOut == nullptr) {
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "convTranspose2d raised an unknown error");
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "convTranspose2d raised an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;
@@ -5153,7 +5153,7 @@ static aclnnStatus CheckN2HAndTranspose(const aclTensor*& input, const aclTensor
                                 params->adaptoutputPad, groups)) {
         auto ret = N2HChangeInput(input, executor);
         if (ret != ACLNN_SUCCESS) {
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "N2H failed.");
+            OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "N2H failed.");
             return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
         }
     }
@@ -5222,7 +5222,7 @@ public:
         convOut = FUNCTION_CALL(l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed,
                                 outputPadding, groups, useHf32, executor);
         if (convOut == nullptr) {
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "convTranspose3d raised an unknown error");
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "convTranspose3d raised an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
         }
         return ACLNN_SUCCESS;
@@ -5578,7 +5578,7 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(const aclTensor* input, const aclTe
                 bmmInput.leftData, bmmInput.rightData, bmmInput.biasData, bmmInput.outputData, bmmInput.isLeftTranspose,
                 bmmInput.isRightTranspose, cubeMathType, uniqueExecutor.get());
             OP_CHECK(convTranspose1DOut != nullptr,
-                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "The BatchMatmul in ConvTranspose1D Return Nullptr."),
+                     OP_LOGE(ACLNN_ERR_INNER, "The BatchMatmul in ConvTranspose1D Return Nullptr."),
                      return ACLNN_ERR_INNER_NULLPTR);
             auto resForBmm = CommonPostProcessForBmm(output, convTranspose1DOut, uniqueExecutor.get());
             CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);

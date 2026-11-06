@@ -33,21 +33,14 @@ static Status ParseParamsConv3DBackpropInput(const ge::Operator& op_src, ge::Ope
     OP_LOGD(op_name.GetString(), "Enter ParseParamsConv3DBackpropInput.");
 
     if (AutoMappingByOpFn(op_src, op) != SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "AutoMappingFn failed.");
-        return FAILED;
-    }
-    if (op.GetInputsSize() <= static_cast<size_t>(kIndex1)) {
-        OP_LOGE_WITH_INVALID_INPUT(op_name.GetString(), "filter");
+        OP_LOGE(op_name.GetString(), "AutoMappingFn failed.");
         return FAILED;
     }
     ge::TensorDesc org_tensor_w = op.GetInputDesc(kIndex1);
     org_tensor_w.SetOriginFormat(ge::FORMAT_DHWCN);
     org_tensor_w.SetFormat(ge::FORMAT_DHWCN);
     auto ret = op.UpdateInputDesc(kIndex1, org_tensor_w);
-    if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "failed to update filter format.");
-        return FAILED;
-    };
+    OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update filter format.");
     OP_LOGD(op_name.GetString(), "Update filter format succeeded");
 
     ge::Format data_format = ge::FORMAT_NDHWC;
@@ -58,28 +51,18 @@ static Status ParseParamsConv3DBackpropInput(const ge::Operator& op_src, ge::Ope
         }
     }
 
-    if (op.GetInputsSize() <= static_cast<size_t>(kIndex0)) {
-        OP_LOGE_WITH_INVALID_INPUT(op_name.GetString(), "out_backprop");
-        return FAILED;
-    }
     ge::TensorDesc org_tensor_y = op.GetInputDesc(kIndex0);
     org_tensor_y.SetOriginFormat(data_format);
     org_tensor_y.SetFormat(data_format);
     ret = op.UpdateInputDesc(kIndex0, org_tensor_y);
-    if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "failed to update input out_backprop format.");
-        return FAILED;
-    };
+    OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update input out_backprop format.");
     OP_LOGD(op_name.GetString(), "update input out_backprop format succeeded.");
 
     ge::TensorDesc org_tensor_x = op.GetOutputDesc(kIndex0);
     org_tensor_x.SetOriginFormat(data_format);
     org_tensor_x.SetFormat(data_format);
     ret = op.UpdateOutputDesc(kIndex0, org_tensor_x);
-    if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "failed to update output dx format.");
-        return FAILED;
-    };
+    OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update output dx format.");
 
     std::vector<int32_t> pad_list = {0, 0, 0, 0, 0, 0};
     op.SetAttr("pads", pad_list);

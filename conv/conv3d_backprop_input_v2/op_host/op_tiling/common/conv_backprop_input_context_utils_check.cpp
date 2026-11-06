@@ -12,9 +12,6 @@
  * \file conv_backprop_input_context_utils_check.cpp
  * \brief
  */
-#include <string>
-#include <vector>
-#include "op_common/log/log.h"
 #include "conv_backprop_input_context_utils_internal.h"
 #include <log/log.h>
 #include <util/math_util.h>
@@ -27,17 +24,6 @@
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
 
 using namespace optiling::conv_ops_tiling;
-namespace {
-void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
-{
-    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
-    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {safeOpName, reason.c_str()};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-}
-} // namespace
-
 namespace Ops {
 namespace NN {
 namespace Conv {
@@ -597,22 +583,19 @@ static bool CheckDilationWithKernel(const char* opName, const Conv3dBpInputV2Run
     bool dilationWFlag = (runInfoV2.dilation_w != 1 && otherParams.b_shape.w == 1);
 
     OP_CHECK_IF(dilationDFlag,
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                    opName, "dilation_d and kernel_d",
-                    (std::to_string(runInfoV2.dilation_d) + " and " + std::to_string(otherParams.b_shape.d)).c_str(),
-                    "When the kernel dimension is 1, the corresponding dilation must be 1"),
+                CUBE_INNER_ERR_REPORT(opName, "cannot support dilation_d: [%s] != 1 while kernel_d: [%s] = 1",
+                                      std::to_string(runInfoV2.dilation_d).c_str(),
+                                      std::to_string(otherParams.b_shape.d).c_str()),
                 return false);
     OP_CHECK_IF(dilationHFlag,
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                    opName, "dilation_h and kernel_h",
-                    (std::to_string(runInfoV2.dilation_h) + " and " + std::to_string(otherParams.b_shape.h)).c_str(),
-                    "When the kernel dimension is 1, the corresponding dilation must be 1"),
+                CUBE_INNER_ERR_REPORT(opName, "cannot support dilation_h: [%s] != 1 while kernel_h: [%s] = 1",
+                                      std::to_string(runInfoV2.dilation_h).c_str(),
+                                      std::to_string(otherParams.b_shape.h).c_str()),
                 return false);
     OP_CHECK_IF(dilationWFlag,
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                    opName, "dilation_w and kernel_w",
-                    (std::to_string(runInfoV2.dilation_w) + " and " + std::to_string(otherParams.b_shape.w)).c_str(),
-                    "When the kernel dimension is 1, the corresponding dilation must be 1"),
+                CUBE_INNER_ERR_REPORT(opName, "cannot support dilation_w: [%s] != 1 while kernel_w: [%s] = 1",
+                                      std::to_string(runInfoV2.dilation_w).c_str(),
+                                      std::to_string(otherParams.b_shape.w).c_str()),
                 return false);
     return true;
 }
@@ -764,14 +747,13 @@ bool CheckOutputPaddingDtype(const char* opName, const gert::TilingContext* cont
         (!outputPaddingAllzero) &&
             (!IsSupportedDtypeForOutputPadding(context->GetInputDesc(FILTER_INDEX)->GetDataType()) ||
              !IsSupportedDtypeForOutputPadding(context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType())),
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            opName, "filter and out_backprop",
-            (ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(FILTER_INDEX)->GetDataType()) + " and " +
-             ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType()))
-                .c_str(),
-            ("When output_padding " + DebugString(outputPaddingValue) +
-             " is not all zero, filter and out_backprop must be DT_BF16, DT_FLOAT16, DT_FLOAT or DT_INT8")
-                .c_str()),
+        CUBE_INNER_ERR_REPORT(
+            opName,
+            "when output_padding[%s] is not all zero, op only supports bfloat16, float16, float32 and int8 for all "
+            "inputs, get filter dtype[%s], output backprop dtype[%s]",
+            DebugString(outputPaddingValue).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(FILTER_INDEX)->GetDataType()).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType()).c_str()),
         return false);
     OP_CHECK_IF(!outputPaddingAllNonNegative && IsArchAfter35(context),
                 CUBE_INNER_ERR_REPORT(
@@ -849,9 +831,7 @@ bool CheckBiasParams(gert::TilingContext* context, const OtherParams& otherParam
     const auto op_name = context->GetNodeName();
     auto biasDesc = context->GetOptionalInputDesc(BIAS_INDEX);
     if (biasDesc == nullptr) {
-        ReportConvolutionTilingFailure(op_name,
-                                       "CheckBiasParams: failed to get bias tensor desc from context; actual=null, "
-                                       "required non-null framework metadata. Rebuild the operator context");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get bias tensor desc from context");
         return false;
     }
 

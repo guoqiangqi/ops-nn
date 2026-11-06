@@ -55,7 +55,7 @@ const std::tuple<aclTensor*, aclTensor*> DeformableConv2d(const aclTensor* x, co
         DeformableConv2d, OP_INPUT(x, weight, offset, biasOptional), OP_OUTPUT(out, deformOut),
         OP_ATTR(kernelSize, stride, padding, dilation, groups, deformableGroups, modulated));
     if (ret != ACL_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "DeformableConv2dAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "DeformableConv2dAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
     }
     return std::tuple<aclTensor*, aclTensor*>(out, deformOut);
@@ -78,19 +78,14 @@ const aclTensor* DeformableOffsetsNHWC(const aclTensor* x, const aclTensor* offs
     auto ret = INFER_SHAPE(DeformableOffsets, OP_INPUT(x, offset), OP_OUTPUT(output),
                            OP_ATTR(stride, padding, kernelSize, dilation, dataFormat, deformableGroups, modulated));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         output = nullptr;
         return nullptr;
     }
 
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(
+    ADD_TO_LAUNCHER_LIST_AICORE(
         DeformableOffsets, OP_INPUT(x, offset), OP_OUTPUT(output),
         OP_ATTR(stride, padding, kernelSize, dilation, dataFormat, deformableGroups, modulated));
-    if (ret != ACLNN_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "DeformableOffsets ADD_TO_LAUNCHER_LIST_AICORE failed, rc=%d.",
-                               ret);
-        return nullptr;
-    }
     return output;
 }
 } // namespace l0op

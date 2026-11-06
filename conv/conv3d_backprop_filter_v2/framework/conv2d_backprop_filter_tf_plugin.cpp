@@ -31,7 +31,7 @@ static Status ParseParamsConv2DBackpropFilter(const ge::Operator& op_src, ge::Op
     OP_LOGD(op_name.GetString(), "Enter ParseParamsConv2DBackpropFilter.");
 
     if (AutoMappingByOpFn(op_src, op) != SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "AutoMappingFn failed.");
+        OP_LOGE(op_name.GetString(), "AutoMappingFn failed.");
         return FAILED;
     }
 
@@ -40,10 +40,7 @@ static Status ParseParamsConv2DBackpropFilter(const ge::Operator& op_src, ge::Op
     org_tensor_w.SetFormat(ge::FORMAT_HWCN);
     auto ret = op.UpdateOutputDesc(CV_NUM_0, org_tensor_w);
 
-    if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(op_name.GetString(), "failed to update output_desc format!");
-        return FAILED;
-    };
+    OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update output_desc format!");
     OP_LOGD(op_name.GetString(), "update filter format succeeded, now is [%s]",
             ge::TypeUtils::FormatToAscendString(op.GetInputDesc(CV_NUM_0).GetFormat()).GetString());
     // Escape GE require attr [pads] check here

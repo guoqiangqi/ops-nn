@@ -13,9 +13,6 @@
  * \brief
  */
 
-#include <string>
-#include <vector>
-#include "op_common/log/log.h"
 #include <log/log.h>
 #include <cstdint>
 #include <cstring>
@@ -27,17 +24,6 @@
 #include "securec.h"
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
-
-namespace {
-void ReportConvolutionTilingFailure(const char* opName, const std::string& reason)
-{
-    const char* safeOpName = opName == nullptr ? "Convolution" : opName;
-    OP_LOGE_WITHOUT_REPORT(safeOpName, "%s", reason.c_str());
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {safeOpName, reason.c_str()};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-}
-} // namespace
 
 namespace {
 constexpr size_t NCDHW_N_INDEX = 0;
@@ -486,14 +472,13 @@ bool SetFmapDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& ru
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
     const gert::CompileTimeTensorDesc* inputDesc = context->GetInputDesc(INPUT_DESC);
     if (inputDesc == nullptr) {
-        ReportConvolutionTilingFailure(op_name, "SetFmapDesc: failed to get x desc.; actual=null, required non-null "
-                                                "framework metadata. Rebuild the operator context");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get x desc.");
         return false;
     }
     const ge::Format input_format = inputDesc->GetOriginFormat();
     const gert::StorageShape* inputShape = context->GetInputShape(INPUT_DESC);
     if (inputShape == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(op_name, "x");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get x shape.");
         return false;
     }
     OP_CHECK_IF(CONV_BACKPROP_SHAPE_DIM != inputShape->GetOriginShape().GetDimNum(),
@@ -518,9 +503,7 @@ bool SetFmapDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& ru
     runInfoV2.a_dtype = inputDesc->GetDataType();
     int32_t a_dtype_bytes = ge::GetSizeByDataType(runInfoV2.a_dtype);
     if (a_dtype_bytes == -1) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(op_name, "x",
-                                              ge::TypeUtils::DataTypeToSerialString(runInfoV2.a_dtype).c_str(),
-                                              "Tensor dtype must have a defined byte size");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get x dtype size");
         return false;
     }
     runInfoV2.a_dtype_bytes = a_dtype_bytes;
@@ -543,14 +526,12 @@ static bool ValidateGradOutputDesc(const char* op_name, const gert::TilingContex
 {
     gradOutputDesc = context->GetInputDesc(OUT_BACKPROP_DESC);
     if (gradOutputDesc == nullptr) {
-        ReportConvolutionTilingFailure(op_name,
-                                       "ValidateGradOutputDesc: failed to get out_backprop desc.; actual=null, "
-                                       "required non-null framework metadata. Rebuild the operator context");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get out_backprop desc.");
         return false;
     }
     gradOutputShape = context->GetInputShape(OUT_BACKPROP_DESC);
     if (gradOutputShape == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(op_name, "out_backprop");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get out_backprop shape.");
         return false;
     }
     if (CONV_BACKPROP_SHAPE_DIM != gradOutputShape->GetOriginShape().GetDimNum()) {
@@ -604,9 +585,7 @@ static bool SetGradOutputDtypeBytes(const char* op_name, const gert::CompileTime
     runInfoV2.b_dtype = gradOutputDesc->GetDataType();
     int32_t b_dtype_bytes = ge::GetSizeByDataType(runInfoV2.b_dtype);
     if (b_dtype_bytes == -1) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(op_name, "out_backprop",
-                                              ge::TypeUtils::DataTypeToSerialString(runInfoV2.b_dtype).c_str(),
-                                              "Tensor dtype must have a defined byte size");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get filter_shape dtype size");
         return false;
     }
     runInfoV2.b_dtype_bytes = b_dtype_bytes;
@@ -654,21 +633,17 @@ static bool ValidateOutputDescBasic(const char* op_name, const gert::TilingConte
 {
     outputDesc = context->GetOutputDesc(OUTPUT_DESC);
     if (outputDesc == nullptr) {
-        ReportConvolutionTilingFailure(op_name, "ValidateOutputDescBasic: failed to get output desc.; actual=null, "
-                                                "required non-null framework metadata. Rebuild the operator context");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get output desc.");
         return false;
     }
     output_format = outputDesc->GetOriginFormat();
     outputShape = context->GetOutputShape(OUTPUT_DESC);
     if (outputShape == nullptr) {
-        ReportConvolutionTilingFailure(op_name, "ValidateOutputDescBasic: failed to get output shape.; actual=null, "
-                                                "required non-null framework metadata. Rebuild the operator context");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get output shape.");
         return false;
     }
     if (CONV_BACKPROP_SHAPE_DIM != outputShape->GetOriginShape().GetDimNum()) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "filter",
-                                     std::to_string(outputShape->GetOriginShape().GetDimNum()).c_str(),
-                                     std::to_string(CONV_BACKPROP_SHAPE_DIM).c_str());
+        CUBE_INNER_ERR_REPORT(op_name, "output origin shape dims is invalid.");
         return false;
     }
     return true;
@@ -736,9 +711,7 @@ static bool SetOutputDtypeBytes(const char* op_name, const gert::CompileTimeTens
     runInfoV2.c_dtype = outputDesc->GetDataType();
     int32_t c_dtype_bytes = ge::GetSizeByDataType(runInfoV2.c_dtype);
     if (c_dtype_bytes == -1) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(op_name, "filter",
-                                              ge::TypeUtils::DataTypeToSerialString(runInfoV2.c_dtype).c_str(),
-                                              "Tensor dtype must have a defined byte size");
+        CUBE_INNER_ERR_REPORT(op_name, "failed to get output_shape dtype size");
         return false;
     }
     runInfoV2.c_dtype_bytes = c_dtype_bytes;
@@ -882,10 +855,7 @@ static bool ValidatePadsAttr(const char* op_name, const gert::RuntimeAttrs* attr
                                  " ComputeNodeInfo must be initialized before attribute access."),
                 return false);
     pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
-    OP_CHECK_IF(pads == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(op_name, "pads",
-                                                         "Required attribute pads is missing from runtime attributes"),
-                return false);
+    OP_CHECK_IF(pads == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get pads from context fail."), return false);
     OP_CHECK_IF(pads->GetSize() != CONV_BACKPROP_PADS_DIM,
                 OP_LOGE_FOR_INVALID_LISTSIZE(op_name, "pads", std::to_string(pads->GetSize()),
                                              std::to_string(CONV_BACKPROP_PADS_DIM)),
