@@ -5,14 +5,11 @@
 | 产品 | 是否支持 |
 | :--- | :---: |
 | <term>Ascend 950PR&950DT系列产品</term> | √ |
-| <term>Ascend 350系列产品</term> | √ |
 | <term>Atlas A3系列产品</term> | √ |
 | <term>Atlas A2系列产品</term> | √ |
 | <term>Atlas 200I/500 A2推理产品</term> | × |
 | <term>Atlas推理系列产品</term> | × |
 | <term>Atlas训练系列产品</term> | × |
-
-> 说明：本目录仅交付 Ascend 950PR/950DT 与 Ascend 350 的 arch35 实现；Atlas A3/A2 的支持来自同版本 CANN 基线，不表示本目录新增了对应实现。
 
 ## 功能说明
 
