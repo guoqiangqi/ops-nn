@@ -10,7 +10,8 @@
 
 add_kernel_sources(
     KERNEL_SRC avg_pool_v2_apt.cpp
-    NPU_ARCH dav_3510 dav_5102 dav_9201
+    NPU_ARCH dav_3510 dav_9201
+    COMPUTE_UNITS mc62
     SIMPLIFIED_KEY 0
     IMPL_MODE high_performance,high_precision
     AUTO_SYNC false
