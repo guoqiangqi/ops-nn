@@ -103,11 +103,3 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_scatter](./examples/test_aclnn_scatter.cpp) | 通过[aclnnScatter&aclnnInplaceScatter](./docs/aclnnScatter&aclnnInplaceScatter.md)接口方式调用ScatterElementsV2算子。 |
-
-## ScatterReduce 内部 workspace 优化
-
-A2/A3 的 FP32 sum、`include_self=false` 首轴计算按特征列分块，每块保留该列的全部更新。块内复用 ScatterElementsV2 的首次命中状态，未命中位置保留 self。分块宽度结合输出行数、设备 Vector Core 数量及临时张量预算选择。
-
-该路径覆盖 ND 二维连续 self/src/out、INT32/INT64 连续索引或步长为 `[1,0]` 的展开索引，要求 index 与 src 同形、列数与 self 相同、输出行数至少 32768、更新元素至少 8×1024² 个。部分重叠存储及其他布局沿用通用路径。公共接口的参数开放由[需求 #7692](https://gitcode.com/cann/ops-nn/issues/7692)的后续 PR 完成。
-
-workspace 分块策略的边界用例纳入 `tests/ut/op_api/test_aclnn_scatter_reduce.cpp`，与 ScatterReduce API 用例一同执行。系统测试沿用 `tests/st/aclnnScatterReduce/` 的 ATK 配置与 executor。
