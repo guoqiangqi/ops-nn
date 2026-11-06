@@ -18,6 +18,11 @@
 #include "utils/init_global_memory.h"
 namespace AscendC {
 constexpr uint8_t VEC_FALG_ID = 5;
+#if (__CUBE_VECTOR_FUSION_ONLY__ || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+constexpr uint32_t MULTIPLE_AIV_TO_AIC = 1;
+#else
+constexpr uint32_t MULTIPLE_AIV_TO_AIC = 2;
+#endif
 
 enum class InitOutputFlag {
     NO_INIT = 0,
@@ -106,7 +111,7 @@ protected:
         uint64_t mSize = static_cast<uint64_t>(tilingData.hi) * tilingData.wi;
         uint64_t nSize = static_cast<uint64_t>(tilingData.cin);
         outputSize_ = mSize * nSize * tilingData.di * tilingData.batch;
-        coreNum_ = static_cast<uint32_t>(tilingData.coreNum);
+        coreNum_ = static_cast<uint32_t>(tilingData.coreNum) * MULTIPLE_AIV_TO_AIC;
     }
 };
 } // namespace AscendC
