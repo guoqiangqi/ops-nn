@@ -416,7 +416,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   - `quantScaleOptional`（aclTensor *,计算输入）：预留参数，暂未使用，固定传入空指针。
   - `quantOffsetOptional`（aclTensor *,计算输入）：预留参数，暂未使用，固定传入空指针。
   - `biasOptional`（aclTensor *,计算输入）：数据类型支持FLOAT16。维度支持1~6维，带batch时，输入shape需要为(batch，1，n)，batch要与x和weight的batch维度broadcast后的batch保持一致，不带batch时，输入shape需要为(n,)或(1, n)。
-  - `antiquantGroupSize`（int,计算输入）：表示反量化计算的分组大小，数据类型支持INT32。，batch可不存在，支持x与weight的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x的m一致，n与weight的n一致。
+  - `antiquantGroupSize`（int,计算输入）：数据类型支持FLOAT16。维度支持2~6维，shape支持(batch, m, n)，batch可不存在，支持x与weight的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x的m一致，n与weight的n一致。
   - `y`（aclTensor *,计算输出）：
 
 </details>

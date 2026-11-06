@@ -241,7 +241,7 @@ aclnnStatus aclnnBucketize(
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
 
-  ```Cpp
+```Cpp
   #include <iostream>
   #include <vector>
   #include "acl/acl.h"
