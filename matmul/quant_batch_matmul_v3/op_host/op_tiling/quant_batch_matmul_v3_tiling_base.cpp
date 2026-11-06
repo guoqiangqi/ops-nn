@@ -648,14 +648,17 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     if (inputParams_.scaleFormat == ge::FORMAT_FRACTAL_NZ) {
         const bool fp8Inputs = inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN &&
                                inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN;
+        const bool supportScaleNzArch = compileInfo_.npuArch == NpuArch::DAV_3510 ||
+                                        compileInfo_.npuArch == NpuArch::DAV_9201 ||
+                                        compileInfo_.npuArch == NpuArch::DAV_9202;
         OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || isTilingOut_ ||
-                            compileInfo_.npuArch != NpuArch::DAV_3510 || !IsTensorapiCapable() ||
+                            !supportScaleNzArch || !IsTensorapiCapable() ||
                             !(fp8Inputs || (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
                                             inputParams_.bDtype == ge::DT_FLOAT4_E2M1)) ||
                             !inputParams_.isMxPerGroup || inputParams_.groupSizeM != 1 ||
                             inputParams_.groupSizeN != 1 || inputParams_.groupSizeK != 32,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "ScaleNZ requires WeightNZ, DAV3510 Tensor API E4M3/E4M3 or E2M1/E2M1 "
+                                              "ScaleNZ requires WeightNZ, DAV3510/9201/9202 Tensor API E4M3/E4M3 or E2M1/E2M1 "
                                               "and groups 1/1/32."),
                         return false);
         OP_TILING_CHECK(!QuantBatchMatmul::CheckMxScaleNzShape(

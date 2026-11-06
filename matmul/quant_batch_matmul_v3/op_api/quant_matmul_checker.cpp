@@ -1513,7 +1513,9 @@ bool QuantMatmulChecker::CheckFormat() const
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: ScaleNZ requires NZ x2 (WeightNZ).", apiName_);
             return false;
         }
-        CHECK_RET(npuArch_ == NpuArch::DAV_3510 && (fp8Inputs || fp4Inputs) && x1Scale_ != nullptr &&
+        CHECK_RET((npuArch_ == NpuArch::DAV_3510 || npuArch_ == NpuArch::DAV_9201 ||
+                   npuArch_ == NpuArch::DAV_9202) &&
+                      (fp8Inputs || fp4Inputs) && x1Scale_ != nullptr &&
                       x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
                       x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0,
                   false);
