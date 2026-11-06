@@ -66,6 +66,21 @@ static inline bool CheckNotNull(AclnnAddmmTensor& addmmTensor)
     return true;
 }
 
+// alpha/beta 的零/一判定涉及两套精度，必须分别看：
+// 1) 选路判定（零分支、fmm/GemmV3 等无缩放语义的融合分支）以 aclScalar 的 double 权威值为准，
+//    并做精确比较。epsilon 容差会把 1e-8、1e-40 这类远小于 float epsilon、但确实可表示的非零
+//    系数误判为 0，从而选中丢弃输入或填零的计算图（见 issue #7894）。
+// 2) 乘法判定看实际下发给 kernel 的乘子：l0op::Muls/Axpy 只接受 float 标量，乘子恒为
+//    ToFloat() 的取值。因此当 float 乘子恰为 1.0f（如 double 上的 1+2^-24）时，乘法是恒等
+//    变换，直接走短路分支既不影响数值，也避免"判定为非一、却乘以 1.0f"带来的无收益 kernel
+//    下发；反之 float 乘子被截断为 0.0f 的非零系数（如 1e-46）仍保留真实乘法，使 NaN/Inf 按
+//    乘法规约传播，而不是切到丢弃该输入项的零分支。
+static inline bool IsZeroCoefficient(const aclScalar* coefficient) { return coefficient->ToDouble() == 0.0; }
+
+static inline bool IsUnitCoefficient(const aclScalar* coefficient) { return coefficient->ToDouble() == 1.0; }
+
+static inline bool IsIdentityMultiplier(const aclScalar* coefficient) { return coefficient->ToFloat() == 1.0f; }
+
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> dtypeSupportList = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
                                                                      op::DataType::DT_BF16};
@@ -242,7 +257,7 @@ static const aclTensor* AddProcess(const aclTensor* mulOut, const aclTensor* mat
 
     // 进行Add计算
     const aclTensor* addOut = nullptr;
-    if (alpha->ToDouble() == 1.0) {
+    if (IsIdentityMultiplier(alpha)) {
         addOut = reinterpret_cast<void*>(l0op::AddInplace) != nullptr && !isInplace ?
                      l0op::AddInplace(mulOutCasted, matmulOutCasted, executor) :
                      l0op::Add(mulOutCasted, matmulOutCasted, executor);
@@ -260,7 +275,7 @@ static const aclTensor* MulsProcess(const aclTensor* mat, const aclScalar* scala
     const aclTensor* mulsOut = nullptr;
     auto matContiguous = l0op::Contiguous(mat, executor);
     CHECK_RET(matContiguous != nullptr, nullptr);
-    if (scalar->ToDouble() == 1.0) {
+    if (IsIdentityMultiplier(scalar)) {
         mulsOut = matContiguous;
     } else {
         mulsOut = (reinterpret_cast<void*>(l0op::MulsInplace) != nullptr && isMulsInplace) ?
@@ -292,7 +307,7 @@ static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t c
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     const aclTensor* mulOut = nullptr;
-    if (addmmTensor.alpha->ToDouble() == 1.0) {
+    if (IsIdentityMultiplier(addmmTensor.alpha)) {
         mulOut = matmulOut;
     } else {
         mulOut = reinterpret_cast<void*>(l0op::MulsInplace) != nullptr ?
@@ -318,7 +333,7 @@ static const aclTensor* AddMatmulProcess(AclnnAddmmTensor& addmmTensor, int8_t c
     CHECK_RET(selfContiguous != nullptr, nullptr);
 
     const aclTensor* mulOut = nullptr;
-    if (addmmTensor.beta->ToDouble() == 1.0) {
+    if (IsIdentityMultiplier(addmmTensor.beta)) {
         mulOut = selfContiguous;
     } else {
         mulOut = l0op::Muls(selfContiguous, addmmTensor.beta->ToFloat(), uniqueExecutor);
@@ -652,12 +667,13 @@ public:
                                isSupportNpuArch);
 
         const aclTensor* castOut = nullptr;
-        if (beta->ToDouble() == 0.0) {
+        if (IsZeroCoefficient(beta)) {
             castOut = MatmulMulProcess(addmmTensor, cubeMathType, executor);
         } else if (useGemmFp32Add || useGemm16In32Out) {
             OP_LOGD("aclnnAddmmWeightNz run in ExecGemmV3WithAlphaBetaOp branch");
             castOut = ExecGemmV3WithAlphaBetaOp(self, mat1, mat2, alpha, beta, executor, enableGemm16In32Out);
-        } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha) && check16In32Output(mat1, mat2, out)) {
+        } else if (IsUnitCoefficient(alpha) && IsUnitCoefficient(beta) &&
+                   NeedToConvertBias(self, mat1, mat2, beta, alpha) && check16In32Output(mat1, mat2, out)) {
             OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
             auto biasMmOut = ExecMmOpWithBias(mat1, mat2, self, out, cubeMathType, executor, false, false);
             CHECK_RET(biasMmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -798,7 +814,7 @@ static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, con
         return false;
     }
     // fmm 的 add 无缩放语义：仅覆盖 alpha==1 && beta==1 (out = self + mat1@mat2)
-    if (alpha->ToDouble() != 1.0 || beta->ToDouble() != 1.0) {
+    if (!IsUnitCoefficient(alpha) || !IsUnitCoefficient(beta)) {
         return false;
     }
     // fmm x3 硬约束：self 必须已是完整 (M,N)，不支持 (n,)/(1,n) 广播（回退默认通路的广播链路）
@@ -906,7 +922,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
     }
 
     // alpha == 0 && beta == 0: neither input term participates in the result.
-    if (alpha->ToDouble() == 0.0 && beta->ToDouble() == 0.0) {
+    if (IsZeroCoefficient(alpha) && IsZeroCoefficient(beta)) {
         return std::make_shared<AddmmAlpha0Beta0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
     }
 
@@ -921,19 +937,23 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
     }
 
     // alpha == 0, 返回Beta self
-    if (alpha->ToDouble() == 0.0) {
+    if (IsZeroCoefficient(alpha)) {
         matmulGraph = std::make_shared<AddmmAlpha0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
     }
 
     // alpha != 0 && beta == 0
-    if (beta->ToDouble() == 0.0) {
+    if (IsZeroCoefficient(beta)) {
         matmulGraph = std::make_shared<AddmmBeta0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
     }
     // 以下全部是 alpha != 0 && beta != 0
 
-    if (NeedToConvertBias(self, mat1, mat2, beta, alpha) && check16In32Output(mat1, mat2, out)) {
+    // NeedToConvertBias 的目标图（matmul+bias）没有缩放语义，因此除共享 helper 自身的判定外，
+    // 这里再以 double 精确值确认 alpha/beta 恰为 1；共享 helper 被 aclnnAddbmm 复用，
+    // 不在本 PR 内改动其 epsilon 判定。
+    if (IsUnitCoefficient(alpha) && IsUnitCoefficient(beta) && NeedToConvertBias(self, mat1, mat2, beta, alpha) &&
+        check16In32Output(mat1, mat2, out)) {
         OP_LOGI("run in NeedToConvertBias branch");
         matmulGraph = std::make_shared<AddmmMmOpWithBiasGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType,
                                                                executor);
@@ -942,7 +962,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
 
     if (!isAclnnWeightNz) {
         MmOpInfo mmOpInfo;
-        if (alpha->ToDouble() == 1.0 && beta->ToDouble() == 1.0 && out->GetData() == self->GetData() &&
+        if (IsUnitCoefficient(alpha) && IsUnitCoefficient(beta) && out->GetData() == self->GetData() &&
             out->GetDataType() == op::DataType::DT_FLOAT && CheckGemmV3Support(mat1, mat2, mmOpInfo, cubeMathType)) {
             // 切换GemmV3算子条件：判断alpha和beta等于1 && self和out共地址 && shape属于支持范围 && 输出类型dtype=fp32
             matmulGraph = std::make_shared<AddmmGemmV3Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType,
