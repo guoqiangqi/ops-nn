@@ -129,19 +129,23 @@ ASCENDC_TPL_ARGS_DECL(
 // Dedicated tiling-key value CONV_SMALL_KERNEL_WEIGHT_PARTLOAD, selected with the highest
 // priority in Conv2dBaseTiling::GetSmallKernelVal(). Feature is dav-35-family + NZ weight
 // (FRACTAL_Z / FRACTAL_Z_C04) only: the block loader implements the [k1][n1][n0][k0] layout.
-// Conv2dSmallKernelWeightPartload does its own L1 buffering, so all key dimensions the kernel
-// does not consume are pinned by the tiling side to keep the instantiation space small; the
-// matching pinning lives in Conv2dBaseTiling::SetTilingKey().
+// FmapTiling/WeightTiling/L1PingPong/L0PingPong follow the tiling decision (part_load_weight
+// design); the kernel does not consume BatchOne/NoPad/SmallWeight/IsASWT, so the tiling side
+// still pins those to keep the instantiation space small.
 #if defined(__DAV_35_FAMILY__) && defined(FORMAT_FILTER) && \
     (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
 #define CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL()                                                                    \
     ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                               \
-        ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST, CONV_FMAP_TILING_FULLLOAD_AL1, CONV_FMAP_TILING_OTHER), \
-        ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST, CONV_WEIGHT_TILING_OTHER),                            \
-        ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST, CONV_L1_PINGPONG_ALL_CLOSE),                            \
-        ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST, CONV_L0_PINGPONG_ALL_CLOSE),                            \
+        ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST, CONV_FMAP_TILING_FULLLOAD_AL1,                         \
+                             CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0, CONV_FMAP_TILING_OTHER),                      \
+        ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST, CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0,          \
+                             CONV_WEIGHT_TILING_OTHER),                                                               \
+        ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST, CONV_L1_PINGPONG_ALL_CLOSE, CONV_L1_PINGPONG_AL1_OPEN, \
+                             CONV_L1_PINGPONG_BL1_OPEN, CONV_L1_PINGPONG_ALL_OPEN),                                  \
+        ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST, CONV_L0_PINGPONG_ALL_CLOSE, CONV_L0_PINGPONG_AL0_OPEN,  \
+                             CONV_L0_PINGPONG_BL0_OPEN, CONV_L0_PINGPONG_ALL_OPEN),                                   \
         ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST, CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),  \
-        ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST, CONV_GROUP_TYPE_NORMAL_CONV, CONV_GROUP_TYPE_ORI_GROUP_CONV, \
+        ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST, CONV_GROUP_TYPE_NORMAL_CONV,                           \
                              CONV_GROUP_TYPE_OPT_GROUP_CONV),                                                         \
         ASCENDC_TPL_UINT_SEL(EnableSmallChannel, ASCENDC_TPL_UI_LIST, CONV_ENABLE_SMALL_CHANNEL_CLOSE),               \
         ASCENDC_TPL_UINT_SEL(WeightUbTrans, ASCENDC_TPL_UI_LIST, CONV_WEIGHT_UB_TRANS_CLOSE),                         \

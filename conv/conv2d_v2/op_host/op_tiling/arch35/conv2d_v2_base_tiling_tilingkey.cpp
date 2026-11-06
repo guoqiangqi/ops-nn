@@ -169,7 +169,6 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
-    smallKernelAl1Full_ = false;
     if (IsSmallKernelBlocked()) {
         return CONV_NOT_SMALL_KERNEL;
     }
@@ -216,8 +215,9 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     //   - dav-35 family only (the kernel SEL/dispatch is compiled under __DAV_35_FAMILY__);
     //   - NZ weight (FRACTAL_Z) only: the block loader implements the [k1][n1][n0][k0] layout;
     //   - group conv supported in M mode only: the kernel runs the group-axis loop there
-    //     (NORMAL_CONV is a single iteration; ORI group advances one original group per
-    //     iteration, OPT group one packed fweight, enlarge tail included);
+    //     (NORMAL_CONV is a single iteration; OPT group advances one packed fweight per
+    //     iteration, enlarge tail included; ORI group does not occur on 3510 — all group
+    //     convs arrive as OPT fweights);
     //   - fmap/weight are the same dtype, or A16W8 (fp16 x int8): the tiling k0 follows the
     //     weight dtype, so kAL1/kBL1/kL0 stay weight-k0 aligned while the kernel drives the
     //     K loop by the fmap-aligned kTotalFmap_ and ceil-pads each weight block;
@@ -239,15 +239,15 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool dtypePairOk = descInfo_.fMapDtype == descInfo_.weightDtype ||
                        (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
                         descInfo_.weightDtype == ge::DataType::DT_INT8);
+    // ORI group is not supported: on 3510 the framework packs every group conv into fweights
+    // (OPT group); NORMAL_CONV runs a single group iteration.
     bool groupPartloadOk = flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV ||
                            (flagInfo_.mSplitModeFlag &&
-                            (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ||
-                             flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV));
+                            flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV);
     bool weightPartloadOk = !weightFull && archOk && groupPartloadOk &&
                             IsWeightNZFormat(descInfo_.weightFormat) && dtypePairOk && kSplitOk && fixpParamOk &&
                             biasParamOk && fmapCopyOk;
     if (weightPartloadOk) {
-        smallKernelAl1Full_ = al1Fullload;
         return CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
     }
 
@@ -453,13 +453,13 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
     if (tilingKeyPara_.smallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
-        // Conv2dSmallKernelWeightPartload does its own L1 buffering and consumes none of the
-        // schedule fields below, so they are pinned to keep the instantiation set small.
-        // Must stay in sync with CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL().
-        tilingKeyPara_.fmpTiling = smallKernelAl1Full_ ? CONV_FMAP_TILING_FULLLOAD_AL1 : CONV_FMAP_TILING_OTHER;
-        tilingKeyPara_.weightTiling = CONV_WEIGHT_TILING_OTHER;
-        tilingKeyPara_.l1PingPong = CONV_L1_PINGPONG_ALL_CLOSE;
-        tilingKeyPara_.l0PingPong = CONV_L0_PINGPONG_ALL_CLOSE;
+        // FmapTiling/WeightTiling/L1PingPong/L0PingPong follow the tiling decision (the
+        // dedicated SEL lists the natural value sets); only clamp the legacy FULLLOAD_BL1
+        // overwrite from ReSetTilingKeyPara's group-conv scene path, which the SEL does not
+        // include. The remaining fields are not consumed by the kernel and stay pinned.
+        if (tilingKeyPara_.weightTiling == CONV_WEIGHT_TILING_FULLLOAD_BL1) {
+            tilingKeyPara_.weightTiling = CONV_WEIGHT_TILING_OTHER;
+        }
         tilingKeyPara_.batchOne = CONV_MULTI_BATCH;
         tilingKeyPara_.noPad = CONV_HAS_PAD;
         tilingKeyPara_.smallWeight = CONV_NOT_SMALL_WEIGHT;

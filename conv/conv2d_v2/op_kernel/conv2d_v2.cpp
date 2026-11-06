@@ -173,9 +173,10 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
             constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
             // FM strategy (kept in sync with Conv2dSmallKernelWeightPartload::Init):
-            //   CHUNK when tiling itself chunks the fmap (kAL1 < full K);
-            //   SPLIT when the fmap is nominally full-load and Cin is large enough to halve
-            //         and double-buffer (M-mode only, like Conv2dSmallKernelParallelism);
+            //   SPLIT when tiling itself chunks the fmap (kAL1 < full K);
+            //   FULL_TO_SPLIT when the fmap is nominally full-load and Cin is large enough to
+            //                halve and double-buffer (M-mode only, like
+            //                Conv2dSmallKernelParallelism);
             //   FULL otherwise (whole core window resident, one FM buffer per spatial chunk).
             const uint32_t GK0Fmap = C0_SIZE / sizeof(DTYPE_X);
             const uint32_t cinFullFmap = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), GK0Fmap);
@@ -194,13 +195,13 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             }
             if (fmChunked) {
                 Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
-                                                isNHWCout, isHw, WpFmLoadMode::CHUNK>
+                                                isNHWCout, isHw, WpFmLoadMode::SPLIT>
                     op;
                 op.Init(tilingData);
                 op.Process(x, filter, bias, y, nullptr);
             } else if (fmSplit) {
                 Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
-                                                isNHWCout, isHw, WpFmLoadMode::SPLIT>
+                                                isNHWCout, isHw, WpFmLoadMode::FULL_TO_SPLIT>
                     op;
                 op.Init(tilingData);
                 op.Process(x, filter, bias, y, nullptr);

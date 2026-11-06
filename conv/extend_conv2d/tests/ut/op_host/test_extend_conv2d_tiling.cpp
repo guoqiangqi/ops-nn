@@ -1712,10 +1712,15 @@ void RunA16W8WeightPartloadCase(const A16W8WeightPartloadCase& tc, const char* c
     // The dedicated weight-partload small-kernel key must be selected.
     EXPECT_EQ((tilingKey >> 21) & 0x3, 3) << caseName << " smallKernel: " << ((tilingKey >> 21) & 0x3)
                                           << ", full key: " << tilingKey;
-    // Key fields pinned by SetTilingKey for the weight-partload key.
-    EXPECT_EQ((tilingKey >> 2) & 0x3, 2) << caseName << " weightTiling";   // CONV_WEIGHT_TILING_OTHER
-    EXPECT_EQ((tilingKey >> 4) & 0x3, 0) << caseName << " l1PingPong";     // ALL_CLOSE
-    EXPECT_EQ((tilingKey >> 9) & 0x3, 0) << caseName << " groupType";     // NORMAL_CONV
+    // FmapTiling/WeightTiling/L1PingPong/L0PingPong now follow the tiling decision — only
+    // assert they stay inside the dedicated SEL's value lists (FmapTiling <= 2,
+    // WeightTiling in {ONLY_N(1), OTHER(2)}, pingpong <= 3).
+    EXPECT_LE((tilingKey >> 0) & 0x3, 2) << caseName << " fmpTiling";
+    uint64_t weightTiling = (tilingKey >> 2) & 0x3;
+    EXPECT_TRUE(weightTiling == 1 || weightTiling == 2) << caseName << " weightTiling: " << weightTiling;
+    EXPECT_LE((tilingKey >> 4) & 0x3, 3) << caseName << " l1PingPong";
+    EXPECT_LE((tilingKey >> 6) & 0x3, 3) << caseName << " l0PingPong";
+    EXPECT_EQ((tilingKey >> 9) & 0x3, 0) << caseName << " groupType";     // NORMAL_CONV (groups == 1)
     // A16W8: tiling k0 follows the int8 weight (32), weightKSize = ceil(ci/32)*kh*kw*32.
     uint64_t weightKSize = ((tc.cin + 31) / 32) * tc.kH * tc.kW * 32;
     bool kPartload = tilingParam.kBL1 < weightKSize;

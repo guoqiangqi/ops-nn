@@ -16,26 +16,28 @@
 //
 // Scope (kept in sync with Conv2dBaseTiling::GetSmallKernelVal):
 //   - dav-35 family only; NZ weight (FRACTAL_Z) only; group conv supported in M mode
-//     (NORMAL_CONV runs a single group iteration; ORI group advances one original group
-//     per iteration, OPT group one packed fweight, enlarge tail included — the M-mode
-//     group loop mirrors Conv2dSmallKernelParallelism::ProcessMMode).
+//     (NORMAL_CONV runs a single group iteration; OPT group advances one packed fweight per
+//     iteration, enlarge tail included — the M-mode group loop mirrors
+//     Conv2dSmallKernelParallelism::ProcessMMode; ORI group does not occur on 3510: every
+//     group conv arrives as OPT fweights). Multi-batch A16W8 is allowed (the legacy
+//     single-batch guard was dropped upstream in 80f6f02f6).
 //   - fmap/weight same dtype, or A16W8 (fp16 fmap x int8 weight). For A16W8 the tiling k0
 //     follows the weight dtype (32), so kAL1/kBL1/kL0 stay 32-aligned while the kernel drives
 //     the K loop by the fmap-aligned kTotalFmap_ and ceil-pads every weight copy to GK0 (32),
 //     mirroring Conv2dSmallKernel::MmadAccumulateTile.
 //   - pad <= kernel, no weight-UB-trans, no C04, innerBatch == 1 (enforced by
-//     IsSmallKernelBlocked); multi-batch A16W8 is allowed (the legacy single-batch guard was
-//     dropped upstream in 80f6f02f6); bias / vector fixp params stay fully loaded in L1.
+//     IsSmallKernelBlocked); bias / vector fixp params stay fully loaded in L1.
 //
 // The fmap load strategy is a compile-time template parameter (WpFmLoadMode) so this single
-// template cross-cuts the three fmap strategies of the legacy small kernels:
-//   FULL  - fmap fully resident (kAL1 covers the whole K), one FM buffer per spatial chunk
-//           (legacy Conv2dSmallKernel);
-//   CHUNK - fmap reloaded in kAL1-sized chunks (kAL1 < full K), double-buffered ping-pong
-//           (legacy Conv2dSmallKernelFmPartload);
-//   SPLIT - fmap nominally full-load, but the kernel proactively splits Cin in halves/quarters
-//           and double-buffers, so FM loads overlap with MMAD (legacy
-//           Conv2dSmallKernelParallelism "full-load turned split").
+// template cross-cuts the three fmap strategies of the legacy small kernels (names follow the
+// tiling-section design in part_load_weight.txt):
+//   FULL         - fmap fully resident in L1 (kAL1 covers the whole K), one FM buffer per
+//                  spatial chunk (legacy Conv2dSmallKernel);
+//   SPLIT        - fmap split-loaded in kAL1-sized chunks (kAL1 < full K), double-buffered
+//                  ping-pong (legacy Conv2dSmallKernelFmPartload);
+//   FULL_TO_SPLIT- fmap nominally full-load, but the kernel proactively splits Cin in
+//                  halves/quarters and double-buffers, so FM loads overlap with MMAD (legacy
+//                  Conv2dSmallKernelParallelism "full-load turned split").
 //
 // The weight is reloaded per (K block, N tile) and double-buffered when the tiling reserved a
 // BL1 ping-pong (pBufferFlag bit 4), prefetching block k+1 while block k is in MMAD. The K loop
@@ -52,8 +54,8 @@ using namespace AscendC;
 
 enum class WpFmLoadMode : uint8_t {
     FULL,
-    CHUNK,
     SPLIT,
+    FULL_TO_SPLIT,
 };
 
 // Event ids (all <= 7; flags are per (src,dst) pipe pair, so equal ids on different pairs are
@@ -147,7 +149,7 @@ private:
     uint32_t nBlkCnt_ = 0;   // number of weight N blocks
     uint32_t n1Tile_ = 0;    // max N per L0 tile in n0 units
     uint32_t nTileStep_ = 0; // max N per L0 tile in elements
-    uint32_t fmBufCnt_ = 1;  // FM L1 buffers: 1 (FULL) / 2 (CHUNK, SPLIT)
+    uint32_t fmBufCnt_ = 1;  // FM L1 buffers: 1 (FULL) / 2 (SPLIT, FULL_TO_SPLIT)
     uint32_t wtBufCnt_ = 1;  // weight L1 buffers, from pBufferFlag BL1 ping-pong bit
     uint32_t bl1BufBytes_ = 0;
     bool btUsed_ = false;    // bias table already written at least once
@@ -211,7 +213,8 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
     if constexpr (FmMode == WpFmLoadMode::FULL) {
         kStep_ = fullK;
         this->cinL1_ = AlignB(static_cast<uint32_t>(tiling.singleCoreCi), this->GK0Fmap);
-    } else if constexpr (FmMode == WpFmLoadMode::CHUNK) {
+    } else if constexpr (FmMode == WpFmLoadMode::FULL_TO_SPLIT) {
+        // SPLIT: tiling itself chunked the fmap (kAL1 < full K).
         uint32_t kStepRaw = tiling.kAL1 < tiling.kBL1 ? static_cast<uint32_t>(tiling.kAL1) :
                                                         static_cast<uint32_t>(tiling.kBL1);
         if (kStepRaw == 0) {
@@ -225,7 +228,7 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
         }
         kStep_ = static_cast<uint32_t>(this->cinL1_) * kernelHxW;
     } else {
-        // SPLIT: fmap is fully resident in tiling's view (kAL1 >= fullK), but the kernel
+        // FULL_TO_SPLIT: fmap is fully resident in tiling's view (kAL1 >= fullK), but the kernel
         // proactively halves Cin and double-buffers so FM loads overlap with MMAD. The half is
         // floor-aligned in fmap units so 2 * kStep_ never exceeds the reserved full-load
         // budget. The dispatcher selects SPLIT only when this half is non-degenerate.
@@ -252,7 +255,7 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
         return;
     }
 
-    // Buffer counts: FM is double-buffered for CHUNK/SPLIT (the tiling reserved 2 x kAL1, or
+    // Buffer counts: FM is double-buffered for SPLIT/FULL_TO_SPLIT (the tiling reserved 2 x kAL1, or
     // the full window which two half splits still fit into); FULL keeps a single buffer and
     // reloads per spatial chunk, protected by the MTE1 completion instead of release flags.
     fmBufCnt_ = (FmMode == WpFmLoadMode::FULL) ? 1 : 2;
