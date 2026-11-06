@@ -41,6 +41,8 @@ namespace ge {
  * Compatible with the ONNX operator GlobalLpPool.
  *
  * @par Restrictions:
+ * Warning: THIS FUNCTION IS DEPRECATED.
+ * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
  * p must be a finite non-zero value. Values 0, +inf, -inf and NaN are illegal and are rejected by Host Tiling.
  * Positive and negative finite values both follow the Lp-norm formula and have defined semantics.
  */
