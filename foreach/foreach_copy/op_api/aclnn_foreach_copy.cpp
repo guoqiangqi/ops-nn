@@ -82,8 +82,8 @@ static inline bool CheckDtypeValid(const aclTensorList* x, const aclTensorList* 
 {
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for npu arch %d is not implemented",
+                static_cast<int32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
         return false;
     }
 
