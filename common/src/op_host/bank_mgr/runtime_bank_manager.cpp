@@ -304,6 +304,8 @@ Status RuntimeBankManager::Query(const void* src, size_t src_len, const std::str
                                  tuningtiling::TuningTilingDefPtr& tiling)
 {
     RTKB_CHECK(src == nullptr, CANNKB_LOGE("Src is nullptr!"), return FAILED);
+    // Reject oversized keys before taking the read lock, so a failed query cannot block bank initialization.
+    RTKB_CHECK(src_len > UINT32_MAX, CANNKB_LOGE("src_len is invaild!"), return FAILED);
     rwlock_.rdlock();
     const auto bank_prefix = plat.soc_version + std::to_string(plat.core_num);
     auto bank_ids = GetAllOpBankId(optype, bank_prefix);
@@ -313,7 +315,6 @@ Status RuntimeBankManager::Query(const void* src, size_t src_len, const std::str
         rwlock_.rdlock();
         bank_ids = GetAllOpBankId(optype, bank_prefix);
     }
-    RTKB_CHECK(src_len > UINT32_MAX, CANNKB_LOGE("src_len is invaild!"), return FAILED);
     const uint32_t ky = CommonHash(src, static_cast<uint32_t>(src_len));
     for (const auto& id : bank_ids) {
         const uint32_t pid = SystemUtils::GetPid();
