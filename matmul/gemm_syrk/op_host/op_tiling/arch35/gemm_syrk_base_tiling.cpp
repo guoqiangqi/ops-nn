@@ -167,14 +167,11 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     const uint64_t kL1 = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, BASIC_BLOCK_SIZE_16);
     uint64_t l1BlockMax = compileInfo_.l1Size / DB_SIZE / (NUM_TWO * args_.aDtypeSize * kL1);
     l1BlockMax = (l1BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
-    // The byte budget is a block^2 element CAPACITY (the L0A NZ tile is
-    // block^2 * dtype): convert to a block side length through the
-    // floor-sqrt of the ping-pong half capacity only, otherwise the cap
-    // never binds and the L0A NZ tile blows the ping-pong half (on-chip
-    // address out of bounds, flaky multi-launch hangs). Dividing by baseK
-    // before the sqrt double-counts the K extent and over-shrinks the
-    // block (e.g. 16384 -> 1024 -> 32 instead of 128), costing ~10x perf.
-    uint64_t l0BlockMax = SyrkFloorSqrt16(compileInfo_.l0ASize / NUM_TWO / args_.aDtypeSize);
+    // One L0A/L0B slot holds a (block, baseK) tile, so the ping-pong half
+    // capacity is block * baseK * dtype <= L0ASize / 2. The symmetric block
+    // side limit is therefore (L0ASize / 2 / dtype) / baseK, not its sqrt.
+    uint64_t l0BlockMax = compileInfo_.l0ASize / NUM_TWO / args_.aDtypeSize / runInfo_.baseK;
+    l0BlockMax = (l0BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
 
     const uint64_t hardCap = std::min({mAlign, nAlign, l0cBlockMax, l1BlockMax, l0BlockMax});
     const uint64_t coreBudget = std::min<uint64_t>(runInfo_.usedCoreNum, compileInfo_.aicNum);
