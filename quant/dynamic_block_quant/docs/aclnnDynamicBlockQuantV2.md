@@ -209,10 +209,11 @@ aclnnStatus aclnnDynamicBlockQuantV2(
 
   <!-- npu="A3,910b" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - 参数`x`的数据类型仅支持FLOAT16、BFLOAT16。
     - 参数`roundModeOptional`只支持rint。
     - 参数`dstType`仅支持取值2，代表INT8。
     - 参数`rowBlockSize`仅支持取值1。
-    - 参数`colBlockSize`仅支持取值1或128。
+    - 参数`colBlockSize`仅支持取值128。
     - 参数`dstTypeMax`仅支持取值0。
     - 参数`yOut`的数据类型仅支持INT8。
   <!-- end id7 -->
@@ -251,12 +252,9 @@ aclnnStatus aclnnDynamicBlockQuantV2(
       <td>传入的x、yOut或scaleOut为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="1">161002</td>
       <td>输入或输出数据格式或数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>输入或输出数据的shape不在支持的范围之内。</td>
     </tr>
   </tbody></table>
 

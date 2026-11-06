@@ -110,24 +110,6 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckExtraOutputDtype() const
     return true;
 }
 
-bool QuantBatchMatmulV3CheckerArch9201::CheckExtraBiasConstraint(const gert::Shape& scaleShape,
-                                                                 const gert::StorageShape* pertokenShape) const
-{
-    OP_TILING_CHECK(
-        (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
-         inputParams_.aDtype == ge::DT_HIFLOAT8) &&
-            inputParams_.scaleDtype == ge::DT_FLOAT &&
-            static_cast<uint64_t>(scaleShape.GetDim(0)) == inputParams_.nSize && inputParams_.nSize != 1UL &&
-            pertokenShape != nullptr && inputParams_.perTokenScaleDtype == ge::DT_FLOAT &&
-            pertokenShape->GetStorageShape().GetDim(0) == 1L && inputParams_.mSize != 1UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "When input dtype is FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8 with per-channel FLOAT scale (dim 0 equals n) "
-            "and per-tensor FLOAT pertokenScale (dim 0 equals 1), bias is not supported."),
-        return false);
-    return true;
-}
-
 bool QuantBatchMatmulV3CheckerArch9201::CheckExtraShapeValid(const gert::Shape& scaleShape,
                                                              const gert::StorageShape* pertokenShape,
                                                              const std::vector<int64_t>& dimValueOfMKN) const
@@ -250,13 +232,14 @@ groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32.",
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
     OP_TILING_CHECK(!Hif4ScaleShapeCheck(scaleShape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
-    // hif4 场景下不支持 k 轴为 2
-    OP_TILING_CHECK(inputParams_.kSize == 2,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "When the dtype of input is HIFLOAT4, the K dimension must not be 2. Actual "
-                                          "x1 inner axis shape is [%ld], x2 inner axis shape is [%ld].",
-                                          dimValueOfMKN[0], dimValueOfMKN[2]),
-                    return false);
+    // hif4 场景下 K 需大于 2（与 aclnn/torch 接口约束一致，K<=2 时无法判断是否转置）
+    OP_TILING_CHECK(
+        inputParams_.kSize <= 2UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When the dtype of input is HIFLOAT4, the K dimension must be greater than 2. "
+                              "Actual x1 inner axis shape is [%ld], x2 inner axis shape is [%ld].",
+                              dimValueOfMKN[0], dimValueOfMKN[2]),
+        return false);
     OP_TILING_CHECK(
         (dimValueOfMKN[2] % 2 != 0 || dimValueOfMKN[0] % 2 != 0),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,

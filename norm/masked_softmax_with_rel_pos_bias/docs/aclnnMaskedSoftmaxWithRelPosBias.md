@@ -180,9 +180,14 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>传入的x、attenMaskOptional、relativePosBias或out是空指针。</td>
     </tr>
     <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>传入的x、attenMaskOptional（非空时）、relativePosBias或out的数据类型不在支持的范围之内，或与x的数据类型不一致。</td>
+    </tr>
+    <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>入参或者出参的数据类型、数据格式或shape不在支持的范围之内。</td>
+      <td>输入或输出的shape不匹配或者不在支持的维度范围内。</td>
     </tr>
   </tbody></table>
 
@@ -235,9 +240,6 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
 
 - 数据类型约束：
   - x仅支持FLOAT、FLOAT16、BFLOAT16；attenMaskOptional（非空时）、relativePosBias、out的数据类型必须与x一致，不一致时算子报错。
-
-- 数据格式约束：
-  - x、attenMaskOptional、relativePosBias、out仅支持ND格式。
 
 - 属性值域约束：
   - scaleValue必须为有限值（支持NaN、+Inf、-Inf以外的任意DOUBLE值），传入NaN或±Inf时算子报错。
