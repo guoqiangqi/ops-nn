@@ -45,7 +45,11 @@ _CUBE_MATH_USE_FP32_ADD = 4
 
 
 def _apply_cube_type(x1, x2, cubeMathType):
-    """USE_FP16: fp32 inputs are truncated to fp16 before the mm."""
+    """USE_FP16: fp32 inputs are truncated to fp16 before the mm.
+
+    TTK Promote（升精度真值比对）会把 fp32 输入提升为 fp64 再喂 golden，
+    fp64→fp32 语义还原见 _restore_semantic_fp32；这里只处理未提升的 fp32。
+    """
     if cubeMathType is None or int(cubeMathType) != _CUBE_MATH_USE_FP16:
         return x1, x2
     if x1 is not None and x1.dtype == np.float32:
@@ -55,12 +59,42 @@ def _apply_cube_type(x1, x2, cubeMathType):
     return x1, x2
 
 
+def _restore_semantic_fp32(x1, x2):
+    """TTK Promote 反推：fp64 输入的语义 dtype 必为 fp32（映射无歧义，
+    float32→float64 是唯一升到 fp64 的路径），无损还原。"""
+    if x1 is not None and x1.dtype == np.float64:
+        x1 = x1.astype(np.float32)
+        if x2 is not None and x2.dtype == np.float64:
+            x2 = x2.astype(np.float32)
+        return x1, x2, True
+    return x1, x2, False
+
+
 def _kernel_bmm(x1, x2, *, cubeMathType, out_dtype, **kwargs):
-    """Run the kernel-level mm golden; HF32 impl mode for cmt in {1, 3}."""
+    """Run the kernel-level mm golden; HF32 impl mode for cmt in {1, 3}.
+
+    HF32(1/3)/USE_FP16(2) 的输入截断/降级是 cubeMathType 的算子精度语义，
+    属于真值的一部分（"HF32 输入 + 高精度累加"），必须保留。TTK Promote 把
+    fp32 输入升成 fp64 后 kernel golden 的 fp32 判定失效，故在语义还原后
+    显式执行截断/降级。
+    """
     kernel_kwargs = dict(kwargs)
     if out_dtype:
         kernel_kwargs["output_dtypes"] = [out_dtype]
     cube_math_type = 0 if cubeMathType is None else int(cubeMathType)
+    x1, x2, is_semantic_fp32 = _restore_semantic_fp32(x1, x2)
+    if is_semantic_fp32 and cube_math_type in (
+        _CUBE_MATH_FP32_DOWN,
+        _CUBE_MATH_USE_HF32,
+    ):
+        x1 = _util.hf32_truncate_np(x1)
+        x2 = _util.hf32_truncate_np(x2)
+    elif is_semantic_fp32 and cube_math_type == _CUBE_MATH_USE_FP16:
+        x1 = x1.astype(np.float16)
+        x2 = x2.astype(np.float16)
+    # 截断已显式完成；kernel golden 的 opImplMode 截断对已截断输入幂等无害，
+    # 对 fp16/bf16（升精度后 fp32）输入则为空操作（低精度值在 HF32 域可精确
+    # 表示），保持原映射不变。
     op_impl_mode = (
         _OP_IMPL_HF32
         if cube_math_type in (_CUBE_MATH_FP32_DOWN, _CUBE_MATH_USE_HF32)
@@ -114,7 +148,14 @@ class AclnnMmTestSpec(AclnnMatmulTestSpec):
 
 
 class AclnnAddmmTestSpec:
-    compare = _util.isclose_compare
+    """升精度真值比对：不声明自定义 compare，走 TTK 按输出 dtype 路由的
+    生态标准判据 mix_tolerance（bf16 rtol=2^-7 / fp16 rtol=2^-10 / fp32
+    rtol=2^-13 + 32*ULP 动态上限 + 99% 匹配率），并以 mixed 判据触发的
+    Promote 机制（输入升精度 bf16->fp32 / fp32->fp64 喂 golden）获得
+    高精度真值；NPU 侧 fmm 高性能路径（acc 舍回 C 域融合）与真值的
+    1-2 ULP 合法差异由生态容差覆盖。此前 isclose_compare + CSV legacy
+    rtol=0.001 对 bf16 输出天生无法覆盖 ULP 级舍入差异（bf16 ULP 相对
+    精度 ~2^-8），fmm 路由后必然超差。"""
 
     @staticmethod
     def _upper_dtype(mat1_dtype, mat2_dtype, cube_math_type):
