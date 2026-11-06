@@ -522,8 +522,11 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
                                   self->ctx.tiling_->backpropPadRight >= 0) ||
                                  (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
+            // kIter上限=KFAST_MAX_KITER(kp预计算表容量): 超容量的用例进门后
+            // PreComputeKParams必然回退原路径, 白付Phase1参数计算, 直接在准入拦截
             v2Active = !self->ctx.enableSplitK_ && !self->ctx.curEnableFullLoad_ && self->ctx.tiling_->al1Pbuffer > 1 &&
-                       self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER && v2PadOk;
+                       self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER &&
+                       self->ctx.kIter_ <= KFAST_MAX_KITER && v2PadOk;
         }
     }
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
@@ -1101,8 +1104,9 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 // 跨块预取特性门控(供块类在调用PrefetchNextRoundA1Head之前前置判断):
 // 不满足时整块跳过下一块参数预计算, 避免白付索引换入换出/偏移重算的标量开销。
 // 与ArmCrossBlockPreload内部的完整门控保持一致(在相同时间点读相同ctx字段)。
-// loadB2Condition为REVERSE_ONLY时B侧MTE2快(连续布局), 仅L0C乒乓(fixpipe短)
-// 才可能暴露MTE2边界, 否则跳过; 转置布局(TRANSPOSE_AND_REVERSE/ONLY)B侧MTE2慢, 放开。
+// 各 loadB2Condition 布局(REVERSE_ONLY/TRANSPOSE_*)均放开: REVERSE_ONLY 曾按
+// "B侧MTE2快, 仅L0C乒乓才可能暴露MTE2边界" 保守关闭 cl0Pbuffer<=1 场景,
+// 板测 memory-bound 用例(大kIter)在该场景预取仍有实际收益, 对齐主线放开。
 template <class Intf>
 static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
@@ -1112,11 +1116,6 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                   Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && preloadXTypeOk &&
                   !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
-            if (self->ctx.tiling_->cl0Pbuffer <= 1) {
-                return false;
-            }
-        }
         return !(self->ctx.enableSplitK_ || self->ctx.curEnableFullLoad_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                  self->ctx.tiling_->bl1Pbuffer <= 1);
     }
