@@ -36,7 +36,12 @@ class TorchMmTestSpec(TorchMatmulTestSpec):
 
 
 class TorchAddmmTestSpec:
-    compare = _util.isclose_compare
+    """升精度真值比对：golden 内部自行升精度（低精度输入 upcast fp32/fp64
+    计算，见 AclnnAddmmTestSpec），不依赖 TTK Promote（e2e 通道 golden 收到
+    的是原始 dtype 输入）；不声明自定义 compare，走按输出 dtype 路由的
+    mix_tolerance 生态容差（bf16 rtol=2^-7 等），覆盖 NPU 侧 fmm 高性能
+    路径 acc 舍回 C 域的 ULP 级合法差异（isclose_compare + legacy rtol=0.001
+    对 bf16 输出天生无法覆盖 ULP 级舍入差异）。"""
 
     @staticmethod
     def golden(input, mat1, mat2, *, beta=1.0, alpha=1.0, out=None, **kwargs):

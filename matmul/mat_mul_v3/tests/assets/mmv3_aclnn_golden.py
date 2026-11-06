@@ -11,10 +11,15 @@
 # ----------------------------------------------------------------------------
 """ACLNN golden specs backed by MatMulV3.
 
-The addmm golden mirrors the host-side graph selection of aclnnAddmm: bias
-foldable into the cube (or 16-in-32-out) runs in fp32 with a single final
-rounding; other cases take the vector path where the mm result is rounded
-once and then combined by one fused Axpy/Add rounding at the promoted dtype.
+Addmm golden follows the promote-then-round reference-value scheme (same idea
+as the cann-asc-devkit smoke framework): low-precision inputs are computed in
+a wider domain (fp16/bf16 -> fp32, fp32 -> fp64; done by TTK Promote under
+the mixed standard) and the result is rounded once to the declared output
+dtype. cubeMathType input precision contracts (HF32 truncation for 1/3, fp16
+downgrade for 2) are part of the reference value. Only host-graph semantic
+branches (alpha==0 / beta==0 term elision) are kept; implementation-level
+rounding differences of the NPU side are absorbed by the mix_tolerance
+per-dtype ecosystem tolerances.
 
 Naming rules: variables reuse the API parameter names (self/mat1/mat2/out/
 cubeMathType) wherever applicable; numpy arrays carry the _np suffix; dtype
@@ -41,7 +46,6 @@ _OP_IMPL_HF32 = 0x40
 _CUBE_MATH_FP32_DOWN = 1
 _CUBE_MATH_USE_FP16 = 2
 _CUBE_MATH_USE_HF32 = 3
-_CUBE_MATH_USE_FP32_ADD = 4
 
 
 def _apply_cube_type(x1, x2, cubeMathType):
@@ -148,142 +152,44 @@ class AclnnMmTestSpec(AclnnMatmulTestSpec):
 
 
 class AclnnAddmmTestSpec:
-    """升精度真值比对：不声明自定义 compare，走 TTK 按输出 dtype 路由的
-    生态标准判据 mix_tolerance（bf16 rtol=2^-7 / fp16 rtol=2^-10 / fp32
-    rtol=2^-13 + 32*ULP 动态上限 + 99% 匹配率），并以 mixed 判据触发的
-    Promote 机制（输入升精度 bf16->fp32 / fp32->fp64 喂 golden）获得
-    高精度真值；NPU 侧 fmm 高性能路径（acc 舍回 C 域融合）与真值的
-    1-2 ULP 合法差异由生态容差覆盖。此前 isclose_compare + CSV legacy
-    rtol=0.001 对 bf16 输出天生无法覆盖 ULP 级舍入差异（bf16 ULP 相对
-    精度 ~2^-8），fmm 路由后必然超差。"""
-
-    @staticmethod
-    def _upper_dtype(mat1_dtype, mat2_dtype, cube_math_type):
-        """Upper dtype of the mm op (host MatMulRule promote table)."""
-        if cube_math_type == _CUBE_MATH_USE_FP16:
-            return np.float16
-        if mat1_dtype == np.float32 or mat2_dtype == np.float32:
-            return np.float32
-        if mat1_dtype == _util.np_bfloat16 and mat2_dtype == _util.np_bfloat16:
-            return _util.np_bfloat16
-        if mat1_dtype == np.float16 and mat2_dtype == np.float16:
-            return np.float16
-        return np.float32
-
-    @staticmethod
-    def _need_fp32_out(mat1_dtype, mat2_dtype, out_dtype, cube_math_type):
-        """Mirrors NeedEnableFp32Output for the fused (bias-free) mm."""
-        both_inputs_low_precision = (
-            mat1_dtype == np.float16 and mat2_dtype == np.float16
-        ) or (mat1_dtype == _util.np_bfloat16 and mat2_dtype == _util.np_bfloat16)
-        return both_inputs_low_precision and (
-            out_dtype == "float32" or cube_math_type == _CUBE_MATH_USE_FP32_ADD
-        )
-
-    @staticmethod
-    def _bias_can_fold(bias_np, mat1_dtype, mat2_cols, alpha, beta):
-        """Mirrors NeedToConvertBias/CheckDtypeSupportBias (no split-K on 3510)."""
-        if abs(beta - 1.0) > _FP32_EPS or abs(alpha - 1.0) > _FP32_EPS:
-            return False
-        is_bias_vector = bias_np.ndim == 1 and bias_np.shape[0] == mat2_cols
-        is_bias_row = (
-            bias_np.ndim == 2
-            and bias_np.shape[0] == 1
-            and bias_np.shape[1] == mat2_cols
-        )
-        if not (is_bias_vector or is_bias_row):
-            return False
-        if mat1_dtype == _util.np_bfloat16:
-            return bias_np.dtype in (_util.np_bfloat16, np.float32)
-        return bias_np.dtype in (mat1_dtype, np.float32)
+    """升精度真值 golden（对齐 cann-asc-devkit 冒烟框架 aclnnAddmm 的标杆思路）：
+    低精度输入升精度（fp16/bf16->fp32、fp32->fp64，由 TTK mixed 判据的 Promote
+    机制完成）在高精度域计算 alpha*(mat1@mat2)+beta*self，结果一次性截回 CSV
+    声明的输出 dtype；HF32(cmt 1/3)/USE_FP16(cmt 2) 的输入截断/降级是
+    cubeMathType 的算子精度契约，作为真值一部分在 _kernel_bmm 内保留。
+    NPU 侧实现级舍入行为（fmm 高性能 acc 舍回 C 域融合、向量拼接链路等）
+    与真值的 ULP 级合法差异由 mix_tolerance 生态容差分档覆盖
+    （bf16 rtol=2^-7 / fp16 rtol=2^-10 / fp32 rtol=2^-13 + 32*ULP 动态上限）。
+    alpha==0 / beta==0 是 host 图语义（mm 项 / self 项被整体忽略，不传播
+    NaN），不属于实现行为，保留为显式分支。"""
 
     @staticmethod
     def golden(
         self, mat1, mat2, beta=1.0, alpha=1.0, out=None, cubeMathType=0, **kwargs
     ):
         self_np, mat1_np, mat2_np = _util.to_numpy(self, mat1, mat2)
-        mat1_dtype, mat2_dtype = mat1_np.dtype, mat2_np.dtype
         mat1_np, mat2_np = _apply_cube_type(mat1_np, mat2_np, cubeMathType)
-        cube_math_type = 0 if cubeMathType is None else int(cubeMathType)
         out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
         alpha = float(alpha)
         beta = float(beta)
+        matmul_shape = (mat1_np.shape[-2], mat2_np.shape[-1])
 
         if abs(alpha) <= _FP32_EPS:
-            # alpha == 0: output is beta * self broadcast to the mm shape
-            bias_term = self_np
-            if abs(beta - 1.0) > _FP32_EPS:
-                bias_term = (bias_term.astype(np.float32) * np.float32(beta)).astype(
-                    bias_term.dtype
-                )
-            matmul_shape = (mat1_np.shape[-2], mat2_np.shape[-1])
-            bias_term = np.broadcast_to(bias_term, matmul_shape)
-            return (
-                _util.cast_output_dtype(bias_term, out_dtype)
-                if out_dtype
-                else bias_term
-            )
-
-        matmul_result = _kernel_bmm(
-            mat1_np, mat2_np, cubeMathType=cubeMathType, out_dtype=None, **kwargs
-        )
-        enable_fp32_out = AclnnAddmmTestSpec._need_fp32_out(
-            mat1_dtype, mat2_dtype, out_dtype, cube_math_type
-        )
-        matmul_out_dtype = (
-            np.float32
-            if enable_fp32_out
-            else AclnnAddmmTestSpec._upper_dtype(mat1_dtype, mat2_dtype, cube_math_type)
-        )
-
-        if abs(beta - 0.0) <= _FP32_EPS:
-            # beta == 0: output is alpha * mm, rounded once to the mm dtype
-            matmul_out = matmul_result.astype(matmul_out_dtype)
-            if abs(alpha - 1.0) > _FP32_EPS:
-                matmul_out = (matmul_out.astype(np.float32) * np.float32(alpha)).astype(
-                    matmul_out.dtype
-                )
-            return (
-                _util.cast_output_dtype(matmul_out, out_dtype)
-                if out_dtype
-                else matmul_out
-            )
-
-        if (
-            AclnnAddmmTestSpec._bias_can_fold(
-                self_np, mat1_dtype, mat2_np.shape[-1], alpha, beta
-            )
-            or enable_fp32_out
-        ):
-            # bais inside the cube / 16-in-32-out: fp32 accumulation,
-            # a single rounding to the output dtype
-            add_result = matmul_result.astype(np.float32) + self_np.astype(np.float32)
-            return (
-                _util.cast_output_dtype(add_result, out_dtype)
-                if out_dtype
-                else add_result
-            )
-
-        # generic vector path: mm rounded once, then one fused Axpy/Add
-        # rounding at the promoted dtype
-        matmul_out = matmul_result.astype(matmul_out_dtype)
-        bias_term = self_np
-        if abs(beta - 1.0) > _FP32_EPS:
-            bias_term = (bias_term.astype(np.float32) * np.float32(beta)).astype(
-                bias_term.dtype
-            )
-        combined_fp32 = matmul_out.astype(np.float32) * np.float32(
-            alpha
-        ) + bias_term.astype(np.float32)
-        if (
-            bias_term.dtype == np.float32
-            or matmul_out.dtype == np.float32
-            or bias_term.dtype != matmul_out.dtype
-        ):
-            combined = combined_fp32
+            # alpha == 0: mm term ignored (host AddmmAlpha0Graph), out = beta * self
+            result = np.broadcast_to(self_np, matmul_shape).astype(
+                np.float64
+            ) * np.float64(beta)
         else:
-            combined = combined_fp32.astype(matmul_out.dtype)
-        return _util.cast_output_dtype(combined, out_dtype) if out_dtype else combined
+            matmul_result = _kernel_bmm(
+                mat1_np, mat2_np, cubeMathType=cubeMathType, out_dtype=None, **kwargs
+            )
+            mm_term = np.float64(alpha) * matmul_result.astype(np.float64)
+            if abs(beta) <= _FP32_EPS:
+                # beta == 0: self term ignored (host AddmmBeta0Graph), out = alpha * mm
+                result = mm_term
+            else:
+                result = mm_term + np.float64(beta) * self_np.astype(np.float64)
+        return _util.cast_output_dtype(result, out_dtype) if out_dtype else result
 
 
 class AclnnAddmmWeightNzTestSpec(AclnnAddmmTestSpec):
