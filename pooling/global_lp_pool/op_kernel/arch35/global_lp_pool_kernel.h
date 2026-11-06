@@ -127,7 +127,7 @@ public:
         // A 64-lane full-vector LoadAlign may read up to 63 lanes past the last
         // valid element. Add a fixed tail so that over-read stays inside the UB
         // allocation, and never pass a 0 length to InitBuffer (EMPTY paths).
-        constexpr uint32_t kUbTailBytes = 256;
+        constexpr uint32_t kUbTailBytes = static_cast<uint32_t>(VF_VL_F32) * static_cast<uint32_t>(sizeof(float));
         pipe_.InitBuffer(preInQue_, 1, static_cast<uint32_t>(bufSizePre_) + kUbTailBytes);
         pipe_.InitBuffer(tmpBuf_, static_cast<uint32_t>(bufSizeTmp_ * 2) + kUbTailBytes);
         pipe_.InitBuffer(cacheBuf_, static_cast<uint32_t>(bufSizeCache_ ? bufSizeCache_ : kUbTailBytes));

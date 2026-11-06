@@ -356,7 +356,8 @@ REG_OP(ApplyAdamWithAmsgradV2)
  * @par Third-party framework compatibility
  * Compatible with the onnx operator GlobalLpPool.
  * @par Restrictions:
- * p must be non-zero (p != 0); positive and negative finite values are supported.
+ * p must be non-zero (p != 0). Non-finite p (+inf/-inf/NaN) is accepted but
+ * its output behavior is implementation-defined (the kernel has no special case).
  */
 #ifndef OPS_PROTO_DEF_GLOBALLPPOOL
 #define OPS_PROTO_DEF_GLOBALLPPOOL

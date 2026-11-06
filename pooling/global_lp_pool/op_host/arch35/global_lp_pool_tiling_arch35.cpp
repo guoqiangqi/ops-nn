@@ -260,6 +260,7 @@ ge::graphStatus ComputeAUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
 //   postBufSize   = CeilAlign(aUnit × maxDtypeSize, blockSize)
 //   aOnlyBytes    = P_post × postBufSize
 //   bytesPerRElem = (P_pre + P_pre_ext) × aUnit × maxDtypeSize
+//   ubAvailable   = ubSize − CACHE_BUF_UB_SIZE − UB_TAIL_RESERVE
 //   r_i_max       = (ubAvailable − aOnlyBytes) / bytesPerRElem
 // rUbFactorAlign: burst-tail R + split axis == LastR →
 //   multi-chunk: FloorAlign then rUbFactorAlign = rUbFactor
@@ -271,7 +272,9 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
     OP_CHECK_IF(ubAvailable <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "ubAvailable",
                                                          "ubSize=" + std::to_string(tc.ubSize) + " minus cacheBuf=" +
-                                                             std::to_string(CACHE_BUF_UB_SIZE) + " is not positive"),
+                                                             std::to_string(CACHE_BUF_UB_SIZE) +
+                                                             " minus ubTailReserve=" + std::to_string(UB_TAIL_RESERVE) +
+                                                             " is not positive"),
                 return ge::GRAPH_FAILED);
 
     const int64_t aUnit = tc.aUbFactorAlign; // × innerAProdAlign (=1)
@@ -605,7 +608,9 @@ static ge::graphStatus ComputeAraTiling(gert::TilingContext* ctx, TilingCtx& tc)
     OP_CHECK_IF(ubAvailable <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "ubAvailable",
                                                          "ubSize=" + std::to_string(tc.ubSize) + " minus cacheBuf=" +
-                                                             std::to_string(CACHE_BUF_UB_SIZE) + " is not positive"),
+                                                             std::to_string(CACHE_BUF_UB_SIZE) +
+                                                             " minus ubTailReserve=" + std::to_string(UB_TAIL_RESERVE) +
+                                                             " is not positive"),
                 return ge::GRAPH_FAILED);
     const int64_t coeff = tc.maxDtypeSize * ((P_PRE + P_PRE_EXT) + P_POST);
     OP_CHECK_IF(
