@@ -22,7 +22,10 @@ TEST(RuntimeBankQueryTest, OversizedQueryDoesNotBlockBankInitialization)
     static char src = 0;
     tuningtiling::TuningTilingDefPtr tiling;
     const auto oversized = static_cast<size_t>(std::numeric_limits<uint32_t>::max()) + 1U;
-    EXPECT_EQ(Ops::NN::QueryBank(&src, oversized, "RuntimeBankOversizedQuery", "Ascend910B1", 1U, tiling),
+    ASSERT_EQ(Ops::NN::QueryBank(&src, oversized, "RuntimeBankOversizedQuery", "Ascend910B1", 1U, tiling),
+              static_cast<uint32_t>(RuntimeKb::FAILED));
+    // Repeated invalid calls must leave the same bank available for a later initialization attempt.
+    ASSERT_EQ(Ops::NN::QueryBank(&src, oversized, "RuntimeBankOversizedQuery", "Ascend910B1", 1U, tiling),
               static_cast<uint32_t>(RuntimeKb::FAILED));
 
     auto result = std::make_shared<std::promise<uint32_t>>();
