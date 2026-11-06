@@ -23,8 +23,10 @@ __spec__ = {
 
 def _check_axes_and_params(x, gamma, beta, begin_norm_axis, begin_params_axis):
     """校验轴范围和参数形状。"""
-    for name, axis in (("begin_norm_axis", begin_norm_axis),
-                       ("begin_params_axis", begin_params_axis)):
+    for name, axis in (
+        ("begin_norm_axis", begin_norm_axis),
+        ("begin_params_axis", begin_params_axis),
+    ):
         if not -x.ndim <= axis < x.ndim:
             raise ValueError(f"{name} must be in [-x.ndim, x.ndim)")
     norm_axis = begin_norm_axis % x.ndim
@@ -36,8 +38,7 @@ def _check_axes_and_params(x, gamma, beta, begin_norm_axis, begin_params_axis):
 
 
 def layer_norm_golden(
-    x, gamma, beta, *, begin_norm_axis=0, begin_params_axis=0,
-    epsilon=1e-12, **kwargs
+    x, gamma, beta, *, begin_norm_axis=0, begin_params_axis=0, epsilon=1e-12, **kwargs
 ):
     """FP64 计算，统计量 dtype 跟随 gamma。"""
     axes = _check_axes_and_params(x, gamma, beta, begin_norm_axis, begin_params_axis)
@@ -46,19 +47,25 @@ def layer_norm_golden(
     variance = np.mean(np.square(x_fp64 - mean), axis=axes, keepdims=True)
     rstd = np.reciprocal(np.sqrt(variance + float(epsilon)))
     y = (x_fp64 - mean) * rstd * gamma.astype(np.float64) + beta.astype(np.float64)
-    return [
-        y.astype(x.dtype), mean.astype(gamma.dtype), variance.astype(gamma.dtype)
-    ]
+    return [y.astype(x.dtype), mean.astype(gamma.dtype), variance.astype(gamma.dtype)]
 
 
 class LayerNormTorchThirdParty:
     """Torch 三方对照，低精度输入用 FP32 累积。"""
 
     def __call__(
-        self, x, gamma, beta, begin_norm_axis=0, begin_params_axis=0,
-        epsilon=1e-12, **kwargs
+        self,
+        x,
+        gamma,
+        beta,
+        begin_norm_axis=0,
+        begin_params_axis=0,
+        epsilon=1e-12,
+        **kwargs,
     ):
-        axes = _check_axes_and_params(x, gamma, beta, begin_norm_axis, begin_params_axis)
+        axes = _check_axes_and_params(
+            x, gamma, beta, begin_norm_axis, begin_params_axis
+        )
         dtype = torch.float32 if x.dtype in (torch.float16, torch.bfloat16) else x.dtype
         x_t = x.to(dtype)
         variance, mean = torch.var_mean(x_t, dim=axes, unbiased=False, keepdim=True)

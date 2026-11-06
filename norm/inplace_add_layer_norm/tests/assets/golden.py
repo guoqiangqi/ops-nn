@@ -63,7 +63,7 @@ def inplace_add_layer_norm_golden(
         rstd_out = rstd.numpy().reshape(stat_shape).astype("float32")
 
     if not additional_output:
-        return y_out, mean_out, rstd_out
+        return y_out, mean_out, rstd_out, None
     return y_out, mean_out, rstd_out, x.astype(yx_dtype)
 
 

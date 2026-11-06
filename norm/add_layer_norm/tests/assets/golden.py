@@ -46,8 +46,11 @@ def add_layer_norm_golden(
     wide = x1.dtype.itemsize >= 4 or x2.dtype.itemsize >= 4
     calc_dtype = np.float64 if wide else np.float32
     out_dtype = (
-        np.float64 if x1.dtype == np.float64 or x2.dtype == np.float64
-        else np.float32 if wide else x1.dtype
+        np.float64
+        if x1.dtype == np.float64 or x2.dtype == np.float64
+        else np.float32
+        if wide
+        else x1.dtype
     )
     normalized_shape = tuple(gamma.shape)
     stat_shape = x1.shape[: x1.ndim - gamma.ndim] + (1,) * gamma.ndim
