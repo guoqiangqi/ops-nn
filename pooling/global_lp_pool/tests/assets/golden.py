@@ -13,71 +13,80 @@
 
 y = (sum_spatial |x|^p)^(1/p), keepdims=True.
 输入 x: 4D(NCHW) / 5D(NCD0D1D2), dtype ∈ {float32, float16, bfloat16};
-属性 p: float, 支持任意非零实数（p>0 为主契约，p<0 按同一公式自然延拓）; 输出 dtype 与 x 相同。
+属性 p: float, 必须为非零有限值（p=0/±inf/NaN 由 Tiling 拒绝）; 输出 dtype 与 x 相同。
 
 注册说明：
     __spec__  —— TTK TestSpec（优先加载）。GEIR 通路复用 kernel 通路同一注册键
                  （op_name = global_lp_pool），不单独注册。
     __golden__ —— 兼容旧插件的 kernel 入口，与 __spec__ 共用同一实现。
 
-数值口径：golden 作为参考实现统一抬到 fp64 计算后再舍回 x.dtype，避免 |x|^p 与
-Σ 在中间精度溢出/下溢；不代表 kernel 内部计算域。
+数值口径：直接使用 torch 现成的 Lp 范数算子 torch.linalg.vector_norm（ord=p），
+统一抬到 fp64 计算后再舍回 x.dtype；numpy 仅用于 numpy<->torch 的数组转换与
+bfloat16 桥接，不参与数值计算。不代表 kernel 内部计算域。
 """
 
 import math
 
+import ml_dtypes
 import numpy as np
+import torch
 
 __spec__ = {"global_lp_pool": "GlobalLpPoolKernelSpec", "GlobalLpPool": "GlobalLpPoolKernelSpec"}
+
+
+def _np_to_torch(arr):
+    """numpy -> torch, preserving bf16 bit-exactly via int16 bridge."""
+    if isinstance(arr, torch.Tensor):
+        return arr
+    arr = np.ascontiguousarray(np.asarray(arr))
+    if arr.dtype == ml_dtypes.bfloat16:
+        return torch.from_numpy(arr.view(np.int16)).view(torch.bfloat16)
+    return torch.from_numpy(arr)
+
+
+def _torch_to_np(t):
+    """torch -> numpy, preserving bf16 bit-exactly via int16 bridge."""
+    if isinstance(t, np.ndarray):
+        return t
+    t = t.detach().cpu().contiguous()
+    if t.dtype == torch.bfloat16:
+        return t.view(torch.int16).numpy().view(ml_dtypes.bfloat16)
+    return t.numpy()
 
 
 def global_lp_pool_golden(x, **kwargs):
     """y = (sum(|x|^p) over spatial dims)^(1/p), keepdims=True.
 
     Parameters follow global_lp_pool_def.cpp without outputs (x, attr p).
-    Returns [y] (one ndarray per output).
+    Returns [y] (one ndarray per output). Computation uses torch operators only.
     """
     p = float(kwargs.get("p", 2.0))
     if p == 0.0 or not math.isfinite(p):
         # p 必须为非零有限值；p=0/±inf/NaN 均由 Tiling 受控拒绝，golden 同步拒绝。
         raise ValueError("global_lp_pool golden requires a finite non-zero p, got %r" % (p,))
 
+    x_t = _np_to_torch(x)
+    orig_dtype = x_t.dtype
+    spatial_dims = tuple(range(2, x_t.ndim))
+
     # 空归约（R = prod(spatial) == 0）：按算子约定输出恒等元 0（kernel EMPTY_R 路径
-    # 直接写 0.0f，见 global_lp_pool_kernel.h isEmptyTensor 分支）。
-    # 注：对 p<0，公式的自然延拓为 0^(1/p) = +inf，与 kernel 的 0 不一致；
-    #     此处按算子既有约定编码，该语义缺口单独记录（不在此 golden 内裁定）。
+    # 直接写 0.0f）。对 p<0 公式的自然延拓为 0^(1/p)=+inf，但算子约定恒为 0。
     spatial_size = 1
-    for d in x.shape[2:]:
-        spatial_size *= d
+    for d in x_t.shape[2:]:
+        spatial_size *= int(d)
     if spatial_size == 0:
-        # Empty reduction convention: output the zero identity (0.0) for all p,
-        # matching the kernel EMPTY_R path (differs from the naive p<0 +inf limit).
-        out_shape = (x.shape[0], x.shape[1]) + (1,) * (x.ndim - 2)
-        return [np.full(out_shape, 0.0, dtype=np.float64).astype(x.dtype)]
+        out_shape = tuple(x_t.shape[:2]) + (1,) * (x_t.ndim - 2)
+        return [_torch_to_np(torch.zeros(out_shape, dtype=orig_dtype, device=x_t.device))]
 
-    # 参考实现统一抬 fp64 计算，避免中间量溢出/下溢（最后再舍回原 dtype）
-    xh = x.astype(np.float64)
+    # 直接使用 torch 现成的 Lp 范数算子：vector_norm(x, ord=p) = (Σ|x|^p)^(1/p)
+    xh = x_t.to(torch.float64)
+    y = torch.linalg.vector_norm(xh, ord=p, dim=spatial_dims, keepdim=True)
 
-    # Spatial axes: dims[2:]
-    spatial_axes = tuple(range(2, xh.ndim))
-
-    # p<0 时含 0 输入会 |x|^p -> inf、Σ -> inf、(inf)^(1/p) -> 0（自然延拓），
-    # 与 kernel 的 exp/ln 链一致；抑制 numpy 的 divide/over 警告。
-    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
-        # log-domain: log(Σ a^p) = logsumexp(p·log a)，避免 a^p 中间溢出/下溢
-        la = np.log(np.abs(xh))
-        a = p * la
-        m = np.max(a, axis=spatial_axes, keepdims=True)
-        m = np.where(np.isfinite(m), m, 0.0)
-        lse = m + np.log(np.sum(np.exp(a - m), axis=spatial_axes, keepdims=True))
-        result = np.exp(lse / p)
-
-    # 输出与输入同 dtype
-    return [result.astype(x.dtype, copy=False)]
+    return [_torch_to_np(y.to(orig_dtype))]
 
 
 class GlobalLpPoolKernelSpec:
-    """kernel / GEIR 共用 spec: golden 收 numpy.ndarray, 返 list[np.ndarray]."""
+    """kernel / GEIR 共用 spec: golden 收 numpy.ndarray（或 torch.Tensor）, 返 list[np.ndarray]."""
 
     def golden(x, **kwargs):
         return global_lp_pool_golden(x, **kwargs)
