@@ -1,0 +1,36 @@
+{
+  "l2_exc_dtype_mixed_var_accum_fp32_014": {
+    "compute_dtype": "float32"
+  },
+  "fmm_scalar_dtype_float16_lr_float32": {
+    "compute_dtype": "float16"
+  },
+  "fmm_scalar_dtype_float16_momentum_float32": {
+    "compute_dtype": "float16"
+  },
+  "fmm_scalar_dtype_float16_x2_float32": {
+    "compute_dtype": "float16"
+  },
+  "fmm_scalar_dtype_float32_lr_float16": {
+    "compute_dtype": "float32"
+  },
+  "fmm_scalar_dtype_float32_momentum_float16": {
+    "compute_dtype": "float32"
+  },
+  "fmm_scalar_dtype_float32_x2_float16": {
+    "compute_dtype": "float32"
+  },
+  "l2_exc_dtype_mixed_var_accum_fp32_014__b8d20cf363": {
+    "compute_dtype": "float32"
+  },
+  "r8_fmm_unsupported_bfloat16": {
+    "compute_dtype": "float32",
+    "output_dtype": "bfloat16"
+  },
+  "r50_fmm_x1_dtype_only_var_float16_x1_float32": {
+    "compute_dtype": "float16"
+  },
+  "r50_fmm_x1_dtype_only_var_float32_x1_float16": {
+    "compute_dtype": "float32"
+  }
+}
