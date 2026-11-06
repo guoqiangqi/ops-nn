@@ -1192,7 +1192,7 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape*>& mand
          !CheckInputValidInMxPerGroupMode(scaleShape, pertokenShape, x1Shape, x2Shape, dimValueOfMKN))) {
         return false;
     }
-    if (!CheckExtraShapeValid(scaleShape, pertokenShape, dimValueOfMKN)) {
+    if (!CheckExtraShapeValid(scaleShape, pertokenShape, x1Shape, x2Shape, dimValueOfMKN)) {
         return false;
     }
     if (!ExtraInputCheck()) {
@@ -1232,8 +1232,8 @@ bool QuantBatchMatmulV3Checker::CheckHif4ScaleDtypeWithPertoken() const { return
 
 bool QuantBatchMatmulV3Checker::CheckExtraOutputDtype() const { return true; }
 
-bool QuantBatchMatmulV3Checker::CheckExtraShapeValid(const gert::Shape&, const gert::StorageShape*,
-                                                     const std::vector<int64_t>&) const
+bool QuantBatchMatmulV3Checker::CheckExtraShapeValid(const gert::Shape&, const gert::StorageShape*, const gert::Shape&,
+                                                     const gert::Shape&, const std::vector<int64_t>&) const
 {
     return true;
 }
