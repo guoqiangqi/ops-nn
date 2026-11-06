@@ -21,7 +21,6 @@
 #include <numeric>
 #include <algorithm>
 #include <limits>
-#include <cmath>
 #include <memory>
 #include "conv_api_tiling_base.h"
 #include "conv_base_numblocks_decision.h"
