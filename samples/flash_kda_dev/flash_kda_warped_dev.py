@@ -75,10 +75,12 @@ from .flash_kda_staged_dev import (
     CHUNK_SIZE,
     STAGE2_BOUNDARY_FLAG_ID,
     StageOneVector,
+    StageOneVectorRow32Pipeline1,
     VL,
     _StageTwoResources,
     _rewind_buffers,
     _run_stage1_body,
+    _run_stage1_body_pipeline1_fast,
     _run_stage2_body,
     _run_stage2_seed_body,
     _stage_boundary_reset,
@@ -155,6 +157,7 @@ def _run_warped_groups(
     lower_bound: float,
     *,
     vector_type=StageOneVector,
+    pipeline1: bool = False,
 ):
     block_idx = get_block_idx()
     block_num = get_block_num()
@@ -202,13 +205,23 @@ def _run_warped_groups(
             task_end = (block_idx + 1) * task_count // producer_core_num
             tail_group = group_start + group_count == chunks_total
             tail_rows = seq_len - (chunks_total - 1) * CHUNK_SIZE
-            _run_stage1_body(
-                tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
-                gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
-                gm_U, gm_w, gm_identity16, workspace_base, batch_count,
-                head_total, chunks_total, seq_len, 0, group_start, group_count,
-                group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, vector_type=vector_type,
-            )
+            if const_expr(pipeline1):
+                _run_stage1_body_pipeline1_fast(
+                    tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
+                    gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
+                    gm_U, gm_w, gm_identity16, workspace_base, batch_count,
+                    head_total, chunks_total, seq_len, 0, group_start, group_count,
+                    group_count, producer_core_num, task_start, task_end, scale_value, lower_bound,
+                    vector_type=StageOneVectorRow32Pipeline1,
+                )
+            else:
+                _run_stage1_body(
+                    tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
+                    gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
+                    gm_U, gm_w, gm_identity16, workspace_base, batch_count,
+                    head_total, chunks_total, seq_len, 0, group_start, group_count,
+                    group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, vector_type=vector_type,
+                )
             _warped_pair_finish()
             cube_store_bypass(flags.ptr(slot * producer_core_num + block_idx), dtypes.int32(group_idx + 1))
             _rewind_buffers()
@@ -334,6 +347,7 @@ def run_warped_flash_kda(
     lower_bound: float,
     *,
     vector_type=StageOneVector,
+    pipeline1: bool = False,
 ):
     head_count = gm_V.shape[0] * gm_V.shape[1]
     chunks_total = (gm_V.shape[2] + CHUNK_SIZE - 1) // CHUNK_SIZE
@@ -359,4 +373,4 @@ def run_warped_flash_kda(
         and gm_w.shape[0] >= _warped_required_workspace(gm_V, gm_metadata) * CHUNK_SIZE
     ):
         onchip_rewind(reset_sync_id=True)
-        _run_warped_groups(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=vector_type)
+        _run_warped_groups(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=vector_type, pipeline1=pipeline1)
