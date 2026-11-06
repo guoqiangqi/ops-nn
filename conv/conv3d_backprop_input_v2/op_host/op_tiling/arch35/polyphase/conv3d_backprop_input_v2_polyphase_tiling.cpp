@@ -156,6 +156,7 @@ void SetCoreTiling(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Plan&
     if (directDense) {
         SetEnlargedGroup(runInfo, plan, data);
     }
+    data.set_batch(runInfo.batch_n);
     data.set_groupDim(directDense ? Ops::Base::CeilDiv<uint64_t>(runInfo.groups, plan.enlarge) : 1U);
     data.set_mDim(plan.mDim);
     data.set_nDim(plan.nDim);
