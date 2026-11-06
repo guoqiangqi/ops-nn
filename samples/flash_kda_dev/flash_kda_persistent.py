@@ -1834,7 +1834,7 @@ def run_persistent_flash_kda(
 
 @kernel(
     profile=cannbotdsl.ProfileSpec(
-        name="persistent_flash_kda", op_type="FlashKDA",
+        name="persistent_flash_kda_dev", op_type="FlashKDA_dev",
         inputs=("q", "k", "v", "g", "beta", "state_in", "a_log", "bias", "metadata"), outputs=("out", "state_out"),
     ),
 )

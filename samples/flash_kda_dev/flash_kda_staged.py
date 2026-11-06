@@ -4334,7 +4334,7 @@ def run_staged_pipeline1_tail(gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta:
 
 @kernel(
     profile=cannbotdsl.ProfileSpec(
-        name="staged_flash_kda", op_type="FlashKDA",
+        name="staged_flash_kda_dev", op_type="FlashKDA_dev",
         inputs=("gm_K", "gm_V", "gm_Q", "gm_beta", "gm_g", "gm_A_log", "gm_dt_bias", "gm_state_in", "gm_metadata",),
         outputs=("gm_O",), inouts=("gm_state_out",),
     ),

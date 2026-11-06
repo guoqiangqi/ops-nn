@@ -100,7 +100,7 @@ def _device_block_num(ref: Optional[torch.Tensor] = None) -> int:
 
 @kernel(
     profile=cannbotdsl.ProfileSpec(
-        name="flash_kda", op_type="FlashKDA",
+        name="flash_kda_dev", op_type="FlashKDA_dev",
         inputs=("gm_K", "gm_V", "gm_Q", "gm_beta", "gm_g", "gm_A_log", "gm_dt_bias", "gm_state_in", "gm_metadata",),
         outputs=("gm_O",), inouts=("gm_state_out",),
     ),
@@ -204,7 +204,7 @@ class flash_kda_kernel:
 # Dispatch kernels share the metadata-selected staged, persistent and warped routes.
 @kernel(
     profile=cannbotdsl.ProfileSpec(
-        name="flash_kda", op_type="FlashKDA",
+        name="flash_kda_dev", op_type="FlashKDA_dev",
         inputs=("gm_K", "gm_V", "gm_Q", "gm_beta", "gm_g", "gm_A_log", "gm_dt_bias", "gm_state_in", "gm_metadata",),
         outputs=("gm_O",), inouts=("gm_state_out",),
     ),
@@ -304,7 +304,7 @@ class flash_kda_tail_kernel:
                     gm_O, gm_state_out, gm_metadata, scale_value, lower_bound,
                 )
 
-@kernel(profile=cannbotdsl.ProfileSpec(name='flash_kda', op_type='FlashKDA', inputs=('gm_K', 'gm_V', 'gm_Q', 'gm_beta', 'gm_g', 'gm_A_log', 'gm_dt_bias', 'gm_state_in', 'gm_metadata'), outputs=('gm_O',), inouts=('gm_state_out',)))
+@kernel(profile=cannbotdsl.ProfileSpec(name='flash_kda_dev', op_type='FlashKDA_dev', inputs=('gm_K', 'gm_V', 'gm_Q', 'gm_beta', 'gm_g', 'gm_A_log', 'gm_dt_bias', 'gm_state_in', 'gm_metadata'), outputs=('gm_O',), inouts=('gm_state_out',)))
 class flash_kda_pipeline1_kernel:
 
     def __call__(self, gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor, gm_g: Tensor, gm_qk_exchange: Tensor, gm_A_log: Tensor, gm_dt_bias: Tensor, gm_k_restored: Tensor, gm_gamma: Tensor, gm_q_decayed: Tensor, gm_w: Tensor, gm_Mqk: Tensor, gm_U: Tensor, gm_O: Tensor, gm_state_in: Tensor, gm_state_out: Tensor, gm_identity16: Tensor, gm_metadata: Tensor, scale_value: float, lower_bound: float):
@@ -330,7 +330,7 @@ class flash_kda_pipeline1_kernel:
                 run_persistent_flash_kda(gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_A_log, gm_dt_bias, gm_identity16, gm_qk_exchange, gm_O, gm_state_out, gm_metadata, scale_value, lower_bound)
 
 
-@kernel(profile=cannbotdsl.ProfileSpec(name='flash_kda', op_type='FlashKDA', inputs=('gm_K', 'gm_V', 'gm_Q', 'gm_beta', 'gm_g', 'gm_A_log', 'gm_dt_bias', 'gm_state_in', 'gm_metadata'), outputs=('gm_O',), inouts=('gm_state_out',)))
+@kernel(profile=cannbotdsl.ProfileSpec(name='flash_kda_dev', op_type='FlashKDA_dev', inputs=('gm_K', 'gm_V', 'gm_Q', 'gm_beta', 'gm_g', 'gm_A_log', 'gm_dt_bias', 'gm_state_in', 'gm_metadata'), outputs=('gm_O',), inouts=('gm_state_out',)))
 class flash_kda_pipeline1_tail_kernel:
 
     def __call__(self, gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor, gm_g: Tensor, gm_qk_exchange: Tensor, gm_A_log: Tensor, gm_dt_bias: Tensor, gm_k_restored: Tensor, gm_gamma: Tensor, gm_q_decayed: Tensor, gm_w: Tensor, gm_Mqk: Tensor, gm_U: Tensor, gm_O: Tensor, gm_state_in: Tensor, gm_state_out: Tensor, gm_identity16: Tensor, gm_metadata: Tensor, scale_value: float, lower_bound: float):
