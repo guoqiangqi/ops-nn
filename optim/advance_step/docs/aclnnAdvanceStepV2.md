@@ -172,7 +172,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>specToken（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStepV2计算的入参，用于记录当前投机模型的token的index。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度为specNum。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度为specNum，且specNum必须大于0（即specToken不能为空Tensor）。</li><li>取值范围是大于0的正整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -278,7 +278,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>输入sampledTokenIds的shape的第一维长度与numSeqs不一致，或者shape的第二维长度不为1 + specNum。</td>
   </tr>
   <tr>
-    <td>输入specToken的shape的第一维长度与numSeqs不一致，或者shape的维度不为2。</td>
+    <td>输入specToken的shape的第一维长度与numSeqs不一致，或者shape的维度不为2，或者shape的第二维长度specNum不为正数（specNum为0）。</td>
   </tr>
   <tr>
     <td>输入acceptedNum的shape长度与numSeqs不一致。</td>
@@ -340,6 +340,9 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 ## 约束说明
 
+- 接口路径约束：
+  - specToken与acceptedNum须同时传入；V2路径要求specNum（specToken第二维长度）大于0，且numSeqs与numQueries相等。
+  - specToken为空Tensor（包括specNum为0）时视为未传入，将按V1路径校验（要求numSeqs大于numQueries），不会按V2计算；无投机解码场景请直接调用aclnnAdvanceStep。
 - 确定性计算：
   - aclnnAdvanceStepV2默认确定性实现。
 

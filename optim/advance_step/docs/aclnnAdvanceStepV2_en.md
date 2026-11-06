@@ -174,7 +174,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>specToken (aclTensor*)</td>
       <td>Input</td>
       <td>Input for the AdvanceStepV2 calculation to be performed, used to record the token index of the current speculative model.</td>
-      <td><ul><li>Empty tensors not supported.</li><li>The length of the first dimension of the shape is consistent with numSeqs, and the length of the second dimension is specNum.</li><li>The value range is a positive integer greater than 0.</li></ul></td>
+      <td><ul><li>Empty tensors not supported.</li><li>The length of the first dimension of the shape is consistent with numSeqs, and the length of the second dimension is specNum, which must be greater than 0 (that is, specToken cannot be an empty tensor).</li><li>The value range is a positive integer greater than 0.</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>numSeqs(int64_t)</td>
       <td>Input</td>
       <td>Records the number of input sequences. The size must be consistent with the length of seqLens.</td>
-      <td><ul><li>Value range: positive integers greater than 0.</li><li>The value of numSeqs is greater than the value of input numQueries.</li></ul></td>
+      <td><ul><li>Value range: positive integers greater than 0.</li><li>The value of numSeqs is equal to the value of input numQueries.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -283,7 +283,7 @@ The first-phase API performs input parameter validation and returns an error in 
     <td>The length of the shape of input acceptedNum is inconsistent with numSeqs.</td>
   </tr>
     <tr>
-    <td>The length of the second dimension of the shape of input specToken is not specNum.</td>
+    <td>The length of the second dimension of the shape of input specToken is not specNum, or specNum is not a positive integer (specNum is 0).</td>
   </tr>
     <tr>
     <td>The value of input numSeqs is not equal to the value of input numQueries.</td>
@@ -336,6 +336,9 @@ The first-phase API performs input parameter validation and returns an error in 
 
 ## Constraints
 
+- Interface path constraints:
+  - specToken and acceptedNum must be passed together. In the V2 path, specNum (the length of the second dimension of specToken) must be greater than 0, and numSeqs must be equal to numQueries.
+  - If specToken is an empty tensor (including specNum being 0), it is regarded as not passed, and the input is validated through the V1 path (which requires numSeqs to be greater than numQueries) instead of being computed through the V2 path. For the no-speculative-decoding scenario, call aclnnAdvanceStep directly.
 - deterministic computation:
   - aclnnAdvanceStepV2 defaults to a deterministic implementation.
 
