@@ -158,3 +158,18 @@ TEST_F(TEST_INDEX_TO_ADDR_UT, OverflowingBlockRowFail)
     RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
     EXPECT_EQ(output[1], 0);
 }
+
+TEST_F(TEST_INDEX_TO_ADDR_UT, UnsignedOverflowingBlockColumnFail)
+{
+    vector<DataType> dataTypes = {DT_UINT64, DT_UINT64, DT_UINT64};
+    vector<vector<int64_t>> shapes = {{2}, {2}, {4, 4}};
+    uint64_t input0[2] = {20, 40};
+    uint64_t input1[2] = {0, std::numeric_limits<uint64_t>::max()};
+    uint64_t output[16] = {};
+    vector<void*> datas = {static_cast<void*>(input0), static_cast<void*>(input1), static_cast<void*>(output)};
+    vector<int64_t> oriShape = {16, 16};
+    vector<int64_t> blockSize = {4, 4};
+    CREATE_NODEDEF(shapes, dataTypes, datas);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
+    EXPECT_EQ(output[1], 0);
+}

@@ -44,18 +44,23 @@ uint32_t IndexToAddr(const aicpu::CpuKernelContext& ctx)
 
     KERNEL_CHECK_FALSE((ori_shape[0] > 0 && ori_shape[1] > 0 && block_size[0] > 0 && block_size[1] > 0),
                        aicpu::KERNEL_STATUS_PARAM_INVALID, "ori_shape and block_size dimensions must be positive")
-    if constexpr (std::is_signed<T>::value) {
-        KERNEL_CHECK_FALSE((row >= 0), aicpu::KERNEL_STATUS_PARAM_INVALID,
-                           "Input[x] row block index[%ld] must be non-negative", static_cast<int64_t>(row))
-        KERNEL_CHECK_FALSE((col >= 0), aicpu::KERNEL_STATUS_PARAM_INVALID,
-                           "Input[x] col block index[%ld] must be non-negative", static_cast<int64_t>(col))
-    }
     const uint64_t maxRowIndex = static_cast<uint64_t>((ori_shape[0] - 1) / block_size[0]);
     const uint64_t maxColIndex = static_cast<uint64_t>((ori_shape[1] - 1) / block_size[1]);
-    KERNEL_CHECK_FALSE((static_cast<uint64_t>(row) <= maxRowIndex), aicpu::KERNEL_STATUS_PARAM_INVALID,
-                       "Input[x] row block index is out of range")
-    KERNEL_CHECK_FALSE((static_cast<uint64_t>(col) <= maxColIndex), aicpu::KERNEL_STATUS_PARAM_INVALID,
-                       "Input[x] col block index is out of range")
+    if constexpr (std::is_signed<T>::value) {
+        KERNEL_CHECK_FALSE((row >= 0 && static_cast<uint64_t>(row) <= maxRowIndex), aicpu::KERNEL_STATUS_PARAM_INVALID,
+                           "Input[x] row block index[%ld] is out of range, expected in [0, %llu]",
+                           static_cast<int64_t>(row), static_cast<unsigned long long>(maxRowIndex))
+        KERNEL_CHECK_FALSE((col >= 0 && static_cast<uint64_t>(col) <= maxColIndex), aicpu::KERNEL_STATUS_PARAM_INVALID,
+                           "Input[x] col block index[%ld] is out of range, expected in [0, %llu]",
+                           static_cast<int64_t>(col), static_cast<unsigned long long>(maxColIndex))
+    } else {
+        KERNEL_CHECK_FALSE((row <= maxRowIndex), aicpu::KERNEL_STATUS_PARAM_INVALID,
+                           "Input[x] row block index[%llu] is out of range, expected in [0, %llu]",
+                           static_cast<unsigned long long>(row), static_cast<unsigned long long>(maxRowIndex))
+        KERNEL_CHECK_FALSE((col <= maxColIndex), aicpu::KERNEL_STATUS_PARAM_INVALID,
+                           "Input[x] col block index[%llu] is out of range, expected in [0, %llu]",
+                           static_cast<unsigned long long>(col), static_cast<unsigned long long>(maxColIndex))
+    }
     int64_t i = static_cast<int64_t>(row) * block_size[0];
     int64_t j = static_cast<int64_t>(col) * block_size[1];
     KERNEL_CHECK_FALSE((i < ori_shape[0]), aicpu::KERNEL_STATUS_PARAM_INVALID,
