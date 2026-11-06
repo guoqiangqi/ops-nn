@@ -136,14 +136,19 @@ class AclnnLayerNormTorchThirdParty:
         rstdOutOptional=None,
         **kwargs,
     ):
+        input_dtype = input.dtype
+        x = input.to(torch.float32)
+        weight = weightOptional.to(torch.float32) if weightOptional is not None else None
+        bias = biasOptional.to(torch.float32) if biasOptional is not None else None
         outputs = torch.ops.aten.native_layer_norm(
-            input, normalizedShape, weightOptional, biasOptional, float(eps)
+            x, normalizedShape, weight, bias, float(eps)
         )
-        return [
-            outputs[0].to(out.dtype),
-            outputs[1].to(meanOutOptional.dtype) if meanOutOptional is not None else None,
-            outputs[2].to(rstdOutOptional.dtype) if rstdOutOptional is not None else None,
-        ]
+        dtypes = (
+            out.dtype if out is not None else input_dtype,
+            meanOutOptional.dtype if meanOutOptional is not None else torch.float32,
+            rstdOutOptional.dtype if rstdOutOptional is not None else torch.float32,
+        )
+        return [value.to(dtype) for value, dtype in zip(outputs, dtypes)]
 
 
 class LayerNormV4TestSpec:
