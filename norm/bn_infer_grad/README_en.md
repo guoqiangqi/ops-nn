@@ -82,7 +82,7 @@ English | [简体中文](./README.md)
 - The logical C dimension of grads (the 2nd dimension of NCHW, the last dimension of NHWC) must equal the lengths of scale and batch_variance.
 - scale and batch_variance support only FLOAT.
 - In the prototype, the logical formats of grads and x_backprop support NHWC, NCHW, or NC1HWC0; scale and batch_variance are 1D ND.
-- In the Ascend950 Vector branch, grads and x_backprop support only NCHW and NHWC; NC1HWC0 is not supported.
+- <term>Ascend 950PR&950DT products</term>: grads and x_backprop support only NCHW and NHWC; NC1HWC0 is not supported.
 - The shape, data type, and data format of x_backprop match grads.
 - epsilon supports only the FLOAT scalar type. It must be greater than 0, with the recommended range [1e-6, 1e-3]; there are no enumeration or step constraints.
 
