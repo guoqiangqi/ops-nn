@@ -260,9 +260,10 @@ static aclnnStatus ConvertTensorToInt4(const aclTensor*& input, aclOpExecutor* e
     if (input->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         CHECK_RET(storageShape.GetDimNum() >= MIN_DIM_NUM_NZ, ACLNN_ERR_PARAM_INVALID);
         storageShape[storageShape.GetDimNum() - 1] = NZ_K0_VALUE_INT4_TRANS;
-        storageShape[storageShape.GetDimNum() - MIN_DIM_NUM_NZ] =
-            viewShape[viewShapeDim - 1] / NZ_K0_VALUE_INT4_TRANS +
-            (viewShape[viewShapeDim - 1] % NZ_K0_VALUE_INT4_TRANS != 0);
+        storageShape[storageShape.GetDimNum() - MIN_DIM_NUM_NZ] = viewShape[viewShapeDim - 1] / NZ_K0_VALUE_INT4_TRANS +
+                                                                  (viewShape[viewShapeDim - 1] %
+                                                                       NZ_K0_VALUE_INT4_TRANS !=
+                                                                   0);
         inputTemp->SetStorageShape(storageShape);
     }
     OP_LOGD("The conversion from int32 to int4 is completed.");
