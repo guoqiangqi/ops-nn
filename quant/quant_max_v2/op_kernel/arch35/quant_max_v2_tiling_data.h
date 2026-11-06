@@ -29,6 +29,15 @@ public:
     int64_t numGroups;
     int64_t hasGroupList;
     float dstTypeMax;
+    // Shape-only dynamic per-tensor schedule. Group paths do not consume these.
+    int64_t tensorBlockLoopNum;
+    int64_t tensorBlockLoopTail;
+    int64_t tensorBlockTileCount;
+    int64_t tensorTailLoopNum;
+    int64_t tensorTailLoopTail;
+    int64_t tensorTailTileCount;
+    int64_t tensorTailCoreStart;
+    int64_t tensorBf16TileMaxBufferSize;
 };
 
 #endif // _QUANT_MAX_V2_TILING_DATA_H_
