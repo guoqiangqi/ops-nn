@@ -447,6 +447,30 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp16_continue_0)
     ASSERT_EQ(expect_tiling, tiling_data_result);
 }
 
+TEST_F(IndexPutV2Tiling, Int16OrdinaryAccumulateRequestsOnlyUserWorkspace)
+{
+    auto result = RunSimdTiling({8192}, {1}, {1}, 1, ge::DT_INT16, true, true, true);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.workspaceSize, 8192U * sizeof(uint32_t));
+    EXPECT_EQ(result.blockDim, 8U); // self conversion, rather than a single update, determines the core count.
+}
+
+TEST_F(IndexPutV2Tiling, Int16OrdinaryAccumulateAlignsSmallWorkspace)
+{
+    auto result = RunSimdTiling({17}, {1}, {1}, 1, ge::DT_INT16, true, true, true);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.workspaceSize, 128U);
+    EXPECT_EQ(result.blockDim, 1U);
+}
+
+TEST_F(IndexPutV2Tiling, Int16SimdAccumulateKeepsExistingWorkspaceConvention)
+{
+    auto result = RunSimdTiling({8, 128}, {4, 128}, {1, 0}, 4, ge::DT_INT16, true);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, SIMD_ACCUMULATE_TILING_KEY);
+    EXPECT_EQ(result.workspaceSize, EXPECTED_WORKSPACE_SIZE);
+}
+
 // Exercise the actual non-contiguous tiler with view metadata, without allocating
 // multi-gigabyte tensors on the host.
 TEST_F(IndexPutV2Tiling, NonContinuousOffsetRangeSelectsIndexWidth)

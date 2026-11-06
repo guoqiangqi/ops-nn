@@ -44,10 +44,11 @@ static bool CheckBasicTensorProperties(const aclTensor* self, const aclTensorLis
     auto valueDtype = value->GetDataType();
     if (selfDtype != valueDtype)
         return false;
-    static constexpr int SELF_DATATYPE_COUNT = 8;
+    static constexpr int SELF_DATATYPE_COUNT = 9;
     static constexpr std::array<op::DataType, SELF_DATATYPE_COUNT> selfSupportedDtypes = {
-        op::DataType::DT_INT64, op::DataType::DT_INT32, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
-        op::DataType::DT_BF16,  op::DataType::DT_INT8,  op::DataType::DT_UINT8, op::DataType::DT_BOOL};
+        op::DataType::DT_INT64,   op::DataType::DT_INT32, op::DataType::DT_FLOAT,
+        op::DataType::DT_FLOAT16, op::DataType::DT_BF16,  op::DataType::DT_INT16,
+        op::DataType::DT_INT8,    op::DataType::DT_UINT8, op::DataType::DT_BOOL};
     auto it = std::find(selfSupportedDtypes.begin(), selfSupportedDtypes.end(), selfDtype);
     if (it == selfSupportedDtypes.end()) {
         return false;
@@ -295,7 +296,8 @@ bool IsSortV2Scene(const aclTensor* selfRef, const aclTensorList* indices, const
     }
 
     if (selfDtype != op::DataType::DT_FLOAT16 && selfDtype != op::DataType::DT_BF16 &&
-        selfDtype != op::DataType::DT_INT8 && selfDtype != op::DataType::DT_UINT8) {
+        selfDtype != op::DataType::DT_INT16 && selfDtype != op::DataType::DT_INT8 &&
+        selfDtype != op::DataType::DT_UINT8) {
         OP_LOGD("IndexPutWithSortV2 Opt skip: selfDtype does not need to be casted!");
         return false;
     }

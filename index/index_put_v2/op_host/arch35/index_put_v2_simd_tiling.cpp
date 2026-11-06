@@ -87,10 +87,10 @@ bool IndexPutV2SimdTiling::IsContinuous()
 
 bool IndexPutV2SimdTiling::CheckInputDtype()
 {
-    std::set<ge::DataType> supportType = {ge::DT_BOOL, ge::DT_INT8,  ge::DT_UINT8, ge::DT_FLOAT16,
+    std::set<ge::DataType> supportType = {ge::DT_BOOL, ge::DT_INT8,  ge::DT_UINT8, ge::DT_INT16, ge::DT_FLOAT16,
                                           ge::DT_BF16, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT64};
-    std::set<ge::DataType> atomicAddSupportType = {ge::DT_INT8, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT32,
-                                                   ge::DT_FLOAT};
+    std::set<ge::DataType> atomicAddSupportType = {ge::DT_INT8,  ge::DT_FLOAT16, ge::DT_BF16,
+                                                   ge::DT_INT32, ge::DT_FLOAT,   ge::DT_INT16};
     auto const attrs = context_->GetAttrs();
     auto* accumulateMode = attrs->GetAttrPointer<bool>(0);
     auto inputDesc = context_->GetInputDesc(0);

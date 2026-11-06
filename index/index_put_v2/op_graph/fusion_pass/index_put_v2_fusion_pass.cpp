@@ -189,8 +189,9 @@ bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext
 
 bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) const
 {
-    std::vector<DataType> dtypes = {DT_BOOL, DT_INT8, DT_UINT8, DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT, DT_INT64};
-    std::vector<DataType> deterministicDtypes = {DT_FLOAT16, DT_BF16, DT_FLOAT};
+    std::vector<DataType> dtypes = {DT_BOOL, DT_INT8,  DT_UINT8, DT_INT16, DT_FLOAT16,
+                                    DT_BF16, DT_INT32, DT_FLOAT, DT_INT64};
+    std::vector<DataType> deterministicDtypes = {DT_INT16, DT_FLOAT16, DT_BF16, DT_FLOAT};
     TensorDesc xDesc;
     if (node.GetInputDesc(kIdxX, xDesc) != SUCCESS) {
         OP_LOGI(kPassName.c_str(), "GetInputDesc for x failed");
