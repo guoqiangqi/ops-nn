@@ -91,6 +91,31 @@ inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* ta
     return ACLNN_SUCCESS;
 }
 
+inline static aclnnStatus MseLossOutEmptyTensorCompute(int64_t reduction, aclTensor* out, aclOpExecutor* executor)
+{
+    // reduction为none时out为空tensor，无需写回
+    if (reduction == REDUCTION_NONE_NUM) {
+        return ACLNN_SUCCESS;
+    }
+    // mean时空tensor求均值为NAN，sum时空tensor求和为0，按out的shape填充
+    const aclScalar* valueScalar = (reduction == REDUCTION_MEAN_NUM) ? executor->AllocScalar(NAN) :
+                                                                          executor->AllocScalar(0);
+    CHECK_RET(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto valueTensor = executor->ConvertToTensor(valueScalar, out->GetDataType());
+    CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto fillShape = op::ToShapeVector(out->GetOriginalShape());
+    auto shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
+    CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
+    CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto fillOut = l0op::Fill(dims, valueTensor, shapeArray, executor);
+    CHECK_RET(fillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+    auto viewCopyResult = l0op::ViewCopy(fillOut, out, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
 inline static const std::string& GetReductionStr(int64_t reduction)
 {
     if (reduction == REDUCTION_NONE_NUM) {
@@ -118,7 +143,9 @@ aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTens
 
     if (self->IsEmpty() || target->IsEmpty()) {
         // 根据实际支持情况补充
-        *workspaceSize = 0;
+        ret = MseLossOutEmptyTensorCompute(reduction, out, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
