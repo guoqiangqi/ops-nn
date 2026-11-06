@@ -54,6 +54,7 @@ TEST_F(foreach_log1p_test, test_case_float_1)
     uint8_t* x2 = CreateTensorListForeachLog1p<float>(shapeInfos, "float32"); // output tensor
 
     ICPU_SET_TILING_KEY(2);
+
     ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
 
     FreeTensorListForeachLog1p<float>(x2, shapeInfos, "float32");
@@ -61,7 +62,8 @@ TEST_F(foreach_log1p_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    ASSERT_EQ(system("cd ./log1p_data/ && python3 compare_data.py 'float32'"), 0);
+    int cmpRc = system("cd ./log1p_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(cmpRc, 0);
 }
 
 TEST_F(foreach_log1p_test, test_case_float16_2)
@@ -87,6 +89,7 @@ TEST_F(foreach_log1p_test, test_case_float16_2)
     uint8_t* x2 = CreateTensorListForeachLog1p<half>(shapeInfos, "float16"); // output tensor
 
     ICPU_SET_TILING_KEY(1);
+
     ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
 
     FreeTensorListForeachLog1p<half>(x2, shapeInfos, "float16");
@@ -94,7 +97,8 @@ TEST_F(foreach_log1p_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    ASSERT_EQ(system("cd ./log1p_data/ && python3 compare_data.py 'float16'"), 0);
+    int cmpRc = system("cd ./log1p_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(cmpRc, 0);
 }
 
 TEST_F(foreach_log1p_test, test_case_bfloat16_3)
@@ -120,11 +124,13 @@ TEST_F(foreach_log1p_test, test_case_bfloat16_3)
     uint8_t* x2 = CreateTensorListForeachLog1p<bfloat16_t>(shapeInfos, "bfloat16_t");
 
     ICPU_SET_TILING_KEY(4); // bfloat16_t
+
     ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
 
     FreeTensorListForeachLog1p<bfloat16_t>(x2, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    ASSERT_EQ(system("cd ./log1p_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
+    int cmpRc = system("cd ./log1p_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_EQ(cmpRc, 0);
 }

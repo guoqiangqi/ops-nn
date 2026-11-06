@@ -14,7 +14,7 @@ import sys
 import os
 import numpy as np
 import re
-import ml_dtypes
+import tensorflow as tf
 
 
 def parse_str_to_shape_list(shape_str):
@@ -31,22 +31,18 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": ml_dtypes.bfloat16,
+        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
-        # Keep x away from -1 so log1p(-1) = -inf (and its bf16 cast saturation) is not exercised here.
-        tmp_input = np.clip(np.random.rand(*shape) * 2 - 1, -0.9, None).astype(np_type)
-        # Same formula as the implementation: log(1 + x). Compute with the dtype actually consumed by
-        # the kernel (fp16/half uses fp16; bf16 casts to fp32 internally).
-        if d_type == "bfloat16_t":
-            tmp_golden = np.log(tmp_input.astype(np.float32) + 1.0).astype(np_type)
-        else:
-            tmp_golden = np.log(tmp_input + np_type(1.0)).astype(np_type)
+        tmp_input = np.random.rand(*shape) * 2 - 1
+        tmp_golden = np.log((tmp_input + 1).astype(np_type))
 
-        tmp_input.tofile(f"{d_type}_input_t_foreach_log1p_{index}.bin")
-        tmp_golden.tofile(f"{d_type}_golden_t_foreach_log1p_{index}.bin")
+        tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_log1p_{index}.bin")
+        tmp_golden.astype(np_type).tofile(
+            f"{d_type}_golden_t_foreach_log1p_{index}.bin"
+        )
 
 
 if __name__ == "__main__":
