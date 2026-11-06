@@ -91,7 +91,8 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
 
     int32_t updatesRank = static_cast<int32_t>(updatesShape.GetDimNum());
     int32_t expectedRank = (indicesRank - 1) + (xRank - K);
-    bool updatesShapeMismatch = (updatesRank != expectedRank);
+    bool scalarUpdatesAsSingleElement = (expectedRank == 0 && updatesRank == 1 && updatesShape.GetDim(0) == 1);
+    bool updatesShapeMismatch = (updatesRank != expectedRank) && !scalarUpdatesAsSingleElement;
     for (int32_t i = 0; !updatesShapeMismatch && i < indicesRank - 1; i++) {
         updatesShapeMismatch = (updatesShape.GetDim(i) != indicesShape.GetDim(i));
     }
