@@ -2125,9 +2125,9 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
     }
     CandidateScheme best = DoSearchWithBlockLimit(ctx, baseM, baseN, BIG_BLOCK_SIZE_LIMIT, l0Params, maxTasksPerCore);
     // KERNEL_SPLIT_HW 真实任务数已完美分核时的 B 流量否决：虚拟视图的轮次判断不可靠，
-    // 不能仅凭真实任务完美就放弃搜索(搜索可能在均衡/块大小上仍有真实收益, sd_0182/0234)；
+    // 不能仅凭真实任务完美就放弃搜索(搜索可能在均衡/块大小上仍有真实收益)；
     // 但搜索结果使 baseN/baseM 增大(B 矩阵重复装载流量上升)时，真实任务已完美分核的场景
-    // 不存在流量换均衡的空间，回退初始方案(sw_0008: 搜索结果 B 流量+80% 被实测劣化)
+    // 不存在流量换均衡的空间，回退初始方案(实测: 搜索结果 B 流量+80% 劣化)
     bool vetoKernelSplitSearch = false;
     if (kernelSplitMode_ == KERNEL_SPLIT_HW && best.schemeM != 0 && best.schemeN != 0) {
         uint64_t initRealIter = initTotalIter * ctx.iterScale;
@@ -2203,14 +2203,6 @@ bool Conv3DDXV2InnerProductTiling::CheckSearchL0Constraint(const SearchMNContext
 }
 
 /*
- * CalcBlockCompute —— 计算单个 block 的等效计算量
- *
- * 当前直接返回 blockM × blockN；原先对小于 64 的维度按 256×256/2 补齐的
- * 逻辑已验证无收益暂时关闭，保留说明供后续调优参考。
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcBlockCompute(uint64_t blockM, uint64_t blockN) { return blockM * blockN; }
-
-/*
  * CalcMaxBaseK —— 计算 baseK：L0A/L0B 单 buffer 能容纳的最大 K 元素数（kValue 上限保护）
  */
 uint32_t Conv3DDXV2InnerProductTiling::CalcMaxBaseK(uint32_t baseM, uint32_t baseN,
@@ -2261,8 +2253,8 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     // workload = tasksPerCore × blockCompute × kAxisCompute, kAxisCompute = min(kTaskCnt×baseK, kValue)
     uint64_t candKAxisCompute = std::min(candKTaskCnt * candBaseK, tilingRunInfo_.kValue);
     uint64_t bestKAxisCompute = std::min(bestKTaskCnt * bestBaseK, tilingRunInfo_.kValue);
-    uint64_t candWorkload = candTasksPerCore * CalcBlockCompute(cand.schemeM, cand.schemeN) * candKAxisCompute;
-    uint64_t bestWorkload = bestTasksPerCore * CalcBlockCompute(best.schemeM, best.schemeN) * bestKAxisCompute;
+    uint64_t candWorkload = candTasksPerCore * cand.schemeM * cand.schemeN * candKAxisCompute;
+    uint64_t bestWorkload = bestTasksPerCore * best.schemeM * best.schemeN * bestKAxisCompute;
     // 引擎代价融合(NO_SPLIT): 计算量与 MTE2 装载量折算为引擎周期后取较大者比较
     // (两者重叠流水, 时长由较慢一侧决定)。
     //   A 装载量 = 任务数 × A1 原生切片(hoSpan×dedy_w×cout×dtypeA, 原生直搬无 im2col), 按规格带宽计价;
@@ -2379,7 +2371,6 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
 
     // (2) 轮次不同：workload → waste → KTaskCnt → 轮次
     // waste(空闲核槽数)优先于 KTaskCnt: 多轮方案若尾轮利用率更差, 不应仅凭 K 迭代次数少而胜出
-    // (sw_0020: 2轮尾轮50%方案曾凭 KTaskCnt 优势击败 1轮75%方案, CI 实测劣化)
     if (candCost != bestCost) {
         return candCost < bestCost;
     }
@@ -2499,7 +2490,7 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
     // baseK 放大 / coreNum 提升的优化路径乘积不缩减，不受影响；初始方案无效时（如 1x1 kernel
     // 限制 baseN<=256 导致初始方案超界）无回退基准，保持搜索结果。
     // KERNEL_SPLIT_HW 不生效：搜索在 splitWi 虚拟视图上运行，(M,N) 语义与真实 M 轴不同，乘积判据
-    // 不可靠；CI 实测 split 用例的搜索结果多为真实改善(轮次/均衡收益)，盲回退会丢失收益(sd_0130 等)
+    // 不可靠；CI 实测 split 用例的搜索结果多为真实改善(轮次/均衡收益)，盲回退会丢失收益
     if (initSchemeValid && best.schemeM != 0 && best.schemeN != 0 && kernelSplitMode_ != KERNEL_SPLIT_HW) {
         uint32_t searchBaseK = std::max(CalcMaxBaseK(best.schemeM, best.schemeN, l0Params), tilingRunInfo_.k0);
         uint32_t initBaseK = std::max(CalcMaxBaseK(initScheme.schemeM, initScheme.schemeN, l0Params),

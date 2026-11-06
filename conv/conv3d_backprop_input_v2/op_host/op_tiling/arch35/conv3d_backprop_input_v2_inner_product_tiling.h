@@ -305,8 +305,6 @@ private:
     CandidateScheme DoSearchWithBlockLimit(const SearchMNContext& ctx, uint32_t baseM, uint32_t baseN,
                                            uint64_t blockLimit, const L0TilingParams& l0Params,
                                            uint64_t maxTasksPerCore = 0) const;
-    // 计算一个 block 的等效计算量
-    static uint64_t CalcBlockCompute(uint64_t blockM, uint64_t blockN);
     uint32_t GetLoadB1Condition();
     uint32_t GetLoadB2Condition(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     uint32_t GetLoadB2ConditionByFormatAndKernel(const L0TilingParams& l0Params);
