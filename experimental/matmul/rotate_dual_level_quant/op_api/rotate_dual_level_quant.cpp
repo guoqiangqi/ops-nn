@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "dual_level_rotate_quant.h"
+#include "rotate_dual_level_quant.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
@@ -16,27 +16,27 @@
 using namespace op;
 
 namespace l0op {
-OP_TYPE_REGISTER(DualLevelRotateQuant);
+OP_TYPE_REGISTER(RotateDualLevelQuant);
 
-std::tuple<aclTensor*, aclTensor*, aclTensor*> DualLevelRotateQuant(
+std::tuple<aclTensor*, aclTensor*, aclTensor*> RotateDualLevelQuant(
     const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, const aclTensor* groupList, int64_t axis,
     const char* roundMode, int64_t scaleAlg, float dstTypeMax, bool trans, int64_t dstType, int64_t groupListType,
     aclTensor* yOut, aclTensor* level0ScaleOut, aclTensor* level1ScaleOut, aclOpExecutor* executor)
 {
-    L0_DFX(DualLevelRotateQuant, x, rotation, alpha, groupList, axis, roundMode, scaleAlg, dstTypeMax, trans, dstType,
+    L0_DFX(RotateDualLevelQuant, x, rotation, alpha, groupList, axis, roundMode, scaleAlg, dstTypeMax, trans, dstType,
            groupListType, yOut, level0ScaleOut, level1ScaleOut);
-    auto ret = INFER_SHAPE(DualLevelRotateQuant, OP_INPUT(x, rotation, alpha, groupList),
+    auto ret = INFER_SHAPE(RotateDualLevelQuant, OP_INPUT(x, rotation, alpha, groupList),
                            OP_OUTPUT(yOut, level0ScaleOut, level1ScaleOut),
                            OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans, groupListType));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "DualLevelRotateQuant shape inference failed.");
+        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "RotateDualLevelQuant shape inference failed.");
         return {nullptr, nullptr, nullptr};
     }
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(DualLevelRotateQuant, OP_INPUT(x, rotation, alpha, groupList),
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(RotateDualLevelQuant, OP_INPUT(x, rotation, alpha, groupList),
                                       OP_OUTPUT(yOut, level0ScaleOut, level1ScaleOut),
                                       OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans, groupListType));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_STATIC_WORKSPACE_INVALID, "DualLevelRotateQuant launcher registration failed.");
+        OP_LOGE(ACLNN_ERR_INNER_STATIC_WORKSPACE_INVALID, "RotateDualLevelQuant launcher registration failed.");
         return {nullptr, nullptr, nullptr};
     }
     return {yOut, level0ScaleOut, level1ScaleOut};

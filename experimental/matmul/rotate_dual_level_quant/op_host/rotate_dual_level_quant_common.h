@@ -16,9 +16,9 @@
 #include <limits>
 #include <string>
 #include <vector>
-#include "../op_kernel/arch35/dual_level_rotate_quant_tiling_data.h"
+#include "../op_kernel/arch35/rotate_dual_level_quant_tiling_data.h"
 
-namespace DualLevelRotateQuantNS {
+namespace RotateDualLevelQuantNS {
 enum class TargetType { FP4_E2M1, FP8_E4M3FN, FP8_E5M2, UNSUPPORTED };
 
 struct Attributes {
@@ -176,4 +176,4 @@ inline bool ValidateShapes(const std::vector<int64_t>& x, const std::vector<int6
     info.level1Scale.push_back(SCALE_PAIR_SIZE);
     return true;
 }
-} // namespace DualLevelRotateQuantNS
+} // namespace RotateDualLevelQuantNS

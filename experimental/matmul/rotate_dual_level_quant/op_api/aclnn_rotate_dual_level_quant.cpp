@@ -7,9 +7,9 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "aclnn_dual_level_rotate_quant.h"
-#include "dual_level_rotate_quant.h"
-#include "../op_host/dual_level_rotate_quant_common.h"
+#include "aclnn_rotate_dual_level_quant.h"
+#include "rotate_dual_level_quant.h"
+#include "../op_host/rotate_dual_level_quant_common.h"
 #include <vector>
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -24,8 +24,8 @@
 using namespace op;
 
 namespace {
-namespace DLRQ = DualLevelRotateQuantNS;
-constexpr const char* API_NAME = "aclnnDualLevelRotateQuantGetWorkspaceSize";
+namespace RDLQ = RotateDualLevelQuantNS;
+constexpr const char* API_NAME = "aclnnRotateDualLevelQuantGetWorkspaceSize";
 
 std::vector<int64_t> Dimensions(const op::Shape& shape)
 {
@@ -36,17 +36,17 @@ std::vector<int64_t> Dimensions(const op::Shape& shape)
     return dims;
 }
 
-DLRQ::TargetType Target(op::DataType dtype)
+RDLQ::TargetType Target(op::DataType dtype)
 {
     switch (dtype) {
         case op::DataType::DT_FLOAT4_E2M1:
-            return DLRQ::TargetType::FP4_E2M1;
+            return RDLQ::TargetType::FP4_E2M1;
         case op::DataType::DT_FLOAT8_E4M3FN:
-            return DLRQ::TargetType::FP8_E4M3FN;
+            return RDLQ::TargetType::FP8_E4M3FN;
         case op::DataType::DT_FLOAT8_E5M2:
-            return DLRQ::TargetType::FP8_E5M2;
+            return RDLQ::TargetType::FP8_E5M2;
         default:
-            return DLRQ::TargetType::UNSUPPORTED;
+            return RDLQ::TargetType::UNSUPPORTED;
     }
 }
 
@@ -68,7 +68,7 @@ bool CheckTensorTypes(const aclTensor* x, const aclTensor* rotation, const aclTe
         rotation->GetDataType() != x->GetDataType()) {
         return Invalid("x, rotation", "x and rotation must have matching FLOAT16 or BFLOAT16 types");
     }
-    if (Target(y->GetDataType()) == DLRQ::TargetType::UNSUPPORTED || level0->GetDataType() != op::DataType::DT_FLOAT ||
+    if (Target(y->GetDataType()) == RDLQ::TargetType::UNSUPPORTED || level0->GetDataType() != op::DataType::DT_FLOAT ||
         level1->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
         return Invalid("outputs", "y must be FP4/FP8, level0_scale FLOAT32 and level1_scale FLOAT8_E8M0");
     }
@@ -83,8 +83,8 @@ bool CheckTensorTypes(const aclTensor* x, const aclTensor* rotation, const aclTe
 }
 
 bool CheckContract(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, const aclTensor* groupList,
-                   const aclTensor* y, const aclTensor* level0, const aclTensor* level1, const DLRQ::Attributes& attr,
-                   DLRQ::ShapeInfo& info)
+                   const aclTensor* y, const aclTensor* level0, const aclTensor* level1, const RDLQ::Attributes& attr,
+                   RDLQ::ShapeInfo& info)
 {
     if (!CheckTensorTypes(x, rotation, alpha, groupList, y, level0, level1)) {
         return false;
@@ -93,8 +93,8 @@ bool CheckContract(const aclTensor* x, const aclTensor* rotation, const aclTenso
     const auto rotShape = Dimensions(rotation->GetViewShape());
     const auto groupShape = groupList == nullptr ? std::vector<int64_t>{} : Dimensions(groupList->GetViewShape());
     std::string reason;
-    if (!DLRQ::ValidateShapes(xShape, rotShape, groupList == nullptr ? nullptr : &groupShape, false, info, reason) ||
-        !DLRQ::ValidateAttributes(attr, xShape.size(), Target(y->GetDataType()), reason)) {
+    if (!RDLQ::ValidateShapes(xShape, rotShape, groupList == nullptr ? nullptr : &groupShape, false, info, reason) ||
+        !RDLQ::ValidateAttributes(attr, xShape.size(), Target(y->GetDataType()), reason)) {
         return Invalid("shape/attributes", reason);
     }
     if (Dimensions(y->GetViewShape()) != xShape || Dimensions(level0->GetViewShape()) != info.level0Scale ||
@@ -128,7 +128,7 @@ aclTensor* PrepareOutput(aclTensor* output, bool preserveInitialValues, aclOpExe
 }
 } // namespace
 
-extern "C" aclnnStatus aclnnDualLevelRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* rotation,
+extern "C" aclnnStatus aclnnRotateDualLevelQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* rotation,
                                                                  const aclTensor* alpha, const aclTensor* groupList,
                                                                  int64_t groupListType, int64_t axis, char* roundMode,
                                                                  int64_t scaleAlg, double dstTypeMax, bool trans,
@@ -136,7 +136,7 @@ extern "C" aclnnStatus aclnnDualLevelRotateQuantGetWorkspaceSize(const aclTensor
                                                                  aclTensor* level1ScaleOut, uint64_t* workspaceSize,
                                                                  aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnDualLevelRotateQuant,
+    L2_DFX_PHASE_1(aclnnRotateDualLevelQuant,
                    DFX_IN(x, rotation, alpha, groupList, groupListType, axis, roundMode, scaleAlg, dstTypeMax, trans),
                    DFX_OUT(yOut, level0ScaleOut, level1ScaleOut));
     if (workspaceSize == nullptr || executor == nullptr) {
@@ -151,19 +151,19 @@ extern "C" aclnnStatus aclnnDualLevelRotateQuantGetWorkspaceSize(const aclTensor
         return ACLNN_ERR_PARAM_NULLPTR;
     }
     if (op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND950) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "DualLevelRotateQuant supports Ascend950 (A5) only.");
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "RotateDualLevelQuant supports Ascend950 (A5) only.");
         return ACLNN_ERR_RUNTIME_ERROR;
     }
-    const DLRQ::Attributes attr{axis,         roundMode == nullptr ? "rint" : roundMode, scaleAlg, dstTypeMax, trans,
+    const RDLQ::Attributes attr{axis,         roundMode == nullptr ? "rint" : roundMode, scaleAlg, dstTypeMax, trans,
                                 groupListType};
-    DLRQ::ShapeInfo info;
+    RDLQ::ShapeInfo info;
     if (!CheckContract(x, rotation, alpha, groupList, yOut, level0ScaleOut, level1ScaleOut, attr, info)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     // The incomplete device stage must never produce a successful nonempty no-op.
-    if (!info.empty && !DLRQ::DEVICE_KERNEL_IMPLEMENTED) {
+    if (!info.empty && !RDLQ::DEVICE_KERNEL_IMPLEMENTED) {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
-                "DualLevelRotateQuant device kernel is not implemented; nonempty execution is unavailable.");
+                "RotateDualLevelQuant device kernel is not implemented; nonempty execution is unavailable.");
         return ACLNN_ERR_RUNTIME_ERROR;
     }
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -180,7 +180,7 @@ extern "C" aclnnStatus aclnnDualLevelRotateQuantGetWorkspaceSize(const aclTensor
     auto* level0 = PrepareOutput(level0ScaleOut, groupList != nullptr, uniqueExecutor.get());
     auto* level1 = PrepareOutput(level1ScaleOut, groupList != nullptr, uniqueExecutor.get());
     CHECK_RET(y != nullptr && level0 != nullptr && level1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    const auto result = l0op::DualLevelRotateQuant(
+    const auto result = l0op::RotateDualLevelQuant(
         x, rotation, alpha, groupList, axis, attr.roundMode.c_str(), scaleAlg, static_cast<float>(dstTypeMax), trans,
         static_cast<int64_t>(yOut->GetDataType()), groupListType, y, level0, level1, uniqueExecutor.get());
     CHECK_RET(std::get<0>(result) != nullptr && std::get<1>(result) != nullptr && std::get<2>(result) != nullptr,
@@ -199,10 +199,10 @@ extern "C" aclnnStatus aclnnDualLevelRotateQuantGetWorkspaceSize(const aclTensor
     return ACLNN_SUCCESS;
 }
 
-extern "C" aclnnStatus aclnnDualLevelRotateQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+extern "C" aclnnStatus aclnnRotateDualLevelQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                                  aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnDualLevelRotateQuant);
+    L2_DFX_PHASE_2(aclnnRotateDualLevelQuant);
     if (executor == nullptr || (workspaceSize != 0 && workspace == nullptr)) {
         return ACLNN_ERR_PARAM_NULLPTR;
     }

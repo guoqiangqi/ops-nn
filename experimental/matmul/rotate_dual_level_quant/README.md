@@ -1,4 +1,4 @@
-# DualLevelRotateQuant
+# RotateDualLevelQuant
 
 ## 产品支持情况
 
@@ -104,7 +104,7 @@ s0 写入 level0_scale，t 作为第二级量化的输入。CMAX 由 y 的数据
 - scale_alg=2，仅支持 FLOAT4_E2M1，dst_type_max 为 `[6.0,12.0]` 内的有限值。
   取 6.0 或 7.0 时，沿用 RotateQuantV2 的 BF16 尾数判定规则；
   取其他值时，按 `a/dst_type_max` 的浮点尺度选择 E8M0 尺度。
-  常规正规数公式、尾数阈值和适用范围见[接口文档](docs/aclnnDualLevelRotateQuant.md)。
+  常规正规数公式、尾数阈值和适用范围见[接口文档](docs/aclnnRotateDualLevelQuant.md)。
 
 选定 s1 后，执行最终类型转换：
 
@@ -124,7 +124,7 @@ $$
 
 ## 参数说明
 
-下表采用[算子 IR](op_graph/dual_level_rotate_quant_proto.h)中的参数名称。
+下表采用[算子 IR](op_graph/rotate_dual_level_quant_proto.h)中的参数名称。
 ACLNN 中 `rot` 对应 `rotation`，`group_list` 对应 `groupList`，三路输出依次对应
 `yOut`、`level0ScaleOut`、`level1ScaleOut`。IR 属性采用 snake_case，ACLNN 属性使用对应的 camelCase 名称。
 `y_dtype` 为 IR 属性；ACLNN 从调用方预分配的 yOut 读取目标类型，无须额外传入。
@@ -242,7 +242,7 @@ ACLNN 中 `rot` 对应 `rotation`，`group_list` 对应 `groupList`，三路输�
 </table>
 
 上述默认值为 IR 属性默认值；ACLNN 需按函数原型显式传入标量属性，roundMode 可传 nullptr 以采用 rint。
-类型、shape 和返回值的完整说明见 [aclnnDualLevelRotateQuant](docs/aclnnDualLevelRotateQuant.md)。
+类型、shape 和返回值的完整说明见 [aclnnRotateDualLevelQuant](docs/aclnnRotateDualLevelQuant.md)。
 
 ## 约束说明
 
@@ -298,24 +298,24 @@ ACLNN 中 `rot` 对应 `rotation`，`group_list` 对应 `groupList`，三路输�
   <tbody>
     <tr>
       <td>aclnn 接口</td>
-      <td><a href="examples/test_aclnn_dual_level_rotate_quant.cpp">test_aclnn_dual_level_rotate_quant</a></td>
-      <td>通过 <a href="docs/aclnnDualLevelRotateQuant.md">aclnnDualLevelRotateQuant</a> 两段式接口调用。</td>
+      <td><a href="examples/test_aclnn_rotate_dual_level_quant.cpp">test_aclnn_rotate_dual_level_quant</a></td>
+      <td>通过 <a href="docs/aclnnRotateDualLevelQuant.md">aclnnRotateDualLevelQuant</a> 两段式接口调用。</td>
     </tr>
     <tr>
       <td>图模式</td>
       <td>-</td>
-      <td>通过 <a href="op_graph/dual_level_rotate_quant_proto.h">算子 IR</a> 构图，当前拒绝非空执行。</td>
+      <td>通过 <a href="op_graph/rotate_dual_level_quant_proto.h">算子 IR</a> 构图，当前拒绝非空执行。</td>
     </tr>
   </tbody>
 </table>
 
-ACLNN 先调用 `aclnnDualLevelRotateQuantGetWorkspaceSize` 获取 workspace 大小与执行器，
-再调用 `aclnnDualLevelRotateQuant`。
+ACLNN 先调用 `aclnnRotateDualLevelQuantGetWorkspaceSize` 获取 workspace 大小与执行器，
+再调用 `aclnnRotateDualLevelQuant`。
 
-算子位于 `experimental/matmul/dual_level_rotate_quant`，在项目根目录执行以下命令构建自定义算子包：
+算子位于 `experimental/matmul/rotate_dual_level_quant`，在项目根目录执行以下命令构建自定义算子包：
 
 ```bash
-bash build.sh --pkg --experimental --soc=ascend950 --ops=dual_level_rotate_quant --vendor_name=custom
+bash build.sh --pkg --experimental --soc=ascend950 --ops=rotate_dual_level_quant --vendor_name=custom
 ```
 
 安装生成的自定义算子包后，编译和运行示例时使用包内导出的头文件和 `libcust_opapi.so`。
@@ -324,11 +324,11 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=dual_level_rotate_quant
 示例支持输出类型 `fp4/e4m3/e5m2`，以及 `ordinary/count/cumsum/empty` 模式：
 
 ```bash
-./test_aclnn_dual_level_rotate_quant fp4 ordinary
-./test_aclnn_dual_level_rotate_quant e4m3 count
-./test_aclnn_dual_level_rotate_quant e5m2 cumsum
-./test_aclnn_dual_level_rotate_quant fp4 empty
+./test_aclnn_rotate_dual_level_quant fp4 ordinary
+./test_aclnn_rotate_dual_level_quant e4m3 count
+./test_aclnn_rotate_dual_level_quant e5m2 cumsum
+./test_aclnn_rotate_dual_level_quant fp4 empty
 ```
 
 前三条非空示例当前在第一段返回 361001；最后一条演示合法空输入及空执行计划。
-外层组件和后续内层实现的对接约定见[外层 kernel 接口约定](docs/dual_level_rotate_quant_kernel_contract.md)。
+外层组件和后续内层实现的对接约定见[外层 kernel 接口约定](docs/rotate_dual_level_quant_kernel_contract.md)。

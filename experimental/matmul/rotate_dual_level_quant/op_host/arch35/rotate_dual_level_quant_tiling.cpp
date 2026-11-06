@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "dual_level_rotate_quant_tiling.h"
+#include "rotate_dual_level_quant_tiling.h"
 #include <algorithm>
 #include <limits>
 #include "log/log.h"
@@ -16,9 +16,9 @@
 
 namespace optiling {
 namespace {
-namespace DLRQ = ::DualLevelRotateQuantNS;
+namespace RDLQ = ::RotateDualLevelQuantNS;
 
-void FillPlatform(const platform_ascendc::PlatformAscendC& platform, DualLevelRotateQuantCompileInfo& info)
+void FillPlatform(const platform_ascendc::PlatformAscendC& platform, RotateDualLevelQuantCompileInfo& info)
 {
     info.isA5 = platform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
     info.aicNum = platform.GetCoreNumAic();
@@ -40,28 +40,28 @@ std::vector<int64_t> Dimensions(const gert::Shape& shape)
     return dims;
 }
 
-DLRQ::TargetType Target(ge::DataType dtype)
+RDLQ::TargetType Target(ge::DataType dtype)
 {
     switch (dtype) {
         case ge::DT_FLOAT4_E2M1:
-            return DLRQ::TargetType::FP4_E2M1;
+            return RDLQ::TargetType::FP4_E2M1;
         case ge::DT_FLOAT8_E4M3FN:
-            return DLRQ::TargetType::FP8_E4M3FN;
+            return RDLQ::TargetType::FP8_E4M3FN;
         case ge::DT_FLOAT8_E5M2:
-            return DLRQ::TargetType::FP8_E5M2;
+            return RDLQ::TargetType::FP8_E5M2;
         default:
-            return DLRQ::TargetType::UNSUPPORTED;
+            return RDLQ::TargetType::UNSUPPORTED;
     }
 }
 } // namespace
 
-bool DualLevelRotateQuantTiling::ReadPlatform()
+bool RotateDualLevelQuantTiling::ReadPlatform()
 {
     if (context_->GetPlatformInfo() != nullptr) {
         const platform_ascendc::PlatformAscendC platform(context_->GetPlatformInfo());
         FillPlatform(platform, compileInfo_);
     } else if (context_->GetCompileInfo() != nullptr) {
-        compileInfo_ = *static_cast<const DualLevelRotateQuantCompileInfo*>(context_->GetCompileInfo());
+        compileInfo_ = *static_cast<const RotateDualLevelQuantCompileInfo*>(context_->GetCompileInfo());
     }
     if (!compileInfo_.initialized || !compileInfo_.isA5 || compileInfo_.aicNum == 0 ||
         compileInfo_.aivNum != 2 * compileInfo_.aicNum || compileInfo_.l1Size == 0 || compileInfo_.l0ASize == 0 ||
@@ -72,7 +72,7 @@ bool DualLevelRotateQuantTiling::ReadPlatform()
     return true;
 }
 
-bool DualLevelRotateQuantTiling::ReadAndValidateInputs()
+bool RotateDualLevelQuantTiling::ReadAndValidateInputs()
 {
     const auto* attrs = context_->GetAttrs();
     if (attrs == nullptr || attrs->GetAttrNum() < 7 || context_->GetInputShape(0) == nullptr ||
@@ -133,8 +133,8 @@ bool DualLevelRotateQuantTiling::ReadAndValidateInputs()
     const auto groupDims = groups == nullptr ? std::vector<int64_t>{} : Dimensions(groupShape->GetStorageShape());
     target_ = Target(context_->GetOutputDesc(0)->GetDataType());
     std::string reason;
-    if (!DLRQ::ValidateShapes(x, rotation, groups == nullptr ? nullptr : &groupDims, false, shapeInfo_, reason) ||
-        !DLRQ::ValidateAttributes(attrs_, x.size(), target_, reason)) {
+    if (!RDLQ::ValidateShapes(x, rotation, groups == nullptr ? nullptr : &groupDims, false, shapeInfo_, reason) ||
+        !RDLQ::ValidateAttributes(attrs_, x.size(), target_, reason)) {
         OP_LOGE(context_->GetNodeName(), "%s", reason.c_str());
         return false;
     }
@@ -151,7 +151,7 @@ bool DualLevelRotateQuantTiling::ReadAndValidateInputs()
     return true;
 }
 
-void DualLevelRotateQuantTiling::MakeLogicalTiling()
+void RotateDualLevelQuantTiling::MakeLogicalTiling()
 {
     data_.M = static_cast<uint32_t>(shapeInfo_.rows);
     data_.N = static_cast<uint32_t>(shapeInfo_.n);
@@ -160,14 +160,14 @@ void DualLevelRotateQuantTiling::MakeLogicalTiling()
     data_.rotationMatricesPerGroup = static_cast<uint32_t>(shapeInfo_.rotationsPerGroup);
     data_.level0ScalesPerRow = static_cast<uint32_t>(shapeInfo_.level0Scale.back());
     data_.level1ScalePairsPerRow = static_cast<uint32_t>(shapeInfo_.level1Scale[shapeInfo_.level1Scale.size() - 2]);
-    data_.level1ScalesPerRow = data_.level1ScalePairsPerRow * DLRQ::SCALE_PAIR_SIZE;
-    data_.lastLevel0BlockSize = data_.N == 0 ? 0 : (data_.N - 1) % DLRQ::LEVEL0_BLOCK_SIZE + 1;
+    data_.level1ScalesPerRow = data_.level1ScalePairsPerRow * RDLQ::SCALE_PAIR_SIZE;
+    data_.lastLevel0BlockSize = data_.N == 0 ? 0 : (data_.N - 1) % RDLQ::LEVEL0_BLOCK_SIZE + 1;
     data_.logicalBlockCount = static_cast<uint64_t>(data_.M) * data_.level0ScalesPerRow;
     data_.groupListType = static_cast<int32_t>(attrs_.groupListType);
     data_.axis = static_cast<int32_t>(attrs_.axis);
     data_.roundMode = attrs_.roundMode == "rint" ? 4 : (attrs_.roundMode == "round" ? 0 : 1);
     data_.scaleAlg = static_cast<int32_t>(attrs_.scaleAlg);
-    data_.level0MaxValue = DLRQ::TargetMax(target_);
+    data_.level0MaxValue = RDLQ::TargetMax(target_);
     data_.level0InvMaxValue = 1.0f / data_.level0MaxValue;
     data_.dstTypeMax = static_cast<float>(attrs_.dstTypeMax);
     data_.invDstTypeMax = data_.dstTypeMax == 0.0f ? 0.0f : 1.0f / data_.dstTypeMax;
@@ -177,15 +177,15 @@ void DualLevelRotateQuantTiling::MakeLogicalTiling()
                                                                   compileInfo_.aicNum, data_.logicalBlockCount)));
 }
 
-bool DualLevelRotateQuantTiling::MakeKernelTiling()
+bool RotateDualLevelQuantTiling::MakeKernelTiling()
 {
     if (shapeInfo_.empty) {
         return true;
     }
     constexpr uint64_t inputBytes = 2;
     constexpr uint64_t accumulatorBytes = 4;
-    const uint64_t buffers = DLRQ::ROTATION_BUFFER_COUNT;
-    const uint64_t rows = DLRQ::ROTATION_TILE_ROWS;
+    const uint64_t buffers = RDLQ::ROTATION_BUFFER_COUNT;
+    const uint64_t rows = RDLQ::ROTATION_TILE_ROWS;
     const uint64_t k = data_.rotK;
     // Retain complete K-by-K rotations in L1. L0B can split the reduction K,
     // especially for K=256, while the result still has K output columns.
@@ -193,26 +193,26 @@ bool DualLevelRotateQuantTiling::MakeKernelTiling()
     const uint64_t l0CBytes = buffers * rows * k * accumulatorBytes;
     uint64_t baseK = std::min(
         {k, compileInfo_.l0ASize / (buffers * rows * inputBytes), compileInfo_.l0BSize / (buffers * k * inputBytes)});
-    baseK = baseK / DLRQ::CUBE_ALIGNMENT * DLRQ::CUBE_ALIGNMENT;
+    baseK = baseK / RDLQ::CUBE_ALIGNMENT * RDLQ::CUBE_ALIGNMENT;
     const uint64_t rowsPerAiv = rows / data_.aivNumRatio;
     const uint64_t rotationUbBytes = buffers * rowsPerAiv * k * accumulatorBytes;
     if (baseK == 0 || l1Bytes > compileInfo_.l1Size || l0CBytes > compileInfo_.l0CSize ||
         compileInfo_.ubSize > std::numeric_limits<uint32_t>::max() ||
-        compileInfo_.ubSize < rotationUbBytes + DLRQ::MIN_EPILOGUE_UB_BYTES) {
+        compileInfo_.ubSize < rotationUbBytes + RDLQ::MIN_EPILOGUE_UB_BYTES) {
         OP_LOGE(context_->GetNodeName(), "Platform memory cannot hold the proposed rotation/512-column UB tiles.");
         return false;
     }
-    data_.mL1 = DLRQ::ROTATION_TILE_ROWS;
+    data_.mL1 = RDLQ::ROTATION_TILE_ROWS;
     data_.nL1 = data_.rotK;
     data_.kL1 = data_.rotK;
-    data_.baseM = DLRQ::ROTATION_TILE_ROWS;
+    data_.baseM = RDLQ::ROTATION_TILE_ROWS;
     data_.baseN = data_.rotK;
     data_.baseK = static_cast<uint32_t>(baseK);
     data_.rotationUbBytes = static_cast<uint32_t>(rotationUbBytes);
     data_.epilogueUbOffset = data_.rotationUbBytes;
     data_.epilogueUbBytes = static_cast<uint32_t>(compileInfo_.ubSize - rotationUbBytes);
     data_.userWorkspaceSize = 0;
-    const uint64_t rowTiles = DLRQ::CeilDiv(data_.M, data_.mL1);
+    const uint64_t rowTiles = RDLQ::CeilDiv(data_.M, data_.mL1);
     const uint64_t tileCount = rowTiles * data_.level0ScalesPerRow;
     // Group boundaries live on device; the grouped scheduler computes each group's
     // row tails and skips empty groups. Ordinary tasks are known exactly on host.
@@ -221,11 +221,11 @@ bool DualLevelRotateQuantTiling::MakeKernelTiling()
     return true;
 }
 
-ge::graphStatus DualLevelRotateQuantTiling::SaveTiling()
+ge::graphStatus RotateDualLevelQuantTiling::SaveTiling()
 {
-    if (!shapeInfo_.empty && !DLRQ::DEVICE_KERNEL_IMPLEMENTED) {
+    if (!shapeInfo_.empty && !RDLQ::DEVICE_KERNEL_IMPLEMENTED) {
         OP_LOGE(context_->GetNodeName(),
-                "DualLevelRotateQuant ops-tensor components are not implemented; refusing nonempty execution.");
+                "RotateDualLevelQuant ops-tensor components are not implemented; refusing nonempty execution.");
         return ge::GRAPH_FAILED;
     }
     auto* raw = context_->GetRawTilingData();
@@ -240,13 +240,13 @@ ge::graphStatus DualLevelRotateQuantTiling::SaveTiling()
     }
     workspaces[0] = data_.userWorkspaceSize;
     raw->SetDataSize(sizeof(data_));
-    context_->SetTilingKey(data_.groupMode ? DLRQ::GROUPED_TILING_KEY : DLRQ::ORDINARY_TILING_KEY);
+    context_->SetTilingKey(data_.groupMode ? RDLQ::GROUPED_TILING_KEY : RDLQ::ORDINARY_TILING_KEY);
     context_->SetBlockDim(data_.usedCoreNum);
     context_->SetScheduleMode(1); // Static scheduling, matching the A5 RotateQuant outer contract.
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DualLevelRotateQuantTiling::DoTiling()
+ge::graphStatus RotateDualLevelQuantTiling::DoTiling()
 {
     if (context_ == nullptr || !ReadPlatform() || !ReadAndValidateInputs()) {
         return ge::GRAPH_FAILED;
@@ -258,19 +258,19 @@ ge::graphStatus DualLevelRotateQuantTiling::DoTiling()
     return SaveTiling();
 }
 
-static ge::graphStatus Tiling(gert::TilingContext* context) { return DualLevelRotateQuantTiling(context).DoTiling(); }
+static ge::graphStatus Tiling(gert::TilingContext* context) { return RotateDualLevelQuantTiling(context).DoTiling(); }
 
 static ge::graphStatus TilingParse(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    auto* info = context->GetCompiledInfo<DualLevelRotateQuantCompileInfo>();
+    auto* info = context->GetCompiledInfo<RotateDualLevelQuantCompileInfo>();
     if (info == nullptr) {
         return ge::GRAPH_FAILED;
     }
     // Leave an explicit invalid cache when platform metadata is unavailable.
-    *info = DualLevelRotateQuantCompileInfo{};
+    *info = RotateDualLevelQuantCompileInfo{};
     if (context->GetPlatformInfo() != nullptr) {
         const platform_ascendc::PlatformAscendC platform(context->GetPlatformInfo());
         FillPlatform(platform, *info);
@@ -278,5 +278,5 @@ static ge::graphStatus TilingParse(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(DualLevelRotateQuant).Tiling(Tiling).TilingParse<DualLevelRotateQuantCompileInfo>(TilingParse);
+IMPL_OP_OPTILING(RotateDualLevelQuant).Tiling(Tiling).TilingParse<RotateDualLevelQuantCompileInfo>(TilingParse);
 } // namespace optiling

@@ -1,9 +1,9 @@
 {
-  "op_type": "DualLevelRotateQuant",
+  "op_type": "RotateDualLevelQuant",
   "optional_input_mode": "gen_placeholder",
   "op_list": [
     {
-      "bin_filename": "DualLevelRotateQuant_bf16_mxfp4",
+      "bin_filename": "RotateDualLevelQuant_bf16_mxfp4",
       "inputs": [
         {
           "name": "x",
@@ -117,7 +117,7 @@
       ]
     },
     {
-      "bin_filename": "DualLevelRotateQuant_fp16_mxfp4",
+      "bin_filename": "RotateDualLevelQuant_fp16_mxfp4",
       "inputs": [
         {
           "name": "x",
@@ -231,7 +231,7 @@
       ]
     },
     {
-      "bin_filename": "DualLevelRotateQuant_bf16_mxfp8e4m3",
+      "bin_filename": "RotateDualLevelQuant_bf16_mxfp8e4m3",
       "inputs": [
         {
           "name": "x",
@@ -345,7 +345,7 @@
       ]
     },
     {
-      "bin_filename": "DualLevelRotateQuant_fp16_mxfp8e4m3",
+      "bin_filename": "RotateDualLevelQuant_fp16_mxfp8e4m3",
       "inputs": [
         {
           "name": "x",
@@ -459,7 +459,7 @@
       ]
     },
     {
-      "bin_filename": "DualLevelRotateQuant_bf16_mxfp8e5m2",
+      "bin_filename": "RotateDualLevelQuant_bf16_mxfp8e5m2",
       "inputs": [
         {
           "name": "x",
@@ -573,7 +573,7 @@
       ]
     },
     {
-      "bin_filename": "DualLevelRotateQuant_fp16_mxfp8e5m2",
+      "bin_filename": "RotateDualLevelQuant_fp16_mxfp8e5m2",
       "inputs": [
         {
           "name": "x",

@@ -11,7 +11,7 @@
 
 #include <cstdint>
 
-namespace DualLevelRotateQuantNS {
+namespace RotateDualLevelQuantNS {
 // Enable only after the device kernel, workspace layout and numerical policies are implemented.
 constexpr bool DEVICE_KERNEL_IMPLEMENTED = false;
 constexpr uint32_t LEVEL0_BLOCK_SIZE = 512;
@@ -28,7 +28,7 @@ constexpr uint32_t MIN_EPILOGUE_UB_BYTES = 64 * 1024;
 // Host/device contract for the proposed ops-tensor components. A scheduler task owns
 // mL1 original rows and one 512-wide column block; each Cube micro-tile is only rotK wide.
 #pragma pack(push, 8)
-struct alignas(8) DualLevelRotateQuantTilingData {
+struct alignas(8) RotateDualLevelQuantTilingData {
     uint32_t abiVersion = TILING_ABI_VERSION;
     uint32_t M = 0; // Product of input dimensions preceding the last dimension.
     uint32_t N = 0;
@@ -69,5 +69,5 @@ struct alignas(8) DualLevelRotateQuantTilingData {
 };
 #pragma pack(pop)
 
-static_assert(sizeof(DualLevelRotateQuantTilingData) % 8 == 0, "Tiling data must be 8-byte aligned");
-} // namespace DualLevelRotateQuantNS
+static_assert(sizeof(RotateDualLevelQuantTilingData) % 8 == 0, "Tiling data must be 8-byte aligned");
+} // namespace RotateDualLevelQuantNS

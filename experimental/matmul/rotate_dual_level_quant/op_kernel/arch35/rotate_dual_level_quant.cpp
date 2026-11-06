@@ -9,20 +9,20 @@
  */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "dual_level_rotate_quant_tiling_data.h"
-#include "blaze/dual_level_rotate_quant_blaze_kernel.h"
+#include "rotate_dual_level_quant_tiling_data.h"
+#include "blaze/rotate_dual_level_quant_blaze_kernel.h"
 
 // Entry signature follows Graph/Host order: x, rot, alpha, group_list;
 // y, level0_scale, level1_scale; workspace, tiling.
-extern "C" __global__ __aicore__ void dual_level_rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR groupList,
+extern "C" __global__ __aicore__ void rotate_dual_level_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR groupList,
                                                               GM_ADDR y, GM_ADDR level0Scale, GM_ADDR level1Scale,
                                                               GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::InitSocState();
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    REGISTER_TILING_DEFAULT(DualLevelRotateQuantNS::DualLevelRotateQuantTilingData);
-    GET_TILING_DATA_WITH_STRUCT(DualLevelRotateQuantNS::DualLevelRotateQuantTilingData, data, tiling);
-    if (data.M == 0 || data.N == 0 || !DualLevelRotateQuantNS::DEVICE_KERNEL_IMPLEMENTED) {
+    REGISTER_TILING_DEFAULT(RotateDualLevelQuantNS::RotateDualLevelQuantTilingData);
+    GET_TILING_DATA_WITH_STRUCT(RotateDualLevelQuantNS::RotateDualLevelQuantTilingData, data, tiling);
+    if (data.M == 0 || data.N == 0 || !RotateDualLevelQuantNS::DEVICE_KERNEL_IMPLEMENTED) {
         return;
     }
     // The current local-UB design requires no user GM scratch. Keep the standard
@@ -38,12 +38,12 @@ extern "C" __global__ __aicore__ void dual_level_rotate_quant(GM_ADDR x, GM_ADDR
         }
     }
     if (TILING_KEY_IS(0)) {
-        DualLevelRotateQuantNS::DualLevelRotateQuantBlazeKernel<
-            DTYPE_X, DTYPE_Y, DTYPE_LEVEL0_SCALE, DTYPE_LEVEL1_SCALE, DualLevelRotateQuantNS::RowMajor, false>(
+        RotateDualLevelQuantNS::RotateDualLevelQuantBlazeKernel<
+            DTYPE_X, DTYPE_Y, DTYPE_LEVEL0_SCALE, DTYPE_LEVEL1_SCALE, RotateDualLevelQuantNS::RowMajor, false>(
             x, rot, alpha, groupList, y, level0Scale, level1Scale, userWorkspace, data);
     } else if (TILING_KEY_IS(1)) {
-        DualLevelRotateQuantNS::DualLevelRotateQuantBlazeKernel<
-            DTYPE_X, DTYPE_Y, DTYPE_LEVEL0_SCALE, DTYPE_LEVEL1_SCALE, DualLevelRotateQuantNS::RowMajor, true>(
+        RotateDualLevelQuantNS::RotateDualLevelQuantBlazeKernel<
+            DTYPE_X, DTYPE_Y, DTYPE_LEVEL0_SCALE, DTYPE_LEVEL1_SCALE, RotateDualLevelQuantNS::RowMajor, true>(
             x, rot, alpha, groupList, y, level0Scale, level1Scale, userWorkspace, data);
     }
 }

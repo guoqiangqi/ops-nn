@@ -7,14 +7,14 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "dual_level_rotate_quant_common.h"
+#include "rotate_dual_level_quant_common.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
 
 namespace ops {
 namespace {
-namespace DLRQ = ::DualLevelRotateQuantNS;
+namespace RDLQ = ::RotateDualLevelQuantNS;
 
 std::vector<int64_t> Dimensions(const gert::Shape& shape)
 {
@@ -76,9 +76,9 @@ ge::graphStatus InferShape(gert::InferShapeContext* context)
     const auto groupDims = groups == nullptr ?
                                std::vector<int64_t>{} :
                                (Ops::Base::IsUnknownRank(*groups) ? std::vector<int64_t>{-1} : Dimensions(*groups));
-    DLRQ::ShapeInfo info;
+    RDLQ::ShapeInfo info;
     std::string reason;
-    if (!DLRQ::ValidateShapes(Dimensions(*x), rotationDims, groups == nullptr ? nullptr : &groupDims, true, info,
+    if (!RDLQ::ValidateShapes(Dimensions(*x), rotationDims, groups == nullptr ? nullptr : &groupDims, true, info,
                               reason)) {
         OP_LOGE(context->GetNodeName(), "%s", reason.c_str());
         return ge::GRAPH_FAILED;
@@ -115,5 +115,5 @@ ge::graphStatus InferDataType(gert::InferDataTypeContext* context)
 }
 } // namespace
 
-IMPL_OP_INFERSHAPE(DualLevelRotateQuant).InferShape(InferShape).InferDataType(InferDataType);
+IMPL_OP_INFERSHAPE(RotateDualLevelQuant).InferShape(InferShape).InferDataType(InferDataType);
 } // namespace ops

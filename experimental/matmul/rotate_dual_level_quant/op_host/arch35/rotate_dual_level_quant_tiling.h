@@ -11,10 +11,10 @@
 
 #include "register/op_impl_registry.h"
 #include "tiling/tiling_api.h"
-#include "../dual_level_rotate_quant_common.h"
+#include "../rotate_dual_level_quant_common.h"
 
 namespace optiling {
-struct DualLevelRotateQuantCompileInfo {
+struct RotateDualLevelQuantCompileInfo {
     bool initialized = false;
     bool isA5 = false;
     uint32_t aicNum = 0;
@@ -26,9 +26,9 @@ struct DualLevelRotateQuantCompileInfo {
     uint64_t ubSize = 0;
 };
 
-class DualLevelRotateQuantTiling {
+class RotateDualLevelQuantTiling {
 public:
-    explicit DualLevelRotateQuantTiling(gert::TilingContext* context) : context_(context) {}
+    explicit RotateDualLevelQuantTiling(gert::TilingContext* context) : context_(context) {}
     ge::graphStatus DoTiling();
 
 private:
@@ -39,10 +39,10 @@ private:
     ge::graphStatus SaveTiling();
 
     gert::TilingContext* context_;
-    DualLevelRotateQuantCompileInfo compileInfo_;
-    DualLevelRotateQuantNS::Attributes attrs_;
-    DualLevelRotateQuantNS::ShapeInfo shapeInfo_;
-    DualLevelRotateQuantNS::TargetType target_ = DualLevelRotateQuantNS::TargetType::UNSUPPORTED;
-    DualLevelRotateQuantNS::DualLevelRotateQuantTilingData data_;
+    RotateDualLevelQuantCompileInfo compileInfo_;
+    RotateDualLevelQuantNS::Attributes attrs_;
+    RotateDualLevelQuantNS::ShapeInfo shapeInfo_;
+    RotateDualLevelQuantNS::TargetType target_ = RotateDualLevelQuantNS::TargetType::UNSUPPORTED;
+    RotateDualLevelQuantNS::RotateDualLevelQuantTilingData data_;
 };
 } // namespace optiling

@@ -10,31 +10,31 @@
 #pragma once
 
 #include "kernel_operator.h"
-#include "../dual_level_rotate_quant_tiling_data.h"
+#include "../rotate_dual_level_quant_tiling_data.h"
 
 // These four components are the proposed ops-tensor interface, documented in
-// docs/dual_level_rotate_quant_kernel_contract.md. Keep the current tree buildable
+// docs/rotate_dual_level_quant_kernel_contract.md. Keep the current tree buildable
 // while that repository has not supplied them; never enable execution in that state.
-#if __has_include("blaze/gemm/kernel/kernel_dual_level_rotate_quant.h") &&                           \
+#if __has_include("blaze/gemm/kernel/kernel_rotate_dual_level_quant.h") &&                           \
                   __has_include(                                                                     \
-                      "blaze/gemm/block/block_mmad_dual_level_rotate_quant.h") &&                    \
-                      __has_include("blaze/gemm/block/block_scheduler_dual_level_rotate_quant.h") && \
-                                    __has_include("blaze/epilogue/block/block_epilogue_dual_level_rotate_quant.h")
-#define DUAL_LEVEL_ROTATE_QUANT_HAS_INNER_KERNEL 1
-#include "blaze/gemm/kernel/kernel_dual_level_rotate_quant.h"
-#include "blaze/gemm/block/block_mmad_dual_level_rotate_quant.h"
-#include "blaze/gemm/block/block_scheduler_dual_level_rotate_quant.h"
-#include "blaze/epilogue/block/block_epilogue_dual_level_rotate_quant.h"
+                      "blaze/gemm/block/block_mmad_rotate_dual_level_quant.h") &&                    \
+                      __has_include("blaze/gemm/block/block_scheduler_rotate_dual_level_quant.h") && \
+                                    __has_include("blaze/epilogue/block/block_epilogue_rotate_dual_level_quant.h")
+#define ROTATE_DUAL_LEVEL_QUANT_HAS_INNER_KERNEL 1
+#include "blaze/gemm/kernel/kernel_rotate_dual_level_quant.h"
+#include "blaze/gemm/block/block_mmad_rotate_dual_level_quant.h"
+#include "blaze/gemm/block/block_scheduler_rotate_dual_level_quant.h"
+#include "blaze/epilogue/block/block_epilogue_rotate_dual_level_quant.h"
 #include "tensor_api/tensor.h"
 #include "adv_api/matmul/matmul.h"
 #else
-#define DUAL_LEVEL_ROTATE_QUANT_HAS_INNER_KERNEL 0
+#define ROTATE_DUAL_LEVEL_QUANT_HAS_INNER_KERNEL 0
 #endif
 
-namespace DualLevelRotateQuantNS {
+namespace RotateDualLevelQuantNS {
 struct RowMajor {};
 
-constexpr bool INNER_KERNEL_AVAILABLE = DUAL_LEVEL_ROTATE_QUANT_HAS_INNER_KERNEL != 0;
+constexpr bool INNER_KERNEL_AVAILABLE = ROTATE_DUAL_LEVEL_QUANT_HAS_INNER_KERNEL != 0;
 static_assert(!DEVICE_KERNEL_IMPLEMENTED || INNER_KERNEL_AVAILABLE,
               "Supply the four dual-level ops-tensor components before enabling device execution");
 
@@ -52,20 +52,20 @@ __aicore__ inline constexpr float DestinationMax()
 
 template <class XType, class YType, class Level0ScaleType, class Level1ScaleType, class CLayout,
           bool EnableGrouped = false>
-__aicore__ inline void DualLevelRotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotationGM, GM_ADDR alphaGM,
+__aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotationGM, GM_ADDR alphaGM,
                                                        GM_ADDR groupListGM, GM_ADDR yGM, GM_ADDR level0ScaleGM,
                                                        GM_ADDR level1ScaleGM, GM_ADDR userWorkspaceGM,
-                                                       const DualLevelRotateQuantTilingData& data)
+                                                       const RotateDualLevelQuantTilingData& data)
 {
     static_assert(AscendC::IsSameType<XType, half>::value || AscendC::IsSameType<XType, bfloat16_t>::value,
-                  "DualLevelRotateQuant requires FP16/BF16 x and rotation");
+                  "RotateDualLevelQuant requires FP16/BF16 x and rotation");
     static_assert(AscendC::IsSameType<YType, fp4x2_e2m1_t>::value || AscendC::IsSameType<YType, fp8_e4m3fn_t>::value ||
                       AscendC::IsSameType<YType, fp8_e5m2_t>::value,
-                  "DualLevelRotateQuant requires FP4_E2M1/FP8_E4M3FN/FP8_E5M2 output");
+                  "RotateDualLevelQuant requires FP4_E2M1/FP8_E4M3FN/FP8_E5M2 output");
     static_assert(AscendC::IsSameType<Level0ScaleType, float>::value, "level0_scale must be FP32");
     static_assert(sizeof(Level1ScaleType) == 1, "level1_scale must use one-byte E8M0 storage");
 
-#if DUAL_LEVEL_ROTATE_QUANT_HAS_INNER_KERNEL
+#if ROTATE_DUAL_LEVEL_QUANT_HAS_INNER_KERNEL
     // Existing Blaze fused kernels use FP32 on the SplitM wire. The new epilogue
     // must round to BF16 BEFORE clamp/amax, preserving RotateQuant's result domain.
     using CType = float;
@@ -73,14 +73,14 @@ __aicore__ inline void DualLevelRotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     using AMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, XType, false>;
     using BMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, XType, false>;
     using CMatmulType = AscendC::MatmulType<AscendC::TPosition::VECIN, CubeFormat::ND, CType>;
-    using BlockMmad = Blaze::Gemm::Block::BlockMmadDualLevelRotateQuant<AMatmulType, CLayout, BMatmulType, CLayout,
+    using BlockMmad = Blaze::Gemm::Block::BlockMmadRotateDualLevelQuant<AMatmulType, CLayout, BMatmulType, CLayout,
                                                                         CMatmulType, CLayout>;
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerDualLevelRotateQuant<ProblemShape, EnableGrouped>;
-    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueDualLevelRotateQuant<CType, YType, Level0ScaleType,
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerRotateDualLevelQuant<ProblemShape, EnableGrouped>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateDualLevelQuant<CType, YType, Level0ScaleType,
                                                                                     Level1ScaleType>;
     // A dedicated kernel is required: the existing KernelRotateQuant specialization
     // completes an epilogue for each K-wide rotation, before 512 columns are available.
-    using MatmulKernel = Blaze::Gemm::Kernel::DualLevelRotateQuantKernel<ProblemShape, BlockMmad, BlockEpilogue,
+    using MatmulKernel = Blaze::Gemm::Kernel::RotateDualLevelQuantKernel<ProblemShape, BlockMmad, BlockEpilogue,
                                                                          BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
@@ -151,4 +151,4 @@ __aicore__ inline void DualLevelRotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     (void)data;
 #endif
 }
-} // namespace DualLevelRotateQuantNS
+} // namespace RotateDualLevelQuantNS

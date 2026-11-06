@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef ACLNN_DUAL_LEVEL_ROTATE_QUANT_H
-#define ACLNN_DUAL_LEVEL_ROTATE_QUANT_H
+#ifndef ACLNN_ROTATE_DUAL_LEVEL_QUANT_H
+#define ACLNN_ROTATE_DUAL_LEVEL_QUANT_H
 
 #include "aclnn/acl_meta.h"
 
@@ -43,25 +43,25 @@ extern "C" {
  * @return ACLNN_SUCCESS for a valid empty no-op; ACLNN_ERR_RUNTIME_ERROR for nonempty inputs
  * in the current delivery, because the device kernel is intentionally not implemented yet.
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnDualLevelRotateQuantGetWorkspaceSize(
+__attribute__((visibility("default"))) aclnnStatus aclnnRotateDualLevelQuantGetWorkspaceSize(
     const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, const aclTensor* groupList,
     int64_t groupListType, int64_t axis, char* roundMode, int64_t scaleAlg, double dstTypeMax, bool trans,
     aclTensor* yOut, aclTensor* level0ScaleOut, aclTensor* level1ScaleOut, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
 /**
- * @brief Execute the plan produced by aclnnDualLevelRotateQuantGetWorkspaceSize.
+ * @brief Execute the plan produced by aclnnRotateDualLevelQuantGetWorkspaceSize.
  * @param [in] workspace Device workspace, may be null when workspaceSize is zero.
  * @param [in] workspaceSize Allocated workspace size in bytes.
  * @param [in] executor Plan returned by the first API; cannot be reused after execution.
  * @param [in] stream ACL stream.
  * @return aclnnStatus.
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnDualLevelRotateQuant(void* workspace, uint64_t workspaceSize,
+__attribute__((visibility("default"))) aclnnStatus aclnnRotateDualLevelQuant(void* workspace, uint64_t workspaceSize,
                                                                              aclOpExecutor* executor,
                                                                              aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
-#endif // ACLNN_DUAL_LEVEL_ROTATE_QUANT_H
+#endif // ACLNN_ROTATE_DUAL_LEVEL_QUANT_H

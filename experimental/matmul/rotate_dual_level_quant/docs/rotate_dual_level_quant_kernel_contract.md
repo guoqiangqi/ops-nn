@@ -1,24 +1,24 @@
-# DualLevelRotateQuant 外层 kernel 与 ops-tensor 接口约定
+# RotateDualLevelQuant 外层 kernel 与 ops-tensor 接口约定
 
 本文定义本次外层实现所依赖的 **拟新增接口**，不是现有 ops-tensor API 的说明。
 当前不向 ops-tensor 仓写入这些文件，也不启用非空设备执行。
 
 ## 组件及模板
 
-外层位于 `op_kernel/arch35/blaze/dual_level_rotate_quant_blaze_kernel.h`。
+外层位于 `op_kernel/arch35/blaze/rotate_dual_level_quant_blaze_kernel.h`。
 参考现有 RotateQuant 的组装方式，但使用独立组件；不复用每个 K 块立即量化的旧 Kernel。
 
-- `blaze/gemm/kernel/kernel_dual_level_rotate_quant.h`
-- `blaze/gemm/block/block_mmad_dual_level_rotate_quant.h`
-- `blaze/gemm/block/block_scheduler_dual_level_rotate_quant.h`
-- `blaze/epilogue/block/block_epilogue_dual_level_rotate_quant.h`
+- `blaze/gemm/kernel/kernel_rotate_dual_level_quant.h`
+- `blaze/gemm/block/block_mmad_rotate_dual_level_quant.h`
+- `blaze/gemm/block/block_scheduler_rotate_dual_level_quant.h`
+- `blaze/epilogue/block/block_epilogue_rotate_dual_level_quant.h`
 
 | 命名空间及类型 | 模板参数 |
 |---|---|
-| `Blaze::Gemm::Kernel::DualLevelRotateQuantKernel` | `ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler` |
-| `Blaze::Gemm::Block::BlockMmadDualLevelRotateQuant` | `AType, LayoutA, BType, LayoutB, CType, LayoutC` |
-| `Blaze::Gemm::Block::BlockSchedulerDualLevelRotateQuant` | `ProblemShape, bool EnableGrouped` |
-| `Blaze::Epilogue::Block::BlockEpilogueDualLevelRotateQuant` | `FP32, YType, FP32, Level1ScaleType` |
+| `Blaze::Gemm::Kernel::RotateDualLevelQuantKernel` | `ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler` |
+| `Blaze::Gemm::Block::BlockMmadRotateDualLevelQuant` | `AType, LayoutA, BType, LayoutB, CType, LayoutC` |
+| `Blaze::Gemm::Block::BlockSchedulerRotateDualLevelQuant` | `ProblemShape, bool EnableGrouped` |
+| `Blaze::Epilogue::Block::BlockEpilogueRotateDualLevelQuant` | `FP32, YType, FP32, Level1ScaleType` |
 
 `AType/BType/CType` 为现有 `AscendC::MatmulType`。输入位置为 GM，FP32 累加结果位置为 VECIN。
 布局使用与现有外层相同的 `RowMajor` 标签。`ProblemShape` 为
@@ -33,7 +33,7 @@ level0 编译期限定为 float，level1 使用 binary 元数据指定的单字�
 以下字段名即外层实际赋值使用的接口。内层实现应提供默认初始化及可赋值字段；
 GM 地址均为 `GM_ADDR`，shape 字段均为上述 `ProblemShape`。
 
-`DualLevelRotateQuantKernel::Params`：
+`RotateDualLevelQuantKernel::Params`：
 
 ```cpp
 struct Params {

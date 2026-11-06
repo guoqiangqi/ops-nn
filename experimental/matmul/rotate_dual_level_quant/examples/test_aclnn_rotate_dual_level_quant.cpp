@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_dual_level_rotate_quant.h"
+#include "aclnnop/aclnn_rotate_dual_level_quant.h"
 
 namespace {
 void Check(int status, const char* api)
@@ -156,7 +156,7 @@ int main(int argc, char** argv)
         char roundMode[] = "rint";
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
-        const auto status = aclnnDualLevelRotateQuantGetWorkspaceSize(
+        const auto status = aclnnRotateDualLevelQuantGetWorkspaceSize(
             x, rotation, nullptr, groups, mode == "cumsum" ? 0 : 1, -1, roundMode, 0, 0.0, false, y, level0, level1,
             &workspaceSize, &executor);
         if (status != ACL_SUCCESS) {
@@ -169,8 +169,8 @@ int main(int argc, char** argv)
         if (workspaceSize != 0) {
             Check(aclrtMalloc(&resources.workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "workspace allocation");
         }
-        Check(aclnnDualLevelRotateQuant(resources.workspace, workspaceSize, executor, resources.stream),
-              "aclnnDualLevelRotateQuant");
+        Check(aclnnRotateDualLevelQuant(resources.workspace, workspaceSize, executor, resources.stream),
+              "aclnnRotateDualLevelQuant");
         Check(aclrtSynchronizeStream(resources.stream), "aclrtSynchronizeStream");
         if (m == 0) {
             std::printf("Empty input: execution completed with workspaceSize=%llu.\n",

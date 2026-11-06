@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OPS_DUAL_LEVEL_ROTATE_QUANT_PROTO_H
-#define OPS_DUAL_LEVEL_ROTATE_QUANT_PROTO_H
+#ifndef OPS_ROTATE_DUAL_LEVEL_QUANT_PROTO_H
+#define OPS_ROTATE_DUAL_LEVEL_QUANT_PROTO_H
 
 #include "graph/operator_reg.h"
 
@@ -29,7 +29,7 @@ namespace ge {
  * FP8 round_mode must be rint; FP4 supports rint/round/floor.
  * Nonempty execution is unavailable until the device kernel is implemented.
  */
-REG_OP(DualLevelRotateQuant)
+REG_OP(RotateDualLevelQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(rot, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(alpha, TensorType({DT_BF16}))
@@ -44,6 +44,6 @@ REG_OP(DualLevelRotateQuant)
     .ATTR(dst_type_max, Float, 0.0)
     .ATTR(trans, Bool, false)
     .ATTR(group_list_type, Int, 0)
-    .OP_END_FACTORY_REG(DualLevelRotateQuant)
+    .OP_END_FACTORY_REG(RotateDualLevelQuant)
 } // namespace ge
-#endif // OPS_DUAL_LEVEL_ROTATE_QUANT_PROTO_H
+#endif // OPS_ROTATE_DUAL_LEVEL_QUANT_PROTO_H

@@ -18,7 +18,7 @@ add_all_modules_sources(
 # The device entry and outer wrapper assemble the proposed ops-tensor components.
 # Host and ACLNN reject nonempty execution until those components are implemented and verified.
 add_kernel_sources(
-    KERNEL_SRC arch35/dual_level_rotate_quant.cpp
+    KERNEL_SRC arch35/rotate_dual_level_quant.cpp
     COMPUTE_UNITS ascend950
     SIMPLIFIED_KEY None
     AUTO_SYNC false

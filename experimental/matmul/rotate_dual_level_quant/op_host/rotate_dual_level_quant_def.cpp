@@ -10,9 +10,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class DualLevelRotateQuant : public OpDef {
+class RotateDualLevelQuant : public OpDef {
 public:
-    explicit DualLevelRotateQuant(const char* name) : OpDef(name)
+    explicit RotateDualLevelQuant(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -79,5 +79,5 @@ public:
         this->AICore().AddConfig("ascend950", config);
     }
 };
-OP_ADD(DualLevelRotateQuant);
+OP_ADD(RotateDualLevelQuant);
 } // namespace ops

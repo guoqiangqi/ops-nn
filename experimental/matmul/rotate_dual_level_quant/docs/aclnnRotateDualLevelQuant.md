@@ -1,4 +1,4 @@
-# aclnnDualLevelRotateQuant
+# aclnnRotateDualLevelQuant
 
 ## 产品支持情况
 
@@ -236,11 +236,11 @@ $$
 ## 函数原型
 
 本算子采用[两段式接口](../../../../docs/zh/context/two_phase_api.md)：
-先调用 `aclnnDualLevelRotateQuantGetWorkspaceSize` 获取所需 workspace 大小及执行器，
-再调用 `aclnnDualLevelRotateQuant` 执行。
+先调用 `aclnnRotateDualLevelQuantGetWorkspaceSize` 获取所需 workspace 大小及执行器，
+再调用 `aclnnRotateDualLevelQuant` 执行。
 
 ```cpp
-aclnnStatus aclnnDualLevelRotateQuantGetWorkspaceSize(
+aclnnStatus aclnnRotateDualLevelQuantGetWorkspaceSize(
     const aclTensor* x,
     const aclTensor* rotation,
     const aclTensor* alpha,
@@ -259,14 +259,14 @@ aclnnStatus aclnnDualLevelRotateQuantGetWorkspaceSize(
 ```
 
 ```cpp
-aclnnStatus aclnnDualLevelRotateQuant(
+aclnnStatus aclnnRotateDualLevelQuant(
     void* workspace,
     uint64_t workspaceSize,
     aclOpExecutor* executor,
     aclrtStream stream);
 ```
 
-## aclnnDualLevelRotateQuantGetWorkspaceSize
+## aclnnRotateDualLevelQuantGetWorkspaceSize
 
 - **参数说明**
 
@@ -455,7 +455,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
 当 workspaceSize 和 executor 两个指针本身均有效时，接口先将其指向的值设为 0 和 nullptr；
 后续校验失败或非空执行被拒绝时，不返回可执行的计划。第一段返回失败后，不应调用第二段接口。
 
-## aclnnDualLevelRotateQuant
+## aclnnRotateDualLevelQuant
 
 - **参数说明**
 
@@ -564,11 +564,11 @@ $$
 
 ## 调用示例
 
-完整示例见 [test_aclnn_dual_level_rotate_quant.cpp](../examples/test_aclnn_dual_level_rotate_quant.cpp)。
-算子源码位于 `experimental/matmul/dual_level_rotate_quant`，在项目根目录执行以下命令构建自定义算子包：
+完整示例见 [test_aclnn_rotate_dual_level_quant.cpp](../examples/test_aclnn_rotate_dual_level_quant.cpp)。
+算子源码位于 `experimental/matmul/rotate_dual_level_quant`，在项目根目录执行以下命令构建自定义算子包：
 
 ```bash
-bash build.sh --pkg --experimental --soc=ascend950 --ops=dual_level_rotate_quant --vendor_name=custom
+bash build.sh --pkg --experimental --soc=ascend950 --ops=rotate_dual_level_quant --vendor_name=custom
 ```
 
 安装生成的自定义算子包后，使用包内导出的头文件和 `libcust_opapi.so` 编译示例。
@@ -587,16 +587,16 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=dual_level_rotate_quant
 调用方式：
 
 ```bash
-./test_aclnn_dual_level_rotate_quant fp4 ordinary
-./test_aclnn_dual_level_rotate_quant e4m3 count
-./test_aclnn_dual_level_rotate_quant e5m2 cumsum
-./test_aclnn_dual_level_rotate_quant fp4 empty
+./test_aclnn_rotate_dual_level_quant fp4 ordinary
+./test_aclnn_rotate_dual_level_quant e4m3 count
+./test_aclnn_rotate_dual_level_quant e5m2 cumsum
+./test_aclnn_rotate_dual_level_quant fp4 empty
 ```
 
 前三条非空示例当前在第一段返回 361001，示例进程以非零状态退出；最后一条演示空输入调用流程。
 以下代码与 examples 目录中的完整示例保持一致：
 
-<!-- example-source: ../examples/test_aclnn_dual_level_rotate_quant.cpp -->
+<!-- example-source: ../examples/test_aclnn_rotate_dual_level_quant.cpp -->
 
 ```cpp
 /**
@@ -617,7 +617,7 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=dual_level_rotate_quant
 #include <string>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_dual_level_rotate_quant.h"
+#include "aclnnop/aclnn_rotate_dual_level_quant.h"
 
 namespace {
 void Check(int status, const char* api)
@@ -757,7 +757,7 @@ int main(int argc, char** argv)
         char roundMode[] = "rint";
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
-        const auto status = aclnnDualLevelRotateQuantGetWorkspaceSize(
+        const auto status = aclnnRotateDualLevelQuantGetWorkspaceSize(
             x, rotation, nullptr, groups, mode == "cumsum" ? 0 : 1, -1, roundMode, 0, 0.0, false, y, level0, level1,
             &workspaceSize, &executor);
         if (status != ACL_SUCCESS) {
@@ -770,8 +770,8 @@ int main(int argc, char** argv)
         if (workspaceSize != 0) {
             Check(aclrtMalloc(&resources.workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "workspace allocation");
         }
-        Check(aclnnDualLevelRotateQuant(resources.workspace, workspaceSize, executor, resources.stream),
-              "aclnnDualLevelRotateQuant");
+        Check(aclnnRotateDualLevelQuant(resources.workspace, workspaceSize, executor, resources.stream),
+              "aclnnRotateDualLevelQuant");
         Check(aclrtSynchronizeStream(resources.stream), "aclrtSynchronizeStream");
         if (m == 0) {
             std::printf("Empty input: execution completed with workspaceSize=%llu.\n",
