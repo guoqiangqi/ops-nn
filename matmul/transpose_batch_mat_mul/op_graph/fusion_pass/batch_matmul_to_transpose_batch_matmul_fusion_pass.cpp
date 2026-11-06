@@ -177,7 +177,7 @@ std::string GetPlatform()
         OPS_LOG_E(kPassName, "Get platform info failed."), return "");
     static const std::set<int32_t> supportNpuArchList = {
         static_cast<int32_t>(NpuArch::DAV_2201), static_cast<int32_t>(Ops::Base::DAV_3510),
-        static_cast<int32_t>(NpuArch::DAV_9201), static_cast<int32_t>(NpuArch::DAV_9202)};
+        static_cast<int32_t>(Ops::Base::DAV_9201), static_cast<int32_t>(Ops::Base::DAV_9202)};
     const std::string currentPlat = platformInfo.str_info.short_soc_version;
     FUSION_PASS_CHECK(supportNpuArchList.count(platformInfo.soc_info.arch_type) == 0,
                       OPS_LOG_W(kPassName, "Fusion TransposeBatchMatMul not supported on this platform."), return "");

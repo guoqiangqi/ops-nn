@@ -124,8 +124,8 @@ bool IsNpuArch3510Series()
         return false;
     }
     return (platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-            platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9201) ||
-            platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9202));
+            platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_9201) ||
+            platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
 constexpr int32_t kGeCompilerVersion900 = 90000000;

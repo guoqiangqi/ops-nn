@@ -820,7 +820,6 @@ public:
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
 
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicore_config);
-        this->AICore().AddConfig("ascend350", aicore_config);
 
         OpAICoreConfig config_910BC;
         config_910BC.Input("x1")
@@ -1073,8 +1072,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
 
-        this->AICore().AddConfig("ascend960pr", config_960);
-        this->AICore().AddConfig("ascend960dt", config_960);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, config_960);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, config_960);
     }
 };
 

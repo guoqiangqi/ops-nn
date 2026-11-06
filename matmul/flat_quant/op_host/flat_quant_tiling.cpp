@@ -80,7 +80,7 @@ constexpr uint64_t WORK_SPACE_SIZE_APT = 48 * 1024 * 1024;
 // ascend950/350(DAV_3510)与ascend960dt/960pr(DAV_9201/DAV_9202)共用arch35 kernel路径
 static bool IsDavidFamilyArch(const NpuArch npuArch)
 {
-    return npuArch == Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202;
 }
 
 class FlatQuantTiling {
@@ -317,7 +317,7 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
         // A5(950/350) Blaze 路径可处理非对齐, 恒走 key6
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
         if (compileInfo != nullptr &&
-            (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202) &&
+            (compileInfo->npuArch == Ops::Base::DAV_9201 || compileInfo->npuArch == Ops::Base::DAV_9202) &&
             (m % CEIL_SIZE != 0 || n % CEIL_SIZE != 0)) {
             return MM_HIGH_MODE;
         }
@@ -635,7 +635,7 @@ bool FlatQuantTiling::ValidateAll()
         // A5 Blaze 路径两者均可处理, 不做限制
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
         if (compileInfo != nullptr &&
-            (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202)) {
+            (compileInfo->npuArch == Ops::Base::DAV_9201 || compileInfo->npuArch == Ops::Base::DAV_9202)) {
             int64_t mMxfp4 = xShape_.GetDim(INDEX_ONE);
             int64_t nMxfp4 = xShape_.GetDim(INDEX_TWO);
             OP_CHECK_IF(
@@ -714,7 +714,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
                                                ") on this architecture"),
                     return ge::GRAPH_FAILED);
     }
-    if (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202) {
+    if (compileInfo->npuArch == Ops::Base::DAV_9201 || compileInfo->npuArch == Ops::Base::DAV_9202) {
         // ascend960(v121): AIC:AIV = 1:1
         OP_CHECK_IF(compileInfo->aivNum != compileInfo->aicNum,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(

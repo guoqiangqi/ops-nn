@@ -48,8 +48,8 @@ static bool IsFlatQuantMxFp4DavidSupport()
     fe::OptionalInfo optionalInfo;
     auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
     return (ret == GRAPH_SUCCESS && (platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-                                     platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9201) ||
-                                     platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9202)));
+                                     platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_9201) ||
+                                     platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_9202)));
 }
 
 static ge::graphStatus InferShape4FlatQuant(gert::InferShapeContext* context)

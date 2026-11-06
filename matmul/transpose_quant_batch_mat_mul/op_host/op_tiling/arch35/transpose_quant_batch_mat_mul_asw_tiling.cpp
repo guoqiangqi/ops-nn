@@ -54,7 +54,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     } else if (IsMxFp8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
-        if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
             QuantBatchMatmulInfo qbmmParams;
             BuildQbmmParams(qbmmParams);
             QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
@@ -136,7 +136,7 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 // 以 16 为粒度下调 baseM，保证布局可放下；过小则保持不收敛。
 void TransposeQuantBatchMatMulAswTiling::CapBaseMForDequantUb()
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+    if (compileInfo_.npuArch != Ops::Base::DAV_9201 && compileInfo_.npuArch != Ops::Base::DAV_9202) {
         return;
     }
     // 与 BlockEpilogueDequant::SetupUbLayout（CV=1）一致的预算公式：

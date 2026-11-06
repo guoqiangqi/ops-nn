@@ -39,8 +39,8 @@ inline uint32_t GetAivNumPerAic(NpuArch npuArch)
     switch (npuArch) {
         case Ops::Base::DAV_3510:
             return 2U;
-        case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
+        case ::Ops::Base::DAV_9201:
+        case ::Ops::Base::DAV_9202:
             return 1U;
         default:
             return 0U;
@@ -61,8 +61,8 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
     switch (npuArch) {
         case Ops::Base::DAV_3510:
             return dav3510Priorities;
-        case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
+        case ::Ops::Base::DAV_9201:
+        case ::Ops::Base::DAV_9202:
             return dav9201Priorities;
         case NpuArch::DAV_RESV:
             return davResvPriorities;

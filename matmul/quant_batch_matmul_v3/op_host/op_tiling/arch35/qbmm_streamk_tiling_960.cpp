@@ -36,8 +36,8 @@ constexpr uint64_t MB_SIZE = 1024UL * 1024UL;
 constexpr uint64_t EXTRA_WORKSPACE = 16UL;
 constexpr float SK_VALID_THRESHOLD = 0.3; // 所估计出的SK耗时比ASWT小0.3us及以上才走入SK模板
 
-const static std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_9201),
-                                                      static_cast<int32_t>(NpuArch::DAV_9202)};
+const static std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_9201),
+                                                      static_cast<int32_t>(Ops::Base::DAV_9202)};
 } // namespace
 
 using Ops::NN::MathUtil;
