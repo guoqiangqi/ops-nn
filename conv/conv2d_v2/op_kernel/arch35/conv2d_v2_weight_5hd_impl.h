@@ -351,7 +351,7 @@ public:
     {
         self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
         if (kBL1Iter >= loadedChunkCnt_) {
-            CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(WEIGHT_5HD_SYNC_ID_BASE + (kBL1Iter & 1));
+            CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (kBL1Iter & 1));
             self->ctx.loadBL1Ins.LoadBL1From5HD(kBL1Iter, nBL1Iter);
             if (kBL1Iter + 2U < kb_) {
                 CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(WEIGHT_5HD_SYNC_ID_BASE + (kBL1Iter & 1));
