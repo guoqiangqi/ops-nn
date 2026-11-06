@@ -28,6 +28,7 @@
 namespace optiling {
 
 constexpr uint64_t BASIC_ALIGN_16 = 16;
+constexpr uint64_t HIF4_SCALE_BYTES = 4UL;
 
 // QuantBatchMatmulV4 input index
 constexpr uint32_t X1_INDEX_V4 = 0;
@@ -98,6 +99,7 @@ public:
     bool isPerBlock = false;
     bool isPerBlockPerToken = false;
     bool isHif4PerGroup = false;
+    bool isX2PerGroup = false;
     bool isLut = false;
     int64_t outDtype = 0L;
     uint32_t libApiWorkSpaceSize = 0U;
@@ -109,6 +111,7 @@ public:
     uint64_t x2TableKSize = 0UL;
     uint64_t x2TableNSize = 0UL;
     const char* opName = nullptr;
+    ge::Format scaleFormat = ge::FORMAT_ND;
     ge::Format aFormat = ge::FORMAT_ND;
     ge::Format bFormat = ge::FORMAT_ND;
     ge::Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
@@ -174,6 +177,7 @@ protected:
     bool SetQuantMode(const gert::Shape& scaleShape, const gert::StorageShape* pertokenShape);
     bool SetX1QuantMode(BasicQuantMode& x1QuantMode, bool isFp8Hif8Input, const gert::StorageShape* pertokenShape);
     bool SetX2QuantMode(BasicQuantMode& x2QuantMode, bool isFp8Hif8Input, const gert::Shape& scaleShape);
+    bool IsX2PerGroupScale(const gert::Shape& scaleShape) const;
     std::string QuantModeMapToString(const std::vector<BasicQuantMode>& quantModeList) const;
     bool IsMicroScaling() const;
     bool IsHif4Scale() const;
@@ -228,9 +232,12 @@ protected:
     {
         if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == Ops::NN::DT_HIFLOAT4) {
             return size + size;
-        } else {
-            return size / static_cast<T>(ge::GetSizeByDataType(dtype));
         }
+        if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+            // hif4_scale 为 4Byte
+            return size / static_cast<T>(HIF4_SCALE_BYTES);
+        }
+        return size / static_cast<T>(ge::GetSizeByDataType(dtype));
     }
 
     template <typename T>
@@ -238,9 +245,12 @@ protected:
     {
         if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4 || dtype == Ops::NN::DT_HIFLOAT4) {
             return (shape + 1) >> 1;
-        } else {
-            return shape * static_cast<T>(ge::GetSizeByDataType(dtype));
         }
+        if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+            // hif4_scale 为 4Byte
+            return shape * static_cast<T>(HIF4_SCALE_BYTES);
+        }
+        return shape * static_cast<T>(ge::GetSizeByDataType(dtype));
     }
 
     static constexpr uint64_t MB_SIZE = 1024UL * 1024UL;
