@@ -23,6 +23,7 @@ namespace transpose_batch_mat_mul_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(TransposeBatchMatMul, TransposeBatchMatMulAswTiling, DAV_3510, BASE);
 MM_REGISTER_TILING_TEMPLATE(TransposeBatchMatMul, TransposeBatchMatMulAswTiling, DAV_9201, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeBatchMatMul, TransposeBatchMatMulAswTiling, DAV_9202, BASE);
 
 template <typename T>
 T GetAlignNumWithDataType(T size, ge::DataType dtype)
@@ -93,10 +94,17 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
     }
 }
 
-void TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
+// DAV_RESV (unknown or unmapped npuArch) never reaches this tiling class: the
+// template above is registered only for DAV_3510/DAV_9201/DAV_9202, so
+// DAV_RESV keeps using the legacy tiling/kernel path.
+void TransposeBatchMatMulAswTiling::CheckModel()
 {
-    bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
-    apiLevel_ = (!isNoSupportNpuArch) ? TBMMApiLevel::TBMM_TENSOR_LEVEL : TBMMApiLevel::TBMM_HIGH_LEVEL;
+    bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, true);
+    if (isSplitK) {
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(context_, args_.mValue, args_.nValue, args_.kValue,
+                                                                     runInfo_.baseK);
+        model_ = TBMMModel::TBMM_BASIC_SPLIT_K;
+    }
 }
 
 ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
@@ -110,7 +118,7 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
-    CheckApiLevelAndModel();
+    CheckModel();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -141,6 +149,7 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
 {
     uint64_t tilingKey = TBMMTilingKey()
+                             .SetModel(model_)
                              .SetApiLevel(apiLevel_)
                              .SetPermX1(permX1_)
                              .SetPermX2(permX2_)
