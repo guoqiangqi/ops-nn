@@ -60,6 +60,7 @@ TEST(Conv2dPlatformInfoTest, ConcurrentInitializationKeepsPerCallSnapshot)
         "BT_SIZE":4096,"FB_SIZE":4096,"core_type_list":"CubeCore,VectorCore"}})";
     std::map<std::string, std::string> socInfos, aicoreSpec, intrinsics;
     GetPlatFormInfos(compileInfo, socInfos, aicoreSpec, intrinsics);
+    aicoreSpec.insert({"fb0_size", "4096"});
     std::map<std::string, std::string> version = {{"NpuArch", "3510"}};
     fe::PlatFormInfos platformInfo[2];
     for (auto& info : platformInfo) {
@@ -93,7 +94,9 @@ TEST(Conv2dPlatformInfoTest, ConcurrentInitializationKeepsPerCallSnapshot)
     const auto firstSnapshot = first.Snapshot();
     EXPECT_EQ(firstSnapshot.aicoreNum, 32U);
     EXPECT_EQ(firstSnapshot.aivNum, 64U);
+    EXPECT_EQ(firstSnapshot.npuArch, NpuArch::DAV_3510);
     EXPECT_EQ(second.Snapshot().aicoreNum, 32U);
+    EXPECT_EQ(second.Snapshot().npuArch, NpuArch::DAV_3510);
 
     ConvTilingParseInfo replacement;
     replacement.aicoreNum = 48;
@@ -105,5 +108,6 @@ TEST(Conv2dPlatformInfoTest, ConcurrentInitializationKeepsPerCallSnapshot)
     Conv2dPlatformInfoTestAccess later(firstContext.GetContext<gert::TilingContext>());
     ASSERT_EQ(later.Initialize(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(later.Snapshot().aicoreNum, 48U);
+    EXPECT_EQ(later.Snapshot().npuArch, NpuArch::DAV_9201);
     EXPECT_EQ(first.Snapshot().aicoreNum, 32U);
 }
