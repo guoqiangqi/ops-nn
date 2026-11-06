@@ -170,7 +170,80 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
         uint32_t tailCount = dataCount % vectorLength;
         uint32_t fullCount = vectorLength;
         AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
-        for (uint16_t i = 0; i < fullLoops; ++i) {
+        uint16_t firstSingleLoop = 0;
+        if constexpr (WriteY && ComputeMax) {
+            // Static quantization: two independent source/compute chains let
+            // loads and arithmetic overlap while each max chain advances on
+            // every other vector. Preserve the original cast traits and stores.
+            AscendC::Reg::RegTensor<T> vregX1;
+            AscendC::Reg::RegTensor<float> vregFloatX1;
+            AscendC::Reg::RegTensor<float> vregFloatAbs1;
+            AscendC::Reg::RegTensor<float> vregTileMaxFp32_1;
+            AscendC::Reg::RegTensor<float> vregFloatY1;
+            AscendC::Reg::RegTensor<U> vregY1;
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32_1,
+                                                                                 maxAddr + groupIndex);
+            const uint16_t pairedLoops = (fullLoops / 2) * 2;
+            for (uint16_t i = 0; i < pairedLoops; i += 2) {
+                if constexpr (IsSameType<T, float>::value) {
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                                      xAddr + i * vectorLength);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX1,
+                                                                                      xAddr + (i + 1) * vectorLength);
+                } else if constexpr (IsSameType<T, half>::value) {
+                    AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
+                                                                                           xAddr + i * vectorLength);
+                    AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                        vregX1, xAddr + (i + 1) * vectorLength);
+                    AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
+                        vregFloatX, vregX, maskFull);
+                    AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
+                        vregFloatX1, vregX1, maskFull);
+                } else {
+                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                        vregX, xAddr + i * vectorLength);
+                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                        vregX1, xAddr + (i + 1) * vectorLength);
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatX, vregX, maskFull);
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatX1, vregX1, maskFull);
+                }
+                AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+                AscendC::Reg::Abs<float>(vregFloatAbs1, vregFloatX1, maskFull);
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                               vregFloatAbsT, maskFull);
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32_1, vregTileMaxFp32_1,
+                                                                               vregFloatAbs1, maskFull);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
+                if constexpr (IsSameType<U, hifloat8_t>::value) {
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                        vregY1, vregFloatY1, maskFull);
+                } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                        vregY1, vregFloatY1, maskFull);
+                } else {
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                        vregY1, vregFloatY1, maskFull);
+                }
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                            maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + (i + 1) * vectorLength, vregY1,
+                                                                            maskFull);
+            }
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                           vregTileMaxFp32_1, maskAll);
+            firstSingleLoop = pairedLoops;
+        }
+        // Static: at most one full vector remains. Dynamic: unchanged loop.
+        for (uint16_t i = firstSingleLoop; i < fullLoops; ++i) {
             if constexpr (IsSameType<T, float>::value) {
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xAddr + i * vectorLength);
             } else if constexpr (IsSameType<T, half>::value) {
