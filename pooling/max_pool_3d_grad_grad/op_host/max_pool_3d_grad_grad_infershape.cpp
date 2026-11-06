@@ -47,10 +47,6 @@ bool CheckedAdd(int64_t a, int64_t b, int64_t& value)
     return true;
 }
 
-// The op is logically NDHWC. Accept both the plain ND declaration and the legacy NDHWC
-// format code that the canndev baseline accepted, so migrating callers keep working.
-bool IsSupportedFormat(ge::Format format) { return format == ge::FORMAT_ND || format == ge::FORMAT_NDHWC; }
-
 ge::graphStatus ParseSpatial(gert::InferShapeContext* context, size_t index, const char* attrName,
                              std::array<int64_t, SPATIAL_DIM_NUM>& values)
 {
@@ -159,27 +155,12 @@ ge::graphStatus ValidateDtypeAndFormat(gert::InferShapeContext* context)
                     OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), INPUT_NAMES[i],
                                               std::to_string(desc->GetDataType()).c_str(), "DT_FLOAT16"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(
-            !IsSupportedFormat(desc->GetOriginFormat()),
-            OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), INPUT_NAMES[i],
-                                       std::to_string(desc->GetOriginFormat()).c_str(), "FORMAT_ND/FORMAT_NDHWC"),
-            return ge::GRAPH_FAILED);
-        OP_CHECK_IF(!IsSupportedFormat(desc->GetFormat().GetStorageFormat()),
-                    OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), INPUT_NAMES[i],
-                                               std::to_string(desc->GetFormat().GetStorageFormat()).c_str(),
-                                               "FORMAT_ND/FORMAT_NDHWC"),
-                    return ge::GRAPH_FAILED);
     }
     auto outputDesc = context->GetOutputDesc(Y_IDX);
     OP_CHECK_IF(outputDesc == nullptr,
                 REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
                                           (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
                                                                     "outputDesc is null; InferShape cannot continue"})),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(outputDesc->GetOriginFormat() != ge::FORMAT_ND,
-                OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y",
-                                           std::to_string(outputDesc->GetFormat().GetStorageFormat()).c_str(),
-                                           "FORMAT_ND/FORMAT_NDHWC"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
