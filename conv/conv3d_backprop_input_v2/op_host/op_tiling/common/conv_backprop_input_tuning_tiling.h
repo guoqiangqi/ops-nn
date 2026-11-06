@@ -140,9 +140,8 @@ DECLARE_SCHEMA(
     FIELD(Conv3DBackpropInputTunerTiling, enableFullLoad), FIELD(Conv3DBackpropInputTunerTiling, cinG),
     FIELD(Conv3DBackpropInputTunerTiling, coutG), FIELD(Conv3DBackpropInputTunerTiling, cout1),
     FIELD(Conv3DBackpropInputTunerTiling, cout1G), FIELD(Conv3DBackpropInputTunerTiling, backpropPadUp),
-    FIELD(Conv3DBackpropInputTunerTiling, backpropPadDown),
-    FIELD(Conv3DBackpropInputTunerTiling, backpropPadLeft), FIELD(Conv3DBackpropInputTunerTiling, backpropPadRight),
-    FIELD(Conv3DBackpropInputTunerTiling, singleCoreCout),
+    FIELD(Conv3DBackpropInputTunerTiling, backpropPadDown), FIELD(Conv3DBackpropInputTunerTiling, backpropPadLeft),
+    FIELD(Conv3DBackpropInputTunerTiling, backpropPadRight), FIELD(Conv3DBackpropInputTunerTiling, singleCoreCout),
     FIELD(Conv3DBackpropInputTunerTiling, singleCoreCin), FIELD(Conv3DBackpropInputTunerTiling, singleCoreDin),
     FIELD(Conv3DBackpropInputTunerTiling, baseM), FIELD(Conv3DBackpropInputTunerTiling, baseK),
     FIELD(Conv3DBackpropInputTunerTiling, baseN), FIELD(Conv3DBackpropInputTunerTiling, stepKa),
@@ -156,10 +155,10 @@ DECLARE_SCHEMA(
     FIELD(Conv3DBackpropInputTunerTiling, enableSplitKernelFlag), FIELD(Conv3DBackpropInputTunerTiling, tilingHkWkMode),
     FIELD(Conv3DBackpropInputTunerTiling, usrSpaceSize), FIELD(Conv3DBackpropInputTunerTiling, kSegment),
     FIELD(Conv3DBackpropInputTunerTiling, kSegmentTail), FIELD(Conv3DBackpropInputTunerTiling, enableSplitK),
-    FIELD(Conv3DBackpropInputTunerTiling, useUbAccumForSplitK),
-    FIELD(Conv3DBackpropInputTunerTiling, reservedParam1), FIELD(Conv3DBackpropInputTunerTiling, reservedParam2),
-    FIELD(Conv3DBackpropInputTunerTiling, reservedParam3), FIELD(Conv3DBackpropInputTunerTiling, reservedParam4),
-    FIELD(Conv3DBackpropInputTunerTiling, reservedParam5), FIELD(Conv3DBackpropInputTunerTiling, reservedParam6),
-    FIELD(Conv3DBackpropInputTunerTiling, reservedParam7), FIELD(Conv3DBackpropInputTunerTiling, reservedParam8));
+    FIELD(Conv3DBackpropInputTunerTiling, useUbAccumForSplitK), FIELD(Conv3DBackpropInputTunerTiling, reservedParam1),
+    FIELD(Conv3DBackpropInputTunerTiling, reservedParam2), FIELD(Conv3DBackpropInputTunerTiling, reservedParam3),
+    FIELD(Conv3DBackpropInputTunerTiling, reservedParam4), FIELD(Conv3DBackpropInputTunerTiling, reservedParam5),
+    FIELD(Conv3DBackpropInputTunerTiling, reservedParam6), FIELD(Conv3DBackpropInputTunerTiling, reservedParam7),
+    FIELD(Conv3DBackpropInputTunerTiling, reservedParam8));
 } // namespace tuningtiling
 #endif
