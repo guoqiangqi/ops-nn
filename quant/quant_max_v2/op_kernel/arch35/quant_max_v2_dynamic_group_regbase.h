@@ -210,10 +210,11 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
     }
 
     int64_t coreEnd = coreStart + blockLen_;
-    // groupList contains cumulative end rows, so both bounds are monotonic.
-    int64_t firstGroup = 0;
-    int64_t lastGroup = 0;
-    if (numGroups_ > 1) {
+    // The forward pass caches its covered group range. Reuse that exact
+    // range on the reverse pass instead of repeating scalar UB searches.
+    int64_t firstGroup = Reverse ? firstGroupForCore_ : 0;
+    int64_t lastGroup = Reverse ? lastGroupForCore_ : 0;
+    if (!Reverse && numGroups_ > 1) {
         int64_t low = 0;
         int64_t high = numGroups_;
         while (low < high) {
@@ -238,8 +239,10 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
         }
         lastGroup = (low == numGroups_) ? -1 : low;
     }
-    firstGroupForCore_ = firstGroup;
-    lastGroupForCore_ = lastGroup;
+    if constexpr (!Reverse) {
+        firstGroupForCore_ = firstGroup;
+        lastGroupForCore_ = lastGroup;
+    }
     // T-4: cumulative boundaries — the forward walk carries each group's end
     // as the next start; the reverse walk carries each group's start as the
     // next (lower) end. Exactly one scalar GetValue per group remains.
