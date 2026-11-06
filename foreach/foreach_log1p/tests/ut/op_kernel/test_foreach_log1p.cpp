@@ -37,7 +37,7 @@ TEST_F(foreach_log1p_test, test_case_float_1)
     system("cp -rf "
            "../../../../foreach/foreach_log1p/tests/ut/op_kernel/log1p_data ./");
     system("chmod -R 755 ./log1p_data/");
-    system("cd ./log1p_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
+    ASSERT_EQ(system("cd ./log1p_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -54,13 +54,14 @@ TEST_F(foreach_log1p_test, test_case_float_1)
     uint8_t* x2 = CreateTensorListForeachLog1p<float>(shapeInfos, "float32"); // output tensor
 
     ICPU_SET_TILING_KEY(2);
+    ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
 
     FreeTensorListForeachLog1p<float>(x2, shapeInfos, "float32");
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./log1p_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./log1p_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_log1p_test, test_case_float16_2)
@@ -69,7 +70,7 @@ TEST_F(foreach_log1p_test, test_case_float16_2)
     system("cp -rf "
            "../../../../foreach/foreach_log1p/tests/ut/op_kernel/log1p_data ./");
     system("chmod -R 755 ./log1p_data/");
-    system("cd ./log1p_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
+    ASSERT_EQ(system("cd ./log1p_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -86,13 +87,14 @@ TEST_F(foreach_log1p_test, test_case_float16_2)
     uint8_t* x2 = CreateTensorListForeachLog1p<half>(shapeInfos, "float16"); // output tensor
 
     ICPU_SET_TILING_KEY(1);
+    ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
 
     FreeTensorListForeachLog1p<half>(x2, shapeInfos, "float16");
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./log1p_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./log1p_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_log1p_test, test_case_bfloat16_3)
@@ -101,7 +103,7 @@ TEST_F(foreach_log1p_test, test_case_bfloat16_3)
     system("cp -rf "
            "../../../../foreach/foreach_log1p/tests/ut/op_kernel/log1p_data ./");
     system("chmod -R 755 ./log1p_data/");
-    system("cd ./log1p_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./log1p_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -118,10 +120,11 @@ TEST_F(foreach_log1p_test, test_case_bfloat16_3)
     uint8_t* x2 = CreateTensorListForeachLog1p<bfloat16_t>(shapeInfos, "bfloat16_t");
 
     ICPU_SET_TILING_KEY(4); // bfloat16_t
+    ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
 
     FreeTensorListForeachLog1p<bfloat16_t>(x2, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./log1p_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./log1p_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }
