@@ -218,7 +218,9 @@ class ThirdPartyImpl:
         native_x = tf.reshape(tf.transpose(x, perm), native_shape)
         native_dy = tf.reshape(tf.transpose(y_backprop, perm), native_shape)
         stats = reserve_space_2
-        if self.is_training and "GPU:" not in x.device.upper():
+        # NumPy arrays (NumPy < 2.0) carry no .device attribute; treat as CPU.
+        device = str(getattr(x, "device", ""))
+        if self.is_training and "GPU:" not in device.upper():
             tf.debugging.assert_positive(
                 stats, message="TF CPU variance adapter requires positive saved invstd"
             )
