@@ -57,7 +57,7 @@ English | [简体中文](./README.md)
 
 - Only the DAV_3510 (Ascend 950PR/Ascend 950DT) platform is supported, and `aivNum == aicNum * 2` (MIX 1:2) is required.
 - The data types of a and c must be the same (FLOAT16, BFLOAT16 or FLOAT), and only the ND format is supported.
-  FLOAT inputs run in HF32 (TF32-mantissa) cube mode and the aclnn interface requires `cubeMathType=1` or `3`;
+  FLOAT inputs can use `cubeMathType=1/3` (HF32) or `2` (FP16), and do not support `0`;
   FLOAT16/BFLOAT16 inputs should use `cubeMathType=0`.
 - The last two dimensions of c must be equal and must equal the m axis of a (m is the last dimension of a when transpose_x is true);
   the batch axes must be consistent with those of a (in-place update does not support broadcasting).
