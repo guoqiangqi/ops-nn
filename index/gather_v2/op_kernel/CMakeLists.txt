@@ -11,14 +11,15 @@
 # A5(arch35) 使用 arch35 目录下的 gather_v2_apt.cpp 作为 kernel 入口
 add_kernel_sources(
     KERNEL_SRC arch35/gather_v2_apt.cpp
-    NPU_ARCH dav_3510 dav_5102
+    NPU_ARCH dav_3510
+    COMPUTE_UNITS mc62
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     OPTIONS "--cce-no-dcache-flush"
 )
 # A6(arch92) 使用 arch92 目录下的入口，额外引入 arch92 的 Gather_DMA 模板
 add_kernel_sources(
     KERNEL_SRC arch92/gather_v2_apt.cpp
-    COMPUTE_UNITS ascend960dt
+    NPU_ARCH dav_9201
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     OPTIONS "--cce-no-dcache-flush"
 )

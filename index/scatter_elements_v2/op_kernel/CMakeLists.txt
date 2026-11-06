@@ -8,15 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-set(scatter_elements_v2_options "--cce-simd-vf-fusion=false")
-# Keep the existing product-specific compiler option coverage within DAV_3510.
-if(ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
-    set(scatter_elements_v2_options "")
+# Ascend350 keeps its default compiler settings within DAV_3510.
+if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
+    add_kernel_sources(
+        KERNEL_SRC scatter_elements_v2_apt.cpp
+        NPU_ARCH dav_3510 dav_9201 dav_9202
+        AUTO_SYNC false
+        OPTIONS "--cce-simd-vf-fusion=false"
+    )
 endif()
-
-add_kernel_sources(
-    KERNEL_SRC scatter_elements_v2_apt.cpp
-    NPU_ARCH dav_3510 dav_9201 dav_9202
-    AUTO_SYNC false
-    OPTIONS ${scatter_elements_v2_options}
-)
