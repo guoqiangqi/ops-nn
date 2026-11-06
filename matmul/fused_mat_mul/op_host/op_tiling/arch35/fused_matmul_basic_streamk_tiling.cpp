@@ -61,6 +61,19 @@ bool FusedMatMulStreamKTiling::IsCapable()
     return MatMulV3BasicStreamKTiling::IsCapable();
 }
 
+ge::graphStatus FusedMatMulStreamKTiling::DoOpTiling()
+{
+    // add/mul纯SK切TENSOR_LEVEL; 其余opType及splitK保持BASIC.
+    ge::graphStatus status = MatMulV3BasicStreamKTiling::DoOpTiling();
+    auto attrs = context_->GetAttrs();
+    const char* opTypePtr = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : nullptr;
+    std::string opType = opTypePtr == nullptr ? "" : opTypePtr;
+    if (IsAddMulOpType(opType) && !isSplitK_) {
+        basicApi_ = false;
+    }
+    return status;
+}
+
 bool FusedMatMulBatchStreamKTiling::IsCapable()
 {
     if (!IsFusedMatMulBmmShape(context_)) {
@@ -80,12 +93,18 @@ uint64_t FusedMatMulBatchStreamKTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    MatMulV3ApiLevel apiLevel = ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) ?
+                                    MatMulV3ApiLevel::TENSOR_LEVEL :
+                                    MatMulV3ApiLevel::BASIC_LEVEL;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::FUSED_BATCH_MODEL)
         .SetModel(MatMulV3Model::STREAM_K)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(GetL0C2OutFlag())
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel)
         .GetTilingKey();
 }
 
