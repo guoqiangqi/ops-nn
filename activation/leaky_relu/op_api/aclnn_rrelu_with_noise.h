@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,37 +18,37 @@ extern "C" {
 #endif
 
 /**
- * @brief aclnnRReluWithNoise的第一段接口，根据具体的计算流程，计算workspace大小。
+ * @brief aclnnRreluWithNoise的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  */
-ACLNN_API aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const aclTensor* noise,
-                                                          const aclScalar* lower, const aclScalar* upper, bool training,
-                                                          int64_t seed, int64_t offset, aclTensor* out,
+ACLNN_API aclnnStatus aclnnRreluWithNoiseGetWorkspaceSize(const aclTensor* self, const aclScalar* lower,
+                                                          const aclScalar* upper, bool training, int64_t seed,
+                                                          int64_t offset, aclTensor* y, aclTensor* noise,
                                                           uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnInplaceRReluWithNoise的第一段接口，根据具体的计算流程，计算workspace大小。
+ * @brief aclnnInplaceRreluWithNoise的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  */
-ACLNN_API aclnnStatus aclnnInplaceRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const aclTensor* noise,
+ACLNN_API aclnnStatus aclnnInplaceRreluWithNoiseGetWorkspaceSize(aclTensor* selfRef, aclTensor* noiseRef,
                                                                  const aclScalar* lower, const aclScalar* upper,
                                                                  bool training, int64_t seed, int64_t offset,
                                                                  uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnRReluWithNoise的第二段接口，用于执行计算。
+ * @brief aclnnRreluWithNoise的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus aclnnRReluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+ACLNN_API aclnnStatus aclnnRreluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                           const aclrtStream stream);
 
 /**
- * @brief aclnnInplaceRReluWithNoise的第二段接口，用于执行计算。
+ * @brief aclnnInplaceRreluWithNoise的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus aclnnInplaceRReluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+ACLNN_API aclnnStatus aclnnInplaceRreluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                                  const aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif // OP_API_INC_BINARY_CROSS_ENTROPY_H_
+#endif // OP_API_INC_RRELU_WITH_NOISE_H_
