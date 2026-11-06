@@ -34,7 +34,7 @@
 |[swiglu_group](../../activation/swiglu_group/docs/torchapi_swiglu_group.md)|SwiGLU分组激活算子，对输入张量按最后一维拆分为两部分，分别进行clamp和sigmoid操作后相乘，支持可选的权重和分组索引。|-|默认支持确定性计算|
 |[cla_gate_quant](../../activation/cla_gate_quant/docs/torchapi_cla_gate_quant.md)|融合CLA两路head-wise gate加权与MX动态块量化，支持FP8/FP4单轴或双轴量化输出。|-|默认支持确定性计算|
 |[cla_gate_backward](../../activation/cla_gate_backward/docs/torchapi_cla_gate_backward.md)|对应cla_gate_quant反向算子，不做梯度量化。|-|默认支持确定性计算|
-|[clipped_swiglu](../../activation/clipped_swiglu/docs/torchapi_clipped_swiglu.md)|带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算，输出SwiGlu的结果。|默认支持确定性计算|默认支持确定性计算|
+|[clipped_swiglu](../../activation/clipped_swiglu/docs/torchapi_clipped_swiglu.md)|带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。|默认支持确定性计算|默认支持确定性计算|
 |[clipped_swiglu_grad](../../activation/clipped_swiglu_grad/docs/torchapi_clipped_swiglu_grad.md)|ClippedSwiglu的反向梯度算子，根据上游梯度grad_y和前向输入x重算clamp mask与sigmoid，输出grad_x。|-|默认支持确定性计算|
 |[swiglu_group_backward](../../activation/swiglu_group_grad/docs/torchapi_swiglu_group_backward.md)|ClampedSwiglu激活函数的反向梯度算子，从上游梯度grad_output和前向输入x重算clamp mask与sigmoid，输出grad_x与可选grad_weight。|-|默认支持确定性计算|
 |[swiglu_group_quant](../../activation/swiglu_group_quant/docs/torchapi_swiglu_group_quant.md)|融合SwiGLU分组激活与量化的算子，在SwiGLU计算基础上支持FP8等多种量化模式输出。|-|默认支持确定性计算|
@@ -54,4 +54,5 @@
 |[fused_matmul](../../matmul/fused_mat_mul/docs/torchapi_fused_matmul.md)|矩阵乘与通用向量计算融合。|-|默认支持确定性计算|
 |[confidence_head_fused](../../matmul/confidence_head_fused/docs/torchapi_confidence_head_fused.md)|将hidden与可选markov_emb逻辑拼接后做矩阵向量乘，融合逐行bias、温度缩放、可选截断与Sigmoid，输出FP32置信度。|-|默认支持确定性计算|
 |[transpose_quant_batch_mat_mul](../../matmul/transpose_quant_batch_mat_mul/docs/torchapi_transpose_quant_batch_mat_mul.md)|完成张量x1与x2的量化矩阵乘计算，支持MX（MXFP8/MXFP4）、FP8（K-C，FLOAT8_E5M2/E4M3FN+float32 scale）与HIFP8（HIFLOAT8+uint64 scale）三种量化模式，输出FLOAT16/BFLOAT16结果。|-|默认支持确定性计算|
+|[transpose_batch_mat_mul](../../matmul/transpose_batch_mat_mul/docs/torchapi_transpose_batch_mat_mul.md)|完成三维张量x1与x2的矩阵乘计算，支持perm转置、batch_split_factor切分以及FLOAT16+scale的INT8量化输出。|默认支持确定性计算|默认支持确定性计算|
 |[gemm_syrk](../../matmul/gemm_syrk/docs/torchapi_gemm_syrk.md)|对称秩k更新：计算α乘以A与A转置的乘积，再与β和input C的乘积求和，原地更新对称矩阵C。|-|默认支持确定性计算|

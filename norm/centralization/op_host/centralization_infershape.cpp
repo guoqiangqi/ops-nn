@@ -4,17 +4,19 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "log/log.h"
+#include <string>
+
+#include "op_common/log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
 
 using namespace ge;
 namespace ops {
 namespace {
-constexpr size_t kAttrAxesIdx = 0;
+constexpr int64_t kMaxRank = 8;
 } // namespace
 
 static ge::graphStatus InferShape4Centralization(gert::InferShapeContext* context)
@@ -28,6 +30,12 @@ static ge::graphStatus InferShape4Centralization(gert::InferShapeContext* contex
         Ops::Base::SetUnknownRank(*yShape);
         OP_LOGD(context, "x is unknown rank, set output to unknown rank");
         return ge::GRAPH_SUCCESS;
+    }
+    const int64_t rank = static_cast<int64_t>(xShape->GetDimNum());
+    if (xShape->IsScalar() || rank > kMaxRank) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x", std::to_string(rank).c_str(),
+                                              "rank must be in [1, 8]");
+        return ge::GRAPH_FAILED;
     }
     *yShape = *xShape;
     return ge::GRAPH_SUCCESS;
