@@ -167,6 +167,7 @@ class EmbeddingBagKernelTestSpec:
     """
 
     def golden(
+        self,
         weight,
         indices,
         offsets,
