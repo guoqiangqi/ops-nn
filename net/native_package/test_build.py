@@ -453,7 +453,7 @@ def test_list_without_frameworks(runner):
 
 
 def test_qsfa_export_profiles(monkeypatch):
-    """Check all 36 public QSFA static profiles without compiling kernels."""
+    """Check all 48 public QSFA static profiles without compiling kernels."""
     from itertools import product
 
     operators, groups = builder.load_catalog()
@@ -473,13 +473,13 @@ def test_qsfa_export_profiles(monkeypatch):
         namespace,
     )
     namespace["export_qsfa"]()
-    assert len(calls) == 36
+    assert len(calls) == 48
     assert {
         (args[3], kwargs["q_dtype"], kwargs["kv_dtype"], args[2])
         for args, kwargs in calls
     } == set(
         product(
-            (64, 96, 128),
+            (8, 64, 96, 128),
             ("bfloat16", "float16"),
             ("fp8", "int8"),
             ("off", "pipe", "local"),
