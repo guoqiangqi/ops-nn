@@ -82,6 +82,8 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    // ASW 仅承接 A16W8 ND（per-tensor/per-channel）：pergroup、int4、NZ 场景由 ASW-VC 等模板承接
+    bool IsCapable() override;
 
     std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams> tilingData_;
     size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams);
@@ -103,7 +105,6 @@ protected:
     void CalStepKs();
     bool CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c = 1) const;
     void SetTilingData();
-    void SetBatchParams();
     wqbmmv2_tiling::L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const;
     uint64_t GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
     uint64_t GetSizeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
