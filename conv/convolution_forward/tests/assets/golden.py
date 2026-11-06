@@ -109,6 +109,15 @@ def simulate_hf32_precision(data, short_soc_version=None):
     return input_hf32.view(np.float32)
 
 
+def is_ascend950(short_soc_version=None):
+    """Ascend950(arch35/Regbase)系列: aclnnConvolution底层走Conv2DV2 L0算子,
+    cubeMathType数值语义与910B不同, 需按新语义模拟."""
+    if not short_soc_version:
+        return False
+    soc = str(short_soc_version)
+    return "950" in soc or "351" in soc
+
+
 def convert_output_dtype(out, output_dtype):
     """
     Convert output array to target dtype with overflow handling.
@@ -231,6 +240,10 @@ def _compute_conv_forward(
         need_upcast = True
     elif "bfloat16" in input_dtype_str:
         need_upcast = True
+    elif is_ascend950(short_soc_version):
+        # Ascend950: input/weight dtype不一致时, 底层统一提升到FP32计算(GetUpperFloatDataType);
+        # fp16输入也统一按fp32累加模拟(cube fp32 accumulate)
+        need_upcast = True
 
     if need_upcast:
         input = to_float32(input)
@@ -297,39 +310,86 @@ def _compute_conv_forward(
     else:
         padding = ensure_list(padding, conv_dim)
 
-    if input_dtype_str == "float32":
-        if cubeMathType in [1, 3]:
-            input_np = simulate_hf32_precision(
-                input.numpy().astype(np.float32), short_soc_version
-            )
-            weight_np = simulate_hf32_precision(
-                weight.numpy().astype(np.float32), short_soc_version
-            )
-            input = torch.from_numpy(input_np)
-            weight = torch.from_numpy(weight_np)
-            if bias is not None:
-                bias_np = simulate_hf32_precision(
-                    bias.numpy().astype(np.float32), short_soc_version
+    res_quant_dtype = None
+    if is_ascend950(short_soc_version) and conv_dim in (1, 2, 3) and not transposed:
+        # Ascend950(Regbase)数值语义, 严格对齐aclnn宿主代码行为:
+        # 1) promote dtype(GetUpperFloatDataType): input/weight一致取该dtype, 不一致(或含fp32)为FP32;
+        # 2) cubeMathType==2(USE_FP16, CalcUseFp16PromoteType): 输入/权重/bias统一量化到FP16网格,
+        #    结果量化FP16(UpdateOutputDtype强制outputDtype=FP16)后cast到用户输出dtype;
+        # 3) cubeMathType in {1,3}(NeedCubeGoHF32: cMT∈{ALLOW_FP32_DOWN_PRECISION,USE_HF32} + promoteType为FP32
+        #    -> useHf32=true, 无shape条件): 输入/权重HF32化(mantissa截到10bit; bias非cube operand,
+        #    fixpipe中以FP32参与累加, 不做HF32量化), 结果FP32;
+        # 4) cubeMathType==0(KEEP_DTYPE): 保持promote dtype, 不做HF32模拟;
+        # 5) bf16/fp16输入(UpdateOutputDtype: outputDtype=upperDtype): 结果先量化到promote dtype
+        #    (底层二进制输出dtype)再cast到用户输出dtype, 避免双重舍入差异.
+        # 注: 设备侧个别tiling子路径未按enableHf32执行HF32化(实测走全精度FP32, 且跨执行非确定),
+        # 该行为与宿主代码声明语义不一致, 属算子侧问题, golden按代码语义生成以暴露该偏差.
+        promote = input_dtype_str if input_dtype_str == weight_dtype_str else "float32"
+        if promote in ("float32", "bfloat16", "float16"):
+            if cubeMathType == 2:
+                input = input.to(torch.float16).to(torch.float32)
+                weight = weight.to(torch.float16).to(torch.float32)
+                if bias is not None and not isinstance(bias, (int, float)):
+                    bias = bias.to(torch.float16).to(torch.float32)
+                res_quant_dtype = torch.float16
+            else:
+                if promote == "float32" and cubeMathType in (1, 3):
+                    input = torch.from_numpy(
+                        simulate_hf32_precision(
+                            input.numpy().astype(np.float32), short_soc_version
+                        )
+                    )
+                    weight = torch.from_numpy(
+                        simulate_hf32_precision(
+                            weight.numpy().astype(np.float32), short_soc_version
+                        )
+                    )
+                if promote in ("bfloat16", "float16"):
+                    # UpdateInputDtype(Regbase): biasDtype = calc_type, bias会cast到
+                    # calc_type(与aclnn侧相同的精度损失)后再进算子; bias非cube operand,
+                    # 不参与HF32裁剪(fixpipe中以FP32参与累加)
+                    if bias is not None and not isinstance(bias, (int, float)):
+                        bias_quant = (
+                            torch.bfloat16 if promote == "bfloat16" else torch.float16
+                        )
+                        bias = bias.to(bias_quant).to(torch.float32)
+                    res_quant_dtype = (
+                        torch.bfloat16 if promote == "bfloat16" else torch.float16
+                    )
+    else:
+        if input_dtype_str == "float32":
+            if cubeMathType in [1, 3]:
+                input_np = simulate_hf32_precision(
+                    input.numpy().astype(np.float32), short_soc_version
                 )
-                bias = torch.from_numpy(bias_np)
-        elif cubeMathType == 2:
-            input = input.to(torch.float16).to(torch.float32)
-            weight = weight.to(torch.float16).to(torch.float32)
-            if bias is not None:
-                bias = bias.to(torch.float16).to(torch.float32)
+                weight_np = simulate_hf32_precision(
+                    weight.numpy().astype(np.float32), short_soc_version
+                )
+                input = torch.from_numpy(input_np)
+                weight = torch.from_numpy(weight_np)
+                if bias is not None:
+                    bias_np = simulate_hf32_precision(
+                        bias.numpy().astype(np.float32), short_soc_version
+                    )
+                    bias = torch.from_numpy(bias_np)
+            elif cubeMathType == 2:
+                input = input.to(torch.float16).to(torch.float32)
+                weight = weight.to(torch.float16).to(torch.float32)
+                if bias is not None:
+                    bias = bias.to(torch.float16).to(torch.float32)
 
-    if input_dtype_str in ("bfloat16", "float16"):
-        if transposed or cubeMathType in [1, 3]:
-            input = input.to(torch.float64)
-            weight = weight.to(torch.float64)
-            if bias is not None:
-                bias = bias.to(torch.float64)
-    elif input_dtype_str == "float32":
-        if transposed or cubeMathType in [1, 3]:
-            input = input.to(torch.float64)
-            weight = weight.to(torch.float64)
-            if bias is not None:
-                bias = bias.to(torch.float64)
+        if input_dtype_str in ("bfloat16", "float16"):
+            if transposed or cubeMathType in [1, 3]:
+                input = input.to(torch.float64)
+                weight = weight.to(torch.float64)
+                if bias is not None:
+                    bias = bias.to(torch.float64)
+        elif input_dtype_str == "float32":
+            if transposed or cubeMathType in [1, 3]:
+                input = input.to(torch.float64)
+                weight = weight.to(torch.float64)
+                if bias is not None:
+                    bias = bias.to(torch.float64)
 
     if transposed:
         conv_bias = None if is_bias_split else bias
@@ -424,6 +484,11 @@ def _compute_conv_forward(
             bias_expanded = bias
         out = out + bias_expanded.to(out.dtype)
 
+    if res_quant_dtype is not None and isinstance(out, torch.Tensor):
+        # Ascend950: 底层二进制以upperDtype输出Conv结果, 再cast到用户输出dtype,
+        # golden需先量化到该中间dtype, 避免双重舍入差异
+        out = out.to(res_quant_dtype)
+
     if "hifloat8" in input_dtype_str or "hifloat8" in weight_dtype_str:
         out = torch.from_numpy(out.numpy().astype(_numpy_hifloat8()).astype(np.float32))
 
@@ -498,7 +563,8 @@ def aclnn_convolution_golden(
     output_dtype = kwargs.get("tensor_dtypes")[output_tensor_index]
 
     if output_dtype == "hifloat8":
-        out = out.numpy().astype(_numpy_hifloat8(), copy=False)
+        out_np = out.float().numpy() if isinstance(out, torch.Tensor) else out
+        out = out_np.astype(_numpy_hifloat8(), copy=False)
     elif output_dtype == "float8_e4m3fn":
         out = out.to(torch.float8_e4m3fn)
     else:
@@ -509,7 +575,10 @@ def aclnn_convolution_golden(
         }
         target_dtype = dtype_map.get(output_dtype, torch.float32)
 
-        if cubeMathType == 2:
+        if cubeMathType == 2 and not is_ascend950(short_soc_version):
+            # 旧平台(910B等)USE_FP16: 直接以FP16输出模拟;
+            # Ascend950的USE_FP16量化已在_compute_conv_forward内按底层语义处理,
+            # 此处只需cast到用户输出dtype
             if target_dtype in (torch.float32, torch.float16, torch.bfloat16):
                 out = out.to(torch.float16)
             else:
