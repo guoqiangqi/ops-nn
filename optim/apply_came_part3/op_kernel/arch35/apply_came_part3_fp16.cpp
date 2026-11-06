@@ -600,11 +600,11 @@ __aicore__ inline void ApplyCamePart3FP16<T>::StoreSumURPartial(int64_t offset, 
 template <typename T>
 __aicore__ inline void ApplyCamePart3FP16<T>::AccumulateSumURPrecise(LocalTensor<float>& input, int64_t count)
 {
-    constexpr int64_t reduceChunk = 4096;
     const int64_t rowWidth = Ceil(baseM, FP32_ONE_BLOCK_COUNT);
     for (int64_t row = 0; row < count; ++row) {
-        for (int64_t offset = 0; offset < baseM; offset += reduceChunk) {
-            const int64_t chunk = baseM - offset < reduceChunk ? baseM - offset : reduceChunk;
+        for (int64_t offset = 0; offset < baseM; offset += REDUCED_PRECISION_REDUCE_CHUNK) {
+            const int64_t chunk = baseM - offset < REDUCED_PRECISION_REDUCE_CHUNK ? baseM - offset :
+                                                                                    REDUCED_PRECISION_REDUCE_CHUNK;
             ReduceSum(ubLocal3, input[row * rowWidth + offset], ubLocal4, chunk);
             event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventIdVToS);

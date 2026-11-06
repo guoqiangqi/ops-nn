@@ -19,13 +19,13 @@
 namespace optiling {
 namespace {
 constexpr int64_t kVectorBlockBytes = 256;
+constexpr int64_t kGmCacheLineBytes = 64;
 constexpr int64_t kFp32Bytes = 4;
 constexpr int64_t kFp32PerVectorBlock = kVectorBlockBytes / kFp32Bytes;
 constexpr int64_t kFp32PerDataBlock = 32 / kFp32Bytes;
 constexpr int64_t kMaxRepeatStrideBlocks = 255;
 constexpr int64_t kMaxRepeatStrideElements = kMaxRepeatStrideBlocks * kFp32PerDataBlock;
-constexpr int64_t kMaxSyncCoreCount = 80;
-constexpr int64_t kDetWorkspaceBytes = (kMaxSyncCoreCount + 1) * kFp32PerDataBlock * sizeof(int32_t);
+constexpr int64_t kDetWorkspaceBytes = (APPLY_CAME_PART3_MAX_SYNC_CORE_COUNT + 1) * kFp32PerDataBlock * sizeof(int32_t);
 constexpr uint64_t kVectorUbBytes = 248 * 1024;
 constexpr int64_t kGlobalShapeIndex = 6;
 constexpr int64_t kTileBufferCount = 6;
@@ -134,12 +134,12 @@ ge::graphStatus ParseAttributes(const gert::TilingContext* context, ApplyCamePar
 ge::graphStatus ComputeTileShape(const gert::TilingContext* context, ApplyCamePart3TilingData& data,
                                  const gert::CompileTimeTensorDesc* mDesc)
 {
-    (void)mDesc;
     auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     const int64_t coreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
     uint64_t ubSize = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_TILING_CHECK(coreNum <= 0 || ubSize <= static_cast<uint64_t>(kDetWorkspaceBytes),
+    OP_TILING_CHECK(coreNum <= 0 || coreNum > APPLY_CAME_PART3_MAX_SYNC_CORE_COUNT ||
+                        ubSize <= static_cast<uint64_t>(kDetWorkspaceBytes),
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "invalid Ascend950 platform resources"),
                     return ge::GRAPH_FAILED);
 
@@ -151,6 +151,11 @@ ge::graphStatus ComputeTileShape(const gert::TilingContext* context, ApplyCamePa
     data.cNumCalc = CeilAlign(CeilDiv(data.curM, data.cCoreNum), kFp32PerVectorBlock);
     data.cNumCalc = std::min(data.cNumCalc, data.curM);
     data.cCoreNum = CeilDiv(data.curM, data.cNumCalc);
+    const int64_t bytesPerElement = mDesc->GetDataType() == ge::DT_FLOAT ? 4 : 2;
+    if (data.useFirstMoment != 0 && data.curM * bytesPerElement % kGmCacheLineBytes != 0) {
+        data.cCoreNum = 1;
+        data.cNumCalc = data.curM;
+    }
     // Maximum simultaneously alive tile buffers: one input queue, one output
     // queue and four FP32 calculation planes. Reduced-precision queue tensors
     // need no more bytes than the corresponding FP32-aligned tile, so all six
@@ -183,8 +188,9 @@ ge::graphStatus ComputeTileShape(const gert::TilingContext* context, ApplyCamePa
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart3 has no valid tile within UB limits"),
         return ge::GRAPH_FAILED);
     data.usedCoreNum = data.rCoreNum * data.cCoreNum;
-    OP_TILING_CHECK(data.usedCoreNum <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart3 used core count is zero"),
+    OP_TILING_CHECK(data.usedCoreNum <= 0 || data.usedCoreNum > APPLY_CAME_PART3_MAX_SYNC_CORE_COUNT,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                                                    "ApplyCamePart3 used core count exceeds synchronization capacity"),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

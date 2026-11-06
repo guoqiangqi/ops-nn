@@ -29,8 +29,9 @@ constexpr int64_t MAX_DATA_COPY_STRIDE = 65535;
 constexpr int64_t INT64_ONE_BLOCK_COUNT = 4;
 constexpr int64_t GLOBAL_SHAPE_ELEMENT_COUNT = 2;
 constexpr int64_t MAX_POST_BUFFER_SIZE = 16384;
-constexpr uint32_t MAX_SYNC_CORE_COUNT = 80;
+constexpr uint32_t MAX_SYNC_CORE_COUNT = static_cast<uint32_t>(APPLY_CAME_PART3_MAX_SYNC_CORE_COUNT);
 constexpr uint32_t DET_WORKSPACE_SIZE = (MAX_SYNC_CORE_COUNT + 1) * ONE_BLOCK_INT32_COUNT;
+constexpr int64_t REDUCED_PRECISION_REDUCE_CHUNK = 512;
 constexpr uint32_t DET_WORKSPACE_BYTE = DET_WORKSPACE_SIZE * sizeof(int32_t);
 constexpr float APPLY_CAME_PART3_MAX_FINITE = 3.402823466e+38F;
 
