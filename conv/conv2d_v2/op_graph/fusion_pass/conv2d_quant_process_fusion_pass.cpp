@@ -49,7 +49,7 @@ bool IsTinyProduct()
 
 // 老 ISAArchVersion 判定的 NpuArch 映射：
 // 310P 不做 AIPP 调整（DAV_2002）；910/910B 才 NEED_ADJUST（DAV_1001/DAV_2201）；
-// 其余（含 950=DAV_3510）不做调整。
+// 其余（含 950=DAV_3510）判 NO_NEED_ADJUST（不修订 AIPP 参数，保持升级能力）。
 bool ResolveAippArch(NpuArch& npuArch)
 {
     fe::PlatformInfo platformInfo;
@@ -63,7 +63,11 @@ bool ResolveAippArch(NpuArch& npuArch)
         {"Ascend950DT", NpuArch::DAV_3510}};
     auto iter = socToArch.find(platformInfo.str_info.short_soc_version);
     if (iter == socToArch.end()) {
-        return false;
+        // 表外型号与老实现"其余"分支语义一致：判 NO_NEED_ADJUST，不修订 AIPP 参数，
+        // 但保持 ROLLBACK 到 BIAS_OPTIMIZE 的升级能力；置占位 DAV_RESV 使后续判定
+        // 落入 no-need-adjust 分支
+        npuArch = NpuArch::DAV_RESV;
+        return true;
     }
     npuArch = iter->second;
     return true;
