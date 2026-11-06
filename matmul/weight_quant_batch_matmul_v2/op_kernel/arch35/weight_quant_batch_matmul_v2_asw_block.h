@@ -57,7 +57,7 @@ struct ASWOffsetParam {
     uint64_t batchCOffset;
 };
 
-template <typename TilingT = wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams>
+template <typename TilingT>
 class WeightQuantBmmAswBlock {
 public:
     __aicore__ inline WeightQuantBmmAswBlock() {}

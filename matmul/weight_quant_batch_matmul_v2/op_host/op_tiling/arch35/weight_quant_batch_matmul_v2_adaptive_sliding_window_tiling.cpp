@@ -132,7 +132,6 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoOpTiling()
     CalL1BufferNum();
     MapRunInfoToTiling();
     SetTilingData();
-    SetBatchParams();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -624,29 +623,9 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
 
 void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
 {
-    tilingData_->mTailCnt = adaptiveWin_.mTailTile;
-    tilingData_->nTailCnt = adaptiveWin_.nTailTile;
     tilingData_->mmadParam = static_cast<uint8_t>(shiftValue_);
     tilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
                                                     basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
-}
-
-void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
-{
-    tilingData_->batchDimAll = static_cast<uint32_t>(matmulInfoPtr_->batchY);
-    tilingData_->batchA1 = matmulInfoPtr_->batchX0;
-    tilingData_->batchA2 = matmulInfoPtr_->batchX1;
-    tilingData_->batchA3 = matmulInfoPtr_->batchX2;
-    tilingData_->batchA4 = matmulInfoPtr_->batchX3;
-    tilingData_->batchB1 = matmulInfoPtr_->batchWeight0;
-    tilingData_->batchB2 = matmulInfoPtr_->batchWeight1;
-    tilingData_->batchB3 = matmulInfoPtr_->batchWeight2;
-    tilingData_->batchB4 = matmulInfoPtr_->batchWeight3;
-    tilingData_->batchC1 = matmulInfoPtr_->batchY0;
-    tilingData_->batchC2 = matmulInfoPtr_->batchY1;
-    tilingData_->batchC3 = matmulInfoPtr_->batchY2;
-    tilingData_->batchC4 = matmulInfoPtr_->batchY3;
-    tilingData_->biasWithBatch = static_cast<uint64_t>(matmulInfoPtr_->biasWithBatch);
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
@@ -654,16 +633,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
     tilingData_->m = matmulInfoPtr_->mSize;
     tilingData_->n = matmulInfoPtr_->nSize;
     tilingData_->k = matmulInfoPtr_->kSize;
-    tilingData_->usedCoreNum = basicTiling_.usedCoreNum;
     tilingData_->baseM = basicTiling_.baseM;
     tilingData_->baseN = basicTiling_.baseN;
-    tilingData_->baseK = basicTiling_.baseK;
-    tilingData_->stepKa = basicTiling_.stepKa;
-    tilingData_->stepKb = basicTiling_.stepKb;
-    tilingData_->isBias = matmulInfoPtr_->hasBias;
-    // baseM*baseN*4B*2不超过L0C时开启L0C双缓冲（另含scale约束，见CheckAntiQuantScale）
-    tilingData_->l0cDB = static_cast<uint8_t>(basicTiling_.dbL0c);
-    tilingData_->l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
 
     uint64_t c0A = GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->aDtype);
     uint64_t c0W = GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype);
@@ -687,25 +658,10 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
     tilingData_->biasL1ByteOffset = static_cast<uint32_t>(aL1Bytes + bL1Bytes + scaleL1Bytes);
 
     std::cout << "==== WeightQuantBatchMatmulV2ASW TilingData ====" << std::endl;
-    std::cout << "usedCoreNum: " << tilingData_->usedCoreNum << std::endl;
     std::cout << "m: " << tilingData_->m << ", n: " << tilingData_->n << ", k: " << tilingData_->k << std::endl;
-    std::cout << "baseM: " << tilingData_->baseM << ", baseN: " << tilingData_->baseN
-              << ", baseK: " << tilingData_->baseK << std::endl;
-    std::cout << "mTailCnt: " << tilingData_->mTailCnt << ", nTailCnt: " << tilingData_->nTailCnt << std::endl;
-    std::cout << "mmadParam: " << static_cast<uint32_t>(tilingData_->mmadParam) << std::endl;
-    std::cout << "l1BufferNum: " << static_cast<uint32_t>(tilingData_->l1BufferNum)
-              << ", l0cDB: " << static_cast<uint32_t>(tilingData_->l0cDB)
+    std::cout << "baseM: " << tilingData_->baseM << ", baseN: " << tilingData_->baseN << std::endl;
+    std::cout << "mmadParam: " << static_cast<uint32_t>(tilingData_->mmadParam)
               << ", l2CacheDisable: " << static_cast<uint32_t>(tilingData_->l2CacheDisable) << std::endl;
-    std::cout << "batchDimAll: " << tilingData_->batchDimAll << std::endl;
-    std::cout << "stepKa: " << tilingData_->stepKa << ", stepKb: " << tilingData_->stepKb << std::endl;
-    std::cout << "isBias: " << tilingData_->isBias << std::endl;
-    std::cout << "batchA1: " << tilingData_->batchA1 << ", batchA2: " << tilingData_->batchA2
-              << ", batchA3: " << tilingData_->batchA3 << ", batchA4: " << tilingData_->batchA4 << std::endl;
-    std::cout << "batchB1: " << tilingData_->batchB1 << ", batchB2: " << tilingData_->batchB2
-              << ", batchB3: " << tilingData_->batchB3 << ", batchB4: " << tilingData_->batchB4 << std::endl;
-    std::cout << "batchC1: " << tilingData_->batchC1 << ", batchC2: " << tilingData_->batchC2
-              << ", batchC3: " << tilingData_->batchC3 << ", batchC4: " << tilingData_->batchC4 << std::endl;
-    std::cout << "biasWithBatch: " << tilingData_->biasWithBatch << std::endl;
     std::cout << "aL1Bytes: " << tilingData_->aL1Bytes << ", bL1Bytes: " << tilingData_->bL1Bytes
               << ", scaleL1Bytes: " << tilingData_->scaleL1Bytes << std::endl;
     std::cout << "bL1ByteOffset: " << tilingData_->bL1ByteOffset
