@@ -314,7 +314,6 @@ static bool CompareWithBaseline(int64_t iter, const CaseConfig& cfg, const std::
         return true;
     }
 
-    const int64_t outN = cfg.outShape[0];
     const int64_t outC = cfg.outShape[1];
     const int64_t outD = cfg.outShape[2];
     const int64_t outH = cfg.outShape[3];
@@ -322,7 +321,6 @@ static bool CompareWithBaseline(int64_t iter, const CaseConfig& cfg, const std::
     const int64_t planeDHW = outD * outH * outW;
     const int64_t planeHW = outH * outW;
     const int64_t planeCDHW = outC * planeDHW;
-    const int64_t planeNCDHW = outN * planeCDHW;
 
     FILE* errFile = std::fopen(kErrLogPath, "a");
     if (errFile != nullptr) {
@@ -347,12 +345,13 @@ static bool CompareWithBaseline(int64_t iter, const CaseConfig& cfg, const std::
         if (std::memcmp(cur, base, elemBytes) == 0) {
             continue;
         }
-        int64_t n = i / planeNCDHW;
-        int64_t rem = i % planeNCDHW;
-        int64_t c = rem / planeCDHW;
-        rem = rem % planeCDHW;
-        int64_t d = rem / planeDHW;
+        /* 五维分解(线性 idx -> N,C,D,H,W): 逐层取商与余, 每层除基为该维以下的元素总数 */
+        int64_t n = i / planeCDHW;
+        int64_t rem = i % planeCDHW;
+        int64_t c = rem / planeDHW;
         rem = rem % planeDHW;
+        int64_t d = rem / planeHW;
+        rem = rem % planeHW;
         int64_t h = rem / outW;
         int64_t w = rem % outW;
         BytesToHexStr(base, elemBytes, baseHex.data());
