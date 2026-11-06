@@ -28,7 +28,7 @@
  	 > - <term>Ascend 950PR&950DT products</term> Supports this API. The AICORE path supports `none/add/mul`. The availability of other reduction modes depends on backend fallback capability.
  	 <!-- end id7 -->
  	 <!-- npu="A3,910b" id8 -->
-   > - <term>Atlas A3 products</term> And <term>Atlas A2 products</term> Support `FLOAT32` self/src/out, `reduce=1(add)`, and `includeSelf=true/false`.
+   > - <term>Atlas A3 products</term> And <term>Atlas A2 products</term> Support `FLOAT32` with `reduce=1(add)` and `FLOAT32/FLOAT16/BFLOAT16` with `reduce=3(max)`, both with `includeSelf=true/false`.
  	 <!-- end id8 -->
 
 ## Function
@@ -197,7 +197,7 @@ aclnnStatus aclnnInplaceScatterReduce(
         <td>includeSelf (bool)</td>
         <td>Input</td>
         <td>Whether the original values in self participate in the reduction computation.</td>
-        <td>true includes self in the reduction; false sums src at updated positions and preserves self elsewhere. Empty index preserves self.</td>
+        <td>true includes self in the reduction; false reduces src at updated positions and preserves self elsewhere. Empty index preserves self.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -408,7 +408,7 @@ aclnnStatus aclnnInplaceScatterReduce(
         <td>includeSelf (bool)</td>
         <td>Input</td>
         <td>Whether the original values in selfRef participate in the reduction computation.</td>
-        <td>true includes self in the reduction; false sums src at updated positions and preserves self elsewhere. Empty index preserves self.</td>
+        <td>true includes self in the reduction; false reduces src at updated positions and preserves self elsewhere. Empty index preserves self.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -528,15 +528,16 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 ## Constraints
 
-- On `Atlas A2/Atlas A3`, for nonempty inputs with `includeSelf=false`, normalize dim to a nonnegative axis d. If d=0, self/index/src sizes must match on every axis except the first and last axes. If d>0, their sizes must match on every axis except axis 0 and axis d.
+- On `Atlas A2/Atlas A3`, `reduce=3(max)` supports one- or two-dimensional inputs along the first axis or its negative equivalent, INT64 index, matching index/src shapes, and matching self/src column counts for two-dimensional inputs. For nonempty index, each self/src dimension and the element count of each tensor must be at most 4294967295.
+- On `Atlas A2/Atlas A3`, for nonempty inputs with `reduce=1(add)` and `includeSelf=false`, normalize dim to a nonnegative axis d. If d=0, self/index/src sizes must match on every axis except the first and last axes. If d>0, their sizes must match on every axis except axis 0 and axis d.
 
 - Deterministic computation:
   - Whether the deterministic path is entered depends on the underlying backend capability and the upper-layer deterministic configuration.
-  - On `Atlas A2/Atlas A3`, when `TilingContext::GetDeterministic()` is true, `none/add` is not forced to single-core execution and retains multi-core scheduling; `mul/min/max/mean` disables `cache-op/low-memory` and falls back to the single-core scheduling path of the `ScatterElementsV2` legacy kernel.
+  - On `Atlas A2/Atlas A3`, when `TilingContext::GetDeterministic()` is true, `none/add` is not forced to single-core execution and retains multi-core scheduling; `mul/min/mean` disables `cache-op/low-memory` and falls back to the single-core scheduling path of the `ScatterElementsV2` legacy kernel. `max` uses resource-based input or output partitioning, propagates NaN, preserves infinities, and retains the sign of the first zero participating in the reduction when zeros compare equal.
   - On `Ascend 950PR&950DT products`, the deterministic capability is handled by separate tiling / kernel branches, and the AICORE path currently supports reduction types `none/add/mul`.
 - API boundary constraints:
   - The APIs on this page explicitly pass through `includeSelf` and serve as the unified common entry point for reduction scatter.
-  - On `Atlas A2/Atlas A3`, the APIs on this page support `FLOAT32` self/src/out, `reduce=1(add)`, and `includeSelf=true/false`.
+  - On `Atlas A2/Atlas A3`, the APIs on this page support `FLOAT32` with `reduce=1(add)` and `FLOAT32/FLOAT16/BFLOAT16` with `reduce=3(max)`, both with `includeSelf=true/false`.
   - To use only the fixed `add` semantics without passing through `includeSelf`, use `aclnnScatterAdd`.
   - `aclnnScatter/aclnnInplaceScatter` still retain the traditional `none/add/mul` path but do not explicitly pass through `include_self`.
 
