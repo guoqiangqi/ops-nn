@@ -2968,6 +2968,12 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
         OP_LOGI(args_.opName, "Input only supports fp16/bf16, skip ScSplitK+AL1FullLoad template");
         return false;
     }
+    // 该模板仅在 bias 与 x1 同类型时编译进二进制。aclnnAddmm 会把 bf16/fp16 bias cast 成 fp32，
+    // 对应 BF16_BF16_FP32_BF16 等二进制里没有 tiling key 65569，继续选择会在 launch 时找不到 kernel。
+    if (args_.hasBias && args_.biasType != args_.aType) {
+        OP_LOGI(args_.opName, "Bias dtype differs from x1, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
 
     bool isNKAligned = (args_.kValue % BLOCK == 0 && args_.nValue % BLOCK == 0);
     if (!isNKAligned) {
