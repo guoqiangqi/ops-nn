@@ -54,6 +54,9 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
     # 宽档用例一例也验不了。逐元素结果与全量计算相同。
     out = var.copy()
     var_first = var.shape[0] if var.ndim >= 1 else 1
+    # 0 维 var: 唯一标量槽按 (1,) 参与行索引(numpy 不允许对 0 维数组下非空索引), 写回走同源视图
+    var_rows = var.reshape(1) if var.ndim == 0 else var
+    out_rows = out.reshape(1) if var.ndim == 0 else out
     idx_flat = indices.reshape(-1).astype(np.int64)
     n_idx = idx_flat.shape[0]
     slice_shape = tuple(var.shape[1:])
@@ -69,7 +72,7 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
     # touched 为去重后的真实行号(有序), inverse 是各条目在 touched 中的下标。
     # 行号重标号不改变归约结果 —— prod 对重复索引顺序无关。
     touched, inverse = np.unique(idx_flat[pos], return_inverse=True)
-    sub = np.ascontiguousarray(var[touched]).astype(acc_dtype, copy=False)
+    sub = np.ascontiguousarray(var_rows[touched]).astype(acc_dtype, copy=False)
     upd_sel = np.ascontiguousarray(updates.reshape((n_idx,) + slice_shape)[pos]).astype(
         acc_dtype, copy=False
     )
@@ -87,7 +90,7 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
     res = sub_t.numpy()
     if need_narrow:
         res = res.astype(var.dtype)  # 复刻 NarrowStore
-    out[touched] = res
+    out_rows[touched] = res
     return [out]
 
 
@@ -168,14 +171,14 @@ def _tp_widen(t):
 
     本算子对重复索引是链式规约, 内核**整条链都在 fp32 accUb 上做**, 只在 NarrowStore
     时窄一次。三方若在 fp16 上逐步截断, 就不是同一个算法: 实测 A100 上中间量会溢出成
-    inf(链长 257 的用例 13 个位置), 而内核算得出有限值。整型不涉及: 整型判据是 binary_equal, need_3party=False, TTK 不执行 GPU 腿。
+    inf(链长 257 的用例 13 个位置), 而内核算得出有限值。
+
+    只处理浮点: 整型判据是 binary_equal, need_3party=False, 本腿对整型从不执行
+    (子字整型的 int32 提升由 golden 侧 numpy 复刻)。若将来整型要走三方(如性能采集),
+    原生位宽即正确 —— 模 2^8 乘法下零扩展精确, 且子字 IO 才对应 NPU 内核的搬运宽度。
     """
     if t.dtype in (torch.float16, torch.bfloat16):
         return t.float()
-    if t.dtype in (torch.int8, torch.uint8):
-        return t.to(
-            torch.int32
-        )  # 内核 AccT 对 1 字节类型提升到 int32(SubwordWidenToI32)
     return t
 
 

@@ -13,16 +13,20 @@
  * \brief Dispatcher for the non-nd scatter-reduce ops (Mul/Div/Max/Min). For each index entry m:
  *        var[indices[m]] (slice of sliceSize elems) = reduce(var[...], updates[m]). This file holds the
  *        ScatterReduceSimt class (Init + Process dispatch). All compute paths live in sibling files,
- *        dispatched from Process() — there is no SIMT-atomic path (a single scalar/sort cover every case):
+ *        dispatched from Process():
  *          - scatter_reduce_common_sort.h   : sort + count-balanced multi-core split; sliceSize>=2 column
  *                                             tiling, sliceSize==1 large-M scalar row-fold (all modes)
  *          - scatter_reduce_common_scalar.h : single-core scalar reduction for small sliceSize==1
+ *          - scatter_reduce_common_atomic.h : sliceSize==1 MAX/MIN 走硬件原子归约, 跳过全局排序
  */
 #ifndef SCATTER_REDUCE_COMMON_SIMT_H
 #define SCATTER_REDUCE_COMMON_SIMT_H
 
 #include "scatter_reduce_common_struct.h"
 #include "kernel_operator.h"
+// GetVRegSize(): 向量寄存器宽度, 供原子路径的向量化筛选算每轮元素数。
+// 相对路径按构建树解析(memory: dag-header-compiled-in-two-trees), 写法同 index/arg_max_grad。
+#include "../inc/platform.h"
 
 namespace ScatterReduceCommon {
 using namespace AscendC;
@@ -85,6 +89,14 @@ __aicore__ inline void SubwordNarrowFromI32(const LocalTensor<T>& dst, const Loc
 // in here, after the subword widen/narrow helpers it reuses, so the dispatcher can route to it.
 #include "scatter_reduce_common_scalar.h"
 
+// sliceSize==1 的 MAX/MIN 硬件原子路径(同款 FRAGMENT 约定)。放在 scalar.h 之后, 供 Process() 在
+// 落到 sort 行折叠之前优先路由。
+#include "scatter_reduce_common_atomic_common.h" // 共用件: 判据/单位元/翻转/命中压缩/UbBufSpec
+#include "scatter_reduce_common_atomic.h"        // AtomicReduceRow1D (ss==1)
+#include "scatter_reduce_common_ubresident.h"    // UbResidentReduceRow1D (ss==1 与 ss>=2)
+#include "scatter_reduce_common_bucket.h"        // BucketReduceWideSpan (宽 span MUL)
+#include "scatter_reduce_common_atomic_slicen.h" // AtomicReduceSliceN (ss>=2)
+
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 class ScatterReduceSimt {
 public:
@@ -94,6 +106,18 @@ public:
     // workspace defaults to nullptr: only the MUL sort path consumes it; DIV/MAX/MIN call Init(var,idx,upd).
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR workspace = nullptr);
     __aicore__ inline void Process();
+    // Process 的选路链: 每条候选路径一个 TryXxx, 返回"本核已处理"。原先全挤在 Process 里,
+    // 圈复杂度 55(全仓 16650 个 arch35 内核函数里排第 29)。拆法同 sort.h 的 SortIndices。
+    __aicore__ inline UbBufSpec MakeUbSpec() const;
+    __aicore__ inline bool ProcessReduceModes(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool ProcessDivMode(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool TryScalarReduce1D(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool TryUbResident(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
+    __aicore__ inline bool TryBucketReduce(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool TryAtomicSliceN(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
+    __aicore__ inline bool TryAtomicRow1D(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
+    __aicore__ inline bool TrySortSliceN(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool TrySortScalar1D(ADDR_T sliceSize, ADDR_T varFirstDim);
     // ACC: float for fp16, native for fp32/int32, int32 for int8/uint8 (forced by hardware -- vmul has no
     // 8-bit form). Used by the sort-based product and the cross-core partial-combine. Declared before the
     // sort-phase helper declarations below, which take LocalTensor<AccT>& parameters.
@@ -238,6 +262,11 @@ private:
     // in-range partial product to partialGm_[core] (one CHUNK-wide slot); the row's owner reads back the
     // consecutive covering cores' partials and combines (4 bytes per elem, reinterpreted to the ACC type).
     GlobalTensor<int32_t> partialGm_; // workspace: per-core partial product [blockNum * chunk]
+    // 分桶路径复用整块排序 scratch(分桶不排序, 该区全程空闲), 需要知道它有多大。mAlign 只在 Init
+    // 里算一次并在此留存 —— 不在第二处重算 padM: 两处算出不同 padM 会让各子区基址错位(见 Init 内
+    // "分片阈值必须与 SortIndices 同源"那段), 这是同一个坑。
+    ADDR_T wsUserBytes_{0};
+    GM_ADDR userWsBase_{nullptr};
     uint32_t blockIdx_{0};
     ADDR_T xBlockOffSet_{0};
     ADDR_T currBlockTilingSize_{0};
@@ -309,6 +338,11 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
         scratchKeysGm_.SetGlobalBuffer((__gm__ INDICES_T*)(userWs + mAlign * (KEY_SZ + POS_SZ)));
         scratchPosGm_.SetGlobalBuffer((__gm__ int64_t*)(userWs + mAlign * (2 * KEY_SZ + POS_SZ)));
         partialGm_.SetGlobalBuffer((__gm__ int32_t*)(userWs + mAlign * 2 * (KEY_SZ + POS_SZ)));
+        // 分桶路径要整块复用这片 scratch。容量按 host 的 workspace 公式同源取:
+        // 四个排序子区(sortedIdx/originPos/scratchKeys/scratchPos) + per-core partials。
+        // partials 段按 host 公式是 blockNum * sliceAlign * 4, 这里保守只认前四段, 不把余量算进来。
+        userWsBase_ = userWs;
+        wsUserBytes_ = mAlign * 2 * (KEY_SZ + POS_SZ);
     }
 }
 
@@ -316,63 +350,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
 // it is not SIMT. Defines ScatterReduceSimt::SortReduceProcess and its helpers.
 #include "scatter_reduce_common_sort.h"
 
-template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Process()
-{
-    if (tiling_.sliceSize == 0 || blockIdx_ >= tiling_.blockNum) {
-        return;
-    }
-    const ADDR_T sliceSize = static_cast<ADDR_T>(tiling_.sliceSize);
-    const ADDR_T varFirstDim = static_cast<ADDR_T>(tiling_.varFirstDim);
-    if constexpr (Mode == MODE_MUL || Mode == MODE_MAX || Mode == MODE_MIN) {
-        // Product/max/min are order-independent (assoc.+comm.), so MUL/MAX/MIN share ONE path: global sort (core 0) +
-        // count-balanced segment split (all cores), no atomics. Its only ceiling is fitting core 0's UB --
-        // the M-index sort plus a single column chunk of the per-segment product -- both derived from the
-        // buffer layout and UB size (no magic thresholds). sliceSize is column-tiled so it never limits; M
-        // is bounded only by the single-core sort capacity.
-        // sliceSize==1, small (M + varFirstDim fit single-core UB): 1D scalar reduce (product/max/min). One core
-        // stages it all in UB and scalar-folds in fp32 -- crisply bounded, beats the multi-core sort's setup for
-        // the tiny work. Cap is UB capacity (not a magic 256), so all realistic 1-D cases land here.
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0 && tiling_.scalarPath != 0) {
-            if (blockIdx_ == 0) {
-                ScalarReduce1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_,
-                                                                  varFirstDim);
-            }
-            return; // single core owns the whole 1D reduction (separate file: scatter_reduce_common_scalar.h)
-        }
-        // sliceSize>=2 -> sort with the column-tiled VECTOR fold (any M).
-        if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
-            SortReduceProcess(totalIdxn_, sliceSize, varFirstDim);
-            return;
-        }
-        // sliceSize==1 too big for the scalar UB cap -> sort + SCALAR row-fold. The vector fold crashes at
-        // width 1, but a scalar product per sorted row segment does not -- so sort handles sliceSize==1 here,
-        // no UB limit and no SIMT atomic CAS storm. Replaces the old fp16-overflowing SIMT-atomic fallback.
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0) {
-            SortScalarSliceSize1(totalIdxn_, varFirstDim);
-            return;
-        }
-    }
-    if constexpr (Mode == MODE_DIV) {
-        // sliceSize==1 small -> single-core scalar sequential divide (ScalarDiv1D: /0 keeps var for int, ->inf
-        // for float, reference-exact). Large -> sort + scalar row-fold (sequential divide, same /0 rule).
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0 && tiling_.scalarPath != 0) {
-            if (blockIdx_ == 0) {
-                ScalarDiv1D<PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim);
-            }
-            return;
-        }
-        if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
-            SortDivRowProcess(totalIdxn_, sliceSize, varFirstDim); // sliceSize>=2: row-split in-place divide
-            return;
-        }
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0) {
-            SortScalarSliceSize1(totalIdxn_, varFirstDim); // sliceSize==1 large: sort + scalar divide
-            return;
-        }
-    }
-    // Empty (M==0 or varFirstDim==0): nothing to reduce -> fall through and return (no-op). No SIMT path remains.
-}
+#include "scatter_reduce_common_dispatch.h" // Process 与各 TryXxx 选路候选
 } // namespace ScatterReduceCommon
 
 #endif // SCATTER_REDUCE_COMMON_SIMT_H

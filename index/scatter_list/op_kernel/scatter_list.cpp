@@ -29,6 +29,7 @@
 
 using namespace ScatterList;
 
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)) // A5 走 arch35/scatter_list.cpp 入口
 extern "C" __global__ __aicore__ void scatter_list(GM_ADDR var, GM_ADDR indice, GM_ADDR updates, GM_ADDR mask,
                                                    GM_ADDR varOut, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -139,3 +140,4 @@ extern "C" __global__ __aicore__ void scatter_list(GM_ADDR var, GM_ADDR indice, 
         return;
     }
 }
+#endif

@@ -56,7 +56,7 @@ static ge::graphStatus ResolveCoreNum(gert::TilingContext* context, uint64_t& co
     return ge::GRAPH_SUCCESS;
 }
 
-// Input validation for the A5 graph path (aclnn path validates in CheckParams; the arch35 graph tiling
+// Input validation for the ascend950 graph path (aclnn path validates in CheckParams; the arch35 graph tiling
 // must independently enforce the same input contract). Mirrors the mature scatter_add tiling checks:
 //   1) var and updates must share the same dtype (the kernel reads both as one element type);
 //   2) updates.shape == indices.shape + var.shape[1:].
@@ -76,7 +76,7 @@ static ge::graphStatus CheckScatterReduceShapes(gert::TilingContext* context)
     uint64_t varDimNum = static_cast<uint64_t>(varShape.GetDimNum());
     uint64_t indicesDimNum = static_cast<uint64_t>(indicesShape.GetDimNum());
     uint64_t updatesDimNum = static_cast<uint64_t>(updatesShape.GetDimNum());
-    // 各输入维度上限校验（对齐 A2 para_check 的 max_rank=8）。aclnn 框架仅对影响输出的张量在其路径拦截，
+    // 各输入维度上限校验（对齐 ascend910b para_check 的 max_rank=8）。aclnn 框架仅对影响输出的张量在其路径拦截，
     // 此处在算子侧补齐，兼顾 GE 图路径。
     constexpr uint64_t MAX_SUPPORT_DIM = 8;
     OP_CHECK_IF(
@@ -88,6 +88,12 @@ static ge::graphStatus CheckScatterReduceShapes(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     if (varDimNum == 0) {
         return ge::GRAPH_SUCCESS; // scalar var is degenerate; keep permissive (kernel treats varFirstDim as 1)
+    }
+    // 标量索引豁免, 对齐 canndev 原始实现(op_tiling/runtime/scatter_mul.cc CheckScatterMulOrDivShape):
+    // indices 形如 (1,) 且 updates 恰为 var[1:] 形状时按标量索引处理(秩等式按 indicesDimNum=0 判定)。
+    // 图路径会把 0 维 indices 规范化为 (1,), 缺此豁免会把标量形态误拒(用例 SM_L1_scalar_highpre_1115)。
+    if (indicesDimNum == 1 && indicesShape.GetDim(0) == 1 && varDimNum - updatesDimNum == 1) {
+        indicesDimNum = 0;
     }
     if (updatesDimNum != indicesDimNum + varDimNum - 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "updates", std::to_string(updatesDimNum).c_str(),
@@ -111,6 +117,23 @@ static ge::graphStatus CheckScatterReduceShapes(gert::TilingContext* context)
                     .c_str(),
                 "updatesShape should equal varShape except for the first dimension");
             return ge::GRAPH_FAILED;
+        }
+    }
+    // var 是原地写回目标, 无法经 AutoContiguous 物化(写回会丢失)。视图 stride 非连续时
+    // (含 stride-0 广播视图, 写入位置全部重叠)超出 kernel 的连续布局假设, 结果静默错
+    // (用例 aclnnScatterMul_L1_nc_varRef_broadcast); storage 偏移但 stride 连续的视图
+    // 不受影响。参照 scatter_nd_update 的 non-indexed 轴检查, 在 tiling 层显式拒绝。
+    auto varViewStride = context->GetInputStride(VAR_IDX);
+    if (context->InputIsView(VAR_IDX) && varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
+        int64_t expectedStride = 1;
+        for (int64_t dim = static_cast<int64_t>(varDimNum) - 1; dim >= 0; --dim) {
+            const int64_t dimSize = static_cast<int64_t>(varShape.GetDim(dim));
+            if (dimSize > 1 && varViewStride->GetStride(dim) != expectedStride) {
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "var", "broadcast or non-contiguous strides",
+                                                      "var must have contiguous strides (in-place update target)");
+                return ge::GRAPH_FAILED;
+            }
+            expectedStride *= (dimSize > 0 ? dimSize : 1);
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -219,6 +242,139 @@ static bool ResolveScalarPath(const gert::TilingContext* context, uint64_t indic
     return need <= ubSize;
 }
 
+// 原子路径的 UB 规格反解。内核此前写死 ATOMIC_TILE=4096 / SLOT_NUM=256 / 两个 KB 级预算常量 ——
+// 那既不管 dtype 宽度, 也把某台机器的 UB 焊进算子, 与 ResolveScalarPath/ResolveSortTile 的做法相悖。
+// 这里按"这几块缓冲真的放得下"反解: idx[tile] + updates[tile*slice] + 槽[slots*slotSpan] + pos[tile]
+// 其中槽宽 slotSpan 向上取整到 granule(原子 DMA 的 UB 源地址需 32B 对齐)。
+// 放不下就把 tile 折半、槽数折半, 直到装下; 保底各留一份, 绝不因装不下而拒收。
+//
+// 🔴 uint8 走 x^0x80 保序映射时, **账本里还有两项不能漏**(漏了就是 L1_105 那次整卡 aivec UB 越界):
+//   1) FlipSignBitPerByte 的三步合成需要两块与 updates 等宽的临时缓冲 xfA/xfB ⇒ updates 项要乘 3;
+//   2) FlipVarInPlace 内部自开三块 XF_TILE=16KB 的缓冲(共 48KB), 且它在主缓冲之后才 InitBuffer,
+//      所以这 48KB 是实打实叠加在上面所有项之上的。
+// 当时 ss=11 + int64 索引算出来正好溢出 4KB(ss<=10 才装得下), 于是 ss=8/ss=7 的用例全过、
+// 只有 ss=11 崩 —— 这种"刚好卡在某个 ss 上"的现象就是 UB 账本漏项的指纹。
+struct AtomicUbSpec {
+    uint64_t tile;
+    uint64_t slots;
+    // ↓ 与上面两项同源算出的每块缓冲字节数, 原样下发给内核的 InitBuffer。
+    // 内核不得再自己乘一遍 —— 那就是"一笔账两套算式"(G2-kernel-initbuffer-selfsized)。
+    uint64_t idxBytes;
+    uint64_t updBytes;
+    uint64_t posBytes;
+    uint64_t slotSpan;
+};
+
+static AtomicUbSpec ResolveAtomicUbSpec(const gert::TilingContext* context, uint64_t sliceSize, uint64_t keyBytes,
+                                        uint64_t varBytes, bool xform)
+{
+    constexpr uint64_t BLK = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
+    // 三块 XF_FLIP_TILE_BYTES: 与内核共用 struct.h 的那个常量, 不再各写一份字面量
+    constexpr uint64_t XF_FLIP_RESERVE = 3UL * static_cast<uint64_t>(ScatterReduceCommon::XF_FLIP_TILE_BYTES);
+    uint64_t ubSize = 0;
+    platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
+        .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    const uint64_t granElems = (varBytes == 0UL) ? 1UL : BLK / varBytes;
+    const uint64_t slotSpan = (sliceSize + 2UL * granElems + granElems - 1UL) / granElems * granElems;
+    const uint64_t slotBytes = slotSpan * varBytes;
+    // updates 份数: 普通 dtype 只有 updUb 一份; uint8 另有 xfA/xfB 两块等宽临时缓冲。
+    const uint64_t updCopies = xform ? 3UL : 1UL;
+    const uint64_t perTile = keyBytes + updCopies * sliceSize * varBytes + sizeof(int32_t);
+    const uint64_t reserve = 8UL * BLK + (xform ? XF_FLIP_RESERVE : 0UL); // 对齐余量 + 翻转缓冲
+    uint64_t tile = 4096UL;
+    uint64_t slots = 256UL;
+    while (tile > 1UL || slots > 1UL) {
+        const uint64_t need = tile * perTile + slots * slotBytes + reserve;
+        if (need <= ubSize) {
+            break;
+        }
+        if (slots > 1UL && slots * slotBytes > tile * perTile) {
+            slots /= 2UL; // 谁占得多先削谁, 保持两者比例合理
+        } else if (tile > 1UL) {
+            tile /= 2UL;
+        } else {
+            slots /= 2UL;
+        }
+    }
+    if (tile == 0UL) {
+        tile = 1UL;
+    }
+    if (slots == 0UL) {
+        slots = 1UL;
+    }
+    // 连"一个 tile 元素 + 一个槽"都装不下(切片过宽) ⇒ slots=0 作为"原子路径不可用"的信号,
+    // 内核见 slots==0 即返回 false 回落排序。判定留在 host 是因为只有这里知道真实 UB,
+    // 内核侧原先那个写死的 SLOT_BUDGET 门槛(32KB)既不是真 UB 也不含上面两项, 已删除。
+    if (tile * perTile + slots * slotBytes + reserve > ubSize) {
+        return AtomicUbSpec{tile, 0UL, tile * keyBytes, tile * sliceSize * varBytes, tile * sizeof(int32_t), slotSpan};
+    }
+    // 每块缓冲的字节数由与预算同一组中间量算出: idx=tile*keyBytes、upd=tile*sliceSize*varBytes、
+    // pos=tile*sizeof(int32_t)。uint8 的 xfA/xfB 与 upd 等宽(预算里体现为 updCopies=3), 内核按
+    // updBytes 开那两块即可, 不必另发字段。
+    return AtomicUbSpec{tile, slots, tile * keyBytes, tile * sliceSize * varBytes, tile * sizeof(int32_t), slotSpan};
+}
+
+// 分桶路径的桶内行数反解: 阶段3 要把"一个桶覆盖的 var 行窗口"整段读进 UB 折叠后连续写回,
+// 所以桶内行数 = UB 可用窗口 / 每行字节。行数越大桶越少、游标竞争越小, 故取 UB 允许的最大值。
+// 分桶路径的 UB 可用窗口(字节)。阶段4 同时需要 var 窗口与该桶的 (row,value) 对缓冲, 各给一半。
+// bucketRows 与下发给内核的 ubUsable **必须共用这一个算式** —— 内核不能拿取整后的 bucketRows 反推。
+static uint64_t ResolveUbUsable(const gert::TilingContext* context)
+{
+    constexpr uint64_t BLK = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
+    uint64_t ubSize = 0;
+    platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
+        .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    return (ubSize > 16UL * BLK) ? (ubSize - 16UL * BLK) / 2UL : 0UL;
+}
+
+static uint64_t ResolveBucketRows(const gert::TilingContext* context, uint64_t sliceSize, uint64_t varBytes)
+{
+    const uint64_t rowBytes = sliceSize * varBytes;
+    if (rowBytes == 0UL) {
+        return 0UL;
+    }
+    const uint64_t usable = ResolveUbUsable(context);
+    uint64_t rows = usable / rowBytes;
+    if (rows == 0UL) {
+        return 0UL;
+    }
+    // **向下取到 2 的幂**: 内核要向量化地由行号算桶号(bucket = row / bucketRows)。2 的幂使这步退化为
+    // 一次 ShiftRights(Reg 层有移位、无整除), 于是"算桶号"进得了 regbase 的向量通路; 否则只能逐命中
+    // 标量整除。代价是窗口最多浪费不到一半行数, 换来的是把 O(命中数) 的标量工作搬进向量。
+    uint64_t pow2 = 1UL;
+    while (pow2 * 2UL <= rows) {
+        pow2 *= 2UL;
+    }
+    rows = pow2;
+    return rows;
+}
+
+// 选路判定。入口条件只有两类: host 侧的**容量判定**与算子**语义/结构**条件, 不含任何经验阈值,
+// 也不含"命中密度"之类运行期才知道的量 —— 后者曾被我拿实测曲线拟过一个 1/8 的阈值, 已撤。
+//
+// 之所以能不要密度判据: 分桶路径在两端都不差。阶段3 只处理 count>0 的桶, 命中为 0 时整个阶段
+// 空转, 开销退化成"扫描一遍", 与原子路径等价; 命中密集时写回按行区间连续且无原子, 正是该档所需。
+// 又因为折叠阶段"同一 var 行只属一个核", 不需要数据 dtype 有硬件原子(只有 int32 计数器用 AtomicAdd),
+// 所以 uint8/int64 等无原子 dtype 也能走, 不必再做保序映射。
+static uint64_t ResolvePathId(const gert::TilingContext* context, bool scalarPath, uint64_t sliceSize,
+                              uint64_t varBytes, uint64_t bucketRows)
+{
+    (void)context;
+    (void)varBytes;
+    if (scalarPath && sliceSize == 1UL) {
+        return 0UL; // 单核 scalar: 整个 var+indices 装得进单核 UB(容量判定)
+    }
+    // ⚠️ 分桶内核已接线(2026-10-28), 但选路**依然在内核侧**: BucketReduce 要到运行期才知道桶数/
+    // 暂存深度/tile/workspace 是否都装得下, host 复刻不出同一套判定。所以这里仍**不能**返回 3 ——
+    // 那会报出一条内核可能根本没走的路(曾实测 L1_054 报 pathId=3 而实际走原子切片), 比没有这个字段
+    // 更危险。要让 pathId 名实相符, 必须先把那几道容量门整体搬到 host 并由 simt.h 按 pathId 分发;
+    // 在那之前这个字段只表示"原子/排序"二选一。bucketRows 与 ubUsable 照常下发, 供分桶内核取用。
+    (void)bucketRows;
+    // 行太宽, 任何 UB 窗口都装不下一行的切片 -> 退回逐命中原子写(仅 MAX/MIN 且 dtype 有硬件原子时可用,
+    // 该能力由内核侧 IsAtomicMaxMinSupported 以模板常量判定), 否则由内核落到排序。
+    return (sliceSize == 1UL) ? 1UL : 2UL;
+}
+
 ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
 {
     if (CheckScatterReduceInputs(context) != ge::GRAPH_SUCCESS) {
@@ -233,10 +389,10 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
 
     uint64_t varFirstDim = (varShape.GetDimNum() == 0) ? 1 : varShape.GetDim(0);
     // 排序 key 直接用索引真值(AscendC::Sort 的 key 支持 int64), 不再折算低位 + 第二趟分区。
-    // 因此 var 首维没有任何上限, 与 A2(910B) 一致: 不分桶, 也就没有桶数带来的边界。
+    // 因此 var 首维没有任何上限, 与 ascend910b 一致: 不分桶, 也就没有桶数带来的边界。
     uint64_t varTotal = varShape.GetShapeSize();
     uint64_t sliceSize = (varFirstDim == 0) ? 0 : varTotal / varFirstDim;
-    uint64_t indicesNum = indicesShape.GetShapeSize();
+    uint64_t indicesNum = (indicesShape.GetDimNum() == 0) ? 1 : indicesShape.GetShapeSize(); // 0 维 = 单标量索引
 
     // kernel 侧 Init 的布局: sortedIdx[mAlign x keySz] | originPos[mAlign x 4]
     //                        | scratchKeys[mAlign x keySz] | scratchPos[mAlign x 4] | partials
@@ -269,6 +425,33 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     td->scalarPath = ResolveScalarPath(context, indicesNum, varFirstDim, keySz) ? 1UL : 0UL;
     td->sortTile = sortTile;
     td->ubChunkMax = ResolveUbChunkMax(context);
+
+    // 原子/分桶规格与选路: 全部按实测 UB 与 dtype 宽度反解, 不含经验阈值。
+    auto varDescForSpec = context->GetInputDesc(VAR_IDX);
+    const int32_t varSzSpecI = (varDescForSpec == nullptr) ? -1 : ge::GetSizeByDataType(varDescForSpec->GetDataType());
+    const uint64_t varBytes = (varSzSpecI <= 0) ? sizeof(float) : static_cast<uint64_t>(varSzSpecI);
+    // uint8 无硬件原子, 内核借 x^0x80 保序映射走 int8 原子(XFORM), 那条路额外吃 2 份 updates 宽的
+    // 临时缓冲 + 48KB 翻转缓冲, 必须进 UB 账本。判据与内核侧 IsAtomicMaxMinUsableRow1D 的 uint8
+    // 分支同源 —— 两边改一边就会再出一次 UB 越界。
+    const bool varIsU8 = (varDescForSpec != nullptr) && (varDescForSpec->GetDataType() == ge::DT_UINT8);
+    const AtomicUbSpec aspec = ResolveAtomicUbSpec(context, sliceSize, keySz, varBytes, varIsU8);
+    td->atomicTile = aspec.tile;
+    td->atomicSlots = aspec.slots;
+    td->atomicIdxBytes = aspec.idxBytes;
+    td->atomicUpdBytes = aspec.updBytes;
+    td->atomicPosBytes = aspec.posBytes;
+    td->atomicSlotSpan = aspec.slotSpan;
+    td->bucketRows = ResolveBucketRows(context, sliceSize, varBytes);
+    td->ubUsable = ResolveUbUsable(context);
+    td->pathId = ResolvePathId(context, td->scalarPath != 0UL, sliceSize, varBytes, td->bucketRows);
+
+    OP_LOGI(context->GetNodeName(),
+            "scatter_reduce probe: varRank=%zu varFirstDim=%lu varTotal=%lu sliceSize=%lu indicesNum=%lu keySz=%lu "
+            "varBytes=%lu blockNum=%lu scalarPath=%lu sortTile=%lu atomicTile=%lu atomicSlots=%lu bucketRows=%lu "
+            "ubUsable=%lu "
+            "pathId=%lu",
+            varShape.GetDimNum(), varFirstDim, varTotal, sliceSize, indicesNum, keySz, varBytes, blockNum,
+            td->scalarPath, sortTile, td->atomicTile, td->atomicSlots, td->bucketRows, td->ubUsable, td->pathId);
 
     context->SetBlockDim(blockNum);
     context->SetTilingKey(0);
