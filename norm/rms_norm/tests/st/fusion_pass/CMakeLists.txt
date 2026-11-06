@@ -60,8 +60,7 @@ if(EXISTS "${CANN_ROOT}/lib64/libes_nn.so")
 endif()
 target_link_libraries(rms_norm_sdk INTERFACE graph graph_base register ge_compiler
     c_sec eager_style_graph_builder_base ge_common ge_common_base ascendalog)
-add_library(rms_norm_fusion SHARED ../../../op_graph/fusion_pass/rms_norm_fusion_pass.cpp
-    ../../../op_graph/rms_norm_axis.cpp)
+add_library(rms_norm_fusion SHARED ../../../op_graph/fusion_pass/rms_norm_fusion_pass.cpp)
 target_link_libraries(rms_norm_fusion PUBLIC rms_norm_sdk PRIVATE platform)
 target_include_directories(rms_norm_fusion SYSTEM PRIVATE
     "${CANN_ROOT}/include/op_common" "${CANN_ROOT}/pkg_inc/op_common" "${CANN_ROOT}/pkg_inc"
@@ -70,10 +69,6 @@ target_include_directories(rms_norm_fusion PRIVATE "${REPO_ROOT}/common/inc")
 # The platform API passes std::string across the SDK boundary and uses the old C++ ABI.
 target_compile_definitions(rms_norm_fusion PRIVATE LOG_CPP _GLIBCXX_USE_CXX11_ABI=0)
 target_compile_options(rms_norm_fusion PRIVATE -Wall -Wextra -Werror)
-set(RMSNORM_AXIS_INCLUDE_DIR "" CACHE PATH "Headers installed by the GE axis-registration package")
-if(RMSNORM_AXIS_INCLUDE_DIR)
-    target_include_directories(rms_norm_fusion SYSTEM PRIVATE "${RMSNORM_AXIS_INCLUDE_DIR}")
-endif()
 foreach(RUNNER rms_norm_ge_runner rms_norm_matrix_runner rms_norm_offline_runner)
     add_executable(${RUNNER} ${RUNNER}.cpp)
     # Never link the pass: baseline must have no registered custom pass in its process.
@@ -90,19 +85,3 @@ endif()
 add_executable(rms_norm_platform_probe rms_norm_platform_probe.cpp)
 target_compile_definitions(rms_norm_platform_probe PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
 target_link_libraries(rms_norm_platform_probe PRIVATE rms_norm_fusion platform ge_runner ascendcl)
-
-# Internal headers are test-only: production registers through the published API.
-set(RMSNORM_GE_SOURCE "" CACHE PATH "Matching GE source for the real DataSliceHelper integration probe")
-if(RMSNORM_GE_SOURCE AND RMSNORM_AXIS_INCLUDE_DIR)
-    add_executable(rms_norm_axis_probe rms_norm_axis_probe.cpp)
-    target_compile_definitions(rms_norm_axis_probe PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
-    target_include_directories(rms_norm_axis_probe SYSTEM PRIVATE
-        "${CANN_ROOT}/include" "${CANN_ROOT}/include/external" "${CANN_ROOT}/include/ge"
-        "${RMSNORM_AXIS_INCLUDE_DIR}" "${RMSNORM_GE_SOURCE}/inc"
-        "${RMSNORM_GE_SOURCE}/inc/graph_metadef" "${RMSNORM_GE_SOURCE}/inc/graph_metadef/external"
-        "${RMSNORM_GE_SOURCE}/inc/external" "${RMSNORM_GE_SOURCE}/base"
-        "${RMSNORM_GE_SOURCE}/base/metadef/pkg_inc"
-        "${CANN_ROOT}/pkg_inc" "${CANN_ROOT}/pkg_inc/base" "${CANN_ROOT}/include/experiment/metadef")
-    target_link_libraries(rms_norm_axis_probe PRIVATE -Wl,--no-as-needed rms_norm_fusion
-        -Wl,--as-needed slice ge_runner ascendcl)
-endif()
