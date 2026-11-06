@@ -206,7 +206,7 @@ class _NativeCase(unittest.TestCase):
 
 
 class TestScalarCoefficients(_NativeCase):
-    def _evaluate(self, input_value, mat_value, alpha, beta, expected):
+    def _evaluate(self, input_value, mat_value, alpha, beta, expected, rtol=0, atol=1e-4):
         self_tensor = self._tensor([[input_value]])
         mat = self._tensor([[mat_value]])
         vec = self._tensor([[1.0]])
@@ -221,7 +221,7 @@ class TestScalarCoefficients(_NativeCase):
             0,
         ]
         self._execute("aclnnAddmm", args, [C.c_void_p] * 6 + [C.c_int8])
-        np.testing.assert_allclose(self._read(out), [[expected]], rtol=0, atol=1e-4)
+        np.testing.assert_allclose(self._read(out), [[expected]], rtol=rtol, atol=atol)
 
     def test_small_nonzero_alpha(self):
         for alpha in (1e-8, -1e-8):
@@ -243,6 +243,84 @@ class TestScalarCoefficients(_NativeCase):
         self._evaluate(np.nan, np.nan, 0.0, 0.0, 0.0)
         self._evaluate(3.0, np.nan, 0.0, 1.0, 3.0)
         self._evaluate(np.nan, 3.0, 1.0, 0.0, 3.0)
+
+    def test_double_precision_small_coefficients(self):
+        # 1e-40 is a normal double, a float subnormal and far below float epsilon.
+        # Routing on the truncated float value selects the zero graph and returns
+        # 0; routing on the double value applies the coefficient. 1e10 * 1e-40 =
+        # 1e-30 is a single rounding of the same two FP32 operands, so the exact
+        # product can be asserted instead of an absolute tolerance.
+        expected = np.float32(np.float32(1e10) * np.float32(1e-40))
+        self._evaluate(0.0, 1e10, 1e-40, 0.0, expected, atol=0)
+        self._evaluate(1e10, 0.0, 0.0, 1e-40, expected, atol=0)
+
+    def test_double_precision_unit_neighbor_coefficients(self):
+        # 1+2^-24 is a double neighbour of one whose float conversion is exactly
+        # 1.0f. Routing must not treat it as zero (the baseline epsilon test did
+        # for smaller values) and the magnitude must stay unchanged, because the
+        # float multiplier really is 1.0f. Whether the extra multiply is skipped
+        # is a kernel-count property; it is not observable numerically.
+        near_one = 1.0 + 2.0 ** -24
+        self.assertEqual(np.float32(near_one), np.float32(1.0))
+        self.assertNotEqual(near_one, 1.0)
+        self._evaluate(0.0, 1e8, near_one, 0.0, np.float32(1e8), atol=0)
+        self._evaluate(1e8, 0.0, 0.0, near_one, np.float32(1e8), atol=0)
+
+    def test_subnormal_underflow_coefficient_still_multiplies(self):
+        # 1e-46 is nonzero as a double but truncates to 0.0f in the Muls/Axpy
+        # multiplier. The coefficient must still reach the multiply: with an Inf
+        # matmul that produces NaN instead of the zero-graph fill.
+        tiny = 1e-46
+        self._evaluate(0.0, np.inf, tiny, 0.0, np.nan)
+        self._evaluate(np.inf, 0.0, 0.0, tiny, np.nan)
+
+    def _expect_aliased(self, bias, left, right, alpha, beta, expected, cube):
+        source, mat1, mat2 = (
+            self._tensor(bias),
+            self._tensor(left),
+            self._tensor(right),
+        )
+        args = [
+            source[0],
+            mat1[0],
+            mat2[0],
+            self._scalar(beta),
+            self._scalar(alpha),
+            source[0],
+            cube,
+        ]
+        self._execute("aclnnAddmm", args, [C.c_void_p] * 6 + [C.c_int8])
+        np.testing.assert_array_equal(self._read(source), expected)
+
+    def test_near_unit_float_coefficient_scaling_is_preserved(self):
+        # nextafter(1.0f, 2.0f) is FP32-representable, so the multiplier really is
+        # 1+2^-23 and 2^20 * (1+2^-23) = 2^20 + 2^-3 is exact. Aliased output keeps
+        # the GemmV3 gate and the FMM gate (DAV_3510 only) applicable, and every
+        # scaling-free route (FMM add, GemmV3, matmul-with-bias) or an over-eager
+        # unit shortcut shows up as an exact one-ULP difference.
+        near_one = float(np.nextafter(np.float32(1), np.float32(2)))
+        expected = np.float32(2.0 ** 20 + 2.0 ** -3)
+        for cube in (0, 3):
+            with self.subTest(coefficient="alpha", cube=cube):
+                self._expect_aliased(
+                    np.zeros((16, 16), dtype=np.float32),
+                    np.full((16, 16), 2.0 ** 10, dtype=np.float32),
+                    np.eye(16, dtype=np.float32) * 2.0 ** 10,
+                    near_one,
+                    1.0,
+                    np.full((16, 16), expected, dtype=np.float32),
+                    cube,
+                )
+            with self.subTest(coefficient="beta", cube=cube):
+                self._expect_aliased(
+                    np.full((16, 16), 2.0 ** 20, dtype=np.float32),
+                    np.zeros((16, 16), dtype=np.float32),
+                    np.zeros((16, 16), dtype=np.float32),
+                    1.0,
+                    near_one,
+                    np.full((16, 16), expected, dtype=np.float32),
+                    cube,
+                )
 
     def test_inplace_and_full_bias_coefficients_near_one(self):
         # Full 2D bias is FMM-compatible on 950; aliasing is a GemmV3 condition.
@@ -284,8 +362,8 @@ class TestScalarCoefficients(_NativeCase):
                             self._read(out), expected, rtol=0, atol=0
                         )
 
-    def _weight_nz(self, alpha, beta, right):
-        bias = np.full((32, 32), 1024, dtype=np.float16)
+    def _weight_nz(self, alpha, beta, right, bias_value=1024):
+        bias = np.full((32, 32), bias_value, dtype=np.float16)
         left = np.ones((32, 32), dtype=np.float16)
         if alpha == 0:
             left.fill(np.nan)
@@ -322,6 +400,18 @@ class TestScalarCoefficients(_NativeCase):
         # Nonuniform data independently protects the actual ND -> NZ packing.
         right = (np.arange(1024).reshape(32, 32) % 7).astype(np.float16)
         self._weight_nz(1.0, 0.0, right)
+
+    def test_weight_nz_small_nonzero_beta_keeps_bias_term(self):
+        # 1e-8 is far below float epsilon yet nonzero, so the WeightNZ beta==0
+        # route, which drops the bias term entirely, must not be selected. A NaN
+        # bias makes that route decision observable without depending on the
+        # pending FP16 coefficient-rounding contract: the beta=0 control in
+        # test_weight_nz_representable_small_beta_and_exact_zero returns 0, while
+        # beta=+/-1e-8 here must propagate NaN.
+        zeros = np.zeros((32, 32), dtype=np.float16)
+        for beta in (1e-8, -1e-8):
+            with self.subTest(beta=beta):
+                self._weight_nz(1.0, beta, zeros, bias_value=np.nan)
 
     @unittest.skipUnless(
         os.environ.get("CANN_TEST_WEIGHT_NZ_HIGH_PRECISION_CONTRACT") == "1",
