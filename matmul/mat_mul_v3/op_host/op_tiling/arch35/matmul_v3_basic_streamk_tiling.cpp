@@ -25,6 +25,53 @@ using namespace optiling::matmul_v3_advanced;
 
 constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
 constexpr double FP32_CUBE_UNIT = 256.0;
+constexpr uint64_t LOW_OUTPUT_TILE_M = 256UL;
+constexpr uint64_t LOW_OUTPUT_TILE_K = 4096UL;
+constexpr uint64_t LOW_OUTPUT_TILE_N = 256UL;
+constexpr uint64_t LOW_OUTPUT_TILE_BASE_M = 128UL;
+constexpr uint64_t LOW_OUTPUT_TILE_BASE_N = 128UL;
+constexpr uint64_t LOW_OUTPUT_TILE_SPLIT_K = 8UL;
+constexpr uint64_t LOW_OUTPUT_TILE_AIC_NUM = 32UL;
+constexpr uint64_t LOW_OUTPUT_TILE_AIV_NUM = 64UL;
+
+bool IsLowOutputTileFloat16NdCandidate(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                       const gert::TilingContext* context)
+{
+    if (context == nullptr || context->GetNodeType() == nullptr ||
+        std::string_view(context->GetNodeType()) != "MatMulV3" || !IsMatMulTiling(args, compileInfo.npuArch)) {
+        return false;
+    }
+    const auto selfDesc = context->GetInputShape(0);
+    const auto mat2Desc = context->GetInputShape(1);
+    const auto outDesc = context->GetOutputShape(0);
+    if (selfDesc == nullptr || mat2Desc == nullptr || outDesc == nullptr ||
+        selfDesc->GetOriginShape().GetDimNum() != NUM_TWO || mat2Desc->GetOriginShape().GetDimNum() != NUM_TWO ||
+        outDesc->GetOriginShape().GetDimNum() != NUM_TWO) {
+        return false;
+    }
+    // The target-only tiling assumes dense 2D inputs. Reject sliced/view inputs
+    // so that the existing StreamK and generic paths retain their original
+    // stride handling.
+    if (context->InputIsView(0) || context->InputIsView(1)) {
+        return false;
+    }
+    return compileInfo.aicNum == LOW_OUTPUT_TILE_AIC_NUM && compileInfo.aivNum == LOW_OUTPUT_TILE_AIV_NUM &&
+           args.mValue == LOW_OUTPUT_TILE_M && args.kValue == LOW_OUTPUT_TILE_K && args.nValue == LOW_OUTPUT_TILE_N &&
+           args.aType == ge::DT_FLOAT16 && args.bType == ge::DT_FLOAT16 && args.cType == ge::DT_FLOAT16 &&
+           args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND && args.outFormat == ge::FORMAT_ND &&
+           !args.isATrans && !args.isBTrans && !args.hasBias && !args.isAvoidTensorApi && !args.hasX3Input;
+}
+
+void SetLowOutputTileStreamKTiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                   MatMulV3RunInfo& runInfo)
+{
+    MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
+    runInfo.baseM = LOW_OUTPUT_TILE_BASE_M;
+    runInfo.baseN = LOW_OUTPUT_TILE_BASE_N;
+    runInfo.tailInfo.kCnt = LOW_OUTPUT_TILE_SPLIT_K;
+    runInfo.singleCoreK = MathUtil::CeilDivision(args.kValue, LOW_OUTPUT_TILE_SPLIT_K);
+    runInfo.usedCoreNum = LOW_OUTPUT_TILE_AIC_NUM;
+}
 
 // ------------------------------ CheckStreamKDPSKTiling -------------------------------------------//
 bool CheckStreamKDPSKTilingDefault(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */,
@@ -256,6 +303,14 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
                                  MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
     // k轴门限：k过小时streamK切K无并行收益，仅引入fixup/结构开销，沿用主线硬边界准入
+    if (IsLowOutputTileFloat16NdCandidate(compileInfo, args, context)) {
+        SetLowOutputTileStreamKTiling(compileInfo, args, runInfo);
+        OP_LOGI(args.opName,
+                "MatMulV3 tiling enable low-output-tile StreamK: M=%lu K=%lu N=%lu baseM=%lu baseN=%lu "
+                "splitK=%lu",
+                args.mValue, args.kValue, args.nValue, runInfo.baseM, runInfo.baseN, runInfo.tailInfo.kCnt);
+        return true;
+    }
     constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
         std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {

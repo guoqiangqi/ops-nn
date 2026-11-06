@@ -180,6 +180,14 @@ TEST_F(l2_matmul_test, test_split_k_ND)
     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
 }
 
+TEST_F(l2_matmul_test, test_dav3510_low_output_tile_fp16_nd_no_bias)
+{
+    TensorDesc a_desc = TensorDesc({256, 4096}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({4096, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({256, 256}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
 TEST_F(l2_matmul_test, test_transpsoe_fail)
 {
     // 使用**Desc描述host api输入输出
