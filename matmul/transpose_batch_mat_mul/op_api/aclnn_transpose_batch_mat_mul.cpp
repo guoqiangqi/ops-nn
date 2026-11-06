@@ -349,10 +349,55 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
-                                                       const aclIntArray* perm_x1, const aclIntArray* perm_x2,
-                                                       const aclIntArray* perm_y, int8_t cubeMathType,
-                                                       int32_t batch_split_factor, aclOpExecutor* executor)
+static bool CheckBias(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclIntArray* permX2)
+{
+    if (bias == nullptr) {
+        return true;
+    }
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias is only supported on DAV_3510.");
+        return false;
+    }
+    const auto& shape = bias->GetViewShape();
+    const int64_t n = x2->GetViewShape().GetDim((*permX2)[2]);
+    if (!((shape.GetDimNum() == 1 && shape.GetDim(0) == n) ||
+          (shape.GetDimNum() == 2 && shape.GetDim(0) == 1 && shape.GetDim(1) == n))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias shape must be (N,) or (1,N).");
+        return false;
+    }
+    if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must use ND format.");
+        return false;
+    }
+    if (bias->GetDataType() != x1->GetDataType() && bias->GetDataType() != DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias dtype must match x1 or be float32.");
+        return false;
+    }
+    return true;
+}
+
+static const aclTensor* PrepareBias(const aclTensor* bias, aclOpExecutor* executor)
+{
+    auto contiguousBias = bias;
+    if (bias != nullptr) {
+        contiguousBias = l0op::Contiguous(bias, executor);
+        CHECK_RET(contiguousBias != nullptr, nullptr);
+        contiguousBias = l0op::Cast(contiguousBias, DataType::DT_FLOAT, executor);
+        CHECK_RET(contiguousBias != nullptr, nullptr);
+        if (contiguousBias->GetViewShape().GetDimNum() == 2) {
+            contiguousBias = l0op::Reshape(contiguousBias, {contiguousBias->GetViewShape().GetDim(1)}, executor);
+            CHECK_RET(contiguousBias != nullptr, nullptr);
+        }
+    }
+
+    return contiguousBias;
+}
+
+static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                                                       const aclTensor* scale, const aclIntArray* perm_x1,
+                                                       const aclIntArray* perm_x2, const aclIntArray* perm_y,
+                                                       int8_t cubeMathType, int32_t batch_split_factor,
+                                                       aclOpExecutor* executor)
 {
     // 连续性转换
     auto contiguousX1 = l0op::Contiguous(x1, executor);
@@ -382,16 +427,19 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
                  return nullptr);
     }
 
+    auto contiguousBias = PrepareBias(bias, executor);
+    CHECK_RET(bias == nullptr || contiguousBias != nullptr, nullptr);
+
     // 构建matmul计算图
-    return l0op::TransposeBatchMatMul(reformX1, reformX2, nullptr, contiguousScale, perm_x1, perm_x2, perm_y,
+    return l0op::TransposeBatchMatMul(reformX1, reformX2, contiguousBias, contiguousScale, perm_x1, perm_x2, perm_y,
                                       cubeMathType == USE_HF32, batch_split_factor, executor);
 }
 
 static const aclTensor* BuildTransposeBatchMatMulWeightNzGraph(const aclTensor* x1, const aclTensor* x2,
-                                                               const aclTensor* scale, const aclIntArray* perm_x1,
-                                                               const aclIntArray* perm_x2, const aclIntArray* perm_y,
-                                                               int8_t cubeMathType, int32_t batch_split_factor,
-                                                               aclOpExecutor* executor)
+                                                               const aclTensor* bias, const aclTensor* scale,
+                                                               const aclIntArray* perm_x1, const aclIntArray* perm_x2,
+                                                               const aclIntArray* perm_y, int8_t cubeMathType,
+                                                               int32_t batch_split_factor, aclOpExecutor* executor)
 {
     // 连续性转换
     auto contiguousX1 = l0op::Contiguous(x1, executor);
@@ -423,8 +471,11 @@ static const aclTensor* BuildTransposeBatchMatMulWeightNzGraph(const aclTensor* 
                  return nullptr);
     }
 
+    auto contiguousBias = PrepareBias(bias, executor);
+    CHECK_RET(bias == nullptr || contiguousBias != nullptr, nullptr);
+
     // 构建matmul计算图
-    return l0op::TransposeBatchMatMul(reformX1, contiguousX2, nullptr, contiguousScale, perm_x1, perm_x2, perm_y,
+    return l0op::TransposeBatchMatMul(reformX1, contiguousX2, contiguousBias, contiguousScale, perm_x1, perm_x2, perm_y,
                                       cubeMathType == USE_HF32, batch_split_factor, executor);
 }
 
@@ -454,14 +505,11 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    if (bias != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The bias is not supported in TBMM.");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+    CHECK_RET(CheckBias(x1, x2, bias, permX2), ACLNN_ERR_PARAM_INVALID);
 
     // 构建matmul计算图
     const aclTensor* tbmmOut = nullptr;
-    tbmmOut = BuildTransposeBatchMatMulGraph(x1, x2, scale, permX1, permX2, permY, cubeMathType, batchSplitFactor,
+    tbmmOut = BuildTransposeBatchMatMulGraph(x1, x2, bias, scale, permX1, permX2, permY, cubeMathType, batchSplitFactor,
                                              uniqueExecutor.get());
     CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
 
@@ -522,14 +570,11 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize(const aclTensor* x
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    if (bias != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The bias is not supported in TBMM.");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+    CHECK_RET(CheckBias(x1, x2, bias, permX2), ACLNN_ERR_PARAM_INVALID);
 
     // 构建matmul计算图
     const aclTensor* tbmmOut = nullptr;
-    tbmmOut = BuildTransposeBatchMatMulWeightNzGraph(x1, x2, scale, permX1, permX2, permY, cubeMathType,
+    tbmmOut = BuildTransposeBatchMatMulWeightNzGraph(x1, x2, bias, scale, permX1, permX2, permY, cubeMathType,
                                                      batchSplitFactor, uniqueExecutor.get());
     CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
 

@@ -42,7 +42,7 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
 {
     AscendC::InitSocState();
 
-    constexpr bool aTran = false;
+    constexpr bool aTran = (PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_2_1);
     constexpr bool bTran = (PERM_X2 == 1);
     constexpr bool IS_INT_8_OUTPUT = std::is_same_v<DTYPE_Y, signed char>;
 

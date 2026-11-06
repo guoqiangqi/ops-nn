@@ -102,7 +102,7 @@ static inline void TBMMGetDtype(gert::TilingContext& context, MatMulV3Args& args
     args.aType = context.GetInputDesc(0)->GetDataType();
     args.bType = context.GetInputDesc(1)->GetDataType();
     args.cType = context.GetOutputDesc(0)->GetDataType();
-    // bias可选输入检测(当前仅内部AB非连续路由传入, 公开aclnn接口仍拒绝bias)
+    // 检测可选bias输入
     if (context.GetOptionalInputDesc(BIAS_IDX) != nullptr) {
         args.hasBias = true;
         args.biasType = context.GetOptionalInputDesc(BIAS_IDX)->GetDataType();
@@ -336,13 +336,47 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
     if (TBMMCheckPermAndShapeDim(*context_, args_.opName) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    const auto aType = context_->GetInputDesc(0)->GetDataType();
+    const auto* compileInfo = static_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
+    const bool isDav3510 = compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510;
+    const auto* attrs = context_->GetAttrs();
+    const auto* permX1 = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(0)->GetData());
+    const auto* permX2 = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetData());
+    const auto* permY = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetData());
+    // A内轴转置只由B单非连续路由使用，kernel组合仅注册ND/bmn/不分batch。
+    if (permX1[M_IDX] == KA_IDX && permX1[KA_IDX] == M_IDX &&
+        (!isDav3510 || permY[0] != 0 || permY[1] != 1 || permY[2] != 2 ||
+         ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ ||
+         context_->GetOptionalInputShape(SCALE_IDX) != nullptr ||
+         (attrs->GetAttrNum() >= ATTR_NUM && *attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1) != 1))) {
+        OP_LOGE(args_.opName, "Transposed A requires DAV_3510, ND, bmn output, and no scale or batch split.");
+        return ge::GRAPH_FAILED;
+    }
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
-        // bias可选输入: 当前仅内部AB非连续路由传入(公开aclnn接口仍拒绝), shape须为一维(N,)
-        const gert::Shape biasShape = context_->GetOptionalInputShape(BIAS_IDX)->GetOriginShape();
-        if (biasShape.GetDimNum() != 1UL) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                args_.opName, "bias", Ops::NN::FormatString("%zu", biasShape.GetDimNum()).c_str(),
-                Ops::NN::FormatString("The shape dim of %s must be %lu", "bias", 1UL).c_str());
+        const auto* biasDesc = context_->GetOptionalInputDesc(BIAS_IDX);
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, biasDesc);
+        const auto biasType = biasDesc->GetDataType();
+        if (!isDav3510 && biasType == ge::DT_FLOAT && (aType == ge::DT_FLOAT16 || aType == ge::DT_BF16)) {
+            OP_LOGE(args_.opName, "FP32 bias for FP16/BF16 input is only supported on DAV_3510.");
+            return ge::GRAPH_FAILED;
+        }
+        const gert::Shape& shape = context_->GetOptionalInputShape(BIAS_IDX)->GetOriginShape();
+        if (isDav3510) {
+            if (!(shape.GetDimNum() == 1 || (shape.GetDimNum() == 2 && shape.GetDim(0) == 1))) {
+                OP_LOGE(args_.opName, "bias shape must be (N,) or (1,N).");
+                return ge::GRAPH_FAILED;
+            }
+            const int64_t n = context_->GetInputShape(1)->GetOriginShape().GetDim(permX2[N_IDX]);
+            if (shape.GetDim(shape.GetDimNum() - 1) != n) {
+                OP_LOGE(args_.opName, "bias last dimension must equal N.");
+                return ge::GRAPH_FAILED;
+            }
+            if (biasType != aType && biasType != ge::DT_FLOAT) {
+                OP_LOGE(args_.opName, "bias dtype must match x1 or be float32.");
+                return ge::GRAPH_FAILED;
+            }
+        } else if (shape.GetDimNum() != 1UL) {
+            OP_LOGE(args_.opName, "bias must be one-dimensional on this architecture.");
             return ge::GRAPH_FAILED;
         }
     }

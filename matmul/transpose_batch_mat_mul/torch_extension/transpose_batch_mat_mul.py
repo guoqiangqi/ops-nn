@@ -79,8 +79,15 @@ def _check_inputs(
     )
     if bias is not None:
         torch._check(
-            bias.dtype in _SUPPORTED_INPUT_DTYPES,
-            lambda: f"bias dtype must be float16, bfloat16 or float32, but got {bias.dtype}",
+            bias.dtype in (x1.dtype, torch.float32),
+            lambda: f"bias dtype must match x1 or be float32, but got {bias.dtype}",
+        )
+        torch._check(bias.dim() in (1, 2), lambda: "bias must have shape (N,) or (1,N)")
+        if bias.dim() == 2:
+            torch._check(bias.size(0) == 1, lambda: "bias must have shape (1,N)")
+        torch._check(
+            bias.size(-1) == x2.size(perm_x2[2]),
+            lambda: "bias last dimension must equal N",
         )
     if scale is not None:
         torch._check(

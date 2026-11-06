@@ -146,6 +146,8 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         permX1_ = TBMMPermX1::PERM_X1_1_0_2;
     } else if ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == NUM_TWO)) {
         permX1_ = TBMMPermX1::PERM_X1_0_1_2;
+    } else if (aPerm[BATCH_IDX] == 0L && aPerm[M_IDX] == NUM_TWO && aPerm[KA_IDX] == 1L) {
+        permX1_ = TBMMPermX1::PERM_X1_0_2_1;
     }
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
     if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == 1L) && (bPerm[KA_IDX] == NUM_TWO)) {
