@@ -510,3 +510,16 @@ TEST_F(ScatterNonAliasingAddTilingTest, per_core_elements_exceeds_int32)
     ASSERT_NE(tiling, nullptr);
     EXPECT_GT(tiling->perCoreElements, static_cast<int64_t>(INT32_MAX));
 }
+
+TEST_F(ScatterNonAliasingAddTilingTest, dynamic_unknown_rank_uses_placeholder)
+{
+    auto context = MakeTilingContext({-2}, {-2}, {-2}, ge::DT_FLOAT16);
+    TilingInfo info;
+
+    ASSERT_TRUE(ExecuteTiling(context, info));
+    const auto* data = reinterpret_cast<const ScatterNonAliasingAddTilingData*>(info.tilingData.get());
+    EXPECT_EQ(data->totalElements, 0U);
+    EXPECT_EQ(data->totalScatters, 0U);
+    EXPECT_EQ(data->K, 0);
+    EXPECT_EQ(info.blockNum, 1U);
+}
