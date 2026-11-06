@@ -250,8 +250,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>The input, normalizedShape, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>For input, normalizedShape, weightOptional (when not null), biasOptional (when not null), out, meanOutOptional (when not null), and rstdOutOptional (when not null), the shape dimension exceeds 8 dimensions.</td>
     </tr>
     <tr>
@@ -274,6 +274,9 @@ aclnnStatus aclnnLayerNormWithImplMode(
     </tr>
     <tr>
       <td>The shapes of input and out are inconsistent.</td>
+    </tr>
+    <tr>
+      <td>eps is less than 0.</td>
     </tr>
   </tbody></table>
 
@@ -488,8 +491,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>input, normalizedShape, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>The shape of input, normalizedShape, weightOptional (if not null), biasOptional (if not null), out, meanOutOptional (if not null), or rstdOutOptional (if not null) exceeds 8 dimensions.</td>
     </tr>
     <tr>
@@ -518,6 +521,9 @@ aclnnStatus aclnnLayerNormWithImplMode(
     </tr>
     <tr>
       <td>The shapes of input and out are inconsistent.</td>
+    </tr>
+    <tr>
+      <td>eps is less than 0.</td>
     </tr>
   </tbody></table>
 
