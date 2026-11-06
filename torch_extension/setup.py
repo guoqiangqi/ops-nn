@@ -123,6 +123,35 @@ def _collect_cpp(csrc_dir):
         _op_cpp_files.append((dst_rel, src_abs))
 
 
+def _write_category_init(f, names, star=False):
+    # 单算子加载失败只记录（error 日志 + _failed_ops），不中断兄弟算子。
+    f.write("import logging\n\n")
+    f.write("_logger = logging.getLogger(__name__)\n\n")
+    f.write("_failed_ops = {}\n\n")
+    for name in names:
+        stmt = (
+            "from .%s import *" % name if star else "from .%s import %s" % (name, name)
+        )
+        f.write(
+            "try:\n"
+            "    %(stmt)s\n"
+            "except (ImportError, RuntimeError) as _load_err:\n"
+            "    _failed_ops[%(name)r] = _load_err\n"
+            "    _logger.error(\"Failed to load op '%(name)s': %%s\", _load_err)\n"
+            % {"stmt": stmt, "name": name}
+        )
+    f.write("\n")
+    f.write("def __getattr__(name):\n")
+    f.write("    _err = _failed_ops.get(name)\n")
+    f.write("    if _err is not None:\n")
+    f.write(
+        "        raise ImportError(\"op '%s' failed to load: %s\" % (name, _err)) from _err\n"
+    )
+    f.write(
+        '    raise AttributeError("module %r has no attribute %r" % (__name__, name))\n'
+    )
+
+
 def _collect_op(cat, name, torch_extension, extra_py_files=_OP_EXTRA_PY_FILES):
     # Collect one operator's torch_extension dir, staging its files under (cat, name).
     _selected_op_categories.append((cat, name))
@@ -287,8 +316,7 @@ class BuildPyWithOps(_build_py):
                 dst = os.path.join(build_pkg, "ops", cat, "__init__.py")
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 with open(dst, "w") as f:
-                    for name in names:
-                        f.write("from .%s import %s\n" % (name, name))
+                    _write_category_init(f, names)
         else:
             for category, init_src in _op_category_inits.items():
                 dst = os.path.join(build_pkg, "ops", category, "__init__.py")
@@ -302,8 +330,7 @@ class BuildPyWithOps(_build_py):
                 dst = os.path.join(build_pkg, "ops", category, "__init__.py")
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 with open(dst, "w") as f:
-                    for name in names:
-                        f.write("from .%s import *\n" % name)
+                    _write_category_init(f, names, star=True)
         for rel_path, src_abs in _op_py_files:
             dst = os.path.join(build_pkg, rel_path)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
