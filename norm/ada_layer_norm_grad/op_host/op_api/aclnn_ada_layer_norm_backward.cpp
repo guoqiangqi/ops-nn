@@ -118,9 +118,7 @@ inline static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input,
                                const aclTensor* gradShiftOut, const aclTensor* gradWeightOut,
                                const aclTensor* gradBiasOut)
 {
-    // 本算子所有入/出参仅支持 ND（内部按最后一维连续归约）。
-    // 若放任 NZ 等私有格式进入，aclnn 会把逻辑视图当连续数据算，结果错但不报错；
-    // 必须在 op_api 层前置拒绝（GE 侧 tiling 也有同类校验）。
+    // 全部入/出参仅支持 ND；私有格式会被当成连续数据计算，结果错且不报错。
     struct TensorName {
         const aclTensor* tensor;
         const char* name;
@@ -420,7 +418,7 @@ static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input,
                                aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut,
                                aclTensor* gradWeightOut, aclTensor* gradBiasOut, int64_t N)
 {
-    // 0. 检查张量格式：仅支持 ND（NZ 等私有格式会被错误地当连续数据处理）
+    // 0. 格式校验：私有格式（如 NZ）会被当连续数据处理，必须前置拒绝
     CHECK_RET(CheckFormat(gradOut, input, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
                           gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut),
               ACLNN_ERR_PARAM_INVALID);

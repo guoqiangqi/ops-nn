@@ -197,8 +197,8 @@ class AdaLayerNormGradAclnnSpec:
         weightOptional / biasOptional / gradInputOut / gradScaleOut /
         gradShiftOut / gradWeightOut / gradBiasOut
     对应 kernel 契约的 dy / x / rstd / mean / scale / gamma / beta。
-    ★ TTK aclnn 通路按 C header 参数顺序喂全部位置参数（含 int 数组与输出张量），
-    签名必须逐字对齐 header，否则会 TypeError（位置参数个数不符）。
+    签名须与 header 位置参数逐字对齐：TTK aclnn 通路按序喂全部位置参数（含
+    int 数组与输出张量），缺项会 TypeError。
     """
 
     def golden(
@@ -223,10 +223,8 @@ class AdaLayerNormGradAclnnSpec:
         # 即 C++ 的 gradWeightOut/gradBiasOut），否则回落入参 dtype。
         # shift 的值不进 kernel（l0op::AdaLayerNormGrad 的 OP_INPUT 仅 7 张量），
         # 仅参与 gradShift 输出的形状/校验，故此处不参与计算。
-        # ★ 输出 dtype 解析：TTK 的 aclnn 通路【不传】output_dtypes，只传 tensor_dtypes
-        # （长度=全部张量，缺席张量该位为 None）。本算子固定 13 张量、输出槽为
-        # tensor 8..12（output_tensor_indexes=(8,9,10,11,12)），故输出 dtype 取
-        # tensor_dtypes 末尾 5 项；kernel/geir 通路仍按 output_dtypes 走。
+        # 输出 dtype：aclnn 通路不传 output_dtypes，只传 tensor_dtypes（长度=全部
+        # 张量，缺席位为 None）；本算子固定 13 张量、输出槽 8..12，故取末尾 5 项。
         od = kwargs.get("output_dtypes") or []
         if od:
             od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
@@ -247,28 +245,19 @@ class AdaLayerNormGradAclnnSpec:
             biasOptional = torch.zeros(
                 input.shape[-1:], dtype=_fill_dtype(4), device=input.device
             )
-        # ★ 必须先提升到计算精度再算：aclnn 通路拿到的入参保持用例 dtype（b16 时
-        # 就是 torch.bfloat16/float16），若直接 _compute，则 dy*(1+scale) 等逐元素
-        # 中间量按 b16 舍入（每元素 ~4e-3 相对误差），再累加成 pd_gamma/pd_beta 时
-        # 大量正负抵消会把该舍入误差放大到相对 1e-3 量级 → 与算子（内部 fp32 累加）
-        # 比对必然 FAIL，属 golden 侧缺陷。kernel 分支已用 _compute_dtype 提升，
-        # 此处补齐同样的语义：Promote（入参已是 fp64）时用 fp64 真值，否则 fp32
-        # 对齐算子内部累加精度。
+        # 先提升到计算精度再算（Promote 用 fp64，否则 fp32）：aclnn 入参保持用例
+        # dtype，直接按 b16 算会在 pd_gamma/pd_beta 的抵消处放大舍入误差而必然 FAIL。
         operands = [gradOut, input, rstd, mean, scale, weightOptional, biasOptional]
         compute = _compute_dtype(*operands)
         outs = _compute(*[t.to(compute) for t in operands])
-        # ★ 出口按算子真实语义 cast 回各输出声明的 dtype：算子内部 fp32 累加、
-        # 写回时一次性 cast 到 pd_x/pd_scale/pd_shift（同 dy T）与 pd_gamma/
-        # pd_beta（同 weight U）。若 golden 不回写，fp16 输出溢出（device=inf）
-        # 与 fp32 golden（有限大数）必然全错；bf16 输出也会因未舍入而偏严。
+        # 出口 cast 回各输出声明 dtype，对齐算子内部 fp32 累加后一次性回写的语义。
         outs = [
             o.to(_TORCH_DTYPE[od[i]])
             if i < len(od) and od[i] in _TORCH_DTYPE
             else o
             for i, o in enumerate(outs)
         ]
-        # aclnn 侧输出张量为 nullptr（用例里该输出为 None）时算子不产出数据，
-        # golden 必须按位返回 None，否则 ttk 报 NO_OUTPUT 失配。
+        # 输出张量为 None 时算子不产出，golden 按位返回 None，避免 NO_OUTPUT 误判。
         masks = (gradInputOut, gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut)
         return [o if m is not None else None for o, m in zip(outs, masks)]
 
