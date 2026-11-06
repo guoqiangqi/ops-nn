@@ -12,7 +12,7 @@
 #include <float.h>
 #include "gtest/gtest.h"
 
-#include "../../../activation/leaky_relu/op_api/aclnn_rrelu_with_noise.h"
+#include "../../../op_api/aclnn_rrelu_with_noise.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -655,6 +655,28 @@ TEST_F(l2_rrelu_with_noise_test, ascend950_case_fp_training)
     int64_t seed = 0;
     int64_t offset = 0;
     auto y = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+
+    auto ut = OP_API_UT(aclnnRreluWithNoise, INPUT(self, lower, upper, training, seed, offset), OUTPUT(y, noise));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// 950 训练模式 fp32 >8 维输入：覆盖拍平计算后 y/noise 的 Reshape 还原路径
+TEST_F(l2_rrelu_with_noise_test, ascend950_case_fp_training_9dim)
+{
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto self = TensorDesc({3, 5, 7, 9, 11, 13, 17, 19, 23}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto noise = TensorDesc({3, 5, 7, 9, 11, 13, 17, 19, 23}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto lower = ScalarDesc(0.1f);
+    auto upper = ScalarDesc(0.5f);
+    bool training = true;
+    int64_t seed = 0;
+    int64_t offset = 0;
+    auto y = TensorDesc({3, 5, 7, 9, 11, 13, 17, 19, 23}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
 
     auto ut = OP_API_UT(aclnnRreluWithNoise, INPUT(self, lower, upper, training, seed, offset), OUTPUT(y, noise));
 
