@@ -9,11 +9,51 @@
  */
 
 #include <gtest/gtest.h>
+#include <initializer_list>
+#include <string>
 
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 
-class MaskedScatterInferShapeTest : public testing::Test {};
+namespace error_message {
+void ResetCapture() __attribute__((weak));
+std::string GetLastError() __attribute__((weak));
+int GetReportCount() __attribute__((weak));
+} // namespace error_message
+
+class MaskedScatterInferShapeTest : public testing::Test {
+protected:
+    static void ResetErrorReports()
+    {
+        (void)ErrorManager::GetInstance().GetRawErrorMessages();
+        if (error_message::ResetCapture != nullptr) {
+            error_message::ResetCapture();
+        }
+    }
+
+    static void ExpectSingleErrorReport(const std::string& expectedCode,
+                                        const std::initializer_list<std::string>& messageParts)
+    {
+        const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+        if (error_message::GetLastError != nullptr && error_message::GetReportCount != nullptr &&
+            error_message::GetReportCount() != 0) {
+            EXPECT_EQ(error_message::GetReportCount(), 1);
+            EXPECT_EQ(error_message::GetLastError(), expectedCode);
+            if (error_message::ResetCapture != nullptr) {
+                error_message::ResetCapture();
+            }
+            if (errors.empty()) {
+                return;
+            }
+        }
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, expectedCode);
+        for (const auto& part : messageParts) {
+            EXPECT_NE(errors[0].error_message.find(part), std::string::npos) << errors[0].error_message;
+        }
+    }
+};
 
 TEST_F(MaskedScatterInferShapeTest, outputShapeFollowsInput)
 {
@@ -69,4 +109,31 @@ TEST_F(MaskedScatterInferShapeTest, outputDataTypeFollowsInput)
         ASSERT_EQ(opImpl->infer_datatype(context), ge::GRAPH_SUCCESS);
         EXPECT_EQ(context->GetOutputDataType(0), inputDataType);
     }
+}
+
+TEST_F(MaskedScatterInferShapeTest, missingOutputReportsShapeInferenceFailure)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("MaskedScatter");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+
+    gert::Shape inputShape = {2, 3, 4};
+    gert::Shape maskShape = {2, 3, 4};
+    gert::Shape updatesShape = {7};
+    gert::Shape outputShape = {};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1}, {1})
+                      .InputShapes({&inputShape, &maskShape, &updatesShape})
+                      .OutputShapes({&outputShape})
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    auto kernelContext = reinterpret_cast<gert::KernelContext*>(context);
+    kernelContext->GetOutput(0)->Set(nullptr, nullptr);
+    ASSERT_EQ(context->GetOutputShape(0), nullptr);
+
+    ResetErrorReports();
+    EXPECT_EQ(opImpl->infer_shape(context), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("EZ1014", {"shape inference execution failed", "Preserve the execution logs"});
 }
