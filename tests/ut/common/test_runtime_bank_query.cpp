@@ -14,8 +14,8 @@
 #include <memory>
 #include <thread>
 #include <gtest/gtest.h>
-#include "../../../inc/op_host/bank_mgr/runtime_kb_api.h"
-#include "../../../src/op_host/bank_mgr/kb_status.h"
+#include "runtime_kb_api.h"
+#include "../../../common/src/op_host/bank_mgr/kb_status.h"
 
 TEST(RuntimeBankQueryTest, OversizedQueryDoesNotBlockBankInitialization)
 {
