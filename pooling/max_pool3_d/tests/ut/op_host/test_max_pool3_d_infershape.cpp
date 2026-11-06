@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <iostream>
+#include <limits>
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
@@ -145,6 +146,57 @@ TEST_F(MaxPool3DUT, InferShapeValidUnitDilationControl)
                                           ge::FORMAT_NCDHW, output_dims),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(output_dims, (std::vector<int64_t>{1, 1, 6, 6, 6}));
+}
+
+TEST_F(MaxPool3DUT, InferShapeValidAcceptsDilationShorthands)
+{
+    const std::vector<std::vector<int64_t>> dilations = {{1}, {1, 1, 1}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1}};
+    for (const auto& dilation : dilations) {
+        SCOPED_TRACE(::testing::Message() << "dilation size=" << dilation.size());
+        std::vector<int64_t> output_dims;
+        EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1}, dilation, "NCDHW",
+                                              ge::FORMAT_NCDHW, output_dims),
+                  ge::GRAPH_SUCCESS);
+        EXPECT_EQ(output_dims, (std::vector<int64_t>{1, 1, 6, 6, 6}));
+    }
+}
+
+TEST_F(MaxPool3DUT, InferShapeValidMapsDhwDilation)
+{
+    const std::vector<std::vector<int64_t>> dilations = {{1, 2, 3}, {1, 1, 1, 2, 3}};
+    for (const auto& dilation : dilations) {
+        SCOPED_TRACE(::testing::Message() << "dilation size=" << dilation.size());
+        std::vector<int64_t> output_dims;
+        EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1}, dilation, "NCDHW",
+                                              ge::FORMAT_NCDHW, output_dims),
+                  ge::GRAPH_SUCCESS);
+        EXPECT_EQ(output_dims, (std::vector<int64_t>{1, 1, 6, 4, 2}));
+    }
+}
+
+TEST_F(MaxPool3DUT, InferShapeValidRejectsNonPositiveDilation)
+{
+    std::vector<int64_t> output_dims;
+    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1}, {1, 1, 0, 1, 1}, "NCDHW",
+                                          ge::FORMAT_NCDHW, output_dims),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPool3DUT, InferShapeValidRejectsNonPositiveKsize)
+{
+    std::vector<int64_t> output_dims;
+    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 0, 3, 3}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}, "NCDHW",
+                                          ge::FORMAT_NCDHW, output_dims),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPool3DUT, InferShapeValidRejectsOverflowingEffectiveKernel)
+{
+    std::vector<int64_t> output_dims;
+    const auto max_dilation = std::numeric_limits<int64_t>::max();
+    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1}, {1, 1, max_dilation, 1, 1},
+                                          "NCDHW", ge::FORMAT_NCDHW, output_dims),
+              ge::GRAPH_FAILED);
 }
 
 TEST_F(MaxPool3DUT, InferShapeValidNdhwcUsesDilation)

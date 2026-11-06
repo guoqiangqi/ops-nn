@@ -28,6 +28,8 @@ constexpr size_t INDEX_DILATION = 4;
 constexpr size_t INDEX_CEIL_MODE = 5;
 constexpr size_t INDEX_DATA_FORMAT = 6;
 constexpr size_t SHAPE_SIZE = 5;
+constexpr size_t ONE_SIZE = 1;
+constexpr size_t THREE_SIZE = 3;
 constexpr size_t DIM_SIZE6 = 6;
 constexpr size_t PAD_SIZE = 6;
 constexpr size_t PAD_FRONT = 0;
@@ -55,10 +57,27 @@ static int64_t SameUpdateDim(const int64_t ksize, const int64_t strides, int64_t
     return (strides == 0) ? (dim_size - ksize + 1) : ((dim_size - ksize + strides) / strides);
 }
 
-static int64_t ValidUpdateDim(const int64_t ksize, const int64_t strides, const int64_t dilation, int64_t dim_size)
+static int64_t ValidUpdateDim(const int64_t effective_ksize, const int64_t strides, int64_t dim_size)
 {
-    const int64_t effective_ksize = dilation * (ksize - 1) + 1;
     return (dim_size - effective_ksize) / strides + 1;
+}
+
+static void NormalizeDilation(const int64_t* dilation_data, size_t dilation_size, size_t d_dim, size_t h_dim,
+                              size_t w_dim, int64_t& d_dilation, int64_t& h_dilation, int64_t& w_dilation)
+{
+    if (dilation_size == ONE_SIZE) {
+        d_dilation = dilation_data[0];
+        h_dilation = dilation_data[0];
+        w_dilation = dilation_data[0];
+    } else if (dilation_size == THREE_SIZE) {
+        d_dilation = dilation_data[0];
+        h_dilation = dilation_data[1];
+        w_dilation = dilation_data[2];
+    } else {
+        d_dilation = dilation_data[d_dim];
+        h_dilation = dilation_data[h_dim];
+        w_dilation = dilation_data[w_dim];
+    }
 }
 
 static void CalculateUpdateDim(const int64_t ksize, const int64_t stride, const int64_t dilation, const bool ceil_mode,
@@ -186,23 +205,66 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
 
     auto dilations = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_DILATION);
     OP_CHECK_NULL_WITH_CONTEXT(context, dilations);
-    OP_CHECK_IF(
-        ((dilations->GetSize() != SHAPE_SIZE) && (dilations->GetSize() != DIM_SIZE6)),
-        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "dilation", std::to_string(dilations->GetSize()).c_str(),
-                                     std::to_string(SHAPE_SIZE).c_str()),
-        return GRAPH_FAILED);
+    const size_t dilation_size = dilations->GetSize();
+    OP_CHECK_IF(dilation_size != ONE_SIZE && dilation_size != THREE_SIZE && dilation_size != SHAPE_SIZE &&
+                    dilation_size != DIM_SIZE6,
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "dilation", std::to_string(dilation_size).c_str(),
+                                             "1, 3, 5, or 6"),
+                return GRAPH_FAILED);
     auto dilations_data = static_cast<const int64_t*>(dilations->GetData());
+
+    int64_t dilation_d = 1;
+    int64_t dilation_h = 1;
+    int64_t dilation_w = 1;
+    NormalizeDilation(dilations_data, dilation_size, d_dim, h_dim, w_dim, dilation_d, dilation_h, dilation_w);
 
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
 
-    auto effective_kernel_fits = [&](size_t dim) {
-        const int64_t effective_ksize = dilations_data[dim] * (ksize_data[dim] - 1) + 1;
-        return in_shape->GetDim(dim) >= effective_ksize;
+    OP_CHECK_IF(
+        ksize_data[d_dim] <= 0 || ksize_data[h_dim] <= 0 || ksize_data[w_dim] <= 0,
+        {
+            std::string ksizeVals = "d=" + std::to_string(ksize_data[d_dim]) +
+                                    ", h=" + std::to_string(ksize_data[h_dim]) +
+                                    ", w=" + std::to_string(ksize_data[w_dim]);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "ksize_d, ksize_h, ksize_w",
+                                                   ksizeVals.c_str(), "ksize d/h/w dimension values must be >0");
+        },
+        return GRAPH_FAILED);
+    OP_CHECK_IF(
+        dilation_d <= 0 || dilation_h <= 0 || dilation_w <= 0,
+        {
+            std::string dilationVals = "d=" + std::to_string(dilation_d) + ", h=" + std::to_string(dilation_h) +
+                                       ", w=" + std::to_string(dilation_w);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "dilation_d, dilation_h, dilation_w",
+                                                   dilationVals.c_str(), "dilation d/h/w dimension values must be >0");
+        },
+        return GRAPH_FAILED);
+
+    const int64_t input_d = in_shape->GetDim(d_dim);
+    const int64_t input_h = in_shape->GetDim(h_dim);
+    const int64_t input_w = in_shape->GetDim(w_dim);
+    OP_CHECK_IF(input_d <= 0 || input_h <= 0 || input_w <= 0,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "input spatial dimensions",
+                                                       "non-positive", "input spatial dimensions must be >0"),
+                return GRAPH_FAILED);
+
+    int64_t effective_ksize_d = 0;
+    int64_t effective_ksize_h = 0;
+    int64_t effective_ksize_w = 0;
+    auto get_effective_ksize = [](int64_t ksize_dim, int64_t dilation_dim, int64_t input_dim,
+                                  int64_t& effective_ksize) {
+        if (ksize_dim - 1 > (input_dim - 1) / dilation_dim) {
+            return false;
+        }
+        effective_ksize = dilation_dim * (ksize_dim - 1) + 1;
+        return true;
     };
-    OP_CHECK_IF(!effective_kernel_fits(d_dim) || !effective_kernel_fits(h_dim) || !effective_kernel_fits(w_dim),
+    OP_CHECK_IF(!get_effective_ksize(ksize_data[d_dim], dilation_d, input_d, effective_ksize_d) ||
+                    !get_effective_ksize(ksize_data[h_dim], dilation_h, input_h, effective_ksize_h) ||
+                    !get_effective_ksize(ksize_data[w_dim], dilation_w, input_w, effective_ksize_w),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "effective_ksize", "exceeds_input",
                                                       "effective kernel must fit the input in VALID mode"),
                 return GRAPH_FAILED);
@@ -210,11 +272,11 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
     *out_shape = *in_shape;
 
     int64_t dim_size = in_shape->GetDim(d_dim);
-    out_shape->SetDim(d_dim, ValidUpdateDim(ksize_data[d_dim], strides_data[d_dim], dilations_data[d_dim], dim_size));
+    out_shape->SetDim(d_dim, ValidUpdateDim(effective_ksize_d, strides_data[d_dim], dim_size));
     dim_size = in_shape->GetDim(h_dim);
-    out_shape->SetDim(h_dim, ValidUpdateDim(ksize_data[h_dim], strides_data[h_dim], dilations_data[h_dim], dim_size));
+    out_shape->SetDim(h_dim, ValidUpdateDim(effective_ksize_h, strides_data[h_dim], dim_size));
     dim_size = in_shape->GetDim(w_dim);
-    out_shape->SetDim(w_dim, ValidUpdateDim(ksize_data[w_dim], strides_data[w_dim], dilations_data[w_dim], dim_size));
+    out_shape->SetDim(w_dim, ValidUpdateDim(effective_ksize_w, strides_data[w_dim], dim_size));
 
     return ge::GRAPH_SUCCESS;
 }
