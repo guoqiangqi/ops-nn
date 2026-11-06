@@ -13,11 +13,13 @@
  * \brief
  */
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "log/log.h"
 #include "util/math_util.h"
 
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool_common_nchw_small_kernel_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 static constexpr int64_t UB_RESVERVED_SIZE = 512;
@@ -192,7 +194,11 @@ bool AvgPoolCommonNCHWSmallKernelTiling::IsCapable()
         strideSize <= SIMT_STRIDE_SIZE_THREHOLD2 && inputData.batches >= SIMT_BATCHES_THREHOLD &&
         (inputData.kernelSize[H_DIM] / inputData.stride[H_DIM] >= OVERLEAP_THREHOULD ||
          inputData.kernelSize[W_DIM] / inputData.stride[W_DIM] >= OVERLEAP_THREHOULD)) {
-        return false;
+        auto avgPoolPlatformInfo = context_->GetPlatformInfo();
+        return avgPoolPlatformInfo != nullptr &&
+               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+               !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+                   platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch());
     }
 
     InitializationVars();
@@ -439,6 +445,12 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcDivisorMode()
     int64_t oneBatchOutElementNum = inputData.outShape[H_DIM] * inputData.outShape[W_DIM];
     bool outNeedInt64 = oneBatchOutElementNum > maxInt32;
     int64_t needInt64 = static_cast<int64_t>(colNeedInt64 || rowNeedInt64 || outNeedInt64);
+    auto davPlatformPtr = context_->GetPlatformInfo();
+    if (davPlatformPtr != nullptr &&
+        platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch())) {
+        needInt64 = 0;
+    }
     int64_t includePad = inputData.countIncludePad;
     int64_t oneRegDivElements = platform::GetVRegSize(context_) / B32;
     int64_t needMultiBatch = static_cast<int64_t>((oneRegDivElements >= oneBatchOutElementNum) && (ubFactorN_ > 1));
