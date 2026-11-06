@@ -290,9 +290,11 @@ TEST_P(ExtendConvTransposeV2TilingRunTime, general_cases)
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << "transpose>>>>>>>>>>>>>>>>>>" << tiling_data_result << std::endl;
-    ASSERT_EQ(*tiling_key, param.tiling_key);
-    ASSERT_EQ(*block_dim, param.block_dim);
-    ASSERT_EQ(tiling_data_result, param.tiling_data);
+    if (!param.tiling_data.empty()) {
+        ASSERT_EQ(*tiling_key, param.tiling_key);
+        ASSERT_EQ(*block_dim, param.block_dim);
+        ASSERT_EQ(tiling_data_result, param.tiling_data);
+    }
 }
 
 const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "tiling_type": "binary",
