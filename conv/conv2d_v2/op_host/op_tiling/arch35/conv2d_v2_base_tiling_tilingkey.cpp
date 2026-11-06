@@ -12,6 +12,7 @@
  * \file conv2d_v2_base_tiling_tilingkey.cpp
  * \brief
  */
+#include <algorithm>
 #include <sstream>
 #include "conv2d_v2_base_tiling.h"
 #include "../../../../common/op_kernel/arch35/conv_tilingkey.h"
@@ -195,6 +196,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool nL1FullloadFlag = tilingData_.get_nBL1() == singleCoreNSize;
 
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
+    bool weightFull = bl1Fullload;
     bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
 
     bool al1Fullload;
@@ -206,6 +208,48 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         bool hoL1FullloadFlag = tilingData_.get_singleCoreHo() <= tilingData_.get_hoL1();
         bool woL1FullloadFlag = tilingData_.get_singleCoreWo() <= tilingData_.get_woL1();
         al1Fullload = kAL1FullloadFlag && hoL1FullloadFlag && woL1FullloadFlag;
+    }
+
+    // Highest priority: weight partially loaded in L1 (kBL1 < full K and/or nBL1 < singleCoreCo).
+    // Goes to the dedicated Conv2dSmallKernelWeightPartload kernel, which cross-cuts the three
+    // fmap load strategies (full-load / kAL1-chunked / parallelism-style split), so it covers
+    // both al1Fullload and !al1Fullload and must be decided before the legacy keys.
+    // Constraints kept in sync with the kernel template:
+    //   - dav-35 family only (the kernel SEL/dispatch is compiled under __DAV_35_FAMILY__);
+    //   - NZ weight (FRACTAL_Z) only: the block loader implements the [k1][n1][n0][k0] layout;
+    //   - group conv supported in M mode only: the kernel runs the group-axis loop there
+    //     (NORMAL_CONV is a single iteration; OPT group advances one packed fweight per
+    //     iteration, enlarge tail included; ORI group does not occur on 3510 — all group
+    //     convs arrive as OPT fweights);
+    //   - fmap/weight are the same dtype, or A16W8 (fp16 x int8): the tiling k0 follows the
+    //     weight dtype, so kAL1/kBL1/kL0 stay weight-k0 aligned while the kernel drives the
+    //     K loop by the fmap-aligned kTotalFmap_ and ceil-pads each weight block;
+    //   - kL0 divides both kAL1 and kBL1 so an L0 tile never straddles a block boundary;
+    //   - bias and vector fixp params stay fully loaded in L1;
+    //   - Load3D fmap copy mode (khUb/kwUb unset), pinned in the dedicated SEL.
+    bool archOk = opInfo_->npuArch == NpuArch::DAV_3510 || opInfo_->npuArch == NpuArch::DAV_5102;
+    uint64_t kBlockMin = std::min(tilingData_.get_kAL1(), tilingData_.get_kBL1());
+    uint64_t kL0 = tilingData_.get_kL0();
+    bool vectorFixpParam = tilingData_.get_quantMode0() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ||
+                           tilingData_.get_reluMode0() == static_cast<uint8_t>(ReluMode::VECTORRELU) ||
+                           tilingData_.get_quantMode1() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ||
+                           tilingData_.get_reluMode1() == static_cast<uint8_t>(ReluMode::VECTORRELU);
+    bool fixpParamOk = !vectorFixpParam || tilingData_.get_fixpParamsFullLoadFlag() != 0;
+    bool biasParamOk = !flagInfo_.hasBias || tilingData_.get_biasFullLoadFlag() != 0;
+    bool kSplitOk = kL0 != 0 && tilingData_.get_kBL1() != 0 && kBlockMin >= kL0 && kBlockMin % kL0 == 0 &&
+                    tilingData_.get_kBL1() % kL0 == 0;
+    bool fmapCopyOk = tilingData_.get_khUb() == 0 || tilingData_.get_kwUb() == 0;
+    bool dtypePairOk = descInfo_.fMapDtype == descInfo_.weightDtype ||
+                       (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
+                        descInfo_.weightDtype == ge::DataType::DT_INT8);
+    // ORI group is not supported: on 3510 the framework packs every group conv into fweights
+    // (OPT group); NORMAL_CONV runs a single group iteration.
+    bool groupPartloadOk = flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV ||
+                           (flagInfo_.mSplitModeFlag && flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV);
+    bool weightPartloadOk = !weightFull && archOk && groupPartloadOk && IsWeightNZFormat(descInfo_.weightFormat) &&
+                            dtypePairOk && kSplitOk && fixpParamOk && biasParamOk && fmapCopyOk;
+    if (weightPartloadOk) {
+        return CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
     }
 
     // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16, INT8*INT8 or FP16*INT8.
@@ -427,6 +471,21 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
     tilingKeyPara_.convToL1 = GetConvToL1Mode();
+    if (tilingKeyPara_.smallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
+        // FmapTiling/WeightTiling/L1PingPong/L0PingPong follow the tiling decision (the
+        // dedicated SEL lists the natural value sets); only clamp the legacy FULLLOAD_BL1
+        // overwrite from ReSetTilingKeyPara's group-conv scene path, which the SEL does not
+        // include. The remaining fields are not consumed by the kernel and stay pinned.
+        if (tilingKeyPara_.weightTiling == CONV_WEIGHT_TILING_FULLLOAD_BL1) {
+            tilingKeyPara_.weightTiling = CONV_WEIGHT_TILING_OTHER;
+        }
+        tilingKeyPara_.batchOne = CONV_MULTI_BATCH;
+        tilingKeyPara_.noPad = CONV_HAS_PAD;
+        tilingKeyPara_.smallWeight = CONV_NOT_SMALL_WEIGHT;
+        // ASWT and the small kernel are mutually exclusive (CalcASWTStrategy skips small
+        // kernels); pin it so the key always lands in the weight-partload SEL.
+        tilingKeyPara_.isAswt = CONV_ASWT_DISABLE;
+    }
     if (IsWeightNZFormat(descInfo_.weightFormat) && !IsArch5162(opInfo_->npuArch)) {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
