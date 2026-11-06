@@ -146,8 +146,8 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputShape(const gert::TilingConte
     size_t updatesDimNum = updatesShape.GetDimNum();
 
     auto actualShapes = Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(xShape).c_str(),
-                                               Ops::Base::ToString(maskShape).c_str(),
-                                               Ops::Base::ToString(updatesShape).c_str());
+                                              Ops::Base::ToString(maskShape).c_str(),
+                                              Ops::Base::ToString(updatesShape).c_str());
 
     uint32_t updatesElement = 1;
     for (size_t i = 0; i < updatesDimNum; i++) {
@@ -246,10 +246,7 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputDtype(const gert::TilingConte
     return ge::GRAPH_SUCCESS;
 }
 
-uint32_t MaskedScatterV1Tiling::ComputeupdateLineLength() const
-{
-    return updatesLineNum * dataTypeSize;
-}
+uint32_t MaskedScatterV1Tiling::ComputeupdateLineLength() const { return updatesLineNum * dataTypeSize; }
 
 void MaskedScatterV1Tiling::TilingDataPrint(gert::TilingContext* context)
 {

@@ -427,8 +427,7 @@ static aclnnStatus ProcessBroadcast(const aclTensor* selfRef, const aclTensor* m
     if (!source->IsEmpty()) {
         sourceProcessed = l0op::Contiguous(source, executor);
         if (sourceProcessed == nullptr) {
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
-                                   "Contiguous of source failed; preserve lower-layer error.");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Contiguous of source failed; preserve lower-layer error.");
             return ACLNN_ERR_INNER_NULLPTR;
         }
     }
@@ -582,8 +581,7 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(aclTensor* selfRef, const 
     } else {
         sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
         if (sourceContiguous == nullptr) {
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
-                                   "Contiguous of source failed; preserve lower-layer error.");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Contiguous of source failed; preserve lower-layer error.");
             return ACLNN_ERR_INNER_NULLPTR;
         }
     }
