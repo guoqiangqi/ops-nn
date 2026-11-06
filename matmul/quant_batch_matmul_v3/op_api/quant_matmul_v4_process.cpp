@@ -583,8 +583,10 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
         const auto bType = x2->GetDataType();
         const bool mxFp8 = aType == DataType::DT_FLOAT8_E4M3FN && bType == DataType::DT_FLOAT8_E4M3FN;
         const bool mxFp4 = aType == DataType::DT_FLOAT4_E2M1 && bType == DataType::DT_FLOAT4_E2M1;
-        CHECK_RET(op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && (mxFp8 || mxFp4) &&
-                      IsMicroScaling(pertokenScaleOptional, scale),
+        const NpuArch scaleNzArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+        CHECK_RET((scaleNzArch == NpuArch::DAV_3510 || scaleNzArch == NpuArch::DAV_9201 ||
+                   scaleNzArch == NpuArch::DAV_9202) &&
+                      (mxFp8 || mxFp4) && IsMicroScaling(pertokenScaleOptional, scale),
                   ACLNN_ERR_PARAM_INVALID);
         // aclCreateTensor may initialize original shape from private storage dimensions.
         // The common checker validates this canonical logical view before the L0 call.
