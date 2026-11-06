@@ -19,6 +19,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -684,6 +685,34 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
     tilingData_->bL1ByteOffset = static_cast<uint32_t>(aL1Bytes);
     tilingData_->scaleL1ByteOffset = static_cast<uint32_t>(aL1Bytes + bL1Bytes);
     tilingData_->biasL1ByteOffset = static_cast<uint32_t>(aL1Bytes + bL1Bytes + scaleL1Bytes);
+
+    std::cout << "==== WeightQuantBatchMatmulV2ASW TilingData ====" << std::endl;
+    std::cout << "usedCoreNum: " << tilingData_->usedCoreNum << std::endl;
+    std::cout << "m: " << tilingData_->m << ", n: " << tilingData_->n << ", k: " << tilingData_->k << std::endl;
+    std::cout << "baseM: " << tilingData_->baseM << ", baseN: " << tilingData_->baseN
+              << ", baseK: " << tilingData_->baseK << std::endl;
+    std::cout << "mTailCnt: " << tilingData_->mTailCnt << ", nTailCnt: " << tilingData_->nTailCnt << std::endl;
+    std::cout << "mmadParam: " << static_cast<uint32_t>(tilingData_->mmadParam) << std::endl;
+    std::cout << "l1BufferNum: " << static_cast<uint32_t>(tilingData_->l1BufferNum)
+              << ", l0cDB: " << static_cast<uint32_t>(tilingData_->l0cDB)
+              << ", l2CacheDisable: " << static_cast<uint32_t>(tilingData_->l2CacheDisable) << std::endl;
+    std::cout << "batchDimAll: " << tilingData_->batchDimAll << std::endl;
+    std::cout << "stepKa: " << tilingData_->stepKa << ", stepKb: " << tilingData_->stepKb << std::endl;
+    std::cout << "isBias: " << tilingData_->isBias << std::endl;
+    std::cout << "batchA1: " << tilingData_->batchA1 << ", batchA2: " << tilingData_->batchA2
+              << ", batchA3: " << tilingData_->batchA3 << ", batchA4: " << tilingData_->batchA4 << std::endl;
+    std::cout << "batchB1: " << tilingData_->batchB1 << ", batchB2: " << tilingData_->batchB2
+              << ", batchB3: " << tilingData_->batchB3 << ", batchB4: " << tilingData_->batchB4 << std::endl;
+    std::cout << "batchC1: " << tilingData_->batchC1 << ", batchC2: " << tilingData_->batchC2
+              << ", batchC3: " << tilingData_->batchC3 << ", batchC4: " << tilingData_->batchC4 << std::endl;
+    std::cout << "biasWithBatch: " << tilingData_->biasWithBatch << std::endl;
+    std::cout << "aL1Bytes: " << tilingData_->aL1Bytes << ", bL1Bytes: " << tilingData_->bL1Bytes
+              << ", scaleL1Bytes: " << tilingData_->scaleL1Bytes << std::endl;
+    std::cout << "bL1ByteOffset: " << tilingData_->bL1ByteOffset
+              << ", scaleL1ByteOffset: " << tilingData_->scaleL1ByteOffset
+              << ", biasL1ByteOffset: " << tilingData_->biasL1ByteOffset << std::endl;
+    std::cout << "tilingKey: " << GetTilingKey() << ", tilingDataSize: " << tilingDataSize_ << std::endl;
+    std::cout << "===============================================" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
