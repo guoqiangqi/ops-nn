@@ -24,7 +24,8 @@
  *   Nesterov: var' = var + (accum' * momentum - grad_lr)
  *
  * FP16：CopyIn → Cast(CAST_NONE)升FP32 → 全程FP32 → Cast(CAST_RINT)还原FP16 → DataCopyPad 写回。
- * FP32：全程 FP32，无 Cast。in-place 更新 var/accum。
+ * FP32：全程 FP32，无 Cast。accum' 与 Nesterov 第二级乘加走 FMA（FusedMulAdd/MulAddDst），对齐 GPU FFMA。
+ * in-place 更新 var/accum。
  *
  * GM 输入索引: 0=var 1=accum 2=lr 3=x1 4=momentum 5=x2
  * 张量输入(参与搬运)只有 var/accum/x1 → tiling 张量槽 {0:var, 1:accum, 2:x1}
@@ -182,6 +183,13 @@ public:
         }
 
         LoadScalars();
+
+        if constexpr (std::is_same<T, float>::value) {
+            // B_T2 预广播 momentum 标量，供 FP32 路径的 FMA 使用；每 tile 不再重复 Duplicate。
+            AscendC::Duplicate(buf_[5].template Get<T>(), static_cast<T>(mom_),
+                               static_cast<int32_t>(td_->per_buf_bytes / static_cast<int64_t>(sizeof(T))));
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
     }
 
     __aicore__ inline void Process()
@@ -281,25 +289,23 @@ public:
             auto b0 = buf_[B_X1].template Get<T>();
             auto b1 = buf_[B_ACCUM].template Get<T>();
             auto b2 = buf_[B_VAR].template Get<T>();
-            auto b3 = buf_[B_T0].template Get<T>();
-            auto b5 = buf_[B_T2].template Get<T>();
-            // B0 = grad_lr = (x1 * x2) * lr（原地标量乘）
+            auto b5 = buf_[B_T2].template Get<T>(); // Init 中预广播的 momentum 标量
+            // B0 = grad = x1 * x2
             AscendC::Muls(b0, b0, (T)x2_, count);
-            AscendC::Muls(b0, b0, (T)lr_, count);
-            AscendC::Muls(b3, b1, (T)mom_, count);
+            // B0 = -grad_lr = grad * (-lr)
+            AscendC::Muls(b0, b0, (T)(-lr_), count);
             // B1 = accum' = accum * momentum - grad_lr
-            // AscendC::Muls(b1, b1, (T)mom_, count);
-            AscendC::Sub(b1, b3, b0, count);
+            // FusedMulAdd(dst, src0, src1): dst = src0 * dst + src1
+            // b1 = momentum * accum + (-grad_lr)，乘积不中间舍入（对齐 GPU FFMA）
+            AscendC::FusedMulAdd(b1, b5, b0, count);
 
             if (td_->use_nesterov == 0) {
-                AscendC::Add(b0, b2, b1, count); // B0 = var' = var + accum'（grad_lr 已消费）
-            } else if (mom_ == -1.0f) {
-                AscendC::Muls(b5, b3, (T)mom_, count);
-                AscendC::Add(b0, b2, b5, count);
+                AscendC::Add(b0, b2, b1, count); // B0 = var' = var + accum'
             } else {
-                AscendC::Muls(b3, b1, (T)mom_, count); // B3 = accum'*mom
-                AscendC::Sub(b3, b3, b0, count);       // B3 = accum'*mom - grad_lr
-                AscendC::Add(b0, b2, b3, count);       // B0 = var' = var + (...)
+                // MulAddDst(dst, src0, src1): dst = src0 * src1 + dst
+                // b0 = momentum * accum' + (-grad_lr)，乘积不中间舍入（对齐 GPU FFMA）
+                AscendC::MulAddDst(b0, b5, b1, count);
+                AscendC::Add(b0, b2, b0, count); // B0 = var' = var + (...)
             }
         }
 

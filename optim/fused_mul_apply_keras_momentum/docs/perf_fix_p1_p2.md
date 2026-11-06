@@ -93,7 +93,7 @@ tile 均分，不为填满核而细切。
 | B2 | var 输入 staging | half | float |
 | B3 | 计算 temp0（grad_lr / var_f） | float | float |
 | B4 | 计算 temp1（accum'） | float | float |
-| B5 | 计算 temp2（仅 fp16 Nesterov 临时量 accum'·mom−grad_lr） | float | — |
+| B5 | 计算 temp2（fp32: momentum 标量预广播；fp16: Nesterov 临时量 accum'·mom−grad_lr） | float | float |
 
 维持既有约束"**每 buffer 在 tile 内单一 dtype**"（Nesterov 跨 dtype 视图复用曾触发向量核
 元素级寻址错乱，见 kernel.h 历史注释）；输出写入已消费完的 staging 槽（B0/B1），保持
@@ -113,8 +113,9 @@ CopyOutOne(var'←B0); CopyOutOne(accum'←B1)
 
 计算图（Nesterov 结合顺序对齐 TensorFlow，数学语义不变）：
 
-- fp32 标准：`B0=grad_lr（Muls×2原地）` → `B1=accum'（Muls+Sub）` → `B0=var'=Add(B2,B1)`
-- fp32 Nesterov：`B0=grad_lr` → `B1=accum'` → `B3=accum'·mom−B0` → `B0=var'=Add(B2,B3)`
+- fp32 标准：`B0=-grad_lr（Muls×2原地）` → `B1=accum'=FusedMulAdd(B5,B0)` → `B0=var'=Add(B2,B1)`
+- fp32 Nesterov：`B0=-grad_lr` → `B1=accum'=FusedMulAdd(B5,B0)` → `B0=MulAddDst(B5,B1)` →
+  `B0=var'=Add(B2,B0)`（两级乘加均走 FMA，对齐 GPU FFMA）
 - fp16 标准：`B3=Cast(B0)·x2·lr` → `B4=Cast(B1)·mom−B3` → `B3=Cast(B2)+B4` → `B0=Cast(B3)`,
   `B1=Cast(B4)`（B3 复用为 f→f，不跨 dtype）
 - fp16 Nesterov：`B3=grad_lr` → `B4=accum'` → `B5=B4·mom−B3` → `B3=Cast(B2)+B5` →
