@@ -38,10 +38,9 @@ def global_lp_pool_golden(x, **kwargs):
     Returns [y] (one ndarray per output).
     """
     p = float(kwargs.get("p", 2.0))
-    if p == 0.0:
-        # p=0 无定义：1/p 发散，且左右极限分别为 0 / +inf（极点）。
-        # 注：-0.0 == 0.0，同样落在此分支（与 kernel 的 `p != 0.0f` 判断一致）。
-        raise ValueError("global_lp_pool golden requires p != 0, got %r" % (p,))
+    if p == 0.0 or not math.isfinite(p):
+        # p 必须为非零有限值；p=0/±inf/NaN 均由 Tiling 受控拒绝，golden 同步拒绝。
+        raise ValueError("global_lp_pool golden requires a finite non-zero p, got %r" % (p,))
 
     # 空归约（R = prod(spatial) == 0）：按算子约定输出恒等元 0（kernel EMPTY_R 路径
     # 直接写 0.0f，见 global_lp_pool_kernel.h isEmptyTensor 分支）。
@@ -65,19 +64,13 @@ def global_lp_pool_golden(x, **kwargs):
     # p<0 时含 0 输入会 |x|^p -> inf、Σ -> inf、(inf)^(1/p) -> 0（自然延拓），
     # 与 kernel 的 exp/ln 链一致；抑制 numpy 的 divide/over 警告。
     with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
-        if math.isinf(p):
-            result = (np.max if p > 0.0 else np.min)(np.abs(xh), axis=spatial_axes, keepdims=True)
-        elif math.isnan(p):
-            out_shape = (x.shape[0], x.shape[1]) + (1,) * (x.ndim - 2)
-            result = np.full(out_shape, np.nan, dtype=np.float32)
-        else:
-            # log-domain: log(Σ a^p) = logsumexp(p·log a)，避免 a^p 中间溢出/下溢
-            la = np.log(np.abs(xh))
-            a = p * la
-            m = np.max(a, axis=spatial_axes, keepdims=True)
-            m = np.where(np.isfinite(m), m, 0.0)
-            lse = m + np.log(np.sum(np.exp(a - m), axis=spatial_axes, keepdims=True))
-            result = np.exp(lse / p)
+        # log-domain: log(Σ a^p) = logsumexp(p·log a)，避免 a^p 中间溢出/下溢
+        la = np.log(np.abs(xh))
+        a = p * la
+        m = np.max(a, axis=spatial_axes, keepdims=True)
+        m = np.where(np.isfinite(m), m, 0.0)
+        lse = m + np.log(np.sum(np.exp(a - m), axis=spatial_axes, keepdims=True))
+        result = np.exp(lse / p)
 
     # 输出与输入同 dtype
     return [result.astype(x.dtype, copy=False)]
