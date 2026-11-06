@@ -124,14 +124,10 @@ public:
         // and pushes the UB budget over the platform limit.
         // All three pre-phase slots share preBufSize (sized with maxDtypeSize),
         // so no per-buffer VL padding is needed or present.
-        // A 64-lane full-vector LoadAlign may read up to 63 lanes past the last
-        // valid element. Add a fixed tail so that over-read stays inside the UB
-        // allocation, and never pass a 0 length to InitBuffer (EMPTY paths).
-        constexpr uint32_t kUbTailBytes = static_cast<uint32_t>(VF_VL_F32) * static_cast<uint32_t>(sizeof(float));
-        pipe_.InitBuffer(preInQue_, 1, static_cast<uint32_t>(bufSizePre_) + kUbTailBytes);
-        pipe_.InitBuffer(tmpBuf_, static_cast<uint32_t>(bufSizeTmp_ * 2) + kUbTailBytes);
-        pipe_.InitBuffer(cacheBuf_, static_cast<uint32_t>(bufSizeCache_ ? bufSizeCache_ : kUbTailBytes));
-        pipe_.InitBuffer(outQue_, 1, static_cast<uint32_t>(bufSizePost_ ? bufSizePost_ : kUbTailBytes));
+        pipe_.InitBuffer(preInQue_, 1, static_cast<uint32_t>(bufSizePre_));
+        pipe_.InitBuffer(tmpBuf_, static_cast<uint32_t>(bufSizeTmp_ * 2));
+        pipe_.InitBuffer(cacheBuf_, static_cast<uint32_t>(bufSizeCache_));
+        pipe_.InitBuffer(outQue_, 1, static_cast<uint32_t>(bufSizePost_));
     }
 
     __aicore__ inline void Process()
