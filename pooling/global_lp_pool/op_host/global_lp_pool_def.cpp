@@ -13,9 +13,14 @@
  * \brief GlobalLpPool operator definition
  *
  * GlobalLpPool: y = (sum(|x|^p along spatial dims))^(1/p), keepdims=True.
- * Input x supports bfloat16, float16, float32.
- * Attr p is OPTIONAL float, default 2.0.
- * Output y has the same dtype as x.
+ * Input x is 4D (NCHW) or 5D (NCD0D1D2), dtype bfloat16/float16/float32, format ND.
+ * Attr p is OPTIONAL float, default 2.0; it must be finite and non-zero
+ * (0, +inf, -inf and NaN are rejected by host tiling). Positive and negative
+ * finite values both follow the Lp-norm formula and have defined semantics.
+ * Output y has the same dtype and format as x.
+ * Dynamic shape (-1) is supported; unknown rank (-2) is not supported.
+ * Empty tensors: N*C = 0 yields an empty output; a spatial product of 0 yields 0
+ * (zero identity, for all p).
  * 4D input (NCHW) → output (N,C,1,1); 5D (NCD0D1D2) → output (N,C,1,1,1).
  */
 
@@ -50,7 +55,7 @@ public:
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
+            .DynamicRankSupportFlag(false)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
