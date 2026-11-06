@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <algorithm>
 #include <limits>
 #include <vector>
 #include "gtest/gtest.h"
@@ -20,15 +21,16 @@ class l2_ctc_loss_lengths_test : public testing::Test {};
 
 // 仅测试参数阶段：无需执行 numerical kernel；原生 SDK/项目 CI 仍需编译和运行。
 static void ExpectInvalidLengths(const std::vector<int64_t>& inputs, const std::vector<int64_t>& lengths,
-                                 bool padded = true)
+                                 bool padded = true, int64_t batch = 4)
 {
-    auto logProbs = TensorDesc({3, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, -1);
-    auto targets = TensorDesc(padded ? std::vector<int64_t>{4, 1} : std::vector<int64_t>{4}, ACL_INT64, ACL_FORMAT_ND)
-                       .ValueRange(1, 2);
+    auto logProbs = TensorDesc({3, batch, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, -1);
+    auto targets =
+        TensorDesc(padded ? std::vector<int64_t>{batch, 1} : std::vector<int64_t>{4}, ACL_INT64, ACL_FORMAT_ND)
+            .ValueRange(1, 2);
     auto inputLengths = IntArrayDesc(inputs);
     auto targetLengths = IntArrayDesc(lengths);
-    auto loss = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto alpha = TensorDesc({4, 3, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto loss = TensorDesc({batch}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto alpha = TensorDesc({batch, 3, 8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, 0, false),
                         OUTPUT(loss, alpha));
     uint64_t workspaceSize = 0;
@@ -107,4 +109,55 @@ TEST_F(l2_ctc_loss_lengths_test, concatenated_target_sum_must_match_storage)
 {
     // All lengths are valid individually; their sum is 5, not the storage size 4.
     ExpectInvalidLengths({3, 3, 3, 3}, {1, 1, 2, 1}, false);
+}
+
+// 求和恰好只在最后一个元素处越界：(max/2)*2 = max-1 仍在 int64 范围内，
+// 再加 2 时逐元素累加检查必须命中，而不是依赖最终比较或让累加本身溢出。
+TEST_F(l2_ctc_loss_lengths_test, concatenated_target_sum_overflows_on_last_element)
+{
+    const auto half = std::numeric_limits<int64_t>::max() / 2;
+    ExpectInvalidLengths({3, 3, 3}, {half, half, 2}, false, 3);
+}
+
+// 一维拼接 targets 的正向路径（calculateSum = (dimNum == 1) 为 true）：
+// targets.GetDim(0) 必须等于 sum(targetLengths)，logAlphaOut 宽度为 2*max+1 的 8 元素对齐。
+static void ExpectValidConcatenated(int64_t targetSize, const std::vector<int64_t>& lengths, bool batched)
+{
+    const int64_t batch = batched ? static_cast<int64_t>(lengths.size()) : 1;
+    ASSERT_EQ(batch, static_cast<int64_t>(lengths.size()));
+    const int64_t maxLength = *std::max_element(lengths.begin(), lengths.end());
+    auto logProbs = TensorDesc(batched ? std::vector<int64_t>{5, batch, 3} : std::vector<int64_t>{5, 3}, ACL_FLOAT,
+                               ACL_FORMAT_ND)
+                        .ValueRange(-2, -1);
+    auto targets = TensorDesc({targetSize}, ACL_INT64, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto inputLengths = IntArrayDesc(std::vector<int64_t>(batch, 5));
+    auto targetLengths = IntArrayDesc(lengths);
+    auto loss = TensorDesc(batched ? std::vector<int64_t>{batch} : std::vector<int64_t>{}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto alpha = TensorDesc({batch, 5, (2 * maxLength + 1 + 7) / 8 * 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, 0, false),
+                        OUTPUT(loss, alpha));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+// 单元素一维 targets：sum == 1 == targets.GetDim(0)，此前只有 2D {1,1} 控制用例。
+TEST_F(l2_ctc_loss_lengths_test, valid_single_element_concatenated_targets)
+{
+    ExpectValidConcatenated(1, {1}, false);
+}
+
+// 更长的一维 targets（含 0 长度、非均匀长度）：sum == targets.GetDim(0)。
+TEST_F(l2_ctc_loss_lengths_test, valid_longer_concatenated_targets)
+{
+    ExpectValidConcatenated(4, {4}, false);
+    ExpectValidConcatenated(6, {1, 2, 0, 3}, true);
+    ExpectValidConcatenated(3, {0, 0, 3}, true);
+}
+
+// 求和超出 int32 但仍在 int64 范围内的正向用例：2^31 已经超出 int32，只有按 64 位累加
+// 才能与 targets.GetDim(0) 相等；若在 32 位域里求和会退化为负值并被误判为 shape 不匹配。
+TEST_F(l2_ctc_loss_lengths_test, valid_concatenated_targets_sum_above_int32)
+{
+    const int64_t half = int64_t{1} << 30;
+    ExpectValidConcatenated(2 * half, {half, half}, true);
 }
