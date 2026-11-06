@@ -15,6 +15,7 @@
 
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/muls.h"
@@ -200,10 +201,10 @@ static aclnnStatus CheckCubeMathType(const GemmSyrkParams& params)
                 static_cast<int32_t>(params.cubeMathType));
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (params.a->GetDataType() == DataType::DT_FLOAT && params.cubeMathType != ALLOW_FP32_DOWN_PRECISION &&
-        params.cubeMathType != USE_HF32) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "For float32 input, cubeMathType only supports 1 (ALLOW_FP32_DOWN_PRECISION) or 3 (USE_HF32).");
+    if (params.a->GetDataType() == DataType::DT_FLOAT && params.cubeMathType == KEEP_DTYPE) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "For float32 input, cubeMathType 0 (KEEP_DTYPE) is not supported; use 1/3 for HF32 or 2 for FP16 compute.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -278,14 +279,32 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
         return ACLNN_SUCCESS;
     }
 
+    // FP32 + USE_FP16: cast the operands to FP16, run the regular FP16 kernel
+    // path, then cast the result back to FP32. The user-visible cRef stays
+    // FLOAT32; only the cube compute precision changes.
+    const bool useFp16Compute = params.a->GetDataType() == DataType::DT_FLOAT && params.cubeMathType == USE_FP16;
+    const aclTensor* opA = aContig;
+    aclTensor* opC = cContig;
+    if (useFp16Compute) {
+        opA = l0op::Cast(aContig, DataType::DT_FLOAT16, executor);
+        CHECK_RET(opA != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        opC = l0op::Cast(cContig, DataType::DT_FLOAT16, executor);
+        CHECK_RET(opC != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
     // The in-place addend tensor is bound as both the op input and output; drop
     // the const the same way l0op::GemmV3Nd aliases the user's c tensor.
-    auto result = l0op::GemmSyrk(aContig, const_cast<aclTensor*>(cContig), alphaValue, betaValue, params.transposeX,
+    auto result = l0op::GemmSyrk(opA, opC, alphaValue, betaValue, params.transposeX,
                                  params.fillMode == nullptr ? "full" : params.fillMode, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* opResult = result;
+    if (useFp16Compute) {
+        opResult = l0op::Cast(result, DataType::DT_FLOAT, executor);
+        CHECK_RET(opResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     // result aliases cContig; bind the graph output back to the user tensor
     // (a self-copy no-op when cRef is already the contiguous buffer).
-    auto viewCopyResult = l0op::ViewCopy(result, params.cRef, executor);
+    auto viewCopyResult = l0op::ViewCopy(opResult, params.cRef, executor);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }

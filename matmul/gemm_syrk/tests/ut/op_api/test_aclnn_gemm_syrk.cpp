@@ -256,7 +256,19 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_fp32_hf32)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-// 拒绝: FLOAT32 输入 + KEEP_DTYPE（未开启 HF32）
+// FLOAT32 输入走 FP16 计算路径（cubeMathType=2）
+TEST_F(l2_gemm_syrk_test, gemm_syrk_fp32_use_fp16)
+{
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
+    auto a_desc = TensorDesc({64, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto c_desc = TensorDesc({64, 64}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnGemmSyrk, INPUT(a_desc, c_desc, nullptr, nullptr), OUTPUT(), false, "full", USE_FP16);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// 拒绝: FLOAT32 输入 + KEEP_DTYPE（未开启 HF32/FP16）
 TEST_F(l2_gemm_syrk_test, gemm_syrk_reject_fp32_keep_dtype)
 {
     auto a_desc = TensorDesc({64, 32}, ACL_FLOAT, ACL_FORMAT_ND);

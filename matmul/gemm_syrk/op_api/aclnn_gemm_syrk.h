@@ -31,7 +31,7 @@ extern "C" {
  * @param transposeX [in] 是否按转置布局解读a，默认语义为false（调用方直接传false/true）。
  * @param fillMode [in] 输出区域模式，支持"full"（完整对称矩阵）/"up"（上三角）/"low"（下三角）；
  * 当前仅支持"full"，传"up"/"low"返回参数错误；传nullptr时默认"full"。
- * @param cubeMathType [in] Cube单元计算逻辑，取值0/1/2/3；float32输入仅支持1或3（HF32模式）。
+ * @param cubeMathType [in] Cube单元计算逻辑，取值0/1/2/3；float32输入仅支持1/3（HF32）或2（FP16计算）。
  * @return aclnnStatus: 返回状态码
  */
 ACLNN_API aclnnStatus aclnnGemmSyrkGetWorkspaceSize(const aclTensor* a, aclTensor* cRef, const aclScalar* alphaOptional,

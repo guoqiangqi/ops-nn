@@ -33,8 +33,8 @@
     Mmad 链产出 C[i,j]，AIV sub0 以 nz2nd fixpipe 写出 (i,j)、AIV sub1 以
     nz2dn fixpipe（硬件转置）写出镜像 (j,i)，无 GM 回读、无软件转置，
     cube 计算量约为通用矩阵乘的一半；
-  - HF32：FP32 输入以 HF32（TF32 尾数）cube 模式运行（`Blaze::Gemm::SetHF32`），
-    累加器与输出仍为 FP32；aclnn 接口通过 `cubeMathType=1/3` 选择 HF32 模式；
+  - HF32/FP16：FP32 输入可通过 `cubeMathType=1/3` 以 HF32（TF32 尾数）cube 模式运行，
+    累加器与输出仍为 FP32；也可通过 `cubeMathType=2` 转为 FP16 计算后再转回 FP32 输出；
   - 特殊路径：k = 0 或 α = 0 时由 aclnn 层路由为逐元素C = β × C（`l0op::Muls`），不启动 matmul kernel；
     m 或 batch 为 0 时直接返回成功（空张量 no-op）。
   - cuBLAS 语义对齐：β = 0 时不读取 C（C 无需为有效输入，其中的 NaN/Inf 不会传播到输出），
@@ -55,8 +55,8 @@
 
 - 仅支持 DAV_3510（Ascend 950PR/Ascend 950DT）平台，要求 `aivNum == aicNum * 2`（MIX 1:2）。
 - a 与 c 数据类型必须一致（FLOAT16、BFLOAT16 或 FLOAT），格式仅支持 ND；FLOAT 输入以
-  HF32（TF32 尾数）cube 精度运行，aclnn 接口需传 `cubeMathType=1` 或 `3`；FLOAT16/BFLOAT16
-  输入建议传 `cubeMathType=0`。
+  HF32（TF32 尾数）或 FP16 精度运行，aclnn 接口可传 `cubeMathType=1/3`（HF32）或 `2`（FP16），
+  不支持 `0`；FLOAT16/BFLOAT16 输入建议传 `cubeMathType=0`。
 - c 的最后两维必须相等且等于 a 的 m 轴（transpose_x 为 true 时 m 为 a 的最后一维）；
   batch 轴必须与 a 一致（原地更新不支持广播）。
 - m、k、n各维度及多维batch乘积的取值范围为 [0, 2147483647]。
