@@ -187,7 +187,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
     tc.p = *pPtr;
     OP_CHECK_IF(!std::isfinite(tc.p) || tc.p == 0.0f,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "p",
-                                                         "p must be a finite non-zero value (p != 0, not +inf/-inf/NaN)"),
+                                                         "p must be a finite non-zero value; 0, +inf, -inf and NaN are rejected"),
                 return ge::GRAPH_FAILED);
 
     OP_LOGD(ctx, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", Ops::Base::ToString(storageShape).c_str(),

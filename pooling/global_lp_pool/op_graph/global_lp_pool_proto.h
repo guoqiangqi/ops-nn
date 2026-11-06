@@ -41,7 +41,8 @@ namespace ge {
  * Compatible with the ONNX operator GlobalLpPool.
  *
  * @par Restrictions:
- * p must be a finite non-zero value; p=0, +inf, -inf and NaN are rejected.
+ * p must be a finite non-zero value. Values 0, +inf, -inf and NaN are illegal and are rejected by Host Tiling.
+ * Positive and negative finite values both follow the Lp-norm formula and have defined semantics.
  */
 #ifndef OPS_PROTO_DEF_GLOBALLPPOOL
 #define OPS_PROTO_DEF_GLOBALLPPOOL
