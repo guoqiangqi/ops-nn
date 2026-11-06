@@ -58,6 +58,16 @@ ge::graphStatus GlobalLpPoolInferShape(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// Output y dtype = input x dtype (bf16/fp16/fp32)
+ge::graphStatus GlobalLpPoolInferDataType(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
 } // anonymous namespace
 
-IMPL_OP_INFERSHAPE(GlobalLpPool).InferShape(GlobalLpPoolInferShape);
+IMPL_OP_INFERSHAPE(GlobalLpPool).InferShape(GlobalLpPoolInferShape).InferDataType(GlobalLpPoolInferDataType);
