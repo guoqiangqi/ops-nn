@@ -140,6 +140,98 @@ static __aicore__ inline void VecAddFunc(Intf* self, const GlobalTensor<typename
     }
 }
 
+// 确定性累加分块流水版本: 将本核/被累加核数据切成两块, 尾块的MTE2搬入、首块的Add与首块的MTE3写回三段重叠执行;
+// 仅处理needAddFlag为true的常规路径, needAddFlag为false的路径(含3510直通核)仍走VecAddFunc原路径
+template <class Intf>
+static __aicore__ inline void VecAddFuncDoubleBuf(Intf* self, const GlobalTensor<typename Intf::DstT>& userGm,
+                                                  const uint64_t coreAddCnt, const uint64_t coreRelatedIndexTotal,
+                                                  const bool writePartial, DeterMinisticShape& deterShape,
+                                                  const DeterAddEvent& addEvent)
+{
+    auto vecMiddleBuf = self->ctx.vecBuf_.template GetWithOffset<float>(VECTOR_UB_SIZE_HALF >> FLOAT_SHIFT_SIZE,
+                                                                        VECTOR_UB_SIZE_HALF);
+    const uint64_t mnSize = deterShape.mnSize[self->ctx.subCoreInx_];
+    // 两块流水切分: 首块32B(8个float)对齐, 数据量不足16个元素时退化为单块
+    constexpr uint64_t chunkAlign = AscendC::ONE_BLOCK_SIZE / sizeof(float);
+    const uint64_t chunkSize = (mnSize >= (chunkAlign << 1)) ? (((mnSize >> 1) / chunkAlign) * chunkAlign) : 0;
+    const uint64_t firstSize = (chunkSize == 0) ? mnSize : chunkSize;
+    const uint64_t tailSize = mnSize - firstSize;
+
+    DataCopyParams chunkParams0;
+    DataCopyParams chunkParams1;
+    chunkParams0.blockCount = 1;
+    chunkParams1.blockCount = 1;
+    chunkParams0.srcStride = 0;
+    chunkParams1.srcStride = 0;
+    chunkParams0.dstStride = 0;
+    chunkParams1.dstStride = 0;
+    chunkParams0.blockLen = Ceil(firstSize * sizeof(typename Intf::DstT), AscendC::ONE_BLOCK_SIZE);
+    chunkParams1.blockLen = Ceil(tailSize * sizeof(typename Intf::DstT), AscendC::ONE_BLOCK_SIZE);
+
+    if (coreAddCnt == 1) { // 首层: 本核与被累加核的CUBE工作区各读首块, 再预取尾块
+        uint64_t coreIndexTotal = self->ctx.coreStartIndexTotal_ + self->ctx.deterAddCoreIndex_; // 当前核的索引
+        uint64_t addCoreRdGmAddr1 = coreIndexTotal * CUBE_WORKSPACE + deterShape.addrOffset[self->ctx.subCoreInx_];
+        uint64_t addCoreRdGmAddr2 = coreRelatedIndexTotal * CUBE_WORKSPACE +
+                                    deterShape.addrOffset[self->ctx.subCoreInx_];
+        DataCopy(self->ctx.vecOutBuf_, userGm[addCoreRdGmAddr1], chunkParams0);
+        DataCopy(vecMiddleBuf, userGm[addCoreRdGmAddr2], chunkParams0);
+        SetFlag<HardEvent::MTE2_V>(addEvent.mte2ToVec0);
+        if (tailSize > 0) {
+            DataCopy(self->ctx.vecOutBuf_[firstSize], userGm[addCoreRdGmAddr1 + firstSize], chunkParams1);
+            DataCopy(vecMiddleBuf[firstSize], userGm[addCoreRdGmAddr2 + firstSize], chunkParams1);
+        }
+        SetFlag<HardEvent::MTE2_V>(addEvent.mte2ToVec1);
+    } else { // 非首层: 读被累加核的部分和, 先发首块再预取尾块
+        uint64_t addCoreRdGmAddr = GetRdGmAddr(self, coreRelatedIndexTotal, deterShape);
+        PipeBarrier<PIPE_MTE2>();
+        DataCopy(vecMiddleBuf, userGm[addCoreRdGmAddr], chunkParams0);
+        SetFlag<HardEvent::MTE2_V>(addEvent.mte2ToVec0);
+        if (tailSize > 0) {
+            DataCopy(vecMiddleBuf[firstSize], userGm[addCoreRdGmAddr + firstSize], chunkParams1);
+        }
+        SetFlag<HardEvent::MTE2_V>(addEvent.mte2ToVec1);
+    }
+
+    // 分块累加: 首块Add与尾块MTE2搬入并行; 退出核在每块Add后挂V->MTE3事件, 使写回与下一块Add并行
+    WaitFlag<HardEvent::MTE2_V>(addEvent.mte2ToVec0);
+    Add<float>(self->ctx.vecOutBuf_[0], self->ctx.vecOutBuf_[0], vecMiddleBuf[0], firstSize);
+    if (writePartial) {
+        SetFlag<HardEvent::V_MTE3>(addEvent.vecToMte30);
+    }
+    WaitFlag<HardEvent::MTE2_V>(addEvent.mte2ToVec1);
+    if (tailSize > 0) {
+        Add<float>(self->ctx.vecOutBuf_[firstSize], self->ctx.vecOutBuf_[firstSize], vecMiddleBuf[firstSize], tailSize);
+    }
+    // tailSize==0时无尾块Add, vecToMte31的SetFlag需与WaitFlag(仅tailSize>0内执行)严格配对,
+    // 避免事件带残留Set状态被ReleaseEventID回收
+    if (writePartial && tailSize > 0) {
+        SetFlag<HardEvent::V_MTE3>(addEvent.vecToMte31);
+    }
+
+    if (writePartial) { // 退出核: 部分和分块写回本核VEC工作区
+        uint64_t cubeUserGmSize = GetBlockNum() * CUBE_WORKSPACE;
+        uint64_t addCoreStGmAddr = GetStGmAddr(self, cubeUserGmSize);
+        DataCopyExtParams ub2GmParams0;
+        ub2GmParams0.blockCount = 1;
+        ub2GmParams0.blockLen = firstSize * sizeof(typename Intf::DstT);
+        ub2GmParams0.srcStride = 0;
+        ub2GmParams0.dstStride = 0;
+        WaitFlag<HardEvent::V_MTE3>(addEvent.vecToMte30);
+        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(userGm[addCoreStGmAddr], self->ctx.vecOutBuf_,
+                                                               ub2GmParams0);
+        if (tailSize > 0) {
+            DataCopyExtParams ub2GmParams1;
+            ub2GmParams1.blockCount = 1;
+            ub2GmParams1.blockLen = tailSize * sizeof(typename Intf::DstT);
+            ub2GmParams1.srcStride = 0;
+            ub2GmParams1.dstStride = 0;
+            WaitFlag<HardEvent::V_MTE3>(addEvent.vecToMte31);
+            DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(userGm[addCoreStGmAddr + firstSize],
+                                                                   self->ctx.vecOutBuf_[firstSize], ub2GmParams1);
+        }
+    }
+}
+
 template <class Intf>
 static __aicore__ inline bool IsCoreNonCalc(Intf* self, const uint64_t coreAddCnt, DeterMinisticShape& deterShape)
 {
@@ -205,26 +297,53 @@ static __aicore__ inline void DeterministicAddFunc(Intf* self, const GlobalTenso
         loopEndFlag = true;
     }
 
+    // 分块流水事件: 每次确定性累加申请/释放一次, MTE2->V与V->MTE3各两份
+    DeterAddEvent addEvent;
+    addEvent.mte2ToVec0 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>();
+    addEvent.mte2ToVec1 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>();
+    addEvent.vecToMte30 = GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>();
+    addEvent.vecToMte31 = GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>();
+
     // 累加核数量小于总累加核数量时，继续累加
     while (coreAddCnt < self->ctx.deterAddCoreNum_) {
         if (loopEndFlag) {
+            // 末轮barrier冗余可省: 所有核末轮之前的读请求已由上一轮barrier保证完成,
+            // 末轮仅根核读VEC槽位; 后续ClearWorkspace/AIC重写CUBE工作区与根核末轮访问
+            // 的区域(VEC槽位/用户输出)互不重叠, 且由VecNotifyCube中的全核barrier兜底
+            if (!IsAddTreeLoopEnd(coreAddCnt, self->ctx.deterAddCoreNum_)) {
+                BarrierVector();
+            }
             coreAddCnt = (coreAddCnt << 1);
-            BarrierVector();
             continue;
         }
-        uint64_t coreRelatedIndexTotal = 0; // 被累加核的索引
-        VecAddFunc(self, userGm, coreAddCnt, coreRelatedIndexTotal, deterShape);
+        uint64_t coreRelatedIndexTotal = GetRelatedCore(self, coreAddCnt); // 被累加核的索引
+        bool needAddFlag = GetIsNeedAddFlag(self, coreAddCnt, coreRelatedIndexTotal);
         loopEndFlag = GetLoopEndFlag(self, coreAddCnt);
+        bool isFinalLevel = IsAddTreeLoopEnd(coreAddCnt, self->ctx.deterAddCoreNum_);
 
-        if (IsAddTreeLoopEnd(coreAddCnt, self->ctx.deterAddCoreNum_)) { // 达到累加迭代次数，输出到GM
-            UBRearrange2Gm(self, output, deterShape);
-        } else if (loopEndFlag) { // output to VEC
-            VecUb2Gm(self, userGm, coreAddCnt, coreRelatedIndexTotal, deterShape);
+        if (needAddFlag) {
+            // 常规路径: 分块流水执行读入->Add->(退出核)部分和写回
+            VecAddFuncDoubleBuf(self, userGm, coreAddCnt, coreRelatedIndexTotal, loopEndFlag && !isFinalLevel,
+                                deterShape, addEvent);
+        } else if (loopEndFlag && !isFinalLevel) {
+            // 无需累加的退出核(含3510直通核): 走原路径整块搬运
+            uint64_t legacyRelatedIndexTotal = 0;
+            VecAddFunc(self, userGm, coreAddCnt, legacyRelatedIndexTotal, deterShape);
+            VecUb2Gm(self, userGm, coreAddCnt, legacyRelatedIndexTotal, deterShape);
         }
 
-        BarrierVector();
+        if (isFinalLevel) { // 达到累加迭代次数，输出到GM; 末轮无需barrier(见loopEndFlag分支注释)
+            UBRearrange2Gm(self, output, deterShape);
+        } else {
+            BarrierVector();
+        }
         coreAddCnt = (coreAddCnt << 1);
     }
+
+    GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(addEvent.vecToMte31);
+    GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(addEvent.vecToMte30);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(addEvent.mte2ToVec1);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(addEvent.mte2ToVec0);
 }
 } // namespace ConvolutionBackpropFunc
 

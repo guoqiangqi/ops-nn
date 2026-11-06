@@ -30,6 +30,7 @@ public:
     // 当pad产生的无效tile占比过高时，winograd的计算密度优势会被无效开销抵消甚至劣化
     // 经推算，当有效fmap区域产生的tile数占总tile数比例低于该阈值时，退回基本块kernel更优
     // 阈值取0.5的含义：pad浪费不超过一半，结合winograd的cube吞吐优势仍有净收益
+    // (kd=3的3D场景改用pad小于kernel判据，见CheckWinoShape；kd=1的2D场景沿用本判据保持路径选择不变)
     static constexpr float RECOMMEND_FMAP_VALID_TILE_RATIO = 0.5f;
 
     // 累加轴过大暂时不处理，winograd累加轴比常规实现少了4倍，应该能囊括绝大部分case
