@@ -259,33 +259,58 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
 
 - 图模式（torchair）调用
 
-  图模式使用与单算子模式相同的接口参数与约束（如batch_split_factor仅支持1，见"约束说明"），TorchAir在执行时通过GE Converter将其转换为`TransposeQuantBatchMatMul`图算子。
+  以下示例使用 `nn.Module`，通过 `torch.compile(..., fullgraph=True)` 编译完整计算图。输入生成、低精度编码及设备搬运均在 `forward` 外完成；固定权重及 scale 可注册为 buffer，动态输入通过 `forward` 参数传入。
+
+  HIFP8 示例使用有限的编码值，scale 以 `torch.int64` 承载 float32 位模式，避免部分 TorchAir 版本对 `torch.uint64` 图输入的兼容性限制。示例同时检查 eager 和图模式输出。
 
   - FP8（K-C）场景示例：
 
     ```python
     import torch
     import torch_npu
+    import torchair
     import cann_ops_nn
 
-    @torch.compile(backend="npu")
-    def func(x1, x2, x1_scale, x2_scale):
-        return cann_ops_nn.transpose_quant_batch_mat_mul(
-            x1,
-            x2,
-            dtype=1,
-            x1_scale=x1_scale,
-            x2_scale=x2_scale,
-            group_sizes=[0, 0, 0],
-        )
+    class TQBMMModel(torch.nn.Module):
+        def __init__(self, x2, x2_scale):
+            super().__init__()
+            self.register_buffer('x2', x2)
+            self.register_buffer('x2_scale', x2_scale)
 
-    M, B, K, N = 64, 2, 512, 128
-    x1 = torch.randn(M, B, K).to(torch.float8_e4m3fn).npu()
-    x2 = torch.randn(B, K, N).to(torch.float8_e5m2).npu()
-    x1_scale = torch.rand(M).to(torch.float32).npu()
-    x2_scale = torch.rand(N).to(torch.float32).npu()
-    y = func(x1, x2, x1_scale, x2_scale)
-    print(y.shape, y.dtype)
+        def forward(self, x1, x1_scale):
+            return cann_ops_nn.transpose_quant_batch_mat_mul(
+                x1, self.x2,
+                dtype=1,  # ACL_FLOAT16; this argument uses raw ACL dtype codes.
+                x1_scale=x1_scale,
+                x2_scale=self.x2_scale,
+                group_sizes=[0, 0, 0],
+                perm_x1=[1, 0, 2],
+                perm_x2=[0, 1, 2],
+                perm_y=[1, 0, 2],
+            )
+
+    M, B, K, N = 16, 2, 512, 128
+    # Exact, finite test data. FP8 conversion occurs outside the compiled graph.
+    x1_cpu = torch.zeros(M, B, K)
+    x1_cpu[:, :, 0] = 1.
+    x2_cpu = torch.ones(B, K, N)
+    s1_cpu = torch.tensor([.5, 1., 2., 1.] * 4)
+    s2_cpu = torch.tensor([.5, 1., 2., 1.] * 32)
+    expected = (torch.einsum('mbk,bkn->mbn', x1_cpu, x2_cpu)
+                * s1_cpu[:, None, None] * s2_cpu[None, None, :]).half()
+    x1 = x1_cpu.to(torch.float8_e4m3fn).npu()
+    s1 = s1_cpu.npu()
+    model = TQBMMModel(x2_cpu.to(torch.float8_e5m2), s2_cpu).npu().eval()
+    backend = torchair.get_npu_backend(compiler_config=torchair.CompilerConfig())
+    compiled = torch.compile(model, backend=backend, fullgraph=True, dynamic=False)
+    with torch.inference_mode():
+        eager_y = model(x1, s1)
+        graph_y = compiled(x1, s1)
+        torch.npu.synchronize()
+        torch.testing.assert_close(eager_y.cpu(), expected, rtol=0, atol=0)
+        torch.testing.assert_close(graph_y.cpu(), expected, rtol=0, atol=0)
+    print('PASS: eager and Module/fullgraph, shape=', tuple(graph_y.shape),
+          'dtype=', graph_y.dtype, 'max_abs_error=0')
     ```
 
   - HIFP8场景示例：
@@ -294,69 +319,105 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     import numpy as np
     import torch
     import torch_npu
+    import torchair
     import cann_ops_nn
 
-    @torch.compile(backend="npu")
-    def func(x1, x2, x2_scale):
-        return cann_ops_nn.transpose_quant_batch_mat_mul(
-            x1,
-            x2,
-            dtype=1,
-            x2_scale=x2_scale,
-            group_sizes=[0, 0, 0],
-            x1_dtype=torch_npu.hifloat8,
-            x2_dtype=torch_npu.hifloat8,
-        )
+    class Hif8TQBMM(torch.nn.Module):
+        def __init__(self, x2, scale_bits):
+            super().__init__()
+            self.register_buffer('x2', x2)
+            self.register_buffer('x2_scale', scale_bits)
+
+        def forward(self, x1):
+            return cann_ops_nn.transpose_quant_batch_mat_mul(
+                x1, self.x2, dtype=1,
+                x2_scale=self.x2_scale,
+                group_sizes=[0, 0, 0],
+                x1_dtype=torch_npu.hifloat8,
+                x2_dtype=torch_npu.hifloat8,
+            )
 
     M, B, K, N = 64, 16, 128, 96
-    x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
-    x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
-    f32_bits = np.full(N, np.float32(1.0).view(np.uint32), dtype=np.uint32)
-    x2_scale = torch.from_numpy(f32_bits.astype(np.uint64)).npu()
-    y = func(x1, x2, x2_scale)
-    print(y.shape, y.dtype)
+    # HIF8 encoded test values: 0x00=0, 0x08=1, 0x10=2.
+    # Inputs are already encoded; data preparation stays outside forward.
+    a = torch.zeros(M, B, K, dtype=torch.uint8)
+    a[:, :, 0] = 0x08
+    w = torch.full((B, K, N), 0x08, dtype=torch.uint8)
+    scale = np.resize(np.array([.5, 1., 2.], dtype=np.float32), N)
+    bits = scale.view(np.uint32).astype(np.uint64).view(np.int64)
+    model = Hif8TQBMM(w, torch.from_numpy(bits)).npu().eval()
+    x1 = a.npu()
+    expected = torch.from_numpy(scale).view(1, 1, N).expand(M, B, N).half()
+    backend = torchair.get_npu_backend(compiler_config=torchair.CompilerConfig())
+    compiled = torch.compile(model, backend=backend, fullgraph=True, dynamic=False)
+    with torch.inference_mode():
+        eager_y = model(x1)
+        graph_y = compiled(x1)
+        torch.testing.assert_close(eager_y.cpu(), expected, rtol=0, atol=0)
+        torch.testing.assert_close(graph_y.cpu(), expected, rtol=0, atol=0)
+        a[:, :, 0] = 0x10
+        graph_y_second = compiled(a.npu())
+        torch.testing.assert_close(graph_y_second.cpu(), expected * 2, rtol=0, atol=0)
+    print('PASS: HIFP8 eager and Module/fullgraph; finite outputs; max_abs_error=0')
     ```
 
-  - MXFP8与MXFP4混合示例：
+  - FP8（K-C）与MXFP4混合示例：
 
     ```python
     import torch
     import torch_npu
+    import torchair
     import cann_ops_nn
 
-    @torch.compile(backend="npu")
-    def func(x1_mxfp8, x2_mxfp8, s1_mxfp8, s2_mxfp8):
-        # MXFP8
-        y_mxfp8 = cann_ops_nn.transpose_quant_batch_mat_mul(
-            x1_mxfp8,
-            x2_mxfp8,
-            dtype=27,
-            x1_scale=s1_mxfp8,
-            x2_scale=s2_mxfp8,
-            group_sizes=[1, 1, 32],
-        )
-        # MXFP4（与MXFP8在同一个图里）
-        x1_mxfp4 = torch.randint(0, 256, (64, 16, 64), dtype=torch.uint8).npu()
-        x2_mxfp4 = torch.randint(0, 256, (16, 128, 128), dtype=torch.uint8).npu()
-        s1_mxfp4 = torch.ones(64, 16, 2, 2, dtype=torch.float8_e8m0fnu).npu()
-        s2_mxfp4 = torch.ones(16, 2, 256, 2, dtype=torch.float8_e8m0fnu).npu()
-        y_mxfp4 = cann_ops_nn.transpose_quant_batch_mat_mul(
-            x1_mxfp4,
-            x2_mxfp4,
-            dtype=27,
-            x1_scale=s1_mxfp4,
-            x2_scale=s2_mxfp4,
-            group_sizes=[1, 1, 32],
-            x1_dtype=torch_npu.float4_e2m1fn_x2,
-            x2_dtype=torch_npu.float4_e2m1fn_x2,
-        )
-        return y_mxfp8, y_mxfp4
+
+    class MixedTQBMM(torch.nn.Module):
+        def forward(self, x1_kc, x2_kc, s1_kc, s2_kc,
+                    x1_mxfp4, x2_mxfp4, s1_mxfp4, s2_mxfp4):
+            y_kc = cann_ops_nn.transpose_quant_batch_mat_mul(
+                x1_kc, x2_kc, dtype=1,
+                x1_scale=s1_kc, x2_scale=s2_kc,
+                group_sizes=[0, 0, 0],
+            )
+            y_mxfp4 = cann_ops_nn.transpose_quant_batch_mat_mul(
+                x1_mxfp4, x2_mxfp4, dtype=27,
+                x1_scale=s1_mxfp4, x2_scale=s2_mxfp4,
+                group_sizes=[1, 1, 32],
+                x1_dtype=torch_npu.float4_e2m1fn_x2,
+                x2_dtype=torch_npu.float4_e2m1fn_x2,
+            )
+            return y_kc, y_mxfp4
+
+
+    # Prepare both sets of inputs outside forward, including dtype conversion and transfer.
+    M, B, K, N = 64, 2, 512, 128
+    x1_cpu = torch.zeros(M, B, K)
+    x1_cpu[:, :, 0] = 1.0
+    x1_kc = x1_cpu.to(torch.float8_e4m3fn).npu()
+    x2_kc = torch.ones(B, K, N).to(torch.float8_e5m2).npu()
+    s1_kc = torch.ones(M).npu()
+    s2_kc = torch.ones(N).npu()
+    expected_kc = torch.ones(M, B, N, dtype=torch.float16)
 
     M, B, K, N = 64, 16, 128, 256
-    x1_mxfp8 = torch.randn(M, B, K).to(torch.float8_e4m3fn).npu()
-    x2_mxfp8 = torch.randn(B, K, N).to(torch.float8_e4m3fn).npu()
-    s1_mxfp8 = torch.ones(M, B, K // 64, 2, dtype=torch.float8_e8m0fnu).npu()
-    s2_mxfp8 = torch.ones(B, K // 64, N, 2, dtype=torch.float8_e8m0fnu).npu()
-    y_mxfp8, y_mxfp4 = func(x1_mxfp8, x2_mxfp8, s1_mxfp8, s2_mxfp8)
-    print(y_mxfp8.shape, y_mxfp8.dtype, y_mxfp4.shape, y_mxfp4.dtype)
+    # Two FP4 values per byte, low nibble first: 0x02 encodes (1, 0), 0x22 encodes (1, 1).
+    x1_cpu = torch.zeros(M, B, K // 2, dtype=torch.uint8)
+    x1_cpu[:, :, 0] = 0x02
+    x1_mxfp4 = x1_cpu.npu()
+    x2_mxfp4 = torch.full((B, K, N // 2), 0x22, dtype=torch.uint8).npu()
+    s1_mxfp4 = torch.ones(M, B, K // 64, 2, dtype=torch.float8_e8m0fnu).npu()
+    s2_mxfp4 = torch.ones(B, K // 64, N, 2, dtype=torch.float8_e8m0fnu).npu()
+    expected_mxfp4 = torch.ones(M, B, N, dtype=torch.bfloat16)
+
+    model = MixedTQBMM().npu().eval()
+    backend = torchair.get_npu_backend(compiler_config=torchair.CompilerConfig())
+    compiled = torch.compile(model, backend=backend, fullgraph=True, dynamic=False)
+    inputs = (x1_kc, x2_kc, s1_kc, s2_kc,
+              x1_mxfp4, x2_mxfp4, s1_mxfp4, s2_mxfp4)
+    with torch.inference_mode():
+        eager_outputs = model(*inputs)
+        graph_outputs = compiled(*inputs)
+        for outputs in (eager_outputs, graph_outputs):
+            torch.testing.assert_close(outputs[0].cpu(), expected_kc, rtol=0, atol=0)
+            torch.testing.assert_close(outputs[1].cpu(), expected_mxfp4, rtol=0, atol=0)
+    print("PASS: K-C and MXFP4 in one Module/fullgraph")
     ```
