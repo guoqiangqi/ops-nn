@@ -136,6 +136,9 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
     uint8_t* pData = new (std::nothrow) uint8_t[data_len];
+    if (pData == nullptr) {
+        return FAILED;
+    }
     for (uint32_t i = 0; i < size; ++i) {
         uint32_t offset = i * GetDataTypeSize(data_type);
         if (data_type == ge::DT_FLOAT) {
