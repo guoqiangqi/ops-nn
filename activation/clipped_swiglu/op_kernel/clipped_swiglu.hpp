@@ -162,17 +162,26 @@ __aicore__ inline void ClippedSwigluBase<inType>::Process()
         }
     }
 
-    // group 未覆盖 batch 时，kernel 侧仅补零未覆盖行（与 grad 侧 ZeroInvalidRows 机制对齐）
-    SyncAll();
-    if (tl_->isGroup == 1 && realBatchSize_ < tl_->dimBatchSize) {
-        InitZeroBuffer();
-        ZeroInvalidRows();
+    // group 未覆盖 batch 时，kernel 侧仅补零未覆盖行（与 grad 侧 ZeroInvalidRows 机制对齐）。
+    // 非 group 路径核间无依赖，跳过 SyncAll，避免空闲核在屏障汇合（tiling 侧仅 group 分支设置 batch mode）
+    if (tl_->isGroup == 1) {
+        SyncAll();
+        if (realBatchSize_ < tl_->dimBatchSize) {
+            InitZeroBuffer();
+            ZeroInvalidRows();
+        }
     }
 }
 
 template <typename inType>
 __aicore__ inline void ClippedSwigluBase<inType>::CalTilingParam()
 {
+    // 非空但 sum=0 的 group_index（如 [0]）会得到 realBatchSize_=0，
+    // 此时计算切分退化：usedCoreNum_=0，所有核不进入计算循环，统一走 SyncAll 后的补零分支
+    if (realBatchSize_ == 0) {
+        usedCoreNum_ = 0;
+        return;
+    }
     // 前后排列
     if (tl_->isInterleaved == 0) {
         // 核间batch切分
