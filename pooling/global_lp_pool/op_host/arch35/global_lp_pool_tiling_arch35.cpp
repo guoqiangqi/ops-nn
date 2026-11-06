@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -184,6 +185,10 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "p", "GetAttrPointer<float>(0) returned nullptr"),
         return ge::GRAPH_FAILED);
     tc.p = *pPtr;
+    OP_CHECK_IF(!std::isfinite(tc.p) || tc.p == 0.0f,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "p",
+                                                         "p must be a finite non-zero value; 0, +inf, -inf and NaN are rejected"),
+                return ge::GRAPH_FAILED);
 
     OP_LOGD(ctx, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", Ops::Base::ToString(storageShape).c_str(),
             static_cast<int>(tc.dtype), tc.dimNum, tc.dtypeSize, tc.p);
@@ -256,6 +261,7 @@ ge::graphStatus ComputeAUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
 //   postBufSize   = CeilAlign(aUnit × maxDtypeSize, blockSize)
 //   aOnlyBytes    = P_post × postBufSize
 //   bytesPerRElem = (P_pre + P_pre_ext) × aUnit × maxDtypeSize
+//   ubAvailable   = ubSize − CACHE_BUF_UB_SIZE
 //   r_i_max       = (ubAvailable − aOnlyBytes) / bytesPerRElem
 // rUbFactorAlign: burst-tail R + split axis == LastR →
 //   multi-chunk: FloorAlign then rUbFactorAlign = rUbFactor
@@ -267,7 +273,8 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
     OP_CHECK_IF(ubAvailable <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "ubAvailable",
                                                          "ubSize=" + std::to_string(tc.ubSize) + " minus cacheBuf=" +
-                                                             std::to_string(CACHE_BUF_UB_SIZE) + " is not positive"),
+                                                             std::to_string(CACHE_BUF_UB_SIZE) +
+                                                             " is not positive"),
                 return ge::GRAPH_FAILED);
 
     const int64_t aUnit = tc.aUbFactorAlign; // × innerAProdAlign (=1)
@@ -600,7 +607,8 @@ static ge::graphStatus ComputeAraTiling(gert::TilingContext* ctx, TilingCtx& tc)
     OP_CHECK_IF(ubAvailable <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "ubAvailable",
                                                          "ubSize=" + std::to_string(tc.ubSize) + " minus cacheBuf=" +
-                                                             std::to_string(CACHE_BUF_UB_SIZE) + " is not positive"),
+                                                             std::to_string(CACHE_BUF_UB_SIZE) +
+                                                             " is not positive"),
                 return ge::GRAPH_FAILED);
     const int64_t coeff = tc.maxDtypeSize * ((P_PRE + P_PRE_EXT) + P_POST);
     OP_CHECK_IF(
