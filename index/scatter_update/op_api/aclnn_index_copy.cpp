@@ -486,7 +486,16 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (selfRef->IsEmpty() || index->IsEmpty()) {
-        *workspaceSize = 0;
+        // Empty indices skip updates, but out-of-place calls still need a copy of self.
+        if (!selfRef->IsEmpty() && copySelfRef) {
+            auto selfContiguous = l0op::Contiguous(selfRef, uniqueExecutor.get());
+            OP_CHECK(selfContiguous != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "selfContiguous is nullptr"),
+                     return ACLNN_ERR_INNER_NULLPTR);
+            auto viewCopyResult = l0op::ViewCopy(selfContiguous, outRef, uniqueExecutor.get());
+            OP_CHECK(viewCopyResult != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "viewCopyResult is nullptr"),
+                     return ACLNN_ERR_INNER_NULLPTR);
+        }
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

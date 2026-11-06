@@ -34,6 +34,18 @@ protected:
     static void TearDownTestCase() { std::cout << "index_copy_test TearDown" << std::endl; }
 };
 
+// Empty indices must still build the self-to-output copy for out-of-place calls.
+TEST_F(l2_index_copy_test, aclnnIndexCopy_empty_index)
+{
+    auto self = TensorDesc({5, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>(15, 2.0f));
+    auto index = TensorDesc({0}, ACL_INT64, ACL_FORMAT_ND);
+    auto source = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({5, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>(15, -7.0f));
+    auto ut = OP_API_UT(aclnnIndexCopy, INPUT(self, 0, index, source), OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+}
+
 // 基础用例
 TEST_F(l2_index_copy_test, Ascend950PR_9598_aclnnIndexCopy_base_case_1)
 {
