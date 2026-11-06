@@ -41,11 +41,12 @@ constexpr event_t FMP_EVT_WBS_DONE = static_cast<event_t>(0);
 //   - kL0 is taken directly from tiling (no per-chunk kL0 recomputation).
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
           bool isNHWCin = false, bool isNHWCout = false, bool IsHwMode = false>
-class Conv2dSmallKernelFmPartload : public Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type,
-                                                                        out1Type, isNHWCin, isNHWCout, IsHwMode> {
+class Conv2dSmallKernelFmPartload
+    : public Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                          ConvFormat::FRACTAL_Z, IsHwMode> {
 public:
     using BaseT = Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                               IsHwMode>;
+                                               ConvFormat::FRACTAL_Z, IsHwMode>;
     using L0cT = typename BaseT::L0cT;
     __aicore__ inline void Init(const Conv2DTilingData& tiling);
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
