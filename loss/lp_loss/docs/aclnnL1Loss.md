@@ -96,7 +96,7 @@ aclnnStatus aclnnL1Loss(
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">公式中的输入self。</td>
-      <td class="tg-0pky">shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。<br>支持空Tensor。<br>INT64由本接口内部的小算子组合实现，不经LpLoss kernel。</td>
+      <td class="tg-0pky">shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。<br>支持空Tensor。<br>INT64由本接口内部的小算子组合实现。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT64</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnL1Loss(
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">真实的标签</td>
-      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。<br>支持空Tensor。<br>INT64由本接口内部的小算子组合实现，不经LpLoss kernel。</td>
+      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。<br>支持空Tensor。<br>INT64由本接口内部的小算子组合实现。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT64</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -254,22 +254,29 @@ aclnnStatus aclnnL1Loss(
 ## 约束说明
 
 - LpLoss中p为计算loss的阶数，只支持p=1，aclnn API名称为aclnnL1Loss。
-- out为int64数据类型时，仅reduction=2时可用。
+- out为INT64数据类型时，仅reduction=2时可用。
 
-- 数据类型域的层级差异：本接口的数据类型域与底层LpLoss kernel（IR层）不同，使用时请勿混用两层口径。
-    - 本接口（aclnn层）：self与target推导后支持FLOAT、FLOAT16、INT64，以及BFLOAT16（按产品，见下）。其中INT64由本接口内部的小算子组合（Sub/Abs/ReduceSum）实现，**不经LpLoss kernel**。
-    - LpLoss kernel（IR层）：仅支持FLOAT16、BFLOAT16、FLOAT，且要求两输入的数据类型与shape完全相同。
-    - 两层均不支持COMPLEX64、COMPLEX128。
+- self与target推导后支持FLOAT、FLOAT16、INT64，以及BFLOAT16（按产品，见下）。其中INT64由本接口内部的小算子组合实现。
 
-- 产品间数据类型差异：
-    - <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：推导后支持FLOAT、FLOAT16、BFLOAT16、INT64。
-    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：推导后支持FLOAT、FLOAT16、INT64，**不支持BFLOAT16**（传入BFLOAT16将返回161002）。
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT系列产品</term>：推导后支持FLOAT、FLOAT16、BFLOAT16、INT64。
+<!-- end id7 -->
+<!-- npu="A3" id8 -->
+- <term>Atlas A3系列产品</term>：推导后支持FLOAT、FLOAT16、BFLOAT16、INT64。
+<!-- end id8 -->
+<!-- npu="910b" id9 -->
+- <term>Atlas A2系列产品</term>：推导后支持FLOAT、FLOAT16、BFLOAT16、INT64。
+<!-- end id9 -->
+<!-- npu="310p" id10 -->
+- <term>Atlas推理系列产品</term>：推导后支持FLOAT、FLOAT16、INT64，**不支持BFLOAT16**（传入BFLOAT16将返回161002）。
+<!-- end id10 -->
+<!-- npu="910" id11 -->
+- <term>Atlas训练系列产品</term>：推导后支持FLOAT、FLOAT16、INT64，**不支持BFLOAT16**（传入BFLOAT16将返回161002）。
+<!-- end id11 -->
 
 - 数据类型与shape的拒绝义务：参数说明中声明的数据类型域、数据格式域与维度范围为本接口的完整支持范围。超出声明范围的输入（未枚举的数据类型、维度大于8等）会被第一段接口拒绝并返回相应错误码；调用方不应依赖未声明组合的行为。
 
 - 输入输出重叠：不支持self、target与out的内存重叠（别名）。三者须为彼此独立的内存，本接口不提供原地（in-place）计算语义，也不对重叠做检测；传入重叠内存的行为未定义。
-
-- 错误码层级：上文“返回值”章节中的161001、161002为本aclnn接口（包装层）在第一段接口完成入参校验时返回的错误码。GE图模式下直接调用LpLoss kernel时，入参越界由Host侧InferShape与tiling校验拦截，返回GE图错误（GRAPH_FAILED）与EZ类运行时错误日志，不复用161001/161002。
 
 ## 调用示例
 
