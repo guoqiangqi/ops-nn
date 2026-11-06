@@ -1,7 +1,5 @@
 # aclnnDynamicBlockQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/dynamic_block_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -99,7 +97,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示算子输入的Tensor。对应公式中的`x`。</td>
-      <td>不支持空Tensor。</td>
+      <td>支持空Tensor。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>2-3</td>
@@ -159,7 +157,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化后的输出Tensor。对应公式中的`yOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape与`x`保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`x`保持一致。</li></ul></td>
       <td>INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>2-3</td>
@@ -169,7 +167,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化使用的scaleOut，对应公式中的`scaleOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>如果输入`x`的shape为[M, N]，输出`scaleOut`的shape维度为[ceil(M/rowBlockSize), ceil(N/colBlockSize)]；如果输入`x`的shape为[B, M, N]，输出`scaleOut`的shape维度为[B, ceil(M/rowBlockSize), ceil(N/colBlockSize)]。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果输入`x`的shape为[M, N]，输出`scaleOut`的shape维度为[ceil(M/rowBlockSize), ceil(N/colBlockSize)]；如果输入`x`的shape为[B, M, N]，输出`scaleOut`的shape维度为[B, ceil(M/rowBlockSize), ceil(N/colBlockSize)]。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-3</td>
@@ -200,6 +198,7 @@ aclnnStatus aclnnDynamicBlockQuant(
 
   <!-- npu="A3,910b" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - 参数`x`的数据类型仅支持FLOAT16、BFLOAT16。
     - 参数`roundModeOptional`只支持rint。
     - 参数`dstType`仅支持取值2，代表INT8。
     - 参数`rowBlockSize`仅支持取值1。
@@ -241,8 +240,8 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>传入的x、yOut或scaleOut为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="1">161002</td>
       <td>输入或输出数据格式或数据类型不在支持的范围之内。</td>
     </tr>
   </tbody></table>
@@ -498,11 +497,11 @@ aclnnStatus aclnnDynamicBlockQuant(
 
   void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
     auto size = GetShapeSize(shape);
-    std::vector<float> resultData(size, 0);
+    std::vector<int8_t> resultData(size, 0);
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
-      LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+      LOG_PRINT("result[%ld] is: %d\n", i, static_cast<int32_t>(resultData[i]));
     }
   }
 
@@ -560,8 +559,8 @@ aclnnStatus aclnnDynamicBlockQuant(
     aclTensor* y = nullptr;
     aclTensor* scale = nullptr;
 
-    std::vector<float> xHostData = {1, 2, 3, 4, 5, 6, 7, 8};
-    std::vector<float> yHostData(8, 0);
+    std::vector<aclFloat16> xHostData = {1, 2, 3, 4, 5, 6, 7, 8};
+    std::vector<int8_t> yHostData(8, 0);
     std::vector<float> scaleHostData = {0, 0, 0, 0};
 
     // 创建x aclTensor

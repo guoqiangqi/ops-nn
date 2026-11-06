@@ -16,6 +16,14 @@
 #include "ada_layer_norm_grad_tiling.h"
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "AdaLayerNormGrad", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 static const int64_t MERGE_BS_COMMON_LNG_BLOCK_BYTES = 32;
 static const int64_t MERGE_BS_COMMON_LNG_B32_DTYPE_SIZE = 4;
 static const int64_t MERGE_BS_COMMON_LNG_B16_ALIGN_FACTOR = 16;
@@ -36,7 +44,7 @@ static inline int64_t CommonCeilDiv(int64_t value, int64_t factor)
 
 bool AdaLayerNormGradMergeBSCommonTiling::IsCapable()
 {
-    if (commonParams.colSize > MERGE_BS_COMMON_LNG_MAX_COL) {
+    if (commonParams.isRegBase || commonParams.colSize > MERGE_BS_COMMON_LNG_MAX_COL) {
         OP_LOGI(context_,
                 "AdaLayerNormGradMergeBSCommonTiling: col value(=%ld) is not support now, "
                 "please check.",
@@ -84,10 +92,8 @@ ge::graphStatus AdaLayerNormGradMergeBSCommonTiling::DoOpTiling()
     // calculate ub tiling, row split ub
     int64_t ubFormer = CalculateUbFormer();
     OP_CHECK_IF((ubFormer <= 0),
-                OP_LOGE(context_,
-                        "TilingForAdaLayerNormGrad: ub former(=%ld) is not greater than 0 "
-                        "in common tiling, please check",
-                        ubFormer),
+                ReportTilingStageError(context_->GetNodeName(), "DoOpTiling: ubFormer is " + std::to_string(ubFormer) +
+                                                                    "; the remaining UB cannot fit one row of data"),
                 return ge::GRAPH_FAILED);
     int64_t ubLoopOfFormerBlock = Ops::Base::CeilDiv(blockFormer, ubFormer);
     int64_t ubLoopOfTailBlock = Ops::Base::CeilDiv(blockTail, ubFormer);
@@ -104,12 +110,12 @@ ge::graphStatus AdaLayerNormGradMergeBSCommonTiling::DoOpTiling()
 int64_t AdaLayerNormGradMergeBSCommonTiling::CalculateUbFormer()
 {
     int64_t maxUBSize = commonParams.ubSizePlatForm -
-                        td_.get_nlastRBufferBytes() * MERGE_BS_COMMON_LNG_NLAST_R_BUFFER_NUM - 1024; //除缓冲区外的内存
+                        td_.get_nlastRBufferBytes() * MERGE_BS_COMMON_LNG_NLAST_R_BUFFER_NUM - 1024; // 除缓冲区外的内存
     int64_t coff = colAlignM_ * MERGE_BS_COMMON_LNG_B32_DTYPE_SIZE * MERGE_BS_COMMON_LNG_WHOLE_BUFFER_NUM +
                    MERGE_BS_COMMON_LNG_B32_DTYPE_SIZE * MERGE_BS_COMMON_LNG_LAST_R_BUFFER_NUM +
                    MERGE_BS_COMMON_LNG_BLOCK_BYTES;
     int64_t curUbFormer = maxUBSize / coff;
-    for (; curUbFormer >= 0; curUbFormer--) { //迭代搜优
+    for (; curUbFormer >= 0; curUbFormer--) { // 迭代搜优
         int64_t wholeBufferBytes = curUbFormer * colAlignM_ * MERGE_BS_COMMON_LNG_B32_DTYPE_SIZE;
         int64_t blockFormerScaleBufferBytes = (CommonCeilDiv(curUbFormer, seq_) + 1) * colAlignM_ *
                                               MERGE_BS_COMMON_LNG_B32_DTYPE_SIZE;

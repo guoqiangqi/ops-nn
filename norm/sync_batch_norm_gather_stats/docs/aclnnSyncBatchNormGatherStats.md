@@ -1,7 +1,5 @@
 # aclnnSyncBatchNormGatherStats
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/sync_batch_norm_gather_stats)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -218,14 +216,14 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </table>
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：参数`totalSum`、`totalSquareSum`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：参数`totalSum`、`totalSquareSum`、`sampleCount`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口会完成入参校验，出现以下场景时报错：
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">

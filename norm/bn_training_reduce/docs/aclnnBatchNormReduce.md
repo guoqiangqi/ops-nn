@@ -1,7 +1,5 @@
 # aclnnBatchNormReduce
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/bn_training_reduce)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -218,7 +216,7 @@ aclnnStatus aclnnBatchNormReduce(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnBatchNormReduce默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnBatchNormReduce默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 

@@ -176,8 +176,8 @@ constexpr uint32_t ROW_FIVE_OFFSET = 5;
 constexpr uint32_t ROW_SIX_OFFSET = 6;
 constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 
-// 框架侧占位可以只预留32B（ttk正常），debugTool执行时需要预留16M
-constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
+// 当前模板不使用 workspace。
+constexpr uint32_t MINIMAL_WORKSPACE = 0;
 
 class SoftmaxGradTilingBase : virtual public Ops::NN::Optiling::TilingBaseClass {
 public:
@@ -220,6 +220,7 @@ protected:
     int64_t blockSize_{0};
     int64_t vlFp32_{0};
     int64_t vlFp16_{0};
+    bool isDav920x_{false};
 
     ge::DataType xDtype_{ge::DataType::DT_FLOAT};
     ge::DataType yDtype_{ge::DataType::DT_FLOAT};
