@@ -12,9 +12,13 @@
  * \file gelu_quant_infershape.cpp
  * \brief
  */
+#include <cstring>
+#include <string>
+#include <vector>
 #include "log/log.h"
 #include "op_common/op_host/util/shape_util.h"
 #include "register/op_impl_registry.h"
+#include "base/err_msg.h"
 #include "gelu_quant_tiling_base.h"
 
 using namespace ge;
@@ -47,7 +51,18 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
 {
     if (InferShapeCheck(context) == GRAPH_FAILED) {
-        OP_LOGE("GeluQuant", "[GeluQuant] InferShapeCheck failed.");
+        do {
+            if (context != nullptr && context->GetInputShape(0) == nullptr) {
+                OP_LOGE_WITH_INVALID_INPUT("GeluQuant", "x");
+            } else {
+                const std::string msgReason = (std::string(__func__) + ": " +
+                                               "InferShape context or output shape metadata is unavailable; check "
+                                               "operator registration and context construction.");
+                OP_LOGE_WITHOUT_REPORT("GeluQuant", "%s", msgReason.c_str());
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{"GeluQuant", msgReason.c_str()}));
+            }
+        } while (0);
         return GRAPH_FAILED;
     }
 
@@ -60,8 +75,26 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
         return GRAPH_SUCCESS;
     }
     const size_t inputRank = xShape->GetDimNum();
-    OP_CHECK_IF(inputRank == 0 || inputRank > MAX_INPUT_RANK,
-                OP_LOGE("GeluQuant", "input x rank %zu is outside supported range [1, %zu]", inputRank, MAX_INPUT_RANK),
+    auto attrs = context->GetAttrs();
+    const char* quantMode = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(optiling::QUANT_MODE_ATTR_INDEX);
+    bool dynamicMode = true;
+    if (quantMode != nullptr) {
+        if (std::strcmp(quantMode, "dynamic") == 0) {
+            dynamicMode = true;
+        } else if (std::strcmp(quantMode, "static") == 0) {
+            dynamicMode = false;
+        } else {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("GeluQuant", "quant_mode", quantMode,
+                                                  "The value of quant_mode must be [static, dynamic]");
+            return GRAPH_FAILED;
+        }
+    }
+    const size_t minInputRank = dynamicMode ? static_cast<size_t>(optiling::INPUT_MIN_DIMENSIONS) : 1;
+    OP_CHECK_IF(inputRank < minInputRank || inputRank > MAX_INPUT_RANK,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    "GeluQuant", "x", std::to_string(inputRank),
+                    dynamicMode ? "When quant_mode is dynamic, the shape dim of x must be greater than or equal to 2" :
+                                  "When quant_mode is static, the shape dim of x must be greater than or equal to 1"),
                 return GRAPH_FAILED);
     *yShape = *xShape;
     outScaleShape->SetDimNum(xShape->GetDimNum() - 1);
@@ -74,7 +107,10 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
 static ge::graphStatus GeluQuantInferDataType(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("GeluQuant", "[GeluQuant] GeluQuantInferDataType got context is nullptr.");
+        OP_LOGE_WITHOUT_REPORT("GeluQuant", "%s", "[GeluQuant] GeluQuantInferDataType got context is nullptr.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{"GeluQuant", "[GeluQuant] GeluQuantInferDataType got context is nullptr."}));
         return GRAPH_FAILED;
     }
     OP_LOGD(context, "GeluQuantInferDataType begin");
