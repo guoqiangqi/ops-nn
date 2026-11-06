@@ -122,7 +122,7 @@ cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mo
         <td>cube_math_type</td>
         <td>int</td>
         <td>可选</td>
-        <td>Cube单元计算逻辑：0 KEEP_DTYPE、1 ALLOW_FP32_DOWN_PRECISION、2 USE_FP16、3 USE_HF32。float32输入支持1/3（HF32）或2（FP16计算，结果转回float32）；不支持0。为None时float32默认3，float16/bfloat16默认0。</td>
+        <td>Cube单元计算逻辑：0 KEEP_DTYPE、1 ALLOW_FP32_DOWN_PRECISION、2 USE_FP16、3 USE_HF32。float32输入支持1/3（HF32）或2（FP16计算，结果转回float32），不支持0。为None时优先使用全局 torch_npu.npu.matmul.cube_math_type；未设置时按 torch.npu.matmul.allow_hf32 选择 USE_HF32/KEEP_DTYPE；显式传入时覆盖全局设置。</td>
         <td>int</td>
         <td>-</td>
     </tr>
