@@ -19,9 +19,9 @@
 
 - 算子功能：对输入 x 进行旋转变换和可选的 clamp 操作，再沿尾轴执行两级动态量化，
   输出低精度结果 y、FP32 一级尺度 level0_scale 和 E8M0 二级尺度 level1_scale。
-- 输入和属性沿用 [RotateQuantV2](../rotate_quant/docs/aclnnRotateQuantV2.md) 的 A5 接口，
+- 输入和属性沿用 [RotateQuantV2](../../../matmul/rotate_quant/docs/aclnnRotateQuantV2.md) 的 A5 接口，
   支持普通旋转和按 M 轴分组选择旋转矩阵。y 支持 FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2。
-- 两级量化的分块顺序参照 [DynamicDualLevelMxQuant](../../quant/dynamic_dual_level_mx_quant/README.md)。
+- 两级量化的分块顺序参照 [DynamicDualLevelMxQuant](../../../quant/dynamic_dual_level_mx_quant/README.md)。
   第一级沿原始尾轴每 512 个元素计算一个 FP32 尺度，归一化后再按每 32 个元素执行 MX 量化。
   两级块大小固定为 512、32，不增加公开属性。
 
@@ -310,7 +310,16 @@ ACLNN 中 `rot` 对应 `rotation`，`group_list` 对应 `groupList`，三路输�
 </table>
 
 ACLNN 先调用 `aclnnDualLevelRotateQuantGetWorkspaceSize` 获取 workspace 大小与执行器，
-再调用 `aclnnDualLevelRotateQuant`。编译和运行步骤参见[编译与运行样例](../../docs/zh/context/compile_and_run_sample.md)。
+再调用 `aclnnDualLevelRotateQuant`。
+
+算子位于 `experimental/matmul/dual_level_rotate_quant`，在项目根目录执行以下命令构建自定义算子包：
+
+```bash
+bash build.sh --pkg --experimental --soc=ascend950 --ops=dual_level_rotate_quant --vendor_name=custom
+```
+
+安装生成的自定义算子包后，编译和运行示例时使用包内导出的头文件和 `libcust_opapi.so`。
+通用步骤参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 示例支持输出类型 `fp4/e4m3/e5m2`，以及 `ordinary/count/cumsum/empty` 模式：
 

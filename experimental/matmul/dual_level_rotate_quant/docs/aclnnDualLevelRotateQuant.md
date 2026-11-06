@@ -235,7 +235,7 @@ $$
 
 ## 函数原型
 
-本算子采用[两段式接口](../../../docs/zh/context/two_phase_api.md)：
+本算子采用[两段式接口](../../../../docs/zh/context/two_phase_api.md)：
 先调用 `aclnnDualLevelRotateQuantGetWorkspaceSize` 获取所需 workspace 大小及执行器，
 再调用 `aclnnDualLevelRotateQuant` 执行。
 
@@ -441,7 +441,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
 
 - **返回值**
 
-返回 aclnnStatus 状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+返回 aclnnStatus 状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn_return_code.md)。
 本接口的主要返回情况如下：
 
 | 返回码 | 错误码 | 描述 |
@@ -468,7 +468,7 @@ aclnnStatus aclnnDualLevelRotateQuant(
 
 - **返回值**
 
-返回 aclnnStatus 状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+返回 aclnnStatus 状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn_return_code.md)。
 executor 为 nullptr，或 workspaceSize 非零而 workspace 为 nullptr 时，返回
 `ACLNN_ERR_PARAM_NULLPTR`（161001）。
 第二段接口提交任务后，读取输出或释放相关资源前应同步等待 Stream 上的任务完成。
@@ -565,7 +565,14 @@ $$
 ## 调用示例
 
 完整示例见 [test_aclnn_dual_level_rotate_quant.cpp](../examples/test_aclnn_dual_level_rotate_quant.cpp)。
-编译方式参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+算子源码位于 `experimental/matmul/dual_level_rotate_quant`，在项目根目录执行以下命令构建自定义算子包：
+
+```bash
+bash build.sh --pkg --experimental --soc=ascend950 --ops=dual_level_rotate_quant --vendor_name=custom
+```
+
+安装生成的自定义算子包后，使用包内导出的头文件和 `libcust_opapi.so` 编译示例。
+通用步骤参见[编译与运行样例](../../../../docs/zh/context/compile_and_run_sample.md)。
 
 示例使用 FLOAT16 输入，N=576、K=64，通过命令行选择输出类型和模式：
 
