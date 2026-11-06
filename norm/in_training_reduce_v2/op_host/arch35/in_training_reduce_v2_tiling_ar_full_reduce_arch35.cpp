@@ -64,6 +64,9 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
     if (dataType == ge::DT_FLOAT16) {
         elemSize = FP16_BYTE;
     }
+    if (r == 1) {
+        return DoR1Tiling(static_cast<uint64_t>(elemSize));
+    }
 
     const uint64_t rValue = static_cast<uint64_t>(r);
     const uint64_t elemSizeValue = static_cast<uint64_t>(elemSize);
@@ -168,6 +171,41 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
     td_.outputBufferBytes = outputBufferBytes;
     td_.scratchBufferBytes = scratchBufferBytes;
     td_.partialBufferBytes = 0;
+    return true;
+}
+
+// With one element per reduction, all N*C rows form a contiguous elementwise
+// operation. Pack rows into vectors instead of padding/reducing each row.
+bool INTrainingReduceV2ARFullReduceTiling::DoR1Tiling(uint64_t elemSize)
+{
+    const uint64_t usable = aicoreParams_.ubSize - RESERVE_FOR_ALIGN;
+    const uint64_t vectorElements = static_cast<uint64_t>(vlfp32);
+    const uint64_t bytesPerElement = DOUBLE_BUFFER_COUNT * (elemSize + REDUCE_OUTPUT_COUNT * sizeof(float));
+    const uint64_t maxTileElements = usable / bytesPerElement / vectorElements * vectorElements;
+    OP_CHECK_IF(maxTileElements == 0,
+                OP_LOGE(GetNodeName(), "R=1 input/output buffers exceed UB capacity: usable=%lu", usable),
+                return false);
+    const uint64_t balancedElements = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalRows_, aicoreParams_.blockDim),
+                                                           vectorElements);
+    const uint64_t maxLoopElements = std::numeric_limits<uint16_t>::max() * vectorElements;
+    const uint64_t tileElements = std::min({maxTileElements, balancedElements, maxLoopElements});
+    const uint64_t totalTiles = Ops::Base::CeilDiv(totalRows_, tileElements);
+    const uint64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, aicoreParams_.blockDim);
+    blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
+
+    td_.numN = a1;
+    td_.numC = a0;
+    td_.numR = 1;
+    td_.cInner = static_cast<int64_t>(tileElements);
+    td_.cOuter = static_cast<int64_t>(totalTiles);
+    td_.cTail = static_cast<int64_t>(totalRows_ - (totalTiles - 1) * tileElements);
+    td_.perCoreCnt = static_cast<int64_t>(tilesPerCore);
+    td_.totalRows = static_cast<int64_t>(totalRows_);
+    td_.totalElements = static_cast<int64_t>(totalElements_);
+    td_.totalTiles = static_cast<int64_t>(totalTiles);
+    // Full vector loads, including the last partial vector, stay inside UB.
+    td_.inputBufferBytes = tileElements * elemSize;
+    td_.outputBufferBytes = tileElements * sizeof(float);
     return true;
 }
 

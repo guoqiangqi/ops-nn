@@ -54,6 +54,28 @@ __simd_callee__ inline void ReduceFullAR(RegTensor<float>& result, RegTensor<flo
 }
 
 template <typename T_X>
+__simd_vf__ inline void CalculateR1Vf(__ubuf__ T_X* xUb, __ubuf__ float* sumUb, __ubuf__ float* squareUb,
+                                      uint32_t count, uint16_t loops)
+{
+    RegTensor<float> value;
+    RegTensor<float> square;
+    for (uint16_t i = 0; i < loops; ++i) {
+        MaskReg valid = UpdateMask<float>(count);
+        const uint32_t offset = static_cast<uint32_t>(i) * VL_FP32;
+        if constexpr (IsSameType<T_X, float>::value) {
+            AscendC::Reg::LoadAlign(value, xUb + offset);
+        } else {
+            RegTensor<T_X> input;
+            AscendC::Reg::LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(input, xUb + offset);
+            AscendC::Reg::Cast<float, T_X, castTraitB162B32>(value, input, valid);
+        }
+        Mul(square, value, value, valid);
+        AscendC::Reg::StoreAlign(sumUb + offset, value, valid);
+        AscendC::Reg::StoreAlign(squareUb + offset, square, valid);
+    }
+}
+
+template <typename T_X>
 class INTrainingReduceV2ARFullReduce {
 public:
     using TSum = float; // 输出恒 fp32
@@ -102,6 +124,9 @@ public:
         pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER_NUM, inputBufferBytes_);
         pipe_.InitBuffer(outQueueSum_, DOUBLE_BUFFER_NUM, outputBufferBytes_);
         pipe_.InitBuffer(outQueueSquareSum_, DOUBLE_BUFFER_NUM, outputBufferBytes_);
+        if (numR_ == 1) {
+            return;
+        }
         pipe_.InitBuffer(binaryAddBuf_, scratchBufferBytes_);
         pipe_.InitBuffer(squareBinaryAddBuf_, scratchBufferBytes_);
     }
@@ -121,6 +146,10 @@ public:
     {
         if (isSubRTiling_ != 0) {
             ProcessSubR();
+            return;
+        }
+        if (numR_ == 1) {
+            ProcessR1();
             return;
         }
         const int64_t totalCnt = totalTiles_;
@@ -152,6 +181,40 @@ public:
     }
 
 private:
+    __aicore__ inline void ProcessR1()
+    {
+        const int64_t startIndex = blockIdx_ * perCoreCnt_;
+        if (startIndex >= totalTiles_) {
+            return;
+        }
+        const int64_t remaining = totalTiles_ - startIndex;
+        const int64_t endIndex = startIndex + (perCoreCnt_ < remaining ? perCoreCnt_ : remaining);
+        for (int64_t tile = startIndex; tile < endIndex; ++tile) {
+            const int64_t offset = tile * cInner_;
+            const uint32_t count = static_cast<uint32_t>(tile == totalTiles_ - 1 ? cTail_ : cInner_);
+            // A single packed DMA replaces one padded DMA block per output row.
+            CopyInX(offset, 1, count, count);
+            LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
+            LocalTensor<TSum> sumLocal = outQueueSum_.AllocTensor<TSum>();
+            LocalTensor<TSum> squareSumLocal = outQueueSquareSum_.AllocTensor<TSum>();
+            CalculateR1(xLocal, sumLocal, squareSumLocal, count);
+            inQueueX_.FreeTensor(xLocal);
+            outQueueSum_.EnQue(sumLocal);
+            outQueueSquareSum_.EnQue(squareSumLocal);
+            CopyOutSumSquareSum(offset, count);
+        }
+    }
+
+    __aicore__ inline void CalculateR1(const LocalTensor<T_X>& xLocal, LocalTensor<TSum>& sumLocal,
+                                       LocalTensor<TSum>& squareSumLocal, uint32_t count)
+    {
+        __ubuf__ T_X* xUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ float* sumUb = (__ubuf__ float*)sumLocal.GetPhyAddr();
+        __ubuf__ float* squareUb = (__ubuf__ float*)squareSumLocal.GetPhyAddr();
+        const uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
+        asc_vf_call<CalculateR1Vf<T_X>>(xUb, sumUb, squareUb, count, loops);
+    }
+
     __aicore__ inline void CopyInX(int64_t offset, uint32_t cnt, uint32_t r, uint32_t rAlign)
     {
         LocalTensor<T_X> xLocal = inQueueX_.AllocTensor<T_X>();

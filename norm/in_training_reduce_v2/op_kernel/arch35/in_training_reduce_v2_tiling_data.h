@@ -23,9 +23,9 @@ struct INTrainingReduceV2ARFullReduceTilingData {
     int64_t numC;               // C 轴（a0）
     int64_t numR;               // 规约轴长度 R = H*W（5D: D*H*W）
     uint64_t rAlign;            // R 按 dtype 元素宽度 32B 对齐后的长度
-    int64_t cInner;             // 单 tile 内一次处理的 C 行数（sub-R 分块路径恒为 1）
-    int64_t cOuter;             // C 轴切分的外层块数
-    int64_t cTail;              // C 轴尾块长度
+    int64_t cInner;             // 单 tile 的 C 行数；R=1 时为展平 N*C 后的元素数；sub-R 恒为 1
+    int64_t cOuter;             // C 轴块数；R=1 时为展平 N*C 后的块数
+    int64_t cTail;              // C 轴尾块长度；R=1 时为展平 N*C 后的尾块长度
     uint64_t binaryAddQuotient; // 小于 rAlign 的最大 2 的幂（pairwise 折叠点）
     int64_t perCoreCnt;         // 平均每个核处理的 tile 数
     // ---- sub-R 分块路径（R 超单次 UB 容量时启用）----
@@ -40,7 +40,7 @@ struct INTrainingReduceV2ARFullReduceTilingData {
     uint64_t tailChunks;         // 末组的 chunk 数 = numChunks - (numGroups-1)*chunksPerGroup
     int64_t totalRows;           // N*C，由 host 做溢出校验后下发
     int64_t totalElements;       // N*C*R，由 host 做溢出校验后下发
-    int64_t totalTiles;          // full-load 路径的 N*cOuter；sub-R 路径等于 totalRows
+    int64_t totalTiles;          // full-load: N*cOuter；R=1: cOuter；sub-R: totalRows
     uint64_t inputBufferBytes;   // inQueueX 单 buffer 字节数
     uint64_t outputBufferBytes;  // sum/square_sum 各自单 buffer 字节数
     uint64_t scratchBufferBytes; // full-load 路径每个 binary-add scratch 的字节数
