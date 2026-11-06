@@ -27,6 +27,23 @@ protected:
     static void TearDownTestCase() { cout << "layer_norm_with_impl_mode_test TearDown" << endl; }
 };
 
+TEST_F(l2_layer_norm_test_with_impl_mode, ascend910B2_aclnnLayerNormWithImplMode_epsilon_boundary)
+{
+    auto inputDesc = TensorDesc({2, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-0.1, 0.1);
+    auto weightDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 1);
+    auto biasDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 0);
+    auto normalizedShape = IntArrayDesc(vector<int64_t>{16});
+    auto outputDesc = TensorDesc({2, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto meanDesc = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rstdDesc = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    for (double eps : {-1.0, 0.0, 1e-6}) {
+        auto ut = OP_API_UT(aclnnLayerNormWithImplMode, INPUT(inputDesc, normalizedShape, weightDesc, biasDesc, eps),
+                            OUTPUT(outputDesc, meanDesc, rstdDesc), 0);
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), eps < 0.0 ? ACLNN_ERR_PARAM_INVALID : ACL_SUCCESS);
+    }
+}
+
 // float16 keep_fp16 mode, cpu not support all keep_fp16 calculation
 TEST_F(l2_layer_norm_test_with_impl_mode, ascend910B2_aclnnLayerNormWithImplMode_float16_nd_float16_nd)
 {

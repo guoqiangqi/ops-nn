@@ -330,8 +330,10 @@ inline static bool IsV4SocCheck(const aclTensor* input, const aclTensor* weight,
 static aclnnStatus CheckParamsWithImplMode(const aclTensor* input, const aclIntArray* normalizedShape,
                                            const aclTensor* weightOptional, const aclTensor* biasOptional,
                                            const aclTensor* out, const aclTensor* meanOutOptional,
-                                           const aclTensor* rstdOutOptional, int32_t implMode)
+                                           const aclTensor* rstdOutOptional, double eps, int32_t implMode)
 {
+    // A negative epsilon can make variance + epsilon negative and silently produce NaN outputs.
+    CHECK_RET(eps >= 0.0, ACLNN_ERR_PARAM_INVALID);
     // 1. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckInputDtype(input, weightOptional, biasOptional), ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输出的数据类型是否在API支持的数据类型范围之内
@@ -382,7 +384,7 @@ aclnnStatus aclnnLayerNormWithImplModeGetWorkspaceSize(const aclTensor* input, c
 
     // 固定写法，参数检查
     auto ret = CheckParamsWithImplMode(input, normalizedShape, weightOptional, biasOptional, out, meanOutOptional,
-                                       rstdOutOptional, implMode);
+                                       rstdOutOptional, eps, implMode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 根据input_shape和normalizedShape的关系获取非reduce轴和reduce轴的shape

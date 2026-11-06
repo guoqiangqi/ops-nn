@@ -161,7 +161,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
     <tr>
       <td>eps (double)</td>
       <td>Input</td>
-      <td>Value added to the denominator to ensure numerical stability. Corresponds to `eps` in the formula.</td>
+      <td>Value added to the denominator to ensure numerical stability. Corresponds to `eps` in the formula. Must be greater than or equal to 0; otherwise, 161002 is returned.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -389,7 +389,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
     <tr>
       <td>eps (double)</td>
       <td>Input</td>
-      <td>Value added to the denominator to ensure numerical stability. Corresponds to `eps` in the corresponding formula.</td>
+      <td>Value added to the denominator to ensure numerical stability. Corresponds to `eps` in the corresponding formula. Must be greater than or equal to 0; otherwise, 161002 is returned.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

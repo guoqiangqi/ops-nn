@@ -159,7 +159,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
     <tr>
       <td>eps（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。</td>
+      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。取值须大于等于0，否则返回161002。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -387,7 +387,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
     <tr>
       <td>eps（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。</td>
+      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。取值须大于等于0，否则返回161002。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
