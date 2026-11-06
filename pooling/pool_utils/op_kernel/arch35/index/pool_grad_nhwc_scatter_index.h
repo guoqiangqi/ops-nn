@@ -175,7 +175,7 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, 
 __aicore__ inline void DoMulCNhwc(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
                                   __local_mem__ T2* argmaxAddr, AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
                                   uint32_t argmaxMaskCount, int64_t curHIndex, int64_t curWIndex, int32_t wOutputActual,
-                                  int32_t hOutputActual, int32_t cOutputAligned, int32_t cOffset, int32_t nOffset,
+                                  int32_t hOutputActual, int32_t cOutputAligned, int32_t cOutput, int32_t nOffset,
                                   int32_t cOutputActual, AscendC::Reg::RegTensor<T3>& wOutputConstReg)
 {
     AscendC::Reg::RegTensor<PoolUtils::Compute::computeType> gradReg;
@@ -189,12 +189,13 @@ __aicore__ inline void DoMulCNhwc(__local_mem__ PoolUtils::Compute::computeType*
     PoolUtils::Compute::GetConCurrentInput<T1, T2, T3>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex,
                                                        pregT1, pregT2);
     if constexpr (VER == VER_NORMAL) {
-        PoolUtils::Compute::TransHWC2HW<T3>(argmaxReg, cOutputActual);
+        // cOutput 为完整通道数，用于还原 (h*W+w)*C+c；块内通道偏移固定为 0。
+        PoolUtils::Compute::TransHWC2HW<T3>(argmaxReg, cOutput);
     }
     AscendC::Reg::RegTensor<int32_t> hIndexReg;
     AscendC::Reg::RegTensor<int32_t> wIndexReg;
     IndexConvNhwc<T3, 1>(argmaxReg, hIndexReg, wIndexReg, wOutputConstReg, curHIndex, curWIndex, wOutputActual,
-                         cOutputAligned, cOffset, nOffset, cOutputActual);
+                         cOutputAligned, 0, nOffset, cOutputActual);
     uint32_t argmaxMask = argmaxMaskCount;
     AscendC::Reg::MaskReg pregArgmax = AscendC::Reg::UpdateMask<int32_t>(argmaxMask);
     if constexpr (IS_CHECK_RANGE == 1) {
