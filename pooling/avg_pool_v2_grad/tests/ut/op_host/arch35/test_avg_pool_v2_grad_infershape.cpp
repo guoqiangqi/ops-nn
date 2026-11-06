@@ -231,6 +231,13 @@ TEST_F(AvgPoolV2GradInfershape, fail_negative_ksize_first_dim)
                                        true, 0, ge::GRAPH_FAILED, "");
 }
 
+TEST_F(AvgPoolV2GradInfershape, fail_negative_ksize_second_dim)
+{
+    ExecuteAvgPoolV2GradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT16,
+                                       "NCHW", "CALCULATED", {1, -1, 2, 2}, {1, 1, 2, 2}, {0, 0, 0, 0}, false, false,
+                                       true, 0, ge::GRAPH_FAILED, "");
+}
+
 TEST_F(AvgPoolV2GradInfershape, fail_negative_stride_last_dim)
 {
     ExecuteAvgPoolV2GradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT16,
