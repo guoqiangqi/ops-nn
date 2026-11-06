@@ -106,8 +106,6 @@ public:
     __aicore__ inline void SetL2CacheHint();
 
 private:
-    using CoreTiling = wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWSingleBlockCoreTilingData;
-
     __aicore__ inline void InitMmad();
     __aicore__ inline void CopyInA1(uint64_t aOffset);
     __aicore__ inline void CopyInB1(uint64_t bOffset);
@@ -118,8 +116,8 @@ private:
     __aicore__ inline void MmadCompute();
     __aicore__ inline void CopyScaleL1(uint64_t nOffset);
     __aicore__ inline void FixpipeOut(uint64_t cOffset);
-    __aicore__ inline void Iterate(const CoreTiling& coreTiling);
-    __aicore__ inline void GetTensorC(const CoreTiling& coreTiling);
+    __aicore__ inline void Iterate(uint64_t aOffset, uint64_t bOffset, uint64_t nOffset);
+    __aicore__ inline void GetTensorC(uint64_t cOffset, uint64_t nOffset);
 
     const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams* tiling_ = nullptr;
     GlobalTensor<xType> aGlobal_;
@@ -212,19 +210,23 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     if ASCEND_IS_AIV {
         return;
     }
-    uint32_t blockIdx = GetBlockIdx();
-    if (blockIdx >= 8) {
+    uint64_t blockIdx = GetBlockIdx();
+    uint64_t mBlockCnt = CeilDiv(static_cast<uint64_t>(tiling_->m), static_cast<uint64_t>(tiling_->baseM));
+    uint64_t nBlockCnt = CeilDiv(static_cast<uint64_t>(tiling_->n), static_cast<uint64_t>(tiling_->baseN));
+    if (blockIdx >= mBlockCnt * nBlockCnt) {
         return;
     }
-    const auto& coreTiling = tiling_->coreParams[blockIdx];
-    singleM_ = coreTiling.singleM;
-    singleN_ = coreTiling.singleN;
+    uint64_t mOffset = (blockIdx / nBlockCnt) * tiling_->baseM;
+    uint64_t nOffset = (blockIdx % nBlockCnt) * tiling_->baseN;
+    uint64_t remainingM = tiling_->m - mOffset;
+    uint64_t remainingN = tiling_->n - nOffset;
+    singleM_ = remainingM < tiling_->baseM ? remainingM : tiling_->baseM;
+    singleN_ = remainingN < tiling_->baseN ? remainingN : tiling_->baseN;
     singleK_ = tiling_->k;
-    if (singleM_ == 0 || singleN_ == 0) {
-        return;
-    }
-    Iterate(coreTiling);
-    GetTensorC(coreTiling);
+    uint64_t aOffset = aTrans ? mOffset : mOffset * singleK_;
+    uint64_t bOffset = bTrans ? nOffset * singleK_ : nOffset;
+    Iterate(aOffset, bOffset, nOffset);
+    GetTensorC(mOffset * tiling_->n + nOffset, nOffset);
 }
 
 LOCAL_TEMPLATE_OUTLINE_PARAMS
@@ -428,12 +430,12 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 
 LOCAL_TEMPLATE_OUTLINE_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Iterate(
-    const CoreTiling& coreTiling)
+    uint64_t aOffset, uint64_t bOffset, uint64_t nOffset)
 {
-    CopyInA1(coreTiling.aOffset);
-    CopyInB1(coreTiling.bOffset);
+    CopyInA1(aOffset);
+    CopyInB1(bOffset);
     if constexpr (hasBias) {
-        CopyInBiasL1(coreTiling.nOffset);
+        CopyInBiasL1(nOffset);
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(L1_MTE2_MTE1_FLAG);
     AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(L1_MTE2_MTE1_FLAG);
@@ -455,12 +457,12 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 
 LOCAL_TEMPLATE_OUTLINE_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::GetTensorC(
-    const CoreTiling& coreTiling)
+    uint64_t cOffset, uint64_t nOffset)
 {
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
-        CopyScaleL1(coreTiling.nOffset);
+        CopyScaleL1(nOffset);
     }
-    FixpipeOut(coreTiling.cOffset);
+    FixpipeOut(cOffset);
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
     }

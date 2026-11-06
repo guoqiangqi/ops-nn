@@ -684,22 +684,6 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
     tilingData_->bL1ByteOffset = static_cast<uint32_t>(aL1Bytes);
     tilingData_->scaleL1ByteOffset = static_cast<uint32_t>(aL1Bytes + bL1Bytes);
     tilingData_->biasL1ByteOffset = static_cast<uint32_t>(aL1Bytes + bL1Bytes + scaleL1Bytes);
-
-    uint64_t totalCnt = runInfo_.mBlockCnt * runInfo_.nBlockCnt;
-    for (uint32_t coreIdx = 0; coreIdx < NUM_EIGHT; ++coreIdx) {
-        if (coreIdx >= totalCnt) {
-            continue;
-        }
-        auto& coreTiling = tilingData_->coreParams[coreIdx];
-        uint64_t mOffset = (coreIdx / runInfo_.nBlockCnt) * runInfo_.baseM;
-        uint64_t nOffset = (coreIdx % runInfo_.nBlockCnt) * runInfo_.baseN;
-        coreTiling.singleM = static_cast<uint32_t>(std::min(runInfo_.baseM, matmulInfoPtr_->mSize - mOffset));
-        coreTiling.singleN = static_cast<uint32_t>(std::min(runInfo_.baseN, matmulInfoPtr_->nSize - nOffset));
-        coreTiling.aOffset = matmulInfoPtr_->transA ? mOffset : mOffset * kSize;
-        coreTiling.bOffset = matmulInfoPtr_->transB ? nOffset * kSize : nOffset;
-        coreTiling.cOffset = mOffset * matmulInfoPtr_->nSize + nOffset;
-        coreTiling.nOffset = nOffset;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
