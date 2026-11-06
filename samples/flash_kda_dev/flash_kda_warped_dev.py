@@ -51,7 +51,7 @@ from cannbotdsl.ops.sync import (
 from cannbotdsl.ring_buffer import (
     RingBuffer,
 )
-from .flash_kda_metadata import (
+from .flash_kda_metadata_dev import (
     ABI_VERSION,
     HEADER_ABI_VERSION,
     HEADER_BATCH,
@@ -71,7 +71,7 @@ from .flash_kda_metadata import (
     WARPED_VALUE_SPLITS,
     WORKSPACE_SLOTS,
 )
-from .flash_kda_staged import (
+from .flash_kda_staged_dev import (
     CHUNK_SIZE,
     STAGE2_BOUNDARY_FLAG_ID,
     StageOneVector,
