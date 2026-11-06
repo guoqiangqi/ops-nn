@@ -698,9 +698,11 @@ TEST(QuantBatchMatmulV3Checker960, Hif4GroupValidationRejectsMissingScaleAndWron
     auto input = MakeHif4Info();
     const gert::Shape scale({3, 48, 1});
     const gert::StorageShape token({16, 3, 1}, {16, 3, 1});
+    const gert::Shape x1Shape({16, 130});
+    const gert::Shape x2Shape({130, 48});
     QuantBatchMatmulV3CheckerArch9201 valid(nullptr, input);
-    EXPECT_TRUE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, {130, 16, 130, 48}));
-    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, nullptr, {130, 16, 130, 48}));
+    EXPECT_TRUE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {130, 16, 130, 48}));
+    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, nullptr, x1Shape, x2Shape, {130, 16, 130, 48}));
     for (int axis = 0; axis < 3; ++axis) {
         auto invalid = input;
         if (axis == 0) {
@@ -713,10 +715,10 @@ TEST(QuantBatchMatmulV3Checker960, Hif4GroupValidationRejectsMissingScaleAndWron
             invalid.groupSizeK = 32;
         }
         QuantBatchMatmulV3CheckerArch9201 checker(nullptr, invalid);
-        EXPECT_FALSE(checker.CheckInputValidInHif4PerGroupMode(scale, &token, {130, 16, 130, 48}));
+        EXPECT_FALSE(checker.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {130, 16, 130, 48}));
     }
-    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, {129, 16, 130, 48}));
-    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, {130, 16, 129, 48}));
+    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {129, 16, 130, 48}));
+    EXPECT_FALSE(valid.CheckInputValidInHif4PerGroupMode(scale, &token, x1Shape, x2Shape, {130, 16, 129, 48}));
 }
 
 class QuantBatchMatmulV3StreamK960 : public testing::Test {
