@@ -678,12 +678,30 @@ class ChunkMatmul:
         mem_copy(dst_ring_buffer, c_tile, options=copy_options(unit_flag=3))
 
 
+    @staticmethod
+    def _pair_inverse_compact_view(root, outer_size: int, contract_size: int):
+        return reinterpret(root, layout=make_layout((outer_size, contract_size)), data_format="nz", physical_layout=make_layout((contract_size // 16, outer_size // 16, 16, 16)))
+
+    @staticmethod
+    def _pair_inverse_fractal_block(slot, outer_block: int, contract_block: int):
+        outer_blocks = slot.shape[0] // DIAGONAL_BLOCK_SIZE
+        fractal = contract_block * outer_blocks + outer_block
+        return reinterpret(slot, layout=make_layout((16, 16)), offset=fractal * 512, data_format="nz", physical_layout=make_layout((1, 1, 16, 16)))
+
     def compose_chunk_inverse64(self, identity):
         negative = self.negative_kkt_l1
         diagonal = self.tile_inv_l1
-        self.issue_odd_lower_even_inv_full64(negative, diagonal)
-        self.begin_mmad_raw_l0ab_db_packed64(self.raw_l0c_aux, init_c=True, unit_flag=3)
-        self.publish_inverse_product_fp16_l1(self.inverse_product_l1, self.raw_l0c_aux)
+        # Only T0/T1 are consumed: one complete M32N32K16 product.
+        left = self._pair_inverse_compact_view(self.raw_l0a_db.next_write(), 32, 16)
+        raw_right = self.l0b_recurrent.next_write().reinterpret(layout=self.raw_operand_layout, dtype=dtypes.float16, data_format="nz")
+        right = self._pair_inverse_compact_view(raw_right, 32, 16)
+        for pair in range_constexpr(2):
+            mem_copy(self._pair_inverse_fractal_block(left, pair, 0), tile_slice(negative, (16, 16), (pair * 2 + 1, pair * 2)))
+            mem_copy(self._pair_inverse_fractal_block(right, pair, 0), tile_slice(diagonal, (16, 16), (pair * 2, pair * 2)).permute(1, 0))
+        first_c = self._pair_inverse_compact_view(self.raw_l0c_aux, 32, 32)
+        matmul(first_c, self._pair_inverse_compact_view(self.raw_l0a_db.next_read(), 32, 16), right, init=True, unit_flag=3)
+        power = self._pair_inverse_compact_view(self.inverse_product_l1, 32, 32)
+        mem_copy(power, first_c, options=copy_options(unit_flag=3))
         left = self.raw_l0a_db.next_write()
         right = self.l0b_recurrent.next_write().reinterpret(layout=self.raw_operand_layout, dtype=dtypes.float16, data_format='nz')
         self.raw_l0b_pending.append(reinterpret(right, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), data_format="nz"))
@@ -693,10 +711,11 @@ class ChunkMatmul:
             target = reinterpret(left, layout=make_layout((DIAGONAL_BLOCK_SIZE, DIAGONAL_BLOCK_SIZE)), offset=self.l0_matrix_block_offset_elems(block, block) * 2, physical_layout=make_layout(((DIAGONAL_BLOCK_SIZE + 15) // 16, (DIAGONAL_BLOCK_SIZE + 15) // 16, 16, 16), stride=left.physical_layout.stride))
             mem_copy(target, source)
         mem_copy(reinterpret(right, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), data_format="nz"), (identity).permute(1, 0))
-        self._load_packed16_pair_to_full64_l0b_trans_with_gap(
-            self.inverse_product_l1, right, dst_offset_elems=4 * 256,
-            dst_gap_fractals=self.c64_odd_even_pair_dst_gap_fractals(),
-        )
+        # Keep the full64 second composition, including exact zero off-diagonals.
+        # Persistent consumes the entire resident inverse, unlike staged pair-W/U.
+        right_full = self._pair_inverse_compact_view(right, 64, 64)
+        for pair in range_constexpr(2):
+            mem_copy(self._pair_inverse_fractal_block(right_full, pair * 2, pair * 2 + 1), tile_slice(power, (16, 16), (pair, pair)).permute(1, 0))
         self.begin_mmad_raw_l0ab_db_packed64(self.raw_l0c_main, init_c=True, unit_flag=3)
         # The BF16 resident publication below consumes the same completion last.
         mem_copy(self.packed_inv64_l1, self.raw_l0c_main, options=copy_options(unit_flag=2))
