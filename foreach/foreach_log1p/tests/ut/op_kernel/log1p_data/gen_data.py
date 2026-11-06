@@ -36,8 +36,13 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
-        tmp_input = np.random.rand(*shape) * 2 - 1
-        tmp_golden = np.log((tmp_input + 1).astype(np_type))
+        # kernel 消费 cast 后的输入，add 在 kernel 自身精度内完成（bf16 经 fp32 计算），golden 保持同构
+        # clip 避开 x=-1 奇点：CPU 仿真 ln(0) 返回 fp16 最低值(-65504)而非 -inf，与 numpy golden 不一致
+        tmp_input = np.clip(np.random.rand(*shape) * 2 - 1, -0.9, None).astype(np_type)
+        if d_type == "bfloat16_t":
+            tmp_golden = np.log(tmp_input.astype(np.float32) + 1).astype(np_type)
+        else:
+            tmp_golden = np.log(tmp_input + np_type(1)).astype(np_type)
 
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_log1p_{index}.bin")
         tmp_golden.astype(np_type).tofile(

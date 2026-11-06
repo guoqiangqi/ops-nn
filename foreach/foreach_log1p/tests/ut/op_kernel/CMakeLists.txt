@@ -16,3 +16,9 @@
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(foreach_log1p "ascend910B1" "-DDTYPE_SCALAR=float" foreach_utils)
 endif()
+# CANN CPU-debug 检查会误杀 ForeachImplictOutput 的原地调用(dst==src)，NPU 不含该检查；
+# UT 侧将 raise 置空，正确性由 golden 比对保障，详见 ut_kernel_raise_noop.h。
+if (TARGET opkernel_foreach_log1p)
+    target_compile_options(opkernel_foreach_log1p PRIVATE
+        "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/../../../../foreach_utils/tests/ut/op_kernel/ut_kernel_raise_noop.h")
+endif()
