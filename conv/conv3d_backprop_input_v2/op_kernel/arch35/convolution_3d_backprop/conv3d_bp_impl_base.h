@@ -207,8 +207,6 @@ public:
         DEFINE_STUCT_FIELD(ubLocalTensor, nzVecTensor_);
         DEFINE_STUCT_FIELD(LocalTensor<float>, castVecTensor_);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::IndexT>, idxVecTensor_);
-        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::IndexT>, idxVselrTensor_);
-        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::IndexT>, idxVscatterTensor_);
         DEFINE_STUCT_FIELD(LocalTensor<uint32_t>, maskVecTensor_);
         DEFINE_STUCT_FIELD(LoadData2DParamsV2, load2dv2_);
         DEFINE_STUCT_FIELD(uint64_t, dkHkWk_);

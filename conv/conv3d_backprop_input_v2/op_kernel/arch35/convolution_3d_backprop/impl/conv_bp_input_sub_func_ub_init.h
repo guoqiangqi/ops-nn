@@ -55,29 +55,16 @@ __aicore__ inline void InitUbByteSize(Intf* self)
                 GROUP_UB_BUF_SIZE = BIT16_GATHER_MAX_BUF_SIZE;
             }
 #endif
-            // 16-bit types: allocate both vselr and vgather index buffers for runtime dispatch.
-            // vselr is used when 4 < hkWk < 16 (index buffer fits 8*(1+hkWk) <= 128 uint16
-            // entries) and the padded NZ staging fits nzVecBuf_; vgather is used otherwise.
-            // The staging buffers are sized by the actual window [cout1G, hkWk, cin1G,
-            // BLOCK_CUBE, c0] instead of the fixed uint16-index cap: nd holds the plain
-            // window (vgather-sized), nz additionally holds the VSELR_SCATTER_PAD_ELEMS
-            // padding per (cout1, hkWk) row when vselr is statically reachable and the
-            // padded window fits the remaining UB; otherwise the pad degrades to 0 (see
-            // the tier ladder below). The allocated nz size is
-            // stored for the runtime vselr guard in UseVselr4GroupTransdata, which falls
-            // back to vgather when the runtime window does not fit (unpadded vgather
-            // staging always fits, per the host-side enlarge UB check).
-            // Non-16-bit types: fixed-size buffers, only vgather idxVecBuf_.
+            // 16-bit types: nd/nz staging sized by the actual window [cout1G, hkWk, cin1G,
+            // BLOCK_CUBE, c0]; nz additionally reserves VSELR_SCATTER_PAD_ELEMS per
+            // (cout1, hkWk) row (bank-conflict avoidance) when vselr is statically reachable
+            // and it fits, degrading to 0 otherwise. groupNzUbBytes_ feeds the runtime vselr
+            // fallback in UseVselr4GroupTransdata. Non-16-bit types: vgather only.
             if constexpr (std::is_same<typename Intf::SrcT, bfloat16_t>::value ||
                           std::is_same<typename Intf::SrcT, half>::value) {
                 uint32_t winElems = self->ctx.tiling_->cout1G * static_cast<uint32_t>(self->ctx.tiling_->hkWk) *
                                     self->ctx.tiling_->cin1G * BLOCK_CUBE * self->ctx.tiling_->c0;
                 uint32_t winBytes = winElems * sizeof(typename Intf::SrcT);
-                // Reserve the vselr scatter padding only when vselr is statically reachable
-                // (NCDHW + 4 < hkWk < 16 + multi-channel per group), mirroring the static
-                // part of the useVselr check in UseVselr4GroupTransdata; vgather-only
-                // cases allocate the plain window. The runtime guard there falls back to
-                // vgather if these two checks ever drift apart.
                 constexpr bool vselrFormatOk = Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW;
                 bool padNz = vselrFormatOk && (self->ctx.tiling_->hkWk > 4) && (self->ctx.tiling_->hkWk < 16) &&
                              ((self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) > 1);
@@ -88,11 +75,7 @@ __aicore__ inline void InitUbByteSize(Intf* self)
                 }
                 uint32_t ndBytes = winBytes < GROUP_UB_BUF_SIZE ? winBytes : GROUP_UB_BUF_SIZE;
                 uint32_t nzBudget = UB_SIZE - 3 * AscendC::VECTOR_REG_WIDTH - ndBytes;
-                // pad-degradation: prefer the padded vselr staging (bank-conflict avoidance);
-                // when it does not fit, degrade to the unpadded staging (scatter pad 0, rows
-                // contiguous, element layout unchanged); when even the plain window does not
-                // fit, clip and let the runtime guard in UseVselr4GroupTransdata fall back to
-                // vgather. Runtime copy/index strides follow vselrScatterPadElems_.
+                // tier ladder: padded window -> unpadded window -> clip (runtime fallback to vgather)
                 uint32_t nzPaddedBytes = winBytes + padBytes;
                 uint32_t nzBytes = nzBudget;
                 uint32_t padElems = 0;
