@@ -159,6 +159,45 @@ class AclnnBatchNormBackwardTestSpec:
         return outputs
 
 
+def _kernel_input_format(kwargs, index=0):
+    """从 CSV 下发的 input_formats / tensor_formats 取第 index 个输入的声明格式。"""
+    fmts = kwargs.get("input_formats")
+    if fmts is None:
+        fmts = kwargs.get("tensor_formats")
+    if not fmts:
+        return ""
+    if isinstance(fmts, str):
+        fmts = (fmts,)
+    try:
+        return str(fmts[index]).upper() if fmts[index] is not None else ""
+    except (IndexError, TypeError):
+        return ""
+
+
+def _kernel_channel_axis(shape, weight, fmt=""):
+    """通道轴：优先用声明格式（NHWC/NDHWC 末轴，其余 1），格式缺失才按 weight 长度回退。"""
+    fmt = (fmt or "").upper()
+    if fmt in ("NHWC", "NDHWC", "NLC"):
+        return len(shape) - 1
+    if fmt in ("NCHW", "NCDHW", "NC"):
+        return 1
+    size = int(np.asarray(weight).size)
+    if len(shape) >= 2 and shape[1] == size:
+        return 1
+    if shape[-1] == size:
+        return len(shape) - 1
+    return 1
+
+
+def _kernel_cast(value, dtype_name):
+    name = str(dtype_name).lower()
+    if name == "bfloat16":
+        import ml_dtypes  # 延迟导入，缺依赖时给出明确错误
+
+        return np.asarray(value).astype(np.float32).astype(ml_dtypes.bfloat16)
+    return np.asarray(value).astype(np.dtype(name))
+
+
 def batch_norm_grad_v3_kernel_golden(
     dy, x, weight, running_mean, running_var, save_mean, save_rstd,
     is_training=True, epsilon=1e-5, output_mask=(True, True, True), **kwargs
@@ -169,21 +208,24 @@ def batch_norm_grad_v3_kernel_golden(
       xhat = (x - save_mean) * save_rstd
       dx     = (dy - mean(dy) - xhat * mean(dy * xhat)) * save_rstd * weight
       dweight= sum(dy * xhat)   dbias = sum(dy)
-    训练态用 save_mean/save_rstd；推理态用 running_mean/running_var 并令 dweight/dbias 无意义。
-    归约轴 = 除通道轴外全部轴；通道轴按（format 或 weight 长度）推断。
+    训练态用 save_mean/save_rstd；推理态用 running_mean/running_var。
+    归约轴 = 除通道轴外全部轴；通道轴优先取 CSV 声明格式（input_formats/tensor_formats），
+    格式缺失时按 weight 长度回退。
+    output_mask 非全 true 时 kernel 不写出失能输出、无确定真值，golden 显式拒绝而不是静默给出
+    与 mask 无关的值。
     """
-    import numpy as np
+    masks = tuple(output_mask) if output_mask is not None else (True, True, True)
+    if len(masks) != 3:
+        raise ValueError(f"output_mask 必须为 3 元组，实际 {masks!r}")
+    if not all(masks):
+        raise NotImplementedError(
+            "batch_norm_grad_v3 kernel golden 不支持 output_mask 失能输出（内核不写出，无确定真值）"
+        )
 
     x_np = np.asarray(x, dtype=np.float64)
     dy_np = np.asarray(dy, dtype=np.float64)
     w = np.asarray(weight, dtype=np.float64)
-    size = int(w.size)
-    if x_np.shape[1:2] == (size,):
-        axis = 1
-    elif x_np.shape[-1:] == (size,):
-        axis = x_np.ndim - 1
-    else:
-        axis = 1
+    axis = _kernel_channel_axis(x_np.shape, weight, _kernel_input_format(kwargs, 1))
     xc = np.moveaxis(x_np, axis, 1)
     dyc = np.moveaxis(dy_np, axis, 1)
     red = (0,) + tuple(range(2, xc.ndim))
@@ -203,25 +245,15 @@ def batch_norm_grad_v3_kernel_golden(
     dweight = (dyc * xhat).sum(axis=red)
     dbias = dyc.sum(axis=red)
     out_dtypes = kwargs.get("output_dtypes") or ()
-    def _dt(i, fallback):
+    dy_dtype = str(np.asarray(dy).dtype)
+
+    def _dt(i):
         if len(out_dtypes) > i and out_dtypes[i] is not None:
             return str(out_dtypes[i])
-        return fallback
-    try:
-        import ml_dtypes  # noqa: F401
-    except ImportError:  # pragma: no cover
-        ml_dtypes = None
-    def _cast(v, name):
-        name = str(name).lower()
-        if name == "bfloat16":
-            return np.asarray(v).astype(np.float32).astype(ml_dtypes.bfloat16)
-        return np.asarray(v).astype(np.dtype(name))
+        return dy_dtype
+
     values = (dx, dweight, dbias)
-    masks = tuple(output_mask) if output_mask is not None else (True, True, True)
-    return [
-        _cast(v, _dt(i, str(np.asarray(dy).dtype)))
-        for i, (v, m) in enumerate(zip(values, masks))
-    ]
+    return [_kernel_cast(v, _dt(i)) for i, v in enumerate(values)]
 
 
 class BatchNormGradV3KernelTestSpec:
