@@ -18,10 +18,9 @@ namespace optiling {
 
 using namespace Ops::NN::Optiling;
 
-struct QuantMaxV2CompileInfo {
-    uint64_t ubSize = 0;
-    int32_t vectorCoreNum = 0;
-};
+// Platform parameters are intentionally NOT cached here: Tiling reads them
+// from the TilingContext on every invocation (HOST-4).
+struct QuantMaxV2CompileInfo {};
 
 enum class RoundMode {
     MODE_RINT = 0,
@@ -32,7 +31,7 @@ enum class RoundMode {
 
 class QuantMaxV2Regbase {
 public:
-    explicit QuantMaxV2Regbase(gert::TilingContext* context) : context_(context){};
+    explicit QuantMaxV2Regbase(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoTiling();
 
 protected:
@@ -42,8 +41,7 @@ protected:
     ge::graphStatus CheckAttrs();
     ge::graphStatus CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
                                const gert::Shape* groupListShape, const gert::Shape& yShape,
-                               const gert::Shape& amaxShape,
-                               const gert::Shape* yScaleShape) const;
+                               const gert::Shape& amaxShape, const gert::Shape* yScaleShape) const;
     RoundMode GetRoundMode(const std::string& roundMode);
     void MergeInputShape(const gert::Shape& input);
     ge::graphStatus CalcTiling();
@@ -65,7 +63,7 @@ private:
     ge::DataType yDtype_{ge::DT_UNDEFINED};
     ge::DataType amaxDtype_{ge::DT_UNDEFINED};
     RoundMode roundMode_ = RoundMode::MODE_UNDEFINED;
-    int32_t dstType_ = 0;
+    int64_t dstType_ = 0;
     int64_t actualCoreNum_{0};
     int64_t blockTailCoreNum_{0};
     int64_t blockFactor_{-1};
@@ -73,7 +71,6 @@ private:
     int64_t ubFactor_{-1};
     int64_t dim1_{0};
     int64_t numGroups_{0};
-    int64_t groupStride_{0};
     uint32_t sysWorkspaceSize_{0};
     bool hasScale_{false};
     bool hasGroupList_{false};

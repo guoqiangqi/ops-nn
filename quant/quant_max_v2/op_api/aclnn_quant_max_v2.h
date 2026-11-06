@@ -21,15 +21,25 @@
 extern "C" {
 #endif
 
-ACLNN_API aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,
-                                                             const aclTensor* groupListOptional, const char* roundMode,
-                                                             int64_t dstType, float dstTypeMax, const aclTensor* yOut,
-                                                             const aclTensor* amaxOut,
-                                                             const aclTensor* yScaleOutOptional, uint64_t* workspaceSize,
-                                                             aclOpExecutor** executor);
+ACLNN_API /*
+           * groupListOptional data contract (per the design specification):
+           * groupListOptional[g] is the cumulative end row of group g on dim-0. Values
+           * must be non-decreasing, within [0, x.shape[0]], and the last value must
+           * equal x.shape[0]; adjacent equal values denote empty groups. These value
+           * constraints are a CALLER-side input contract — the operator does not
+           * validate them (consistent with V1 aclnnGroupedQuantMax); violating them
+           * yields undefined results. The torch entry (cann_ops_nn.quant_max) enforces
+           * the contract with a cached D2H validation.
+           */
+    aclnnStatus
+    aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,
+                                    const aclTensor* groupListOptional, const char* roundMode, int64_t dstType,
+                                    float dstTypeMax, const aclTensor* yOut, const aclTensor* amaxOut,
+                                    const aclTensor* yScaleOutOptional, uint64_t* workspaceSize,
+                                    aclOpExecutor** executor);
 
 ACLNN_API aclnnStatus aclnnQuantMaxV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                             aclrtStream stream);
+                                      aclrtStream stream);
 
 #ifdef __cplusplus
 }

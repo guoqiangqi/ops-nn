@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """Run a cache-controlled QuantMaxV2 workload under ``msprof op``.
 
 Each process issues warmup calls first, then the measured calls.  Both phases
@@ -12,18 +22,17 @@ import argparse
 import torch
 import torch_npu  # noqa: F401 - registers the NPU backend
 
-from cann_ops_nn_custom.ops.quant.quant_max_v2 import quant_max
+try:
+    from cann_ops_nn_custom.ops.quant.quant_max_v2 import quant_max
+except RuntimeError:
+    from cann_ops_nn.ops.quant.quant_max_v2 import quant_max
+
+from benchmark_quant_max_v2 import CASES
 
 
 DEFAULT_GROUPS = 48
 DEFAULT_ROWS = 8192
 DEFAULT_COLS = 2048
-CASES = (
-    "shared_dynamic_bf16",
-    "shared_static_bf16",
-    "routed_dynamic_bf16",
-    "routed_static_bf16",
-)
 
 
 def make_group_boundaries(rows, groups):
@@ -63,58 +72,77 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=CASES, required=True)
     parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--rows", type=int, default=DEFAULT_ROWS)
-    parser.add_argument("--cols", type=int, default=DEFAULT_COLS)
-    parser.add_argument("--groups", type=int, default=DEFAULT_GROUPS)
-    parser.add_argument("--warmup", type=int, default=10,
-                        help="frequency/JIT warmup calls; excluded by summarize_msprof.py")
-    parser.add_argument("--repeat", type=int, default=20,
-                        help="measured target calls; use 20 for the standard fastest-10 metric")
+    parser.add_argument("--dst-type", type=int, choices=(34, 35, 36), default=36)
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=10,
+        help="frequency/JIT/L2 warmup calls; excluded by bound_stats.py",
+    )
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=20,
+        help="measured target calls; use 20 for the standard bound stats",
+    )
     parser.add_argument("--seed", type=int, default=20261031)
     args = parser.parse_args()
 
-    if args.rows <= 0 or args.cols <= 0 or args.groups <= 0:
-        parser.error("rows, cols, and groups must be positive")
     if args.warmup < 0 or args.repeat <= 0:
         parser.error("warmup must be >= 0 and repeat must be > 0")
     if args.repeat < 10:
-        parser.error("repeat must be >= 10 for the fastest-10 metric")
-    if not args.case.startswith("routed_") and args.groups != DEFAULT_GROUPS:
-        parser.error("--groups is only used by routed cases")
+        parser.error("repeat must be >= 10 for meaningful statistics")
 
+    shape, dtype, scales, boundaries = CASES[args.case]
     device = torch.device(f"npu:{args.device}")
     torch.npu.set_device(str(device))
     generator = torch.Generator(device="cpu").manual_seed(args.seed)
-    x = (torch.randn((args.rows, args.cols), generator=generator) * 2).to(torch.bfloat16).to(device)
+    x = (torch.randn(shape, generator=generator) * 2).to(dtype).to(device)
     zeros = torch.zeros_like(x)
 
-    is_dynamic = args.case.endswith("dynamic_bf16")
-    is_grouped = args.case.startswith("routed_")
-    if is_grouped:
-        boundaries = make_group_boundaries(args.rows, args.groups)
-        group_list = torch.tensor(boundaries, dtype=torch.int64, device=device)
-        scale_values = None if is_dynamic else [0.125] * args.groups
-    else:
-        group_list = None
-        scale_values = None if is_dynamic else [0.125]
-    scale = None if scale_values is None else torch.tensor(scale_values, dtype=torch.float32, device=device)
+    scale = (
+        None
+        if scales is None
+        else torch.tensor(scales, dtype=torch.float32, device=device)
+    )
+    groups = (
+        None
+        if boundaries is None
+        else torch.tensor(boundaries, dtype=torch.int64, device=device)
+    )
 
     l2_tensors = allocate_l2_flush_tensors(device)
     torch.npu.synchronize()
     print(
-        f"CONFIG case={args.case} device={device} shape=[{args.rows},{args.cols}] "
-        f"groups={args.groups if is_grouped else 1} dtype=bf16 dst_type=34 "
+        f"CONFIG case={args.case} device={device} shape={list(shape)} "
+        f"dtype={dtype} dst_type={args.dst_type} "
         f"warmup={args.warmup} measured={args.repeat} seed={args.seed}",
         flush=True,
     )
-    print("L2_MODEL: flush large tensors, then refresh x so target input is hot.", flush=True)
-    print("FREQUENCY_WARMUP: repeated target work is intended to raise frequency to a steady state; "
-          "hardware frequency is not explicitly locked or sampled.", flush=True)
+    print(
+        "L2_MODEL: flush large tensors, then refresh x so target input is hot.",
+        flush=True,
+    )
+    print(
+        "FREQUENCY_WARMUP: repeated target work is intended to raise frequency to a steady state; "
+        "hardware frequency is not explicitly locked or sampled.",
+        flush=True,
+    )
+
+    def run_target(hot_x, target_scale, target_groups):
+        return quant_max(
+            hot_x,
+            target_scale,
+            target_groups,
+            round_mode="round" if args.dst_type == 34 else "rint",
+            dst_type=args.dst_type,
+            dst_type_max=15.0,
+        )
 
     for iteration in range(args.warmup):
         flush_l2(l2_tensors)
         hot_x = refresh_hot_input(x, zeros)
-        outputs = quant_max(hot_x, scale, group_list, round_mode="round", dst_type=34, dst_type_max=15.0)
+        outputs = run_target(hot_x, scale, groups)
         torch.npu.synchronize()
         del outputs, hot_x
         print(f"WARMUP_ITER {iteration + 1}/{args.warmup}", flush=True)
@@ -123,13 +151,16 @@ def main():
     for iteration in range(args.repeat):
         flush_l2(l2_tensors)
         hot_x = refresh_hot_input(x, zeros)
-        outputs = quant_max(hot_x, scale, group_list, round_mode="round", dst_type=34, dst_type_max=15.0)
+        outputs = run_target(hot_x, scale, groups)
         torch.npu.synchronize()
         del outputs, hot_x
         print(f"PROFILE_ITER {iteration + 1}/{args.repeat}", flush=True)
 
-    print(f"PROFILE_COMPLETE case={args.case} calls={args.repeat} warmup_calls={args.warmup}", flush=True)
-    del l2_tensors, x, zeros, scale, group_list
+    print(
+        f"PROFILE_COMPLETE case={args.case} calls={args.repeat} warmup_calls={args.warmup}",
+        flush=True,
+    )
+    del l2_tensors, x, zeros, scale, groups
     torch.npu.empty_cache()
 
 

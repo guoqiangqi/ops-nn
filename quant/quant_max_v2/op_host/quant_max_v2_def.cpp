@@ -63,22 +63,20 @@ public:
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        // amax is a mandatory output: per-group |x| maxima are always produced.
         this->Output("amax")
             .ParamType(REQUIRED)
             .DataType(INPUT_X_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        // y_scale only exists in dynamic mode; static mode passes a null output.
         this->Output("y_scale")
             .ParamType(OPTIONAL)
             .DataType(INPUT_SCALE_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Attr("round_mode").AttrType(OPTIONAL).String("round");
-        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_HIFLOAT8);
+        this->Attr("round_mode").AttrType(REQUIRED).String();
+        this->Attr("dst_type").AttrType(REQUIRED).Int();
         this->Attr("dst_type_max").AttrType(OPTIONAL).Float(15.0f);
 
         OpAICoreConfig aicoreConfig950;

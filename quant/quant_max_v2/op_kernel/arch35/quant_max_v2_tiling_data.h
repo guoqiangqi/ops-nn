@@ -26,12 +26,7 @@ public:
     int64_t blockTailFactor;
     int64_t ubFactor;
     int64_t dim1;
-    int64_t roundMode;
     int64_t numGroups;
-    // Per-core row stride of the cross-core amax matrix. Derived once on host so that
-    // host-side workspace sizing and kernel-side addressing cannot drift apart.
-    int64_t groupStride;
-    int64_t isDynamic;
     int64_t hasGroupList;
     float dstTypeMax;
 };
