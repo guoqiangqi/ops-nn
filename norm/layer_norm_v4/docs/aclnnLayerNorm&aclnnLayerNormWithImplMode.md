@@ -159,7 +159,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
     <tr>
       <td>eps（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。</td>
+      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。取值须大于等于0，否则返回161002。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -248,8 +248,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>传入的input、normalizedShape或out为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>input、normalizedShape、weightOptional（非空时）、biasOptional（非空时）、out、meanOutOptional（非空时）、rstdOutOptional（非空时），shape的维度超过8维。</td>
     </tr>
     <tr>
@@ -272,6 +272,9 @@ aclnnStatus aclnnLayerNormWithImplMode(
     </tr>
     <tr>
       <td>input和out的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>eps小于0。</td>
     </tr>
   </tbody></table>
 
@@ -387,7 +390,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
     <tr>
       <td>eps（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。</td>
+      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`eps`。取值须大于等于0，否则返回161002。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -486,8 +489,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>传入的input、normalizedShape或out为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>input、normalizedShape、weightOptional（非空时）、biasOptional（非空时）、out、meanOutOptional（非空时）或rstdOutOptional（非空时）的shape超过8维。</td>
     </tr>
     <tr>
@@ -516,6 +519,9 @@ aclnnStatus aclnnLayerNormWithImplMode(
     </tr>
     <tr>
       <td>input和out的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>eps小于0。</td>
     </tr>
   </tbody></table>
 
