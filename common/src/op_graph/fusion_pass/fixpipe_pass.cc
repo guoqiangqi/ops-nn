@@ -13,7 +13,7 @@
  * \brief Cube + pre_conv + pre_act + (post_eltwise + post_act + post_quant) + post_transform fusion pass
  */
 
-#include "cube_utils/fixpipe_pass.h"
+#include "fusion_pass/fixpipe_pass.h"
 
 #include <set>
 #include <string>
