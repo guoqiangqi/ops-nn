@@ -52,6 +52,7 @@ k3 = [
   "commit_recurrent_kda",
   "commit_recurrent_kda_replayssm",
   "mega_recurrent_kda_replayssm",
+  "mega_recurrent_kda_replayssm_mc2",
   "quant_mla_prolog",
 ]
 
