@@ -193,19 +193,29 @@ class AdaLayerNormGradAclnnSpec:
     """aclnn。golden 收【已 H2D 的 torch.Tensor】，直接返 Tensor。
 
     参数名取自 op_host/op_api/aclnn_ada_layer_norm_backward.h：
-        gradOut / input / rstd / mean / scale / shift / weightOptional / biasOptional
+        gradOut / input / normalizedShape / rstd / mean / scale / shift /
+        weightOptional / biasOptional / gradInputOut / gradScaleOut /
+        gradShiftOut / gradWeightOut / gradBiasOut
     对应 kernel 契约的 dy / x / rstd / mean / scale / gamma / beta。
+    ★ TTK aclnn 通路按 C header 参数顺序喂全部位置参数（含 int 数组与输出张量），
+    签名必须逐字对齐 header，否则会 TypeError（位置参数个数不符）。
     """
 
     def golden(
         gradOut,
         input,
-        rstd,
-        mean,
-        scale,
-        shift,
+        normalizedShape=None,
+        rstd=None,
+        mean=None,
+        scale=None,
+        shift=None,
         weightOptional=None,
         biasOptional=None,
+        gradInputOut=None,
+        gradScaleOut=None,
+        gradShiftOut=None,
+        gradWeightOut=None,
+        gradBiasOut=None,
         **kwargs,
     ):
         # 与 aclnn C++ 一致：weight/bias 缺省时填 1/0（CreateContiguousTensorsAndComputeGrad
@@ -213,8 +223,16 @@ class AdaLayerNormGradAclnnSpec:
         # 即 C++ 的 gradWeightOut/gradBiasOut），否则回落入参 dtype。
         # shift 的值不进 kernel（l0op::AdaLayerNormGrad 的 OP_INPUT 仅 7 张量），
         # 仅参与 gradShift 输出的形状/校验，故此处不参与计算。
+        # ★ 输出 dtype 解析：TTK 的 aclnn 通路【不传】output_dtypes，只传 tensor_dtypes
+        # （长度=全部张量，缺席张量该位为 None）。本算子固定 13 张量、输出槽为
+        # tensor 8..12（output_tensor_indexes=(8,9,10,11,12)），故输出 dtype 取
+        # tensor_dtypes 末尾 5 项；kernel/geir 通路仍按 output_dtypes 走。
         od = kwargs.get("output_dtypes") or []
-        od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
+        if od:
+            od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
+        else:
+            td = list(kwargs.get("tensor_dtypes") or [])
+            od = [str(d) if d else None for d in td[-5:]]
 
         def _fill_dtype(idx):
             return _TORCH_DTYPE.get(
@@ -229,7 +247,30 @@ class AdaLayerNormGradAclnnSpec:
             biasOptional = torch.zeros(
                 input.shape[-1:], dtype=_fill_dtype(4), device=input.device
             )
-        return _compute(gradOut, input, rstd, mean, scale, weightOptional, biasOptional)
+        # ★ 必须先提升到计算精度再算：aclnn 通路拿到的入参保持用例 dtype（b16 时
+        # 就是 torch.bfloat16/float16），若直接 _compute，则 dy*(1+scale) 等逐元素
+        # 中间量按 b16 舍入（每元素 ~4e-3 相对误差），再累加成 pd_gamma/pd_beta 时
+        # 大量正负抵消会把该舍入误差放大到相对 1e-3 量级 → 与算子（内部 fp32 累加）
+        # 比对必然 FAIL，属 golden 侧缺陷。kernel 分支已用 _compute_dtype 提升，
+        # 此处补齐同样的语义：Promote（入参已是 fp64）时用 fp64 真值，否则 fp32
+        # 对齐算子内部累加精度。
+        operands = [gradOut, input, rstd, mean, scale, weightOptional, biasOptional]
+        compute = _compute_dtype(*operands)
+        outs = _compute(*[t.to(compute) for t in operands])
+        # ★ 出口按算子真实语义 cast 回各输出声明的 dtype：算子内部 fp32 累加、
+        # 写回时一次性 cast 到 pd_x/pd_scale/pd_shift（同 dy T）与 pd_gamma/
+        # pd_beta（同 weight U）。若 golden 不回写，fp16 输出溢出（device=inf）
+        # 与 fp32 golden（有限大数）必然全错；bf16 输出也会因未舍入而偏严。
+        outs = [
+            o.to(_TORCH_DTYPE[od[i]])
+            if i < len(od) and od[i] in _TORCH_DTYPE
+            else o
+            for i, o in enumerate(outs)
+        ]
+        # aclnn 侧输出张量为 nullptr（用例里该输出为 None）时算子不产出数据，
+        # golden 必须按位返回 None，否则 ttk 报 NO_OUTPUT 失配。
+        masks = (gradInputOut, gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut)
+        return [o if m is not None else None for o, m in zip(outs, masks)]
 
     # 【预留】TTK aclnn 通路当前不取用 third_party（仅 kernel/geir 取用）；写在此处不生效也无副作用。
     third_party = {"torch": _Compose}
