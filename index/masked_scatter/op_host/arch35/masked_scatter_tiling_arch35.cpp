@@ -12,8 +12,6 @@
  * \file masked_scatter_tiling_arch35.cpp
  * \brief
  */
-#include <string>
-#include <vector>
 #include "masked_scatter_tiling_arch35.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -23,18 +21,6 @@
 #include "matmul/common/op_host/log_format_util.h"
 
 namespace optiling {
-namespace {
-ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {
-        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "MaskedScatter arch35: %s", reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-} // namespace
-
 constexpr int64_t OUTPUT_Y_IDX = 0;
 constexpr int64_t INPUT_X_IDX = 0;
 constexpr int64_t INPUT_MASK_IDX = 1;
@@ -59,17 +45,12 @@ bool MaskedScatterTiling::IsCapable() { return true; }
 ge::graphStatus MaskedScatterTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return ReportTilingFailure(context_->GetNodeName(), "GetPlatformInfo returned null");
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSizePlatform = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-    if (totalCoreNum_ == 0 || ubSizePlatform <= static_cast<uint64_t>(DCACHE_SIZE)) {
-        return ReportTilingFailure(context_->GetNodeName(), "AIV core count is zero or UB size is invalid");
-    }
     ubSize_ = ubSizePlatform - DCACHE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
@@ -77,16 +58,10 @@ ge::graphStatus MaskedScatterTiling::GetPlatformInfo()
 ge::graphStatus MaskedScatterTiling::CheckDataType()
 {
     auto inputXPtr = context_->GetRequiredInputDesc(INPUT_X_IDX);
-    if (inputXPtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "x");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
     dType_ = inputXPtr->GetDataType();
     auto inputMaskPtr = context_->GetRequiredInputDesc(INPUT_MASK_IDX);
-    if (inputMaskPtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "mask");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputMaskPtr);
     auto maskDtype = inputMaskPtr->GetDataType();
     if (maskDtype != ge::DT_BOOL) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "mask",
@@ -95,15 +70,10 @@ ge::graphStatus MaskedScatterTiling::CheckDataType()
         return ge::GRAPH_FAILED;
     }
     auto inputUpdatesPtr = context_->GetRequiredInputDesc(INPUT_UPDATES_IDX);
-    if (inputUpdatesPtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "updates");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputUpdatesPtr);
     auto updatesDtype = inputUpdatesPtr->GetDataType();
     auto outputYPtr = context_->GetOutputDesc(OUTPUT_Y_IDX);
-    if (outputYPtr == nullptr) {
-        return ReportTilingFailure(context_->GetNodeName(), "GetOutputDesc(y) returned null");
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
     if (dType_ != updatesDtype || dType_ != yDtype) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -123,7 +93,9 @@ ge::graphStatus MaskedScatterTiling::CheckDataType()
     }
     dataTypeSize_ = ge::GetSizeByDataType(dType_);
     if (dataTypeSize_ == -1) {
-        return ReportTilingFailure(context_->GetNodeName(), "GetSizeByDataType returned an invalid size");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dataTypeSize", "-1",
+                                              "Get the size of dtype failed");
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -131,28 +103,17 @@ ge::graphStatus MaskedScatterTiling::CheckDataType()
 ge::graphStatus MaskedScatterTiling::CheckOutputShape()
 {
     auto xShapePtr = context_->GetRequiredInputShape(INPUT_X_IDX);
-    if (xShapePtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "x");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
     auto updatesShapePtr = context_->GetRequiredInputShape(INPUT_UPDATES_IDX);
-    if (updatesShapePtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "updates");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, updatesShapePtr);
     auto updatesShape = updatesShapePtr->GetStorageShape();
     updateEleNums_ = updatesShape.GetShapeSize();
     auto maskShapePtr = context_->GetRequiredInputShape(INPUT_MASK_IDX);
-    if (maskShapePtr == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "mask");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, maskShapePtr);
     auto maskShape = maskShapePtr->GetStorageShape();
     auto yShapePtr = context_->GetOutputShape(OUTPUT_Y_IDX);
-    if (yShapePtr == nullptr) {
-        return ReportTilingFailure(context_->GetNodeName(), "GetOutputShape(y) returned null");
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
     if (xShape != maskShape || xShape != yShape) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
@@ -234,19 +195,13 @@ ge::graphStatus MaskedScatterTiling::PostTiling()
     tilingData_.set_bufferSize(bufferSize_);
     tilingData_.set_prefixSumUbSize(prefixSumUbSize_);
     auto workspaces = context_->GetWorkspaceSizes(1);
-    if (workspaces == nullptr) {
-        return ReportTilingFailure(context_->GetNodeName(), "GetWorkspaceSizes returned null");
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
     context_->SetLocalMemorySize(ubSize_);
-    auto rawTilingData = context_->GetRawTilingData();
-    if (rawTilingData == nullptr || rawTilingData->GetData() == nullptr) {
-        return ReportTilingFailure(context_->GetNodeName(), "GetRawTilingData returned null");
-    }
-    tilingData_.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    rawTilingData->SetDataSize(tilingData_.GetDataSize());
+    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
