@@ -13,7 +13,7 @@
  * \brief fixpipe ability process
  */
 
-#include "cube_utils/fixpipe_ability_process_pass.h"
+#include "fusion_pass/fixpipe_ability_process_pass.h"
 
 #include <algorithm>
 #include <set>

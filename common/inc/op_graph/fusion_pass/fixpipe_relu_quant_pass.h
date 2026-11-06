@@ -19,7 +19,7 @@
 #include <map>
 #include <vector>
 
-#include "cube_utils/fixpipe_pre_quant_pass.h"
+#include "fusion_pass/fixpipe_pre_quant_pass.h"
 
 namespace ops {
 /*!
