@@ -61,14 +61,14 @@ HiF8 仅使用 uint8 承载原始编码，不表示整数数值量化。
 | 参数 | Torch逻辑Shape | Torch dtype | Format与用途 |
 | --- | --- | --- | --- |
 | `x` | `(T,dim)` | MXFP8：E4M3FN；HiF8：uint8 载体 | ND，输入隐状态 |
-| `wqa` | `(q_lora,dim)` | 与输入量化模式对应 | ND 或真实 FRACTAL_NZ，QA 投影 |
-| `wqb` | `(N*(Dn+Dr),q_lora)` | 与输入量化模式对应 | ND 或真实 FRACTAL_NZ，Q 上投影 |
-| `wkva` | `(512+Dr,dim)` | 与输入量化模式对应 | ND 或真实 FRACTAL_NZ，KVA 投影 |
+| `wqa` | ND：`(q_lora,dim)`；NZ：`(dim,q_lora)` | 与输入量化模式对应 | ND 或真实 FRACTAL_NZ，QA 投影 |
+| `wqb` | ND：`(N*(Dn+Dr),q_lora)`；NZ：`(q_lora,N*(Dn+Dr))` | 与输入量化模式对应 | ND 或真实 FRACTAL_NZ，Q 上投影 |
+| `wkva` | ND：`(512+Dr,dim)`；NZ：`(dim,512+Dr)` | 与输入量化模式对应 | ND 或真实 FRACTAL_NZ，KVA 投影 |
 | `wkb` | `(N,Dn,512)` | BF16 | ND，将 Q-Nope 吸收到 512 维 latent 空间 |
 | `descale_x` | MXFP8：`(T,dim/32)`；HiF8：`(1,)` | E8M0 / FP32 | ND，激活反量化乘子 |
-| `descale_wqa` | 见下方权重 descale 规则，`O=q_lora,K=dim` | E8M0 / FP32 | MXFP8 与权重格式一致；HiF8 为 ND，QA 权重反量化乘子 |
-| `descale_wqb` | 同规则，`O=N*(Dn+Dr),K=q_lora` | E8M0 / FP32 | MXFP8 与权重格式一致；HiF8 为 ND，QB 权重反量化乘子 |
-| `descale_wkva` | 同规则，`O=512+Dr,K=dim` | E8M0 / FP32 | MXFP8 与权重格式一致；HiF8 为 ND，KVA 权重反量化乘子 |
+| `descale_wqa` | 见下方权重 descale 规则，`N=q_lora,K=dim` | E8M0 / FP32 | MXFP8 与权重格式一致；HiF8 为 ND，QA 权重反量化乘子 |
+| `descale_wqb` | 同规则，`N=N*(Dn+Dr),K=q_lora` | E8M0 / FP32 | MXFP8 与权重格式一致；HiF8 为 ND，QB 权重反量化乘子 |
+| `descale_wkva` | 同规则，`N=512+Dr,K=dim` | E8M0 / FP32 | MXFP8 与权重格式一致；HiF8 为 ND，KVA 权重反量化乘子 |
 | `norm_weight_qa` | `(q_lora,)` | FP32 | ND，QA RMSNorm gamma |
 | `norm_weight_kva` | `(512,)` | FP32 | ND，KV RMSNorm gamma |
 | **`kv_cache`（原地输入输出）** | mode 0/2/3：`(block_number,block_size,1,512+Dr)`；mode 1：`(block_number,block_size,1,512+2*Dr+16)` | mode 0：BF16；mode 1/2：E4M3FN；mode 3：uint8 载体 | ND 载体，内部按 PA_BSND/PA_NZ 寻址；mode 1 仅 PA_BSND |
@@ -77,22 +77,22 @@ HiF8 仅使用 uint8 承载原始编码，不表示整数数值量化。
 | `rope_sin` / `rope_cos` | `(T,Dr)` | BF16 | ND，启用 RoPE 时必填，成对提供 |
 
 **三路权重必须统一 ND（format 2）或统一真实 NZ（format 29）。**
-真实 NZ 的 Torch 逻辑 Shape 仍是上表二维 Shape；每个 `(O,K)` 权重的物理分块为
-`(O/32,K/16,16,32)`。普通 ND reshape 成四维不合法。
+按矩阵乘法 `X[M,K] × W[K,N] → Y[M,N]`，ND 权重传入 `(N,K)`；NZ 权重传入 `(K,N)` 并转换为 format 29，物理分块为
+`(N/32,K/16,16,32)`。普通 ND reshape 成四维不合法。
 
 MXFP8 三路权重与对应 descale 必须格式一致：
 
 | 权重格式 | descale 格式 | descale 逻辑 Shape | descale 物理 Shape |
 | --- | --- | --- | --- |
-| ND | ND | `(O,K/64,2)` | 同逻辑 Shape |
-| FRACTAL_NZ（29） | FRACTAL_NZ（29） | `(K/64,O,2)` | `(O/16,K/64,16,2)` |
+| ND | ND | `(N,K/64,2)` | 同逻辑 Shape |
+| FRACTAL_NZ（29） | FRACTAL_NZ（29） | `(K/64,N,2)` | `(N/16,K/64,16,2)` |
 
 NZ descale 支持 E8M0 Tensor，或以 `input_dtype=torch.float8_e8m0fnu`
 转换得到的 uint8 载体；须为连续、零偏移的原始分配 Tensor。
 两种 NZ 载体均支持 Eager、ACLGraph 和 `torch.compile` 的 `npugraph_ex` 后端；
 UINT8 ND 权重 descale 和 UINT8 激活 descale 不属于合法输入。
 不接受 ND/NZ 交叉搭配，也不接受以四维 ND Tensor 代替真实 NZ descale。
-HiF8 权重 descale 仍为 `(1,O)` FP32 ND；`descale_x` 的要求不变。
+HiF8 权重 descale 仍为 `(1,N)` FP32 ND；`descale_x` 的要求不变。
 
 权重 FRACTAL_NZ 与 Cache PA_NZ 不可互相替代。Cache PA_NZ 按
 `[block_number,D/C0,block_size,C0]` 存放，`C0=32/element_size`，公开 Tensor 仍为 BSND 外形。
@@ -325,7 +325,10 @@ attrs = dict(
 真实 NZ 接入需一起转换三路投影权重和对应 MXFP8 descale；不能仅 reshape：
 
 ```python
-# scale_nd: E8M0，(O, K // 64, 2)；在算子调用和图捕获外准备。
+# weight_nd: E4M3 或 UINT8 HiF8，(N,K)。三路权重分别转换。
+weight_nz = torch_npu.npu_format_cast(weight_nd.t().contiguous(), 29)
+
+# scale_nd: E8M0，(N, K // 64, 2)；在算子调用和图捕获外准备。
 scale_kn = scale_nd.view(torch.uint8).permute(1, 0, 2).contiguous()
 scale_nz = torch_npu.npu_format_cast(
     scale_kn, 29, input_dtype=torch.float8_e8m0fnu
@@ -478,6 +481,6 @@ python net/native_package/build.py --operator quant_mla_prolog --target dav-3510
 产物位于 `net/native_package/output/operators/quant_mla_prolog/wheels/`。
 安装后从 `ops.quant_mla_prolog` 导入。同一环境同时使用两个算子时，
 用 `--operators mla_prolog_v4 quant_mla_prolog` 联合构建；两个单算子 wheel
-沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../../net/native_package/README.md)。
+沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../net/native_package/README.md)。
 
 HiF8 两方比较将设备输出与普通 Golden 的 HiF8 编码分别解码为 FP32，再按 ULP 规则比较；不再使用普通 Golden 量化前中间值。ULP 公式、门限、特殊值处理及三方比较规则不变。

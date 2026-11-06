@@ -2377,7 +2377,9 @@ def test_quant_mla_prolog(
     source_args = list(cpu_args)
     source_args[11] = initial
     device_weights = [
-        torch_npu.npu_format_cast(weight.npu(), 29) if nz else weight.npu()
+        torch_npu.npu_format_cast(weight.t().contiguous().npu(), 29)
+        if nz
+        else weight.npu()
         for weight in weights
     ]
     device_args = [
@@ -2495,7 +2497,9 @@ def test_mxfp8_nz_descale_graph(npu_operator, execution, byte_carrier):
         quant_mla_prolog_golden, cpu_args, attrs
     )
     device_args = [value.npu() if value is not None else None for value in cpu_args]
-    device_args[1:4] = [torch_npu.npu_format_cast(w.npu(), 29) for w in weights]
+    device_args[1:4] = [
+        torch_npu.npu_format_cast(w.t().contiguous().npu(), 29) for w in weights
+    ]
     device_args[6:9] = [
         make_nz_weight_descale(s, torch_npu, byte_carrier=byte_carrier)
         for s in cpu_args[6:9]
@@ -2570,3 +2574,22 @@ def test_mxfp8_nz_descale_graph(npu_operator, execution, byte_carrier):
         .reshape(capacity, -1)
     )
     assert torch.equal(before[untouched], after[untouched])
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("wm", (1, 2), ids=("mxfp8", "hif8"))
+@pytest.mark.parametrize("weight_index", (1, 2, 3))
+def test_nz_weight_orientation(npu_operator, wm, weight_index):
+    module, torch_npu = npu_operator
+    cpu, weights, attrs = make_inputs(0, wm, True, 0, 128, 64, 1, ql=640)
+    args = [v.npu() if v is not None else None for v in cpu]
+    args[1:4] = [
+        torch_npu.npu_format_cast(w.t().contiguous().npu(), 29) for w in weights
+    ]
+    if wm == 1:
+        args[6:9] = [make_nz_weight_descale(v, torch_npu) for v in cpu[6:9]]
+    args[weight_index] = torch_npu.npu_format_cast(weights[weight_index - 1].npu(), 29)
+    with pytest.raises(ValueError):
+        module.quant_mla_prolog(
+            *args, **public_attributes(module.quant_mla_prolog, attrs)
+        )

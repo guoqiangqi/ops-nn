@@ -59,9 +59,9 @@ q, descale_q, qr = mla_prolog_v2(
 | 参数 | Torch逻辑Shape | Torch dtype | Format与用途 |
 | --- | --- | --- | --- |
 | `x` | `(T,dim)` | `torch.bfloat16` | ND，输入隐状态 |
-| `wqa` | `(q_lora,dim)` | `torch.bfloat16` | ND或真实FRACTAL_NZ，QA投影 |
-| `wqb` | `(N*(Dn+Dr),q_lora)` | `torch.bfloat16` | ND或真实FRACTAL_NZ，Q上投影 |
-| `wkva` | `(512+Dr,dim)` | `torch.bfloat16` | ND或真实FRACTAL_NZ，KVA投影 |
+| `wqa` | ND：`(q_lora,dim)`；NZ：`(dim,q_lora)` | `torch.bfloat16` | ND或真实FRACTAL_NZ，QA投影 |
+| `wqb` | ND：`(N*(Dn+Dr),q_lora)`；NZ：`(q_lora,N*(Dn+Dr))` | `torch.bfloat16` | ND或真实FRACTAL_NZ，Q上投影 |
+| `wkva` | ND：`(512+Dr,dim)`；NZ：`(dim,512+Dr)` | `torch.bfloat16` | ND或真实FRACTAL_NZ，KVA投影 |
 | `wkb` | `(N,Dn,512)` | `torch.bfloat16` | ND，将Q-Nope吸收到512维latent空间，不用于生成Cache |
 | `norm_weight_qa` | `(q_lora,)` | `torch.float32` | ND，QA RMSNorm gamma |
 | `norm_weight_kva` | `(512,)` | `torch.float32` | ND，Ckv RMSNorm gamma |
@@ -72,7 +72,8 @@ q, descale_q, qr = mla_prolog_v2(
 | `rope_cos` | `(T,Dr)` | `torch.bfloat16` | ND，与sin成对提供 |
 
 **三路权重必须统一ND（format 2）或统一真实NZ（format 29）。**
-真实NZ的Torch逻辑Shape仍是上表二维Shape；物理分块分别为
+按矩阵乘法 `X[M,K] × W[K,N] → Y[M,N]`，ND 权重传入 `(N,K)`；NZ 权重传入 `(K,N)` 并转换为 format 29。
+真实 NZ 的物理分块分别为
 `(q_lora/16,dim/16,16,16)`、`(N*(Dn+Dr)/16,q_lora/16,16,16)`、
 `((512+Dr)/16,dim/16,16,16)`。普通ND reshape成四维不合法。
 权重FRACTAL_NZ与Cache的PA_NZ不是同一种格式，不可互相替代。
@@ -499,7 +500,7 @@ attrs = dict(
 )
 # 如需真实 NZ，三路必须一起转换；不能仅 reshape 成四维。
 # for name in ("wqa", "wqb", "wkva"):
-#     inputs[name] = torch_npu.npu_format_cast(inputs[name], 29)
+#     inputs[name] = torch_npu.npu_format_cast(inputs[name].t().contiguous(), 29)
 ```
 
 ### Eager 调用
@@ -623,6 +624,6 @@ python net/native_package/build.py --operator mla_prolog_v4 --target dav-3510
 产物位于 `net/native_package/output/operators/mla_prolog_v4/wheels/`。
 安装后从 `ops.mla_prolog_v4` 导入。同一环境同时使用两个算子时，
 用 `--operators mla_prolog_v4 quant_mla_prolog` 联合构建；两个单算子 wheel
-沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../../net/native_package/README.md)。
+沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../net/native_package/README.md)。
 
 HiF8 两方比较将设备输出与普通 Golden 的 HiF8 编码分别解码为 FP32，再按 ULP 规则比较；不再使用普通 Golden 量化前中间值。ULP 公式、门限、特殊值处理及三方比较规则不变。
