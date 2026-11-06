@@ -224,14 +224,21 @@ class AdaLayerNormGradAclnnSpec:
         # 仅参与 gradShift 输出的形状/校验，故此处不参与计算。
         # 调用约定守卫：TTK 须按 C header 顺序喂全部位置参数（实测 14 个）。只喂输入侧
         # 会让 normalizedShape 错位收到张量，算错且无日志线索，这里显式拦掉。
-        if normalizedShape is not None and not isinstance(normalizedShape, (list, tuple)):
+        if normalizedShape is not None and not isinstance(
+            normalizedShape, (list, tuple)
+        ):
             raise TypeError(
                 "[aclnnAdaLayerNormBackward] golden expects positional args in C header order "
                 "(gradOut, input, normalizedShape, rstd, mean, scale, shift, weight*, bias*, "
                 "gradInputOut, gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut); "
                 f"got {type(normalizedShape).__name__} for normalizedShape"
             )
-        for _name, _arg in (("rstd", rstd), ("mean", mean), ("scale", scale), ("shift", shift)):
+        for _name, _arg in (
+            ("rstd", rstd),
+            ("mean", mean),
+            ("scale", scale),
+            ("shift", shift),
+        ):
             if _arg is None:
                 raise TypeError(
                     f"[aclnnAdaLayerNormBackward] golden requires non-null required input '{_name}'; "
