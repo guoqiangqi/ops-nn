@@ -485,14 +485,9 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::MergeScal
     }
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
-    // G >= 8 reads the copied matrix only on the vector pipe. The VECIN
-    // queue orders that read; V_S below protects scalar reads of merged.
-    // Preserve the original scalar wait for all smaller-group paths.
-    if (numGroups_ < FLOAT_ALIGN_ELEM) {
-        int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
-        SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-        WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-    }
+    int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     LocalTensor<float> quantScale = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
     if (numGroups_ == 1) {
