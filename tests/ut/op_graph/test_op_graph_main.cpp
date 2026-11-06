@@ -12,8 +12,11 @@
 #include <unistd.h>
 #include <limits.h>
 #include <dlfcn.h>
+#include <cstdio>
 #include <iostream>
+#include <string>
 #include "platform/platform_info.h"
+#include "runtime/runtime/base.h"
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "register/register_custom_pass.h"
 
@@ -46,6 +49,30 @@ AscendString CustomPassContext::GetPassName() const
     return AscendString(fallbackName);
 }
 } // namespace ge
+
+extern "C" rtError_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
+{
+    using RealGetSocSpecFunc = rtError_t (*)(const char*, const char*, char*, const uint32_t);
+    static RealGetSocSpecFunc realGetSocSpec = reinterpret_cast<RealGetSocSpecFunc>(
+        dlsym(RTLD_NEXT, "rtGetSocSpec"));
+    const bool isNpuArchQuery = (label != nullptr && key != nullptr && val != nullptr && maxLen != 0U &&
+                                 std::string(label) == "version" && std::string(key) == "NpuArch");
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    if (!isNpuArchQuery ||
+        fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != 0U) {
+        if (realGetSocSpec == nullptr) {
+            return static_cast<rtError_t>(1);
+        }
+        return realGetSocSpec(label, key, val, maxLen);
+    }
+    const int32_t npuArch = platformInfo.soc_info.arch_type;
+    const int32_t ret = snprintf(val, maxLen, "%d", npuArch);
+    if (ret < 0 || static_cast<uint32_t>(ret) >= maxLen) {
+        return static_cast<rtError_t>(1);
+    }
+    return static_cast<rtError_t>(0);
+}
 
 #ifdef __aarch64__
 const string CPU_ARCH_STR = "aarch64";
