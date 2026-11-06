@@ -28,6 +28,7 @@
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
+#include "op_api/aclnn_util.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
@@ -138,8 +139,9 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    // ASCEND910B~ASCEND910E（910B 系列）对应 DAV_2201；950/960 系列为 RegBase，均支持 BF16
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ORIGIN_DTYPE_SUPPORT_LIST;
@@ -244,8 +246,8 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(const aclTensor* gradOutput
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if (const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         // 将2d参数转换为3d可以使用的参数
         auto inputContiguous = l0op::Contiguous(gradOutput, executor);
         CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
