@@ -12,6 +12,8 @@
  * \brief
  */
 #include <array>
+#include <cmath>
+#include <limits>
 #include <vector>
 #include "gtest/gtest.h"
 #include "../../../op_host/arch22/scatter_elements_v2_tiling.h"
@@ -99,7 +101,7 @@ TEST_F(scatter_elements_v2_test, test_case_fp32)
 }
 
 template <typename Index>
-static void RunSumIncludeSelfCase(bool includeSelf, bool splitIndices)
+static void RunSumIncludeSelfCase(bool includeSelf, bool splitIndices, uint64_t mode = 2)
 {
     constexpr uint32_t rows = 2;
     constexpr uint32_t columns = 16;
@@ -108,6 +110,7 @@ static void RunSumIncludeSelfCase(bool includeSelf, bool splitIndices)
     vector<Index> indices(rows * updatesPerRow);
     vector<float> updates(rows * updatesPerRow);
     vector<float> expected(rows * columns);
+    vector<bool> seen(rows * columns, includeSelf);
     for (uint32_t row = 0; row < rows; ++row) {
         for (uint32_t column = 0; column < columns; ++column) {
             initial[row * columns + column] = 100.0f + row * columns + column;
@@ -122,7 +125,24 @@ static void RunSumIncludeSelfCase(bool includeSelf, bool splitIndices)
             uint32_t column = update % 3 == 0 ? 0 : (update % 3 == 1 ? 9 : 15);
             indices[row * updatesPerRow + update] = static_cast<Index>(column);
             updates[row * updatesPerRow + update] = static_cast<float>(update + row + 1);
-            expected[row * columns + column] += updates[row * updatesPerRow + update];
+            const auto target = row * columns + column;
+            if (mode == 4 || mode == 5) {
+                auto& value = updates[row * updatesPerRow + update];
+                if (update == 0 || update == 10) {
+                    value = numeric_limits<float>::quiet_NaN();
+                }
+                if (!seen[target]) {
+                    expected[target] = value;
+                    seen[target] = true;
+                } else if (std::isnan(expected[target]) || std::isnan(value)) {
+                    expected[target] = numeric_limits<float>::quiet_NaN();
+                } else {
+                    expected[target] = mode == 4 ? std::min(expected[target], value) :
+                                                   std::max(expected[target], value);
+                }
+            } else {
+                expected[target] += updates[row * updatesPerRow + update];
+            }
         }
     }
 
@@ -161,7 +181,7 @@ static void RunSumIncludeSelfCase(bool includeSelf, bool splitIndices)
     tiling->lastOneTime = 1;
     tiling->modeFlag = splitIndices ? 0 : 1;
     tiling->includeSelf = includeSelf ? 1 : 0;
-    tiling->mode = 2; // ADD
+    tiling->mode = mode;
 
     ICPU_SET_TILING_KEY(sizeof(Index) == sizeof(int64_t) ? 120 : 110);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -169,7 +189,11 @@ static void RunSumIncludeSelfCase(bool includeSelf, bool splitIndices)
                 reinterpret_cast<uint8_t*>(indicesGm), reinterpret_cast<uint8_t*>(updatesGm),
                 reinterpret_cast<uint8_t*>(inputGm), nullptr, tilingGm);
     for (size_t index = 0; index < expected.size(); ++index) {
-        EXPECT_FLOAT_EQ(inputGm[index], expected[index]) << "output index=" << index;
+        if (std::isnan(expected[index])) {
+            EXPECT_TRUE(std::isnan(inputGm[index])) << "output index=" << index;
+        } else {
+            EXPECT_FLOAT_EQ(inputGm[index], expected[index]) << "output index=" << index;
+        }
     }
     AscendC::GmFree(inputGm);
     AscendC::GmFree(indicesGm);
@@ -193,4 +217,83 @@ TEST_F(scatter_elements_v2_test, sum_include_self_true_regression)
 {
     RunSumIncludeSelfCase<int32_t>(true, false);
     RunSumIncludeSelfCase<int64_t>(true, true);
+}
+
+TEST_F(scatter_elements_v2_test, max_output_partition)
+{
+    constexpr uint32_t n = 3, c = 33, e = 3;
+    for (uint64_t key : {1100U, 3100U}) {
+        for (bool includeSelf : {false, true}) {
+            vector<float> initial(n * c, 9.0f), source(e * c, 2.0f);
+            vector<int64_t> index(key == 3100 ? e : e * c, 0);
+            for (uint32_t row = 0; row < e; ++row) {
+                for (uint32_t col = 0; col < c; ++col) {
+                    source[row * c + col] = row + col;
+                }
+            }
+            source[0] = numeric_limits<float>::quiet_NaN();
+            source[c + 1] = numeric_limits<float>::infinity();
+            source[2] = -0.0f;
+            source[c + 2] = 0.0f;
+            source[2 * c + 2] = -0.0f;
+            auto* var = static_cast<float*>(AscendC::GmAlloc(initial.size() * sizeof(float)));
+            auto* idx = static_cast<int64_t*>(AscendC::GmAlloc(index.size() * sizeof(int64_t)));
+            auto* src = static_cast<float*>(AscendC::GmAlloc(source.size() * sizeof(float)));
+            auto* td = static_cast<ScatterElementsV2TilingData*>(AscendC::GmAlloc(sizeof(ScatterElementsV2TilingData)));
+            memcpy(var, initial.data(), initial.size() * sizeof(float));
+            memcpy(idx, index.data(), index.size() * sizeof(int64_t));
+            memcpy(src, source.data(), source.size() * sizeof(float));
+            memset(td, 0, sizeof(*td));
+            td->includeSelf = includeSelf;
+            td->amaxInputRows = e;
+            td->amaxOutputRows = n;
+            td->amaxColumns = c;
+            td->amaxChunkLength = key == 3100 ? n : 104;
+            td->amaxTileLength = key == 3100 ? 1024 : 2048;
+            td->amaxCompactRows = key == 3100;
+            vector<float> first(initial.size());
+            for (int repeat = 0; repeat < 3; ++repeat) {
+                memcpy(var, initial.data(), initial.size() * sizeof(float));
+                ICPU_SET_TILING_KEY(key);
+                AscendC::SetKernelMode(KernelMode::AIV_MODE);
+                ICPU_RUN_KF(scatter_elements_v2, 1, reinterpret_cast<uint8_t*>(var), reinterpret_cast<uint8_t*>(idx),
+                            reinterpret_cast<uint8_t*>(src), reinterpret_cast<uint8_t*>(var), nullptr,
+                            reinterpret_cast<uint8_t*>(td));
+                EXPECT_TRUE(std::isnan(var[0]));
+                EXPECT_EQ(var[1], numeric_limits<float>::infinity());
+                if (!includeSelf) {
+                    EXPECT_EQ(var[2], 0.0f);
+                    EXPECT_TRUE(std::signbit(var[2]));
+                }
+                for (uint32_t col = 2; col < c; ++col) {
+                    const float updated = col == 2 ? 0.0f : static_cast<float>(col + 2);
+                    EXPECT_FLOAT_EQ(var[col], includeSelf ? std::max(9.0f, updated) : updated);
+                }
+                for (uint32_t i = c; i < n * c; ++i) {
+                    EXPECT_FLOAT_EQ(var[i], initial[i]);
+                }
+                if (repeat == 0) {
+                    memcpy(first.data(), var, first.size() * sizeof(float));
+                } else {
+                    EXPECT_EQ(memcmp(first.data(), var, first.size() * sizeof(float)), 0);
+                }
+            }
+            AscendC::GmFree(var);
+            AscendC::GmFree(idx);
+            AscendC::GmFree(src);
+            AscendC::GmFree(td);
+        }
+    }
+}
+
+TEST_F(scatter_elements_v2_test, legacy_max_min_nan)
+{
+    for (uint64_t mode : {4U, 5U}) {
+        for (bool includeSelf : {false, true}) {
+            for (bool split : {false, true}) {
+                RunSumIncludeSelfCase<int32_t>(includeSelf, split, mode);
+                RunSumIncludeSelfCase<int64_t>(includeSelf, split, mode);
+            }
+        }
+    }
 }
