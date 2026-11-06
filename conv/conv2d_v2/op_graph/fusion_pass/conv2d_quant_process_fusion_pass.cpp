@@ -63,7 +63,11 @@ bool ResolveAippArch(NpuArch& npuArch)
         {"Ascend950DT", NpuArch::DAV_3510}};
     auto iter = socToArch.find(platformInfo.str_info.short_soc_version);
     if (iter == socToArch.end()) {
-        return false;
+        // 表外型号按老实现"其余 -> NO_NEED_ADJUST"语义武装升级（RDV 310B1 精度用例实证：
+        // 老 pass 对 Ascend310B[ISAArch V300] 判 NO_NEED_ADJUST 走 BIAS_OPTIMIZE）；
+        // 此前静默跳过导致 aippFirstConvType 保持 NONE，退化为基类 ROLLBACK 与老实现基准不一致
+        npuArch = NpuArch::DAV_RESV;
+        return true;
     }
     npuArch = iter->second;
     return true;
