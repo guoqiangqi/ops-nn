@@ -93,8 +93,8 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
     OP_CHECK_IF(inputRank < minInputRank || inputRank > MAX_INPUT_RANK,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     "GeluQuant", "x", std::to_string(inputRank),
-                    dynamicMode ? "When quant_mode is dynamic, the shape dim of x must be greater than or equal to 2" :
-                                  "When quant_mode is static, the shape dim of x must be greater than or equal to 1"),
+                    dynamicMode ? "When quant_mode is dynamic, the shape dim of x must be in [2, 8]" :
+                                  "When quant_mode is static, the shape dim of x must be in [1, 8]"),
                 return GRAPH_FAILED);
     *yShape = *xShape;
     outScaleShape->SetDimNum(xShape->GetDimNum() - 1);
