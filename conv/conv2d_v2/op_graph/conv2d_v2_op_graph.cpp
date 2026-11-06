@@ -27,6 +27,7 @@
 
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 
 namespace ops {
@@ -337,12 +338,28 @@ inline bool CheckC04HwSplitModeL1Valid(const gert::OpCheckContext* context)
     return valid;
 }
 
+// 5162不支持走FRACTAL_Z_C04分支
+bool IsArch5162()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optiInfo) != 0) {
+        return false;
+    }
+    return platformInfo.str_info.short_soc_version == "Ascend5162";
+}
+
 // 从context判定是否走FRACTAL_Z_C04分支（c04 HwSplit模式条件全满足时使能）
 bool GetC04EnableFlag(const gert::OpCheckContext* context)
 {
     OP_LOGD(context == nullptr ? "" : context->GetNodeName(), "[OpSelectFormat] Conv2dV2CheckHelper enter, context=%p.",
             context);
     bool c04EnableFlag = false;
+    if (IsArch5162()) {
+        OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
+                "[OpSelectFormat] Conv2dV2CheckHelper: Arch5162 not support C04, disable it.");
+        return false;
+    }
     if (context != nullptr) {
         const auto* fmapDesc = context->GetInputDesc(0);
         const auto* fmapShape = context->GetInputShape(0);
