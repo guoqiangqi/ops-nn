@@ -81,7 +81,8 @@ private:
     optiling::conv_ops_tiling::ConvOptGroupInfo optGroupInfo_;
     conv_tiling::PlatformInfo apiInputPlatformInfo_;
     optiling::conv_ops_tiling::FixpipeInfo fixpipeInfo_;
-    ConvTilingParseInfo* opInfo_ = nullptr;
+    ConvTilingParseInfo localOpInfo_;
+    ConvTilingParseInfo* opInfo_ = &localOpInfo_;
     ConvAscendcShapesInfo shapeInfo_;
     ConvAscendcAttrInfo attrInfo_;
     ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo_;

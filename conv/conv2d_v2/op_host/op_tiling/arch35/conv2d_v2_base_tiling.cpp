@@ -32,8 +32,7 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
     NpuArch npuArch;
     paramInfo_.nodeType = context_->GetNodeType();
     Conv2dTilingCache& tilingCache = Conv2dTilingCache::GetInstance();
-    opInfo_ = tilingCache.GetPlatFormInfo();
-    npuArch = tilingCache.GetSocVersion();
+    localOpInfo_ = tilingCache.GetPlatFormInfo(npuArch);
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
     if (platformInfoPtr != nullptr) {
         opInfo_->isCubeVectorFuse = IsCubeVectorFuseSoc(*platformInfoPtr);
@@ -51,7 +50,8 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, opInfo_->ubSize);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::BT, opInfo_->btSize);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::FB, opInfo_->fbSize);
-        tilingCache.SetSocVersion(opInfo_->npuArch, *opInfo_);
+        // Publish only the fully populated platform value; readers keep their own snapshot.
+        tilingCache.SetSocVersion(opInfo_->npuArch, localOpInfo_);
     }
     SetArch5162BufferSize();
     apiInputPlatformInfo.aivPerAic = opInfo_->aivNum / opInfo_->aicoreNum;

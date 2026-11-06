@@ -46,6 +46,8 @@ public:
     }
 };
 class Conv2dBaseTiling : public Ops::NN::Optiling::TilingBaseClass {
+    // The regression harness checks the platform snapshot before the rest of tiling needs tensor inputs.
+    friend class Conv2dPlatformInfoTestAccess;
 public:
     explicit Conv2dBaseTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {};
     ~Conv2dBaseTiling() override {};
@@ -109,7 +111,8 @@ private:
     optiling::conv_ops_tiling::FixpipeInfo fixpipeInfo_;
     Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling Conv2DMNFullLoadKPartialTiling_;
 
-    ConvTilingParseInfo* opInfo_ = nullptr;
+    ConvTilingParseInfo localOpInfo_;
+    ConvTilingParseInfo* opInfo_ = &localOpInfo_;
     ConvAscendcShapesInfo shapeInfo_;
     ConvAscendcAttrInfo attrInfo_;
     ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo_;

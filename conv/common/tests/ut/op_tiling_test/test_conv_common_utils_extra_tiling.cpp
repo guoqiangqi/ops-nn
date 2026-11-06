@@ -15,8 +15,11 @@
  */
 
 #include <gtest/gtest.h>
+#include <atomic>
+#include <functional>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "kernel_run_context_facker.h"
@@ -406,7 +409,49 @@ TEST_F(ConvCommonUtilsTest, ConvTilingCacheBasic)
     parseInfo.aicoreNum = UT_AICORE_NUM;
     cache.SetSocVersion(NpuArch::DAV_3510, parseInfo);
     EXPECT_EQ(cache.GetSocVersion(), NpuArch::DAV_3510);
-    EXPECT_EQ(cache.GetPlatFormInfo()->aicoreNum, UT_AICORE_NUM);
+    NpuArch cachedArch;
+    EXPECT_EQ(cache.GetPlatFormInfo(cachedArch).aicoreNum, UT_AICORE_NUM);
+    EXPECT_EQ(cachedArch, NpuArch::DAV_3510);
+    auto snapshot = cache.GetPlatFormInfo(cachedArch);
+    snapshot.aicoreNum = 1;
+    EXPECT_EQ(cache.GetPlatFormInfo(cachedArch).aicoreNum, UT_AICORE_NUM);
+}
+
+TEST_F(ConvCommonUtilsTest, ConvTilingCacheConcurrentPlatformSnapshots)
+{
+    ConvTilingCache<int> cache;
+    ConvTilingParseInfo first;
+    first.aicoreNum = 16;
+    first.aivNum = 32;
+    ConvTilingParseInfo second;
+    second.aicoreNum = 32;
+    second.aivNum = 64;
+    std::atomic<bool> consistent{true};
+    auto writer = [&](NpuArch arch, const ConvTilingParseInfo& info) {
+        for (int i = 0; i < 1000; ++i) {
+            cache.SetSocVersion(arch, info);
+        }
+    };
+    auto reader = [&]() {
+        for (int i = 0; i < 1000; ++i) {
+            NpuArch arch;
+            const auto snapshot = cache.GetPlatFormInfo(arch);
+            if (!((arch == NpuArch::DAV_RESV && snapshot.aicoreNum == 0) ||
+                  (arch == NpuArch::DAV_3510 && snapshot.aicoreNum == 16 && snapshot.aivNum == 32) ||
+                  (arch == NpuArch::DAV_9201 && snapshot.aicoreNum == 32 && snapshot.aivNum == 64))) {
+                consistent = false;
+            }
+        }
+    };
+    std::thread firstWriter(writer, NpuArch::DAV_3510, std::cref(first));
+    std::thread secondWriter(writer, NpuArch::DAV_9201, std::cref(second));
+    std::thread firstReader(reader);
+    std::thread secondReader(reader);
+    firstWriter.join();
+    secondWriter.join();
+    firstReader.join();
+    secondReader.join();
+    EXPECT_TRUE(consistent);
 }
 
 TEST_F(ConvCommonUtilsTest, ConvTilingCacheFull)

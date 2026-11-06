@@ -33,8 +33,9 @@ ge::graphStatus Conv3dBaseTilingV2::GetPlatformInfoInner()
 {
     // Temporary Solution: aclnn use GetCompileInfo; others use PlatformInfo
     Conv3dTilingCache& tilingCache = Conv3dTilingCache::GetInstance();
-    opInfo_ = tilingCache.GetPlatFormInfo();
-    if (tilingCache.GetSocVersion() == NpuArch::DAV_RESV) {
+    NpuArch npuArch;
+    localOpInfo_ = tilingCache.GetPlatFormInfo(npuArch);
+    if (npuArch == NpuArch::DAV_RESV) {
         fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
         OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -48,7 +49,7 @@ ge::graphStatus Conv3dBaseTilingV2::GetPlatformInfoInner()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, opInfo_->ubSize);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::BT, opInfo_->btSize);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::FB, opInfo_->fbSize);
-        tilingCache.SetSocVersion(opInfo_->npuArch, *opInfo_);
+        tilingCache.SetSocVersion(opInfo_->npuArch, localOpInfo_);
     }
     apiInputPlatformInfo_.aivPerAic = opInfo_->aivNum / opInfo_->aicoreNum;
     SetApiInputPlatformInfo();
