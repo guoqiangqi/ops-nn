@@ -37,6 +37,7 @@ protected:
     bool IsCapable() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
     struct TensorMeta {
@@ -49,6 +50,7 @@ private:
     bool IsOffsetOverlength(const gert::Shape& shape, const gert::Stride& stride) const;
     ge::graphStatus GetContinuousTensorInfo(gert::Shape& shape, gert::Stride& stride, size_t idx, bool isOut);
     void GetContinuousStrideInfo(gert::Shape& shape, gert::Stride& stride);
+    ge::graphStatus CalcWorkspaceLength(const gert::Shape& shape, const gert::Stride& stride, uint64_t& length);
     bool isDimCanKeep(int64_t dim_idx, const TensorMeta& tensor);
     bool IsAllIndexStrideEqual();
     void InitVector(std::vector<int64_t>& tempIndexShape, std::vector<int64_t>& tempIndexStride);
@@ -68,6 +70,7 @@ protected:
     bool isCoalesced_ = false;
     uint64_t inputLength_ = 0;
     uint64_t outputLength_ = 0;
+    uint64_t workspaceInputLength_ = 0;
     int64_t tensorNum_ = 0;
     int64_t indexedDimNum_ = 0;
     int64_t indexedSizesNum_ = 0;
