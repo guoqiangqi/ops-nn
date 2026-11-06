@@ -111,28 +111,6 @@ __aicore__ inline int64_t FmakmCalcTransferCount(const int64_t* normal_shape, in
     return split_elems * inner_elems;
 }
 
-// ============================================================
-// 手动 FTZ（flush-to-zero）辅助 —— 对齐 GPU/CUDA fast-math 的次正规处理
-// 背景：GPU 参考（TensorFlow CUDA fast-math）会把 fp32 次正规输入按 0 处理，
-// 于是 "次正规 × ±Inf" 在 GPU 上得到 0×∞ = NaN；NPU 遵循 IEEE 渐进下溢（保留次正规）
-// 得到 ±Inf。TTK cross_check 将 NaN/Inf 类别不一致判为 nan_inf_mismatch（硬失败）。
-// 本组辅助仅在门控命中（标量出现非有限值）时启用，使两侧非有限值类别一致；
-// 正常数据（标量全部有限）不触发，行为与改造前逐位一致。纯 AscendC 高层 API。
-// ============================================================
-
-constexpr float kFp32MinNormal = 1.1754943508222875e-38f; // FLT_MIN：fp32 最小正规数
-
-// 有限性判断（避免 std 依赖）：有限值 v-v==0；±Inf/NaN 的 v-v 为 NaN(≠0)
-__aicore__ inline bool FmakmIsFinite(float v) { return (v - v) == 0.0f; }
-
-// 标量次正规置 0（NaN/±Inf/0/正常值原样保留）
-__aicore__ inline void FmakmFlushScalarDenormal(float& v)
-{
-    if (v == v && v > -kFp32MinNormal && v < kFp32MinNormal) {
-        v = 0.0f;
-    }
-}
-
 template <typename T, int64_t RANK>
 class FusedMulApplyKerasMomentumKernel {
     static constexpr int64_t ND = (RANK <= kMaxNdDim) ? RANK : kMaxNdDim; // NDDMA 维度上限 dim∈[1,5]
@@ -156,7 +134,6 @@ class FusedMulApplyKerasMomentumKernel {
     float lr_ = 0.0f; // 标量寄存器（float 计算态）
     float mom_ = 0.0f;
     float x2_ = 0.0f;
-    bool ftzNeeded_ = false; // FTZ 门控：标量出现非有限值（±Inf/NaN）时启用次正规冲刷
 
 public:
     // 注：inputs/outputs 为框架入口传入的 GM_ADDR 数组（GET_TILING_DATA 后按值数组传递），
@@ -269,9 +246,6 @@ public:
             // ---------------- FP16 路径（FP32 中间态）----------------
             // 每 buffer 单一 dtype：B_X1/B_ACCUM/B_VAR 全程 half（输入 staging → 输出写回），
             // B_T0/B_T1/B_T2 全程 float。不出现跨 float/half 视图复用。
-            // FTZ 说明：half 输入经 Cast 升 fp32 后必为正规数（half 最小次正规 2^-24≈5.96e-8
-            // ≫ FLT_MIN），乘积亦不可达 fp32 次正规；仅 Nesterov 的 accum' 可经相消落回次正规、
-            // 再与 ∞ 的 mom 相乘（已知边界，当前版本未处理，出现时再行补齐）。
             auto b0h = buf_[B_X1].template Get<half>();
             auto b1h = buf_[B_ACCUM].template Get<half>();
             auto b2h = buf_[B_VAR].template Get<half>();
@@ -309,24 +283,8 @@ public:
             auto b2 = buf_[B_VAR].template Get<T>();
             auto b3 = buf_[B_T0].template Get<T>();
             auto b5 = buf_[B_T2].template Get<T>();
-            // FTZ mask 视图（B_T1 在 fp32 路径空闲）：float buffer 重解释为 uint8 mask 槽
-            auto maskU8 = buf_[B_T1].template Get<T>().template ReinterpretCast<uint8_t>();
-
-            // FTZ（门控）：存在非有限标量时，次正规输入按 0 处理，对齐 GPU fast-math。
-            // 临时槽位：b3 = |x| 暂存（后续会被 accum*mom 覆写）。
-            // 只需冲刷会与 ∞ 相乘的操作数：x1/accum/var 三个 staging + 中间量 grad/accum'。
-            if (ftzNeeded_) {
-                FlushDenormalFp32(b0, b3, maskU8, count);
-                FlushDenormalFp32(b1, b3, maskU8, count);
-                FlushDenormalFp32(b2, b3, maskU8, count);
-            }
-            // B0 = grad = x1 * x2
+            // B0 = grad_lr = (x1 * x2) * lr（原地标量乘）
             AscendC::Muls(b0, b0, (T)x2_, count);
-            if (ftzNeeded_) {
-                // grad 可经有限小值相落回次正规（如 |x2| 很小），×lr(∞) 前同样冲刷
-                FlushDenormalFp32(b0, b3, maskU8, count);
-            }
-            // B0 = grad_lr = grad * lr
             AscendC::Muls(b0, b0, (T)lr_, count);
             AscendC::Muls(b3, b1, (T)mom_, count);
             // B1 = accum' = accum * momentum - grad_lr
@@ -339,10 +297,6 @@ public:
                 AscendC::Muls(b5, b3, (T)mom_, count);
                 AscendC::Add(b0, b2, b5, count);
             } else {
-                if (ftzNeeded_) {
-                    // accum' 可由相消落回次正规，×mom(∞) 前冲刷（b3 随后被覆写，可作 absTmp）
-                    FlushDenormalFp32(b1, b3, maskU8, count);
-                }
                 AscendC::Muls(b3, b1, (T)mom_, count); // B3 = accum'*mom
                 AscendC::Sub(b3, b3, b0, count);       // B3 = accum'*mom - grad_lr
                 AscendC::Add(b0, b2, b3, count);       // B0 = var' = var + (...)
@@ -379,36 +333,6 @@ private:
         lr_ = static_cast<float>(buf_[0].template Get<T>().GetValue(0));
         mom_ = static_cast<float>(buf_[1].template Get<T>().GetValue(0));
         x2_ = static_cast<float>(buf_[2].template Get<T>().GetValue(0));
-
-        // FTZ 门控（保守）：仅当某个标量为非有限值（±Inf/NaN）时启用次正规冲刷，
-        // 对齐 GPU fast-math 的 "次正规 × ∞ → 0×∞ = NaN" 语义（见文件头 FTZ 辅助说明）。
-        // 门控关闭时全部 FTZ 动作跳过，行为与改造前逐位一致。
-        ftzNeeded_ = !FmakmIsFinite(lr_) || !FmakmIsFinite(mom_) || !FmakmIsFinite(x2_);
-        if (ftzNeeded_) {
-            // 标量自身次正规置 0（覆盖 "∞ 中间量 × 次正规范量" 组合）；NaN/±Inf 原样保留
-            FmakmFlushScalarDenormal(lr_);
-            FmakmFlushScalarDenormal(mom_);
-            FmakmFlushScalarDenormal(x2_);
-        }
-    }
-
-    // fp32 次正规冲刷：|x| < FLT_MIN → 0，正常值 / ±Inf / NaN 原样保留。
-    // 纯 AscendC 高层 API（Abs + Compares + Select），写法对齐本仓 arch35 已验证用例
-    // apply_came_part3（Compare/Select 前后插 PIPE_V 屏障、mask 用 ReinterpretCast 取 uint8 视图）。
-    // 极性（与 came_part3/ftrl_v2 一致）：mask=1 → Select 选 src0。
-    // 用 CMPMODE::LT（|NaN| < tiny 为 false）配合 src0=0.0f、src1=src —— NaN/±Inf 走 src1
-    // 原值分支不被冲刷（若改用 GE 会把 NaN 误刷为 0）。
-    // absTmp/mask 由调用方复用当时空闲的 temp 槽位，本函数不额外占 buffer。
-    __aicore__ inline void FlushDenormalFp32(const AscendC::LocalTensor<float>& src,
-                                             const AscendC::LocalTensor<float>& absTmp,
-                                             const AscendC::LocalTensor<uint8_t>& mask, int64_t count)
-    {
-        AscendC::Abs(absTmp, src, static_cast<int32_t>(count));
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Compares(mask, absTmp, kFp32MinNormal, AscendC::CMPMODE::LT, static_cast<uint32_t>(count));
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Select(src, mask, 0.0f, src, AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, static_cast<uint32_t>(count));
-        AscendC::PipeBarrier<PIPE_V>();
     }
 
     // 张量输入 CopyIn（tensorSlot ∈ {0:var,1:accum,2:x1}）

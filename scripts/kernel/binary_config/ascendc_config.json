@@ -709,6 +709,5 @@
     {"name":"ScatterMax", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"ScatterMin", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"ScatterMul", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
-    {"name":"Sleep", "compute_units": ["ascend950","ascend350"], "auto_sync" : false},
-    {"name":"FusedMulApplyKerasMomentum", "compute_units": ["ascend950"], "impl_mode" : "", "compile_options": {"ascend950": ["--cce-ftz=true"]}}
+    {"name":"Sleep", "compute_units": ["ascend950","ascend350"], "auto_sync" : false}
 ]
