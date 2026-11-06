@@ -121,9 +121,13 @@ void CheckInterleavedCallbacks()
     }
 }
 
-void CheckExecutionAttributes(const std::string& name)
+void CheckExecutionAttributes(const std::string& name, ge::DataType dtype)
 {
     Case c;
+    c.dtype = dtype;
+    c.lowPrecision = 1;
+    c.typedConstants = true;
+    c.eps = 0.125F;
     auto graph = Build(c);
     ASSERT_NE(graph, nullptr);
     int index = 0;
@@ -152,15 +156,19 @@ void CheckExecutionAttributes(const std::string& name)
         EXPECT_EQ(Snapshot(*graph), before);
     } else {
         size_t norms = 0;
+        size_t arithmetic = 0;
         for (const auto& node : graph->GetAllNodes()) {
-            if (Type(node) != "RmsNorm")
+            const auto type = Type(node);
+            if (type != "RmsNorm" && type != "Cast" && type != "Mul")
                 continue;
             ge::AscendString label;
             ASSERT_EQ(node.GetAttr("_user_stream_label", label), ge::GRAPH_SUCCESS);
             EXPECT_STREQ(label.GetString(), "stream_a");
-            ++norms;
+            norms += type == "RmsNorm";
+            ++arithmetic;
         }
         EXPECT_EQ(norms, 1U);
+        EXPECT_EQ(arithmetic, dtype == ge::DT_FLOAT ? 1U : 4U);
     }
     EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
 }
@@ -169,7 +177,10 @@ TEST_P(RmsNormFusionPassTest, Contract)
 {
     const auto& c = GetParam();
     if (c.name.rfind("stream_", 0) == 0) {
-        CheckExecutionAttributes(c.name);
+        for (const auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+            SCOPED_TRACE(dtype);
+            CheckExecutionAttributes(c.name, dtype);
+        }
         return;
     }
     if (c.name == "null_graph") {

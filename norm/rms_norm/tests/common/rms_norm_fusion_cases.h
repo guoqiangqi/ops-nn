@@ -420,6 +420,84 @@ inline std::vector<Case> ExtendedCases()
         if ((c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16) && c.casts == 0)
             c.valid = false;
     }
+    // Keep the default-off catalog, and exercise compatibility mode separately.
+    const auto original = cases;
+    for (const auto& c : original) {
+        if (c.name.find("_t1_") == std::string::npos || c.name.find("default_off") != std::string::npos)
+            continue;
+        Case enabled = c;
+        enabled.name = "compat_" + c.name;
+        enabled.coverage = "T1/explicit_opt_in/" + c.coverage;
+        enabled.lowPrecision = 1;
+        enabled.valid = true;
+        cases.push_back(std::move(enabled));
+    }
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        const auto prefix = "compat_d" + std::to_string(dtype);
+        auto configure = [&](Case& c) {
+            c.dtype = dtype;
+            c.typedConstants = true;
+            c.eps = 0.125F;
+            c.lowPrecision = 1;
+        };
+        for (int setting : {2, 3})
+            add(
+                prefix + "_setting" + std::to_string(setting),
+                [&](Case& c) {
+                    configure(c);
+                    c.lowPrecision = setting;
+                },
+                false);
+        add(
+            prefix + "_residual",
+            [&](Case& c) {
+                configure(c);
+                c.residual = true;
+            },
+            false);
+        add(
+            prefix + "_beta",
+            [&](Case& c) {
+                configure(c);
+                c.beta = true;
+            },
+            false);
+        add(
+            prefix + "_t5",
+            [&](Case& c) {
+                configure(c);
+                c.casts = 1;
+                c.downcastScale = true;
+            },
+            false);
+        add(
+            prefix + "_side",
+            [&](Case& c) {
+                configure(c);
+                c.side = true;
+            },
+            false);
+        add(
+            prefix + "_wrong_square",
+            [&](Case& c) {
+                configure(c);
+                c.square = 2;
+                c.exponent = 3;
+            },
+            false);
+        add(prefix + "_multi_axis", [&](Case& c) {
+            configure(c);
+            c.dims = {2, 4, 16};
+            c.gamma = {4, 16};
+            c.axes = {-2, -1};
+            c.tail = 2;
+        });
+        for (int restore = 1; restore <= 4; ++restore)
+            add(prefix + "_restore" + std::to_string(restore), [&](Case& c) {
+                configure(c);
+                c.restore = restore;
+            });
+    }
     return cases;
 }
 

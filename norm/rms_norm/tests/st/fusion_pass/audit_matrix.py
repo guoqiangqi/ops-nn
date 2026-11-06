@@ -44,7 +44,42 @@ def operator_types(graph):
     return result
 
 
-def check_statistics_removed(graph, residual=False):
+def check_low_precision_rounding(graph):
+    nodes = graph["nodes"]
+    norms = [n for n in nodes if n["op_type"] == "ge:RmsNorm"]
+    casts = [n for n in nodes if n["op_type"] == "ge:Cast"]
+    multiplies = [n for n in nodes if n["op_type"] == "ge:Mul"]
+    assert len(norms) == 1 and len(casts) == 1 and len(multiplies) == 2, (
+        "T1 rounding chain missing"
+    )
+
+    def source(edge):
+        return edge.get("from_node"), edge.get("from_port")
+
+    norm, cast = norms[0], casts[0]
+    assert len(norm["inputs"]) == 2 and len(cast["inputs"]) == 1, "T1 input arity"
+    assert source(cast["inputs"][0]) == (norm["id"], 1), "T1 must use rstd"
+    expected = {source(norm["inputs"][0]), (cast["id"], 0)}
+    normalized = [
+        n
+        for n in multiplies
+        if len(n["inputs"]) == 2 and {source(e) for e in n["inputs"]} == expected
+    ]
+    assert len(normalized) == 1, "T1 normalization inputs differ"
+    final = next(n for n in multiplies if n is not normalized[0])
+    assert len(final["inputs"]) == 2 and {source(e) for e in final["inputs"]} == {
+        (normalized[0]["id"], 0),
+        source(norm["inputs"][1]),
+    }, "T1 gamma inputs differ"
+    sinks = [n for n in nodes if n["op_type"] == "ge:NetOutput"]
+    assert (
+        len(sinks) == 1
+        and len(sinks[0]["inputs"]) == 1
+        and source(sinks[0]["inputs"][0]) == (final["id"], 0)
+    ), "T1 output bypasses rounding"
+
+
+def check_statistics_removed(graph, residual=False, low_precision=False):
     statistical_ops = {
         "Square",
         "ReduceMean",
@@ -61,6 +96,9 @@ def check_statistics_removed(graph, residual=False):
         "Adds",
     }
     types = operator_types(graph)
+    if low_precision:
+        statistical_ops.remove("Mul")
+        check_low_precision_rounding(graph)
     assert not ({"ge:" + op for op in statistical_ops} & set(types)), (
         "statistical chain survived"
     )
@@ -232,7 +270,10 @@ def audit(arguments):
             ), "unexpected compiled RmsNorm count (including subgraphs)"
             if count:
                 check_statistics_removed(
-                    fused_graph, fused["case"]["extra"] == "residual"
+                    fused_graph,
+                    fused["case"]["extra"] == "residual",
+                    low_precision=fused["case"]["name"].startswith("compat_")
+                    and fused["case"]["casts"] == 0,
                 )
             else:
                 assert base_types == fused_types, (

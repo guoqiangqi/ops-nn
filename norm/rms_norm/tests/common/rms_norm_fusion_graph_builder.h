@@ -59,6 +59,8 @@ struct Case {
     bool wrongNormalizedType = false;
     bool valid = true;
     bool dynamicEpsilon = false;
+    // 0: absent; 1: true; 2: false; 3: wrong attribute type.
+    int lowPrecision = 0;
     float eps = 1e-5F;
     float exponent = 2.0F;
     float rootExponent = -0.5F;
@@ -292,6 +294,18 @@ inline ge::GraphPtr Build(const Case& c)
         y = ge::es::Mul(computeX, weightedScale);
     }
     Describe(y, c.dims, c.casts == 3 ? ge::DT_FLOAT : c.dtype);
+    if (c.lowPrecision != 0) {
+        ge::graphStatus status;
+        if (c.lowPrecision == 3) {
+            int64_t enabled = 1;
+            status = y.GetProducer()->SetAttr("_rms_norm_fusion_low_precision", enabled);
+        } else {
+            bool enabled = c.lowPrecision == 1;
+            status = y.GetProducer()->SetAttr("_rms_norm_fusion_low_precision", enabled);
+        }
+        if (status != ge::GRAPH_SUCCESS)
+            throw std::runtime_error("fixture low-precision attribute update failed");
+    }
     if (c.wrongOutput)
         Describe(y, {1, 64}, c.dtype);
     if (c.casts == 3) {

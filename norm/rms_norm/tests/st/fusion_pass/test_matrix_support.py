@@ -235,6 +235,47 @@ class MatrixSupportTest(unittest.TestCase):
 
 class MatrixAuditTest(unittest.TestCase):
     @staticmethod
+    def rounding_graph():
+        def node(name, kind, edges):
+            return {
+                "id": name,
+                "op_type": "ge:" + kind,
+                "inputs": [
+                    {"from_node": source, "from_port": port} for source, port in edges
+                ],
+            }
+
+        return {
+            "nodes": [
+                node("norm", "RmsNorm", [("x", 0), ("gamma", 0)]),
+                node("scale", "Cast", [("norm", 1)]),
+                node("normalized", "Mul", [("x", 0), ("scale", 0)]),
+                node("y", "Mul", [("normalized", 0), ("gamma", 0)]),
+                node("output", "NetOutput", [("y", 0)]),
+            ]
+        }
+
+    def test_t1_requires_the_rstd_rounding_chain(self):
+        graph = self.rounding_graph()
+        audit_matrix.check_statistics_removed(graph, low_precision=True)
+        graph["nodes"][1]["inputs"][0]["from_port"] = 0
+        with self.assertRaisesRegex(AssertionError, "must use rstd"):
+            audit_matrix.check_statistics_removed(graph, low_precision=True)
+
+    def test_t1_cannot_bypass_gamma_or_output_rounding(self):
+        for index in (3, 4):
+            graph = self.rounding_graph()
+            graph["nodes"][index]["inputs"][0]["from_node"] = "norm"
+            with self.subTest(index=index), self.assertRaises(AssertionError):
+                audit_matrix.check_statistics_removed(graph, low_precision=True)
+
+    def test_t1_does_not_hide_surviving_statistics(self):
+        graph = self.rounding_graph()
+        graph["nodes"].append({"id": "mean", "op_type": "ge:ReduceMean", "inputs": []})
+        with self.assertRaisesRegex(AssertionError, "statistical chain survived"):
+            audit_matrix.check_statistics_removed(graph, low_precision=True)
+
+    @staticmethod
     def residual_graph(source="cast", port=0):
         return {
             "nodes": [

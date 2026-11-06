@@ -31,6 +31,7 @@
 namespace ops {
 namespace {
 constexpr const char* kPassName = "RmsNormFusionPass";
+constexpr const char* kLowPrecisionAttr = "_rms_norm_fusion_low_precision";
 constexpr size_t kMaxRank = 8;
 // A5, MC62 (1952), and A6 DT/PR, using the shared compilation-target check.
 const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
@@ -514,7 +515,7 @@ bool OutputConsumers(const Match& match)
                 // T2/T4 round the normalized value before multiplying gamma.
                 // RmsNorm removes that rounding; residual cancellation can
                 // amplify the difference beyond the output precision contract.
-                if (match.downcast || !ResidualAdd(output, consumer, prefixRank)) {
+                if (match.downcast || Half(match.computeType) || !ResidualAdd(output, consumer, prefixRank)) {
                     return false;
                 }
             }
@@ -628,10 +629,17 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
         return false;
     }
     ge::TensorDesc compute;
-    // T1 rounds every intermediate to FP16/BF16; standard RmsNorm accumulates
-    // in FP32. The legacy low-precision option cannot make these equivalent.
-    if (!Describe(normalized, compute) || compute.GetDataType() != ge::DT_FLOAT) {
+    if (!Describe(normalized, compute) || !Floating(compute.GetDataType())) {
         return false;
+    }
+    // T1 changes intermediate rounding. Opt in per candidate only after model
+    // precision regression; absent, false or mistyped attributes keep the graph.
+    // Node attributes avoid global state and CustomPassContext version dependencies.
+    if (Half(compute.GetDataType())) {
+        bool enabled = false;
+        if (output.first->GetAttr(kLowPrecisionAttr, enabled) != ge::GRAPH_SUCCESS || !enabled) {
+            return false;
+        }
     }
     match.computeType = compute.GetDataType();
     match.scale = Input(normalized, scalePort);
@@ -725,7 +733,19 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match)
         return nullptr;
     }
     const auto normNode = *norm.y.GetProducer();
-    std::vector<ge::es::EsTensorHolder> outputs{norm.y};
+    auto y = norm.y;
+    if (Half(match.computeType)) {
+        // T1 needs low-precision rounding of the scale, normalized value and
+        // final gamma product. Reuse RmsNorm's statistics, preserving those
+        // rounding points instead of taking its FP32-accumulated y directly.
+        const auto scale = ge::es::Cast(norm.rstd, match.computeType);
+        y = ge::es::Mul(ge::es::Mul(x, scale), gamma);
+    }
+    if (y.GetProducer() == nullptr) {
+        return nullptr;
+    }
+    const auto outputNode = *y.GetProducer();
+    std::vector<ge::es::EsTensorHolder> outputs{y};
     auto replacement = builder.BuildAndReset(outputs);
     if (replacement == nullptr) {
         return nullptr;
@@ -737,7 +757,7 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match)
     }
     ge::TensorDesc expected;
     ge::TensorDesc actual;
-    if (!Describe(match.output, expected) || normNode.GetOutputDesc(0, actual) != ge::GRAPH_SUCCESS ||
+    if (!Describe(match.output, expected) || outputNode.GetOutputDesc(0, actual) != ge::GRAPH_SUCCESS ||
         !SameDesc(expected, actual)) {
         OPS_LOG_D(kPassName, "skip: replacement output descriptor differs");
         return nullptr;

@@ -15,7 +15,7 @@ from pathlib import Path
 import subprocess
 
 
-def generate(runner, destination, catalog_path):
+def generate(runner, destination, catalog_path, low_precision=False):
     result = subprocess.run(
         [str(runner.resolve()), "--list"], check=True, capture_output=True, text=True
     )
@@ -25,6 +25,8 @@ def generate(runner, destination, catalog_path):
     rows = []
     for case in cases:
         if not case["device"]:
+            continue
+        if case["name"].startswith("compat_") != low_precision:
             continue
         rows.append(
             {
@@ -40,7 +42,7 @@ def generate(runner, destination, catalog_path):
                 "golden_api": "ge_rms_norm_matrix.baseline",
             }
         )
-    for name in (
+    distributions = (
         "tail_d0k0g0",
         "tail_d1k0g0",
         "tail_d27k0g0",
@@ -48,7 +50,12 @@ def generate(runner, destination, catalog_path):
         "bf16_t1_q0a0r0",
         "fp16_t1_typical_epsilon",
         "bf16_t1_typical_epsilon",
-    ):
+    )
+    if low_precision:
+        distributions = tuple(
+            "compat_" + name for name in distributions if "_t1_" in name
+        )
+    for name in distributions:
         original = next(row for row in rows if row["testcase_name"] == name)
         for values in ("zeros", "ones", "small", "large"):
             row = dict(
@@ -57,11 +64,14 @@ def generate(runner, destination, catalog_path):
                 attributes=repr({"case_name": name, "values": values}),
             )
             rows.append(row)
-    for name, prefix in (
+    frozen = (
         ("fp16_t1_q0a0r0", "frozen_t1_small"),
         ("residual_d1v0s1c1", "frozen_fp16_t2_residual"),
         ("residual_d27v0s1c1", "frozen_bf16_t2_residual"),
-    ):
+    )
+    if low_precision:
+        frozen = (("compat_fp16_t1_q0a0r0", "frozen_t1_small"),)
+    for name, prefix in frozen:
         original = next(row for row in rows if row["testcase_name"] == name)
         for repeat in range(3):
             value = prefix + "_r" + str(repeat)
@@ -92,5 +102,12 @@ if __name__ == "__main__":
     parser.add_argument("--runner", type=Path, required=True)
     parser.add_argument("--csv", type=Path, required=True)
     parser.add_argument("--catalog", type=Path, required=True)
+    parser.add_argument(
+        "--low-precision",
+        action="store_true",
+        help="Validate opt-in T1, including known precision counterexamples; failures block enablement",
+    )
     arguments = parser.parse_args()
-    generate(arguments.runner, arguments.csv, arguments.catalog)
+    generate(
+        arguments.runner, arguments.csv, arguments.catalog, arguments.low_precision
+    )
