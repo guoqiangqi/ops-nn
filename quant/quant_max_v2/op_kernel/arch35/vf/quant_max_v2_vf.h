@@ -31,10 +31,9 @@ using namespace AscendC;
 constexpr uint16_t BF16_ABS_MASK = 0x7fff;
 
 // Main quantize path shared by the static kernel and the dynamic second pass.
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, uint32_t VectorLength>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
-                                              float scaleValue, uint32_t dataCount, int64_t groupIndex,
-                                              uint32_t vectorLength);
+                                              float scaleValue, uint32_t dataCount, int64_t groupIndex);
 
 // Dynamic pass 1, BF16: bit-level |x| max of one tile into the 16-bit scratch.
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
@@ -72,11 +71,15 @@ template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength);
 
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, uint32_t VectorLength>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
-                                              float scaleValue, uint32_t dataCount, int64_t groupIndex,
-                                              uint32_t vectorLength)
+                                              float scaleValue, uint32_t dataCount, int64_t groupIndex)
 {
+    // All ComputeVf paths use FP32 intermediates, including unpacked FP16/BF16.
+    // Keep the lane count in the specialization so scalar launch setup uses
+    // constant quotient/remainder and address strides for every tile.
+    constexpr uint32_t vectorLength = VectorLength;
+    static_assert(vectorLength != 0, "Vector length must be positive");
     uint16_t vfLoopNum = (dataCount + vectorLength - 1) / vectorLength;
 
     AscendC::Reg::RegTensor<T> vregX;

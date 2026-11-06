@@ -397,9 +397,9 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Compute(i
         outAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
     }
 
-    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
+    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax, VF_BYTES / sizeof(float)>>(
         (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
-        static_cast<uint32_t>(dataCount), groupIndex, vectorLength_);
+        static_cast<uint32_t>(dataCount), groupIndex);
 
     inQueueX_.FreeTensor(xLocal);
     if constexpr (WriteY) {
