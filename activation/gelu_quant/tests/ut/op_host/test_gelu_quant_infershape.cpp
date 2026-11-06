@@ -56,7 +56,8 @@ TEST_F(GeluQuant, GeluQuant_infershape_rank_validation)
         return gert::InferShapeContextFaker()
             .NodeIoNum(1, 2)
             .InputShapes(std::vector<gert::Shape*>{inputShape})
-            .NodeAttrs({{"quant_mode", Ops::NN::AnyValue::CreateFrom<std::string>(quantMode)}})
+            .NodeAttrs({{"approximate", Ops::NN::AnyValue::CreateFrom<std::string>("none")},
+                        {"quant_mode", Ops::NN::AnyValue::CreateFrom<std::string>(quantMode)}})
             .Build();
     };
 
