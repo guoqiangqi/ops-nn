@@ -303,3 +303,122 @@ TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_large)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+
+// ReluV2的mask输出形状在NCHW/HWCN下由C维推导，C未知时必须保持未知，
+// 不能因为向上取整除法把-1折算成0
+TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_nchw_unknown_channel)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.str_info.short_soc_version = "Ascend910B";
+    optiCompilationInfo.soc_version = "Ascend910B";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
+    // x为[N, -1, H, W]，W是8的倍数
+    gert::Shape xShape = {2, -1, 8, 64};
+    gert::Shape outputShape = {};
+    gert::Shape maskShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    auto maskDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    ASSERT_NE(maskDesc, nullptr);
+    // mask的第1维是ceil(C/block)，C未知时该维必须保持-1而不是0
+    ASSERT_EQ(maskDesc->GetDimNum(), 5);
+    ASSERT_EQ(maskDesc->GetDim(0), 2);
+    ASSERT_EQ(maskDesc->GetDim(1), -1);
+    ASSERT_EQ(maskDesc->GetDim(2), 8);
+    ASSERT_EQ(maskDesc->GetDim(3), 64);
+    ASSERT_EQ(maskDesc->GetDim(4), 16);
+}
+
+// HWCN下C维未知时，mask的通道块数同样保持未知
+TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_hwcn_unknown_channel)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.str_info.short_soc_version = "Ascend910B";
+    optiCompilationInfo.soc_version = "Ascend910B";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
+    // x为[H, W, -1, N]，N是8的倍数
+    gert::Shape xShape = {8, 64, -1, 16};
+    gert::Shape outputShape = {};
+    gert::Shape maskShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_HWCN, ge::FORMAT_HWCN)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_HWCN, ge::FORMAT_HWCN)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_HWCN, ge::FORMAT_HWCN)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    auto maskDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    ASSERT_NE(maskDesc, nullptr);
+    ASSERT_EQ(maskDesc->GetDimNum(), 5);
+    ASSERT_EQ(maskDesc->GetDim(0), 16);
+    ASSERT_EQ(maskDesc->GetDim(1), -1);
+    ASSERT_EQ(maskDesc->GetDim(2), 8);
+    ASSERT_EQ(maskDesc->GetDim(3), 64);
+    ASSERT_EQ(maskDesc->GetDim(4), 16);
+}
+
+// C维已知时，mask的通道块数仍按向上取整计算
+TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_nchw_known_channel)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.str_info.short_soc_version = "Ascend910B";
+    optiCompilationInfo.soc_version = "Ascend910B";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
+    // x为[N, C, H, W]，C=32，block为16，通道块数为2
+    gert::Shape xShape = {2, 32, 8, 64};
+    gert::Shape outputShape = {};
+    gert::Shape maskShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    auto maskDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    ASSERT_NE(maskDesc, nullptr);
+    ASSERT_EQ(maskDesc->GetDimNum(), 5);
+    ASSERT_EQ(maskDesc->GetDim(0), 2);
+    ASSERT_EQ(maskDesc->GetDim(1), 2);
+    ASSERT_EQ(maskDesc->GetDim(2), 8);
+    ASSERT_EQ(maskDesc->GetDim(3), 64);
+    ASSERT_EQ(maskDesc->GetDim(4), 16);
+}
