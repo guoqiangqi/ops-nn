@@ -566,12 +566,7 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_none_weight_none_float_
 
 TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_sum_weight_none_bf16)
 {
-    gert::StorageShape grad_loss_shape = {{
-                                              30,
-                                          },
-                                          {
-                                              30,
-                                          }};
+    gert::StorageShape grad_loss_shape = {{}, {}};
     gert::StorageShape log_prob_shape = {{30, 1024}, {30, 1024}};
     gert::StorageShape target_shape = {{
                                            30,
@@ -662,6 +657,11 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_sum_weight_none_bf16)
 
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10);
+    // A vector gradient would be silently truncated to its first element by the sum kernel.
+    auto* context_grad_shape = const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0));
+    ASSERT_NE(context_grad_shape, nullptr);
+    *context_grad_shape = {{30}, {30}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
 TEST_F(CrossEntropyLossGradTiling, test_tiling_reduction_sum_weight_none_float)
