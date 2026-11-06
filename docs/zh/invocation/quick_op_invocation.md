@@ -31,8 +31,6 @@
 
 **步骤1**：环境准备。在调用算子前，请先确保您的环境已安装CANN-toolkit包和编译好的算子包。
 
-> **图模式依赖说明**：图模式样例的 `GEInitialize` 会通过 `PATH` 中的 `python3` 加载 TBE/Python 依赖。请确保该解释器可导入 `decorator` 等依赖；若使用工作流 venv，可将系统 Python 的 `dist-packages` 加入 `PYTHONPATH`（例如 `/usr/lib/python3/dist-packages`）。
-
 **步骤2**：执行项目中已有算子的样例。
 
 - 基于**自定义算子包**执行算子样例，命令如下：
