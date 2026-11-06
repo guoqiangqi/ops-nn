@@ -102,40 +102,44 @@ TEST_F(CrossEntropyLossGradTiling, test_tiling_weight_not_none_bf16_11)
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType("CrossEntropyLossGrad")
-                      .NodeIoNum(4, 1)
-                      .IrInstanceNum({1, 1, 1, 1})
-                      .InputShapes({&grad_loss_shape, &log_prob_shape, &target_shape, &weight_shape})
-                      .OutputShapes({&x_grad_shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")},
-                                  {"ignore_index", Ops::NN::AnyValue::CreateFrom<int64_t>(-100)},
-                                  {"label_smoothing", Ops::NN::AnyValue::CreateFrom<float>(0.0)},
-                                  {"lse_square_scale_for_zloss", Ops::NN::AnyValue::CreateFrom<float>(0.0)}})
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
+    for (float smoothing : {0.0F, 0.5F, 1.0F, -0.5F, 2.0F}) {
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType("CrossEntropyLossGrad")
+                          .NodeIoNum(4, 1)
+                          .IrInstanceNum({1, 1, 1, 1})
+                          .InputShapes({&grad_loss_shape, &log_prob_shape, &target_shape, &weight_shape})
+                          .OutputShapes({&x_grad_shape})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                          .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")},
+                                      {"ignore_index", Ops::NN::AnyValue::CreateFrom<int64_t>(-100)},
+                                      {"label_smoothing", Ops::NN::AnyValue::CreateFrom<float>(smoothing)},
+                                      {"lse_square_scale_for_zloss", Ops::NN::AnyValue::CreateFrom<float>(0.0)}})
+                          .TilingData(param.get())
+                          .Workspace(ws_size)
+                          .Build();
 
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context, nullptr);
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(tiling_context, nullptr);
+        ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+        // workspaces nullptr return failed
+        EXPECT_EQ(tiling_func(tiling_context), smoothing == 0.0F ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED);
 
-    auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 11);
+        if (smoothing == 0.0F) {
+            auto tiling_key = tiling_context->GetTilingKey();
+            ASSERT_EQ(tiling_key, 11);
+        }
+    }
 }
 
 TEST_F(CrossEntropyLossGradTiling, test_tiling_weight_none_bf16_10)
