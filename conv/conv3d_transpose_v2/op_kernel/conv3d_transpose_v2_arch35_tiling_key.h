@@ -41,7 +41,8 @@
 // 模板参数
 ASCENDC_TPL_ARGS_DECL(Conv3dTransposeV2Arch35,
                       ASCENDC_TPL_UINT_DECL(loadB2Condition, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST,
-                                            TPL_NO_TRANSPOSE_NO_REVERSE, TPL_TRANSPOSE_AND_REVERSE, TPL_REVERSE_ONLY), // LIST模式, 穷举
+                                            TPL_NO_TRANSPOSE_NO_REVERSE, TPL_TRANSPOSE_AND_REVERSE,
+                                            TPL_REVERSE_ONLY), // LIST模式, 穷举
                       ASCENDC_TPL_UINT_DECL(kernelSplitMode, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL,
                                             TPL_SPLIT_KERNEL_HW, TPL_SPLIT_KERNEL_H),
                       ASCENDC_TPL_UINT_DECL(loadB1Condition, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1,
