@@ -15,6 +15,8 @@
 
 #include <string>
 #include <string_view>
+#include <algorithm>
+#include <limits>
 #include "log/log.h"
 #include "op_common/op_host/util/const_util.h"
 #include "op_host/tiling_templates_registry.h"
@@ -50,6 +52,7 @@ static constexpr int64_t INDEXPUT_INDEXSIZE_IDX = 2;
 static constexpr int64_t INDEXPUT_INDEX_IDX = 4;
 static constexpr int32_t NUM_FOUR = 4;
 static constexpr int32_t NUM_EIGHT = 8;
+static constexpr uint64_t GM_ALIGN_BYTES = 128;
 
 bool IndexNonContinuousTiling::IsOffsetOverlength(const gert::Shape& shape, const gert::Stride& stride) const
 {
@@ -73,7 +76,38 @@ bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
 {
     std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,     ge::DT_INT8,
                                              ge::DT_UINT8, ge::DT_INT32,   ge::DT_INT64, ge::DT_COMPLEX64};
-    return supportedDtype.count(x) == 0;
+    return supportedDtype.count(x) == 0 && !(isIndexPut_ && x == ge::DT_INT16);
+}
+
+ge::graphStatus IndexNonContinuousTiling::CalcWorkspaceLength(const gert::Shape& shape, const gert::Stride& stride,
+                                                              uint64_t& length)
+{
+    OP_CHECK_IF(shape.GetDimNum() > INT16_WORKSPACE_MAX_RANK || stride.GetDimNum() != shape.GetDimNum(),
+                OP_LOGE(context_->GetNodeName(), "int16 non-contiguous workspace supports rank 1 to 4 only"),
+                return ge::GRAPH_FAILED);
+    bool empty = false;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        OP_CHECK_IF(shape[i] < 0 || stride[i] < 0,
+                    OP_LOGE(context_->GetNodeName(), "negative shape or stride is not supported"),
+                    return ge::GRAPH_FAILED);
+        empty = empty || shape[i] == 0;
+    }
+    if (empty) {
+        length = 0;
+        return ge::GRAPH_SUCCESS;
+    }
+    length = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const uint64_t dimSize = static_cast<uint64_t>(shape[i] - 1);
+        const uint64_t dimStride = static_cast<uint64_t>(stride[i]);
+        OP_CHECK_IF(dimStride != 0 && dimSize > std::numeric_limits<uint64_t>::max() / dimStride,
+                    OP_LOGE(context_->GetNodeName(), "view storage span overflows uint64"), return ge::GRAPH_FAILED);
+        const uint64_t dimOffset = dimSize * dimStride;
+        OP_CHECK_IF(dimOffset > std::numeric_limits<uint64_t>::max() - length,
+                    OP_LOGE(context_->GetNodeName(), "view storage span overflows uint64"), return ge::GRAPH_FAILED);
+        length += dimOffset;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 bool IndexNonContinuousTiling::IsCapable()
@@ -492,6 +526,13 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo()
 
 ge::graphStatus IndexNonContinuousTiling::DoOpTiling()
 {
+    // IsCapable has accepted this view before applying the rank-limited workspace calculation.
+    // Keep the original shape/stride here, before CoalesceIndex changes dimension metadata.
+    if (isIndexPut_ && isAccumulate != 0 && xDtype_ == ge::DT_INT16) {
+        OP_CHECK_IF(CalcWorkspaceLength(xShape_, xStride_, workspaceInputLength_) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "failed to calculate int16 workspace span"),
+                    return ge::GRAPH_FAILED);
+    }
     CoalesceIndex();
     SetTilingData();
     PrintTilingData();
@@ -505,7 +546,8 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const
     uint32_t xDtype = 0;
     if (isIndexPut_) { // IndexPutV2
         isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX ||
-                       IsOffsetOverlength(xShape_, xStride_) || IsOffsetOverlength(valueShape_, valueStride_);
+                       IsOffsetOverlength(xShape_, xStride_) || IsOffsetOverlength(valueShape_, valueStride_) ||
+                       (xDtype_ == ge::DT_INT16 && workspaceInputLength_ > UINT32_MAX);
         for (int64_t i = 0; i < tensorNum_ && i < MAX_SUPPORT_DIM_NUM && !isOverlength; ++i) {
             isOverlength = IsOffsetOverlength(indexShape_, isCoalesced_ ? indexStride1_ : indexstrideList[i]);
         }
@@ -518,11 +560,57 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength, 0);
 }
 
+ge::graphStatus IndexNonContinuousTiling::GetWorkspaceSize()
+{
+    size_t* workspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
+    workspace[0] = SYS_WORKSPACE;
+    if (isIndexPut_ && isAccumulate != 0 && xDtype_ == ge::DT_INT16) {
+        if (inputLength_ == 0 || outputLength_ == 0) {
+            workspace[0] = 0;
+            return ge::GRAPH_SUCCESS;
+        }
+        constexpr size_t maxWorkspaceSize = std::numeric_limits<size_t>::max();
+        OP_CHECK_IF(workspaceInputLength_ > (maxWorkspaceSize - GM_ALIGN_BYTES + 1) / DTYPE_SIZE_B32,
+                    OP_LOGE(context_->GetNodeName(), "int16 accumulation workspace size overflows size_t"),
+                    return ge::GRAPH_FAILED);
+        const size_t alignedSize = Ops::Base::CeilAlign(static_cast<size_t>(workspaceInputLength_ * DTYPE_SIZE_B32),
+                                                        static_cast<size_t>(GM_ALIGN_BYTES));
+        workspace[0] = alignedSize;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus IndexNonContinuousTiling::PostTiling()
 {
     uint64_t usedThread = tensorNum_ >= MAX_SUPPORT_DIM_NUM ? LIMIT_THREAD : MAX_THREAD;
     context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
     context_->SetLocalMemorySize(DCACHE_SIZE);
+    if (isIndexPut_ && isAccumulate != 0 && xDtype_ == ge::DT_INT16) {
+        if (inputLength_ == 0 || outputLength_ == 0) {
+            context_->SetBlockDim(1);
+            context_->SetLocalMemorySize(0);
+            context_->SetScheduleMode(1);
+            return ge::GRAPH_SUCCESS;
+        }
+        OP_CHECK_IF(ubSize_ < INT16_WORKSPACE_DCACHE_BYTES + INT16_WORKSPACE_MIN_LOCAL_BYTES,
+                    OP_LOGE(context_->GetNodeName(), "UB is too small for int16 workspace SIMT buffers"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(context_->SetLocalMemorySize(ubSize_ - INT16_WORKSPACE_DCACHE_BYTES) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "failed to reserve int16 workspace SIMT local memory"),
+                    return ge::GRAPH_FAILED);
+        constexpr uint64_t minElementsPerCore = 1024;
+        constexpr uint64_t elementAlign = 32;
+        const uint64_t workLength = std::max(inputLength_, outputLength_);
+        uint64_t perCore = std::max(Ops::Base::CeilAlign(Ops::Base::CeilDiv(workLength, coreNum_), elementAlign),
+                                    minElementsPerCore);
+        uint64_t needCore = std::max<uint64_t>(1, Ops::Base::CeilDiv(workLength, perCore));
+        perCore = std::max(Ops::Base::CeilAlign(Ops::Base::CeilDiv(workLength, needCore), elementAlign),
+                           minElementsPerCore);
+        needCore = std::max<uint64_t>(1, Ops::Base::CeilDiv(workLength, perCore));
+        context_->SetBlockDim(needCore);
+        context_->SetScheduleMode(1);
+    }
     return ge::GRAPH_SUCCESS;
 }
 

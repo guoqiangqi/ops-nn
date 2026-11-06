@@ -102,7 +102,8 @@ struct SimdTilingResult {
 SimdTilingResult RunSimdTiling(std::initializer_list<int64_t> xDims, std::initializer_list<int64_t> valueDims,
                                const std::vector<int64_t>& indexedSizes, int64_t indexLength, ge::DataType valueDtype,
                                bool accumulate, bool provideTilingData = true, bool useRegisteredEntry = false,
-                               bool provideCompileInfo = true, ge::DataType indexDtype = ge::DT_INT64)
+                               bool provideCompileInfo = true, ge::DataType indexDtype = ge::DT_INT64,
+                               bool useNonContinuousEntry = false)
 {
     SimdTilingResult result;
     optiling::IndexCompileInfo compileInfo{};
@@ -164,7 +165,10 @@ SimdTilingResult RunSimdTiling(std::initializer_list<int64_t> xDims, std::initia
     context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    if (useRegisteredEntry) {
+    if (useNonContinuousEntry) {
+        optiling::IndexNonContinuousTiling tiling(context);
+        result.status = tiling.DoTiling();
+    } else if (useRegisteredEntry) {
         auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("IndexPutV2");
         if (opImpl == nullptr || opImpl->tiling == nullptr) {
             return result;
@@ -447,6 +451,37 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp16_continue_0)
     ASSERT_EQ(expect_tiling, tiling_data_result);
 }
 
+TEST_F(IndexPutV2Tiling, Int16OrdinaryAccumulateRequestsOnlyUserWorkspace)
+{
+    auto result = RunSimdTiling({8192}, {1}, {1}, 1, ge::DT_INT16, true, true, true);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.workspaceSize, 8192U * sizeof(uint32_t));
+    EXPECT_EQ(result.blockDim, 8U); // self conversion, rather than a single update, determines the core count.
+}
+
+TEST_F(IndexPutV2Tiling, Int16RankFiveSkipsNonContinuousTemplate)
+{
+    auto result = RunSimdTiling({2, 2, 2, 2, 2}, {1, 2, 2, 2, 2}, {1, 0, 0, 0, 0}, 1,
+                               ge::DT_INT16, true, true, false, true, ge::DT_INT64, true);
+    EXPECT_EQ(result.status, ge::GRAPH_PARAM_INVALID);
+}
+
+TEST_F(IndexPutV2Tiling, Int16OrdinaryAccumulateAlignsSmallWorkspace)
+{
+    auto result = RunSimdTiling({17}, {1}, {1}, 1, ge::DT_INT16, true, true, true);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.workspaceSize, 128U);
+    EXPECT_EQ(result.blockDim, 1U);
+}
+
+TEST_F(IndexPutV2Tiling, Int16SimdAccumulateKeepsExistingWorkspaceConvention)
+{
+    auto result = RunSimdTiling({8, 128}, {4, 128}, {1, 0}, 4, ge::DT_INT16, true);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, SIMD_ACCUMULATE_TILING_KEY);
+    EXPECT_EQ(result.workspaceSize, EXPECTED_WORKSPACE_SIZE);
+}
+
 // Exercise the actual non-contiguous tiler with view metadata, without allocating
 // multi-gigabyte tensors on the host.
 TEST_F(IndexPutV2Tiling, NonContinuousOffsetRangeSelectsIndexWidth)
@@ -472,57 +507,72 @@ TEST_F(IndexPutV2Tiling, NonContinuousOffsetRangeSelectsIndexWidth)
         {"index_view", {4, 2}, {2, 1}, {2, 2}, {2, 1}, {2}, {limit + 1}, true},
         {"coalesced_index_view", {4, 2}, {2, 1}, {2, 2, 2}, {4, 2, 1}, {2, 2}, {2 * (limit + 1), limit + 1}, true},
     };
-    for (const auto indexDtype : {ge::DT_INT32, ge::DT_INT64}) {
-        for (const auto& test : cases) {
-            SCOPED_TRACE(test.name);
-            SCOPED_TRACE(static_cast<int>(indexDtype));
-            optiling::IndexCompileInfo compileInfo{};
-            compileInfo.core_num = DEFAULT_CORE_NUM;
-            compileInfo.ubSize = DEFAULT_UB_SIZE;
-            map<string, string> socInfos, aicoreSpec, intrinsics;
-            GetPlatFormInfos(DEFAULT_COMPILE_INFO, socInfos, aicoreSpec, intrinsics);
-            fe::PlatFormInfos platformInfo;
-            platformInfo.Init();
-            auto rawTilingData = gert::TilingData::CreateCap(4096);
-            auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-            auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
-            gert::StorageShape y(test.xShape, test.xShape);
-            gert::TensorV2 x({test.xShape, test.xShape}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
-                             gert::TensorPlacement::kOnHost, ge::DT_UINT8, nullptr, nullptr);
-            gert::TensorV2 value({test.valueShape, test.valueShape},
-                                 {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost,
-                                 ge::DT_UINT8, nullptr, nullptr);
-            gert::TensorV2 sizes({{2}, {2}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
-                                 gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr, nullptr);
-            gert::TensorV2 strides({{2}, {2}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
-                                   gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr, nullptr);
-            gert::TensorV2 indices({test.indexShape, test.indexShape},
-                                   {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
-                                   gert::TensorPlacement::kOnHost, indexDtype, nullptr, nullptr);
-            x.MutableStride() = gert::Stride(test.xStride);
-            value.MutableStride() = gert::Stride(test.valueStride);
-            indices.MutableStride() = gert::Stride(test.indexStride);
-            auto holder = gert::TilingContextFaker()
-                              .SetOpType("IndexPutV2")
-                              .IrInstanceNum({1, 1, 1, 1, 1}, {1})
-                              .InputTensors({&x, &value, &sizes, &strides, &indices})
-                              .OutputShapes({&y})
-                              .CompileInfo(&compileInfo)
-                              .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                              .NodeOutputTd(0, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                              .TilingData(rawTilingData.get())
-                              .Workspace(workspace)
-                              .Build();
-            auto context = holder.GetContext<gert::TilingContext>();
-            ASSERT_NE(context, nullptr);
-            context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-            context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-            context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-            context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-            optiling::IndexNonContinuousTiling tiling(context);
-            ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
-            EXPECT_EQ(context->GetTilingKey(), test.overlength ? 1310720UL : 262144UL);
+    for (const auto valueDtype : {ge::DT_UINT8, ge::DT_INT16}) {
+        for (const auto indexDtype : {ge::DT_INT32, ge::DT_INT64}) {
+            for (const auto& test : cases) {
+                SCOPED_TRACE(test.name);
+                SCOPED_TRACE(static_cast<int>(indexDtype));
+                optiling::IndexCompileInfo compileInfo{};
+                compileInfo.core_num = DEFAULT_CORE_NUM;
+                compileInfo.ubSize = DEFAULT_UB_SIZE;
+                map<string, string> socInfos, aicoreSpec, intrinsics;
+                GetPlatFormInfos(DEFAULT_COMPILE_INFO, socInfos, aicoreSpec, intrinsics);
+                fe::PlatFormInfos platformInfo;
+                platformInfo.Init();
+                auto rawTilingData = gert::TilingData::CreateCap(4096);
+                auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+                auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+                gert::StorageShape y(test.xShape, test.xShape);
+                gert::TensorV2 x({test.xShape, test.xShape}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, valueDtype, nullptr, nullptr);
+                gert::TensorV2 value({test.valueShape, test.valueShape},
+                                     {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost,
+                                     valueDtype, nullptr, nullptr);
+                gert::TensorV2 sizes({{2}, {2}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                     gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr, nullptr);
+                gert::TensorV2 strides({{2}, {2}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                       gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr, nullptr);
+                gert::TensorV2 indices({test.indexShape, test.indexShape},
+                                       {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                       gert::TensorPlacement::kOnHost, indexDtype, nullptr, nullptr);
+                x.MutableStride() = gert::Stride(test.xStride);
+                value.MutableStride() = gert::Stride(test.valueStride);
+                indices.MutableStride() = gert::Stride(test.indexStride);
+                auto holder = gert::TilingContextFaker()
+                                  .SetOpType("IndexPutV2")
+                                  .IrInstanceNum({1, 1, 1, 1, 1}, {1})
+                                  .InputTensors({&x, &value, &sizes, &strides, &indices})
+                                  .OutputShapes({&y})
+                                  .CompileInfo(&compileInfo)
+                                  .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                                  .NodeOutputTd(0, valueDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(valueDtype == ge::DT_INT16)}})
+                                  .TilingData(rawTilingData.get())
+                                  .Workspace(workspace)
+                                  .Build();
+                auto context = holder.GetContext<gert::TilingContext>();
+                ASSERT_NE(context, nullptr);
+                context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+                context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+                context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+                context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+                optiling::IndexNonContinuousTiling tiling(context);
+                ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+                uint64_t span = 1;
+                auto stride = test.xStride.begin();
+                for (const auto dim : test.xShape) {
+                    span += static_cast<uint64_t>(dim - 1) * static_cast<uint64_t>(*stride++);
+                }
+                const bool int16Accumulate = valueDtype == ge::DT_INT16;
+                const bool overlength = test.overlength || (int16Accumulate && span > UINT32_MAX);
+                const uint64_t baseKey = int16Accumulate ? 786432UL : 262144UL;
+                EXPECT_EQ(context->GetTilingKey(), baseKey + (overlength ? 1048576UL : 0UL));
+                if (int16Accumulate) {
+                    auto sizes = context->GetWorkspaceSizes(1);
+                    ASSERT_NE(sizes, nullptr);
+                    EXPECT_EQ(sizes[0], ((span * sizeof(uint32_t) + 127U) / 128U) * 128U);
+                }
+            }
         }
     }
 }

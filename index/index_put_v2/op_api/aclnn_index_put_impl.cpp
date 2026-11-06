@@ -178,9 +178,9 @@ static bool IsAiCPUSupportCheckIndicesArch3510(const aclTensor* selfRef, const F
             return true;
         }
     }
-    // self为double/int16类型时走aicpu分支
-    if (selfRef->GetDataType() == op::DataType::DT_DOUBLE || selfRef->GetDataType() == op::DataType::DT_INT16) {
-        OP_LOGD("IndexPutV2 does not support int16 or float64");
+    // self为double类型时走aicpu分支
+    if (selfRef->GetDataType() == op::DataType::DT_DOUBLE) {
+        OP_LOGD("IndexPutV2 not support float64");
         return true;
     }
     // tiling失败走aicpu逻辑
@@ -982,6 +982,10 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
         valueBroadcast = valuesToBroadcastArch3510(selfCast, broadcastIndices, valuesCast, masks, iscontiguousIdx,
                                                    executor);
         CHECK_RET(valueBroadcast != nullptr, nullptr);
+        valueBroadcast = executor->CreateView(valueBroadcast, valueBroadcast->GetViewShape(),
+                                              valueBroadcast->GetStorageShape(), valueBroadcast->GetViewStrides(),
+                                              valueBroadcast->GetViewOffset());
+        CHECK_RET(valueBroadcast != nullptr, nullptr);
         allIndicesTensorList = executor->AllocTensorList(broadcastIndices.data(), broadcastIndices.size());
         selfCast = executor->CreateView(tmp, tmp->GetViewShape(), tmp->GetStorageShape(), tmp->GetViewStrides(),
                                         tmp->GetViewOffset());
@@ -1262,12 +1266,12 @@ static bool IsIndexPutV2Scene()
 bool IsSpecialScene(const aclTensor* selfRef, FVector<int64_t, DIMLIMIT> masks, const bool& accumulate)
 {
     constexpr int64_t NON_INDEX_LENGTH_LIMIT = 256;
-    std::set<op::DataType> supportType = {op::DataType::DT_BOOL,    op::DataType::DT_INT8, op::DataType::DT_UINT8,
-                                          op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT32,
-                                          op::DataType::DT_FLOAT,   op::DataType::DT_INT64};
-    std::set<op::DataType> atomicAddSupportType = {op::DataType::DT_INT8, op::DataType::DT_FLOAT16,
+    std::set<op::DataType> supportType = {op::DataType::DT_BOOL,  op::DataType::DT_INT8,    op::DataType::DT_UINT8,
+                                          op::DataType::DT_INT16, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
+                                          op::DataType::DT_INT32, op::DataType::DT_FLOAT,   op::DataType::DT_INT64};
+    std::set<op::DataType> atomicAddSupportType = {op::DataType::DT_INT8,  op::DataType::DT_FLOAT16,
                                                    op::DataType::DT_INT32, op::DataType::DT_FLOAT,
-                                                   op::DataType::DT_BF16};
+                                                   op::DataType::DT_BF16,  op::DataType::DT_INT16};
 
     auto selfDtype = selfRef->GetDataType();
     if (accumulate) {

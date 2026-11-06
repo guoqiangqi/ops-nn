@@ -18,6 +18,12 @@
 
 namespace Index {
 
+constexpr uint32_t INT16_WORKSPACE_MAX_RANK = 4;
+constexpr uint32_t INT16_WORKSPACE_VIEW_BYTES = INT16_WORKSPACE_MAX_RANK * 2 * sizeof(uint64_t);
+constexpr uint32_t INT16_WORKSPACE_PARAMS_BYTES = 1024;
+constexpr uint32_t INT16_WORKSPACE_MIN_LOCAL_BYTES = INT16_WORKSPACE_PARAMS_BYTES + INT16_WORKSPACE_VIEW_BYTES + 8192;
+constexpr uint32_t INT16_WORKSPACE_DCACHE_BYTES = 128 * 1024;
+
 struct IndexSimtTilingData {
     uint64_t inputLength = 0;
     uint64_t outputLength = 0;

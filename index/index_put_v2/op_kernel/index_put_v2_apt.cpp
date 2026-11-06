@@ -53,7 +53,22 @@ template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, bool IS_PERF, bool IS_SIMD,
 __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
                                         GM_ADDR indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
+    GM_ADDR userWS = nullptr;
+    if constexpr (std::is_same<DTYPE_X, int16_t>::value && IS_ACCUMULATE && !IS_SIMD) {
+#if defined(CPU_DEBUG) || (defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1)
+        userWS = workspace;
+#else
+        userWS = GetSysWorkSpacePtr();
+#endif
+        if (userWS == nullptr) {
+            return;
+        }
+    }
+#if defined(ORIG_DTYPE_X) && defined(DT_INT16) && (ORIG_DTYPE_X == DT_INT16)
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+#else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+#endif
     REGISTER_TILING_DEFAULT(Index::IndexSimtTilingData);
 
 #if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 9201)
@@ -79,9 +94,22 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             "FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexSimtTilingData, tilingData, tiling);
-        Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
-        op.Process();
+        if constexpr (std::is_same<DTYPE_X, int16_t>::value) {
+            if (tilingData.inputLength == 0 || tilingData.outputLength == 0) {
+                return;
+            }
+            Index::KernelIndex<int16_t, Index::IndexPutAddInt16ViaUint32, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(userWS, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.template ProcessInt16WorkspaceSimt<true>(inputX, userWS);
+            SyncAll();
+            op.Process();
+            SyncAll();
+            op.template ProcessInt16WorkspaceSimt<false>(output, userWS);
+        } else {
+            Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.Process();
+        }
         // ---------------- Non-contiguous ---------------
     } else if constexpr (IS_NOCON && !IS_ACCUMULATE && !std::is_same<DTYPE_X, int4>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
@@ -97,9 +125,23 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             "FULL_LOAD_TYPE == 0 && IS_NOCON == true && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexNonContinuousTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexNonContinuousTilingData, tilingData, tiling);
-        Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
-        op.Process();
+        if constexpr (std::is_same<DTYPE_X, int16_t>::value) {
+            if (tilingData.inputLength == 0 || tilingData.outputLength == 0) {
+                return;
+            }
+            Index::KernelIndexNoContiguous<int16_t, Index::IndexPutAddInt16ViaUint32, DTYPE_INDICES, indexOffsetType>
+                op;
+            op.Init(userWS, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.template ProcessInt16WorkspaceSimt<true>(inputX, userWS);
+            SyncAll();
+            op.Process();
+            SyncAll();
+            op.template ProcessInt16WorkspaceSimt<false>(output, userWS);
+        } else {
+            Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.Process();
+        }
         // ---------------- SIMD -------------------------
     } else if constexpr (IS_SIMD && !IS_PERF && !IS_ACCUMULATE) {
         REGISTER_TILING_FOR_TILINGKEY(

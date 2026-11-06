@@ -19,7 +19,8 @@ namespace ge {
 
 * @par Inputs:
 * Five inputs, including:
-* @li x: A ND Tensor. Must be one of the following types: int64, int32, float32, float16, bfloat16, int8, uint8, bool.
+* @li x: A ND Tensor. Must be one of the following types: int64, int32, float32, float16, bfloat16, int16, int8, uint8,
+* bool.
 * @li value: A Tensor of the same type as "x".
 * @li indexed_sizes: A 1D Tensor of int64 with shape (N). Sizes for each one of the indexed data.
 * @li indexed_strides: A 1D Tensor of int64 with shape (N). Strides for each one of the indexed data.
