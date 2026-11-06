@@ -29,9 +29,9 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   set(out_src_path ${ASCEND_AUTOGEN_PATH}/${sub_dir})
   file(MAKE_DIRECTORY ${out_src_path})
   get_filename_component(out_src_path ${out_src_path} REALPATH)
-  if(module_sources AND DEFINED OPBASE_SOURCE_PATH
-      AND EXISTS ${OPBASE_SOURCE_PATH}/src/op_common/op_host/util/op_arch_helper.cpp)
-    list(APPEND module_sources ${OPBASE_SOURCE_PATH}/src/op_common/op_host/util/op_arch_helper.cpp)
+  if(module_sources)
+    # Keep the pinned opbase mappings and add the repository's DAV_9201/DAV_9202 registrations.
+    list(APPEND module_sources ${CMAKE_SOURCE_DIR}/common/src/op_def/op_arch_helper.cpp)
   endif()
   set(OPBUILD_LINK_OPTS "")
   if(NOT ENABLE_CROSS_COMPILE AND EXISTS ${ASCEND_CANN_PACKAGE_PATH}/${SYSTEM_PREFIX}/lib64/libops_base.so)
