@@ -28,11 +28,11 @@ English | [简体中文](./README.md)
 
   The following requirements must be met during computation:
   - The numbers of dimensions of self, index, and src must be the same.
-  - For each dimension d, the restriction index.size(d) <= src.size(d) applies.
+  - For each dimension d, index.size(d) must equal src.size(d).
   - For each dimension d, if d != dim, the restriction index.size(d) <= self.size(d) applies.
   - The value of dim must be in the range [-the number of dimensions of self, the number of dimensions of self - 1].
   - The number of dimensions of self should be less than or equal to 8.
-  - The values of index along the dimension dim must be in the range [0, self.size(dim)-1].
+  - The values of index along the dimension dim must be in the range [0, self.size(dim)-1]. Callers are responsible for ensuring this range because the kernel performs no runtime bounds check.
 
 ## Parameters
 
