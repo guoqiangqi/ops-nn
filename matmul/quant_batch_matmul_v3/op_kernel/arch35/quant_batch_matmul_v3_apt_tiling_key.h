@@ -119,6 +119,9 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL false
 #endif
 
+// Match host tiling SetFormat(): valid non-FRACTAL_NZ inputs use the ND path.
+// Dense graph inputs may retain NCHW; checking FORMAT_ND alone can exclude
+// valid tiling keys or skip kernel execution.
 #define SUPPORT_NON_MX_STREAMK_TILING_KEY \
     (!QBMMV3_IS_MX_DTYPE_TPL && (QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL || QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL))
 

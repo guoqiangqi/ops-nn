@@ -118,6 +118,9 @@ using namespace matmul;
 #define IS_MX false
 #endif
 
+// Match host tiling SetFormat(): valid non-FRACTAL_NZ inputs use the ND path.
+// Dense graph inputs may retain NCHW; checking FORMAT_ND alone can exclude
+// valid tiling keys or skip kernel execution.
 #if defined(ORIG_DTYPE_SCALE)
 #define CUBE_TEMPLATE_ND                                                                              \
     (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 || ORIG_DTYPE_SCALE == DT_FLOAT || \
