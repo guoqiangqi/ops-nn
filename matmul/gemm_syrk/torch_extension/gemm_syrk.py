@@ -15,9 +15,22 @@
 # 参考: torch_extension/README.md「新增算子」+ docs/torchapi_gemm_syrk.md。
 
 import torch
+import torch_npu
 from torch.library import impl
 
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+
+
+def _get_cube_math_type(cube_math_type) -> int:
+    """Resolve cubeMathType consistently with the matmul torch extensions."""
+    if cube_math_type is not None:
+        return int(cube_math_type)
+    global_type = torch_npu.npu.matmul.cube_math_type
+    if global_type is not None:
+        return int(global_type)
+    if torch.npu.matmul.allow_hf32:
+        return int(torch_npu.npu.CubeMathType.USE_HF32)
+    return int(torch_npu.npu.CubeMathType.KEEP_DTYPE)
 
 
 class GemmSyrkOpBuilder(OpBuilder):
@@ -66,9 +79,7 @@ def gemm_syrk(
     cube_math_type=None,
 ):
     """Dispatcher 的 NPU 实现。PrivateUse1 是 NPU 后端分发键。"""
-    if cube_math_type is None:
-        # FLOAT32 输入走 HF32（USE_HF32=3）；16 位输入保持 KEEP_DTYPE。
-        cube_math_type = 3 if a.dtype == torch.float32 else 0
+    cube_math_type = _get_cube_math_type(cube_math_type)
     op_module = gemm_syrk_builder.load()
     return op_module.gemm_syrk(
         a, c, alpha, beta, transpose_x, fill_mode, cube_math_type
