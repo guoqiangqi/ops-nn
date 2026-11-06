@@ -80,6 +80,10 @@ aclnnStatus aclnnCtcLoss(
 
 ## aclnnCtcLossGetWorkspaceSize
 
+The workspace query validates the length arrays first (negative values, input lengths above `T`,
+int64 overflow) and returns `ACLNN_ERR_PARAM_INVALID` when they are invalid. The validated range
+and the resulting behaviour change are described in the Constraints section below.
+
 - **Parameters:**
 
     <table style="undefined;table-layout: fixed; width: 1480px"><colgroup>
@@ -244,7 +248,7 @@ aclnnStatus aclnnCtcLoss(
       <td>The data types of logProbs, targets, inputLengths, or targetlengths are not in the supported range.</td>
       </tr>
       <tr>
-      <td>The tensors of logProbs, targets, inputLengths, targetlengths, negLogLikelihoodOut, or logAlphaOut do not meet the corresponding shape requirements, or the length of the ArrayLists of inputLengths or targetlengths does not meet the requirements.</td>
+      <td>The tensors of logProbs, targets, inputLengths, targetlengths, negLogLikelihoodOut, or logAlphaOut do not meet the corresponding shape requirements, or the length of the ArrayLists of inputLengths or targetlengths does not meet the requirements. Length values are negative, input lengths exceed T, or length-derived sums/output dimensions overflow int64.</td>
       </tr>
       <tr>
       <td>The value of blank is not in the valid range.</td>
@@ -303,6 +307,20 @@ aclnnStatus aclnnCtcLoss(
   - Each element in `targetlengths` must be less than or equal to the corresponding element in `inputLengths`.
 
   If the first three value range constraints are not met, out-of-bounds behavior may occur on CPU/GPU, causing the computation results of negLogLikelihoodOut and logAlphaOut to potentially differ from those on CPU/GPU. If the fourth value range constraint is not met, the computation result of logAlphaOut on the corresponding batch will differ from that on CPU/GPU.
+
+- **Host-side length validation (`aclnnCtcLossGetWorkspaceSize`):**
+  - Every element of `inputLengths` must be in $[0, T]$ and every element of `targetlengths` must be
+    non-negative; otherwise `ACLNN_ERR_PARAM_INVALID` is returned. Such out-of-range values were not
+    rejected by the host before and were passed unchanged to the device, which is the out-of-bounds
+    behavior described in the previous paragraph. The check turns that undefined behavior into a
+    deterministic error code.
+  - For 1D `targets`, the sum of `targetlengths` must not overflow int64 and must equal dimension 0 of
+    `targets`. For 2D `targets` only the maximum of `targetlengths` is used and the sum is not computed.
+  - The `logAlphaOut` width is derived from `2*max(targetlengths)+1` and its eight-element alignment;
+    that computation must not overflow int64.
+  - Zero-length elements retain the previous host behavior (no error), and `targetlengths` greater than
+    `inputLengths` is still not rejected by the host. Device support for these two cases remains
+    defined by the operator implementation.
 
 - Deterministic computation:
   - aclnnCtcLoss defaults to a deterministic implementation.
