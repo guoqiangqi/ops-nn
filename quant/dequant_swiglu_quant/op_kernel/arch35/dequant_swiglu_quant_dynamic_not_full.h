@@ -151,6 +151,8 @@ protected:
     int64_t groupIndexMode_ = 0;
     // group的大小
     int64_t groupNum_ = 0;
+    // group_index是否2维（[G,2]: col0=组id，col1=行数），0：1维；1：2维
+    int64_t speGroupType_ = 0;
     // 使用的核数
     int64_t usedCoreNum_ = 0;
     // 核数
@@ -241,6 +243,7 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     row_ = tilingData->inDimx;
     groupIndexMode_ = tilingData->groupIndexMode;
     groupNum_ = tilingData->inGroupNum;
+    speGroupType_ = tilingData->speGroupType;
     coreNum_ = tilingData->maxCoreNum;
     usedCoreNum_ = tilingData->usedCoreNum;
     isRightActivation_ = tilingData->actRight;
@@ -334,14 +337,24 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     size_t rowOffset = 0;
     for (int64_t groupIndex = 0; groupIndex < groupNum_; groupIndex++) {
         int64_t realDimx = 0;
-        if (groupIndexMode_ == 2) {
+        int64_t realGroupIndex = groupIndex;
+        if (speGroupType_ == 1) {
+            // 2D group_index [G,2]: col0=组id（ws/qs/bias的组下标），col1=行数
+            if (groupIndexMode_ == 1) { // int32
+                realDimx = static_cast<int64_t>(groupIndexGm_(groupIndex * 2 + 1));
+                realGroupIndex = static_cast<int64_t>(groupIndexGm_(groupIndex * 2));
+            } else { // int64
+                realDimx = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex * 2 + 1);
+                realGroupIndex = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex * 2);
+            }
+        } else if (groupIndexMode_ == 2) {
             realDimx = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex);
         } else {
             realDimx = static_cast<int64_t>(groupIndexGm_(groupIndex));
         }
 
         for (size_t rowIndex = blockIdx_; rowIndex < realDimx && rowOffset + rowIndex < row_; rowIndex += coreNum_) {
-            ProcessSingleRow(groupIndex, rowOffset + rowIndex);
+            ProcessSingleRow(realGroupIndex, rowOffset + rowIndex);
         }
         rowOffset += realDimx;
     }
