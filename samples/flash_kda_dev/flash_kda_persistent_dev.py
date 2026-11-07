@@ -699,7 +699,12 @@ class ChunkMatmul:
         fractal = contract_block * outer_blocks + outer_block
         return reinterpret(slot, layout=make_layout((16, 16)), offset=fractal * 512, data_format="nz", physical_layout=make_layout((1, 1, 16, 16)))
 
-    def compose_chunk_inverse64(self, identity):
+    @jit
+    def _initialize_inverse_l0a_background(self, left, first_chunk):
+        if first_chunk:
+            mem_copy(left, self.zero_l1)
+
+    def compose_chunk_inverse64(self, identity, first_chunk):
         negative = self.negative_kkt_l1
         diagonal = self.tile_inv_l1
         # Only T0/T1 are consumed: one complete M32N32K16 product.
@@ -716,7 +721,8 @@ class ChunkMatmul:
         left = self.raw_l0a_db.next_write()
         right = self.l0b_recurrent.next_write().reinterpret(layout=self.raw_operand_layout, dtype=dtypes.float16, data_format='nz')
         self.raw_l0b_pending.append(reinterpret(right, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), data_format="nz"))
-        mem_copy(left, self.zero_l1)
+        # A1 keeps its zero background between chunks of the same head.
+        self._initialize_inverse_l0a_background(left, first_chunk)
         for block in range_constexpr(DIAGONAL_BLOCK_COUNT):
             source = tile_slice(diagonal, (DIAGONAL_BLOCK_SIZE, DIAGONAL_BLOCK_SIZE), (block, block))
             target = reinterpret(left, layout=make_layout((DIAGONAL_BLOCK_SIZE, DIAGONAL_BLOCK_SIZE)), offset=self.l0_matrix_block_offset_elems(block, block) * 2, physical_layout=make_layout(((DIAGONAL_BLOCK_SIZE + 15) // 16, (DIAGONAL_BLOCK_SIZE + 15) // 16, 16, 16), stride=left.physical_layout.stride))
@@ -1614,7 +1620,7 @@ def run_persistent_sequence(
         scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
         scores_and_inverse.compute_diagonal_inverse16(matmul_stage, chunk_idx)
         scores_and_inverse.mask_and_publish_causal_qkt()
-        matmul_stage.compose_chunk_inverse64(identity)
+        matmul_stage.compose_chunk_inverse64(identity, first_chunk=chunk_idx == 0)
         matmul_stage.compute_u_pre_and_w(preprocessing, recurrent_state)
         if chunk_idx == 0 and head_inputs_prefetched:
             # Inverse and W/U_pre do not read state; publish before W@state/Q@state.
