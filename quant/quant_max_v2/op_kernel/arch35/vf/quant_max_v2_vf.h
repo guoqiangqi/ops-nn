@@ -219,10 +219,10 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                         vregX, xAddr + i * vectorLength);
                     AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                         vregX1, xAddr + (i + 1) * vectorLength);
-                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                        vregFloatX, vregX, maskFull);
-                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                        vregFloatX1, vregX1, maskFull);
+                    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
+                                             (AscendC::Reg::RegTensor<uint32_t>&)vregX, 16, maskFull);
+                    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX1,
+                                             (AscendC::Reg::RegTensor<uint32_t>&)vregX1, 16, maskFull);
                 }
                 if constexpr (StaticBf16Bits) {
                     AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
@@ -282,8 +282,8 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             } else {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
                                                                                              xAddr + i * vectorLength);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, maskFull);
+                AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
+                                         (AscendC::Reg::RegTensor<uint32_t>&)vregX, 16, maskFull);
             }
             if constexpr (StaticBf16Bits) {
                 AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
@@ -327,8 +327,8 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             } else {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vregX, xAddr + fullLoops * vectorLength);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, mask);
+                AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
+                                         (AscendC::Reg::RegTensor<uint32_t>&)vregX, 16, mask);
             }
             if constexpr (StaticBf16Bits) {
                 AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, mask);
