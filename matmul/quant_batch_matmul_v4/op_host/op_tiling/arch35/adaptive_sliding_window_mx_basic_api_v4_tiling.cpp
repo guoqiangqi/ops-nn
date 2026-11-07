@@ -204,13 +204,11 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckDisabledInputs() const
                                                                    {Y_OFFSET_INDEX_V4, "y_offset"},
                                                                    {X2_TABLE_INDEX_V4, "x2_table"}};
     for (const auto& input : disabledInputs) {
-        const bool hasDesc = context_->GetOptionalInputDesc(input.first) != nullptr;
-        const bool hasShape = context_->GetOptionalInputShape(input.first) != nullptr;
-        if (hasDesc || hasShape) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                inputParams_.opName, input.second,
-                Ops::NN::FormatString("%s, %s", hasDesc ? "non-null" : "null", hasShape ? "non-null" : "null").c_str(),
-                "the descriptor and shape must both be null");
+        const auto* shape = context_->GetOptionalInputShape(input.first);
+        if (shape != nullptr && shape->GetStorageShape().GetShapeSize() != 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, input.second,
+                                                  std::to_string(shape->GetStorageShape().GetShapeSize()).c_str(),
+                                                  "the tensor must be null or have a shape size of 0");
             return false;
         }
     }
