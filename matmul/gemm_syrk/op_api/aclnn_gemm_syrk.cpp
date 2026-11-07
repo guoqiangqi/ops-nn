@@ -284,7 +284,7 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
     // FLOAT32; only the cube compute precision changes.
     const bool useFp16Compute = params.a->GetDataType() == DataType::DT_FLOAT && params.cubeMathType == USE_FP16;
     const aclTensor* opA = aContig;
-    aclTensor* opC = cContig;
+    const aclTensor* opC = cContig;
     if (useFp16Compute) {
         opA = l0op::Cast(aContig, DataType::DT_FLOAT16, executor);
         CHECK_RET(opA != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -294,7 +294,7 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
 
     // The in-place addend tensor is bound as both the op input and output; drop
     // the const the same way l0op::GemmV3Nd aliases the user's c tensor.
-    auto result = l0op::GemmSyrk(opA, opC, alphaValue, betaValue, params.transposeX,
+    auto result = l0op::GemmSyrk(opA, const_cast<aclTensor*>(opC), alphaValue, betaValue, params.transposeX,
                                  params.fillMode == nullptr ? "full" : params.fillMode, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* opResult = result;
