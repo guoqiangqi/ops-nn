@@ -1430,8 +1430,7 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
         // stage, the pre-creation skip checks in CheckPostCubePassesPrepared never see the
         // postcube/other consumers and the plain conversion below would change the conv output
         // dtype (int32 -> int8) while the unfolded consumers still expect the original dtype
-        PostCubeComm::SetPostCubeAbilityAttr(std::make_shared<GNode>(node),
-                                             PostCubeAbilityType::SupportMultipleOutput);
+        PostCubeComm::SetPostCubeAbilityAttr(std::make_shared<GNode>(node), PostCubeAbilityType::SupportMultipleOutput);
 
         // A16W8 weight trans scenario flag, the RearrangeA16W8WeightFzOp host node is rebuilt in
         // Replacement when the flag is set
