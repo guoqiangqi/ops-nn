@@ -76,10 +76,11 @@
       <td>-</td>
     </tr>
   </tbody></table>
-  上表数据类型是各产品支持类型的汇总，不表示每个产品都支持表中全部类型。
-  <term>Ascend 950PR&950DT系列产品</term>支持DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、DT_UINT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
-  <term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>支持DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT，不支持DT_UINT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
-  <term>KirinX90 处理器系列产品</term>和<term>Kirin9030 处理器系列产品</term>不支持DT_INT64、DT_BF16、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8，且indices不支持INT64。
+  上表数据类型是各产品支持类型的汇总，不表示每个产品都支持表中全部类型。各产品支持的数据类型如下，未列出的类型在对应产品上不支持：
+  - <term>Ascend 950PR&950DT系列产品</term>：DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、DT_UINT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
+  - <term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>：DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT。
+  - <term>KirinX90 处理器系列产品</term>和<term>Kirin9030 处理器系列产品</term>：DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT。
+  - `indices`：DT_INT32、DT_INT64。
 
 ## 约束说明
 

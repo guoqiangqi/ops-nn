@@ -79,10 +79,11 @@ English | [简体中文](./README.md)
       <td>-</td>
     </tr>
   </tbody></table>
-  The data types listed above are a summary of the types supported by all products; this does not mean that every product supports all listed types.
-  <term>Ascend 950PR&950DT products</term> support DT_INT8, DT_INT64, DT_BOOL, DT_FLOAT16, DT_BF16, DT_FLOAT, DT_UINT8, FLOAT8_E4M3FN, FLOAT8_E5M2, and HIFLOAT8.
-  <term>Atlas A3 products</term> and <term>Atlas A2 products</term> support DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_BOOL, DT_FLOAT16, DT_BF16, and DT_FLOAT, but do not support DT_UINT8, FLOAT8_E4M3FN, FLOAT8_E5M2, or HIFLOAT8.
-  <term>KirinX90 processor series products</term> and <term>Kirin9030 processor series products</term> do not support DT_INT64, DT_BF16, FLOAT8_E4M3FN, FLOAT8_E5M2, or HIFLOAT8, and INT64 is not supported for indices.
+  The data types listed above are a summary of the types supported by all products; this does not mean that every product supports all listed types. The supported data types for each product are listed below; types not listed are unsupported on the corresponding product:
+  - <term>Ascend 950PR&950DT products</term>: DT_INT8, DT_INT64, DT_BOOL, DT_FLOAT16, DT_BF16, DT_FLOAT, DT_UINT8, FLOAT8_E4M3FN, FLOAT8_E5M2, and HIFLOAT8.
+  - <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_BOOL, DT_FLOAT16, DT_BF16, and DT_FLOAT.
+  - <term>KirinX90 processor series products</term> and <term>Kirin9030 processor series products</term>: DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_BOOL, DT_FLOAT16, DT_BF16, and DT_FLOAT.
+  - `indices`: DT_INT32 and DT_INT64.
 
 ## Constraints
 
