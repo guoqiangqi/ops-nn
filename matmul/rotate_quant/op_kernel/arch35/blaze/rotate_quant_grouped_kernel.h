@@ -30,10 +30,7 @@ __aicore__ inline void RotateQuantGroupedKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_A
                                                  GM_ADDR scaleGM, GM_ADDR groupListGM,
                                                  const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
 {
-    // Grouped mode is validated by Host for the Ascend950 MIX 1:2 launch profile.
-    if (tilingData.aivNumRatio != 2) {
-        return;
-    }
+    // Host validates grouped mode and the Ascend950 MIX 1:2 launch profile.
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using Layout = asc::te::nd_ext_layout_ptn;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerGmmNoQuant;

@@ -544,6 +544,8 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
                             MIN_X_DIM_NUM, MAX_X_DIM_NUM),
                     return ge::GRAPH_FAILED);
 
+    // These bounds also keep M*N, folded M*(N/K) and grouped rotation offsets
+    // within int64_t: E <= 1024 and K <= 256 are validated by AnalyzeGroups/ValidateRotShape.
     constexpr int64_t maxShapeDim = std::numeric_limits<int32_t>::max();
     inputParams_.M = INIT_ACCUMULATE_VALUE;
     for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
@@ -670,7 +672,8 @@ bool RotateQuantAptTiling::SetBaseBlockTiling()
     const uint64_t l0CRows = compileInfo_.l0CSize / DOUBLE_BUFFER / r / ELEMENT_BYTES_32BIT;
     const uint64_t ubRows = IsHiFloat4Output() ? EPILOGUE_ELEMENTS / r :
         (compileInfo_.ubSize - MX_FIXED_UB_BYTES) / MX_SCALE_ROW_BYTES;
-    // Keep the existing whole-tile budget; split-M does not enlarge the Cube tile.
+    // Emit a 16-aligned whole tile that fits both L0 stages, both operand L1
+    // stages and the complete epilogue workspace; the kernel consumes it directly.
     const uint64_t maxRows = std::min({l1Rows, l0ARows, l0CRows, ubRows,
                                        static_cast<uint64_t>(EPILOGUE_ELEMENTS) / r});
     tilingData_.baseM = static_cast<uint32_t>(maxRows / MIN_M * MIN_M);
@@ -759,7 +762,8 @@ void RotateQuantAptTiling::SetUbStageCount()
             return;
         }
     }
-    // Both regions are 32-byte aligned. Keep the existing tile if two workspaces do not fit.
+    // Workspace sizes (52736 + 32*mL1 for MX, 75008 for HiFloat4) are 32-byte aligned.
+    // Emit only stageCount 1/2; retain one slot when two complete workspaces do not fit.
     const uint64_t workspaceBytes = GetEpilogueWorkspaceBytes(tilingData_.mL1);
     if (workspaceBytes <= compileInfo_.ubSize / DOUBLE_BUFFER) {
         tilingData_.ubStageCount = DOUBLE_BUFFER;

@@ -784,11 +784,19 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
             EXPECT_EQ(data->mL1, expectedML1);
         }
         EXPECT_LE(data->mL1 * data->K, 16384);
+        EXPECT_LE(data->mL1, data->baseM);
+        EXPECT_EQ(data->nL1, data->K);
+        EXPECT_EQ(data->kL1, data->K);
+        EXPECT_EQ(data->baseN, data->K);
+        EXPECT_GT(data->baseK, 0);
+        EXPECT_LE(data->baseK, data->K);
+        EXPECT_EQ(data->baseK % 16, 0);
         const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
+        const uint64_t alignedBaseM = (data->baseM + 15UL) / 16 * 16;
         EXPECT_LE(2 * (alignedM * data->K * 2 + static_cast<uint64_t>(data->K) * data->K * 2),
                   stoull(aicore_spec.at("l1_size")));
-        EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
-        EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
+        EXPECT_LE(2 * alignedBaseM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
+        EXPECT_LE(2 * alignedBaseM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
         EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2,
                   stoull(aicore_spec.at("l0_b_size")) / 2);
         EXPECT_LE(data->ubStageCount * (52736UL + static_cast<uint64_t>(data->mL1) * 32),
@@ -871,6 +879,23 @@ TEST(RotateQuantGroupedTiling, StageCapacityDoesNotRequireExactGroupTaskCount)
 {
     // Even this one-row case keeps the capacity-selected pipeline and full-core launch.
     CheckGroupedTiling(1, 1, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", 32, 0, 1, {}, 1, 2, 16);
+}
+
+TEST(RotateQuantGroupedTiling, HostShapeBoundsKeepDeviceOffsetsWithinInt64)
+{
+    constexpr int64_t maxDim = (int64_t{1} << 31) - 1;
+    // Shape metadata only: no allocation of these large input/output tensors.
+    for (int64_t k : {32, 256}) {
+        const int64_t ratio = maxDim / k;
+        for (bool segmented : {false, true}) {
+            CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", k,
+                               segmented ? ratio : 0, ratio, {}, maxDim);
+            CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend950", k,
+                               segmented ? ratio : 0, ratio, {}, maxDim + 1);
+            CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend950", k,
+                               segmented ? ratio + 1 : 0, ratio + 1, {}, maxDim);
+        }
+    }
 }
 
 TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
