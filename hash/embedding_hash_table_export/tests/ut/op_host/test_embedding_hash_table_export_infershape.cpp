@@ -127,4 +127,81 @@ TEST_F(EmbeddingHashTableExportProtoTest, rejects_negative_table_size)
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
+TEST_F(EmbeddingHashTableExportProtoTest, infers_unknown_dims_for_fixed_length_unknown_data)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingHashTableExport")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    // The list length is known, but no input tensor carries compile-time data.
+    // InferShape must still create 2 * 4 output instances and propagate only
+    // dimensions that are actually known.
+    gert::StorageShape list_shape{{2}, {2}};
+    gert::StorageShape key_shapes[2], counter_shapes[2], filter_shapes[2], value_shapes[2];
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 8)
+                      .IrInstanceNum({2, 2, 2, 2})
+                      .InputShapes({&list_shape, &list_shape, &list_shape, &list_shape})
+                      .OutputShapes({&key_shapes[0], &key_shapes[1], &counter_shapes[0], &counter_shapes[1],
+                                     &filter_shapes[0], &filter_shapes[1], &value_shapes[0], &value_shapes[1]})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    for (const auto* shape : {&key_shapes[0], &key_shapes[1], &counter_shapes[0], &counter_shapes[1], &filter_shapes[0],
+                              &filter_shapes[1]}) {
+        EXPECT_EQ(shape->GetShape().GetDimNum(), 1U);
+        EXPECT_EQ(shape->GetShape().GetDim(0), -1);
+    }
+    for (const auto* shape : {&value_shapes[0], &value_shapes[1]}) {
+        EXPECT_EQ(shape->GetShape().GetDimNum(), 2U);
+        EXPECT_EQ(shape->GetShape().GetDim(0), -1);
+        EXPECT_EQ(shape->GetShape().GetDim(1), -1);
+    }
+}
+
+TEST_F(EmbeddingHashTableExportProtoTest, infers_unknown_dims_for_unknown_list_shape)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingHashTableExport")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    // [-1] denotes a known-rank list with an unknown element count and [-2]
+    // denotes an unknown-rank list.  In both cases the dynamic output arity
+    // supplied by the graph is the only safe source for the number of outputs.
+    for (const int64_t unknown_marker : {-1LL, -2LL}) {
+        gert::StorageShape unknown_list_shape{{unknown_marker}, {unknown_marker}};
+        gert::StorageShape key_shape, counter_shape, filter_shape, value_shape;
+        auto holder = gert::InferShapeContextFaker()
+                          .NodeIoNum(4, 4)
+                          .IrInstanceNum({1, 1, 1, 1})
+                          .InputShapes(
+                              {&unknown_list_shape, &unknown_list_shape, &unknown_list_shape, &unknown_list_shape})
+                          .OutputShapes({&key_shape, &counter_shape, &filter_shape, &value_shape})
+                          .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(1, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(2, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .Build();
+
+        ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(key_shape.GetShape().GetDimNum(), 1U);
+        EXPECT_EQ(key_shape.GetShape().GetDim(0), -1);
+        EXPECT_EQ(counter_shape.GetShape().GetDim(0), -1);
+        EXPECT_EQ(filter_shape.GetShape().GetDim(0), -1);
+        EXPECT_EQ(value_shape.GetShape().GetDimNum(), 2U);
+        EXPECT_EQ(value_shape.GetShape().GetDim(0), -1);
+        EXPECT_EQ(value_shape.GetShape().GetDim(1), -1);
+    }
+}
+
 } // namespace
