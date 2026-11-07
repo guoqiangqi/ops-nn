@@ -201,6 +201,7 @@ static ge::graphStatus ComputeTilingSplit(gert::TilingContext* context, LpNormUp
     int64_t totalBits = 0;
     int64_t coreNum = 0;
     if (ge::MulOverflow(dim0, minDtypeBits, totalBits)) {
+        // 乘法溢出说明所需 tiling 数远大于实际可用核数，先饱和到最大值，后续由 availableCoreNum 截断。
         coreNum = std::numeric_limits<int64_t>::max();
     } else {
         coreNum = CeilDiv(totalBits, MIN_TILING_BITS);
