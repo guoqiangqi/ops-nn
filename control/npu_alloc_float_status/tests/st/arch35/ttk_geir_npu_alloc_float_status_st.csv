@@ -1,6 +1,5 @@
 testcase_name,network_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,input_ori_formats,attributes,input_data_ranges,precision_tolerances,absolute_precision,output_inplace_indexes,output_shape_unknown_indexes,is_enabled,remark,soc_series,priority,dump_file_prefix,manual_input_binaries,manual_golden_binaries,dyn_input_shapes
 NPUAllocFloatStatus_L0_bound_001,UNKNOWN,NPUAllocFloatStatus,(),(),(),"((8,),)","('float32',)","('ND',)",,{},,,1e-08,(),(),True,,,0,,(),(),[]
-NPUAllocFloatStatus_L1_bound_001,UNKNOWN,NPUAllocFloatStatus,(),(),(),"((8,),)","('float32',)","('ND',)",,{},,,1e-08,(),(),True,,,0,,(),(),[]
 NPUAllocFloatStatus_L2_exc_dtype_001,UNKNOWN,NPUAllocFloatStatus,(),(),(),"((8,),)","('bfloat16',)","('ND',)",,{},,,1e-08,(),(),True,dtype不在合法域; expect ERROR_CODE_UNSPECIFIED,,0,,(),(),()
 NPUAllocFloatStatus_L2_exc_dtype_002,UNKNOWN,NPUAllocFloatStatus,(),(),(),"((8,),)","('bool',)","('ND',)",,{},,,,(),(),True,dtype不在合法域; expect ERROR_CODE_UNSPECIFIED,,0,,(),(),()
 NPUAllocFloatStatus_L2_exc_format_003,UNKNOWN,NPUAllocFloatStatus,(),(),(),"((8,),)","('float32',)","('FRACTAL_NZ',)",,{},,,1e-08,(),(),True,format不支持; expect ERROR_CODE_UNSPECIFIED,,0,,(),(),()
