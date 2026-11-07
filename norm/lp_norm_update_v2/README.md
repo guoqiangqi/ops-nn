@@ -65,13 +65,6 @@
     <td>ND</td>
   </tr>
   <tr>
-    <td>y</td>
-    <td>输出</td>
-    <td>更新结果max(f_p(x), ε_eff)，与x同shape同dtype。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
     <td>p</td>
     <td>属性</td>
     <td><ul><li>范数阶数，默认值为2.0。</li><li>支持有限浮点值及±inf；NaN未定义。</li></ul></td>
@@ -84,6 +77,13 @@
     <td><ul><li>数值稳定常数，默认值为1e-12。</li><li>支持有限 ε≥0；+inf、NaN 与负值未定义。</li><li>FP16下0&lt;ε≤1e-7时自动提升到1e-7；ε=0保持0。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
+  </tr>
+  <tr>
+    <td>y</td>
+    <td>输出</td>
+    <td>更新结果max(f_p(x), ε_eff)，与x同shape同dtype。</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>ND</td>
   </tr>
 </tbody></table>
 
