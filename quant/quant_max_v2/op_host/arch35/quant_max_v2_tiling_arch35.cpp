@@ -455,6 +455,13 @@ ge::graphStatus QuantMaxV2Regbase::CalcTiling()
     // blockDim, totalCoreNum and every consumer share the same launch size.
     const int64_t workCores = shape / MIN_ELEMENTS_PER_VECTOR_CORE + (shape % MIN_ELEMENTS_PER_VECTOR_CORE != 0);
     coreNum_ = std::min(coreNum_, std::max<int64_t>(1, workCores));
+    // Medium BF16 per-tensor workloads: measure launch/reduction overhead
+    // against the extra work per core. Keep tiny and large/grouped paths intact.
+    constexpr int64_t SHARED_MIN_ELEMENTS = 4 * 1024 * 1024;
+    constexpr int64_t SHARED_MAX_ELEMENTS = 16 * 1024 * 1024;
+    if (!hasGroupList_ && xDtype_ == ge::DT_BF16 && shape >= SHARED_MIN_ELEMENTS && shape <= SHARED_MAX_ELEMENTS) {
+        coreNum_ = std::min<int64_t>(coreNum_, 32);
+    }
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF((dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
                 return ge::GRAPH_FAILED);
