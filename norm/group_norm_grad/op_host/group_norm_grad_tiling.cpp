@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file group_norm_grad.cc
+ * \file group_norm_grad_tiling.cpp
  * \brief
  */
 #include "group_norm_grad_tiling.h"
@@ -142,7 +142,6 @@ bool GroupNormGradTiling::CheckInputDtype()
                                                           ge::TypeUtils::DataTypeToSerialString(this->dtypeStr).c_str(),
                                                           "The dtype size of x must be greater than 0"),
                     return false);
-    // Calculate elePerBlock based on the value of dtypeBytes
     this->elePerBlock = GetElePerBlock(this->dtypeBytes);
     OP_TILING_CHECK((this->elePerBlock == 0), OP_LOGE(tilingContext->GetNodeName(), "Calculated elePerBlock is zero"),
                     return false);
@@ -234,7 +233,7 @@ bool GroupNormGradTiling::CheckInputShape()
                 .c_str()),
         return false);
     tilingParams->channelPerGroup = tilingParams->c / tilingParams->g;
-    // C / G must not be zero, and C must be an integer multiple of G
+    // C/G不为0且C为G的整数倍
     if (tilingParams->channelPerGroup == 0 || tilingParams->c % tilingParams->g != 0) {
         std::string reasonMsg = "The C axis of parameter dy must can be completely divided into num_groups(" +
                                 std::to_string(tilingParams->g) +
@@ -293,7 +292,7 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(uint64_t UB_size, ge::D
         tilingParams->workSpaceSize = DivCeil(tilingParams->n, SPLIT_COUNT) * tilingParams->c;
         usrWorkspaceSize = WORKSPACE_COPIES * static_cast<int64_t>(tilingParams->workSpaceSize) * FLOAT_DTYPE_BYTES;
         if (dtypeStr == ge::DT_FLOAT) {
-            // task ReduceSum
+            // task：ReduceSum
             tilingParams->castEleNum = static_cast<uint32_t>(
                 Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed / SPLIT_COUNT), STEP_SIZE));
             tilingParams->stage2CoreUsed = static_cast<uint32_t>(DivCeil(tilingParams->c, tilingParams->castEleNum));
@@ -301,7 +300,6 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(uint64_t UB_size, ge::D
                                             static_cast<uint32_t>(tilingParams->c) :
                                             static_cast<uint32_t>(tilingParams->c - (tilingParams->stage2CoreUsed - 1) *
                                                                                         tilingParams->castEleNum);
-            // UB allocation
             availableSpace = availableSpace > tilingParams->castEleNum * FLOAT_DTYPE_BYTES ?
                                  availableSpace - tilingParams->castEleNum * FLOAT_DTYPE_BYTES :
                                  0;
@@ -310,7 +308,7 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(uint64_t UB_size, ge::D
                             OP_LOGE(tilingContext->GetNodeName(), "fail to Alloc UB for Stage2"),
                             return ge::GRAPH_FAILED);
         } else {
-            // task ReduceSum and Cast
+            // task：ReduceSum + Cast
             tilingParams->castEleNum = static_cast<uint32_t>(
                 Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed), STEP_SIZE));
             tilingParams->stage2CoreUsed = static_cast<uint32_t>(DivCeil(tilingParams->c, tilingParams->castEleNum));
@@ -318,7 +316,6 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(uint64_t UB_size, ge::D
                                             static_cast<uint32_t>(tilingParams->c) :
                                             static_cast<uint32_t>(tilingParams->c - (tilingParams->stage2CoreUsed - 1) *
                                                                                         tilingParams->castEleNum);
-            // UB allocation
             availableSpace = availableSpace - tilingParams->castEleNum * (FLOAT_DTYPE_BYTES + FLOAT16_DTYPE_BYTES);
             coreBatchCounts = DivCeil(tilingParams->n, SPLIT_COUNT);
             OP_TILING_CHECK(ComputeAllocUBStage2(coreBatchCounts, availableSpace) != ge::GRAPH_SUCCESS,
@@ -327,10 +324,10 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(uint64_t UB_size, ge::D
         }
     } else {
         if (dtypeStr == ge::DT_FLOAT) {
-            // no stage2 task
+            // 无stage2 task
             usrWorkspaceSize = 0;
         } else {
-            // task Cast
+            // task：Cast
             tilingParams->castEleNum = static_cast<uint32_t>(
                 Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed), STEP_SIZE));
             tilingParams->workSpaceSize = tilingParams->c;
@@ -352,7 +349,6 @@ ge::graphStatus GroupNormGradTiling::CalStage1TilingInfo(uint32_t reserveSpace)
                                        0 :
                                        static_cast<uint64_t>(UB_COPIES_2) * Ceil(tilingParams->hxw, elePerBlock) *
                                            FLOAT_DTYPE_BYTES;
-    // Prevent wrapping errors in uint32 subtraction
     tilingParams->mode0UbCapGNum = (static_cast<uint64_t>(compileInfo->ubSizePlatForm) <
                                     static_cast<uint64_t>(reserveSpace) + unalignedExtraSpace) ?
                                        0 :
@@ -500,45 +496,38 @@ ge::graphStatus GroupNormGradTiling::Init()
     OP_TILING_CHECK(tilingParams == nullptr,
                     OP_LOGE(tilingContext->GetNodeName(), "failed to instantiate tilingParams"),
                     return ge::GRAPH_FAILED);
-    // Get compileInfo
     compileInfo = static_cast<const GroupNormGradCompileInfo*>(tilingContext->GetCompileInfo());
     OP_TILING_CHECK(!CheckCompileInfo(), OP_LOGE(tilingContext->GetNodeName(), "CompileInfo Check Failed."),
                     return ge::GRAPH_FAILED);
-    // Get Inputs dtype
     OP_TILING_CHECK(!CheckInputDtype(), OP_LOGE(tilingContext->GetNodeName(), "InputDtype Check Failed."),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!CheckInputShape(), OP_LOGE(tilingContext->GetNodeName(), "InputShape Check Failed."),
                     return ge::GRAPH_FAILED);
-    // Allocate computing core
     uint32_t channelPerGroupOnceProcess = static_cast<uint32_t>(Ceil(tilingParams->channelPerGroup, elePerBlock));
-    // Check channelPerGroup not exceeding the operator's current carrying capacity.
+    // channelPerGroup不超过承载上限
     OP_TILING_CHECK((channelPerGroupOnceProcess > UPPER_CARRYING_LIMIT),
                     OP_LOGE(tilingContext->GetNodeName(),
                             "channelPerGroup is %lu over the operator's current carrying capacity %ld.",
                             tilingParams->channelPerGroup, UPPER_CARRYING_LIMIT),
                     return ge::GRAPH_FAILED);
     uint32_t reserveSpace = RESERVE_SAPCE + channelPerGroupOnceProcess * this->dtypeBytes * UB_COPIES_1;
-    // The function PlanStepCoreUsage is to plan the usage of cores for each step.
     OP_TILING_CHECK(!PlanStepCoreUsage(), OP_LOGE(tilingContext->GetNodeName(), "PlanStepCoreUsage failed."),
                     return ge::GRAPH_FAILED);
-    // Select UB allocation mode for stage_1
+    // stage1 UB分配模式
     OP_TILING_CHECK(CalStage1TilingInfo(reserveSpace) != ge::GRAPH_SUCCESS,
                     OP_LOGE(tilingContext->GetNodeName(), "fail to calculate Stage1 TilingInfo"),
                     return ge::GRAPH_FAILED);
-    // Because the accumulation axis is the N axis, there is no deterministic problem when N<=2
+    // N<=2时无确定性累加问题
     uint32_t isDeterministicKey = (tilingParams->n > 2) ? 1 : 0;
     OP_TILING_CHECK(!(isDeterministicKey == 0 || isDeterministicKey == 1),
                     OP_LOGE(tilingContext->GetNodeName(), "Error: isDeterministicKey must be 0 or 1!"),
                     return ge::GRAPH_FAILED);
-    // Set TilingKey mode
     OP_TILING_CHECK(SetTilingKeyMode(this->dtypeStr, isDeterministicKey) != ge::GRAPH_SUCCESS,
                     OP_LOGE(tilingContext->GetNodeName(), "fail to Set TilingKey"), return ge::GRAPH_FAILED);
-    // Calculate workspace space
     OP_TILING_CHECK(CalStage2TilingInfo(compileInfo->ubSizePlatForm, this->dtypeStr, isDeterministicKey,
                                         compileInfo->sysWorkspaceSize) != ge::GRAPH_SUCCESS,
                     OP_LOGE(tilingContext->GetNodeName(), "fail to calculate Stage2 TilingInfo"),
                     return ge::GRAPH_FAILED);
-    // Get ATTR
     tilingParams->dxIsRequire = *(attrs->GetAttrPointer<bool>(DX_IS_REQUIRE_IDX));
     tilingParams->dgammaIsRequire = *(attrs->GetAttrPointer<bool>(DGAMMA_IS_REQUIRE_IDX));
     tilingParams->dbetaIsRequire = *(attrs->GetAttrPointer<bool>(DBETA_IS_REQUIRE_IDX));
@@ -617,7 +606,7 @@ ge::graphStatus TilingGroupNormGrad(gert::TilingContext* context)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormGradCompileInfo>();
     if (compileInfo->isRegBase) {
-        // regbase 场景由注册路由机制按优先级调度（empty=100 优先，mix=200 兜底）
+        // regbase场景由注册路由按优先级调度（empty=100 → BatchGroupFullLoad=110 → CpgHwRecompute=120 → mix=200）
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     context->SetScheduleMode(SCHEDULE_MODE);
@@ -647,10 +636,10 @@ ge::graphStatus TilingPrepareForGroupNormGrad(gert::TilingParseContext* context)
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
     OP_TILING_CHECK((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
                     return ge::GRAPH_FAILED);
-    compileInfo->vectorLen = Ops::Base::GetVRegSize(context);
-    OP_TILING_CHECK((compileInfo->vectorLen <= 0),
+    compileInfo->vectorLenBytes = Ops::Base::GetVRegSize(context);
+    OP_TILING_CHECK((compileInfo->vectorLenBytes <= 0),
                     OP_LOGE(context->GetNodeName(), "Get vector Length failed, vector Length: %u",
-                            static_cast<uint32_t>(compileInfo->vectorLen)),
+                            static_cast<uint32_t>(compileInfo->vectorLenBytes)),
                     return ge::GRAPH_FAILED);
     compileInfo->blockSize = Ops::Base::GetUbBlockSize(context);
     OP_TILING_CHECK((compileInfo->blockSize <= 0),
