@@ -398,7 +398,16 @@ def _stage_mc2_communication(source, staged_ops):
     destination.mkdir()
     resources.mkdir()
     toolkit = _mc2_toolkit_directory()
-    includes = [toolkit / name for name in ('include', 'include/hcomm', 'include/hccl', 'include/hcomm/ccu', 'aarch64-linux/pkg_inc/hcomm/ccu')]
+    includes = [
+        toolkit / name
+        for name in (
+            'include',
+            'include/hcomm',
+            'include/hccl',
+            'include/hcomm/ccu',
+        )
+    ]
+    includes.extend(sorted(toolkit.glob('*-linux/pkg_inc/hcomm/ccu')))
     receipt = dict(dsl_version=installed, native_manifest_sha256=_mc2_sha(manifest), kernels=[], CCU_libraries=[], hardware_acceptance_claimed=False)
     for name in _mc2_KERNEL_VARIANTS:
         path = staged_ops / _mc2_SOURCE_MODULE
