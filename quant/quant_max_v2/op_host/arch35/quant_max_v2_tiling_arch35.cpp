@@ -460,7 +460,7 @@ ge::graphStatus QuantMaxV2Regbase::CalcTiling()
     constexpr int64_t SHARED_MIN_ELEMENTS = 4 * 1024 * 1024;
     constexpr int64_t SHARED_MAX_ELEMENTS = 16 * 1024 * 1024;
     if (!hasGroupList_ && xDtype_ == ge::DT_BF16 && shape >= SHARED_MIN_ELEMENTS && shape <= SHARED_MAX_ELEMENTS) {
-        coreNum_ = std::min<int64_t>(coreNum_, 32);
+        coreNum_ = std::min<int64_t>(coreNum_, 48);
     }
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF((dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
