@@ -74,6 +74,8 @@ from cannbotdsl.lang.kernel import kernel
 
 
 if __package__:
+    from .mega_recurrent_kda_blocks import _RecurrentMath
+    from .mega_recurrent_kda_kernel import _S4StagedPipeline
     from .mega_recurrent_kda_common import (
         TILE,
         VL,
@@ -105,6 +107,8 @@ if __package__:
         _DynamicProjectionOperations,
     )
 else:
+    from mega_recurrent_kda_blocks import _RecurrentMath
+    from mega_recurrent_kda_kernel import _S4StagedPipeline
     from mega_recurrent_kda_common import (
         TILE,
         VL,
@@ -456,7 +460,7 @@ class ConvSiluStage:
             vmem_bar("vst_vld")
 
 
-class RecurrentKDAStage:
+class RecurrentKDAStage(_RecurrentMath):
     """为一个完整的 value head 执行带回放记录的 delta 规则递推。"""
 
     def __init__(
@@ -507,167 +511,6 @@ class RecurrentKDAStage:
         mem_copy(self.raw_g.next_write(), raw_g_gm)
         mem_copy(tile_slice(self.raw_beta.next_write(), (1, 1), (0, 0)), raw_beta_gm)
         mem_copy(self.value.next_write(), value_gm)
-
-    @jit
-    def normalize_qk(self, scale_value: float):
-        raw_query = self.raw_query.next_read()
-        raw_key = self.raw_key.next_read()
-        replay_k = self.replay_k.next_write()
-        with vf(mode="simd"):
-            full, _ = update_mask(VL, elem_bits=32)
-            query_pre_bf16 = vload_unpack(raw_query, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            query_pre = vcast(query_pre_bf16, dtypes.float32, mask=full)
-            query_post_bf16 = vload_unpack(raw_query, VL, unpack_mode=UnpackMode.B16_TO_B32)
-            query_post = vcast(query_post_bf16, dtypes.float32, mask=full)
-            key_pre_bf16 = vload_unpack(raw_key, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            key_pre = vcast(key_pre_bf16, dtypes.float32, mask=full)
-            key_post_bf16 = vload_unpack(raw_key, VL, unpack_mode=UnpackMode.B16_TO_B32)
-            key_post = vcast(key_post_bf16, dtypes.float32, mask=full)
-            query_pre_square = vmul(query_pre, query_pre, mask=full)
-            query_pre_sum = vreduce_sum(query_pre_square, mask=full)
-            query_post_square = vmul(query_post, query_post, mask=full)
-            query_post_sum = vreduce_sum(query_post_square, mask=full)
-            key_pre_square = vmul(key_pre, key_pre, mask=full)
-            key_pre_sum = vreduce_sum(key_pre_square, mask=full)
-            key_post_square = vmul(key_post, key_post, mask=full)
-            key_post_sum = vreduce_sum(key_post_square, mask=full)
-            lane0, _ = update_mask(1, elem_bits=32)
-            query_sum = vadd(query_pre_sum, query_post_sum, mask=lane0)
-            key_sum = vadd(key_pre_sum, key_post_sum, mask=lane0)
-            query_sum_eps = vadds(query_sum, 1e-6, mask=lane0)
-            query_norm = vsqrt(query_sum_eps, mask=lane0)
-            key_sum_eps = vadds(key_sum, 1e-6, mask=lane0)
-            key_norm = vsqrt(key_sum_eps, mask=lane0)
-            full, _ = update_mask(VL, elem_bits=32)
-            query_denom = vdup(query_norm, mask=full)
-            key_denom = vdup(key_norm, mask=full)
-            query_pre = vdiv(query_pre, query_denom, mask=full)
-            query_pre = vmuls(query_pre, scale_value, mask=full)
-            vstore(self.query, 0, query_pre, full)
-            query_post = vdiv(query_post, query_denom, mask=full)
-            query_post = vmuls(query_post, scale_value, mask=full)
-            vstore(self.query, VL, query_post, full)
-            key_pre = vdiv(key_pre, key_denom, mask=full)
-            vstore(self.key, 0, key_pre, full)
-            key_pre_fp16 = vcast(key_pre, dtypes.float16, mask=full)
-            vstore_pack(replay_k, 0, key_pre_fp16, full, pack_mode=PackMode.B32_TO_B16)
-            key_post = vdiv(key_post, key_denom, mask=full)
-            vstore(self.key, VL, key_post, full)
-            key_post_fp16 = vcast(key_post, dtypes.float16, mask=full)
-            vstore_pack(replay_k, VL, key_post_fp16, full, pack_mode=PackMode.B32_TO_B16)
-
-    @jit
-    def activate_g_beta(self, lower_bound: float, value_head):
-        raw_g = self.raw_g.next_read()
-        raw_beta = self.raw_beta.next_read()
-        value_slot = self.value.next_read()
-        replay_decay = self.replay_decay.next_write()
-        with vf(mode="simd"):
-            full, _ = update_mask(VL, elem_bits=32)
-            one = vdups(1.0, dtypes.float32)
-            alpha = vload_broadcast(self.a_log, value_head)
-            alpha = vexp(alpha, mask=full)
-            negative_alpha = vneg(alpha, mask=full)
-            gate_offset = value_head * TILE
-            raw_gate_pre_bf16 = vload_unpack(raw_g, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            raw_gate_pre = vcast(raw_gate_pre_bf16, dtypes.float32, mask=full)
-            raw_gate_post_bf16 = vload_unpack(raw_g, VL, unpack_mode=UnpackMode.B16_TO_B32)
-            raw_gate_post = vcast(raw_gate_post_bf16, dtypes.float32, mask=full)
-            gate_bias_pre = vload(self.dt_bias, gate_offset)
-            gate_pre = vadd(raw_gate_pre, gate_bias_pre, mask=full)
-            gate_pre = vmul(negative_alpha, gate_pre, mask=full)
-            gate_bias_post = vload(self.dt_bias, gate_offset + VL)
-            gate_post = vadd(raw_gate_post, gate_bias_post, mask=full)
-            gate_post = vmul(negative_alpha, gate_post, mask=full)
-            activated_pre = vexp(gate_pre, mask=full)
-            activated_pre = vadds(activated_pre, 1.0, mask=full)
-            activated_pre = vdiv(one, activated_pre, mask=full)
-            activated_pre = vmuls(activated_pre, lower_bound, mask=full)
-            activated_post = vexp(gate_post, mask=full)
-            activated_post = vadds(activated_post, 1.0, mask=full)
-            activated_post = vdiv(one, activated_post, mask=full)
-            activated_post = vmuls(activated_post, lower_bound, mask=full)
-            decay_exp_pre = vexp(activated_pre, mask=full)
-            vstore(self.decay_exp, 0, decay_exp_pre, full)
-            vstore(replay_decay, 0, decay_exp_pre, full)
-            decay_exp_post = vexp(activated_post, mask=full)
-            vstore(self.decay_exp, VL, decay_exp_post, full)
-            vstore(replay_decay, VL, decay_exp_post, full)
-
-            beta_logit_bf16 = vload_unpack(raw_beta, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            beta_logit = vcast(beta_logit_bf16, dtypes.float32, mask=full)
-            beta = vneg(beta_logit, mask=full)
-            beta = vexp(beta, mask=full)
-            beta = vadds(beta, 1.0, mask=full)
-            beta = vdiv(one, beta, mask=full)
-            vstore(self.ub_beta, 0, beta, full)
-            value_bf16 = vload_unpack(value_slot, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            value = vcast(value_bf16, dtypes.float32, mask=full)
-            vstore(self.ub_value, 0, value, full)
-            value_post_bf16 = vload_unpack(value_slot, VL, unpack_mode=UnpackMode.B16_TO_B32)
-            value_post = vcast(value_post_bf16, dtypes.float32, mask=full)
-            vstore(self.ub_value, VL, value_post, full)
-
-    @jit
-    def compute_delta(self):
-        replay_u = self.replay_u.next_write()
-        with vf(mode="simd"):
-            mask, _ = update_mask(VL, elem_bits=32)
-            decay_pre = vload(self.decay_exp, 0)
-            decay_post = vload(self.decay_exp, VL)
-            key_pre = vload(self.key, 0)
-            key_post = vload(self.key, VL)
-            decay_key_pre = vmul(decay_pre, key_pre, mask=mask)
-            decay_key_post = vmul(decay_post, key_post, mask=mask)
-            for dv in dsl_range(0, self.row_block, 1, unroll=self.state_key_unroll):
-                offset = dv * TILE
-                state_key_pre = vload(self.state, offset)
-                state_key_post = vload(self.state, offset + VL)
-                state_key_post = vmul(state_key_post, decay_key_post, mask=mask)
-                state_key = vmadd(state_key_pre, decay_key_pre, state_key_post, mask=mask)
-                state_key_sum = vreduce_sum(state_key, mask=mask)
-                vstore_first(self.state_key_sums, dv, state_key_sum)
-        with vf(mode="simd"):
-            mask, _ = update_mask(VL, elem_bits=32)
-            beta = vload_broadcast(self.ub_beta, 0)
-            value_pre = vload(self.ub_value, 0)
-            state_key_sum_pre = vload(self.state_key_sums, 0)
-            residual_pre = vsub(value_pre, state_key_sum_pre, mask=mask)
-            delta_pre = vmul(residual_pre, beta, mask=mask)
-            vstore(self.delta_row, 0, delta_pre, mask)
-            vstore(replay_u, 0, delta_pre, mask)
-            value_post = vload(self.ub_value, VL)
-            state_key_sum_post = vload(self.state_key_sums, VL)
-            residual_post = vsub(value_post, state_key_sum_post, mask=mask)
-            delta_post = vmul(residual_post, beta, mask=mask)
-            vstore(self.delta_row, VL, delta_post, mask)
-            vstore(replay_u, VL, delta_post, mask)
-
-    @jit
-    def update_state(self):
-        with vf(mode="simd"):
-            mask, _ = update_mask(VL, elem_bits=32)
-            decay_pre = vload(self.decay_exp, 0)
-            decay_post = vload(self.decay_exp, VL)
-            key_pre = vload(self.key, 0)
-            key_post = vload(self.key, VL)
-            query_pre = vload(self.query, 0)
-            query_post = vload(self.query, VL)
-            for dv in dsl_range(0, self.row_block, 1, unroll=self.state_update_unroll):
-                offset = dv * TILE
-                delta = vload_broadcast(self.delta_row, dv)
-                state_pre = vload(self.state, offset)
-                update_pre = vmul(delta, key_pre, mask=mask)
-                state_pre = vmadd(state_pre, decay_pre, update_pre, mask=mask)
-                state_post = vload(self.state, offset + VL)
-                update_post = vmul(delta, key_post, mask=mask)
-                state_post = vmadd(state_post, decay_post, update_post, mask=mask)
-                vstore(self.state, offset, state_pre, mask)
-                vstore(self.state, offset + VL, state_post, mask)
-                output_post = vmul(state_post, query_post, mask=mask)
-                output = vmadd(state_pre, query_pre, output_post, mask=mask)
-                output = vreduce_sum(output, mask=mask)
-                vstore_first(self.out, dv, output)
 
     @jit
     def publish_replay_k(self, replay_k_gm):
@@ -2575,7 +2418,51 @@ class S4AuxiliarySchedule:
         vec_sync_all()
 
     @jit
-    def execute(self, decay, beta, x, wa, wb, wbeta, rows, policy):
+    def split_decay(self, decay, beta, fa, x, wa, wb, wbeta, rows, policy):
+        """让 Beta 与 Fa 共用任务池，再按行组与 head 分散 Fb。"""
+        groups = x.shape[0] // rows
+        for task in range(get_block_idx(), 2 * groups, get_block_num()):
+            if task < groups:
+                self.beta_panel(beta, x, wbeta, task, rows, policy)
+            else:
+                group = task - groups
+                onchip_rewind(reset_sync_id=True)
+                stage = S4ProjectionStage(rows)
+                stage.weight_l2_cache_ctl = policy
+                hidden = tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0))
+                stage.project_to_gm(hidden, wa,
+                    tile_slice(fa, make_tiler((rows, TILE), alignment=(16, 16)), (group, 0)), 0, 56)
+                cube_sync_all()
+                vec_sync_all()
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        for task in range(get_block_idx(), groups * self.heads, get_block_num()):
+            group = task // self.heads
+            head = task % self.heads
+            onchip_rewind(reset_sync_id=True)
+            stage = S4ProjectionStage(rows)
+            panels = LowRankDecayStage(stage, self.heads)
+            a, b = panels.fa_l1, panels.fb_l1
+            mem_copy(a, tile_slice(fa, make_tiler((rows, TILE), alignment=(16, 16)), (group, 0)))
+            _copy_weight_with_policy(b, tile_slice(wb, (TILE, TILE), (head, 0)), policy)
+            stage.matmul_resident(a, b)
+            stage.publish_result(tile_slice(decay,
+                make_tiler((rows, TILE), alignment=(16, 16)), (group, head)))
+            cube_sync_all()
+            vec_sync_all()
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+
+    @jit
+    def execute(self, decay, beta, fa, x, wa, wb, wbeta, rows, policy):
+        # 完整行块较多时，让原先串行的 Fb head 在 AIC 间并行。
+        if get_block_num() == 32 and rows == TILE and x.shape[0] >= 2 * TILE:
+            self.split_decay(decay, beta, fa, x, wa, wb, wbeta, rows, policy)
+        else:
+            self.execute_fused(decay, beta, x, wa, wb, wbeta, rows, policy)
+
+    @jit
+    def execute_fused(self, decay, beta, x, wa, wb, wbeta, rows, policy):
         for group in range(get_block_idx(), x.shape[0] // rows, get_block_num()):
             self.beta_panel(beta, x, wbeta, group, rows, policy)
         global_sync_all()
@@ -2615,24 +2502,13 @@ class S4BackendSchedule:
             stage.project(out, gated, weight, self.heads, chunk)
 
 
-class S4MultiCoreSchedule:
+class S4MultiCoreSchedule(_S4StagedPipeline):
     """通用 S4 融合，支持 TP4/8/16 和 8/16/24/28/32 AIC。"""
 
     def __init__(self, heads):
         self.main = S4ProjectionSchedule(heads)
         self.auxiliary = S4AuxiliarySchedule(heads)
         self.backend = S4BackendSchedule(heads)
-
-    @jit
-    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb,
-        wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay,
-        conv, indices, accepted, wc, scale, lower, eps, rows, width, policy, output_rows):
-        self.main.main(q, k, v, gate, x, wqkv, wz, conv, indices, accepted, wc, rows, width, policy)
-        global_sync_all()
-        onchip_rewind(reset_sync_id=True)
-        self.auxiliary.execute(decay, beta, x, wa, wb, wbeta, output_rows, policy)
-        self.backend.execute(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias,
-            initial, replay_u, replay_k, replay_decay, scale, lower, eps, output_rows, policy)
 
 
 class _Core32ProjectionSchedule(_ProjectionScheduleOperations):

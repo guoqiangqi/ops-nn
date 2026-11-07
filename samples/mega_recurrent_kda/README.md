@@ -37,6 +37,29 @@ head 数通过 `MODEL_HEAD_COUNT` 和 `TP4_DEGREE` / `TP8_DEGREE` / `TP16_DEGREE
 等长 8 或 4、且 `B=TP*model_batch`、`model_batch` 在 1～32 内时，选择对应优化路径；
 其他合法形状使用变长路径。支持的有效计算核配额为 8、16、24、28、32 AIC，AIV 至少为 AIC 的两倍。
 
+## 流水协议与 TP 几何
+
+模型 batch 为 `b` 时，算子 batch `B=b*TP`，head 数 `N=96/TP`，投影行数
+`R=B*seq_len`，投影宽度 `P=N*D`。递推的 `B*N=96*b` 不随 TP 变化，
+而投影形状、权重大小和可驻留数据量随 TP 变化。核数配额还决定每波任务数和同步参与者。
+
+| 层次 | 协议 | 当前实现 |
+|---|---|---|
+| 前端 | 分阶段任务池 | 通用 S4 先执行 QKV/Z 与 Conv，再执行辅助投影。`_S4StagedPipeline` 管理阶段间同步，投影和辅助阶段的资源由各 TP 提供。 |
+| 前端 | 主辅投影分核 | TP8 `S4ParallelSchedule` 在一个行块内划分 QKV/Z 与 Beta、Fa/Fb 任务。 |
+| 前端 | 窗口流水与 Z 后移 | TP4 `_DelayedProjectionSchedule`、TP8 `_HeadStreamSchedule`、TP16 `_ResidentDelayedZSchedule` 在各自窗口内重叠 Z 与递推。 |
+| 后端 | 完整行块发布 | 通用 S4 `S4BackendSchedule` 按完整行块发布；TP16 的 S4 输出阶段可驻留权重。 |
+| 后端 | head 分组发布 | TP4/TP8 `_HeadPanelBackend` 和 TP8 `_HeadStreamSchedule` 分组交付结果，输出投影跨组保留累加器。 |
+
+[mega_recurrent_kda_blocks.py](mega_recurrent_kda_blocks.py) 共享 Q/K 归一化、
+衰减与 Beta 激活、delta 计算和状态更新。缓冲分配、搬运与预取仍由各 TP 阶段负责。
+[mega_recurrent_kda_kernel.py](mega_recurrent_kda_kernel.py) 共享通用 S4
+的阶段编排；各 TP 继续构造实际阶段对象并选择分块、配额与特殊路径。
+
+TP8 的 S4 分阶段路径在有效配额为 32 AIC、输出行块为 128 行且至少有两个完整行块时，
+先把 Beta 和 Fa 分配给辅助投影任务池，再按行块和 head 并行执行 Fb。Fa 复用现有工作区，
+其他形状和配额使用原有辅助投影。
+
 ## 函数原型
 
 ```python
@@ -183,7 +206,7 @@ out, conv_state, replay_u, replay_k, replay_decay = mega_recurrent_kda(
 返回的后四项就是同名输入对象。Commit 应使用本轮生成的记录及相同 `state_indices`。
 Native 仅保留统一导出入口 `mega_recurrent_kda`，按 TP16、TP8、TP4 顺序导出；
 每个 TP 分别导出 S8、S4、变长三个变体，合计九个编译入口，每个仅导出一次。
-打包时包含统一入口、三个 TP 文件和公共模块，支持包内导入及平铺源码加载。各 TP 的 Kernel profile 标识保持不变。原生工作区、PA 步长等参数属于内部 ABI，不属于公开接口。
+打包时包含统一入口、三个 TP 文件以及公共辅助、递推基本块和流水编排模块，支持包内导入及平铺源码加载。各 TP 的 Kernel profile 标识保持不变。原生工作区、PA 步长等参数属于内部 ABI，不属于公开接口。
 
 ### 入口职责
 
