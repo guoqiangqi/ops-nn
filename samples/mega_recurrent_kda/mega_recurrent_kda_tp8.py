@@ -3541,6 +3541,8 @@ def plan_s4(model_batch, tp, cores):
     width = 384
     if total_rows >= 512 and total_rows % 256 == 0:
         main_rows, width = 256, 256
+    if cores == 32 and model_batch == 16:
+        main_rows, width = 128, 384
     template = 0
     if cores == 32 and model_batch <= 2:
         main_rows, width, template = total_rows, 128, 1
