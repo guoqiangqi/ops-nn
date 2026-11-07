@@ -59,6 +59,32 @@ public:
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
         this->AICore().AddConfig("ascend960pr", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
+        static const std::vector<ge::DataType> inputDataType5162 = {
+            ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16,   ge::DT_BOOL,   ge::DT_INT8,    ge::DT_UINT8, ge::DT_INT16,
+            ge::DT_UINT16, ge::DT_INT32,   ge::DT_UINT32, ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,
+            ge::DT_INT8,   ge::DT_UINT8,   ge::DT_INT16,  ge::DT_UINT16, ge::DT_INT32,   ge::DT_UINT32};
+        static const std::vector<ge::DataType> outPutDataType5162 = {
+            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32};
+        static const std::vector<ge::Format> NonZeroFormat5162(20, ge::FORMAT_ND);
+        OpAICoreConfig aicoreConfig5162;
+        aicoreConfig5162.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "non_zero_apt");
+        aicoreConfig5162.Input("x")
+            .ParamType(REQUIRED)
+            .DataType(inputDataType5162)
+            .Format(NonZeroFormat5162)
+            .UnknownShapeFormat(NonZeroFormat5162);
+        aicoreConfig5162.Output("y")
+            .ParamType(REQUIRED)
+            .DataType(outPutDataType5162)
+            .Format(NonZeroFormat5162)
+            .UnknownShapeFormat(NonZeroFormat5162);
+        this->AICore().AddConfig("ascend5162", aicoreConfig5162);
 
         OpAICoreConfig aicoreConfigArch22;
         aicoreConfigArch22.Input("x")
