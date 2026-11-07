@@ -169,7 +169,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static int32_t ComputeTilingKey(float p)
 {
     // p ∈ {0, 1, ±inf} → identity (TilingKey=0)
-    // inf 可能由真实 ±inf 或 op-plugin 适配层的 ±INT_MAX/±INT_MIN 编码传入
+    // inf 可能由真实 ±inf 或 ±INT_MAX/±INT_MIN 内部编码传入
     if (p == 0.0f || p == 1.0f || std::isinf(p) || p == INT_SENTINEL_MAX || p == INT_SENTINEL_MIN) {
         return 0; // identity
     }

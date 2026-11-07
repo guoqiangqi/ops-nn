@@ -25,7 +25,7 @@
 
   | 分支 | 触发条件 | 计算公式 |
   |------|---------|---------|
-  | 恒等分支 | p ∈ {0, 1, ±inf}；Host 也将 ±INT_MAX/±INT_MIN 作为 ±inf 的内部编码处理 | f_p(x) = x |
+  | 恒等分支 | p ∈ {0, 1, ±inf}；Tiling 也将 ±INT_MAX/±INT_MIN 作为 ±inf 的内部编码处理 | f_p(x) = x |
   | sqrt分支 | p ≈ 2.0 | f_p(x) = √x |
   | 幂运算分支 | 其他p值 | f_p(x) = exp(ln(x)/p) |
 
@@ -74,7 +74,7 @@
   <tr>
     <td>p</td>
     <td>属性</td>
-    <td><ul><li>范数阶数，默认值为2.0。</li><li>支持有限浮点值及±inf；NaN未定义。</li><li>若调用方用±INT_MAX/±INT_MIN表示±inf，Host 按±inf处理；±FLT_MAX走幂分支。</li></ul></td>
+    <td><ul><li>范数阶数，默认值为2.0。</li><li>支持有限浮点值及±inf；NaN未定义。</li><li>若调用方用±INT_MAX/±INT_MIN表示±inf，Tiling 按±inf处理；±FLT_MAX走幂分支。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
@@ -108,7 +108,7 @@ REG_OP(LpNormUpdateV2)
   - FP32：直接在FP32精度计算。
 - epsilon保护：FP16下0&lt;ε≤1e-7时自动提升到1e-7（FP16最小亚正规数约6e-8，1e-12会下溢为0）；ε=0保持0；FP32/BF16直接使用传入值。
 - p分支规则：
-  - p ∈ {0, 1, ±inf}：走恒等分支（归约结果已是终值，无需取根）。若调用方用 ±INT_MAX/±INT_MIN 表示 ±inf，Host 按恒等处理；有限 p=±2^31 与该内部编码不可区分，调用方应避免使用该有限值。±FLT_MAX 走幂分支。
+  - p ∈ {0, 1, ±inf}：走恒等分支（归约结果已是终值，无需取根）。若调用方用 ±INT_MAX/±INT_MIN 表示 ±inf，Tiling 按恒等处理；有限 p=±2^31 与该内部编码不可区分，调用方应避免使用该有限值。±FLT_MAX 走幂分支。
   - p ≈ 2.0：走sqrt分支（使用高精度sqrt指令）；判定为 `math.isclose(p, 2.0)` 默认参数（rel_tol=1e-9, abs_tol=0）。
   - 其他p值：走log-exp分支（exp(ln(x)/p)），大正值经exp可能溢出。
 - `p=NaN`、`epsilon=NaN/±inf` 未定义，不建议传入；`p=±inf` 及 ±INT_MAX/±INT_MIN 内部编码按恒等处理；±FLT_MAX 走幂分支。
