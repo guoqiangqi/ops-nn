@@ -409,7 +409,16 @@ def _stage_mc2_communication(source, staged_ops):
     destination.mkdir()
     resources.mkdir()
     toolkit = _mc2_toolkit_directory()
-    includes = [toolkit / name for name in ('include', 'include/hcomm', 'include/hccl', 'include/hcomm/ccu', 'aarch64-linux/pkg_inc/hcomm/ccu')]
+    includes = [
+        toolkit / name
+        for name in (
+            'include',
+            'include/hcomm',
+            'include/hccl',
+            'include/hcomm/ccu',
+        )
+    ]
+    includes.extend(sorted(toolkit.glob('*-linux/pkg_inc/hcomm/ccu')))
     receipt = dict(dsl_version=installed, native_manifest_sha256=_mc2_sha(manifest), kernels=[], CCU_libraries=[], hardware_acceptance_claimed=False)
     for name in _mc2_KERNEL_VARIANTS:
         path = staged_ops / _mc2_SOURCE_MODULE
@@ -479,7 +488,8 @@ def validate_mc2_package(staged_ops: Path) -> None:
 
 def verify_wheel_contents(wheels: Path, staged_ops: Path, selected: list[str]) -> None:
     """Check actual ZIP payloads, not only setuptools package-data patterns."""
-    if 'mega_recurrent_kda_replayssm_mc2' in selected:
+    if ('mega_recurrent_kda_replayssm_mc2' in selected
+            or (Path(staged_ops) / _mc2_SOURCE_MODULE).is_file()):
         validate_mc2_package(staged_ops)
     artifacts = list(Path(wheels).glob('*.whl'))
     if len(artifacts) != 1:
@@ -495,7 +505,6 @@ def verify_wheel_contents(wheels: Path, staged_ops: Path, selected: list[str]) -
             if member not in names or archive.read(member) != resource.read_bytes():
                 raise RuntimeError(f'Wheel resource missing or changed: {member}')
     print('WHEEL_STAGED_RESOURCE_BYTES_VERIFIED', artifacts[0].name, flush=True)
-
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -558,6 +567,7 @@ def main(argv: list[str] | None = None) -> int:
         if "mega_recurrent_kda_replayssm_mc2" in selected:
             _stage_mc2_communication(OPS_ROOT / "mega_recurrent_kda_replayssm_mc2",
                                      package / "src" / "ops")
+            validate_mc2_package(package / "src" / "ops")
         build_aicpu_metadata(
             selected, final / "aicpu", stage / "aicpu-work", args.target
         )
@@ -579,7 +589,7 @@ def main(argv: list[str] | None = None) -> int:
             check=True,
             cwd=stage,
         )
-        verify_wheel_contents(final / 'wheels', package / 'src' / 'ops', selected)
+        verify_wheel_contents(final / "wheels", package / "src" / "ops", selected)
         publish(final, output, work)
     finally:
         print(f"Build staging retained: {stage}", flush=True)

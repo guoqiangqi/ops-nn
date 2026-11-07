@@ -90,7 +90,7 @@ export CANNBOTDSL_WHEEL=/path/to/cannbotdsl-0.8.0-cp312-cp312-manylinux_2_28_x86
 
 K3 的 MC2 使用 DSL 0.8.0 和 Ascend 950，当前支持 TP8、每 rank B8（AG 后 B64）、S8/N12/D128/H7168。构建时通过 `MC2_CANN_ROOT` 指定配套 Toolkit；除 Native 外，构建器自动将 CCU 库、严格 CCU-MS tuner 及完整性元数据装入同一个 wheel。无需另跑 `--group tp8_mc2`；该小组仍可用于只构建 MC2 和原版 ReplaySSM 对照。K3 wheel 位于 `output/groups/k3/wheels/`。
 
-构建结束前会打开实际 wheel，逐字节核对 staging 中的所有源码、Native、CCU、tuner 和清单资源。缺少 `_mc2/communication_receipt.json`、源文件或二进制哈希不符时构建失败，不发布不完整 wheel。
+构建结束前会打开实际 wheel，逐字节核对 staging 中的所有源码、Native、CCU、tuner 和清单资源。缺少 `_mc2/communication_receipt.json`、源文件或二进制哈希不符时构建失败，不发布不完整 wheel。 MC2 通信资源生成后会先核验一次；最终 wheel 核验同时检查算子选择与 staging 中实际的 MC2 模块，防止含 MC2 的包漏过检查。CCU 头文件目录保留主干的 `*-linux/pkg_inc/hcomm/ccu` 查找，兼容 x86_64 与 aarch64 Toolkit；二进制仍须在匹配的架构与 Python/SDK 环境生成。
 
 安装 K3 wheel 后先运行 `python3 test/mega_recurrent_kda_replayssm_mc2/probe_k3_tp8_mc2.py --check-package`；这一步只用标准库，会报告实际 Python、`ops` 路径和分发名称，并核验 Native 清单、CCU 和 tuner 资源。确认 `PYTHONPATH` 或 `repo/install` 没有遮蔽新装的包，再直接运行同一个 `.py`。详见该目录的 `PROBE.md`。测试保留 Commit/AG，MC2 返回已 RS 的分片；调用方不再追加 RS。
 
