@@ -26,7 +26,7 @@
   $$
 
   $$
-  batch\_variance = {square\_sum\over num} - batch\_mean^2
+  batch\_variance = \max({square\_sum\over num} - batch\_mean^2, 0)
   $$
 
   $$
@@ -173,7 +173,7 @@
 - x支持FLOAT16/FLOAT32/BFLOAT16；sum/square_sum/scale/offset/mean/variance恒为FLOAT32、ND格式，shape为[C]，元素数必须等于x的通道维C。
 - factor取值范围为[0.0, 1.0]，epsilon必须大于0；越界时算子在host侧拒绝执行。
 - 空tensor语义与TensorFlow FusedBatchNormV3对齐：任一非通道维为0且C>0时合法——y为空、更新后的mean/variance全为NaN、batch_mean/batch_variance全为0；C=0（空通道向量）不支持，host侧拒绝执行。
-- 归一化分母为sqrt(|batch_variance + epsilon|)，batch_variance不做非负钳制；batch_variance输出为消减误差产生的微小负值时按原值输出。fp16输出的y饱和到±65504、NaN置0后写回。
+- 与现有 PyTorch 三方及 Ascend910B 动态实现一致：batch_variance 钳制为非负值，用于归一化、running variance 更新及 batch_variance 输出；归一化分母为 sqrt(batch_variance + epsilon)。y 直接转换为输入类型，保留该类型的 NaN/Inf 行为。
 
 **其余产品（<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>）：**
 

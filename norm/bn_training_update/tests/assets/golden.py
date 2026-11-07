@@ -15,8 +15,8 @@
 Numerical contract (official tbetoolkits golden_funcs for bn_training_update):
 
     batch_mean[c]     = sum[c] / num
-    batch_variance[c] = square_sum[c] / num - batch_mean[c] ** 2        (raw, no clamp)
-    multiplier[c]     = scale[c] / sqrt(|batch_variance[c] + epsilon|)
+    batch_variance[c] = square_sum[c] / num - batch_mean[c] ** 2        (clamped to zero)
+    multiplier[c]     = scale[c] / sqrt(batch_variance[c] + epsilon)
     addend[c]         = offset[c] - multiplier[c] * batch_mean[c]
     y                 = multiplier[c] * x + addend[c]
     mean[c]           = factor * batch_mean[c] + (1 - factor) * mean_old[c]
@@ -24,15 +24,15 @@ Numerical contract (official tbetoolkits golden_funcs for bn_training_update):
                           + (1 - factor) * variance_old[c]
 
 The Bessel factor ``num / (num - 1)`` is replaced by 0 when ``num == 1``.
-``batch_variance`` is the raw biased variance (cancellation may leave tiny
-negative values; they are NOT clamped, and the denominator takes the absolute
-value of ``batch_variance + epsilon``). For fp16 x the y output is clamped to
-+-65504 and NaN is replaced by 0 before the cast back to fp16; fp32/bf16
-outputs are not clamped.
+``batch_variance`` is clamped to zero before all outputs. The denominator does not take an absolute value. y is cast directly to the original input dtype; FP16/BF16 retain their native rounding and nonfinite behavior.
 The empty-tensor semantics follow the TF-aligned contract: when any dimension
 (including C) is zero the operator returns empty outputs without computing.
 The CPU true-value path lifts fp16/bf16 to fp32 and casts ``y`` back to the
-input dtype, mirroring the arch35 kernel's float32 arithmetic chain.
+input dtype, mirroring the arch35 kernel's float32 arithmetic chain. Promote retains
+FP64 arithmetic so reference intermediates do not overflow at FP32 limits.
+The original_input_dtypes metadata preserves the FP16 output rules when
+Promote changes the input array dtype to FP32. y retains its promoted carrier
+precision after applying these rules; FP32/BF16 results are not sanitized.
 """
 
 import numpy as np
@@ -96,25 +96,36 @@ def golden(
     epsilon=None,
     **kwargs,
 ):
-    """Compute BNTrainingUpdate on the CPU with numpy float32 chain."""
+    """Compute in FP32, retaining FP64 arithmetic for Promote validation."""
     if factor is None or epsilon is None:
         raise ValueError("factor/epsilon attributes are required")
     x = np.asarray(x)
-    sum = np.asarray(sum, dtype=np.float32)
-    square_sum = np.asarray(square_sum, dtype=np.float32)
-    scale = np.asarray(scale, dtype=np.float32)
-    offset = np.asarray(offset, dtype=np.float32)
-    mean = np.asarray(mean, dtype=np.float32)
-    variance = np.asarray(variance, dtype=np.float32)
+    original_dtypes = kwargs.get("original_input_dtypes")
+    if original_dtypes:
+        original_x_dtype = str(original_dtypes[0])
+    elif kwargs.get("golden_mode") == "Promote":
+        raise ValueError(
+            "Promote requires original_input_dtypes; apply ttk_original_input_dtypes.patch "
+            "from the BNTrainingUpdate tests/assets directory to TTK"
+        )
+    else:
+        original_x_dtype = str(x.dtype)
+    work_dtype = np.float64 if kwargs.get("golden_mode") == "Promote" else np.float32
+    sum = np.asarray(sum, dtype=work_dtype)
+    square_sum = np.asarray(square_sum, dtype=work_dtype)
+    scale = np.asarray(scale, dtype=work_dtype)
+    offset = np.asarray(offset, dtype=work_dtype)
+    mean = np.asarray(mean, dtype=work_dtype)
+    variance = np.asarray(variance, dtype=work_dtype)
 
     channel_count = int(scale.size)
     if x.size == 0:
         y = np.zeros(x.shape, dtype=x.dtype)
         if channel_count == 0:
-            empty = np.zeros((0,), dtype=np.float32)
+            empty = np.zeros((0,), dtype=work_dtype)
             return [y, empty, empty, empty, empty]
-        nan_stats = np.full((channel_count,), np.nan, dtype=np.float32)
-        zero_stats = np.zeros((channel_count,), dtype=np.float32)
+        nan_stats = np.full((channel_count,), np.nan, dtype=work_dtype)
+        zero_stats = np.zeros((channel_count,), dtype=work_dtype)
         return [y, nan_stats, nan_stats, zero_stats, zero_stats]
 
     axis = _channel_axis(x, channel_count, kwargs)
@@ -123,27 +134,29 @@ def golden(
     channel_shape = tuple(channel_shape)
     sample_count = x.size // channel_count
 
-    x32 = x.astype(np.float32)
-    batch_mean = sum / np.float32(sample_count)
-    batch_variance = square_sum / np.float32(sample_count) - batch_mean * batch_mean
+    x_work = x.astype(work_dtype)
+    batch_mean = sum / work_dtype(sample_count)
+    batch_variance = square_sum / work_dtype(sample_count) - batch_mean * batch_mean
 
     scale_b = scale.reshape(channel_shape)
     offset_b = offset.reshape(channel_shape)
     mean_b = batch_mean.reshape(channel_shape)
     variance_b = batch_variance.reshape(channel_shape)
-    multiplier = scale_b / np.sqrt(np.abs(variance_b + np.float32(epsilon)))
+    multiplier = scale_b / np.sqrt(variance_b + work_dtype(np.float32(epsilon)))
     addend = offset_b - multiplier * mean_b
-    y32 = multiplier * x32 + addend
-    if x.dtype == np.float16:
-        y = np.clip(y32, -65504.0, 65504.0)
-        y = np.nan_to_num(y, nan=0.0).astype(np.float16)
+    y_work = multiplier * x_work + addend
+    if original_x_dtype == "float16":
+        y = y_work.astype(np.float16)
+    elif original_x_dtype == "bfloat16":
+        import ml_dtypes
+        y = y_work.astype(ml_dtypes.bfloat16)
     else:
-        y = y32.astype(x.dtype)
+        y = y_work.astype(x.dtype)
 
     bessel = 0.0 if sample_count == 1 else sample_count / (sample_count - 1)
-    unbiased = batch_variance * np.float32(bessel)
-    factor32 = np.float32(factor)
-    reverse = np.float32(1.0) - factor32
+    unbiased = batch_variance * work_dtype(bessel)
+    factor32 = work_dtype(np.float32(factor))
+    reverse = work_dtype(1.0) - factor32
     mean_out = batch_mean * factor32 + mean * reverse
     variance_out = unbiased * factor32 + variance * reverse
     return [y, mean_out, variance_out, batch_mean, batch_variance]
