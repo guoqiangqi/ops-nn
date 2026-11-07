@@ -256,7 +256,7 @@ aclnnStatus aclnnIndexAdd(
 - 确定性计算：
   - aclnnIndexAdd默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 - 就地语义
-  - self在调用后被原地改写（见功能说明）；图模式（GEIR）调用算子InplaceScatterAdd时，必须通过output_inplace_indexes=(0,)将输出与输入var的存储绑定，未绑定时输出内容无定义。
+  - self在调用后被原地改写（见功能说明）；GE 图模式（GEIR）不在本算子支持范围内。
 - index取值范围
   - 期望index取值范围在[0, self.shape[dim])范围内；接口第一段不校验index的取值范围，负值索引在kernel侧被守卫静默跳过（不参与累加），越界索引行为未定义（经InplaceIndexAdd路径执行时可能触发执行期异常）。
 - 空Tensor
@@ -264,7 +264,7 @@ aclnnStatus aclnnIndexAdd(
 - 容量限制
   - 算子32位快速路径要求计算涉及的元素规模不超过uint32表示域（2^32-1），超出时自动路由至64位实现，功能结果一致；实际可支持的张量规模上限取决于数据类型与Device内存。
 - 动态shape
-  - 支持shape中的-1（未知维度）、-2（未知Rank）标记；图模式下输出描述随输入var的shape描述传播。
+  - 动态 shape 标记（-1 未知维度、-2 未知Rank）图执行不受支持。
 
 ## 调用示例
 

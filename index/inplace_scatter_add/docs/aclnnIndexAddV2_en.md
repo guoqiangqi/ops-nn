@@ -275,7 +275,7 @@ aclnnStatus aclnnIndexAddV2(
 - Deterministic computation:
   - aclnnIndexAddV2 defaults to a non-deterministic implementation. You can enable deterministic computation through aclrtSetSysParamOpt.
 - In-place semantics
-  - self is overwritten in place after the call (see Function). When the operator InplaceScatterAdd is invoked in graph mode (GEIR), the output must be bound to the storage of the input var through output_inplace_indexes=(0,); otherwise, the output content is undefined.
+  - self is overwritten in place after the call (see Function); GE graph mode (GEIR) is not within the supported scope of this operator.
 - Index value range
   - The index value is expected to fall within the range [0, self.shape[dim]). The first-phase API does not validate the index value range: negative indices are silently skipped by the kernel-side guard (not accumulated), and out-of-bounds indices result in undefined behavior (an execution-time exception may be triggered when the InplaceIndexAdd path is used).
 - Empty tensor
@@ -283,7 +283,7 @@ aclnnStatus aclnnIndexAddV2(
 - Capacity limit
   - The 32-bit fast path of the operator requires the element scale involved in the computation to be within the uint32 domain (2^32-1). Beyond that, the computation is automatically routed to the 64-bit implementation with identical results. The actual supported tensor scale limit depends on the data type and Device memory.
 - Dynamic shape
-  - The -1 (unknown dimension) and -2 (unknown rank) markers in shapes are supported; in graph mode, the output description is propagated from the shape description of the input var.
+  - Dynamic shape markers (-1 unknown dimension, -2 unknown rank) are not supported in graph execution.
 - High-performance mode (mode=0) has the following additional constraints:
   - dim must be 0 or -2.
   - The data type of self must be FLOAT, FLOAT16, INT32, INT16, or BFLOAT16.
