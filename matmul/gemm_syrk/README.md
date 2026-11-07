@@ -57,6 +57,8 @@
 - a 与 c 数据类型必须一致（FLOAT16、BFLOAT16 或 FLOAT），格式仅支持 ND；FLOAT 输入以
   HF32（TF32 尾数）或 FP16 精度运行，aclnn 接口可传 `cubeMathType=1/3`（HF32）或 `2`（FP16），
   不支持 `0`；FLOAT16/BFLOAT16 输入建议传 `cubeMathType=0`。
+- GEIR 直调时 FLOAT32 输入必须显式设置 `op_impl_mode=0x40`（enable_hi_float_32_execution），
+  否则 tiling 返回参数错误；aclnn 接口由 `cubeMathType` 自动设置。
 - c 的最后两维必须相等且等于 a 的 m 轴（transpose_x 为 true 时 m 为 a 的最后一维）；
   batch 轴必须与 a 一致（原地更新不支持广播）。
 - m、k、n各维度及多维batch乘积的取值范围为 [0, 2147483647]。

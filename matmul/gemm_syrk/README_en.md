@@ -59,6 +59,8 @@ English | [简体中文](./README.md)
 - The data types of a and c must be the same (FLOAT16, BFLOAT16 or FLOAT), and only the ND format is supported.
   FLOAT inputs can use `cubeMathType=1/3` (HF32) or `2` (FP16), and do not support `0`;
   FLOAT16/BFLOAT16 inputs should use `cubeMathType=0`.
+- For direct GEIR invocation, FLOAT32 input must set `op_impl_mode=0x40` (enable_hi_float_32_execution),
+  otherwise tiling returns a parameter error; the aclnn interface sets it via `cubeMathType`.
 - The last two dimensions of c must be equal and must equal the m axis of a (m is the last dimension of a when transpose_x is true);
   the batch axes must be consistent with those of a (in-place update does not support broadcasting).
 - The value range of each of the m, k, and n dimensions and of the multi-dimensional batch product is [0, 2147483647].
