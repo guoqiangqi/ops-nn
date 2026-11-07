@@ -190,7 +190,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckOutputAndBiasDtypes() const
             Ops::NN::FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str())
                 .c_str(),
-            "the dtype of bias must match the dtype of y");
+            "the dtype of bias must be the same as that of y");
         return false;
     }
     return true;
@@ -276,14 +276,14 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckMatrixShape(const char* name,
     if (shape.GetDimNum() != matmul_v4::MATMUL_SHAPE_DIM_NUM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, name,
                                                  Ops::NN::FormatString("%zuD", shape.GetDimNum()).c_str(),
-                                                 "the matrix must have rank 2");
+                                                 "the dimNum of the matrix must be 2");
         return false;
     }
     for (size_t i = 0; i < matmul_v4::MATMUL_SHAPE_DIM_NUM; ++i) {
         if (!IsPositiveInt32(shape.GetDim(i))) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, Ops::NN::FormatString("%s[%zu]", name, i).c_str(),
-                std::to_string(shape.GetDim(i)).c_str(), "the dimension must be in [1, INT32_MAX]");
+                std::to_string(shape.GetDim(i)).c_str(), "the dimension must be in range [1, INT32_MAX]");
             return false;
         }
     }
@@ -348,7 +348,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckTensorLayout(const char* name
     }
     if (shape->GetOriginShape() != originShape || shape->GetStorageShape() != storageShape) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            inputParams_.opName, Ops::NN::FormatString("%s origin, %s storage", name, name).c_str(),
+            inputParams_.opName, Ops::NN::FormatString("%s originShape, %s storageShape", name, name).c_str(),
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(shape->GetOriginShape()).c_str(),
                                   Ops::Base::ToString(shape->GetStorageShape()).c_str())
                 .c_str(),
