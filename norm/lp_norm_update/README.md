@@ -41,7 +41,6 @@
 - `p`为整数（INT类型），取值范围为任意整数（含0与负值）或 $\pm\infty$（$\pm\infty$ 经INT_MAX/INT_MIN映射传入）；p=0与p∈{1,±∞} 走恒等路径；p=2时走Sqrt快速路径，避免Power精度损失；有限负p走Power路径，与PyTorch `torch.linalg.vector_norm`对齐。
 - `epsilon`取值范围 $\geq 0$；FP16下`epsilon` $= 0$ 时不夹紧（保持0），$0 < \epsilon \leq 10^{-7}$ 时自适应夹紧至 $10^{-7}$ 防止下溢。
 - 维度（Rank）约束：`x`与`y`的维度数不超过8；超过8维的输入在tiling阶段返回`GRAPH_FAILED`。
-- 空Tensor支持：输入`x`为空Tensor时，输出`y`同样为空Tensor（kernel直接返回，不执行计算）。
 - `x`的输入值理论上非负（LpNormReduce输出 $\geq 0$）；对负值输入会在Sqrt/Power前夹紧至0兜底，避免产生NaN。
 
 ## 调用说明
