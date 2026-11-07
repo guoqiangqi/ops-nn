@@ -15,7 +15,7 @@
  * \brief LpNormUpdateV2 算子定义，声明输入输出和算子配置
  *
  * 1 输入 (x: FP16/FP32/BF16), 2 属性 (p, epsilon), 1 输出 (y: 同 x dtype)
- * 支持 ascend950/ascend350 (arch35)
+ * 仅支持 ascend950 (DAV_3510/arch35)
  */
 
 #include "register/op_def_registry.h"

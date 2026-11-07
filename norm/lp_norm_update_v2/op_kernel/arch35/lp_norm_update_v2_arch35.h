@@ -20,12 +20,12 @@
  *
  * 计算分支：
  *   - identity (P_BRANCH=0): y = max(x, epsilon_eff)
- *   - sqrt (P_BRANCH=1): y = max(sqrt(max(x, 0)), epsilon_eff)
- *   - pow (P_BRANCH=2): y = max(exp(ln(max(x, 0)) / p), epsilon_eff)
+ *   - sqrt (P_BRANCH=1): y = max(sqrt(max(x, 1e-38)), epsilon_eff)
+ *   - pow (P_BRANCH=2): y = max(exp(ln(max(x, 1e-38)) / p), epsilon_eff)
  *
  * dtype 升精度策略：
  *   - FP32: 原生计算，无需 Cast
- *   - FP16: FP16→FP32→FP16，还原用 CAST_ROUND
+ *   - FP16: FP16→FP32→FP16，还原用 CAST_TRUNC
  *   - BF16: BF16→FP32→BF16，还原用 CAST_ROUND
  */
 
