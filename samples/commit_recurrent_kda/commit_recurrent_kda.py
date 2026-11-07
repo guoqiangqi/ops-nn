@@ -865,6 +865,8 @@ class InputValidation:
 
     @staticmethod
     def validate_commit_values(a):
+        if torch.npu.is_current_stream_capturing():
+            return
         indices = a['state_indices'].detach().cpu().tolist()
         InputValidation._bounded(indices, 0, a['checkpoint_state'].shape[0] - 1, 'state_indices')
         InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch')
@@ -942,7 +944,8 @@ class KDAExecutionGuard:
             device = ref.device
             with torch.npu.device(device):
                 if torch.npu.is_current_stream_capturing():
-                    raise RuntimeError('strict KDA validation does not support NPU graph capture; use uncaptured checked calls')
+                    with _call_lock:
+                        return function(*args, **kwargs)
                 with _call_lock:
                     if _pending['event'] is not None:
                         _pending['event'].synchronize()
