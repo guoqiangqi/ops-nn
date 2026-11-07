@@ -30,6 +30,7 @@ public:
 
     ge::graphStatus Initialize() { return tiling_.GetPlatformInfoInner(); }
     ConvTilingParseInfo Snapshot() const { return tiling_.localOpInfo_; }
+    void SetLocalCoreCount(uint32_t coreCount) { tiling_.localOpInfo_.aicoreNum = coreCount; }
 
 private:
     Conv2dBaseTiling tiling_;
@@ -97,17 +98,23 @@ TEST(Conv2dPlatformInfoTest, ConcurrentInitializationKeepsPerCallSnapshot)
     EXPECT_EQ(firstSnapshot.npuArch, NpuArch::DAV_3510);
     EXPECT_EQ(second.Snapshot().aicoreNum, 32U);
     EXPECT_EQ(second.Snapshot().npuArch, NpuArch::DAV_3510);
+    // A later tiling step may adjust its local platform sizes without changing another call's input.
+    first.SetLocalCoreCount(16);
+    NpuArch cachedArch;
+    EXPECT_EQ(cache.GetPlatFormInfo(cachedArch).aicoreNum, 32U);
+    EXPECT_EQ(second.Snapshot().aicoreNum, 32U);
+    EXPECT_EQ(first.Snapshot().aicoreNum, 16U);
 
     ConvTilingParseInfo replacement;
     replacement.aicoreNum = 48;
     replacement.aivNum = 96;
     replacement.npuArch = NpuArch::DAV_9201;
     cache.SetSocVersion(replacement.npuArch, replacement);
-    EXPECT_EQ(first.Snapshot().aicoreNum, 32U);
+    EXPECT_EQ(first.Snapshot().aicoreNum, 16U);
     EXPECT_EQ(second.Snapshot().aicoreNum, 32U);
     Conv2dPlatformInfoTestAccess later(firstContext.GetContext<gert::TilingContext>());
     ASSERT_EQ(later.Initialize(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(later.Snapshot().aicoreNum, 48U);
     EXPECT_EQ(later.Snapshot().npuArch, NpuArch::DAV_9201);
-    EXPECT_EQ(first.Snapshot().aicoreNum, 32U);
+    EXPECT_EQ(first.Snapshot().aicoreNum, 16U);
 }
