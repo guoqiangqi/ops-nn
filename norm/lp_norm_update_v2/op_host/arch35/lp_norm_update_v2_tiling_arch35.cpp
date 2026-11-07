@@ -30,6 +30,7 @@
 #include "util/platform_util.h"
 #include "platform/platform_info.h"
 #include "graph/utils/type_utils.h"
+#include "utils/extern_math_util.h"
 #include "../../op_kernel/arch35/lp_norm_update_v2_tiling_data.h"
 #include "../../op_kernel/arch35/lp_norm_update_v2_tiling_key.h"
 
@@ -197,8 +198,13 @@ static ge::graphStatus ComputeTilingSplit(gert::TilingContext* context, LpNormUp
     int64_t elemBytes = static_cast<int64_t>((dataType == ge::DT_FLOAT) ? 4 : 2);
 
     // 多核切分
-    const int64_t elemsPerTiling = MIN_TILING_BITS / minDtypeBits;
-    int64_t coreNum = CeilDiv(dim0, elemsPerTiling);
+    int64_t totalBits = 0;
+    int64_t coreNum = 0;
+    if (ge::MulOverflow(dim0, minDtypeBits, totalBits)) {
+        coreNum = std::numeric_limits<int64_t>::max();
+    } else {
+        coreNum = CeilDiv(totalBits, MIN_TILING_BITS);
+    }
     coreNum = std::min(coreNum, availableCoreNum);
     coreNum = std::max(coreNum, static_cast<int64_t>(1));
 
