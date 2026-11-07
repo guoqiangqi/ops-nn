@@ -181,21 +181,40 @@ class TorchNpuQuantMatmulTestSpec:
             x1, x2, scale, offset, pertoken_scale, bias
         )
 
+        int4_carrier = False
+        # int4 packed carrier：x1/x2 为 int32、每个 int32 沿 K 打包 8 个有符号 int4。
+        # e2e 表未携带 convert_x_to_int4 属性，但 NPU 仍按 packed int4 解释，
+        # golden 必须同步解包，否则会退化成 int32 matmul。
+        if (
+            x1_np is not None
+            and x2_np is not None
+            and x1_np.dtype == np.int32
+            and x2_np.dtype == np.int32
+            and x1_np.ndim == 2
+            and x2_np.ndim == 2
+        ):
+
+            def _unpack_int4_carrier(arr):
+                u = np.ascontiguousarray(arr).view(np.uint8).reshape(arr.shape + (4,))
+                nib = np.empty(arr.shape + (8,), dtype=np.int16)
+                for j in range(4):
+                    byte = u[..., j].astype(np.int16)
+                    nib[..., 2 * j] = byte & 0x0F
+                    nib[..., 2 * j + 1] = (byte >> 4) & 0x0F
+                return np.where(nib >= 8, nib - 16, nib).astype(np.int8)
+
+            x1_np = _unpack_int4_carrier(x1_np).reshape(x1_np.shape[0], -1)
+            x2_np = _unpack_int4_carrier(x2_np)
+            x2_np = x2_np.transpose(0, 2, 1).reshape(x2_np.shape[0] * 8, x2_np.shape[1])
+            int4_carrier = True
+
         # uint8 载体 e8m0（属性 scale_dtype/pertoken_scale_dtype=293）：
         # 解码为 float32 数值，并向 kernel golden 传 scale_dtype 提示，保持 MX 量化模式。
         scale_hint = None
-        if (
-            scale_np is not None
-            and scale_np.dtype == np.uint8
-            and int(scale_dtype or 0) == 293
-        ):
+        if scale_np is not None and int(scale_dtype or 0) == 293:
             scale_np = _util.e8m0_to_float(scale_np)
             scale_hint = "float8_e8m0"
-        if (
-            pertoken_np is not None
-            and pertoken_np.dtype == np.uint8
-            and int(pertoken_scale_dtype or 0) == 293
-        ):
+        if pertoken_np is not None and int(pertoken_scale_dtype or 0) == 293:
             pertoken_np = _util.e8m0_to_float(pertoken_np)
 
         # fp4 uint8 载体解码（x1_dtype/x2_dtype=296）。
@@ -274,6 +293,7 @@ class TorchNpuQuantMatmulTestSpec:
             out_dtype=out_dtype,
             out_shapes=out_shapes,
             scale_dtype_hint=scale_hint,
+            force_scale_gen=int4_carrier,
             **kwargs,
         )
 
