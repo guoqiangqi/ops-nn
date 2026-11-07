@@ -31,7 +31,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "npu_alloc_float_status_apt");
+            .ExtendCfgInfo("opFile.value", "npu_alloc_float_status");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
