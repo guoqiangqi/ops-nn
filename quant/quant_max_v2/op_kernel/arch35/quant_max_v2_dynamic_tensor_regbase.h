@@ -383,14 +383,13 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
     DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
-    // groupMax is consumed only by the merge VF. VECIN DeQue establishes
-    // MTE2 -> V readiness; a separate MTE2 -> S wait would delay issuing
-    // independent pass2 input copies. The merged scalar read remains
-    // protected by V_S below.
+    int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
 
     // N-2T: pre-issue pass2's first consumed tiles (the LAST tiles, where
     // the reverse walk starts) right here in MergeScale — after the matrix
-    // copy is issued, before the VF merge runs — so their DMA streams under the
+    // copy lands, before the VF merge runs — so their DMA streams under the
     // merge window. Strictly post-barrier (SyncAll in the kernel shell has
     // already passed); in-flight at this point is 0 of BUFFER_NUM.
     // Tensor path is distinct from the N-2 group-path rejection: matrix is
