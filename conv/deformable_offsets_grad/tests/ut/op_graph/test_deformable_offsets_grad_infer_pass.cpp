@@ -51,3 +51,8 @@ TEST(DeformableOffsetsGradGraphInfer, InferDataTypePerInputMapping)
 {
     RunDeformableOffsetsGradInferDataType(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16);
 }
+
+TEST(DeformableOffsetsGradGraphInfer, InferDataTypeBfloat16)
+{
+    RunDeformableOffsetsGradInferDataType(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16);
+}
