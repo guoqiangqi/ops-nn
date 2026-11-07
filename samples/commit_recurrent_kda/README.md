@@ -65,11 +65,12 @@ def commit_recurrent_kda(
 ## 图模式说明
 
 本文的图捕获指 `torch_npu.npu.NPUGraph` / `torch_npu.npu.graph` 使用的 ACL Graph 流捕获机制。
-当前公开接口不支持该机制：入口通过 `torch.npu.is_current_stream_capturing()` 检查捕获状态，
-检测到正在捕获时会抛出异常。输入值校验、主机同步和工作区管理尚未针对 ACL Graph 适配。
+捕获期间跳过设备张量的输入值校验，以及包装层的事件等待和事件记录；静态参数校验保留。
+普通调用（包括捕获前的预热）继续执行原有值校验。编译须在捕获前完成，
+调用方负责图及输入输出资源的生命周期和串行使用；内核对索引的处理保持不变。
 
 代码中的 `torch.library` 注册和 `substitute_in_graph` 用于 PyTorch 算子分发、Meta 推导以及
-TorchDynamo 计算图中的函数替换；这些注册不表示已经支持 ACL Graph 捕获或重放。
+TorchDynamo 计算图中的函数替换；这些注册和捕获期间的校验跳过不代替实际硬件上的捕获与重放验收。
 
 ## 调用示例
 
