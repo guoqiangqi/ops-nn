@@ -59,4 +59,5 @@ operators:
   - moonep
   - sparse_flash_mla
   - sparse_flash_mla_metadata
+  - kv_quant_sparse_flash_attention
   - dynamic_mx_quant_sr
