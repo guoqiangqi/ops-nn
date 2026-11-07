@@ -22,10 +22,15 @@ using namespace ge;
 
 static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferDataTypeCelu(gert::InferDataTypeContext* context)
+// 注册方式：使用通用 IMPL_OP(Celu) 宏注册 InferDataType，
+// 与 op_host/*_infershape.cpp 中的 IMPL_OP_INFERSHAPE 注册并列存在、互不冲突。
+// 非静态：op_graph UT 直调（mse_loss 先例形态）。
+ge::graphStatus InferDataTypeCelu(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeCelu");
 
+    // InferDataType 只做输入到输出 dtype 推导（透传）；dtype 白名单校验
+    // （DT_FLOAT16/DT_FLOAT，越界拒绝上报 EZ0019）由 tiling 门统一交付。
     ge::DataType inputDtype = context->GetInputDataType(IDX_0);
     context->SetOutputDataType(IDX_0, inputDtype);
 
