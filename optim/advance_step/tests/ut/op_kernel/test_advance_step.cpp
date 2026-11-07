@@ -215,8 +215,7 @@ TEST_F(advance_step_test, test_advance_step_wide_block_tables)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping,
-                block_tables,
-                nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
+                block_tables, nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
                 (uint8_t*)tilingData);
 
     const int64_t expectedSlot[kNumSeqs] = {28, 168, -1};
@@ -277,8 +276,7 @@ static void RunLegacyQueryCase(int64_t kNumQueries)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping,
-                block_tables,
-                nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
+                block_tables, nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
                 (uint8_t*)tilingData);
     for (int64_t i = 0; i < kNumQueries; ++i) {
         EXPECT_EQ(reinterpret_cast<int64_t*>(input_tokens)[i], sampled[i]);
