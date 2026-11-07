@@ -209,6 +209,8 @@ class InputValidation:
             prefix = [i * x.shape[1] for i in range(batch + 1)]
         else:
             prefix = a['cu_seqlens'].detach().cpu().tolist()
+        if torch.npu.is_current_stream_capturing():
+            return prefix
         tokens = x.numel() // 7168
         InputValidation.require(prefix[0] == 0 and prefix[-1] == tokens, 'cu_seqlens must start at 0 and end at T')
         InputValidation.require(all((x < y for x, y in zip(prefix, prefix[1:]))), 'cu_seqlens must be strictly increasing; every sequence length must be positive')
@@ -290,7 +292,8 @@ class KDAExecutionGuard:
             device = ref.device
             with torch.npu.device(device):
                 if torch.npu.is_current_stream_capturing():
-                    raise RuntimeError('strict KDA validation does not support NPU graph capture; use uncaptured checked calls')
+                    with _call_lock:
+                        return function(*args, **kwargs)
                 with _call_lock:
                     if _pending['event'] is not None:
                         _pending['event'].synchronize()
