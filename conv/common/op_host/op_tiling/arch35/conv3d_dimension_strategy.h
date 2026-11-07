@@ -16,7 +16,6 @@
 #define CONV3D_DIMENSION_STRATEGY_H
 
 #include "conv_api_strategy.h"
-#include "conv_api_tiling_algorithm_BBmode.h"
 
 namespace conv_tiling {
 
