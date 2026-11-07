@@ -1,0 +1,257 @@
+================================================================================
+Conv3DBackpropFilterV2 (dw) Kernel 场景分析：左矩阵（A = dedy）GM → L1
+================================================================================
+分析基线：arch35 基本块路径（conv3d_dw_v2_basic_block_arch35.h + conv3d_backprop/
+          conv_bp_* 引擎），主轮 CalSingleBasicBlock → IterateAll 视角
+日期：2026-11-05
+
+--------------------------------------------------------------------------------
+一、代码结构与出处（调用链）
+--------------------------------------------------------------------------------
+
+IterateAll → Iterate → UpdateMNIdx                conv_bp_func_arch35.h:302/:288/:219
+└─ Compute → ComputeNormal                         conv_bp_func_arch35.h:59
+   ├─ UpdateSrcAddrBaseOnBatchDoutIdx             impl/conv_bp_filter_sub_func_load_gm_to_l1.h:52   ← A 的 GM 地址推进
+   ├─ CalOut2L1ScalarParams                       impl/conv_bp_filter_sub_func_load_gm_to_l1.h:25   ← A 的 tile 基址
+   └─ ComputeLoop                                 conv_bp_func_common.h:374                        ← K 轴编排
+      ├─ ComputeLoadToA1        (:427 调用)        impl/conv_bp_filter_sub_func_load_gm_to_l1.h:218 ← 装载门控
+      ├─ ComputeLoadToA1PreLoad (:434 调用)        impl/conv_bp_filter_sub_func_load_gm_to_l1.h:238 ← 预取门控
+      │  └─ LoadToA1                             impl/conv_bp_filter_sub_func_load_gm_to_l1.h:97   ← 分配 L1 buffer + 对齐尺寸
+      │     ├─ LoadToA1ForTransFormat             impl/conv_bp_filter_sub_func_load_a1.h:295        ← 格式/dtype/splitWo 路由
+      │     │  ├─ LoadToA1Nd2NzNormal             impl/conv_bp_filter_sub_func_load_a1.h:159       ← Nd2Nz 参数装配
+      │     │  ├─ LoadToA1Fp32Nd2Nz / Fp32Dn2Nz   impl/conv_bp_filter_sub_func_load_a1.h:23 /:124  ← fp32 NCDHW/NDHWC
+      │     │  ├─ LoadToA1Fp16Dn2Nz               impl/conv_bp_filter_sub_func_load_a1.h:91        ← fp16 NCDHW
+      │     │  ├─ SplitWLoadToA1Nd2Nz / Dn2Nz     impl/conv_bp_filter_sub_func_load_a1.h:185 /:59   ← splitWo 变体
+      │     │  └─ LoadToA1BaseUseMEqualOne        impl/conv_bp_filter_sub_func_load_a1.h:228-291    ← M=1 退化
+      │     │     └─ ★ DataCopy(useA1Buf, outBackPropGlobal_[addr], nd2Nz/dn2NzParams)  ← 真正的 GM→L1
+      │     └─ a1Ping_/a1Pong_ AllocTensor/EnQue  （TQue, TPosition::A1, conv_bp_impl_base.h:57）
+      └─ [下游] ExecuteMTE1L0a → ExecuteMmad      conv_bp_func_common.h:440/:361                   ← L1→L0A→MMAD
+
+总览（8 层调用链与数据流）：
+
+  L1 调度层   IterateAll → Iterate → UpdateMNIdx          产出 out2L1Params + curMIdx_
+  L2 编排层   ComputeNormal                                batchDout/wo 循环 + GM 地址推进
+  L3 K轴门控  ComputeLoop → ComputeLoadToA1(+PreLoad)      决定何时装、装哪面、装哪段
+  L4 装载层   LoadToA1                                     buffer 分配 + 尺寸对齐 + 记账
+  L5 路由层   LoadToA1ForTransFormat → 参数装配            按 格式×dtype×splitWo 组参数
+  L6 硬件层   DataCopy(Nd2Nz/Dn2Nz) → EnQue                GM→L1 实际搬运（MTE2，异步）
+  ────────── 以下为消费侧 ──────────
+  L7 取数层   ExecuteMTE1L0a → LoadL12L0a                  L1→L0A（load2d）
+  L8 计算层   ExecuteMmad → Mmad                           L0A×L0B → L0C
+
+贯穿全程的两个数据结构：
+  - out2L1Params（本次装载的开关+基址，L1 层产出、L3-L5 消费）
+  - ctx.a1* 系字段（buffer 句柄与记账，L4 写、L7 读）
+
+--------------------------------------------------------------------------------
+二、L1 调度层：UpdateMNIdx（conv_bp_func_arch35.h:219）
+--------------------------------------------------------------------------------
+职责：M/N tile 走位；产出 out2L1Params（要不要装/释放 AL1、M 尾块标志、A 的 tile 基址）。
+
+- 首轮（:251-253）→ UpdateMNIdxFirstIterate（conv_bp_filter_sub_func.h:335）：
+  curMIdx_=curNIdx_=0；isLoad2L1A/B=true（首轮必装）；isFreeAL1 判定（:354-356）：
+
+      isFreeAL1 = kIter_ > stepKa×al1Pbuffer      // K 太长，AL1 装不下全驻留
+               || singleShapeBatch_ > 1           // batchDout 每轮换数据
+               || isSplitWo_ || iterateOrder==M    // 切wo / M外层时AL1不复用
+               || (iterateOrder==N && isLastNLoop) // OrderN最后一圈N时释放
+
+- 非首轮（:268-275）：isLoad2L1A = (kIter_ > stepKa×al1Pbuffer) || singleShapeBatch_ > 1
+  —— false 时 AL1 驻留，跨 Compute 复用，L4 直接跳过装载。
+
+- 走位（:278-282）→ UpdateMNIdxOrderN（conv_bp_filter_sub_func.h:364）：
+  ++curMIdx_，M 走完清零并 ++curNIdx_（此时 isLoad2L1B=true）；
+  OrderN 下每步 isLoad2L1A=true（:375，B 驻留、A 换面）；N 也走完 → return false 结束。
+  OrderM 对称（:385，A 驻留、B 换）。
+
+- 关键产出（:29-36，CalOut2L1ScalarParams，经 ComputeInit :292 调用）：
+  out2A1SrcAddr = curMIdx_×baseM（NDHWC，cout 最内步长1）；
+  NCDHW 为 ×dout×hwO_（cout 跨度大）；isLastMAL1 = (mIter_-1)==curMIdx_（M 尾块标志，L5 用）。
+
+--------------------------------------------------------------------------------
+三、L2 编排层：ComputeNormal（conv_bp_func_arch35.h:59）
+--------------------------------------------------------------------------------
+职责：一次调用 = 一个 M×N tile × 段内全部 batchDout 的 K 归约。
+
+- :61-63 AIV 直接 return；
+- :69 ComputeInit（conv_bp_func_common.h:271）：L0C ping/pong AllocTensor、
+  CalcParamsL12L0a/Mmad（L7/L8 参数）、:292 调 CalOut2L1ScalarParams（A tile 基址）。
+- batchDout 外循环（:72-100）：每个 batch·dout 调 UpdateSrcAddrBaseOnBatchDoutIdx
+  （load_gm_to_l1.h:52）推进 A 的 GM 基址：
+  - :55-58 curDinIdx = curDoutIdx×strideD + dkStartIdx_×dilationD；落 pad →
+    skipCurrentDinCompute=true。注意 :62 注释：A/B 偏移依赖上一次迭代的值，skip 时
+    不能 return，地址推进必须继续——主轮"整段才跳、段内个别 skip 靠引擎"的实现处。
+  - :66-68 首个 batchDout 不动地址（CalOut2L1ScalarParams 已初始化）。
+  - :77-84 增量：out2A1SrcAddr += Δbatch×cout×dout×ho×wo + Δdout×ho×wo
+    （NDHWC 再 ×cout，:81-83）；跨 batch 时 preDoutIdx 回绕（:72-75）。
+- :86-97 wo 切分循环（isSplitWo_ 时更新 wo 视窗）→ :96 ComputeLoop。
+- :98-99 wo 循环结束把 out2A1SrcAddr/B 恢复到 batchDout 循环前的值（splitWo 分支改过它）。
+- :101-103 一个 MMAD 都没算（全 skip）→ ClearBaseMNL0C；:105-109 L0C EnQue 等待落盘。
+
+--------------------------------------------------------------------------------
+四、L3 K 轴门控层：ComputeLoop（conv_bp_func_common.h:374）
+--------------------------------------------------------------------------------
+职责：K 轴三重节奏——L0 块（baseK）× L1 段（kal1_=stepKa×baseK）× ping-pong。
+
+    for (k = 0; k < kIter_; k++) {                    // kIter_ = Ceil(singleShapeHo_×wo, baseK)
+        isLoadA1 = (kaIdx == 0);                      // :394  仅进入新 L1 段时装载
+        baseUseK_ = isLastKIter ? tailK_ : baseK;      // :391  K 尾块
+        a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;   // :425  奇偶换面（:396-406 注释表）
+        ComputeLoadToA1(...);                         // :427  正常槽
+        ComputeLoadToA1PreLoad(...);                   // :434  预取槽
+        WaitFlag(M_MTE1) → L1→L0A → Mmad;             // :438-441
+        UpdateIdx(...);                                // :444  kaIdx 走 stepKa 后归零, kaStepIdx++
+    }
+
+- ComputeLoadToA1（load_gm_to_l1.h:218）：:222 isLoadA1==false 直接 return；
+  :226-233 开 ping-pong 时用 isA1NormalLoad 门控——预取模式下正常槽只走第一次，
+  后续轮次正常槽让位（数据已被预取占着另一面）；预取发现下一段超界时（:252-254）
+  把 isA1NormalLoad 置回 true 交还。
+- ComputeLoadToA1PreLoad（:238）：:247-249 B 预取判定下周期 skip 时 A 不预取
+  （没人消费 → buffer 泄漏）；:251-255 nextK ≥ kIter_ 交还；:256 用
+  !a1PingPongFlag + kaStepIdx+1 装下一段到另一面。
+- 消费衔接：ExecuteMTE1L0a（conv_bp_func_common.h:331）：:341 isLoad2L1A && isLoadA1 时
+  a1Ping_/a1Pong_.DeQue 换驻留句柄（L1 驻留时不 DeQue，继续用 cacheA1Buf）；
+  :348-354 LoadL12L0a 用的正是 L4 记账的 alignedL1UseKa(Ping/Pong)_/alignedL1UseM(Ping/Pong)_。
+
+--------------------------------------------------------------------------------
+五、L4 装载层：LoadToA1（load_gm_to_l1.h:97）
+--------------------------------------------------------------------------------
+职责：一次 L1 段装载的三件事——算尺寸、占 buffer、记账。
+
+- 尺寸（:101-105）：l1UseKa = 末段 ? 剩余K : stepKa×baseK；
+  alignedL1UseKa = ShiftCeilChannelSize(l1UseKa, k0)×k0（k0 对齐）。
+  fp32 再算 alignedL1UseM（:107-112，isLastMAL1 ? tailM_ : baseM，m0 对齐）。
+- buffer（:114-129）：仅 isLoad2L1A==true 时执行：
+  cachePosA1 ? a1Ping_.AllocTensor : a1Pong_.AllocTensor（TPosition::A1 队列，
+  conv_bp_impl_base.h:57）→ L5 装数据 → EnQue 提交 MTE2。驻留场景整段跳过。
+- 记账（:131-137）：alignedL1UseKa/alignedL1UseM 按本次写入 Ping/Pong 两份 ctx 字段
+  ——L7 取数时按面选择对应值算 load2d 的 stride。
+
+--------------------------------------------------------------------------------
+六、L5 路由与参数装配层：LoadToA1ForTransFormat（load_a1.h:295）
+--------------------------------------------------------------------------------
+职责：按 baseUseM / cType 格式 / dtype / splitWo 四个维度路由到参数装配函数，
+拼出 Nd2NzParams 或 Dn2NzParams。
+
+- 退化路径（:299，baseUseM_==1）→ LoadToA1BaseUseMEqualOne（:274）：
+  NCDHW 走 :228（32B 对齐主体线性 DataCopy :237 + 尾数 dn2nz :250）；
+  NDHWC 走 :256（srcDValue=cout 的 dn2nz :270）。
+- 主路由（GM 源地址第④级叠加在此发生）：
+  - NCDHW（:303-324）：offset = kaStepIdx×kal1_（splitWo 修正 :305-307）
+    - fp32 无 splitWo → LoadToA1Fp32Nd2Nz（:23）：ndNum=1，
+      nValue = isLastMAL1? tailM_ : baseM，dValue = 末段? 剩余 : kal1_，
+      srcDValue = dhwO_，dstNzC0Stride = m0对齐。注释 :27-29 说明了目标分形：
+      B N D ==> D1 N B D0。
+    - fp32 splitWo → LoadToA1Fp32Dn2Nz（:124）；fp16 → LoadToA1Fp16Dn2Nz（:91，nValue=K段长/dValue=M）
+  - NDHWC（:325-349）：offset = kaStepIdx×kal1_×cout（cout 最内，K 每推进一行跨 cout 个
+    元素；splitWo 修正 :327-330）
+    - fp32 无 splitWo → LoadToA1Fp32Dn2Nz（:124）；fp32 splitWo → LoadToA1Fp32Nd2Nz（:23）；
+      fp16 → LoadToA1Nd2NzNormal（:159，srcDValue=cout）
+- splitWo 变体（:59/:185）：ndNum = hoCopyLen（按 H 行多矩阵搬）、
+  dstNzMatrixStride = nValue×k0（矩阵间隔）、:87/:213 修正 alignedL1UseKa
+  （切 wo 多搬了，不修 L7 的 src_stride 会错）。
+
+格式路由矩阵：
+
+  | dedy格式(cType) | dtype | splitWo | 装配函数                      | DataCopy 参数 |
+  |----------------|-------|---------|-------------------------------|---------------|
+  | NCDHW          | fp32  | 否      | LoadToA1Fp32Nd2Nz :23         | Nd2NzParams   |
+  | NCDHW          | fp32  | 是      | SplitWLoadToA1Dn2Nz :59       | Dn2NzParams   |
+  | NCDHW          | fp16  | —       | LoadToA1Fp16Dn2Nz :91/SplitW  | Dn2NzParams   |
+  | NDHWC          | fp32  | 否      | LoadToA1Fp32Dn2Nz :124        | Dn2NzParams   |
+  | NDHWC          | fp32  | 是      | SplitWLoadToA1Nd2Nz :185      | Nd2NzParams   |
+  | NDHWC          | fp16  | —       | LoadToA1Nd2NzNormal :159/SplitW | Nd2NzParams |
+  | 任意           | —     | —       | LoadToA1BaseUseMEqualOne :228 | M=1 退化      |
+
+--------------------------------------------------------------------------------
+七、L6 硬件层：DataCopy（GM→L1，MTE2 通道）
+--------------------------------------------------------------------------------
+
+    DataCopy(useA1Buf,                                // dst: L1A ping/pong (L4 Alloc)
+             outBackPropGlobal_[out2A1SrcAddrOffset], // src: dedy GM + 四级地址叠加
+             nd2NzParams / dn2NzParams)              // 布局重排参数 (L5 装配)
+
+Nd2NzParams{ndNum(B), nValue(N), dValue(D), srcDValue, srcNdMatrixStride,
+            dstNzC0Stride, dstNzNStride, dstNzMatrixStride}；
+Dn2NzParams 同构（dnNum/srcDnMatrixStride）。
+一条指令完成 5D ND → NZ 分形的重排+搬运；异步执行，完成经 EnQue 队列传递。
+
+--------------------------------------------------------------------------------
+八、A 的 GM 地址四级叠加
+--------------------------------------------------------------------------------
+
+  | 层级 | 代码 | 增量 |
+  |------|------|------|
+  | ① 段基址 | basic-block CalcOffset→SetOutBackprop(dedyGm_[offsetA_])（conv3d_dw_v2_basic_block_arch35.h:382） | batch/group/dk/ho 的块级偏移 |
+  | ② tile 基址 | CalOut2L1ScalarParams（load_gm_to_l1.h:30-34） | curMIdx_×baseM（NDHWC）；NCDHW 还要 ×dout×hwO_ |
+  | ③ batchDout 推进 | UpdateSrcAddrBaseOnBatchDoutIdx（:77-84） | Δbatch×cout×dout×ho×wo + Δdout×ho×wo（NDHWC 再 ×cout） |
+  | ④ L1 段推进 | LoadToA1ForTransFormat（load_a1.h:304/:326） | kaStepIdx×kal1_（NCDHW）或 ×cout（NDHWC）；splitWo 修正 |
+
+--------------------------------------------------------------------------------
+九、K 轴层级与装载节奏
+--------------------------------------------------------------------------------
+
+K 轴层级（每 batchDout 单元内）：singleShapeHo_×singleShapeWo_
+  → 按 baseK 切 kIter_ 个 L0 块
+  → 每 stepKa 块组成一个 L1 段（kal1_ = stepKa×baseK，conv_bp_filter_sub_func.h:242）
+  → 共 stepKaRound = Ceil(kIter_, stepKa) 段（:291）。
+
+一轮典型时序：
+
+    k=0            LoadToA1(ping):  MTE2 搬第1个L1段(kal1_) → L1A ping, EnQue
+                   LoadToA1PreLoad(pong): 预取第2段 → L1A pong
+                   L1A ping →(load2d)→ L0A → MMAD(baseK) ×stepKa 轮
+    k=stepKa       kaIdx归零: LoadToA1(pong...) 换面装载下一段
+    段边界         isLastMAL1 → dValue=tailM_; 末段 → K长=剩余量
+    batchDout切换  out2A1SrcAddr += batch/dout 增量 (:77-84)
+    M方向换tile    curMIdx_++ → ②重算; K段在L1可驻留时不重载(:268-276)
+
+尾块处理：M 尾块 dValue=tailM_（isLastMAL1）；K 尾段长度 = 剩余量
+（load_gm_to_l1.h:101-104，load_a1.h 各装配函数 kaStepIdx+1==stepKaRound 分支）。
+
+--------------------------------------------------------------------------------
+十、外部接口及输入输出
+--------------------------------------------------------------------------------
+
+  | 接口 | 调用点 | 输入 | 输出 |
+  |------|--------|------|------|
+  | DataCopy(dst, src, Nd2NzParams) / DataCopy(dst, src, Dn2NzParams) | load_a1.h:314/:318/:323/:337/:341/:347/:250 | dst=useA1Buf（L1A ping/pong）；src=outBackPropGlobal_[out2A1SrcAddrOffset]；参数=ndNum/nValue/dValue/srcDValue/srcNdMatrixStride/dstNzC0Stride/dstNzNStride/dstNzMatrixStride | L1 上 NZ 布局 A 片段；异步（MTE2），经队列 EnQue 通知完成 |
+  | DataCopy(dst, src, count) 线性版 | load_a1.h:237 | baseUseM==1 时 32B 对齐主体 | L1 线性排布 |
+  | TQue::AllocTensor<SrcT>() | load_gm_to_l1.h:117/:119 | a1Ping_/a1Pong_（TQue, TPosition::A1，conv_bp_impl_base.h:57） | L1 buffer（LocalTensor） |
+  | TQue::EnQue(tensor) | :125/:127 | 装载完成的 buffer | 提交 MTE2 队列，下游 DeQue（conv_bp_func_common.h:226/:343）取数 |
+  | WaitFlag/SetFlag<HardEvent::M_MTE1> | conv_bp_func_common.h:438/:442 | L0aPingPongFlag_ | Cube(M) 与 MTE1 间 L0 buffer 生命期同步 |
+  | WaitFlag/SetFlag<HardEvent::MTE1_M> | conv_bp_func_common.h:365-366 | 同上 | L1→L0A 完成后放行 MMAD |
+
+--------------------------------------------------------------------------------
+十一、贯穿字段速查
+--------------------------------------------------------------------------------
+
+  | 字段 | 写入层 | 消费层 | 含义 |
+  |------|--------|--------|------|
+  | out2L1Params.out2A1SrcAddr | L1(:30)/L2(:84)/L5(offset) | L6 DataCopy | A 的 GM 段基址 |
+  | out2L1Params.isLoad2L1A / isFreeAL1 | L1 | L3/L4（装载门）、L7（释放） | 装不装 / 放不放 |
+  | out2L1Params.isLastMAL1 | L1(:35) | L4/L5 | M 尾块用 tailM_ |
+  | ctx.curMIdx_ / mIter_ / tailM_ | L1 走位 | L1/L4/L5 | M tile 序号/尾块 |
+  | ctx.kIter_ / stepKa / baseK / kal1_ / tailK_ | SetSingleShapeK 初始化（conv_bp_filter_sub_func.h:285-296, 242） | L3/L4/L5 | K 轴三重节奏 |
+  | ctx.a1Ping_/a1Pong_（TQue） | L4 Alloc/EnQue | L7 DeQue | L1 buffer 生命周期 |
+  | ctx.alignedL1UseKa/UseM(Ping/Pong)_ | L4(:131-137) | L7 LoadL12L0a(:349-354) | 下游 load2d 的实际尺寸 |
+  | kaIdx/kaStepIdx/a1PingPongFlag/isA1NormalLoad | L3 局部+UpdateIdx | L3-L5 | 段内计数/换面/预取交接 |
+
+--------------------------------------------------------------------------------
+十二、业务背景
+--------------------------------------------------------------------------------
+
+dedy 是 MMAD 的左矩阵：(M=co块, K=本段batch·dout×H段×wo)。
+GM 上是 NCDHW/NDHWC 5D 布局，L0A 要求 NZ 分形布局——GM→L1 这步搬运同时完成
+ND→NZ 重排（靠带布局参数的 DataCopy，硬件 MTE2 通道一次完成）。
+
+一句话总结：
+  L1 决定"装不装、装哪面"并给出 tile 基址 → L2 沿 batchDout 推进 GM 地址 →
+  L3 按"新 L1 段才装 + 预取另一面"的门控触发 → L4 占 buffer、对齐尺寸并记账 →
+  L5 按格式×dtype 组布局参数 → L6 一条 DataCopy 把 dedy 从 GM 重排进 L1A →
+  L7/L8 凭记账值完成 L1→L0A→MMAD。
+
+================================================================================
+（完）
+================================================================================

@@ -1035,6 +1035,8 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
     dwt.baseK = blockTiling_.blockBaseK;
     dwt.stepKa = blockTiling_.stepKa;
     dwt.stepKb = blockTiling_.stepKb;
+    dwt.stepKaStreamk = blockTiling_.stepKaStreamk;
+    dwt.stepKbStreamk = blockTiling_.stepKbStreamk;
     dwt.iterateOrder = blockTiling_.iterateOrder;
     dwt.al1Pbuffer = blockTiling_.dbL1A;
     dwt.bl1Pbuffer = blockTiling_.dbL1B;
@@ -1335,7 +1337,8 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
        << " cl0Pbuffer: " << tiling.cl0Pbuffer << " al1Pbuffer: " << tiling.al1Pbuffer
        << " bl1Pbuffer: " << tiling.bl1Pbuffer << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK
        << " baseN: " << tiling.baseN << " m0: " << tiling.m0 << " k0: " << tiling.k0 << " n0: " << tiling.n0
-       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb << " iterateOrder: " << tiling.iterateOrder
+       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb
+       << " stepKaStreamk: " << tiling.stepKaStreamk << " stepKbStreamk: " << tiling.stepKbStreamk << " iterateOrder: " << tiling.iterateOrder
        << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << tiling.hf32Flag
        << " singleCoreDk: " << tiling.singleCoreDk << " singleCoreGroup: " << tiling.singleCoreGroup
        << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo

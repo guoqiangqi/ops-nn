@@ -1,0 +1,186 @@
+================================================================================
+Conv3DBackpropFilterV2 (dw, arch35 基本块/streamK) Host Tiling ↔ Kernel 参数全量汇总
+================================================================================
+基线：当前 HEAD（2026-11-06）
+核心文件：
+  host  op_host/op_tiling/arch35/conv3d_backprop_filter_v2_basic_block_tiling_arch35.{h,cpp}
+        op_host/op_tiling/arch35/conv3d_backprop_filter_v2_stream_k_tiling.{h,cpp}
+        op_host/op_tiling/arch22/conv3d_backprop_filter_v2_basic_block_tiling.h (BasicBlockTilingParams)
+  桥    op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h (TConv3DDwTiling)
+  kernel op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2.h (InitTilingData)
+        op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_arch35.h (InitCommonTilingData/CalBasicBlockCnt)
+        op_kernel/arch35/conv3d_backprop/impl/conv_bp_filter_sub_func.h (InitParams/InitStep*)
+
+参数流转总图：
+
+  runInfo_(shape/attr) ──SetBasicBlockAttrsTiling──> mmInfo_{mValue,nValue,kValue}
+        │
+        ▼
+  blockTiling_ (host 工作参数: baseMNK/stepK/db/streamK...)   [表A]
+        │
+        ├── DoLibApiTiling / SetBasicBlockAttrsTiling / SetTilingDataShape (序列化)  [表B]
+        ▼
+  tilingData_.dwTiling (TConv3DDwTiling, 下发)               [表C]
+        │  PostTiling: SetBlockDim(usedCoreNum), memcpy 到 RawTilingData
+        ▼
+  kernel Init/InitTilingData/InitCommonTilingData/CalBasicBlockCnt  [表D]
+        │
+        ▼
+  引擎 ctx 运行时派生量 (InitParams/InitStep*/SetSingleShape)  [表E]
+
+--------------------------------------------------------------------------------
+表A Host 工作参数 blockTiling_（BasicBlockTilingParams + arch35 扩展）
+--------------------------------------------------------------------------------
+| 参数 | 含义 | 公式/来源 |
+|------|------|-----------|
+| mmInfo_.mValue | MM 的 M 总量(co) | cout1G×16, cout1G=ceil(co/group/16) (:282, :275) |
+| mmInfo_.nValue | MM 的 N 总量(ci×hk×wk) | kh×kw×cin1G×16, cin1G=ceil(ci/group/16) (:283) |
+| mmInfo_.kValue | MM 的 K 总量 | ho×wo (:285) |
+| blockBaseM | 基本块 M 尺寸 | mValue>256 ? CeilAlign(mValue/CeilDiv(mValue,256),16) : CeilAlign(mValue,16) (:325-331)；TUNER_BASE_M 可覆盖 (:312-323)；小场景 AdjustSmallCaseBaseBlockForStreamK/ForSingleCoreN (:120-198) |
+| blockBaseN | 基本块 N 尺寸 | 同构 (:333-338)；再对齐 hk×wk(=9时×16) (:341-346)；收敛 l1Cin1×kh×kw×16 (:347-349) |
+| blockBaseK | 基本块 K 尺寸 | GetBaseK: min(⌊L0A/(baseM×dtypeByte×2)/16⌋×16, ⌊L0B/(baseN×dtypeByte×2)/16⌋×16)；再 min CeilAlign(kValue,16)；再对齐 splitWo (:358-377) |
+| dbL0C | L0C 双缓冲 | baseM×baseN×2×4 ≤ l0c_size ? 2 : 1 (:351-353) |
+| depthA1/depthB1 | L1 A/B 深度 | 初值 16，L1 校验失败按 16→2 阶梯衰减，≤2 时关 DB 重来 (:548-568) |
+| dbL1A/dbL1B | L1 A/B 双缓冲 | 初值 2；depth<2 → 1 (:383-388, :561-567) |
+| stepKa | AL1 一次驻留的 K 块数 | max(min(⌊aL1Max/baseMK⌋, maxKIter), 1)，aL1Max=baseM×baseK×depthA1/dbL1A，maxKIter=ceil(kValue/baseK) (:390-400)；A/B 相互整除拉齐 (:402-407) |
+| stepKb | BL1 同构 | max(min(⌊bL1Max/baseNK⌋, maxKIter), 1)，bL1Max=baseN×baseK×depthB1/dbL1B (:400) |
+| iterateOrder | L0 迭代顺序 | mValue > nValue ? 1(OrderM) : 0(OrderN) (:522) |
+| splitWo/tailWo | wo 切分宽/尾 | 默认 128；ShrinkSplitWOI 按 2 幂衰减 (:410-425)；SplitKernelAndWo 时 =k0 (:455) |
+| splitWi/tailWi | wi 切分宽/尾 | GetWiCal(splitWo/tailWo, isSplitKernelHW) (:417-418) |
+| isSplitKernelHW | 切 kernel(HW) 模板 | checkLargeSpecs/trySplitKernelHW (:427-437)，走 tilingKey 不进 TilingData |
+| groupEnlarge | group 扩维模板 | group 场景 (:222)，走 tilingKey |
+| singleCoreM | 主轮单核 M | = blockBaseM (:298) |
+| singleCoreN | 主轮单核 N | l1Cin1×kh×kw×16，l1Cin1=max(baseN/(kh×wk×16),1)；SplitKernelHW 时 l1Cin1=1 (:295-306) |
+| singleCoreK | 主轮单核 K | = kValue = ho×wo (:305)；HWOUT 尾轮改写为 GetSingleShapeKByStreamK (:340) |
+| coreBindDirection | 核绑定方向 | totalCnt<core_num ? STREAM_K : MN_STREAM_K (:391)；NO_STREAMK 时强制 MN_STREAM_K (:425) |
+| usedCoreNum | 参与核数 | = core_num (当前代码 :393) |
+| totalCnt(host) | 基本块总数 | mCnt×nCnt×kd×real_g，mCnt=ceil(mValue/singleCoreM) (:388-390) |
+| streamkCnt | 尾块数 | totalCnt % core_num (:394)；=0 或 >core_num/2 → NO_STREAMK (:395-402) |
+| coreStreamK | 尾块分核数 | 初值 core_num/streamkCnt (:407)；BatchDout 路 = ceil(batch×dout/singleCoreBatchDout) (:321)；HWOUT 路 = ceil(singleCoreK/singleShapeK) (:341) |
+| singleCoreBatchDout | 尾轮单核 batch·dout | BatchDout 路 = ceil(batch×dout/coreStreamK) (:313)；HWOUT 路 = batch×dout 全量 (:327) |
+| singleShapeK(HWOUT) | 尾轮单核 K 片 | CeilAlign(ceil(ho/coreStreamK)×wo, wo) (GetSingleShapeKByStreamK :235-242) |
+| streamkType | 尾轮类型 | 0=NO_STREAMK / 1=STREAMK_BATCHDOUT / 2=STREAMK_HWOUT，见 :394-421 选型 |
+| al1Bound/bl1Bound | L1 A/B 占用上限(元素) | CalAL1Bound: 不切wo=stepKa×baseK×baseM；切wo取 max(正式块,尾块) (:755-786)；CalBL1Bound 同构 (:788-797) |
+| L1 校验 | 有效性 | al1Bound×dtypeByte×dbL1A + bl1Bound×dtypeByte×dbL1B ≤ l1_size (IsCurBlockL1Invalid :746-753)；失败→ShrinkBaseBlock/AdjustStepKForL1 (:570-574, :357-377) |
+
+streamK 选型决策（DoStreamKTiling :386-429 + IsSplitBatchDoutBetter :281-309）：
+  1. 优先分核数多者（streamkBatchDim vs streamkHWoutDim）
+  2. 相同→尾块比例大者（batchDoutTail/singleShapeBatchDout vs singleShapeKTail/singleShapeK）
+  3. 仍相同→BatchDout（保持 HWout 连续）
+  4. 分核数=1 → NO_STREAMK
+  MTE2 次数建模（CalcMte2CountPerCore :244-256）：
+  batchDoutPerCore × ceil(wo/splitWo) × ceil(hoSeg/reduceSegmentsH) × (ceil(kIterPerSeg/stepKa)+ceil(kIterPerSeg/stepKb))
+  ——其中 reduceSegmentsH 复刻 kernel 的 ceil(65536/wo) 公式（:249，与 kernel SINGLE_BLOCK_ADD_THRESHOLD 一致）
+  HWOUT 选中后：singleCoreK=singleShapeK；blockBaseK=min(原, singleShapeK) 16对齐；stepKa/Kb=min(原, ceil(singleShapeK/blockBaseK))；L1 越界→递减 stepK→仍失败回退 NO_STREAMK (:339-353, :357-377)
+
+--------------------------------------------------------------------------------
+表B 序列化映射（blockTiling_/runInfo_ → dwTiling）
+--------------------------------------------------------------------------------
+DoLibApiTiling (basic_block_tiling_arch35.cpp:1041-1065)：
+| dwTiling 字段 | 来源 | 公式 |
+|---------------|------|------|
+| usedCoreNum | blockTiling_.usedCoreNum | = core_num |
+| singleCoreM/N/K | blockTiling_.singleCoreM/N/K | 直传（K 已被 HWOUT 改写） |
+| singleCoreBatchDout | blockTiling_.singleCoreBatchDout | 直传 |
+| streamkType | blockTiling_.streamkType | 直传 |
+| singleCoreHo | blockTiling_.singleCoreK / wo | :1048 |
+| baseM/baseN/baseK | blockBaseM/blockBaseN/blockBaseK | 直传 (:1049-1051) |
+| stepKa/stepKb | blockTiling_.stepKa/stepKb | 直传 (:1052-1053) |
+| iterateOrder | blockTiling_.iterateOrder | 直传 (:1054) |
+| al1Pbuffer | blockTiling_.dbL1A | :1055 |
+| bl1Pbuffer | blockTiling_.dbL1B | :1056 |
+| cl0Pbuffer | blockTiling_.dbL0C | :1057 |
+| bl1Bound/al1Bound | CalBL1Bound/CalAL1Bound | :1058-1059 |
+| singleCoreCout | blockTiling_.singleCoreM | :1060 |
+| splitWo | blockTiling_.splitWo | :1061 |
+| singleCoreCin | l1Cin1×16，l1Cin1=max(singleCoreN/(kh×kw×16),1) | :1063-1065 |
+
+SetBasicBlockAttrsTiling (:160-165)：channelSize=k0, m0=16(BLOCK_CUBE), k0=runInfo_.k0(dtype定), n0=16, hf32Flag, group
+SetTilingDataShape (:950-981)：batch/cout/cin/dout/wo/ho/wi/hi/di/wk/hk/dk、strideW/H/D、pad L/R/U/D/F/B、dilationW/H/D ← runInfo_ 直传
+Group 相关 (:1279-1280)：cin1G=ciPerRealGroup, cout1G=coPerRealGroup；realGroup（扩维后等效组数）
+PostTiling (:1085-1105)：memcpy TilingData → RawTilingData；SetBlockDim(usedCoreNum)；SetScheduleMode(1)
+GetTilingKey (:1075-1083)：由 coreBindDirection/isSplitKernelHW/groupEnlarge 组合（编译期选模板）
+
+--------------------------------------------------------------------------------
+表C TConv3DDwTiling 全字段（conv3d_backprop_filter_v2_tiling_data.h:20-80）
+--------------------------------------------------------------------------------
+形状：batch, cin, cout, cin1G(每组cin), cout1G(每组cout), dout, ho, wo, di, hi, wi
+卷积核：dk(kd), hk(kh), wk(kw), group, realGroup
+卷积属性：strideD/H/W, padFront/Back/Up/Down/Left/Right, dilationD/H/W, channelSize(=k0)
+分形/流水：m0=16, k0(dtype), n0=16, baseM/N/K, stepKa/stepKb, iterateOrder,
+          al0Pbuffer/bl0Pbuffer/cl0Pbuffer, al1Pbuffer/bl1Pbuffer, bl1Bound/al1Bound, hf32Flag
+切分：singleCoreDk(默认1), singleCoreGroup(默认1), singleCoreCout, singleCoreHo, singleCoreCin,
+     singleCoreM, singleCoreN, singleCoreK, singleCoreBatch, singleCoreBatchDout, splitWo
+streamK：streamkType(0/1/2), usedCoreNum
+
+--------------------------------------------------------------------------------
+表D Kernel 侧消费映射
+--------------------------------------------------------------------------------
+InitTilingData (conv3d_backprop_filter_v2.h:86-108)：
+| kernel 变量 | 来源 | 说明 |
+|-------------|------|------|
+| tiling_ | &dwTiling | 后续全直接读 dwTiling |
+| singleShapeM_/N_ | singleCoreM/singleCoreN | 基本块形状 |
+| k_ | ho×wo | K 总量（= host kValue） |
+| groupFlag_ | group > 1 | |
+| m_ | group ? cout1G : cout | M 总量（host mValue 同口径） |
+| n_ | group ? cin1G×hk×wk : cin×hk×wk | N 总量（host nValue 同口径） |
+| tailCinG_ | cin − cin1G×(realGroup−1) | 末组 cin 尾块 |
+| tailCoutG_ | cout − cout1G×(realGroup−1) | 末组 cout 尾块 |
+
+InitCommonTilingData (conv3d_dw_v2_basic_block_arch35.h:108-117)：
+| kernel 变量 | 来源 |
+|-------------|------|
+| usedCoreNum_ | dwTiling.usedCoreNum |
+| streamkType_ | dwTiling.streamkType |
+| singleCoreBatch_ | dwTiling.singleCoreBatchDout |
+| singleShapeK_ | dwTiling.singleCoreK |
+
+CalBasicBlockCnt (:88-106)（kernel 派生，host 同口径）：
+| 变量 | 公式 |
+|------|------|
+| mCnt_/mCoreTail_ | ceil(m_/singleShapeM_) / m_−(mCnt_−1)×singleShapeM_ |
+| nCnt_/nCoreTail_ | ceil(n_/singleShapeN_) / n_−(nCnt_−1)×singleShapeN_ |
+| ciCoreTail_ | cin1G − (nCnt_−1)×singleCoreCin |
+| totalCnt_ | mCnt_×nCnt_×dk×realGroup |
+| batchDoutNcnt_ | nCnt_×dk×realGroup |
+| calRound_/tailCnt_ | NO_STREAMK: ceil(totalCnt_/usedCoreNum_)/0；streamK: 整除/余数 |
+
+尾轮派生 (CalcStreamK :135-142)：
+  batchDoutCnt = ceil(batch×dout/singleCoreBatch_)；kCnt = ceil(k_/singleShapeK_)；
+  deterAddCoreNum_ = kCnt×batchDoutCnt
+
+--------------------------------------------------------------------------------
+表E 引擎运行时派生量（conv_bp_filter_sub_func.h）
+--------------------------------------------------------------------------------
+InitParams (:233-272)：
+| 变量 | 公式 | 含义 |
+|------|------|------|
+| kal1_ | stepKa×baseK (:242) | AL1 单段 K 长 |
+| kbl1_ | stepKb×baseK (:243) | BL1 单段 K 长 |
+| hwK_/hwO_/hwI_ | hk×wk / ho×wo / hi×wi (:236-238) | |
+| dhwO_ | ho×wo×dout (:240) | A 源 stride 用 |
+| strideKernelDilationH | (hk−1)×dilationH+1−strideH (:246-247) | hi 视窗换算 |
+| isSplitWo_ | splitWo != wo (:266) | |
+| useL0PingPong_ | (al0Pbuffer−1)&(bl0Pbuffer−1) (:255) | |
+InitStepMParams (:275-282)：mIter_=ceil(singleShapeCout_/baseM)，tailM_=singleShapeCout_−baseM×(mIter_−1)
+InitStepKParams (:285-296)：kIter_=ceil(singleShapeHo_×wo/baseK)，tailK_=…，stepKaRound=ceil(kIter_/stepKa)，stepKbRound 同
+InitStepNParams (:299-304)：nIter_=ceil(singleShapeCin_×hwK_/baseN)（NDC1HWC0 有 channelSize 变体）
+SetSingleShape/SetSingleShapeK (conv_bp_func_arch35.h:175/:165)：
+  singleShapeCout_=调用方M实参；singleShapeBatch_=batch实参；singleShapeCin_=N/(hk×wk)；
+  singleShapeHo_=K实参/wo
+SetStartIdx (:207-216)：hiStartIdx_ = hoStartIdx×strideH − padUp（ho→hi 卷积映射）
+
+精度切段（kernel 侧，不来自 tiling）：
+  CalcReduceSegments：segmentsNDH=ceil(65536/wo)，segmentsH=min(segmentsNDH,ho)[SplitKernelHW再≤256]，
+  segmentsND=min(ceil(segmentsNDH/segmentsH),nd)（conv3d_dw_v2_basic_block_arch35.h:393-405）
+
+Workspace（host GetWorkspaceSize :431-445）：
+  streamK 时 = 2(AIC+AIV)×usedCoreNum×l0c_size；960 另加 16MB
+  kernel 侧每核槽位 CUBE_WORKSPACE = TOTAL_L0C_SIZE/4 (:86)
+
+模板参数（走 tilingKey 编译期选择，不经 TilingData）：
+  isSplitKernelHW / groupEnlarge / xFormat/dedyFormat/yFormat / dtype
+================================================================================
+（完）
+================================================================================

@@ -131,6 +131,16 @@ protected:
         if (tailCnt_ == 0) {
             return;
         }
+        // [STEPK-DECOUPLE] switch to tail-round stepKa/stepKb before any engine calls
+        // (CalcSingleShape → SetSingleShape → InitStepKParams reads tiling_->stepKa;
+        //  ComputeLoop / LoadToA1 / LoadL12L0a also read tiling_->stepKa directly)
+        auto* mutTiling = const_cast<conv_bp_v2_kernel::TConv3DDwTiling*>(this->tiling_);
+        this->dw_.ctx.savedStepKa = mutTiling->stepKa;
+        this->dw_.ctx.savedStepKb = mutTiling->stepKb;
+        this->dw_.ctx.kal1_ = mutTiling->stepKaStreamk * mutTiling->baseK;
+        this->dw_.ctx.kbl1_ = mutTiling->stepKbStreamk * mutTiling->baseK;
+        mutTiling->stepKa = mutTiling->stepKaStreamk;
+        mutTiling->stepKb = mutTiling->stepKbStreamk;
         // 获取基本块的位置
         uint64_t batchDoutCnt = Ceil(static_cast<uint64_t>(this->tiling_->batch) * this->tiling_->dout,
                                      singleCoreBatch_);
@@ -176,6 +186,12 @@ protected:
         }
         CalcSingleShape(kCnt, isCompute);
         CalcIterate(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx, isCompute, isNoDeter, kCnt);
+        // [STEPK-DECOUPLE] restore main-round stepKa/stepKb after tail round
+        // (safe: main round already finished; restore keeps state clean for potential future use)
+        mutTiling->stepKa = this->dw_.ctx.savedStepKa;
+        mutTiling->stepKb = this->dw_.ctx.savedStepKb;
+        this->dw_.ctx.kal1_ = this->dw_.ctx.savedStepKa * mutTiling->baseK;
+        this->dw_.ctx.kbl1_ = this->dw_.ctx.savedStepKb * mutTiling->baseK;
     }
 
     __aicore__ inline void CalcSingleShape(uint64_t kCnt, bool isCompute)

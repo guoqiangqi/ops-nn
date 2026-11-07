@@ -319,6 +319,9 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByBatchDout()
     } else {
         blockTiling_.streamkType = STREAMK_BATCHDOUT;
         blockTiling_.coreStreamK = streamkBatchDim;
+        // [STEPK-DECOUPLE] BATCHDOUT does not shrink K, tail uses same stepK as main
+        blockTiling_.stepKaStreamk = blockTiling_.stepKa;
+        blockTiling_.stepKbStreamk = blockTiling_.stepKb;
     }
 }
 
@@ -336,21 +339,32 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByHWout()
         uint32_t originBlockBaseK = blockTiling_.blockBaseK;
         uint32_t originStepKa = blockTiling_.stepKa;
         uint32_t originStepKb = blockTiling_.stepKb;
-        blockTiling_.streamkType = STREAMK_HWOUT;
+        // [STEPK-DECOUPLE] tail round uses its own stepKa/stepKb (stepKaStreamk/stepKbStreamk)
+    // main round keeps original stepKa/stepKb untouched
+    blockTiling_.streamkType = STREAMK_HWOUT;
         blockTiling_.singleCoreK = singleShapeK;
         blockTiling_.coreStreamK = streamkHWoutDim;
         uint64_t blockBaseK = std::min(static_cast<uint64_t>(blockTiling_.blockBaseK), blockTiling_.singleCoreK);
         blockBaseK = Ops::Base::CeilAlign(blockBaseK, static_cast<uint64_t>(BLOCK_CUBE));
         blockTiling_.blockBaseK = blockBaseK;
-        blockTiling_.stepKa = std::min(blockTiling_.stepKa,
-                                       static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
-        blockTiling_.stepKb = std::min(blockTiling_.stepKb,
-                                       static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+        blockTiling_.stepKaStreamk = std::min(blockTiling_.stepKa,
+                                               static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+        blockTiling_.stepKbStreamk = std::min(blockTiling_.stepKb,
+                                               static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
 
-        // streamk切分后, stepK变化可能导致L1Bound变化使L1越界，需要校验并递减stepK
+        // L1 check for tail round: temporarily swap in streamk stepK for IsCurBlockL1Invalid
+        uint32_t savedStepKa = blockTiling_.stepKa;
+        uint32_t savedStepKb = blockTiling_.stepKb;
+        blockTiling_.stepKa = blockTiling_.stepKaStreamk;
+        blockTiling_.stepKb = blockTiling_.stepKbStreamk;
         if (IsCurBlockL1Invalid()) {
             AdjustStepKForL1(originSingleCoreK, originBlockBaseK, originStepKa, originStepKb);
         }
+        // save adjusted tail stepK, restore main round stepK
+        blockTiling_.stepKaStreamk = blockTiling_.stepKa;
+        blockTiling_.stepKbStreamk = blockTiling_.stepKb;
+        blockTiling_.stepKa = savedStepKa;
+        blockTiling_.stepKb = savedStepKb;
     }
 }
 
@@ -374,6 +388,9 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustStepKForL1(uint64_t originSingle
         blockTiling_.blockBaseK = originBlockBaseK;
         blockTiling_.stepKa = originStepKa;
         blockTiling_.stepKb = originStepKb;
+        // [STEPK-DECOUPLE] rollback also resets streamk fields to main values
+        blockTiling_.stepKaStreamk = originStepKa;
+        blockTiling_.stepKbStreamk = originStepKb;
     }
 }
 
@@ -391,6 +408,9 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
     blockTiling_.coreBindDirection = totalCnt < platformInfo_.core_num ? STREAM_K : MN_STREAM_K;
     blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
     blockTiling_.coreNum = platformInfo_.core_num;
+    // [STEPK-DECOUPLE] default: tail uses same stepK as main; DoStreamkByHWout may override
+    blockTiling_.stepKaStreamk = blockTiling_.stepKa;
+    blockTiling_.stepKbStreamk = blockTiling_.stepKb;
     uint64_t streamkCnt = totalCnt % platformInfo_.core_num;
     if (streamkCnt == CONST_ZERO) {
         // 没有尾轮基本块

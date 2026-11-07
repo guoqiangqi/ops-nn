@@ -152,6 +152,9 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, coreStartIndexTotal_);
         DEFINE_STUCT_FIELD(uint32_t, subCoreInx_);
         DEFINE_STUCT_FIELD(bool, isNoDeterministic_);
+        // [STEPK-DECOUPLE] saved main-round stepKa/stepKb for restore after tail round
+        DEFINE_STUCT_FIELD(uint32_t, savedStepKa);
+        DEFINE_STUCT_FIELD(uint32_t, savedStepKb);
     };
 };
 } // namespace ConvolutionBackprop

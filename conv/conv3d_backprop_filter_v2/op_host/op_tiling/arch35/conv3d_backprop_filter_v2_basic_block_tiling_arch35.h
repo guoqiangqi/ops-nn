@@ -67,6 +67,8 @@ struct BasicBlockTilingParamsArch35 {
     uint32_t depthB1 = 1;
     uint32_t stepKa = 1;
     uint32_t stepKb = 1;
+    uint32_t stepKaStreamk = 1;
+    uint32_t stepKbStreamk = 1;
     uint32_t dbL1A = 1;
     uint32_t dbL1B = 1;
     uint32_t dbL0C = 1;
