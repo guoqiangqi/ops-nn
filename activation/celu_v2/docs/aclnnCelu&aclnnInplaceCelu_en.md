@@ -108,14 +108,14 @@ aclnnStatus aclnnInplaceCelu(
       <td>Supports empty tensor.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>Any dimension</td>
       <td>√</td>
     </tr>
       <tr>
       <td>alpha (aclScalar*)</td>
       <td>Input</td>
       <td>Indicates the activation coefficient of the CELU activation function, α in the formula.</td>
-      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li><li>α cannot be 0.</li></ul></td>
+      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li><li>When α is 0 or NaN, the operator prints a warning log and continues execution, and the outputs follow natural floating-point propagation.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnInplaceCelu(
       <td><ul><li>The data type must be a type to which self can be converted (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li><li>The shape must be the same as that of self.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>Any dimension</td>
       <td>√</td>
     </tr>
      <tr>
@@ -157,6 +157,21 @@ aclnnStatus aclnnInplaceCelu(
   <!-- npu="910" id7 -->
   - <term>Atlas training products</term>: support data types FLOAT and FLOAT16.
   <!-- end id7 -->
+  <!-- npu="A3" id9 -->
+  - <term>Atlas A3 products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+  <!-- end id9 -->
+  <!-- npu="910b" id10 -->
+  - <term>Atlas A2 products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+  <!-- end id10 -->
+  <!-- npu="910" id11 -->
+  - <term>Atlas training products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+  <!-- end id11 -->
+  <!-- npu="310p" id12 -->
+  - <term>Atlas inference products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+  <!-- end id12 -->
+  <!-- npu="310b" id13 -->
+  - <term>Atlas 200I/500 A2 inference products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+  <!-- end id13 -->
 
 - **Return value**
 
@@ -170,7 +185,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Status Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -182,24 +197,18 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>self, alpha, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>The data type of self is not in the supported range.</td>
+    </tr>
+    <tr>
+      <td>The data type of out is not in the supported range.</td>
     </tr>
     <tr>
       <td>The data type of alpha cannot be converted to FLOAT.</td>
     </tr>
     <tr>
-      <td>The data type of out is not convertible to that of self.</td>
-    </tr>
-    <tr>
       <td>The shapes of self and out are inconsistent.</td>
-    </tr>
-    <tr>
-      <td>The dimensions of self and out are greater than 8.</td>
-    </tr>
-      <tr>
-      <td>The value of alpha is 0.</td>
     </tr>
   </tbody></table>
 
@@ -279,14 +288,14 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>Supports empty tensor.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>Any dimension</td>
       <td>√</td>
     </tr>
       <tr>
       <td>alpha (aclScalar*)</td>
       <td>Input</td>
-      <td>Indicates the activation coefficient of the CELU activation function, in the formula.</td>
-      <td><ul><li>The data type must be a data type convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li><li>alpha cannot be 0.</li></ul></td>
+      <td>Indicates the activation coefficient of the CELU activation function, α in the formula.</td>
+      <td><ul><li>The data type must be a data type convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li><li>When α is 0 or NaN, the operator prints a warning log and continues execution, and the outputs follow natural floating-point propagation.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -318,6 +327,21 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
    <!-- npu="910" id8 -->
    - <term>Atlas training products</term>: the supported data types are FLOAT and FLOAT16.
    <!-- end id8 -->
+   <!-- npu="A3" id14 -->
+   - <term>Atlas A3 products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+   <!-- end id14 -->
+   <!-- npu="910b" id15 -->
+   - <term>Atlas A2 products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+   <!-- end id15 -->
+   <!-- npu="910" id16 -->
+   - <term>Atlas training products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+   <!-- end id16 -->
+   <!-- npu="310p" id17 -->
+   - <term>Atlas inference products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+   <!-- end id17 -->
+   <!-- npu="310b" id18 -->
+   - <term>Atlas 200I/500 A2 inference products</term>: an error is reported when alpha is 0; the behavior when alpha is NaN, extremely small in absolute value, or ±Inf is undefined and not within the support scope.
+   <!-- end id18 -->
 
 - **Return value**
 
@@ -332,7 +356,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Status Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -344,18 +368,12 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>selfRef or alpha is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>The data type of selfRef is not in the supported range.</td>
     </tr>
     <tr>
       <td>The data type of alpha cannot be converted to FLOAT.</td>
-    </tr>
-    <tr>
-      <td>The dimension of selfRef is greater than 8.</td>
-    </tr>
-    <tr>
-      <td>The value of alpha is 0.</td>
     </tr>
   </tbody></table>
 
@@ -404,6 +422,10 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- Data type: When the data types of self and out are different, the computation result is first rounded to the data type of self and then converted to the data type of out.
+- Dynamic shape: Graph building with dynamic shapes (-1/-2) is supported. The shapes must be deduced to definite static shapes before the actual execution.
+- Scale: The total number of elements is subject to int64 and device memory constraints.
+- alpha: when alpha is 0 or NaN, the operator prints a warning log and continues execution, and the outputs follow natural floating-point propagation; for other product differences, see the differentiated description below the parameter tables.
 - Deterministic computation:
   - aclnnCelu&aclnnInplaceCelu default to a deterministic implementation.
 
