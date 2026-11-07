@@ -40,7 +40,7 @@ def lp_norm_update_v2_golden(x, p=2.0, epsilon=1e-12, **kwargs):
     where f_p depends on p:
         - p in {0, 1, +/-inf}  -> identity:  f_p = x
         - p ~= 2.0             -> sqrt:      f_p = sqrt(max(x, FLT_MIN))
-        - other p              -> pow:       f_p = exp(ln(max(x, FLT_MIN)) / p)
+        - other p              -> pow:       f_p = max(x, FLT_MIN)^(1/p)
 
     epsilon_eff:
         - float16 and 0 < epsilon <= 1e-7  -> 1e-7 (avoid subnormal underflow)
@@ -78,13 +78,9 @@ def lp_norm_update_v2_golden(x, p=2.0, epsilon=1e-12, **kwargs):
         # sqrt branch: negative inputs are clamped to FLT_MIN
         f_p = np.sqrt(np.maximum(x_f, _FLT_MIN))
     else:
-        # pow branch: exp(ln(x) / p), negative inputs are clamped to FLT_MIN
-        with np.errstate(over="ignore"):
-            inv_p = float(np.float32(1.0 / p))
-        if np.isinf(inv_p):
-            inv_p = np.finfo(np.float32).max if inv_p > 0 else -np.finfo(np.float32).max
-        with np.errstate(divide="ignore", invalid="ignore"):
-            f_p = np.exp(np.log(np.maximum(x_f, _FLT_MIN)) * inv_p)
+        # pow branch: x^(1/p), negative inputs are clamped to FLT_MIN
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            f_p = np.power(np.maximum(x_f, _FLT_MIN), 1.0 / p)
 
     y = np.maximum(f_p, eps_eff)
 
