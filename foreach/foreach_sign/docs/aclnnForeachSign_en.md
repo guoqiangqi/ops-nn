@@ -143,7 +143,7 @@ aclnnStatus aclnnForeachSign(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -155,21 +155,32 @@ aclnnStatus aclnnForeachSign(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>The data type of x or out is not supported.</td>
     </tr>
     <tr>
-      <td>The data types of x and out are inconsistent.</td></tr>
+      <td>The data types of x and out are inconsistent.</td>
+    </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
       <td>The shapes of x and out do not meet the constraints.</td>
     </tr>
     <tr>
-      <td>The data types of tensors in x or out are inconsistent.</td></tr>
+      <td>The data types of the tensors in x or out are inconsistent.</td>
+    </tr>
     <tr>
-      <td>The dimensions of tensors in x or out exceed 8.</td>
+      <td>The number of dimensions of the tensors in x or out exceeds 8.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in x and out is inconsistent.</td>
+    </tr>
+    <tr>
+      <td>The tensor list of x or out contains a null tensor.</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>The number of tensors in a single tensor list of x or out exceeds 256.</td>
     </tr>
   </tbody></table>
 
