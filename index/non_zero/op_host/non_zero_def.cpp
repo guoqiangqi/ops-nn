@@ -73,6 +73,7 @@ public:
             .Format(NonZeroFormat)
             .UnknownShapeFormat(NonZeroFormat);
         aicoreConfig5162.Output("y")
+            .OutputShapeDependOnCompute()
             .ParamType(REQUIRED)
             .DataType(outPutDataType)
             .Format(NonZeroFormat)
