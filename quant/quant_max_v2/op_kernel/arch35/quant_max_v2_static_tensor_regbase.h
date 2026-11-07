@@ -275,16 +275,32 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::MergeAmax
     if (coreIdx_ >= 1) {
         return;
     }
+    LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
     DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
-    // DeQue orders MTE2 -> V. No scalar consumer or maxBuf_ reuse follows.
-    LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
-    asc_vf_call<GroupedQuantMergeCastSingleAmaxVf<T, U, RoundMode>>(
-        (__ubuf__ float*)groupMax.GetPhyAddr(), (__ubuf__ T*)amaxLocal.GetPhyAddr(),
-        static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
+    int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+
+    // The padded lanes of every core's single-group maximum are zero; reduce
+    // the contiguous core-by-group buffer in one VF.
+    asc_vf_call<GroupedQuantMergeSingleGroupVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+                                                (__ubuf__ float*)merged.GetPhyAddr(),
+                                                static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
+    int32_t reductionToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+    SetFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+    WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
     inQueueGroupMax_.FreeTensor(groupMax);
+
+    int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
+    SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
+    WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
+
+    LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
+    asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
+                                                         (__ubuf__ T*)amaxLocal.GetPhyAddr(), 1, vectorLength_);
     outQueueAmax_.EnQue(amaxLocal);
     amaxLocal = outQueueAmax_.DeQue<T>();
     DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
