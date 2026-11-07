@@ -189,8 +189,7 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
     }
 
     if constexpr (Reverse) {
-        // Scene 1: a single scale for the whole tensor — read once.
-        scaleValue_ = scaleLocal_.GetValue(0);
+        // The quantization VF loads q directly from UB on the vector pipe.
         // Prefetch depth must track the input queue depth (P0-1): with fewer
         // buffers than prefetchDepth + 1 the extra AllocTensor deadlocks.
         constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
@@ -299,9 +298,9 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Compute(
         outAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
     }
 
-    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
+    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax, WriteY>>(
         (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
-        static_cast<uint32_t>(dataCount), 0, vectorLength_);
+        static_cast<uint32_t>(dataCount), 0, vectorLength_, (__ubuf__ float*)scaleLocal_.GetPhyAddr());
 
     inQueueX_.FreeTensor(xLocal);
     if constexpr (WriteY) {
@@ -415,14 +414,10 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
     // The padded lanes of every core's single-group maximum are zero.
     // Reduce the contiguous core-by-group buffer instead of reading one
     // strided value per core with scalar GetValue.
-    asc_vf_call<GroupedQuantMergeSingleGroupVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+    asc_vf_call<GroupedQuantMergeSingleScaleVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
                                                 (__ubuf__ float*)merged.GetPhyAddr(),
-                                                static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
-    int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
-    SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
-    WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
-    const float amax = merged.GetValue(0);
-    quantScale.SetValue(0, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+                                                static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_,
+                                                (__ubuf__ float*)quantScale.GetPhyAddr(), tilingData_->dstTypeMax);
     inQueueGroupMax_.FreeTensor(groupMax);
 }
 
