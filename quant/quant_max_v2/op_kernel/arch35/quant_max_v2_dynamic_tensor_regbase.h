@@ -50,7 +50,7 @@ public:
 
 private:
     template <bool WriteY, bool ComputeMax>
-    __aicore__ inline void Compute(int64_t dataCount);
+    __aicore__ inline void Compute(int64_t dataCount, int64_t retainedSlot = -1);
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax();
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
@@ -104,6 +104,12 @@ private:
     int64_t loopTail_ = 0;
     int64_t tileCount_ = 0;
     int64_t tileMaxCount_ = 0;
+    // Keep the last input slots allocated across the global reduction.
+    // Consume them in FIFO order before continuing the reverse GM walk.
+    LocalTensor<T> retainedX_[BUFFER_NUM - 1];
+    int64_t retainedCount_ = 0;
+    int64_t retainedFirstTile_ = 0;
+    bool reuseRetained_ = false;
     // N-2T: number of pass2 reverse seeds already issued inside MergeScale.
     int64_t kIssued_ = 0;
 };
@@ -139,6 +145,12 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Init(GM_
             loopNum_ = tilingData_->tensorTailLoopNum;
             loopTail_ = tilingData_->tensorTailLoopTail;
             tileCount_ = tilingData_->tensorTailTileCount;
+        }
+        if constexpr (IsSameType<T, bfloat16_t>::value) {
+            if (tileCount_ >= BUFFER_NUM * 2) {
+                retainedCount_ = BUFFER_NUM - 1;
+                retainedFirstTile_ = tileCount_ - retainedCount_;
+            }
         }
     }
 
@@ -210,16 +222,20 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
                 if (i >= prefetchDepth) {
                     CopyInX(ubFactor, segStart + (i - prefetchDepth) * ubFactor);
                 }
-                const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                Compute<true, false>(tileLen);
+                const int64_t computeTile = revStep < retainedCount_ ? retainedFirstTile_ + revStep : i;
+                const int64_t tileLen = (computeTile == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                Compute<true, false>(tileLen, revStep < retainedCount_ ? revStep : -1);
                 if (revStep >= outputDelay) {
-                    const int64_t previous = i + outputDelay;
+                    const int64_t previousStep = revStep - outputDelay;
+                    const int64_t previous = previousStep < retainedCount_ ? retainedFirstTile_ + previousStep :
+                                                                             lastTile - previousStep;
                     const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor;
                     CopyOutY(previousLen, segStart + previous * ubFactor);
                 }
             }
             const int64_t remaining = (tileCount < outputDelay) ? tileCount : outputDelay;
-            for (int64_t i = remaining - 1; i >= 0; --i) {
+            for (int64_t step = tileCount - remaining; step < tileCount; ++step) {
+                const int64_t i = step < retainedCount_ ? retainedFirstTile_ + step : lastTile - step;
                 const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
                 CopyOutY(tileLen, segStart + i * ubFactor);
             }
@@ -284,14 +300,19 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
-__aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Compute(int64_t dataCount)
+__aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t retainedSlot)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
         return;
     }
 
-    LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
+    LocalTensor<T> xLocal;
+    if constexpr (IsSameType<T, bfloat16_t>::value && WriteY) {
+        xLocal = retainedSlot >= 0 ? retainedX_[retainedSlot] : inQueueX_.template DeQue<T>();
+    } else {
+        xLocal = inQueueX_.template DeQue<T>();
+    }
     LocalTensor<U> outLocal;
     __ubuf__ U* outAddr = nullptr;
     if constexpr (WriteY) {
@@ -333,13 +354,22 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::ComputeD
         (__ubuf__ uint16_t*)xLocal.GetPhyAddr(), (__ubuf__ uint16_t*)bf16TileMaxBuf_.Get<uint16_t>().GetPhyAddr(),
         static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vlB16);
 
+    if (retainedCount_ > 0 && tileMaxCount_ >= retainedFirstTile_) {
+        retainedX_[tileMaxCount_ - retainedFirstTile_] = xLocal;
+    } else {
+        inQueueX_.FreeTensor(xLocal);
+    }
     ++tileMaxCount_;
-    inQueueX_.FreeTensor(xLocal);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        if (reuseRetained_ && retainedCount_ > 0 && xInOffset >= coreStart_ + retainedFirstTile_ * ubFactor_) {
+            return;
+        }
+    }
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
     // Fast path kept for performance (measured): segment starts are core
@@ -377,6 +407,7 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
     if (coreIdx_ >= actualCoreNum_) {
         return;
     }
+    reuseRetained_ = true;
     // Scene 1 fixed path: single group — the whole core matrix is contiguous
     // and 32-byte aligned.
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
