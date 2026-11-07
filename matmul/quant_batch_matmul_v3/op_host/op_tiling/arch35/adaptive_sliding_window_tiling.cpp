@@ -15,6 +15,8 @@
 #include "adaptive_sliding_window_tiling.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
@@ -41,6 +43,47 @@ constexpr uint32_t SCALER_FACTOR_M_BIT = 16;
 constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
 
 constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
+
+// supportMmadS8S4 平台 (m, n, k) 白名单：命中后基块搜索改走 LOAD_BALANCE 负载均衡模式。
+struct LoadBalanceWhitelistShape {
+    uint64_t m;
+    uint64_t n;
+    uint64_t k;
+};
+
+const LoadBalanceWhitelistShape LOAD_BALANCE_WHITELIST_SHAPES[] = {
+    {1088UL, 768UL, 768UL}, {1056UL, 768UL, 768UL}, {1120UL, 768UL, 768UL},
+    {1152UL, 768UL, 768UL}, {520UL, 768UL, 512UL},
+};
+
+bool IsInLoadBalanceWhitelist(uint64_t m, uint64_t n, uint64_t k)
+{
+    for (const auto& shape : LOAD_BALANCE_WHITELIST_SHAPES) {
+        if (m == shape.m && n == shape.n && k == shape.k) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// 白名单开关环境变量：置 1 开启白名单（LOAD_BALANCE），未设置或其他值走原 MMAD_S8S4 路径，
+constexpr char LOAD_BALANCE_WHITELIST_ENV[] = "ENABLE_QBMMV3_LB_WHITELIST";
+
+bool IsLoadBalanceWhitelistEnabled()
+{
+    const char* enableEnv = std::getenv(LOAD_BALANCE_WHITELIST_ENV);
+    return enableEnv != nullptr && strcmp(enableEnv, "1") == 0;
+}
+
+// LOAD_BALANCE全局开关，优先级高于LOAD_BALANCE_WHITELIST_ENV，
+constexpr char LOAD_BALANCE_ENABLE_ENV[] = "ENABLE_QBMMV3_LB";
+
+bool IsLoadBalanceEnabled()
+{
+    const char* enableEnv = std::getenv(LOAD_BALANCE_ENABLE_ENV);
+    return enableEnv != nullptr && strcmp(enableEnv, "1") == 0;
+}
+
 } // namespace
 
 namespace optiling {
@@ -636,7 +679,20 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockSplit(bool isPreSplitM, uint
 bool AdaptiveSlidingWindowTiling::CalcBasicBlock()
 {
     BaseBlockMode mode = compileInfo_.supportMmadS8S4 ? BaseBlockMode::MMAD_S8S4 : BaseBlockMode::DEFAULT;
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
+    if (compileInfo_.supportMmadS8S4 && IsLoadBalanceWhitelistEnabled() &&
+        IsInLoadBalanceWhitelist(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize)) {
+        mode = BaseBlockMode::LOAD_BALANCE;
+        OP_LOGI(inputParams_.opName,
+                "Shape (m:%lu, n:%lu, k:%lu) hits the load balance whitelist, switch to LOAD_BALANCE mode.",
+                inputParams_.mSize, inputParams_.nSize, inputParams_.kSize);
+    } else if (IsLoadBalanceEnabled()) {
+        mode = BaseBlockMode::LOAD_BALANCE;
+        OP_LOGI(inputParams_.opName, "Shape (m:%lu, n:%lu, k:%lu) hits the load balance, switch to LOAD_BALANCE mode.",
+                inputParams_.mSize, inputParams_.nSize, inputParams_.kSize);
+    }
+    // LOAD_BALANCE 的均衡搜索依赖平台规格（核数/带宽/频率），需要传入平台信息；其余模式不消费该参数。
+    fe::PlatFormInfos* platformInfo = mode == BaseBlockMode::LOAD_BALANCE ? context_->GetPlatformInfo() : nullptr;
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), platformInfo);
     if (!calculator.Compute(mode)) {
         return false;
     }
