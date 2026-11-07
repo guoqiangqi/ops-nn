@@ -708,7 +708,7 @@ def _store_cache_bytes(
     )
 
 
-def quant_mla_prolog_golden(
+def quant_mla_prolog1_golden(
     x: torch.Tensor,
     wqa: torch.Tensor,
     wqb: torch.Tensor,
@@ -1863,7 +1863,7 @@ def aligned_three_way_outputs(
     high_cache = torch.zeros((*args[11].shape[:3], KV_LORA + dr), dtype=torch.float32)
     high_args[11] = high_cache
     high, observed = golden_with_observations(
-        quant_mla_prolog_golden, high_args, dict(attrs, action_type="bm_output_gold")
+        quant_mla_prolog1_golden, high_args, dict(attrs, action_type="bm_output_gold")
     )
     hits = args[12][args[12] >= 0]
     capacity = high_cache.shape[0] * high_cache.shape[1]
@@ -2067,7 +2067,7 @@ WEIGHT_MODES = {
 
 
 def check_enum_contract(module):
-    name = "quant_mla_prolog"
+    name = "quant_mla_prolog1"
     operator = getattr(module, name)
     native = getattr(module, name + "_native")
     entries = [operator, native]
@@ -2077,8 +2077,8 @@ def check_enum_contract(module):
         "RopeMode": ROPE_MODES,
     }
     expected["WQrQuantMode"] = WEIGHT_MODES
-    entries.append(module.quant_mla_prolog_precheck)
-    assert operator.precheck is module.quant_mla_prolog_precheck
+    entries.append(module.quant_mla_prolog1_precheck)
+    assert operator.precheck is module.quant_mla_prolog1_precheck
     attrs = dict(
         qkv_quant_mode=operator.QkvQuantMode.A16C16,
         cache_mode=operator.CacheMode.PA_BSND,
@@ -2098,7 +2098,7 @@ def check_enum_contract(module):
             for bad in (0, 1, 2, 3, True, 1.0, "1", None, foreign):
                 with pytest.raises(TypeError, match=attr):
                     entry(*inputs, **dict(attrs, **{attr: bad}))
-    namespace = torch.ops.cannbotdsl_quant_mla_prolog
+    namespace = torch.ops.cannbotdsl_quant_mla_prolog1
     with (
         patch.object(torch.compiler, "is_compiling", return_value=False),
         patch.object(getattr(namespace, name), "default") as dispatch,
@@ -2181,8 +2181,8 @@ def check_weight_descale_format_contract(module, torch_npu, device_args, attrs, 
                 packed = pack_scale(device_args[index].cpu().view(torch.uint8))
                 bad[index] = make_nz_weight_descale(packed, torch_npu)
             with pytest.raises(ValueError, match="must match weight format"):
-                module.quant_mla_prolog_native(
-                    *bad, **public_attributes(module.quant_mla_prolog_native, attrs)
+                module.quant_mla_prolog1_native(
+                    *bad, **public_attributes(module.quant_mla_prolog1_native, attrs)
                 )
         program.assert_not_called()
 
@@ -2278,7 +2278,7 @@ def check_return_qr_contract(operator):
         operator, dict(w_qr_quant_mode=1, qkv_quant_mode=0, cache_mode=0)
     )
     with patch.object(
-        torch.ops.cannbotdsl_quant_mla_prolog.quant_mla_prolog, "default"
+        torch.ops.cannbotdsl_quant_mla_prolog1.quant_mla_prolog1, "default"
     ) as dispatch:
         for value in (0, 1, -1, 0.0, 1.0, None, "true", [], torch.tensor(True)):
             with pytest.raises(TypeError, match="^return_qr must be bool$"):
@@ -2298,13 +2298,13 @@ def npu_operator():
         pytest.skip("Ascend NPU unavailable")
     path = (
         Path(__file__).resolve().parents[2]
-        / "samples/quant_mla_prolog/quant_mla_prolog.py"
+        / "samples/quant_mla_prolog1/quant_mla_prolog1.py"
     )
-    spec = importlib.util.spec_from_file_location("quant_mla_prolog", path)
+    spec = importlib.util.spec_from_file_location("quant_mla_prolog1", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     check_enum_contract(module)
-    check_return_qr_contract(module.quant_mla_prolog)
+    check_return_qr_contract(module.quant_mla_prolog1)
     return module, torch_npu
 
 
@@ -2334,7 +2334,7 @@ def quant_reference_cases():
 @pytest.mark.parametrize(
     "qm,wm,nz,cache_mode,dn,dr,rope_mode,tokens,ql,heads,expect_handoff", CASES
 )
-def test_quant_mla_prolog(
+def test_quant_mla_prolog1(
     qm,
     wm,
     nz,
@@ -2353,7 +2353,7 @@ def test_quant_mla_prolog(
     torch.set_num_threads(int(os.environ.get("MLA_PROLOG_CPU_THREADS", "8")))
     cache_factor, cache_gap, cache_offset = CACHE_LAYOUTS[qm]
     module, torch_npu = npu_operator
-    operator = module.quant_mla_prolog
+    operator = module.quant_mla_prolog1
     case_key = (qm, wm, nz, cache_mode, dn, dr, rope_mode, tokens, ql, heads)
     if case_key not in quant_reference_cases:
         cpu_args, weights, attrs = make_inputs(
@@ -2361,7 +2361,7 @@ def test_quant_mla_prolog(
         )
         initial = cpu_args[11].clone()
         expected, observed = golden_with_observations(
-            quant_mla_prolog_golden, cpu_args, attrs
+            quant_mla_prolog1_golden, cpu_args, attrs
         )
         quant_reference_cases[case_key] = (
             cpu_args,
@@ -2405,7 +2405,7 @@ def test_quant_mla_prolog(
         ):
             invalid = list(device_args)
             invalid[index] = device_args[index].view(torch.int8)
-            for entry in (module.quant_mla_prolog_precheck, operator):
+            for entry in (module.quant_mla_prolog1_precheck, operator):
                 with (
                     patch.object(module, "_program") as program,
                     pytest.raises((TypeError, ValueError), match=name),
@@ -2433,7 +2433,7 @@ def test_quant_mla_prolog(
             assert config[12] >= 32 and tokens % 8 != 0
         return factory(*config)
 
-    module.quant_mla_prolog_precheck(*device_args, **public_attributes(operator, attrs))
+    module.quant_mla_prolog1_precheck(*device_args, **public_attributes(operator, attrs))
     with patch.dict(operator.__globals__, {"_program": checked_program}):
         actual = operator(*device_args, **public_attributes(operator, attrs))
     assert len(selected_configs) == 1
@@ -2494,7 +2494,7 @@ def test_mxfp8_nz_descale_graph(npu_operator, execution, byte_carrier):
     cpu_args, weights, attrs = make_inputs(2, 1, True, 1, 128, 64, 2)
     initial = cpu_args[11].clone()
     expected, observed = golden_with_observations(
-        quant_mla_prolog_golden, cpu_args, attrs
+        quant_mla_prolog1_golden, cpu_args, attrs
     )
     device_args = [value.npu() if value is not None else None for value in cpu_args]
     device_args[1:4] = [
@@ -2505,9 +2505,9 @@ def test_mxfp8_nz_descale_graph(npu_operator, execution, byte_carrier):
         for s in cpu_args[6:9]
     ]
     device_args[11].copy_(initial)
-    operator = module.quant_mla_prolog
+    operator = module.quant_mla_prolog1
     public = public_attributes(operator, attrs)
-    module.quant_mla_prolog_precheck(*device_args, **public)
+    module.quant_mla_prolog1_precheck(*device_args, **public)
     metadata = [
         (s.data_ptr(), s.dtype, tuple(s.shape), torch_npu.get_npu_format(s))
         for s in device_args[6:9]
@@ -2590,6 +2590,6 @@ def test_nz_weight_orientation(npu_operator, wm, weight_index):
         args[6:9] = [make_nz_weight_descale(v, torch_npu) for v in cpu[6:9]]
     args[weight_index] = torch_npu.npu_format_cast(weights[weight_index - 1].npu(), 29)
     with pytest.raises(ValueError):
-        module.quant_mla_prolog(
-            *args, **public_attributes(module.quant_mla_prolog, attrs)
+        module.quant_mla_prolog1(
+            *args, **public_attributes(module.quant_mla_prolog1, attrs)
         )

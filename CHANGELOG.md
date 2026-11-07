@@ -19,7 +19,7 @@
 - 【mega_recurrent_kda】迁入多 batch decode 融合算子：将 QKV、decay、beta、output-gate 投影、causal Conv1D + SiLU、Q/K 归一化、recurrent KDA、RMSNorm、output gating 和输出投影融合为一次 mixed AIC/AIV kernel 调用。
 - 【mega_recurrent_kda_replayssm】迁入 ReplaySSM verify 算子：将 QKV、decay、beta、gating 和输出投影融合为一次 mixed AIC/AIV kernel 调用。
 - 【commit_recurrent_kda_replayssm】迁入 ReplaySSM 提交算子：根据 Mega ReplaySSM 保存的 replay record，将每个 batch 已接受的 token 依次提交到递归状态。
-- 【quant_mla_prolog】迁入 AW1 MLA Prolog 算子，支持 BF16 非量化输出（C0）与 MXFP8 量化输出。
+- 【quant_mla_prolog1】迁入 AW1 MLA Prolog 算子，支持 BF16 非量化输出（C0）与 MXFP8 量化输出。
 
 #### 特性增强 Feature Enhancement
 - 【flash_kda】同步最新实现：适配 CANNBotDSL 0.7 前向路径，重构 packed32 `_cube_raw_l1_to_l0b` 为 reinterpret+mem_copy，并新增 `cube_raw_l1_to_l0a/b` 辅助路径。

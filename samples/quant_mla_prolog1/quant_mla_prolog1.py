@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""A5 quant_mla_prolog fused Kernel, Torch interface and Native export."""
+"""A5 quant_mla_prolog1 fused Kernel, Torch interface and Native export."""
 
 import json as _json
 import math as _math
@@ -53,7 +53,7 @@ from cannbotdsl.tensor import make_layout, reinterpret as _dsl_reinterpret, tile
 
 
 _NATIVE_DIRECTORY = _Path(__file__).resolve().parent / "_native"
-if __name__ == "quant_mla_prolog" and _NATIVE_DIRECTORY.is_dir():
+if __name__ == "quant_mla_prolog1" and _NATIVE_DIRECTORY.is_dir():
     _aot.register_directory(_NATIVE_DIRECTORY)
 
 
@@ -6554,7 +6554,7 @@ class _Cache:
                         )
 
 
-@kernel(profile=ProfileSpec(name="quant_mla_prolog", op_type="quant_mla_prolog"))
+@kernel(profile=ProfileSpec(name="quant_mla_prolog1", op_type="quant_mla_prolog1"))
 class _QuantMlaPrologKernel:
     def __init__(
         self,
@@ -7513,9 +7513,9 @@ class _QuantMlaPrologKernel:
 
 
 __all__ = [
-    "quant_mla_prolog",
-    "quant_mla_prolog_precheck",
-    "quant_mla_prolog_native",
+    "quant_mla_prolog1",
+    "quant_mla_prolog1_precheck",
+    "quant_mla_prolog1_native",
     "WQrQuantMode",
     "QkvQuantMode",
     "CacheMode",
@@ -8544,7 +8544,7 @@ def _cores(device, core_num=None):
 def _validate_quant_scale(quant_scale_kv):
     if _torch.npu.is_current_stream_capturing():
         raise RuntimeError(
-            "quant_mla_prolog_precheck cannot read quant_scale_kv during capture; "
+            "quant_mla_prolog1_precheck cannot read quant_scale_kv during capture; "
             "precheck quant_scale_kv outside capture"
         )
     value = float(quant_scale_kv.detach().cpu().item())
@@ -8554,7 +8554,7 @@ def _validate_quant_scale(quant_scale_kv):
     )
 
 
-def quant_mla_prolog_precheck(
+def quant_mla_prolog1_precheck(
     x,
     wqa,
     wqb,
@@ -8805,7 +8805,7 @@ def _execute_async(
 # Retain the registration owner across module reloads.
 _LIBRARY = globals().get("_LIBRARY")
 _TORCH_SCHEMA = (
-    "quant_mla_prolog(Tensor x, Tensor wqa, Tensor wqb, Tensor wkva, Tensor wkb, "
+    "quant_mla_prolog1(Tensor x, Tensor wqa, Tensor wqb, Tensor wkva, Tensor wkb, "
     "Tensor descale_x, Tensor descale_wqa, Tensor descale_wqb, Tensor descale_wkva, "
     "Tensor norm_weight_qa, Tensor norm_weight_kva, Tensor(a!) kv_cache, Tensor cache_index, "
     "Tensor? quant_scale_kv=None, Tensor? rope_sin=None, Tensor? rope_cos=None, *, "
@@ -8863,7 +8863,7 @@ def _fake(
 
 def _reject_functionalization(*args, **kwargs):
     raise RuntimeError(
-        "quant_mla_prolog requires a backend preserving the mutable cache op; "
+        "quant_mla_prolog1 requires a backend preserving the mutable cache op; "
         "functionalization with cache clone/copy-back is disabled"
     )
 
@@ -8945,36 +8945,36 @@ def _graph_fake(*args, **attrs):
 def _register_torch():
     global _LIBRARY
     registrations = (
-        ("quant_mla_prolog", _TORCH_SCHEMA, _execute_device, _fake),
+        ("quant_mla_prolog1", _TORCH_SCHEMA, _execute_device, _fake),
         (
-            "_quant_mla_prolog_graph",
-            _TORCH_SCHEMA.replace("quant_mla_prolog(", "_quant_mla_prolog_graph(", 1),
+            "_quant_mla_prolog1_graph",
+            _TORCH_SCHEMA.replace("quant_mla_prolog1(", "_quant_mla_prolog1_graph(", 1),
             _execute_graph,
             _graph_fake,
         ),
     )
-    existing = getattr(_torch.ops.cannbotdsl_quant_mla_prolog, "quant_mla_prolog", None)
+    existing = getattr(_torch.ops.cannbotdsl_quant_mla_prolog1, "quant_mla_prolog1", None)
     if existing is not None:
         for name, schema, _, _ in registrations:
-            registered = getattr(_torch.ops.cannbotdsl_quant_mla_prolog, name, None)
-            expected = _torch._C.parse_schema("cannbotdsl_quant_mla_prolog::" + schema)
+            registered = getattr(_torch.ops.cannbotdsl_quant_mla_prolog1, name, None)
+            expected = _torch._C.parse_schema("cannbotdsl_quant_mla_prolog1::" + schema)
             if registered is None or str(registered.default._schema) != str(expected):
                 raise RuntimeError(
-                    "quant_mla_prolog is already registered with another schema"
+                    "quant_mla_prolog1 is already registered with another schema"
                 )
         return
-    _LIBRARY = _torch.library.Library("cannbotdsl_quant_mla_prolog", "FRAGMENT")
+    _LIBRARY = _torch.library.Library("cannbotdsl_quant_mla_prolog1", "FRAGMENT")
     for name, schema, implementation, fake in registrations:
         _LIBRARY.define(schema)
         _LIBRARY.impl(name, implementation, "PrivateUse1")
-        _torch.library.register_fake("cannbotdsl_quant_mla_prolog::" + name)(fake)
-    _LIBRARY.impl("quant_mla_prolog", _reject_functionalization, "Functionalize")
+        _torch.library.register_fake("cannbotdsl_quant_mla_prolog1::" + name)(fake)
+    _LIBRARY.impl("quant_mla_prolog1", _reject_functionalization, "Functionalize")
 
 
 _register_torch()
 
 
-def quant_mla_prolog(
+def quant_mla_prolog1(
     x: _torch.Tensor,
     wqa: _torch.Tensor,
     wqb: _torch.Tensor,
@@ -9066,9 +9066,9 @@ def quant_mla_prolog(
         return_qr=return_qr,
     )
     dispatch = (
-        _torch.ops.cannbotdsl_quant_mla_prolog._quant_mla_prolog_graph.default
+        _torch.ops.cannbotdsl_quant_mla_prolog1._quant_mla_prolog1_graph.default
         if graph_execution
-        else _torch.ops.cannbotdsl_quant_mla_prolog.quant_mla_prolog.default
+        else _torch.ops.cannbotdsl_quant_mla_prolog1.quant_mla_prolog1.default
     )
     result = dispatch(*args, **attrs)
     if graph_execution and w_qr_quant_mode == WQrQuantMode.A8W8_MXFP8.value:
@@ -9076,7 +9076,7 @@ def quant_mla_prolog(
     return result
 
 
-def quant_mla_prolog_native(
+def quant_mla_prolog1_native(
     x: _torch.Tensor,
     wqa: _torch.Tensor,
     wqb: _torch.Tensor,
@@ -9275,8 +9275,8 @@ def _program_configs(profile):
     )
 
 
-@_aot.export("quant_mla_prolog")
-def _export_quant_mla_prolog():
+@_aot.export("quant_mla_prolog1")
+def _export_quant_mla_prolog1():
     """Export the same complete fused program used by the public operator."""
     path = _os.environ.get("CANNBOTDSL_QMP_PROFILES")
     profiles = _json.loads(_Path(path).read_text()) if path else _default_profiles()
@@ -9286,10 +9286,10 @@ def _export_quant_mla_prolog():
             pass
 
 
-for _entry in (quant_mla_prolog, quant_mla_prolog_native, quant_mla_prolog_precheck):
+for _entry in (quant_mla_prolog1, quant_mla_prolog1_native, quant_mla_prolog1_precheck):
     _entry.WQrQuantMode = WQrQuantMode
     _entry.QkvQuantMode = QkvQuantMode
     _entry.CacheMode = CacheMode
     _entry.RopeMode = RopeMode
 
-quant_mla_prolog.precheck = quant_mla_prolog_precheck
+quant_mla_prolog1.precheck = quant_mla_prolog1_precheck

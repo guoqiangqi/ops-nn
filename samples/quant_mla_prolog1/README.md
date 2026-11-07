@@ -1,4 +1,4 @@
-# quant_mla_prolog
+# quant_mla_prolog1
 
 ## 支持规格
 
@@ -19,13 +19,13 @@
 
 ## 算子接口
 
-`quant_mla_prolog` 接收量化激活、量化投影权重及 descale，支持非量化或量化的 Q/Cache 输出。
-以下为公开 Python 调用示例，枚举通过同一个 `quant_mla_prolog` 函数属性访问。
+`quant_mla_prolog1` 接收量化激活、量化投影权重及 descale，支持非量化或量化的 Q/Cache 输出。
+以下为公开 Python 调用示例，枚举通过同一个 `quant_mla_prolog1` 函数属性访问。
 
 ```python
-from quant_mla_prolog import quant_mla_prolog
+from quant_mla_prolog1 import quant_mla_prolog1
 
-q, descale_q, qr, descale_qr = quant_mla_prolog(
+q, descale_q, qr, descale_qr = quant_mla_prolog1(
     x,
     wqa,
     wqb,
@@ -43,12 +43,12 @@ q, descale_q, qr, descale_qr = quant_mla_prolog(
     rope_sin=rope_sin,
     rope_cos=rope_cos,
     norm_eps=1e-5,
-    w_qr_quant_mode=quant_mla_prolog.WQrQuantMode.A8W8_MXFP8,
-    qkv_quant_mode=quant_mla_prolog.QkvQuantMode.A16C16,
-    cache_mode=quant_mla_prolog.CacheMode.PA_BSND,
+    w_qr_quant_mode=quant_mla_prolog1.WQrQuantMode.A8W8_MXFP8,
+    qkv_quant_mode=quant_mla_prolog1.QkvQuantMode.A16C16,
+    cache_mode=quant_mla_prolog1.CacheMode.PA_BSND,
     qr_scale=1.0,
     kvr_scale=1.0,
-    rope_mode=quant_mla_prolog.RopeMode.ROPE_INTERLEAVE_HALF,
+    rope_mode=quant_mla_prolog1.RopeMode.ROPE_INTERLEAVE_HALF,
     return_qr=False,
 )
 ```
@@ -99,17 +99,17 @@ HiF8 权重 descale 仍为 `(1,N)` FP32 ND；`descale_x` 的要求不变。
 
 ### 属性与枚举
 
-枚举同时附加到 `quant_mla_prolog`、`quant_mla_prolog_native` 和 `quant_mla_prolog_precheck`；只导入主函数时可调用其 `precheck` 属性。`rope_mode` 编码为 0（不旋转）、1（交错配对）、2（前后半区配对）。
+枚举同时附加到 `quant_mla_prolog1`、`quant_mla_prolog1_native` 和 `quant_mla_prolog1_precheck`；只导入主函数时可调用其 `precheck` 属性。`rope_mode` 编码为 0（不旋转）、1（交错配对）、2（前后半区配对）。
 
 | 属性 | 类型与合法值 | 默认值 | 含义 |
 | --- | --- | --- | --- |
 | `norm_eps` | 转 FP32 后有限且严格大于 0，拒绝 bool | `1e-5` | QA/KV 两路 RMSNorm 共用 epsilon |
-| `w_qr_quant_mode` | `quant_mla_prolog.WQrQuantMode` | 必填 | 输入、投影权重和 QR 的量化模式 |
-| `qkv_quant_mode` | `quant_mla_prolog.QkvQuantMode` | 必填 | 最终 Q/Cache 量化模式 |
-| `cache_mode` | `quant_mla_prolog.CacheMode` | 必填 | Cache 物理地址映射 |
+| `w_qr_quant_mode` | `quant_mla_prolog1.WQrQuantMode` | 必填 | 输入、投影权重和 QR 的量化模式 |
+| `qkv_quant_mode` | `quant_mla_prolog1.QkvQuantMode` | 必填 | 最终 Q/Cache 量化模式 |
+| `cache_mode` | `quant_mla_prolog1.CacheMode` | 必填 | Cache 物理地址映射 |
 | `qr_scale` | 转 FP32 后有限，允许 0 和负数，拒绝 bool | `1.0` | QA RMSNorm 后、QR 量化前缩放 |
 | `kvr_scale` | 转 FP32 后有限，允许 0 和负数，拒绝 bool | `1.0` | KV RMSNorm 后缩放，**不缩放 KR** |
-| `rope_mode` | `quant_mla_prolog.RopeMode` | `ROPE_INTERLEAVE_HALF` | RoPE 变换方式 |
+| `rope_mode` | `quant_mla_prolog1.RopeMode` | `ROPE_INTERLEAVE_HALF` | RoPE 变换方式 |
 | `return_qr` | 严格 bool | `False` | 是否写出 QR 及其 descale，不改变主 Q 路径 |
 
 三个浮点属性在 Torch 分派前检查，均拒绝 bool、NaN、Inf 及 FP32 溢出；仅 `norm_eps` 额外拒绝 0、负数及 FP32 下溢为 0 的值。
@@ -117,20 +117,20 @@ HiF8 权重 descale 仍为 `(1,N)` FP32 ND；`descale_x` 的要求不变。
 
 | 枚举成员 | 内部编码 | 语义 |
 | --- | ---: | --- |
-| `quant_mla_prolog.WQrQuantMode.A8W8_MXFP8` | 1 | E4M3FN 数据，K 轴每 32 值共享 E8M0 descale |
-| `quant_mla_prolog.WQrQuantMode.A8W8_HIFLOAT8_PER_TENSOR` | 2 | HiF8 数据；激活 per-tensor、权重 per-channel FP32 descale |
-| `quant_mla_prolog.WQrQuantMode.A4W4_HIFLOAT4` | 3 | 枚举已定义，当前未实现，调用时报 `NotImplementedError` |
-| `quant_mla_prolog.QkvQuantMode.A16C16` | 0 | Q、KV、KR 均为 BF16 |
-| `quant_mla_prolog.QkvQuantMode.A16C8_KV_NOPE_FP8_E4M3_PER_TOKEN_GROUP_GROUP_SIZE_128_ROPE_BF16_SCALE_FLOAT_KV_CACHE_LAYOUT_N_NOPE_ROPE_SCALE` | 1 | Q 为 BF16；KV 按 token/group 动态量化，KR 为 BF16 |
-| `quant_mla_prolog.QkvQuantMode.A8C8_Q_FP8_E4M3_PER_TOKEN_HEAD_KV_FP8_E4M3_PER_TENSOR` | 2 | Q 按 token/head 动态量化；KV/KR 共用输入量化乘子 |
-| `quant_mla_prolog.QkvQuantMode.A8C8_QKV_HIFLOAT8_PER_TENSOR` | 3 | Q 全局 per-tensor 动态量化；KV/KR 共用输入量化乘子 |
-| `quant_mla_prolog.CacheMode.PA_BSND` / `PA_NZ` | 0 / 1 | 两种 Cache 物理地址映射 |
-| `quant_mla_prolog.RopeMode.NO_ROPE` | 0 | 不旋转，Dr=64 时位置编码部分直通 |
-| `quant_mla_prolog.RopeMode.ROPE_INTERLEAVE_HALF` | 1 | 交错偶/奇通道取对，输出前后半区 |
-| `quant_mla_prolog.RopeMode.ROPE_HALF` | 2 | 前后半区取对，输出前后半区 |
+| `quant_mla_prolog1.WQrQuantMode.A8W8_MXFP8` | 1 | E4M3FN 数据，K 轴每 32 值共享 E8M0 descale |
+| `quant_mla_prolog1.WQrQuantMode.A8W8_HIFLOAT8_PER_TENSOR` | 2 | HiF8 数据；激活 per-tensor、权重 per-channel FP32 descale |
+| `quant_mla_prolog1.WQrQuantMode.A4W4_HIFLOAT4` | 3 | 枚举已定义，当前未实现，调用时报 `NotImplementedError` |
+| `quant_mla_prolog1.QkvQuantMode.A16C16` | 0 | Q、KV、KR 均为 BF16 |
+| `quant_mla_prolog1.QkvQuantMode.A16C8_KV_NOPE_FP8_E4M3_PER_TOKEN_GROUP_GROUP_SIZE_128_ROPE_BF16_SCALE_FLOAT_KV_CACHE_LAYOUT_N_NOPE_ROPE_SCALE` | 1 | Q 为 BF16；KV 按 token/group 动态量化，KR 为 BF16 |
+| `quant_mla_prolog1.QkvQuantMode.A8C8_Q_FP8_E4M3_PER_TOKEN_HEAD_KV_FP8_E4M3_PER_TENSOR` | 2 | Q 按 token/head 动态量化；KV/KR 共用输入量化乘子 |
+| `quant_mla_prolog1.QkvQuantMode.A8C8_QKV_HIFLOAT8_PER_TENSOR` | 3 | Q 全局 per-tensor 动态量化；KV/KR 共用输入量化乘子 |
+| `quant_mla_prolog1.CacheMode.PA_BSND` / `PA_NZ` | 0 / 1 | 两种 Cache 物理地址映射 |
+| `quant_mla_prolog1.RopeMode.NO_ROPE` | 0 | 不旋转，Dr=64 时位置编码部分直通 |
+| `quant_mla_prolog1.RopeMode.ROPE_INTERLEAVE_HALF` | 1 | 交错偶/奇通道取对，输出前后半区 |
+| `quant_mla_prolog1.RopeMode.ROPE_HALF` | 2 | 前后半区取对，输出前后半区 |
 
 合法 `(qkv_quant_mode,w_qr_quant_mode)` 为 `(0,1)`、`(0,2)`、`(1,1)`、`(2,1)`、`(3,2)`。
-公开 Python 接口仅接受对应枚举实例，拒绝裸整数、字符串、bool 和其他枚举类型。`Dr=0` 必须显式指定 `quant_mla_prolog.RopeMode.NO_ROPE`。
+公开 Python 接口仅接受对应枚举实例，拒绝裸整数、字符串、bool 和其他枚举类型。`Dr=0` 必须显式指定 `quant_mla_prolog1.RopeMode.NO_ROPE`。
 禁用 RoPE 时 sin/cos 可同时为 `None`；传入时仍须成对满足 Shape/dtype，但不参与计算。
 
 ### 输出与Cache原地更新
@@ -157,7 +157,7 @@ mode 2/3 的 `quant_scale_kv` 是量化乘子：`payload=Quantize(value*quant_sc
 - 调用方须保证非负 `cache_index` 小于 `block_number*block_size` 且唯一，算子仅检查其 shape、dtype、device 和布局，不回读或校验索引数值。所有负 INT64 值仅跳过 Cache 写入，token 仍参与 Q/QR 和全局量化统计。
 - **T=0 仍校验接口元信息，在 Host 返回**；有效输出保留零长度维度，全局 HiF8 descale 为 `(0,)`。不回读设备值、不查询 Stream、不分配 Kernel workspace、不编译或启动 Kernel，Cache 不变。
 - 非空调用必须成功查询当前 Stream 核数配额；接口缺失、失败、非法值明确报错，零配额拒绝启动，不回退整卡核数。
-- Eager、Native 和图执行只校验元信息，不回读设备内容。索引数值合法性由调用方保证；非空输入启用 `quant_scale_kv` 时，调用方须先调用 `quant_mla_prolog.precheck` 检查其值，更新 scale 后须重新预检。更新输入后须建立流依赖。公开执行不以 Torch 小算子补算、Cache clone/copy-back 或隐式格式转换修复输入；不支持自动求导或功能化 Cache。
+- Eager、Native 和图执行只校验元信息，不回读设备内容。索引数值合法性由调用方保证；非空输入启用 `quant_scale_kv` 时，调用方须先调用 `quant_mla_prolog1.precheck` 检查其值，更新 scale 后须重新预检。更新输入后须建立流依赖。公开执行不以 Torch 小算子补算、Cache clone/copy-back 或隐式格式转换修复输入；不支持自动求导或功能化 Cache。
 
 ## 计算公式
 
@@ -252,30 +252,30 @@ MX 投影结果中有限非零且绝对值小于 $2^{-126}$ 的次正规数置�
 
 ## 统一调用接口与执行方式
 
-整网统一调用 `quant_mla_prolog(...)`，模块内部完成 Torch/Fake 注册及图分派。
+整网统一调用 `quant_mla_prolog1(...)`，模块内部完成 Torch/Fake 注册及图分派。
 执行方式、Native 加载配置、输入量化模式和 QKV 输出模式分别配置。
 
 | 执行方式 | 调用入口 | 当前配置 |
 | --- | --- | --- |
-| Eager | `quant_mla_prolog` | 检查元信息及设备值，有 D2H 同步成本 |
+| Eager | `quant_mla_prolog1` | 检查元信息及设备值，有 D2H 同步成本 |
 | Native require 部署 | 同一公开函数 | 设置 `CANNBOTDSL_NATIVE_BINARY_MODE=require`；缺少变体应报错，可配合 Eager/图模式 |
 | ACLGraph | 捕获预检后的同一公开函数 | 自动选择异步图入口；捕获/回放外保证设备值合法 |
-| NPUGraph-EX | `torch.compile(quant_mla_prolog, backend="npugraph_ex", ...)` | 固定 Shape/地址，关闭输入 staging |
+| NPUGraph-EX | `torch.compile(quant_mla_prolog1, backend="npugraph_ex", ...)` | 固定 Shape/地址，关闭输入 staging |
 
-Torch namespace 为 `cannbotdsl_quant_mla_prolog`，schema 使用整数序列化枚举，
-`Tensor(a!) kv_cache` 声明原地更新。Native 导出名为 `quant_mla_prolog`。
-低层 `quant_mla_prolog_native` 是显式异步直调入口，调用方负责设备值预检；该名称不代表二进制安装成功。
+Torch namespace 为 `cannbotdsl_quant_mla_prolog1`，schema 使用整数序列化枚举，
+`Tensor(a!) kv_cache` 声明原地更新。Native 导出名为 `quant_mla_prolog1`。
+低层 `quant_mla_prolog1_native` 是显式异步直调入口，调用方负责设备值预检；该名称不代表二进制安装成功。
 
 ### 公共输入准备（以下示例均复用）
 
-从仓库根目录运行，先设置 `export PYTHONPATH="$PWD/samples/quant_mla_prolog${PYTHONPATH:+:$PYTHONPATH}"`。
+从仓库根目录运行，先设置 `export PYTHONPATH="$PWD/samples/quant_mla_prolog1${PYTHONPATH:+:$PYTHONPATH}"`。
 准备匹配的 CANN、CANNBotDSL、Torch 和 torch_npu。设备初始化、输入构造和 NZ 转换在算子调用/捕获外完成。
 示例使用 MXFP8 输入、mode 0、PA_BSND 和 T=3，四个输出槽位始终固定。
 
 ```python
 import torch
 import torch_npu
-from quant_mla_prolog import quant_mla_prolog
+from quant_mla_prolog1 import quant_mla_prolog1
 
 torch.npu.set_device(0)
 device = torch.device("npu:0")
@@ -312,12 +312,12 @@ inputs = dict(
 )
 attrs = dict(
     norm_eps=1e-5,
-    w_qr_quant_mode=quant_mla_prolog.WQrQuantMode.A8W8_MXFP8,
-    qkv_quant_mode=quant_mla_prolog.QkvQuantMode.A16C16,
-    cache_mode=quant_mla_prolog.CacheMode.PA_BSND,
+    w_qr_quant_mode=quant_mla_prolog1.WQrQuantMode.A8W8_MXFP8,
+    qkv_quant_mode=quant_mla_prolog1.QkvQuantMode.A16C16,
+    cache_mode=quant_mla_prolog1.CacheMode.PA_BSND,
     qr_scale=1.0,
     kvr_scale=1.0,
-    rope_mode=quant_mla_prolog.RopeMode.ROPE_INTERLEAVE_HALF,
+    rope_mode=quant_mla_prolog1.RopeMode.ROPE_INTERLEAVE_HALF,
     return_qr=False,
 )
 ```
@@ -340,29 +340,29 @@ scale_nz = torch_npu.npu_format_cast(
 ### Eager 调用
 
 ```python
-quant_mla_prolog.precheck(**inputs, **attrs)
-q, descale_q, qr, descale_qr = quant_mla_prolog(**inputs, **attrs)
+quant_mla_prolog1.precheck(**inputs, **attrs)
+q, descale_q, qr, descale_qr = quant_mla_prolog1(**inputs, **attrs)
 torch.npu.synchronize()
 assert q.shape == (T, N, 512 + Dr)
 assert descale_q.shape == qr.shape == descale_qr.shape == (0,)
 ```
 
-Cache 原地更新，不另返回。`quant_mla_prolog.precheck` 接收相同输入和属性，返回 `None`；不回读或校验 `cache_index` 数值。非空输入时仅回读启用的 `quant_scale_kv`，拒绝非有限值和负数，不启动融合 Kernel，也不修改 Cache。计算入口要求索引和 scale 已合法，不重复回读；T=0 或未启用 `quant_scale_kv` 时，预检仅校验元信息。
+Cache 原地更新，不另返回。`quant_mla_prolog1.precheck` 接收相同输入和属性，返回 `None`；不回读或校验 `cache_index` 数值。非空输入时仅回读启用的 `quant_scale_kv`，拒绝非有限值和负数，不启动融合 Kernel，也不修改 Cache。计算入口要求索引和 scale 已合法，不重复回读；T=0 或未启用 `quant_scale_kv` 时，预检仅校验元信息。
 
 ### Native require 部署（调用函数不变）
 
-生产文件保留 `@cannbotdsl.aot.export("quant_mla_prolog")`，导出与运行共用完整融合程序和配置构造。
+生产文件保留 `@cannbotdsl.aot.export("quant_mla_prolog1")`，导出与运行共用完整融合程序和配置构造。
 通过框架 AOT 构建接口收集该模块，不另维护算子专用打包脚本：
 
 ```python
 from cannbotdsl.aot import build
 
 build(
-    collectors="samples/quant_mla_prolog",
-    pattern="quant_mla_prolog.py",
+    collectors="samples/quant_mla_prolog1",
+    pattern="quant_mla_prolog1.py",
     target="dav-3510",
-    output="samples/quant_mla_prolog/_native",
-    operators=["quant_mla_prolog"],
+    output="samples/quant_mla_prolog1/_native",
+    operators=["quant_mla_prolog1"],
 )
 ```
 
@@ -376,10 +376,10 @@ export PYTHONPATH="/absolute/deployment-directory${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
 ```python
-from quant_mla_prolog import quant_mla_prolog
+from quant_mla_prolog1 import quant_mla_prolog1
 
-quant_mla_prolog.precheck(**inputs, **attrs)
-q, descale_q, qr, descale_qr = quant_mla_prolog(**inputs, **attrs)
+quant_mla_prolog1.precheck(**inputs, **attrs)
+q, descale_q, qr, descale_qr = quant_mla_prolog1(**inputs, **attrs)
 torch.npu.synchronize()
 ```
 
@@ -393,12 +393,12 @@ torch.npu.synchronize()
 
 ```python
 # 图外预检并完成编译/准备，这次调用也会更新 Cache。
-quant_mla_prolog.precheck(**inputs, **attrs)
-prepared = quant_mla_prolog(**inputs, **attrs)
+quant_mla_prolog1.precheck(**inputs, **attrs)
+prepared = quant_mla_prolog1(**inputs, **attrs)
 torch.npu.synchronize()
 graph = torch.npu.NPUGraph()
 with torch.npu.graph(graph):
-    graph_outputs = quant_mla_prolog(**inputs, **attrs)
+    graph_outputs = quant_mla_prolog1(**inputs, **attrs)
 graph.replay()
 torch.npu.synchronize()
 q, descale_q, qr, descale_qr = graph_outputs
@@ -412,11 +412,11 @@ q, descale_q, qr, descale_qr = graph_outputs
 ### NPUGraph-EX 调用
 
 ```python
-quant_mla_prolog.precheck(**inputs, **attrs)
-quant_mla_prolog(**inputs, **attrs)
+quant_mla_prolog1.precheck(**inputs, **attrs)
+quant_mla_prolog1(**inputs, **attrs)
 torch.npu.synchronize()
 compiled = torch.compile(
-    quant_mla_prolog,
+    quant_mla_prolog1,
     backend="npugraph_ex",
     fullgraph=True,
     dynamic=False,
@@ -434,7 +434,7 @@ torch.npu.synchronize()
 ## 测试
 
 ```bash
-python -m pytest -v test/quant_mla_prolog/test_quant_mla_prolog.py
+python -m pytest -v test/quant_mla_prolog1/test_quant_mla_prolog1.py
 ```
 
 包含以下 7 个 Eager Case，每例调用目标算子一次：
@@ -474,13 +474,13 @@ PA_BSND、PA_NZ 与所有 QKV 量化模式均按实际首轴跨度原地写入�
 从仓库根目录，在已激活 CANN / CANNBotDSL 的环境下执行：
 
 ```bash
-python net/native_package/build.py --operator quant_mla_prolog --target dav-3510
+python net/native_package/build.py --operator quant_mla_prolog1 --target dav-3510
 ```
 
 打包器复用上述 AOT 导出入口，将源码与 `_native` 一同放入 `ops` 包，
-产物位于 `net/native_package/output/operators/quant_mla_prolog/wheels/`。
-安装后从 `ops.quant_mla_prolog` 导入。同一环境同时使用两个算子时，
-用 `--operators mla_prolog_v4 quant_mla_prolog` 联合构建；两个单算子 wheel
+产物位于 `net/native_package/output/operators/quant_mla_prolog1/wheels/`。
+安装后从 `ops.quant_mla_prolog1` 导入。同一环境同时使用两个算子时，
+用 `--operators mla_prolog_v4 quant_mla_prolog1` 联合构建；两个单算子 wheel
 沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../net/native_package/README.md)。
 
 HiF8 两方比较将设备输出与普通 Golden 的 HiF8 编码分别解码为 FP32，再按 ULP 规则比较；不再使用普通 Golden 量化前中间值。ULP 公式、门限、特殊值处理及三方比较规则不变。
