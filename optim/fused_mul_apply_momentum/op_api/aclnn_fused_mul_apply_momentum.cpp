@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_fused_mul_apply_momentum.h"
+#include "op_api/aclnn_util.h"
 #include "fused_mul_apply_momentum.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -137,10 +138,11 @@ aclnnStatus CheckParams(const std::array<const aclTensor*, 6>& inputs)
 } // namespace
 
 extern "C" {
-aclnnStatus aclnnFusedMulApplyMomentumGetWorkspaceSize(aclTensor* varRef, aclTensor* accumRef, const aclTensor* lr,
-                                                       const aclTensor* x1, const aclTensor* momentum,
-                                                       const aclTensor* x2, bool useNesterov, bool useLocking,
-                                                       uint64_t* workspaceSize, aclOpExecutor** executor)
+ACLNN_API aclnnStatus aclnnFusedMulApplyMomentumGetWorkspaceSize(aclTensor* varRef, aclTensor* accumRef,
+                                                                 const aclTensor* lr, const aclTensor* x1,
+                                                                 const aclTensor* momentum, const aclTensor* x2,
+                                                                 bool useNesterov, bool useLocking,
+                                                                 uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnFusedMulApplyMomentum, DFX_IN(varRef, accumRef, lr, x1, momentum, x2, useNesterov, useLocking),
                    DFX_OUT(varRef, accumRef));
@@ -177,8 +179,8 @@ aclnnStatus aclnnFusedMulApplyMomentumGetWorkspaceSize(aclTensor* varRef, aclTen
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnFusedMulApplyMomentum(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                       aclrtStream stream)
+ACLNN_API aclnnStatus aclnnFusedMulApplyMomentum(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                                 aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnFusedMulApplyMomentum);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

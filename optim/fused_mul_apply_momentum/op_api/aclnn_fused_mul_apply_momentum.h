@@ -11,17 +11,14 @@
 #ifndef ACLNN_FUSED_MUL_APPLY_MOMENTUM_H_
 #define ACLNN_FUSED_MUL_APPLY_MOMENTUM_H_
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
-ACLNN_API aclnnStatus aclnnFusedMulApplyMomentumGetWorkspaceSize(aclTensor* varRef, aclTensor* accumRef,
-                                                                 const aclTensor* lr, const aclTensor* x1,
-                                                                 const aclTensor* momentum, const aclTensor* x2,
-                                                                 bool useNesterov, bool useLocking,
-                                                                 uint64_t* workspaceSize, aclOpExecutor** executor);
-ACLNN_API aclnnStatus aclnnFusedMulApplyMomentum(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                                 aclrtStream stream);
+ACL_FUNC_VISIBILITY aclnnStatus aclnnFusedMulApplyMomentumGetWorkspaceSize(
+    aclTensor* varRef, aclTensor* accumRef, const aclTensor* lr, const aclTensor* x1, const aclTensor* momentum,
+    const aclTensor* x2, bool useNesterov, bool useLocking, uint64_t* workspaceSize, aclOpExecutor** executor);
+ACL_FUNC_VISIBILITY aclnnStatus aclnnFusedMulApplyMomentum(void* workspace, uint64_t workspaceSize,
+                                                           aclOpExecutor* executor, aclrtStream stream);
 #ifdef __cplusplus
 }
 #endif
