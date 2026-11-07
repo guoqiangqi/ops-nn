@@ -17,9 +17,9 @@
 #include "rotate_quant_tiling_data.h"
 #include "blaze/rotate_quant_tbmm_kernel.h"
 
-// The retained grouped route is only available on the dual-AIV platform.
+// Grouped mode remains available only on the dual-AIV platform.
 #if !defined(__NPU_ARCH__) || ((__NPU_ARCH__ != 9201) && (__NPU_ARCH__ != 9202))
-#include "blaze/rotate_quant_blaze_kernel.h"
+#include "blaze/rotate_quant_grouped_kernel.h"
 #endif
 
 using namespace AscendC;
@@ -44,12 +44,7 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
     }
 #if !defined(__NPU_ARCH__) || ((__NPU_ARCH__ != 9201) && (__NPU_ARCH__ != 9202))
     if (TILING_KEY_IS(1)) {
-        __gm__ uint8_t* userWorkspace = GetUserWorkspace(workSpace);
-        if (userWorkspace == nullptr) {
-            return;
-        }
-        RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor, true>(
-            x, rot, alpha, y, scale, userWorkspace, tilingData, groupList);
+        RotateQuantGroupedKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE>(x, rot, alpha, y, scale, groupList, tilingData);
     }
 #endif
 }

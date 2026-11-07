@@ -645,7 +645,9 @@ INSTANTIATE_TEST_SUITE_P(RotateQuantHif4TensorApiResourceCases, TilingRotateQuan
 
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType, ge::DataType groupDtype,
                                ge::graphStatus expected, bool hasAlpha = true, const string& socVersion = "Ascend950",
-                               int64_t k = 32, int64_t rotSlices = 0, int64_t ratio = 3)
+                               int64_t k = 32, int64_t rotSlices = 0, int64_t ratio = 3,
+                               const map<string, uint64_t>& resources = map<string, uint64_t>(), int64_t m = 29,
+                               uint32_t expectedUbStages = 2, uint32_t expectedML1 = 0)
 {
     RotateQuantArch35Data test_params;
     test_params.compile_info = COMPILE_INFO_950;
@@ -658,14 +660,20 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         test_params.compile_info.replace(test_params.compile_info.find(oldCores), oldCores.size(),
                                          "\"vector_core_cnt\": 32");
     }
+    for (const auto& resource : resources) {
+        const string key = "\"" + resource.first + "\": ";
+        const size_t begin = test_params.compile_info.find(key) + key.size();
+        const size_t end = test_params.compile_info.find_first_of(",}", begin);
+        test_params.compile_info.replace(begin, end - begin, to_string(resource.second));
+    }
     const int64_t n = ratio * k;
-    test_params.x_shape = gert::StorageShape({29, n}, {29, n});
+    test_params.x_shape = gert::StorageShape({m, n}, {m, n});
     test_params.rot_shape = gert::StorageShape({rotNum, k, k}, {rotNum, k, k});
     if (rotSlices != 0) {
         test_params.rot_shape = gert::StorageShape({rotNum, rotSlices, k, k}, {rotNum, rotSlices, k, k});
     }
-    test_params.y_shape = gert::StorageShape({29, n}, {29, n});
-    test_params.scale_shape = gert::StorageShape({29, (n + 63) / 64, 2}, {29, (n + 63) / 64, 2});
+    test_params.y_shape = gert::StorageShape({m, n}, {m, n});
+    test_params.scale_shape = gert::StorageShape({m, (n + 63) / 64, 2}, {m, (n + 63) / 64, 2});
     test_params.expect_status = expected;
     gert::StorageShape alpha_shape = {{1}, {1}};
     gert::StorageShape group_shape = {{groupNum}, {groupNum}};
@@ -763,19 +771,32 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         EXPECT_EQ(data->groupMode, 1);
         auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
         ASSERT_NE(workspaceSizes, nullptr);
-        EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES +
-                                      static_cast<size_t>(data->M) * data->N * sizeof(float));
-        EXPECT_EQ(data->ubStageCount, 1);
+        EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES);
+        EXPECT_EQ(data->ubStageCount, expectedUbStages);
+        EXPECT_EQ(data->aivNumRatio, 2);
         EXPECT_EQ(data->groupNum, groupNum);
         EXPECT_EQ(data->groupListType, groupType);
         EXPECT_EQ(data->B, rotSlices != 0 ? ratio : 1);
         EXPECT_EQ(data->hasAlpha, hasAlpha);
         EXPECT_EQ(data->nKRatio, ratio);
         EXPECT_GT(data->mL1, 0);
+        if (expectedML1 != 0) {
+            EXPECT_EQ(data->mL1, expectedML1);
+        }
         EXPECT_LE(data->mL1 * data->K, 16384);
-        EXPECT_LE(data->baseK * data->baseN * 2, 65536 / 2);
+        const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
+        EXPECT_LE(2 * (alignedM * data->K * 2 + static_cast<uint64_t>(data->K) * data->K * 2),
+                  stoull(aicore_spec.at("l1_size")));
+        EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
+        EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
+        EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2,
+                  stoull(aicore_spec.at("l0_b_size")) / 2);
+        EXPECT_LE(data->ubStageCount * (52736UL + static_cast<uint64_t>(data->mL1) * 32),
+                  stoull(aicore_spec.at("ub_size")));
         if (k == 256) {
-            EXPECT_EQ(data->baseK, 64);
+            if (resources.count("L0B_SIZE") == 0) {
+                EXPECT_EQ(data->baseK, 64);
+            }
             EXPECT_LE(data->mL1, 64);
         }
         EXPECT_EQ(tiling_context->GetBlockDim(), 32);
@@ -801,6 +822,55 @@ TEST(RotateQuantGroupedTiling, MissingAlphaDoesNotAliasGroupList)
             CheckGroupedTiling(groupNum, groupNum, groupType, ge::DT_INT64, ge::GRAPH_SUCCESS, false);
         }
     }
+}
+
+TEST(RotateQuantGroupedTiling, TensorApiWorkspaceAndResourceBoundaries)
+{
+    struct ResourceBoundary {
+        const char* name;
+        uint64_t bytes;
+        bool succeeds;
+        uint32_t stages;
+    };
+    for (int64_t k : {32, 64, 128, 256}) {
+        for (bool multiRot : {false, true}) {
+            const int64_t slices = multiRot ? 3 : 0;
+            const ResourceBoundary ubBoundaries[] = {
+                {"UB_SIZE", 53248, true, 1},
+                {"UB_SIZE", 53247, false, 0},
+                {"UB_SIZE", 106496, true, 2},
+                {"UB_SIZE", 106495, true, 1},
+            };
+            for (const auto& boundary : ubBoundaries) {
+                CheckGroupedTiling(7, 7, 1, ge::DT_INT64, boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED,
+                                   false, "Ascend950", k, slices, 3, {{boundary.name, boundary.bytes}},
+                                   29, boundary.stages, 16);
+            }
+            // Large groups keep the capacity-limited tile and launch all Cube cores.
+            CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", k, slices, 3,
+                               {}, 32769, 2, 16384 / k);
+            if (k != 128) {
+                continue;
+            }
+            const ResourceBoundary cubeBoundaries[] = {
+                {"L1_SIZE", 73728, true, 2}, {"L1_SIZE", 73727, false, 0},
+                {"L0A_SIZE", 8192, true, 2}, {"L0A_SIZE", 8191, false, 0},
+                {"L0B_SIZE", 8192, true, 2}, {"L0B_SIZE", 8191, false, 0},
+                {"L0C_SIZE", 16384, true, 2}, {"L0C_SIZE", 16383, false, 0},
+            };
+            for (const auto& boundary : cubeBoundaries) {
+                CheckGroupedTiling(7, 7, 1, ge::DT_INT64, boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED,
+                                   false, "Ascend950", k, slices, 3, {{boundary.name, boundary.bytes}},
+                                   29, boundary.stages, 16);
+            }
+        }
+    }
+}
+
+TEST(RotateQuantGroupedTiling, StageCapacityDoesNotRequireExactGroupTaskCount)
+{
+    // Even this one-row case keeps the capacity-selected pipeline and full-core launch.
+    CheckGroupedTiling(1, 1, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", 32, 0, 1, {}, 1, 2, 16);
 }
 
 TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)

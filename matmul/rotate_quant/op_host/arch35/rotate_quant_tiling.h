@@ -90,10 +90,8 @@ protected:
     ge::graphStatus ValidateScaleShape(const gert::Shape& mxscaleShape, const gert::Shape& scaleShape);
     void PrintTilingData();
     ge::graphStatus CalcTilingData();
-    bool IsOrdinaryTensorApi() const;
     bool IsHiFloat4Output() const;
     uint64_t GetEpilogueWorkspaceBytes(uint32_t maxRows) const;
-    bool SetTensorApiBaseBlockTiling();
     bool SetBaseBlockTiling();
     bool SetMatmulTiling();
     void SetUbStageCount();
