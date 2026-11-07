@@ -617,7 +617,8 @@ ge::graphStatus TilingGroupNormGrad(gert::TilingContext* context)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormGradCompileInfo>();
     if (compileInfo->isRegBase) {
-        // regbase 场景由注册路由机制按优先级调度（empty=100 优先，mix=200 兜底）
+        // regbase 场景由注册路由机制按优先级调度（empty=100 → BatchGroupFullLoad=110 →
+        // BatchGroupRecompute=120 → mix=200 兜底，2026-11-04 按模板定位重设路由）
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     context->SetScheduleMode(SCHEDULE_MODE);
@@ -647,10 +648,10 @@ ge::graphStatus TilingPrepareForGroupNormGrad(gert::TilingParseContext* context)
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
     OP_TILING_CHECK((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
                     return ge::GRAPH_FAILED);
-    compileInfo->vectorLen = Ops::Base::GetVRegSize(context);
-    OP_TILING_CHECK((compileInfo->vectorLen <= 0),
+    compileInfo->vectorLenBytes = Ops::Base::GetVRegSize(context);
+    OP_TILING_CHECK((compileInfo->vectorLenBytes <= 0),
                     OP_LOGE(context->GetNodeName(), "Get vector Length failed, vector Length: %u",
-                            static_cast<uint32_t>(compileInfo->vectorLen)),
+                            static_cast<uint32_t>(compileInfo->vectorLenBytes)),
                     return ge::GRAPH_FAILED);
     compileInfo->blockSize = Ops::Base::GetUbBlockSize(context);
     OP_TILING_CHECK((compileInfo->blockSize <= 0),
