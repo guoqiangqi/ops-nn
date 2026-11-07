@@ -155,12 +155,30 @@ class _TfCompetitor:
         self.narrow_range = False if narrow_range is None else bool(narrow_range)
 
     def __call__(self, gradients, x, min, max, **kwargs):
+        # issue #58: the CI golden environment runs tf/torch in isolated containers, so this
+        # function must not hard-require both frameworks at once. tensorflow is the only hard
+        # dependency: when it is missing (torch-only container) the ImportError propagates and
+        # TTK maps it to "third_party unavailable" (cross_check GOLDEN_FAILURE) without blocking
+        # case execution. torch.Tensor -> numpy conversion is duck-typed with a guarded fallback
+        # import (the pre-!277 golden _to_np_array discipline), so the tf endpoint (no torch)
+        # executes this competitor natively.
         import tensorflow as tf
-        import torch
 
         def arr(value):
-            if isinstance(value, torch.Tensor):
-                value = value.detach().cpu().numpy()
+            if isinstance(value, np.ndarray):
+                return value
+            if hasattr(value, "numpy"):  # tf.Tensor (CPU); torch CPU tensor
+                try:
+                    return value.numpy()
+                except Exception:
+                    pass
+            try:
+                import torch
+
+                if isinstance(value, torch.Tensor):
+                    return value.detach().cpu().numpy()
+            except Exception:
+                pass
             return np.asarray(value)
 
         return tf.quantization.fake_quant_with_min_max_vars_per_channel_gradient(
