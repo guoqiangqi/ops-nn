@@ -372,6 +372,9 @@ aclnnStatus aclnnInplaceThreshold(
 
 ## 约束说明
 
+- `aclnnThreshold`和`aclnnInplaceThreshold`接口要求提供 `value`；仅 GE IR 接口支持省略 `value`。
+- GE IR 下，`threshold` 必须为 shape `(1,)` 的单元素张量；`value` 存在时也必须为 shape `(1,)`，省略时公式中的替换值为 `0`。
+
 - 确定性计算：
   - aclnnThreshold&aclnnInplaceThreshold默认确定性实现。
 
