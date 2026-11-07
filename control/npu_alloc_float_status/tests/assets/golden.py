@@ -33,14 +33,16 @@ Registration keys:
     analysis but never delivered (the build excludes aclnn); kept
     registered for name continuity with historical test assets
   - "npu_device.gen_npu_ops.npu_alloc_float_status": official 2.x TF
-    plugin-op api_name key, consumed by the tf e2e guard lane
+    plugin-op api_name key, consumed by the tf e2e guard lane; its
+    golden is computed with the TensorFlow API (tf.zeros) so the tf
+    lane compares against a tf-native reference
 """
 
 __spec__ = {
     "npu_alloc_float_status": "NpuAllocFloatStatusTestSpec",
     "NPUAllocFloatStatus": "NpuAllocFloatStatusTestSpec",
     "aclnnNPUAllocFloatStatus": "AclnnNPUAllocFloatStatusTestSpec",
-    "npu_device.gen_npu_ops.npu_alloc_float_status": "NpuAllocFloatStatusTestSpec",
+    "npu_device.gen_npu_ops.npu_alloc_float_status": "TfNpuAllocFloatStatusTestSpec",
 }
 
 # Bitwise comparison contract for the constant-zero output:
@@ -81,24 +83,6 @@ class NpuAllocFloatStatusTestSpec:
         result = _torch_compute()
         return [result.detach().cpu().numpy()]
 
-    class ThirdPartyImpl:
-        """Torch third-party provider.
-
-        Although the default tolerance is binary_equal (bit-exact), a
-        provider is still declared so performance collection can dispatch
-        the computation to a remote XPU endpoint. The call ignores its
-        kwargs because the operator has no inputs; the output shape and
-        dtype are baked into the provider itself.
-        """
-
-        def __init__(self, **kwargs):
-            pass
-
-        def __call__(self, **kwargs):
-            result = _torch_compute()
-            return [result]
-
-    third_party = {"torch": ThirdPartyImpl}
     tolerance = _TOLERANCE
 
 
@@ -114,5 +98,33 @@ class AclnnNPUAllocFloatStatusTestSpec:
         """Return [torch.zeros(8, float32)] as the expected output."""
         result = _torch_compute()
         return [result]
+
+    tolerance = _TOLERANCE
+
+
+class TfNpuAllocFloatStatusTestSpec:
+    """TF TestSpec for the official plugin-op api_name key.
+
+    The tf e2e lane dispatches on the npu_device plugin-op api name, so
+    its golden is computed with the TensorFlow API. The operator is a
+    constant zero fill: output shape=(8,), dtype=float32, all zeros,
+    compared with binary_equal (bit-exact). tensorflow is imported
+    lazily inside the function so that loading this module never
+    imports a framework at module scope.
+    """
+
+    def golden(**kwargs):
+        """Return [tf.zeros([8], float32)] converted to a numpy array.
+
+        Accepts **kwargs for framework metadata (dtype, shape, format,
+        etc.) but ignores all of them since the output is fixed. The
+        numpy conversion is lossless (float32 to float32 memory copy),
+        so the returned array is bit-identical to the constant-zero
+        output.
+        """
+        import tensorflow as tf
+
+        result = tf.zeros([8], dtype=tf.float32)
+        return [result.numpy()]
 
     tolerance = _TOLERANCE
