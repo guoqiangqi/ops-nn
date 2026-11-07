@@ -183,6 +183,14 @@ commit_recurrent_kda_replayssm:
   options:
     - commit_recurrent_kda_replayssm
 
+quant_mla_prolog:
+  module: True
+  src:
+    - samples/quant_mla_prolog
+    - test/quant_mla_prolog
+  options:
+    - quant_mla_prolog
+
 quant_mla_prolog1:
   module: True
   src:
