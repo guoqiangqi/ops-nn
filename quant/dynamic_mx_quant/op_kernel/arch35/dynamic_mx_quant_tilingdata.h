@@ -22,32 +22,13 @@
 struct DynamicMxQuantNvfp4TilingData {
     int64_t rows{0};
     int64_t k{0};
-    int64_t blocks{0};
     int64_t scaleStride{0};
-    int64_t totalTasks{0};
-    int64_t tasksPerCore{0};
-    int64_t formerCoreNum{0};
-    int64_t tasksPerRow{0};
     int64_t ubBlockNum{0};
-    int64_t isDense{0};
+    int64_t rowTiles{1};
+    int64_t columnTiles{1};
     int64_t roundMode{4};
     float maxLowBound{0};
 };
-
-struct DynamicMxQuantNvfp4Block16TilingData {
-    DynamicMxQuantNvfp4TilingData legacy{};
-    int64_t layoutMode{0}; // 1: flat block16; 2: padded rows.
-    int64_t rowPitch{0};
-    int64_t blocksPerPaddedRow{0};
-    int64_t rowsPerBatch{0};
-    int64_t scaleSlotBytes{0};
-};
-static_assert(std::is_standard_layout<DynamicMxQuantNvfp4Block16TilingData>::value, "standard layout");
-static_assert(offsetof(DynamicMxQuantNvfp4Block16TilingData, legacy) == 0, "legacy prefix");
-static_assert(sizeof(DynamicMxQuantNvfp4TilingData) == 96, "legacy ABI");
-static_assert(offsetof(DynamicMxQuantNvfp4TilingData, isDense) == 72, "legacy sentinel offset");
-static_assert(offsetof(DynamicMxQuantNvfp4TilingData, maxLowBound) == 88, "legacy low bound offset");
-static_assert(offsetof(DynamicMxQuantNvfp4Block16TilingData, layoutMode) == 96, "extension offset");
 
 struct DynamicMxQuantTilingData {
     int64_t totalCoreNum{0};

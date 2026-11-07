@@ -150,16 +150,9 @@ __global__ __aicore__ void dynamic_mx_quant(GM_ADDR x, GM_ADDR y, GM_ADDR mxScal
         if constexpr ((IsSame<DTYPE_X, half>::value || IsSame<DTYPE_X, bfloat16_t>::value) &&
                       IsSame<DTYPE_Y, fp4x2_e2m1_t>::value) {
             GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantNvfp4TilingData, tilingData, tiling);
-            if (tilingData.isDense == 2) {
-                GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantNvfp4Block16TilingData, block16Data, tiling);
-                DynamicMxQuantTailAxisNvfp4Block16<DTYPE_X> op;
-                op.Init(x, y, mxScale, &block16Data);
-                op.template Process<roundMode>();
-            } else {
-                DynamicMxQuantTailAxisNvfp4<DTYPE_X> op;
-                op.Init(x, y, mxScale, &tilingData);
-                op.template Process<roundMode>();
-            }
+            DynamicMxQuantTailAxisNvfp4<DTYPE_X> op;
+            op.Init(x, y, mxScale, &tilingData);
+            op.template Process<roundMode>();
         }
     } else if constexpr (optiMode == TPL_TAIL_AXIS_QUANT_OPTI) {
         RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, scaleAlg>(x, y, mxScale, tiling);

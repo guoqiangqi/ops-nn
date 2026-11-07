@@ -735,92 +735,50 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
         }
         const int64_t blocks = Ops::Base::CeilDiv(width, int64_t(16));
 
-        // Use block16 layouts for non-32-aligned rows when the UB and index limits allow them.
-        if (width > 0 && rows > 0 && width % 32 != 0 && width <= int64_t(0xffffffffU) / 2) {
-            const bool flat = width % 16 == 0;
-            const int64_t pitch = Ops::Base::CeilAlign(width, int64_t(64));
-            const int64_t paddedBlocks = pitch / 16;
-            const int64_t budget = flat ? 90 : 88;
-            const int64_t capacity = (tilingParam.ubSize - 4096) / budget / 64 * 64;
-            const bool validCapacity = capacity >= 64 && capacity <= 32767 && blocks + 2 * capacity < 65536;
-            if (validCapacity && (flat || paddedBlocks <= capacity)) {
-                auto* ext = context->GetTilingData<DynamicMxQuantNvfp4Block16TilingData>();
-                OP_CHECK_NULL_WITH_CONTEXT(context, ext);
-                *ext = DynamicMxQuantNvfp4Block16TilingData{};
-                auto& data = ext->legacy;
-                data.k = width;
-                data.rows = rows;
-                data.blocks = blocks;
-                data.scaleStride = Ops::Base::CeilAlign(blocks, int64_t(2));
-                data.tasksPerRow = flat ? Ops::Base::CeilDiv(blocks, int64_t(32)) : 1;
-                data.totalTasks = flat ? Ops::Base::CeilDiv(rows * blocks, int64_t(32)) : rows;
-                const int64_t cores = std::max(int64_t(1), std::min(data.totalTasks, tilingParam.totalCoreNum));
-                data.tasksPerCore = data.totalTasks / cores;
-                data.formerCoreNum = data.totalTasks % cores;
-                data.ubBlockNum = capacity;
-                data.isDense = 2;
-                data.roundMode = tilingParam.roundMode;
-                data.maxLowBound = tilingParam.maxLowBound;
-                ext->layoutMode = flat ? 1 : 2;
-                ext->rowPitch = pitch;
-                ext->blocksPerPaddedRow = paddedBlocks;
-                ext->rowsPerBatch = flat ? 0 : std::min(capacity / paddedBlocks, int64_t(65535));
-                ext->scaleSlotBytes = flat ? 2 * capacity : capacity;
-                context->SetBlockDim(cores);
-                context->SetTilingKey(GET_TPL_TILING_KEY(TPL_TAIL_AXIS_NVFP4, TPL_SCALE_ALG_NVFP4,
-                                                         static_cast<uint64_t>(tilingParam.roundMode),
-                                                         TPL_NOT_CARE_SCALE));
-                auto* workspace = context->GetWorkspaceSizes(1);
-                OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
-                workspace[0] = tilingParam.workspaceSize;
-                std::string fullSoc;
-                context->GetPlatformInfo()->GetPlatformRes("version", "SoC_version", fullSoc);
-                OP_LOGI(context->GetNodeName(),
-                        "NVFP4_BLOCK16 fullSoc=%s sentinel=%ld mode=%ld rows=%ld k=%ld blocks=%ld cores=%ld "
-                        "tasks=%ld ubBlocks=%ld rowPitch=%ld batchRows=%ld scaleSlotBytes=%ld",
-                        fullSoc.c_str(), data.isDense, ext->layoutMode, rows, width, blocks, cores, data.totalTasks,
-                        capacity, pitch, ext->rowsPerBatch, ext->scaleSlotBytes);
-                return ge::GRAPH_SUCCESS;
-            }
-        }
-
-        // Other inputs use the general dense or segmented-row layout.
+        // One row/column grid covers every tail width. A column unit is 512
+        // elements; only each UB tile's right edge is padded, never the GM input.
         auto* data = context->GetTilingData<DynamicMxQuantNvfp4TilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, data);
-        data->k = width;
+        *data = DynamicMxQuantNvfp4TilingData{};
         data->rows = rows;
-        data->blocks = blocks;
+        data->k = width;
         data->scaleStride = Ops::Base::CeilAlign(blocks, int64_t(2));
-        // One task owns 32 block16 groups, so dense x/y/scale core starts
-        // are all 32-byte aligned. Non-dense rows keep their own tail block.
-        constexpr int64_t blocksPerTask = 32;
-        data->isDense = (data->k % 32 == 0);
-        data->tasksPerRow = Ops::Base::CeilDiv(data->blocks, blocksPerTask);
-        data->totalTasks = data->isDense ? Ops::Base::CeilDiv(data->rows * data->blocks, blocksPerTask) :
-                                           data->rows * data->tasksPerRow;
-        const int64_t cores = std::max(int64_t(1), std::min(data->totalTasks, tilingParam.totalCoreNum));
-        data->tasksPerCore = data->totalTasks / cores;
-        data->formerCoreNum = data->totalTasks % cores;
-        // Per block: double-buffered x=64B, separate y=16B, scale=2B,
-        // source-dtype maxima=2B, one FP32 reciprocal=4B.
-        // Keep 4KiB for queue/runtime alignment; align batches to 64 blocks.
-        const int64_t ubBlocks = (tilingParam.ubSize - 4096) / 88;
-        data->ubBlockNum = ubBlocks / 64 * 64;
-        OP_CHECK_IF(data->ubBlockNum < blocksPerTask,
-                    OP_LOGE(context->GetNodeName(), "Insufficient UB for NVFP4 batch."), return ge::GRAPH_FAILED);
+        data->ubBlockNum = std::min(int64_t(32704), (tilingParam.ubSize - 4096) / 88 / 64 * 64);
+        OP_CHECK_IF(data->ubBlockNum < 64, OP_LOGE(context->GetNodeName(), "Insufficient UB for NVFP4 tile."),
+                    return ge::GRAPH_FAILED);
+        const int64_t flatCapacity = std::min(int64_t(32704), (tilingParam.ubSize - 4096) / 90 / 64 * 64);
+        const bool flat = rows > 0 && width > 0 && width % 16 == 0 && flatCapacity >= 64 && flatCapacity <= 32767 &&
+                          blocks + 2 * flatCapacity < 65536;
+        if (flat) {
+            data->ubBlockNum = flatCapacity;
+            data->rowTiles = std::min(Ops::Base::CeilDiv(rows * blocks, int64_t(32)), tilingParam.totalCoreNum);
+            data->columnTiles = 0;
+        } else if (rows > 0 && width > 0) {
+            const int64_t units = Ops::Base::CeilDiv(width, int64_t(512));
+            int64_t bestWork = rows * units;
+            int64_t bestCores = 1;
+            for (int64_t columns = 1; columns <= std::min(units, tilingParam.totalCoreNum); ++columns) {
+                const int64_t rowTiles = std::min(rows, tilingParam.totalCoreNum / columns);
+                const int64_t work = Ops::Base::CeilDiv(rows, rowTiles) * Ops::Base::CeilDiv(units, columns);
+                const int64_t cores = rowTiles * columns;
+                if (work < bestWork || (work == bestWork && cores > bestCores)) {
+                    bestWork = work;
+                    bestCores = cores;
+                    data->rowTiles = rowTiles;
+                    data->columnTiles = columns;
+                }
+            }
+        }
         data->roundMode = tilingParam.roundMode;
         data->maxLowBound = tilingParam.maxLowBound;
-        context->SetBlockDim(cores);
+        context->SetBlockDim(data->columnTiles == 0 ? data->rowTiles : data->rowTiles * data->columnTiles);
         context->SetTilingKey(GET_TPL_TILING_KEY(TPL_TAIL_AXIS_NVFP4, TPL_SCALE_ALG_NVFP4,
                                                  static_cast<uint64_t>(tilingParam.roundMode), TPL_NOT_CARE_SCALE));
         auto* workspace = context->GetWorkspaceSizes(1);
         OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
         workspace[0] = tilingParam.workspaceSize;
-        OP_LOGI(context->GetNodeName(),
-                "NVFP4 rows=%ld k=%ld blocks=%ld cores=%ld tasks=%ld tasksPerCore=%ld formerCores=%ld ubBlocks=%ld "
-                "dense=%ld",
-                data->rows, data->k, data->blocks, cores, data->totalTasks, data->tasksPerCore, data->formerCoreNum,
-                data->ubBlockNum, data->isDense);
+        OP_LOGI(context->GetNodeName(), "NVFP4_GRID rows=%ld k=%ld rowTiles=%ld columnTiles=%ld ubBlocks=%ld", rows,
+                width, data->rowTiles, data->columnTiles, data->ubBlockNum);
         return ge::GRAPH_SUCCESS;
     }
 
