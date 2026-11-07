@@ -4709,6 +4709,7 @@ def test_full_train_backward_npu(
     seed=391,
     beta_zero=False,
     qk_scale=1.0,
+    gradient_scale=1.0,
 ):
     pytest.importorskip("torch_npu")
     torch.manual_seed(seed)
@@ -4768,6 +4769,10 @@ def test_full_train_backward_npu(
     )
     seed_out = torch.randn_like(ref_out).bfloat16() if seed_kind != "final" else None
     seed_final = torch.randn_like(ref_final) if seed_kind != "output" else None
+    if seed_out is not None:
+        seed_out = (seed_out.float() * gradient_scale).to(seed_out.dtype)
+    if seed_final is not None:
+        seed_final = seed_final * gradient_scale
     cpu_inputs = (*physical_cpu, h0_cpu) + tuple(
         x for x in (a_cpu, bias_cpu) if x is not None
     )
@@ -4829,8 +4834,8 @@ def test_full_train_backward_npu(
         quantized_raw_qk = not norm and fused_gate and fused_beta
         _assert_precision(
             name,
-            got,
-            want,
+            got.float() / gradient_scale,
+            want.float() / gradient_scale,
             max_relative_l2=0.06 if name == "dq" and quantized_raw_qk else 0.05,
             min_atol=5e-3 if name == "dq" and not norm else 4e-3,
         )
@@ -5678,6 +5683,7 @@ def test_fused_stage_one_workspace_reuse_matches_saved_cache_golden(
 ):
     """Repeated chunk/head reuse and a one-row tail must preserve all gradients."""
     pytest.importorskip("torch_npu")
+    core_num = min(core_num, integration._device_block_num())
     monkeypatch.setattr(integration, "_device_block_num", lambda ref=None: core_num)
     torch.manual_seed(941)
     length, heads, scale = 2113, 2, 128**-0.5
@@ -7497,7 +7503,7 @@ def _execute_recompute_preprocess(
     module, q, k, v, g, beta, alpha, bias, bound, fused_gate, beta_cached
 ):
     rows = q.shape[0]
-    operands = torch.empty((6, 64, 128), dtype=torch.bfloat16)
+    operands = torch.empty((8, 64, 128), dtype=torch.bfloat16)
     gamma = torch.empty((64, 128))
     qg, kg = torch.empty_like(q), torch.empty_like(k)
     for part in range(2):
@@ -7519,8 +7525,8 @@ def _execute_recompute_preprocess(
             ub_k_norm=padded(k[:, half]),
             ub_v_raw=padded(v[:, half]),
             ub_recurrent_operands_nz=SimpleNamespace(
-                values=torch.empty(6, 64, 64, dtype=torch.bfloat16),
-                physical_stride=(1024,),
+                values=torch.empty(8, 64, 64, dtype=torch.bfloat16),
+                physical_layout=SimpleNamespace(stride=(1024,)),
             ),
             saved_qg_nd=torch.empty(64, 64, dtype=torch.bfloat16),
             saved_kg_nd=torch.empty(64, 64, dtype=torch.bfloat16),
@@ -7593,7 +7599,8 @@ def test_recompute_vector_math(
     )
     high = expected.bfloat16()
     residual = (expected[2:] - high[2:].float()).bfloat16()
-    expected = torch.cat((high, residual), dim=0)
+    remainder = (expected[2:] - high[2:].float() - residual.float()).bfloat16()
+    expected = torch.cat((high, residual, remainder), dim=0)
     operands, actual_gamma, qg, kg = _execute_recompute_preprocess(
         recompute_vector_cpu,
         q,
@@ -7650,11 +7657,11 @@ def test_recompute_state_recurrence_matches_forward(recompute_vector_cpu, zero_i
                 gamma_ub=decay[half],
                 ub_state_fp32=state[:, half].clone(),
                 ub_state_delta=SimpleNamespace(
-                    consume=lambda: delta[:, half].contiguous()
+                    next_read=lambda: delta[:, half].contiguous()
                 ),
                 ub_state_nz=SimpleNamespace(
                     values=torch.empty(128, 64, dtype=torch.bfloat16),
-                    physical_stride=(1024,),
+                    physical_layout=SimpleNamespace(stride=(1024,)),
                 ),
             )
             module._State.update_recurrent_state.fn(vector)
@@ -7673,20 +7680,28 @@ def test_fused_phases_publish_caches_for_the_selected_owners():
         if isinstance(node, ast.ClassDef) and node.name == "_RecomputeBackwardKernel"
     )
     body = next(node for node in kernel.body if isinstance(node, ast.FunctionDef))
+    phase_body = body.body
+    while len(phase_body) == 1 and isinstance(phase_body[0], ast.With):
+        phase_body = phase_body[0].body
     calls = [
         node.value
-        for node in body.body
+        for node in phase_body
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
     ]
     assert [ast.unparse(call.func) for call in calls] == [
         "_initialize_backward_gradients",
         "_recompute_tracks",
-        "_sync_cube_vector_handoff",
         "_backward_template(staged)",
     ]
     assert calls[-1].args[-1].value is True
     assert calls[1].args[-1].value is True  # common chunk/value schedule
-    assert ast.unparse(calls[-2]) == "_sync_cube_vector_handoff(2, grid=True)"
+    joins = [node for node in ast.walk(body) if isinstance(node, ast.Call)
+             and ast.unparse(node.func) == "_sync_cube_vector_handoff"]
+    assert len(joins) == 2
+    assert all(join.args[0].value == 2 for join in joins)
+    keyword_sets = [{kw.arg: kw.value.value for kw in join.keywords} for join in joins]
+    assert {"grid": True} in keyword_sets
+    assert {"grid": True, "reset_sync_id": True} in keyword_sets
 
 
 @pytest.mark.ascendc_toolchain
@@ -9806,6 +9821,145 @@ def test_bounded_gate_runtime_span_matches_token_autograd(lower_bound, has_bias)
 
 
 @pytest.mark.npu
+@pytest.mark.parametrize(
+    "layout,lengths,has_bias,lower_bound",
+    [
+        ("TND", [64, 97, 35], True, -5.0),
+        ("TND", [128, 128], True, -5.0),
+        ("BSND", [65, 65], False, -5.0),
+        ("BNSD", [65, 65], True, -0.06),
+    ],
+)
+def test_mixed_full_chunk_epilogue_matches_token_autograd(
+    monkeypatch, layout, lengths, has_bias, lower_bound
+):
+    """Exercise complete chunks, resident gradients and masked-tail handoffs."""
+    pytest.importorskip("torch_npu")
+    # Four equal-head owners per sequence give a balanced persistent plan on
+    # every supported device. Small-head tests otherwise select staged work.
+    monkeypatch.setattr(integration, "_device_block_num", lambda *_: 4)
+    select_template = integration._select_backward_template
+    selected = []
+
+    def checked_template(*args):
+        strategy = select_template(*args)
+        selected.append(strategy)
+        return strategy
+
+    monkeypatch.setattr(integration, "_select_backward_template", checked_template)
+    test_full_train_backward_npu(
+        layout,
+        lengths,
+        4,
+        4,
+        True,
+        True,
+        True,
+        1.0,
+        lower_bound,
+        "both",
+        has_bias,
+    )
+    assert selected == ["persistent"]
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("gradient_scale", [1e-20, 1e-8, 1.0, 1e4])
+@pytest.mark.parametrize("layout", ["TND", "BSND", "BNSD"])
+def test_persistent_loss_scaling_matches_token_autograd(monkeypatch, gradient_scale, layout):
+    """Keep the same normalized accuracy requirement at small and large losses."""
+    monkeypatch.setattr(integration, "_device_block_num", lambda *_: 4)
+    lengths = [64, 97, 35] if layout == "TND" else [97, 97]
+    test_full_train_backward_npu(
+        layout, lengths, 4, 4, True, True, True, 1.0, -5.0, "both", True,
+        gradient_scale=gradient_scale,
+    )
+
+
+@integration.kernel
+def _guarded_causal_tile(q, k, gamma, beta, a, lower, dq, dk, dg, db, scratch):
+    with integration._SharedCubeScope():
+        with integration._StageOneScratchScope(panel_results=True):
+            shared = integration.StageOneVector(batch_rows=True, fuse_base=True)
+            delta = integration.DirectCausalDeltaVector(shared, adjacent_decay=True)
+            delta.process_chunk(
+                q, k, gamma, beta, a, lower, dq, dk, dg, db, scratch,
+                128**-0.5, 0, 64,
+            )
+
+
+@integration.host
+def _run_guarded_causal_tile(q, k, gamma, beta, a, lower, dq, dk, dg, db, scratch):
+    _guarded_causal_tile[1](q, k, gamma, beta, a, lower, dq, dk, dg, db, scratch)
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize(
+    "decay,qk_factor,coefficient_factor,beta_factor,spread,fast",
+    [
+        (2.5, 1.0, 1.0, 1.0, 0.0, True),
+        (4.5, 1.0, 1.0, 1.0, 0.0, True),
+        (2.5, 4.0, 1.0, 1.0, 0.0, True),
+        (2.5, 1.0, 100.0, 1.0, 0.0, True),
+        (2.5, 1.0, 1e-8, 1.0, 0.0, True),
+        (2.5, 1.0, 1e-20, 1.0, 0.0, True),
+        (2.5, 1.0, 1e4, 1.0, 0.0, True),
+        (2.5, 1e3, 1.0, 1.0, 0.0, False),
+        (2.5, 1.0, 1e28, 1.0, 0.0, True),
+        (2.5, 1.0, 1.0, 3.0, 0.0, False),
+        (2.5, 1.0, 1.0, 1.0, 0.2, False),
+    ],
+)
+def test_guarded_causal_contraction_matches_relative_gate_formula(
+    decay, qk_factor, coefficient_factor, beta_factor, spread, fast
+):
+    """Check all four contractions and each numerical-range fallback."""
+    pytest.importorskip("torch_npu")
+    generator = torch.Generator().manual_seed(73)
+    q, k = (
+        (F.normalize(torch.randn(64, 128, generator=generator), dim=-1)
+         * qk_factor).bfloat16()
+        for _ in range(2)
+    )
+    gamma = -(decay + torch.randn(64, 128, generator=generator) * 0.01).cumsum(0)
+    gamma[:, 64:] -= torch.arange(1, 65)[:, None] * spread
+    beta = torch.sigmoid(torch.randn(64, generator=generator)) * beta_factor
+    a = torch.randn(64, 64, generator=generator) * (0.01 * coefficient_factor)
+    lower = torch.randn(64, 64, generator=generator) * (0.001 * coefficient_factor)
+    weight = (gamma[:, None, :] - gamma[None, :, :]).clamp_max(0).exp()
+    causal_a = (a * 128**-0.5).tril()
+    causal_lower = -lower.tril(-1)
+    expected_dq = torch.einsum("ij,ijd,jd->id", causal_a, weight, k.float())
+    row_key = torch.einsum("ij,ijd,jd->id", causal_lower, weight, k.float())
+    column_key = (
+        weight * (
+            causal_a[:, :, None] * q.float()[:, None, :]
+            + causal_lower[:, :, None] * beta[:, None, None] * k.float()[:, None, :]
+        )
+    ).sum(0)
+    expected = (
+        expected_dq,
+        column_key + beta[:, None] * row_key,
+        q.float() * expected_dq
+        + k.float() * beta[:, None] * row_key - k.float() * column_key,
+        (k.float() * row_key).sum(-1),
+    )
+    inputs = tuple(t.npu() for t in (q, k, gamma, beta, a, lower))
+    outputs = tuple(torch.empty_like(inputs[2]) for _ in range(3)) + (
+        torch.empty_like(inputs[3]),
+    )
+    scratch = torch.empty_like(inputs[2])
+    _run_guarded_causal_tile(*inputs, *outputs, scratch)
+    torch.npu.synchronize()
+    for actual, reference in zip(outputs, expected):
+        actual = actual.cpu()
+        assert torch.isfinite(actual).all()
+        relative_l2 = (actual - reference).double().norm() / reference.double().norm()
+        assert relative_l2 < 0.01
+    assert bool((scratch.cpu()[1:3, 0] == 1).all()) == fast
+
+
+@pytest.mark.npu
 @pytest.mark.parametrize("layout", ["TND", "BNSD", "BSND"])
 @pytest.mark.parametrize("has_bias", [True, False])
 def test_bounded_gate_raw_beta_matches_token_autograd(layout, has_bias):
@@ -9887,13 +10041,14 @@ def test_causal_factorization_matches_autograd_with_zero_beta():
 @pytest.mark.parametrize("length", [65, 64], ids=["full-and-tail", "aligned"])
 def test_restored_cube_causal_small_npu(monkeypatch, length):
     """Use enough equal heads to select persistent Cube, then check all gradients."""
+    heads = integration._device_block_num()
     launches = []
     original = integration._launch_backward_program
 
     def launch(*args, **kwargs):
         config = args[3]
         launches.append(config)
-        print(f"restored Cube small: T={length} N=32, config={config}", flush=True)
+        print(f"restored Cube small: T={length} N={heads}, config={config}", flush=True)
         assert config[14] and not config[13]
         return original(*args, **kwargs)
 
@@ -9903,13 +10058,13 @@ def test_restored_cube_causal_small_npu(monkeypatch, length):
     def random(*shape):
         return torch.randn(shape, generator=generator, dtype=torch.float32)
 
-    q, k = (random(length, 32, 128).bfloat16() for _ in range(2))
-    v, g = ((0.2 * random(length, 32, 128)).bfloat16() for _ in range(2))
-    beta = random(length, 32).bfloat16()
-    h0 = 0.02 * random(1, 32, 128, 128)
-    a_log = torch.linspace(-3.8, -3.2, 32, dtype=torch.float32)
-    bias = 0.1 * random(32, 128)
-    do = (0.1 * random(length, 32, 128)).bfloat16()
+    q, k = (random(length, heads, 128).bfloat16() for _ in range(2))
+    v, g = ((0.2 * random(length, heads, 128)).bfloat16() for _ in range(2))
+    beta = random(length, heads).bfloat16()
+    h0 = 0.02 * random(1, heads, 128, 128)
+    a_log = torch.linspace(-3.8, -3.2, heads, dtype=torch.float32)
+    bias = 0.1 * random(heads, 128)
+    do = (0.1 * random(length, heads, 128)).bfloat16()
     dht = 0.02 * random(*h0.shape)
     offsets = torch.tensor([0, length], dtype=torch.int32)
     attrs = dict(
@@ -10136,6 +10291,8 @@ def metadata_x86(tmp_path_factory):
 @pytest.fixture
 def host_sequence_metadata(monkeypatch, metadata_x86):
     """Emulate NPU placement/streams while executing the real portable kernel."""
+    # Dynamo discovers device APIs once; do so before replacing torch.npu.
+    importlib.import_module("torch._dynamo")
     module = load_sample("flash_kda_grad/flash_kda_grad_metadata.py")
     integration = load_sample("flash_kda_grad/flash_kda_grad.py")
     device = SimpleNamespace(type="npu", index=0)

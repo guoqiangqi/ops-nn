@@ -77,6 +77,7 @@ if __package__:
         STATUS_OK,
         SUPPORTED_HEAD_DIM,
         StageOneProcess,
+        FusedBaseNorm,
         _StageOneScratchScope,
         StageTwoMatmulResources,
         StageTwoOutputVector,
@@ -118,6 +119,7 @@ else:
         STATUS_OK,
         SUPPORTED_HEAD_DIM,
         StageOneProcess,
+        FusedBaseNorm,
         _StageOneScratchScope,
         StageTwoMatmulResources,
         StageTwoOutputVector,
@@ -244,10 +246,10 @@ class StageTwoTrack:
             MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, KEY_DIM)), depth=1
         )
         self.state_c = _cube_ring(
-            MemLoc.L0C, dtypes.float32, make_layout((VALUE_DIM, KEY_DIM)), depth=1
+            MemLoc.L0C, dtypes.float32, make_layout((VALUE_DIM, KEY_DIM)), depth=1,_slot=1
         )
         self.matrix_c = _cube_ring(
-            MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+            MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1,_slot=1
         )
         self.output_vector = StageTwoOutputVector()
 
@@ -261,7 +263,7 @@ class StageTwoTrack:
             nz_stride = self.state_nz.physical_layout.stride[0]
             saved_stride = self.saved_nz.physical_layout.stride[0]
             total = vdups(0.0, dtypes.float32, mask=full)
-            for row in range(VALUE_DIM):
+            for row in drange(VALUE_DIM,unroll=4):
                 value = vload(self.state, row * D_HALF)
                 saved_value = vload(self.saved, row * D_HALF)
                 total = vmadd(value, saved_value, total, mask=full)
@@ -324,7 +326,7 @@ class StageTwoTrack:
         with vf(mode="simd"):
             full = create_mask(pattern="all")
             decay = vexp(vload(self.gate, 0), mask=full)
-            for row in range(VALUE_DIM):
+            for row in drange(VALUE_DIM,unroll=4):
                 offset = row * D_HALF
                 state = vmul(vload(self.state, offset), decay, mask=full)
                 output = vmuls(vload(qterm, offset), self.scale, mask=full)
@@ -335,7 +337,7 @@ class StageTwoTrack:
     def _finish_state(self, contribution):
         with vf(mode="simd"):
             full = create_mask(pattern="all")
-            for row in range(VALUE_DIM):
+            for row in drange(VALUE_DIM,unroll=4):
                 offset = row * D_HALF
                 vstore(
                     self.state,
@@ -1282,7 +1284,7 @@ def _finish_full_track_chunk(
     padded_layout: dtypes.int64,
     selected_task: dtypes.int64,
     selected_chunk: dtypes.int64,
-    aligned_only: Constexpr[bool],
+    fuse_base: Constexpr[bool],
     cube_causal: Constexpr[bool],
     resident_dqg=None,
     resident_dr=None,
@@ -1362,13 +1364,17 @@ def _finish_full_track_chunk(
         gm_d_value, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (get_block_idx(), 0)
     )
     gm_d_beta = tile_slice(gm_d_beta, (CHUNK_SIZE,), (get_block_idx(),))
-    # The fused epilogue is specialized for aligned-only inputs. Keep the
-    # mixed kernel unchanged to avoid regressions on short tail workloads.
+    # A complete chunk can fuse the base and causal epilogues even when the
+    # launch also contains masked tails. Nonresident Stage 2 gradients are
+    # loaded into retired WY scratch before the fused combine.
     process = StageOneProcess(
-        fuse_base=aligned_only,
+        fuse_base=fuse_base,
         resident_dr=resident_dr,
         resident_dw=resident_dw,
-        adjacent_decay=aligned_only,
+        # This branch always has 64 valid rows, including in mixed full/tail
+        # launches. Built-in bounded gates are nonpositive, so adjacent decay
+        # products are safe without an inverse exponential or gate-span bound.
+        adjacent_decay=True,
         cube_causal=cube_causal,
     )
     vector = process.vector
@@ -1469,7 +1475,7 @@ def _finish_full_track_chunk(
                 beta_source, raw_row_start, gm_beta, scratch_chunk
             )
     _sync_cube_vector_handoff(0)
-    process.process_chunk(
+    row_ready = process.process_chunk(
         gm_inverse,
         gm_values,
         gm_keys,
@@ -1507,43 +1513,53 @@ def _finish_full_track_chunk(
         valid_rows,
         diagonal_ready,
     )
-    if const_expr(aligned_only):
-        # Exchange feature-owned direct outputs into the row ownership used by
-        # gate and normalization epilogues, then add base terms in the same UB.
+    if const_expr(fuse_base):
+        # Centered contractions retain this AIV's 32 rows in UB. The direct
+        # fallback exchanges its feature-owned outputs before the same epilogue.
         row_shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
         half_tile = scratch_chunk * 2 + get_subblock_id()
         if const_expr(not cube_causal):
-            mem_copy(
-                vector.batch_fp32[0],
-                tile_slice(gm_d_query_pair, row_shape, (half_tile, 0)),
+            if row_ready == 0:
+                mem_copy(
+                    vector.batch_fp32[0],
+                    tile_slice(gm_d_query_pair, row_shape, (half_tile, 0)),
+                )
+                mem_copy(
+                    vector.batch_fp32[1],
+                    tile_slice(gm_d_key_pair, row_shape, (half_tile, 0)),
+                )
+                mem_copy(
+                    vector.batch_fp32[2],
+                    tile_slice(gm_d_gate_pair, row_shape, (half_tile, 0)),
+                )
+                mem_copy(
+                    vector.batch_bf16[0], tile_slice(gm_query, row_shape, (half_tile, 0))
+                )
+                mem_copy(
+                    vector.batch_bf16[1], tile_slice(gm_keys, row_shape, (half_tile, 0))
+                )
+        if const_expr(not cube_causal):
+            FusedBaseNorm(vector).process(
+                gm_gamma,gm_d_qg,gm_d_gate_pair,scratch_chunk,
+                gm_q_rstd,gm_k_rstd,gm_public_d_query,gm_public_d_key,
+                raw_batch,qk_head,raw_row_start,use_l2norm,valid_rows,resident_dqg,True,
             )
-            mem_copy(
-                vector.batch_fp32[1],
-                tile_slice(gm_d_key_pair, row_shape, (half_tile, 0)),
+        else:
+            vector.fuse_base_chunk(
+                gm_keys,
+                gm_qg,
+                gm_kg,
+                gm_gamma,
+                gm_d_beta_k,
+                gm_d_qg,
+                gm_d_kg,
+                gm_d_gate_last,
+                gm_d_gate_pair,
+                scratch_chunk,
+                resident_dqg,
             )
-            mem_copy(
-                vector.batch_fp32[2],
-                tile_slice(gm_d_gate_pair, row_shape, (half_tile, 0)),
-            )
-            mem_copy(
-                vector.batch_bf16[0], tile_slice(gm_query, row_shape, (half_tile, 0))
-            )
-            mem_copy(
-                vector.batch_bf16[1], tile_slice(gm_keys, row_shape, (half_tile, 0))
-            )
-        vector.fuse_base_chunk(
-            gm_keys,
-            gm_qg,
-            gm_kg,
-            gm_gamma,
-            gm_d_beta_k,
-            gm_d_qg,
-            gm_d_kg,
-            gm_d_gate_last,
-            gm_d_gate_pair,
-            scratch_chunk,
-            resident_dqg,
-        )
+        if const_expr(not cube_causal):
+            FusedBaseNorm(vector).prepare_gate(raw_gate_source,gm_dt_bias,gm_d_gate_pair,scratch_chunk,raw_row_start,valid_rows,value_head,has_bias)
         if const_expr(cube_causal):
             _sync_cube_vector_handoff(0)
         else:
@@ -1553,28 +1569,31 @@ def _finish_full_track_chunk(
             vec_sync_block_arrive(PIPE.MTE3, 0, mode=1)
             vec_sync_block_wait(PIPE.S, 0, mode=1)
             onchip_rewind(reset_sync_id=True)
-    vector.begin_gate_chunk()
-    alog = gm_A_log[value_head]
-    first_half = get_subblock_id()
-    half_stride = get_subblock_dim()
-    for half in range(first_half, 2, half_stride):
-        vector.begin_gate_half()
-        vector.gate_full_chunk(
-            gm_d_gate_base,
-            gm_d_gate_pair,
-            raw_gate_source,
-            gm_dt_bias,
-            gate_destination,
-            scratch_chunk,
-            raw_row_start,
-            half,
-            value_head,
-            alog,
-            has_bias,
-            False,
-            lower_bound,
-        )
-        vector.accumulate_gate_chunk(half)
+    if const_expr(fuse_base and not cube_causal):
+        FusedBaseNorm(vector).finish_gate(raw_gate_source,gm_dt_bias,gm_d_gate_pair,gate_destination,gm_public_dA,gm_public_dBias,scratch_chunk,raw_row_start,valid_rows,value_head,has_bias,gm_A_log[value_head],lower_bound)
+    else:
+        vector.begin_gate_chunk()
+        alog = gm_A_log[value_head]
+        first_half = get_subblock_id()
+        half_stride = get_subblock_dim()
+        for half in range(first_half, 2, half_stride):
+            vector.begin_gate_half()
+            vector.gate_full_chunk(
+                gm_d_gate_base,
+                gm_d_gate_pair,
+                raw_gate_source,
+                gm_dt_bias,
+                gate_destination,
+                scratch_chunk,
+                raw_row_start,
+                half,
+                value_head,
+                alog,
+                has_bias,
+                False,
+                lower_bound,
+            )
+            vector.accumulate_gate_chunk(half)
     # ValueBetaEpilogue wrote the final dV tile directly.
     if get_subblock_id() == 0:
         beta_output_rows = valid_rows
@@ -1589,28 +1608,30 @@ def _finish_full_track_chunk(
             vector.store_beta_scalar(gm_d_beta, scratch_row, beta_destination, raw_row)
     # This value head is the only contributor to its Q/K head.
     # Consume the just-produced rows before the next chunk.
-    vector.finish_single_head_chunk(
-        gm_d_query_base,
-        gm_d_query_pair,
-        gm_d_key_base,
-        gm_d_key_pair,
-        gm_effective_query,
-        gm_effective_key,
-        gm_q_rstd,
-        gm_k_rstd,
-        gm_public_d_query,
-        gm_public_d_key,
-        scratch_chunk,
-        raw_batch,
-        qk_head,
-        raw_row_start,
-        raw_batch,
-        raw_row_start,
-        use_l2norm,
-        aligned_only or cube_causal,
-    )
+    if const_expr(not fuse_base or cube_causal):
+        vector.finish_single_head_chunk(
+            gm_d_query_base,
+            gm_d_query_pair,
+            gm_d_key_base,
+            gm_d_key_pair,
+            gm_effective_query,
+            gm_effective_key,
+            gm_q_rstd,
+            gm_k_rstd,
+            gm_public_d_query,
+            gm_public_d_key,
+            scratch_chunk,
+            raw_batch,
+            qk_head,
+            raw_row_start,
+            raw_batch,
+            raw_row_start,
+            use_l2norm,
+            fuse_base or cube_causal,
+        )
 
-    vector.finish_gate_task_atomic(gm_public_dA, gm_public_dBias, value_head, has_bias)
+    if const_expr(not fuse_base or cube_causal):
+        vector.finish_gate_task_atomic(gm_public_dA, gm_public_dBias, value_head, has_bias)
 
     if padded_layout and selected_chunk == 0:
         vector.zero_task_padding(
@@ -1624,7 +1645,7 @@ def _finish_full_track_chunk(
             1,
             seq_len,
         )
-    if const_expr(aligned_only):
+    if const_expr(fuse_base):
         # process_chunk has retired the Cube consumers. Notify Cube when the
         # vector epilogues finish, before it reuses the shared UB storage.
         vec_sync_all()
@@ -1817,7 +1838,8 @@ def run_persistent_flash_kda_grad(
                             stage_one_gm_inverse,
                             tail_safe=needs_masked_chunks,
                         )
-                        _sync_cube_vector_handoff(0, reset_sync_id=True)
+                        # The unconditional Stage 2 join below publishes all
+                        # outputs and retires the StageTwoTrack resources.
                 if const_expr(needs_masked_chunks):
                     if not use_full_chunks or not full_chunk:
                         if not use_full_chunks or chunks == 0:
@@ -1895,6 +1917,7 @@ def run_persistent_flash_kda_grad(
                     resident_dr=resident_dr,
                     resident_dw=resident_dw,
                     resident_dqg=resident_dqg,
+                    panel_results=use_full_chunks and not cube_causal,
                 ) as stage_one_scratch:
                     if const_expr(use_full_chunks):
                         if full_chunk:
@@ -1966,7 +1989,7 @@ def run_persistent_flash_kda_grad(
                                 padded_layout,
                                 task,
                                 chunk,
-                                not needs_masked_chunks,
+                                True,  # fuse_base for this complete chunk
                                 cube_causal,
                                 stage_one_scratch.resident_dqg,
                                 stage_one_scratch.resident_dr,
@@ -2050,6 +2073,7 @@ def run_persistent_flash_kda_grad(
                                 and stage_two_gm_chunk_states.shape[2] > 0,
                                 task,
                                 chunk,
+                                panel_causal=use_full_chunks and not cube_causal,
                             )
     # Full-chunk dispatch requires a bounded gate; softplus never selects it.
     if const_expr(not use_full_chunks):
