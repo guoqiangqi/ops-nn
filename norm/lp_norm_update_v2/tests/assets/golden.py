@@ -15,13 +15,6 @@ import math
 import torch
 
 
-__golden__ = {
-    "kernel": {
-        "lp_norm_update_v2": "lp_norm_update_v2_golden",
-        "LpNormUpdateV2": "lp_norm_update_v2_golden",
-    }
-}
-
 _FLT_MIN = float(torch.finfo(torch.float32).tiny)
 _P32_POS_INF = float(torch.tensor(2**31, dtype=torch.float32).item())
 _P32_NEG_INF = float(torch.tensor(-(2**31), dtype=torch.float32).item())
