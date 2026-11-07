@@ -62,6 +62,7 @@ TEST_F(GeluMul, GeluMul_infershape_preserves_unknown_rank)
     op.UpdateInputDesc("x", create_desc({-2}, ge::DT_FLOAT16));
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({-2}));
 }
 
 TEST_F(GeluMul, GeluMul_infershape_preserves_dynamic_last_dimension)
