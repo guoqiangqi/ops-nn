@@ -30,7 +30,7 @@ def _is_identity_p(p):
     return p32 in _IDENTITY_P32 or np.isinf(p32)
 
 
-def lp_norm_update_v2_golden(x, **kwargs):
+def lp_norm_update_v2_golden(x, p=2.0, epsilon=1e-12, **kwargs):
     """
     Golden function for lp_norm_update_v2 kernel.
 
@@ -54,9 +54,10 @@ def lp_norm_update_v2_golden(x, **kwargs):
     Returns:
         [y]: output tensor, same shape and dtype as x
     """
+    del kwargs
     input_dtype = x.dtype
-    p = float(kwargs.get("p", 2.0))
-    epsilon = float(kwargs.get("epsilon", 1e-12))
+    p = float(p)
+    epsilon = float(epsilon)
 
     # epsilon_eff: fp16 underflow protection (epsilon=0 stays 0)
     is_fp16 = input_dtype == np.float16

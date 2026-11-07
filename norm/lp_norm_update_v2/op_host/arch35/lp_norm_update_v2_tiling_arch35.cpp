@@ -65,7 +65,7 @@ constexpr float SQRT_P_TARGET = 2.0f;
 // 默认属性值
 constexpr float DEFAULT_P = 2.0f;
 constexpr float DEFAULT_EPSILON = 1e-12f;
-// 适配层用 ±INT_MAX/±INT_MIN 编码 ±inf；float32 下两者的实际值为 ±2^31
+// ±INT_MAX/±INT_MIN 是 ±inf 的兼容编码；float32 下两者的实际值为 ±2^31
 constexpr float INT_SENTINEL_MAX = static_cast<float>(std::numeric_limits<int32_t>::max());
 constexpr float INT_SENTINEL_MIN = static_cast<float>(std::numeric_limits<int32_t>::min());
 
@@ -169,7 +169,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static int32_t ComputeTilingKey(float p)
 {
     // p ∈ {0, 1, ±inf} → identity (TilingKey=0)
-    // inf 可能由真实 ±inf 或 ±INT_MAX/±INT_MIN 内部编码传入
+    // inf 可能由真实 ±inf 或 ±INT_MAX/±INT_MIN 编码传入
     if (p == 0.0f || p == 1.0f || std::isinf(p) || p == INT_SENTINEL_MAX || p == INT_SENTINEL_MIN) {
         return 0; // identity
     }
