@@ -31,6 +31,47 @@ static constexpr size_t OUPUT_FILTER_FLAGS_IDX = 2;
 static constexpr size_t OUPUT_VALUES_IDX = 3;
 static constexpr size_t OUPUT_VALUES_DIM_NUM = 2;
 static constexpr size_t DYNAMIC_OUTPUT_NUM = 4;
+static constexpr int64_t UNKNOWN_DIM = -1;
+
+// The four inputs are 1-D lists.  A list shape can carry either a known
+// element count ([N]), an unknown count ([-1]), or an unknown rank ([-2]).
+// GetShapeSize() is not suitable for this distinction because it returns a
+// negative value for both dynamic encodings.
+int64_t GetKnownListSize(const gert::Shape* shape)
+{
+    if (shape == nullptr || shape->GetDimNum() != 1) {
+        return -1;
+    }
+    const int64_t listSize = shape->GetDim(0);
+    return listSize >= 0 ? listSize : -1;
+}
+
+int64_t ResolveTableCount(const gert::InferShapeContext* context)
+{
+    int64_t numTable = GetKnownListSize(context->GetInputShape(INPUT_TABLE_SIZE_IDX));
+    if (numTable >= 0) {
+        return numTable;
+    }
+
+    numTable = GetKnownListSize(context->GetInputShape(INPUT_EMBEDDING_DIMS_IDX));
+    if (numTable >= 0) {
+        return numTable;
+    }
+
+    const int64_t outputNum = context->GetComputeNodeOutputNum();
+    if (outputNum < 0 || outputNum % static_cast<int64_t>(DYNAMIC_OUTPUT_NUM) != 0) {
+        return -1;
+    }
+    return outputNum / static_cast<int64_t>(DYNAMIC_OUTPUT_NUM);
+}
+
+void SetUnknownOutputShape(gert::Shape* shape, size_t dimNum)
+{
+    shape->SetDimNum(0);
+    for (size_t i = 0; i < dimNum; ++i) {
+        shape->AppendDim(UNKNOWN_DIM);
+    }
+}
 
 // ----------------EmbeddingHashTableExport InferShape Begin-------------------
 graphStatus CheckEmbeddingHashTableExportParams(const gert::InferShapeContext* context, int64_t numTable,
@@ -43,7 +84,7 @@ graphStatus CheckEmbeddingHashTableExportParams(const gert::InferShapeContext* c
         return GRAPH_FAILED;
     }
 
-    if (numEmbeddingDim != numTable) {
+    if (numEmbeddingDim >= 0 && numEmbeddingDim != numTable) {
         std::string errMsg = "The shape sizes of embedding_dims and table_sizes must be the same, got shape size of "
                              "table_sizes is " +
                              std::to_string(numTable);
@@ -53,8 +94,8 @@ graphStatus CheckEmbeddingHashTableExportParams(const gert::InferShapeContext* c
     }
     auto tableHandleShape = context->GetInputShape(INPUT_TABLE_HANDLE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, tableHandleShape);
-    int64_t tableHandleNum = tableHandleShape->GetShapeSize();
-    if (tableHandleNum != numTable) {
+    int64_t tableHandleNum = GetKnownListSize(tableHandleShape);
+    if (tableHandleNum >= 0 && tableHandleNum != numTable) {
         std::string errMsg = "The shape sizes of table_handles and table_sizes must be the same, got shape size of "
                              "table_sizes is " +
                              std::to_string(numTable);
@@ -64,8 +105,8 @@ graphStatus CheckEmbeddingHashTableExportParams(const gert::InferShapeContext* c
     }
     auto bucketSizeShape = context->GetInputShape(INPUT_BUCKET_SIZE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, bucketSizeShape);
-    int64_t bucketSizeNum = bucketSizeShape->GetShapeSize();
-    if (bucketSizeNum != numTable) {
+    int64_t bucketSizeNum = GetKnownListSize(bucketSizeShape);
+    if (bucketSizeNum >= 0 && bucketSizeNum != numTable) {
         std::string errMsg = "The shape sizes of bucket_sizes and table_sizes must be the same, got shape size of "
                              "table_sizes is " +
                              std::to_string(numTable);
@@ -86,27 +127,22 @@ graphStatus CheckEmbeddingHashTableExportParams(const gert::InferShapeContext* c
 graphStatus InferShape4EmbeddingHashTableExportNull(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "InferShape4EmbeddingHashTableExportNull start");
-    auto embeddingDimTensor = context->GetInputTensor(INPUT_EMBEDDING_DIMS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimTensor);
-    int64_t numTable = embeddingDimTensor->GetShapeSize();
+    const int64_t numTable = ResolveTableCount(context);
+    OP_CHECK_IF(numTable < 0, OP_LOGE(context->GetNodeName(), "Cannot determine the number of dynamic table outputs"),
+                return GRAPH_FAILED);
     for (int64_t i = 0; i < numTable; i++) {
         gert::Shape* outKeyShape = context->GetOutputShape(OUPUT_KEYS_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outKeyShape);
-        outKeyShape->SetDimNum(0);
-        outKeyShape->AppendDim(-1);
+        SetUnknownOutputShape(outKeyShape, 1);
         gert::Shape* outCounterShape = context->GetOutputShape(OUPUT_COUNTERS_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outCounterShape);
-        outCounterShape->SetDimNum(0);
-        outCounterShape->AppendDim(-1);
+        SetUnknownOutputShape(outCounterShape, 1);
         gert::Shape* outFilterFlagShape = context->GetOutputShape(OUPUT_FILTER_FLAGS_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outFilterFlagShape);
-        outFilterFlagShape->SetDimNum(0);
-        outFilterFlagShape->AppendDim(-1);
+        SetUnknownOutputShape(outFilterFlagShape, 1);
         gert::Shape* outValueShape = context->GetOutputShape(OUPUT_VALUES_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outValueShape);
-        outValueShape->SetDimNum(0);
-        outValueShape->AppendDim(-1);
-        outValueShape->AppendDim(-1);
+        SetUnknownOutputShape(outValueShape, OUPUT_VALUES_DIM_NUM);
     }
 
     OP_LOGD(context->GetNodeName(), "InferShape4EmbeddingHashTableExportNull end");
@@ -116,49 +152,55 @@ graphStatus InferShape4EmbeddingHashTableExportNull(gert::InferShapeContext* con
 graphStatus InferShape4EmbeddingHashTableExport(gert::InferShapeContext* context)
 {
     auto tableSizeTensor = context->GetInputTensor(INPUT_TABLE_SIZE_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, tableSizeTensor);
-    if (!Ops::Nn::IsConstTensor(tableSizeTensor)) {
-        return InferShape4EmbeddingHashTableExportNull(context);
-    }
-    const int64_t* tableSizeValue = tableSizeTensor->GetData<int64_t>();
-    if (tableSizeValue == nullptr) {
-        return InferShape4EmbeddingHashTableExportNull(context);
-    }
-
-    OP_CHECK_NULL_WITH_CONTEXT(context, tableSizeValue);
-    int64_t numTable = tableSizeTensor->GetShapeSize();
-
+    const int64_t numTable = ResolveTableCount(context);
+    OP_CHECK_IF(numTable < 0, OP_LOGE(context->GetNodeName(), "Cannot determine the number of dynamic table outputs"),
+                return GRAPH_FAILED);
+    const auto* tableSizeShape = context->GetInputShape(INPUT_TABLE_SIZE_IDX);
     auto embeddingDimTensor = context->GetInputTensor(INPUT_EMBEDDING_DIMS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimTensor);
-    const int64_t* embeddingDimValue = embeddingDimTensor->GetData<int64_t>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimValue);
-    int64_t numEmbeddingDim = embeddingDimTensor->GetShapeSize();
+    const auto* embeddingDimShape = context->GetInputShape(INPUT_EMBEDDING_DIMS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDimShape);
+    const int64_t numEmbeddingDim = GetKnownListSize(embeddingDimShape);
     OP_CHECK_IF(CheckEmbeddingHashTableExportParams(context, numTable, numEmbeddingDim) == GRAPH_FAILED,
                 OP_LOGE(context->GetNodeName(), "check split params failed."), return GRAPH_FAILED);
+
+    const bool tableSizeDataKnown = tableSizeTensor != nullptr && Ops::Nn::IsConstTensor(tableSizeTensor) &&
+                                    GetKnownListSize(tableSizeShape) == numTable;
+    const bool embeddingDimDataKnown = embeddingDimTensor != nullptr && Ops::Nn::IsConstTensor(embeddingDimTensor) &&
+                                       numEmbeddingDim == numTable;
+    const int64_t* tableSizeValue = tableSizeDataKnown ? tableSizeTensor->GetData<int64_t>() : nullptr;
+    const int64_t* embeddingDimValue = embeddingDimDataKnown ? embeddingDimTensor->GetData<int64_t>() : nullptr;
+
+    // A const tensor with no data (for example, a dynamic input or an empty
+    // placeholder from InferShapeContextFaker) is still unknown to InferShape.
+    // Only readable const data is eligible for value validation/propagation.
+    const bool tableSizeValuesKnown = tableSizeDataKnown && tableSizeValue != nullptr;
+    const bool embeddingDimValuesKnown = embeddingDimDataKnown && embeddingDimValue != nullptr;
     for (int64_t i = 0; i < numTable; i++) {
-        if (tableSizeValue[i] < 0) {
+        if (tableSizeValuesKnown && tableSizeValue[i] < 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "table_sizes",
                                                   std::to_string(tableSizeValue[i]).c_str(),
                                                   "Each table size must be greater than or equal to 0");
             return GRAPH_FAILED;
         }
+        const int64_t tableSize = tableSizeValuesKnown ? tableSizeValue[i] : UNKNOWN_DIM;
+        const int64_t embeddingDim = embeddingDimValuesKnown ? embeddingDimValue[i] : UNKNOWN_DIM;
         gert::Shape* outKeyShape = context->GetOutputShape(OUPUT_KEYS_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outKeyShape);
         outKeyShape->SetDimNum(0);
-        outKeyShape->AppendDim(tableSizeValue[i]);
+        outKeyShape->AppendDim(tableSize);
         gert::Shape* outCounterShape = context->GetOutputShape(OUPUT_COUNTERS_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outCounterShape);
         outCounterShape->SetDimNum(0);
-        outCounterShape->AppendDim(tableSizeValue[i]);
+        outCounterShape->AppendDim(tableSize);
         gert::Shape* outFilterFlagShape = context->GetOutputShape(OUPUT_FILTER_FLAGS_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outFilterFlagShape);
         outFilterFlagShape->SetDimNum(0);
-        outFilterFlagShape->AppendDim(tableSizeValue[i]);
+        outFilterFlagShape->AppendDim(tableSize);
         gert::Shape* outValueShape = context->GetOutputShape(OUPUT_VALUES_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outValueShape);
         outValueShape->SetDimNum(0);
-        outValueShape->AppendDim(tableSizeValue[i]);
-        outValueShape->AppendDim(embeddingDimValue[i]);
+        outValueShape->AppendDim(tableSize);
+        outValueShape->AppendDim(embeddingDim);
     }
 
     return GRAPH_SUCCESS;
