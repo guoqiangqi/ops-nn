@@ -199,8 +199,13 @@ def load_case(cfg):
     dtype_b = 2
     if dtypes and isinstance(dtypes[0], str):
         dtype_b = 4 if ("fp32" in dtypes[0] or "float32" in dtypes[0]) else 2
+    # C 矩阵（y/filter 梯度）dtype 字节数：L0C 硬过滤用；cfg 显式指定优先，否则按 y_dtype 解析
+    c_byte = int(cfg.get("c_dtype_bytes", 0) or 0)
+    if c_byte <= 0:
+        ydt = str(cellv("y_dtype") or "").strip().strip("'\"").lower()
+        c_byte = 2 if "16" in ydt else 4  # fp16/bf16(含"16")=2B，fp32/默认=4B
     return dict(cout=cout, ci=ci, kd=kd, kh=kh, kw=kw, ho=ho, wo=wo,
-                groups=groups, dtype_byte=dtype_b, hkwk=kh * kw)
+                groups=groups, dtype_byte=dtype_b, c_dtype_byte=c_byte, hkwk=kh * kw)
 
 
 def derive_space(case, cfg):
@@ -214,17 +219,30 @@ def derive_space(case, cfg):
     n_value = case["hkwk"] * cin1g * bc
     k_value = case["ho"] * case["wo"]
 
-    m_cands = list(range(bc, min(bbmax, m_value) + 1, bc))
-    # safe N space: multiples of the kernel N-axis slab unit (hkwk*C0).
-    # sub-slab baseN empirically deadlocks the deterministic kernel path
-    # (64 vs 16 control experiment); use n_cands_override to probe it anyway.
+    # ---- 穷举网格（不依赖经验，全覆盖）----
+    # baseM: 16 ~ min(cout, m_grid_max) 步长 16（不得超过 cout）
+    m_grid_max = int(cfg.get("m_grid_max", 320))
+    m_hi = min(case["cout"], m_grid_max)
+    if m_hi < bc:  # cout < 16 时兜底，至少保留最小分形档
+        m_hi = bc
+    m_cands = list(range(bc, m_hi + 1, bc))
+    # baseN: hkwk*16 的倍数，从 hkwk*16 到 min(nValue, n_grid_max, L0B/(dtype_bytes*DB*16))
+    #   上限来源（GetBaseK 反推）：baseK>=16 要求 L0B/(baseN*dtype*DB)>=16，
+    #   fp16/bf16(2B) 下该公式 = 65536/(2*2*16) = 1024
+    #   注：默认网格从 n_step 起步，天然排除子行档位（baseN < hkwk*16 实证死锁，见 README 四.2）
     n_step = case["hkwk"] * bc
-    n_cands = list(range(n_step, min(bbmax, n_value) + 1, n_step))
+    n_grid_max = int(cfg.get("n_grid_max", 1024))
+    n_l0b = int(cfg.get("l0b_size", 65536)) // (case["dtype_byte"] * 2 * bc)  # DB_ON=2
+    n_hi = min(n_value, n_grid_max, n_l0b)
+    if n_hi < n_step:
+        n_hi = n_step
+    n_cands = list(range(n_step, n_hi + 1, n_step))
     if cfg.get("m_cands_override"):
-        m_cands = [m for m in cfg["m_cands_override"] if m % bc == 0 and m <= min(bbmax, m_value)]
+        m_cands = [m for m in cfg["m_cands_override"] if m % bc == 0 and m <= m_hi]
     if cfg.get("n_cands_override"):
-        n_cands = [n for n in cfg["n_cands_override"] if n % bc == 0 and n <= min(bbmax, n_value)]
+        n_cands = [n for n in cfg["n_cands_override"] if n % bc == 0 and n <= n_hi]
 
+    # host 默认值镜像（真实 host 公式用 BASIC_BLOCK_SIZE_256，与穷举网格上限无关）
     if m_value > bbmax:
         host_m = ceil_align(m_value // ceil_div(m_value, bbmax), bc)
     else:
@@ -234,11 +252,12 @@ def derive_space(case, cfg):
     else:
         host_n = ceil_align(n_value, n_step)
 
+    # ---- 硬过滤：单 tile 的 C 必须整体装进 L0C，超限直接 NPUFail ----
+    # baseM*baseN*c_dtype_bytes <= l0c_size（fp32 出口 + 256KB L0C: baseM*baseN <= 65536）
     l0c = int(cfg.get("l0c_size", 262144))
-    db_on = 2
-    c04 = int(cfg.get("c04_cout_size", 4)) if cfg.get("c04_cout_size") else 4
+    c_byte = case.get("c_dtype_byte", 4)
     space = [(m, n) for m in m_cands for n in n_cands
-             if m * n * db_on * c04 <= l0c]
+             if m * n * c_byte <= l0c]
     return dict(m_value=m_value, n_value=n_value, k_value=k_value,
                 m_cands=m_cands, n_cands=n_cands, space=space,
                 host_default=(host_m, host_n))
@@ -580,9 +599,9 @@ def main():
     case = load_case(cfg)
     sp = derive_space(case, cfg)
     sp["case"] = case
-    print("== case: cout=%d ci=%d k=%dx%dx%d groups=%d ho*wo=%d dtype_byte=%d" % (
+    print("== case: cout=%d ci=%d k=%dx%dx%d groups=%d ho*wo=%d dtype_byte=%d c_dtype_byte=%d" % (
         case["cout"], case["ci"], case["kd"], case["kh"], case["kw"], case["groups"],
-        sp["k_value"], case["dtype_byte"]))
+        sp["k_value"], case["dtype_byte"], case["c_dtype_byte"]))
     print("== mValue=%d nValue=%d | baseM in %s | baseN in %s | combos=%d | host default=%s" % (
         sp["m_value"], sp["n_value"], sp["m_cands"], sp["n_cands"],
         len(sp["space"]), sp["host_default"]))

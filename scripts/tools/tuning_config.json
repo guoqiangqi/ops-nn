@@ -27,6 +27,9 @@
     "basic_block_max": 256,
     "block_cube": 16,
     "dtype_byte": 2,
+    "m_grid_max": 320,
+    "n_grid_max": 1024,
+    "c_dtype_bytes": 0,
 
     "mode": "auto",
     "inject_mode": "env",

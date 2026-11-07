@@ -25,12 +25,15 @@ baseM/baseN 由 host tiling（libophost_nn.so 的 InitBaseBlock）每次算子�
 
 ```
 mValue = ⌈cout/16⌉×16              nValue = kh·kw×⌈ci/16⌉×16
-baseM ∈ {16 的倍数, ≤ min(256, mValue)}
-baseN 理论空间 ∈ {16 的倍数, ≤ min(256, nValue)}
-        安全空间 = hkwk·16 的整数倍（kernel N 轴以 hkwk×C0 完整行为
+baseM ∈ {16 的倍数, 16 ≤ baseM ≤ min(cout, m_grid_max=320)}     （不得超过 cout）
+baseN ∈ {hkwk·16 的整数倍, hkwk·16 ≤ baseN ≤ min(nValue, n_grid_max=1024, L0B/(dtype_bytes×2×16))}
+        上限是 baseK≥16 的 L0B 反推约束（GetBaseK: L0B/(baseN·dtype·DB)≥16），
+        fp16/bf16(2B) 下 = 65536/(2×2×16) = 1024；fp32(4B) 下 = 512
+        ——默认从 hkwk·16 起步，天然排除子行档位（kernel N 轴以 hkwk×C0 完整行为
         装载/编址/搬出的公共单位，见"四、限制"第 2 条）
-        ——脚本默认只生成安全空间；探理论空间的子行档位需 n_cands_override 显式指定
-L0C 过滤: baseM·baseN ≤ 32768（256KB / 8B）
+L0C 硬过滤: baseM·baseN·c_dtype_bytes ≤ l0c_size
+        （单 tile 的 C 必须整体装进 L0C，超限直接 NPUFail；
+          fp32 出口 + 256KB L0C → baseM·baseN ≤ 65536）
 剪枝: m_cands_override / n_cands_override 直接指定候选列表
 ```
 
@@ -84,9 +87,10 @@ L0C 过滤: baseM·baseN ≤ 32768（256KB / 8B）
 | repo_root / aclnn_root | 代码仓 / aclnn 测试根目录 |
 | case_name | 目标用例行名（Excel 定位 + duration 过滤键，**必须一字不差**） |
 | create_json_case_name | json 生成范围（推荐填成同 case_name 做单用例隔离；空 = 全量生成） |
-| n_cands_override | **必须 [64]**（见"四、限制"） |
+| m_grid_max / n_grid_max | 穷举网格上限（baseM 侧 320；baseN 侧 1024，且受 L0B 公式再压） |
+| c_dtype_bytes | y 输出 dtype 字节数（0=按 y_dtype 自动解析；L0C 硬过滤用） |
 | core_num | 实际 AI 核数（只影响参考指标） |
-| m_cands_override / reps / mode / csv_wait_sec / clean_cmd | 可选 |
+| m_cands_override / n_cands_override / reps / mode / csv_wait_sec / clean_cmd | 可选 |
 
 ### 命令
 
@@ -139,7 +143,9 @@ baseM,baseN,totalCnt,coreStreamK,usedCoreNum,duration,valid_reps
    同机对照实验：64 跑通、16 挂死；32/48 同机理推断亦挂（未实测）。
    脚本默认只生成 hkwk·16 倍数的候选；要冒险探子行档位用 n_cands_override
    显式指定（run_timeout 900s 兜底，坏点记 inf 不炸全局）。
-3. **合法值域**：baseM 16 的倍数、≤min(256, mValue)；baseN 64。
+3. **合法值域（穷举网格全覆盖）**：baseM 为 16 的倍数、≤min(cout, 320)；
+    baseN 为 hkwk·16 倍数、≤min(nValue, 1024, L0B/(dtype·2·16))（fp16 下上限=1024）；
+    组合还需过 L0C 硬过滤 baseM·baseN·c_dtype_bytes ≤ l0c_size（fp32 出口 → ≤65536）。
 4. 首次 npu_off 可能有 JIT 二进制编译长静默（数分钟），属正常，勿误判挂死。
 5. 依赖：openpyxl（读 Excel）；optuna 可选（仅 TPE 模式）。
 6. `--skip-build` 前提：部署的 so 确实带钩子（case-optimization 分支构建部署过）。
