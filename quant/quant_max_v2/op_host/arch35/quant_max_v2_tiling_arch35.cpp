@@ -530,9 +530,11 @@ ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
     tilingData_->tensorTailTileCount = 0;
     tilingData_->tensorTailCoreStart = 0;
     tilingData_->tensorBf16TileMaxBufferSize = 0;
-    if (!hasScale_ && !hasGroupList_) {
+    if (!hasGroupList_) {
         OP_CHECK_IF((ubFactor_ <= 0), OP_LOGE(context_->GetNodeName(), "Invalid tensor tile size."),
                     return ge::GRAPH_FAILED);
+        // Both static and dynamic per-tensor kernels use this shape-only
+        // schedule, avoiding per-core integer division and remainder.
         // Quotient/remainder form avoids ceil-add overflow and keeps large
         // logical shapes in 64 bits, as in the original kernel schedule.
         tilingData_->tensorBlockLoopNum = blockFactor_ / ubFactor_;
@@ -543,7 +545,9 @@ ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
         tilingData_->tensorTailTileCount = tilingData_->tensorTailLoopNum + (tilingData_->tensorTailLoopTail != 0);
         tilingData_->tensorTailCoreStart = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_;
         // CalcUbFactor already solved the BF16 scratch/tile-size fixed point.
-        tilingData_->tensorBf16TileMaxBufferSize = bf16TileMaxBufferSize_;
+        if (!hasScale_) {
+            tilingData_->tensorBf16TileMaxBufferSize = bf16TileMaxBufferSize_;
+        }
     }
 
     return ge::GRAPH_SUCCESS;
