@@ -249,10 +249,20 @@ DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias, TQuantScale, TQuantOff
         realGroupNums = tl_->inGroupNum;
     }
     for (int64_t groupIndex = 0; groupIndex < realGroupNums; groupIndex++) {
+        int64_t realGroupIndex = groupIndex;
         if constexpr (!hasGroupIndex_) {
             realDimx_ = tl_->inDimx;
         }
-        if (tl_->groupIndexMode == 2) {
+        if (tl_->speGroupType == 1) {
+            // 2D group_index [G,2]: col0=组id（ws/qs/bias的组下标），col1=行数
+            if (tl_->groupIndexMode == 1) { // int32
+                realDimx_ = static_cast<int64_t>(groupIndexGm_(groupIndex * 2 + 1));
+                realGroupIndex = static_cast<int64_t>(groupIndexGm_(groupIndex * 2));
+            } else { // int64
+                realDimx_ = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex * 2 + 1);
+                realGroupIndex = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex * 2);
+            }
+        } else if (tl_->groupIndexMode == 2) {
             realDimx_ = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex);
         } else if (tl_->groupIndexMode == 1) {
             realDimx_ = static_cast<int64_t>(groupIndexGm_(groupIndex));
@@ -264,7 +274,7 @@ DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias, TQuantScale, TQuantOff
         // group内的值累加超过inDimx会出现越界访问,tiling侧无法校验,通过groupOffset_ + rowIndex < tl_->inDimx保证
         for (int64_t rowIndex = blockIdx_; rowIndex < realDimx_ && groupOffset_ + rowIndex < tl_->inDimx;
              rowIndex += tl_->usedCoreNum) {
-            ProcessSingleRow(groupIndex, groupOffset_ + rowIndex);
+            ProcessSingleRow(realGroupIndex, groupOffset_ + rowIndex);
         }
         groupOffset_ += realDimx_;
     }
