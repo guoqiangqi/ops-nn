@@ -97,19 +97,19 @@ bool GroupNormGradRegBaseMixTiling::IsCapable()
 void GroupNormGradRegBaseMixTiling::CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK,
                                                     uint32_t& binaryLastNum)
 {
-    binaryQuotient = commonParams.vectorLen;
+    binaryQuotient = commonParams.vectorLenElems;
     while (binaryQuotient < reduceNum) {
         binaryQuotient *= BINARY_ADD_COEF;
     }
-    binaryQuotient /= BINARY_ADD_COEF;                                  // 二分折叠之后的长度
-    int64_t quotientVcaddNum = binaryQuotient / commonParams.vectorLen; // 预留空间大小，存放二分折叠临时变量
-    if (quotientVcaddNum <= commonParams.vectorLen) {
+    binaryQuotient /= BINARY_ADD_COEF;                                       // 二分折叠之后的长度
+    int64_t quotientVcaddNum = binaryQuotient / commonParams.vectorLenElems; // 预留空间大小，存放二分折叠临时变量
+    if (quotientVcaddNum <= commonParams.vectorLenElems) {
         binaryLastNum = static_cast<uint32_t>(quotientVcaddNum);
         binaryK = 0;
     } else {
-        auto binaryAddNum = quotientVcaddNum / commonParams.vectorLen;
+        auto binaryAddNum = quotientVcaddNum / commonParams.vectorLenElems;
         binaryK = __builtin_ctzl(binaryAddNum);
-        binaryLastNum = commonParams.vectorLen;
+        binaryLastNum = commonParams.vectorLenElems;
     }
 }
 
@@ -230,7 +230,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
     mode2UbCapEle_ = Ops::Base::FloorAlign(canUseUbSize / (this->tTypeBytes_ * UB_COPIES_3),
                                            this->commonParams.blockSize);
     // Loop Size vector Len align
-    mode2OneLoopSize_ = this->commonParams.vectorLen;
+    mode2OneLoopSize_ = this->commonParams.vectorLenElems;
     while (mode2OneLoopSize_ < (mode2UbCapEle_ / BINARY_ADD_COEF)) { // loop need split main/fold part
         mode2OneLoopSize_ *= BINARY_ADD_COEF;
     }

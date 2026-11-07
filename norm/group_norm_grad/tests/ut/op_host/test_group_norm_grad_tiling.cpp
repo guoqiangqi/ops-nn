@@ -66,7 +66,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{false};
     } compile_info;
@@ -174,7 +174,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_block)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -282,7 +282,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{false};
     } compile_info;
@@ -391,7 +391,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{false};
     } compile_info;
@@ -500,7 +500,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{false};
     } compile_info;
@@ -609,7 +609,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -719,7 +719,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -832,7 +832,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -914,7 +914,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 101);
+    EXPECT_EQ(tiling_key, 601);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -947,7 +947,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1029,7 +1029,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 101);
+    EXPECT_EQ(tiling_key, 601);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -1062,7 +1062,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1144,7 +1144,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 103);
+    EXPECT_EQ(tiling_key, 603);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -1177,7 +1177,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_3)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1292,7 +1292,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1374,7 +1374,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 101);
+    EXPECT_EQ(tiling_key, 601);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -1407,7 +1407,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1489,7 +1489,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 103);
+    EXPECT_EQ(tiling_key, 603);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -1522,7 +1522,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_6)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1637,7 +1637,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_7)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1751,7 +1751,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_single_core)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1861,7 +1861,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_core)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1970,7 +1970,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_mode1_fp32)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2080,7 +2080,7 @@ TEST_F(GroupNormGradTiling, Regbase_InputCheck_dimNum_less_2)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2183,7 +2183,7 @@ TEST_F(GroupNormGradTiling, Regbase_ParamsCheck_mean_rstd_dtype_mismatch)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2289,7 +2289,7 @@ TEST_F(GroupNormGradTiling, Regbase_Stage2Mode2)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2398,7 +2398,7 @@ TEST_F(GroupNormGradTiling, Empty_InputCheck_shape_mismatch)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2504,7 +2504,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckInputAndOutput_c_not_divisible)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2610,7 +2610,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckShapeAndType_dtype_mismatch)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2716,7 +2716,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckShapeAndType_fp32_fp16)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2823,7 +2823,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_9)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2938,7 +2938,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_10)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
