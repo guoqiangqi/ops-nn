@@ -112,33 +112,12 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
         OP_LOGD(opName, "Winograd tiling not support hf32 when reduce axis is too large");
         return false;
     }
-    if (runInfo.kd == WINO_KERNEL_SIZE_3) {
-        // 3D场景H/W轴pad判据: pad小于kernel时输入侧任意滑窗内至少含1个有效元素, 不会产生全pad tile;
-        // pad不小于kernel时边缘窗口整体落在pad区, 无法跳过的无效计算占比过高, 退回基本块kernel
-        // (D轴pad已在CheckWinoAttrs按kd精确放通, 此处仅校验H/W轴)
-        if (runInfo.kh <= runInfo.pad_u || runInfo.kw <= runInfo.pad_l) {
-            OP_LOGD(opName, "Winograd tiling requires pad smaller than kernel");
-            return false;
-        }
-    } else {
-        // 2D场景保持合入前的有效tile比例门禁: kd=3引入的"pad小于kernel"判据等价于pad<=2,
-        // 会拦截2D pad=3..8(比例达标)的用例退回基本块kernel, 与"2D回归无影响"不符
-        int32_t validHo = runInfo.hi - (runInfo.kh - 1);
-        int32_t validWo = runInfo.wi - (runInfo.kw - 1);
-        if (validHo <= 0 || validWo <= 0) {
-            OP_LOGD(opName, "valid fmap area is too small for winograd");
-            return false;
-        }
-        uint64_t validTileH = Ops::Base::CeilDiv(validHo, 2);
-        uint64_t validTileW = Ops::Base::CeilDiv(validWo, 2);
-        uint64_t validTiles = validTileH * validTileW;
-        uint64_t totalTiles = tileH * tileW;
-        float validRatio = static_cast<float>(validTiles) / static_cast<float>(totalTiles);
-        if (validRatio < Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_FMAP_VALID_TILE_RATIO) {
-            OP_LOGD(opName, "fmap pad ratio is too high (validRatio=%f, threshold=%f) for winograd", validRatio,
-                    Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_FMAP_VALID_TILE_RATIO);
-            return false;
-        }
+    // pad判据: pad小于kernel时输入侧任意滑窗内至少含1个有效元素, 不会产生全pad tile;
+    // pad不小于kernel时边缘窗口整体落在pad区, 无法跳过的无效计算占比过高, 退回基本块kernel
+    // (D轴pad已在CheckWinoAttrs按kd精确放通, 此处仅校验H/W轴)
+    if (runInfo.kh <= runInfo.pad_u || runInfo.kw <= runInfo.pad_l) {
+        OP_LOGD(opName, "Winograd tiling requires pad smaller than kernel");
+        return false;
     }
     return true;
 }
