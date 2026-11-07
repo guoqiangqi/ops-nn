@@ -36,15 +36,13 @@ def _is_identity_p(p):
 
 
 def _compute(x, p=2.0, epsilon=1e-12):
-    import torch
     from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
 
     is_torch = isinstance(x, torch.Tensor)
     tensor = x if is_torch else numpy_to_torch_tensor(x)
 
     output_dtype = tensor.dtype
-    work_dtype = torch.float64
-    value = tensor.to(work_dtype)
+    value = tensor.to(torch.float64)
     if tensor.numel() == 0:
         return tensor if is_torch else torch_to_numpy_tensor(tensor.detach().cpu())
 
@@ -94,30 +92,8 @@ class _TorchLpNormUpdateV2:
         self.epsilon = float(epsilon)
 
     def __call__(self, *args, **kwargs):
-        import torch
-
         x = _get_torch_input(args, kwargs)
-        del kwargs
-
-        orig_dtype = x.dtype
-        work_dtype = torch.float64
-        value = x.to(work_dtype)
-        if x.numel() == 0:
-            return [x]
-        p_value = self.p
-
-        if _is_identity_p(p_value):
-            result = value
-        elif math.isclose(p_value, 2.0):
-            result = torch.sqrt(torch.clamp(value, min=_FLT_MIN))
-        else:
-            result = torch.pow(torch.clamp(value, min=_FLT_MIN), 1.0 / p_value)
-
-        eps_value = self.epsilon
-        if orig_dtype == torch.float16 and 0.0 < eps_value <= 1e-7:
-            eps_value = 1e-7
-        eps_tensor = torch.tensor(eps_value, dtype=value.dtype, device=value.device)
-        return [torch.maximum(result, eps_tensor).to(orig_dtype)]
+        return [_compute(x, self.p, self.epsilon)]
 
 
 class LpNormUpdateV2KernelSpec:
