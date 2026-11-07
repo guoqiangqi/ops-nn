@@ -198,10 +198,6 @@ static ge::graphStatus ComputeTilingSplit(gert::TilingContext* context, LpNormUp
 
     // 多核切分
     const int64_t elemsPerTiling = MIN_TILING_BITS / minDtypeBits;
-    OP_CHECK_IF(MIN_TILING_BITS % minDtypeBits != 0,
-                OP_LOGE(context, "LpNormUpdateV2: MIN_TILING_BITS=%ld not divisible by minDtypeBits=%ld",
-                        MIN_TILING_BITS, minDtypeBits),
-                return ge::GRAPH_FAILED);
     int64_t coreNum = CeilDiv(dim0, elemsPerTiling);
     coreNum = std::min(coreNum, availableCoreNum);
     coreNum = std::max(coreNum, static_cast<int64_t>(1));
