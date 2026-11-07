@@ -280,8 +280,6 @@ aclnnStatus aclnnIndexAddV2(
   - source为空Tensor时，接口将self拷贝至out（不进行累加）；self为空Tensor时，out为空Tensor。
 - 容量限制
   - 算子32位快速路径要求计算涉及的元素规模不超过uint32表示域（2^32-1），超出时自动路由至64位实现，功能结果一致；实际可支持的张量规模上限取决于数据类型与Device内存。
-- 动态shape
-  - 动态 shape 标记（-1 未知维度、-2 未知Rank）图执行不受支持。
 - 高性能模式（mode=0）额外限制：
   - dim取值为0或-2。
   - self数据类型为FLOAT、FLOAT16、INT32、INT16或BFLOAT16。

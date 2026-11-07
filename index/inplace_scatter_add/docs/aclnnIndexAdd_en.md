@@ -265,8 +265,6 @@ aclnnStatus aclnnIndexAdd(
   - When source is an empty tensor, the API copies self to out (no accumulation is performed); when self is an empty tensor, out is an empty tensor.
 - Capacity limit
   - The 32-bit fast path of the operator requires the element scale involved in the computation to be within the uint32 domain (2^32-1). Beyond that, the computation is automatically routed to the 64-bit implementation with identical results. The actual supported tensor scale limit depends on the data type and Device memory.
-- Dynamic shape
-  - Dynamic shape markers (-1 unknown dimension, -2 unknown rank) are not supported in graph execution.
 
 ## Example
 

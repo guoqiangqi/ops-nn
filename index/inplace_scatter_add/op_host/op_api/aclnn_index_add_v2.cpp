@@ -54,11 +54,8 @@ static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT
 
 static bool IsAICoreSupport(const aclTensor* self, const int64_t dim, const aclTensor* index)
 {
-    // dtype 白名单门控需覆盖全部已注册平台（ascend910b/ascend910_93/ascend950 落在 [ASCEND910B, ASCEND910E]
-    // 枚举区间内；ascend350 枚举值在区间外，需显式列出），避免白名单整段跳过导致 dtype 静默 Cast 精度损失。
-    if ((GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND350) {
+    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
         if (!CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST)) {
             return false;
         }
