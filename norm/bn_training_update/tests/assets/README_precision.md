@@ -11,7 +11,10 @@ casting without FP16 saturation or NaN replacement.
 The clamped variance feeds y, the returned batch variance, and the running
 variance update. The kernel uses correctly rounded square root and division;
 its existing coefficient residual correction limits rounding before affine
-cancellation. Empty batches retain the arch35 extension (empty y, NaN running
+cancellation. Finite normalization uses the centered expression
+`multiplier * (x - batch_mean) + offset` to avoid cancellation against a
+rounded affine addend; extreme and nonfinite lanes retain the original
+affine evaluation. Empty batches retain the arch35 extension (empty y, NaN running
 statistics and zero batch statistics); C=0 is rejected.
 
 Run the independent Decimal and Torch contract checks from the ops-nn root:
@@ -34,7 +37,7 @@ python3 -m ttk geir \
 Verify provider PASS and cross_check PASS for all five outputs. Mixed results
 are diagnostic only and do not establish three-party acceptance. The Golden
 works with standard TTK metadata and requires no local framework patch.
-The CSV retains the original two target cases, thirteen additional LongTail
+The CSV retains the original two target cases, fourteen additional LongTail
 regressions and four compact boundary cases without relaxing input parameters
 or tolerances.
 
