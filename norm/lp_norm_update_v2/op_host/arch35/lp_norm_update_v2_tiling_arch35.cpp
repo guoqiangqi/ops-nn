@@ -45,14 +45,11 @@ namespace optiling {
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
-using Ops::Base::FloorDiv;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
 constexpr int64_t MIN_TILING_BITS = 32768; // 4KB，单位 bits
 constexpr int64_t ELEM_ALIGN_FACTOR = 512; // 多核切分元素对齐因子
-static_assert(MIN_TILING_BITS % 16 == 0 && MIN_TILING_BITS % 32 == 0,
-              "MIN_TILING_BITS must be divisible by supported dtype bits");
 constexpr int64_t ALIGN_256 = 256;    // UB 对齐字节数
 constexpr int64_t BUFFER_NUM = 4;     // 双缓冲: 2 input + 2 output
 constexpr size_t MAX_TENSOR_RANK = 8; // Tensor 最大支持维数（0-8 维，9D+ 拒绝）
