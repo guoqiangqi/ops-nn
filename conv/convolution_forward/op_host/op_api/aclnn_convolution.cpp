@@ -4610,7 +4610,8 @@ public:
     {
         if (specialConv1d) {
             // assert x and weight format = NCHW, C=H=1
-            // x view to shape n*w/s s, the batch dim is fold to the dim 1,
+            // x view to shape n*w/s s, the batch dim is fold to the dim 1
+            // isSpecialConv1d has checked stride[1] greater than 1, the division is safe
             op::Shape inputShape2d = op::Shape(
                 {input->GetViewShape()[0] * input->GetViewShape()[3] / (*stride)[1], (*stride)[1]});
             auto input2d = ViewWithShape(input, inputShape2d, executor);
