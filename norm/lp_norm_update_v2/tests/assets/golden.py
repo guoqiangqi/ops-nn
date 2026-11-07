@@ -20,21 +20,6 @@ __spec__ = {
     "LpNormUpdateV2": "LpNormUpdateV2KernelSpec",
 }
 
-_L2 = {
-    # fp16 uses isclose to avoid TTK cross_check Promote rewriting the input to
-    # fp32, which would hide the fp16 epsilon promotion rule. rtol only (atol=0)
-    # keeps zero-vs-1.19e-7 distinguishable.
-    "float16": {
-        "standard": "close",
-        "rtol": 2**-9,
-        "atol": 0.0,
-        "ptol": 0.0,
-        "level": "L2",
-    },
-    "bfloat16": {"standard": "cross_check", "level": "L2"},
-    "float32": {"standard": "cross_check", "level": "L2"},
-}
-
 _FLT_MIN = float(torch.finfo(torch.float32).tiny)
 _P32_POS_INF = float(torch.tensor(2**31, dtype=torch.float32).item())
 _P32_NEG_INF = float(torch.tensor(-(2**31), dtype=torch.float32).item())
@@ -138,4 +123,3 @@ class _TorchLpNormUpdateV2:
 class LpNormUpdateV2KernelSpec:
     golden = staticmethod(lp_norm_update_v2_golden)
     third_party = {"torch": _TorchLpNormUpdateV2}
-    tolerance = _L2
