@@ -518,6 +518,36 @@ __simd_vf__ inline void GroupedQuantMergeAmaxVf(__ubuf__ float* groupMaxAddr, __
     }
 }
 
+// Static per-tensor epilogue: reduce and cast without a scalar round trip.
+template <typename T, typename U, uint64_t RoundMode>
+__simd_vf__ inline void GroupedQuantMergeCastSingleAmaxVf(__ubuf__ float* groupMaxAddr, __ubuf__ T* amaxAddr,
+                                                          uint32_t count, uint32_t vectorLength)
+{
+    AscendC::Reg::RegTensor<float> vregMax;
+    AscendC::Reg::RegTensor<float> vregPart;
+    AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::Duplicate<float>(vregMax, 0.0f, maskAll);
+    uint16_t loops = (count + vectorLength - 1) / vectorLength;
+    for (uint16_t i = 0; i < loops; ++i) {
+        mask = AscendC::Reg::UpdateMask<float>(count);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregPart, groupMaxAddr + i * vectorLength);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregMax, vregMax, vregPart, mask);
+    }
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregMax, vregMax, maskAll);
+    uint32_t one = 1;
+    AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
+    if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
+        AscendC::Reg::RegTensor<T> vregOut;
+        AscendC::Reg::MaskReg maskU8 = AscendC::Reg::CreateMask<uint8_t>();
+        AscendC::Reg::Cast<T, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_X_DETYPE>(vregOut, vregMax,
+                                                                                                   maskU8);
+        AscendC::Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(amaxAddr, vregOut, maskOne);
+    } else {
+        AscendC::Reg::StoreAlign<T>(amaxAddr, vregMax, maskOne);
+    }
+}
+
 template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubuf__ T* amaxAddr, uint32_t numGroups,
                                                uint32_t vectorLength)
