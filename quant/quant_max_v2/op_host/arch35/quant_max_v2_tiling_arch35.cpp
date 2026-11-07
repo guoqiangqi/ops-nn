@@ -47,6 +47,7 @@ constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
 constexpr size_t SYNC_RESERVE_BYTES = 1024 * 1024;
 constexpr int64_t MERGE_SLAB_WORKSPACE_FLOATS = 8; // N-1: [8][groupStride] slab-max area
+constexpr int64_t MIN_ELEMENTS_PER_VECTOR_CORE = 16384;
 
 ge::graphStatus QuantMaxV2Regbase::DoTiling()
 {
@@ -449,6 +450,11 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
 ge::graphStatus QuantMaxV2Regbase::CalcTiling()
 {
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);
+    // Small tensors amortize initialization and cross-core reduction over
+    // fewer cores. Select before partitioning and UB/workspace calculation so
+    // blockDim, totalCoreNum and every consumer share the same launch size.
+    const int64_t workCores = shape / MIN_ELEMENTS_PER_VECTOR_CORE + (shape % MIN_ELEMENTS_PER_VECTOR_CORE != 0);
+    coreNum_ = std::min(coreNum_, std::max<int64_t>(1, workCores));
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF((dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
                 return ge::GRAPH_FAILED);
