@@ -49,7 +49,7 @@ __spec__ = {
 # standard=binary_equal with rtol=0 / atol=0 (equivalent to the
 # bitwise_equal metric named on the spec side).
 _TOLERANCE = {
-    "float32": {"standard": "binary_equal", "rtol": 0, "atol": 0},
+    "float32": {"standard": "binary_equal"},
 }
 
 
