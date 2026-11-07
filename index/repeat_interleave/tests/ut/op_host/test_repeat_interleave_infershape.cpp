@@ -64,7 +64,7 @@ void ExpectFlattenShape(const std::vector<T>& repeats, ge::DataType repeatsDtype
                       .OutputShapes({&yShape})
                       .Build();
 
-    auto context = holder.GetContext<gert::InferShapeContext>();
+    auto context = holder.template GetContext<gert::InferShapeContext>();
     ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
     const auto* outputShape = context->GetOutputShape(0);
     ASSERT_NE(outputShape, nullptr);
