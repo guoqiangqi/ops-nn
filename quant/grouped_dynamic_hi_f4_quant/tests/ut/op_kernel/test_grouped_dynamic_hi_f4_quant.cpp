@@ -25,13 +25,19 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void grouped_dynamic_hi_f4_quant(GM_ADDR x, GM_ADDR group_index, GM_ADDR y,
-                                                                  GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void grouped_dynamic_hi_f4_quant(
+    GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling);
 
 class grouped_dynamic_hi_f4_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "grouped_dynamic_hi_f4_quant_test SetUp\n" << endl; }
-    static void TearDownTestCase() { cout << "grouped_dynamic_hi_f4_quant_test TearDown\n" << endl; }
+    static void SetUpTestCase()
+    {
+        cout << "grouped_dynamic_hi_f4_quant_test SetUp\n" << endl;
+    }
+    static void TearDownTestCase()
+    {
+        cout << "grouped_dynamic_hi_f4_quant_test TearDown\n" << endl;
+    }
 };
 
 TEST_F(grouped_dynamic_hi_f4_quant_test, test_case_bf16_fp8_e5m2_scale_alg_0)
@@ -59,34 +65,27 @@ TEST_F(grouped_dynamic_hi_f4_quant_test, test_case_bf16_fp8_e5m2_scale_alg_0)
     string path(path_);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    GroupedDynamicHiF4QuantTilingData* tilingDatafromBin = reinterpret_cast<GroupedDynamicHiF4QuantTilingData*>(tiling);
+    GroupedDynamicHiF4QuantTilingData* tilingDatafromBin =
+        reinterpret_cast<GroupedDynamicHiF4QuantTilingData*>(tiling);
 
-    group_index[0] = 128;
+    group_index[0] = rowNum;
 
     tilingDatafromBin->tilingKey = 1;
     tilingDatafromBin->totalCoreNum = 64;
     tilingDatafromBin->usedCoreNum = 64;
     tilingDatafromBin->groupNum = 1;
-    tilingDatafromBin->rowSize = 128;
-    tilingDatafromBin->colSize = 32;
-    tilingDatafromBin->blockRowSize 128;
+    tilingDatafromBin->rowSize = colNum;
+    tilingDatafromBin->colSize = rowNum;
+    tilingDatafromBin->blockRowSize = 128;
     tilingDatafromBin->tailBlockRowSize = 128;
     tilingDatafromBin->blockColSize = 256;
-    tilingDatafromBin->blockRowNum = 1;
-    tilingDatafromBin->blockColNum = 0;
-    tilingDatafromBin->ubMaxblockNum = 4;
-    tilingDatafromBin->totalTaskNum = 1;
-    tilingDatafromBin->headCoreLoopNum = 0;
-    tilingDatafromBin->tailCoreLoopNum = 0;
-    tilingDatafromBin->headCoreNum = 0;
-    tilingDatafromBin->headGroupCoreNum = 64;
-    tilingDatafromBin->tailGroupCoreNum = 64;
-    tilingDatafromBin->headGroupNum = 0;
+    tilingDatafromBin->blockRowNum = colNum / 128;
+    tilingDatafromBin->scaleAlg = 0;
 
     ICPU_SET_TILING_KEY(1);
 
     auto grouped_dynamic_hi_f4_quant_kernel = [](GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale,
-                                                 GM_ADDR workSpace, GM_ADDR tiling) {
+        GM_ADDR workSpace, GM_ADDR tiling) {
         ::grouped_dynamic_hi_f4_quant<1>(x, (uint8_t*)group_index, y, scale, workSpace, tiling);
     };
     ICPU_RUN_KF(grouped_dynamic_hi_f4_quant_kernel, blockDim, x, (uint8_t*)group_index, y, mxScale, workSpace, tiling);
@@ -94,8 +93,8 @@ TEST_F(grouped_dynamic_hi_f4_quant_test, test_case_bf16_fp8_e5m2_scale_alg_0)
     AscendC::GmFree(x);
     AscendC::GmFree(group_index);
     AscendC::GmFree(y);
-    AscendC::GmFree(scale);
+    AscendC::GmFree(mxScale);
     AscendC::GmFree(workSpace);
-    AscendC::GmFree(tilingDatafromBin);
+    AscendC::GmFree(tiling);
     free(path_);
 }
