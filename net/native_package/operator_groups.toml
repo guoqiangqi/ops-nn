@@ -54,6 +54,7 @@ k3 = [
   "mega_recurrent_kda_replayssm",
   "mega_recurrent_kda_replayssm_mc2",
   "quant_mla_prolog",
+  "mla_prolog_v4",
 ]
 
 # Explicit opt-in; do not change the existing K3 group.
