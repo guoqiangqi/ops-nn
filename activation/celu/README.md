@@ -49,28 +49,28 @@
   <tr>
     <td>x</td>
     <td>输入</td>
-    <td>公式中的输入x，ND张量，rank限制见约束说明。</td>
+    <td>公式中的输入x，ND张量，支持0元素空tensor，rank限制见约束说明。非连续Tensor输入由框架自动转换为连续Tensor后执行。</td>
     <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>alpha1</td>
     <td>属性</td>
-    <td><ul><li>负区指数曲线的缩放系数，对应公式中的alpha1。</li><li>默认值为1.0。</li></ul></td>
+    <td><ul><li>负区指数曲线的缩放系数，对应公式中的alpha1。</li><li>取值范围为任意FLOAT值；取值为±Inf或NaN时，相应输出按公式自然传播。</li><li>默认值为1.0。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
   <tr>
     <td>alpha2</td>
     <td>属性</td>
-    <td><ul><li>负区指数曲线的斜率系数，对应公式中的alpha2，必须大于0。</li><li>默认值为1.0。</li></ul></td>
+    <td><ul><li>负区指数曲线的斜率系数，对应公式中的alpha2，取值限制见约束说明。</li><li>默认值为1.0。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
   <tr>
     <td>alpha3</td>
     <td>属性</td>
-    <td><ul><li>正区线性缩放系数，对应公式中的alpha3。</li><li>默认值为1.0。</li></ul></td>
+    <td><ul><li>正区线性缩放系数，对应公式中的alpha3。</li><li>取值范围为任意FLOAT值；取值为±Inf或NaN时，相应输出按公式自然传播。</li><li>默认值为1.0。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
@@ -86,9 +86,10 @@
 ## 约束说明
 
 - 输入tensor支持的数据类型为FLOAT16和FLOAT，输出与输入数据类型一致。
-- 输入tensor的格式必须为ND。
-- alpha2属性必须大于0，否则可能导致除零或数值不稳定。
-- 输入支持0元素空tensor。Ascend 950（Arch35）上，输入rank需不超过8；rank大于8时Host tiling校验失败。
+- Ascend 950（Arch35）上，alpha2属性必须大于0；alpha2为0、负值或NaN时Host校验失败。
+- Ascend 950（Arch35）上，输入rank需不超过8；rank大于8时Host tiling校验失败。
+- 图编译期用`-1`表示未知维度、`[-2]`表示未知rank；形状推断时-1/-2标记原样传播，输出`y`继承输入`x`的shape。执行期以具体化后的非负元素总数进行tiling校验，未具体化的-1/-2标记、负维度或维度乘积溢出时Host tiling校验失败。
+- Ascend 950（Arch35）上，输入元素总数按int64计数，无算子级元素数上限。
 
 ## 调用说明
 
