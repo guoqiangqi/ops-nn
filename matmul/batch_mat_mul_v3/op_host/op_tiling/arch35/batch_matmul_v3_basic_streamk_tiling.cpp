@@ -136,7 +136,9 @@ ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
     }
     // DAV_RESV及CV自动融合当前只支持基础API
     bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
-    apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
+    apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV ||
+                 compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202 ||
+                 !isBatchMatmul) ?
                     MatMulV3ApiLevel::BASIC_LEVEL :
                     MatMulV3ApiLevel::TENSOR_LEVEL;
     return ge::GRAPH_SUCCESS;
