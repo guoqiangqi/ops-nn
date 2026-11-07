@@ -79,10 +79,9 @@ $$
 - indices的rank必须大于等于1，最后一维表示索引深度K。
 - x的rank不超过8（实现按MAX_STRIDES=8保存strides）。
 - updates与x的dtype必须相同。
-- updates的形状必须等于`indices.shape[:-1] + x.shape[K:]`；当该结果为标量时，也接受形状为`(1,)`的单元素updates（部分框架将标量表示为单元素一维tensor）。
+- updates的形状必须等于`indices.shape[:-1] + x.shape[K:]`；当该结果为标量时，也接受形状为`(1,)`的单元素updates。
 - 重复索引按indices原始顺序多次累加，结果确定性。
 - indices中每个索引值必须满足0 ≤ index < x.shape[dim]，不支持负索引和越界索引。算子不对索引做合法性校验，调用方需保证索引合法，否则结果未定义。
-- 支持空tensor（shape含0维），此时返回x的拷贝，不执行scatter add。
 
 ## 调用说明
 
