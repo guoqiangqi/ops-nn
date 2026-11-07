@@ -530,6 +530,17 @@ class RecurrentStateUpdate:
         self.cast_state_snapshot_to_bf16_nz()
         self.publish_state_snapshot()
 
+    def begin_initial_state_load(self, gm_state_rows):
+        # Keep the original resident-state Buffer and its store/load ownership.
+        mem_copy(self.ub_state_fp32, tile_slice(gm_state_rows, (SUPPORTED_HEAD_DIM, D_HALF), (0, self.subblock_idx)))
+        vec_sync_notify(PIPE.MTE2, PIPE.V, 7)
+
+    def complete_initial_state_load(self):
+        # Only linked heads defer this original local readiness wait/snapshot.
+        vec_sync_wait(PIPE.MTE2, PIPE.V, 7)
+        self.cast_state_snapshot_to_bf16_nz()
+        self.publish_state_snapshot()
+
     @jit
     def cast_state_snapshot_to_bf16_nz(self):
         with vf(mode="simd"):
@@ -1579,7 +1590,9 @@ def run_persistent_sequence(
     next_head_inputs_prefetched = False
     if not head_inputs_prefetched:
         preprocessing.load_head(a_log, bias, value_head_idx)
-    recurrent_state.load(state_in)
+        recurrent_state.load(state_in)
+    else:
+        recurrent_state.begin_initial_state_load(state_in)
     if not head_inputs_prefetched:
         vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
         preprocessing.load_chunk_inputs(q, k, v, g, beta, 0)
@@ -1596,12 +1609,16 @@ def run_persistent_sequence(
         elif next_sequence_length > 0:
             preprocessing.prefetch_next_head_raw_inputs(next_q, next_k, next_v, next_sequence_length)
             preprocessing.prefetch_gate_and_beta_geometry(next_g, next_beta, 0, next_sequence_length, True)
-        matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
+        if chunk_idx > 0 or not head_inputs_prefetched:
+            matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
         scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
         scores_and_inverse.compute_diagonal_inverse16(matmul_stage, chunk_idx)
         scores_and_inverse.mask_and_publish_causal_qkt()
         matmul_stage.compose_chunk_inverse64(identity)
         matmul_stage.compute_u_pre_and_w(preprocessing, recurrent_state)
+        if chunk_idx == 0 and head_inputs_prefetched:
+            # Inverse and W/U_pre do not read state; publish before W@state/Q@state.
+            recurrent_state.complete_initial_state_load()
         matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state)
         if chunk_idx + 1 < chunk_num:
             preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, chunk_idx + 1)
@@ -1617,6 +1634,10 @@ def run_persistent_sequence(
             if next_sequence_length > CHUNK_SIZE:
                 preprocessing.prefetch_gate_and_beta_geometry(next_g, next_beta, 1, next_sequence_length, True)
         matmul_stage.compute_output_and_state_delta(preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx)
+        if chunk_idx + 1 == chunk_num and next_sequence_length > 0:
+            # The next score packet is ready; its Cube products do not read state.
+            # Start them before next operands and the old head's Vec update/store.
+            matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
         if chunk_idx + 1 < chunk_num:
             preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
         elif next_sequence_length > 0:
