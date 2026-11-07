@@ -31,10 +31,10 @@ using namespace AscendC;
 constexpr uint16_t BF16_ABS_MASK = 0x7fff;
 
 // Main quantize path shared by the static kernel and the dynamic second pass.
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool ScaleFromUb = false>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
-                                              uint32_t vectorLength, __ubuf__ float* scaleAddr);
+                                              uint32_t vectorLength);
 
 // Dynamic pass 1, BF16: bit-level |x| max of one tile into the 16-bit scratch.
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
@@ -72,10 +72,10 @@ template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength);
 
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool ScaleFromUb>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
-                                              uint32_t vectorLength, __ubuf__ float* scaleAddr)
+                                              uint32_t vectorLength)
 {
     uint16_t vfLoopNum = (dataCount + vectorLength - 1) / vectorLength;
 
@@ -99,11 +99,7 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32, maxAddr + groupIndex);
     }
     if constexpr (WriteY) {
-        if constexpr (ScaleFromUb) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregS, scaleAddr);
-        } else {
-            AscendC::Reg::Duplicate<float>(vregS, scaleValue, mask);
-        }
+        AscendC::Reg::Duplicate<float>(vregS, scaleValue, mask);
     }
 
     uint32_t count = dataCount;
@@ -452,35 +448,6 @@ __simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxA
     uint32_t one = 1;
     AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
     AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(mergedAddr, vregMax, maskOne);
-}
-
-__simd_vf__ inline void GroupedQuantMergeSingleScaleVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
-                                                       uint32_t count, uint32_t vectorLength, __ubuf__ float* scaleAddr,
-                                                       float dstTypeMax)
-{
-    AscendC::Reg::RegTensor<float> vregMax;
-    AscendC::Reg::RegTensor<float> vregPart;
-    AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
-    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
-    AscendC::Reg::Duplicate<float>(vregMax, 0.0f, maskAll);
-    uint16_t loops = (count + vectorLength - 1) / vectorLength;
-    for (uint16_t i = 0; i < loops; ++i) {
-        mask = AscendC::Reg::UpdateMask<float>(count);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregPart, groupMaxAddr + i * vectorLength);
-        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregMax, vregMax, vregPart, mask);
-    }
-    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregMax, vregMax, maskAll);
-    uint32_t one = 1;
-    AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
-    AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(mergedAddr, vregMax, maskOne);
-    AscendC::Reg::RegTensor<float> vregNumerator;
-    AscendC::Reg::RegTensor<float> vregScale;
-    AscendC::Reg::MaskReg positive;
-    AscendC::Reg::Duplicate<float>(vregNumerator, dstTypeMax, maskAll);
-    AscendC::Reg::Duplicate<float>(vregScale, 0.0f, maskAll);
-    AscendC::Reg::Compares<float, AscendC::CMPMODE::GT>(positive, vregMax, 0.0f, maskOne);
-    AscendC::Reg::Div(vregScale, vregNumerator, vregMax, positive);
-    AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr, vregScale, maskOne);
 }
 
 __simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
