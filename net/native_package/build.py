@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 try:
     import tomllib
@@ -49,8 +50,9 @@ _SOURCE_INDEX: dict[str, Path] | None = None
 def source_index() -> dict[str, Path]:
     """Map each sample module's basename to its path.
 
-    Filenames double as module names once flattened, so two samples sharing a
-    basename would silently shadow each other.
+    Prefer an operator's own directory over a development copy with the same
+    filenames (flash_kda/flash_kda*.py versus flash_kda_dev/flash_kda*.py).
+    Other basename collisions remain errors instead of silently shadowing code.
     """
     global _SOURCE_INDEX
     if _SOURCE_INDEX is None:
@@ -59,6 +61,15 @@ def source_index() -> dict[str, Path]:
             if path.name == "__init__.py":
                 continue
             if path.name in index:
+                previous = index[path.name]
+                candidates = [
+                    candidate for candidate in (previous, path)
+                    if candidate.stem == candidate.parent.name
+                    or candidate.stem.startswith(candidate.parent.name + "_")
+                ]
+                if len(candidates) == 1:
+                    index[path.name] = candidates[0]
+                    continue
                 raise ValueError(
                     f"ambiguous sample module {path.name!r}: "
                     f"{index[path.name]} and {path} both flatten to that name"
@@ -429,6 +440,63 @@ def _stage_mc2_communication(source, staged_ops):
     print('MC2_STANDARD_NATIVE_COMMUNICATION_PACKAGE_STAGED', installed, flush=True)
 
 
+def validate_mc2_package(staged_ops: Path) -> None:
+    """Validate generated resources before a wheel is allowed to publish."""
+    staged_ops = Path(staged_ops)
+    receipt_path = staged_ops / '_mc2' / 'communication_receipt.json'
+    if not receipt_path.is_file():
+        raise RuntimeError(f'MC2 communication receipt missing: {receipt_path}')
+    receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+
+    def checked_file(relative, expected):
+        relative = str(relative)
+        parts = relative.split('/')
+        if '\\' in relative or ':' in relative or any(p in ('', '.', '..') for p in parts):
+            raise RuntimeError(f'Unsafe MC2 resource path: {relative!r}')
+        resource = staged_ops.joinpath(*parts)
+        if not resource.is_file() or _mc2_sha(resource) != expected:
+            raise RuntimeError(f'MC2 resource missing or checksum mismatch: {relative}')
+
+    checked_file('_native/manifest.json', receipt['native_manifest_sha256'])
+    kernels = receipt['kernels']
+    if {row['variant'] for row in kernels} != set(_mc2_KERNEL_VARIANTS) or len(kernels) != len(_mc2_KERNEL_VARIANTS):
+        raise RuntimeError('MC2 communication receipt has an unexpected Native variant set')
+    for row in kernels:
+        if row['source'] != _mc2_SOURCE_MODULE:
+            raise RuntimeError('MC2 receipt refers to an unexpected operator source')
+        checked_file(row['source'], row['source_sha256'])
+    libraries = receipt['CCU_libraries']
+    if len(libraries) != 1 or (libraries[0]['fanout'], libraries[0]['local_chunk'], libraries[0]['layout']) != (28, 1, 'chunk-major'):
+        raise RuntimeError('MC2 communication receipt has an unexpected CCU configuration')
+    for row in libraries:
+        checked_file(row['source'], row['source_sha256'])
+        checked_file('_mc2/' + row['binary'], row['binary_sha256'])
+    tuner = receipt['tuner']
+    for key in ('source', 'header'):
+        checked_file(tuner[key], tuner[key + '_sha256'])
+    checked_file('_mc2/' + tuner['binary'], tuner['binary_sha256'])
+
+
+def verify_wheel_contents(wheels: Path, staged_ops: Path, selected: list[str]) -> None:
+    """Check actual ZIP payloads, not only setuptools package-data patterns."""
+    if 'mega_recurrent_kda_replayssm_mc2' in selected:
+        validate_mc2_package(staged_ops)
+    artifacts = list(Path(wheels).glob('*.whl'))
+    if len(artifacts) != 1:
+        raise RuntimeError(f'Expected exactly one newly built wheel; found {len(artifacts)}')
+    with zipfile.ZipFile(artifacts[0]) as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise RuntimeError('Wheel contains duplicate ZIP entries')
+        for resource in sorted(Path(staged_ops).rglob('*')):
+            if not resource.is_file() or '__pycache__' in resource.parts:
+                continue
+            member = 'ops/' + resource.relative_to(staged_ops).as_posix()
+            if member not in names or archive.read(member) != resource.read_bytes():
+                raise RuntimeError(f'Wheel resource missing or changed: {member}')
+    print('WHEEL_STAGED_RESOURCE_BYTES_VERIFIED', artifacts[0].name, flush=True)
+
+
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
@@ -440,6 +508,9 @@ def main(argv: list[str] | None = None) -> int:
         selected, selection_path = choose_operators(args, operators, groups)
     except ValueError as error:
         raise SystemExit(f"configuration error: {error}") from error
+
+    if "mega_recurrent_kda_replayssm_mc2" in selected and args.target != "dav-3510":
+        raise SystemExit("TP8/B8 MC2 requires --target dav-3510 (Ascend 950)")
 
     output_root = args.output_root.resolve()
     work_root = args.work_root.resolve()
@@ -461,8 +532,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from cannbotdsl.aot import build
 
-    with tempfile.TemporaryDirectory(prefix="native-build-", dir=work) as temp:
-        stage = Path(temp)
+    # Keep partial Native outputs and compiler diagnostics when a build fails.
+    stage = Path(tempfile.mkdtemp(prefix="native-build-", dir=work))
+    try:
         # Flatten the per-operator sample directories. The collector imports
         # modules by filename, and the samples' sibling imports resolve against
         # this directory; the staged wheel ships the same set.
@@ -507,7 +579,10 @@ def main(argv: list[str] | None = None) -> int:
             check=True,
             cwd=stage,
         )
+        verify_wheel_contents(final / 'wheels', package / 'src' / 'ops', selected)
         publish(final, output, work)
+    finally:
+        print(f"Build staging retained: {stage}", flush=True)
 
     print(f"Selection: {', '.join(selected)}")
     print(f"Final binaries: {output / 'native'}")

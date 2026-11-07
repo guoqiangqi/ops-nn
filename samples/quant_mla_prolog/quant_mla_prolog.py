@@ -20,7 +20,6 @@ import cannbotdsl as _dsl
 import cannbotdsl.aot as _aot
 from cannbotdsl import Tensor as _Tensor, dtypes as _dtypes
 import torch as _torch
-import torch_npu as _torch_npu
 from torch.utils.dlpack import from_dlpack as _from_dlpack, to_dlpack as _to_dlpack
 
 import cannbotdsl as dsl
@@ -7633,6 +7632,7 @@ def _output_specs(T, N, q_lora, Dr, w_qr_quant_mode, qkv_quant_mode, return_qr):
 def _tensor(
     name, value, shape, dtype, device, *, weight_is_nz=False, cache_axis0=False
 ):
+    import torch_npu as _torch_npu
     if not isinstance(value, _torch.Tensor):
         raise TypeError(f"{name} must be a Tensor")
     _require(
@@ -7664,6 +7664,7 @@ def _tensor(
 def _validate_weight_descale(
     name, scale, outputs, reduction, device, mode, weight_is_nz
 ):
+    import torch_npu as _torch_npu
     if not isinstance(scale, _torch.Tensor):
         raise TypeError(f"{name} must be a Tensor")
     if mode != WQrQuantMode.A8W8_MXFP8.value:
@@ -7700,6 +7701,7 @@ def _validate_weight_descale(
 
 
 def _mx_weight_descale_view(scale):
+    import torch_npu as _torch_npu
     groups, outputs, pair = scale.shape
     # MX scale NZ has no padding here. DLPack retains the source storage while
     # exposing its physical bytes through an independent ND descriptor.
@@ -7779,6 +7781,7 @@ def _validate_inputs(
     return_qr,
 ):
     """Validate metadata without reading, copying or mutating device data."""
+    import torch_npu as _torch_npu
     _validate_modes(w_qr_quant_mode, qkv_quant_mode, cache_mode, rope_mode)
     _require(type(return_qr) is bool, "return_qr must be bool")
     _validate_scalars(norm_eps, qr_scale, kvr_scale)

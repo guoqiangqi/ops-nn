@@ -489,3 +489,49 @@ def test_qsfa_export_profiles(monkeypatch):
         args[:2] == (False, False) and kwargs["q_layout"] == "TND"
         for args, kwargs in calls
     )
+
+
+def test_canonical_sample_wins_over_development_copy(tmp_path, monkeypatch):
+    samples = tmp_path / "samples"
+    for directory in ("flash_kda", "flash_kda_dev"):
+        (samples / directory).mkdir(parents=True)
+        for filename in ("flash_kda.py", "flash_kda_metadata.py"):
+            (samples / directory / filename).write_text(directory)
+    monkeypatch.setattr(builder, "OPS_ROOT", samples)
+    monkeypatch.setattr(builder, "_SOURCE_INDEX", None)
+    index = builder.source_index()
+    assert all(path.parent.name == "flash_kda" for path in index.values())
+    for directory in ("one", "two"):
+        (samples / directory).mkdir()
+        (samples / directory / "shared.py").write_text(directory)
+    monkeypatch.setattr(builder, "_SOURCE_INDEX", None)
+    with pytest.raises(ValueError, match="ambiguous sample module"):
+        builder.source_index()
+
+
+def test_k3_mc2_rejects_other_arch_before_compilation():
+    with pytest.raises(SystemExit, match="requires --target dav-3510"):
+        builder.main(["--group", "k3", "--target", "dav-2201"])
+
+
+def test_k3_mc2_and_fragment_dependencies(tmp_path):
+    """The normal K3 selection must ship all three fragment operators together."""
+    operators, groups = builder.load_catalog()
+    args = builder.parse_args(["--group", "k3"])
+    selected, output = builder.choose_operators(args, operators, groups)
+    assert builder.source_index()["flash_kda.py"].parent.name == "flash_kda"
+    assert output == Path("groups/k3")
+    required = {
+        "commit_recurrent_kda_replayssm",
+        "mega_recurrent_kda_replayssm",
+        "mega_recurrent_kda_replayssm_mc2",
+    }
+    assert required <= set(selected)
+    assert selected.count("mega_recurrent_kda_replayssm_mc2") == 1
+    sources = tmp_path / "sources"
+    builder.materialize_flat_sources(sources, selected, operators)
+    package = tmp_path / "package"
+    builder.stage_python_package(package, selected, operators, sources)
+    for operator in required:
+        source = package / "src/ops" / (operator + ".py")
+        assert source.read_bytes() == builder.source_index()[source.name].read_bytes()
