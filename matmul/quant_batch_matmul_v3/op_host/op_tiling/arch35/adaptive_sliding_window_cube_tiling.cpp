@@ -12,6 +12,7 @@
  * \file adaptive_sliding_window_cube_tiling.cpp
  * \brief
  */
+#include <cstdlib>
 #include <vector>
 
 #include "common/op_host/op_tiling/tiling_type_mm.h"
@@ -29,6 +30,48 @@ namespace {
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510),
                                                static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_ASW;
+
+// 调试用：AB/A/B 全载状态覆盖开关。未设置（或 -1）走原有判断逻辑，0 强制关闭，1 强制开启。
+constexpr char ASW_AB_FULL_LOAD_OVERRIDE_ENV[] = "QBMMV3_ASW_AB_FULL_LOAD_OVERRIDE";
+constexpr char ASW_A_FULL_LOAD_OVERRIDE_ENV[] = "QBMMV3_ASW_A_FULL_LOAD_OVERRIDE";
+constexpr char ASW_B_FULL_LOAD_OVERRIDE_ENV[] = "QBMMV3_ASW_B_FULL_LOAD_OVERRIDE";
+
+// 调试用：直接指定 L1 Tiling 的 depthA1/depthB1/stepKa/stepKb，未设置或非法时沿用计算值。
+constexpr char ASW_DEPTH_A1_ENV[] = "QBMMV3_ASW_DEPTH_A1";
+constexpr char ASW_DEPTH_B1_ENV[] = "QBMMV3_ASW_DEPTH_B1";
+constexpr char ASW_STEP_KA_ENV[] = "QBMMV3_ASW_STEP_KA";
+constexpr char ASW_STEP_KB_ENV[] = "QBMMV3_ASW_STEP_KB";
+
+// 全载状态覆盖值：-1 表示未覆盖，0 表示强制关闭，1 表示强制开启。
+int32_t GetEnvFullLoadOverride(const char* name)
+{
+    const char* value = std::getenv(name);
+    if (value == nullptr || value[0] == '\0') {
+        return -1;
+    }
+    char* endPtr = nullptr;
+    long parsed = std::strtol(value, &endPtr, 10);
+    if (endPtr == value || *endPtr != '\0' || (parsed != 0L && parsed != 1L)) {
+        return -1;
+    }
+    return static_cast<int32_t>(parsed);
+}
+
+uint32_t GetEnvL1TilingOverride(const char* name, uint32_t defaultValue, const char* opName)
+{
+    const char* value = std::getenv(name);
+    if (value == nullptr || value[0] == '\0') {
+        return defaultValue;
+    }
+    char* endPtr = nullptr;
+    unsigned long parsed = std::strtoul(value, &endPtr, 10);
+    if (endPtr == value || *endPtr != '\0' || parsed == 0UL) {
+        OP_LOGW(opName, "Invalid debug env %s=%s, keep default %u.", name, value, defaultValue);
+        return defaultValue;
+    }
+    OP_LOGD(opName, "[Debug] Override %s by env: default %u -> %lu.", name, defaultValue, parsed);
+    return static_cast<uint32_t>(parsed);
+}
 } // namespace
 
 namespace optiling {
@@ -110,43 +153,52 @@ bool AdaptiveSlidingWindowCubeTiling::CalL1Tiling()
         return false;
     }
     const L1TilingData& l1TilingData = l1Calculator.GetOutput();
-    basicTiling_.depthA1 = static_cast<uint32_t>(l1TilingData.depthKa_);
-    basicTiling_.depthB1 = static_cast<uint32_t>(l1TilingData.depthKb_);
-    basicTiling_.stepKa = static_cast<uint32_t>(l1TilingData.stepKa_);
-    basicTiling_.stepKb = static_cast<uint32_t>(l1TilingData.stepKb_);
+    basicTiling_.depthA1 = GetEnvL1TilingOverride(ASW_DEPTH_A1_ENV, static_cast<uint32_t>(l1TilingData.depthKa_),
+                                                  inputParams_.opName);
+    basicTiling_.depthB1 = GetEnvL1TilingOverride(ASW_DEPTH_B1_ENV, static_cast<uint32_t>(l1TilingData.depthKb_),
+                                                  inputParams_.opName);
+    basicTiling_.stepKa = GetEnvL1TilingOverride(ASW_STEP_KA_ENV, static_cast<uint32_t>(l1TilingData.stepKa_),
+                                                 inputParams_.opName);
+    basicTiling_.stepKb = GetEnvL1TilingOverride(ASW_STEP_KB_ENV, static_cast<uint32_t>(l1TilingData.stepKb_),
+                                                 inputParams_.opName);
     return true;
 }
 
 void AdaptiveSlidingWindowCubeTiling::UpdateAFullLoadStatus()
 {
-    if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans() || isTilingOut_ || inputParams_.isPerBlock ||
-        inputParams_.cDtype == ge::DT_INT32) {
-        isAFullLoad_ = false;
-        return;
-    }
     uint64_t realBaseMSize = compileInfo_.supportMmadS8S4 || adaptiveWin_.mBaseTailSplitCnt == 1UL ?
                                  adaptiveWin_.baseM :
                                  adaptiveWin_.mTailMain;
-    uint64_t singleCoreASizeWithFullLoad = realBaseMSize *
-                                           (inputParams_.transA ?
-                                                GetSizeWithDataType(
-                                                    ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::CUBE_BLOCK),
-                                                    inputParams_.aDtype) :
-                                                ops::CeilAlign(
-                                                    GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype),
-                                                    qmmv3_tiling_const::CUBE_REDUCE_BLOCK));
-    // Empirical A full-load cap: keep A under 256KB so L1 still has room for B-side data and auxiliary buffers.
-    constexpr uint64_t A_L1_LOAD_THRESHOLD = 256 * 1024UL;
-    bool blockCntCmp = (adaptiveWin_.mBlockCnt <= adaptiveWin_.nBlockCnt);
-    if (compileInfo_.supportMmadS8S4) {
-        blockCntCmp = true;
+    const int32_t envOverride = GetEnvFullLoadOverride(ASW_A_FULL_LOAD_OVERRIDE_ENV);
+    if (envOverride >= 0) {
+        isAFullLoad_ = (envOverride != 0);
+        OP_LOGD(inputParams_.opName, "[Debug] isAFullLoad_ forced to %d by %s.", isAFullLoad_ ? 1 : 0,
+                ASW_A_FULL_LOAD_OVERRIDE_ENV);
+    } else if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans() || isTilingOut_ ||
+               inputParams_.isPerBlock || inputParams_.cDtype == ge::DT_INT32) {
+        isAFullLoad_ = false;
+    } else {
+        uint64_t singleCoreASizeWithFullLoad = realBaseMSize *
+                                               (inputParams_.transA ?
+                                                    GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize,
+                                                                                       qmmv3_tiling_const::CUBE_BLOCK),
+                                                                        inputParams_.aDtype) :
+                                                    ops::CeilAlign(
+                                                        GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype),
+                                                        qmmv3_tiling_const::CUBE_REDUCE_BLOCK));
+        // Empirical A full-load cap: keep A under 256KB so L1 still has room for B-side data and auxiliary buffers.
+        constexpr uint64_t A_L1_LOAD_THRESHOLD = 256 * 1024UL;
+        bool blockCntCmp = (adaptiveWin_.mBlockCnt <= adaptiveWin_.nBlockCnt);
+        if (compileInfo_.supportMmadS8S4) {
+            blockCntCmp = true;
+        }
+        isAFullLoad_ = singleCoreASizeWithFullLoad <= A_L1_LOAD_THRESHOLD && blockCntCmp &&
+                       (((adaptiveWin_.mBlockCnt == 1UL || adaptiveWin_.mBlockCnt == 2UL ||
+                          adaptiveWin_.mBlockCnt == 4UL) &&
+                         aicoreParams_.aicNum >= adaptiveWin_.mBlockCnt &&
+                         aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0) ||
+                        adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt <= aicoreParams_.aicNum);
     }
-    isAFullLoad_ = singleCoreASizeWithFullLoad <= A_L1_LOAD_THRESHOLD && blockCntCmp &&
-                   (((adaptiveWin_.mBlockCnt == 1UL || adaptiveWin_.mBlockCnt == 2UL ||
-                      adaptiveWin_.mBlockCnt == 4UL) &&
-                     aicoreParams_.aicNum >= adaptiveWin_.mBlockCnt &&
-                     aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0) ||
-                    adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt <= aicoreParams_.aicNum);
     if (isAFullLoad_ && adaptiveWin_.baseM != realBaseMSize) {
         adaptiveWin_.baseM = realBaseMSize;
         adaptiveWin_.mBaseTailSplitCnt = 1UL;
@@ -156,6 +208,13 @@ void AdaptiveSlidingWindowCubeTiling::UpdateAFullLoadStatus()
 
 void AdaptiveSlidingWindowCubeTiling::UpdateBFullLoadStatus()
 {
+    const int32_t envOverride = GetEnvFullLoadOverride(ASW_B_FULL_LOAD_OVERRIDE_ENV);
+    if (envOverride >= 0) {
+        isBFullLoad_ = (envOverride != 0);
+        OP_LOGD(inputParams_.opName, "[Debug] isBFullLoad_ forced to %d by %s.", isBFullLoad_ ? 1 : 0,
+                ASW_B_FULL_LOAD_OVERRIDE_ENV);
+        return;
+    }
     if (!compileInfo_.supportMmadS8S4 || inputParams_.batchA != 1 || inputParams_.batchB != 1 ||
         inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8 ||
         !(inputParams_.cDtype == ge::DT_INT8 || inputParams_.cDtype == ge::DT_FLOAT16) ||
@@ -184,6 +243,13 @@ void AdaptiveSlidingWindowCubeTiling::UpdateBFullLoadStatus()
 
 void AdaptiveSlidingWindowCubeTiling::UpdateABFullLoadStatus()
 {
+    const int32_t envOverride = GetEnvFullLoadOverride(ASW_AB_FULL_LOAD_OVERRIDE_ENV);
+    if (envOverride >= 0) {
+        isABFullLoad_ = (envOverride != 0);
+        OP_LOGD(inputParams_.opName, "[Debug] isABFullLoad_ forced to %d by %s.", isABFullLoad_ ? 1 : 0,
+                ASW_AB_FULL_LOAD_OVERRIDE_ENV);
+        return;
+    }
     if (inputParams_.batchA != 1 || inputParams_.batchB != 1 || isTilingOut_ || inputParams_.isPerBlock ||
         !compileInfo_.supportMmadS8S4 || inputParams_.isPertoken || inputParams_.aDtype != ge::DT_INT8 ||
         !(inputParams_.cDtype == ge::DT_INT8 || inputParams_.cDtype == ge::DT_FLOAT16)) {
