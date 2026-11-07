@@ -46,9 +46,10 @@ golden = _load_golden()
 NETWORK_CASE_IDS = (
     "case_013_aw1_c1",  # B=1, S=8, T=8
     golden.SINGLE_MIX_O11_CASE_ID,  # B=4, S=8, T=32
+    "gen_t0064_c1",  # B=8, S=8, T=64
     "case_016_aw1_c1",  # B=16, S=8, T=128
 )
-EXPECTED_TOKENS = (8, 32, 128)
+EXPECTED_TOKENS = (8, 32, 64, 128)
 pytestmark = pytest.mark.npu
 
 
@@ -126,7 +127,7 @@ def _assert_c1_workspace_recovery(captured, outputs, reference, physical_cache, 
 @pytest.mark.parametrize(
     ("case_id", "tokens"),
     tuple(zip(NETWORK_CASE_IDS, EXPECTED_TOKENS)),
-    ids=("b1_s8", "b4_s8", "b16_s8"),
+    ids=("b1_s8", "b4_s8", "b8_s8", "b16_s8"),
 )
 def test_network_mxfp8_precision(case_id, tokens):
     pytest.importorskip("torch_npu")

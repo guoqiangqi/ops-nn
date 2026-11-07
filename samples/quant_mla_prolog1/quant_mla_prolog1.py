@@ -293,8 +293,8 @@ class _MlaKvEpilogMxfp8Unit:
             stride = get_block_num()
             if start < cache_index.shape[0]:
                 gamma_slot = self.gamma_channel.next_write()
-                mem_copy(gamma_slot, gamma)
-                mem_copy(tile_slice(self.scale_ub, (1, 1), (0, 0)), qscale)
+                mem_copy(gamma_slot, gamma.view((1, gamma.shape[0])))
+                mem_copy(tile_slice(self.scale_ub, (1, 1), (0, 0)), qscale.view((1, 1)))
                 gamma_ub = self.gamma_channel.next_read()
                 for token in range(start, cache_index.shape[0], stride):
                     self._process_row(kva, gamma_ub, cache, cache_index, token)
@@ -404,8 +404,8 @@ class _MlaKvEpilogMxfp8Unit:
         if get_subblock_id() == 0:
             if start < cache_index.shape[0]:
                 gamma_slot = self.gamma_channel.next_write()
-                mem_copy(gamma_slot, gamma)
-                mem_copy(tile_slice(self.scale_ub, (1, 1), (0, 0)), qscale)
+                mem_copy(gamma_slot, gamma.view((1, gamma.shape[0])))
+                mem_copy(tile_slice(self.scale_ub, (1, 1), (0, 0)), qscale.view((1, 1)))
                 gamma_ub = self.gamma_channel.next_read()
                 for token in range(start, cache_index.shape[0], stride):
                     self._process_row(kva, gamma_ub, cache, cache_index, token)
@@ -536,7 +536,7 @@ class _MlaKvEpilogBf16Unit:
         if get_subblock_id() == 0:
             if start < cache_index.shape[0]:
                 gamma_slot = self.gamma_channel.next_write()
-                mem_copy(gamma_slot, gamma)
+                mem_copy(gamma_slot, gamma.view((1, gamma.shape[0])))
                 gamma_ub = self.gamma_channel.next_read()
                 for token in range(start, cache_index.shape[0], stride):
                     self._process_row(kva, gamma_ub, cache, cache_index, token)
@@ -2379,6 +2379,7 @@ class _MlaRuntimeTileUnit:
                         0,
                     )
             else:
+                onchip_rewind(reset_sync_id=True)
                 front = _O11MlaRef17FrontUnit(self.m)
                 for qa_tile in range(block, qa_tiles, core_num):
                     front.project_qa_owned_tile(
@@ -2411,6 +2412,7 @@ class _MlaRuntimeTileUnit:
                         0,
                     )
             else:
+                onchip_rewind(reset_sync_id=True)
                 front = _O11MlaRef17FrontUnit(self.m)
                 for kva_tile in range(block, kva_tiles, core_num):
                     front.project_kva_tile(
@@ -2437,7 +2439,7 @@ class _MlaRuntimeTileUnit:
         qa_token = block * 2 + sub
         if qa_token < x.shape[0]:
             gamma_slot = qa.gamma.next_write()
-            mem_copy(gamma_slot, gamma_qa)
+            mem_copy(gamma_slot, gamma_qa.view((1, Q_LORA)))
             gamma = qa.gamma.next_read()
             for token in range(qa_token, x.shape[0], 2 * core_num):
                 qa.process_one(qa_raw, gamma, qa_mx, qa_scale, token)
@@ -3083,7 +3085,7 @@ class _MlaRuntimePrefillKernel:
         qa_token = block * 2 + sub
         if qa_token < capacity:
             gamma_write = self.qa.gamma.next_write()
-            mem_copy(gamma_write, gamma_qa)
+            mem_copy(gamma_write, gamma_qa.view((1, Q_LORA)))
             gamma = self.qa.gamma.next_read()
             for token in range(qa_token, capacity, 2 * cores):
                 self.qa.process_one(qa_raw, gamma, qa_mx, qa_scale, token)
