@@ -89,10 +89,13 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
                                                          "The rank of x must be <= 8"),
                 return ge::GRAPH_FAILED);
 
+    updatesShape = Ops::NN::OpTiling::EnsureNotScalar(updatesShape);
     int32_t updatesRank = static_cast<int32_t>(updatesShape.GetDimNum());
     int32_t expectedRank = (indicesRank - 1) + (xRank - K);
-    bool scalarUpdatesAsSingleElement = (expectedRank == 0 && updatesRank == 1 && updatesShape.GetDim(0) == 1);
-    bool updatesShapeMismatch = (updatesRank != expectedRank) && !scalarUpdatesAsSingleElement;
+    if (expectedRank == 0) {
+        expectedRank = 1;
+    }
+    bool updatesShapeMismatch = (updatesRank != expectedRank);
     for (int32_t i = 0; !updatesShapeMismatch && i < indicesRank - 1; i++) {
         updatesShapeMismatch = (updatesShape.GetDim(i) != indicesShape.GetDim(i));
     }
