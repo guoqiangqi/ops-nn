@@ -47,6 +47,7 @@ struct GemmSyrkTilingTestParam {
     uint32_t expect_batch{1};
     uint32_t expect_base_block{0}; // 0: do not check
     ge::graphStatus expect_status{ge::GRAPH_SUCCESS};
+    int64_t op_impl_mode{0x1};
 };
 
 class GemmSyrkTilingRuntime : public testing::TestWithParam<GemmSyrkTilingTestParam> {
@@ -117,7 +118,8 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
                  .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(param.alpha)},
                              {"beta", Ops::NN::AnyValue::CreateFrom<float>(param.beta)},
                              {"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(param.transpose_x)},
-                             {"fill_mode", Ops::NN::AnyValue::CreateFrom<std::string>(param.fill_mode)}})
+                             {"fill_mode", Ops::NN::AnyValue::CreateFrom<std::string>(param.fill_mode)},
+                             {"op_impl_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.op_impl_mode)}})
                  .NodeInputTd(0, param.a_dtype, param.a_format, param.a_format)
                  .NodeInputTd(1, param.c_dtype, param.c_format, param.c_format)
                  .NodeOutputTd(0, param.c_dtype, param.c_format, param.c_format)
@@ -284,7 +286,26 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      64,
      1,
      0,
-     ge::GRAPH_SUCCESS},
+     ge::GRAPH_SUCCESS,
+     0x40},
+    {"GemmSyrk_950_reject_fp32_without_hf32",
+     kAscend950CompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     {128, 64},
+     {128, 128},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     0,
+     0,
+     0,
+     1,
+     0,
+     ge::GRAPH_FAILED},
     {"GemmSyrk_950_trans_2d",
      kAscend950CompileInfo,
      ge::FORMAT_ND,
