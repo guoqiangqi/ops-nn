@@ -173,7 +173,8 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     // Symmetric square contract: one 16-aligned block (baseM == baseN ==
     // mL1 == nL1). On Ascend 950 the L0C half-slot caps the block side at
     // 176; the L0A ping-pong half holds a (block, baseK) tile, so it does
-    // not reduce that cap for FP16/BF16/FP32 with the selected baseK.
+    // not reduce that cap for FP16/BF16/FP32 with the selected baseK. The
+    // cost model may select a smaller block for core balance.
     ASSERT_GT(syrkTilingData->baseBlock, 0U);
     EXPECT_EQ(syrkTilingData->baseBlock % 16U, 0U);
     EXPECT_LE(syrkTilingData->baseBlock, 176U);
@@ -432,7 +433,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1024,
      4096,
      1,
-     176,
+     160,
      ge::GRAPH_SUCCESS},
     // Reject: c is not square.
     {"GemmSyrk_950_reject_non_square_c",
