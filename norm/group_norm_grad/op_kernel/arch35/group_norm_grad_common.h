@@ -100,6 +100,25 @@ __aicore__ inline void LoadOneTensorForDtypeT(__ubuf__ T* input, RegTensor<float
     }
 }
 
+// 同上的地址寄存器口径重载：地址偏移由 AddrReg 给出（元素口径，CreateAddrReg<T>(index, stride)），
+// 供 VF 内显式寻址使用——消掉每次迭代的标量地址乘加
+template <typename T>
+__aicore__ inline void LoadOneTensorForDtypeT(__ubuf__ T* input, RegTensor<float>& dst, MaskReg& preg,
+                                              Reg::AddrReg addrReg)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), addrReg);
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input), addrReg);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, (__ubuf__ float*)(input), addrReg);
+    }
+}
+
 template <typename T>
 __aicore__ inline void LoadUnAlignOneTensor(__ubuf__ T*& input, RegTensor<float>& dst, UnalignRegForLoad& uSrc,
                                             MaskReg& preg, uint32_t postUpdateStride)
@@ -135,6 +154,24 @@ __aicore__ inline void StoreOneTensorForDtypeT(__ubuf__ T* output, RegTensor<flo
         StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(output + offset, xBf16, preg);
     } else {
         StoreAlign(output + offset, src, preg);
+    }
+}
+
+// 同上的地址寄存器口径重载（store 侧）：偏移由 AddrReg 给出，省掉每次迭代的标量地址乘加
+template <typename T>
+__aicore__ inline void StoreOneTensorForDtypeT(__ubuf__ T* output, RegTensor<float>& src, MaskReg& preg,
+                                               Reg::AddrReg addrReg)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> xFp16;
+        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
+        StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)(output), xFp16, addrReg, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
+        StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(output, xBf16, addrReg, preg);
+    } else {
+        StoreAlign(output, src, addrReg, preg);
     }
 }
 
@@ -314,5 +351,344 @@ __aicore__ inline void UpdateCacheStage2Mode2(const LocalTensor<U>& dstTensor, c
 }
 
 __aicore__ inline int64_t GetCacheId(const int64_t idx) { return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1; }
+
+// ============================ lngv3 base 公共提取件 ============================
+// （LayerNormGradV3Base 同源提取件，供各模板复用；原为模板私有复制件，收敛上移公共件）
+
+// 不超过value的最近二次幂（0/1/2/4...；value<=1时为0）
+__aicore__ inline int64_t FindNearestPower2(const int64_t value)
+{
+    constexpr int64_t CONST_ONE = 1;
+    constexpr int64_t CONST_TWO = 2;
+    constexpr int64_t CONST_FOUR = 4;
+    constexpr int64_t CONST_SIXTY_THREE = 63;
+    if (value <= CONST_ONE) {
+        return 0;
+    } else if (value <= CONST_TWO) {
+        return CONST_ONE;
+    } else if (value <= CONST_FOUR) {
+        return CONST_TWO;
+    } else {
+        const int64_t num = value - CONST_ONE;
+        const int64_t pow = CONST_SIXTY_THREE - ScalarCountLeadingZero(num);
+        return (CONST_ONE << pow);
+    }
+}
+
+// 每行rSize(<=2*VL)连续元素求和得dst[aSize]，行距stride（提取自LayerNormGradV3Base）
+__aicore__ inline void LastReduceSumSmallR(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                           const int64_t aSize, const int64_t rSize, const int64_t stride)
+{
+    constexpr int64_t CONST_TWO = 2;
+    if (aSize <= 0 || rSize <= 0 || rSize > CONST_TWO * VecLen_) {
+        return;
+    }
+    uint16_t loopTimes = static_cast<uint16_t>(aSize);
+    if (rSize <= VecLen_) {
+        __VEC_SCOPE__
+        {
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            uint32_t count = static_cast<uint32_t>(rSize);
+            RegTensor<float> aReg, bReg;
+            MaskReg pMask = UpdateMask<float>(count);
+            UnalignRegForStore UReg;
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                LoadAlign(aReg, (__ubuf__ float*)src + i * stride);
+                Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
+                StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
+            }
+            StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
+        }
+    } else {
+        __VEC_SCOPE__
+        {
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* src0 = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            __ubuf__ float* src1 = (__ubuf__ float*)srcTensor.GetPhyAddr() + VecLen_;
+            uint32_t count = static_cast<uint32_t>(rSize - VecLen_);
+            RegTensor<float> aReg, bReg, cReg;
+            UnalignRegForStore UReg;
+            MaskReg pMask = UpdateMask<float>(count);
+            MaskReg pFull = CreateMask<float, MaskPattern::ALL>();
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                LoadAlign(aReg, (__ubuf__ float*)src0 + i * stride);
+                LoadAlign(bReg, (__ubuf__ float*)src1 + i * stride);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+                Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
+                StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
+            }
+            StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
+        }
+    }
+}
+
+// dst[aSize] = 每行rSize连续元素求和，行距stride（提取自LayerNormGradV3Base）
+__aicore__ inline void LastReduceSum(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                     const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize,
+                                     const int64_t rSize, const int64_t stride)
+{
+    constexpr int64_t CONST_TWO = 2;
+    if (aSize <= 0 || rSize <= 0) {
+        return;
+    }
+    if (rSize <= CONST_TWO * VecLen_) {
+        LastReduceSumSmallR(dstTensor, srcTensor, aSize, rSize, stride);
+        return;
+    }
+    int64_t ceilVLCount = CeilDiv(rSize, static_cast<int64_t>(VecLen_));
+    int64_t floorVLCount = rSize / VecLen_;
+    int64_t foldPoint = FindNearestPower2(ceilVLCount);
+
+    uint16_t outerLoopTimes = static_cast<uint16_t>(aSize);
+    uint16_t tailFoldLoopTimes = static_cast<uint16_t>(ceilVLCount - floorVLCount);
+    uint32_t tailFoldElemCount = static_cast<uint32_t>(rSize - floorVLCount * VecLen_);
+    uint16_t mainFoldLoopTimes = static_cast<uint16_t>(floorVLCount - foldPoint);
+    uint16_t unFoldLoopTimes = static_cast<uint16_t>(foldPoint + foldPoint - ceilVLCount);
+    uint32_t outerLoopStride = static_cast<uint32_t>(stride);
+    uint32_t innerLoopStride = VecLen_;
+    uint32_t outerLoopDstStride = Aligned(static_cast<int64_t>(foldPoint),
+                                          static_cast<int64_t>(BLOCK_BYTES / sizeof(float)));
+
+    int64_t foldSrcBOffset = foldPoint * VecLen_;
+    int64_t tailSrcAOffset = mainFoldLoopTimes * VecLen_;
+    int64_t tailSrcBOffset = floorVLCount * VecLen_;
+    int64_t unFoldSrcOffset = (mainFoldLoopTimes + tailFoldLoopTimes) * VecLen_;
+
+    __VEC_SCOPE__
+    {
+        __ubuf__ float* dst = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr();
+        __ubuf__ float* foldSrcA = (__ubuf__ float*)srcTensor.GetPhyAddr();
+        __ubuf__ float* foldSrcB = (__ubuf__ float*)srcTensor.GetPhyAddr() + foldSrcBOffset;
+        __ubuf__ float* tailSrcA = (__ubuf__ float*)srcTensor.GetPhyAddr() + tailSrcAOffset;
+        __ubuf__ float* tailSrcB = (__ubuf__ float*)srcTensor.GetPhyAddr() + tailSrcBOffset;
+        __ubuf__ float* unFoldSrc = (__ubuf__ float*)srcTensor.GetPhyAddr() + unFoldSrcOffset;
+        MaskReg pFull = CreateMask<float, MaskPattern::ALL>();
+        UnalignRegForStore UReg;
+
+        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+            dst = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr() + i * outerLoopDstStride;
+            for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
+                RegTensor<float> aReg, bReg, cReg, dReg;
+                LoadAlign(aReg, (__ubuf__ float*)foldSrcA + i * outerLoopStride + j * innerLoopStride);
+                LoadAlign(bReg, (__ubuf__ float*)foldSrcB + i * outerLoopStride + j * innerLoopStride);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pFull);
+                StoreUnAlign((__ubuf__ float*&)dst, dReg, UReg, 1);
+            }
+            for (uint16_t j = 0; j < tailFoldLoopTimes; ++j) {
+                uint32_t count = tailFoldElemCount;
+                RegTensor<float> aReg, bReg, cReg;
+                MaskReg pMask = UpdateMask<float>(count);
+                LoadAlign(aReg, (__ubuf__ float*)tailSrcA + i * outerLoopStride + j * innerLoopStride);
+                LoadAlign(bReg, (__ubuf__ float*)tailSrcB + i * outerLoopStride + j * innerLoopStride);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+                Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
+                StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
+            }
+            for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
+                RegTensor<float> aReg, bReg;
+                LoadAlign(aReg, (__ubuf__ float*)unFoldSrc + i * outerLoopStride + j * innerLoopStride);
+                Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
+                StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
+            }
+            StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
+        }
+    }
+    LastReduceSumSmallR(dstTensor, reduceSumTempTensor, aSize, foldPoint, outerLoopDstStride);
+}
+
+// cache[cacheID] = src + sum_{j<cacheID} cache[j]（提取自LayerNormGradV3Base）
+__aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                   const int64_t cacheID, const int64_t stride, const int64_t count)
+{
+    uint16_t outerLoopTimes = CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
+    uint16_t innerLoopTimes = static_cast<uint16_t>(cacheID);
+    uint32_t outerLoopStride = VecLen_;
+    uint32_t innerLoopStride = static_cast<uint32_t>(stride);
+    if (innerLoopTimes == 1) {
+        __VEC_SCOPE__
+        {
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
+            __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            uint32_t sreg = static_cast<uint32_t>(count);
+            RegTensor<float> aReg, bReg;
+            MaskReg pMask;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                pMask = UpdateMask<float>(sreg);
+                LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
+                LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + 0 * innerLoopStride);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
+            }
+        }
+    } else if (innerLoopTimes == 2) {
+        __VEC_SCOPE__
+        {
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
+            __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            uint32_t sreg = static_cast<uint32_t>(count);
+            RegTensor<float> aReg, bReg;
+            MaskReg pMask;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                pMask = UpdateMask<float>(sreg);
+                LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
+                LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + 0 * innerLoopStride);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + 1 * innerLoopStride);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
+            }
+        }
+    } else {
+        __VEC_SCOPE__
+        {
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
+            __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            uint32_t sreg = static_cast<uint32_t>(count);
+            RegTensor<float> aReg, bReg;
+            MaskReg pMask;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                pMask = UpdateMask<float>(sreg);
+                LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
+                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                }
+                StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
+            }
+        }
+    }
+}
+
+// dst[j][i] = src0[j][i] + src1[j][i]，j为mSize行，行距stride（提取自LayerNormGradV3Base）
+__aicore__ inline void VectorAdd(const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor,
+                                 const LocalTensor<float>& src1Tensor, const int64_t mSize, const int64_t nSize,
+                                 const int64_t stride)
+{
+    if (mSize <= 0 || nSize <= 0) {
+        return;
+    }
+    uint16_t outerLoopTimes = CeilDiv(static_cast<int64_t>(nSize * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
+    uint16_t innerLoopTimes = static_cast<uint16_t>(mSize);
+    uint32_t outerLoopStride = VecLen_;
+    uint32_t innerLoopStride = static_cast<uint32_t>(stride);
+    __VEC_SCOPE__
+    {
+        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+        __ubuf__ float* src0 = (__ubuf__ float*)src0Tensor.GetPhyAddr();
+        __ubuf__ float* src1 = (__ubuf__ float*)src1Tensor.GetPhyAddr();
+        uint32_t count = static_cast<uint32_t>(nSize);
+        RegTensor<float> aReg, bReg, cReg;
+        MaskReg pMask;
+        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+            pMask = UpdateMask<float>(count);
+            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                LoadAlign(aReg, (__ubuf__ float*)src0 + i * outerLoopStride + j * innerLoopStride);
+                LoadAlign(bReg, (__ubuf__ float*)src1 + i * outerLoopStride + j * innerLoopStride);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+                StoreAlign((__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride, aReg, pMask);
+            }
+        }
+    }
+}
+
+// b16 unpack cast到fp32（提取自LayerNormGradV3Base单行版本；fp32时为空操作）
+template <typename U>
+__aicore__ inline void CastToFp32From(const LocalTensor<float>& dstTensor, const LocalTensor<U>& srcTensor,
+                                      const int64_t count)
+{
+    if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
+        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+        __ubuf__ U* src = (__ubuf__ U*)srcTensor.GetPhyAddr();
+        uint16_t innerLoopTimes = CeilDiv(static_cast<int64_t>(count * sizeof(float)),
+                                          static_cast<int64_t>(GetVRegSize()));
+        __VEC_SCOPE__
+        {
+            RegTensor<float> fp32Reg;
+            RegTensor<U> b16Reg;
+            MaskReg pMask;
+            uint32_t sreg = static_cast<uint32_t>(count);
+            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                pMask = UpdateMask<float>(sreg);
+                LoadAlign<U, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(b16Reg, (__ubuf__ U*)src + j * VecLen_);
+                Cast<float, U, castTraitB162B32>(fp32Reg, b16Reg, pMask);
+                StoreAlign((__ubuf__ float*)dst + j * VecLen_, fp32Reg, pMask);
+            }
+        }
+    }
+}
+
+// UB内过渡拷贝（提取自LayerNormGradV3Base）：sum partial经outQue搬出前的过渡
+__aicore__ inline void CopyUB2UB(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                 const int64_t count)
+{
+    DataCopy(dstTensor, srcTensor,
+             Aligned(static_cast<int64_t>(count), static_cast<int64_t>(BLOCK_BYTES / sizeof(float))));
+}
+
+// ============================ 统一搬运（softmax_v2_base样式） ============================
+// 内部只配置搬运参数与适配dtype，供各模板复用
+
+// 1D连续搬入：rowSize个元素
+template <typename V>
+__aicore__ inline void CopyIn(const LocalTensor<V>& dstTensor, const GlobalTensor<V>& srcTensor, const int64_t rowSize)
+{
+    DataCopyExtParams params;
+    params.blockCount = 1;
+    params.blockLen = rowSize * sizeof(V);
+    DataCopyPadExtParams<V> padParams;
+    padParams.isPad = false;
+    DataCopyPad(dstTensor, srcTensor, params, padParams);
+}
+
+// 2D按行搬入：rowSize行 x colSize列（GM行距srcStride、UB行距dstStride，单位元素）
+template <typename V>
+__aicore__ inline void CopyIn(const LocalTensor<V>& dstTensor, const GlobalTensor<V>& srcTensor, const int64_t rowSize,
+                              const int64_t colSize, const int64_t dstStride, const int64_t srcStride)
+{
+    DataCopyExtParams params;
+    params.blockCount = rowSize;
+    params.blockLen = colSize * sizeof(V);
+    params.srcStride = srcStride * sizeof(V) - params.blockLen;
+    params.dstStride = (dstStride * sizeof(V) -
+                        Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(BLOCK_BYTES))) /
+                       BLOCK_BYTES;
+    DataCopyPadExtParams<V> padParams;
+    padParams.isPad = false;
+    DataCopyPad(dstTensor, srcTensor, params, padParams);
+}
+
+// 1D连续搬出：rowSize个元素
+template <typename V>
+__aicore__ inline void CopyOut(const GlobalTensor<V>& dstTensor, const LocalTensor<V>& srcTensor, const int64_t rowSize)
+{
+    DataCopyExtParams params;
+    params.blockCount = 1;
+    params.blockLen = rowSize * sizeof(V);
+    DataCopyPad(dstTensor, srcTensor, params);
+}
+
+// 2D按行搬出：rowSize行 x colSize列（GM行距dstStride、UB行距srcStride，单位元素）
+template <typename V>
+__aicore__ inline void CopyOut(const GlobalTensor<V>& dstTensor, const LocalTensor<V>& srcTensor, const int64_t rowSize,
+                               const int64_t colSize, const int64_t dstStride, const int64_t srcStride)
+{
+    DataCopyExtParams params;
+    params.blockCount = rowSize;
+    params.blockLen = colSize * sizeof(V);
+    params.dstStride = dstStride * sizeof(V) - params.blockLen;
+    params.srcStride = (srcStride * sizeof(V) -
+                        Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(BLOCK_BYTES))) /
+                       BLOCK_BYTES;
+    DataCopyPad(dstTensor, srcTensor, params);
+}
+
 } // namespace GroupNormGrad
 #endif
