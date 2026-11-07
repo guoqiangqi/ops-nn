@@ -82,6 +82,11 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     AscendC::Reg::RegTensor<T> vregX;
     AscendC::Reg::RegTensor<float> vregFloatAbsT;
     AscendC::Reg::RegTensor<float> vregTileMaxFp32;
+    constexpr bool StaticBf16Bits = WriteY && ComputeMax && IsSameType<T, bfloat16_t>::value;
+    AscendC::Reg::RegTensor<uint32_t> vregBitsMax;
+    AscendC::Reg::RegTensor<uint32_t> vregBitsMax1;
+    AscendC::Reg::RegTensor<uint32_t> vregBitsAbs;
+    AscendC::Reg::RegTensor<uint32_t> vregBitsMask;
     AscendC::Reg::RegTensor<float> vregFloatX;
     AscendC::Reg::RegTensor<float> vregS;
     AscendC::Reg::RegTensor<float> vregFloatY;
@@ -97,6 +102,12 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
         // tile's stored value; vector loads are ordered after the prior VF's
         // stores, and no scalar UB access is allowed inside a VF function.
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32, maxAddr + groupIndex);
+    }
+    if constexpr (StaticBf16Bits) {
+        // DIST_UNPACK_B16 leaves each BF16 value in the low half of a B32 lane.
+        // The previous nonnegative maximum is exactly representable as BF16.
+        AscendC::Reg::ShiftRights(vregBitsMax, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32, 16, maskAll);
+        AscendC::Reg::Duplicate<uint32_t>(vregBitsMask, 0x7fff, maskAll);
     }
     if constexpr (WriteY) {
         AscendC::Reg::Duplicate<float>(vregS, scaleValue, mask);
@@ -183,6 +194,10 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             AscendC::Reg::RegTensor<U> vregY1;
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32_1,
                                                                                  maxAddr + groupIndex);
+            if constexpr (StaticBf16Bits) {
+                AscendC::Reg::ShiftRights(vregBitsMax1, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32_1, 16,
+                                          maskAll);
+            }
             const uint16_t pairedLoops = (fullLoops / 2) * 2;
             for (uint16_t i = 0; i < pairedLoops; i += 2) {
                 if constexpr (IsSameType<T, float>::value) {
@@ -209,12 +224,21 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                     AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                         vregFloatX1, vregX1, maskFull);
                 }
-                AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
-                AscendC::Reg::Abs<float>(vregFloatAbs1, vregFloatX1, maskFull);
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                               vregFloatAbsT, maskFull);
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32_1, vregTileMaxFp32_1,
-                                                                               vregFloatAbs1, maskFull);
+                if constexpr (StaticBf16Bits) {
+                    AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
+                    AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax,
+                                                                                      vregBitsAbs, maskFull);
+                    AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX1, vregBitsMask, maskFull);
+                    AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax1, vregBitsMax1,
+                                                                                      vregBitsAbs, maskFull);
+                } else {
+                    AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+                    AscendC::Reg::Abs<float>(vregFloatAbs1, vregFloatX1, maskFull);
+                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                                   vregFloatAbsT, maskFull);
+                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32_1, vregTileMaxFp32_1,
+                                                                                   vregFloatAbs1, maskFull);
+                }
                 AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
                 AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
@@ -238,8 +262,13 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                 AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + (i + 1) * vectorLength, vregY1,
                                                                             maskFull);
             }
-            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                           vregTileMaxFp32_1, maskAll);
+            if constexpr (StaticBf16Bits) {
+                AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax,
+                                                                                  vregBitsMax1, maskAll);
+            } else {
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                               vregTileMaxFp32_1, maskAll);
+            }
             firstSingleLoop = pairedLoops;
         }
         // Static: at most one full vector remains. Dynamic: unchanged loop.
@@ -256,7 +285,11 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, maskFull);
             }
-            if constexpr (ComputeMax) {
+            if constexpr (StaticBf16Bits) {
+                AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
+                AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
+                                                                                  maskFull);
+            } else if constexpr (ComputeMax) {
                 AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
                 AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
                                                                                vregFloatAbsT, maskFull);
@@ -297,7 +330,11 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, mask);
             }
-            if constexpr (ComputeMax) {
+            if constexpr (StaticBf16Bits) {
+                AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, mask);
+                AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
+                                                                                  mask);
+            } else if constexpr (ComputeMax) {
                 AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
                 AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
                                                                                vregFloatAbsT, mask);
@@ -324,8 +361,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
         }
     } // else (non-N3 path)
 
+    if constexpr (StaticBf16Bits) {
+        AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregBitsMax, vregBitsMax, maskAll);
+        AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32, vregBitsMax, 16, maskAll);
+    }
     if constexpr (ComputeMax) {
-        AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
+        if constexpr (!StaticBf16Bits) {
+            AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
+        }
         AscendC::Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + groupIndex, vregTileMaxFp32,
                                                                                 maskOne);
     }
