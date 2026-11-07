@@ -59,7 +59,25 @@ public:
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
         this->AICore().AddConfig("ascend960pr", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
-        this->AICore().AddConfig("ascend5162", aicoreConfig);
+
+        OpAICoreConfig aicoreConfig5162;
+        aicoreConfig5162.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .ExtendCfgInfo("opFile.value", "non_zero_apt");
+        aicoreConfig5162.Input("x")
+            .ParamType(REQUIRED)
+            .DataType(inputDataType)
+            .Format(NonZeroFormat)
+            .UnknownShapeFormat(NonZeroFormat);
+        aicoreConfig5162.Output("y")
+            .ParamType(REQUIRED)
+            .DataType(outPutDataType)
+            .Format(NonZeroFormat)
+            .UnknownShapeFormat(NonZeroFormat);
+        this->AICore().AddConfig("ascend5162", aicoreConfig5162);
 
         OpAICoreConfig aicoreConfigArch22;
         aicoreConfigArch22.Input("x")
