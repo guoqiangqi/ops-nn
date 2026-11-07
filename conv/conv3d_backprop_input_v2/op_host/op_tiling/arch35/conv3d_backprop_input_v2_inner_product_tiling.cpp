@@ -14,6 +14,7 @@
  */
 
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
+#include <algorithm>
 #include <map>
 #include <numeric>
 #include <log/log.h>
@@ -57,6 +58,7 @@ constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 constexpr uint32_t NO_SPLIT_KERNEL = 0;
+constexpr uint32_t RESERVED_SIZE = 4;
 struct MSplitChoice {
     bool enabled = false;
     uint64_t tileW = 0;
@@ -127,6 +129,39 @@ bool IsStrictOneDimShape(const Conv3dBpInputV2RunInfo& runInfo)
            runInfo.dilation_h == 1 && runInfo.backprop_pad_u == 0 && runInfo.backprop_pad_d == 0;
 }
 
+bool IsOutputPaddingAllZero(gert::TilingContext* context, optiling::OpTypeV2 opType)
+{
+    const bool hasOutputPadding = opType == optiling::OpTypeV2::kConv3DTransposeV2 ||
+                                  opType == optiling::OpTypeV2::kExtendConvTranspose ||
+                                  opType == optiling::OpTypeV2::kExtendConvTransposeV2;
+    // Conv3DBackpropInputV2 has no output_padding attribute; transpose variants do.
+    if (!hasOutputPadding) {
+        return true;
+    }
+
+    const auto outputPadding = GetAttrVector(context, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
+    if (outputPadding.size() != static_cast<size_t>(kConv3DbpDim)) {
+        return false;
+    }
+    for (const auto& value : outputPadding) {
+        if (value != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool IsSplitAdmissionAttrsValid(const Conv3dBpInputV2RunInfo& runInfo, gert::TilingContext* context,
+                                optiling::OpTypeV2 opType)
+{
+    const bool isUnitDilation = runInfo.dilation_d == 1 && runInfo.dilation_h == 1 && runInfo.dilation_w == 1;
+    const bool isZeroPadding = runInfo.pad_h == 0 && runInfo.pad_t == 0 && runInfo.pad_u == 0 && runInfo.pad_d == 0 &&
+                               runInfo.pad_l == 0 && runInfo.pad_r == 0;
+    const int32_t maxStrideW = std::min(runInfo.kernel_w, PAD_DIM_UP);
+    // splitW/balanceM当前只支持dilation=1,pad=0,outputpadding=0,stride<min(kw,255)场景
+    return isUnitDilation && isZeroPadding && IsOutputPaddingAllZero(context, opType) && runInfo.stride_w < maxStrideW;
+}
+
 bool IsNcdhwOnly(const Conv3dBpInputV2RunInfo& runInfo)
 {
     return runInfo.outBackpropFormat == ge::FORMAT_NCDHW && runInfo.filterFormat == ge::FORMAT_NCDHW &&
@@ -147,6 +182,8 @@ constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
 constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK_WIDE = 48;
 constexpr int32_t LOCAL_W_G1_WIDE_MIN_W = 2 * 1024;
 constexpr uint32_t LOCAL_W_BASE_N_CAP = 128;
+constexpr uint64_t AIV_AIC_RATIO_1 = 1;
+constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 } // namespace
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
@@ -688,7 +725,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
     if (aicCoreCount && (aivCoreCount >= aicCoreCount)) {
         return aivCoreCount / aicCoreCount;
     }
-    return 2; // v100, v120 C:V=1:2
+    return AIV_AIC_RATIO_2; // v100, v120 V:C = 2:1
 }
 
 bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
@@ -721,14 +758,14 @@ bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    uint64_t aicAivRatio = 1;
+    uint64_t aivAicRatio = AIV_AIC_RATIO_1;
     if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
-        aicAivRatio = 2;
+        aivAicRatio = AIV_AIC_RATIO_2;
     }
-    if (aivCoreCount < aicCoreCount * aicAivRatio) {
+    if (aivCoreCount < aicCoreCount * aivAicRatio) {
         OP_LOGE(opName_,
                 "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aicAivRatio);
+                aivCoreCount, aicCoreCount, aivAicRatio);
         return false;
     }
     return true;
@@ -874,11 +911,6 @@ bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(const L0TilingParams& l0Para
 bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params,
                                                       CoreTilingParams& coreParams)
 {
-    (void)CalcKSegment();
-    if (tilingRunInfo_.enableSplitK) {
-        // 优先split K
-        return false;
-    }
     InitBaseMNK(l0Params);
     if (!ChooseLocalWTile(l0Params)) {
         return false;
@@ -946,14 +978,29 @@ void Conv3DDXV2InnerProductTiling::RestoreLocalWAttempt(const LocalWAttemptState
     localWSplitTileW_ = state.localWSplitTileW;
 }
 
-bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
+uint64_t Conv3DDXV2InnerProductTiling::GetStrategyCriticalWork(uint64_t baseM, uint64_t singleCoreCin,
+                                                               uint64_t singleCoreM) const
 {
-    if (!IsJointLocalWSplitCapable()) {
+    if (baseM == 0 || singleCoreCin == 0 || singleCoreM == 0) {
+        return UINT64_MAX;
+    }
+    const uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, singleCoreCin);
+    const uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
+                                  nCnt;
+    // 复用balanceM评分
+    const MSplitChoice current = EvaluateMSplit(static_cast<uint64_t>(runInfo_.dedx_w), baseM, parallelWork,
+                                                static_cast<uint64_t>(coreNum_), singleCoreM);
+    return current.criticalWork;
+}
+
+bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit(uint64_t baselineCriticalWork)
+{
+    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_) || !IsJointLocalWSplitCapable()) {
         return false;
     }
 
     const LocalWAttemptState saved = SnapshotLocalWAttempt();
-    auto restore = [&]() { RestoreLocalWAttempt(saved); };
+    auto restore = [this, &saved]() { RestoreLocalWAttempt(saved); };
 
     enableLocalWSplit_ = true;
     tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
@@ -970,15 +1017,26 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
         restore();
         return false;
     }
+    // 与当前已决定的tiling策略对比评分，仅当切w严格更优时才启用
+    const uint64_t localWCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
+                                                                coreParams.singleCoreM);
+    if (localWCriticalWork >= baselineCriticalWork) {
+        OP_LOGD(context_->GetNodeName(),
+                "Skip joint local-W tiling: criticalWork=%ld not better than current tiling criticalWork=%ld",
+                static_cast<int64_t>(localWCriticalWork), static_cast<int64_t>(baselineCriticalWork));
+        restore();
+        return false;
+    }
     SetTilingData(coreParams, l1Params, l0Params);
     const uint64_t mCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), localWSplitTileW_);
     OP_LOGW(
         context_->GetNodeName(),
         "Enable joint local-W tiling: W=%ld, mCnt=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
-        "localL1W=%ld, coreNum=%ld",
+        "localL1W=%ld, coreNum=%ld, criticalWork=%ld, baselineCriticalWork=%ld",
         static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(mCnt), static_cast<int64_t>(localWSplitTileW_),
         l0Params.baseM, l0Params.baseN, l0Params.baseK, l1Params.stepKa, l1Params.stepKb,
-        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()));
+        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()),
+        static_cast<int64_t>(localWCriticalWork), static_cast<int64_t>(baselineCriticalWork));
     return true;
 }
 
@@ -1017,8 +1075,8 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
 
 bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params)
 {
-    if (!IsBalancedMSplitCapable() || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
-        l0Params.baseM == 0) {
+    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_) || !IsBalancedMSplitCapable() ||
+        coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 || l0Params.baseM == 0) {
         return false;
     }
 
@@ -1254,8 +1312,12 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
     dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
-    uint8_t reserved[4] = {0};
-    dxt.set_reserved(reserved);
+    std::fill_n(dxt.get_reserved(), RESERVED_SIZE, uint8_t{0});
+    dxt.set_polyphaseMode(0);
+    dxt.set_polyphaseStrategy(0);
+    dxt.set_polyphaseDense(0);
+    dxt.set_polyphaseDualAiv(0);
+    dxt.set_polyphaseBulkFilter(0);
     if (enableLocalWSplit_ || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     }
@@ -1311,8 +1373,12 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateTilingRunInfo(tunerTiling);
     tilingData_.set_loadB1FractalZ(0);
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
-    uint8_t reserved[4] = {0};
-    tilingData_.set_reserved(reserved);
+    std::fill_n(tilingData_.get_reserved(), RESERVED_SIZE, uint8_t{0});
+    tilingData_.set_polyphaseMode(0);
+    tilingData_.set_polyphaseStrategy(0);
+    tilingData_.set_polyphaseDense(0);
+    tilingData_.set_polyphaseDualAiv(0);
+    tilingData_.set_polyphaseBulkFilter(0);
     if (tilingData_.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
@@ -1523,11 +1589,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    if (TryJointLocalWSplit()) {
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
-
     // 计算K轴分段大小实现Cout轴切分，判断是否需要切分
     if (CalcKSegment() == ge::GRAPH_SUCCESS && tilingRunInfo_.enableSplitK) {
         OP_LOGD(opName_, "Enable Split K.");
@@ -1565,8 +1626,14 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
+
     ApplyBalancedMSplit(coreParams, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
+    // 切w与当前tiling结果对比
+    const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
+                                                                  coreParams.singleCoreM);
+    TryJointLocalWSplit(baselineCriticalWork);
+
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
@@ -1585,6 +1652,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = GetSysWorkspaceSize();
+    if (IsSocVersion960()) {
+        workspaces[0] += WORKSIZE;
+    }
 
     if (isGetTilingFromRepo) {
         workspaces[0] = usrSpaceSize;
@@ -1774,7 +1844,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * l0Params.baseN, static_cast<uint64_t>(BYTE_64));
     }
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
-    return aL1Size + bL1Size + biasSize + scaleSize < platformInfo_.l1_size;
+    return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
 }
 
 void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
@@ -2497,6 +2567,11 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(optiling::Conv3DBac
     dxt.set_woExpand((runInfo_.dedy_w - 1) * runInfo_.stride_w + 1);
     dxt.set_dkHkWk(static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w);
     dxt.set_hkWk(static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w);
+}
+
+bool Conv3DDXV2InnerProductTiling::IsSocVersion950() const
+{
+    return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const

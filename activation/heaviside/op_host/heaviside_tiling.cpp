@@ -21,11 +21,9 @@
 namespace optiling {
 
 constexpr int32_t MAX_ELEMENT_NUM_EACH_CORE = 8 * 1024;
+constexpr int32_t MAX_INPUT_DIM_NUM = 8;
 
 constexpr uint64_t TILING_KEY_DEFAULT = 1;
-
-const static int32_t SIZE_16 = 16;
-const static int32_t LENGTH_1024 = 1024;
 
 class HeavisideTiling {
 public:
@@ -42,8 +40,6 @@ private:
     int64_t inputShapeSize = 0;
     int64_t valuesShapeSize = 0;
     bool valuesType = false;
-
-    const int32_t workspaceSize_ = SIZE_16 * LENGTH_1024 * LENGTH_1024;
 
     inline int64_t CeilA2B(const int64_t a, const int64_t b) const
     {
@@ -73,7 +69,16 @@ private:
             valuesType = true;
         } else if (valuesShapeSize > 0 && valuesShape == inputShape) {
             valuesType = false;
+        } else if (valuesShapeSize == 0) {
+            OP_LOGE(tilingContext->GetNodeName(),
+                    "Heaviside does not support empty tensor; values shape size is 0 (input shape size: %d).",
+                    static_cast<int32_t>(inputShapeSize));
+            return false;
         } else {
+            OP_LOGE(tilingContext->GetNodeName(),
+                    "Heaviside does not support broadcast; values must be a scalar (shape size 1) or have the same "
+                    "shape as input (current values shape size: %d, input shape size: %d).",
+                    static_cast<int32_t>(valuesShapeSize), static_cast<int32_t>(inputShapeSize));
             return false;
         }
         return true;
@@ -107,6 +112,11 @@ ge::graphStatus HeavisideTiling::RunBigKernelTiling()
     inputShapeSize = inputShape.GetShapeSize();
     valuesShape = srcShape1->GetOriginShape();
     valuesShapeSize = valuesShape.GetShapeSize();
+    if (inputShape.GetDimNum() > static_cast<size_t>(MAX_INPUT_DIM_NUM)) {
+        OP_LOGE(tilingContext->GetNodeName(), "input dim num %d exceeds the supported maximum %d.",
+                static_cast<int32_t>(inputShape.GetDimNum()), MAX_INPUT_DIM_NUM);
+        return ge::GRAPH_FAILED;
+    }
     if (GetValuesType() == false) {
         return ge::GRAPH_FAILED;
     }
@@ -115,7 +125,7 @@ ge::graphStatus HeavisideTiling::RunBigKernelTiling()
     uint32_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = workspaceSize_;
+    currentWorkspace[0] = 0;
 
     tilingData.set_elementNum(inputShapeSize);
     tilingData.set_valuesType(valuesType);

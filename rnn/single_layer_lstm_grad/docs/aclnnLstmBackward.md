@@ -21,7 +21,6 @@
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
-
 ## 功能说明
 
 - 接口功能：计算对应[LSTM正向](../../dynamic_rnn/docs/aclnnLSTM.md)的输入input、初始状态hx和参数params的梯度。本接口不返回新的正向输出。
@@ -425,7 +424,7 @@ aclnnStatus aclnnLstmBackward(
     <tr>
       <td>h</td>
       <td>输入</td>
-      <td>LSTM正向中每层的隐藏hidden状态。对应公式中的h。</td>
+      <td>LSTM正向中每层的隐藏状态。对应公式中的h。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
