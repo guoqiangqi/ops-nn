@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <limits>
@@ -256,4 +257,12 @@ TEST_F(LpNormUpdateV2TilingTest, sqrt_window_matches_baseline)
     auto outside = RunTiling({4}, ge::DT_FLOAT, 2.00001f, 0.0f);
     EXPECT_EQ(outside.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(outside.tilingKey, 2);
+}
+
+TEST_F(LpNormUpdateV2TilingTest, nan_p_uses_pow_branch)
+{
+    auto result = RunTiling({4}, ge::DT_FLOAT, std::numeric_limits<float>::quiet_NaN(), 0.0f);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, 2);
+    EXPECT_TRUE(std::isnan(result.data.invP));
 }

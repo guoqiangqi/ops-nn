@@ -190,9 +190,11 @@ __aicore__ inline void LpNormUpdateV2<T, P_BRANCH>::Compute(int64_t currentNum)
     // P_BRANCH 由 ASCENDC_TPL_SEL_PARAM 路由确定，每个实例只编译对应分支代码
     // 消除运行时 branchId_ 依赖，避免 TilingData 字段传递异常导致的分支选择错误
     //
-    // sqrt/pow 前把负值夹到 0，保持 README 的 x>=0 语义；
-    // x=0 时 Ln(0)=-Inf，exp(-Inf/p)=0（p>0），再由 epsilon 兜底。
-    constexpr float POS_FLOOR = 0.0f; // 负值兜底，不改变零/次正规输入
+    // x_pos 钳位值使用 FLT_MIN (1.1754943508e-38f, FP32 最小正规数)
+    // 替代 1e-38f (非正规数)（修复 C 类问题）
+    // 原因：AscendC Maxs API 对非正规数 scalarValue 的比较可能异常，
+    //       导致 max(-Inf, 1e-38f) 未正确返回 1e-38f，使后续 Ln(-Inf) 产生 +Inf
+    constexpr float POS_FLOOR = 1.1754943508e-38f; // FLT_MIN, 正规数
 
     if constexpr (std::is_same_v<T, float>) {
         // ============ FP32 原生路径 ============
@@ -200,12 +202,12 @@ __aicore__ inline void LpNormUpdateV2<T, P_BRANCH>::Compute(int64_t currentNum)
             // identity: y = max(x, epsilon_eff)
             Maxs(yLocal, xLocal, epsilonEff_, count);
         } else if constexpr (P_BRANCH == 1) {
-            // sqrt: y = max(sqrt(max(x, 0)), epsilon_eff)
+            // sqrt: y = max(sqrt(max(x, FLT_MIN)), epsilon_eff)
             Maxs(xLocal, xLocal, POS_FLOOR, count);
             Sqrt(xLocal, xLocal, count);
             Maxs(yLocal, xLocal, epsilonEff_, count);
         } else {
-            // pow: y = max(exp(ln(max(x, 0)) / p), epsilon_eff)
+            // pow: y = max(exp(ln(max(x, FLT_MIN)) / p), epsilon_eff)
             LocalTensor<float> tmpBuf = fp32WorkBuf1.template Get<float>();
             Maxs(xLocal, xLocal, POS_FLOOR, count);
             Ln(tmpBuf, xLocal, count);
@@ -222,12 +224,12 @@ __aicore__ inline void LpNormUpdateV2<T, P_BRANCH>::Compute(int64_t currentNum)
             // identity: fp32 = max(fp32, epsilon_eff) → Cast back
             Maxs(fp32Buf, fp32Buf, epsilonEff_, count);
         } else if constexpr (P_BRANCH == 1) {
-            // sqrt: fp32 = max(sqrt(max(fp32, 0)), epsilon_eff) → Cast back
+            // sqrt: fp32 = max(sqrt(max(fp32, FLT_MIN)), epsilon_eff) → Cast back
             Maxs(fp32Buf, fp32Buf, POS_FLOOR, count);
             Sqrt(fp32Buf, fp32Buf, count);
             Maxs(fp32Buf, fp32Buf, epsilonEff_, count);
         } else {
-            // pow: fp32 = max(exp(ln(max(fp32, 0)) / p), epsilon_eff) → Cast back
+            // pow: fp32 = max(exp(ln(max(fp32, FLT_MIN)) / p), epsilon_eff) → Cast back
             LocalTensor<float> tmpBuf = fp32WorkBuf2.template Get<float>();
             Maxs(fp32Buf, fp32Buf, POS_FLOOR, count);
             Ln(tmpBuf, fp32Buf, count);

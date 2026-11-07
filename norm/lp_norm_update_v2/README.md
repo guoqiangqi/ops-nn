@@ -67,14 +67,14 @@
   <tr>
     <td>p</td>
     <td>属性</td>
-    <td><ul><li>范数阶数，默认值为2.0。</li><li>支持有限浮点值及±inf；NaN未定义。</li></ul></td>
+    <td><ul><li>范数阶数，默认值为2.0。</li><li>支持有限浮点值及±inf。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
   <tr>
     <td>epsilon</td>
     <td>属性</td>
-    <td><ul><li>数值稳定常数，默认值为1e-12。</li><li>支持有限 ε≥0；+inf、NaN 与负值未定义。</li><li>FP16下0&lt;ε≤1e-7时自动提升到1e-7；ε=0保持0。</li></ul></td>
+    <td><ul><li>数值稳定常数，默认值为1e-12。</li><li>FP16下0&lt;ε≤1e-7时自动提升到1e-7；ε=0保持0。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
@@ -100,7 +100,7 @@ REG_OP(LpNormUpdateV2)
 
 ## 约束说明
 
-- 输入`x`必须为非负实数（来自LpNormReduceV2的归约结果Σ|input|^p ≥ 0）；若传入负值，Sqrt/Power 前会夹紧至 0（与 V1 行为一致）。
+- 输入`x`必须为非负实数（来自LpNormReduceV2的归约结果Σ|input|^p ≥ 0）。若传入负值：恒等分支按`y = max(x, ε_eff)`计算；sqrt/pow分支先将负值按`FLT_MIN`（1.1754943508e-38）处理，再执行sqrt/log。负值本身不会引入NaN，最终结果取决于`p`、dtype和`ε_eff`，可能出现下溢为0或上溢为+inf。
 - 输出`y`与输入`x`完全同shape同dtype，无广播（逐元素操作）。
 - dtype升精度策略：
   - FP16：中间计算提升到FP32（FP16→FP32→FP16），对齐PyTorch `opmath_type<Half>=float`。
@@ -109,13 +109,14 @@ REG_OP(LpNormUpdateV2)
 - epsilon保护：FP16下0&lt;ε≤1e-7时自动提升到1e-7（FP16最小亚正规数约6e-8，1e-12会下溢为0）；ε=0保持0；FP32/BF16直接使用传入值。
 - p分支规则：
   - p ∈ {0, 1, ±inf}：走恒等分支（归约结果已是终值，无需取根）。
-  - p ≈ 2.0：走sqrt分支（使用高精度sqrt指令）；判定为 `math.isclose(p, 2.0)` 默认参数（rel_tol=1e-9, abs_tol=0）。
+  - p ≈ 2.0：走sqrt分支（使用高精度sqrt指令）。
   - 其他p值：走log-exp分支（exp(ln(x)/p)），大正值经exp可能溢出。
-- `p=NaN`、`epsilon=NaN/±inf` 未定义，不建议传入；`p=±inf` 按恒等处理。
+- `p=NaN`输出NaN，不建议作为正常输入；`p=±inf`按恒等处理。
+- `epsilon`约定为有限非负数；对非负`x`，`epsilon<0`等价于0（不设下界），`epsilon=+inf`输出+inf，`epsilon=NaN`输出NaN，不建议传入。
 - 确定性说明：默认确定性实现（逐元素操作，无归约/矩阵运算，天然确定性）。
 - 输入`x`的 rank 必须 ≤ 8，各维必须非负；动态 shape 的 `-1`（未知维）与 `-2`（未知 rank）需由框架先解析，Tiling 拒绝未解析的负维；0 维按标量 1 个元素处理。
 - FP32 次正规输入在 Ascend 950PR（CANN 9.3.0）上会被硬件 FTZ 为 0，按 0 处理：p>0 时输出 ε_eff，有限负 p 且 x=0 时输出 +inf，恒等分支（含 p=-inf）按 x=0 处理；若业务依赖次正规精度，需要额外的缩放/软件处理，不在当前算子保证范围内。
-- 支持空Tensor；本算子不提供 ACLNN 接口，Kernel/GEIR 输入按连续 ND 处理，非连续输入需由框架/调用方先转换为连续内存。
+- 支持空Tensor；输入按连续 ND 解释，非连续输入须先由调用方转换为连续内存。
 
 ## 调用说明
 

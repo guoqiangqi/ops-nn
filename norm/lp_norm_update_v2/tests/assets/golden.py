@@ -23,6 +23,7 @@ __golden__ = {
 _P32_POS_INF = float(np.float32(2**31))
 _P32_NEG_INF = float(np.float32(-(2**31)))
 _IDENTITY_P32 = {0.0, 1.0, _P32_POS_INF, _P32_NEG_INF}
+_FLT_MIN = 1.1754943508e-38
 
 
 def _is_identity_p(p):
@@ -38,8 +39,8 @@ def lp_norm_update_v2_golden(x, p=2.0, epsilon=1e-12, **kwargs):
         y = max(f_p(x), epsilon_eff)
     where f_p depends on p:
         - p in {0, 1, +/-inf}  -> identity:  f_p = x
-        - p ~= 2.0             -> sqrt:      f_p = sqrt(max(x, 0))
-        - other p              -> pow:       f_p = exp(ln(max(x, 0)) / p)
+        - p ~= 2.0             -> sqrt:      f_p = sqrt(max(x, FLT_MIN))
+        - other p              -> pow:       f_p = exp(ln(max(x, FLT_MIN)) / p)
 
     epsilon_eff:
         - float16 and 0 < epsilon <= 1e-7  -> 1e-7 (avoid subnormal underflow)
@@ -74,16 +75,16 @@ def lp_norm_update_v2_golden(x, p=2.0, epsilon=1e-12, **kwargs):
         # identity branch
         f_p = x_f
     elif abs(p - 2.0) <= (1e-9 * abs(2.0)):
-        # sqrt branch: negative inputs are clamped to 0
-        f_p = np.sqrt(np.maximum(x_f, 0.0))
+        # sqrt branch: negative inputs are clamped to FLT_MIN
+        f_p = np.sqrt(np.maximum(x_f, _FLT_MIN))
     else:
-        # pow branch: exp(ln(x) / p), negative inputs are clamped to 0
+        # pow branch: exp(ln(x) / p), negative inputs are clamped to FLT_MIN
         with np.errstate(over="ignore"):
             inv_p = float(np.float32(1.0 / p))
         if np.isinf(inv_p):
             inv_p = np.finfo(np.float32).max if inv_p > 0 else -np.finfo(np.float32).max
         with np.errstate(divide="ignore", invalid="ignore"):
-            f_p = np.exp(np.log(np.maximum(x_f, 0.0)) * inv_p)
+            f_p = np.exp(np.log(np.maximum(x_f, _FLT_MIN)) * inv_p)
 
     y = np.maximum(f_p, eps_eff)
 
