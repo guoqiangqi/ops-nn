@@ -81,30 +81,18 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
 
 static ge::graphStatus ComputeElementCount(gert::TilingContext* context, const gert::Shape& shape, int64_t* totalIdx)
 {
-    bool hasZero = false;
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         const int64_t dim = shape.GetDim(i);
         if (dim < 0) {
             OP_LOGE(context, "LpNormUpdateV2: invalid shape: dim[%zu]=%ld is negative", i, dim);
             return ge::GRAPH_FAILED;
         }
-        hasZero = hasZero || (dim == 0);
     }
-    if (hasZero) {
-        *totalIdx = 0;
-        return ge::GRAPH_SUCCESS;
+    *totalIdx = shape.GetShapeSize();
+    if (*totalIdx < 0) {
+        OP_LOGE(context, "LpNormUpdateV2: element count overflow");
+        return ge::GRAPH_FAILED;
     }
-
-    int64_t product = 1;
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        const int64_t dim = shape.GetDim(i);
-        if (product > std::numeric_limits<int64_t>::max() / dim) {
-            OP_LOGE(context, "LpNormUpdateV2: element count overflow at dim[%zu]=%ld", i, dim);
-            return ge::GRAPH_FAILED;
-        }
-        product *= dim;
-    }
-    *totalIdx = product;
     return ge::GRAPH_SUCCESS;
 }
 
