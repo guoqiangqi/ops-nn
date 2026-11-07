@@ -14,6 +14,9 @@
  */
 
 #include <iostream>
+#include <algorithm>
+#include <memory>
+#include <vector>
 #include <gtest/gtest.h>
 #include "../../../op_graph/repeat_interleave_proto.h"
 #include "../../../op_host/repeat_interleave_default_axis.h"
@@ -21,6 +24,54 @@
 #include "ut_op_common.h"
 
 static_assert(1000 == optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS, "proto and op host default axis values must match");
+
+namespace {
+template <typename T>
+gert::Tensor* CreateConstTensor(const std::vector<T>& data, ge::DataType dataType,
+                                std::unique_ptr<uint8_t[]>& tensorHolder)
+{
+    size_t totalSize = 0;
+    tensorHolder = gert::Tensor::CreateFollowing(static_cast<int64_t>(data.size()), dataType, totalSize);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensorHolder.get());
+    tensor->MutableStorageShape().AppendDim(static_cast<int64_t>(data.size()));
+    tensor->MutableOriginShape().AppendDim(static_cast<int64_t>(data.size()));
+    tensor->SetOriginFormat(ge::FORMAT_ND);
+    tensor->SetStorageFormat(ge::FORMAT_ND);
+    std::copy(data.begin(), data.end(), tensor->GetData<T>());
+    return tensor;
+}
+
+template <typename T>
+void ExpectFlattenShape(const std::vector<T>& repeats, ge::DataType repeatsDtype, int64_t expectedOutputSize)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{2, 3}, {2, 3}};
+    gert::StorageShape yShape = {{}, {}};
+    std::unique_ptr<uint8_t[]> repeatsTensorHolder;
+    auto repeatsTensor = CreateConstTensor(repeats, repeatsDtype, repeatsTensorHolder);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, repeatsDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS)}})
+                      .InputShapes({&xShape, repeatsTensor})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    const auto* outputShape = context->GetOutputShape(0);
+    ASSERT_NE(outputShape, nullptr);
+    ASSERT_EQ(outputShape->GetDimNum(), 1);
+    EXPECT_EQ(outputShape->GetDim(0), expectedOutputSize);
+}
+} // namespace
 
 class RepeatInterleave : public testing::Test {
 protected:
@@ -126,4 +177,24 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_unknown_repeats_length_keep
     ASSERT_NE(inferredYShape, nullptr);
     ASSERT_EQ(inferredYShape->GetDimNum(), 1);
     ASSERT_EQ(inferredYShape->GetDim(0), -1);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_scalar_repeats_int32)
+{
+    ExpectFlattenShape<int32_t>({2}, ge::DT_INT32, 12);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_scalar_repeats_int64)
+{
+    ExpectFlattenShape<int64_t>({2}, ge::DT_INT64, 12);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_vector_repeats_int32)
+{
+    ExpectFlattenShape<int32_t>({1, 2, 3, 4, 5, 6}, ge::DT_INT32, 21);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_vector_repeats_int64)
+{
+    ExpectFlattenShape<int64_t>({1, 2, 3, 4, 5, 6}, ge::DT_INT64, 21);
 }
