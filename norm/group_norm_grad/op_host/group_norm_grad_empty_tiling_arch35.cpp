@@ -37,7 +37,6 @@ static constexpr uint16_t OUTPUT_IDX_DBETA = 2;
 static constexpr uint16_t DIM0 = 0;
 static constexpr uint16_t DIM1 = 1;
 static constexpr uint16_t MIN_X_DIM = 2;
-constexpr int64_t UPPER_CARRYING_LIMIT = 8000;
 
 static const std::unordered_map<ge::DataType, uint32_t> DATA_TYPE_TO_INT{
     {ge::DataType::DT_FLOAT, 1}, {ge::DataType::DT_FLOAT16, 2}, {ge::DataType::DT_BF16, 3}};
@@ -79,7 +78,7 @@ ge::graphStatus GroupNormGradEmptyTiling::GetShapeAttrsInfo()
     OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
                     return ge::GRAPH_FAILED);
 
-    // 计算x/gamma总元素数供IsCapable空tensor判断使用
+    // x/gamma总元素数
     auto xShapePtr = context_->GetInputShape(INPUT_IDX_X);
     auto gammaShapePtr = context_->GetInputShape(INPUT_IDX_GAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
@@ -102,7 +101,7 @@ bool GroupNormGradEmptyTiling::IsCapable()
     if (!commonParams.isRegBase) {
         return false;
     }
-    // 空tensor场景：x总元素数为0（N=0或某空间维=0）且gamma非空时，dgamma/dbeta输出全0
+    // 空tensor场景：x总元素数为0（N=0或某空间维=0）且gamma非空时dgamma/dbeta输出全0
     return (xShapeDimValue_ == 0) && (gammaShapeDimValue_ != 0);
 }
 
@@ -162,29 +161,15 @@ void GroupNormGradEmptyTiling::CalcRowsAndCols(gert::Shape& gammaShape)
 
 ge::graphStatus GroupNormGradEmptyTiling::CheckInputAndOutput()
 {
-    // C / G must not be zero, and C must be an integer multiple of G
-    // while also not exceeding the operator's current carrying capacity.
-    if (commonParams.C != 0) {
-        if (commonParams.CPerG == 0 || commonParams.C % commonParams.G != 0 ||
-            commonParams.CPerG > UPPER_CARRYING_LIMIT) {
-            std::string errMsg = "num_groups is invalid. C / num_groups must not be zero, C must be an integer "
-                                 "multiple of num_groups, "
-                                 "and C / num_groups must not exceed the upper carrying limit(" +
-                                 std::to_string(UPPER_CARRYING_LIMIT) + "). (C is the second dim of dy and C is " +
-                                 std::to_string(commonParams.C) + ")";
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "num_groups",
-                                                  std::to_string(commonParams.G).c_str(), errMsg.c_str());
-            return ge::GRAPH_FAILED;
-        }
-    } else {
-        if (commonParams.CPerG > UPPER_CARRYING_LIMIT) {
-            std::string errMsg = "C / num_groups must be less than or equal to the upper carrying limit(" +
-                                 std::to_string(UPPER_CARRYING_LIMIT) + "). (C is the second dim of dy and C is " +
-                                 std::to_string(commonParams.C) + ")";
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "num_groups",
-                                                  std::to_string(commonParams.G).c_str(), errMsg.c_str());
-            return ge::GRAPH_FAILED;
-        }
+    // C/G不为0且C为G的整数倍
+    // 各模板承载能力由自身IsCapable判定（cpg_hw_recompute按CpgFactor分块承接超大CperG）
+    if (commonParams.C != 0 && (commonParams.CPerG == 0 || commonParams.C % commonParams.G != 0)) {
+        std::string errMsg = "num_groups is invalid. C / num_groups must not be zero and C must be an integer "
+                             "multiple of num_groups. (C is the second dim of dy and C is " +
+                             std::to_string(commonParams.C) + ")";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "num_groups",
+                                              std::to_string(commonParams.G).c_str(), errMsg.c_str());
+        return ge::GRAPH_FAILED;
     }
     auto gammaDesc = context_->GetInputDesc(INPUT_IDX_GAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
@@ -303,13 +288,13 @@ uint64_t GroupNormGradEmptyTiling::NearestLowerPowerOfTwo(int32_t tmp)
 ge::graphStatus GroupNormGradEmptyTiling::CalcuTilingData()
 {
     if (commonParams.ubSizePlatForm >= BUFFER_NUM * (colsPerCoreDG_ * BYTES_OF_FLOAT)) {
-        // full-load
+        // 全载
         coreUbBlockCount_ = 0;
         tailUbCols_ = colsPerCoreDG_;
         lastCoreBlockCount_ = 0;
         lastCoreTailUbCols_ = colsLastCoreDG_;
     } else {
-        // UB最多存放多少列
+        // UB最多可存列数
         int64_t maxRowsNumDG_ = commonParams.ubSizePlatForm / (BUFFER_NUM * BYTES_OF_FLOAT);
         colsPerUBDG_ = std::pow(CONST_TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
         OP_CHECK_IF(maxRowsNumDG_ <= 0,
@@ -335,7 +320,7 @@ ge::graphStatus GroupNormGradEmptyTiling::CalcuTilingData()
 void GroupNormGradEmptyTiling::CalcUsedCoreNumGamma()
 {
     if (cols_ <= MAX_CORE_COLS) {
-        // 单核计算单colset
+        // 单核单colset
         usedCoreNumDG_ = 1;
         colsPerCoreDG_ = cols_;
         colsLastCoreDG_ = cols_;
@@ -415,6 +400,6 @@ void GroupNormGradEmptyTiling::PrintTilingData() const
     OP_LOGD(opName, "colsLastCoreDG_:         %ld.", colsLastCoreDG_);
 }
 
-// 注册 empty 模板 tiling（优先级 100，先于 mix=200，空tensor场景由本类接管）
+// 注册empty模板tiling（优先级100，先于mix=200）
 REGISTER_TILING_TEMPLATE("GroupNormGrad", GroupNormGradEmptyTiling, 100);
 } // namespace optiling
