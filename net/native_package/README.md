@@ -39,6 +39,8 @@ ds41 = ["mqsmla", "qli", "qsli"]
 
 # 编译并打包单个算子
 ./run-build.sh --operator mqsmla
+# 只编译 MC2（包含它必需的 CCU、tuner 和清单），不编译整个 K3 组
+./run-build.sh --operator mega_recurrent_kda_replayssm_mc2 --target dav-3510
 # 也可以传源文件名
 ./run-build.sh --operator mixed_quant_sparse_flash_mla.py
 
@@ -93,3 +95,7 @@ K3 的 MC2 使用 DSL 0.8.0 和 Ascend 950，当前支持 TP8、每 rank B8（AG
 安装 K3 wheel 后先运行 `python3 test/mega_recurrent_kda_replayssm_mc2/probe_k3_tp8_mc2.py --check-package`；这一步只用标准库，会报告实际 Python、`ops` 路径和分发名称，并核验 Native 清单、CCU 和 tuner 资源。确认 `PYTHONPATH` 或 `repo/install` 没有遮蔽新装的包，再直接运行同一个 `.py`。详见该目录的 `PROBE.md`。测试保留 Commit/AG，MC2 返回已 RS 的分片；调用方不再追加 RS。
 
 wheel 分发名保留 `cannbot-arena-net`，Python 导入名仍为 `ops`。不要与同样提供 `ops` 的旧分发 `cannbot-arena-net-ops` 混装。
+
+只编 MC2 的 wheel 位于 `output/operators/mega_recurrent_kda_replayssm_mc2/wheels/`，包含 MC2 的 Native、CCU、tuner 与完整性清单，不包含原版 ReplaySSM 或 Commit。K3 对照探针依赖后两者，不能拿 MC2 单算子包运行该完整对照。
+
+出包机器上，`pytest test/mega_recurrent_kda_replayssm_mc2` 默认在导入测试模块之前跳过 MC2，直接指定其中的测试文件也会跳过；只跑这个目录时退出码仍为 0。需要时用 `--run-mc2` 显式启用。普通测试及 `net/native_package` 中不依赖硬件的打包检查照常运行。该 pytest 开关不改变构建器的 Native/CCU 编译和 wheel 完整性检查。真实 NPU/通信执行仍须通过 `qrun-next`，不能因启用测试开关绕过预约。

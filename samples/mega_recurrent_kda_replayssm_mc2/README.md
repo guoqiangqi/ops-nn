@@ -46,8 +46,11 @@ verify actual CCU-MS engine selection on every participating rank.
 ## Build and checks
 
 ```sh
-python net/native_package/build.py --group tp8_mc2 --target dav-3510
-python -m unittest discover -s test/mega_recurrent_kda_replayssm_mc2
+python net/native_package/build.py --operator mega_recurrent_kda_replayssm_mc2 --target dav-3510
+# MC2 pytest modules skip by default on build hosts, before importing runtimes.
+python -m pytest test/mega_recurrent_kda_replayssm_mc2
+# Explicitly enable the CPU/source contract tests when wanted:
+python -m pytest test/mega_recurrent_kda_replayssm_mc2 --run-mc2
 ```
 
 The opt-in group builds the restored B8 Native entry and pure reference together
