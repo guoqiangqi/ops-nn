@@ -58,7 +58,7 @@ def _to_npu(args):
     result={}
     for name,value in args.items():
         if not isinstance(value,torch.Tensor):result[name]=value;continue
-        if name in ('conv_state','checkpoint_state'):
+        if name in ('conv_state','checkpoint_state','replay_u','replay_k','replay_decay'):
             actual=torch.empty_strided(value.shape,value.stride(),dtype=value.dtype,device='npu')
             if value.shape[0]>0:
                 span=(value.shape[0]-1)*value.stride(0)+value[0].numel()
@@ -70,18 +70,23 @@ def _to_npu(args):
     return result
 
 def _build_commit_arguments(config=None,device='cpu'):
-    c=dict(B=2,N=6,S=9,max_batch=512,seed=3,checkpoint_step=3,block_num=32)
-    c.update(config or {});b,n,s,mb=(c[k] for k in ('B','N','S','max_batch'));g=torch.Generator().manual_seed(c['seed'])
+    c=dict(B=2,N=6,S=9,seed=3,checkpoint_step=3)
+    c.update(config or {})
+    b,n,s=(c[k] for k in ('B','N','S'));blocks=c.get('blocks',b+2)
+    g=torch.Generator().manual_seed(c['seed'])
     def rand(shape,dt=torch.float32,scale=.02):
         if device=='meta':return torch.empty(shape,dtype=dt,device='meta')
         return (torch.randn(shape,generator=g)*scale).to(dt)
-    pool=rand(((b+2)*c['checkpoint_step'],n,128,128),scale=.002)
+    pool=rand((blocks*c['checkpoint_step'],n,128,128),scale=.002)
     cp=pool[::c['checkpoint_step']]
+    records=[rand((blocks*step,n,s,128),dt)[::step] for step,dt in
+        ((2,torch.float32),(3,torch.float16),(4,torch.float32))]
+    records[2].sigmoid_()
     accepted=torch.tensor(c.get('accepted',[0,s][:b] if b<=2 else [i%(s+1) for i in range(b)]),dtype=torch.int32,device=device)
     if accepted.ndim==0:accepted=accepted.expand(b).clone()
-    return dict(checkpoint_state=cp,replay_u=rand((mb,n,s,128)),replay_k=rand((mb,n,s,128),torch.float16),
-        replay_decay=torch.sigmoid(rand((mb,n,s,128))),num_accepted_tokens=accepted,
-        state_indices=torch.arange(b-1,-1,-1,dtype=torch.int32,device=device),block_num=c['block_num'],max_batch=mb)
+    indices=torch.tensor([blocks-1,*range(max(b-1,0))] if b else [],dtype=torch.int32,device=device)
+    return dict(checkpoint_state=cp,replay_u=records[0],replay_k=records[1],replay_decay=records[2],
+        num_accepted_tokens=accepted,state_indices=indices)
 
 def _make_commit_arguments(config=None,device='cpu'):
     assert device in ('cpu','meta')
@@ -100,70 +105,53 @@ def _commit_reference_impl(checkpoint,u,k,decay,accepted,state_indices,*,fp64=Tr
     for batch,slot in enumerate(state_indices.tolist()):
         current=checkpoint[slot].to(dtype)
         for token in range(int(accepted[batch])):
-            current=current*decay[batch,:,token].to(dtype).unsqueeze(-2)+u[batch,:,token].to(dtype).unsqueeze(-1)*k[batch,:,token].to(dtype).unsqueeze(-2)
+            current=current*decay[slot,:,token].to(dtype).unsqueeze(-2)+u[slot,:,token].to(dtype).unsqueeze(-1)*k[slot,:,token].to(dtype).unsqueeze(-2)
         result[slot]=current.to(torch.float32)
     return result
 
 def _commit_reference(*args,**kwargs):
     with torch.device('cpu'):return _commit_reference_impl(*args,**kwargs)
 
-_DESIGN_DEFAULTS = {'category': 'interception', 'mode': 'Verify', 'S': 8, 'layout': 'BSH', 'seed': 3, 'max_batch': 512, 'conv_step': 2, 'checkpoint_step': 3, 'expected': 'REJECT_ATOMIC', 'mutation': None, 'scale': 0.08838834764831845, 'lower_bound': -5.0, 'rms_norm_eps': 1e-05, 'exception_types': ['ValueError'], 'validation_layer': 'PUBLIC_OPERATOR'}
+_DESIGN_DEFAULTS = {'category': 'interception', 'mode': 'Verify', 'S': 8, 'layout': 'BSH', 'seed': 3, 'conv_step': 2, 'checkpoint_step': 3, 'expected': 'REJECT_ATOMIC', 'mutation': None, 'scale': 0.08838834764831845, 'lower_bound': -5.0, 'rms_norm_eps': 1e-05, 'exception_types': ['ValueError'], 'validation_layer': 'PUBLIC_OPERATOR'}
 _DESIGN_ROWS = [
     {'case_id': 'I-55', 'mode': 'Commit', 'B': 32, 'N': 24, 'cores': 24, 'mutation': 'accepted_oob', 'scale': 0.0883883476483184, 'accepted': '9', 'match': 'num_accepted_tokens values'},
 ]
 DESIGNS = [dict(_DESIGN_DEFAULTS, **row) for row in _DESIGN_ROWS]
 
-def _module():return load_sample('mega_recurrent_kda/mega_recurrent_kda.py')
 def _commit_module():return load_sample('commit_recurrent_kda/commit_recurrent_kda.py')
 def _prepare_interception(c):
- if c['mode']=='Commit':
-  value=c.get('accepted',str(c['S']));accepted=[i%(c['S']+1) for i in range(c['B'])] if str(value).startswith('cycle') else json.loads(str(value))
-  a=_make_commit_arguments(dict(c,accepted=accepted,block_num=c['cores']))
-  if c.get('mutation')=='accepted_oob':a['num_accepted_tokens'][0]=c['S']+1
-  return a
- a,_,_=_make_arguments(c)
- for key in ('scale','lower_bound','rms_norm_eps'):
-  if key in c:a[key]=float('nan') if c[key] is None else c[key]
- if 'conv_accepted' in c:
-  value=json.loads(str(c['conv_accepted']))
-  if isinstance(value,list):a['conv_num_accepted_tokens'].copy_(torch.tensor(value,dtype=torch.int32))
-  else:a['conv_num_accepted_tokens'].fill_(int(value))
+ value=c.get('accepted',str(c['S']));accepted=[i%(c['S']+1) for i in range(c['B'])] if str(value).startswith('cycle') else json.loads(str(value))
+ a=_make_commit_arguments(dict(c,accepted=accepted))
+ if c.get('mutation')=='accepted_oob':a['num_accepted_tokens'][0]=c['S']+1
  return a
 
 @pytest.mark.interception
 @pytest.mark.parametrize('case',[pytest.param(c,id=c['case_id'],marks=[] if c['validation_layer']=='NATIVE_CORE_GUARD' else [pytest.mark.npu]) for c in DESIGNS])
 def test_all_designed_interceptions(case):
- if case['validation_layer']=='NATIVE_CORE_GUARD':
-  with pytest.raises(ValueError,match=case['match']):_module()._require_core_stream(None,case['cores'])
-  return
- a=_prepare_interception(case)
- if case['mutation'] not in ('weight_nd','pa_nz','accepted_oob'):_mutate(a,case['mutation'])
- a=_to_npu(a)
- if case['mutation'] in ('weight_nd','pa_nz'):_mutate(a,case['mutation'])
- watched={k:_digest(a[k]) for k in ('conv_state','checkpoint_state','replay_u','replay_k','replay_decay') if k in a}
+ a=_to_npu(_prepare_interception(case))
+ watched={k:_digest(_physical_span(a[k]) if k in ('replay_u','replay_k','replay_decay') else a[k]) for k in ('conv_state','checkpoint_state','replay_u','replay_k','replay_decay') if k in a}
  expected=tuple({'TypeError':TypeError,'ValueError':ValueError}[n] for n in case['exception_types'])
- target=_commit_module().commit_recurrent_kda if case['mode']=='Commit' else _module().mega_recurrent_kda
- with pytest.raises(expected,match=case['match']) as captured:target(**a)
- assert all(_digest(a[k])==h for k,h in watched.items()),'Rejected input modified a state/record buffer'
+ with pytest.raises(expected,match=case['match']):_commit_module().commit_recurrent_kda(**a)
+ assert all(_digest(_physical_span(a[k]) if k in ('replay_u','replay_k','replay_decay') else a[k])==h for k,h in watched.items()),'Rejected input modified a state/record buffer'
 
 @pytest.mark.interception
-@pytest.mark.parametrize('kind',['u_fp16','record_layout','checkpoint_shape','accepted_shape','accepted_dtype','index_dtype','cores'])
+@pytest.mark.parametrize('kind',['u_fp16','record_layout','checkpoint_shape','accepted_shape','accepted_dtype','index_dtype','record_batch'])
 def test_commit_metadata_rejections(kind):
- a=_make_commit_arguments(dict(B=2,N=6,S=9,max_batch=4),device='meta')
+ a=_make_commit_arguments(dict(B=2,N=6,S=9,blocks=4),device='meta')
  if kind=='u_fp16':a['replay_u']=a['replay_u'].half()
  elif kind=='record_layout':a['replay_k']=a['replay_k'].transpose(1,2).contiguous()
  elif kind=='checkpoint_shape':a['checkpoint_state']=a['checkpoint_state'][...,:127]
  elif kind=='accepted_shape':a['num_accepted_tokens']=a['num_accepted_tokens'][:1]
  elif kind=='accepted_dtype':a['num_accepted_tokens']=a['num_accepted_tokens'].long()
  elif kind=='index_dtype':a['state_indices']=a['state_indices'].long()
- elif kind=='cores':a['block_num']=16
+ elif kind=='record_batch':a['replay_k']=a['replay_k'][:1]
  with pytest.raises(ValueError):_commit_module().commit_recurrent_kda_op(**a)
 
 @pytest.mark.interception
 @pytest.mark.npu
 @pytest.mark.parametrize('kind',['negative','overflow','duplicate','accepted_negative','accepted_overflow'])
 def test_commit_control_rejections_are_atomic(kind):
- a=_to_npu(_make_commit_arguments(dict(B=2,N=6,S=9,max_batch=4)))
+ a=_to_npu(_make_commit_arguments(dict(B=2,N=6,S=9,blocks=4)))
  if kind=='negative':a['state_indices'][0]=-1
  elif kind=='overflow':a['state_indices'][0]=a['checkpoint_state'].shape[0]
  elif kind=='duplicate':a['state_indices'][1]=a['state_indices'][0]
@@ -186,15 +174,19 @@ def _physical_span(t):return t.as_strided(((t.shape[0]-1)*t.stride(0)+t[0].numel
 @pytest.mark.parametrize('case',CASES,ids=[c['id'] for c in CASES])
 def test_typical_functional(case):
  torch.set_num_threads(4)
- cpu=_make_commit_arguments(dict(case,block_num=case['cores'],max_batch=512,seed=3));a=_to_npu(cpu)
+ cpu=_make_commit_arguments(dict(case,seed=3));a=_to_npu(cpu)
  expected=_commit_reference(cpu['checkpoint_state'],cpu['replay_u'],cpu['replay_k'],cpu['replay_decay'],cpu['num_accepted_tokens'],cpu['state_indices'],fp64=False)
  checkpoint_before=_physical_span(a['checkpoint_state']).cpu().clone()
- watched={k:_digest(v) for k,v in a.items() if isinstance(v,torch.Tensor) and k!='checkpoint_state'}
+ watched={k:_digest(_physical_span(v) if k in ('replay_u','replay_k','replay_decay') else v) for k,v in a.items() if isinstance(v,torch.Tensor) and k!='checkpoint_state'}
  m=load_sample('commit_recurrent_kda/commit_recurrent_kda.py')
- m.commit_recurrent_kda(**a);torch.npu.synchronize()
+ torch.npu.synchronize();stream=torch.npu.Stream();torch.npu.set_stream_limit(stream,cube_num=case['cores'],vector_num=2*case['cores'])
+ try:
+  with torch.npu.stream(stream):m.commit_recurrent_kda(**a)
+  stream.synchronize()
+ finally:torch.npu.reset_stream_limit(stream)
  torch.testing.assert_close(a['checkpoint_state'].cpu(),expected,atol=1e-6,rtol=1e-6)
  assert torch.isfinite(a['checkpoint_state']).all()
- assert all(_digest(a[k])==h for k,h in watched.items())
+ assert all(_digest(_physical_span(a[k]) if k in ('replay_u','replay_k','replay_decay') else a[k])==h for k,h in watched.items())
  cp=a['checkpoint_state'];after=_physical_span(cp).cpu();payload=cp[0].numel();stride=cp.stride(0)
  selected={int(slot):int(count) for slot,count in zip(cpu['state_indices'],cpu['num_accepted_tokens'])}
  for slot in range(cp.shape[0]):
@@ -203,14 +195,24 @@ def test_typical_functional(case):
  return
 
 def _call_legacy_commit(module, checkpoint_state, replay_u, replay_k, replay_decay,
-                        num_accepted_tokens, block_num=None):
+                        num_accepted_tokens, core_count=None):
     batch = checkpoint_state.shape[0]
-    module.commit_recurrent_kda(
-        checkpoint_state, replay_u.permute(0, 2, 1, 3).contiguous().float(),
-        replay_k.permute(0, 2, 1, 3).contiguous(),
-        replay_decay.permute(0, 2, 1, 3).contiguous(), num_accepted_tokens,
-        torch.arange(batch, dtype=torch.int32, device=checkpoint_state.device),
-        block_num=block_num, max_batch=batch)
+    torch.npu.synchronize()
+    stream = torch.npu.Stream()
+    if core_count is not None:
+        torch.npu.set_stream_limit(stream, cube_num=core_count, vector_num=2*core_count)
+    try:
+        with torch.npu.stream(stream):
+            module.commit_recurrent_kda(
+                checkpoint_state, replay_u.permute(0, 2, 1, 3).contiguous().float(),
+                replay_k.permute(0, 2, 1, 3).contiguous(),
+                replay_decay.permute(0, 2, 1, 3).contiguous(), num_accepted_tokens,
+                torch.arange(batch, dtype=torch.int32, device=checkpoint_state.device),
+            )
+        stream.synchronize()
+    finally:
+        if core_count is not None:
+            torch.npu.reset_stream_limit(stream)
 
 SAMPLE = "commit_recurrent_kda/commit_recurrent_kda.py"
 
@@ -242,7 +244,7 @@ def _reference_commit(state, replay_u, replay_k, replay_decay, accepted):
             ].cpu().float().unsqueeze(-2)
     return expected
 
-def _run_commit_and_assert(module, tensors, expected, block_num):
+def _run_commit_and_assert(module, tensors, expected, core_count):
     state, replay_u, replay_k, replay_decay, accepted = tensors
     actual = state.npu()
     _call_legacy_commit(module,
@@ -251,7 +253,7 @@ def _run_commit_and_assert(module, tensors, expected, block_num):
         replay_k.npu(),
         replay_decay.npu(),
         accepted.npu(),
-        block_num=block_num,
+        core_count=core_count,
     )
     torch.npu.synchronize()
     torch.testing.assert_close(actual.cpu(), expected, atol=1e-6, rtol=1e-6)
@@ -298,13 +300,13 @@ def test_npu_commit_precision_batch_acceptance_and_auto_control(
 
 @pytest.mark.companion
 @pytest.mark.npu
-@pytest.mark.parametrize("block_num", (32,))
-def test_npu_commit_all_explicit_core_controls(block_num):
+@pytest.mark.parametrize("core_count", (32,))
+def test_npu_commit_all_explicit_core_controls(core_count):
     pytest.importorskip("torch_npu")
     if not hasattr(torch, "npu") or not torch.npu.is_available():
         pytest.skip("requires Ascend NPU")
-    if int(torch.npu.get_device_properties().cube_core_num) < block_num:
-        pytest.skip(f"requires {block_num} AIC cores")
+    if int(torch.npu.get_device_properties().cube_core_num) < core_count:
+        pytest.skip(f"requires {core_count} AIC cores")
 
     module = _module()
     state, replay_u, replay_k, replay_decay, accepted = _inputs(16, accepted=1)
@@ -315,20 +317,20 @@ def test_npu_commit_all_explicit_core_controls(block_num):
         module,
         (state, replay_u, replay_k, replay_decay, accepted),
         expected,
-        block_num,
+        core_count,
     )
 
 @pytest.mark.companion
 @pytest.mark.npu
-@pytest.mark.parametrize("block_num", (8,))
-def test_npu_commit_uses_each_batch_accepted_prefix(block_num):
+@pytest.mark.parametrize("core_count", (8,))
+def test_npu_commit_uses_each_batch_accepted_prefix(core_count):
     pytest.importorskip("torch_npu")
     if not hasattr(torch, "npu") or not torch.npu.is_available():
         pytest.skip("requires Ascend NPU")
 
     module = _module()
-    if int(torch.npu.get_device_properties().cube_core_num) < block_num:
-        pytest.skip(f"requires {block_num} AIC cores")
+    if int(torch.npu.get_device_properties().cube_core_num) < core_count:
+        pytest.skip(f"requires {core_count} AIC cores")
 
     generator = torch.Generator().manual_seed(20260922)
     state = torch.randn(16, 6, 128, 128, generator=generator) * 0.002
@@ -344,5 +346,5 @@ def test_npu_commit_uses_each_batch_accepted_prefix(block_num):
         module,
         (state, replay_u, replay_k, replay_decay, accepted),
         expected,
-        block_num,
+        core_count,
     )

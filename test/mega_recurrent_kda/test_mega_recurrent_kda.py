@@ -19,6 +19,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 import pytest
 import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -240,7 +241,7 @@ def _reference_run_impl(hidden_states,qkv_projection_weight,decay_projection_a_w
     beta_projection_weight,output_gate_projection_weight,output_norm_weight,output_projection_weight,
     conv1d_weight,conv_state,checkpoint_state,replay_u,replay_k,replay_decay,state_indices,
     conv_num_accepted_tokens,A_log,dt_bias,scale=128**-.5,lower_bound=-5.,rms_norm_eps=1e-5,
-    cu_seqlens=None,max_batch=512,*,fp64=True):
+    cu_seqlens=None,*,fp64=True):
     t=[hidden_states,qkv_projection_weight,decay_projection_a_weight,decay_projection_b_weight,
        beta_projection_weight,output_gate_projection_weight,output_norm_weight,output_projection_weight,
        conv1d_weight,conv_state,checkpoint_state,replay_u,replay_k,replay_decay,state_indices,
@@ -268,7 +269,7 @@ def _reference_run_impl(hidden_states,qkv_projection_weight,decay_projection_a_w
         args[8]=wc
         result=dense(*args,scale,lower_bound,rms_norm_eps)
         out.append(result[0].squeeze(0));conv[slot].copy_(result[1][1])
-        for target,value in zip((u,k,decay),result[2:]):target[batch,:,:length].copy_(value[0].transpose(0,1))
+        for target,value in zip((u,k,decay),result[2:]):target[slot,:,:length].copy_(value[0].transpose(0,1))
     return torch.cat(out).view(hidden_states.shape),conv,u,k,decay
 
 def _golden_fp64(*args,**kwargs):return _reference_run(*args,**kwargs,fp64=True)
@@ -281,7 +282,7 @@ def _commit_reference_impl(checkpoint,u,k,decay,accepted,state_indices,*,fp64=Tr
     for batch,slot in enumerate(state_indices.tolist()):
         current=checkpoint[slot].to(dtype)
         for token in range(int(accepted[batch])):
-            current=current*decay[batch,:,token].to(dtype).unsqueeze(-2)+u[batch,:,token].to(dtype).unsqueeze(-1)*k[batch,:,token].to(dtype).unsqueeze(-2)
+            current=current*decay[slot,:,token].to(dtype).unsqueeze(-2)+u[slot,:,token].to(dtype).unsqueeze(-1)*k[slot,:,token].to(dtype).unsqueeze(-2)
         result[slot]=current.to(torch.float32)
     return result
 
@@ -298,8 +299,8 @@ NAMES=['hidden_states','qkv_projection_weight','decay_projection_a_weight','deca
 WEIGHTS=(1,2,3,4,5,7)
 
 def _build_mega_arguments(config=None,*,device='cpu',poison=False):
-    c=dict(B=2,N=6,S=8,layout='BSH',seed=3,max_batch=512,conv_step=2,checkpoint_step=3)
-    c.update(config or {});b,n,s=c['B'],c['N'],c['S'];p=n*128;mb=c['max_batch']
+    c=dict(B=2,N=6,S=8,layout='BSH',seed=3,conv_step=2,checkpoint_step=3)
+    c.update(config or {});b,n,s=c['B'],c['N'],c['S'];p=n*128
     lengths=c.get('lengths',[s]*b);capacity=c.get('capacity',max(lengths,default=max(s,1)))
     blocks=c.get('blocks',b+2);length=c.get('L',max(max(lengths,default=1)+2,3))
     width=c.get('H',7168);g=torch.Generator().manual_seed(c['seed'])
@@ -312,13 +313,13 @@ def _build_mega_arguments(config=None,*,device='cpu',poison=False):
     conv_backing=rand((blocks*c['conv_step'],length,3*p));conv=conv_backing[::c['conv_step']]
     cp_backing=rand((blocks*c['checkpoint_step'],n,128,128),torch.float32,.002);cp=cp_backing[::c['checkpoint_step']]
     fill=float('nan') if poison else 0.
-    records=[torch.full((mb,n,capacity,128),fill,dtype=dt,device=device) for dt in (torch.float32,torch.float16,torch.float32)]
-    indices=torch.arange(b-1,-1,-1,dtype=torch.int32,device=device)
+    records=[torch.full((blocks*step,n,capacity,128),fill,dtype=dt,device=device)[::step] for step,dt in ((2,torch.float32),(3,torch.float16),(4,torch.float32))]
+    indices=torch.tensor([blocks-1,*range(max(b-1,0))] if b else [],dtype=torch.int32,device=device)
     counts=torch.zeros(b,dtype=torch.int32,device=device)
     tensors += [conv,cp,*records,indices,counts,rand((n,),torch.float32,.1),rand((n,128),torch.float32,.1)]
     if device=='meta':cu=torch.empty(b+1,dtype=torch.int32,device='meta') if c['layout']=='TH' else None
     else:cu=torch.tensor([0,*torch.tensor(lengths).cumsum(0).tolist()],dtype=torch.int32) if c['layout']=='TH' else None
-    args=dict(zip(NAMES,tensors));args.update(scale=128**-.5,lower_bound=-5.,rms_norm_eps=1e-5,cu_seqlens=cu,max_batch=mb)
+    args=dict(zip(NAMES,tensors));args.update(scale=128**-.5,lower_bound=-5.,rms_norm_eps=1e-5,cu_seqlens=cu)
     if c.get('zero'):
         for name in NAMES[:11]+['A_log','dt_bias']:args[name].zero_()
         args['output_norm_weight'].fill_(1.)
@@ -329,7 +330,7 @@ def _to_npu(args):
     result={}
     for name,value in args.items():
         if not isinstance(value,torch.Tensor):result[name]=value;continue
-        if name in ('conv_state','checkpoint_state'):
+        if name in ('conv_state','checkpoint_state','replay_u','replay_k','replay_decay'):
             actual=torch.empty_strided(value.shape,value.stride(),dtype=value.dtype,device='npu')
             if value.shape[0]>0:
                 span=(value.shape[0]-1)*value.stride(0)+value[0].numel()
@@ -384,7 +385,7 @@ def _mutate(args,kind):
     elif kind is not None:raise KeyError(kind)
     return args
 
-_DESIGN_DEFAULTS = {'category': 'interception', 'mode': 'Verify', 'S': 8, 'layout': 'BSH', 'seed': 3, 'max_batch': 512, 'conv_step': 2, 'checkpoint_step': 3, 'expected': 'REJECT_ATOMIC', 'mutation': None, 'scale': 0.08838834764831845, 'lower_bound': -5.0, 'rms_norm_eps': 1e-05, 'exception_types': ['ValueError'], 'validation_layer': 'PUBLIC_OPERATOR'}
+_DESIGN_DEFAULTS = {'category': 'interception', 'mode': 'Verify', 'S': 8, 'layout': 'BSH', 'seed': 3, 'conv_step': 2, 'checkpoint_step': 3, 'expected': 'REJECT_ATOMIC', 'mutation': None, 'scale': 0.08838834764831845, 'lower_bound': -5.0, 'rms_norm_eps': 1e-05, 'exception_types': ['ValueError'], 'validation_layer': 'PUBLIC_OPERATOR'}
 _DESIGN_ROWS = [
     {'case_id': 'I-02', 'B': 4, 'N': 24, 'cores': 8, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'H': 4096, 'match': 'H=7168'},
     {'case_id': 'I-03', 'B': 4, 'N': 18, 'cores': 8, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'TP4/8/16'},
@@ -408,9 +409,9 @@ _DESIGN_ROWS = [
     {'case_id': 'I-37', 'B': 4, 'N': 24, 'cores': 8, 'mutation': 'count_oob', 'scale': 0.0883883476483184, 'conv_accepted': '9', 'match': 'conv_num_accepted_tokens values'},
     {'case_id': 'I-47', 'B': 32, 'N': 24, 'cores': 8, 'mutation': 'missing_k', 'scale': 0.0883883476483184, 'conv_accepted': '0', 'exception_types': ['TypeError'], 'match': 'required.*argument'},
     {'case_id': 'I-48', 'B': 32, 'N': 24, 'cores': 8, 'mutation': 'missing_decay', 'scale': 0.0883883476483184, 'conv_accepted': '0', 'exception_types': ['TypeError'], 'match': 'required.*argument'},
-    {'case_id': 'I-50', 'B': 4, 'N': 24, 'cores': 12, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'AIC quota must be', 'validation_layer': 'NATIVE_CORE_GUARD'},
-    {'case_id': 'I-51', 'B': 4, 'N': 24, 'cores': 20, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'AIC quota must be', 'validation_layer': 'NATIVE_CORE_GUARD'},
-    {'case_id': 'I-52', 'B': 4, 'N': 24, 'cores': 30, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'AIC quota must be', 'validation_layer': 'NATIVE_CORE_GUARD'},
+    {'case_id': 'I-50', 'B': 4, 'N': 24, 'cores': 12, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'AIC quota .* is not supported', 'validation_layer': 'NATIVE_CORE_GUARD'},
+    {'case_id': 'I-51', 'B': 4, 'N': 24, 'cores': 20, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'AIC quota .* is not supported', 'validation_layer': 'NATIVE_CORE_GUARD'},
+    {'case_id': 'I-52', 'B': 4, 'N': 24, 'cores': 30, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'AIC quota .* is not supported', 'validation_layer': 'NATIVE_CORE_GUARD'},
     {'case_id': 'PA-I-01', 'category': 'new_interception', 'cores': 32, 'B': 2, 'N': 6, 'S': 9, 'layout': 'TH', 'mutation': 'missing_cu', 'exception_types': ['TypeError'], 'match': 'cu_seqlens is required'},
     {'case_id': 'PA-I-02', 'category': 'new_interception', 'cores': 32, 'B': 2, 'N': 6, 'S': 9, 'mutation': 'extra_cu', 'match': 'cu_seqlens must be None'},
     {'case_id': 'PA-I-03', 'category': 'new_interception', 'cores': 32, 'B': 2, 'N': 6, 'S': 9, 'layout': 'TH', 'mutation': 'cu_start', 'match': 'cu_seqlens must start'},
@@ -427,13 +428,7 @@ _DESIGN_ROWS = [
 DESIGNS = [dict(_DESIGN_DEFAULTS, **row) for row in _DESIGN_ROWS]
 
 def _module():return load_sample('mega_recurrent_kda/mega_recurrent_kda.py')
-def _commit_module():return load_sample('commit_recurrent_kda/commit_recurrent_kda.py')
 def _prepare_interception(c):
- if c['mode']=='Commit':
-  value=c.get('accepted',str(c['S']));accepted=[i%(c['S']+1) for i in range(c['B'])] if str(value).startswith('cycle') else json.loads(str(value))
-  a=_make_commit_arguments(dict(c,accepted=accepted,block_num=c['cores']))
-  if c.get('mutation')=='accepted_oob':a['num_accepted_tokens'][0]=c['S']+1
-  return a
  a,_,_=_make_arguments(c)
  for key in ('scale','lower_bound','rms_norm_eps'):
   if key in c:a[key]=float('nan') if c[key] is None else c[key]
@@ -445,9 +440,11 @@ def _prepare_interception(c):
 
 @pytest.mark.interception
 @pytest.mark.parametrize('case',[pytest.param(c,id=c['case_id'],marks=[] if c['validation_layer']=='NATIVE_CORE_GUARD' else [pytest.mark.npu]) for c in DESIGNS])
-def test_all_designed_interceptions(case):
+def test_all_designed_interceptions(case,monkeypatch):
  if case['validation_layer']=='NATIVE_CORE_GUARD':
-  with pytest.raises(ValueError,match=case['match']):_module()._require_core_stream(None,case['cores'])
+  module=_module()
+  ref,_=mock_core_resources(monkeypatch,module,32,64,case['cores'],2*case['cores'])
+  with pytest.raises(ValueError,match=case['match']):module.resolve_core_count(ref)
   return
  a=_prepare_interception(case)
  if case['mutation'] not in ('weight_nd','pa_nz','accepted_oob'):_mutate(a,case['mutation'])
@@ -455,9 +452,45 @@ def test_all_designed_interceptions(case):
  if case['mutation'] in ('weight_nd','pa_nz'):_mutate(a,case['mutation'])
  watched={k:_digest(a[k]) for k in ('conv_state','checkpoint_state','replay_u','replay_k','replay_decay') if k in a}
  expected=tuple({'TypeError':TypeError,'ValueError':ValueError}[n] for n in case['exception_types'])
- target=_commit_module().commit_recurrent_kda if case['mode']=='Commit' else _module().mega_recurrent_kda
- with pytest.raises(expected,match=case['match']) as captured:target(**a)
+ with pytest.raises(expected,match=case['match']):_module().mega_recurrent_kda(**a)
  assert all(_digest(a[k])==h for k,h in watched.items()),'Rejected input modified a state/record buffer'
+
+
+def mock_core_resources(monkeypatch,module,hardware_cubes,hardware_vectors,stream_cubes,stream_vectors):
+    """模拟硬件与流配额，并记录平台查询次数，避免依赖实际 NPU。"""
+    counts=dict(hardware=0,stream=0,platform=0)
+    device=SimpleNamespace(type='npu')
+    active_stream=object()
+    def hardware_info(actual_device):
+        assert actual_device is device
+        counts['hardware']+=1
+        return SimpleNamespace(cube_core_num=hardware_cubes,vector_core_num=hardware_vectors)
+    def current_stream(actual_device):
+        assert actual_device is device
+        counts['stream']+=1
+        return active_stream
+    def platform_info(*,stream):
+        assert stream is active_stream
+        counts['platform']+=1
+        return SimpleNamespace(cube_core_num=stream_cubes,vector_core_num=stream_vectors)
+    monkeypatch.setattr(module.torch,'npu',SimpleNamespace(get_device_properties=hardware_info,current_stream=current_stream),raising=False)
+    monkeypatch.setattr(module.cannbotdsl,'get_platform_info',platform_info)
+    return SimpleNamespace(device=device),counts
+
+
+@pytest.mark.interception
+@pytest.mark.parametrize('hardware_cubes,hardware_vectors,stream_cubes,stream_vectors,expected',[
+    (32,64,32,64,32),(32,64,28,56,28),(32,64,24,48,24),
+    (32,64,16,32,16),(32,64,8,16,8),(64,128,64,128,32),
+    (28,56,32,64,28),(32,48,32,64,24),(32,64,32,32,16),
+    (32,64,32,16,8),
+])
+def test_core_count_resolution(monkeypatch,hardware_cubes,hardware_vectors,stream_cubes,stream_vectors,expected):
+    """覆盖支持配额、硬件限制、AIV 限制及大配额封顶，且每项信息只查询一次。"""
+    module=_module()
+    ref,counts=mock_core_resources(monkeypatch,module,hardware_cubes,hardware_vectors,stream_cubes,stream_vectors)
+    assert module.resolve_core_count(ref)==expected
+    assert counts==dict(hardware=1,stream=1,platform=1)
 
 @pytest.mark.interception
 @pytest.mark.parametrize('kind,layout',[(k,l) for k,l in [('missing_cu','TH'),('extra_cu','BSH'),('cu_dtype','TH'),('cu_shape','TH'),
@@ -481,9 +514,9 @@ def test_epsilon_safety_boundary(value):
  with pytest.raises(ValueError,match='rms_norm_eps'):_module().InputValidation.runtime_scalars(.1,-5.,value)
 
 @pytest.mark.interception
-def test_max_batch_rejected():
- a,_,_=_make_arguments(dict(B=2,max_batch=1),device='meta')
- with pytest.raises(ValueError,match='max_batch'):_module().mega_recurrent_kda_op(**a)
+def test_record_pool_capacity_rejected():
+ a,_,_=_make_arguments(dict(B=2,blocks=1),device='meta')
+ with pytest.raises(ValueError,match='block_num'):_module().mega_recurrent_kda_op(**a)
 
 @pytest.mark.interception
 def test_overlapping_pa_storage_rejected():
@@ -509,7 +542,7 @@ def _physical_span(t):return t.as_strided(((t.shape[0]-1)*t.stride(0)+t[0].numel
 @pytest.mark.parametrize('case',CASES,ids=[c['id'] for c in CASES])
 def test_typical_functional(case):
  torch.set_num_threads(4)
- cpu,_,c=_make_arguments(dict(case,seed=3,max_batch=512),poison=True)
+ cpu,_,c=_make_arguments(dict(case,seed=3),poison=True)
  if case.get('cu_int64'):cpu['cu_seqlens']=cpu['cu_seqlens'].long()
  expected=_baseline_fp32(**cpu);a=_to_npu(cpu)
  checkpoint_before=_physical_span(a['checkpoint_state']).cpu().clone();conv_before=_physical_span(a['conv_state']).cpu().clone()
@@ -520,7 +553,7 @@ def test_typical_functional(case):
   torch.npu.synchronize()
  finally:torch.npu.reset_stream_limit(stream)
  assert len(result)==5 and result[0].shape==cpu['hidden_states'].shape
- assert m._LAST_BACKEND==case['backend'],'Original optimized branch must actually execute on eligible inputs'
+ assert m._last_backend==case['backend'],'Original optimized branch must actually execute on eligible inputs'
  assert all(result[i+1].data_ptr()==a[k].data_ptr() for i,k in enumerate(('conv_state','replay_u','replay_k','replay_decay')))
  assert torch.equal(_physical_span(a['checkpoint_state']).cpu(),checkpoint_before)
  lengths=c.get('lengths',[c['S']]*c['B'])
@@ -530,9 +563,13 @@ def test_typical_functional(case):
  assert torch.isfinite(result[0]).all()
  for batch,length in enumerate(lengths):
   for key in ('replay_u','replay_k','replay_decay'):
-   assert torch.isfinite(a[key][batch,:,:length]).all()
-   assert torch.isnan(a[key][batch,:,length:]).all()
- for key in ('replay_u','replay_k','replay_decay'):assert torch.isnan(a[key][c['B']:]).all()
+   assert torch.isfinite(a[key][int(cpu['state_indices'][batch]),:,:length]).all()
+   assert torch.isnan(a[key][int(cpu['state_indices'][batch]),:,length:]).all()
+ for key in ('replay_u','replay_k','replay_decay'):
+  record=a[key];flat=_physical_span(record).cpu();payload=record[0].numel();stride=record.stride(0)
+  for slot in range(record.shape[0]):
+   if slot not in cpu['state_indices'].tolist():assert torch.isnan(record[slot]).all()
+   if slot<record.shape[0]-1:assert (flat[slot*stride+payload:(slot+1)*stride]==43).all()
  conv=a['conv_state'];after=_physical_span(conv).cpu();payload=conv[0].numel();stride=conv.stride(0);chosen=set(cpu['state_indices'].tolist())
  for slot in range(conv.shape[0]):
   if slot not in chosen:assert torch.equal(after[slot*stride:slot*stride+payload],conv_before[slot*stride:slot*stride+payload])
