@@ -167,9 +167,6 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     const uint64_t kL1 = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, BASIC_BLOCK_SIZE_16);
     uint64_t l1BlockMax = compileInfo_.l1Size / DB_SIZE / (NUM_TWO * args_.aDtypeSize * kL1);
     l1BlockMax = (l1BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
-    // One L0A/L0B slot holds a (block, baseK) tile, so the ping-pong half
-    // capacity is block * baseK * dtype <= L0ASize / 2. The symmetric block
-    // side limit is therefore (L0ASize / 2 / dtype) / baseK, not its sqrt.
     uint64_t l0BlockMax = compileInfo_.l0ASize / NUM_TWO / args_.aDtypeSize / runInfo_.baseK;
     l0BlockMax = (l0BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
 

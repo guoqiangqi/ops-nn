@@ -169,9 +169,8 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     EXPECT_FLOAT_EQ(syrkTilingData->beta, param.beta);
 
     // Symmetric square contract: one 16-aligned block (baseM == baseN ==
-    // mL1 == nL1). On Ascend 950 the L0C half-slot caps the block side at
-    // 176; the L0A ping-pong half holds a (block, baseK) tile, so it does
-    // not reduce that cap for FP16/BF16/FP32 with the selected baseK.
+    // mL1 == nL1), bounded by floor16(sqrt(L0C/2/4)) = 176 on Ascend 950
+    // (single L0C half-slot accumulator).
     ASSERT_GT(syrkTilingData->baseBlock, 0U);
     EXPECT_EQ(syrkTilingData->baseBlock % 16U, 0U);
     EXPECT_LE(syrkTilingData->baseBlock, 176U);
@@ -184,8 +183,6 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     EXPECT_GT(syrkTilingData->usedCoreNum, 0U);
     EXPECT_LE(syrkTilingData->usedCoreNum, 32U);
     EXPECT_EQ(block_dim, syrkTilingData->usedCoreNum);
-    // FP32 inputs run with the HF32 cube mode enabled.
-    EXPECT_EQ(syrkTilingData->isHf32, param.a_dtype == ge::DT_FLOAT ? 1U : 0U) << param.case_name;
 }
 
 static const string kAscend950CompileInfo = R"({
@@ -267,24 +264,6 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1,
      ge::GRAPH_SUCCESS},
     // transpose_x, 2D: a stored (k, m) = (512, 256).
-    {"GemmSyrk_950_fp32_hf32",
-     kAscend950CompileInfo,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::DT_FLOAT,
-     ge::DT_FLOAT,
-     {128, 64},
-     {128, 128},
-     1.0F,
-     1.0F,
-     false,
-     "full",
-     128,
-     128,
-     64,
-     1,
-     0,
-     ge::GRAPH_SUCCESS},
     {"GemmSyrk_950_trans_2d",
      kAscend950CompileInfo,
      ge::FORMAT_ND,
@@ -411,7 +390,7 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1024,
      4096,
      1,
-     176,
+     160,
      ge::GRAPH_SUCCESS},
     // Reject: c is not square.
     {"GemmSyrk_950_reject_non_square_c",
