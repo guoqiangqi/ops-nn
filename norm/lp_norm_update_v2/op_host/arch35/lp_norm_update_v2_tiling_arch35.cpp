@@ -159,7 +159,7 @@ static int32_t ComputeTilingKey(float p)
     if (p == 0.0f || p == 1.0f || std::isinf(p) || p == INT_SENTINEL_MAX || p == INT_SENTINEL_MIN) {
         return 0; // identity
     }
-    // p ≈ 2.0 → sqrt (TilingKey=1)，对齐 np.isclose 默认 rtol/atol
+    // p ≈ 2.0 → sqrt (TilingKey=1)，阈值对齐 TBE 的 math.isclose 默认参数
     if (std::fabs(p - SQRT_P_TARGET) <= (SQRT_RTOL * std::fabs(SQRT_P_TARGET) + SQRT_ATOL)) {
         return 1; // sqrt
     }
