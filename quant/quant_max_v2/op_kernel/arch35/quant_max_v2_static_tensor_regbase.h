@@ -158,20 +158,27 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
     // Scene 2: one scale for the whole tensor — read once, no per-group load.
     scaleValue_ = scaleLocal_.GetValue(0);
 
-    const int64_t normalCoreNum = actualCoreNum_ - blockTailCoreNum_;
-    const bool normalCore = coreIdx_ < normalCoreNum;
-    const int64_t coreStart = normalCore ?
-                                  coreIdx_ * blockFactor_ :
-                                  tilingData_->tensorTailCoreStart + (coreIdx_ - normalCoreNum) * blockTailFactor_;
+    int64_t coreStart = 0;
+    int64_t blockLen = 0;
+    if (coreIdx_ < actualCoreNum_ - blockTailCoreNum_) {
+        blockLen = blockFactor_;
+        coreStart = coreIdx_ * blockLen;
+    } else {
+        blockLen = blockTailFactor_;
+        coreStart = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_ +
+                    (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockLen;
+    }
+
+    const int64_t segLen = blockLen;
     const int64_t ubFactor = ubFactor_;
-    const int64_t loopNum = normalCore ? tilingData_->tensorBlockLoopNum : tilingData_->tensorTailLoopNum;
-    const int64_t loopTail = normalCore ? tilingData_->tensorBlockLoopTail : tilingData_->tensorTailLoopTail;
+    const int64_t loopNum = segLen / ubFactor;
+    const int64_t loopTail = segLen % ubFactor;
 
     // Deep prefetch: seed PREFETCH_DEPTH tiles ahead, then issue one more per
     // iteration (identical pipeline to the group base, single segment).
     constexpr int64_t PREFETCH_DEPTH = X_BUFFER_NUM - 1;
     constexpr int64_t OUTPUT_DELAY = Y_BUFFER_NUM - 1;
-    const int64_t tileCount = normalCore ? tilingData_->tensorBlockTileCount : tilingData_->tensorTailTileCount;
+    const int64_t tileCount = loopNum + (loopTail != 0);
     for (int64_t s = 0; s < tileCount && s < PREFETCH_DEPTH; ++s) {
         const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
         CopyInX(seedLen, coreStart + s * ubFactor);
