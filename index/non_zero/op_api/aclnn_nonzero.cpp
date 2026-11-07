@@ -28,6 +28,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include "nonzero_arch.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -63,7 +64,7 @@ inline static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (NonZeroArch::IsRegbaseOrArch92(curArch)) {
         return REGBASE_DTYPE_SUPPORT_LIST;
     }
     if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
@@ -99,8 +100,12 @@ inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* ou
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
     // 3.  检查输出shape
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
-    // 4. 检查输入shape
-    CHECK_RET(CheckDims(self), ACLNN_ERR_PARAM_INVALID);
+    // 4. 检查输入shape：A2/A3 输出索引受 int32 精度限制，输入单维度不能超过 INT32_MAX；A5 与
+    // Ascend960（Arch92）已支持超大 shape，跳过该校验
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch != NpuArch::DAV_3510 && !NonZeroArch::IsArch92(curArch)) {
+        CHECK_RET(CheckDims(self), ACLNN_ERR_PARAM_INVALID);
+    }
     return ACLNN_SUCCESS;
 }
 

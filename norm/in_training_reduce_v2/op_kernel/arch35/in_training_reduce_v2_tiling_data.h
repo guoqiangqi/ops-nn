@@ -28,7 +28,7 @@ struct INTrainingReduceV2ARFullReduceTilingData {
     int64_t cTail;              // C 轴尾块长度
     uint64_t binaryAddQuotient; // 小于 rAlign 的最大 2 的幂（pairwise 折叠点）
     int64_t perCoreCnt;         // 平均每个核处理的 tile 数
-    // ---- sub-R 分块路径（DESIGN §6.3 路 A；R 超单次 UB 容量时启用）----
+    // ---- sub-R 分块路径（R 超单次 UB 容量时启用）----
     uint64_t isSubRTiling; // 0=R 全载路径；1=sub-R 分块路径
     uint64_t rFactor;      // sub-R 分块的块大小（元素数，VL_FP32 整数倍）
     uint64_t numChunks;    // ceil(numR / rFactor)，每行分块数
@@ -46,5 +46,37 @@ struct INTrainingReduceV2ARFullReduceTilingData {
     uint64_t scratchBufferBytes; // full-load 路径每个 binary-add scratch 的字节数
     uint64_t partialBufferBytes; // sub-R 路径每个 partial buffer 的字节数
 };
+
+// NHWC 物理布局 [N,R,C]，各 (N,C tile) 由唯一核沿 R 分块归约。
+struct INTrainingReduceV2ARAReduceTilingData {
+    uint64_t numN;
+    uint64_t numR;
+    uint64_t numC;
+    uint64_t totalTiles;
+    uint64_t tilesPerCore;
+    uint64_t cOuter;
+    uint64_t tileCLen;
+    uint64_t tileCTail;
+    uint64_t rFactor;
+    uint64_t numChunks;
+    uint64_t totalRows;         // N*C，host 已校验 int64 上界
+    uint64_t totalElements;     // N*R*C，host 已校验 int64 上界
+    uint64_t inputBufferBytes;  // 单个输入 buffer；双缓冲
+    uint64_t outputBufferBytes; // 每个 fp32 输出累加器；单缓冲
+};
+
+#if defined(__CCE_AICORE__)
+#define IN_TRAINING_REDUCE_V2_AICORE __aicore__
+#else
+#define IN_TRAINING_REDUCE_V2_AICORE
+#endif
+// DataCopyExtParams 的 GM stride 单位为字节；不能截断到 uint32。
+IN_TRAINING_REDUCE_V2_AICORE inline constexpr int64_t CalcINTrainingReduceV2ARASrcStrideBytes(uint64_t numC,
+                                                                                              uint64_t currentC,
+                                                                                              uint64_t elemSize)
+{
+    return static_cast<int64_t>((numC - currentC) * elemSize);
+}
+#undef IN_TRAINING_REDUCE_V2_AICORE
 
 #endif // _IN_TRAINING_REDUCE_V2_TILING_DATA_H_
