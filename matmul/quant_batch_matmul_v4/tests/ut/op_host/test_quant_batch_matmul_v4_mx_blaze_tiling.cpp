@@ -18,9 +18,10 @@
 
 #include "tiling_context_faker.h"
 #include "platform/platform_infos_def.h"
-#include "register/op_impl_registry.h"
+#include "op_impl_registry.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_v4_tiling.h"
+#include "matmul/quant_batch_matmul_v4/op_host/op_tiling/quant_batch_matmul_v4_compile_info.h"
 
 namespace {
 using MxTilingData = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData;
@@ -237,6 +238,7 @@ public:
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes(inputs)
                       .OutputShapes({&y})
+                      .CompileInfo(&compileInfo_)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_))
                       .NodeInputTd(0, aDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, param.hif4 ? Ops::NN::DT_HIFLOAT4 : ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, bFormat)
@@ -260,10 +262,22 @@ public:
                       .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace_.get()))
                       .SetOpType("QuantBatchMatmulV4")
                       .Build();
+        if (auto* context = Get()) {
+            // The SDK builder requires CompileInfo, but these tests exercise platform-based routing.
+            const auto* nodeInfo = context->GetComputeNodeInfo();
+            const size_t compileInfoIndex = nodeInfo->GetInputsNum() + nodeInfo->GetOutputsNum();
+            holder_.GetContext<gert::KernelContext>()->MutableInput(compileInfoIndex)->Set(nullptr, nullptr);
+        }
     }
     gert::TilingContext* Get() { return holder_.GetContext<gert::TilingContext>(); }
+    bool IsValid()
+    {
+        const auto* context = Get();
+        return context != nullptr && context->GetCompileInfo() == nullptr && context->GetPlatformInfo() == &platform_;
+    }
 
 private:
+    optiling::QuantBatchMatmulV4CompileInfo compileInfo_{};
     fe::PlatFormInfos platform_;
     decltype(gert::TilingData::CreateCap(64)) raw_;
     decltype(gert::ContinuousVector::Create<size_t>(1)) workspace_;
@@ -349,6 +363,7 @@ TEST(QuantBatchMatmulV4MxBlaze, BothArchitecturesSerializeMixedModesAndLogicalKT
                         SCOPED_TRACE(::testing::Message() << "arch9202=" << arch9202 << ", hif4=" << hif4
                                                           << ", output=" << output << ", bias=" << bias << ", k=" << k);
                         MxContext context({hif4, bias, arch9202, k, output});
+                        ASSERT_TRUE(context.IsValid());
                         MxV4Probe tiling(context.Get());
                         ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
                         ASSERT_EQ(context.Get()->GetRawTilingData()->GetDataSize(), 64U);
@@ -384,6 +399,7 @@ TEST(QuantBatchMatmulV4MxBlaze, Fp4UsesOnlyLow16BitsOfGroupSize)
         MxCase param;
         param.fp4GroupSize = groupSize;
         MxContext context(param);
+        ASSERT_TRUE(context.IsValid());
         MxV4Probe tiling(context.Get());
         ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
         const auto& data = tiling.CompactData();
@@ -397,6 +413,7 @@ TEST(QuantBatchMatmulV4MxBlaze, FinalCompactRefreshPreservesArchitectureWindow)
 {
     for (bool arch9202 : {false, true}) {
         MxContext context({true, false, arch9202, 96});
+        ASSERT_TRUE(context.IsValid());
         auto* platform = context.Get()->GetPlatformInfo();
         ASSERT_NE(platform, nullptr);
         // V3 maps s8s4 to DAV_RESV. The MX window must still use the actual 9201/9202 architecture.
@@ -432,6 +449,7 @@ TEST(QuantBatchMatmulV4MxBlaze, RejectsInvalidContractBeforeSolving)
               InvalidInput::NEGATIVE_DIMENSION, InvalidInput::UNALIGNED_N, InvalidInput::UNALIGNED_K}) {
             SCOPED_TRACE(::testing::Message() << "hif4=" << hif4 << ", invalid=" << static_cast<int>(invalid));
             MxContext context({hif4, true, false, 192, ge::DT_FLOAT16, invalid});
+            ASSERT_TRUE(context.IsValid());
             if (invalid == InvalidInput::MISSING_A_SCALE || invalid == InvalidInput::MISSING_B_SCALE) {
                 const bool missingA = invalid == InvalidInput::MISSING_A_SCALE;
                 const auto absent = missingA ? optiling::X1_SCALE_INDEX_V4 : optiling::X2_SCALE_INDEX_V4;
@@ -466,6 +484,7 @@ TEST(QuantBatchMatmulV4MxBlaze, RejectsForbiddenInputsThroughRegistry)
         MxCase param;
         param.forbiddenInput = index;
         MxContext context(param);
+        ASSERT_TRUE(context.IsValid());
         ASSERT_NE(context.Get()->GetOptionalInputDesc(index), nullptr);
         ASSERT_NE(context.Get()->GetOptionalInputShape(index), nullptr);
         MxV4Probe tiling(context.Get());
@@ -492,6 +511,7 @@ TEST(QuantBatchMatmulV4MxBlaze, RegistryPublishesMxKeysForBothWeightTypes)
                     param.n = 65536;
                 }
                 MxContext context(param);
+                ASSERT_TRUE(context.IsValid());
                 ASSERT_EQ(impl->tiling(context.Get()), ge::GRAPH_SUCCESS);
                 EXPECT_EQ(context.Get()->GetTilingKey(), aFullLoad ? 2833UL : 2321UL);
             }
@@ -512,6 +532,7 @@ TEST(QuantBatchMatmulV4MxBlaze, RegistryRejectsIncompleteOrMismatchedMxPairs)
                 SCOPED_TRACE(::testing::Message() << "arch9202=" << arch9202 << ", hif4=" << hif4
                                                   << ", invalid=" << static_cast<int>(invalid));
                 MxContext context({hif4, false, arch9202, 192, ge::DT_FLOAT16, invalid});
+                ASSERT_TRUE(context.IsValid());
                 EXPECT_EQ(impl->tiling(context.Get()), ge::GRAPH_FAILED);
             }
         }
@@ -524,6 +545,7 @@ TEST(QuantBatchMatmulV4MxBlaze, ReusedTemplatePublishesSecondContextsMxModeAndTa
     fp4.m = 16;
     fp4.n = 262144 + 8; // 1025 N blocks. The final round splits its single block along N.
     MxContext first(fp4);
+    ASSERT_TRUE(first.IsValid());
     optiling::AdaptiveSlidingWindowMXBasicAPITilingV4 tiling(first.Get());
     ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
     ASSERT_EQ(first.Get()->GetTilingKey(), 2833UL);
@@ -539,6 +561,7 @@ TEST(QuantBatchMatmulV4MxBlaze, ReusedTemplatePublishesSecondContextsMxModeAndTa
     hif4.m = 4096;
     hif4.n = 16384; // 16 x 64 blocks fill whole 64-core rounds. Both tail factors must return to 1.
     MxContext second(hif4);
+    ASSERT_TRUE(second.IsValid());
     tiling.Reset(second.Get());
     ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(second.Get()->GetTilingKey(), 2321UL);
@@ -570,6 +593,7 @@ TEST(QuantBatchMatmulV4MxBlaze, CompactBufferCapacityMatches64ByteAbi)
     for (size_t capacity : {32UL, 56UL, 63UL, 64UL}) {
         SCOPED_TRACE(::testing::Message() << "capacity=" << capacity);
         MxContext context({false, false, false, 192, ge::DT_FLOAT16, InvalidInput::NONE, capacity});
+        ASSERT_TRUE(context.IsValid());
         MxV4Probe tiling(context.Get());
         if (capacity < sizeof(MxTilingData)) {
             EXPECT_NE(tiling.DoTiling(), ge::GRAPH_SUCCESS);
