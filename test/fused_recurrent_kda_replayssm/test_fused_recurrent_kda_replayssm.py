@@ -139,13 +139,21 @@ def _check_commit(commit, state, records, snapshots, control):
     checkpoint = state.cpu()
     committed = state.clone()
     u, k, decay = (record.permute(0, 2, 1, 3).contiguous() for record in records)
-    commit.commit_recurrent_kda(
-        committed, u.float(), k, decay,
-        torch.tensor(accepted, dtype=torch.int32, device="npu"),
-        torch.arange(committed.shape[0], dtype=torch.int32, device=committed.device),
-        block_num=cores, max_batch=committed.shape[0]
-    )
+    # Core control belongs to the stream; the public Commit ABI has six tensors.
+    u = u.float()
+    counts = torch.tensor(accepted, dtype=torch.int32, device="npu")
+    indices = torch.arange(committed.shape[0], dtype=torch.int32, device=committed.device)
     torch.npu.synchronize()
+    stream = torch.npu.Stream()
+    if cores is not None:
+        torch.npu.set_stream_limit(stream, cube_num=cores, vector_num=2*cores)
+    try:
+        with torch.npu.stream(stream):
+            commit.commit_recurrent_kda(committed, u, k, decay, counts, indices)
+        stream.synchronize()
+    finally:
+        if cores is not None:
+            torch.npu.reset_stream_limit(stream)
     expected_state = torch.stack([snapshots[batch][count] for batch, count in enumerate(accepted)])
     torch.testing.assert_close(committed.cpu(), expected_state, atol=0.005, rtol=0.005)
     for batch, count in enumerate(accepted):

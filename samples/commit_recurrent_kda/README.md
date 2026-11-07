@@ -1,22 +1,18 @@
 # commit_recurrent_kda
 
-## 产品支持情况
+`commit_recurrent_kda` 按每个请求接受的 token 前缀，将 PA replay 记录提交到对应的 PA checkpoint 块。
+对每个接受的 token，按原顺序执行 `state = state * decay + outer(U,K)`。
+只原地更新 checkpoint，所有记录和控制张量保持只读。
 
-- Ascend 950。
-- 支持 8、24、28、32 AIC 等效配额；内核实际启动不超过 `2*block_num` 个 AIV。
-- B、N 和记录 token 容量 R 均为正数运行时维度，D 固定为 128。
+## 维度定义
 
-## 功能说明
-
-`commit_recurrent_kda` 将每个 batch 已接受的 replay 前缀按 token 顺序提交到 PA checkpoint 池。实现位于 [`commit_recurrent_kda.py`](commit_recurrent_kda.py)。
-
-对 batch b、head h 的每个已接受 token，执行：
-
-$$
-S \leftarrow S \odot decay + U K^{\top}.
-$$
-
-decay 沿 state 的 key 列广播。算子只原地更新 `checkpoint_state`，U、K、decay 和控制张量均只读。与 [`mega_recurrent_kda`](../mega_recurrent_kda/README.md) 配合时，先用相同 checkpoint 生成记录，再提交接受前缀，最后开始下一轮生成。
+| 符号 | 含义 |
+|---|---|
+| `B` | 本次逻辑 batch 数，由 `state_indices` 长度确定。 |
+| `block_num` | PA 池的块数量，由第 0 轴确定；不是函数入参，也不是计算核数。 |
+| `N` | head 数；与 Mega 配合时采用相同 N。 |
+| `D` | head 维度，当前实现固定为 `D=128`。 |
+| `S` | replay 池每块的 token 容量。 |
 
 ## 函数原型
 
@@ -28,91 +24,75 @@ def commit_recurrent_kda(
     replay_decay: torch.Tensor,
     num_accepted_tokens: torch.Tensor,
     state_indices: torch.Tensor,
-    block_num: int | None = None,
-    max_batch: int = 512,
 ) -> None:
     ...
 ```
 
-模块路径为 `commit_recurrent_kda.commit_recurrent_kda`。原生导出名为 `commit_recurrent_kda`，Torch 注册入口为 `torch.ops.cannbotdsl_commit_recurrent_kda.commit_recurrent_kda`。
+公开接口只有六个 Tensor，不接收 `block_num` 或 `max_batch`。
+计算核配额自动选择当前 stream 支持的 8、24、28、32 AIC 配额之一；需要限核时由调用方设置 stream limit。
 
-## 参数说明
+## 参数与存储布局
 
-C 是 PA 池的块数量，与计算核配额 `block_num` 无关。B 由 `state_indices` 的长度确定；N 为 head 数，R 为记录容量。
+| 参数 | 类型/格式 | shape | 语义 |
+|---|---|---|---|
+| `checkpoint_state` | FP32 / ND | `[block_num,N,D,D]` | PA checkpoint 池，原地更新。 |
+| `replay_u` | FP32 / ND | `[block_num,N,S,D]` | PA U 记录池，只读。 |
+| `replay_k` | FP16 / ND | `[block_num,N,S,D]` | PA 归一化 K 记录池，只读。 |
+| `replay_decay` | FP32 / ND | `[block_num,N,S,D]` | PA decay 记录池，只读。 |
+| `num_accepted_tokens` | int32 / ND | `[B]` | 每个请求接受的前缀长度。 |
+| `state_indices` | int32 / ND | `[B]` | 每个请求在 checkpoint 和三个记录池中共用的 PA 块号。 |
 
-| 参数名 | 可选/必选 | 描述 | 数据类型/存储 | 维度(shape) |
-|:---|:---|:---|:---|:---|
-| `checkpoint_state` | 必选 | PA checkpoint 池，输入并原地更新。 | FP32 / ND | `[C,N,D,D]` |
-| `replay_u` | 必选 | 每个 token 的更新量 U，只读。 | FP32 / ND | `[max_batch,N,R,D]` |
-| `replay_k` | 必选 | 每个 token 的归一化 key，只读。 | FP16 / ND | `[max_batch,N,R,D]` |
-| `replay_decay` | 必选 | 每个 token 的衰减因子，只读。 | FP32 / ND | `[max_batch,N,R,D]` |
-| `num_accepted_tokens` | 必选 | 每个逻辑 batch 提交的 token 数。 | int32 / ND | `[B]` |
-| `state_indices` | 必选 | 每个逻辑 batch 对应的 PA 槽号。 | int32 / ND | `[B]` |
-| `block_num` | 可选 | AIC 等效配额，取 8、24、28、32；None 自动选择。 | int 或 None | - |
-| `max_batch` | 可选 | replay batch 容量，默认 512，须不小于 B。 | 正整数 | - |
+四个池的块数一致，三个记录池的完整 shape 一致。
+每个池都允许第 0 轴非连续，其余轴必须连续；各自的 `stride(0)` 独立传入内核，可以彼此不同。
+第 0 轴步长不得小于一个块的元素数，块之间不能重叠。
 
-## 返回值说明
+请求 `b` 读取 `replay_u[state_indices[b]]`、`replay_k[state_indices[b]]`、
+`replay_decay[state_indices[b]]`，并更新 `checkpoint_state[state_indices[b]]`。
+记录池不是按逻辑 batch `b` 直接寻址。
 
-返回 `None`。结果写入 `checkpoint_state[state_indices[b]]`，不会分配新的 checkpoint 输出。
+## 约束与原位语义
 
-## 约束说明
+- 所有输入为同一 NPU 上的普通 Tensor，使用 ND；Parameter 先 `.detach()`。
+- 两个控制张量连续；池只允许第 0 轴非连续。
+- 块号范围为 `[0,block_num)`，同次调用互不重复；块 0 是普通有效块。
+- 接受计数在 `[0,S]` 内，且不得超过该请求本轮实际生成的有效记录长度；后者由调用方保证。
+- replay 必须来自对应 checkpoint 的同一轮生成，不能使用过期或尚未写入的记录。
+- 每个请求按 token 顺序提交前缀，接受计数为 0 时，该 checkpoint 块完全不变。
+- 未选 checkpoint 块、PA 间隙、全部 replay 和控制张量保持不变。
+- writable checkpoint 不得与其他输入的有效存储区重叠，也不得设置 `requires_grad=True`。
+- 保留原有行分块、状态预取和记录队列调度；接口用于推理。
 
-- 所有输入必须是同一 NPU 上的普通 `torch.Tensor`；Parameter 输入先 `.detach()`，物理存储使用 ND。
-- `checkpoint_state` 仅允许第 0 轴非连续，其余轴连续；第 0 轴 stride 不得使块重叠，实际 `stride(0)` 传入 kernel。
-- 三个 replay 张量及两个控制张量必须连续，shape 和 dtype 与参数表一致。
-- `state_indices` 位于 `[0,C)`，同一次调用互不重复，槽 0 是普通有效槽。
-- `num_accepted_tokens[b]` 位于 `[0,R]`，并且不得超过该请求本轮实际生成的记录长度。后者由调用方保证。
-- replay 必须来自当前 checkpoint 对应的同一轮生成，不能使用过期或尚未写入的记录。
-- 只处理 `[0,num_accepted_tokens[b])`；计数为 0 时对应 checkpoint 完全不变。
-- 未选槽、PA 间隙、所有 replay 和控制张量保持不变。可写 checkpoint 不得与其他输入重叠，也不得设置 `requires_grad=True`。
-- `block_num=None` 选择不超过当前 stream 有效 AIC 配额的最大支持值；显式值也不得超过该配额。
-- Commit 的 N 不限于 Mega 的 6/12/24；与 Mega 配合时须使用相同的 N、槽位映射和记录布局。
-- 接口用于推理，不支持 NPU graph capture。
+## 图模式说明
 
-### 状态与调度语义
+本文的图捕获指 `torch_npu.npu.NPUGraph` / `torch_npu.npu.graph` 使用的 ACL Graph 流捕获机制。
+当前公开接口不支持该机制：入口通过 `torch.npu.is_current_stream_capturing()` 检查捕获状态，
+检测到正在捕获时会抛出异常。输入值校验、主机同步和工作区管理尚未针对 ACL Graph 适配。
 
-状态通过 PA 槽号寻址，记录通过逻辑 batch 寻址。内核根据 B×N 的工作量采用 32、64 或 128 行任务，并保留双状态缓冲、记录预取、成对处理及尾部拆分调度。每个状态的接受前缀始终按 token 顺序更新。
+代码中的 `torch.library` 注册和 `substitute_in_graph` 用于 PyTorch 算子分发、Meta 推导以及
+TorchDynamo 计算图中的函数替换；这些注册不表示已经支持 ACL Graph 捕获或重放。
 
 ## 调用示例
 
-从仓库根目录导入时设置 `PYTHONPATH=samples`：
-
 ```python
-import torch
-import torch_npu
 from commit_recurrent_kda.commit_recurrent_kda import commit_recurrent_kda
 
-B, C, N, R, D = 2, 4, 6, 8, 128
-max_batch = 512
-# 只在第 0 轴非连续的 PA checkpoint 池。
-backing = torch.zeros(2*C, N, D, D, dtype=torch.float32, device="npu")
-checkpoint_state = backing[::2]
-replay_u = torch.randn(max_batch, N, R, D, dtype=torch.float32, device="npu")
-replay_k = torch.randn(max_batch, N, R, D, dtype=torch.float16, device="npu")
-replay_decay = torch.rand(max_batch, N, R, D, dtype=torch.float32, device="npu")
-num_accepted_tokens = torch.tensor([4, 0], dtype=torch.int32, device="npu")
-state_indices = torch.tensor([3, 0], dtype=torch.int32, device="npu")
+# 池来自同一轮 Mega，shape 及步长满足上面的约束。
+state_indices = torch.tensor([5, 0], dtype=torch.int32, device=checkpoint_state.device)
+num_accepted_tokens = torch.tensor([4, 0], dtype=torch.int32, device=checkpoint_state.device)
 
 commit_recurrent_kda(
-    checkpoint_state, replay_u, replay_k, replay_decay,
-    num_accepted_tokens, state_indices, max_batch=max_batch,
+    checkpoint_state,
+    replay_u,
+    replay_k,
+    replay_decay,
+    num_accepted_tokens,
+    state_indices,
 )
-# 槽 3 提交 4 个 token；槽 0 接受数为 0，保持不变。
+# 读取记录块 5 并更新 checkpoint 块 5；checkpoint 块 0 不变。
 ```
 
-示例用随机记录展示调用形状；实际推理应使用 Mega 本轮输出的记录。
+返回 `None`。Python、Torch schema 和 Meta 使用相同的六 Tensor 签名。
+Native 导出名保持 `commit_recurrent_kda`，Torch 入口为
+`torch.ops.cannbotdsl_commit_recurrent_kda.commit_recurrent_kda`。
 
-## 编译与精度测试
-
-在仓库根目录运行：
-
-```bash
-PYTHONPATH=samples python -c 'from commit_recurrent_kda.commit_recurrent_kda import export_commit_recurrent_kda; export_commit_recurrent_kda()'
-python -B -m pytest -q test/commit_recurrent_kda/test_commit_recurrent_kda.py
-```
-
-测试包含独立 CPU FP32 递推参考，覆盖零/部分/全部接受前缀、不同 head 数、长记录、PA 步长和未选槽保护，以及参数/控制值的原子拒绝。状态精度使用 `atol=rtol=1e-6`，只读记录及不应写入区域使用零容差。`-m functional` 选择典型精度用例，`-m interception` 选择拦截，`-m companion` 选择恢复的原独立回归；不支持的核配额由原硬件检查跳过。
-
-## 确定性计算
-
-精度测试按数值容差校验，不承诺与 CPU 逐位一致。
+`InputValidation` 仅负责参数和存储约束校验；`KDAExecutionGuard.serialized` 负责调用同步和异步资源生命周期保护，与 Mega 共享锁和待完成事件状态。
