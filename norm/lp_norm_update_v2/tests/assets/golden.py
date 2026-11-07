@@ -20,10 +20,9 @@ __golden__ = {
     }
 }
 
-_FLOAT32_MAX = float(np.finfo(np.float32).max)
 _P32_POS_INF = float(np.float32(2**31))
 _P32_NEG_INF = float(np.float32(-(2**31)))
-_IDENTITY_P32 = {0.0, 1.0, _P32_POS_INF, _P32_NEG_INF, _FLOAT32_MAX, -_FLOAT32_MAX}
+_IDENTITY_P32 = {0.0, 1.0, _P32_POS_INF, _P32_NEG_INF}
 
 
 def _is_identity_p(p):

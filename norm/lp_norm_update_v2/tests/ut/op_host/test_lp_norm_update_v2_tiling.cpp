@@ -133,7 +133,7 @@ protected:
 
 TEST_F(LpNormUpdateV2TilingTest, identity_int_sentinel_and_inf)
 {
-    for (float p : {kIntSentinelMax, kIntSentinelMin, kFltMax, -kFltMax, std::numeric_limits<float>::infinity(),
+    for (float p : {kIntSentinelMax, kIntSentinelMin, std::numeric_limits<float>::infinity(),
                     -std::numeric_limits<float>::infinity(), 0.0f, 1.0f}) {
         auto result = RunTiling({4}, ge::DT_FLOAT, p, 0.0f);
         EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << "p=" << p;
@@ -144,7 +144,7 @@ TEST_F(LpNormUpdateV2TilingTest, identity_int_sentinel_and_inf)
 
 TEST_F(LpNormUpdateV2TilingTest, pow_for_nearby_and_large_finite_p)
 {
-    for (float p : {2147483520.0f, 1e30f, 3.0f}) {
+    for (float p : {2147483520.0f, 1e30f, 3.0f, kFltMax, -kFltMax}) {
         auto result = RunTiling({4}, ge::DT_FLOAT, p, 0.0f);
         EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << "p=" << p;
         EXPECT_EQ(result.tilingKey, 2) << "p=" << p;
