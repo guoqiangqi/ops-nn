@@ -38,6 +38,7 @@
   y2Out=cast(y1Out)
   $$
 
+上述计算顺序适用于Ascend 950PR&950DT系列产品；Atlas A3系列、Atlas A2系列产品的计算顺序相反：y2按输入数据类型计算归一化结果，y1Out为y2的float提升。
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnAddRmsNormCastGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnAddRmsNormCast`接口执行计算。
@@ -286,8 +287,8 @@ aclnnStatus aclnnAddRmsNormCast(
   <!-- npu="A3,910b" id10 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：不支持空归约。
   <!-- end id10 -->
-  - 当输入是Inf时，输出为Inf。
-  - 当输入是NaN时，输出为NaN。
+  - 当输入为+Inf或-Inf时，输出xOut为对应的+Inf或-Inf，rstdOut为0，y1Out与y2Out为NaN。
+  - 当输入为NaN时，输出均为NaN。
 
 - 确定性计算：
   - aclnnAddRmsNormCast默认确定性实现。
