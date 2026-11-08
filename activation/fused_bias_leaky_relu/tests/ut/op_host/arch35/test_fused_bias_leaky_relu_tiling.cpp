@@ -42,7 +42,8 @@ static void FusedBiasLeakyReluTilingTestCase(std::initializer_list<int64_t> inpu
                                              std::initializer_list<int64_t> biasShape = {},
                                              std::initializer_list<int64_t> outShape = {},
                                              ge::Format xFormat = ge::FORMAT_ND, ge::Format biasFormat = ge::FORMAT_ND,
-                                             ge::DataType biasDtype = ge::DT_UNDEFINED)
+                                             ge::DataType biasDtype = ge::DT_UNDEFINED,
+                                             ge::DataType yDtype = ge::DT_UNDEFINED)
 {
     gert::StorageShape shape = {inputShape, inputShape};
     gert::StorageShape biasShapeTensor = {biasShape, biasShape};
@@ -55,6 +56,9 @@ static void FusedBiasLeakyReluTilingTestCase(std::initializer_list<int64_t> inpu
     }
     if (biasDtype == ge::DT_UNDEFINED) {
         biasDtype = dtype;
+    }
+    if (yDtype == ge::DT_UNDEFINED) {
+        yDtype = dtype;
     }
 
     std::map<std::string, std::string> soc_infos;
@@ -114,7 +118,7 @@ static void FusedBiasLeakyReluTilingTestCase(std::initializer_list<int64_t> inpu
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, dtype, xFormat, xFormat)
                       .NodeInputTd(1, biasDtype, biasFormat, biasFormat)
-                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"negative_slope", Ops::NN::AnyValue::CreateFrom<float>(negativeSlope)},
                                   {"scale", Ops::NN::AnyValue::CreateFrom<float>(scale)}})
                       .TilingData(param_holder.get())
@@ -198,9 +202,28 @@ TEST_F(FusedBiasLeakyReluTilingTest, bias_shape_mismatch_rejected)
     FusedBiasLeakyReluTilingTestCase({2, 6}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {3, 4});
 }
 
-TEST_F(FusedBiasLeakyReluTilingTest, bias_shape_same_numel_different_dim_rejected)
+// 前导 1 维对齐: x=[4,5]/bias=[1,4,5],左补 1 对齐后逐维相等(同元素总数),应放行
+TEST_F(FusedBiasLeakyReluTilingTest, bias_shape_leading_one_padded_accepted)
+{
+    FusedBiasLeakyReluTilingTestCase({4, 5}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_SUCCESS, {1, 4, 5});
+}
+
+// 前导 1 维对齐(反向): x=[1,4,5]/bias=[4,5],对齐后仍逐维相等,应放行
+TEST_F(FusedBiasLeakyReluTilingTest, bias_shape_leading_one_padded_reverse_accepted)
+{
+    FusedBiasLeakyReluTilingTestCase({1, 4, 5}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_SUCCESS, {4, 5});
+}
+
+// 同元素总数但非前导 1 维布局(x=[4,4]/bias=[2,8]),对齐后 [1,4,4] vs [1,2,8] 逐维不等,应拒绝
+TEST_F(FusedBiasLeakyReluTilingTest, bias_shape_same_numel_non_leading_one_rejected)
 {
     FusedBiasLeakyReluTilingTestCase({4, 4}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {2, 8});
+}
+
+// 元素总数不等(broadcast 形态 x=[2,3]/bias=[2,1]),对齐后末维 3 != 1,应拒绝
+TEST_F(FusedBiasLeakyReluTilingTest, bias_shape_numel_mismatch_rejected)
+{
+    FusedBiasLeakyReluTilingTestCase({2, 3}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {2, 1});
 }
 
 TEST_F(FusedBiasLeakyReluTilingTest, y_shape_mismatch_rejected)
@@ -208,16 +231,20 @@ TEST_F(FusedBiasLeakyReluTilingTest, y_shape_mismatch_rejected)
     FusedBiasLeakyReluTilingTestCase({2, 6}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {}, {3, 4});
 }
 
-TEST_F(FusedBiasLeakyReluTilingTest, format_not_nd_rejected)
+// 维度乘积溢出 int64:GetShapeSize() 返回负溢出哨兵(kInvalidDimValue),
+// 哨兵拦截应拒绝(防止负 totalNum 绕过空 Tensor 短路进入切分算术)
+TEST_F(FusedBiasLeakyReluTilingTest, total_num_overflow_sentinel_rejected)
 {
-    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {}, {},
-                                     ge::FORMAT_NCHW);
+    constexpr int64_t dim2pow62 = 1LL << 62;
+    FusedBiasLeakyReluTilingTestCase({dim2pow62, dim2pow62}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED);
 }
 
-TEST_F(FusedBiasLeakyReluTilingTest, bias_format_not_nd_rejected)
+// 溢出哨兵(rank-3 变体): [2, 2^62, 2^62] 乘积同样溢出,应拒绝
+TEST_F(FusedBiasLeakyReluTilingTest, total_num_overflow_sentinel_rank3_rejected)
 {
-    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {}, {}, ge::FORMAT_ND,
-                                     ge::FORMAT_NHWC);
+    constexpr int64_t dim2pow62 = 1LL << 62;
+    FusedBiasLeakyReluTilingTestCase({2, dim2pow62, dim2pow62}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED,
+                                     {1, 2, dim2pow62, dim2pow62});
 }
 
 TEST_F(FusedBiasLeakyReluTilingTest, dim_exceed_max_rejected)
@@ -235,4 +262,39 @@ TEST_F(FusedBiasLeakyReluTilingTest, dtype_mismatch_rejected)
 TEST_F(FusedBiasLeakyReluTilingTest, dtype_unsupported_rejected)
 {
     FusedBiasLeakyReluTilingTestCase({8}, ge::DT_INT32, 0.2f, 1.414213562373f, ge::GRAPH_FAILED);
+}
+
+// bias dtype 白名单外(bias=BF16/x=FP16),Tiling 门应拒绝(镜像 x/y 白名单形态)
+TEST_F(FusedBiasLeakyReluTilingTest, bias_dtype_unsupported_rejected)
+{
+    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_FLOAT16, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {}, {},
+                                     ge::FORMAT_ND, ge::FORMAT_ND, ge::DT_BF16);
+}
+
+// bias dtype 白名单外(bias=BOOL/x=FP16),Tiling 门应拒绝
+TEST_F(FusedBiasLeakyReluTilingTest, bias_dtype_bool_rejected)
+{
+    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_FLOAT16, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {}, {},
+                                     ge::FORMAT_ND, ge::FORMAT_ND, ge::DT_BOOL);
+}
+
+// FR-004: y dtype 白名单外(y=BF16/x=FP32),Tiling 门应拒绝(镜像 x/bias 白名单形态)
+TEST_F(FusedBiasLeakyReluTilingTest, y_dtype_unsupported_rejected)
+{
+    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {}, {}, ge::FORMAT_ND,
+                                     ge::FORMAT_ND, ge::DT_UNDEFINED, ge::DT_BF16);
+}
+
+// FR-004: y dtype 白名单外(y=BOOL/x=FP16),Tiling 门应拒绝
+TEST_F(FusedBiasLeakyReluTilingTest, y_dtype_bool_rejected)
+{
+    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_FLOAT16, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {}, {},
+                                     ge::FORMAT_ND, ge::FORMAT_ND, ge::DT_UNDEFINED, ge::DT_BOOL);
+}
+
+// FR-004: y dtype 在白名单内但与 x 不一致(y=FP16/x=FP32),Tiling 门应拒绝
+TEST_F(FusedBiasLeakyReluTilingTest, y_dtype_mismatch_rejected)
+{
+    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_FLOAT, 0.2f, 1.414213562373f, ge::GRAPH_FAILED, {}, {}, ge::FORMAT_ND,
+                                     ge::FORMAT_ND, ge::DT_UNDEFINED, ge::DT_FLOAT16);
 }

@@ -15,6 +15,8 @@
  * \brief FusedBiasLeakyRelu operator graph infer resource
  */
 
+#include <set>
+
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -23,11 +25,34 @@ using namespace ge;
 
 static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferDataTypeFusedBiasLeakyRelu(gert::InferDataTypeContext* context)
+// 非 static: op_graph UT 经 extern 声明直调(仓内先例 lp_loss/mse_loss 同形态;
+// static 时归档成员因无符号引用不被链入,注册器初始化器不执行)
+ge::graphStatus InferDataTypeFusedBiasLeakyRelu(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeFusedBiasLeakyRelu");
 
-    ge::DataType inputDataType = context->GetInputDataType(IDX_0);
+    // README 约束第 1 条: x/bias/y 三者 dtype 一致,仅支持 FLOAT16/FLOAT
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT};
+
+    const ge::DataType inputDataType = context->GetInputDataType(IDX_0);
+    OP_CHECK_IF(supportedDtype.count(inputDataType) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", Ops::Base::ToString(inputDataType).c_str(),
+                                          "DT_FLOAT16, DT_FLOAT"),
+                return GRAPH_FAILED);
+
+    const ge::DataType biasDataType = context->GetInputDataType(1);
+    OP_CHECK_IF(supportedDtype.count(biasDataType) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "bias", Ops::Base::ToString(biasDataType).c_str(),
+                                          "DT_FLOAT16, DT_FLOAT"),
+                return GRAPH_FAILED);
+
+    OP_CHECK_IF(biasDataType != inputDataType,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "bias and x",
+                    (Ops::Base::ToString(biasDataType) + " and " + Ops::Base::ToString(inputDataType)).c_str(),
+                    "bias dtype must be same as x dtype"),
+                return GRAPH_FAILED);
+
     context->SetOutputDataType(IDX_0, inputDataType);
 
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeFusedBiasLeakyRelu");

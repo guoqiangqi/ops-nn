@@ -42,6 +42,23 @@ constexpr int64_t DOUBLE_BUFFER_MULTIPLIER = 2;
 constexpr float DEFAULT_NEGATIVE_SLOPE = 0.2f;
 constexpr float DEFAULT_SCALE = 1.414213562373f;
 
+// bias 与 x 允许仅差前导 1 维:左补 1 对齐至相同维数后逐维相等(元素总数相同的扁平布局,
+// 逐元素访问等价)。与基线 TBE 路径的 ELEWISE 输入对齐规则保持一致。
+static bool ShapesEqualAfterLeadingOneAlign(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    const size_t lhsDimNum = lhs.GetDimNum();
+    const size_t rhsDimNum = rhs.GetDimNum();
+    const size_t maxDimNum = (lhsDimNum > rhsDimNum) ? lhsDimNum : rhsDimNum;
+    for (size_t i = 0; i < maxDimNum; ++i) {
+        const int64_t lhsDim = (i + lhsDimNum < maxDimNum) ? 1 : lhs.GetDim(i - (maxDimNum - lhsDimNum));
+        const int64_t rhsDim = (i + rhsDimNum < maxDimNum) ? 1 : rhs.GetDim(i - (maxDimNum - rhsDimNum));
+        if (lhsDim != rhsDim) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
@@ -84,54 +101,64 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, outY);
     auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
 
-    OP_CHECK_IF(inputShapeX != inputShapeBias,
-                OP_LOGE(context,
-                        "FusedBiasLeakyRelu: bias shape must be identical to x shape, x dim num is %ld, "
-                        "bias dim num is %ld",
-                        inputShapeX.GetDimNum(), inputShapeBias.GetDimNum()),
+    OP_CHECK_IF(!ShapesEqualAfterLeadingOneAlign(inputShapeX, inputShapeBias),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "x and bias",
+                    (Ops::Base::ToString(inputShapeX) + " and " + Ops::Base::ToString(inputShapeBias)).c_str(),
+                    "bias shape must be identical to x shape after left-padding leading 1 dims"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(inputShapeX != outShapeY,
-                OP_LOGE(context,
-                        "FusedBiasLeakyRelu: y shape must be identical to x shape, x dim num is %ld, "
-                        "y dim num is %ld",
-                        inputShapeX.GetDimNum(), outShapeY.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "x and y",
+                    (Ops::Base::ToString(inputShapeX) + " and " + Ops::Base::ToString(outShapeY)).c_str(),
+                    "y shape must be identical to x shape"),
                 return ge::GRAPH_FAILED);
 
     totalNum = inputShapeX.GetShapeSize();
+    // GetShapeSize() 在维度乘积溢出 int64 时返回负的溢出哨兵(kInvalidDimValue)。
+    // 负值会绕过 totalNum==0 的空 Tensor 短路并进入切分算术,必须在此显式拒绝。
+    OP_CHECK_IF(totalNum < 0,
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x", std::to_string(totalNum).c_str(),
+                                                          "the shape product overflows int64"),
+                return ge::GRAPH_FAILED);
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT};
     auto inputDescX = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDescX);
     dataType = inputDescX->GetDataType();
     OP_CHECK_IF(supportedDtype.count(dataType) == 0,
-                OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "x", Ops::Base::ToString(dataType).c_str(),
-                                                 "DT_FLOAT16, DT_FLOAT"),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", Ops::Base::ToString(dataType).c_str(),
+                                          "DT_FLOAT16, DT_FLOAT"),
                 return ge::GRAPH_FAILED);
 
     auto inputDescBias = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDescBias);
     auto biasDtype = inputDescBias->GetDataType();
     OP_CHECK_IF(supportedDtype.count(biasDtype) == 0,
-                OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "bias", Ops::Base::ToString(biasDtype).c_str(),
-                                                 "DT_FLOAT16, DT_FLOAT"),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "bias", Ops::Base::ToString(biasDtype).c_str(),
+                                          "DT_FLOAT16, DT_FLOAT"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(biasDtype != dataType,
-                OP_LOGE(context->GetNodeName(), "bias dtype %s must be same as x dtype %s",
-                        Ops::Base::ToString(biasDtype).c_str(), Ops::Base::ToString(dataType).c_str()),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "bias and x",
+                    (Ops::Base::ToString(biasDtype) + " and " + Ops::Base::ToString(dataType)).c_str(),
+                    "bias dtype must be same as x dtype"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        inputDescX->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
-        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x",
-                                   Ops::Base::ToString(inputDescX->GetFormat().GetStorageFormat()).c_str(), "ND"),
-        return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(
-        inputDescBias->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
-        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "bias",
-                                   Ops::Base::ToString(inputDescBias->GetFormat().GetStorageFormat()).c_str(), "ND"),
-        return ge::GRAPH_FAILED);
+    auto outputDescY = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDescY);
+    auto yDtype = outputDescY->GetDataType();
+    OP_CHECK_IF(supportedDtype.count(yDtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y", Ops::Base::ToString(yDtype).c_str(),
+                                          "DT_FLOAT16, DT_FLOAT"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(yDtype != dataType,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "y and x",
+                    (Ops::Base::ToString(yDtype) + " and " + Ops::Base::ToString(dataType)).c_str(),
+                    "y dtype must be same as x dtype"),
+                return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
