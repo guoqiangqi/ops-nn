@@ -248,10 +248,13 @@ class Matmul:
     def load_state(self, state_l1):
         mem_copy(self.l0b_state, reinterpret(state_l1.next_read(), layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format="nz"))
 
-    def compute_wq_state(self, w_l1, q_decayed_l1):
-        """Prepare the two existing L0A slots before the unchanged W/Q products."""
+    def prefetch_wq_operands(self, w_l1, q_decayed_l1):
         mem_copy(self.l0a_chunk.next_write(), w_l1.next_read())
         mem_copy(self.l0a_chunk.next_write(), q_decayed_l1.next_read())
+
+    def compute_wq_state(self, w_l1, q_l1, prefetch_wq):
+        if const_expr(not prefetch_wq):
+            self.prefetch_wq_operands(w_l1, q_l1)
         w_operand = self.l0a_chunk.next_read()
         q_operand = self.l0a_chunk.next_read()
         matmul(self.l0c_u, w_operand, self.l0b_state, init=True)
@@ -299,11 +302,9 @@ class Matmul:
         if valid_rows < CHUNK_SIZE:
             cube_fill_l1_zero(slot, repeat=slot.shape[0] * slot.shape[1] // 16)
             cube_sync_pipe(PIPE.MTE2)
-        if valid_rows < CHUNK_SIZE:
-            for col_block in range(gm_tile.shape[1] // 16):
-                gm_col = tile_slice(gm_tile, (CHUNK_SIZE, 16), (0, col_block))
-                l1_col = tile_slice(slot, (CHUNK_SIZE, 16), (0, col_block))
-                mem_copy(l1_col, _valid_rows_view(gm_col, valid_rows, 16), options=copy_options(l2_cache_ctl=l2_cache_ctl))
+            destination = _valid_rows_view(slot, valid_rows, gm_tile.shape[1])
+            source = _valid_rows_view(gm_tile, valid_rows, gm_tile.shape[1])
+            mem_copy(destination, source, options=copy_options(l2_cache_ctl=l2_cache_ctl))
         else:
             mem_copy(slot, gm_tile, options=copy_options(l2_cache_ctl=l2_cache_ctl))
 
@@ -557,7 +558,7 @@ class _Resources:
 
 
 @jit
-def _initialize_recurrence(tensors, work, resources, position):
+def _initialize_recurrence(tensors, work, resources, position, prefetch_wq):
     write_state_ref = tensors.state.state_out[position.logical_batch, position.head, None, None]
     first_valid_rows = CHUNK_SIZE
     if work.group_start + work.group_count == work.chunks_total:
@@ -580,6 +581,8 @@ def _initialize_recurrence(tensors, work, resources, position):
     )
     resources.matmul.load_k_cumdecay(resources.w_l1, first_w_chunk, first_valid_rows)
     resources.matmul.load_q_decayed(resources.q_l1, first_q_chunk, first_valid_rows)
+    if const_expr(prefetch_wq):
+        resources.matmul.prefetch_wq_operands(resources.w_l1, resources.q_l1)
     resources.matmul.load_k_restored(resources.k_restored_l1, first_k_restored_chunk, first_valid_rows)
     resources.matmul.load_mqk(resources.mqk_l1, first_mqk_tile, first_valid_rows)
     if work.group_start == 0:
@@ -598,7 +601,7 @@ def _initialize_recurrence(tensors, work, resources, position):
 
 
 @jit
-def _run_chunks(tensors, work, resources, position):
+def _run_chunks(tensors, work, resources, position, prefetch_wq):
     write_state_ref = tensors.state.state_out[position.logical_batch, position.head, None, None]
     for chunk_id in range(0, work.group_count):
         k = work.group_start + chunk_id
@@ -610,7 +613,7 @@ def _run_chunks(tensors, work, resources, position):
             next_valid_rows = work.seq_len - (k + 1) * CHUNK_SIZE
         o_chunk = _o_head_chunk_tile(tensors.sequence.output, position, k, resources.matmul.dv_base, valid_rows)
         resources.matmul.load_state(resources.state_l1)
-        resources.matmul.compute_wq_state(resources.w_l1, resources.q_l1)
+        resources.matmul.compute_wq_state(resources.w_l1, resources.q_l1, prefetch_wq)
         resources.matmul.load_k_restored_operand(resources.k_restored_l1)
         resources.matmul.load_mqk_operand(resources.mqk_l1)
         if chunk_id + 1 < work.group_count:
@@ -635,6 +638,8 @@ def _run_chunks(tensors, work, resources, position):
 
         resources.matmul.accumulate_mqk_u(u_slot)
         if chunk_id + 1 < work.group_count:
+            if const_expr(prefetch_wq):
+                resources.matmul.prefetch_wq_operands(resources.w_l1, resources.q_l1)
             next_k_restored_chunk = _sequence_head_chunk_tile(
                 tensors.sequence.kg, position.storage_batch, position.head, k + 1
             )
@@ -664,8 +669,13 @@ def _run_flash_kda_cp_body(tensors, work, partition, shared_resources):
             head_id, dv_idx = idx2crd(item, [partition.head_count, num_dv_base])
             position = _ChunkPosition(0, work.logical_batch, head_id, dv_idx, subblock_idx,
                                       tensors.sequence.u.physical_stride[2] == SUPPORTED_HEAD_DIM)
-            _initialize_recurrence(tensors, work, resources, position)
-            _run_chunks(tensors, work, resources, position)
+            # Amortize the lookahead setup across a long continuous recurrence.
+            if work.group_count >= 64:
+                _initialize_recurrence(tensors, work, resources, position, True)
+                _run_chunks(tensors, work, resources, position, True)
+            else:
+                _initialize_recurrence(tensors, work, resources, position, False)
+                _run_chunks(tensors, work, resources, position, False)
 
 
 # mode=0 below is a whole-grid barrier.  The launch must fit in one resident
