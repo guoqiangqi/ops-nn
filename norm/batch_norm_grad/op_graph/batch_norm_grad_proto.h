@@ -62,6 +62,11 @@ scale.
 
 *@attention Constraints:
 * The preceding layer of this operator must be operator BatchNorm . \n
+* All axes of "y_backprop" and "x" must be positive numbers; inputs containing zero-length axes (empty tensors) are
+* rejected in both training and inference modes. \n
+* Scalar (rank-0) inputs are not supported. \n
+* "output_mask" must be a list of exactly 3 booleans and is read only in inference mode (the attribute is not
+* consumed in training mode). \n
 
 *@see BatchNorm
 *@par Third-party framework compatibility
