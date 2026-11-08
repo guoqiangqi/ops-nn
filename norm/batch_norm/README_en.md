@@ -119,21 +119,21 @@ English | [简体中文](./README.md)
     <tr>
       <td>batch_mean</td>
       <td>Output</td>
-      <td><ul><li>Training mode: the mean of the current batch. Inference mode: equal to the input mean.</li><li>A 1D tensor whose shape is consistent with that of the input parameter scale.</li></ul></td>
+      <td><ul><li>Training mode: the momentum-updated mean based on exponential_avg_factor (equals the mean of the current batch when exponential_avg_factor is 1). Inference mode: equal to the input mean.</li><li>A 1D tensor whose shape is consistent with that of the input parameter scale.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>batch_variance</td>
       <td>Output</td>
-      <td><ul><li>Training mode: the variance of the current batch. Inference mode: equal to the input variance.</li><li>A 1D tensor whose shape is consistent with that of the input parameter scale.</li></ul></td>
+      <td><ul><li>Training mode: the momentum-updated variance based on exponential_avg_factor, with the current-batch variance counted in Bessel-corrected form (equals the Bessel-corrected variance of the current batch when exponential_avg_factor is 1). Inference mode: equal to the input variance.</li><li>A 1D tensor whose shape is consistent with that of the input parameter scale.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>reserve_space_1</td>
       <td>Output</td>
-      <td><ul><li>Reserved for gradient computation. Training mode: equal to the output batch_mean. Inference mode: equal to the input mean.</li><li>A 1D tensor whose shape is consistent with that of the input parameter scale.</li></ul></td>
+      <td><ul><li>Reserved for gradient computation. Training mode: the mean of the current batch (equal to the output batch_mean when exponential_avg_factor is 1). Inference mode: equal to the input mean.</li><li>A 1D tensor whose shape is consistent with that of the input parameter scale.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
