@@ -174,6 +174,7 @@
 - 有效rstd的rank与x相同，仅最后一维为1；mxscale的rank为rank(x)+1。
 - 支持空Tensor。x尾轴之外存在空维时不产生有效数据；尾轴为空时，y和mxscale为空，启用的rstd为NaN。
 - 图推导支持未知维（-1）和未知rank（-2）；执行前须具体化为满足上述rank、轴长及数据类型约束的Tensor。
+- 张量数据类型须在参数表列出的闭集内；闭集外数据类型不在算子注册域内，无法通过框架算子注册层分发。aclnn调用通路下的数据类型校验与错误码见[aclnnRmsNormDynamicMxQuant](./docs/aclnnRmsNormDynamicMxQuant.md)接口文档。
 
 - <term>Ascend 950PR&950DT系列产品</term>：
 
