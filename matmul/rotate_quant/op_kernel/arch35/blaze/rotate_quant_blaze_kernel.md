@@ -49,13 +49,13 @@ __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADD
     using BiasMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, ScaleType>;
 
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerRotateQuant<
-        AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>, EnableGrouped>;
+        AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>, EnableGrouped>; // codespell:ignore te
     using DispatchPolicy = Blaze::Gemm::BlockRotateQuant<Blaze::Gemm::KernelRotateQuant>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AMatmulType, LayoutA, BMatmulType, LayoutB,
                                                     CMatmulType, LayoutC, BiasMatmulType, LayoutC>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType>;
 
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>; // codespell:ignore te
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
