@@ -91,28 +91,28 @@
     <tr>
       <td>scales1</td>
       <td>输入</td>
-      <td>表示量化过程中得到y1的scales张量，对应公式中的`scales1`。</td>
+      <td>表示量化过程中得到y1的scales张量，对应公式中的`scales1`。shape与`gamma`保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2的scales张量，对应公式中的`scales2`。</td>
+      <td>表示量化过程中得到y2的scales张量，对应公式中的`scales2`。shape、数据类型与`scales1`保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points1</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y1的offset张量，对应公式中的`zero_points1`。</td>
+      <td>表示量化过程中得到y1的offset张量，对应公式中的`zero_points1`。shape与`scales1`保持一致。</td>
       <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2的offset张量，对应公式中的`zero_points2`。</td>
+      <td>表示量化过程中得到y2的offset张量，对应公式中的`zero_points2`。shape与`scales1`保持一致，数据类型与`zero_points1`保持一致。</td>
       <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -145,6 +145,13 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>dst_type</td>
+      <td>可选属性</td>
+      <td><ul><li>指定量化输出的数据类型。图模式下输出HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN时，该属性为唯一选择途径。</li><li>默认值为DT_INT8。</li></ul></td>
+      <td>INT</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y1</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1`。</td>
@@ -167,9 +174,9 @@
     </tr>
   </tbody></table>
 
-  - <term>Atlas推理系列产品</term>：x1、x2、gamma、scales1、scales2、zero_points1、zero_points2、beta、x的数据类型不支持BFLOAT16，输出参数y1、y2的数据类型仅支持INT8。
+  - <term>Atlas推理系列产品</term>：x1、x2、gamma、scales1、scales2、zero_points1、zero_points2、beta、x的数据类型不支持BFLOAT16，输出参数y1、y2的数据类型仅支持INT8。其中x1、x2、gamma、x、beta仅支持FLOAT16，scales1、scales2仅支持FLOAT32，zero_points1、zero_points2仅支持INT32。
 
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、gamma、x、beta的数据类型不支持FLOAT32，输出参数y1、y2的数据类型仅支持INT8。
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、gamma、x、beta的数据类型不支持FLOAT32，输出参数y1、y2的数据类型仅支持INT8。其中scales1、scales2不支持FLOAT16，zero_points1、zero_points2不支持FLOAT32、FLOAT16。
 
   - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：
     - x1、x2、gamma、beta和x的数据类型只支持FLOAT16。
@@ -193,5 +200,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_add_rms_norm_quant](examples/test_aclnn_add_rms_norm_quant.cpp) | 通过[aclnnAddRmsNormQuant](docs/aclnnAddRmsNormQuant.md)接口方式调用AddRmsNormQuant算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/add_rms_norm_quant_proto.h)构图方式调用AddRmsNormQuant算子。         |
+| aclnn API | [test_aclnn_add_rms_norm_quant](examples/test_aclnn_add_rms_norm_quant.cpp) | 通过[aclnnAddRmsNormQuant](docs/aclnnAddRmsNormQuant.md)接口方式调用AddRmsNormQuant算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/add_rms_norm_quant_proto.h)构图方式调用AddRmsNormQuant算子。         |
