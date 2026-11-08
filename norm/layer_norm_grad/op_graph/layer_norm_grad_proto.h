@@ -34,6 +34,11 @@ namespace ge {
 *         pd_var*(2.0/m)*(data_x - data_mean) + pd_mean*(1.0/m) \n
 *  pd_gamma = np.sum((data_dy*(data_x - data_mean)*rstd), param_axis, keepdims=True) \n
 *  pd_beta = np.sum(data_dy, param_axis, keepdims=True)
+*  Note: The pd_var/pd_mean formulation above assumes that mean/variance are the true
+*  statistics of x over the normalized axes. The implementation computes pd_x using the
+*  temp_1/temp_2 formulation documented in README.md and ascendirLayerNormGrad.md, which
+*  takes mean and rstd as given inputs; the two formulations are equivalent when
+*  mean/variance are the true statistics of x.
 
 *@par Inputs:
 *Five inputs, including:

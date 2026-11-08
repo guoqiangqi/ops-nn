@@ -96,6 +96,9 @@ REG_OP(LayerNormGrad)
 
 - `dy`、`x`和`pd_x`的数据类型及shape必须相同；`variance`和`mean`的shape必须相同。
 - `gamma`至少为1维，需满足`rank(gamma) <= rank(dy)`，且`gamma`的各维度必须与`dy`的末尾对应维度相等；`variance`和`mean`的非归一化维度与`x`一致，归一化维度大小均为1。
+- `gamma`的数据类型为float32或与`dy`相同。
+- 计算公式中的epsilon为实现内部固定常数：`x`的数据类型为float32时取1e-12，否则取1e-5；不可通过调用参数配置。
+
 
 ## 调用示例
 

@@ -99,7 +99,7 @@
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td><ul><li>支持空Tensor。</li><li>表示权重张量，对应公式中的`weight`。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>表示权重张量，对应公式中的`weight`。</li><li>数据类型为FLOAT32或与输入`dy`相同。</li><li>shape需满足rank(gamma) ≤ rank(dy)，且各维度与`dy`的末尾对应维度相等，形状为[R1,...,Rj]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -113,14 +113,14 @@
     <tr>
       <td>pd_gamma</td>
       <td>输出</td>
-      <td><ul><li>支持空Tensor。</li><li>表示反向传播权重的梯度，对应计算公式中的`gradWeightOut`。</li><li>与输出`pd_beta`的数据类型相同；数据类型为FLOAT32或与输入`gamma`相同。shape与`pd_beta`的shape相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>表示反向传播权重的梯度，对应计算公式中的`gradWeightOut`。</li><li>数据类型为FLOAT32或与输入`gamma`相同。shape与输入`gamma`的shape相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>pd_beta</td>
       <td>输出</td>
-      <td><ul><li>支持空Tensor。</li><li>表示反向传播偏置的梯度，对应计算公式中的`gradBiasOut`。</li><li>与输出`pd_gamma`的数据类型相同；数据类型为FLOAT32或与输入`gamma`相同。shape与`pd_gamma`的shape相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>表示反向传播偏置的梯度，对应计算公式中的`gradBiasOut`。</li><li>数据类型为FLOAT32或与输入`gamma`相同。shape与输入`gamma`的shape相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -130,7 +130,8 @@
 
 ## 约束说明
 
-无
+- gamma的数据类型为FLOAT32或与输入dy相同（如dy为FLOAT16、gamma为BFLOAT16的组合在Tiling阶段被拒绝）。
+- 计算公式中的epsilon为实现内部固定常数：x的数据类型为FLOAT时取1e-12，否则取1e-5；不可通过调用参数配置。
 
 ## 调用说明
 
