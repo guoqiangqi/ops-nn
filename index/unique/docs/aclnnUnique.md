@@ -107,7 +107,7 @@ aclnnStatus aclnnUnique(
     <tr>
       <td>valueOut</td>
       <td>输出</td>
-      <td>第一个输出张量，输入张量中的唯一元素。</td>
+      <td>第一个输出张量，输入张量中的唯一元素，数据类型必须与self一致。</td>
       <td></td>
       <td>BOOL、FLOAT、FLOAT16、DOUBLE、UINT8、INT8、UINT16、INT16、INT32、UINT32、UINT64、INT64、BFLOAT16</td>
       <td></td>
