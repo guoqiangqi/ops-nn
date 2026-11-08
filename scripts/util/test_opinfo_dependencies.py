@@ -10,6 +10,7 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,18 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class OpInfoWriteTest(unittest.TestCase):
+    def test_shorter_rewrite_removes_old_content(self):
+        write_json_file = runpy.run_path(
+            str(ROOT / "scripts/util/parse_ini_to_json.py")
+        )["write_json_file"]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "ops.json"
+            write_json_file({"Example": {"name": "one"}, "Other": {"name": "two"}}, output)
+            write_json_file({"Example": {"name": "one"}}, output)
+            self.assertEqual(json.loads(output.read_text()), {"Example": {"name": "one"}})
 
 
 @unittest.skipUnless(
@@ -118,9 +131,9 @@ merge_ini_files(TARGET mergeinfo OPS_INFO_DIR "{autogen.as_posix()}" COMPUTE_UNI
             log = run("cmake", "--build", str(build), "--target", "opinfo", "mergeinfo")
             with self.subTest(target="json", event="remove"):
                 self.assertIn("Generating out/ops.json", log)
+                self.assertNotIn("Other", json.loads(output.read_text()))
             with self.subTest(target="ini", event="remove"):
                 self.assertNotIn("[Other]", merged.read_text())
-            # A separate known issue may leave old JSON trailing bytes after a shorter rewrite.
 
 
 if __name__ == "__main__":
