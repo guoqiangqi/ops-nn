@@ -11,7 +11,7 @@
 # Operator names must match the `@export("...")` name in the source exactly.
 [operators]
 mega_recurrent_kda_replayssm_mc2 = ["mega_recurrent_kda_replayssm_mc2.py"]
-kv_quant_sparse_flash_attention = ["kv_quant_sparse_flash_attention.py"]
+qsfa = ["kv_quant_sparse_flash_attention.py"]
 mqsmla = ["mixed_quant_sparse_flash_mla.py", "mixed_quant_sparse_flash_mla_metadata.py"]
 qli = ["quant_lightning_indexer.py", "quant_lightning_indexer_metadata.py"]
 qsli = ["quant_sparse_lightning_indexer.py", "quant_sparse_lightning_indexer_metadata.py"]
@@ -40,7 +40,7 @@ ds41 = ["mqsmla", "qli", "qsli", "indexer_prologue_qw", "indexer_prologue_k", "e
 # The K3 network's operator set. FlashKDA's AICPU metadata ships as source and
 # is JIT-compiled at runtime, mirroring the arena packaging behavior.
 k3 = [
-  "kv_quant_sparse_flash_attention",
+  "qsfa",
   "block_attn_res_update_rms_norm",
   "flash_kda",
   "flash_kda_fwd",
