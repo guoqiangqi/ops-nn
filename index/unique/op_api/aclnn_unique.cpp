@@ -39,6 +39,7 @@ extern "C" {
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* valueOut, const aclTensor* inverseOut)
 {
     CHECK_RET(UniqueCommon::CheckSelfDtypeValid(self), false);
+    // The unique values retain self's element type; a different output type would misinterpret the written bytes.
     OP_CHECK_DTYPE_NOT_SAME(self, valueOut, return false);
     // 检查inverseOut数据类型
     OP_CHECK_DTYPE_NOT_MATCH(inverseOut, op::DataType::DT_INT64, return false);

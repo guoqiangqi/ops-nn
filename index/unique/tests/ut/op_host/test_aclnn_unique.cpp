@@ -144,6 +144,15 @@ TEST_F(l2_unique_test, case_017_DTYPE_UNCONSISTENT)
                                   true); // indices 非INT64
 }
 
+TEST_F(l2_unique_test, value_out_dtype_must_match_self)
+{
+    // Invalid output types must fail before an executor can write values using self's element width.
+    test_run_dtype_not_consistent(ACL_INT32, ACL_COMPLEX64, ACL_INT64, true, ACL_FORMAT_ND, 1);
+    test_run_dtype_not_consistent(ACL_INT32, ACL_STRING, ACL_INT64, true, ACL_FORMAT_ND, 1);
+    test_run_dtype_not_consistent(ACL_INT32, ACL_INT32, ACL_INT64, false, ACL_FORMAT_ND, 1);
+    test_run_dtype_not_consistent(ACL_INT32, ACL_COMPLEX64, ACL_INT64, true, ACL_FORMAT_ND, 0);
+}
+
 ///////////////////////////////////////
 /////          测试空指针          /////
 ///////////////////////////////////////
