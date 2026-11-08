@@ -73,7 +73,10 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
     using KernelParams = typename MatmulKernel::Params;
 
     // FP32累加器需要两个AIV分M, 使累加镜像+x3/输出staging能放进UB
-    const uint8_t splitM = AscendC::IsSameType<AccType, float>::value ? 1U : 0U;
+    // mmad侧对b16改走两条单目的地fixpipe, 双AIV各处理M/2行
+    const uint8_t splitM = FullLoadMode == MAT_MUL_NO_FULL_LOAD ?
+                               1U :
+                               (AscendC::IsSameType<AccType, float>::value ? 1U : 0U);
     // ubPitchGran恒0: 行距由AccType自然表达; 按1V2传16与bl1的c0写入错配会行错位.
     constexpr uint32_t ubPitchGran = 0U;
 
