@@ -55,6 +55,8 @@
     gradBias = \sum^m_{i=0}{gradOut}
     $$
 
+  其中：`n`为每个通道的元素个数；`m`为求和上标，求和遍历该通道的全部`n`个元素（i = 0…m，m = n - 1）；`saveVar`为前向保存的方差，与入参`saveInvstd`的对应关系为 saveInvstd = 1/√(saveVar + eps)。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBatchNormBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchNormBackward”接口执行计算。
@@ -116,7 +118,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>gradOut（aclTensor*）</td>
       <td>输入</td>
       <td>表示梯度Tensor，对应公式中的`gradOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>支持的shape和格式有：2维（对应的格式为NC），3维（对应的格式为NCL），4维（对应的格式为NCHW、NHWC），5维（对应的格式为NCDHW、NDHWC），6-8维（对应的格式为ND，其中第2维固定为channel轴）。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>支持的shape和格式有：2维（对应的格式为NC），3维（对应的格式为NCL），4维（对应的格式为NCHW、NHWC，其中NCHW的channel轴为第2维、NHWC的channel轴为最后一维），5维（对应的格式为NCDHW、NDHWC，其中NCDHW的channel轴为第2维、NDHWC的channel轴为最后一维），6-8维（对应的格式为ND，其中第2维固定为channel轴）。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NC、NCL、NCHW、NHWC、NCDHW、NDHWC、ND</td>
       <td>2-8</td>
@@ -175,7 +177,7 @@ aclnnStatus aclnnBatchNormBackward(
     <tr>
       <td>saveInvstd（aclTensor*）</td>
       <td>输入</td>
-      <td>表示保存的input方差或者input标准差倒数，对应公式中的`Var(x)`、(Var(x) + eps)开平方的倒数。</td>
+      <td>表示保存的input标准差的倒数，对应公式中(Var(x) + eps)开平方的倒数，即saveInvstd = 1/√(saveVar + eps)。</td>
       <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等，或在推理场景下长度为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -312,9 +314,12 @@ aclnnStatus aclnnBatchNormBackward(
   </thead>
   <tbody>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td rowspan="4">161001</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="5">161001</td>
       <td>传入的gradOut、input指针是空指针。</td>
+    </tr>
+    <tr>
+      <td>传入的outputMask指针是空指针。</td>
     </tr>
     <tr>
       <td>当outputMask[0]为true，传入的gradInput是空指针时。</td>
