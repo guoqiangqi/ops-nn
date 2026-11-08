@@ -79,7 +79,7 @@
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td><ul><li>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的<code>g</code>。</li><li>shape需要满足gamma_shape = x_shape[n:]，n &lt; x_shape.dims()。</li><li>dtype与dy相同或为FLOAT32。</li></ul></td>
+      <td><ul><li>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的<code>g</code>。</li><li>shape需要满足gamma_shape = x_shape[n:]，n &lt; x_shape.dims()。</li><li>dtype为FLOAT、FLOAT16或BFLOAT16，与dy的具体组合以算子注册定义（op_host/rms_norm_grad_quant_def.cpp）为准。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

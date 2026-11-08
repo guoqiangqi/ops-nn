@@ -267,8 +267,10 @@ aclnnStatus aclnnAddRmsNorm(
 ## 约束说明
 
 - 边界值场景说明
-  - 当输入是Inf时，输出为Inf。
-  - 当输入是NaN时，输出为NaN。
+  - 当输入为+Inf或-Inf时，输出xOut为对应的+Inf或-Inf，rstdOut为0，yOut为NaN。
+  - 当输入为NaN时，输出均为NaN。
+
+- 动态shape标记（-1）：输入shape含-1时，Host InferShape阶段接受并传播-1；ascend950的tiling阶段拒绝含-1的输入。
 
 - 输入x1、x2、gamma、yOut、rstdOut、xOut支持的组合如下所示：
 
