@@ -121,7 +121,7 @@
     <tr>
       <td>x2</td>
       <td>输出</td>
-      <td>表示Add的结果输出，对应公式中的`x`。</td>
+      <td>表示Add的结果输出，对应公式中的`x`。仅在additional_output=true时写入该输出；additional_output=false时不写入（内容为调用前缓冲区的原值）。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -135,8 +135,10 @@
 
 ## 约束说明
 
-- 是否支持空tensor：<term>Ascend 950PR&950DT系列产品</term>支持空进空出。
+- 是否支持空tensor：<term>Ascend 950PR&950DT系列产品</term>支持空进空出，仅限归一化维为0且外维大于0的场景（reduce-empty）；其余任一维为0的空张量为非法输入。该场景下仅向mean、rstd写入NaN，不写x2输出与x输出。
 - 是否支持非连续tensor：输入输出不支持非连续。
+- x1与x2的数据类型相同；gamma与beta的数据类型相同，且等于x1的数据类型或为FLOAT32；bias的数据类型等于x1的数据类型。
+- 图推导支持未知维（-1）与未知rank（-2）；执行前须具体化为满足上述约束的Tensor。
 
 ## 调用说明
 
