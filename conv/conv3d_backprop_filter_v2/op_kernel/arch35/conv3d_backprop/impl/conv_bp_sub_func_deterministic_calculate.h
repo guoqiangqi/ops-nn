@@ -202,7 +202,9 @@ static __aicore__ inline void VecAddFuncDoubleBuf(Intf* self, const GlobalTensor
     if (tailSize > 0) {
         Add<float>(self->ctx.vecOutBuf_[firstSize], self->ctx.vecOutBuf_[firstSize], vecMiddleBuf[firstSize], tailSize);
     }
-    if (writePartial) {
+    // tailSize==0时无尾块Add, vecToMte31的SetFlag需与WaitFlag(仅tailSize>0内执行)严格配对,
+    // 避免事件带残留Set状态被ReleaseEventID回收
+    if (writePartial && tailSize > 0) {
         SetFlag<HardEvent::V_MTE3>(addEvent.vecToMte31);
     }
 
