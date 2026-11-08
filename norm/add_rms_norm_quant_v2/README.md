@@ -222,7 +222,8 @@
 以下四条输出及量化参数组合限制适用于<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>和<term>Atlas推理系列产品</term>：
 
 - 可选输出`x`和`resOut`，必须且只能选择其一进行输出。
-- 当需要输出`y2`时，此时要求`gamma`与`scale1`的shape保持一致，且需要与`x1`需要Norm的维度保持一致，可选输出只能输出`x`。
+- Ascend 950PR&950DT系列与Ascend 350图模式下，`x`和`resOut`为必选输出（算子注册层为必选），构图时不可省略连接。
+- 当需要输出`y2`时，此时要求`gamma`与`scales1`的shape保持一致，且需要与`x1`需要Norm的维度保持一致，可选输出只能输出`x`。
 - 当需要输出`x`时，且参数`scales1`和`zero_points1`的shape为[1]，且`gamma`的shape为1维且与x1的最后一维相等或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维时，此时`scales2`和`zero_points2`不生效。
 - 当需要输出`resOut`时，参数`scales1`和`zero_points1`的shape为[1]，且`gamma`的shape为1维且与x1的最后一维相等或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维，且`bias`和`x`必须传空指针，此时`scales2`和`zero_points2`不生效。
 
@@ -241,7 +242,7 @@
 
 上述数据类型组合适用于Kernel/GE图接口。aclnn API支持的输入类型及组合参见[aclnnAddRmsNormQuantV2接口文档](docs/aclnnAddRmsNormQuantV2.md#约束说明)。
 
-| 调用方式 | 调用样例 | 说明 |
+| 调用方式 | 样例代码 | 说明 |
 | --- | --- | --- |
 | aclnn API | [test_aclnn_add_rms_norm_quant_v2](examples/test_aclnn_add_rms_norm_quant_v2.cpp) | 通过[aclnnAddRmsNormQuantV2接口文档](docs/aclnnAddRmsNormQuantV2.md)中的两段式接口调用AddRmsNormQuantV2算子。 |
 | GE图模式 | - | 通过[AddRmsNormQuantV2算子IR](op_graph/add_rms_norm_quant_v2_proto.h)构图方式调用AddRmsNormQuantV2算子。 |

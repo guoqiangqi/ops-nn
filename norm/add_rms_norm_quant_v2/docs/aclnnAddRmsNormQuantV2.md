@@ -340,15 +340,9 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
-    </tr>
-    <tr>
-    </tr>
-    <tr>
-      <td>
-      输入或输出的数据类型不在支持范围内，rank或维长超出接口限制，或参数组合不受当前产品支持。
-      </td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>输入或输出的数据类型不在支持范围内，rank或维长超出接口限制，输入或输出的shape关系违反参数说明表声明的一致性约束，或参数组合不受当前产品支持。</td>
     </tr>
   </tbody></table>
 
