@@ -44,7 +44,6 @@ __aicore__ inline void RotateQuantGroupedKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_A
     typename MatmulKernel::Params params{};
     // The GMM fusion maps each group from this original shape; its fourth value is rotation segments.
     params.problemShape = {tilingData.M, tilingData.N, tilingData.K, tilingData.B};
-    params.inputView = Blaze::Gemm::Kernel::GroupedInputView::RawFeatureSegments;
     params.mmParams.aGmAddr = xGM;
     params.mmParams.bGmAddr = rotGM;
     params.mmParams.groupListGmAddr = groupListGM;
@@ -90,6 +89,8 @@ __aicore__ inline void RotateQuantGroupedKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_A
     params.schedulerParams.weightNz = false;
     params.schedulerParams.weightElementSize = sizeof(X_TYPE);
     params.schedulerParams.groupListType = tilingData.groupListType;
+    params.schedulerParams.matrixView = BlockScheduler::MatrixView::BatchTransposedA;
+    params.schedulerParams.splitM = params.mmParams.splitM != 0;
 
     params.gmmParams.groupNum = tilingData.groupNum;
     params.gmmParams.groupType = 0;
