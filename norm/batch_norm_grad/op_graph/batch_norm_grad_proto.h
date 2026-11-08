@@ -34,16 +34,14 @@ BatchNorm.
 * When in training mode, it represents the saved mean of "x". And in inference mode, it represents the running mean of
 "x".
 *@li reserve_space_2: A 1D Tensor of type float32, with format ND, shape must be C channel. It is an output of
-BatchNorm.
-*@li reserve_space_3: A 1D optional Tensor of type float32, with format ND. Not used and not involved in calculations.
-When in training mode,
-* it represents the saved inverse standard deviation of "x" And in inference mode, it represents the running variance of
-"x".  \n
+BatchNorm. When in training mode, it represents the saved inverse standard deviation of "x". And in inference mode, it
+represents the running variance of "x".
+*@li reserve_space_3: A 1D optional Tensor of type float32, with format ND. Not used and not involved in calculations. \n
 
 *@par Attributes:
 *@li epsilon: An optional float32. Defaults to "1e-4". A small float number used to add with running variance of "x" in
 inference mode.
-*@li data_format: An optional string. Defaults to "NHWC". Should be same as y_backprop/x/x_backprop's dtype.
+*@li data_format: An optional string. Defaults to "NHWC". Specifies the data format of "y_backprop" and "x"; allowed values are "NHWC", "NCHW", "NDHWC" and "NCDHW".
 *@li is_training: An optional bool. Defaults to "true". Specifies the operation is for training (default) or inference.
 *@li output_mask: An optional ListBool. Defaults to [true, false, false]. Valid only in inference mode, it determines
 whether

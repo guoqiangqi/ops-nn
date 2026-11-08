@@ -57,22 +57,26 @@ namespace ge {
  *        Defaults to 1.0f.
  *
  * @par Outputs
- * Up to six outputs, with shape and format matching "x" unless specified:
+ * Six outputs, with shape and format matching "x" unless specified:
  * @li y: A tensor with the same rank (4D/5D), type, and format as "x", containing normalized values.
  *        (Required output)
  * @li batch_mean: A 1D tensor of type float32 (channel dimension).
- *        - Training mode: Mean of the current batch (computed over spatial dimensions).
+ *        - Training mode: Momentum-updated mean, new_mean = (1 - factor) * old_mean + factor * batch_mean,
+ *          where factor is exponential_avg_factor and old_mean is the input "mean"; equals the mean of
+ *          the current batch when factor is 1.
  *        - Inference mode: Equal to input "mean" (for compatibility).
  *        (Required output)
  * @li batch_variance: A 1D tensor of type float32 (channel dimension).
- *        - Training mode: Variance of the current batch (computed over spatial dimensions, with Bessel's correction).
+ *        - Training mode: Momentum-updated variance, new_var = (1 - factor) * old_var + factor * batch_var,
+ *          where factor is exponential_avg_factor, old_var is the input "variance", and batch_var is the
+ *          Bessel-corrected variance of the current batch; equals batch_var when factor is 1.
  *        - Inference mode: Equal to input "variance" (for compatibility).
  *        (Required output)
- * @li reserve_space_1: Optional 1D tensor of type float32 (channel dimension).
+ * @li reserve_space_1: 1D tensor of type float32 (channel dimension).
  *        Reserved for gradient computation.
- *        - Training mode: Same as batch_mean.
+ *        - Training mode: Mean of the current batch (computed over spatial dimensions).
  *        - Inference mode: Same as input "mean".
- * @li reserve_space_2: Optional 1D tensor of type float32 (channel dimension).
+ * @li reserve_space_2: 1D tensor of type float32 (channel dimension).
  *        Reserved for gradient computation.
  *        - Training mode: saved inv_var (1/sqrt(epsilon + variance), to be reused in the backward gradient computation.
  *        - Inference mode: Same as input "variance".

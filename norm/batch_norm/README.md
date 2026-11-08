@@ -117,21 +117,21 @@
     <tr>
       <td>batch_mean</td>
       <td>输出</td>
-      <td><ul><li>训练模式：当前批次的均值，推理模式：等于输入mean。</li><li>一个1D张量，shape与入参scale保持一致。</li></ul></td>
+      <td><ul><li>训练模式：按exponential_avg_factor更新后的动量平均值（exponential_avg_factor为1时等于当前批次均值），推理模式：等于输入mean。</li><li>一个1D张量，shape与入参scale保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>batch_variance</td>
       <td>输出</td>
-      <td><ul><li>训练模式：当前批次的方差，推理模式：等于输入variance。</li><li>一个1D张量，shape与入参scale保持一致。</li></ul></td>
+      <td><ul><li>训练模式：按exponential_avg_factor更新后的动量方差，当前批次方差以Bessel修正计入（exponential_avg_factor为1时等于带Bessel修正的当前批次方差），推理模式：等于输入variance。</li><li>一个1D张量，shape与入参scale保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>reserve_space_1</td>
       <td>输出</td>
-      <td><ul><li>为梯度计算预留。训练模式：等于输出batch_mean，推理模式：等于输入mean。</li><li>一个1D张量，shape与入参scale保持一致。</li></ul></td>
+      <td><ul><li>为梯度计算预留。训练模式：当前批次的均值（exponential_avg_factor为1时与输出batch_mean相等），推理模式：等于输入mean。</li><li>一个1D张量，shape与入参scale保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
