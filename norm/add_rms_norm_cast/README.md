@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>   |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>    |     ×    |
-|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 |  <term>Kirin X90处理器系列产品</term> | √ |
 |  <term>Kirin 9030处理器系列产品</term> | √ |
 
@@ -30,14 +30,15 @@
   y_1=float(y_2)
   $$
 
+上述计算顺序适用于Atlas A3系列、Atlas A2系列产品（先按输入数据类型计算y2，y1为y2的float提升）；Ascend 950PR&950DT系列产品的计算顺序相反：y1先以FLOAT32计算归一化结果，y2为y1的降精度cast。
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 352px">
-  <col style="width: 213px">
-  <col style="width: 100px">
+  <col style="width: 200px">
+  <col style="width: 200px">
+  <col style="width: 170px">
   </colgroup>
   <thead>
     <tr>
@@ -116,5 +117,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_add_rms_norm_cast](examples/test_aclnn_add_rms_norm_cast.cpp) | 通过[aclnnAddRmsNormCast](docs/aclnnAddRmsNormCast.md)接口方式调用AddRmsNormCast算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/add_rms_norm_cast_proto.h)构图方式调用AddRmsNormCast算子。         |
+| aclnn API | [test_aclnn_add_rms_norm_cast](examples/test_aclnn_add_rms_norm_cast.cpp) | 通过[aclnnAddRmsNormCast](docs/aclnnAddRmsNormCast.md)接口方式调用AddRmsNormCast算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/add_rms_norm_cast_proto.h)构图方式调用AddRmsNormCast算子。         |
