@@ -13,6 +13,7 @@
 #include "sigmoid_focal_loss_grad_tiling_arch35.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -193,7 +194,9 @@ ge::graphStatus ReadAttributes(gert::TilingContext* context, ShapeInfo& info)
     if (reduction == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
-    const std::string value(reduction);
+    std::string value(reduction);
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (value == "mean") {
         info.reduction = Reduction::MEAN;
     } else if (value == "sum") {
