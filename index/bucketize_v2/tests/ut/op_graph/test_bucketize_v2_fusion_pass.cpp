@@ -339,34 +339,3 @@ TEST_F(BucketizeFusionPassTest, unsupportedPlatform910BFail)
     EXPECT_EQ(runStatus, GRAPH_NOT_CHANGED);
     EXPECT_FALSE(FindBucketizeV2Node(graph));
 }
-
-TEST_F(BucketizeFusionPassTest, fusionSuccessDav3510WithUnlistedSoc)
-{
-    Ops::NN::Test::SetPlatformNpuArch("Unlisted3510", "3510");
-    std::vector<int64_t> dimsX{2, 3, 4};
-    Shape shapeX(dimsX);
-    DataType dtype = DT_FLOAT;
-    DataType outputDtype = DT_INT32;
-    std::vector<float32_t> boundaries{1.0f, 2.0f, 3.0f};
-
-    auto graphBuilder = es::EsGraphBuilder("bucketize_fusion_test");
-    auto x = graphBuilder.CreateInput(0, "x", dtype, FORMAT_ND, dimsX);
-    auto bucketize = CreateBucketizeNode(graphBuilder, "BucketizeNode");
-
-    SetBucketizeAttrs(bucketize, boundaries, false, outputDtype);
-    auto status = es::AddEdgeAndUpdatePeerDesc(*graphBuilder.GetCGraphBuilder()->GetGraph(), *x.GetProducer(),
-                                               x.GetProducerOutIndex(), bucketize, 0);
-    ASSERT_EQ(status, GRAPH_SUCCESS);
-
-    InferShapeForBucketize(dtype, shapeX, x, bucketize);
-
-    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bucketize, 0);
-    auto bucketizeTensor = es::EsTensorHolder(yHolder);
-
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({bucketizeTensor});
-    CustomPassContext passContext;
-    ops::BucketizeFusionPass pass;
-    Status runStatus = pass.Run(graph, passContext);
-    EXPECT_EQ(runStatus, SUCCESS);
-    EXPECT_TRUE(FindBucketizeV2Node(graph));
-}

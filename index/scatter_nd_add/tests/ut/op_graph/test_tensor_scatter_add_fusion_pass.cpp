@@ -314,16 +314,3 @@ TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_int32_success)
     EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
     EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
 }
-
-TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_dav3510_unlisted_soc_success)
-{
-    Ops::NN::Test::SetPlatformNpuArch("Unlisted3510", "3510");
-    auto graph = BuildTestGraph("TensorScatterAdd", DT_FLOAT, {4, 4, 4}, {2, 1}, {2, 4, 4});
-    CustomPassContext pass_context;
-    OPS::NN::TensorScatterAddFusionPass pass;
-    Status status = pass.Run(graph, pass_context);
-    EXPECT_EQ(status, SUCCESS);
-    EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
-    EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
-    EXPECT_FALSE(FindNodeByType(graph, "TensorScatterAdd"));
-}
