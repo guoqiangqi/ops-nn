@@ -871,7 +871,7 @@ class InputValidation:
             return
         indices = a['state_indices'].detach().cpu().tolist()
         InputValidation._bounded(indices, 0, a['checkpoint_state'].shape[0] - 1, 'state_indices')
-        InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch, including slot 0')
+        InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch')
         InputValidation._bounded(a['num_accepted_tokens'].detach().cpu().tolist(), 0, a['replay_u'].shape[2], 'num_accepted_tokens')
 
     @staticmethod
@@ -988,8 +988,7 @@ def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,rep
     checkpoint_state 为 FP32，形状为 [block_num,N,D,D]。
     记录只读，形状为 [block_num,N,S,D]；U、K、decay 分别为 FP32、FP16、FP32。
     当前 D=128。各池均通过 state_indices 寻址，第 0 轴可独立包含填充间隙。
-    块 0 是有效块，所有块号在同次调用中不得重复，包括块 0。
-    未选块、PA 间隙和全部记录保持不变。
+    块 0 是有效块。未选块、PA 间隙和全部记录保持不变。
     """
     if not torch.compiler.is_compiling() and not torch.npu.is_current_stream_capturing():
         a=locals().copy();tensors=InputValidation.commit_metadata(a)

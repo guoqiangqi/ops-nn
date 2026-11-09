@@ -190,6 +190,3 @@ Native 仅保留统一导出入口 `mega_recurrent_kda`，按 TP16、TP8、TP4 �
 ### 入口职责
 
 `InputValidation` 负责参数和存储约束校验，`KDAExecutionGuard.serialized` 负责调用串行化、前次异步事件等待和对象引用保留。Mega 与 Commit 继续共享同一把锁和待完成事件状态。各 TP 文件保留自身的调度、缓冲区分配、工作区和编译缓存。
-
-
-图路径的 Meta 和自定义算子执行入口不调用 Python InputValidation；编译或捕获期间也跳过这些校验。eager 公开入口保留校验。图路径由调用方保证输入满足接口约束，框架和 Native 自身的 ABI/运行时约束仍适用。 TH 图路径直接把 cu_seqlens 交给 Native，不在 CPU 读取其数值。
