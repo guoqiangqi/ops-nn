@@ -56,7 +56,7 @@ namespace ge {
 * @par Outputs:
 * @li y: Quantize result.
 *     A tensor. Support dtype: Support FLOAT4_E2M1, FLOAT4_E1M2, FLOAT8_E4M3FN or FLOAT8_E5M2, support format: ND.
-* @li x: Describing the result of x1 + x2.
+* @li x: Describing the result of x1 + x2, or x3 + x1 + x2 when the optional input x3 is present.
 *     A tensor. Support dtype: float16, bfloat16, support format: ND.
 * @li mxscale: An output tensor of type FLOAT8_E8M0. Shape needs to meet the following conditions: \n
 * - rank(mxscale) = rank(x) + 1.

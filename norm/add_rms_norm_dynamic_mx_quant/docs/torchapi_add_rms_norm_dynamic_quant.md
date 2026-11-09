@@ -267,6 +267,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
 ## 约束说明
 
 - 该接口支持单算子模式和TorchAir图模式调用。
+- 该接口支持训练、推理场景下使用。
 - x1维度支持1-7维；x2的shape和数据类型需与x1一致；x3（若传入）的shape和数据类型需与x1一致。
 - gamma需为一维Tensor，长度等于x1最后一维，数据类型与x1一致或为float32；beta（若传入）的shape和数据类型需与gamma一致。
 - dst_type为40/41（FP4）时，x1尾轴必须为偶数，且scale_alg仅支持0。
