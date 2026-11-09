@@ -515,8 +515,14 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     {
         constexpr bool v2XTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                     Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+        // 编译期收窄: V2 仅编入 TRANSPOSE_AND_REVERSE 或 KS 模板。
+        // NO_SPLIT+REVERSE_ONLY 场景(最常见模板组合)的 kIter 几乎总是 >32,
+        // V2 实际不生效但 ~90 行代码内联进热函数会挤占 icache 布局,
+        // 是小用例 ±2-8% 性能摆动的主因。
+        constexpr bool v2TemplateOk = (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_AND_REVERSE) ||
+                                      (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL);
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
-                      !hasBias && Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && v2XTypeOk &&
+                      !hasBias && Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && v2XTypeOk && v2TemplateOk &&
                       !std::is_same<typename Intf::SrcBT, int8_t>::value) {
             // KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
             const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
