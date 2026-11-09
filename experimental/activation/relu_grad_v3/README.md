@@ -57,7 +57,7 @@ $$
     <tr>
       <td>z</td>
       <td>输出</td>
-      <td>梯度计算结果输出（grad_input），shape与x一致。</td>
+      <td>梯度计算结果输出（grad_input），shape为x与y按广播规则得到的结果。</td>
       <td>fp32/fp16/bf16/int32/uint8/int8</td>
       <td>ND</td>
     </tr>
@@ -65,9 +65,9 @@ $$
 
 ## 约束说明
 
-1. 输入 `x`、`y` 及输出 `z` 的数据类型必须一致，支持 fp32、fp16、bf16。
-2. 输入 `y` 支持与 `x` shape 完全相同，或作为单元素标量广播到 `x` 的 shape。
-3. 输出 `z` 的 shape 与输入 `x` 一致。
+1. 输入 `x`、`y` 及输出 `z` 的数据类型必须一致，支持 fp32、fp16、bf16、int32、uint8、int8。
+2. 输入 `x` 和 `y` 的 shape 按 NumPy 广播规则对齐：从末维向前比较，各维相等或至少一方为 1；单元素标量可广播到任意兼容 shape。广播结果的维度数不超过 8。
+3. 输出 `z` 的 shape 为 `x` 与 `y` 广播后的结果 shape。
 
 ## 调用说明
 
