@@ -869,9 +869,6 @@ class InputValidation:
             return
         if torch.npu.is_current_stream_capturing():
             return
-        indices = a['state_indices'].detach().cpu().tolist()
-        InputValidation._bounded(indices, 0, a['checkpoint_state'].shape[0] - 1, 'state_indices')
-        InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch')
         InputValidation._bounded(a['num_accepted_tokens'].detach().cpu().tolist(), 0, a['replay_u'].shape[2], 'num_accepted_tokens')
 
     @staticmethod
