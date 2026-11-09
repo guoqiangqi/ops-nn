@@ -374,10 +374,6 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((numGroupsLocal * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
-    if (hasScale_ && !hasGroupList_ && xDtype_ == ge::DT_BF16) {
-        tmpBuffer += VREG_BYTES;
-    }
-
     // 动态模板使用 4 个输入、3 个输出缓冲；静态模板使用 4 个输入、2
     // 个输出缓冲，延后一块写回。分别计算预算，避免静态路径多预留一个输出缓冲。
     const int64_t xBufferNum = 4;
