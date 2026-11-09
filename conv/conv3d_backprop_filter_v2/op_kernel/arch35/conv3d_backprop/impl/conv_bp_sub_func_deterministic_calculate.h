@@ -358,6 +358,134 @@ static __aicore__ inline void DeterministicAddFlat(Intf* self, const GlobalTenso
     GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(mte2ToVec0);
     UBRearrange2Gm(self, output, deterShape);
 }
+
+// 4叉树仅对大addNum(>4)场景生效: 树深减半(log4 vs log2), 逐级全核BarrierVector与GM往返次数减半,
+// 代价是L1合并核需串行读至多4个CUBE槽位, 960的DDR带宽(约7.5T)下读带宽充裕; 小addNum仍走扁平直读
+constexpr uint64_t QUAD_TREE_WAY = 4;
+constexpr uint64_t QUAD_TREE_CORE_NUM_THRESHOLD = 4; // 超过该累加核数启用4叉树
+
+static __aicore__ inline bool IsQuadTreeLoopEnd(const uint64_t coreAddCnt, const uint64_t deterAddCoreNum)
+{
+    return (coreAddCnt << 2) >= deterAddCoreNum;
+}
+
+// 4叉树单级合并: 树节点仍为物理核pair(2片MN切片, 与二叉树一致)。
+// L1(coreAddCnt==1): 自身槽位CUBE直读入vecOutBuf, 其余至多3个槽位CUBE读入middleBuf逐个累加;
+// Lk(>=4): 自身结果已在vecOutBuf, 依次读各子pair的VEC槽位逐个累加(奇数尾核子节点无VEC结果,
+// GetRdGmAddr自动回退CUBE槽位直读)。每份读入按32B对齐切2块流水, 尾块搬入与首块Add重叠。
+template <class Intf>
+static __aicore__ inline void QuadMergeLevel(Intf* self, const GlobalTensor<typename Intf::DstT>& userGm,
+                                             const uint64_t coreAddCnt, DeterMinisticShape& deterShape,
+                                             const bool writePartial)
+{
+    auto vecMiddleBuf = self->ctx.vecBuf_.template GetWithOffset<float>(VECTOR_UB_SIZE_HALF >> FLOAT_SHIFT_SIZE,
+                                                                        VECTOR_UB_SIZE_HALF);
+    const uint64_t mnSize = deterShape.mnSize[self->ctx.subCoreInx_];
+    constexpr uint64_t chunkAlign = AscendC::ONE_BLOCK_SIZE / sizeof(typename Intf::DstT);
+    const uint64_t chunkSize = (mnSize >= (chunkAlign << 1)) ? (((mnSize >> 1) / chunkAlign) * chunkAlign) : 0;
+    const uint64_t firstSize = (chunkSize == 0) ? mnSize : chunkSize;
+    const uint64_t tailSize = mnSize - firstSize;
+
+    DataCopyParams chunkParams0;
+    DataCopyParams chunkParams1;
+    chunkParams0.blockCount = 1;
+    chunkParams1.blockCount = 1;
+    chunkParams0.srcStride = 0;
+    chunkParams1.srcStride = 0;
+    chunkParams0.dstStride = 0;
+    chunkParams1.dstStride = 0;
+    chunkParams0.blockLen = Ceil(firstSize * sizeof(typename Intf::DstT), AscendC::ONE_BLOCK_SIZE);
+    chunkParams1.blockLen = Ceil(tailSize * sizeof(typename Intf::DstT), AscendC::ONE_BLOCK_SIZE);
+
+    AscendC::TEventID mte2ToVec0 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>();
+    AscendC::TEventID mte2ToVec1 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>();
+
+    const uint64_t selfBase = self->ctx.coreStartIndexTotal_ + self->ctx.deterAddCoreIndex_;
+    if (coreAddCnt == 1) { // L1: 自身槽位CUBE直读入vecOutBuf, 无需累加
+        uint64_t rdGmAddr = selfBase * CUBE_WORKSPACE + deterShape.addrOffset[self->ctx.subCoreInx_];
+        DataCopy(self->ctx.vecOutBuf_, userGm[rdGmAddr], chunkParams0);
+        if (tailSize > 0) {
+            DataCopy(self->ctx.vecOutBuf_[firstSize], userGm[rdGmAddr + firstSize], chunkParams1);
+        }
+    }
+
+    // 子节点: [selfBase+coreAddCnt, selfBase+coreAddCnt*4)与组内实际核数取交
+    uint64_t childEnd = selfBase + (coreAddCnt << 2);
+    uint64_t groupEnd = self->ctx.coreStartIndexTotal_ + self->ctx.deterAddCoreNum_;
+    childEnd = childEnd < groupEnd ? childEnd : groupEnd;
+    for (uint64_t childBase = selfBase + coreAddCnt; childBase < childEnd; childBase += coreAddCnt) {
+        PipeBarrier<PIPE_MTE2>(); // 上一子节点Add(middleBuf)完成后再覆写middleBuf
+        uint64_t rdGmAddr = 0;
+        if (coreAddCnt == 1) { // L1: 子槽位CUBE直读
+            rdGmAddr = childBase * CUBE_WORKSPACE + deterShape.addrOffset[self->ctx.subCoreInx_];
+        } else { // Lk: 子pair的VEC槽位(奇数尾核走CUBE)
+            rdGmAddr = GetRdGmAddr(self, childBase, deterShape);
+        }
+        DataCopy(vecMiddleBuf, userGm[rdGmAddr], chunkParams0);
+        SetFlag<HardEvent::MTE2_V>(mte2ToVec0);
+        if (tailSize > 0) {
+            DataCopy(vecMiddleBuf[firstSize], userGm[rdGmAddr + firstSize], chunkParams1);
+        }
+        SetFlag<HardEvent::MTE2_V>(mte2ToVec1);
+
+        WaitFlag<HardEvent::MTE2_V>(mte2ToVec0);
+        Add<float>(self->ctx.vecOutBuf_[0], self->ctx.vecOutBuf_[0], vecMiddleBuf[0], firstSize);
+        WaitFlag<HardEvent::MTE2_V>(mte2ToVec1);
+        if (tailSize > 0) {
+            Add<float>(self->ctx.vecOutBuf_[firstSize], self->ctx.vecOutBuf_[firstSize], vecMiddleBuf[firstSize],
+                       tailSize);
+        }
+    }
+
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(mte2ToVec1);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(mte2ToVec0);
+
+    if (writePartial) { // 退出核: 结果写回自身VEC槽位供上级合并核读取
+        VecUb2Gm(self, userGm, coreAddCnt, selfBase, deterShape);
+    }
+}
+
+// 4叉树(仅960大addNum): 每级合并4份结果, 合并核 = 折叠后addIndex % (4*coreAddCnt) == 0的pair;
+// L1非合并核(folded % 4 != 0)与奇数尾核槽位由L1合并核直读CUBE覆盖, 无产出仅逐级参与barrier;
+// 奇数尾核的槽位在更高层级经GetRdGmAddr的CUBE特判兜底
+template <class Intf>
+static __aicore__ inline void DeterministicAddQuadFunc(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
+                                                       const GlobalTensor<typename Intf::DstT>& userGm)
+{
+    uint64_t coreAddCnt = 1; // 层级基数: 1, 4, 16, ...
+    bool loopEndFlag = false;
+
+    DeterMinisticShape deterShape;
+    GetCutShape(self, deterShape);
+    InitSubCoreInx(self);
+    self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
+
+    if (IsCoreNonCalc(self, coreAddCnt, deterShape) || (self->ctx.deterAddCoreIndex_ % QUAD_TREE_WAY) != 0) {
+        loopEndFlag = true;
+    }
+
+    while (coreAddCnt < self->ctx.deterAddCoreNum_) {
+        if (loopEndFlag) {
+            if (!IsQuadTreeLoopEnd(coreAddCnt, self->ctx.deterAddCoreNum_)) {
+                BarrierVector();
+            }
+            coreAddCnt = (coreAddCnt << 2);
+            continue;
+        }
+        bool isFinalLevel = IsQuadTreeLoopEnd(coreAddCnt, self->ctx.deterAddCoreNum_);
+        // 本级合并后下一级(4*coreAddCnt)不再担任合并核: 本级末写回VEC槽位并退出, 仅参与后续barrier
+        bool isExitAfterMerge = (self->ctx.deterAddCoreIndex_ % (coreAddCnt << 4)) != 0;
+        QuadMergeLevel(self, userGm, coreAddCnt, deterShape, isExitAfterMerge && !isFinalLevel);
+        loopEndFlag = isExitAfterMerge;
+
+        if (isFinalLevel) { // 达到累加迭代次数，输出到GM
+            UBRearrange2Gm(self, output, deterShape);
+        } else {
+            BarrierVector();
+        }
+        coreAddCnt = (coreAddCnt << 2);
+    }
+}
 #endif
 
 template <class Intf>
@@ -383,6 +511,11 @@ static __aicore__ inline void DeterministicAddFunc(Intf* self, const GlobalTenso
         if (!loopEndFlag) {
             DeterministicAddFlat(self, output, userGm, deterShape);
         }
+        return;
+    }
+    // 960大addNum场景走4叉树: 树深/逐级barrier/GM往返次数减半
+    if (self->ctx.deterAddCoreNum_ > QUAD_TREE_CORE_NUM_THRESHOLD) {
+        DeterministicAddQuadFunc(self, output, userGm);
         return;
     }
 #endif
