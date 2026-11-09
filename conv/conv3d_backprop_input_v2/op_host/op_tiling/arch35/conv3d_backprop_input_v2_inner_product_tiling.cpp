@@ -1598,6 +1598,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     L0TilingParams l0Params;
     InitBaseMNK(l0Params);
 
+    // 基本块数不足以填满AICore时，按C0粒度收缩baseM/baseN，并在填满约束下最大化基本块
+    ShrinkBaseBlockForCoreFill(l0Params, static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w,
+                               static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d,
+                               static_cast<uint64_t>(runInfo_.real_g));
+
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
     if (!InitL1Params(l1Params, l0Params)) {
@@ -2420,6 +2425,90 @@ void Conv3DDXV2InnerProductTiling::LegalProtection(L1TilingParams& l1Params, L0T
         l1Params.bl1Pbuffer = DB_OFF;
         LegalProtection(l1Params, l0Params);
     }
+}
+
+bool Conv3DDXV2InnerProductTiling::ShrinkBaseBlockForCoreFill(L0TilingParams& l0Params, uint64_t hwI,
+                                                              uint64_t batchDepth, uint64_t groupCnt)
+{
+    if (coreNum_ <= 1 || isGetTilingFromRepo || enableLocalWSplit_ || tilingRunInfo_.enableC04Flag ||
+        tilingRunInfo_.enableSplitK || tilingRunInfo_.enableSmallKernel ||
+        tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.groups != 1 || runInfo_.real_g != 1 ||
+        runInfo_.offsetX != 0 || hwI == 0 || tilingRunInfo_.nValue == 0 || l0Params.baseM == 0 ||
+        l0Params.baseN == 0 || tilingRunInfo_.m0 == 0 || tilingRunInfo_.n0 == 0) {
+        return false;
+    }
+
+    const uint64_t coreNum = static_cast<uint64_t>(coreNum_);
+    const uint64_t parallelBase = batchDepth * groupCnt;
+    if (parallelBase == 0) {
+        return false;
+    }
+
+    auto calcTasks = [this, hwI, parallelBase](uint64_t blockM, uint64_t blockN) -> uint64_t {
+        return parallelBase * Ops::Base::CeilDiv(hwI, blockM) *
+               Ops::Base::CeilDiv(tilingRunInfo_.nValue, blockN);
+    };
+
+    const uint64_t minM = static_cast<uint64_t>(tilingRunInfo_.m0);
+    const uint64_t minN = static_cast<uint64_t>(tilingRunInfo_.n0);
+    const uint64_t originM = static_cast<uint64_t>(l0Params.baseM) / minM * minM;
+    const uint64_t originN = static_cast<uint64_t>(l0Params.baseN) / minN * minN;
+    if (originM == 0 || originN == 0 || calcTasks(originM, originN) >= coreNum) {
+        return false;
+    }
+
+    const bool cheaperShrinkIsM = tilingRunInfo_.nValue < hwI;
+    uint64_t bestM = originM;
+    uint64_t bestN = originN;
+    uint64_t bestArea = 0;
+    uint64_t bestRounds = 0;
+    bool filled = false;
+
+    for (uint64_t candN = originN;; candN = std::max(minN, (candN >> 1) / minN * minN)) {
+        for (uint64_t candM = originM;; candM = std::max(minM, (candM >> 1) / minM * minM)) {
+            const uint64_t tasks = calcTasks(candM, candN);
+            if (tasks >= coreNum) {
+                const uint64_t rounds = Ops::Base::CeilDiv(tasks, coreNum);
+                const uint64_t area = candM * candN;
+                const uint64_t cost = rounds * area;
+                const uint64_t bestCost = bestRounds * bestArea;
+                const bool betterTie = cheaperShrinkIsM ? (candN > bestN) : (candM > bestM);
+                const bool better = !filled || cost < bestCost || (cost == bestCost && area > bestArea) ||
+                                    (cost == bestCost && area == bestArea && betterTie);
+                if (better) {
+                    bestM = candM;
+                    bestN = candN;
+                    bestArea = area;
+                    bestRounds = rounds;
+                    filled = true;
+                }
+            }
+            if (candM <= minM) {
+                break;
+            }
+        }
+        if (candN <= minN) {
+            break;
+        }
+    }
+
+    if (!filled || (bestM == originM && bestN == originN)) {
+        return false;
+    }
+
+    const uint32_t oldBaseM = l0Params.baseM;
+    const uint32_t oldBaseN = l0Params.baseN;
+    l0Params.baseM = static_cast<uint32_t>(bestM);
+    l0Params.baseN = static_cast<uint32_t>(bestN);
+    UpdateL0CBufferMode(l0Params);
+
+    OP_LOGW(opName_,
+            "Fill cores by shrinking base block: baseM %u->%u, baseN %u->%u, tasks %lu->%lu, coreNum %d, nValue %lu, "
+            "hwI %lu, cl0Pbuffer %u",
+            oldBaseM, l0Params.baseM, oldBaseN, l0Params.baseN, static_cast<uint64_t>(calcTasks(originM, originN)),
+            static_cast<uint64_t>(calcTasks(bestM, bestN)), coreNum_, tilingRunInfo_.nValue, hwI,
+            static_cast<uint32_t>(l0Params.cl0Pbuffer));
+    return true;
 }
 
 void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreParams, L0TilingParams& l0Params,

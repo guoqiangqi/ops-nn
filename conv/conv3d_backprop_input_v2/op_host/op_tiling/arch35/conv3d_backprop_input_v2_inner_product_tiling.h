@@ -254,6 +254,7 @@ private:
     void ShrinkBasicBlock(L1TilingParams& l1Params, L0TilingParams& l0Params);
     ge::graphStatus GetLargeHkWkTilingMode();
     ge::graphStatus CalcKSegment();
+    bool ShrinkBaseBlockForCoreFill(L0TilingParams& l0Params, uint64_t hwI, uint64_t batchDepth, uint64_t groupCnt);
     uint32_t CalculateMaxBaseM(uint32_t baseN);
     void AdjustBaseMWhenSmallN(uint32_t& baseM, uint32_t baseN, const L0TilingParams& l0Params,
                                const TilingRunInfo& tilingRunInfo);
