@@ -150,7 +150,8 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Init(GM_
     coreGroupMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE),
                                     groupStride_ * totalCoreNum_);
 
-    pipe_.InitBuffer(inQueueX_, BUFFER_NUM, ubFactor_ * sizeof(T));
+    constexpr int64_t firstPassTileRatio = IsSameType<T, bfloat16_t>::value ? 2 : 1;
+    pipe_.InitBuffer(inQueueX_, BUFFER_NUM, firstPassTileRatio * ubFactor_ * sizeof(T));
     pipe_.InitBuffer(outQueueY_, OUTPUT_BUFFER_NUM, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, sizeof(float));
     pipe_.InitBuffer(maxBuf_, groupStride_ * sizeof(float));
@@ -179,10 +180,12 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
 
     // The host schedule is shared by pass1, merge prefetch and pass2.
     const int64_t segStart = coreStart_;
-    const int64_t ubFactor = ubFactor_;
-    const int64_t loopNum = loopNum_;
-    const int64_t loopTail = loopTail_;
-    const int64_t tileCount = tileCount_;
+    constexpr bool largeFirstPass = !Reverse && IsSameType<T, bfloat16_t>::value;
+    const int64_t ubFactor = largeFirstPass ? 2 * ubFactor_ : ubFactor_;
+    const int64_t blockLen = coreIdx_ < actualCoreNum_ - blockTailCoreNum_ ? blockFactor_ : blockTailFactor_;
+    const int64_t loopNum = largeFirstPass ? blockLen / ubFactor : loopNum_;
+    const int64_t loopTail = largeFirstPass ? blockLen % ubFactor : loopTail_;
+    const int64_t tileCount = loopNum + (loopTail != 0);
 
     if constexpr (!Reverse && IsSameType<T, bfloat16_t>::value) {
         tileMaxCount_ = 0;
