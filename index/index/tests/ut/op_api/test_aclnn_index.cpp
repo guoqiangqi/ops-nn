@@ -121,6 +121,24 @@ TEST_F(l2_index_test, l2_test_success_multi_indices_aicpu)
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
+TEST_F(l2_index_test, l2_test_failed_indices_count_exceeds_self_rank)
+{
+    vector<int64_t> self_shape = {30};
+    vector<int64_t> indices_shape = {5};
+    vector<int64_t> out_shape = {{5}};
+
+    auto self_desc = TensorDesc(self_shape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 4);
+    auto indices_desc = TensorDesc(indices_shape, ACL_INT64, ACL_FORMAT_ND).ValueRange(1, 25);
+    auto tensor_list_desc = TensorListDesc({indices_desc, indices_desc});
+    auto out_desc = TensorDesc(out_shape, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnIndex, INPUT(self_desc, tensor_list_desc), OUTPUT(out_desc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_index_test, l2_test_success_fp16)
 {
     vector<int64_t> self_shape = {30, 10};

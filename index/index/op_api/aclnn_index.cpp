@@ -161,20 +161,25 @@ static bool CheckFormat(const aclTensor* self, const aclTensorList* indices, con
     return true;
 }
 
-static void CheckShape(const aclTensor* self, const aclTensorList* indices)
+static bool CheckShape(const aclTensor* self, const aclTensorList* indices)
 {
     // 索引个数不能大于self维度数量
     size_t indicesSize = indices->Size();
     size_t selfDimNum = self->GetViewShape().GetDimNum();
     bool indicesSizeInvalidForZero = (selfDimNum == 0 && indicesSize > 1);
     if (indicesSizeInvalidForZero) {
-        OP_LOGW("when self dim nums is 0, indices size must be 1 but got %zu", indicesSize);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when self dim nums is 0, indices size must be at most 1 but got %zu",
+                indicesSize);
+        return false;
     }
     bool indicesSizeInvalid = (selfDimNum > 0 && indicesSize > selfDimNum);
     if (indicesSizeInvalid) {
-        OP_LOGW("indices size must not be greater than self dim nums, but got indices size %zu and self dim nums %zu",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "indices size must not be greater than self dim nums, but got indices size %zu and self dim nums %zu",
                 indicesSize, selfDimNum);
+        return false;
     }
+    return true;
 }
 
 static inline bool CheckShapeDim(const aclTensor* self, const aclTensorList* indices)
@@ -198,7 +203,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indic
     // 3. 检查格式是否支持
     CHECK_RET(CheckFormat(self, indices, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查shape是否支持
-    CheckShape(self, indices);
+    CHECK_RET(CheckShape(self, indices), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShapeDim(self, indices), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
