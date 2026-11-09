@@ -530,7 +530,7 @@ ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
     tilingData_->tensorTailTileCount = 0;
     tilingData_->tensorTailCoreStart = 0;
     tilingData_->tensorBf16TileMaxBufferSize = 0;
-    if (!hasScale_ && !hasGroupList_) {
+    if (!hasGroupList_) {
         OP_CHECK_IF((ubFactor_ <= 0), OP_LOGE(context_->GetNodeName(), "Invalid tensor tile size."),
                     return ge::GRAPH_FAILED);
         // Quotient/remainder form avoids ceil-add overflow and keeps large
