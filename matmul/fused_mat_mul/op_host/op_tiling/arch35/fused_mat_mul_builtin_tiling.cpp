@@ -473,6 +473,18 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateDtype()
 // ====== Phase 8: ValidateMatrixBatchInfo (A5 Relu supports merging all x1 batch axes into M) ======
 ge::graphStatus FusedMatMulBuiltInTiling::ValidateMatrixBatchInfo()
 {
+    // Check before batch axes can be merged into M; 3D inputs with batch=1 remain valid.
+    if (opType_ == "16cast32" && (batchInfo_.batchA != 1UL || batchInfo_.batchB != 1UL || batchInfo_.batchC != 1UL)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args_.opName, "x1, x2, y",
+            Ops::NN::FormatString("%s, %s, %s",
+                                  Ops::Base::ToString(context_->GetInputShape(INPUT_X1_IDX)->GetOriginShape()).c_str(),
+                                  Ops::Base::ToString(context_->GetInputShape(INPUT_X2_IDX)->GetOriginShape()).c_str(),
+                                  Ops::Base::ToString(context_->GetOutputShape(0)->GetOriginShape()).c_str())
+                .c_str(),
+            "16cast32 requires the effective batch of x1, x2 and y to be 1");
+        return ge::GRAPH_FAILED;
+    }
     if (arch_ != NpuArch::DAV_RESV && !(IsDav3510Series(arch_) && CanReluMergeBatchAndMAxis(context_))) {
         const auto& aShape = context_->GetInputShape(0)->GetOriginShape();
         const auto& bShape = context_->GetInputShape(1)->GetOriginShape();
