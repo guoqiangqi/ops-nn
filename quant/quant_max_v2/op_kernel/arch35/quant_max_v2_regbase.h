@@ -776,6 +776,9 @@ private:
     int64_t tileMaxCount_ = 0;
     // 记录 MergeScale 中已预取的第二遍倒序块数。
     int64_t kIssued_ = 0;
+    // 保留首遍最后一块原始X，第二遍倒序直接消费，避免一次GM重读。
+    LocalTensor<T> retainedTail_;
+    bool retainedTailValid_ = false;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -955,7 +958,17 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
         return;
     }
 
-    LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
+    LocalTensor<T> xLocal;
+    if constexpr (WriteY && IsSameType<T, bfloat16_t>::value) {
+        if (retainedTailValid_) {
+            xLocal = retainedTail_;
+            retainedTailValid_ = false;
+        } else {
+            xLocal = inQueueX_.template DeQue<T>();
+        }
+    } else {
+        xLocal = inQueueX_.template DeQue<T>();
+    }
     LocalTensor<U> outLocal;
     __ubuf__ U* outAddr = nullptr;
     if constexpr (WriteY) {
@@ -999,7 +1012,12 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
         static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vlB16);
 
     ++tileMaxCount_;
-    inQueueX_.FreeTensor(xLocal);
+    if (tileMaxCount_ == tileCount_) {
+        retainedTail_ = xLocal;
+        retainedTailValid_ = true;
+    } else {
+        inQueueX_.FreeTensor(xLocal);
+    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -1056,8 +1074,8 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
         const int64_t loopTailN2 = loopTail_;
         const int64_t tileCountN2 = tileCount_;
         constexpr int64_t kPrefetchDepth = BUFFER_NUM - 1;
-        kIssued_ = 0;
-        for (int64_t s = 0; s < tileCountN2 && s < kPrefetchDepth; ++s) {
+        kIssued_ = retainedTailValid_ ? 1 : 0;
+        for (int64_t s = kIssued_; s < tileCountN2 && s < kPrefetchDepth; ++s) {
             const int64_t seedIdx = tileCountN2 - 1 - s;
             const int64_t seedLen = (seedIdx == loopNumN2 && loopTailN2 != 0) ? loopTailN2 : ubFactor_;
             CopyInX(seedLen, coreStartN2 + seedIdx * ubFactor_);
