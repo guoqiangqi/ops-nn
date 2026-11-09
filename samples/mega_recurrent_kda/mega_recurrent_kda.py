@@ -197,11 +197,6 @@ class InputValidation:
         return {name: value for name, value in a.items() if isinstance(value, torch.Tensor)}
 
     @staticmethod
-    def _bounded(values, low, high, name, message=None):
-        if any((v < low or v > high for v in values)):
-            raise ValueError(message or f'{name} values must be in [{low},{high}]')
-
-    @staticmethod
     def validate_mega_values(a):
         batch = a['state_indices'].numel()
         x = a['hidden_states']
@@ -218,11 +213,6 @@ class InputValidation:
         lengths = [y - x for x, y in zip(prefix, prefix[1:])]
         InputValidation.require(max(lengths) <= a['replay_u'].shape[2], 'replay S capacity must cover every sequence length')
         InputValidation.require(max(lengths) + 2 <= a['conv_state'].shape[1], 'conv_state L must cover every sequence length + 2')
-        indices = a['state_indices'].detach().cpu().tolist()
-        InputValidation._bounded(indices, 0, a['conv_state'].shape[0] - 1, 'state_indices')
-        InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch, including slot 0')
-        counts = a['conv_num_accepted_tokens'].detach().cpu().tolist()
-        InputValidation._bounded(counts, 0, a['conv_state'].shape[1] - 2, 'conv_num_accepted_tokens')
         return prefix
 
     @staticmethod
