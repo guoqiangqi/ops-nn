@@ -1,3 +1,13 @@
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """PyTorch binding for aclnnQuantMaxV2, exposed as quant_max."""
 
 import torch
@@ -30,13 +40,17 @@ class QuantMaxV2OpBuilder(OpBuilder):
 
     def register_meta(self):
         @impl(get_as_library(), "quant_max", "Meta")
-        def meta(x, scale=None, group_list=None, *, round_mode, dst_type, dst_type_max=15.0):
+        def meta(
+            x, scale=None, group_list=None, *, round_mode, dst_type, dst_type_max=15.0
+        ):
             torch._check(x.dim() >= 2 and x.dim() <= 8, lambda: "x rank must be 2..8")
             torch._check(dst_type in _OUTPUT_DTYPES, lambda: "unsupported dst_type")
             groups = 1 if group_list is None else group_list.numel()
-            return (torch.empty_like(x, dtype=_OUTPUT_DTYPES[dst_type]),
-                    x.new_empty((groups,), dtype=torch.float32) if scale is None else None,
-                    x.new_empty((groups,)))
+            return (
+                torch.empty_like(x, dtype=_OUTPUT_DTYPES[dst_type]),
+                x.new_empty((groups,), dtype=torch.float32) if scale is None else None,
+                x.new_empty((groups,)),
+            )
 
 
 _builder = QuantMaxV2OpBuilder()
@@ -44,7 +58,9 @@ _builder._ensure_initialized()
 
 
 @impl(get_as_library(), "quant_max", "PrivateUse1")
-def quant_max(x, scale=None, group_list=None, *, round_mode, dst_type, dst_type_max=15.0):
+def quant_max(
+    x, scale=None, group_list=None, *, round_mode, dst_type, dst_type_max=15.0
+):
     """Quantize per tensor or per group; None scale selects dynamic mode.
 
     scale is the multiplicative inverse of the conventional quantization scale.

@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software and you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You should refer to the License for details on how to use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -40,8 +40,8 @@ class QuantMaxV2DynamicTensorRegbase : public QuantMaxV2Base<T, U, RoundMode> {
 public:
     __aicore__ inline explicit QuantMaxV2DynamicTensorRegbase(const QuantMaxV2TilingData* tilingData)
         : tilingData_(tilingData){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
-                                GM_ADDR yScale, GM_ADDR workspace);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
+                                GM_ADDR workspace);
     template <bool Reverse>
     __aicore__ inline void Process();
     __aicore__ inline void MergeScale();
@@ -99,6 +99,10 @@ private:
     int64_t blockTailCoreNum_;
     int64_t blockFactor_;
     int64_t blockTailFactor_;
+    int64_t coreStart_ = 0;
+    int64_t loopNum_ = 0;
+    int64_t loopTail_ = 0;
+    int64_t tileCount_ = 0;
     int64_t tileMaxCount_ = 0;
     // N-2T: number of pass2 reverse seeds already issued inside MergeScale.
     int64_t kIssued_ = 0;
@@ -106,9 +110,8 @@ private:
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale,
-                                                                                    GM_ADDR groupList, GM_ADDR y,
-                                                                                    GM_ADDR amax, GM_ADDR yScale,
-                                                                                    GM_ADDR workspace)
+                                                                             GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
+                                                                             GM_ADDR yScale, GM_ADDR workspace)
 {
     (void)scale;
     (void)groupList;
@@ -124,6 +127,20 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Init(GM_
     blockFactor_ = tilingData_->blockFactor;
     blockTailFactor_ = tilingData_->blockTailFactor;
     vectorLength_ = VF_BYTES / sizeof(float);
+    if (coreIdx_ < actualCoreNum_) {
+        const int64_t normalCoreNum = actualCoreNum_ - blockTailCoreNum_;
+        if (coreIdx_ < normalCoreNum) {
+            coreStart_ = coreIdx_ * blockFactor_;
+            loopNum_ = tilingData_->tensorBlockLoopNum;
+            loopTail_ = tilingData_->tensorBlockLoopTail;
+            tileCount_ = tilingData_->tensorBlockTileCount;
+        } else {
+            coreStart_ = tilingData_->tensorTailCoreStart + (coreIdx_ - normalCoreNum) * blockTailFactor_;
+            loopNum_ = tilingData_->tensorTailLoopNum;
+            loopTail_ = tilingData_->tensorTailLoopTail;
+            tileCount_ = tilingData_->tensorTailTileCount;
+        }
+    }
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
@@ -139,15 +156,7 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Init(GM_
     pipe_.InitBuffer(maxBuf_, groupStride_ * sizeof(float));
     pipe_.InitBuffer(yScaleBuf_, groupStride_ * sizeof(float));
     if constexpr (IsSameType<T, bfloat16_t>::value) {
-        // Scene 1: one segment per core — tile count only, no group add-on.
-        const int64_t maxCoreElements = tilingData_->blockFactor;
-        const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + 1;
-        int64_t tileCapacity = ((maxTileCount + VF_BYTES / sizeof(uint16_t) - 1) / (VF_BYTES / sizeof(uint16_t))) *
-                               (VF_BYTES / sizeof(uint16_t));
-        if (tileCapacity == 0) {
-            tileCapacity = VF_BYTES / sizeof(uint16_t);
-        }
-        pipe_.InitBuffer(bf16TileMaxBuf_, tileCapacity * sizeof(uint16_t));
+        pipe_.InitBuffer(bf16TileMaxBuf_, tilingData_->tensorBf16TileMaxBufferSize);
     }
     pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
     pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE, groupStride_ * sizeof(T));
@@ -168,23 +177,12 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
 
     scaleLocal_ = scaleBuf_.Get<float>();
 
-    int64_t coreStart = 0;
-    int64_t blockLen = 0;
-    if (coreIdx_ < actualCoreNum_ - blockTailCoreNum_) {
-        blockLen = blockFactor_;
-        coreStart = coreIdx_ * blockLen;
-    } else {
-        blockLen = blockTailFactor_;
-        coreStart = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_ +
-                    (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockLen;
-    }
-
-    // Scene 1: the whole core block is one segment — no group walk.
-    const int64_t segStart = coreStart;
-    const int64_t segLen = blockLen;
+    // The host schedule is shared by pass1, merge prefetch and pass2.
+    const int64_t segStart = coreStart_;
     const int64_t ubFactor = ubFactor_;
-    const int64_t loopNum = segLen / ubFactor;
-    const int64_t loopTail = segLen % ubFactor;
+    const int64_t loopNum = loopNum_;
+    const int64_t loopTail = loopTail_;
+    const int64_t tileCount = tileCount_;
 
     if constexpr (!Reverse && IsSameType<T, bfloat16_t>::value) {
         tileMaxCount_ = 0;
@@ -197,7 +195,6 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
         // buffers than prefetchDepth + 1 the extra AllocTensor deadlocks.
         constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
         constexpr int64_t outputDelay = OUTPUT_BUFFER_NUM - 1;
-        const int64_t tileCount = loopNum + (loopTail != 0);
         if (tileCount != 0) {
             const int64_t lastTile = tileCount - 1;
             // N-2T: revSeed starts from kIssued_ — tiles already pre-seeded
@@ -229,7 +226,6 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
         }
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
-        const int64_t tileCount = loopNum + (loopTail != 0);
         for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
             const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
             CopyInX(tileLen, segStart + i * ubFactor);
@@ -247,7 +243,6 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
         // the bf16 and reverse paths (buffers are already allocated 4-deep,
         // the old depth-1 lookahead paid for 4 slots and used 2).
         constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
-        const int64_t tileCount = loopNum + (loopTail != 0);
         for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
             const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
             CopyInX(tileLen, segStart + i * ubFactor);
@@ -323,14 +318,13 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Finalize
     // No scalar V_S drain: cross-VF UB store->load ordering is guaranteed on
     // the vector pipe (same rationale as the group base).
     asc_vf_call<GroupedQuantBf16GroupMaxVf<T, U, RoundMode>>(
-        (__ubuf__ uint16_t*)bf16TileMaxBuf_.Get<uint16_t>().GetPhyAddr(),
-        (__ubuf__ float*)maxLocal_.GetPhyAddr(), count, vlB16);
+        (__ubuf__ uint16_t*)bf16TileMaxBuf_.Get<uint16_t>().GetPhyAddr(), (__ubuf__ float*)maxLocal_.GetPhyAddr(),
+        count, vlB16);
     tileMaxCount_ = 0;
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::ComputeDynamicBf16Max(
-    int64_t dataCount)
+__aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -344,8 +338,7 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::ComputeD
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::CopyInX(int64_t xLen,
-                                                                                       int64_t xInOffset)
+__aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
@@ -366,8 +359,7 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::CopyInX(
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen,
-                                                                                        int64_t yOutOffset)
+__aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen, int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
     if (yLen == ubFactor_) {
@@ -404,20 +396,10 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
     // only 2KB (vs 98KB), the merge window MTE2 is idle, no bandwidth
     // contention with pass2 prefetch exists.
     if (coreIdx_ < actualCoreNum_) {
-        int64_t coreStartN2 = 0;
-        int64_t blockLenN2 = 0;
-        if (coreIdx_ < actualCoreNum_ - blockTailCoreNum_) {
-            blockLenN2 = blockFactor_;
-            coreStartN2 = coreIdx_ * blockLenN2;
-        } else {
-            blockLenN2 = blockTailFactor_;
-            coreStartN2 = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_ +
-                          (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockLenN2;
-        }
-        const int64_t segLenN2 = blockLenN2;
-        const int64_t loopNumN2 = segLenN2 / ubFactor_;
-        const int64_t loopTailN2 = segLenN2 % ubFactor_;
-        const int64_t tileCountN2 = loopNumN2 + (loopTailN2 != 0);
+        const int64_t coreStartN2 = coreStart_;
+        const int64_t loopNumN2 = loopNum_;
+        const int64_t loopTailN2 = loopTail_;
+        const int64_t tileCountN2 = tileCount_;
         constexpr int64_t kPrefetchDepth = BUFFER_NUM - 1;
         kIssued_ = 0;
         for (int64_t s = 0; s < tileCountN2 && s < kPrefetchDepth; ++s) {
@@ -433,9 +415,9 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
     // The padded lanes of every core's single-group maximum are zero.
     // Reduce the contiguous core-by-group buffer instead of reading one
     // strided value per core with scalar GetValue.
-    asc_vf_call<GroupedQuantMergeSingleGroupVf>(
-        (__ubuf__ float*)groupMax.GetPhyAddr(), (__ubuf__ float*)merged.GetPhyAddr(),
-        static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
+    asc_vf_call<GroupedQuantMergeSingleGroupVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+                                                (__ubuf__ float*)merged.GetPhyAddr(),
+                                                static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
     int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
     SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
     WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
@@ -482,9 +464,9 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::EmitYSca
     // T-2: one named VF; amax is a max of absolute values, so clamping at
     // zero is the only special case; dstTypeMax <= 0 yields all zeros.
     if (tilingData_->dstTypeMax > 0.0f) {
-        asc_vf_call<GroupedQuantEmitYScaleVf<T, U, RoundMode>>(
-            (__ubuf__ float*)merged.GetPhyAddr(), (__ubuf__ float*)yScale.GetPhyAddr(), 1,
-            1.0f / tilingData_->dstTypeMax, vectorLength_);
+        asc_vf_call<GroupedQuantEmitYScaleVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
+                                                               (__ubuf__ float*)yScale.GetPhyAddr(), 1,
+                                                               1.0f / tilingData_->dstTypeMax, vectorLength_);
     } else {
         Duplicate<float>(yScale, 0.0f, 1);
     }

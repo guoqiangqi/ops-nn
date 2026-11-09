@@ -108,7 +108,8 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
     // Rank and emptiness are reported separately so a rank error is not
     // misreported as "empty"
     if (scale != nullptr && scale->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(K_OP_NAME, "scale", std::to_string(scale->GetViewShape().GetDimNum()).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(K_OP_NAME, "scale",
+                                                 std::to_string(scale->GetViewShape().GetDimNum()).c_str(),
                                                  "scale must be rank one [num_groups]");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -126,22 +127,21 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
     // groupList shape check: must be [num_groups]; empty tensors are rejected.
     // Rank and emptiness are reported separately (same as scale)
     if (groupList != nullptr && groupList->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            K_OP_NAME, "groupList", std::to_string(groupList->GetViewShape().GetDimNum()).c_str(),
-            "groupList must be rank one [num_groups]");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(K_OP_NAME, "groupList",
+                                                 std::to_string(groupList->GetViewShape().GetDimNum()).c_str(),
+                                                 "groupList must be rank one [num_groups]");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (groupList != nullptr && groupList->IsEmpty()) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "groupList", "empty", "groupList does not support empty tensor");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "groupList", "empty",
+                                              "groupList does not support empty tensor");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
     const auto groups = groupList == nullptr ? 1 : groupList->GetViewShape().GetDim(0);
-    if (groups < 1 || groups > MAX_GROUP_NUM ||
-        (scale != nullptr && scale->GetViewShape().GetDim(0) != groups)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            K_OP_NAME, "groups", std::to_string(groups).c_str(),
-            "group count must be in [1, 384] and scale length must equal groups");
+    if (groups < 1 || groups > MAX_GROUP_NUM || (scale != nullptr && scale->GetViewShape().GetDim(0) != groups)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "groups", std::to_string(groups).c_str(),
+                                              "group count must be in [1, 384] and scale length must equal groups");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -199,8 +199,7 @@ static aclnnStatus CheckRoundMode(int64_t dstType, const char* roundMode)
 // 5. Output parameter checks (y, amax, yScaleOutOptional)
 // amax is mandatory with shape [num_groups]; yScaleOutOptional is only emitted in dynamic mode
 static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupList, bool isDynamic, int64_t dstType,
-                                     const aclTensor* y, const aclTensor* amaxOut,
-                                     const aclTensor* yScaleOutOptional)
+                                     const aclTensor* y, const aclTensor* amaxOut, const aclTensor* yScaleOutOptional)
 {
     // y dtype check: must correspond to dstType
     auto expectedYDtype = GetOutputDtype(dstType);
@@ -288,12 +287,13 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const
 }
 
 aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,
-                                                   const aclTensor* groupListOptional, const char* roundMode,
-                                                   int64_t dstType, float dstTypeMax, const aclTensor* yOut,
-                                                   const aclTensor* amaxOut, const aclTensor* yScaleOutOptional,
-                                                   uint64_t* workspaceSize, aclOpExecutor** executor)
+                                            const aclTensor* groupListOptional, const char* roundMode, int64_t dstType,
+                                            float dstTypeMax, const aclTensor* yOut, const aclTensor* amaxOut,
+                                            const aclTensor* yScaleOutOptional, uint64_t* workspaceSize,
+                                            aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnQuantMaxV2, DFX_IN(x, xScaleOptional, groupListOptional, roundMode, dstType, dstTypeMax), DFX_OUT(yOut, amaxOut, yScaleOutOptional));
+    L2_DFX_PHASE_1(aclnnQuantMaxV2, DFX_IN(x, xScaleOptional, groupListOptional, roundMode, dstType, dstTypeMax),
+                   DFX_OUT(yOut, amaxOut, yScaleOutOptional));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -308,8 +308,8 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor*
     auto scaleContiguous = xScaleOptional == nullptr ? nullptr : l0op::Contiguous(xScaleOptional, uniqueExecutor.get());
     CHECK_RET(xScaleOptional == nullptr || scaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto groupListContiguous =
-        groupListOptional == nullptr ? nullptr : l0op::Contiguous(groupListOptional, uniqueExecutor.get());
+    auto groupListContiguous = groupListOptional == nullptr ? nullptr :
+                                                              l0op::Contiguous(groupListOptional, uniqueExecutor.get());
     CHECK_RET(groupListOptional == nullptr || groupListContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto yContiguous = l0op::Contiguous(yOut, uniqueExecutor.get());
@@ -318,16 +318,14 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor*
     auto amaxContiguous = l0op::Contiguous(amaxOut, uniqueExecutor.get());
     CHECK_RET(amaxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto yScaleContiguous =
-        yScaleOutOptional == nullptr
-            ? uniqueExecutor->AllocTensor(op::Shape({0}), DataType::DT_FLOAT, op::Format::FORMAT_ND)
-            : l0op::Contiguous(yScaleOutOptional, uniqueExecutor.get());
+    auto yScaleContiguous = yScaleOutOptional == nullptr ?
+                                uniqueExecutor->AllocTensor(op::Shape({0}), DataType::DT_FLOAT, op::Format::FORMAT_ND) :
+                                l0op::Contiguous(yScaleOutOptional, uniqueExecutor.get());
     CHECK_RET(yScaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // roundMode was validated in CheckParams; use it directly
-    auto opResult = l0op::QuantMaxV2(xContiguous, scaleContiguous, groupListContiguous, roundMode, dstType,
-                                            dstTypeMax, yContiguous, amaxContiguous, yScaleContiguous,
-                                            uniqueExecutor.get());
+    auto opResult = l0op::QuantMaxV2(xContiguous, scaleContiguous, groupListContiguous, roundMode, dstType, dstTypeMax,
+                                     yContiguous, amaxContiguous, yScaleContiguous, uniqueExecutor.get());
     CHECK_RET(opResult[0] != nullptr && opResult[1] != nullptr && opResult[2] != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto yComputeOut = opResult[0];

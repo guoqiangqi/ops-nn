@@ -20,25 +20,28 @@ namespace l0op {
 
 OP_TYPE_REGISTER(QuantMaxV2);
 
-const std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM> QuantMaxV2AiCore(
-    const aclTensor* x, const aclTensor* scale, const aclTensor* groupList,
-    const char* roundMode, int64_t dstType, float dstTypeMax,
-    const aclTensor* y, const aclTensor* amax, const aclTensor* yScaleOutOptional, aclOpExecutor* executor)
+const std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM> QuantMaxV2AiCore(const aclTensor* x, const aclTensor* scale,
+                                                                    const aclTensor* groupList, const char* roundMode,
+                                                                    int64_t dstType, float dstTypeMax,
+                                                                    const aclTensor* y, const aclTensor* amax,
+                                                                    const aclTensor* yScaleOutOptional,
+                                                                    aclOpExecutor* executor)
 {
     L0_DFX(QuantMaxV2AiCore, x, scale, groupList, roundMode, dstType, dstTypeMax, y, amax, yScaleOutOptional);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(QuantMaxV2, OP_INPUT(x, scale, groupList), OP_OUTPUT(y, amax, yScaleOutOptional),
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(QuantMaxV2, OP_INPUT(x, scale, groupList),
+                                           OP_OUTPUT(y, amax, yScaleOutOptional),
                                            OP_ATTR(roundMode, dstType, dstTypeMax));
     OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "QuantMaxV2AiCore failed."),
              return (std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM>{nullptr, nullptr, nullptr}));
-    return std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM>{const_cast<aclTensor*>(y), const_cast<aclTensor*>(amax), const_cast<aclTensor*>(yScaleOutOptional)};
+    return std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM>{const_cast<aclTensor*>(y), const_cast<aclTensor*>(amax),
+                                                        const_cast<aclTensor*>(yScaleOutOptional)};
 }
 
 const std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM> QuantMaxV2(const aclTensor* x, const aclTensor* scale,
-                                                                        const aclTensor* groupList,
-                                                                        const char* roundMode, int64_t dstType, float dstTypeMax,
-                                                                        const aclTensor* y, const aclTensor* amax,
-                                                                        const aclTensor* yScaleOutOptional,
-                                                                        aclOpExecutor* executor)
+                                                              const aclTensor* groupList, const char* roundMode,
+                                                              int64_t dstType, float dstTypeMax, const aclTensor* y,
+                                                              const aclTensor* amax, const aclTensor* yScaleOutOptional,
+                                                              aclOpExecutor* executor)
 {
     return QuantMaxV2AiCore(x, scale, groupList, roundMode, dstType, dstTypeMax, y, amax, yScaleOutOptional, executor);
 }

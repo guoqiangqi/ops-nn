@@ -107,8 +107,9 @@ static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
     // shape pointer may be null and only the dynamic path materializes it.
     if (outputYScaleShape != nullptr) {
         outputYScaleShape->SetDimNum(1);
-        outputYScaleShape->SetDim(0, context->GetOptionalInputShape(INPUT_SCALE_INDEX) == nullptr
-                                         ? (groupListShape == nullptr ? 1 : groupListShape->GetDim(0)) : 0);
+        outputYScaleShape->SetDim(0, context->GetOptionalInputShape(INPUT_SCALE_INDEX) == nullptr ?
+                                         (groupListShape == nullptr ? 1 : groupListShape->GetDim(0)) :
+                                         0);
     }
 
     return ge::GRAPH_SUCCESS;

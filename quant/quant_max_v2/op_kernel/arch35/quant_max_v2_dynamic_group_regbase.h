@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software and you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You should refer to the License for details on how to use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -41,8 +41,8 @@ class QuantMaxV2DynamicGroupRegbase : public QuantMaxV2Base<T, U, RoundMode> {
 public:
     __aicore__ inline explicit QuantMaxV2DynamicGroupRegbase(const QuantMaxV2TilingData* tilingData)
         : tilingData_(tilingData){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
-                                GM_ADDR yScale, GM_ADDR workspace);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
+                                GM_ADDR workspace);
     template <bool Reverse>
     __aicore__ inline void Process();
     __aicore__ inline void MergeScale();
@@ -115,10 +115,9 @@ private:
 };
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale,
-                                                                                   GM_ADDR groupList, GM_ADDR y,
-                                                                                   GM_ADDR amax, GM_ADDR yScale,
-                                                                                   GM_ADDR workspace)
+__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList,
+                                                                            GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
+                                                                            GM_ADDR workspace)
 {
     (void)scale;
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -157,7 +156,7 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Init(GM_A
         // The host distributes flattened elements, not rows.
         const int64_t maxCoreElements = tilingData_->blockFactor;
         const int64_t maxGroupSegments = (numGroups_ < tilingData_->blockFactor) ? numGroups_ :
-                                                                                       tilingData_->blockFactor;
+                                                                                   tilingData_->blockFactor;
         const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
         int64_t tileCapacity = ((maxTileCount + VF_BYTES / sizeof(uint16_t) - 1) / (VF_BYTES / sizeof(uint16_t))) *
                                (VF_BYTES / sizeof(uint16_t));
@@ -211,10 +210,11 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
     }
 
     int64_t coreEnd = coreStart + blockLen_;
-    // groupList contains cumulative end rows, so both bounds are monotonic.
-    int64_t firstGroup = 0;
-    int64_t lastGroup = 0;
-    if (numGroups_ > 1) {
+    // The forward pass caches its covered group range. Reuse that exact
+    // range on the reverse pass instead of repeating scalar UB searches.
+    int64_t firstGroup = Reverse ? firstGroupForCore_ : 0;
+    int64_t lastGroup = Reverse ? lastGroupForCore_ : 0;
+    if (!Reverse && numGroups_ > 1) {
         int64_t low = 0;
         int64_t high = numGroups_;
         while (low < high) {
@@ -239,8 +239,10 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
         }
         lastGroup = (low == numGroups_) ? -1 : low;
     }
-    firstGroupForCore_ = firstGroup;
-    lastGroupForCore_ = lastGroup;
+    if constexpr (!Reverse) {
+        firstGroupForCore_ = firstGroup;
+        lastGroupForCore_ = lastGroup;
+    }
     // T-4: cumulative boundaries — the forward walk carries each group's end
     // as the next start; the reverse walk carries each group's start as the
     // next (lower) end. Exactly one scalar GetValue per group remains.
@@ -380,8 +382,7 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
-__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Compute(int64_t dataCount,
-                                                                                      int64_t groupIndex)
+__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
@@ -407,8 +408,7 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Compute(i
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::FinalizeDynamicBf16GroupMax(
-    int64_t groupIndex)
+__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::FinalizeDynamicBf16GroupMax(int64_t groupIndex)
 {
     uint32_t count = static_cast<uint32_t>(tileMaxCount_);
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -424,8 +424,7 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::FinalizeD
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::ComputeDynamicBf16Max(
-    int64_t dataCount)
+__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -439,8 +438,7 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::ComputeDy
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::CopyInX(int64_t xLen,
-                                                                                      int64_t xInOffset)
+__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     // Group segments can start at unaligned offsets, so every copy goes through
@@ -458,8 +456,7 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::CopyInX(i
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen,
-                                                                                       int64_t yOutOffset)
+__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen, int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
     if (yLen == ubFactor_) {
@@ -511,8 +508,7 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::MergeScal
         // (EmitYScale) still need the full range for their respective [0..G)
         // outputs. The MTE2 copy remains full-range (a simplified variant
         // that only reduces the VF cross-stride Load count).
-        const bool needFullRange = (coreIdx_ == 0) ||
-                                   (coreIdx_ == 1 && actualCoreNum_ > 1);
+        const bool needFullRange = (coreIdx_ == 0) || (coreIdx_ == 1 && actualCoreNum_ > 1);
         const int64_t vfStart = needFullRange ? 0 : firstGroupForCore_;
         const int64_t vfLen = needFullRange ? numGroups_ : (lastGroupForCore_ - firstGroupForCore_ + 1);
         // The VF reads from the full-stride matrix but only processes vfLen
@@ -523,10 +519,9 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::MergeScal
         // an unaligned start would read past the row end into the next row.
         const int64_t alignedStart = (vfStart / vectorLength_) * vectorLength_;
         const int64_t adjustedLen = vfStart + vfLen - alignedStart;
-        asc_vf_call<GroupedQuantMergeScaleVf>(
-            (__ubuf__ float*)groupMax.GetPhyAddr() + alignedStart,
-            (__ubuf__ float*)merged.GetPhyAddr() + alignedStart, adjustedLen,
-            static_cast<uint16_t>(actualCoreNum_), groupStride_, vectorLength_);
+        asc_vf_call<GroupedQuantMergeScaleVf>((__ubuf__ float*)groupMax.GetPhyAddr() + alignedStart,
+                                              (__ubuf__ float*)merged.GetPhyAddr() + alignedStart, adjustedLen,
+                                              static_cast<uint16_t>(actualCoreNum_), groupStride_, vectorLength_);
         int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
         SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
@@ -562,8 +557,8 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::MergeAmax
     WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
 
     LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
-    asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
-                                                         (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_, vectorLength_);
+    asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>(
+        (__ubuf__ float*)merged.GetPhyAddr(), (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_, vectorLength_);
     outQueueAmax_.EnQue(amaxLocal);
     amaxLocal = outQueueAmax_.DeQue<T>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(T)), 0, 0, 0};

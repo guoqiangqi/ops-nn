@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """Run a cache-controlled QuantMaxV2 workload under ``msprof op``.
 
 Each process issues warmup calls first, then the measured calls.  Both phases
@@ -63,10 +73,18 @@ def main():
     parser.add_argument("--case", choices=CASES, required=True)
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--dst-type", type=int, choices=(34, 35, 36), default=36)
-    parser.add_argument("--warmup", type=int, default=10,
-                        help="frequency/JIT/L2 warmup calls; excluded by bound_stats.py")
-    parser.add_argument("--repeat", type=int, default=20,
-                        help="measured target calls; use 20 for the standard bound stats")
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=10,
+        help="frequency/JIT/L2 warmup calls; excluded by bound_stats.py",
+    )
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=20,
+        help="measured target calls; use 20 for the standard bound stats",
+    )
     parser.add_argument("--seed", type=int, default=20261031)
     args = parser.parse_args()
 
@@ -82,8 +100,16 @@ def main():
     x = (torch.randn(shape, generator=generator) * 2).to(dtype).to(device)
     zeros = torch.zeros_like(x)
 
-    scale = None if scales is None else torch.tensor(scales, dtype=torch.float32, device=device)
-    groups = None if boundaries is None else torch.tensor(boundaries, dtype=torch.int64, device=device)
+    scale = (
+        None
+        if scales is None
+        else torch.tensor(scales, dtype=torch.float32, device=device)
+    )
+    groups = (
+        None
+        if boundaries is None
+        else torch.tensor(boundaries, dtype=torch.int64, device=device)
+    )
 
     l2_tensors = allocate_l2_flush_tensors(device)
     torch.npu.synchronize()
@@ -93,19 +119,30 @@ def main():
         f"warmup={args.warmup} measured={args.repeat} seed={args.seed}",
         flush=True,
     )
-    print("L2_MODEL: flush large tensors, then refresh x so target input is hot.", flush=True)
-    print("FREQUENCY_WARMUP: repeated target work is intended to raise frequency to a steady state; "
-          "hardware frequency is not explicitly locked or sampled.", flush=True)
+    print(
+        "L2_MODEL: flush large tensors, then refresh x so target input is hot.",
+        flush=True,
+    )
+    print(
+        "FREQUENCY_WARMUP: repeated target work is intended to raise frequency to a steady state; "
+        "hardware frequency is not explicitly locked or sampled.",
+        flush=True,
+    )
 
-    def run_target(hot_x):
-        return quant_max(hot_x, scale, groups,
-                         round_mode="round" if args.dst_type == 34 else "rint",
-                         dst_type=args.dst_type, dst_type_max=15.0)
+    def run_target(hot_x, target_scale, target_groups):
+        return quant_max(
+            hot_x,
+            target_scale,
+            target_groups,
+            round_mode="round" if args.dst_type == 34 else "rint",
+            dst_type=args.dst_type,
+            dst_type_max=15.0,
+        )
 
     for iteration in range(args.warmup):
         flush_l2(l2_tensors)
         hot_x = refresh_hot_input(x, zeros)
-        outputs = run_target(hot_x)
+        outputs = run_target(hot_x, scale, groups)
         torch.npu.synchronize()
         del outputs, hot_x
         print(f"WARMUP_ITER {iteration + 1}/{args.warmup}", flush=True)
@@ -114,12 +151,15 @@ def main():
     for iteration in range(args.repeat):
         flush_l2(l2_tensors)
         hot_x = refresh_hot_input(x, zeros)
-        outputs = run_target(hot_x)
+        outputs = run_target(hot_x, scale, groups)
         torch.npu.synchronize()
         del outputs, hot_x
         print(f"PROFILE_ITER {iteration + 1}/{args.repeat}", flush=True)
 
-    print(f"PROFILE_COMPLETE case={args.case} calls={args.repeat} warmup_calls={args.warmup}", flush=True)
+    print(
+        f"PROFILE_COMPLETE case={args.case} calls={args.repeat} warmup_calls={args.warmup}",
+        flush=True,
+    )
     del l2_tensors, x, zeros, scale, groups
     torch.npu.empty_cache()
 

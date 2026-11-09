@@ -31,7 +31,6 @@ public:
     __aicore__ inline QuantMaxV2Base(){};
 
 protected:
-
     // Cast traits are consumed by the free __simd_vf__ functions, which cannot
     // reach protected members, so they must stay public.
 public:

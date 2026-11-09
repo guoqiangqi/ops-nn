@@ -45,9 +45,9 @@
   $$
   q_g = xScale[g], \qquad y_g = \mathrm{Cast}\left(x_g \times q_g,\ dstType,\ roundMode\right)
   $$
-  
+
   **动态量化**（不传 `xScaleOptional`，`dstTypeMax` 为目标类型最大有限值）：
-  
+
   $$
   q_g = \begin{cases}
   \dfrac{dstTypeMax}{a_g}, & a_g > 0 \\[4pt]
@@ -55,7 +55,7 @@
   \end{cases}, \qquad
   y_g = \mathrm{Cast}\left(x_g \times q_g,\ dstType,\ roundMode\right)
   $$
-  
+
   **输出**：
 
   $$
@@ -111,8 +111,8 @@ aclnnStatus aclnnQuantMaxV2(
   | yScaleOutOptional（aclTensor\*） | 可选输出 | 表示 `y` 的量化系数（`yScale = 1/q`，动态量化下为 `amax/dstTypeMax`）。 | 仅动态量化（不传 `xScaleOptional`）时输出，shape 必须为 `[numGroups]`（Per-Tensor 为 `[1]`）；静态量化传 `nullptr`。 | FLOAT32 | ND | 1 | √ |
   | workspaceSize（uint64_t\*） | 输出 | 返回需要在Device侧申请的workspace大小。 | - | - | - | - | - |
   | executor（aclOpExecutor\*\*） | 输出 | 返回op执行器，包含了算子计算流程。 | - | - | - | - | - |
-  
-  
+
+
 
 
 
@@ -171,19 +171,19 @@ aclnnStatus aclnnQuantMaxV2(
   #include <vector>
   #include "acl/acl.h"
   #include "aclnnop/aclnn_quant_max_v2.h"
-  
+
   #define CHECK_RET(cond, return_expr) \
       do {                               \
           if (!(cond)) {                   \
               return_expr;                   \
           }                                \
       } while (0)
-  
+
   #define LOG_PRINT(message, ...)     \
       do {                              \
           printf(message, ##__VA_ARGS__); \
       } while (0)
-  
+
   int64_t GetShapeSize(const std::vector<int64_t>& shape) {
       int64_t shapeSize = 1;
       for (auto i : shape) {
@@ -191,7 +191,7 @@ aclnnStatus aclnnQuantMaxV2(
       }
       return shapeSize;
   }
-  
+
   int Init(int32_t deviceId, aclrtStream* stream) {
       // 固定写法，acl初始化
       auto ret = aclInit(nullptr);
@@ -202,7 +202,7 @@ aclnnStatus aclnnQuantMaxV2(
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
       return 0;
   }
-  
+
   template <typename T>
   int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                       aclDataType dataType, aclTensor** tensor) {
@@ -210,30 +210,30 @@ aclnnStatus aclnnQuantMaxV2(
       // 调用aclrtMalloc申请device侧内存
       auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-  
+
       // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
       ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-  
+
       // 计算连续tensor的strides
       std::vector<int64_t> strides(shape.size(), 1);
       for (int64_t i = shape.size() - 2; i >= 0; i--) {
           strides[i] = shape[i + 1] * strides[i + 1];
       }
-  
+
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 shape.data(), shape.size(), *deviceAddr);
       return 0;
   }
-  
+
   int main() {
       // 1.(固定写法)device/stream初始化, 参考acl API手册
       int32_t deviceId = 0;
       aclrtStream stream;
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-  
+
       // 2.构造输入与输出，需要根据API的接口自定义构造
       // 例：Dynamic Per-Group Per-Tensor，x shape [T, H] = [8, 4]，G = 2
       std::vector<int64_t> xShape = {8, 4};
@@ -272,7 +272,7 @@ aclnnStatus aclnnQuantMaxV2(
       // 创建yScaleOutOptional aclTensor（动态量化：输出本组量化系数）
       ret = CreateAclTensor(yScaleHostData, yScaleShape, &yScaleDeviceAddr, aclDataType::ACL_FLOAT, &yScale);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-  
+
       // 3.调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
@@ -292,11 +292,11 @@ aclnnStatus aclnnQuantMaxV2(
       // 调用aclnnQuantMaxV2第二段接口
       ret = aclnnQuantMaxV2(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMaxV2 failed. ERROR: %d\n", ret); return ret);
-  
+
       // 4.(固定写法)同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-  
+
       // 5.获取输出的值，将device侧内存上的结果拷贝至host侧
       auto ySize = GetShapeSize(yShape);
       std::vector<float> yResult(ySize, 0);
@@ -306,14 +306,14 @@ aclnnStatus aclnnQuantMaxV2(
       for (int64_t i = 0; i < ySize; i++) {
           LOG_PRINT("y[%ld] is: %f\n", i, yResult[i]);
       }
-  
+
       // 6.释放aclTensor
       aclDestroyTensor(x);
       aclDestroyTensor(groupList);
       aclDestroyTensor(y);
       aclDestroyTensor(amax);
       aclDestroyTensor(yScale);
-  
+
       // 7.释放device资源
       aclrtFree(xDeviceAddr);
       aclrtFree(groupListDeviceAddr);

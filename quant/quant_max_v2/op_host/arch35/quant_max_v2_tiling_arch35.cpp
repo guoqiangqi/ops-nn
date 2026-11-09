@@ -47,6 +47,7 @@ constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
 constexpr size_t SYNC_RESERVE_BYTES = 1024 * 1024;
 constexpr int64_t MERGE_SLAB_WORKSPACE_FLOATS = 8; // N-1: [8][groupStride] slab-max area
+constexpr int64_t MIN_ELEMENTS_PER_VECTOR_CORE = 16384;
 
 ge::graphStatus QuantMaxV2Regbase::DoTiling()
 {
@@ -54,14 +55,17 @@ ge::graphStatus QuantMaxV2Regbase::DoTiling()
     // OP_LOGE_FOR_INVALID_*); this wrapper only logs and passes the original
     // rc through, avoiding a duplicate generic report (ERR-3).
     int32_t ret = static_cast<int32_t>(GetPlatform());
-    OP_CHECK_IF(ret != 0, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoQuantMaxV2Tiling GetPlatform Failed, rc:%d.", ret),
+    OP_CHECK_IF(ret != 0,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoQuantMaxV2Tiling GetPlatform Failed, rc:%d.", ret),
                 return static_cast<ge::graphStatus>(ret));
     ret = static_cast<int32_t>(GetOpParam());
-    OP_CHECK_IF(ret != 0, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoQuantMaxV2Tiling GetOpParam Failed, rc:%d.", ret),
+    OP_CHECK_IF(ret != 0,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoQuantMaxV2Tiling GetOpParam Failed, rc:%d.", ret),
                 return static_cast<ge::graphStatus>(ret));
 
     ret = static_cast<int32_t>(CalcTiling());
-    OP_CHECK_IF(ret != 0, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoQuantMaxV2Tiling CalcTiling Failed, rc:%d.", ret),
+    OP_CHECK_IF(ret != 0,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoQuantMaxV2Tiling CalcTiling Failed, rc:%d.", ret),
                 return static_cast<ge::graphStatus>(ret));
     CalcTilingKey();
     return WriteTilingData();
@@ -107,9 +111,9 @@ ge::graphStatus QuantMaxV2Regbase::CheckDtype()
     if (hasScale_) {
         scaleDtype_ = scaleInputDesc->GetDataType();
         OP_CHECK_IF(scaleDtype_ != ge::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        context_->GetNodeName(), "scale", Ops::Base::ToString(scaleDtype_).c_str(),
-                        "The dtype of scale must be FLOAT"),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scale",
+                                                          Ops::Base::ToString(scaleDtype_).c_str(),
+                                                          "The dtype of scale must be FLOAT"),
                     return ge::GRAPH_FAILED);
     }
     auto groupListInputDesc = context_->GetOptionalInputDesc(INPUT_GROUP_LIST_INDEX);
@@ -117,9 +121,9 @@ ge::graphStatus QuantMaxV2Regbase::CheckDtype()
     if (hasGroupList_) {
         groupListDtype_ = groupListInputDesc->GetDataType();
         OP_CHECK_IF(groupListDtype_ != ge::DT_INT64,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        context_->GetNodeName(), "group_list", Ops::Base::ToString(groupListDtype_).c_str(),
-                        "The dtype of group_list must be INT64"),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "group_list",
+                                                          Ops::Base::ToString(groupListDtype_).c_str(),
+                                                          "The dtype of group_list must be INT64"),
                     return ge::GRAPH_FAILED);
     }
     auto yOutputDesc = context_->GetOutputDesc(OUTPUT_Y_INDEX);
@@ -144,10 +148,9 @@ ge::graphStatus QuantMaxV2Regbase::CheckDtype()
     // y_scale is optional: absent for static quantization, FLOAT when present.
     if (yScaleOutputDesc != nullptr) {
         OP_CHECK_IF(yScaleOutputDesc->GetDataType() != ge::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        context_->GetNodeName(), "y_scale",
-                        Ops::Base::ToString(yScaleOutputDesc->GetDataType()).c_str(),
-                        "The dtype of y_scale must be FLOAT"),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y_scale",
+                                                          Ops::Base::ToString(yScaleOutputDesc->GetDataType()).c_str(),
+                                                          "The dtype of y_scale must be FLOAT"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -208,12 +211,11 @@ ge::graphStatus QuantMaxV2Regbase::CheckAttrs()
     const float* dstTypeMax = attrs->GetAttrPointer<float>(ATTR_DST_TYPE_MAX_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dstTypeMax);
     dstTypeMax_ = *dstTypeMax;
-    OP_CHECK_IF(
-        dstTypeMax_ < 0.0f || dstTypeMax_ > DST_TYPE_MAX_LIMIT || !std::isfinite(dstTypeMax_),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type_max",
-                                               std::to_string(dstTypeMax_).c_str(),
-                                               "dst_type_max must be finite and in [0.0, 32768.0]"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dstTypeMax_ < 0.0f || dstTypeMax_ > DST_TYPE_MAX_LIMIT || !std::isfinite(dstTypeMax_),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type_max",
+                                                      std::to_string(dstTypeMax_).c_str(),
+                                                      "dst_type_max must be finite and in [0.0, 32768.0]"),
+                return ge::GRAPH_FAILED);
     // Authoritative-golden semantics (group_quant_golden.py, ReadMe pitfall 8):
     // the passed dst_type_max takes effect only for HiF8; for the FP8 types it
     // is ignored and the type's own maximum finite value is used — the spec
@@ -225,7 +227,7 @@ ge::graphStatus QuantMaxV2Regbase::CheckAttrs()
     if (dstType_ == ge::DT_FLOAT8_E5M2) {
         dstTypeMax_ = 57344.0f; // 1.75 * 2^15
     } else if (dstType_ == ge::DT_FLOAT8_E4M3FN) {
-        dstTypeMax_ = 448.0f;   // 1.75 * 2^8
+        dstTypeMax_ = 448.0f; // 1.75 * 2^8
     }
     std::string roundModeStr = roundMode;
     roundMode_ = GetRoundMode(roundModeStr);
@@ -238,59 +240,58 @@ ge::graphStatus QuantMaxV2Regbase::CheckAttrs()
 }
 
 ge::graphStatus QuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
-                                                     const gert::Shape* groupListShape, const gert::Shape& yShape,
-                                                     const gert::Shape& amaxShape, const gert::Shape* yScaleShape) const
+                                              const gert::Shape* groupListShape, const gert::Shape& yShape,
+                                              const gert::Shape& amaxShape, const gert::Shape* yScaleShape) const
 {
     OP_CHECK_IF(xShape.GetDimNum() < 2 || xShape.GetDimNum() > 8,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(xShape.GetDimNum()).c_str(),
-                    "The dim num of x must be in range [2, 8]"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
+                                                         std::to_string(xShape.GetDimNum()).c_str(),
+                                                         "The dim num of x must be in range [2, 8]"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(xShape != yShape,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context_->GetNodeName(), "y", Ops::Base::ToString(yShape).c_str(),
-                    "The shape of y must be the same as x"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape != yShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y", Ops::Base::ToString(yShape).c_str(),
+                                               "The shape of y must be the same as x"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(groupListShape != nullptr && groupListShape->GetDimNum() != 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "group_list",
-                    std::to_string(groupListShape->GetDimNum()).c_str(), "group_list must be rank one"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "group_list",
+                                                         std::to_string(groupListShape->GetDimNum()).c_str(),
+                                                         "group_list must be rank one"),
                 return ge::GRAPH_FAILED);
     const int64_t groups = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
     OP_CHECK_IF(groups < 1 || groups > MAX_GROUP_NUM,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "groups", std::to_string(groups).c_str(),
-                    "group count must be in [1, 384]"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "groups", std::to_string(groups).c_str(),
+                                                      "group count must be in [1, 384]"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(scaleShape != nullptr && scaleShape->GetDimNum() != 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "scale", std::to_string(scaleShape->GetDimNum()).c_str(),
-                    "scale must be rank one [num_groups]"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "scale",
+                                                         std::to_string(scaleShape->GetDimNum()).c_str(),
+                                                         "scale must be rank one [num_groups]"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(scaleShape != nullptr && scaleShape->GetDim(0) != groups,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    context_->GetNodeName(), "scale", std::to_string(scaleShape->GetDim(0)).c_str(),
-                    "the size of scale must equal the group count"),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "scale",
+                                                          std::to_string(scaleShape->GetDim(0)).c_str(),
+                                                          "the size of scale must equal the group count"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(amaxShape.GetDimNum() != 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "amax", std::to_string(amaxShape.GetDimNum()).c_str(),
-                    "amax must be rank one [num_groups]"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "amax",
+                                                         std::to_string(amaxShape.GetDimNum()).c_str(),
+                                                         "amax must be rank one [num_groups]"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(amaxShape.GetDim(0) != groups,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    context_->GetNodeName(), "amax", std::to_string(amaxShape.GetDim(0)).c_str(),
-                    "the size of amax must equal the group count"),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "amax",
+                                                          std::to_string(amaxShape.GetDim(0)).c_str(),
+                                                          "the size of amax must equal the group count"),
                 return ge::GRAPH_FAILED);
     // y_scale is optional (absent for static quantization) but mandatory in
     // dynamic mode: reject a missing y_scale when no x scale is provided.
-    OP_CHECK_IF(yScaleShape == nullptr ? !hasScale_
-                                       : (yScaleShape->GetDimNum() != 1 ||
-                                          yScaleShape->GetDim(0) != (hasScale_ ? 0 : groups)),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "y_scale", yScaleShape == nullptr ? "nullptr" : "[wrong size]",
-                    "y_scale must be [num_groups] in dynamic mode and absent in static mode"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        yScaleShape == nullptr ? !hasScale_ :
+                                 (yScaleShape->GetDimNum() != 1 || yScaleShape->GetDim(0) != (hasScale_ ? 0 : groups)),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "y_scale",
+                                              yScaleShape == nullptr ? "nullptr" : "[wrong size]",
+                                              "y_scale must be [num_groups] in dynamic mode and absent in static mode"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -334,7 +335,8 @@ ge::graphStatus QuantMaxV2Regbase::GetOpParam()
     const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetStorageShape());
     auto yScaleOutput = context_->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
     const gert::Shape* yScaleOutputShape = yScaleOutput == nullptr ?
-        nullptr : &Ops::Base::EnsureNotScalar(yScaleOutput->GetStorageShape());
+                                               nullptr :
+                                               &Ops::Base::EnsureNotScalar(yScaleOutput->GetStorageShape());
 
     int64_t xSizeNum = xInputShape.GetShapeSize();
     if (xSizeNum == 0ULL) {
@@ -379,10 +381,10 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     // full budget. Total core count used conservatively.
     constexpr int64_t MERGE_SLAB_COUNT_HOST = 8;
     constexpr int64_t MERGE_SLAB_MIN_GROUPS_HOST = 64;
-    const bool mergeHierarchicalHost =
-        hasScale_ && numGroupsLocal >= MERGE_SLAB_MIN_GROUPS_HOST && coreNum_ > MERGE_SLAB_COUNT_HOST;
-    const int64_t mergeRows =
-        mergeHierarchicalHost ? (coreNum_ + MERGE_SLAB_COUNT_HOST - 1) / MERGE_SLAB_COUNT_HOST : coreNum_;
+    const bool mergeHierarchicalHost = hasScale_ && numGroupsLocal >= MERGE_SLAB_MIN_GROUPS_HOST &&
+                                       coreNum_ > MERGE_SLAB_COUNT_HOST;
+    const int64_t mergeRows = mergeHierarchicalHost ? (coreNum_ + MERGE_SLAB_COUNT_HOST - 1) / MERGE_SLAB_COUNT_HOST :
+                                                      coreNum_;
     int64_t groupMaxSize = mergeRows * groupStride * BYTES_OF_TMP_AMAX_TYPE + VREG_BYTES;
     int64_t amaxSize = ((numGroupsLocal * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
@@ -448,6 +450,11 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
 ge::graphStatus QuantMaxV2Regbase::CalcTiling()
 {
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);
+    // Small tensors amortize initialization and cross-core reduction over
+    // fewer cores. Select before partitioning and UB/workspace calculation so
+    // blockDim, totalCoreNum and every consumer share the same launch size.
+    const int64_t workCores = shape / MIN_ELEMENTS_PER_VECTOR_CORE + (shape % MIN_ELEMENTS_PER_VECTOR_CORE != 0);
+    coreNum_ = std::min(coreNum_, std::max<int64_t>(1, workCores));
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF((dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
                 return ge::GRAPH_FAILED);
@@ -493,9 +500,11 @@ ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
     // amax is mandatory, so the cross-core merge workspace is always required.
     // The hierarchical static merge (N-1) appends a [8][groupStride] slab-max
     // area after the [core][group] matrix.
-    context_->GetWorkspaceSizes(1)[0] = sysWorkspaceSize_ + SYNC_RESERVE_BYTES +
-                                        coreNum_ * ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float) +
-                                        MERGE_SLAB_WORKSPACE_FLOATS * ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float);
+    context_->GetWorkspaceSizes(
+        1)[0] = sysWorkspaceSize_ + SYNC_RESERVE_BYTES +
+                coreNum_ * ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float) +
+                MERGE_SLAB_WORKSPACE_FLOATS *
+                    ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float);
 
     QuantMaxV2TilingData* tilingData_ = context_->GetTilingData<QuantMaxV2TilingData>();
 
@@ -513,6 +522,29 @@ ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
     tilingData_->numGroups = numGroups_;
     tilingData_->hasGroupList = hasGroupList_;
     tilingData_->dstTypeMax = dstTypeMax_;
+    tilingData_->tensorBlockLoopNum = 0;
+    tilingData_->tensorBlockLoopTail = 0;
+    tilingData_->tensorBlockTileCount = 0;
+    tilingData_->tensorTailLoopNum = 0;
+    tilingData_->tensorTailLoopTail = 0;
+    tilingData_->tensorTailTileCount = 0;
+    tilingData_->tensorTailCoreStart = 0;
+    tilingData_->tensorBf16TileMaxBufferSize = 0;
+    if (!hasScale_ && !hasGroupList_) {
+        OP_CHECK_IF((ubFactor_ <= 0), OP_LOGE(context_->GetNodeName(), "Invalid tensor tile size."),
+                    return ge::GRAPH_FAILED);
+        // Quotient/remainder form avoids ceil-add overflow and keeps large
+        // logical shapes in 64 bits, as in the original kernel schedule.
+        tilingData_->tensorBlockLoopNum = blockFactor_ / ubFactor_;
+        tilingData_->tensorBlockLoopTail = blockFactor_ % ubFactor_;
+        tilingData_->tensorBlockTileCount = tilingData_->tensorBlockLoopNum + (tilingData_->tensorBlockLoopTail != 0);
+        tilingData_->tensorTailLoopNum = blockTailFactor_ / ubFactor_;
+        tilingData_->tensorTailLoopTail = blockTailFactor_ % ubFactor_;
+        tilingData_->tensorTailTileCount = tilingData_->tensorTailLoopNum + (tilingData_->tensorTailLoopTail != 0);
+        tilingData_->tensorTailCoreStart = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_;
+        // CalcUbFactor already solved the BF16 scratch/tile-size fixed point.
+        tilingData_->tensorBf16TileMaxBufferSize = bf16TileMaxBufferSize_;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -521,8 +553,7 @@ static ge::graphStatus TilingForQuantMaxV2(gert::TilingContext* context)
 {
     OP_LOGD("QuantMaxV2Tiling", "Enter TilingForQuantMaxV2Tiling");
 
-    OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxV2Tiling", "Tiling context is null."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxV2Tiling", "Tiling context is null."), return ge::GRAPH_FAILED);
 
     QuantMaxV2Regbase tilingOp(context);
     return tilingOp.DoTiling();
@@ -530,8 +561,7 @@ static ge::graphStatus TilingForQuantMaxV2(gert::TilingContext* context)
 
 static ge::graphStatus TilingPrepareForQuantMaxV2(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxV2Tiling", "Tiling context is null."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxV2Tiling", "Tiling context is null."), return ge::GRAPH_FAILED);
 
     auto compileInfoPtr = context->GetCompiledInfo<QuantMaxV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
@@ -542,7 +572,5 @@ static ge::graphStatus TilingPrepareForQuantMaxV2(gert::TilingParseContext* cont
     // deployments (HOST-4), so nothing is written.
     return ge::GRAPH_SUCCESS;
 }
-IMPL_OP_OPTILING(QuantMaxV2)
-    .Tiling(TilingForQuantMaxV2)
-    .TilingParse<QuantMaxV2CompileInfo>(TilingPrepareForQuantMaxV2);
+IMPL_OP_OPTILING(QuantMaxV2).Tiling(TilingForQuantMaxV2).TilingParse<QuantMaxV2CompileInfo>(TilingPrepareForQuantMaxV2);
 } // namespace optiling

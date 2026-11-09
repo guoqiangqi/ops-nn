@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """Event-timing benchmark for QuantMaxV2 (quant_max) with L2 control.
 
 Each measured call is preceded by an L2 flush and a hot-input refresh so the
@@ -100,7 +110,9 @@ def refresh_hot_input(x, zeros):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--case", choices=CASES, required=True)
-    parser.add_argument("--implementation", choices=("fused", "small_ops"), default="fused")
+    parser.add_argument(
+        "--implementation", choices=("fused", "small_ops"), default="fused"
+    )
     parser.add_argument("--dst-type", type=int, choices=(34, 35, 36), default=36)
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--calls", type=int, default=20)
@@ -110,12 +122,21 @@ def main():
     x = torch.randn(shape, dtype=torch.float32).to(dtype).npu()
     zeros = torch.zeros_like(x)
     scale = None if scales is None else torch.tensor(scales, dtype=torch.float32).npu()
-    groups = None if boundaries is None else torch.tensor(boundaries, dtype=torch.int64).npu()
+    groups = (
+        None
+        if boundaries is None
+        else torch.tensor(boundaries, dtype=torch.int64).npu()
+    )
 
     def fused(hot_x):
-        return quant_max(hot_x, scale, groups,
-                         round_mode="round" if args.dst_type == 34 else "rint",
-                         dst_type=args.dst_type, dst_type_max=15.0)
+        return quant_max(
+            hot_x,
+            scale,
+            groups,
+            round_mode="round" if args.dst_type == 34 else "rint",
+            dst_type=args.dst_type,
+            dst_type_max=15.0,
+        )
 
     def small_ops(hot_x):
         result = []
@@ -160,7 +181,9 @@ def main():
         result = call(hot_x)
         end.record()
         torch.npu.synchronize()
-        elapsed_ms = start.synchronize_torch() if hasattr(start, "synchronize_torch") else None
+        elapsed_ms = (
+            start.synchronize_torch() if hasattr(start, "synchronize_torch") else None
+        )
         if elapsed_ms is None:
             # torch_npu Event: use elapsed_time
             try:
@@ -171,7 +194,7 @@ def main():
         del hot_x, result
 
     times = sorted(e["start_ms"] for e in events)
-    best10 = times[:min(10, len(times))]
+    best10 = times[: min(10, len(times))]
     summary = {
         "case": args.case,
         "implementation": args.implementation,
