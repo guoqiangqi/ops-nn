@@ -147,7 +147,7 @@ __aicore__ inline void LpNormV3<T, schMode>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR 
         pipe.InitBuffer(tmp_norm, tileDataNum * sizeof(float));
     }
 
-    pipe.InitBuffer(tmp_base, workGmSize); // 存储sum+epsilon（范数计算用）+ 原子加操作临时缓冲
+    pipe.InitBuffer(tmp_base, workGmSize * sizeof(float)); // 存储sum+epsilon（范数计算用）+ 原子加操作临时缓冲
     if constexpr (schMode == LP_NORM_AXIS_0) {
         pipe.InitBuffer(row_base, rows * sizeof(float));
         this->localSum = row_base.Get<float>();
