@@ -47,3 +47,36 @@ TEST_F(L2LossInfershapeTest, kl_div_loss_grad_test7)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+
+TEST_F(L2LossInfershapeTest, infer_datatype)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("L2Loss");
+    ASSERT_NE(impl, nullptr);
+    auto inferDataTypeFunc = impl->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    for (ge::DataType dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        ge::DataType inputRef = dtype;
+        ge::DataType outputRef = ge::DT_UNDEFINED;
+        auto holder = gert::InferDataTypeContextFaker()
+                          .IrInputNum(1)
+                          .NodeIoNum(1, 1)
+                          .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .InputDataTypes({&inputRef})
+                          .OutputDataTypes({&outputRef})
+                          .Build();
+        auto* context = holder.GetContext<gert::InferDataTypeContext>();
+        ASSERT_NE(context, nullptr);
+        ASSERT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(context->GetOutputDataType(0), dtype);
+    }
+}

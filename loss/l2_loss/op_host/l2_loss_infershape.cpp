@@ -33,5 +33,20 @@ static ge::graphStatus InferShape4L2Loss(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(L2Loss).InferShape(InferShape4L2Loss);
+static ge::graphStatus InferDataType4L2Loss(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    OP_LOGD(context->GetNodeName(), "Do InferDataType4L2Loss start");
+
+    // 输出 y 为标量，数据类型与输入 x 一致（见 README 参数说明与 op_graph/l2_loss_proto.h）。
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+
+    OP_LOGD(context->GetNodeName(), "Do InferDataType4L2Loss success");
+
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(L2Loss).InferShape(InferShape4L2Loss).InferDataType(InferDataType4L2Loss);
 } // namespace ops
