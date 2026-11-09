@@ -1,7 +1,5 @@
 # aclnnClaGateBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/cla_gate_backward)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -316,8 +314,6 @@ aclnnStatus aclnnClaGateBackward(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
-
-- <term>Ascend 950PR&950DT系列产品</term>：
 
   ```cpp
   #include <cstdint>

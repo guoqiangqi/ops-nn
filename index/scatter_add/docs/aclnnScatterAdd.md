@@ -1,7 +1,5 @@
 # aclnnScatterAdd
 
-📄 [查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/scatter_elements_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -158,7 +156,7 @@ aclnnStatus aclnnScatterAdd(
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>out（aclTensor*）</td>
@@ -168,7 +166,7 @@ aclnnStatus aclnnScatterAdd(
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>workspaceSize（uint64_t*）</td>
