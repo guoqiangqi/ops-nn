@@ -23,7 +23,7 @@
 - <term>Atlas training products</term>: Supported
 <!-- end id6 -->
 
-> Note: Ascend 950PR/950DT is provided by the Ascend C implementation in this repository; Atlas A3/A2 and Atlas inference/training products are provided by the canndev TBE implementation. Atlas 200I/500 A2 has no corresponding binary configuration and is not supported. Atlas inference/training products support only FLOAT and FLOAT16, not BFLOAT16.
+> Note: Ascend 950PR/950DT and Ascend 350 are provided by the Ascend C implementation in this repository; Atlas A3/A2 and Atlas inference/training products are provided by the canndev TBE implementation. Atlas 200I/500 A2 has no corresponding binary configuration and is not supported. Atlas inference/training products support only FLOAT and FLOAT16, not BFLOAT16.
 
 ## Function
 
@@ -100,8 +100,8 @@ aclnnStatus aclnnSoftshrink(
       <td>lambd(aclScalar*)</td>
       <td>Input</td>
       <td>Input scalar, which is λ in the formula.</td>
-      <td>Must be a FLOAT scalar greater than or equal to 0. Negative values and NaN return an invalid-parameter error; +Inf is allowed.</td>
-      <td>FLOAT</td>
+      <td>Must be a numeric scalar convertible to FLOAT and greater than or equal to 0. Negative values and NaN return an invalid-parameter error; +Inf is allowed.</td>
+      <td>Numeric scalar types except COMPLEX64 and COMPLEX128</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -173,7 +173,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The data type of self or out is not within the supported range.</td>
     </tr>
     <tr>
-      <td>The data type of lambd is not FLOAT.</td>
+      <td>lambd is a complex or unsupported scalar type.</td>
     </tr>
     <tr>
       <td>The shapes of self and out are inconsistent.</td>
@@ -237,7 +237,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 - Only the ND data format is supported.
 - self supports 0D to 8D input. A 0D scalar input is processed as a 1D tensor with shape (1,).
 - The dtype of out can differ from that of self; the API casts the result to the out dtype. Using the same dtype as self is recommended to avoid precision loss.
-- lambd must be a FLOAT scalar in the range [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return ACLNN_ERR_PARAM_INVALID(161002).
+- lambd supports numeric scalar types except COMPLEX64 and COMPLEX128 and is converted to FLOAT internally. The range is [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return ACLNN_ERR_PARAM_INVALID(161002).
 - When self is NaN, the output is 0. NaN is not propagated; callers that rely on NaN propagation should note this difference.
 - Empty tensors (with 0 elements) are supported, and an empty output of the same shape is directly returned.
 - Dynamic shapes (including -1 dimensions) are supported: tiling computes the split based on the actual shape at runtime, without recompilation.

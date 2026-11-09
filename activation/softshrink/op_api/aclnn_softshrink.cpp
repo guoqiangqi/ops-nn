@@ -34,6 +34,12 @@ extern "C" {
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                        DataType::DT_BF16};
 
+// lambd 为标量，接口只要求其可转换为 float；允许常见数值标量，拒绝复数等不支持类型。
+static const std::initializer_list<op::DataType> LAMBD_DTYPE_SUPPORT_LIST = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16,   DataType::DT_DOUBLE, DataType::DT_INT8,
+    DataType::DT_UINT8, DataType::DT_INT16,   DataType::DT_UINT16, DataType::DT_INT32,  DataType::DT_UINT32,
+    DataType::DT_INT64, DataType::DT_UINT64,  DataType::DT_BOOL};
+
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
     return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
@@ -86,15 +92,19 @@ static inline bool CheckShape(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
-// 检查阈值标量的数据类型是否为 FLOAT（公开接口契约：lambd 为 FLOAT，越界返回 161002）
+// 检查阈值标量是否为可转换为 float 的数值标量（兼容框架传入 DOUBLE/LONG/BOOL 等标量）。
 static inline bool CheckLambdDtypeValid(const aclScalar* lambd)
 {
-    if (lambd->GetDataType() != op::DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd dtype must be float32, but found [%s].",
-                op::ToString(lambd->GetDataType()).GetString());
-        return false;
+    const auto dtype = lambd->GetDataType();
+    for (auto supportDtype : LAMBD_DTYPE_SUPPORT_LIST) {
+        if (dtype == supportDtype) {
+            return true;
+        }
     }
-    return true;
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "lambd dtype [%s] is unsupported, it must be a real numeric scalar convertible to float.",
+            op::ToString(dtype).GetString());
+    return false;
 }
 
 static inline bool CheckLambdValue(const aclScalar* lambd)

@@ -14,7 +14,7 @@ English | [简体中文](./README.md)
 | <term>Atlas training products</term> | √ |
 
 > Notes:
-> - Ascend 950PR/950DT is provided by the Ascend C implementation in this repository; Atlas A3/A2 and Atlas inference/training products are provided by the canndev TBE implementation. Atlas 200I/500 A2 has no corresponding binary configuration and is not supported.
+> - Ascend 950PR/950DT and Ascend 350 are provided by the Ascend C implementation in this repository (OpDef/CMake cover ascend950/ascend350); Atlas A3/A2 and Atlas inference/training products are provided by the canndev TBE implementation. Atlas 200I/500 A2 has no corresponding binary configuration and is not supported.
 > - Ascend 950PR/950DT, Atlas A3, and Atlas A2 support FLOAT, FLOAT16, and BFLOAT16. Atlas inference/training products support only FLOAT and FLOAT16, not BFLOAT16.
 
 ## Function
@@ -66,8 +66,8 @@ $$
     <tr>
       <td>lambd</td>
       <td>Attribute</td>
-      <td>Threshold parameter of Softshrink, λ in the formula. Default value: 0.5. NaN and negative values are rejected as invalid parameters; +Inf is allowed.</td>
-      <td>FLOAT</td>
+      <td>Threshold parameter of Softshrink, λ in the formula. Default value: 0.5. The value is converted to fp32 internally. NaN and negative values are rejected as invalid parameters; +Inf is allowed.</td>
+      <td>FLOAT (GEIR attribute); the ACLNN interface supports numeric scalar types except COMPLEX64 and COMPLEX128</td>
       <td>-</td>
     </tr>
   </tbody></table>
@@ -75,12 +75,12 @@ $$
 ## Constraints
 
 - Only the ND data format is supported.
-- The dtype of input_x is fp16/fp32/bf16, and output_y has the same dtype as input_x. Atlas inference/training products do not support BF16 and support only FLOAT and FLOAT16.
-- Inputs of any rank are supported (0D to 8D). A 0D scalar input is processed as a 1D tensor with shape (1,).
-- lambd must be a FLOAT scalar in the range [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return an invalid-parameter error.
+- The dtype of input_x is fp16/fp32/bf16. For GEIR/OpDef, output_y has the same dtype as input_x; the ACLNN interface allows out dtype to differ from self and casts the result to the out dtype. Atlas inference/training products do not support BF16 and support only FLOAT and FLOAT16.
+- The ACLNN interface supports 0D to 8D input; GEIR/graph mode is subject to framework/interface limits. A 0D scalar is processed with shape (1,) inside tiling, and the output shape follows InferShape.
+- In the ACLNN interface, lambd supports numeric scalar types except COMPLEX64 and COMPLEX128 and is converted to FLOAT internally; the GEIR attribute lambd is FLOAT. The range is [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return an invalid-parameter error.
 - In the Ascend C implementation in this repository, when input_x is NaN, the output is 0. NaN is not propagated; callers that rely on NaN propagation should note this difference.
 - Empty tensors (with 0 elements) are supported, and an empty output of the same shape is directly returned.
-- Dynamic shapes (including -1 dimensions) are supported: tiling computes the split based on the actual shape at runtime, without recompilation.
+- Dynamic shapes (including -1 dimensions) are supported: dynamic dimensions are concretized by the framework at runtime, and tiling computes the split based on the actual shape without recompilation.
 - Deterministic implementation by default: the same input always produces the same output.
 
 ## Invocation Description
