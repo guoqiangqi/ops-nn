@@ -53,10 +53,8 @@ struct QuantMaxV2TilingData<1, 0> {
     float dstTypeMax;
     int64_t tensorBlockLoopNum;
     int64_t tensorBlockLoopTail;
-    int64_t tensorBlockTileCount;
     int64_t tensorTailLoopNum;
     int64_t tensorTailLoopTail;
-    int64_t tensorTailTileCount;
     int64_t tensorTailCoreStart;
     int64_t tensorBf16TileMaxBufferSize;
 };
@@ -79,7 +77,7 @@ static_assert(sizeof(QuantMaxV2StaticTensorTilingData) == 48, "Unexpected tiling
 using QuantMaxV2StaticGroupTilingData = QuantMaxV2TilingData<0, 1>;
 static_assert(sizeof(QuantMaxV2StaticGroupTilingData) == 64, "Unexpected tiling layout");
 using QuantMaxV2DynamicTensorTilingData = QuantMaxV2TilingData<1, 0>;
-static_assert(sizeof(QuantMaxV2DynamicTensorTilingData) == 120, "Unexpected tiling layout");
+static_assert(sizeof(QuantMaxV2DynamicTensorTilingData) == 104, "Unexpected tiling layout");
 using QuantMaxV2DynamicGroupTilingData = QuantMaxV2TilingData<1, 1>;
 static_assert(sizeof(QuantMaxV2DynamicGroupTilingData) == 72, "Unexpected tiling layout");
 

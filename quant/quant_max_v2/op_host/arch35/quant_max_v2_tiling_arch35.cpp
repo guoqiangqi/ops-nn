@@ -541,10 +541,8 @@ ge::graphStatus QuantMaxV2Regbase::WriteSelectedTilingData()
         // logical shapes in 64 bits, as in the original kernel schedule.
         tilingData_->tensorBlockLoopNum = blockFactor_ / ubFactor_;
         tilingData_->tensorBlockLoopTail = blockFactor_ % ubFactor_;
-        tilingData_->tensorBlockTileCount = tilingData_->tensorBlockLoopNum + (tilingData_->tensorBlockLoopTail != 0);
         tilingData_->tensorTailLoopNum = blockTailFactor_ / ubFactor_;
         tilingData_->tensorTailLoopTail = blockTailFactor_ % ubFactor_;
-        tilingData_->tensorTailTileCount = tilingData_->tensorTailLoopNum + (tilingData_->tensorTailLoopTail != 0);
         tilingData_->tensorTailCoreStart = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_;
         // CalcUbFactor already solved the BF16 scratch/tile-size fixed point.
         tilingData_->tensorBf16TileMaxBufferSize = bf16TileMaxBufferSize_;
