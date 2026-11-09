@@ -117,19 +117,38 @@ def _write_back(y64, dtype):
     return _cast_bf16_rne(f32)
 
 
+def _special_kind(name):
+    """Testcase-name tag -> injection kind.
+
+    Two naming styles share one hook (TTK generates inputs once, so NPU,
+    golden and the remote third_party consume the same injected arrays):
+    - ``zeros_*`` / ``infnan_*`` prefix (V1 style, e.g. ``zeros_f32_count``)
+    - ``..._zeros_...`` / ``..._infnan_...`` inner tag (V2 style, e.g.
+      ``lpnorm_k_zeros_f32_count`` / ``lpnorm_geir_infnan_f32_max``)
+    """
+    if name.startswith(("zeros_", "infnan_")):
+        return name.split("_", 1)[0]
+    if "_zeros_" in name:
+        return "zeros"
+    if "_infnan_" in name:
+        return "infnan"
+    return ""
+
+
 def _customize_inputs(x, **kwargs):
     """Inject deterministic special values by testcase name.
 
-    - ``zeros_*``: about n/3 exact zeros (plus a few -0.0) so the p=0 nonzero
+    - zeros: about n/3 exact zeros (plus a few -0.0) so the p=0 nonzero
       count semantics is actually exercised.
-    - ``infnan_*``: inject +inf/-inf/NaN/±0.0 for IEEE propagation checks.
+    - infnan: inject +inf/-inf/NaN/±0.0 for IEEE propagation checks.
     - Other cases pass through unchanged.
 
     Seed is the first 8 hex digits of md5(testcase_name), keeping runs
     reproducible across processes.
     """
     name = str(kwargs.get("testcase_name", ""))
-    if not (name.startswith("zeros_") or name.startswith("infnan_")):
+    kind = _special_kind(name)
+    if not kind:
         return (x,)
 
     arr = np.asarray(x)
@@ -140,7 +159,7 @@ def _customize_inputs(x, **kwargs):
     flat = arr.reshape(-1).copy()
     n = flat.size
 
-    if name.startswith("zeros_"):
+    if kind == "zeros":
         idx = rng.choice(n, size=max(1, n // 3), replace=False)
         flat[idx] = 0.0
         # |-0.0| == 0 must not count as nonzero either.
