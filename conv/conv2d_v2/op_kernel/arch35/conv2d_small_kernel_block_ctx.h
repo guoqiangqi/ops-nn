@@ -25,7 +25,18 @@
 
 namespace small_conv {
 
-template <typename Traits, bool IsNHWCin_, bool IsNHWCout_, ConvFormat WeightFmt_, bool IsHwMode>
+// InnerBatch modes mirror the tiling-key InnerBatch field values:
+//   SINGLE = 0: no batch folding (legacy per-batch loop);
+//   KERNEL_1X1_MULTI = 1: 1x1 pure conv — innerBatch maps merge into ONE big NZ
+//     matrix in L1, single LoadData + single Mmad per K tile (m = ib * curM);
+//   MULTI = 2: general conv — each map keeps its own NZ matrix in L1, LoadData
+//     and Mmad loop per map (L0A/L0C stack per map), Fixpipe writes all maps once.
+constexpr int8_t SK_IB_SINGLE = 0;
+constexpr int8_t SK_IB_KERNEL_1X1_MULTI = 1;
+constexpr int8_t SK_IB_MULTI = 2;
+
+template <typename Traits, bool IsNHWCin_, bool IsNHWCout_, ConvFormat WeightFmt_, bool IsHwMode,
+          int8_t InnerBatchMode_ = SK_IB_SINGLE>
 struct BlockCtx {
     using FmapT = typename Traits::FmapType;
     using WeightT = typename Traits::WeightType;
@@ -43,6 +54,9 @@ struct BlockCtx {
     static constexpr bool isNHWCin = IsNHWCin_;
     static constexpr bool isNHWCout = IsNHWCout_;
     static constexpr ConvFormat weightFmt = WeightFmt_;
+    static constexpr int8_t innerBatchMode = InnerBatchMode_;
+    static constexpr bool isInnerBatch() { return InnerBatchMode_ != SK_IB_SINGLE; }
+    static constexpr bool isKernel1x1Ib() { return InnerBatchMode_ == SK_IB_KERNEL_1X1_MULTI; }
 
     bool active;
 
@@ -81,6 +95,20 @@ struct BlockCtx {
     uint32_t batchStart;
     uint32_t singleCoreBatch;
     mutable uint32_t curBatchIdx; // current batch being processed (updated per inner-batch loop)
+    // For innerBatchMode != SINGLE: curBatchIdx becomes the GROUP START batch
+    // (first map of the folded group); curIb is the current group's real map
+    // count (tail-group aware). Set by the processor's group loop.
+    mutable uint32_t curIb;       // current group's batch count (== innerBatch or innerBatchTail)
+    uint32_t innerBatch;          // tiling.innerBatch (fold group size)
+    uint32_t innerBatchTail;      // tail group's actual count
+    uint32_t ddr2l1LoopBatch;     // group count = CeilDiv(singleCoreBatch, innerBatch)
+
+    // A16W8: fmap-side k0 aligned cin. The L1 fmap NZ matrix k extent aligns to
+    // the FMAP k0 (C0/sizeof(FmapT)), not the weight k0. Equal for fp16*fp16 /
+    // int8*int8; differs for A16W8 when ci%32 != 0. Every fmap-side quantity
+    // (per-map L1 stride, Load3D channelSize) must use this (legacy
+    // alignCinATailInCore_ parity).
+    uint32_t cinAlignedFmap;
 
     // Group-axis iteration (M-mode only)
     uint32_t singleGroupIter;
@@ -203,10 +231,30 @@ struct BlockScheduler {
         uint32_t remaining = static_cast<uint32_t>(tiling.batch) - bc.batchStart;
         bc.singleCoreBatch = (remaining < configured) ? remaining : configured;
         bc.curBatchIdx = bc.batchStart;
+        // Innerbatch group params: host guarantees 1 < innerBatch <= singleCoreBatch
+        // for the small-kernel innerbatch path; clamp defensively. For
+        // innerBatchMode == SINGLE these all stay at 1 (no group loop).
+        bc.innerBatch = 1;
+        bc.innerBatchTail = 1;
+        bc.ddr2l1LoopBatch = 1;
+        bc.curIb = 1;
+        if (bc.singleCoreBatch > 0 && tiling.innerBatch > 1) {
+            uint32_t ib = tiling.innerBatch;
+            if (ib > bc.singleCoreBatch) {
+                ib = bc.singleCoreBatch;
+            }
+            bc.innerBatch = ib;
+            bc.ddr2l1LoopBatch = CeilDiv(bc.singleCoreBatch, ib);
+            bc.innerBatchTail = bc.singleCoreBatch % ib;
+            if (bc.innerBatchTail == 0) {
+                bc.innerBatchTail = ib;
+            }
+        }
         bc.groupIdx = blockGroupIdx;
         bc.nIdx = blockNIdx;
 
         bc.cinAligned = static_cast<uint32_t>(AlignB(tiling.singleCoreCi, BlockCtx::GK0));
+        bc.cinAlignedFmap = static_cast<uint32_t>(AlignB(tiling.singleCoreCi, BlockCtx::GK0Fmap));
         bc.orgWin = static_cast<uint32_t>(tiling.win);
 
         if constexpr (isHw) {
