@@ -26,6 +26,7 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "../conv2d_v2/arch35/conv2d_small_kernel.h"
 #include "../conv2d_v2/arch35/conv2d_small_kernel_parallelism.h"
 #include "../conv2d_v2/arch35/conv2d_small_kernel_fm_partload.h"
+#include "../conv2d_v2/arch35/conv2d_small_kernel_weight_partload.h"
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
 #include "../conv2d_v2/arch51/conv2d_v2_instr_impl_arch51.h"
 #include "../../common/arch51/conv_common_func_arch51.h"
@@ -130,7 +131,57 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
 
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
 
-    if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
+#if defined(__DAV_35_FAMILY__)
+    // Weight partload: decided first by the tiling (dedicated CONV_SMALL_KERNEL_WEIGHT_PARTLOAD
+    // key, NZ weight only, dav-35 family only). Cross-cuts the three fmap load strategies.
+    if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
+        if constexpr (weightFormat == ConvFormat::FRACTAL_Z) {
+            constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+            constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
+            constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
+            // FM strategy (kept in sync with Conv2dSmallKernelWeightPartload::Init):
+            //   SPLIT when tiling itself chunks the fmap (kAL1 < full K);
+            //   FULL_TO_SPLIT when the fmap is nominally full-load and Cin is large enough to
+            //                halve and double-buffer (M-mode only, like
+            //                Conv2dSmallKernelParallelism);
+            //   FULL otherwise (whole core window resident, one FM buffer per spatial chunk).
+            const uint32_t GK0Fmap = C0_SIZE / sizeof(DTYPE_X);
+            const uint32_t cinFullFmap = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), GK0Fmap);
+            const uint32_t fullKFmap = cinFullFmap * static_cast<uint32_t>(tilingData.kernelHxkernelW);
+            const bool fmChunked = static_cast<uint32_t>(tilingData.kAL1) < fullKFmap;
+            const uint32_t halfCin = cinFullFmap / 2 / GK0Fmap * GK0Fmap;
+            const bool fmSplittable = halfCin != 0 &&
+                                      halfCin * static_cast<uint32_t>(tilingData.kernelHxkernelW) < fullKFmap;
+            bool fmSplit = false;
+            if constexpr (!isHw) { // The L1 splitting is not suitable for the HW mode.
+                if (fmSplittable &&
+                    (tilingData.kernelHxkernelW == 1 ? cinFullFmap >= 2 * 2 * GK0Fmap : cinFullFmap >= 2 * GK0Fmap)) {
+                    fmSplit = true;
+                }
+            }
+            if (fmChunked) {
+                Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin,
+                                                isNHWCout, isHw, WpFmLoadMode::SPLIT>
+                    op;
+                op.Init(tilingData);
+                op.Process(x, filter, bias, y0, &extendParams);
+            } else if (fmSplit) {
+                Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin,
+                                                isNHWCout, isHw, WpFmLoadMode::FULL_TO_SPLIT>
+                    op;
+                op.Init(tilingData);
+                op.Process(x, filter, bias, y0, &extendParams);
+            } else {
+                Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin,
+                                                isNHWCout, isHw, WpFmLoadMode::FULL>
+                    op;
+                op.Init(tilingData);
+                op.Process(x, filter, bias, y0, &extendParams);
+            }
+        }
+    } else
+#endif
+        if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
