@@ -59,6 +59,8 @@ __aicore__ inline void MatMulBasicSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    AscendC::printf("gz printf splitSingleCoreKBase:%lu, m:%lu, n:%lu, k:%lu\n", tilingData.splitSingleCoreKBase,
+                    tilingData.m, tilingData.n, tilingData.k);
     Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
                      {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
                       tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB,
