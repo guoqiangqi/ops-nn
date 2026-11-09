@@ -280,56 +280,18 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusionUnsupportedPlatformFail)
     EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
 }
 
-// Ascend950 keeps the original graph node for every dtype supported by the native InplaceAdd implementation.
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusion950SkipsAllNativeDataDtypes)
+// Platforms with retired native implementations use the legacy fusion again.
+TEST_F(InplaceAddFusionPassTest, inplaceAddFusionSupportedPlatformsSuccess)
 {
-    SetPlatform("Ascend950");
-
-    const std::vector<DataType> nativeDataDtypes = {
-        DT_FLOAT16, DT_FLOAT,  DT_BF16,   DT_INT8,   DT_INT16,     DT_INT32,     DT_INT64,
-        DT_UINT8,   DT_UINT16, DT_UINT32, DT_UINT64, DT_COMPLEX32, DT_COMPLEX64,
-    };
-    for (const auto dtype : nativeDataDtypes) {
-        SCOPED_TRACE(static_cast<int32_t>(dtype));
-        auto graph = BuildInplaceAddGraph({4, 8}, dtype, {2}, DT_INT32, {2, 8}, dtype);
+    for (const auto* soc : {"Ascend950", "Ascend350", "Ascend960DT"}) {
+        SCOPED_TRACE(soc);
+        SetPlatform(soc);
+        auto graph = BuildInplaceAddGraph({4, 8}, DT_FLOAT, {2}, DT_INT32, {2, 8}, DT_FLOAT);
         CustomPassContext passContext;
         ops::AInplaceAddFusionPass pass;
-        Status status = pass.Run(graph, passContext);
-
-        EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-        EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
-        EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
-        EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
-    }
-}
-
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusion950SkipsNativeShapeBoundaries)
-{
-    SetPlatform("Ascend950");
-
-    struct ShapeScenario {
-        std::vector<int64_t> x;
-        std::vector<int64_t> indices;
-        std::vector<int64_t> v;
-    };
-    const std::vector<ShapeScenario> nativeShapeBoundaries = {
-        {{4}, {2}, {2}},
-        {{4, 2, 1, 1, 1, 1, 1, 1}, {2}, {2, 2, 1, 1, 1, 1, 1, 1}},
-        {{4, 8}, {0}, {0, 8}},
-        {{0, 8}, {0}, {0, 8}},
-        {{4, 0, 3}, {2}, {2, 0, 3}},
-    };
-
-    for (const auto& shapes : nativeShapeBoundaries) {
-        SCOPED_TRACE(testing::PrintToString(shapes.x));
-        auto graph = BuildInplaceAddGraph(shapes.x, DT_FLOAT, shapes.indices, DT_INT32, shapes.v, DT_FLOAT);
-        CustomPassContext passContext;
-        ops::AInplaceAddFusionPass pass;
-        Status status = pass.Run(graph, passContext);
-
-        EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-        EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
-        EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
-        EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
+        EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+        EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 0);
+        EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 1);
+        EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
     }
 }
