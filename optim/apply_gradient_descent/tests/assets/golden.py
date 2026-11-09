@@ -388,6 +388,77 @@ if __name__ == "__main__":
     assert _o1.shape == (1,), "(1,) carrier lost its rank"
     assert np.array_equal(_o0.reshape(1), _o1), "0-d and (1,) carriers disagree"
 
+    # Subnormal semantics (review): the gd_subnormal* ST cases must be able to
+    # fail. ApplyGradientDescent's arch35 DAG is Vec::Mul + Vec::Sub on the
+    # vector pipe and selects no FTZ algorithm, so FP32 subnormals survive both
+    # as operands and as results; --cce-ftz only governs the algorithm-selected
+    # paths (INTRINSIC / DIFF_COMPENSATION, e.g. Reg::Div) that this operator
+    # never takes. Measured on Ascend950PR_9589 / CANN 9.3.0: device output is
+    # bit-identical to the references asserted below.
+    def _ttk_close_pass(device, golden_v, rtol, atol, ptol):
+        """Mirror of TTK CloseComparison: rtol==atol==0 is the exact branch."""
+        dv = np.asarray(device, "float32").reshape(-1)
+        gv = np.asarray(golden_v, "float32").reshape(-1)
+        if rtol == 0 and atol == 0:
+            ok = dv == gv
+        else:
+            ok = np.abs(dv - gv) <= atol + rtol * np.abs(gv)
+        return (1.0 - ok.sum() / ok.size) <= ptol
+
+    # name, var, alpha, delta, (rtol, atol, ptol), expected bits, flushed value
+    _subnormal_cases = (
+        ("gd_subnormal", 1e-40, 1e-40, 1e-40, (0.0, 0.0, 0.0), 0x000116C2, 0.0),
+        (
+            "gd_subnormal_in_amplified",
+            1.0,
+            1e38,
+            1e-40,
+            (1e-4, 1e-4, 1e-4),
+            0x3F7D70A5,
+            1.0,
+        ),
+        (
+            "gd_subnormal_out_exact",
+            2e-38,
+            1.0,
+            1.9e-38,
+            (0.0, 0.0, 0.0),
+            0x000AE398,
+            0.0,
+        ),
+    )
+    for _nm, _v, _a, _d, (_rt, _at, _pt), _bits, _flushed_val in _subnormal_cases:
+        _ref = apply_gradient_descent_golden(
+            np.full((8,), _v, "float32"),
+            np.array([_a], "float32"),
+            np.full((8,), _d, "float32"),
+        )[0]
+        _got = int(_ref.view(np.uint32)[0])
+        # Guards the host too: a reference path that flushed subnormals would
+        # make these ST cases vacuous instead of failing loudly here.
+        assert _got == _bits, (
+            f"{_nm}: reference is 0x{_got:08x}, expected 0x{_bits:08x} — the host "
+            "FP32 path no longer reproduces the recorded device result"
+        )
+        assert _ttk_close_pass(_ref, _ref, _rt, _at, _pt), f"{_nm}: self-consistency"
+        # Counter-example: a device that flushed the subnormal must not pass.
+        _flushed = np.full_like(_ref, _flushed_val)
+        assert not _ttk_close_pass(_flushed, _ref, _rt, _at, _pt), (
+            f"{_nm}: a flushed device result ({_flushed_val}) still passes — "
+            "the case has no discriminating power"
+        )
+
+    # The pre-review gd_subnormal tolerance (atol=1e-8) could not fail: that is
+    # why the case is now exact. Kept as a regression on the criterion itself.
+    _vac = apply_gradient_descent_golden(
+        np.full((8,), 1e-40, "float32"),
+        np.array([1e-40], "float32"),
+        np.full((8,), 1e-40, "float32"),
+    )[0]
+    assert _ttk_close_pass(np.zeros_like(_vac), _vac, 1e-4, 1e-8, 1e-4), (
+        "atol=1e-8 is expected to be blind to a zeroed subnormal output"
+    )
+
     print("apply_gradient_descent golden self-smoke OK")
 
 
@@ -421,6 +492,16 @@ if __name__ == "__main__":
 #   设备, 违反"third_party 不下设备"的要求)。当前环境 ttk remote 未配置 endpoint, 三方
 #   比对结果记为未验证 —— 两条腿已在本文件自测块内用 CPU 载体与 golden 对齐, 但
 #   "远端 GPU 上真跑过"未验证。
+# 次正规(subnormal)语义: 本算子 arch35 DAG 只用 Vec::Mul + Vec::Sub(无 FTZ 选择型
+#   算法), --cce-ftz 只约束算法选择型路径(INTRINSIC / DIFF_COMPENSATION, 如
+#   Reg::Div), 故 FP32 次正规数在算子入参与结果上都保留。Ascend950PR_9589 /
+#   CANN 9.3.0 实测: gd_subnormal(0x000116c2)、gd_subnormal_in_amplified
+#   (0x3f7d70a5)、gd_subnormal_out_exact(0x000ae398) 三条设备输出与参考位级一致,
+#   且两条次正规输出用例设备侧 8/8 元素仍为次正规(未被清零)。原 gd_subnormal 的
+#   atol=1e-8 对"输出被清零"无区分力(差值仅 1e-40), 已改为零容忍精确比对;
+#   in_amplified 隔离"入参被清零"(放大到正规区, 清零则相对差 1e-2 >> 容差),
+#   out_exact 隔离"结果被清零"(入参均为正规, Sterbenz 差值精确落在次正规区)。
+#   自测块内含反例校验: 三条用例一旦被清零, 判据必须失败。
 # tolerance: 统一 stat_rel_err(float32/float16/bfloat16)。不写 cross_check ——
 #   无 GPU endpoint 时 TTK fail-closed; 需要三方交叉时由 CLI
 #   --compare cross_check --provider torch|tf 开启。CSV 内每用例的
