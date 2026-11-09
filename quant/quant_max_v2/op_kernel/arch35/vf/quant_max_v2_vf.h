@@ -24,7 +24,7 @@ using namespace AscendC;
 constexpr uint16_t BF16_ABS_MASK = 0x7fff;
 
 // 静态量化和动态第二遍共用的量化计算。
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool DeferMaxReduce = false>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength);
@@ -62,7 +62,7 @@ template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength);
 
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool DeferMaxReduce>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength)
@@ -87,14 +87,20 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     uint32_t countOne = 1;
     AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(countOne);
 
-    if constexpr (ComputeMax) {
+    if constexpr (ComputeMax && !DeferMaxReduce) {
         // 广播加载前一 tile 写入的最大值以续接归约；前一 VF 存储先于本次向量加载，VF 内不执行标量 UB 访问。
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32, maxAddr + groupIndex);
     }
     if constexpr (StaticBf16Bits) {
         // DIST_UNPACK_B16 将 BF16 数据放在 B32 通道低半部；前一非负最大值可精确表示为 BF16。
-        AscendC::Reg::ShiftRights(vregBitsMax, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32,
-                                  static_cast<int16_t>(16), maskAll);
+        if constexpr (DeferMaxReduce) {
+            // tile 之间只续接分通道结果，本核末尾才做横向归约。
+            AscendC::Reg::LoadAlign<uint32_t, AscendC::Reg::LoadDist::DIST_NORM>(
+                vregBitsMax, reinterpret_cast<__ubuf__ uint32_t*>(maxAddr));
+        } else {
+            AscendC::Reg::ShiftRights(vregBitsMax, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32,
+                                      static_cast<int16_t>(16), maskAll);
+        }
         AscendC::Reg::Duplicate<uint32_t>(vregBitsMask, 0x7fff, maskAll);
     }
     if constexpr (WriteY) {
@@ -172,11 +178,16 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             AscendC::Reg::RegTensor<float> vregTileMaxFp32_1;
             AscendC::Reg::RegTensor<float> vregFloatY1;
             AscendC::Reg::RegTensor<U> vregY1;
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32_1,
-                                                                                 maxAddr + groupIndex);
-            if constexpr (StaticBf16Bits) {
-                AscendC::Reg::ShiftRights(vregBitsMax1, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32_1,
-                                          static_cast<int16_t>(16), maskAll);
+            if constexpr (DeferMaxReduce) {
+                AscendC::Reg::LoadAlign<uint32_t, AscendC::Reg::LoadDist::DIST_NORM>(
+                    vregBitsMax1, reinterpret_cast<__ubuf__ uint32_t*>(maxAddr));
+            } else {
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32_1,
+                                                                                     maxAddr + groupIndex);
+                if constexpr (StaticBf16Bits) {
+                    AscendC::Reg::ShiftRights(vregBitsMax1, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32_1,
+                                              static_cast<int16_t>(16), maskAll);
+                }
             }
             const uint16_t pairedLoops = (fullLoops / 2) * 2;
             for (uint16_t i = 0; i < pairedLoops; i += 2) {
@@ -341,18 +352,36 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
         }
     } // 非四路归约路径。
 
-    if constexpr (StaticBf16Bits) {
+    static_assert(!DeferMaxReduce || StaticBf16Bits, "延迟归约仅用于静态BF16");
+    if constexpr (DeferMaxReduce) {
+        AscendC::Reg::StoreAlign<uint32_t, Reg::StoreDist::DIST_NORM_B32>(reinterpret_cast<__ubuf__ uint32_t*>(maxAddr),
+                                                                          vregBitsMax, maskAll);
+    } else if constexpr (StaticBf16Bits) {
         AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregBitsMax, vregBitsMax, maskAll);
         AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32, vregBitsMax,
                                  static_cast<int16_t>(16), maskAll);
     }
-    if constexpr (ComputeMax) {
+    if constexpr (ComputeMax && !DeferMaxReduce) {
         if constexpr (!StaticBf16Bits) {
             AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
         }
         AscendC::Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + groupIndex, vregTileMaxFp32,
                                                                                 maskOne);
     }
+}
+
+// 静态不分组的本核末尾：分通道 BF16 位最大值只归约一次。
+__simd_vf__ inline void GroupedQuantFinalizeLaneMaxVf(__ubuf__ uint32_t* laneMaxAddr, __ubuf__ float* maxAddr)
+{
+    AscendC::Reg::RegTensor<uint32_t> bits;
+    AscendC::Reg::RegTensor<float> value;
+    AscendC::Reg::MaskReg all = AscendC::Reg::CreateMask<uint32_t>();
+    uint32_t one = 1;
+    AscendC::Reg::MaskReg first = AscendC::Reg::UpdateMask<float>(one);
+    AscendC::Reg::LoadAlign<uint32_t, AscendC::Reg::LoadDist::DIST_NORM>(bits, laneMaxAddr);
+    AscendC::Reg::Reduce<Reg::ReduceType::MAX>(bits, bits, all);
+    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)value, bits, static_cast<int16_t>(16), all);
+    AscendC::Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr, value, first);
 }
 
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,

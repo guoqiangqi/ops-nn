@@ -1737,6 +1737,7 @@ private:
     TQue<QuePosition::VECOUT, Y_BUFFER_NUM> outQueueY_;
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> maxBuf_;
+    TBuf<TPosition::VECCALC> laneMaxBuf_;
     TQue<QuePosition::VECIN, NUM_ONE_QUEUE> inQueueGroupMax_;
     TQue<QuePosition::VECOUT, NUM_ONE_QUEUE> outQueueAmax_;
 
@@ -1798,6 +1799,10 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
     pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE, groupStride_ * sizeof(T));
 
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        pipe_.InitBuffer(laneMaxBuf_, VF_BYTES);
+        Duplicate<uint32_t>(laneMaxBuf_.Get<uint32_t>(), 0, VF_BYTES / sizeof(uint32_t));
+    }
     scaleLocal_ = scaleBuf_.Get<float>();
     maxLocal_ = maxBuf_.Get<float>();
 
@@ -1870,6 +1875,10 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
         CopyOutY(drainLen, coreStart + i * ubFactor);
     }
 
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        asc_vf_call<GroupedQuantFinalizeLaneMaxVf>((__ubuf__ uint32_t*)laneMaxBuf_.Get<uint32_t>().GetPhyAddr(),
+                                                   (__ubuf__ float*)maxLocal_.GetPhyAddr());
+    }
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
     int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -1914,9 +1923,16 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
 
-    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, true, true>>(
-        (__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ U*)outLocal.GetPhyAddr(), (__ubuf__ float*)maxLocal_.GetPhyAddr(),
-        scaleValue_, static_cast<uint32_t>(dataCount), 0, vectorLength_);
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, true, true, true>>(
+            (__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ U*)outLocal.GetPhyAddr(),
+            (__ubuf__ float*)laneMaxBuf_.Get<uint32_t>().GetPhyAddr(), scaleValue_, static_cast<uint32_t>(dataCount), 0,
+            vectorLength_);
+    } else {
+        asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, true, true>>(
+            (__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ U*)outLocal.GetPhyAddr(),
+            (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_, static_cast<uint32_t>(dataCount), 0, vectorLength_);
+    }
 
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
