@@ -26,7 +26,7 @@
 #include "quant_batch_matmul_v4_general.h"
 
 #if (defined(IS_MX_TYPE))
-#include "quant_batch_matmul_v4_quant_mx_without_batch_blaze.h"
+#include "quant_batch_matmul_v4_weight_quant_mx_cube_blaze.h"
 #else
 #include "quant_batch_matmul_v4_pergroup_fixpipe.h"
 #include "quant_batch_matmul_v4_pergroup_vector.h"
@@ -67,7 +67,7 @@ __aicore__ inline void InvokeWeightQuantMatmulOpImpl920(GM_ADDR x1, GM_ADDR x2, 
         constexpr uint64_t FULL_LOAD_MODE = KERNEL_TEMPLATE_TYPE == QBMMV4_MX_BLAZE_A_FULL_LOAD ?
                                                 Blaze::Gemm::A_FULL_LOAD_MODE :
                                                 Blaze::Gemm::NONE_FULL_LOAD_MODE;
-        InvokeQuantMxWithoutBatch<FULL_LOAD_MODE>(x1, x2, bias, x1_scale, x2_scale, y, tiling);
+        InvokeWeightQuantMxCubeBlaze<FULL_LOAD_MODE>(x1, x2, bias, x1_scale, x2_scale, y, tiling);
     }
 #endif
     if constexpr (QUANT_TYPE == QBMMV4_TCG) {

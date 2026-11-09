@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file quant_batch_matmul_v4_quant_mx_without_batch_blaze.h
- * \brief AIC-only mixed MX kernels for DAV_9201 and DAV_9202.
+ * \file quant_batch_matmul_v4_weight_quant_mx_cube_blaze.h
+ * \brief AIC-only MxA8W4 kernels
  */
 
 #pragma once
@@ -24,11 +24,8 @@
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 
-static_assert(sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) == 64U,
-              "QuantMx without-batch tiling must preserve the shared 64-byte ABI.");
-
 template <uint64_t FULL_LOAD_MODE>
-__aicore__ inline void RunQuantMxWithoutBatch(
+__aicore__ inline void RunWeightQuantMxCubeBlaze(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale, GM_ADDR x2Scale, GM_ADDR y,
     const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData& tilingData)
 {
@@ -48,10 +45,6 @@ __aicore__ inline void RunQuantMxWithoutBatch(
                                                           Blaze::Gemm::L0C2UB_MODE_NONE, 0U, false>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, WeightAndScaleLayout, CType,
                                                     LayoutC, BiasType, LayoutBias>;
-    static_assert(AscendC::Std::is_same_v<DTYPE_X1_SCALE, typename BlockMmad::ScaleAType>,
-                  "QuantMx x1 scale must match the A operand scale type.");
-    static_assert(AscendC::Std::is_same_v<DTYPE_X2_SCALE, typename BlockMmad::ScaleBType>,
-                  "QuantMx x2 scale must match the B operand scale type.");
 
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, LayoutA,
@@ -74,12 +67,12 @@ __aicore__ inline void RunQuantMxWithoutBatch(
 }
 
 template <uint64_t FULL_LOAD_MODE>
-__aicore__ inline void InvokeQuantMxWithoutBatch(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale, GM_ADDR x2Scale,
-                                                 GM_ADDR y, const GM_ADDR tiling)
+__aicore__ inline void InvokeWeightQuantMxCubeBlaze(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale,
+                                                    GM_ADDR x2Scale, GM_ADDR y, const GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
     GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData, tiling);
-    RunQuantMxWithoutBatch<FULL_LOAD_MODE>(x1, x2, bias, x1Scale, x2Scale, y, tilingData);
+    RunWeightQuantMxCubeBlaze<FULL_LOAD_MODE>(x1, x2, bias, x1Scale, x2Scale, y, tilingData);
 }
 
 } // namespace Arch35

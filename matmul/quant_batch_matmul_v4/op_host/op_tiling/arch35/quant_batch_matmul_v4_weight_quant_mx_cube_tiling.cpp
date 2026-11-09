@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file adaptive_sliding_window_mx_basic_api_v4_tiling.cpp
+ * \file quant_batch_matmul_v4_weight_quant_mx_cube_tiling.cpp
  * \brief
  */
-#include "adaptive_sliding_window_mx_basic_api_v4_tiling.h"
+#include "quant_batch_matmul_v4_weight_quant_mx_cube_tiling.h"
 
 #include <algorithm>
 #include <utility>
@@ -36,7 +36,7 @@ bool IsPositiveInt32(int64_t value)
 }
 } // namespace
 
-ge::graphStatus AdaptiveSlidingWindowMXBasicAPITilingV4::GetShapeAttrsInfo()
+ge::graphStatus AdaptiveSlidingWindowWeightQuantMxCubeTiling::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
     inputParams_.opName = GetDefaultOpName();
@@ -48,7 +48,7 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITilingV4::GetShapeAttrsInfo()
     return AdaptiveSlidingWindowTiling::GetShapeAttrsInfo();
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::SetPlatformInfoForTiling()
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetPlatformInfoForTiling()
 {
     auto platformInfo = context_->GetPlatformInfo();
     OP_TILING_CHECK(platformInfo == nullptr, OP_LOGE(inputParams_.opName, "Platform info is null."), return false);
@@ -69,7 +69,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::SetPlatformInfoForTiling()
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeAttrs()
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeAttrs()
 {
     if (!AnalyzeGroupSize() || !AnalyzeTranspose()) {
         return false;
@@ -78,7 +78,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeAttrs()
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeTranspose()
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeTranspose()
 {
     auto attrs = context_->GetAttrs();
     auto transposeX1 = attrs->GetAttrPointer<bool>(matmul_v4::TRANSPOSE_X1_INDEX);
@@ -98,7 +98,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeTranspose()
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeGroupSize()
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeGroupSize()
 {
     auto attrs = context_->GetAttrs();
     auto groupSize = attrs->GetAttrNum() > matmul_v4::GROUP_SIZE_INDEX ?
@@ -125,21 +125,21 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeGroupSize()
             return false;
         }
     }
-    // groupSize describes A's 32-element groups. The compact groupSizeK records B's group length.
-    inputParams_.groupSize = matmul_v4::MX_GROUP_SIZE;
+
     inputParams_.groupSizeM = 1UL;
     inputParams_.groupSizeN = 1UL;
     inputParams_.groupSizeK = x2ScaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ? matmul_v4::HIF4_GROUP_SIZE :
                                                                            matmul_v4::MX_GROUP_SIZE;
+    inputParams_.groupSize = inputParams_.groupSizeK;
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckDtype() const
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckDtype() const
 {
     return CheckOperandDtypes() && CheckOutputAndBiasDtypes();
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckOperandDtypes() const
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckOperandDtypes() const
 {
     OP_TILING_CHECK(
         context_->GetOptionalInputDesc(GetPertokenIdx()) == nullptr,
@@ -169,7 +169,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckOperandDtypes() const
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckOutputAndBiasDtypes() const
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckOutputAndBiasDtypes() const
 {
     if (inputParams_.cDtype != ge::DT_FLOAT16 && inputParams_.cDtype != ge::DT_BF16) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "y",
@@ -196,7 +196,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckOutputAndBiasDtypes() const
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckDisabledInputs() const
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckDisabledInputs() const
 {
     constexpr std::pair<uint32_t, const char*> disabledInputs[] = {{Y_SCALE_INDEX_V4, "y_scale"},
                                                                    {X1_OFFSET_INDEX_V4, "x1_offset"},
@@ -215,7 +215,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckDisabledInputs() const
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeInputs()
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeInputs()
 {
     const auto x1Shape = GetX1Shape(GetX1Idx());
     const auto x2Shape = GetX2Shape(GetX2Idx());
@@ -246,8 +246,9 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeInputs()
     return CheckDisabledInputs() && CheckMxShapes();
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeMatrixShapes(const gert::Shape& x1Shape,
-                                                                  const gert::Shape& x2Shape, const gert::Shape& yShape)
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeMatrixShapes(const gert::Shape& x1Shape,
+                                                                       const gert::Shape& x2Shape,
+                                                                       const gert::Shape& yShape)
 {
     if (!CheckMatrixShape("x1", x1Shape) || !CheckMatrixShape("x2", x2Shape) || !CheckMatrixShape("y", yShape)) {
         return false;
@@ -271,7 +272,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyzeMatrixShapes(const gert::Sh
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckMatrixShape(const char* name, const gert::Shape& shape) const
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckMatrixShape(const char* name, const gert::Shape& shape) const
 {
     if (shape.GetDimNum() != matmul_v4::MATMUL_SHAPE_DIM_NUM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, name,
@@ -290,7 +291,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckMatrixShape(const char* name,
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckMxShapes() const
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckMxShapes() const
 {
     if (inputParams_.kSize % matmul_v4::K_ALIGN_SIZE_MX != 0 || inputParams_.nSize % matmul_v4::N_ALIGN_SIZE_8 != 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
@@ -334,11 +335,11 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckMxShapes() const
                              context_->GetOptionalInputShape(GetBiasIdx()), ge::FORMAT_ND, biasShape, biasShape);
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckTensorLayout(const char* name,
-                                                                const gert::CompileTimeTensorDesc* desc,
-                                                                const gert::StorageShape* shape, ge::Format format,
-                                                                const gert::Shape& originShape,
-                                                                const gert::Shape& storageShape) const
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckTensorLayout(const char* name,
+                                                                     const gert::CompileTimeTensorDesc* desc,
+                                                                     const gert::StorageShape* shape, ge::Format format,
+                                                                     const gert::Shape& originShape,
+                                                                     const gert::Shape& storageShape) const
 {
     const auto actualFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(desc->GetStorageFormat()));
     if (actualFormat != format) {
@@ -360,24 +361,24 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CheckTensorLayout(const char* name
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::IsCapable() { return true; }
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::IsCapable() { return true; }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITilingV4::GetTilingKey() const
+uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::GetTilingKey() const
 {
     const uint64_t kernelType = isAFullLoad_ ? QBMMV4_MX_BLAZE_A_FULL_LOAD : QBMMV4_MX_BLAZE;
     return GET_TPL_TILING_KEY(QBMMV4_B_TRANS, QBMMV4_MX, QBMMV4_OPTION_ATTR_NONE, QBMMV4_IS_WEIGHT_NZ, kernelType);
 }
 
-void AdaptiveSlidingWindowMXBasicAPITilingV4::ResetTilingData()
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::ResetTilingData()
 {
     AdaptiveSlidingWindowTiling::ResetTilingData();
     mxTilingData_ = {};
     withoutBatchTilingData_ = {};
 }
 
-const void* AdaptiveSlidingWindowMXBasicAPITilingV4::GetTilingData() const { return &withoutBatchTilingData_; }
+const void* AdaptiveSlidingWindowWeightQuantMxCubeTiling::GetTilingData() const { return &withoutBatchTilingData_; }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CalcBasicBlock()
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalcBasicBlock()
 {
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), context_->GetPlatformInfo());
     if (!calculator.Compute(BaseBlockMode::LOAD_BALANCE)) {
@@ -391,7 +392,7 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CalcBasicBlock()
     return true;
 }
 
-void AdaptiveSlidingWindowMXBasicAPITilingV4::UpdateAFullLoadStatus()
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::UpdateAFullLoadStatus()
 {
     if (adaptiveWin_.mBlockCnt == 0UL) {
         isAFullLoad_ = false;
@@ -404,14 +405,14 @@ void AdaptiveSlidingWindowMXBasicAPITilingV4::UpdateAFullLoadStatus()
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1UL;
 }
 
-void AdaptiveSlidingWindowMXBasicAPITilingV4::AnalyseFullLoadInfo()
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyseFullLoadInfo()
 {
     isABFullLoad_ = false;
     isBFullLoad_ = false;
     UpdateAFullLoadStatus();
 }
 
-void AdaptiveSlidingWindowMXBasicAPITilingV4::CalcTailRoundBasicBlockSplit()
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalcTailRoundBasicBlockSplit()
 {
     if (!adaptiveWin_.useTailWinLogic) {
         return;
@@ -423,7 +424,7 @@ void AdaptiveSlidingWindowMXBasicAPITilingV4::CalcTailRoundBasicBlockSplit()
     }
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITilingV4::CalL1Tiling()
+bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalL1Tiling()
 {
     basicTiling_.usedCoreNum = CalUsedCoreNum();
     OP_LOGD(inputParams_.opName, "CoreNum: %u", basicTiling_.usedCoreNum);
@@ -460,24 +461,24 @@ bool AdaptiveSlidingWindowMXBasicAPITilingV4::CalL1Tiling()
     return true;
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITilingV4::DeriveScaleKL1(uint32_t scaleFactorA, uint64_t stepKa,
-                                                                 uint32_t scaleFactorB, uint64_t stepKb,
-                                                                 uint64_t baseK) const
+uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::DeriveScaleKL1(uint32_t scaleFactorA, uint64_t stepKa,
+                                                                      uint32_t scaleFactorB, uint64_t stepKb,
+                                                                      uint64_t baseK) const
 {
     return std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
                     static_cast<uint64_t>(scaleFactorB) * stepKb * baseK);
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITilingV4::CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype,
-                                                                      ge::DataType scaleDtype) const
+uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype,
+                                                                           ge::DataType scaleDtype) const
 {
     const uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
     const uint64_t scaleK = GetScaleBaseK(scaleDtype, inputParams_.kSize);
     return GetSizeWithDataType(outerSize * kAligned, dataDtype) + GetSizeWithDataType(outerSize * scaleK, scaleDtype);
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITilingV4::CalcUsedL1Size(const MxL1EstimateParams& params,
-                                                                 uint32_t l1BufferNum) const
+uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalcUsedL1Size(const MxL1EstimateParams& params,
+                                                                      uint32_t l1BufferNum) const
 {
     uint64_t usedL1Size = GetSizeWithDataType(params.baseN * params.kL1, inputParams_.bDtype) * l1BufferNum;
     // B-side scale follows the scaleKL1 window and is double-buffered separately from B data.
@@ -501,7 +502,7 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITilingV4::CalcUsedL1Size(const MxL1Estim
     return usedL1Size;
 }
 
-void AdaptiveSlidingWindowMXBasicAPITilingV4::CalculateNBufferNum()
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalculateNBufferNum()
 {
     const uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
     const uint64_t currentKL1 = static_cast<uint64_t>(stepK) * mxTilingData_.matmulTiling.baseK;
@@ -515,7 +516,7 @@ void AdaptiveSlidingWindowMXBasicAPITilingV4::CalculateNBufferNum()
         usedL1Size < aicoreParams_.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER : qmmv3_tiling_const::L1_TWO_BUFFER);
 }
 
-void AdaptiveSlidingWindowMXBasicAPITilingV4::SetWithoutBatchTilingData()
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetWithoutBatchTilingData()
 {
     withoutBatchTilingData_.m = static_cast<uint32_t>(inputParams_.mSize);
     withoutBatchTilingData_.n = static_cast<uint32_t>(inputParams_.nSize);
@@ -545,7 +546,7 @@ void AdaptiveSlidingWindowMXBasicAPITilingV4::SetWithoutBatchTilingData()
     withoutBatchTilingData_.windowLen = mxTilingData_.adaptiveSlidingWin.windowLen;
 }
 
-void AdaptiveSlidingWindowMXBasicAPITilingV4::SetTilingData()
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, mxTilingData_);
     mxTilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
@@ -563,7 +564,7 @@ void AdaptiveSlidingWindowMXBasicAPITilingV4::SetTilingData()
     SetWithoutBatchTilingData();
 }
 
-ge::graphStatus AdaptiveSlidingWindowMXBasicAPITilingV4::DoLibApiTiling()
+ge::graphStatus AdaptiveSlidingWindowWeightQuantMxCubeTiling::DoLibApiTiling()
 {
     mxTilingData_.matmulTiling.m = inputParams_.mSize;
     mxTilingData_.matmulTiling.n = inputParams_.nSize;
