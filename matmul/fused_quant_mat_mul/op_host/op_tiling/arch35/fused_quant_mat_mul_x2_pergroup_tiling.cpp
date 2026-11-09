@@ -1,0 +1,132 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file fused_quant_mat_mul_x2_pergroup_tiling.cpp
+ * \brief FusedQuantMatMul wrapper over the qbmmv3 X2 per-group tiling (1952 / DAV_RESV).
+ */
+#include "fused_quant_mat_mul_x2_pergroup_tiling.h"
+
+#include "common/op_host/op_tiling/tiling_type_mm.h"
+#include "error_util.h"
+#include "log/log.h"
+#include "op_host/tiling_templates_registry.h"
+
+// FusedQuantMatMul tiling-key declaration (ATRANS / BTRANS / BATCHMODE / KERNELTYPE /
+// OPTYPE). Only one tiling-key declaration may exist per TU; the qbmmv3 one stays inside
+// quant_batch_matmul_v3_pergroup_tilling.cpp.
+#include "../../../op_kernel/arch35/fused_quant_mat_mul_tilingkey.h"
+
+using namespace FusedQuantMatMulTilingKey;
+
+namespace optiling {
+
+// Registered before the ASW/Swiglu strategies: pergroup requests (multi-dim scale +
+// fused_op_type "relu") are rejected by their capability gates and vice versa.
+constexpr int32_t X2_PERGROUP_FQMM_PRIORITY = 3;
+
+bool FusedQuantMatMulX2PerGroupTiling::AnalyzeAttrs()
+{
+    auto attrs = context_->GetAttrs();
+    OP_TILING_CHECK(attrs == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "GetAttrs return nullptr."),
+                    return false);
+
+    // FusedQuantMatMul attr order: dtype, compute_type, transpose_x1, transpose_x2,
+    // group_size, fused_op_type. The shared base parser has no fqmm compute_type skip, so
+    // the attributes are read here instead.
+    size_t idx = 0;
+    auto dtypePtr = attrs->GetAttrPointer<int64_t>(idx++);
+    OP_TILING_CHECK(dtypePtr == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Attr dtype is nullptr."),
+                    return false);
+    idx++; // skip compute_type
+    auto transposeX1Ptr = attrs->GetAttrPointer<bool>(idx++);
+    auto transposeX2Ptr = attrs->GetAttrPointer<bool>(idx++);
+    auto groupSizePtr = attrs->GetAttrPointer<int64_t>(idx++);
+    auto fusedOpTypePtr = attrs->GetAttrPointer<char>(idx++);
+
+    inputParams_.outDtype = *dtypePtr;
+    inputParams_.transA = transposeX1Ptr ? *transposeX1Ptr : false;
+    inputParams_.transB = transposeX2Ptr ? *transposeX2Ptr : false;
+    inputParams_.groupSize = groupSizePtr ? static_cast<uint64_t>(*groupSizePtr) : 0ULL;
+    if (inputParams_.groupSize != 0ULL) {
+        inputParams_.groupSizeK = inputParams_.groupSize & GROUP_MKN_BIT_SIZE;
+        inputParams_.groupSizeN = (inputParams_.groupSize >> 16U) & GROUP_MKN_BIT_SIZE;
+        inputParams_.groupSizeM = (inputParams_.groupSize >> 32U) & GROUP_MKN_BIT_SIZE;
+    }
+    // The pergroup route only implements the relu epilogue; swiglu/gelu x pergroup and an
+    // absent fused_op_type are out of scope (v1 boundary).
+    const char* fusedOpType = fusedOpTypePtr != nullptr ? fusedOpTypePtr : "";
+    OP_TILING_CHECK(std::string(fusedOpType) != "relu",
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "For X2 Per-Group, fused_op_type must be relu, but it is [%s].", fusedOpType),
+                    return false);
+    return true;
+}
+
+bool FusedQuantMatMulX2PerGroupTiling::AnalyzeDtype()
+{
+    inputParams_.aDtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
+    inputParams_.bDtype = context_->GetInputDesc(GetX2Idx())->GetDataType();
+    auto scaleDesc = context_->GetOptionalInputDesc(GetScaleIdx());
+    // x2_scale is the per-group deq_scale on the fqmm IR; mandatory for this mode.
+    OP_TILING_CHECK(scaleDesc == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "For X2 Per-Group, x2Scale must exist."), return false);
+    inputParams_.scaleDtype = scaleDesc->GetDataType();
+    auto pertokenScaleDesc = context_->GetOptionalInputDesc(GetPertokenIdx());
+    inputParams_.perTokenScaleDtype = pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() :
+                                                                     inputParams_.perTokenScaleDtype;
+    auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
+    inputParams_.biasDtype = biasDesc != nullptr ? biasDesc->GetDataType() : ge::DT_INT32;
+    inputParams_.cDtype = context_->GetOutputDesc(0)->GetDataType();
+    SetFormat();
+    inputParams_.scaleFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(scaleDesc->GetStorageFormat()));
+
+    OP_TILING_CHECK(!CheckDtype(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype failed!"), return false);
+    return true;
+}
+
+bool FusedQuantMatMulX2PerGroupTiling::CheckDtype() const
+{
+    FusedQuantMatMulChecker checker(context_, inputParams_);
+    OP_TILING_CHECK(!checker.CheckDtype(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype fail"), return false);
+    return true;
+}
+
+bool FusedQuantMatMulX2PerGroupTiling::CheckShape(const std::vector<gert::Shape*>& mandatoryShape,
+                                                  const gert::StorageShape* biasShape,
+                                                  const gert::StorageShape* pertokenShape,
+                                                  const std::vector<int64_t>& dimValueOfMKN) const
+{
+    (void)pertokenShape; // rejected by the checker (x1Scale port must be null)
+    auto scaleShape = context_->GetOptionalInputShape(GetScaleIdx());
+    const std::vector<const gert::StorageShape*> optionalInputShape = {biasShape, scaleShape};
+    FusedQuantMatMulChecker checker(context_, inputParams_);
+    OP_TILING_CHECK(!checker.CheckShape(mandatoryShape, optionalInputShape, dimValueOfMKN),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
+    return true;
+}
+
+uint64_t FusedQuantMatMulX2PerGroupTiling::GetTilingKey() const
+{
+    // Re-encode the qbmmv3 kernel type (12 streaming / 13 A-resident / 14 B-resident) into
+    // the FusedQuantMatMul argument layout with OPTYPE = RELU. transA is always false on
+    // this route; BATCHMODE stays WITH_BATCH, matching the qbmmv3 pergroup encoding.
+    uint64_t kernelType = TPL_VEC_EPILOGUE_X2_PERGROUP;
+    if (bFullLoad_) {
+        kernelType = TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL;
+    } else if (aFullLoad_) {
+        kernelType = TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL;
+    }
+    return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
+                              static_cast<uint64_t>(TPL_WITH_BATCH), kernelType, static_cast<uint64_t>(F_OPTYPE_RELU));
+}
+
+REGISTER_TILING_TEMPLATE("FusedQuantMatMul", FusedQuantMatMulX2PerGroupTiling, X2_PERGROUP_FQMM_PRIORITY);
+} // namespace optiling

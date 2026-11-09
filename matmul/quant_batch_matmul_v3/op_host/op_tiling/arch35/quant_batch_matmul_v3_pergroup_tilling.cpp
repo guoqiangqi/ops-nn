@@ -23,6 +23,9 @@
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+// TPL_* constants and GET_TPL_TILING_KEY for the qbmmv3 tiling key (kept out of the
+// header so qbmmv4/fqmm wrappers can embed their own tiling-key declarations).
+#include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 
 using namespace QuantBatchMatmulV3Arch35TilingKey;
 

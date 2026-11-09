@@ -240,6 +240,17 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::ExtraInputCheck() const
     return true;
 }
 
+bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroupOutputDtype() const
+{
+    OP_TILING_CHECK(
+        inputParams_.cDtype != ge::DT_FLOAT16,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "output",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
+                                              "for X2 Per-Group, the dtype of output must be FLOAT16"),
+        return false);
+    return true;
+}
+
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scaleShape,
                                                          const gert::Shape& x2Shape) const
 {
@@ -271,13 +282,10 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                          X2PerGroupConfig::MIN_GROUP_SIZE, X2PerGroupConfig::MAX_GROUP_SIZE)
                 .c_str()),
         return false);
-    // PG dtypes: A=INT8, B=INT8/INT4, scale=UINT64, output=FLOAT16.
-    OP_TILING_CHECK(
-        inputParams_.cDtype != ge::DT_FLOAT16,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "output",
-                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                                              "for X2 Per-Group, the dtype of output must be FLOAT16"),
-        return false);
+    // PG dtypes: A=INT8, B=INT8/INT4, scale=UINT64; output dtype via the overridable gate
+    // (qbmmv3 FP16; qbmmv4/fqmm also INT8 for the requant form).
+    OP_TILING_CHECK(!CheckX2PerGroupOutputDtype(), OP_LOGE_FOR_INVALID_DTYPE(inputParams_.opName, "output", ""),
+                    return false);
     OP_TILING_CHECK(
         inputParams_.scaleDtype != ge::DT_UINT64,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "scale",

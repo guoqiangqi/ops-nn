@@ -11,6 +11,11 @@
 /* !
  * \file block_epilogue_qbmm_pergroup.h
  * \brief Direct-UB group consumption, FP32 reduction and FP16 bias/output for X2 per-group.
+ * Extended epilogue (1952 pergroup requant/relu): after the FP32 cross-group accumulation
+ * and optional FP16 bias, an optional ReLU (FP32 domain) and an optional per-tensor requant
+ * (x * y_scale -> round -> saturating INT8) can run before the copy-out. Both extensions
+ * are runtime flags: when they are absent the sequence is instruction-identical to the
+ * PR 11609 baseline (qbmmv3 FP16 output).
  */
 #pragma once
 
@@ -26,9 +31,15 @@ public:
     struct Params {
         GM_ADDR outGmAddr{nullptr};
         GM_ADDR biasGmAddr{nullptr};
+        // FP32[1] per-tensor requant multiplier (1 / quant_scale). Non-null enables the
+        // requant path; the flag is derived here so tiling data needs no extra field.
+        GM_ADDR yScaleGmAddr{nullptr};
         uint64_t m{0}, n{0};
         uint32_t baseM{0}, baseN{0};
         bool pairReduction{false};
+        // fqmm (fused_op_type == "relu") executes ReLU in the AIV FP32 domain; it must run
+        // after accumulation+bias and before requant (graph order: Relu precedes AscendQuant).
+        bool hasRelu{false};
     };
 
     __aicore__ inline void Init(const Params& params, AscendC::TPipe* pipe)
@@ -36,6 +47,10 @@ public:
         params_ = &params;
         pipe_ = pipe;
         pairReduction_ = params.pairReduction;
+        hasRelu_ = params.hasRelu;
+        // y_scale presence is the sole requant switch: qbmmv4 INT8 output always passes it,
+        // the FP16 forms (qbmmv3 / qbmmv4 without requant / fqmm relu-only) pass nullptr.
+        hasRequant_ = params.yScaleGmAddr != nullptr;
         InitEvents();
         ringSlotElements_ = static_cast<uint64_t>(params_->baseM) * params_->baseN;
         InitGlobalTensor(params);
@@ -208,6 +223,12 @@ private:
         if (hasBias_) {
             biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(params.biasGmAddr));
         }
+        if (hasRequant_) {
+            // Per-tensor scalar: read once at Init, reused as an immediate in every tile.
+            yScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(params.yScaleGmAddr));
+            yScaleVal_ = yScaleGlobal_.GetValue(0);
+            yInt8Global_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(params.outGmAddr));
+        }
     }
 
     __aicore__ inline void InitUbBuffer()
@@ -235,6 +256,20 @@ private:
             biasHalf_ = AscendC::LocalTensor<half>(
                 AscendC::TPosition::VECCALC, outputOffset + halfBytes + static_cast<uint64_t>(mm.baseN) * sizeof(float),
                 mm.baseN);
+        }
+        if (hasRequant_) {
+            // dav_l300 exposes no direct FP32->INT8 Cast, so requant runs as
+            // FP32->FP16 (CAST_RINT) then FP16->INT8 (CAST_RINT, saturating),
+            // the same two-step used by the fqmm swiglu AIV requant.
+            // Both buffers live inside the baseline 2-byte output slot: INT8 final
+            // in [0, E) bytes, FP16 scratch (E/2 elements) in [E, 2E) bytes. The tile
+            // is processed in two E/2 chunks so the FP16 scratch never aliases the
+            // INT8 data it produced. E = baseM*baseN is 16-aligned (baseM is CUBE_BLOCK
+            // aligned), so E/2 is an exact chunk size.
+            outputInt8_ = AscendC::LocalTensor<int8_t>(AscendC::TPosition::VECCALC, outputOffset, ringSlotElements_);
+            requantChunk_ = static_cast<uint32_t>(ringSlotElements_ / 2U);
+            requantHalf_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, outputOffset + ringSlotElements_,
+                                                      requantChunk_);
         }
     }
 
@@ -295,9 +330,38 @@ private:
         if (hasBias_) {
             AddBias(accumulation_, tile.actualM, tile.actualN);
         }
+        const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
+        // ReLU stays in the FP32 domain: pergroup FixPipe only sees per-group partial sums,
+        // so relu(sum) != sum(relu(partials)); it must run after the full-K accumulation.
+        if (hasRelu_) {
+            AscendC::Maxs(accumulation_, accumulation_, 0.0f, count);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        if (hasRequant_) {
+            // Per-tensor requant: y = sat_int8(rint(rint(acc * y_scale))). Order is
+            // bias -> relu -> requant, matching the fused graph (Add -> Relu -> AscendQuant).
+            AscendC::Muls(accumulation_, accumulation_, yScaleVal_, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            for (uint32_t offset = 0U; offset < count; offset += requantChunk_) {
+                const uint32_t len = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(count - offset, requantChunk_));
+                AscendC::Cast(requantHalf_, accumulation_[offset], AscendC::RoundMode::CAST_RINT, len);
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Cast(outputInt8_[offset], requantHalf_, AscendC::RoundMode::CAST_RINT, len);
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+            // A separate output buffer lets the next tile reuse group slots during MTE3.
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
+            AscendC::DataCopyExtParams params8{static_cast<uint16_t>(tile.actualM),
+                                               static_cast<uint32_t>(tile.actualN * sizeof(int8_t)), 0,
+                                               static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(int8_t)), 0};
+            AscendC::DataCopyPad(yInt8Global_[yBase], outputInt8_, params8);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+            outputInFlight_ = true;
+            return;
+        }
         // A separate FP16 output buffer lets the next tile reuse group slots during MTE3.
         AscendC::LocalTensor<half> output = output_;
-        const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
         AscendC::Cast(output, accumulation_, AscendC::RoundMode::CAST_RINT, count);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
@@ -322,16 +386,24 @@ private:
     AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<half> yGlobal_;
     AscendC::GlobalTensor<half> biasGlobal_;
+    AscendC::GlobalTensor<float> yScaleGlobal_;
+    AscendC::GlobalTensor<int8_t> yInt8Global_;
     AscendC::LocalTensor<half> groupResult_[GroupResultParams::PAIR_RESULT_SLOTS];
     AscendC::LocalTensor<half> output_;
+    AscendC::LocalTensor<int8_t> outputInt8_;
+    AscendC::LocalTensor<half> requantHalf_;
     AscendC::LocalTensor<half> biasHalf_;
     AscendC::LocalTensor<float> accumulation_;
     AscendC::LocalTensor<float> castTmp_;
     AscendC::LocalTensor<float> biasU_;
     bool hasBias_{false};
     bool pairReduction_{false};
+    bool hasRelu_{false};
+    bool hasRequant_{false};
     bool outputInFlight_{false};
     bool accumulationPending_{false};
+    float yScaleVal_{0.0f};
+    uint32_t requantChunk_{0};
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_[GroupResultParams::UB_RING_DEPTH]{};
     AscendC::TEventID slotReadDoneEvent_[GroupResultParams::UB_RING_DEPTH]{};
