@@ -24,6 +24,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "../../op_kernel/arch35/selu_grad_tiling_data.h"
 #include "../../op_kernel/arch35/selu_grad_tiling_key.h"
 
@@ -71,15 +72,22 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, outputY);
     auto yShape = outputY->GetStorageShape();
 
-    OP_CHECK_IF(gradShape.GetDimNum() == 0 || gradShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "gradients rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(outShape.GetDimNum() == 0 || outShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "outputs rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(yShape.GetDimNum() == 0 || yShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "y rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradShape.GetDimNum() > MAX_SUPPORTED_RANK,
+                OP_LOGE(context, "gradients rank must be in [0, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(outShape.GetDimNum() > MAX_SUPPORTED_RANK,
+                OP_LOGE(context, "outputs rank must be in [0, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(yShape.GetDimNum() > MAX_SUPPORTED_RANK,
+                OP_LOGE(context, "y rank must be in [0, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(gradShape != outShape || gradShape != yShape,
                 OP_LOGE(context, "gradients, outputs and y must have the same shape"), return ge::GRAPH_FAILED);
+
+    for (size_t i = 0; i < yShape.GetDimNum(); ++i) {
+        OP_CHECK_IF(yShape.GetDim(i) < 0,
+                    OP_LOGE(context, "Storage shape must be resolved and non-negative, shape=%s, dim[%zu]=%ld",
+                            Ops::Base::ToString(yShape).c_str(), i, yShape.GetDim(i)),
+                    return ge::GRAPH_FAILED);
+    }
 
     // 计算输出总元素数
     if (yShape.GetDimNum() == 0) {
@@ -87,6 +95,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     } else {
         *totalElements = yShape.GetShapeSize();
     }
+    OP_CHECK_IF(*totalElements < 0,
+                OP_LOGE(context, "Shape size overflows int64, shape=%s, totalElements=%ld",
+                        Ops::Base::ToString(yShape).c_str(), *totalElements),
+                return ge::GRAPH_FAILED);
 
     auto gradientsDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradientsDesc);
@@ -200,6 +212,11 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
 
     // 6. 校验 tiling 参数有效性
     if (tiling->blockFormer < 1 || tiling->ubFormer < 1) {
+        OP_LOGE(context,
+                "Invalid tiling parameters: totalElements=%ld, dtype=%d, ubSize=%lu, coreNum=%ld, "
+                "ubBlockSize=%ld, blockFormer=%ld, ubFormer=%ld",
+                totalElements, static_cast<int32_t>(dataType), ubSize, coreNum, ubBlockSize, tiling->blockFormer,
+                tiling->ubFormer);
         return ge::GRAPH_FAILED;
     }
 
