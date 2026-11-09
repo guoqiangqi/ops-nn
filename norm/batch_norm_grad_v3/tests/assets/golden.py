@@ -208,7 +208,8 @@ def batch_norm_grad_v3_kernel_golden(
       xhat = (x - save_mean) * save_rstd
       dx     = (dy - mean(dy) - xhat * mean(dy * xhat)) * save_rstd * weight
       dweight= sum(dy * xhat)   dbias = sum(dy)
-    训练态用 save_mean/save_rstd；推理态用 running_mean/running_var。
+    训练态用 save_mean/save_rstd，dx 含 mean(dy)/mean(dy*xhat) 修正项；推理态用
+    running_mean/running_var 且梯度不经过统计量，dx = dy * rstd * weight。
     归约轴 = 除通道轴外全部轴；通道轴优先取 CSV 声明格式（input_formats/tensor_formats），
     格式缺失时按 weight 长度回退。
     output_mask 非全 true 时 kernel 不写出失能输出、无确定真值，golden 显式拒绝而不是静默给出
@@ -234,13 +235,16 @@ def batch_norm_grad_v3_kernel_golden(
     if is_training:
         mu = np.asarray(save_mean, dtype=np.float64).reshape(shape)
         rstd = np.asarray(save_rstd, dtype=np.float64).reshape(shape)
+        xhat = (xc - mu) * rstd
+        mean_dy = dyc.mean(axis=red, keepdims=True)
+        mean_dy_xhat = (dyc * xhat).mean(axis=red, keepdims=True)
+        dx = (dyc - mean_dy - xhat * mean_dy_xhat) * rstd * w.reshape(shape)
     else:
+        # 推理态：归一化使用固定 running 统计量，梯度不经过 mean/var，dx = dy * rstd * gamma
         mu = np.asarray(running_mean, dtype=np.float64).reshape(shape)
         rstd = 1.0 / np.sqrt(np.asarray(running_var, dtype=np.float64).reshape(shape) + float(epsilon))
-    xhat = (xc - mu) * rstd
-    mean_dy = dyc.mean(axis=red, keepdims=True)
-    mean_dy_xhat = (dyc * xhat).mean(axis=red, keepdims=True)
-    dx = (dyc - mean_dy - xhat * mean_dy_xhat) * rstd * w.reshape(shape)
+        xhat = (xc - mu) * rstd
+        dx = dyc * rstd * w.reshape(shape)
     dx = np.moveaxis(dx, 1, axis)
     dweight = (dyc * xhat).sum(axis=red)
     dbias = dyc.sum(axis=red)
