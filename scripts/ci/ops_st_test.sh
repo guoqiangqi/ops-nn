@@ -240,7 +240,7 @@ usage() {
     echo "    --testcase, -t  (Optional) Specify testcase name(s) to run (comma-separated). Mutually exclusive; cannot specify both or repeat."
     echo "    --update_ttk    (Optional) Force re-download ops-test-kit by removing existing directory and cloning again."
     echo "    --ci_st_check   (Optional) Must be used ONLY with --pr_filelist. Parse pr_filelist and decide whether ST is needed; prints 'need_st=yes|no' to stdout and exits (no env/ttk required)."
-    echo "    e2e mode        (matmul only) Tables named '*_graph.csv' run with -c; '*_graph_dyn.csv' run with -d."
+    echo "    e2e mode        (matmul only) Tables named '*_graph.csv' run with -c; '*_dyngraph.csv' run with -d."
     echo "                    Graph legs use the ttk default process count (1-4) unless E2E_GRAPH_PC is set;"
     echo "                    other e2e tables keep --pc=16. Other op categories are unaffected."
     echo "Examples:"
@@ -425,9 +425,9 @@ classify_e2e_item() {
     fi
 
     case "$(basename "${csv_file}" .csv)" in
-        *_graph_dyn) echo "e2e_d" ;;
-        *_graph)     echo "e2e_c" ;;
-        *)           echo "e2e" ;;
+        *_dyngraph) echo "e2e_d" ;;
+        *_graph)    echo "e2e_c" ;;
+        *)          echo "e2e" ;;
     esac
 }
 
@@ -834,9 +834,12 @@ print_reproduction_commands() {
             if [[ -n "${csv_basename}" ]]; then
                 # Case tables may live under --case_path (e.g. opstest); fall back
                 # to the op repo when the table is not there.
-                input_csv=$(find "${case_path:-${framework_path}}" -name "${csv_basename}.csv" -type f 2>/dev/null | head -1)
-                if [[ -z "${input_csv}" && -n "${case_path}" ]]; then
-                    input_csv=$(find "${framework_path}" -name "${csv_basename}.csv" -type f 2>/dev/null | head -1)
+                local search_root="${case_path:-${framework_path}}"
+                if [[ -d "${search_root}" ]]; then
+                    input_csv=$(find "${search_root}" -name "${csv_basename}.csv" -type f 2>/dev/null | head -1 || true)
+                fi
+                if [[ -z "${input_csv}" && -n "${case_path}" && -d "${framework_path}" ]]; then
+                    input_csv=$(find "${framework_path}" -name "${csv_basename}.csv" -type f 2>/dev/null | head -1 || true)
                 fi
             fi
 
@@ -850,10 +853,12 @@ print_reproduction_commands() {
                         fi;;
                 aclnn)  ttk_mode="aclnn";  extra_flags="";;
                 e2e)    ttk_mode="e2e";    extra_flags=""
-                        if [[ "${op_type}" == "matmul" ]]; then
-                            case "${csv_basename}" in
-                                *_graph_dyn) extra_flags="-d" ;;
-                                *_graph)     extra_flags="-c" ;;
+                        if [[ -n "${csv_basename}" ]]; then
+                            local e2e_kind
+                            e2e_kind=$(classify_e2e_item "${csv_basename}.csv" "${op_type}")
+                            case "${e2e_kind}" in
+                                e2e_c) extra_flags="-c" ;;
+                                e2e_d) extra_flags="-d" ;;
                             esac
                         fi
                         if [[ -n "${extra_flags}" ]]; then
@@ -1109,6 +1114,22 @@ parse_args "$@"
 # Normalize pr_filelist to absolute path
 if [[ -n "${pr_filelist}" && "${pr_filelist}" != /* ]]; then
     pr_filelist="$(pwd)/${pr_filelist}"
+fi
+
+# Normalize case_path to absolute path. Keep a missing relative path untouched;
+# reproduction printing guards the find to avoid set -e aborts.
+if [[ -n "${case_path}" ]]; then
+    if [[ -d "${case_path}" ]]; then
+        case_path="$(cd "${case_path}" && pwd)"
+    else
+        print_warning "case_path not found: ${case_path}"
+    fi
+fi
+
+# Validate the optional graph process count; invalid values fall back to ttk default.
+if [[ -n "${E2E_GRAPH_PC:-}" && ! "${E2E_GRAPH_PC}" =~ ^[1-9][0-9]*$ ]]; then
+    print_warning "Invalid E2E_GRAPH_PC=${E2E_GRAPH_PC}; using ttk default"
+    E2E_GRAPH_PC=""
 fi
 
 if [[ -n "${ci_st_check}" ]]; then
