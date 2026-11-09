@@ -19,11 +19,11 @@ namespace ge {
 * @par Inputs:
 * Three inputs, including:
 * @li x: A tensor. Must be one of the following types:
-*     float16, float32, int32, bfloat16. \n
+*     float16, float32, int32, bool, bfloat16. \n
 * @li assist1: A tensor. Must be one of the following types:
-*     float16, float32, int32, bfloat16. \n
+*     float16, float32, int32, bool, bfloat16. \n
 * @li assist2: A tensor. Must be one of the following types:
-*     float16, float32, int32, bfloat16. \n
+*     float16, float32, int32, bool, bfloat16. \n
 
 * @par Attributes:
 * dim: A required int. Used to select the dimension of this tensor. \n
