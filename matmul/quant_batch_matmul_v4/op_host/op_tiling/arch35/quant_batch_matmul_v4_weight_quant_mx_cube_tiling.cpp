@@ -15,6 +15,7 @@
 #include "quant_batch_matmul_v4_weight_quant_mx_cube_tiling.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 
 #include "../../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/base_block_calculator.h"
@@ -29,7 +30,22 @@
 #include "quant_batch_matmul_v4_tiling.h"
 
 namespace optiling {
+using matmul_v4::BLOCK_CUBE;
+using matmul_v4::DIM_INDEX_0;
+using matmul_v4::DIM_INDEX_1;
+using matmul_v4::GROUP_SIZE_INDEX;
+using matmul_v4::MATMUL_SHAPE_DIM_NUM;
+using matmul_v4::MX_GROUP_SIZE;
+using matmul_v4::VALID_MX_SCALE_LAST_DIM;
+using matmul_v4::Y_OUTPUT_INDEX;
+using qmmv3_tiling_const::DATA_SIZE_L0C;
+using qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+using qmmv3_tiling_const::L1_FOUR_BUFFER;
+using qmmv3_tiling_const::L1_TWO_BUFFER;
+
 namespace {
+constexpr uint64_t GROUP_SIZE_K_MASK = 0xFFFFUL; // K-direction group size occupies the low 16 bits.
+
 bool IsPositiveInt32(int64_t value)
 {
     return value >= matmul_v4::MIN_SHAPE_SIZE && value <= static_cast<int64_t>(matmul_v4::MAX_SHAPE_DIM);
@@ -101,9 +117,8 @@ bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeTranspose()
 bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeGroupSize()
 {
     auto attrs = context_->GetAttrs();
-    auto groupSize = attrs->GetAttrNum() > matmul_v4::GROUP_SIZE_INDEX ?
-                         attrs->GetAttrPointer<int64_t>(matmul_v4::GROUP_SIZE_INDEX) :
-                         nullptr;
+    auto groupSize = attrs->GetAttrNum() > GROUP_SIZE_INDEX ? attrs->GetAttrPointer<int64_t>(GROUP_SIZE_INDEX) :
+                                                              nullptr;
     if (groupSize == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "group_size", "null", "group_size must be provided");
         return false;
@@ -117,8 +132,8 @@ bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeGroupSize()
             return false;
         }
     } else if (x2ScaleDtype == ge::DT_FLOAT8_E8M0) {
-        const uint64_t groupSizeK = static_cast<uint64_t>(*groupSize) & 0xFFFF;
-        if (groupSizeK != matmul_v4::MX_GROUP_SIZE) {
+        const uint64_t groupSizeK = static_cast<uint64_t>(*groupSize) & GROUP_SIZE_K_MASK;
+        if (groupSizeK != MX_GROUP_SIZE) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, "group_size", std::to_string(*groupSize).c_str(),
                 "when the dtype of x2_scale is FLOAT8_E8M0, the low 16 bits of group_size must be 32");
@@ -128,8 +143,7 @@ bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeGroupSize()
 
     inputParams_.groupSizeM = 1UL;
     inputParams_.groupSizeN = 1UL;
-    inputParams_.groupSizeK = x2ScaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ? matmul_v4::HIF4_GROUP_SIZE :
-                                                                           matmul_v4::MX_GROUP_SIZE;
+    inputParams_.groupSizeK = x2ScaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ? matmul_v4::HIF4_GROUP_SIZE : MX_GROUP_SIZE;
     inputParams_.groupSize = inputParams_.groupSizeK;
     return true;
 }
@@ -221,7 +235,6 @@ bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeInputs()
     const auto x2Shape = GetX2Shape(GetX2Idx());
     const auto pertokenShape = GetPertokenShape(GetPertokenIdx());
     const auto biasShape = GetBiasShape(GetBiasIdx());
-    const auto& yShape = context_->GetOutputShape(matmul_v4::Y_OUTPUT_INDEX)->GetStorageShape();
     OP_TILING_CHECK(pertokenShape == nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x1_scale", "null shape",
                                                           "x1_scale must be provided with its shape"),
@@ -236,51 +249,25 @@ bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeInputs()
     inputParams_.batchA = 1UL;
     inputParams_.batchB = 1UL;
     inputParams_.batchC = 1UL;
-    if (!AnalyzeMatrixShapes(x1Shape, x2Shape, yShape)) {
+    if (!CheckMatrixShape("x1", x1Shape) || !CheckMatrixShape("x2", x2Shape)) {
         return false;
     }
-    inputParams_.mSize = static_cast<uint64_t>(x1Shape.GetDim(matmul_v4::DIM_INDEX_0));
-    inputParams_.kSize = static_cast<uint64_t>(x1Shape.GetDim(matmul_v4::DIM_INDEX_1));
-    inputParams_.nSize = static_cast<uint64_t>(x2Shape.GetDim(matmul_v4::DIM_INDEX_0));
+    inputParams_.mSize = static_cast<uint64_t>(x1Shape.GetDim(DIM_INDEX_0));
+    inputParams_.kSize = static_cast<uint64_t>(x1Shape.GetDim(DIM_INDEX_1));
+    inputParams_.nSize = static_cast<uint64_t>(x2Shape.GetDim(DIM_INDEX_0));
     AnalyzeBatchInfo(x1Shape, x2Shape);
     return CheckDisabledInputs() && CheckMxShapes();
 }
 
-bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::AnalyzeMatrixShapes(const gert::Shape& x1Shape,
-                                                                       const gert::Shape& x2Shape,
-                                                                       const gert::Shape& yShape)
-{
-    if (!CheckMatrixShape("x1", x1Shape) || !CheckMatrixShape("x2", x2Shape) || !CheckMatrixShape("y", yShape)) {
-        return false;
-    }
-    if (x2Shape.GetDim(1) != x1Shape.GetDim(1)) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "x1[1], x2[1]",
-            (std::to_string(x1Shape.GetDim(1)) + ", " + std::to_string(x2Shape.GetDim(1))).c_str(),
-            "the K dimensions of x1 and x2 must be equal");
-        return false;
-    }
-    if (yShape.GetDim(0) != x1Shape.GetDim(0) || yShape.GetDim(1) != x2Shape.GetDim(0)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            inputParams_.opName, "x1, x2, y",
-            Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(x1Shape).c_str(),
-                                  Ops::Base::ToString(x2Shape).c_str(), Ops::Base::ToString(yShape).c_str())
-                .c_str(),
-            "y must have shape [M,N] for x1 [M,K] and x2 [N,K]");
-        return false;
-    }
-    return true;
-}
-
 bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckMatrixShape(const char* name, const gert::Shape& shape) const
 {
-    if (shape.GetDimNum() != matmul_v4::MATMUL_SHAPE_DIM_NUM) {
+    if (shape.GetDimNum() != MATMUL_SHAPE_DIM_NUM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, name,
                                                  Ops::NN::FormatString("%zuD", shape.GetDimNum()).c_str(),
                                                  "the dimNum of the matrix must be 2");
         return false;
     }
-    for (size_t i = 0; i < matmul_v4::MATMUL_SHAPE_DIM_NUM; ++i) {
+    for (size_t i = 0; i < MATMUL_SHAPE_DIM_NUM; ++i) {
         if (!IsPositiveInt32(shape.GetDim(i))) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, Ops::NN::FormatString("%s[%zu]", name, i).c_str(),
@@ -303,23 +290,22 @@ bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CheckMxShapes() const
     const int64_t m = static_cast<int64_t>(inputParams_.mSize);
     const int64_t n = static_cast<int64_t>(inputParams_.nSize);
     const int64_t k = static_cast<int64_t>(inputParams_.kSize);
-    const int64_t scaleKGroupCount = ops::CeilDiv(k, matmul_v4::MX_GROUP_SIZE * matmul_v4::VALID_MX_SCALE_LAST_DIM);
+    const int64_t scaleKGroupCount = ops::CeilDiv(k, MX_GROUP_SIZE * VALID_MX_SCALE_LAST_DIM);
     const int64_t bScaleLastDim = inputParams_.bDtype == Ops::NN::DT_HIFLOAT4 ? matmul_v4::VALID_MXHIF4_SCALE_LAST_DIM :
-                                                                                matmul_v4::VALID_MX_SCALE_LAST_DIM;
+                                                                                VALID_MX_SCALE_LAST_DIM;
     const gert::Shape aShape({m, k});
     const gert::Shape bShape({n, k});
     const gert::Shape yShape({m, n});
     const int64_t nzK0 = static_cast<int64_t>(GetBlockAlignSizeByDataType(inputParams_.bDtype));
-    const gert::Shape bStorageShape(
-        {ops::CeilDiv(k, nzK0), ops::CeilDiv(n, matmul_v4::BLOCK_CUBE), matmul_v4::BLOCK_CUBE, nzK0});
-    const gert::Shape aScaleShape({m, scaleKGroupCount, matmul_v4::VALID_MX_SCALE_LAST_DIM});
+    const gert::Shape bStorageShape({ops::CeilDiv(k, nzK0), ops::CeilDiv(n, BLOCK_CUBE), BLOCK_CUBE, nzK0});
+    const gert::Shape aScaleShape({m, scaleKGroupCount, VALID_MX_SCALE_LAST_DIM});
     const gert::Shape bScaleShape({n, scaleKGroupCount, bScaleLastDim});
     if (!CheckTensorLayout("x1", context_->GetInputDesc(GetX1Idx()), context_->GetInputShape(GetX1Idx()), ge::FORMAT_ND,
                            aShape, aShape) ||
         !CheckTensorLayout("x2", context_->GetInputDesc(GetX2Idx()), context_->GetInputShape(GetX2Idx()),
                            ge::FORMAT_FRACTAL_NZ, bShape, bStorageShape) ||
-        !CheckTensorLayout("y", context_->GetOutputDesc(matmul_v4::Y_OUTPUT_INDEX),
-                           context_->GetOutputShape(matmul_v4::Y_OUTPUT_INDEX), ge::FORMAT_ND, yShape, yShape) ||
+        !CheckTensorLayout("y", context_->GetOutputDesc(Y_OUTPUT_INDEX), context_->GetOutputShape(Y_OUTPUT_INDEX),
+                           ge::FORMAT_ND, yShape, yShape) ||
         !CheckTensorLayout("x1_scale", context_->GetOptionalInputDesc(GetPertokenIdx()),
                            context_->GetOptionalInputShape(GetPertokenIdx()), ge::FORMAT_ND, aScaleShape,
                            aScaleShape) ||
@@ -438,11 +424,9 @@ bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalL1Tiling()
     basicTiling_.singleCoreK = inputParams_.kSize;
 
     basicTiling_.iterateOrder = 0U;
-    basicTiling_.dbL0c = basicTiling_.baseM * basicTiling_.baseN * qmmv3_tiling_const::DATA_SIZE_L0C *
-                                         qmmv3_tiling_const::DOUBLE_BUFFER_NUM <=
-                                     aicoreParams_.l0cSize &&
-                                 CheckBiasAndScale(basicTiling_.baseN, qmmv3_tiling_const::DOUBLE_BUFFER_NUM) ?
-                             qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
+    basicTiling_.dbL0c = basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DOUBLE_BUFFER_NUM <=
+                                 aicoreParams_.l0cSize ?
+                             DOUBLE_BUFFER_NUM :
                              1U;
 
     L1TilingMode mode = isAFullLoad_ ? L1TilingMode::A_L1_FULL_LOAD : L1TilingMode::DEFAULT;
@@ -485,9 +469,9 @@ uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalcUsedL1Size(const MxL1
     usedL1Size += GetSizeWithDataType(
                       params.baseN * ops::CeilDiv(params.scaleKL1, GetScaleGroupSize(inputParams_.scaleDtype)),
                       inputParams_.scaleDtype) *
-                  qmmv3_tiling_const::L1_TWO_BUFFER;
+                  L1_TWO_BUFFER;
     if (inputParams_.hasBias) {
-        usedL1Size += GetSizeWithDataType(params.baseN, inputParams_.biasDtype) * qmmv3_tiling_const::L1_TWO_BUFFER;
+        usedL1Size += GetSizeWithDataType(params.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
     }
     if (params.isAFullLoad) {
         usedL1Size += CalcMxFullKLoadSize(params.baseM, inputParams_.aDtype, inputParams_.perTokenScaleDtype);
@@ -497,7 +481,7 @@ uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalcUsedL1Size(const MxL1
                           params.baseM *
                               ops::CeilDiv(params.scaleKL1, GetScaleGroupSize(inputParams_.perTokenScaleDtype)),
                           inputParams_.perTokenScaleDtype) *
-                      qmmv3_tiling_const::L1_TWO_BUFFER;
+                      L1_TWO_BUFFER;
     }
     return usedL1Size;
 }
@@ -509,11 +493,11 @@ void AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalculateNBufferNum()
     const MxL1EstimateParams params = {currentKL1, mxTilingData_.matmulTiling.scaleKL1,
                                        mxTilingData_.matmulTiling.baseM, mxTilingData_.matmulTiling.baseN,
                                        isAFullLoad_};
-    const uint64_t usedL1Size = CalcUsedL1Size(params, qmmv3_tiling_const::L1_FOUR_BUFFER);
+    const uint64_t usedL1Size = CalcUsedL1Size(params, L1_FOUR_BUFFER);
     mxTilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(currentKL1);
     mxTilingData_.matmulTiling.kBL1 = mxTilingData_.matmulTiling.kAL1;
-    mxTilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(
-        usedL1Size < aicoreParams_.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER : qmmv3_tiling_const::L1_TWO_BUFFER);
+    mxTilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER :
+                                                                                                     L1_TWO_BUFFER);
 }
 
 void AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetWithoutBatchTilingData()
