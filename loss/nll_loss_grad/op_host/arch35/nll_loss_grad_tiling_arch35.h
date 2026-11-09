@@ -77,9 +77,11 @@ private:
     int64_t notVeryImportantProcessCoreNums_{1};
     int64_t blockPerCore_{0};
     int64_t blockTailCore_{0};
+    bool isEmpty_{false};
 
     ge::graphStatus ProcessShapeInfo();
     ge::graphStatus ProcessAttributesInfo();
+    ge::graphStatus CheckInputShapes();
 };
 
 struct NLLLossGradCompileInfo {
