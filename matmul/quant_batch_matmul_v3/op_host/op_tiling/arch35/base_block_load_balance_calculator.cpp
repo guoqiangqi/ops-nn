@@ -39,7 +39,7 @@ constexpr uint64_t BASEK_LIMIT = 4095UL;
 // Fallback baseK candidates ordered from large to small.
 const std::vector<uint64_t> LB_BASE_K_CANDIDATE = {256UL, 128UL, 64UL, 32UL};
 // 粗筛后仅对 balance 最优的 top-K 候选做真实耗时精评，控制 tiling 搜索耗时。
-constexpr uint64_t LB_REFINE_TOP_K = 5UL;
+constexpr uint64_t LB_REFINE_TOP_K = 3UL;
 } // namespace
 
 namespace optiling {
