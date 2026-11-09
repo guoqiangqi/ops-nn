@@ -14,6 +14,7 @@
  */
 
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "error_util.h"
@@ -21,6 +22,7 @@
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
 #include "avg_pool_common_nhwc_small_kernel_tiling.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -81,7 +83,11 @@ bool AvgPoolCommonNHWCSmallKernelTiling::IsCapable()
     if ((inputData_.outShape[H_DIM] > 1 && inputData_.stride[H_DIM] >= MAX_STRIDE * inputData_.kernelSize[H_DIM]) ||
         (inputData_.outShape[W_DIM] > 1 && inputData_.stride[W_DIM] >= MAX_STRIDE * inputData_.kernelSize[W_DIM])) {
         // stride 较大的离散场景不处理
-        return false;
+        auto avgPoolPlatformInfo = context_->GetPlatformInfo();
+        return avgPoolPlatformInfo != nullptr &&
+               platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+               !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+                   platform_ascendc::PlatformAscendC(avgPoolPlatformInfo).GetCurNpuArch());
     }
     if (IsBufferCapable()) {
         return true;
@@ -187,6 +193,12 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcDivisorMode()
     int64_t oneBatchOutElementNum = inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM];
     bool outNeedInt64 = oneBatchOutElementNum > maxInt32;
     int64_t needInt64 = static_cast<int64_t>(colNeedInt64 || rowNeedInt64 || outNeedInt64);
+    auto davPlatformPtr = context_->GetPlatformInfo();
+    if (davPlatformPtr != nullptr &&
+        platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch())) {
+        needInt64 = 0;
+    }
     int64_t includePad = inputData_.countIncludePad;
     int64_t oneRegDivElements = platform::GetVRegSize(context_) / B32;
     int64_t needMultiBatch = static_cast<int64_t>((oneRegDivElements >= DIGIT_TWO * oneBatchOutElementNum) &&
