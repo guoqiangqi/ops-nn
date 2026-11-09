@@ -85,7 +85,7 @@ aclnnStatus aclnnForeachAsin(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行反正弦运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>Tensor列表的Tensor数量不设上限，接口内部按256个Tensor分片下发；数量为0（空列表）时接口直接返回成功、不执行计算。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -125,8 +125,6 @@ aclnnStatus aclnnForeachAsin(
   </table>
 
 - **返回值**
-
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -220,9 +218,7 @@ aclnnStatus aclnnForeachAsin(
 
 ## 约束说明
 
-- x/out中Tensor数量不设上限，接口内部按256个Tensor分片下发。
 - x与out的Tensor数量必须一致。
-- x与out数量为0（空列表）时，接口直接返回成功，不执行计算。
 - x中所有Tensor的数据类型必须一致，支持的数据类型见参数说明。
 - out中对应位置的Tensor的数据类型与x一致。
 - x/out中单个Tensor的维度取值范围为0-8维，超过时报错。

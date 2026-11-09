@@ -77,8 +77,7 @@ English | [简体中文](./README.md)
 - The number of tensors in x is the same as that in out, and the shapes of tensors at corresponding positions are exactly equal.
 - All tensors within a single tensor list of x or out have the same data type, and the data types of x and out are the same. They must be within the supported range declared in the parameter table.
 - A single tensor has no more than 8 dimensions.
-- A single tensor list in x/y contains no more than 256 tensors.
-- When the number of x and out is 0 (empty lists), the API directly returns success without performing computation.
+- Empty tensors (with 0 elements) are supported.
 
 ## Invocation Description
 

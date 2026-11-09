@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachTanh(
       <td>x (aclTensorList*)</td>
       <td>Input</td>
       <td>Input tensor list for the hyperbolic tangent computation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The number of tensors is not limited; internally, the list is split into chunks of up to 256 tensors.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachTanh(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list for the hyperbolic tangent computation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format must be the same as those of input parameter `x`, and the shape must be the same as that of input parameter `x`.</li><li>The number of tensors is not limited; internally, the list is split into chunks of up to 256 tensors.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format must be the same as those of input parameter `x`, and the shape must be the same as that of input parameter `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -127,8 +127,6 @@ aclnnStatus aclnnForeachTanh(
   </table>
 
 - **Return Value**
-
-  aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
   The first-phase API performs input parameter validation and returns an error in the following scenarios:
 
@@ -222,14 +220,12 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
-- There is no upper limit on the number of tensors in x/out. Internally, the list is split into chunks of up to 256 tensors.
 - The number of tensors in x and out must be the same.
 - All tensors in x must have the same data type, and the data type must be supported as described in the parameter table.
 - The data type of the tensor at the corresponding position in out must be the same as that of x.
 - The dimensions of each tensor in x/out must be in the range [0, 8].
 - The shape of the tensor at the corresponding position in out must be the same as that in x.
 - Empty tensors (0 elements) are supported.
-- Empty tensor lists (0 tensors) are supported; the API returns success without performing computation.
 - Non-contiguous tensors are supported for both x and out. When a tensor is non-contiguous, the API converts it to a contiguous tensor for computation and writes the result back.
 - Deterministic computation:
   - aclnnForeachTanh defaults to a deterministic implementation.

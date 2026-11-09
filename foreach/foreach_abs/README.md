@@ -65,14 +65,12 @@
 
 ## 约束说明
 
-- aclnn API通路：x/y中Tensor数量不设上限，接口内部按256个Tensor分片下发；GE图模式：x/y中单个Tensor列表的Tensor数量不能超过256。
 - x与y的Tensor数量必须一致。
 - x中所有Tensor的数据类型必须一致。
 - y中对应位置的Tensor的数据类型与x一致。
 - x/y中单个Tensor的维度取值范围为0-8维，超过时报错。
 - y中对应位置的Tensor的shape必须与x一致。
 - 支持空Tensor（元素数为0）。
-- x与y数量为0（空列表）时，接口直接返回成功，不执行计算。
 
 ## 调用说明
 
