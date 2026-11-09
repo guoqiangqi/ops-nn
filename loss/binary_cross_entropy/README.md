@@ -19,7 +19,7 @@
   当reduction为None时：
 
   $$
-  \ell(x, y)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[y_{n}·log(x_{n}) + (1 - y_{n}·log(1-x_{n}))]
+  \ell(x, y)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[y_{n}·log(x_{n}) + (1 - y_{n})·log(1-x_{n})]
   $$
 
   当reduction不为None时：
