@@ -21,5 +21,4 @@ add_kernel_sources(
     KERNEL_SRC arch35/sparse_apply_adagrad_arch35.cpp
     COMPUTE_UNITS ascend950 ascend960dt
     AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush"
 )
