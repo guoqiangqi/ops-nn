@@ -16,11 +16,6 @@
 
 namespace NsQuantMaxV2 {
 
-// Process drains its local maximum write before reaching this barrier.
-// Publish all cores' MTE3 writes before the merge core's MTE2 reads;
-// no unrelated pipe needs a global barrier in the per-tensor path.
-constexpr SyncAllConfig STATIC_TENSOR_MERGE_SYNC = {PIPE_MTE3, PIPE_MTE2};
-
 // Scene 4: static per-group (xScale + groupList). amax is a mandatory output:
 // always reduce and emit it. The hierarchical path (N-1) performs its own
 // second SyncAll inside MergeAmax.
@@ -45,7 +40,7 @@ __aicore__ inline void RunStaticTensorKernel(const QuantMaxV2TilingData* tilingD
     QuantMaxV2StaticTensorRegbase<T, U, RoundMode> op(tilingData);
     op.Init(x, scale, groupList, y, amax, yScale, workspace);
     op.Process();
-    SyncAll<true, STATIC_TENSOR_MERGE_SYNC>();
+    SyncAll();
     op.MergeAmax();
 }
 
