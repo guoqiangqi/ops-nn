@@ -285,8 +285,9 @@ groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32.",
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
     OP_TILING_CHECK(!Hif4ScaleShapeCheck(scaleShape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
-    OP_TILING_CHECK(!CheckBatchValidInHif4PerGroupMode(scaleShape, pertokenShape->GetStorageShape(), x1Shape, x2Shape),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The hif4 batch check failed."), return false);
+    if (!CheckBatchValidInHif4PerGroupMode(scaleShape, pertokenShape->GetStorageShape(), x1Shape, x2Shape)) {
+        return false;
+    }
     // hif4 场景下 K 需大于 2（与 aclnn/torch 接口约束一致，K<=2 时无法判断是否转置）
     OP_TILING_CHECK(
         inputParams_.kSize <= 2UL,
