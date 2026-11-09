@@ -17,9 +17,20 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 # A5(arch35) 使用 arch35 目录下的 index_fill.cpp 作为 kernel 入口
+if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
+    add_kernel_sources(
+        KERNEL_SRC arch35/index_fill.cpp
+        NPU_ARCH dav_3510
+        SIMPLIFIED_KEY 0
+        IMPL_MODE high_performance
+        AUTO_SYNC false
+        OPTIONS "--cce-no-dcache-flush"
+    )
+endif()
+
 add_kernel_sources(
     KERNEL_SRC arch35/index_fill.cpp
-    NPU_ARCH dav_3510
+    COMPUTE_UNITS ascend350
     SIMPLIFIED_KEY 0
     IMPL_MODE high_performance
     AUTO_SYNC false

@@ -282,16 +282,31 @@ TEST_F(GatherToGatherV2FusionPassTest, gather_1d_success)
     EXPECT_FALSE(FindNodeByType(graph, "Gather"));
 }
 
-TEST_F(GatherToGatherV2FusionPassTest, gather_dav3510_unlisted_soc_success)
+TEST_F(GatherToGatherV2FusionPassTest, mc62WithoutNpuArchRetainsFusion)
 {
-    Ops::NN::Test::SetPlatformNpuArch("Unlisted3510", "3510");
+    fe::PlatformInfo platformInfo;
+    platformInfo.str_info.short_soc_version = "MC62";
+    fe::OptionalInfo optionalInfo;
+    optionalInfo.soc_version = "MC62";
+    fe::PlatformInfoManager::Instance().platform_info_map_["MC62"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+    Ops::NN::Test::SetPlatformNpuArch("MC62", "");
     auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
-    CustomPassContext pass_context;
+    CustomPassContext context;
     OPS::NN::GatherToGatherV2FusionPass pass;
-    Status status = pass.Run(graph, pass_context);
-    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(pass.Run(graph, context), SUCCESS);
     EXPECT_TRUE(FindNodeByType(graph, "GatherV2"));
-    EXPECT_FALSE(FindNodeByType(graph, "Gather"));
+}
+
+TEST_F(GatherToGatherV2FusionPassTest, ascend950UsesCompilationNpuArch)
+{
+    Ops::NN::Test::SetPlatformNpuArch("Ascend950", "2201");
+    auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
+    CustomPassContext context;
+    OPS::NN::GatherToGatherV2FusionPass pass;
+    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+    EXPECT_TRUE(FindNodeByType(graph, "Gather"));
+    EXPECT_FALSE(FindNodeByType(graph, "GatherV2"));
 }
 
 #endif // GE_COMPILER_VERSION_NUM >= 90000000U

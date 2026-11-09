@@ -12,9 +12,19 @@
 # GM 写均走原子路径（SetAtomicAdd/asc_atomic_add），自管同步与 cache 一致性，
 # 故在下方 add_kernel_sources 中通过 AUTO_SYNC false 与 OPTIONS 统一关闭
 # 编译器自动插入的同步与 kernel 末尾全量 dcache flush
+if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
+    add_kernel_sources(
+        KERNEL_SRC arch35/scatter_sub.cpp
+        NPU_ARCH dav_3510
+        IMPL_MODE high_precision,support_out_of_bound_index,optional
+        AUTO_SYNC false
+        OPTIONS "--cce-no-dcache-flush"
+    )
+endif()
+
 add_kernel_sources(
     KERNEL_SRC arch35/scatter_sub.cpp
-    NPU_ARCH dav_3510
+    COMPUTE_UNITS ascend350
     IMPL_MODE high_precision,support_out_of_bound_index,optional
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
