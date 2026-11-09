@@ -92,7 +92,13 @@ static ge::graphStatus InferShape4LpNormReduceV2(gert::InferShapeContext* contex
             yVec.push_back(xShape->GetDim(i));
         }
     }
-    // 全维度归约 + keepdim=false → dimNum=0（0 维标量；GE 调用侧兼容 shape (1,) 由调用方保证）
+    // 全维度归约 + keepdim=false → 输出 shape (1,) 而非 0 维标量：
+    // GE RunGraph 对 0 维输出张量 GetSize()=0（不回拷数据），调用方按 1 元素读
+    // 会读到未初始化值；标量语义以 1 元素张量承载（对齐 V1 标量链路与
+    // REQUIREMENTS v1.1 的 GE 兼容口径，TTK/ST 数据比对按 flat 元素一致）。
+    if (yVec.empty()) {
+        yVec.push_back(1);
+    }
     yShape->SetDimNum(static_cast<size_t>(yVec.size()));
     for (size_t i = 0; i < yVec.size(); i++) {
         yShape->SetDim(static_cast<int64_t>(i), yVec[i]);

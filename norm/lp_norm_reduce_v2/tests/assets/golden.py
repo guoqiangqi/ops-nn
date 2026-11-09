@@ -211,6 +211,10 @@ class TorchLpNormReduceV2:
             y = torch.sum(a, dim=dims, keepdim=self.keepdim)
         else:
             y = torch.sum(torch.pow(a, p), dim=dims, keepdim=self.keepdim)
+        if y.ndim == 0:
+            # 全归约 keepdim=false：标量以 (1,) 承载（与算子 infershape/GE 数据
+            # 回拷口径一致；TTK flat 元素比对不受影响）。
+            y = y.reshape(1)
         return [y.to(x.dtype)]
 
 
@@ -234,6 +238,10 @@ class LpNormReduceV2TestSpec:
         branch = _classify_branch(p)
         x64 = x.astype(np.float64)
         y = _reduce_abs(x64, dims, keepdim, branch, p)
+        shape = _output_shape(x.shape, dims, keepdim)
+        if tuple(np.shape(y)) != shape:
+            # 全归约 keepdim=false：np 归约输出 0 维 ()，统一承载为 (1,)（GE 口径）
+            y = np.asarray(y).reshape(shape)
         return [_write_back(y, x.dtype)]
 
     third_party = {"torch": TorchLpNormReduceV2}
@@ -253,4 +261,8 @@ def _output_shape(shape, dims, keepdim):
                 out.append(1)
         else:
             out.append(d)
+    if not out:
+        # 全维度归约 + keepdim=false：标量以 (1,) 承载——GE RunGraph 对 0 维输出
+        # 张量 GetSize()=0 不回拷数据，0 维口径下调用方读到未初始化值。
+        out.append(1)
     return tuple(out)

@@ -91,8 +91,8 @@ protected:
 // ---------------- axes 空列表 = 全维度归约 ----------------
 TEST_F(LpNormReduceV2InfershapeTest, empty_axes_keepdim_false_returns_scalar)
 {
-    // spec boundary: x=[2,3] axes=[] keepdim=false → 0 维标量
-    RunInferShape({2, 3}, {}, false, ge::GRAPH_SUCCESS, {});
+    // spec boundary: x=[2,3] axes=[] keepdim=false → 标量以 (1,) 承载（GE 0 维输出不回拷数据）
+    RunInferShape({2, 3}, {}, false, ge::GRAPH_SUCCESS, {1});
 }
 
 TEST_F(LpNormReduceV2InfershapeTest, empty_axes_keepdim_true_all_one)
@@ -107,8 +107,8 @@ TEST_F(LpNormReduceV2InfershapeTest, empty_axes_rank3_keepdim_true)
 
 TEST_F(LpNormReduceV2InfershapeTest, explicit_full_axes_equivalent_to_empty)
 {
-    // 显式全维度 axes=[0,1] 等价 axes=[]（相邻合轴后同为全归约）
-    RunInferShape({2, 3}, {0, 1}, false, ge::GRAPH_SUCCESS, {});
+    // 显式全维度 axes=[0,1] 等价 axes=[]（相邻合轴后同为全归约，标量以 (1,) 承载）
+    RunInferShape({2, 3}, {0, 1}, false, ge::GRAPH_SUCCESS, {1});
 }
 
 // ---------------- 单轴归约 ----------------
@@ -180,8 +180,8 @@ TEST_F(LpNormReduceV2InfershapeTest, multi_negative_axes)
 // ---------------- rank=0 标量 ----------------
 TEST_F(LpNormReduceV2InfershapeTest, rank_zero_scalar_input)
 {
-    // spec boundary: x=[] axes=[] → 输出 0 维标量
-    RunInferShape({}, {}, false, ge::GRAPH_SUCCESS, {});
+    // spec boundary: x=[] axes=[] → 标量以 (1,) 承载（GE 0 维输出不回拷数据）
+    RunInferShape({}, {}, false, ge::GRAPH_SUCCESS, {1});
 }
 
 // ---------------- 校验失败分支（attribute_value_out_of_range / shape_mismatch） ----------------
