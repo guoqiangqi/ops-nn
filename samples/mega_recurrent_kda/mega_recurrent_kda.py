@@ -196,7 +196,6 @@ class InputValidation:
             InputValidation.require(not a[name].requires_grad, f'{name} is an inference-only writable buffer')
         return {name: value for name, value in a.items() if isinstance(value, torch.Tensor)}
 
-
     @staticmethod
     def validate_mega_values(a):
         batch = a['state_indices'].numel()
@@ -302,20 +301,19 @@ class KDAExecutionGuard:
         return checked
 
 
-def resolve_core_count(ref, *, validate=True):
+def resolve_core_count(ref):
     """查询硬件和当前流的有效配额，校验后返回支持的最大 AIC 核数。"""
-    if validate and ref.device.type not in ('npu', 'privateuseone'):
+    if ref.device.type not in ('npu', 'privateuseone'):
         raise ValueError("mega_recurrent_kda requires an NPU tensor")
     hardware = torch.npu.get_device_properties(ref.device)
     info = cannbotdsl.get_platform_info(stream=torch.npu.current_stream(ref.device))
     cube_count = min(int(hardware.cube_core_num), int(info.cube_core_num))
     vector_count = min(int(hardware.vector_core_num), int(info.vector_core_num))
     effective_quota = min(cube_count, vector_count // 2)
-    if validate:
-        InputValidation.require(
-            effective_quota >= max(VALID_CORES) or effective_quota in VALID_CORES,
-            f'AIC quota {effective_quota} is not supported; use 8/16/24/28/32 or a full stream with at least 32 AIC and 64 AIV',
-        )
+    InputValidation.require(
+        effective_quota >= max(VALID_CORES) or effective_quota in VALID_CORES,
+        f'AIC quota {effective_quota} is not supported; use 8/16/24/28/32 or a full stream with at least 32 AIC and 64 AIV',
+    )
     return max(core for core in VALID_CORES if core <= effective_quota)
 
 
@@ -340,24 +338,17 @@ def implementation(heads):
     return module
 
 
-def _execute_mega(arguments, *, validate=True):
-    if validate:
-        tensors=InputValidation.mega_metadata(arguments)
-        cores=InputValidation.real_boundary(tensors,('conv_state','replay_u','replay_k','replay_decay'))
-        prefix=InputValidation.validate_mega_values(arguments)
-    else:
-        cores=resolve_core_count(arguments['hidden_states'],validate=False)
-        x=arguments['hidden_states']
-        batch=arguments['state_indices'].shape[0]
-        # BSH uses shape metadata. TH keeps cu_seqlens on device for Native.
-        prefix=[i*x.shape[1] for i in range(batch+1)] if x.ndim==3 else None
-    lengths=[end-start for start,end in zip(prefix,prefix[1:])] if prefix is not None else []
-    batch=arguments['state_indices'].shape[0];heads=arguments['beta_projection_weight'].shape[0];tp=MODEL_HEAD_COUNT//heads
+def _execute_mega(arguments):
+    tensors=InputValidation.mega_metadata(arguments)
+    cores=InputValidation.real_boundary(tensors,('conv_state','replay_u','replay_k','replay_decay'))
+    prefix=InputValidation.validate_mega_values(arguments)
+    lengths=[end-start for start,end in zip(prefix,prefix[1:])]
+    batch=len(lengths);heads=arguments['beta_projection_weight'].shape[0];tp=MODEL_HEAD_COUNT//heads
     module=implementation(heads)
-    if lengths and batch%tp==0 and 1<=batch//tp<=32 and all(length==S8_SEQUENCE_LENGTH for length in lengths):
+    if batch%tp==0 and 1<=batch//tp<=32 and all(length==S8_SEQUENCE_LENGTH for length in lengths):
         globals()['_last_backend']='optimized_s8'
         result,keep=module.execute_optimized(arguments,batch,S8_SEQUENCE_LENGTH,cores)
-    elif lengths and batch%tp==0 and 1<=batch//tp<=32 and all(length==S4_SEQUENCE_LENGTH for length in lengths):
+    elif batch%tp==0 and 1<=batch//tp<=32 and all(length==S4_SEQUENCE_LENGTH for length in lengths):
         globals()['_last_backend']='optimized_s4'
         result,keep=module.execute_optimized(arguments,batch,S4_SEQUENCE_LENGTH,cores)
     else:
@@ -385,9 +376,7 @@ def mega_recurrent_kda(hidden_states: torch.Tensor, qkv_projection_weight: torch
     块 0 是有效块，checkpoint_state 保持只读。
     返回 (out,conv_state,replay_u,replay_k,replay_decay)，后四项与同名输入互为别名。
     """
-    arguments=locals().copy()
-    validate=not (torch.compiler.is_compiling() or torch.npu.is_current_stream_capturing())
-    out=_execute_mega(arguments,validate=validate)
+    out=_execute_mega(locals().copy())
     return out,conv_state,replay_u,replay_k,replay_decay
 
 
@@ -415,22 +404,12 @@ def _mega_recurrent_kda_meta(hidden_states,qkv_projection_weight,decay_projectio
     decay_projection_b_weight,beta_projection_weight,output_gate_projection_weight,output_norm_weight,
     output_projection_weight,conv1d_weight,conv_state,checkpoint_state,replay_u,replay_k,replay_decay,
     state_indices,conv_num_accepted_tokens,A_log,dt_bias,scale,lower_bound,rms_norm_eps=1e-5,cu_seqlens=None):
+    InputValidation.mega_metadata(locals())
     return torch.empty_like(hidden_states,device='meta'),conv_state,replay_u,replay_k,replay_decay
 
 
 @torch.library.impl(_graph_library,"mega_recurrent_kda","PrivateUse1")
-@KDAExecutionGuard.serialized
-def _mega_recurrent_kda_privateuse1(hidden_states: torch.Tensor, qkv_projection_weight: torch.Tensor,
-    decay_projection_a_weight: torch.Tensor, decay_projection_b_weight: torch.Tensor,
-    beta_projection_weight: torch.Tensor, output_gate_projection_weight: torch.Tensor,
-    output_norm_weight: torch.Tensor, output_projection_weight: torch.Tensor, conv1d_weight: torch.Tensor,
-    conv_state: torch.Tensor, checkpoint_state: torch.Tensor, replay_u: torch.Tensor, replay_k: torch.Tensor,
-    replay_decay: torch.Tensor, state_indices: torch.Tensor, conv_num_accepted_tokens: torch.Tensor,
-    A_log: torch.Tensor, dt_bias: torch.Tensor, scale: float, lower_bound: float, rms_norm_eps: float=1e-5,
-    cu_seqlens: torch.Tensor | None=None):
-    a=locals().copy()
-    out=_execute_mega(a,validate=False)
-    return out,a['conv_state'],a['replay_u'],a['replay_k'],a['replay_decay']
+def _mega_recurrent_kda_privateuse1(*args,**kwargs):return mega_recurrent_kda(*args,**kwargs)
 
 
 mega_recurrent_kda_op=torch.ops.cannbotdsl_mega_recurrent_kda.mega_recurrent_kda

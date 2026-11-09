@@ -858,8 +858,6 @@ class InputValidation:
         InputValidation.require(not checkpoint.requires_grad, 'checkpoint_state is an inference-only writable buffer')
         return {name: value for name, value in a.items() if isinstance(value, torch.Tensor)}
 
-
-
     @staticmethod
     def validate_aliases(tensors, writable):
         spans = {}
@@ -951,21 +949,6 @@ class KDAExecutionGuard:
         return checked
 
 
-def _execute_commit_unchecked(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,replay_k:torch.Tensor,
-    replay_decay:torch.Tensor,num_accepted_tokens:torch.Tensor,state_indices:torch.Tensor)->None:
-    """Graph execution entry; inputs are supplied by the caller contract."""
-    batch=state_indices.shape[0];heads=checkpoint_state.shape[1]
-    cores=_resolve_block_num(checkpoint_state)
-    lanes=_commit_launch_blocks(batch,heads,cores)
-    def span(tensor):
-        length=(tensor.shape[0]-1)*tensor.stride(0)+tensor[0].numel()
-        return tensor.as_strided((length,),(1,))
-    _get_compiled_commit_kernel()(span(checkpoint_state),span(replay_u),span(replay_k),span(replay_decay),
-        num_accepted_tokens,state_indices,checkpoint_state.stride(0),replay_u.stride(0),
-        replay_k.stride(0),replay_decay.stride(0),heads,replay_u.shape[2],lanes)
-
-
-
 @KDAExecutionGuard.serialized
 def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,replay_k:torch.Tensor,
     replay_decay:torch.Tensor,num_accepted_tokens:torch.Tensor,state_indices:torch.Tensor)->None:
@@ -976,11 +959,18 @@ def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,rep
     当前 D=128。各池均通过 state_indices 寻址，第 0 轴可独立包含填充间隙。
     块 0 是有效块。未选块、PA 间隙和全部记录保持不变。
     """
-    if not torch.compiler.is_compiling() and not torch.npu.is_current_stream_capturing():
-        a=locals().copy();tensors=InputValidation.commit_metadata(a)
-        InputValidation.real_boundary(tensors,('checkpoint_state',))
-    return _execute_commit_unchecked(checkpoint_state,replay_u,replay_k,replay_decay,
-        num_accepted_tokens,state_indices)
+    a=locals().copy();tensors=InputValidation.commit_metadata(a)
+    InputValidation.real_boundary(tensors,('checkpoint_state',))
+    batch=state_indices.shape[0];heads=checkpoint_state.shape[1]
+    cores=_resolve_block_num(checkpoint_state)
+    lanes=_commit_launch_blocks(batch,heads,cores)
+    def span(tensor):
+        length=(tensor.shape[0]-1)*tensor.stride(0)+tensor[0].numel()
+        return tensor.as_strided((length,),(1,))
+    _get_compiled_commit_kernel()(span(checkpoint_state),span(replay_u),span(replay_k),span(replay_decay),
+        num_accepted_tokens,state_indices,checkpoint_state.stride(0),replay_u.stride(0),
+        replay_k.stride(0),replay_decay.stride(0),heads,replay_u.shape[2],lanes)
+
 
 @export('commit_recurrent_kda')
 def export_commit_recurrent_kda():
@@ -995,12 +985,11 @@ _graph_library.define('commit_recurrent_kda(Tensor(a!) checkpoint_state, Tensor 
 @torch.library.impl(_graph_library,'commit_recurrent_kda','Meta')
 def _commit_recurrent_kda_meta(checkpoint_state,replay_u,replay_k,replay_decay,num_accepted_tokens,
     state_indices):
-    return None
+    InputValidation.commit_metadata(locals());return None
 
 
 @torch.library.impl(_graph_library,'commit_recurrent_kda','PrivateUse1')
-@KDAExecutionGuard.serialized
-def _commit_recurrent_kda_privateuse1(*args,**kwargs):return _execute_commit_unchecked(*args,**kwargs)
+def _commit_recurrent_kda_privateuse1(*args,**kwargs):return commit_recurrent_kda(*args,**kwargs)
 
 
 commit_recurrent_kda_op=torch.ops.cannbotdsl_commit_recurrent_kda.commit_recurrent_kda

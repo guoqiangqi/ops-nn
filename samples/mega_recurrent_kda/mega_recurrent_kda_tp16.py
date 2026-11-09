@@ -3261,13 +3261,13 @@ def execute_optimized(a,batch,sequence,cores):
 
 def execute_variable(a,prefix,cores):
     import torch_npu
-    x=a['hidden_states'];total=x.numel()//7168 if prefix is None else prefix[-1];p=HEADS*D;rows=(total+127)//128*128
+    x=a['hidden_states'];total=prefix[-1];p=HEADS*D;rows=(total+127)//128*128
     padded=torch.zeros((rows,7168),dtype=torch.bfloat16,device=x.device)
     padded[:total].copy_(x.reshape(total,7168))
     beta_weight=torch.zeros((128,7168),dtype=torch.bfloat16,device=x.device)
     beta_weight[:HEADS].copy_(torch_npu.npu_format_cast(a['beta_projection_weight'],2))
     beta_weight=torch_npu.npu_format_cast(beta_weight,29)
-    cu=a['cu_seqlens'].to(dtype=torch.int32).contiguous() if prefix is None else torch.tensor(prefix,dtype=torch.int32,device=x.device)
+    cu=torch.tensor(prefix,dtype=torch.int32,device=x.device)
     wc=a['conv1d_weight']
     if tuple(wc.shape)!=(4,3*p):
         wc=_pack_conv_weights(wc,HEADS).permute(2,0,1,3).reshape(4,3*p).contiguous()
