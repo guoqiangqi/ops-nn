@@ -36,26 +36,48 @@ class AscendAntiQuantTestSpec:
     """AscendAntiQuant 的 golden / 三方实现 / 精度判据声明。"""
 
     @staticmethod
-    def _decode_to_float64(x):
+    def _dtype_hint(dtype_hint):
+        """TTK 传入的 input_dtypes 可能是 tuple/list/单值，取第一个。"""
+        if dtype_hint is None:
+            return ""
+        if isinstance(dtype_hint, (tuple, list)):
+            dtype_hint = dtype_hint[0] if dtype_hint else ""
+        return str(dtype_hint)
+
+    @staticmethod
+    def _decode_to_float64(x, dtype_hint=None):
         """量化输入统一解码为 float64。
 
         int8 等原生 dtype 直接 astype；float8_e5m2 / float8_e4m3fn（ml_dtypes）
-        与 hifloat8（en_dtypes）扩展 dtype 的 astype 即按位解码；无扩展 dtype
-        包的 void 线格式兜底按 hifloat8 位解释。
+        与 hifloat8（en_dtypes）扩展 dtype 的 astype 即按位解码。TTK 有时以
+        void（|V1）形式传递量化输入、丢失 dtype，此时按 kwargs['input_dtypes']
+        声明的逻辑 dtype 还原位模式，避免把 fp8 字节误当 hifloat8 解码。
         """
         arr = np.asarray(x)
-        if arr.dtype.kind == "V":
-            try:
-                from en_dtypes import hifloat8
-            except ImportError as exc:
-                raise TypeError(
-                    f"cannot decode void input dtype {arr.dtype} without en_dtypes"
-                ) from exc
-            return np.ascontiguousarray(arr).view(np.uint8).view(hifloat8).astype(np.float64)
-        return arr.astype(np.float64)
+        hint = AscendAntiQuantTestSpec._dtype_hint(dtype_hint)
+        if arr.dtype.kind != "V" and "hifloat8" not in hint:
+            return arr.astype(np.float64)
 
-    def golden(x, *, scale=1.0, offset=0.0, dtype=1, sqrt_mode=False, **kwargs):
-        x_fp64 = AscendAntiQuantTestSpec._decode_to_float64(x)
+        raw = np.ascontiguousarray(arr).view(np.uint8)
+        if "hifloat8" in hint or hint == "":
+            from en_dtypes import hifloat8
+
+            return raw.view(hifloat8).astype(np.float64)
+        if "float8_e5m2" in hint:
+            from ml_dtypes import float8_e5m2
+
+            return raw.view(float8_e5m2).astype(np.float64)
+        if "float8_e4m3fn" in hint:
+            from ml_dtypes import float8_e4m3fn
+
+            return raw.view(float8_e4m3fn).astype(np.float64)
+        if "int8" in hint:
+            return raw.view(np.int8).astype(np.float64)
+        raise TypeError(f"cannot decode void input with dtype hint {hint!r}")
+
+    @staticmethod
+    def golden(x, *, scale=1.0, offset=0.0, dtype=1, sqrt_mode=False, input_dtypes=None, **kwargs):
+        x_fp64 = AscendAntiQuantTestSpec._decode_to_float64(x, input_dtypes)
 
         s = float(scale * scale if sqrt_mode else scale)
         off = float(offset)
