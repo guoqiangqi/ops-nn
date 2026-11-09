@@ -38,10 +38,10 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         // 属性注册（属性索引：0=p, 1=axes, 2=keepdim, 3=epsilon，与 proto/infershape/tiling 一致）
-        this->Attr("p").Float(static_cast<float>(2.0));            // 范数阶数（IEEE 754，支持 ±inf）
-        this->Attr("axes").ListInt(std::vector<int64_t>({}));      // 归约轴（空 = 全维度，支持负索引）
-        this->Attr("keepdim").Bool(false);                         // 是否保留被归约维度
-        this->Attr("epsilon").Float(static_cast<float>(1e-12));    // 预留参数，不参与计算
+        this->Attr("p").AttrType(OPTIONAL).Float(static_cast<float>(2.0));            // 范数阶数（IEEE 754，支持 ±inf）
+        this->Attr("axes").AttrType(OPTIONAL).ListInt(std::vector<int64_t>({}));      // 归约轴（空 = 全维度，支持负索引）
+        this->Attr("keepdim").AttrType(OPTIONAL).Bool(false);                         // 是否保留被归约维度
+        this->Attr("epsilon").AttrType(OPTIONAL).Float(static_cast<float>(1e-12));    // 预留参数，不参与计算
 
         // 仅注册 ascend950 AICore 配置（单架构交付，DESIGN §1.1）
         OpAICoreConfig aicoreConfig950;
