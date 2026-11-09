@@ -27,7 +27,6 @@ public:
     int64_t ubFactor;
     int64_t dim1;
     int64_t numGroups;
-    int64_t hasGroupList;
     float dstTypeMax;
     // Shape-only dynamic per-tensor schedule. Group paths do not consume these.
     int64_t tensorBlockLoopNum;
