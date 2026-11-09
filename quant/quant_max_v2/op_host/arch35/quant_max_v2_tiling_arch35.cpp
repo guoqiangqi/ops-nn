@@ -395,9 +395,7 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     // paying for a third output buffer the kernel never allocates (X-A).
     const int64_t xBufferNum = 4;
     const int64_t yBufferNum = hasScale_ ? 2 : 3;
-    // The BF16 per-tensor first pass uses 2x input tiles; pass2 remains 8K.
-    const int64_t inputTileRatio = !hasScale_ && !hasGroupList_ && xDtype_ == ge::DT_BF16 ? 2 : 1;
-    const int64_t ubPerElement = xBufferNum * inputTileRatio * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
+    const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
     ubFactor_ = (availableUb - tmpBuffer) / ubPerElement;
