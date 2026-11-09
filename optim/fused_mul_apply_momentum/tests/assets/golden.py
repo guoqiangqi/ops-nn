@@ -14,7 +14,10 @@ from typing import ClassVar
 import numpy
 import tensorflow as tf
 
-__spec__ = {"fused_mul_apply_momentum": "FusedMulApplyMomentumTestSpec"}
+__spec__ = {
+    "fused_mul_apply_momentum": "FusedMulApplyMomentumTestSpec",
+    "aclnnFusedMulApplyMomentum": "AclnnFusedMulApplyMomentumTestSpec",
+}
 _L1 = {
     name: {"standard": "cross_check", "level": "L1"} for name in ("float16", "float32")
 }
@@ -108,3 +111,48 @@ class FusedMulApplyMomentumTestSpec:
 
     third_party: ClassVar = {"tf": _TensorFlowMomentum}
     tolerance: ClassVar = _L1
+
+
+# Bind the new ACLNN signature; numerical reference and comparison rules above are unchanged.
+class _TensorFlowMomentumAclnn(_TensorFlowMomentum):
+    def __init__(self, *, useNesterov=False, useLocking=False, **kwargs):
+        super().__init__(use_nesterov=useNesterov)
+
+    def __call__(
+        self,
+        varRef,
+        accumRef,
+        lr,
+        x1,
+        momentum,
+        x2,
+        useNesterov=None,
+        useLocking=False,
+        **kwargs,
+    ):
+        nesterov = self.use_nesterov if useNesterov is None else useNesterov
+        return _compute(varRef, accumRef, lr, x1, momentum, x2, nesterov, "/GPU:0")
+
+
+class AclnnFusedMulApplyMomentumTestSpec:
+    @staticmethod
+    def golden(
+        varRef,
+        accumRef,
+        lr,
+        x1,
+        momentum,
+        x2,
+        useNesterov=False,
+        useLocking=False,
+        **kwargs,
+    ):
+        return FusedMulApplyMomentumTestSpec.golden(
+            varRef, accumRef, lr, x1, momentum, x2, use_nesterov=useNesterov
+        )
+
+    third_party: ClassVar = {"tf": _TensorFlowMomentumAclnn}
+    tolerance: ClassVar = _L1
+
+
+__spec__["aclnnFusedMulApplyMomentum"] = "AclnnFusedMulApplyMomentumTestSpec"

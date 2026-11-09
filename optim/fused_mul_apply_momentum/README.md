@@ -62,12 +62,12 @@
 
 ## 约束说明
 
-- 当前 Ascend C 实现要求输入、输出为连续存储的 ND Tensor；直接调用时需由调用方保证连续存储。
+- Kernel直接调用要求连续存储的ND Tensor；ACLNN接口支持非连续输入视图，并将更新结果写回var和accum视图。
 
 - var、accum、x1 三个 Tensor 的 shape 和数据类型必须完全一致。
 - lr、momentum、x2 为单元素Tensor（可为0维或其他元素数为1的shape），数据类型必须与 Tensor 的数据类型一致。
 - 仅 lr、momentum、x2 三个标量支持广播参与计算；var、accum、x1 之间不支持广播，shape 必须完全一致。
-- 仅支持ND数据格式（不支持NC1HWC0/NCHW/NHWC/C1HWNCoC0/FRACTAL_Z等其他format，非ND输入/输出在Host侧报错）。
+- 对外支持ND数据格式。
 - use_locking 属性为接口兼容保留，默认false；当前Ascend C实现不提供跨调用或跨stream的额外互斥保护。
 - 算子默认确定性实现，相同输入产生相同输出。
 - 输入的 shape、dtype、format 及标量参数均合法时，支持主张量为空 Tensor，输出为同 shape 的空 Tensor。
@@ -80,6 +80,7 @@
 
 | 调用方式 | 样例代码 | 说明 |
 |:--------|:--------|:-----|
+| ACLNN | [接口说明](docs/aclnnFusedMulApplyMomentum.md) | 支持非连续视图输入及var/accum回写。 |
 | GE图模式 | [test_geir_fused_mul_apply_momentum](examples/test_geir_fused_mul_apply_momentum.cpp) | 通过[算子IR](op_graph/fused_mul_apply_momentum_proto.h)构图方式调用FusedMulApplyMomentum算子。 |
 
 ### 示例编译与运行
