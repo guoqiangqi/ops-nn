@@ -2421,7 +2421,9 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
                              std::min(l0cPhysicalMax / l0Params.cl0Pbuffer,
                                       static_cast<uint32_t>(SMALL_BLOCK_SIZE_LIMIT));
     uint32_t maxL0BBaseN = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.bl0Pbuffer * dtypeByteL0b_);
-    // maxBaseM 已含 CeilAlign(hwI,m0) 约束；maxL0ABaseM 通常 >= maxBaseM，不额外限制
+    // L0A 单帧能容纳的最大 baseM：baseM 超过该值时 baseK×baseM×dtypeA×al0Pbuffer 放不进 L0A，
+    // 搜索候选必须显式受限（L0C/blockLimit 口径的上界可大于它，不能互相替代）
+    uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByteL0a_);
 
     CandidateScheme initScheme{baseM, baseN, CalcSearchTotalIter(ctx, baseM, baseN)};
     bool limitBaseN256Init = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w == 1) &&
@@ -2448,8 +2450,8 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
         }
 
         // 预算内层 baseM 上界: L0C 容量(l0cMaxNum/candBaseN) + blockLimit/candBaseN，向下对齐 m0
-        uint32_t innerMaxBaseM = std::min(
-            {maxBaseM, static_cast<uint32_t>(l0cMaxNum / candBaseN), static_cast<uint32_t>(blockLimit / candBaseN)});
+        uint32_t innerMaxBaseM = std::min({maxBaseM, maxL0ABaseM, static_cast<uint32_t>(l0cMaxNum / candBaseN),
+                                           static_cast<uint32_t>(blockLimit / candBaseN)});
         innerMaxBaseM = (innerMaxBaseM / m0) * m0;
         if (innerMaxBaseM < minBaseM) {
             continue;
