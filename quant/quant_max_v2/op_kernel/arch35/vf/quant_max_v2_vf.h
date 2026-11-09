@@ -79,6 +79,10 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     AscendC::Reg::RegTensor<uint32_t> vregBitsMask;
     AscendC::Reg::RegTensor<float> vregFloatX;
     AscendC::Reg::RegTensor<float> vregS;
+    // 仅静态BF16/HIF8启用窄乘法；amax仍从原始BF16位模式归约。
+    constexpr bool UseBf16Multiply = StaticBf16Bits && IsSameType<U, hifloat8_t>::value;
+    AscendC::Reg::RegTensor<bfloat16_t> vregBfScale;
+    AscendC::Reg::MaskReg maskBfAll = AscendC::Reg::CreateMask<bfloat16_t>();
     AscendC::Reg::RegTensor<float> vregFloatY;
     AscendC::Reg::RegTensor<U> vregY;
 
@@ -99,6 +103,10 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     }
     if constexpr (WriteY) {
         AscendC::Reg::Duplicate<float>(vregS, scaleValue, mask);
+        if constexpr (UseBf16Multiply) {
+            AscendC::Reg::Cast<bfloat16_t, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_BF16>(
+                vregBfScale, vregS, maskAll);
+        }
     }
 
     uint32_t count = dataCount;
@@ -199,10 +207,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                         vregX, xAddr + i * vectorLength);
                     AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                         vregX1, xAddr + (i + 1) * vectorLength);
-                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                        vregFloatX, vregX, maskFull);
-                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                        vregFloatX1, vregX1, maskFull);
+                    if constexpr (!UseBf16Multiply) {
+                        AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                            vregFloatX, vregX, maskFull);
+                    }
+                    if constexpr (!UseBf16Multiply) {
+                        AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                            vregFloatX1, vregX1, maskFull);
+                    }
                 }
                 if constexpr (StaticBf16Bits) {
                     AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
@@ -219,8 +231,22 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                     AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32_1, vregTileMaxFp32_1,
                                                                                    vregFloatAbs1, maskFull);
                 }
-                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
-                AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
+                if constexpr (UseBf16Multiply) {
+                    AscendC::Reg::RegTensor<bfloat16_t> product;
+                    AscendC::Reg::Mul(product, vregX, vregBfScale, maskBfAll);
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatY, product, maskFull);
+                } else {
+                    AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                }
+                if constexpr (UseBf16Multiply) {
+                    AscendC::Reg::RegTensor<bfloat16_t> product;
+                    AscendC::Reg::Mul(product, vregX1, vregBfScale, maskBfAll);
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatY1, product, maskFull);
+                } else {
+                    AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
+                }
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                         vregY, vregFloatY, maskFull);
@@ -262,8 +288,10 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             } else {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
                                                                                              xAddr + i * vectorLength);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, maskFull);
+                if constexpr (!UseBf16Multiply) {
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatX, vregX, maskFull);
+                }
             }
             if constexpr (StaticBf16Bits) {
                 AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
@@ -275,7 +303,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                                                                                vregFloatAbsT, maskFull);
             }
             if constexpr (WriteY) {
-                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                if constexpr (UseBf16Multiply) {
+                    AscendC::Reg::RegTensor<bfloat16_t> product;
+                    AscendC::Reg::Mul(product, vregX, vregBfScale, maskBfAll);
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatY, product, maskFull);
+                } else {
+                    AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                }
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                         vregY, vregFloatY, maskFull);
@@ -307,8 +342,10 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             } else {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vregX, xAddr + fullLoops * vectorLength);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, mask);
+                if constexpr (!UseBf16Multiply) {
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatX, vregX, mask);
+                }
             }
             if constexpr (StaticBf16Bits) {
                 AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, mask);
@@ -320,7 +357,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                                                                                vregFloatAbsT, mask);
             }
             if constexpr (WriteY) {
-                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
+                if constexpr (UseBf16Multiply) {
+                    AscendC::Reg::RegTensor<bfloat16_t> product;
+                    AscendC::Reg::Mul(product, vregX, vregBfScale, maskBfAll);
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatY, product, mask);
+                } else {
+                    AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
+                }
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                         vregY, vregFloatY, mask);
