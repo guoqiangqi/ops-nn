@@ -1,0 +1,4812 @@
+[
+ {
+  "name": "ipdet_000_float16_int32_add_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_001_float16_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_002_float16_int32_add_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_003_float16_int32_add_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_004_float16_int32_add_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_005_float16_int32_add_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_006_float16_int32_add_reverse",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   33
+  ],
+  "b": [
+   257
+  ],
+  "value_shape": [
+   257,
+   33
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_007_float16_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   71,
+   1025
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97,
+   1025
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_008_float16_int32_add_negative",
+  "axes": [
+   1,
+   3
+  ],
+  "shape": [
+   2,
+   13,
+   3,
+   17,
+   2
+  ],
+  "b": [
+   11,
+   13
+  ],
+  "value_shape": [
+   11,
+   13,
+   2,
+   3,
+   2
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_009_float16_int32_add_hotspot",
+  "axes": [
+   0,
+   2,
+   4,
+   6
+  ],
+  "shape": [
+   2,
+   3,
+   5,
+   7,
+   11,
+   2,
+   3,
+   2
+  ],
+  "b": [
+   2,
+   5
+  ],
+  "value_shape": [
+   2,
+   5,
+   3,
+   7,
+   2,
+   2
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_010_float16_int32_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   97,
+   3
+  ],
+  "b": [
+   20003
+  ],
+  "value_shape": [
+   20003,
+   3
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_011_float16_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   65537
+  ],
+  "value_shape": [
+   65537
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_012_float16_int64_add_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_013_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_014_float16_int64_add_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_015_float16_int64_add_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_016_float16_int64_add_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_017_float16_int64_add_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_018_float16_int64_add_reverse",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   33
+  ],
+  "b": [
+   257
+  ],
+  "value_shape": [
+   257,
+   33
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_019_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   71,
+   1025
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97,
+   1025
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_020_float16_int64_add_negative",
+  "axes": [
+   1,
+   3
+  ],
+  "shape": [
+   2,
+   13,
+   3,
+   17,
+   2
+  ],
+  "b": [
+   11,
+   13
+  ],
+  "value_shape": [
+   11,
+   13,
+   2,
+   3,
+   2
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_021_float16_int64_add_hotspot",
+  "axes": [
+   0,
+   2,
+   4,
+   6
+  ],
+  "shape": [
+   2,
+   3,
+   5,
+   7,
+   11,
+   2,
+   3,
+   2
+  ],
+  "b": [
+   2,
+   5
+  ],
+  "value_shape": [
+   2,
+   5,
+   3,
+   7,
+   2,
+   2
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_022_float16_int64_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   97,
+   3
+  ],
+  "b": [
+   20003
+  ],
+  "value_shape": [
+   20003,
+   3
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_023_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   65537
+  ],
+  "value_shape": [
+   65537
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_024_bfloat16_int32_add_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_025_bfloat16_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_026_bfloat16_int32_add_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_027_bfloat16_int32_add_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_028_bfloat16_int32_add_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_029_bfloat16_int32_add_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_030_bfloat16_int32_add_reverse",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   33
+  ],
+  "b": [
+   257
+  ],
+  "value_shape": [
+   257,
+   33
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_031_bfloat16_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   71,
+   1025
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97,
+   1025
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_032_bfloat16_int32_add_negative",
+  "axes": [
+   1,
+   3
+  ],
+  "shape": [
+   2,
+   13,
+   3,
+   17,
+   2
+  ],
+  "b": [
+   11,
+   13
+  ],
+  "value_shape": [
+   11,
+   13,
+   2,
+   3,
+   2
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_033_bfloat16_int32_add_hotspot",
+  "axes": [
+   0,
+   2,
+   4,
+   6
+  ],
+  "shape": [
+   2,
+   3,
+   5,
+   7,
+   11,
+   2,
+   3,
+   2
+  ],
+  "b": [
+   2,
+   5
+  ],
+  "value_shape": [
+   2,
+   5,
+   3,
+   7,
+   2,
+   2
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_034_bfloat16_int32_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   97,
+   3
+  ],
+  "b": [
+   20003
+  ],
+  "value_shape": [
+   20003,
+   3
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_035_bfloat16_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   65537
+  ],
+  "value_shape": [
+   65537
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_036_bfloat16_int64_add_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_037_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_038_bfloat16_int64_add_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_039_bfloat16_int64_add_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_040_bfloat16_int64_add_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_041_bfloat16_int64_add_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_042_bfloat16_int64_add_reverse",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   33
+  ],
+  "b": [
+   257
+  ],
+  "value_shape": [
+   257,
+   33
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_043_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   71,
+   1025
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97,
+   1025
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_044_bfloat16_int64_add_negative",
+  "axes": [
+   1,
+   3
+  ],
+  "shape": [
+   2,
+   13,
+   3,
+   17,
+   2
+  ],
+  "b": [
+   11,
+   13
+  ],
+  "value_shape": [
+   11,
+   13,
+   2,
+   3,
+   2
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_045_bfloat16_int64_add_hotspot",
+  "axes": [
+   0,
+   2,
+   4,
+   6
+  ],
+  "shape": [
+   2,
+   3,
+   5,
+   7,
+   11,
+   2,
+   3,
+   2
+  ],
+  "b": [
+   2,
+   5
+  ],
+  "value_shape": [
+   2,
+   5,
+   3,
+   7,
+   2,
+   2
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_046_bfloat16_int64_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   97,
+   3
+  ],
+  "b": [
+   20003
+  ],
+  "value_shape": [
+   20003,
+   3
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_047_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   65537
+  ],
+  "value_shape": [
+   65537
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_048_float32_int32_add_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_049_float32_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_050_float32_int32_add_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_051_float32_int32_add_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_052_float32_int32_add_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_053_float32_int32_add_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_054_float32_int32_add_reverse",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   33
+  ],
+  "b": [
+   257
+  ],
+  "value_shape": [
+   257,
+   33
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_055_float32_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   71,
+   1025
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97,
+   1025
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_056_float32_int32_add_negative",
+  "axes": [
+   1,
+   3
+  ],
+  "shape": [
+   2,
+   13,
+   3,
+   17,
+   2
+  ],
+  "b": [
+   11,
+   13
+  ],
+  "value_shape": [
+   11,
+   13,
+   2,
+   3,
+   2
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_057_float32_int32_add_hotspot",
+  "axes": [
+   0,
+   2,
+   4,
+   6
+  ],
+  "shape": [
+   2,
+   3,
+   5,
+   7,
+   11,
+   2,
+   3,
+   2
+  ],
+  "b": [
+   2,
+   5
+  ],
+  "value_shape": [
+   2,
+   5,
+   3,
+   7,
+   2,
+   2
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_058_float32_int32_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   97,
+   3
+  ],
+  "b": [
+   20003
+  ],
+  "value_shape": [
+   20003,
+   3
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_059_float32_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   65537
+  ],
+  "value_shape": [
+   65537
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_060_float32_int64_add_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_061_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_062_float32_int64_add_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_063_float32_int64_add_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_064_float32_int64_add_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_065_float32_int64_add_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_066_float32_int64_add_reverse",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   33
+  ],
+  "b": [
+   257
+  ],
+  "value_shape": [
+   257,
+   33
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_067_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   71,
+   1025
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97,
+   1025
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_068_float32_int64_add_negative",
+  "axes": [
+   1,
+   3
+  ],
+  "shape": [
+   2,
+   13,
+   3,
+   17,
+   2
+  ],
+  "b": [
+   11,
+   13
+  ],
+  "value_shape": [
+   11,
+   13,
+   2,
+   3,
+   2
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_069_float32_int64_add_hotspot",
+  "axes": [
+   0,
+   2,
+   4,
+   6
+  ],
+  "shape": [
+   2,
+   3,
+   5,
+   7,
+   11,
+   2,
+   3,
+   2
+  ],
+  "b": [
+   2,
+   5
+  ],
+  "value_shape": [
+   2,
+   5,
+   3,
+   7,
+   2,
+   2
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_070_float32_int64_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   97,
+   3
+  ],
+  "b": [
+   20003
+  ],
+  "value_shape": [
+   20003,
+   3
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_071_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   65537
+  ],
+  "value_shape": [
+   65537
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_072_float16_int32_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_073_float16_int32_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_074_float16_int32_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_075_float16_int32_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_076_float16_int32_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_077_float16_int32_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "float16",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_078_float16_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_079_float16_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_080_float16_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_081_float16_int64_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_082_float16_int64_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_083_float16_int64_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_084_bfloat16_int32_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_085_bfloat16_int32_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_086_bfloat16_int32_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_087_bfloat16_int32_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_088_bfloat16_int32_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_089_bfloat16_int32_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_090_bfloat16_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_091_bfloat16_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_092_bfloat16_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_093_bfloat16_int64_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_094_bfloat16_int64_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_095_bfloat16_int64_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_096_float32_int32_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_097_float32_int32_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_098_float32_int32_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_099_float32_int32_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_100_float32_int32_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_101_float32_int32_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "float32",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_102_float32_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_103_float32_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_104_float32_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_105_float32_int64_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_106_float32_int64_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_107_float32_int64_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_108_int64_int32_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "int64",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_109_int64_int32_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "int64",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_110_int64_int32_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "int64",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_111_int64_int32_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "int64",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_112_int64_int32_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "int64",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_113_int64_int32_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "int64",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_114_int64_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "int64",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_115_int64_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "int64",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_116_int64_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "int64",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_117_int64_int64_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "int64",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_118_int64_int64_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "int64",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_119_int64_int64_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "int64",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_120_int32_int32_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "int32",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_121_int32_int32_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "int32",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_122_int32_int32_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "int32",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_123_int32_int32_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "int32",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_124_int32_int32_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "int32",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_125_int32_int32_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "int32",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_126_int32_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "int32",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_127_int32_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "int32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_128_int32_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "int32",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_129_int32_int64_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "int32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_130_int32_int64_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "int32",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_131_int32_int64_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "int32",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_132_int8_int32_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "int8",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_133_int8_int32_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "int8",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_134_int8_int32_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "int8",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_135_int8_int32_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "int8",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_136_int8_int32_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "int8",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_137_int8_int32_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "int8",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_138_int8_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_139_int8_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_140_int8_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_141_int8_int64_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_142_int8_int64_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_143_int8_int64_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_144_uint8_int32_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_145_uint8_int32_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_146_uint8_int32_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_147_uint8_int32_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_148_uint8_int32_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_149_uint8_int32_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_150_uint8_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_151_uint8_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_152_uint8_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_153_uint8_int64_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_154_uint8_int64_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_155_uint8_int64_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_156_bool_int32_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "bool",
+  "index_dtype": "int32",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_157_bool_int32_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "bool",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_158_bool_int32_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "bool",
+  "index_dtype": "int32",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_159_bool_int32_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "bool",
+  "index_dtype": "int32",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_160_bool_int32_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "bool",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_161_bool_int32_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "bool",
+  "index_dtype": "int32",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_162_bool_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_163_bool_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   127
+  ],
+  "value_shape": [
+   127
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_164_bool_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   41,
+   7
+  ],
+  "b": [
+   65
+  ],
+  "value_shape": [
+   65,
+   7
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_165_bool_int64_first_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   3,
+   43,
+   5
+  ],
+  "b": [
+   7,
+   11
+  ],
+  "value_shape": [
+   3,
+   7,
+   11,
+   5
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_166_bool_int64_first_alternating",
+  "axes": [
+   0,
+   2
+  ],
+  "shape": [
+   17,
+   3,
+   19
+  ],
+  "b": [
+   129
+  ],
+  "value_shape": [
+   129,
+   3
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_167_bool_int64_first_runs",
+  "axes": [
+   1,
+   2
+  ],
+  "shape": [
+   3,
+   17,
+   19,
+   5
+  ],
+  "b": [
+   9,
+   7
+  ],
+  "value_shape": [
+   3,
+   9,
+   7,
+   5
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_168_float16_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   3,
+   4097
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1,
+   4097
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_169_float16_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31,
+   3
+  ],
+  "b": [
+   32769
+  ],
+  "value_shape": [
+   32769,
+   3
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_170_bfloat16_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   3,
+   4097
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1,
+   4097
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_171_bfloat16_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31,
+   3
+  ],
+  "b": [
+   32769
+  ],
+  "value_shape": [
+   32769,
+   3
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_172_float32_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   3,
+   4097
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1,
+   4097
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_173_float32_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31,
+   3
+  ],
+  "b": [
+   32769
+  ],
+  "value_shape": [
+   32769,
+   3
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_174_int8_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   3,
+   4097
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1,
+   4097
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_175_int8_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31,
+   3
+  ],
+  "b": [
+   32769
+  ],
+  "value_shape": [
+   32769,
+   3
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_176_bool_int64_first_unique",
+  "axes": [
+   0
+  ],
+  "shape": [
+   3,
+   4097
+  ],
+  "b": [
+   1
+  ],
+  "value_shape": [
+   1,
+   4097
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "unique"
+ },
+ {
+  "name": "ipdet_177_bool_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   31,
+   3
+  ],
+  "b": [
+   32769
+  ],
+  "value_shape": [
+   32769,
+   3
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_178_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13
+  ],
+  "b": [
+   7
+  ],
+  "value_shape": [
+   7
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_179_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   4
+  ],
+  "b": [
+   10
+  ],
+  "value_shape": [
+   10,
+   4
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_180_float16_int64_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_181_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   64
+  ],
+  "b": [
+   2
+  ],
+  "value_shape": [
+   2,
+   64
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_182_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   73,
+   33
+  ],
+  "b": [
+   16385
+  ],
+  "value_shape": [
+   16385,
+   33
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_183_float16_int64_add_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   1000003
+  ],
+  "value_shape": [
+   1000003
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_184_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   3
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539,
+   3
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_185_float16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   2051
+  ],
+  "b": [
+   5
+  ],
+  "value_shape": [
+   5,
+   2051
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_186_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13
+  ],
+  "b": [
+   7
+  ],
+  "value_shape": [
+   7
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_187_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   4
+  ],
+  "b": [
+   10
+  ],
+  "value_shape": [
+   10,
+   4
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_188_bfloat16_int64_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_189_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   64
+  ],
+  "b": [
+   2
+  ],
+  "value_shape": [
+   2,
+   64
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_190_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   73,
+   33
+  ],
+  "b": [
+   16385
+  ],
+  "value_shape": [
+   16385,
+   33
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_191_bfloat16_int64_add_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   1000003
+  ],
+  "value_shape": [
+   1000003
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_192_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   3
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539,
+   3
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_193_bfloat16_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   2051
+  ],
+  "b": [
+   5
+  ],
+  "value_shape": [
+   5,
+   2051
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_194_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13
+  ],
+  "b": [
+   7
+  ],
+  "value_shape": [
+   7
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_195_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   4
+  ],
+  "b": [
+   10
+  ],
+  "value_shape": [
+   10,
+   4
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_196_float32_int64_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13
+  ],
+  "b": [
+   97
+  ],
+  "value_shape": [
+   97
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_197_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   64
+  ],
+  "b": [
+   2
+  ],
+  "value_shape": [
+   2,
+   64
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_198_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   73,
+   33
+  ],
+  "b": [
+   16385
+  ],
+  "value_shape": [
+   16385,
+   33
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_199_float32_int64_add_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   127
+  ],
+  "b": [
+   1000003
+  ],
+  "value_shape": [
+   1000003
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_200_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   67,
+   3
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539,
+   3
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_201_float32_int64_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13,
+   2051
+  ],
+  "b": [
+   5
+  ],
+  "value_shape": [
+   5,
+   2051
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_202_float16_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_203_float16_int64_first_reverse",
+  "axes": [
+   1
+  ],
+  "shape": [
+   6,
+   9,
+   7
+  ],
+  "b": [
+   17
+  ],
+  "value_shape": [
+   6,
+   17,
+   7
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_204_bfloat16_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_205_bfloat16_int64_first_reverse",
+  "axes": [
+   1
+  ],
+  "shape": [
+   6,
+   9,
+   7
+  ],
+  "b": [
+   17
+  ],
+  "value_shape": [
+   6,
+   17,
+   7
+  ],
+  "dtype": "bfloat16",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_206_float32_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_207_float32_int64_first_reverse",
+  "axes": [
+   1
+  ],
+  "shape": [
+   6,
+   9,
+   7
+  ],
+  "b": [
+   17
+  ],
+  "value_shape": [
+   6,
+   17,
+   7
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_208_int64_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539
+  ],
+  "dtype": "int64",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_209_int64_int64_first_reverse",
+  "axes": [
+   1
+  ],
+  "shape": [
+   6,
+   9,
+   7
+  ],
+  "b": [
+   17
+  ],
+  "value_shape": [
+   6,
+   17,
+   7
+  ],
+  "dtype": "int64",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_210_int32_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539
+  ],
+  "dtype": "int32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_211_int32_int64_first_reverse",
+  "axes": [
+   1
+  ],
+  "shape": [
+   6,
+   9,
+   7
+  ],
+  "b": [
+   17
+  ],
+  "value_shape": [
+   6,
+   17,
+   7
+  ],
+  "dtype": "int32",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_212_int8_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_213_int8_int64_first_reverse",
+  "axes": [
+   1
+  ],
+  "shape": [
+   6,
+   9,
+   7
+  ],
+  "b": [
+   17
+  ],
+  "value_shape": [
+   6,
+   17,
+   7
+  ],
+  "dtype": "int8",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_214_uint8_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_215_uint8_int64_first_reverse",
+  "axes": [
+   1
+  ],
+  "shape": [
+   6,
+   9,
+   7
+  ],
+  "b": [
+   17
+  ],
+  "value_shape": [
+   6,
+   17,
+   7
+  ],
+  "dtype": "uint8",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_216_bool_int64_first_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   37
+  ],
+  "b": [
+   65539
+  ],
+  "value_shape": [
+   65539
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_217_bool_int64_first_reverse",
+  "axes": [
+   1
+  ],
+  "shape": [
+   6,
+   9,
+   7
+  ],
+  "b": [
+   17
+  ],
+  "value_shape": [
+   6,
+   17,
+   7
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "reverse"
+ },
+ {
+  "name": "ipdet_218_float32_int64_add_runs",
+  "axes": [
+   0
+  ],
+  "shape": [
+   13
+  ],
+  "b": [
+   131072
+  ],
+  "value_shape": [
+   131072
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "runs"
+ },
+ {
+  "name": "ipdet_219_float32_int64_add_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   7
+  ],
+  "b": [
+   262144
+  ],
+  "value_shape": [
+   262144
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_220_float32_int64_first_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   5
+  ],
+  "b": [
+   524288
+  ],
+  "value_shape": [
+   524288
+  ],
+  "dtype": "float32",
+  "index_dtype": "int64",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_221_float16_int64_add_hotspot",
+  "axes": [
+   1
+  ],
+  "shape": [
+   4096,
+   4096
+  ],
+  "b": [
+   4096
+  ],
+  "value_shape": [
+   4096,
+   4096
+  ],
+  "dtype": "float16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_222_int32_int32_add_alternating",
+  "axes": [
+   0,
+   1
+  ],
+  "shape": [
+   1024,
+   4096
+  ],
+  "b": [
+   1024,
+   4096
+  ],
+  "value_shape": [
+   1024,
+   4096
+  ],
+  "dtype": "int32",
+  "index_dtype": "int32",
+  "pattern": "alternating"
+ },
+ {
+  "name": "ipdet_223_int16_int32_add_same",
+  "axes": [
+   0
+  ],
+  "shape": [
+   512
+  ],
+  "b": [
+   32768
+  ],
+  "value_shape": [
+   32768
+  ],
+  "dtype": "int16",
+  "index_dtype": "int32",
+  "pattern": "same"
+ },
+ {
+  "name": "ipdet_224_int16_int64_first_negative",
+  "axes": [
+   0
+  ],
+  "shape": [
+   257
+  ],
+  "b": [
+   16385
+  ],
+  "value_shape": [
+   16385
+  ],
+  "dtype": "int16",
+  "index_dtype": "int64",
+  "pattern": "negative"
+ },
+ {
+  "name": "ipdet_225_int16_int64_add_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   77,
+   17,
+   5
+  ],
+  "b": [
+   77
+  ],
+  "value_shape": [
+   77,
+   17,
+   5
+  ],
+  "dtype": "int16",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ },
+ {
+  "name": "ipdet_226_bool_int64_add_hotspot",
+  "axes": [
+   0
+  ],
+  "shape": [
+   62
+  ],
+  "b": [
+   257
+  ],
+  "value_shape": [
+   257
+  ],
+  "dtype": "bool",
+  "index_dtype": "int64",
+  "pattern": "hotspot"
+ }
+]
