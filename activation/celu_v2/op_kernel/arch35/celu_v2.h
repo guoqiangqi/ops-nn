@@ -85,6 +85,11 @@ __aicore__ inline void CeluV2<T>::Init(GM_ADDR x, GM_ADDR y, const CeluV2TilingD
         globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
                              (AscendC::GetBlockIdx() - tilingData->tailBlockNum);
     }
+    // Block scheduling may round the last core past the logical tensor end.
+    if (coreNum == AscendC::GetBlockNum() - 1) {
+        this->coreDataNum = tilingData->totalDataNum - globalBufferIndex;
+        this->tailDataNum = this->coreDataNum - (this->tileNum - 1) * this->tileDataNum;
+    }
     inputGMX.SetGlobalBuffer((__gm__ T*)x + globalBufferIndex, this->coreDataNum);
     outputGMY.SetGlobalBuffer((__gm__ T*)y + globalBufferIndex, this->coreDataNum);
     pipe.InitBuffer(inputQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
@@ -104,7 +109,13 @@ template <typename T>
 __aicore__ inline void CeluV2<T>::CopyIn(int32_t progress)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.AllocTensor<T>();
-    AscendC::DataCopy(xLocal, inputGMX[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopyParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = this->processDataNum * sizeof(T);
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    // Exact byte length prevents the final partial block from reading beyond GM.
+    AscendC::DataCopyPad(xLocal, inputGMX[progress * this->tileDataNum], copyParams, {false, 0, 0, 0});
     inputQueueX.EnQue(xLocal);
 }
 
@@ -112,7 +123,12 @@ template <typename T>
 __aicore__ inline void CeluV2<T>::CopyOut(int32_t progress)
 {
     AscendC::LocalTensor<T> yLocal = outputQueueY.DeQue<T>();
-    AscendC::DataCopy(outputGMY[progress * this->tileDataNum], yLocal, this->processDataNum);
+    AscendC::DataCopyParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = this->processDataNum * sizeof(T);
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    AscendC::DataCopyPad(outputGMY[progress * this->tileDataNum], yLocal, copyParams);
     outputQueueY.FreeTensor(yLocal);
 }
 

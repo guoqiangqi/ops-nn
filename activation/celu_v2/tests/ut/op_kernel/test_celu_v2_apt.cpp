@@ -57,6 +57,7 @@ TEST_F(celu_v2_test, test_case_fp32_alpha1)
     std::string path = kernel_ut::GetTestWorkDir();
 
     CeluV2TilingData* tilingData = reinterpret_cast<CeluV2TilingData*>(tiling);
+    tilingData->totalDataNum = static_cast<int64_t>(dataNum);
     tilingData->smallCoreDataNum = static_cast<int64_t>(dataNum);
     tilingData->bigCoreDataNum = static_cast<int64_t>(dataNum);
     tilingData->tileDataNum = static_cast<int64_t>(dataNum);
@@ -103,6 +104,7 @@ TEST_F(celu_v2_test, test_case_fp16_alpha1)
     std::string path = kernel_ut::GetTestWorkDir();
 
     CeluV2TilingData* tilingData = reinterpret_cast<CeluV2TilingData*>(tiling);
+    tilingData->totalDataNum = static_cast<int64_t>(dataNum);
     tilingData->smallCoreDataNum = static_cast<int64_t>(dataNum);
     tilingData->bigCoreDataNum = static_cast<int64_t>(dataNum);
     tilingData->tileDataNum = static_cast<int64_t>(dataNum);
@@ -127,4 +129,52 @@ TEST_F(celu_v2_test, test_case_fp16_alpha1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+}
+
+template <typename T>
+static void CheckPartialBlockGuard(size_t dataNum, size_t blockElements)
+{
+    const size_t allocatedNum = blockElements * 2;
+    auto* x = reinterpret_cast<T*>(AscendC::GmAlloc(allocatedNum * sizeof(T)));
+    auto* y = reinterpret_cast<T*>(AscendC::GmAlloc(allocatedNum * sizeof(T)));
+    auto* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(16 * 1024 * 1024));
+    auto* tiling = reinterpret_cast<CeluV2TilingData*>(AscendC::GmAlloc(sizeof(CeluV2TilingData)));
+    for (size_t i = 0; i < allocatedNum; ++i) {
+        x[i] = static_cast<T>(1.0f);
+        y[i] = static_cast<T>(-123.0f);
+    }
+    tiling->totalDataNum = dataNum;
+    tiling->smallCoreDataNum = blockElements;
+    tiling->bigCoreDataNum = blockElements;
+    tiling->tileDataNum = blockElements;
+    tiling->smallTailDataNum = blockElements;
+    tiling->bigTailDataNum = blockElements;
+    tiling->finalSmallTileNum = 1;
+    tiling->finalBigTileNum = 1;
+    tiling->tailBlockNum = 0;
+    tiling->alpha = 1.0f;
+    tiling->invAlpha = 1.0f;
+    auto KernelCeluV2 = [](GM_ADDR input, GM_ADDR output, GM_ADDR scratch, GM_ADDR params) {
+        NsCeluV2::CeluV2<T> op;
+        op.Init(input, output, reinterpret_cast<CeluV2TilingData*>(params));
+        op.Process();
+    };
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(KernelCeluV2, 1, reinterpret_cast<uint8_t*>(x), reinterpret_cast<uint8_t*>(y), workspace,
+                reinterpret_cast<uint8_t*>(tiling));
+    EXPECT_FLOAT_EQ(static_cast<float>(y[0]), 1.0f);
+    for (size_t i = dataNum; i < allocatedNum; ++i) {
+        EXPECT_FLOAT_EQ(static_cast<float>(y[i]), -123.0f);
+    }
+    AscendC::GmFree(reinterpret_cast<uint8_t*>(x));
+    AscendC::GmFree(reinterpret_cast<uint8_t*>(y));
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(reinterpret_cast<uint8_t*>(tiling));
+}
+
+TEST_F(celu_v2_test, test_case_partial_block_does_not_write_guard)
+{
+    CheckPartialBlockGuard<float>(1, 8);
+    CheckPartialBlockGuard<half>(3, 16);
 }
