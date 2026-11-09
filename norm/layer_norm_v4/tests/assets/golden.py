@@ -14,11 +14,18 @@
 import numpy as np
 import torch
 
-__golden__ = {"kernel": {"layer_norm_v4": "layer_norm_v4_golden"}}
+__golden__ = {
+    "kernel": {"layer_norm_v4": "layer_norm_v4_golden"},
+    "aclnn": {
+        "aclnnLayerNorm": "aclnn_layer_norm_golden",
+        "aclnnFastLayerNorm": "aclnn_layer_norm_golden",
+    },
+}
 
 __spec__ = {
     "layer_norm_v4": "LayerNormV4TestSpec",
     "aclnnLayerNorm": "AclnnLayerNormTestSpec",
+    "aclnnFastLayerNorm": "AclnnLayerNormTestSpec",
     "torch.nn.functional.layer_norm": "TorchLayerNormTestSpec",
 }
 
@@ -76,16 +83,14 @@ def aclnn_layer_norm_golden(
     rstdOutOptional=None,
     **kwargs,
 ):
-    """ACLNN：参数对应 aclnnLayerNormGetWorkspaceSize，不含 workspace/executor。"""
     outputs = _layer_norm_golden_impl(
         input, normalizedShape, weightOptional, biasOptional, eps
     )
-    dtypes = (
-        out.dtype if out is not None else input.dtype,
-        meanOutOptional.dtype if meanOutOptional is not None else torch.float32,
-        rstdOutOptional.dtype if rstdOutOptional is not None else torch.float32,
-    )
-    return [value.to(dtype) for value, dtype in zip(outputs, dtypes)]
+    return [
+        outputs[0].to(out.dtype),
+        outputs[1].to(meanOutOptional.dtype) if meanOutOptional is not None else None,
+        outputs[2].to(rstdOutOptional.dtype) if rstdOutOptional is not None else None,
+    ]
 
 
 def torch_layer_norm_golden(
@@ -131,11 +136,15 @@ class AclnnLayerNormTorchThirdParty:
         rstdOutOptional=None,
         **kwargs,
     ):
+        input_dtype = input.dtype
+        x = input.to(torch.float32)
+        weight = weightOptional.to(torch.float32) if weightOptional is not None else None
+        bias = biasOptional.to(torch.float32) if biasOptional is not None else None
         outputs = torch.ops.aten.native_layer_norm(
-            input, normalizedShape, weightOptional, biasOptional, float(eps)
+            x, normalizedShape, weight, bias, float(eps)
         )
         dtypes = (
-            out.dtype if out is not None else input.dtype,
+            out.dtype if out is not None else input_dtype,
             meanOutOptional.dtype if meanOutOptional is not None else torch.float32,
             rstdOutOptional.dtype if rstdOutOptional is not None else torch.float32,
         )
