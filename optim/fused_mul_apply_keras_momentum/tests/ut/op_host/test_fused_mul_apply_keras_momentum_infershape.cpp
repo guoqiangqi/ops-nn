@@ -88,4 +88,25 @@ TEST_F(FmakmInfershape, EmptyTensor) { RunCase({0, 4}, ge::DT_FLOAT, {{0, 4}, {0
 
 TEST_F(FmakmInfershape, DynamicShape) { RunCase({-1, -1, 64}, ge::DT_FLOAT16, {{-1, -1, 64}, {-1, -1, 64}}); }
 
+TEST_F(FmakmInfershape, AccumShapeDifferentFromVar)
+{
+    gert::StorageShape var = MakeStorageShape({4, 3});
+    gert::StorageShape accum = MakeStorageShape({1, 3});
+    gert::StorageShape scalar = MakeStorageShape({1});
+    gert::InfershapeContextPara para(OP_NAME,
+                                     {
+                                         {var, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {accum, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {scalar, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {var, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {scalar, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {scalar, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     },
+                                     {
+                                         {var, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {accum, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     });
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, {{4, 3}, {1, 3}});
+}
+
 } // namespace FmakmInferShapeUT

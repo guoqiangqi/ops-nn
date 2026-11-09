@@ -33,8 +33,8 @@ def fused_mul_apply_keras_momentum_golden(
     Mathematical formula:
         grad = x1 * x2
         accum' = accum * momentum - grad * lr
-        var' = var + accum'                        (standard mode: use_nesterov=False)
-        var' = var + accum' * momentum - grad * lr (Nesterov mode: use_nesterov=True)
+        var' = var + accum'                          (standard mode: use_nesterov=False)
+        var' = var + (accum' * momentum - grad * lr) (Nesterov mode: use_nesterov=True)
 
     Args:
         var: numpy.ndarray, variable tensor to update
@@ -76,8 +76,8 @@ def fused_mul_apply_keras_momentum_golden(
 
     # Update variable
     if use_nesterov:
-        # Nesterov mode: var' = var + accum' * momentum - grad * lr
-        var_out = var_f64 + accum_out * momentum_val - grad * lr_val
+        # Nesterov mode: var' = var + (accum' * momentum - grad * lr)
+        var_out = var_f64 + (accum_out * momentum_val - grad * lr_val)
     else:
         # Standard mode: var' = var + accum'
         var_out = var_f64 + accum_out

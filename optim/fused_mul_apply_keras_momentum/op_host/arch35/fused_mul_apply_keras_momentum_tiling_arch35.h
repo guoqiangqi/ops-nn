@@ -42,6 +42,13 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult
 
 bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides);
 
+// P1：连续输入掩码。输入 i 在 [split_axis, rank) 各维与 max_bro_shape 一致（稠密、无
+// broadcast）时置 bit i——此时该输入每个 tile 的数据在 GM 连续，kernel 侧可走 flat
+// DataCopyPad 快路径；任一维不一致（含维值为 1 的 broadcast 轴，stride=0）则不置位，
+// kernel 回退原 NDDMA 搬运。
+int64_t CalcContigMask(const std::vector<std::vector<int64_t>>& normal_input_shapes,
+                       const std::vector<int64_t>& max_bro_shape, int64_t split_axis, int64_t rank);
+
 } // namespace fused_mul_apply_keras_momentum
 
 // ============================================================
