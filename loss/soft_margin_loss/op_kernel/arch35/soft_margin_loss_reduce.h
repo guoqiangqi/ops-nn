@@ -34,40 +34,35 @@ private:
         const uint16_t loopNum = static_cast<uint16_t>((pairCount + vlSize - 1U) / vlSize);
         uint32_t remain = pairCount;
 
-        __VEC_SCOPE__
-        {
-            AscendC::MicroAPI::RegTensor<T, AscendC::MicroAPI::RegTraitNumOne> evenValue;
-            AscendC::MicroAPI::RegTensor<T, AscendC::MicroAPI::RegTraitNumOne> oddValue;
-            AscendC::MicroAPI::RegTensor<uint32_t, AscendC::MicroAPI::RegTraitNumOne> evenIndex;
-            AscendC::MicroAPI::RegTensor<uint32_t, AscendC::MicroAPI::RegTraitNumOne> oddIndex;
-            AscendC::MicroAPI::MaskReg mask;
+        AscendC::MicroAPI::RegTensor<T, AscendC::MicroAPI::RegTraitNumOne> evenValue;
+        AscendC::MicroAPI::RegTensor<T, AscendC::MicroAPI::RegTraitNumOne> oddValue;
+        AscendC::MicroAPI::RegTensor<uint32_t, AscendC::MicroAPI::RegTraitNumOne> evenIndex;
+        AscendC::MicroAPI::RegTensor<uint32_t, AscendC::MicroAPI::RegTraitNumOne> oddIndex;
+        AscendC::MicroAPI::MaskReg mask;
 
-            for (uint16_t loopIdx = 0; loopIdx < loopNum; ++loopIdx) {
-                mask = AscendC::MicroAPI::UpdateMask<uint32_t, AscendC::MicroAPI::RegTraitNumOne>(remain);
-                const uint32_t outOffset = static_cast<uint32_t>(loopIdx) * vlSize;
-                AscendC::MicroAPI::Arange(
-                    reinterpret_cast<AscendC::MicroAPI::RegTensor<int32_t, AscendC::MicroAPI::RegTraitNumOne>&>(
-                        evenIndex),
-                    static_cast<int32_t>(outOffset));
-                AscendC::MicroAPI::Muls(evenIndex, evenIndex, static_cast<uint32_t>(2), mask);
-                AscendC::MicroAPI::Adds(oddIndex, evenIndex, static_cast<uint32_t>(1), mask);
-                AscendC::MicroAPI::Gather(evenValue, srcAddr, evenIndex, mask);
-                AscendC::MicroAPI::Gather(oddValue, srcAddr, oddIndex, mask);
-                AscendC::MicroAPI::Add(evenValue, evenValue, oddValue, mask);
-                AscendC::MicroAPI::DataCopy(srcAddr + outOffset, evenValue, mask);
-            }
-
-            if ((dimR & 1U) != 0U) {
-                uint32_t one = 1;
-                mask = AscendC::MicroAPI::UpdateMask<uint32_t, AscendC::MicroAPI::RegTraitNumOne>(one);
-                AscendC::MicroAPI::Duplicate(evenIndex, dimR - 1U);
-                AscendC::MicroAPI::Gather(evenValue, srcAddr, evenIndex, mask);
-                AscendC::MicroAPI::DataCopy(srcAddr + pairCount, evenValue, mask);
-            }
-
-            AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE,
-                                           AscendC::MicroAPI::MemType::VEC_LOAD>();
+        for (uint16_t loopIdx = 0; loopIdx < loopNum; ++loopIdx) {
+            mask = AscendC::MicroAPI::UpdateMask<uint32_t, AscendC::MicroAPI::RegTraitNumOne>(remain);
+            const uint32_t outOffset = static_cast<uint32_t>(loopIdx) * vlSize;
+            AscendC::MicroAPI::Arange(
+                reinterpret_cast<AscendC::MicroAPI::RegTensor<int32_t, AscendC::MicroAPI::RegTraitNumOne>&>(evenIndex),
+                static_cast<int32_t>(outOffset));
+            AscendC::MicroAPI::Muls(evenIndex, evenIndex, static_cast<uint32_t>(2), mask);
+            AscendC::MicroAPI::Adds(oddIndex, evenIndex, static_cast<uint32_t>(1), mask);
+            AscendC::MicroAPI::Gather(evenValue, srcAddr, evenIndex, mask);
+            AscendC::MicroAPI::Gather(oddValue, srcAddr, oddIndex, mask);
+            AscendC::MicroAPI::Add(evenValue, evenValue, oddValue, mask);
+            AscendC::MicroAPI::DataCopy(srcAddr + outOffset, evenValue, mask);
         }
+
+        // Copy the trailing odd element with a zero/one-lane mask so the VF has no
+        // runtime data-dependent branch.
+        uint32_t tailCount = dimR & 1U;
+        mask = AscendC::MicroAPI::UpdateMask<uint32_t, AscendC::MicroAPI::RegTraitNumOne>(tailCount);
+        AscendC::MicroAPI::Duplicate(evenIndex, dimR - 1U);
+        AscendC::MicroAPI::Gather(evenValue, srcAddr, evenIndex, mask);
+        AscendC::MicroAPI::DataCopy(srcAddr + pairCount, evenValue, mask);
+
+        AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
     }
 #endif
 

@@ -19,6 +19,7 @@
 #include "op_host/tiling_base.h"
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
+#include "util/shape_util.h"
 #include "loss/soft_margin_loss/op_kernel/arch35/soft_margin_loss_dag.h"
 #include "loss/soft_margin_loss/op_kernel/arch35/soft_margin_loss_tiling_key.h"
 #include "soft_margin_loss_tiling_arch35.h"
@@ -28,6 +29,7 @@
 namespace optiling {
 using namespace Ops::Base;
 static const int64_t ASCEND_WORKSPACE = static_cast<int64_t>(16 * 1024 * 1024);
+static const size_t MAX_SUPPORTED_RANK = 8;
 static const uint32_t REDUCTION_MEAN = 2;
 static const std::map<std::string, uint32_t> STR_2_INT = {{"none", 0}, {"sum", 1}, {"mean", 2}};
 static const std::map<ge::DataType, uint32_t> DTYPE_2_INT_KEY{
@@ -60,10 +62,35 @@ ge::graphStatus SoftMarginLossTiling::CheckShape()
                                                "The dtypes of input self and input target must be the same");
         return ge::GRAPH_FAILED;
     }
-    if (inputSelfShape != inputTargetShape) {
+    const bool selfUnknownRank = Ops::Base::IsUnknownRank(inputSelfShape);
+    const bool targetUnknownRank = Ops::Base::IsUnknownRank(inputTargetShape);
+    if ((!selfUnknownRank && inputSelfShape.GetDimNum() > MAX_SUPPORTED_RANK) ||
+        (!targetUnknownRank && inputTargetShape.GetDimNum() > MAX_SUPPORTED_RANK)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingContext->GetNodeName(), "self and target",
+            (ToString(inputSelfShape) + " and " + ToString(inputTargetShape)).c_str(),
+            "The ranks of input self and input target must not exceed 8");
+        return ge::GRAPH_FAILED;
+    }
+    bool shapeMismatch = false;
+    if (!selfUnknownRank && !targetUnknownRank) {
+        if (inputSelfShape.GetDimNum() != inputTargetShape.GetDimNum()) {
+            shapeMismatch = true;
+        } else {
+            for (size_t i = 0; i < inputSelfShape.GetDimNum(); ++i) {
+                const int64_t selfDim = inputSelfShape.GetDim(i);
+                const int64_t targetDim = inputTargetShape.GetDim(i);
+                if (selfDim >= 0 && targetDim >= 0 && selfDim != targetDim) {
+                    shapeMismatch = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (shapeMismatch) {
         std::string shapeMsg = ToString(inputSelfShape) + " and " + ToString(inputTargetShape);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "self and target", shapeMsg.c_str(),
-                                               "The shapes of input self and input target must be the same");
+                                               "The known shapes of input self and input target must be the same");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
