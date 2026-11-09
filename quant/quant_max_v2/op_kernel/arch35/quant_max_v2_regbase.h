@@ -1735,16 +1735,6 @@ private:
     TPipe pipe_;
     TQue<QuePosition::VECIN, X_BUFFER_NUM> inQueueX_;
     TQue<QuePosition::VECOUT, Y_BUFFER_NUM> outQueueY_;
-    // BF16使用固定缓冲环，保留原队列作为其它类型的对照路径。
-    TBuf<TPosition::VECCALC> xRingBuf_;
-    TBuf<TPosition::VECCALC> yRingBuf_;
-    int32_t xReadyEvents_[X_BUFFER_NUM];
-    int32_t xFreeEvents_[X_BUFFER_NUM];
-    int32_t yReadyEvents_[Y_BUFFER_NUM];
-    int32_t yFreeEvents_[Y_BUFFER_NUM];
-    uint32_t copyInIndex_ = 0;
-    uint32_t computeIndex_ = 0;
-    uint32_t copyOutIndex_ = 0;
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> maxBuf_;
     TQue<QuePosition::VECIN, NUM_ONE_QUEUE> inQueueGroupMax_;
@@ -1801,26 +1791,8 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     coreGroupMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE),
                                     groupStride_ * totalCoreNum_);
 
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        // 容量及地址步长与四入两出队列一致，不修改Host UB预算。
-        pipe_.InitBuffer(xRingBuf_, X_BUFFER_NUM * ubFactor_ * sizeof(T));
-        pipe_.InitBuffer(yRingBuf_, Y_BUFFER_NUM * ubFactor_ * sizeof(U));
-        if (coreIdx_ < actualCoreNum_) {
-            for (int32_t i = 0; i < X_BUFFER_NUM; ++i) {
-                xReadyEvents_[i] = pipe_.AllocEventID<HardEvent::MTE2_V>();
-                xFreeEvents_[i] = pipe_.AllocEventID<HardEvent::V_MTE2>();
-                SetFlag<HardEvent::V_MTE2>(xFreeEvents_[i]);
-            }
-            for (int32_t i = 0; i < Y_BUFFER_NUM; ++i) {
-                yReadyEvents_[i] = pipe_.AllocEventID<HardEvent::V_MTE3>();
-                yFreeEvents_[i] = pipe_.AllocEventID<HardEvent::MTE3_V>();
-                SetFlag<HardEvent::MTE3_V>(yFreeEvents_[i]);
-            }
-        }
-    } else {
-        pipe_.InitBuffer(inQueueX_, X_BUFFER_NUM, ubFactor_ * sizeof(T));
-        pipe_.InitBuffer(outQueueY_, Y_BUFFER_NUM, ubFactor_ * sizeof(U));
-    }
+    pipe_.InitBuffer(inQueueX_, X_BUFFER_NUM, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(outQueueY_, Y_BUFFER_NUM, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, sizeof(float));
     pipe_.InitBuffer(maxBuf_, groupStride_ * sizeof(float));
     pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
@@ -1913,34 +1885,13 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
     SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
     WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        // 消费末次空闲标记后释放，归并队列可复用事件；不提前串行等待Y写回。
-        for (int32_t i = 0; i < X_BUFFER_NUM; ++i) {
-            WaitFlag<HardEvent::V_MTE2>(xFreeEvents_[i]);
-            pipe_.ReleaseEventID<HardEvent::V_MTE2>(xFreeEvents_[i]);
-            pipe_.ReleaseEventID<HardEvent::MTE2_V>(xReadyEvents_[i]);
-        }
-        for (int32_t i = 0; i < Y_BUFFER_NUM; ++i) {
-            WaitFlag<HardEvent::MTE3_V>(yFreeEvents_[i]);
-            pipe_.ReleaseEventID<HardEvent::MTE3_V>(yFreeEvents_[i]);
-            pipe_.ReleaseEventID<HardEvent::V_MTE3>(yReadyEvents_[i]);
-        }
-    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::CopyInX(
     int64_t xLen, int64_t xInOffset)
 {
-    LocalTensor<T> xLocal;
-    uint32_t slot = 0;
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        slot = copyInIndex_++ & (X_BUFFER_NUM - 1);
-        WaitFlag<HardEvent::V_MTE2>(xFreeEvents_[slot]);
-        xLocal = xRingBuf_.Get<T>()[slot * ubFactor_];
-    } else {
-        xLocal = inQueueX_.template AllocTensor<T>();
-    }
+    LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
     // 核内段满足 32 字节对齐时使用快速搬运；不同类型的 blockFactor 不保证均对齐，必须校验。
     if (xLen % alignElements == 0 && xInOffset % alignElements == 0) {
@@ -1953,70 +1904,36 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
         DataCopyPad<T>(xLocal, xGm_[xInOffset], copyParams, padParams);
     }
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        SetFlag<HardEvent::MTE2_V>(xReadyEvents_[slot]);
-    } else {
-        inQueueX_.EnQue(xLocal);
-    }
+    inQueueX_.EnQue(xLocal);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::Compute(
     int64_t dataCount)
 {
-    LocalTensor<T> xLocal;
-    LocalTensor<U> outLocal;
-    uint32_t xSlot = 0;
-    uint32_t ySlot = 0;
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        xSlot = computeIndex_ & (X_BUFFER_NUM - 1);
-        ySlot = computeIndex_++ & (Y_BUFFER_NUM - 1);
-        WaitFlag<HardEvent::MTE2_V>(xReadyEvents_[xSlot]);
-        WaitFlag<HardEvent::MTE3_V>(yFreeEvents_[ySlot]);
-        xLocal = xRingBuf_.Get<T>()[xSlot * ubFactor_];
-        outLocal = yRingBuf_.Get<U>()[ySlot * ubFactor_];
-    } else {
-        xLocal = inQueueX_.template DeQue<T>();
-        outLocal = outQueueY_.template AllocTensor<U>();
-    }
+    LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
+    LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
 
     asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, true, true>>(
         (__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ U*)outLocal.GetPhyAddr(), (__ubuf__ float*)maxLocal_.GetPhyAddr(),
         scaleValue_, static_cast<uint32_t>(dataCount), 0, vectorLength_);
 
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        SetFlag<HardEvent::V_MTE2>(xFreeEvents_[xSlot]);
-        SetFlag<HardEvent::V_MTE3>(yReadyEvents_[ySlot]);
-    } else {
-        inQueueX_.FreeTensor(xLocal);
-        outQueueY_.EnQue(outLocal);
-    }
+    inQueueX_.FreeTensor(xLocal);
+    outQueueY_.EnQue(outLocal);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
 {
-    LocalTensor<U> outLocal;
-    uint32_t slot = 0;
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        slot = copyOutIndex_++ & (Y_BUFFER_NUM - 1);
-        WaitFlag<HardEvent::V_MTE3>(yReadyEvents_[slot]);
-        outLocal = yRingBuf_.Get<U>()[slot * ubFactor_];
-    } else {
-        outLocal = outQueueY_.template DeQue<U>();
-    }
+    LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
     if (yLen == ubFactor_) {
         DataCopyPad(yGm_[yOutOffset], outLocal, fullOutParams_);
     } else {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(yLen * sizeof(U)), 0, 0, 0};
         DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
     }
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        SetFlag<HardEvent::MTE3_V>(yFreeEvents_[slot]);
-    } else {
-        outQueueY_.FreeTensor(outLocal);
-    }
+    outQueueY_.FreeTensor(outLocal);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
