@@ -193,8 +193,8 @@ aclnnStatus aclnnInplaceRreluWithNoise(
     <tr>
       <td>noise（aclTensor*）</td>
       <td>输出</td>
-      <td>公式中的noise_i，逐元素斜率张量。</td>
-      <td><ul><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>数据格式需要和self的数据格式类型保持一致。</li></ul></td>
+      <td>公式中的noise_i，逐元素斜率张量；training=true时由算子生成并写回（传入内容不参与计算），training=false时不会写回该张量（参数校验仍生效）。</td>
+      <td><ul><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -351,8 +351,8 @@ aclnnStatus aclnnInplaceRreluWithNoise(
     <tr>
       <td>noiseRef</td>
       <td>输入</td>
-      <td>公式中的noise_i，逐元素斜率张量。</td>
-      <td><ul><li>双原地语义：该张量将被写回。</li><li>shape需要和selfRef的shape保持一致。</li><li>数据类型需要和selfRef的数据类型保持一致。</li><li>数据格式需要和selfRef的数据格式保持一致。</li><li>shape支持的维度不超过25。</li></ul></td>
+      <td>公式中的noise_i，逐元素斜率张量；training=true时由算子生成并写回（传入内容不参与计算），training=false时不会写回该张量（参数校验仍生效）。</td>
+      <td><ul><li>双原地语义：training=true时该张量将被写回。</li><li>shape需要和selfRef的shape保持一致。</li><li>数据类型需要和selfRef的数据类型保持一致。</li><li>数据格式需要和selfRef的数据格式保持一致。</li><li>shape支持的维度不超过25。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-25</td>

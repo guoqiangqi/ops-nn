@@ -195,8 +195,8 @@ aclnnStatus aclnnInplaceRreluWithNoise(
     <tr>
       <td>noise (aclTensor*)</td>
       <td>Output</td>
-      <td>The noise_i in the formula, an element-wise slope tensor.</td>
-      <td><ul><li>The data type needs to be consistent with the data type of self.</li><li>The shape needs to be consistent with the shape of self.</li><li>The data format needs to be consistent with the data format type of self.</li></ul></td>
+      <td>The noise_i in the formula, an element-wise slope tensor. When training is true, it is generated and written back by the operator (the input content does not participate in the computation); when training is false, this tensor is not written back (parameter validation still takes effect).</td>
+      <td><ul><li>The data type needs to be consistent with the data type of self.</li><li>The shape needs to be consistent with the shape of self.</li><li>The data format needs to be consistent with the data format of self.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -353,8 +353,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     <tr>
       <td>noiseRef</td>
       <td>Input</td>
-      <td>The noise_i in the formula, an element-wise slope tensor.</td>
-      <td><ul><li>Dual in-place semantics: this tensor will be written back.</li><li>The shape needs to be consistent with the shape of selfRef.</li><li>The data type needs to be consistent with the data type of selfRef.</li><li>The data format needs to be consistent with the data format of selfRef.</li><li>The supported dimension of shape does not exceed 25.</li></ul></td>
+      <td>The noise_i in the formula, an element-wise slope tensor. When training is true, it is generated and written back by the operator (the input content does not participate in the computation); when training is false, this tensor is not written back (parameter validation still takes effect).</td>
+      <td><ul><li>Dual in-place semantics: this tensor will be written back when training is true.</li><li>The shape needs to be consistent with the shape of selfRef.</li><li>The data type needs to be consistent with the data type of selfRef.</li><li>The data format needs to be consistent with the data format of selfRef.</li><li>The supported dimension of shape does not exceed 25.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
