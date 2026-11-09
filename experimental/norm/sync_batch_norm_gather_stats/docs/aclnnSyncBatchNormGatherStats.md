@@ -124,7 +124,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>表示计算过程中的均值，对应公式中的runningMean。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第二维一致。</li></ul></td>
+      <td><ul><li>第一维必须大于0。</li><li>shape与totalSum的第二维一致。</li><li>调用完成后，该缓冲区会被更新后的runningMean原地覆写。</li></ul></td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>variance（aclTensor*）</td>
       <td>输入</td>
       <td>表示计算过程中的方差，对应公式中的runningVar。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第二维一致。</li></ul></td>
+      <td><ul><li>第一维必须大于0。</li><li>shape与totalSum的第二维一致。</li><li>调用完成后，该缓冲区会被更新后的runningVar原地覆写。</li></ul></td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>momentum（float）</td>
       <td>输入</td>
       <td>runningMean和runningVar的指数平滑参数。</td>
-      <td>-</td>
+      <td>取值范围为[0, 1]。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>eps（float）</td>
       <td>输入</td>
       <td>用于防止产生除0的偏移。</td>
-      <td>-</td>
+      <td>必须大于0。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -228,8 +228,8 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>传入的totalSum，totalSquareSum，sampleCount，mean，variance，batchMean，batchInvstd是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>输入totalSum，totalSquareSum，sampleCount，mean，variance，batchMean，batchInvstd的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -237,6 +237,12 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </tr>
     <tr>
       <td>输入totalSum，totalSquareSum，sampleCount，mean，variance，batchMean，batchInvstd的shape不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>输入totalSum，totalSquareSum，mean，variance，batchMean，batchInvstd之间的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>momentum不在[0, 1]取值范围内，或eps不大于0。</td>
     </tr>
   </tbody></table>
 
@@ -287,6 +293,8 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
 
 - 确定性计算：
   - aclnnSyncBatchNormGatherStats默认确定性实现。
+- totalSum、totalSquareSum、mean、variance、batchMean、batchInvstd的数据类型必须一致。
+- 当ΣsampleCount=0时，batchMean与batchVar置为0，batchInvstd=1/√eps；当0<ΣsampleCount≤1时，runningVar更新跳过无偏修正，按momentum×batchVar的有偏形式更新。
 
 ## 调用示例
 
