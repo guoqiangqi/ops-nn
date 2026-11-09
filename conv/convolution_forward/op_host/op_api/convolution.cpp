@@ -21,6 +21,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_common/log/log.h"
 #include "opdev/shape_utils.h"
 #include "aclnn_kernels/transpose.h"
 #include "op_api/aclnn_util.h"
@@ -28,6 +29,17 @@
 using namespace op;
 
 namespace l0op {
+
+// The target opbase convenience macro uses "paramName", while the registered EZ0038 key is "param_name".
+static void ReportConvolutionListSize(const char* opName, const char* parameter, const std::string& actual,
+                                      const char* reason)
+{
+    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Parameter %s of %s has list size %s. Reason: %s", parameter, opName,
+                           actual.c_str(), reason);
+    const std::vector<const char*> keys = {"param_name", "op_name", "incorrect_size", "reason"};
+    const std::vector<const char*> values = {parameter, opName, actual.c_str(), reason};
+    REPORT_PREDEFINED_ERR_MSG("EZ0038", keys, values);
+}
 OP_TYPE_REGISTER(Conv2D);
 OP_TYPE_REGISTER(Conv2DV2);
 OP_TYPE_REGISTER(Conv2DTranspose);
@@ -84,6 +96,8 @@ constexpr uint64_t N2H_HO_MARGIN = 2;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MIN = 16;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MAX = 32;
 constexpr float MAX_CIN_MULTIPLIER = 1.5f;
+constexpr uint64_t PRE_TRANSPOSE_MAX_CIN_RATIO = 2;
+constexpr uint64_t PRE_TRANSPOSE_MIN_FILTER_BYTES = 1UL << 20; // filter字节数小于1M,前置transpose无收益
 constexpr float MAX_WI_MULTIPLIER_FOR_LOW = 2.0f;
 constexpr float MIN_WI_MULTIPLIER_FOR_HIGH = 3.5f;
 
@@ -311,11 +325,9 @@ static bool IsConv2DTransposeV2WhiteListCase(const vector<int64_t>& caseInfo, co
     return false;
 }
 
-static bool IsSupportConv2DToConv2DV2() { return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510; }
-
 static bool IsA5EnableHF32(bool useHf32, const aclTensor* input)
 {
-    return IsSupportConv2DToConv2DV2() && useHf32 && input->GetDataType() == op::DataType::DT_FLOAT;
+    return Ops::NN::AclnnUtil::IsRegbase() && useHf32 && input->GetDataType() == op::DataType::DT_FLOAT;
 }
 
 static bool CheckV2Dilation(const Conv3DTransPoseV2Prarams& params)
@@ -443,7 +455,7 @@ static bool CheckV2DoutCoreDim(int64_t dout)
 
 static bool IsConv3DTransposeUseV2(const Conv3DTransPoseV2Prarams& params)
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return true;
     }
 
@@ -501,24 +513,17 @@ static bool IsConv3DTransposeUseV2(const Conv3DTransPoseV2Prarams& params)
 bool IsSupportConv3DToConv3DV2()
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
-    return socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || isDAV3510;
+    return socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+           Ops::NN::AclnnUtil::IsRegbase();
 }
 
-bool IsSupportConv1DTransposeTo3D()
-{
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        return true;
-    }
-
-    return false;
-}
+bool IsSupportConv1DTransposeTo3D() { return Ops::NN::AclnnUtil::IsRegbase(); }
 
 bool IsSupportConv2DTransposeTo3D(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
                                   const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
                                   const aclIntArray* outputPadding, const int64_t groups, aclTensor* output)
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return true;
     }
     SocVersion soc = GetCurrentPlatformInfo().GetSocVersion();
@@ -610,20 +615,41 @@ static aclnnStatus Conv2dWithFlag(const aclTensor* input, const aclTensor* weigh
     L0_DFX(Conv2dWithFlag, input, weight, stride, padding, dilation, groups, useHf32);
 
     auto stride4 = ConstructConv2DNewStride(input, stride, executor);
+    if (stride4 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for stride4");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (stride4->Size() != PAD_DIM_4) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new stride failed.");
+        ReportConvolutionListSize("Convolution", "strides", std::to_string(stride->Size()).c_str(),
+                                  "At least 2 elements are required for 2D convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     auto dilation4 = ConstructConv2DNewDilation(input, dilation, executor);
+    if (dilation4 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for dilation4");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (dilation4->Size() != PAD_DIM_4) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new dilation failed.");
+        ReportConvolutionListSize("Convolution", "dilations", std::to_string(dilation->Size()).c_str(),
+                                  "At least 2 elements are required for 2D convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     const char* empty_str = "";
     const int64_t hf32 = useHf32 ? 0x40 : 0x20;
     auto pad4 = ConstructNewPad(padding, executor);
+    if (pad4 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for pad4");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (pad4->Size() != PAD_DIM_4) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new pad failed.");
+        ReportConvolutionListSize("Convolution", "pads", std::to_string(padding->Size()).c_str(),
+                                  "2D convolution padding must contain 2 or 4 elements");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     ge::AscendString originalFormat = op::ToString(input->GetOriginalFormat());
@@ -631,7 +657,7 @@ static aclnnStatus Conv2dWithFlag(const aclTensor* input, const aclTensor* weigh
     OP_LOGD("new pad: [%ld] [%ld] [%ld] [%ld]", (*pad4)[PAD_TOP_INDEX], (*pad4)[PAD_BOTTOM_INDEX],
             (*pad4)[PAD_LEFT_INDEX], (*pad4)[PAD_RIGHT_INDEX]);
 
-    if (IsSupportConv2DToConv2DV2()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return Conv2dV2InferShapeAndAddLauncher(input, weight, bias, stride4, pad4, dilation4, groups, dataFormat,
                                                 useHf32, output, executor);
     }
@@ -639,7 +665,7 @@ static aclnnStatus Conv2dWithFlag(const aclTensor* input, const aclTensor* weigh
     auto ret = INFER_SHAPE(Conv2D, OP_INPUT(input, weight, bias), OP_OUTPUT(output),
                            OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, 0, empty_str, empty_str, hf32));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -647,7 +673,8 @@ static aclnnStatus Conv2dWithFlag(const aclTensor* input, const aclTensor* weigh
         Conv2D, OP_INPUT(input, weight, bias), OP_OUTPUT(output),
         OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, 0, empty_str, empty_str, hf32));
     if (launchRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_FIND_KERNEL_ERROR, "Conv2D ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_FIND_KERNEL_ERROR, "Conv2D ADD_TO_LAUNCHER_LIST_AICORE failed, rc=%d.",
+                               launchRet);
         output = nullptr;
         return ACLNN_ERR_INNER_FIND_KERNEL_ERROR;
     }
@@ -736,7 +763,7 @@ static aclnnStatus Conv3dWithFlag(const aclTensor* input, const aclTensor* weigh
     auto ret = INFER_SHAPE(Conv3D, OP_INPUT(input, weight, bias), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, 0));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -748,7 +775,7 @@ static aclnnStatus Conv3dWithFlag(const aclTensor* input, const aclTensor* weigh
 static aclIntArray* ConstructConv3DNewPad(const aclIntArray* padding, aclOpExecutor* executor)
 {
     FVector<int64_t> newPad;
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         if (padding->Size() < DIM_3) {
             newPad = {0};
         } else {
@@ -772,7 +799,7 @@ static aclIntArray* ConstructConv3DNewPad(const aclIntArray* padding, aclOpExecu
 
 static aclnnStatus ResetStorageShape(const aclTensor* input, aclTensor*& output)
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return ACLNN_SUCCESS;
     }
     if (input->GetDataType() == output->GetDataType()) {
@@ -805,11 +832,15 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor* input, const aclTensor* wei
     aclIntArray* stride5;
     aclIntArray* dilation5;
     if (stride->Size() < DIM_3) {
-        OP_LOGE(ACLNN_ERR_INNER, "conv3dv2 get stride size < 3");
+        ReportConvolutionListSize("Convolution", "strides", std::to_string(stride->Size()).c_str(),
+                                  "At least 3 elements are required for 3D convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     if (dilation->Size() < DIM_3) {
-        OP_LOGE(ACLNN_ERR_INNER, "conv3dv2 get dilation size < 3");
+        ReportConvolutionListSize("Convolution", "dilations", std::to_string(dilation->Size()).c_str(),
+                                  "At least 3 elements are required for 3D convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     FVector<int64_t> newStrides{1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
@@ -818,8 +849,15 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor* input, const aclTensor* wei
     dilation5 = executor->AllocIntArray(newDilation.data(), conv3dDimNum);
 
     aclIntArray* pad6 = ConstructConv3DNewPad(padding, executor);
+    if (pad6 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for pad6");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (pad6->Size() != PAD_DIM_6) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv3d new pad failed.");
+        ReportConvolutionListSize("Convolution", "pads", std::to_string(padding->Size()).c_str(),
+                                  "3D convolution padding must contain 3 or 6 elements");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
 
@@ -828,7 +866,7 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor* input, const aclTensor* wei
     auto ret = INFER_SHAPE(Conv3DV2, OP_INPUT(input, weight, bias, scale, offset, nullptr), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, 0, "SPECIFIC", useHf32));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -1279,10 +1317,26 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
     return CheckN2HNoHkWkL1Probe(input, weight, stride5, outputPadding5);
 }
 
+bool IsSocVersion960()
+{
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+}
+
+static bool CheckPreTransposeGainOn960(uint64_t cout, uint64_t cin, uint64_t dk, uint64_t hk, uint64_t wk,
+                                       op::DataType dataType)
+{
+    const uint64_t dtypeSize = (dataType == op::DataType::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);
+    if (cout * cin * dk * hk * wk * dtypeSize < PRE_TRANSPOSE_MIN_FILTER_BYTES) {
+        return false;
+    }
+    return (cout > cin) ? (cout <= PRE_TRANSPOSE_MAX_CIN_RATIO * cin) : (cin <= PRE_TRANSPOSE_MAX_CIN_RATIO * cout);
+}
+
 bool CheckPreTransposeEnable(const aclTensor* weight, int groups)
 {
     OP_LOGD("enter CheckPreTransposeEnable.");
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
     if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
@@ -1316,6 +1370,9 @@ bool CheckPreTransposeEnable(const aclTensor* weight, int groups)
     // 经验值，超出范围计算获得的收益小于引入transpose算子的损耗
     if ((cin != C_IN_TRANSPOSE_LIMIT_MIN && cin < C_IN_TRANSPOSE_LIMIT_MAX) || cin <= hk * wk) {
         return false;
+    }
+    if (IsSocVersion960()) {
+        return CheckPreTransposeGainOn960(cout, cin, dk, hk, wk, dataType);
     }
     return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);
 }
@@ -1463,7 +1520,7 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor* input, const aclTens
     if (groups > 1 || params.input->GetDataType() == DataType::DT_FLOAT ||
         IsConv3DTransposeV2WhiteListCase(caseInfo, CONV3D_TRANSPOSE_V2_WHITE_LIST) || IsConv3DTransposeUseV2(params)) {
         OP_LOGD("conv3dtranspose: useHf32 is: %d, hf32 is %ld", useHf32, hf32);
-        if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTransposeV2, OP_INPUT(inputSize, input, weight, bias, nullptr),
                                               OP_OUTPUT(output),
                                               OP_ATTR(adptParams.adaptStride, pad5, dilation5, groups, dataFormat,

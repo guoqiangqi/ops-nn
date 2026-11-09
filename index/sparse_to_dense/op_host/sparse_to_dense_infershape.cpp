@@ -49,6 +49,7 @@ static ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* outputS
 
 static ge::graphStatus InferShapeForSparseToDense(gert::InferShapeContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "***runtime2.0 inferShape***");
     OP_LOGI(context->GetNodeName(), "Begin to do InferShapeForSparseToDense");
     const gert::Shape* outputShapeShape = context->GetInputShape(kInputIndex1);
     OPS_CHECK_NULL_WITH_CONTEXT(context, outputShapeShape);
@@ -66,7 +67,13 @@ static ge::graphStatus InferShapeForSparseToDense(gert::InferShapeContext* conte
         return ge::GRAPH_SUCCESS;
     }
     gert::Shape outputShape;
-    bool canGetOutputShape = Ops::Base::GetConstIntToShape<gert::InferShapeContext>(context, kInputIndex1, outputShape);
+    const gert::Tensor* outputShapeTensor = context->GetInputTensor(kInputIndex1);
+    bool canGetOutputShape = false;
+    if ((outputShapeTensor == nullptr) || (outputShapeTensor->GetAddr() == nullptr)) {
+        OP_LOGD(context->GetNodeName(), "output_shape is not a const tensor, infer y as unknown shape");
+    } else {
+        canGetOutputShape = Ops::Base::GetConstIntToShape<gert::InferShapeContext>(context, kInputIndex1, outputShape);
+    }
     if (!canGetOutputShape) {
         const int64_t outputRank = outputShapeDims[kInputIndex0];
         if (outputRank == ge::UNKNOWN_DIM) {

@@ -19,6 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "unsorted_segment_sum_deterministic_tiling.h"
 
 namespace optiling {
@@ -38,7 +39,9 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
     if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
         determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() &&
-        !(innerDim_ > BIG_INNERDIM_THRESHOLD) && !(innerDim_ == 1 && inputOuterDim_ < SMALL_INNERDIM_THRESHOLD)) {
+        !(innerDim_ > BIG_INNERDIM_THRESHOLD) &&
+        // 960 无 deterministic small innerdim 模板，该场景仍由本模板承接
+        (IsArch92Platform() || !(innerDim_ == 1 && inputOuterDim_ < SMALL_INNERDIM_THRESHOLD))) {
         return true;
     }
     return false;
@@ -48,6 +51,16 @@ uint64_t UnsortedSegmentSumDetermTiling::GetTilingKey() const
 {
     uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_DETERM, USS_CAST_NONE);
     return tilingKey;
+}
+
+ge::graphStatus UnsortedSegmentSumDetermTiling::GetWorkspaceSize()
+{
+    // deterministic kernel 以 workspace 基址作为 user 区使用，需保留 sys workspace 偏移
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize() + usrWorkspaceSize_;
+    return ge::GRAPH_SUCCESS;
 }
 
 void UnsortedSegmentSumDetermTiling::SetTilingData()
@@ -123,11 +136,17 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
         usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessNum_);
         tailCoreProcessNum_ = inputOuterDim_ - (usedCoreNum_ - 1) * normalCoreProcessNum_;
     }
-    uint64_t perCoreSortedIdBytes = (normalCoreProcessNum_ * idTypeBytes_ + 31) / 32 * 32;
-    uint64_t perCoreSortedIndexBytes = (normalCoreProcessNum_ * sizeof(uint32_t) + 31) / 32 * 32;
-    usrWorkspaceSize_ = outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) +
-                        DOUBLE * NUMBER_KB + NUMBER_KB + usedCoreNum_ * perCoreSortedIdBytes + NUMBER_KB +
-                        usedCoreNum_ * perCoreSortedIndexBytes;
+    if (IsArch92Platform()) {
+        // 960 kernel 的 deterministic 实现不使用 per-core sortedId/sortedIndex workspace，公式更小
+        usrWorkspaceSize_ = outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) +
+                            DOUBLE * NUMBER_KB;
+    } else {
+        uint64_t perCoreSortedIdBytes = (normalCoreProcessNum_ * idTypeBytes_ + 31) / 32 * 32;
+        uint64_t perCoreSortedIndexBytes = (normalCoreProcessNum_ * sizeof(uint32_t) + 31) / 32 * 32;
+        usrWorkspaceSize_ = outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) +
+                            DOUBLE * NUMBER_KB + NUMBER_KB + usedCoreNum_ * perCoreSortedIdBytes + NUMBER_KB +
+                            usedCoreNum_ * perCoreSortedIndexBytes;
+    }
     sortSharedBufSize_ = GetSortTmpSize(rowsNumInUB);
     rowsNumInUB_ = rowsNumInUB;
     SetTilingData();
@@ -137,7 +156,12 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
 ge::graphStatus UnsortedSegmentSumDetermTiling::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
-    context_->SetBlockDim(static_cast<uint32_t>(totalCoreNum_));
+    if (IsArch92Platform()) {
+        // 960 kernel 仅按实际使用的核数启动
+        context_->SetBlockDim(usedCoreNum_);
+    } else {
+        context_->SetBlockDim(static_cast<uint32_t>(totalCoreNum_));
+    }
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS),

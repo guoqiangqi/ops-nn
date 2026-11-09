@@ -1,7 +1,5 @@
 # aclnnRepeatInterleaveIntWithDim
 
-📄 [查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/repeat_interleave)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -245,7 +243,7 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
 
 - 确定性计算：
   - aclnnRepeatInterleaveIntWithDim默认确定性实现。
-- 其他限制：在计算时需要满足要求：outputSize = self的dim维度的size * repeats的值。
+- 其他限制：outputSize = self的dim维度的size * repeats的值。
 
 ## 调用示例
 

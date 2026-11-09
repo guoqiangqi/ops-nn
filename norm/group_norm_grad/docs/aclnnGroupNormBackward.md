@@ -1,7 +1,5 @@
 # aclnnGroupNormBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/group_norm_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -404,7 +402,7 @@ aclnnStatus aclnnGroupNormBackward(
 - 确定性计算：
 
   <!-- npu="A3,910b,910" id10 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnGroupNormBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnGroupNormBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id10 -->
   <!-- npu="950" id11 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnGroupNormBackward默认确定性实现。
