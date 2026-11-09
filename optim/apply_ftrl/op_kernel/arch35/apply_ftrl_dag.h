@@ -210,7 +210,7 @@ struct CalcXRes : public Vec::ElemwiseBinaryOP<T, T, U> {
                 AscendC::Reg::Duplicate(zero, static_cast<T>(0), preg);
                 AscendC::Reg::Select(signPos, one, zero, cmpPos);
                 AscendC::Reg::Select(signNeg, one, zero, cmpNeg);
-                AscendC::Reg::Sub(sign, signPos, signNeg);
+                AscendC::Reg::Sub(sign, signPos, signNeg, preg);
                 AscendC::Reg::Muls(sign, sign, l1Up, preg);
                 AscendC::Reg::Sub(res, sign, lin, preg);
                 AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(resAddr + offset, res, preg);
