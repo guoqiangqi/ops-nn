@@ -168,7 +168,8 @@ private:
         a1ElemCount_ = static_cast<uint32_t>(localHoExpand * woExpand_ * coutAlign_);
         a1Pbuffer_ = tiling_->al1Pbuffer == 0 ? 1 : tiling_->al1Pbuffer;
         a1BufBytes_ = a1ElemCount_ * sizeof(dedyType);
-        // bank 分离布局（与大核 InitTqueBankSeparated 同理念），偏移 ONE_BLK_SIZE 对齐：
+        // bank 分离布局（与大核 InitTqueBankSeparated 同理念），偏移 ONE_BLK_SIZE 对齐
+        // （bias 起始例外，按 64B 对齐，见 GetBiasL1OffBytes）：
         //   bank0: A1-ping | B1 | bias | scale0/scale1（读工作集）；bank1: A1-pong（MTE2 预载写流）
         // B1 紧随 A1-ping 之后驻留 bank0，不再排在 A1-pong 后面，使乒乓并发访问错开 bank
         b1OffBytes_ = (a1BufBytes_ + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
@@ -188,6 +189,15 @@ private:
         constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
         uint32_t bank0EndBytes = GetBank0EndBytes();
         a1PongOffBytes_ = bank0EndBytes > halfL1Size ? bank0EndBytes : halfL1Size;
+#ifdef __CCE_KT_TEST__
+        // L1 布局越界兜底校验（对齐大核 InitTqueBankSeparated）：双缓冲校验 pong 区末端，
+        // 单缓冲校验 bank0 驻留区末端；bias 起始改按 64B 对齐后 bank0 末端最多再增 32B，需保留此兜底
+        if (a1Pbuffer_ > 1) {
+            ascendc_assert((a1PongOffBytes_ + a1BufBytes_ <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
+        } else {
+            ascendc_assert((bank0EndBytes <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
+        }
+#endif
     }
 
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH,
@@ -200,8 +210,12 @@ private:
 
     __aicore__ inline uint32_t GetBiasL1OffBytes() const
     {
+        // bias 起始地址须按 64B 对齐：b1OffBytes_ 仅保证 32B（ONE_BLK_SIZE）对齐，当 a1BufBytes_
+        // 为奇数个 32B 时，按 32B 对齐会使 bias 与紧随其后的 scale0 起始地址失去 64B 对齐，
+        // 触发 AIC error；bias 区长度已按 64B 取整（GetBiasL1SizeBytes），起始地址再按 64B
+        // 对齐后 scale0 起始地址即结构性满足约束，单/双缓冲路径一并覆盖。
         uint32_t afterB1 = b1OffBytes_ + b1ElemCount_ * sizeof(filterType);
-        return (afterB1 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
+        return DivCeil(afterB1, SMALL_KERNEL_BIAS_L1_ALIGN_BYTES) * SMALL_KERNEL_BIAS_L1_ALIGN_BYTES;
     }
 
     __aicore__ inline uint32_t GetBiasL1SizeBytes() const
