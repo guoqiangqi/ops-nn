@@ -117,7 +117,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>建议值为1e-6。</td>
+      <td>建议值为1e-6；取值须大于等于0，负值在Host Tiling阶段被拒绝。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -126,12 +126,12 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示归一化后的标准差。对应公式中的`Rms(x)`。</td>
+      <td>表示归一化后的标准差的倒数。对应公式中`Rms(x)`的倒数。</td>
       <td><ul><li>不支持空Tensor。</li><li>维度数与`x1Ref`保持一致，其中不需要norm的维度（`x1Ref`的维度减去`gamma`的维度后的前几维）与`x1Ref`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。`rstdOut` shape与`x1Ref` shape、`gamma` shape关系举例：若`x1Ref` shape为(2,3,4,8)，`gamma` shape为(8)，则`rstdOut` shape为(2,3,4,1)；若`x1Ref` shape为(2,3,4,8)，`gamma` shape为(4,8)，则`rstdOut` shape为(2,3,1,1)。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -155,6 +155,9 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     </tr>
   </tbody>
   </table>
+
+  - `x1Ref`、`x2Ref`、`gamma`、`x1Out`、`x2Out`的数据类型必须一致；`rstdOut`的数据类型固定为FLOAT32。
+  - 各参数shape中每一维大小都不大于INT32的最大值2147483647；非空指针Tensor的rank为1-8。
 
   <!-- npu="310p" id7 -->
   - <term>Atlas推理系列产品</term>：
@@ -187,9 +190,21 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>输入或输出为空Tensor，或输入shape关系不满足约束（`x2Ref`与`x1Ref`不一致、`gamma`与`x1Ref`后几维不一致）。</td>
+    </tr>
+    <tr>
+      <td>非空指针Tensor的rank不在1-8范围内。</td>
+    </tr>
+    <tr>
+      <td>输入或输出的数据格式不是ND。</td>
+    </tr>
+    <tr>
+      <td>`epsilon`为负值（Host Tiling阶段校验失败）。</td>
     </tr>
   </tbody></table>
 
@@ -238,6 +253,11 @@ aclnnStatus aclnnInplaceAddRmsNorm(
 
 ## 约束说明
 
+- 维度与形状约束：`x1Ref`、`x2Ref`、`gamma`、`x1Out`、`x2Out`、`rstdOut`的shape中每一维大小都不大于INT32的最大值2147483647；非空指针Tensor的rank为1-8；`x2Ref`的shape须与`x1Ref`一致，`gamma`的shape须与`x1Ref`的后几维一致。
+- 数据类型约束：`x1Ref`、`x2Ref`、`gamma`、`x1Out`、`x2Out`的数据类型必须一致；`rstdOut`固定为FLOAT32。不支持混合数据类型组合。
+- `epsilon`取值须大于等于0，负值在Host Tiling阶段被拒绝。
+- 空Tensor：外维（非归一化维）元素总数为0时不支持该输入；归一化维元素总数为0（空归约）场景不在本接口的公开支持范围内，其行为未定义（实现可能放行并仅写入`rstdOut`），不应依赖其数值结果。
+- 非连续Tensor：输入支持非连续Tensor；输出不支持非连续Tensor。
 - 边界值场景说明：
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。

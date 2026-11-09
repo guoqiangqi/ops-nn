@@ -12,8 +12,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
 |  <term>Atlas inference products</term>    |     ×    |
 |  <term>Atlas training products</term>    |     ×    |
-|  <term>Kirin X90 processor series products</term> | √ |
-|  <term>Kirin 9030 processor series products</term> | √ |
+|  <term>KirinX90 processor series products</term> | √ |
+|  <term>Kirin9030 processor series products</term> | √ |
 
 ## Function
 
@@ -21,16 +21,18 @@ English | [简体中文](./README.md)
 - Formula:
 
   $$
-  x_i=x1_{i}+x2_{i}
+  x_i=float(x1_{i})+float(x2_{i})
   $$
 
   $$
-  y_2=\operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  y_1=\operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
   $$
 
   $$
-  y_1=float(y_2)
+  y_2=cast(y_1)
   $$
+
+  The computation of `x` and `y1` uses FLOAT32 precision, and `y2` is obtained by casting `y1`.
 
 ## Parameters
 
@@ -95,7 +97,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>rstd</td>
       <td>Output</td>
-      <td>The standard deviation of x, the output `Rms(x)` in the formula.</td>
+      <td>The reciprocal of the standard deviation of x, i.e. the reciprocal of `Rms(x)` in the formula.</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -108,11 +110,23 @@ English | [简体中文](./README.md)
     </tr>
   </tbody></table>
 
-- For <term>Kirin X90 processor series products</term> and <term>Kirin 9030 processor series products</term>, the data types of x1, x2, gamma, y2, and x do not support BFLOAT16.
+- For <term>KirinX90 processor series products</term> and <term>Kirin9030 processor series products</term>, the data types of x1, x2, gamma, y2, and x do not support BFLOAT16.
 
 ## Constraints
 
-The output does not support non-contiguous tensors.
+- Dimensions and shapes:
+  - The rank of `x1`, `x2`, and `gamma` must be in the range [1, 8], and the rank of `x1` must be greater than or equal to the rank of `gamma`; `x1`, `x2`, `y1`, `y2`, and `x` must have the same rank.
+  - The shapes of `y1`, `y2`, and `x` must be the same as the shape of `x1`; the shape of `gamma` must be the same as the trailing dimensions (the dimensions to be normalized) of `x1`; in the shape of `rstd`, the non-normalized dimensions are the same as those of `x1` and the normalized dimensions are 1.
+  - The size of each dimension of every parameter must not be greater than the INT32 maximum value 2147483647. For <term>Atlas A3 products</term> and <term>Atlas A2 products</term>, the total number of elements in the non-normalized dimensions and the total number of elements in the normalized dimensions must not be greater than the UINT32 maximum value 4294967295.
+- Data types: `x1`, `x2`, and `gamma` must have the same data type; `y2` and `x` have the same data type as the inputs; `y1` and `rstd` are always FLOAT32. Mixed data type input combinations are not supported.
+- `epsilon` must be greater than or equal to 0; negative values fail the Host tiling check and return `GRAPH_FAILED`.
+- Empty tensors: <term>Ascend 950PR&950DT products</term> support empty input/output (total number of elements in non-normalized dimensions is 0) and empty reduction (total number of elements in non-normalized dimensions is greater than 0 and total number of elements in normalized dimensions is 0; in this case `y1`, `y2`, and `x` are empty tensors and `rstd` is NaN); <term>Atlas A3 products</term> and <term>Atlas A2 products</term> do not support empty reduction.
+- Dynamic shape: <term>Ascend 950PR&950DT products</term> register DynamicShapeSupportFlag and DynamicRankSupportFlag and support dynamic shape and dynamic rank; a value of -1 in a shape means the dimension size is unknown and -2 means the rank is unknown. The markers are propagated in the InferShape stage and the framework re-runs tiling with the actual shapes at runtime.
+- Non-contiguous tensors: inputs support non-contiguous tensors (the OpDef declares AutoContiguous and the framework makes them contiguous); outputs do not support non-contiguous tensors.
+- Cast chain: this operator only provides the graph operator prototype that fuses AddRmsNorm with Cast. No graph plugin or capability declaration for a Cast chain is provided, and the Cast path in graph mode is handled by the generic Cast of the graph framework.
+- Rejection stage: data type combinations are checked by the graph OpDef, rank/shape relations by InferShape and the Host tiling function, and `epsilon` by the Host tiling function. A failure returns `GRAPH_FAILED` and emits `OP_LOGE_FOR_INVALID_*` diagnostic text including the parameter name, actual value, and expected condition.
+- Boundary values: when the input is Inf, the `x` output is Inf, the `rstd` output is 0, and the `y1`/`y2` outputs are NaN; when the input is NaN, the outputs are NaN.
+- Deterministic computation: deterministic implementation by default.
 
 ## Invocation Description
 

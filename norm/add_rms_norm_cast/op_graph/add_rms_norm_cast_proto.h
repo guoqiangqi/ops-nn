@@ -34,7 +34,8 @@ namespace ge {
 
 * @par Attributes
 * epsilon: Input eps in the formula, which is used to prevent division-by-zero errors.
-* An optional attribute, the type is float. Defaults to 1e-6.
+* An optional attribute, the type is float. Defaults to 1e-6. Must be greater than or equal to 0;
+* negative values fail the Host tiling check and return GRAPH_FAILED.
 
 * @par Outputs
 * Four outputs, including:
@@ -43,6 +44,22 @@ namespace ge {
 * @li rstd: A tensor. Describing the reciprocal of (x1 + x2)'s standard deviation.
 *           Support dtype: float32, support format: ND.
 * @li x: A tensor. Support dtype: float16/bfloat16, support format: ND.
+
+* @par Constraints and rejection stage:
+* - x1, x2, and gamma must have the same data type; y2 and x have the same data type as the inputs;
+*   y1 and rstd are always float32.
+* - The rank of x1, x2, and gamma must be in [1, 8], and the rank of x1 must be greater than or equal to
+*   the rank of gamma; x1, x2, y1, y2, and x must have the same rank. The shapes of y1, y2, and x are the
+*   same as that of x1, and the shape of gamma matches the trailing dimensions of x1.
+* - The size of each dimension of every tensor must not be greater than INT32_MAX (2147483647). For Atlas A3
+*   and Atlas A2 products, the element count of the non-normalized dimensions and that of the normalized
+*   dimensions must not be greater than UINT32_MAX (4294967295).
+* - Empty tensors: 950PR/950DT products support empty input/output and empty reduction; Atlas A3 and
+*   Atlas A2 products do not support empty reduction.
+* - Inputs support non-contiguous tensors (AutoContiguous is declared); outputs do not.
+* - Rejection stage: data type combinations are checked by the graph OpDef, rank/shape relations by
+*   InferShape and the Host tiling function, and epsilon by the Host tiling function. A failure returns
+*   GRAPH_FAILED and emits the corresponding OP_LOGE diagnostics.
 */
 REG_OP(AddRmsNormCast)
     .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))
