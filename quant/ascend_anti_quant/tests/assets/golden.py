@@ -31,6 +31,19 @@ __spec__ = {
     "AscendAntiQuant": "AscendAntiQuantTestSpec",
 }
 
+# dtype 别名 -> 规范名；未命中时原样返回。
+_DTYPE_ALIASES = {
+    "f8_e5m2": "float8_e5m2",
+    "fp8_e5m2": "float8_e5m2",
+    "f8_e4m3fn": "float8_e4m3fn",
+    "fp8_e4m3fn": "float8_e4m3fn",
+    "hif8": "hifloat8",
+    "hifp8": "hifloat8",
+}
+
+# 未携带语义的裸字节存储（需要声明 dtype 才能还原）。
+_RAW_DTYPE_NAMES = ("void8", "void", "uint8")
+
 
 class AscendAntiQuantTestSpec:
     """AscendAntiQuant 的 golden / 三方实现 / 精度判据声明。"""
@@ -45,45 +58,64 @@ class AscendAntiQuantTestSpec:
         return str(dtype_hint)
 
     @staticmethod
-    def _decode_to_float64(x, dtype_hint=None):
-        """量化输入统一解码为 float64。
+    def _canonical_dtype(name):
+        """dtype 别名归一化（TTK/CSV 可能用 fp8_e4m3fn、hif8 等写法）。"""
+        name = str(name).lower()
+        return _DTYPE_ALIASES.get(name, name)
 
-        int8 等原生 dtype 直接 astype；float8_e5m2 / float8_e4m3fn（ml_dtypes）
-        与 hifloat8（en_dtypes）扩展 dtype 按位解码。注意 kind == "V" 并不等于
-        dtype 丢失：ml_dtypes 的 float8_e4m3fn 与 en_dtypes 的 hifloat8 注册的
-        kind 都是 V。因此优先用数组自身的 dtype 名，真正裸 void 才回退到
-        kwargs['input_dtypes'] 声明的逻辑 dtype，避免把 fp8 字节误当 hifloat8。
+    @staticmethod
+    def _decode_to_float64(x, dtype_hint=None):
+        """量化输入统一解码为 float64（声明 dtype 为准 + 严格校验）。
+
+        量化输入的位布局互不兼容（hifloat8 / float8_e5m2 / float8_e4m3fn），
+        且 kind == "V" 并不代表 dtype 丢失（ml_dtypes 的 float8_e4m3fn、
+        en_dtypes 的 hifloat8 注册的 kind 都是 V），因此不能按 dtype.kind 猜。
+        规则：
+        - 以 kwargs['input_dtypes'] 声明的 dtype 为准；
+        - 数组自身 dtype 可识别时，必须与声明一致，否则直接报错；
+        - 裸 void/uint8 才允许按声明 dtype 解位模式；无声明时拒绝猜测。
         """
         arr = np.asarray(x)
-        hint = AscendAntiQuantTestSpec._dtype_hint(dtype_hint)
-        if arr.dtype.kind != "V" and "hifloat8" not in hint:
+        declared = AscendAntiQuantTestSpec._canonical_dtype(
+            AscendAntiQuantTestSpec._dtype_hint(dtype_hint)
+        )
+        name = AscendAntiQuantTestSpec._canonical_dtype(getattr(arr.dtype, "name", arr.dtype))
+        is_raw = name in _RAW_DTYPE_NAMES
+
+        if declared:
+            if not is_raw and name != declared:
+                raise TypeError(
+                    f"input array dtype {name!r} != declared dtype {declared!r}; "
+                    "check CSV input_dtypes"
+                )
+            tag = declared
+        elif is_raw:
+            raise TypeError(
+                "raw (void/uint8) quantized input requires declared dtype; "
+                "TTK passes it via kwargs['input_dtypes']"
+            )
+        else:
+            tag = name
+
+        if tag == "int8":
+            if is_raw:
+                return np.ascontiguousarray(arr).view(np.int8).astype(np.float64)
             return arr.astype(np.float64)
 
-        name = str(getattr(arr.dtype, "name", "")).lower()
-        tag = ""
-        for candidate in ("float8_e5m2", "float8_e4m3fn", "hifloat8", "int8"):
-            if candidate in name:
-                tag = candidate
-                break
-        if not tag:
-            tag = hint.lower()
-
         raw = np.ascontiguousarray(arr).view(np.uint8)
-        if "float8_e5m2" in tag:
+        if tag == "float8_e5m2":
             from ml_dtypes import float8_e5m2
 
             return raw.view(float8_e5m2).astype(np.float64)
-        if "float8_e4m3fn" in tag:
+        if tag == "float8_e4m3fn":
             from ml_dtypes import float8_e4m3fn
 
             return raw.view(float8_e4m3fn).astype(np.float64)
-        if "hifloat8" in tag or tag == "":
+        if tag == "hifloat8":
             from en_dtypes import hifloat8
 
             return raw.view(hifloat8).astype(np.float64)
-        if "int8" in tag:
-            return raw.view(np.int8).astype(np.float64)
-        raise TypeError(f"cannot decode input dtype {arr.dtype} (hint={hint!r})")
+        raise TypeError(f"unsupported quantized input dtype {tag!r}")
 
     @staticmethod
     def golden(x, *, scale=1.0, offset=0.0, dtype=0, sqrt_mode=False, input_dtypes=None, **kwargs):
