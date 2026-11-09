@@ -98,9 +98,9 @@ int main()
     std::vector<float> mHostData = {1, 2, 3, 4, 5, 6, 7, 8};
     std::vector<float> vHostData = {1, 2, 3, 4, 5, 6, 7, 8};
     std::vector<float> sHostData = {1, 2, 3, 4, 5, 6, 7, 8};
-    std::vector<float> stepHostData = {10, 10, 10, 10};
+    std::vector<int64_t> stepHostData = {10};
     std::vector<int64_t> inputShape = {2, 2, 2};
-    std::vector<int64_t> stepShape = {2, 2};
+    std::vector<int64_t> stepShape = {1};
     void* gradDeviceAddr = nullptr;
     void* varDeviceAddr = nullptr;
     void* mDeviceAddr = nullptr;
