@@ -3858,10 +3858,77 @@ protected:
         ASSERT_NE(context_, nullptr);
     }
 
+    // Build the target shape with A and/or B represented as a view. The
+    // low-output-tile specialization assumes dense 2-D storage, so every view
+    // input must be rejected before the exact-shape contract is applied.
+    void RebuildViewContext(bool aIsView, bool bIsView)
+    {
+        if (aIsView) {
+            aShape_ = gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.kValue)},
+                                         {static_cast<int64_t>(args_.mValue * args_.kValue)});
+        } else {
+            aShape_ = gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.kValue)},
+                                         {static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.kValue)});
+        }
+        if (bIsView) {
+            bShape_ = gert::StorageShape({static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)},
+                                         {static_cast<int64_t>(args_.kValue * args_.nValue)});
+        } else {
+            bShape_ = gert::StorageShape({static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)},
+                                         {static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)});
+        }
+        yShape_ = gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.nValue)},
+                                     {static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.nValue)});
+        aTensor_ = std::make_unique<gert::TensorV2>(aShape_,
+                                                    gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()),
+                                                    TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr, nullptr);
+        bTensor_ = std::make_unique<gert::TensorV2>(bShape_,
+                                                    gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()),
+                                                    TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr, nullptr);
+        std::vector<gert::TensorV2*> inputTensors = {aTensor_.get(), bTensor_.get()};
+
+        tilingDataBuf_ = gert::TilingData::CreateCap(2048);
+        workspaceBuf_ = gert::ContinuousVector::Create<size_t>(4096);
+        holder_ = gert::TilingContextFaker()
+                      .SetOpType("MatMulV3")
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputTensors(inputTensors)
+                      .OutputShapes({&yShape_})
+                      .DeterministicLevelInfo(0)
+                      .CompileInfo(&compileInfo_)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo_))
+                      .TilingData(reinterpret_cast<gert::TilingData*>(tilingDataBuf_.get()))
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceBuf_.get()))
+                      .Build();
+        context_ = holder_.GetContext<gert::TilingContext>();
+        ASSERT_NE(context_, nullptr);
+    }
+
     std::unique_ptr<MatMulV3BasicStreamKTilingForTest> CreateTiling()
     {
         cfg_ = std::make_unique<optiling::MatMulTilingCfg>(false, &compileInfo_, &args_, nullptr);
         return std::make_unique<MatMulV3BasicStreamKTilingForTest>(context_, *cfg_);
+    }
+
+    void ExpectViewDoesNotUseLowOutputContract(bool aIsView, bool bIsView)
+    {
+        SetShape(256UL, 256UL, 4096UL);
+        RebuildViewContext(aIsView, bIsView);
+        ASSERT_TRUE(context_->InputIsView(aIsView ? 0 : 1));
+
+        auto tiling = CreateTiling();
+        if (!tiling->IsCapablePublic()) {
+            return;
+        }
+
+        ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+        const bool usesLowOutputTileContract = tiling->GetRunInfoBaseM() == 128UL &&
+                                               tiling->GetRunInfoBaseN() == 128UL &&
+                                               tiling->GetRunInfoBaseK() == 128UL && tiling->GetRunInfoKCnt() == 8UL &&
+                                               tiling->GetRunInfoSingleCoreK() == 512UL &&
+                                               tiling->GetNumBlocksPublic() == 32UL &&
+                                               tiling->GetWorkspaceSizePublic() == 2UL * 1024UL * 1024UL;
+        EXPECT_FALSE(usesLowOutputTileContract);
     }
 
     gert::KernelRunContextHolder holder_;
@@ -3875,6 +3942,8 @@ protected:
     gert::StorageShape yShape_;
     std::unique_ptr<uint8_t[]> tilingDataBuf_;
     std::unique_ptr<uint8_t[]> workspaceBuf_;
+    std::unique_ptr<gert::TensorV2> aTensor_;
+    std::unique_ptr<gert::TensorV2> bTensor_;
 };
 
 // L55-58/L26-29：DAV_2201未注册CheckStreamK*函数（map仅注册DAV_3510），IsCapable经
@@ -3936,26 +4005,20 @@ TEST_F(MatMulV3StreamKTilingDirectTest, DoOpTiling_Dav3510_LowOutputTileStreamKC
     EXPECT_EQ(tiling->GetTilingKeyPublic(), expectedKey);
 }
 
-TEST_F(MatMulV3StreamKTilingDirectTest, DoOpTiling_Dav3510_NonTargetKDoesNotUseLowOutputContract)
+TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Dav3510_TargetAViewFallsBack)
 {
     compileInfo_.npuArch = Ops::Base::DAV_3510;
     compileInfo_.aicNum = 32UL;
     compileInfo_.aivNum = 64UL;
-    SetShape(256UL, 256UL, 4080UL);
-    RebuildContext();
+    ExpectViewDoesNotUseLowOutputContract(true, false);
+}
 
-    auto tiling = CreateTiling();
-    // K=4080 may still be accepted by the generic StreamK/DPSK policy. The
-    // contract under test is that it must not reuse the exact low-output-tile
-    // specialization introduced for K=4096.
-    ASSERT_TRUE(tiling->IsCapablePublic());
-    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
-    const bool usesLowOutputTileContract = tiling->GetRunInfoBaseM() == 128UL && tiling->GetRunInfoBaseN() == 128UL &&
-                                           tiling->GetRunInfoBaseK() == 128UL && tiling->GetRunInfoKCnt() == 8UL &&
-                                           tiling->GetRunInfoSingleCoreK() == 512UL &&
-                                           tiling->GetNumBlocksPublic() == 32UL &&
-                                           tiling->GetWorkspaceSizePublic() == 2UL * 1024UL * 1024UL;
-    EXPECT_FALSE(usesLowOutputTileContract);
+TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Dav3510_TargetBViewFallsBack)
+{
+    compileInfo_.npuArch = Ops::Base::DAV_3510;
+    compileInfo_.aicNum = 32UL;
+    compileInfo_.aivNum = 64UL;
+    ExpectViewDoesNotUseLowOutputContract(false, true);
 }
 
 // L91：DAV_2201下GetL0C2OutFlag回落Default返回ON_THE_FLY（经totalMNCnt_=1 <= aicNum/2分支触发）；

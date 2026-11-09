@@ -302,7 +302,7 @@ bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, co
 bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                  MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
-    // k轴门限：k过小时streamK切K无并行收益，仅引入fixup/结构开销，沿用主线硬边界准入
+    // 低输出 tile 专用准入：仅目标 shape 在 K=4096 时绕过普通 StreamK 的 K 门限。
     if (IsLowOutputTileFloat16NdCandidate(compileInfo, args, context)) {
         SetLowOutputTileStreamKTiling(compileInfo, args, runInfo);
         OP_LOGI(args.opName,
@@ -311,6 +311,7 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
                 args.mValue, args.kValue, args.nValue, runInfo.baseM, runInfo.baseN, runInfo.tailInfo.kCnt);
         return true;
     }
+    // 普通 StreamK 的 K 轴门限：K 过小时切 K 无并行收益，仅引入 fixup/结构开销。
     constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
         std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
