@@ -1337,6 +1337,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     }
     // 将本组终点传递为下一组起点，减少一次标量 GetValue。
     int64_t groupStart = (firstGroup == 0) ? 0 : groupListLocal_.GetValue(firstGroup - 1) * dim1_;
+    int64_t prefetchedGroup = -1;
     for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
         int64_t g = groupStep;
         int64_t groupEnd = groupListLocal_.GetValue(g) * dim1_;
@@ -1358,10 +1359,14 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
         constexpr int64_t PREFETCH_DEPTH = X_BUFFER_NUM - 1;
         constexpr int64_t OUTPUT_DELAY = Y_BUFFER_NUM - 1;
         const int64_t tileCount = loopNum + (loopTail != 0);
-        for (int64_t s = 0; s < tileCount && s < PREFETCH_DEPTH; ++s) {
-            const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
-            CopyInX(seedLen, segStart + s * ubFactor);
+        // 前组末块已搬入本组首批输入时，不重复提交。
+        if (prefetchedGroup != g) {
+            for (int64_t s = 0; s < tileCount && s < PREFETCH_DEPTH; ++s) {
+                const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                CopyInX(seedLen, segStart + s * ubFactor);
+            }
         }
+        prefetchedGroup = -1;
         for (int64_t i = 0; i < tileCount; ++i) {
             if (i + PREFETCH_DEPTH < tileCount) {
                 const int64_t next = i + PREFETCH_DEPTH;
@@ -1369,6 +1374,30 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
                 CopyInX(nextLen, segStart + next * ubFactor);
             }
             const int64_t curLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+            if constexpr (IsSameType<T, bfloat16_t>::value) {
+                if (i + 1 == tileCount && g < lastGroup) {
+                    // 当前仅余一个输入槽待消费，其余三个槽可提前搬入下一非空组。
+                    int64_t lookStart = groupEnd;
+                    for (int64_t nextGroup = g + 1; nextGroup <= lastGroup; ++nextGroup) {
+                        const int64_t lookEnd = groupListLocal_.GetValue(nextGroup) * dim1_;
+                        const int64_t nextStart = coreStart > lookStart ? coreStart : lookStart;
+                        const int64_t nextEnd = coreEnd < lookEnd ? coreEnd : lookEnd;
+                        lookStart = lookEnd;
+                        if (nextEnd <= nextStart) {
+                            continue;
+                        }
+                        const int64_t nextLen = nextEnd - nextStart;
+                        const int64_t nextTiles = QuantMaxExactDivide(nextLen + ubFactor - 1, ubFactor,
+                                                                      tilingData_->tileDivReciprocal);
+                        for (int64_t s = 0; s < nextTiles && s < PREFETCH_DEPTH; ++s) {
+                            const int64_t remaining = nextLen - s * ubFactor;
+                            CopyInX(remaining < ubFactor ? remaining : ubFactor, nextStart + s * ubFactor);
+                        }
+                        prefetchedGroup = nextGroup;
+                        break;
+                    }
+                }
+            }
             Compute(curLen, g);
             if (i >= OUTPUT_DELAY) {
                 const int64_t prev = i - OUTPUT_DELAY;
