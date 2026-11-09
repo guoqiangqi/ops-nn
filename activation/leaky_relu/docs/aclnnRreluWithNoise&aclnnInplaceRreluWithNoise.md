@@ -130,7 +130,6 @@ aclnnStatus aclnnInplaceRreluWithNoise(
       <td>0-25</td>
       <td>√</td>
     </tr>
-
       <tr>
       <td>lower（aclScalar*）</td>
       <td>输入</td>
