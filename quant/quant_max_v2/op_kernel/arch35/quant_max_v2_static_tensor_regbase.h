@@ -37,7 +37,7 @@ using namespace AscendC;
 template <typename T, typename U, uint64_t RoundMode>
 class QuantMaxV2StaticTensorRegbase : public QuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline explicit QuantMaxV2StaticTensorRegbase(const QuantMaxV2TilingData<0, 0>* tilingData)
+    __aicore__ inline explicit QuantMaxV2StaticTensorRegbase(const QuantMaxV2TilingData* tilingData)
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
@@ -78,7 +78,7 @@ private:
     LocalTensor<float> scaleLocal_;
     LocalTensor<float> maxLocal_;
 
-    const QuantMaxV2TilingData<0, 0>* tilingData_;
+    const QuantMaxV2TilingData* tilingData_;
     int32_t coreIdx_ = 0;
     float scaleValue_ = 0.0f;
     int64_t groupStride_ = 0; // fixed: align8(1) = 8

@@ -506,17 +506,8 @@ ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
                 MERGE_SLAB_WORKSPACE_FLOATS *
                     ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float);
 
-    if (hasScale_) {
-        return hasGroupList_ ? WriteSelectedTilingData<0, 1>() : WriteSelectedTilingData<0, 0>();
-    }
-    return hasGroupList_ ? WriteSelectedTilingData<1, 1>() : WriteSelectedTilingData<1, 0>();
-}
+    QuantMaxV2TilingData* tilingData_ = context_->GetTilingData<QuantMaxV2TilingData>();
 
-template <uint64_t QuantMode, uint64_t HasGroup>
-ge::graphStatus QuantMaxV2Regbase::WriteSelectedTilingData()
-{
-    using TilingData = QuantMaxV2TilingData<QuantMode, HasGroup>;
-    auto* tilingData_ = context_->GetTilingData<TilingData>();
     OP_LOGD(context_->GetNodeName(),
             "totalCoreNum:%ld, actualCoreNum:%ld, blockTailCoreNum_:%ld, blockFactor:%ld, blockTailFactor:%ld, "
             "ubFactor:%ld, dim1:%ld, numGroups:%ld",
@@ -527,18 +518,19 @@ ge::graphStatus QuantMaxV2Regbase::WriteSelectedTilingData()
     tilingData_->blockFactor = blockFactor_;
     tilingData_->blockTailFactor = blockTailFactor_;
     tilingData_->ubFactor = ubFactor_;
-    if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
-        tilingData_->dim1 = dim1_;
-        tilingData_->numGroups = numGroups_;
-    }
-    if constexpr (QuantMode == TPL_QUANT_MODE_DYNAMIC) {
-        tilingData_->dstTypeMax = dstTypeMax_;
-    }
-    if constexpr (QuantMode == TPL_QUANT_MODE_DYNAMIC && HasGroup == TPL_GROUP_MODE_TENSOR) {
-        // Preserve the proven dynamic-Tensor ABI while other scenes use compact layouts.
-        tilingData_->dim1 = dim1_;
-        tilingData_->numGroups = numGroups_;
-        tilingData_->hasGroupList = 0;
+    tilingData_->dim1 = dim1_;
+    tilingData_->numGroups = numGroups_;
+    tilingData_->hasGroupList = hasGroupList_;
+    tilingData_->dstTypeMax = dstTypeMax_;
+    tilingData_->tensorBlockLoopNum = 0;
+    tilingData_->tensorBlockLoopTail = 0;
+    tilingData_->tensorBlockTileCount = 0;
+    tilingData_->tensorTailLoopNum = 0;
+    tilingData_->tensorTailLoopTail = 0;
+    tilingData_->tensorTailTileCount = 0;
+    tilingData_->tensorTailCoreStart = 0;
+    tilingData_->tensorBf16TileMaxBufferSize = 0;
+    if (!hasScale_ && !hasGroupList_) {
         OP_CHECK_IF((ubFactor_ <= 0), OP_LOGE(context_->GetNodeName(), "Invalid tensor tile size."),
                     return ge::GRAPH_FAILED);
         // Quotient/remainder form avoids ceil-add overflow and keeps large

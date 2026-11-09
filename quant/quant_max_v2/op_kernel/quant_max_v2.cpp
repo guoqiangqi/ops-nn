@@ -25,38 +25,26 @@ __global__ __aicore__ void quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupL
                                         GM_ADDR yScale, GM_ADDR workspace, GM_ADDR tiling)
 {
     int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-    REGISTER_TILING_DEFAULT(QuantMaxV2DynamicTensorTilingData);
+    REGISTER_TILING_DEFAULT(QuantMaxV2TilingData);
+    GET_TILING_DATA_WITH_STRUCT(QuantMaxV2TilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     if constexpr (QuantMode == TPL_QUANT_MODE_DYNAMIC) {
         if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
-            REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 12 || TILING_KEY_VAR == 13 || TILING_KEY_VAR == 14",
-                                          QuantMaxV2DynamicGroupTilingData);
-            GET_TILING_DATA_WITH_STRUCT(QuantMaxV2DynamicGroupTilingData, tilingData, tiling);
-            GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
             RunDynamicGroupKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
                                                                usrWorkspace);
         } else {
             static_assert(HasGroup == TPL_GROUP_MODE_TENSOR, "Unsupported group mode");
-            GET_TILING_DATA_WITH_STRUCT(QuantMaxV2DynamicTensorTilingData, tilingData, tiling);
-            GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
             RunDynamicTensorKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
                                                                 usrWorkspace);
         }
     } else {
         static_assert(QuantMode == TPL_QUANT_MODE_STATIC, "Unsupported quantization mode");
         if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
-            REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 8 || TILING_KEY_VAR == 9 || TILING_KEY_VAR == 10",
-                                          QuantMaxV2StaticGroupTilingData);
-            GET_TILING_DATA_WITH_STRUCT(QuantMaxV2StaticGroupTilingData, tilingData, tiling);
-            GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
             RunStaticGroupKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
                                                               usrWorkspace);
         } else {
             static_assert(HasGroup == TPL_GROUP_MODE_TENSOR, "Unsupported group mode");
-            REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 0 || TILING_KEY_VAR == 1 || TILING_KEY_VAR == 2",
-                                          QuantMaxV2StaticTensorTilingData);
-            GET_TILING_DATA_WITH_STRUCT(QuantMaxV2StaticTensorTilingData, tilingData, tiling);
-            GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
             RunStaticTensorKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
                                                                usrWorkspace);
         }

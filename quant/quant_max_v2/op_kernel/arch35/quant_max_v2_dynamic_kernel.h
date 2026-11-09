@@ -19,7 +19,7 @@ namespace NsQuantMaxV2 {
 // Scene 3: dynamic per-group (groupList, main scene). Two passes with the
 // scale merge in between; amax is a mandatory output.
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void RunDynamicGroupKernel(const QuantMaxV2TilingData<1, 1>* tilingData, GM_ADDR x, GM_ADDR scale,
+__aicore__ inline void RunDynamicGroupKernel(const QuantMaxV2TilingData* tilingData, GM_ADDR x, GM_ADDR scale,
                                              GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                              GM_ADDR workspace)
 {
@@ -35,7 +35,7 @@ __aicore__ inline void RunDynamicGroupKernel(const QuantMaxV2TilingData<1, 1>* t
 
 // Scene 1: dynamic per-tensor (no groupList).
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void RunDynamicTensorKernel(const QuantMaxV2TilingData<1, 0>* tilingData, GM_ADDR x, GM_ADDR scale,
+__aicore__ inline void RunDynamicTensorKernel(const QuantMaxV2TilingData* tilingData, GM_ADDR x, GM_ADDR scale,
                                               GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                               GM_ADDR workspace)
 {
