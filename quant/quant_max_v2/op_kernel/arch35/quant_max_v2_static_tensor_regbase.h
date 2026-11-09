@@ -43,8 +43,6 @@ public:
                                 GM_ADDR workspace);
     // Static mode always computes amax alongside quantization.
     __aicore__ inline void Process();
-    __aicore__ inline void PrefetchAmax();
-    __aicore__ inline void DrainTailY();
     __aicore__ inline void MergeAmax();
 
 private:
@@ -94,8 +92,6 @@ private:
     int64_t blockTailCoreNum_;
     int64_t blockFactor_;
     int64_t blockTailFactor_;
-    int64_t tailYLen_ = 0;
-    int64_t tailYOffset_ = 0;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -201,12 +197,10 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
             CopyOutY(prevLen, coreStart + prev * ubFactor);
         }
     }
-    // Keep the last Y queued until the partial maxima are globally visible.
-    static_assert(Y_BUFFER_NUM == 2);
-    if (tileCount != 0) {
-        const int64_t last = tileCount - 1;
-        tailYLen_ = (last == loopNum && loopTail != 0) ? loopTail : ubFactor;
-        tailYOffset_ = coreStart + last * ubFactor;
+    const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
+    for (int64_t i = drainFrom; i < tileCount; ++i) {
+        const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+        CopyOutY(drainLen, coreStart + i * ubFactor);
     }
 
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
@@ -217,7 +211,7 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
 
-    // Complete partial-max stores before SyncAll; the queued final Y is drained afterward.
+    // Drain the copy-out before SyncAll (KERNEL-10 WAR hazard on maxBuf_).
     int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
     SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
     WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
@@ -275,26 +269,6 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::CopyOutY(
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::PrefetchAmax()
-{
-    if (coreIdx_ != 0) {
-        return;
-    }
-    // Called after SyncAll: every producer has completed its partial-max store.
-    LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-    DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
-    inQueueGroupMax_.EnQue(groupMax);
-}
-
-template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::DrainTailY()
-{
-    if (tailYLen_ != 0) {
-        CopyOutY(tailYLen_, tailYOffset_);
-    }
-}
-
-template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::MergeAmax()
 {
     // Scene 2 fixed path: G==1 single-group reduction over the core maxima.
@@ -302,7 +276,10 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::MergeAmax
         return;
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
-    LocalTensor<float> groupMax = inQueueGroupMax_.DeQue<float>();
+    LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
+    DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
+    inQueueGroupMax_.EnQue(groupMax);
+    groupMax = inQueueGroupMax_.DeQue<float>();
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
