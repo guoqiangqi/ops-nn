@@ -376,8 +376,10 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
 
     // 动态模板使用 4 个输入、3 个输出缓冲；静态模板使用 4 个输入、2
     // 个输出缓冲，延后一块写回。分别计算预算，避免静态路径多预留一个输出缓冲。
-    const int64_t xBufferNum = 4;
-    const int64_t yBufferNum = hasScale_ ? 2 : 3;
+    // 静态BF16单组独立计算缓冲预算，与对应kernel模板一致。
+    const bool staticBf16Tensor = hasScale_ && !hasGroupList_ && xDtype_ == ge::DT_BF16;
+    const int64_t xBufferNum = staticBf16Tensor ? 2 : 4;
+    const int64_t yBufferNum = staticBf16Tensor ? 2 : (hasScale_ ? 2 : 3);
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
