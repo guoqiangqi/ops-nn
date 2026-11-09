@@ -272,6 +272,22 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
 
+    // Independent X may be fetched while partial maxima are stored and cores rendezvous.
+    if (coreIdx_ < actualCoreNum_) {
+        const int64_t coreStartN2 = coreStart_;
+        const int64_t loopNumN2 = loopNum_;
+        const int64_t loopTailN2 = loopTail_;
+        const int64_t tileCountN2 = tileCount_;
+        constexpr int64_t kPrefetchDepth = BUFFER_NUM - 1;
+        kIssued_ = 0;
+        for (int64_t s = 0; s < tileCountN2 && s < kPrefetchDepth; ++s) {
+            const int64_t seedIdx = tileCountN2 - 1 - s;
+            const int64_t seedLen = (seedIdx == loopNumN2 && loopTailN2 != 0) ? loopTailN2 : ubFactor_;
+            CopyInX(seedLen, coreStartN2 + seedIdx * ubFactor_);
+            ++kIssued_;
+        }
+    }
+
     // Drain the copy-out before SyncAll: MergeScale/MergeAmax overwrite
     // maxBuf_ right after the barrier (KERNEL-10 WAR hazard).
     int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
@@ -384,24 +400,7 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
     inQueueGroupMax_.EnQue(groupMax);
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-    // Queue independent pass2 X before waiting for the matrix. The MTE2_S
-    // flag was submitted before these copies, so its wait covers only the
-    // matrix. SyncAll has already completed; retain three seeds/four buffers.
-    if (coreIdx_ < actualCoreNum_) {
-        const int64_t coreStartN2 = coreStart_;
-        const int64_t loopNumN2 = loopNum_;
-        const int64_t loopTailN2 = loopTail_;
-        const int64_t tileCountN2 = tileCount_;
-        constexpr int64_t kPrefetchDepth = BUFFER_NUM - 1;
-        kIssued_ = 0;
-        for (int64_t s = 0; s < tileCountN2 && s < kPrefetchDepth; ++s) {
-            const int64_t seedIdx = tileCountN2 - 1 - s;
-            const int64_t seedLen = (seedIdx == loopNumN2 && loopTailN2 != 0) ? loopTailN2 : ubFactor_;
-            CopyInX(seedLen, coreStartN2 + seedIdx * ubFactor_);
-            ++kIssued_;
-        }
-    }
-
+    // Pass2 X seeds were issued after the partial-max store, before SyncAll.
     groupMax = inQueueGroupMax_.DeQue<float>();
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
 
