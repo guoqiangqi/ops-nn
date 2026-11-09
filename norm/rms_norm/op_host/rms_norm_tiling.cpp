@@ -137,6 +137,10 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
                     OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(),
                                                  "in the range of [1, 8]"),
                     return false);
+    OP_TILING_CHECK(rstdDimNum > MAX_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "rstd", std::to_string(rstdDimNum).c_str(),
+                                                 "no greater than 8"),
+                    return false);
     if (gammaDimNum > xDimNum) {
         std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(xDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
