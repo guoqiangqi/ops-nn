@@ -472,6 +472,31 @@ __simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxA
     AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(mergedAddr, vregMax, maskOne);
 }
 
+// 静态单组 BF16 的归并和位模式输出合为一次 VF。
+__simd_vf__ inline void GroupedQuantMergeSingleBf16BitsVf(__ubuf__ float* groupMaxAddr, __ubuf__ uint16_t* amaxAddr,
+                                                          uint32_t count, uint32_t vectorLength)
+{
+    AscendC::Reg::RegTensor<float> vregMax;
+    AscendC::Reg::RegTensor<float> vregPart;
+    AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::Duplicate<float>(vregMax, 0.0f, maskAll);
+    uint16_t loops = (count + vectorLength - 1) / vectorLength;
+    for (uint16_t i = 0; i < loops; ++i) {
+        mask = AscendC::Reg::UpdateMask<float>(count);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregPart, groupMaxAddr + i * vectorLength);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregMax, vregMax, vregPart, mask);
+    }
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregMax, vregMax, maskAll);
+    uint32_t one = 1;
+    AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
+    // 最大值来自 BF16 输入，可精确取 FP32 位模式的高16位，无需 Cast 或标量中转。
+    AscendC::Reg::RegTensor<uint32_t> vregBits;
+    AscendC::Reg::ShiftRights(vregBits, (AscendC::Reg::RegTensor<uint32_t>&)vregMax, static_cast<int16_t>(16), maskOne);
+    AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(
+        amaxAddr, (AscendC::Reg::RegTensor<uint16_t>&)vregBits, maskOne);
+}
+
 __simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                  uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                  uint32_t vectorLength)
