@@ -118,9 +118,8 @@ flash_kda_cp_preprocess.flash_kda_cp_preprocess.flash_kda_cp_preprocess(
 
 ### 递推精度
 
-rank 内摘要始终使用 FP32 状态和 FP32 MMAD：`H_c=H_{c-1}P_c+b_c` 的
-`transition`、`state_ext` 以及逐 chunk 的局部矩阵乘均以 FP32 累积。输入和公共中间
-张量仍按接口使用 BF16；实现不再提供 BF16 递推分支，也不再分配 BF16 staging 缓存。
+局部仿射矩阵与 rank 摘要的矩阵乘操作数、累加和存储均为 FP32。
+`transition`、`state_ext`、`decay` 使用 FP32；`qg`、`kg`、`u`、`w`、`mqk` 使用 BF16。
 
 ### metadata 入参
 
