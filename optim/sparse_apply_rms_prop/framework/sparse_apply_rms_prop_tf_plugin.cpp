@@ -18,7 +18,7 @@ namespace domi {
 // SparseApplyRMSProp maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
 REGISTER_CUSTOM_OP("SparseApplyRMSProp")
     .FrameworkType(TENSORFLOW)
-    .OriginOpType("SparseApplyRMSProp")
+    .OriginOpType({"SparseApplyRMSProp", "ResourceSparseApplyRMSProp"})
     .ParseParamsByOperatorFn(AutoMappingByOpFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
