@@ -192,8 +192,12 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Process()
 {
     // Alternative schedule; the original contiguous path remains below.
     if constexpr (IsSameType<T, bfloat16_t>::value) {
-        ProcessCyclic<1>();
-        return;
+        // Larger chunks amortize group changes; small-G keeps the old path
+        // and its original BF16 tile-max scratch capacity.
+        if (numGroups_ >= 16) {
+            ProcessCyclic<16>();
+            return;
+        }
     }
     if (coreIdx_ >= actualCoreNum_) {
         return;
