@@ -133,12 +133,12 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Init(GM_
             coreStart_ = coreIdx_ * blockFactor_;
             loopNum_ = tilingData_->tensorBlockLoopNum;
             loopTail_ = tilingData_->tensorBlockLoopTail;
-            tileCount_ = loopNum_ + (loopTail_ != 0);
+            tileCount_ = tilingData_->tensorBlockTileCount;
         } else {
             coreStart_ = tilingData_->tensorTailCoreStart + (coreIdx_ - normalCoreNum) * blockTailFactor_;
             loopNum_ = tilingData_->tensorTailLoopNum;
             loopTail_ = tilingData_->tensorTailLoopTail;
-            tileCount_ = loopNum_ + (loopTail_ != 0);
+            tileCount_ = tilingData_->tensorTailTileCount;
         }
     }
 
