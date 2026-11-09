@@ -103,10 +103,8 @@ protected:
     constexpr static uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
 
-    // pred 的 padding 值取开区间 (0,1) 内的 0.5, target 的 padding 值取 0。
-    // 于是 padding 位上 ce = -log(0.5)*0*w = 0, fw = alpha*exp(gamma*log(0.5))*0 = 0,
-    // 恰为求和的单位元, 对任意 gamma 均成立, 无需再对归约缓冲显式清零。
-    // (不能 pad 0: -log(0)*0 = inf*0 = NaN; 不能 pad 1: gamma=0 时 0*log(0) = NaN)
+    // Keep copied pred padding inside (0, 1). CeFwTailSeg excludes padding from
+    // arithmetic and explicitly stores zero CE/FW values before row reduction.
     constexpr static float PRED_PAD_VALUE = 0.5f;
     // 行槽粒度 = 一个 32B 块能放的 float 数: StoreAlign 要求 32B 对齐, 单元素偏移是非法地址
     constexpr static uint32_t ROW_SLOT_ELEM = BLOCK_SIZE / sizeof(float);

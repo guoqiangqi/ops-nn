@@ -33,6 +33,55 @@
 
 namespace SoftmaxFocalLossGrad {
 
+// High/low FP32 pairs retain row-sum residuals through the FP16 output stage.
+__aicore__ inline void AddFloatPair(
+    RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& ah, RegTensor<float>& al,
+    RegTensor<float>& bh, RegTensor<float>& bl, MaskReg preg)
+{
+    RegTensor<float> sum, back, error, temp, zero;
+    AscendC::Reg::Add(sum, ah, bh, preg);
+    AscendC::Reg::Sub(back, sum, ah, preg);
+    AscendC::Reg::Sub(temp, sum, back, preg);
+    AscendC::Reg::Sub(error, ah, temp, preg);
+    AscendC::Reg::Sub(temp, bh, back, preg);
+    AscendC::Reg::Add(error, error, temp, preg);
+    AscendC::Reg::Add(error, error, al, preg);
+    AscendC::Reg::Add(error, error, bl, preg);
+    MaskReg valid;
+    AscendC::Reg::Duplicate(zero, 0.0f);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(valid, error, error, preg);
+    AscendC::Reg::Select(error, error, zero, valid);
+    AscendC::Reg::Add(hi, sum, error, preg);
+    AscendC::Reg::Sub(temp, hi, sum, preg);
+    AscendC::Reg::Sub(lo, error, temp, preg);
+}
+
+template <bool rightLowIsZero = false>
+__aicore__ inline void MultiplyFloatPair(
+    RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& ah, RegTensor<float>& al,
+    RegTensor<float>& bh, RegTensor<float>& bl, MaskReg preg)
+{
+    RegTensor<float> product, error, temp, cross, zero;
+    AscendC::Reg::Mul(product, ah, bh, preg);
+    AscendC::Reg::Muls(temp, product, -1.0f, preg);
+    AscendC::Reg::Muls(error, ah, 1.0f, preg);
+    AscendC::Reg::MulDstAdd(error, bh, temp, preg);
+    if constexpr (!rightLowIsZero) {
+        AscendC::Reg::Mul(cross, ah, bl, preg);
+        AscendC::Reg::Add(error, error, cross, preg);
+    }
+    AscendC::Reg::Mul(cross, al, bh, preg);
+    AscendC::Reg::Add(error, error, cross, preg);
+    MaskReg valid;
+    AscendC::Reg::Duplicate(zero, 0.0f);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(valid, error, error, preg);
+    AscendC::Reg::Select(error, error, zero, valid);
+    AscendC::Reg::Add(hi, product, error, preg);
+    AscendC::Reg::Sub(temp, hi, product, preg);
+    AscendC::Reg::Sub(lo, error, temp, preg);
+}
+
+
 // CastTrait 必须定义在命名空间/文件作用域(Cast 的模板参数是 const 引用)
 constexpr static AscendC::Reg::CastTrait CAST_TRAIT_S32_TO_FP32_LOCAL = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
@@ -41,8 +90,8 @@ constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_S32_FLOOR_LOCAL = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_FLOOR};
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::LoadPTW(
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::LoadPTW(
     RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32, __ubuf__ T* predAddr,
     __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr, AscendC::Reg::AddrReg offT, AscendC::Reg::AddrReg offW,
     AscendC::Reg::AddrReg offF, MaskReg preg)
@@ -71,15 +120,18 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::LoadPTW(
     }
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::SumsOfSeg(
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::SumsOfSeg(
     __ubuf__ float* wfAddr, __ubuf__ float* wdAddr, __ubuf__ float* ceAddr, __ubuf__ float* wtAddr,
-    RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32, AscendC::Reg::AddrReg offF, MaskReg preg)
+    RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32, AscendC::Reg::AddrReg offF, MaskReg preg,
+    MaskReg storePreg)
 {
     RegTensor<float> oneReg;
     RegTensor<float> l1p;
     RegTensor<float> tmpReg;
     RegTensor<float> outReg;
+    RegTensor<float> zeroReg;
+    AscendC::Reg::Duplicate(zeroReg, 0.0f);
     float gamma = gamma_;
     float gammaSub1 = gamma_ - 1.0f;
     float alpha = alpha_;
@@ -87,39 +139,57 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::SumsOfSeg(
     // l1p = log(1 - p)
     AscendC::Reg::Duplicate(oneReg, 1.0f);
     AscendC::Reg::Sub(tmpReg, oneReg, p32, preg);
-    AscendC::Reg::Log(l1p, tmpReg, preg);
+    if constexpr (gammaMode == 0) {
+        AscendC::Reg::Log(l1p, tmpReg, preg);
+    }
 
     // wf = alpha * exp(gamma * l1p) * t
-    AscendC::Reg::Muls(tmpReg, l1p, gamma, preg);
-    AscendC::Reg::Exp(outReg, tmpReg, preg);
+    if constexpr (gammaMode == 1) {
+        AscendC::Reg::Muls(outReg, tmpReg, 1.0f, preg);
+    } else if constexpr (gammaMode == 2) {
+        AscendC::Reg::Mul(outReg, tmpReg, tmpReg, preg);
+    } else {
+        AscendC::Reg::Muls(tmpReg, l1p, gamma, preg);
+        AscendC::Reg::Exp(outReg, tmpReg, preg);
+    }
     AscendC::Reg::Muls(outReg, outReg, alpha, preg);
     AscendC::Reg::Mul(outReg, outReg, t32, preg);
-    AscendC::Reg::StoreAlign(wfAddr, outReg, offF, preg);
+    AscendC::Reg::Select(outReg, outReg, zeroReg, preg);
+    AscendC::Reg::StoreAlign(wfAddr, outReg, offF, storePreg);
 
     // wd = wf - wb = -alpha * exp((gamma - 1) * l1p) * t * p
     // 直接产差值而非分别产 wf/wb 再相减: gamma 较大时 (1-p)^gamma 与 (1-p)^(gamma-1) 量级接近,
     // 先求和再相减会抵消掉有效位()。
-    AscendC::Reg::Muls(tmpReg, l1p, gammaSub1, preg);
-    AscendC::Reg::Exp(outReg, tmpReg, preg);
+    if constexpr (gammaMode == 1) {
+        AscendC::Reg::Duplicate(outReg, 1.0f);
+    } else if constexpr (gammaMode == 2) {
+        AscendC::Reg::Sub(outReg, oneReg, p32, preg);
+    } else {
+        AscendC::Reg::Muls(tmpReg, l1p, gammaSub1, preg);
+        AscendC::Reg::Exp(outReg, tmpReg, preg);
+    }
     AscendC::Reg::Muls(outReg, outReg, -alpha, preg);
     AscendC::Reg::Mul(outReg, outReg, t32, preg);
     AscendC::Reg::Mul(outReg, outReg, p32, preg);
-    AscendC::Reg::StoreAlign(wdAddr, outReg, offF, preg);
+    AscendC::Reg::Select(outReg, outReg, zeroReg, preg);
+    AscendC::Reg::StoreAlign(wdAddr, outReg, offF, storePreg);
 
     // ce = -log(p) * t * w
     AscendC::Reg::Log(tmpReg, p32, preg);
     AscendC::Reg::Muls(outReg, tmpReg, -1.0f, preg);
     AscendC::Reg::Mul(outReg, outReg, t32, preg);
     AscendC::Reg::Mul(outReg, outReg, w32, preg);
-    AscendC::Reg::StoreAlign(ceAddr, outReg, offF, preg);
+    AscendC::Reg::Select(outReg, outReg, zeroReg, preg);
+    AscendC::Reg::StoreAlign(ceAddr, outReg, offF, storePreg);
 
     // wt = w * t
     AscendC::Reg::Mul(outReg, w32, t32, preg);
-    AscendC::Reg::StoreAlign(wtAddr, outReg, offF, preg);
+    AscendC::Reg::Select(outReg, outReg, zeroReg, preg);
+    AscendC::Reg::StoreAlign(wtAddr, outReg, offF, storePreg);
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::ExactRowSum4(
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::ExactRowSum4(
     __ubuf__ float* src0, __ubuf__ float* src1, __ubuf__ float* src2, __ubuf__ float* src3, __ubuf__ float* accBase,
     int64_t rows, int64_t len)
 {
@@ -303,8 +373,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::ExactRowSum4(
     }
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::MergeRowSlots(__ubuf__ float* accBase,
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::MergeRowSlots(__ubuf__ float* accBase,
                                                                                __ubuf__ float* rowHi,
                                                                                __ubuf__ float* rowLo, int64_t slotSpan,
                                                                                int64_t g, uint32_t cntMask)
@@ -491,8 +561,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::MergeRowSlots(_
     AscendC::PipeBarrier<PIPE_V>();
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::ExactRowSum(__ubuf__ float* src, __ubuf__ float* accHi,
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::ExactRowSum(__ubuf__ float* src, __ubuf__ float* accHi,
                                                                              __ubuf__ float* accLo, int64_t rows,
                                                                              int64_t len)
 {
@@ -833,8 +903,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::ExactRowSum(__u
     AscendC::PipeBarrier<PIPE_V>();
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::SumsVec(
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::SumsVec(
     __ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr, __ubuf__ float* wfAddr,
     __ubuf__ float* wdAddr, __ubuf__ float* ceAddr, __ubuf__ float* wtAddr, int64_t rows, int64_t len)
 {
@@ -852,7 +922,7 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::SumsVec(
     // 一行装不满一个向量长度时, 按"一行一块"只有 S/VL 的车道利用率(D=2 时 8/64)。
     // 各缓冲行距一致时, 一块可以装 R = VL/S 行 —— 逐元素计算不关心行边界, 只换寻址。
     int64_t strideUni = strideF;
-    bool packRows = (len < static_cast<int64_t>(vfLen)) && (strideT == strideUni) &&
+    bool packRows = (len < static_cast<int64_t>(vfLen)) && (len == strideUni) && (strideT == strideUni) &&
                     ((hasWeight == 0) || (strideW == strideUni)) && (rows > 1);
     if (packRows) {
         uint16_t rowsPerBlk = static_cast<uint16_t>(static_cast<int64_t>(vfLen) / strideUni);
@@ -876,7 +946,7 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::SumsVec(
                 AscendC::Reg::AddrReg offF = AscendC::Reg::CreateAddrReg<float>(g, blkStep);
 
                 LoadPTW(p32, t32, w32, predAddr, targetAddr, weightAddr, offT, offW, offF, preg);
-                SumsOfSeg(wfAddr, wdAddr, ceAddr, wtAddr, p32, t32, w32, offF, preg);
+                SumsOfSeg(wfAddr, wdAddr, ceAddr, wtAddr, p32, t32, w32, offF, preg, preg);
             }
         }
         return;
@@ -889,7 +959,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::SumsVec(
         RegTensor<float> w32;
 
         MaskReg pregMain = AscendC::Reg::CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregTail = UpdateMask<float>(tailAlign);
+        MaskReg pregTail = UpdateMask<float>(tailNum);
+        MaskReg storeTail = UpdateMask<float>(tailAlign);
 
         for (uint16_t i = 0; i < aTimes; ++i) {
             for (uint16_t j = 0; j < repeatTimes + tailLoop; ++j) {
@@ -902,14 +973,15 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::SumsVec(
                                                                                 vfLen);
 
                 LoadPTW(p32, t32, w32, predAddr, targetAddr, weightAddr, offT, offW, offF, preg);
-                SumsOfSeg(wfAddr, wdAddr, ceAddr, wtAddr, p32, t32, w32, offF, preg);
+                SumsOfSeg(wfAddr, wdAddr, ceAddr, wtAddr, p32, t32, w32, offF, preg,
+                          (j < repeatTimes) ? pregMain : storeTail);
             }
         }
     }
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::ComputeSums(int64_t rows, int64_t len)
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::ComputeSums(int64_t rows, int64_t len)
 {
     LocalTensor<T> predBuf = predQue_.template DeQue<T>();
     LocalTensor<int32_t> targetBuf = targetQue_.template DeQue<int32_t>();
@@ -938,8 +1010,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::ComputeSums(int
     }
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::MakeSegOffsets(
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::MakeSegOffsets(
     AscendC::Reg::AddrReg& offT, AscendC::Reg::AddrReg& offW, AscendC::Reg::AddrReg& offF, AscendC::Reg::AddrReg& offO,
     uint16_t i, uint16_t j, int64_t strideT, int64_t strideW, int64_t strideF, uint32_t vfLen)
 {
@@ -950,8 +1022,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::MakeSegOffsets(
     offO = AscendC::Reg::CreateAddrReg<float>(i, static_cast<uint32_t>(strideT), j, vfLen);
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::LoadRowScalars(
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::LoadRowScalars(
     RegTensor<float>& wfB, RegTensor<float>& wdB, RegTensor<float>& ceB, RegTensor<float>& wB, __ubuf__ float* accAddr,
     int64_t accStride, uint16_t rowIdx)
 {
@@ -962,13 +1034,14 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::LoadRowScalars(
     AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(wB, accAddr + 3 * accStride + rowIdx);
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradOfSeg(__ubuf__ float* gradAddr,
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::GradOfSeg(__ubuf__ float* gradAddr,
                                                                            RegTensor<float>& p32, RegTensor<float>& t32,
                                                                            RegTensor<float>& w32, RegTensor<float>& d32,
                                                                            RegTensor<float>& wfB, RegTensor<float>& wdB,
                                                                            RegTensor<float>& ceB, RegTensor<float>& wB,
-                                                                           AscendC::Reg::AddrReg offO, MaskReg preg)
+                                                                           AscendC::Reg::AddrReg offO, MaskReg preg,
+    __ubuf__ float* accAddr, int64_t accStride, uint16_t rowIdx)
 {
     RegTensor<float> oneReg;
     RegTensor<float> tmpReg;
@@ -987,11 +1060,74 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradOfSeg(__ubu
     // wb(逐元素) = alpha * exp((gamma - 1) * log(1 - p)) * t
     AscendC::Reg::Duplicate(oneReg, 1.0f);
     AscendC::Reg::Sub(tmpReg, oneReg, p32, preg);
-    AscendC::Reg::Log(tmpReg, tmpReg, preg);
-    AscendC::Reg::Muls(tmpReg, tmpReg, gammaSub1, preg);
-    AscendC::Reg::Exp(tmpReg, tmpReg, preg);
+    if constexpr (gammaMode == 1) {
+        AscendC::Reg::Duplicate(tmpReg, 1.0f);
+    } else if constexpr (gammaMode == 0) {
+        AscendC::Reg::Log(tmpReg, tmpReg, preg);
+        AscendC::Reg::Muls(tmpReg, tmpReg, gammaSub1, preg);
+        AscendC::Reg::Exp(tmpReg, tmpReg, preg);
+    }
     AscendC::Reg::Muls(tmpReg, tmpReg, alpha, preg);
     AscendC::Reg::Mul(tmpReg, tmpReg, t32, preg);
+
+    if constexpr (sizeof(T) == sizeof(half)) {
+        if (r_ > static_cast<int64_t>(VL_FP32)) {
+            RegTensor<float> wfLow, wdLow, ceLow, wLow;
+            RegTensor<float> zero, scalar, negativeT, wbLow;
+            RegTensor<float> aHi, aLo, bHi, bLo, cHi, cLo, outHi, outLo;
+            AscendC::Reg::Duplicate(zero, 0.0f);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(wfLow, accAddr + 4 * accStride + rowIdx);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(wdLow, accAddr + 5 * accStride + rowIdx);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(ceLow, accAddr + 6 * accStride + rowIdx);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(wLow, accAddr + 7 * accStride + rowIdx);
+
+            // d_ce = p * W - t * w.
+            MultiplyFloatPair(aHi, aLo, p32, zero, wB, wLow, preg);
+            AscendC::Reg::Muls(negativeT, t32, -1.0f, preg);
+            MultiplyFloatPair<true>(bHi, bLo, negativeT, zero, w32, zero, preg);
+            AddFloatPair(cHi, cLo, aHi, aLo, bHi, bLo, preg);
+            MultiplyFloatPair(aHi, aLo, cHi, cLo, wfB, wfLow, preg);
+
+            // The polynomial modes avoid transcendental rounding in wb.
+            AscendC::Reg::Duplicate(wbLow, 0.0f);
+            if constexpr (gammaMode == 1 || gammaMode == 2) {
+                AscendC::Reg::Duplicate(scalar, 1.0f);
+                if constexpr (gammaMode == 2) {
+                    AscendC::Reg::Muls(negativeT, p32, -1.0f, preg);
+                    AddFloatPair(tmpReg, wbLow, scalar, zero, negativeT, zero, preg);
+                } else {
+                    AscendC::Reg::Muls(tmpReg, scalar, 1.0f, preg);
+                }
+                AscendC::Reg::Duplicate(scalar, alpha);
+                MultiplyFloatPair<true>(bHi, bLo, tmpReg, wbLow, scalar, zero, preg);
+                MultiplyFloatPair<true>(tmpReg, wbLow, bHi, bLo, t32, zero, preg);
+            }
+            AddFloatPair(bHi, bLo, wdB, wdLow, tmpReg, wbLow, preg);
+            MultiplyFloatPair<true>(cHi, cLo, bHi, bLo, p32, zero, preg);
+            AscendC::Reg::Duplicate(scalar, gammaNeg);
+            MultiplyFloatPair<true>(bHi, bLo, cHi, cLo, scalar, zero, preg);
+            MultiplyFloatPair(cHi, cLo, bHi, bLo, ceB, ceLow, preg);
+            AddFloatPair(outHi, outLo, aHi, aLo, cHi, cLo, preg);
+            MultiplyFloatPair<true>(aHi, aLo, outHi, outLo, d32, zero, preg);
+            AscendC::Reg::Duplicate(scalar, coef);
+            MultiplyFloatPair<true>(outHi, outLo, aHi, aLo, scalar, zero, preg);
+
+            // Resolve the FP16 overflow midpoint using the complete low component.
+            MaskReg midpoint, inward, repair;
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::EQ>(midpoint, outHi, 65520.0f, preg);
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(inward, outLo, 0.0f, preg);
+            AscendC::Reg::MaskAnd(repair, midpoint, inward, preg);
+            AscendC::Reg::Duplicate(scalar, 65519.99609375f);
+            AscendC::Reg::Select(outHi, scalar, outHi, repair);
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::EQ>(midpoint, outHi, -65520.0f, preg);
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(inward, outLo, 0.0f, preg);
+            AscendC::Reg::MaskAnd(repair, midpoint, inward, preg);
+            AscendC::Reg::Duplicate(scalar, -65519.99609375f);
+            AscendC::Reg::Select(outHi, scalar, outHi, repair);
+            AscendC::Reg::StoreAlign(gradAddr, outHi, offO, preg);
+            return;
+        }
+    }
 
     // d_wf = -gamma * (WD + wb) * p, 其中 WD = sum_j (wf - wb)
     AscendC::Reg::Add(dWf, wdB, tmpReg, preg);
@@ -999,16 +1135,15 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradOfSeg(__ubu
     AscendC::Reg::Muls(dWf, dWf, gammaNeg, preg);
 
     // grad = (d_ce * WF + d_wf * CE) * dout * coef
-    AscendC::Reg::Mul(dCe, dCe, wfB, preg);
     AscendC::Reg::Mul(dWf, dWf, ceB, preg);
-    AscendC::Reg::Add(dCe, dCe, dWf, preg);
+    AscendC::Reg::MulDstAdd(dCe, wfB, dWf, preg);
     AscendC::Reg::Mul(dCe, dCe, d32, preg);
     AscendC::Reg::Muls(dCe, dCe, coef, preg);
     AscendC::Reg::StoreAlign(gradAddr, dCe, offO, preg);
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradVec(
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::GradVec(
     __ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ T* doutAddr, __ubuf__ TW* weightAddr,
     __ubuf__ float* accAddr, __ubuf__ float* gradAddr, int64_t rows, int64_t len)
 {
@@ -1026,7 +1161,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradVec(
 
     // 同 SumsVec: 一块装 R 行。行标量不再按行广播, 改为按车道取(车道 l 属于行 l/S)。
     int64_t strideUni = strideF;
-    bool packRows = (len < static_cast<int64_t>(vfLen)) && (strideT == strideUni) &&
+    bool packRows = (sizeof(T) != sizeof(half) || r_ <= static_cast<int64_t>(VL_FP32)) &&
+                    (len < static_cast<int64_t>(vfLen)) && (strideT == strideUni) &&
                     ((hasWeight == 0) || (strideW == strideUni)) && (rows > 1);
     if (packRows) {
         uint16_t rowsPerBlk = static_cast<uint16_t>(static_cast<int64_t>(vfLen) / strideUni);
@@ -1082,7 +1218,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradVec(
                 } else {
                     AscendC::Reg::LoadAlign(d32, doutAddr, offT);
                 }
-                GradOfSeg(gradAddr, p32, t32, w32, d32, wfB, wdB, ceB, wB, offO, preg);
+                GradOfSeg(gradAddr, p32, t32, w32, d32, wfB, wdB, ceB, wB, offO, preg,
+                          accAddr, accStride, 0);
             }
         }
         return;
@@ -1122,14 +1259,15 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradVec(
                     AscendC::Reg::LoadAlign(d32, doutAddr, offT);
                 }
 
-                GradOfSeg(gradAddr, p32, t32, w32, d32, wfB, wdB, ceB, wB, offO, preg);
+                GradOfSeg(gradAddr, p32, t32, w32, d32, wfB, wdB, ceB, wB, offO, preg,
+                          accAddr, accStride, i);
             }
         }
     }
 }
 
-template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::ComputeGrad(int64_t rows, int64_t len)
+template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::ComputeGrad(int64_t rows, int64_t len)
 {
     LocalTensor<T> predBuf = predQue_.template DeQue<T>();
     LocalTensor<int32_t> targetBuf = targetQue_.template DeQue<int32_t>();

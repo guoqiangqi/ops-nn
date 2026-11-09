@@ -224,11 +224,6 @@ class SoftmaxFocalLossGradKernelSpec:
         return [o.numpy() for o in outs]
 
     def customize_inputs(pred, target, dout, weight=None, **kwargs):
-        rng = np.random.default_rng(42)
-        target = np.zeros_like(target)
-        rows = target.reshape(-1, target.shape[-1])
-        categories = rng.integers(0, rows.shape[1], size=rows.shape[0])
-        rows[np.arange(rows.shape[0]), categories] = 1
         return (
             _inject_nonfinite(pred, kwargs.get("testcase_name", "")),
             target,

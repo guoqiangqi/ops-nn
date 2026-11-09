@@ -129,8 +129,16 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwTailSeg(
     LoadPredTargetWeight<false>(p32, t32, w32, predTail, targetTail, weightTail, dummy, dummy, dummy, preg);
     CeFwOfSeg(ceReg, fwReg, p32, t32, w32, gamma_, alpha_, preg);
 
-    AscendC::Reg::StoreAlign(ceTail, ceReg, preg);
-    AscendC::Reg::StoreAlign(fwTail, fwReg, preg);
+    // Only real columns participate in arithmetic. Write zeros to aligned padding
+    // so both row reduction paths consume the additive identity.
+    RegTensor<float> zeroReg;
+    AscendC::Reg::Duplicate(zeroReg, 0.0f);
+    AscendC::Reg::Select(ceReg, ceReg, zeroReg, preg);
+    AscendC::Reg::Select(fwReg, fwReg, zeroReg, preg);
+    uint32_t alignedTailNum = static_cast<uint32_t>(strideF - doneCols);
+    MaskReg pregAligned = UpdateMask<float>(alignedTailNum);
+    AscendC::Reg::StoreAlign(ceTail, ceReg, pregAligned);
+    AscendC::Reg::StoreAlign(fwTail, fwReg, pregAligned);
 }
 
 template <typename T, typename TW, uint64_t hasWeight>
@@ -147,8 +155,6 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwVec(__ubuf__ T*
     uint16_t repeatTimes = static_cast<uint16_t>(len / vfLen);
     uint32_t tailNum = static_cast<uint32_t>(len % vfLen);
     uint16_t tailLoop = tailNum != 0 ? 1 : 0;
-    // 末段按对齐长度参与计算与落盘: padding 位上 ce/fw 恒为 0, 正好是求和单位元
-    uint32_t tailAlign = static_cast<uint32_t>(strideF - repeatTimes * vfLen);
     float gamma = gamma_;
     float alpha = alpha_;
 
@@ -161,7 +167,7 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwVec(__ubuf__ T*
         RegTensor<float> fwReg;
 
         MaskReg pregMain = AscendC::Reg::CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregTail = UpdateMask<float>(tailAlign);
+        MaskReg pregTail = UpdateMask<float>(tailNum);
 
         for (uint16_t i = 0; i < aTimes; ++i) {
             for (uint16_t j = 0; j < repeatTimes; ++j) {
