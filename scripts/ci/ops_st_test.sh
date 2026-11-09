@@ -240,9 +240,9 @@ usage() {
     echo "    --testcase, -t  (Optional) Specify testcase name(s) to run (comma-separated). Mutually exclusive; cannot specify both or repeat."
     echo "    --update_ttk    (Optional) Force re-download ops-test-kit by removing existing directory and cloning again."
     echo "    --ci_st_check   (Optional) Must be used ONLY with --pr_filelist. Parse pr_filelist and decide whether ST is needed; prints 'need_st=yes|no' to stdout and exits (no env/ttk required)."
-    echo "    e2e mode        (matmul only) Tables named '*_graph.csv' run with -c; '*_dyngraph.csv' run with -d."
+    echo "    e2e mode        All op categories: tables named '*_graph.csv' run with -c; '*_dyngraph.csv' run with -d."
     echo "                    Graph legs use the ttk default process count (1-4) unless E2E_GRAPH_PC is set;"
-    echo "                    other e2e tables keep --pc=16. Other op categories are unaffected."
+    echo "                    other e2e tables keep --pc=16."
     echo "Examples:"
     echo "    bash ops_st_test.sh"
     echo "    bash ops_st_test.sh pr_filelist.txt"
@@ -413,16 +413,10 @@ get_op_type() {
 }
 
 # Classify an e2e table into eager / static graph (-c) / dynamic graph (-d).
-# Only the matmul category opts in; other categories (e.g. conv) keep eager-only
-# behavior. The suffix convention is documented in usage().
+# All op categories use the same exact suffix convention; non-graph tables stay
+# eager. The suffix convention is documented in usage().
 classify_e2e_item() {
     local csv_file="$1"
-    local op_type="$2"
-
-    if [[ "${op_type}" != "matmul" ]]; then
-        echo "e2e"
-        return 0
-    fi
 
     case "$(basename "${csv_file}" .csv)" in
         *_dyngraph) echo "e2e_d" ;;
@@ -473,7 +467,7 @@ find_test_cases() {
         for csv_file in ${csv_files}; do
             local test_type="${prefix#ttk_}"
             if [[ "${test_type}" == "e2e" ]]; then
-                test_type=$(classify_e2e_item "${csv_file}" "${op_type}")
+                test_type=$(classify_e2e_item "${csv_file}")
             fi
             test_case_files+=("${test_type}:${csv_file}")
         done
@@ -488,7 +482,7 @@ find_test_cases() {
                 for csv_file in ${csv_files}; do
                     local test_type="${prefix#ttk_}"
                     if [[ "${test_type}" == "e2e" ]]; then
-                        test_type=$(classify_e2e_item "${csv_file}" "${op_type}")
+                        test_type=$(classify_e2e_item "${csv_file}")
                     fi
                     test_case_files+=("${test_type}:${csv_file}")
                 done
@@ -855,7 +849,7 @@ print_reproduction_commands() {
                 e2e)    ttk_mode="e2e";    extra_flags=""
                         if [[ -n "${csv_basename}" ]]; then
                             local e2e_kind
-                            e2e_kind=$(classify_e2e_item "${csv_basename}.csv" "${op_type}")
+                            e2e_kind=$(classify_e2e_item "${csv_basename}.csv")
                             case "${e2e_kind}" in
                                 e2e_c) extra_flags="-c" ;;
                                 e2e_d) extra_flags="-d" ;;
