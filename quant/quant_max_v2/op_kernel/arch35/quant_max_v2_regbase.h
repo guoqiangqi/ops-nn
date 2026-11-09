@@ -1948,29 +1948,28 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
-    LocalTensor<T> amaxLocal;
+    int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+
+    // 各核单组最大值填充位置为零，用一个 VF 归约连续矩阵。
+    asc_vf_call<GroupedQuantMergeSingleGroupVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+                                                (__ubuf__ float*)merged.GetPhyAddr(),
+                                                static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
+    int32_t reductionToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+    SetFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+    WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+    inQueueGroupMax_.FreeTensor(groupMax);
+
+    LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
     if constexpr (IsSameType<T, bfloat16_t>::value) {
-        amaxLocal = outQueueAmax_.AllocTensor<T>();
-        // DeQue 已建立 MTE2_V；该分支不由标量读取归并矩阵或结果。
-        asc_vf_call<GroupedQuantMergeSingleBf16BitsVf>(
-            (__ubuf__ float*)groupMax.GetPhyAddr(), (__ubuf__ uint16_t*)amaxLocal.GetPhyAddr(),
-            static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
-        inQueueGroupMax_.FreeTensor(groupMax);
+        // BF16 绝对值的最大值可以由 BF16 精确表示，无需算术舍入。
+        const uint32_t maxBits = merged.template ReinterpretCast<uint32_t>().GetValue(0);
+        amaxLocal.template ReinterpretCast<uint16_t>().SetValue(0, static_cast<uint16_t>(maxBits >> 16));
+        int32_t scalarToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
+        SetFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+        WaitFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
     } else {
-        int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
-        SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-        WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-
-        // 各核单组最大值填充位置为零，用一个 VF 归约连续矩阵。
-        asc_vf_call<GroupedQuantMergeSingleGroupVf>(
-            (__ubuf__ float*)groupMax.GetPhyAddr(), (__ubuf__ float*)merged.GetPhyAddr(),
-            static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
-        int32_t reductionToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
-        SetFlag<AscendC::HardEvent::V_S>(reductionToScalar);
-        WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
-        inQueueGroupMax_.FreeTensor(groupMax);
-
-        amaxLocal = outQueueAmax_.AllocTensor<T>();
         int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
         SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
         WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);

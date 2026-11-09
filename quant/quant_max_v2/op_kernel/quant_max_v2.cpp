@@ -17,16 +17,10 @@
 using namespace AscendC;
 using namespace NsQuantMaxV2;
 
-// BF16入口提高到512字节对齐，消融静态函数缩短后引起的动态函数布局变化。
-constexpr int32_t QUANT_MAX_ENTRY_ALIGN = IsSameType<DTYPE_X, bfloat16_t>::value ? 512 : 256;
-
 // 通过 QuantMode 和 HasGroup 在编译期选择量化场景，所有场景都输出 amax。
 template <uint64_t RoundMode, uint64_t QuantMode, uint64_t HasGroup>
-__global__ __aicore__ __attribute__((aligned(QUANT_MAX_ENTRY_ALIGN))) void quant_max_v2(GM_ADDR x, GM_ADDR scale,
-                                                                                        GM_ADDR groupList, GM_ADDR y,
-                                                                                        GM_ADDR amax, GM_ADDR yScale,
-                                                                                        GM_ADDR workspace,
-                                                                                        GM_ADDR tiling)
+__global__ __aicore__ void quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
+                                        GM_ADDR yScale, GM_ADDR workspace, GM_ADDR tiling)
 {
     int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     REGISTER_TILING_DEFAULT(QuantMaxV2TilingData);
