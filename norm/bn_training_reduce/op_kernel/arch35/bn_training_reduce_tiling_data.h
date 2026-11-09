@@ -12,6 +12,7 @@
 #define BN_TRAINING_REDUCE_TILING_DATA_H_
 
 #include <cstdint>
+#include "bn_training_reduce_tbe_tiling_data.h"
 
 constexpr int32_t MAX_PATTERN_RANK = 9;
 
@@ -46,6 +47,7 @@ struct BNTrainingReduceTilingData {
     int64_t cacheBufUbSize;   // 二分缓存树字节数，Normal/Group 固定 16KB
 
     int64_t rGroupCnt; // Group Phase 1 分组数及 Phase 2 workspace R 维
+    BNTrainingReduceTbeTilingData tbe;
 };
 
 #endif // BN_TRAINING_REDUCE_TILING_DATA_H_

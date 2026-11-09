@@ -23,14 +23,6 @@
 
 namespace optiling {
 namespace {
-constexpr int64_t kSmallRTileChannels = 64;
-constexpr int64_t kBlockBytes = 32;
-constexpr int64_t kFp32Bytes = 4;
-constexpr int64_t kFp16Bytes = 2;
-constexpr int32_t kNchwRank = 4;
-constexpr int32_t kSmallRAxisNum = 2;
-constexpr std::array<int64_t, 4> kFirstRoundSmallRLens = {1, 3, 10, 17};
-
 struct BNTrainingReduceCompileInfo {};
 
 ge::graphStatus TilingParseForBNTrainingReduce([[maybe_unused]] gert::TilingParseContext* context)
@@ -38,112 +30,6 @@ ge::graphStatus TilingParseForBNTrainingReduce([[maybe_unused]] gert::TilingPars
     return ge::GRAPH_SUCCESS;
 }
 
-int64_t DTypeBytes(BNTrainingReducePublicDType dtype)
-{
-    if (dtype == BNTrainingReducePublicDType::FLOAT32) {
-        return kFp32Bytes;
-    }
-    if (dtype == BNTrainingReducePublicDType::FLOAT16 || dtype == BNTrainingReducePublicDType::BFLOAT16) {
-        return kFp16Bytes;
-    }
-    return 0;
-}
-
-int64_t AlignBytes(int64_t bytes) { return (bytes + kBlockBytes - 1) / kBlockBytes * kBlockBytes; }
-
-bool IsFirstRoundSmallR(int64_t reduceLen)
-{
-    return std::find(kFirstRoundSmallRLens.cbegin(), kFirstRoundSmallRLens.cend(), reduceLen) !=
-           kFirstRoundSmallRLens.cend();
-}
-
-static void FillSmallRTilingData(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result,
-                                 int64_t channels, int64_t reduceLen, int64_t tileCount, int32_t usedCores,
-                                 int64_t smallLoops, int32_t bigCores, int64_t inputBytes, int64_t outputBytes)
-{
-    result.status = BNTrainingReducePublicStatus::SUCCESS;
-    result.tilingKey = static_cast<int64_t>(BNTrainingReduceTilingKey::SMALL_R);
-    result.blockDim = static_cast<uint32_t>(usedCores);
-    result.workspaceSize = inputs.systemWorkspaceSize;
-    result.scheduleMode = 0;
-    auto& td = result.tilingData;
-    td.axisNum = kSmallRAxisNum;
-    for (int32_t i = 0; i < MAX_PATTERN_RANK; ++i) {
-        td.axisShape[i] = 1;
-        td.axisStride[i] = 0;
-    }
-    td.axisShape[0] = channels;
-    td.axisShape[1] = reduceLen;
-    td.axisStride[0] = reduceLen;
-    td.axisStride[1] = 1;
-    td.aLoopCntTotal = tileCount;
-    td.aSplitChunkCnt = tileCount;
-    td.aBigCoreLoopCnt = smallLoops + (bigCores > 0 ? 1 : 0);
-    td.aSmallCoreLoopCnt = smallLoops;
-    td.aBigCoreCnt = bigCores;
-    td.usedCoreNum = usedCores;
-    td.aSplitAxisIdx = 0;
-    td.rSplitAxisIdx = 1;
-    td.aUbFactor = kSmallRTileChannels;
-    td.aUbFactorAlign = kSmallRTileChannels;
-    td.rUbFactor = reduceLen;
-    td.rUbFactorAlign = reduceLen;
-    td.innerAProd = 1;
-    td.innerAProdAlign = 1;
-    td.innerRProd = 1;
-    td.innerRProdAlign = 1;
-    td.rLoopCntTotal = 1;
-    td.preReduceUbSize = inputBytes;
-    td.postReduceUbSize = outputBytes;
-    td.tmpBufUbSize = outputBytes;
-    td.cacheBufUbSize = 0;
-    td.rGroupCnt = 0;
-}
-
-bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result)
-{
-    int64_t reduceLen = 0;
-    int64_t inputBytes = 0;
-    int64_t outputBytes = 0;
-    int64_t tileCount = 0;
-    int32_t usedCores = 0;
-    int64_t smallLoops = 0;
-    int32_t bigCores = 0;
-
-    const int64_t n = inputs.shape[0];
-    const int64_t channels = inputs.shape[1];
-    const int64_t h = inputs.shape[2];
-    const int64_t w = inputs.shape[3];
-    const int64_t dtypeBytes = DTypeBytes(inputs.inputDtype);
-    if (!inputs.inputPresent || inputs.rank != kNchwRank || inputs.format != BNTrainingReducePublicFormat::NCHW ||
-        n != 1 || channels <= 0 || h <= 0 || w <= 0 || dtypeBytes == 0 || inputs.coreNum <= 0 || inputs.ubSize <= 0 ||
-        h > std::numeric_limits<int64_t>::max() / w) {
-        return false;
-    }
-    reduceLen = h * w;
-    if (!IsFirstRoundSmallR(reduceLen)) {
-        return false;
-    }
-
-    inputBytes = AlignBytes(kSmallRTileChannels * reduceLen * dtypeBytes);
-    outputBytes = AlignBytes(kSmallRTileChannels * static_cast<int64_t>(sizeof(float)));
-    if (inputBytes > inputs.ubSize || outputBytes > inputs.ubSize - inputBytes ||
-        outputBytes > inputs.ubSize - inputBytes - outputBytes) {
-        return false;
-    }
-
-    tileCount = (channels + kSmallRTileChannels - 1) / kSmallRTileChannels;
-    usedCores = static_cast<int32_t>(std::min<int64_t>(tileCount, inputs.coreNum));
-    if (usedCores <= 0) {
-        return false;
-    }
-    smallLoops = tileCount / usedCores;
-    bigCores = static_cast<int32_t>(tileCount % usedCores);
-
-    FillSmallRTilingData(inputs, result, inputs.shape[1], reduceLen, tileCount, usedCores, smallLoops, bigCores,
-                         inputBytes, outputBytes);
-    return true;
-}
 BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
 {
     switch (dtype) {
@@ -267,7 +153,10 @@ bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublic
         return false;
     }
     const auto platform = platform_ascendc::PlatformAscendC(platformInfo);
-    inputs.coreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
+    // TBE tuple_reduce uses AutoTilingCompileInfo::soc_info.core_num, populated
+    // from PlatformInfo::GetCoreNum(), rather than vec_core_num. On 950 this
+    // is the AiCore count, even though the resulting binary is VectorCore.
+    inputs.coreNum = static_cast<int64_t>(platform.GetCoreNumAic());
     uint64_t ubSize = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     inputs.ubSize = static_cast<int64_t>(ubSize);
@@ -308,10 +197,7 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    BNTrainingReducePublicResult result;
-    if (!TryBuildSmallRConfig(inputs, result)) {
-        result = ComputeBNTrainingReducePublicTiling(inputs);
-    }
+    const auto result = ComputeBNTrainingReducePublicTiling(inputs);
     if (result.status != BNTrainingReducePublicStatus::SUCCESS || !IsLegalTilingKey(result.tilingKey)) {
         OP_LOGE(context, "Failed to compute a legal BNTrainingReduce tiling result.");
         return ge::GRAPH_FAILED;
