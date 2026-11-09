@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# Ascend350 keeps its default compiler settings within DAV_3510.
 if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
     add_kernel_sources(
         KERNEL_SRC scatter_elements_v2_apt.cpp

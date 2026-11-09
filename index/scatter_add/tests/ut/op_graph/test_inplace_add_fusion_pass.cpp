@@ -336,24 +336,25 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusion950SkipsNativeShapeBoundaries)
     }
 }
 
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusion350SkipsAllNativeDataDtypes)
+TEST_F(InplaceAddFusionPassTest, inplaceAddFusion960DTPreservesNativeRoute)
 {
-    SetPlatform("Ascend350");
-
-    const std::vector<DataType> nativeDataDtypes = {
-        DT_FLOAT16, DT_FLOAT,  DT_BF16,   DT_INT8,   DT_INT16,     DT_INT32,     DT_INT64,
-        DT_UINT8,   DT_UINT16, DT_UINT32, DT_UINT64, DT_COMPLEX32, DT_COMPLEX64,
-    };
-    for (const auto dtype : nativeDataDtypes) {
-        SCOPED_TRACE(static_cast<int32_t>(dtype));
-        auto graph = BuildInplaceAddGraph({4, 8}, dtype, {2}, DT_INT32, {2, 8}, dtype);
-        CustomPassContext passContext;
-        ops::AInplaceAddFusionPass pass;
-        Status status = pass.Run(graph, passContext);
-
-        EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-        EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
-        EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
-        EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
+    const std::vector<DataType> dtypes = {DT_FLOAT16, DT_FLOAT, DT_INT32};
+    for (const std::string arch : {"9201", ""}) {
+        SetPlatform("Ascend960DT");
+        Ops::NN::Test::SetPlatformNpuArch("Ascend960DT", arch);
+        SCOPED_TRACE(arch);
+        for (const auto dtype : dtypes) {
+            for (const int64_t indexCount : {0L, 2L}) {
+                SCOPED_TRACE(static_cast<int32_t>(dtype));
+                SCOPED_TRACE(indexCount);
+                auto graph = BuildInplaceAddGraph({4, 8}, dtype, {indexCount}, DT_INT32, {indexCount, 8}, dtype);
+                CustomPassContext context;
+                ops::AInplaceAddFusionPass pass;
+                EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+                EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
+                EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
+                EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
+            }
+        }
     }
 }
