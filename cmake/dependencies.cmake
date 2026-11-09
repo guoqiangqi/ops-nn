@@ -83,6 +83,22 @@ find_package(securec MODULE)
 find_package(OPBASE MODULE REQUIRED)
 find_package(platform MODULE REQUIRED)
 find_package(metadef MODULE REQUIRED)
+
+if(ENABLE_OP_KERNEL)
+  list(APPEND METADEF_INCLUDE_DIRS
+  ${TOP_DIR}/metadef/inc
+  ${TOP_DIR}/metadef/inc/external/asc
+  ${TOP_DIR}/air/inc/graph_metadef/external
+  )
+endif()
+if(ENABLE_OP_KERNEL AND NOT TARGET rt2_registry_static)
+  foreach(_metadef_lib exe_graph register app_registry rt2_registry)
+    if(NOT TARGET ${_metadef_lib})
+      add_library(${_metadef_lib} INTERFACE)
+    endif()
+  endforeach()
+endif()
+
 find_package(mmpa MODULE REQUIRED)
 find_package(runtime MODULE REQUIRED)
 find_package(nnopbase MODULE REQUIRED)
