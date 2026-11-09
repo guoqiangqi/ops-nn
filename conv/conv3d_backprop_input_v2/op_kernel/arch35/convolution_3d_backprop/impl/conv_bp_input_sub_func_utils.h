@@ -121,6 +121,16 @@ static __aicore__ inline uint32_t DivCeilHkWk(Intf* self, uint32_t a)
     }
 }
 
+// K循环scalar外提：统一获取当前hkwk除数（与DivHkWk内部一致），供LoadToB2增量路径局部使用
+template <class Intf>
+static __aicore__ inline uint32_t GetHkWkDivisor(Intf* self)
+{
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
+        return self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+    }
+    return self->ctx.singleShapeHWk_;
+}
+
 template <class DType>
 static __aicore__ inline uint32_t DivDtypeByte(uint32_t a)
 {
