@@ -80,7 +80,7 @@
 
 | 调用方式 | 样例代码 | 说明 |
 |:--------|:--------|:-----|
-| ACLNN | [接口说明](docs/aclnnFusedMulApplyMomentum.md) | 支持非连续视图输入及var/accum回写。 |
+| ACLNN | [调用示例](examples/test_aclnn_fused_mul_apply_momentum.cpp) | 支持非连续视图输入及var/accum回写，约束见[接口说明](docs/aclnnFusedMulApplyMomentum.md)。 |
 | GE图模式 | [test_geir_fused_mul_apply_momentum](examples/test_geir_fused_mul_apply_momentum.cpp) | 通过[算子IR](op_graph/fused_mul_apply_momentum_proto.h)构图方式调用FusedMulApplyMomentum算子。 |
 
 ### 示例编译与运行

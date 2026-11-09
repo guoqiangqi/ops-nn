@@ -57,7 +57,7 @@ The following constraints describe the Ascend 950PR/950DT implementation.
 
 | Route | Entry |
 |---|---|
-| ACLNN | [Interface documentation](docs/aclnnFusedMulApplyMomentum_en.md) |
+| ACLNN | [Interface documentation](docs/aclnnFusedMulApplyMomentum_en.md), [example](examples/test_aclnn_fused_mul_apply_momentum.cpp) |
 | GE graph | [Example](examples/test_geir_fused_mul_apply_momentum.cpp) |
 
 For GE compilation, source the installed CANN and custom operator environments. Use the CANN compiler include/library directories (either the `compiler/` subdirectory or the flat SDK layout), the operator IR prototype header, and link `ge_runner`, `graph` and `graph_base`. The complete shell commands are provided in the [Chinese README](README.md#示例编译与运行).
