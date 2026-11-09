@@ -26,13 +26,29 @@ if(UT_TEST_ALL OR OP_API_UT)
         ${UT_PATH}/op_api/stub/opdev/op_executor.cpp
         "${_convolution_object}")
     add_dependencies(convolution_forward_l0_ut ${OPHOST_NAME}_opapi_obj)
+
+    # The normal API UT executable consumes cases_obj, including in selected builds.
+    if(ENABLE_UT_EXEC)
+        set(_convolution_l0_command "$<TARGET_FILE:convolution_forward_l0_ut>")
+        if(ENABLE_ASAN)
+            list(PREPEND _convolution_l0_command ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0)
+        endif()
+        add_custom_target(convolution_forward_l0_ut_run
+            COMMAND ${_convolution_l0_command}
+            DEPENDS convolution_forward_l0_ut
+            COMMENT "Run convolution forward L0 UT"
+            VERBATIM)
+        add_dependencies(${OP_API_MODULE_NAME}_cases_obj convolution_forward_l0_ut_run)
+    else()
+        add_dependencies(${OP_API_MODULE_NAME}_cases_obj convolution_forward_l0_ut)
+    endif()
     target_compile_definitions(convolution_forward_l0_ut PRIVATE LOG_CPP)
     target_include_directories(convolution_forward_l0_ut PRIVATE
         "$<TARGET_PROPERTY:${OPHOST_NAME}_opapi_obj,INCLUDE_DIRECTORIES>")
     target_link_directories(convolution_forward_l0_ut PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
     target_link_libraries(convolution_forward_l0_ut PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-        ${OPHOST_NAME}_opapi opapi_math_stub nnopbase graph gtest platform register
+        ${OPHOST_NAME}_opapi op_api_ut_common opapi_math_stub nnopbase graph gtest platform register
         opp_registry rt2_registry error_manager c_sec unified_dlog ${CMAKE_DL_LIBS}
         -Wl,--no-as-needed ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64/libopapi_math.so -Wl,--as-needed)
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/convolution_l0_ut_objects.txt"
