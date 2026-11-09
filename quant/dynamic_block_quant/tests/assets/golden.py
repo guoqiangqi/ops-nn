@@ -207,9 +207,16 @@ def dynamic_block_quant_golden(
     np.clip(out_f32, a_min=-max_norm, a_max=max_norm, out=out_f32)
 
     output_scale = scale.astype("float32")
-    round_data = np.round(out_f32, 8)
-    # NPU will cast NaN (with or without sign) to positive ZERO (sign is dropped)
-    round_data = np.nan_to_num(round_data, nan=0.0, copy=False)
+    if dst_type == 2:
+        # INT8 uses CAST_RINT, matching NumPy's ties-to-even rounding.
+        round_data = np.rint(out_f32)
+        # NPU will cast NaN (with or without sign) to positive ZERO (sign is dropped)
+        round_data = np.nan_to_num(round_data, nan=0.0, copy=False)
+        round_data = round_data.astype(np.int8, copy=False)
+    else:
+        round_data = np.round(out_f32, 8)
+        # NPU will cast NaN (with or without sign) to positive ZERO (sign is dropped)
+        round_data = np.nan_to_num(round_data, nan=0.0, copy=False)
 
     if dst_type == 35:
         from ml_dtypes import float8_e5m2

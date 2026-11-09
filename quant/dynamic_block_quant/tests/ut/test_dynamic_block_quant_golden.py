@@ -49,6 +49,22 @@ class DynamicBlockQuantGoldenTest(unittest.TestCase):
         )
         np.testing.assert_allclose(scale, [[2.0]])
 
+    def test_int8_output_uses_rint_and_int8_dtype(self):
+        x = np.zeros((1, 128), dtype=np.float16)
+        x[0, :4] = [254, 1, 3, 4]
+
+        output, scale = dynamic_block_quant_golden(
+            x,
+            min_scale=0.0,
+            dst_type=2,
+            row_block_size=1,
+            col_block_size=128,
+        )
+
+        self.assertEqual(output.dtype, np.dtype(np.int8))
+        np.testing.assert_array_equal(output[0, :4], [127, 0, 2, 2])
+        np.testing.assert_allclose(scale, [[2.0]])
+
 
 if __name__ == "__main__":
     unittest.main()
