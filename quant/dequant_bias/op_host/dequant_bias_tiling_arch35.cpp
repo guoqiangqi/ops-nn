@@ -35,6 +35,7 @@ constexpr int64_t RESERVED_UB = 2048;
 constexpr int64_t SIZE_INT32 = sizeof(int32_t);
 constexpr int64_t SIZE_FLOAT = sizeof(float);
 constexpr int64_t ALIGN_ELEM = 16;
+constexpr int64_t SIZE_25000 = 25000;
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum,
                                        uint32_t* blockSize, uint32_t* vectorLength)
@@ -179,6 +180,11 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
         N > INT32_MAX,
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "N of input x exceeds the supported range, N=%ld.", N),
         return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        M > SIZE_25000,
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                                        "M of input x exceeds the supported range, M=%ld, max=%ld.", M, SIZE_25000),
+        return ge::GRAPH_FAILED);
 
     auto wsShapePtr = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, wsShapePtr);
@@ -197,6 +203,14 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
                                                     "M=%ld.",
                                                     asShapePtr->GetStorageShape().GetShapeSize(), M),
                     return ge::GRAPH_FAILED);
+    if (hasActivate) {
+        auto asDesc = context->GetOptionalInputDesc(2);
+        OP_TILING_CHECK(
+            asDesc != nullptr && asDesc->GetDataType() != ge::DT_FLOAT,
+            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Dtype of activate_scale must be float, got %d.",
+                                            static_cast<int>(asDesc->GetDataType())),
+            return ge::GRAPH_FAILED);
+    }
 
     auto biasShapePtr = context->GetOptionalInputShape(3);
     bool hasBias = (biasShapePtr != nullptr) && (biasShapePtr->GetStorageShape().GetShapeSize() > 0);
@@ -210,8 +224,29 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
         auto biasDesc = context->GetOptionalInputDesc(3);
         if (biasDesc != nullptr) {
             biasDtype = biasDesc->GetDataType();
+            OP_TILING_CHECK(
+                biasDtype != ge::DT_FLOAT && biasDtype != ge::DT_FLOAT16 && biasDtype != ge::DT_BF16 &&
+                    biasDtype != ge::DT_INT32,
+                VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                                                "Dtype of bias must be float, float16, bfloat16 or int32, got %d.",
+                                                static_cast<int>(biasDtype)),
+                return ge::GRAPH_FAILED);
         }
     }
+
+    auto yShapePtr = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+    auto yShape = yShapePtr->GetStorageShape();
+    OP_TILING_CHECK(yShape.GetDimNum() != 2,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Dims of output y should be 2, got %zu.",
+                                                    yShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(yShape.GetDim(0) != M || yShape.GetDim(1) != N,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                                                    "Shape of output y must equal [M, N] of x, M=%ld, N=%ld, "
+                                                    "y=[%ld, %ld].",
+                                                    M, N, yShape.GetDim(0), yShape.GetDim(1)),
+                    return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
