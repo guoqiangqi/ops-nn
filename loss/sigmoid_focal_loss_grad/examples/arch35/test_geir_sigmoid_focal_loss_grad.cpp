@@ -143,8 +143,7 @@ void ComputeGolden(const std::array<float, kElementCount>& pred, const std::arra
                            kAlpha * std::pow(qFloor, kGamma + 1.0F);
         const float dneg = kGamma * (kAlpha - 1.0F) * std::pow(pFloor, kGamma) * q * std::log(qFloor) +
                            (1.0F - kAlpha) * std::pow(pFloor, kGamma + 1.0F);
-        const float raw = dpos * (1.0F - static_cast<float>(target[index])) +
-                          dneg * static_cast<float>(target[index]);
+        const float raw = dpos * (1.0F - static_cast<float>(target[index])) + dneg * static_cast<float>(target[index]);
         const float weightValue = (weight == nullptr) ? 1.0F : (*weight)[index];
         golden[index] = raw * weightValue * dout[index] * coefficient;
     }
@@ -159,8 +158,8 @@ bool VerifyOutput(const std::vector<ge::Tensor>& outputs, const std::array<float
     }
     const ge::Shape& gradShape = outputs[0].GetTensorDesc().GetShape();
     const float* grad = reinterpret_cast<const float*>(outputs[0].GetData());
-    if (gradShape.GetDimNum() != kShape.size() || gradShape.GetDim(0) != kShape[0] || gradShape.GetDim(1) != kShape[1] ||
-        grad == nullptr) {
+    if (gradShape.GetDimNum() != kShape.size() || gradShape.GetDim(0) != kShape[0] ||
+        gradShape.GetDim(1) != kShape[1] || grad == nullptr) {
         std::fprintf(stderr, "[%s] grad shape or data is invalid\n", scenarioName);
         return false;
     }
