@@ -276,9 +276,8 @@ ge::graphStatus Conv3dBaseTilingV2::CheckOutputShape()
     if (oriShapeAttrInfo_.oriOutputC != oriShapeAttrInfo_.oriWeightN) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context_->GetNodeType(), "y, filter",
-            VectorsToString(std::vector<std::vector<int64_t>>{
-                                GetOutputShapeVec(context_, OUTPUT_INDEX),
-                                GetInputShapeVec(context_, INPUT_WEIGHT_INDEX)},
+            VectorsToString(std::vector<std::vector<int64_t>>{GetOutputShapeVec(context_, OUTPUT_INDEX),
+                                                              GetInputShapeVec(context_, INPUT_WEIGHT_INDEX)},
                             IntToString<int64_t>)
                 .c_str(),
             FormatString("The C dimension of %s must be equal to the N dimension of %s", "y", "filter").c_str());
