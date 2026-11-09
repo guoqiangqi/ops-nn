@@ -18,7 +18,7 @@
 #include "quant_batch_matmul_v4_pergroup_tiling.h"
 #include "arch31/quant_batch_matmul_v4_arch31_tiling.h"
 #include "arch35/adaptive_sliding_window_basic_api_v4_tiling.h"
-#include "arch35/adaptive_sliding_window_mx_basic_api_v4_tiling.h"
+#include "arch35/quant_batch_matmul_v4_weight_quant_mx_cube_tiling.h"
 #include "arch35/quant_batch_matmul_v4_asw_tiling.h"
 #include "arch35/quant_batch_matmul_v4_pergroup_arch35_tiling.h"
 #include "arch35/quant_batch_matmul_v4_pergroup_arch92_tiling.h"
@@ -53,7 +53,7 @@ REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PergroupArch35T
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4WeightQuantMxSwatTiling,
                          WEIGHT_QUANT_MX_SWAT_PRIORITY);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PerGroupTiling, PERGROUP_ARCH92_PRIORITY);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", AdaptiveSlidingWindowMXBasicAPITilingV4,
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", AdaptiveSlidingWindowWeightQuantMxCubeTiling,
                          WEIGHT_QUANT_MX_BLAZE_ARCH92_PRIORITY);
 
 ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)

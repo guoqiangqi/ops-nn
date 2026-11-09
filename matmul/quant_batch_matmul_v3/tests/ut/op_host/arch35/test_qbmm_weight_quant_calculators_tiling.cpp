@@ -17,7 +17,7 @@
 namespace {
 using namespace optiling;
 
-QuantBatchMatmulInfo MakeMixedInput(bool hif4, uint64_t k)
+QuantBatchMatmulInfo MakeMxA8W4Input(bool hif4, uint64_t k)
 {
     QuantBatchMatmulInfo input;
     input.Reset();
@@ -52,7 +52,7 @@ QuantBatchMatmulV3CompileInfo MakePlatform(NpuArch arch)
     return info;
 }
 
-TEST(QuantBatchMatmulMixedMxCalculators, ScaleCountsUseEachOperandType)
+TEST(QuantBatchMatmulMxA8W4Calculators, ScaleCountsUseEachOperandType)
 {
     // K=72 has two physical 64-K groups: A has four E8M0 elements, HIF4 B has two 4-byte elements.
     EXPECT_EQ(GetScaleBaseK(ge::DT_FLOAT8_E8M0, 72), 4UL);
@@ -64,23 +64,23 @@ TEST(QuantBatchMatmulMixedMxCalculators, ScaleCountsUseEachOperandType)
     EXPECT_DOUBLE_EQ(GetDtypeBytes(ge::DT_FLOAT8_E4M3FN), 1.0);
     EXPECT_DOUBLE_EQ(GetDtypeBytes(ge::DT_FLOAT4_E2M1), 0.5);
     EXPECT_DOUBLE_EQ(GetDtypeBytes(Ops::NN::DT_HIFLOAT4), 0.5);
-    auto input = MakeMixedInput(true, 72);
+    auto input = MakeMxA8W4Input(true, 72);
     EXPECT_TRUE(HasPerGroupScale(input));
     input.Reset();
     EXPECT_FALSE(input.isMxA8W4);
     EXPECT_FALSE(HasPerGroupScale(input));
 }
 
-TEST(QuantBatchMatmulMixedMxCalculators, MixedHif4DoesNotDouble9202ComputePower)
+TEST(QuantBatchMatmulMxA8W4Calculators, MxA8W4Hif4DoesNotDouble9202ComputePower)
 {
-    auto input = MakeMixedInput(true, 128);
+    auto input = MakeMxA8W4Input(true, 128);
     const auto info = MakePlatform(NpuArch::DAV_9202);
     fe::PlatFormInfos platform;
     platform.Init();
-    BaseBlockCalculator mixed(input, info, 1, &platform);
-    SocSpecifyParams mixedSpec;
-    ASSERT_TRUE(mixed.GetSocSpecAdjustBalanceInfo(mixedSpec));
-    EXPECT_EQ(mixedSpec.mmadFracN, 16UL);
+    BaseBlockCalculator mxA8W4(input, info, 1, &platform);
+    SocSpecifyParams mxA8W4Spec;
+    ASSERT_TRUE(mxA8W4.GetSocSpecAdjustBalanceInfo(mxA8W4Spec));
+    EXPECT_EQ(mxA8W4Spec.mmadFracN, 16UL);
 
     input.aDtype = Ops::NN::DT_HIFLOAT4;
     input.perTokenScaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
@@ -90,10 +90,10 @@ TEST(QuantBatchMatmulMixedMxCalculators, MixedHif4DoesNotDouble9202ComputePower)
     SocSpecifyParams sameTypeSpec;
     ASSERT_TRUE(sameType.GetSocSpecAdjustBalanceInfo(sameTypeSpec));
     EXPECT_EQ(sameTypeSpec.mmadFracN, 32UL);
-    EXPECT_DOUBLE_EQ(sameTypeSpec.singleCoreComputePower, 2.0 * mixedSpec.singleCoreComputePower);
+    EXPECT_DOUBLE_EQ(sameTypeSpec.singleCoreComputePower, 2.0 * mxA8W4Spec.singleCoreComputePower);
 }
 
-TEST(QuantBatchMatmulMixedMxCalculators, BaseKStays64AlignedAndFitsUnsplitL0)
+TEST(QuantBatchMatmulMxA8W4Calculators, BaseKStays64AlignedAndFitsUnsplitL0)
 {
     for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
         const auto info = MakePlatform(arch);
@@ -101,7 +101,7 @@ TEST(QuantBatchMatmulMixedMxCalculators, BaseKStays64AlignedAndFitsUnsplitL0)
         platform.Init();
         for (bool hif4 : {false, true}) {
             for (uint64_t k : {8UL, 64UL, 96UL, 192UL, 4096UL}) {
-                auto input = MakeMixedInput(hif4, k);
+                auto input = MakeMxA8W4Input(hif4, k);
                 BaseBlockCalculator calc(input, info, 1, &platform);
                 ASSERT_TRUE(calc.Compute(BaseBlockMode::LOAD_BALANCE));
                 const auto& block = calc.GetOutput();
@@ -114,7 +114,7 @@ TEST(QuantBatchMatmulMixedMxCalculators, BaseKStays64AlignedAndFitsUnsplitL0)
     }
 }
 
-TEST(QuantBatchMatmulMixedMxCalculators, L1WindowsFitWithIndependentScaleBudgets)
+TEST(QuantBatchMatmulMxA8W4Calculators, L1WindowsFitWithIndependentScaleBudgets)
 {
     constexpr uint64_t baseM = 64;
     constexpr uint64_t baseN = 128;
@@ -123,7 +123,7 @@ TEST(QuantBatchMatmulMixedMxCalculators, L1WindowsFitWithIndependentScaleBudgets
     for (bool hif4 : {false, true}) {
         for (uint64_t k : {8UL, 64UL, 96UL, 192UL, 4096UL}) {
             for (auto mode : {L1TilingMode::DEFAULT, L1TilingMode::A_L1_FULL_LOAD}) {
-                auto input = MakeMixedInput(hif4, k);
+                auto input = MakeMxA8W4Input(hif4, k);
                 L1TilingDataCalculator calc(input, info, baseM, baseN, baseK);
                 ASSERT_TRUE(calc.Compute(mode));
                 const auto& l1 = calc.GetOutput();
@@ -147,7 +147,7 @@ TEST(QuantBatchMatmulMixedMxCalculators, L1WindowsFitWithIndependentScaleBudgets
     }
 }
 
-TEST(QuantBatchMatmulMixedMxCalculators, AFullLoadReservesPhysicalKTailBeforeSolvingB)
+TEST(QuantBatchMatmulMxA8W4Calculators, AFullLoadReservesPhysicalKTailBeforeSolvingB)
 {
     constexpr uint64_t baseM = 256UL;
     constexpr uint64_t baseN = 16UL;
@@ -159,7 +159,7 @@ TEST(QuantBatchMatmulMixedMxCalculators, AFullLoadReservesPhysicalKTailBeforeSol
             for (uint64_t k : {8UL, 64UL, 96UL, 192UL}) {
                 SCOPED_TRACE(::testing::Message()
                              << "arch=" << static_cast<int>(arch) << ", hif4=" << hif4 << ", k=" << k);
-                auto input = MakeMixedInput(hif4, k);
+                auto input = MakeMxA8W4Input(hif4, k);
                 input.mSize = baseM;
                 const uint64_t groups = (k + 63UL) / 64UL;
                 const uint64_t residentABytes = baseM * groups * 64UL + baseM * groups * 2UL;

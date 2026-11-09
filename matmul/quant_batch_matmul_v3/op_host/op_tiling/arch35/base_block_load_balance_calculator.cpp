@@ -424,7 +424,7 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return true;
     }
 
-    // Only mixed MX inputs use byte-weighted data traffic; retain the existing model for other inputs.
+    // Only MxA8W4 inputs use byte-weighted data traffic; retain the existing model for other inputs.
     double aElementBytes = 1.0;
     double bElementBytes = 1.0;
     if (inputParams_.isMxA8W4) {

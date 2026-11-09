@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file adaptive_sliding_window_mx_basic_api_v4_tiling.h
+ * \file quant_batch_matmul_v4_weight_quant_mx_cube_tiling.h
  * \brief
  */
 #pragma once
@@ -18,14 +18,14 @@
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 namespace optiling {
-class AdaptiveSlidingWindowMXBasicAPITilingV4 : public AdaptiveSlidingWindowTiling {
+class AdaptiveSlidingWindowWeightQuantMxCubeTiling : public AdaptiveSlidingWindowTiling {
 public:
-    explicit AdaptiveSlidingWindowMXBasicAPITilingV4(gert::TilingContext* context)
+    explicit AdaptiveSlidingWindowWeightQuantMxCubeTiling(gert::TilingContext* context)
         : AdaptiveSlidingWindowTiling(context)
     {
         tilingDataSize_ = sizeof(withoutBatchTilingData_);
     }
-    ~AdaptiveSlidingWindowMXBasicAPITilingV4() override = default;
+    ~AdaptiveSlidingWindowWeightQuantMxCubeTiling() override = default;
 
     uint64_t GetTilingKey() const override;
     ge::graphStatus DoLibApiTiling() override;

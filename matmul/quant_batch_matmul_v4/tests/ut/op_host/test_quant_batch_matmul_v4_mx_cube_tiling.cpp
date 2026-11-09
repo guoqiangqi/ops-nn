@@ -20,26 +20,26 @@
 #include "platform/platform_infos_def.h"
 #include "op_impl_registry.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
-#include "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_v4_tiling.h"
+#include "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_cube_tiling.h"
 #include "matmul/quant_batch_matmul_v4/op_host/op_tiling/quant_batch_matmul_v4_compile_info.h"
 
 namespace {
 using MxTilingData = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData;
 static_assert(sizeof(MxTilingData) == 64, "V4 MX uses the shared 64-byte compact ABI");
 static_assert(offsetof(MxTilingData, windowLen) == 56, "windowLen follows the original compact fields");
-static_assert(
-    std::is_base_of<optiling::AdaptiveSlidingWindowTiling, optiling::AdaptiveSlidingWindowMXBasicAPITilingV4>::value,
-    "V4 MX reuses the ASW tiling pipeline");
+static_assert(std::is_base_of<optiling::AdaptiveSlidingWindowTiling,
+                              optiling::AdaptiveSlidingWindowWeightQuantMxCubeTiling>::value,
+              "V4 MX reuses the ASW tiling pipeline");
 static_assert(!std::is_base_of<optiling::AdaptiveSlidingWindowMXBasicAPITiling,
-                               optiling::AdaptiveSlidingWindowMXBasicAPITilingV4>::value,
+                               optiling::AdaptiveSlidingWindowWeightQuantMxCubeTiling>::value,
               "V4 MX must not inherit V3 MX strategy or serialization state");
 
-class MxV4Probe : public optiling::AdaptiveSlidingWindowMXBasicAPITilingV4 {
+class MxV4Probe : public optiling::AdaptiveSlidingWindowWeightQuantMxCubeTiling {
 public:
-    explicit MxV4Probe(gert::TilingContext* context) : AdaptiveSlidingWindowMXBasicAPITilingV4(context) {}
-    using AdaptiveSlidingWindowMXBasicAPITilingV4::GetShapeAttrsInfo;
-    using AdaptiveSlidingWindowMXBasicAPITilingV4::IsCapable;
-    using AdaptiveSlidingWindowMXBasicAPITilingV4::ResetTilingData;
+    explicit MxV4Probe(gert::TilingContext* context) : AdaptiveSlidingWindowWeightQuantMxCubeTiling(context) {}
+    using AdaptiveSlidingWindowWeightQuantMxCubeTiling::GetShapeAttrsInfo;
+    using AdaptiveSlidingWindowWeightQuantMxCubeTiling::IsCapable;
+    using AdaptiveSlidingWindowWeightQuantMxCubeTiling::ResetTilingData;
     const optiling::QuantBatchMatmulInfo& Inputs() const { return inputParams_; }
     const MxTilingData& CompactData() const { return *static_cast<const MxTilingData*>(GetTilingData()); }
     size_t TilingDataSize() const { return tilingDataSize_; }
@@ -353,7 +353,7 @@ TEST(QuantBatchMatmulV4MxBlaze, AFullLoadUsesArchitectureWindow)
     }
 }
 
-TEST(QuantBatchMatmulV4MxBlaze, BothArchitecturesSerializeMixedModesAndLogicalKTails)
+TEST(QuantBatchMatmulV4MxBlaze, BothArchitecturesSerializeMxA8W4ModesAndLogicalKTails)
 {
     for (bool arch9202 : {false, true}) {
         for (bool hif4 : {false, true}) {
@@ -546,7 +546,7 @@ TEST(QuantBatchMatmulV4MxBlaze, ReusedTemplatePublishesSecondContextsMxModeAndTa
     fp4.n = 262144 + 8; // 1025 N blocks. The final round splits its single block along N.
     MxContext first(fp4);
     ASSERT_TRUE(first.IsValid());
-    optiling::AdaptiveSlidingWindowMXBasicAPITilingV4 tiling(first.Get());
+    optiling::AdaptiveSlidingWindowWeightQuantMxCubeTiling tiling(first.Get());
     ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
     ASSERT_EQ(first.Get()->GetTilingKey(), 2833UL);
     MxTilingData data{};

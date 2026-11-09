@@ -241,8 +241,6 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
     inputParams_.bDtype = x2Desc->GetDataType();
     auto scaleDesc = context_->GetOptionalInputDesc(GetScaleIdx());
-    OP_TILING_CHECK(scaleDesc == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Scale descriptor is null."),
-                    return false);
     inputParams_.scaleDtype = scaleDesc->GetDataType();
     auto pertokenScaleDesc = context_->GetOptionalInputDesc(GetPertokenIdx());
     inputParams_.perTokenScaleDtype = pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() :
