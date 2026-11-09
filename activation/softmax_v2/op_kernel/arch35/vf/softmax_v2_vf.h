@@ -642,7 +642,7 @@ __simd_vf__ inline void AraSumRLessThan2VF(__ubuf__ float* xTmpLocal, __ubuf__ f
     uint32_t sreg0 = curTileA0Len;
     for (uint16_t k = 0; k < aLoopCount; k++) {
         pregLoop = UpdateMask<float>(sreg0);
-        Duplicate(sum, 0.0, pregLoop);
+        Duplicate(sum, 0.0f, pregLoop);
         // xReduce 一维 k 步进(外层一次建址)
         Reg::AddrReg xReduceRegAddr = Reg::CreateAddrReg<float>(k, VL_FP32);
         for (uint16_t i = 0; i < rLoopCount; i++) {
@@ -667,7 +667,7 @@ __simd_vf__ inline void AraSumRLessThan4VF(__ubuf__ float* xTmpLocal, __ubuf__ f
 
     MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
     RegTensor<float> zero;
-    Duplicate(zero, 0.0, pregMain);
+    Duplicate(zero, 0.0f, pregMain);
 
     MaskReg pregLoop;
     uint32_t sreg0 = curTileA0Len;
@@ -696,7 +696,7 @@ __simd_vf__ inline void AraSumRLessThan8VF(__ubuf__ float* xTmpLocal, __ubuf__ f
 
     MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
     RegTensor<float> zero;
-    Duplicate(zero, 0.0, pregMain);
+    Duplicate(zero, 0.0f, pregMain);
 
     MaskReg pregLoop;
     uint32_t sreg0 = curTileA0Len;
@@ -736,7 +736,7 @@ __simd_vf__ inline void AraSumRMoreThan8VF(
 
     MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
     RegTensor<float> zero;
-    Duplicate(zero, 0.0, pregMain);
+    Duplicate(zero, 0.0f, pregMain);
 
     MaskReg pregLoop;
     uint32_t sreg0 = curTileA0Len;
