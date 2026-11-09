@@ -70,7 +70,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>epsilon</td>
       <td>Optional attribute</td>
-      <td><ul><li>A value added to the denominator to ensure numerical stability and prevent division-by-zero errors, corresponding to `eps` in the formula.</li><li>Default value: 1e-6.</li></ul></td>
+      <td><ul><li>A value added to the denominator to ensure numerical stability and prevent division-by-zero errors, corresponding to `eps` in the formula.</li><li>Default value: 1e-6.</li><li>The value must be greater than or equal to 0; negative values are not supported.</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
@@ -105,7 +105,15 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- Dimensions and shapes:
+  - The rank of `x1` and `x2` must be greater than or equal to the rank of `gamma`; the ACLNN API requires a rank of 1-8 for non-null pointer tensors.
+  - The shape of `x2` must be the same as the shape of `x1`; the shape of `gamma` must be the same as the trailing dimensions (the dimensions to be normalized) of `x1`.
+  - The size of each dimension of every parameter must not be greater than the INT32 maximum value 2147483647.
+- Empty tensors: an input whose non-normalized dimensions contain 0 elements is not supported; the empty-reduction scenario (the normalized dimensions contain 0 elements) is not within the public support scope and its behavior is undefined, so its numerical results must not be relied on.
+- `epsilon` must be greater than or equal to 0; negative values fail the Host tiling check and return `GRAPH_FAILED`.
+- Data types: `x1`, `x2`, `gamma` and the `x1`/`x2` outputs must have the same data type; the `rstd` output is always FLOAT32.
+- Non-contiguous tensors: inputs support non-contiguous tensors (the OpDef declares AutoContiguous and the framework makes them contiguous); outputs do not support non-contiguous tensors.
+- Deterministic computation: deterministic implementation by default.
 
 ## Invocation Description
 

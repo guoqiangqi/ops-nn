@@ -31,29 +31,54 @@ namespace ge {
 * - When the data type of x is float32, C/num_groups must be a multiple of 8.
 * - When the data type of x is float16 or bfloat16, C/num_groups must be a multiple of 16.
 * @li gamma: A ND tensor of type bfloat16, float16, float32. Must be 1D. Specifies the scaling factor.
-* The value of "gamma" needs to be consistent with the C-axis value of "x". Has the same type as "x".
+* The value of "gamma" needs to be consistent with the C-axis value of "x". Has the same type as "x" or is float32
+* when "x" is float16 or bfloat16. This input is required and cannot be omitted; the Host tiling null check
+* rejects a null input with GRAPH_FAILED.
 * @li beta: A ND tensor of type bfloat16, float16, float32. Must be 1D. Specifies the offset.
-* The value of "beta" needs to be consistent with the C-axis value of "x". Has the same type as "x". \n
+* The value of "beta" needs to be consistent with the C-axis value of "x". Has the same type as "x" or is float32
+* when "x" is float16 or bfloat16. This input is required and cannot be omitted; the Host tiling null check
+* rejects a null input with GRAPH_FAILED. \n
 
 * @par Attributes:
-* @li num_groups: A required int32, specifying the number of groups.
+* @li num_groups: A required int64, specifying the number of groups. Must be greater than 0 and divide the C-axis
+value of "x".
 * @li eps: An optional float32, specifying the small value added to variance to avoid dividing by zero. Defaults to
-"0.00001".
+"0.00001". Must be greater than or equal to 0; negative values are not supported.
 * @li data_format: An optional string, specifying the format of "x". Defaults to "NHWC". This parameter is reserved and
 does not take effect.
 * @li is_training: An optional bool, specifying if the operation is used for training or inference. Defaults to "True".
 
 * - When set to true, it indicates training mode and uses the mean and variance of the current batch.
-* - When set to false, it indicates inference mode and uses the mean and variance saved during training. \n
+* - When set to false, it indicates inference mode. The interface has no saved-statistics input and the current
+*   implementation always uses the statistics of the current batch, so this attribute does not change the result. \n
 
 * @par Outputs:
 * Three outputs
 * @li y: A ND tensor of type bfloat16, float16, float32 for the normalized "x". Has the same type, format and shape as
 "x".
-* @li mean: A ND tensor of type bfloat16, float16, float32. Must be 2D (N, num_groups). Specifies the mean of "x".
+* @li mean: A ND tensor of type bfloat16, float16, float32. A 1D tensor of shape (num_groups * N,), where N is the
+* first dimension size of "x", as inferred by the registered InferShape. Specifies the mean of "x".
 * Has the same type as "x".
-* @li rstd: A ND tensor of type bfloat16, float16, float32. Must be 2D (N, num_groups). Specifies the rstd of "x".
-* Has the same type as "x". \n
+* @li rstd: A ND tensor of type bfloat16, float16, float32. A 1D tensor of shape (num_groups * N,), where N is the
+* first dimension size of "x", as inferred by the registered InferShape. Specifies the reciprocal of the standard
+* deviation of "x". Has the same type as "x". \n
+
+* @par Dynamic shape:
+* DynamicShapeSupportFlag and DynamicRankSupportFlag are true. When the shape of "x" contains -1, the size of that
+* dimension is unknown and InferShape infers mean/rstd as (-1,). When the shape of "x" is -2, the rank is unknown and
+* InferShape infers mean/rstd as (-2,). The markers are only propagated in the InferShape stage; the Host tiling stage
+* still requires every dimension size to be greater than 0.
+*
+* @par Constraints and rejection stage:
+* - The rank of "x" must be at least 2 and every dimension size must be greater than 0; zero-size dimensions
+*   (empty tensors) are not supported.
+* - "gamma" and "beta" must be 1D with length equal to the C-axis size of "x", and must have the same data type.
+*   When "x" is float16 or bfloat16, "gamma" and "beta" may be float32.
+* - When "x" is float32, C/num_groups must be a multiple of 8; when "x" is float16 or bfloat16, C/num_groups must be
+*   a multiple of 16.
+* - All checks are performed in the Host tiling stage. A failure returns GRAPH_FAILED and emits diagnostics through
+*   OP_LOGE_FOR_INVALID_SHAPE / OP_LOGE_FOR_INVALID_DTYPE / OP_LOGE_FOR_INVALID_VALUE /
+*   OP_LOGE_FOR_INVALID_SHAPEDIM, including the parameter name, actual value and expected condition. \n
 
 * @par Third-party framework compatibility
 * @li Compatible with the PyTorch operator GroupNorm.

@@ -218,14 +218,20 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
-      <td>输入或输出的数据类型不在支持的范围之内。</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
+      <td>输入或输出的数据类型不在支持的范围之内，或输入之间的数据类型不满足联合约束：`x1`、`x2`、`gamma`的数据类型须一致，`y2Out`、`xOut`须与`x1`一致，`y1Out`、`rstdOut`固定为FLOAT32。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561002</td>
+      <td>输入shape关系不满足约束（`x1`、`x2`、`y1Out`、`y2Out`、`xOut`的维度数不一致，`gamma`的维度数大于`x1`，或各输出shape与`x1`不一致）；`x1`、`gamma`的维度数不在[1, 8]范围内；数据格式非ND。</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
       <td>输入和输出不符合上述参数说明内的要求。</td>
+    </tr>
+    <tr>
+      <td>shape中某一维大小超过INT32的最大值2147483647，或归一化维度为空（<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>不支持空归约）。</td>
     </tr>
   </tbody></table>
 
@@ -274,9 +280,19 @@ aclnnStatus aclnnAddRmsNormCast(
 
 ## 约束说明
 
-- 维度的边界说明：
+- 维度与shape约束：
 
-  参数x1、x2、gamma、y1Out、y2Out、rstdOut、xOut的shape中每一维大小都不大于INT32的最大值2147483647。
+  参数x1、x2、gamma、y1Out、y2Out、rstdOut、xOut的shape中每一维大小都不大于INT32的最大值2147483647；<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>下非归一化维元素总数与归一化维元素总数均不大于UINT32的最大值4294967295。
+
+  x1、x2、gamma的维度数须在[1, 8]范围内，且x1的维度数须大于等于gamma的维度数；x1、x2、y1Out、y2Out、xOut的维度数须一致，y1Out、y2Out、xOut的shape须与x1一致，gamma的shape须与x1的后几维一致。
+
+- 数据类型约束：x1、x2、gamma的数据类型须一致；y2Out、xOut的数据类型须与x1一致；y1Out、rstdOut固定为FLOAT32。不支持混合数据类型输入组合。
+
+- `epsilon`取值须大于等于0，负值在Host Tiling阶段被拒绝。
+
+- 动态shape：<term>Ascend 950PR&950DT系列产品</term>支持动态shape与动态rank，shape含-1表示该维大小未知、-2表示rank未知，标记在InferShape阶段透传，运行时由框架按实际shape重跑Tiling。
+
+- 非连续Tensor：输入支持非连续Tensor；输出不支持非连续Tensor。
 
 - 边界值场景说明：
   - 支持空进空出（非Norm维度元素总数为0）。
@@ -286,8 +302,8 @@ aclnnStatus aclnnAddRmsNormCast(
   <!-- npu="A3,910b" id10 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：不支持空归约。
   <!-- end id10 -->
-  - 当输入是Inf时，输出为Inf。
-  - 当输入是NaN时，输出为NaN。
+  - 当输入为Inf时，`xOut`为Inf，`rstdOut`为0，`y1Out`、`y2Out`为NaN。
+  - 当输入为NaN时，输出为NaN。
 
 - 确定性计算：
   - aclnnAddRmsNormCast默认确定性实现。

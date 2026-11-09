@@ -220,14 +220,20 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>Returned if a required input, output, or required attribute is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
-      <td>The data type of the input or output is not in the supported range.</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
+      <td>The data type of an input or output is not in the supported range, or the joint data type constraints between inputs are not met: `x1`, `x2`, and `gamma` must have the same data type, `y2Out` and `xOut` must be consistent with `x1`, and `y1Out` and `rstdOut` are always FLOAT32.</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561002</td>
+      <td>The input shape relationships do not meet the constraints (`x1`, `x2`, `y1Out`, `y2Out`, and `xOut` do not have the same rank, the rank of `gamma` is greater than that of `x1`, or an output shape is inconsistent with `x1`); the rank of `x1` or `gamma` is not in the range [1, 8]; the data format is not ND.</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
       <td>The input and output do not meet the requirements in the preceding parameter description.</td>
+    </tr>
+    <tr>
+      <td>The size of a dimension in a shape exceeds the INT32 maximum value 2147483647, or the normalized dimensions are empty (<term>Atlas A3 products</term> and <term>Atlas A2 products</term> do not support empty reduction).</td>
     </tr>
   </tbody></table>
 
@@ -276,14 +282,24 @@ aclnnStatus aclnnAddRmsNormCast(
 
 ## Constraints
 
-- Dimension boundary description:
+- Dimension and shape constraints:
 
-  The size of each dimension in the shape of x1, x2, gamma, y1Out, y2Out, rstdOut, and xOut is not greater than the maximum INT32 value of 2147483647.
+  The size of each dimension in the shape of x1, x2, gamma, y1Out, y2Out, rstdOut, and xOut is not greater than the maximum INT32 value of 2147483647. For <term>Atlas A3 products</term> and <term>Atlas A2 products</term>, the total number of elements in the non-normalized dimensions and the total number of elements in the normalized dimensions must not be greater than the UINT32 maximum value 4294967295.
+
+  The rank of x1, x2, and gamma must be in the range [1, 8], and the rank of x1 must be greater than or equal to the rank of gamma. x1, x2, y1Out, y2Out, and xOut must have the same rank, and the shapes of y1Out, y2Out, and xOut must be the same as that of x1; the shape of gamma must be the same as the trailing dimensions of x1.
+
+- Data type constraints: x1, x2, and gamma must have the same data type; y2Out and xOut must have the same data type as x1; y1Out and rstdOut are always FLOAT32. Mixed data type input combinations are not supported.
+
+- `epsilon` must be greater than or equal to 0; negative values are rejected in the Host tiling stage.
+
+- Dynamic shape: <term>Ascend 950PR&950DT products</term> support dynamic shape and dynamic rank. A value of -1 in a shape means the dimension size is unknown and -2 means the rank is unknown; the markers are propagated in the InferShape stage and the framework re-runs tiling with the actual shapes at runtime.
+
+- Non-contiguous tensors: inputs support non-contiguous tensors; outputs do not support non-contiguous tensors.
 
 - Boundary value scenario description:
   - Currently, the empty tensor use case is not supported when the total number of elements in non-Norm dimensions is greater than 0 and the total number of elements in the Norm dimension is 0.
-  - When the input is Inf, the output is Inf.
-  - When the input is NaN, the output is NaN.
+  - When the input is Inf, `xOut` is Inf, `rstdOut` is 0, and `y1Out` and `y2Out` are NaN.
+  - When the input is NaN, the outputs are NaN.
 
 - Deterministic computation:
   - aclnnAddRmsNormCast defaults to a deterministic implementation.

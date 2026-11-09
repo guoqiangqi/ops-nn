@@ -32,13 +32,29 @@ namespace ge {
 * @li gamma: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
 
 * @par Attributes:
-* epsilon: An optional attribute, the type is float. Defaults to 1e-6.
+* epsilon: An optional attribute, the type is float. Defaults to 1e-6. Must be greater than or equal to 0;
+* negative values fail the Host tiling check and return GRAPH_FAILED.
 
 * @par Outputs
 * Three outputs, including:
 * @li x1: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
-* @li rstd: A Tensor. Support dtype: [float32], support format: [ND].
-* @li x2: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
+* @li rstd: A Tensor. Support dtype: [float32], support format: [ND]. The shape has the same rank as x1; the
+* dimensions to be normalized are set to 1 and the other dimensions stay the same as x1.
+* @li x2: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND]. The shape is the same as x1.
+
+* @par Constraints and rejection stage:
+* - The rank of x1 and x2 must be greater than or equal to the rank of gamma. The ACLNN API requires a rank of 1-8
+*   for non-null pointer tensors.
+* - The shape of x2 must be the same as the shape of x1. The shape of gamma must be the same as the trailing
+*   dimensions (the dimensions to be normalized) of x1.
+* - The size of each dimension of every tensor must not be greater than INT32_MAX (2147483647).
+* - Empty tensors are not supported.
+* - x1, x2, gamma and the x1/x2 outputs must have the same data type; the rstd output is always float32.
+* - Inputs support non-contiguous tensors (AutoContiguous is declared and the framework makes them contiguous);
+*   outputs do not support non-contiguous tensors.
+* - Rejection stage: dtype tuple violations are checked by the graph OpDef, the rank/shape relations above are
+*   checked by InferShape and the Host tiling function, and epsilon is checked by the Host tiling function. All
+*   rejections return GRAPH_FAILED and emit the corresponding OP_LOGE diagnostic text.
 */
 REG_OP(InplaceAddRmsNorm)
     .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))

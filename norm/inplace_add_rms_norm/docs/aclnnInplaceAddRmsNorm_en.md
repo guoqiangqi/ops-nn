@@ -119,7 +119,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>epsilon (double)</td>
       <td>Input</td>
       <td>Value added to the denominator to ensure numerical stability. It is `epsilon` in the corresponding formula.</td>
-      <td>The recommended value is 1e-6.</td>
+      <td>The recommended value is 1e-6. The value must be greater than or equal to 0; negative values are rejected in the Host tiling stage.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -128,12 +128,12 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     <tr>
       <td>rstdOut (aclTensor*)</td>
       <td>Output</td>
-      <td>Represents the standard deviation after normalization. `Rms(x)` in the corresponding formula.</td>
+      <td>Represents the reciprocal of the standard deviation after normalization, that is, the reciprocal of `Rms(x)` in the corresponding formula.</td>
       <td><ul><li>Does not support empty tensor.</li><li>The number of dimensions remains consistent with that of `x1Ref`, where the dimensions that do not need normalization (the first few dimensions obtained by subtracting the dimensions of `gamma` from those of `x1Ref`) remain consistent with the corresponding dimensions of `x1Ref`, and the dimensions that need normalization (the last few dimensions with the same number of dimensions as `gamma`) are all 1. Examples of the relationship between the shape of `rstdOut` and the shapes of `x1Ref` and `gamma`: If the shape of `x1Ref` is (2,3,4,8) and the shape of `gamma` is (8), the shape of `rstdOut` is (2,3,4,1). If the shape of `x1Ref` is (2,3,4,8) and the shape of `gamma` is (4,8), the shape of `rstdOut` is (2,3,1,1).</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -157,6 +157,9 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     </tr>
   </tbody>
   </table>
+
+  - The data types of `x1Ref`, `x2Ref`, `gamma`, `x1Out`, and `x2Out` must be the same; the data type of `rstdOut` is always FLOAT32.
+  - The size of each dimension of every parameter must not be greater than the INT32 maximum value 2147483647; the rank of a non-null pointer tensor is 1-8.
 
   <!-- npu="310p" id7 -->
   - <term>Atlas inference products</term>:
@@ -189,9 +192,21 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>If a parameter is a required input, output, or required attribute and is a null pointer, 161001 is returned.</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type of the input or output is not in the supported range.</td>
+    </tr>
+    <tr>
+      <td>The input or output is an empty tensor, or the input shape relationships do not satisfy the constraints (`x2Ref` inconsistent with `x1Ref`, or `gamma` inconsistent with the trailing dimensions of `x1Ref`).</td>
+    </tr>
+    <tr>
+      <td>The rank of a non-null pointer tensor is not in the range 1-8.</td>
+    </tr>
+    <tr>
+      <td>The data format of an input or output is not ND.</td>
+    </tr>
+    <tr>
+      <td>`epsilon` is negative (rejected in the Host tiling stage).</td>
     </tr>
   </tbody></table>
 
@@ -240,6 +255,11 @@ aclnnStatus aclnnInplaceAddRmsNorm(
 
 ## Constraints
 
+- Dimension and shape constraints: the size of each dimension in the shapes of `x1Ref`, `x2Ref`, `gamma`, `x1Out`, `x2Out`, and `rstdOut` must not be greater than the INT32 maximum value 2147483647; the rank of a non-null pointer tensor is 1-8; the shape of `x2Ref` must be the same as that of `x1Ref`, and the shape of `gamma` must be the same as the trailing dimensions of `x1Ref`.
+- Data type constraints: the data types of `x1Ref`, `x2Ref`, `gamma`, `x1Out`, and `x2Out` must be the same; `rstdOut` is always FLOAT32. Mixed data type combinations are not supported.
+- `epsilon` must be greater than or equal to 0; negative values are rejected in the Host tiling stage.
+- Empty tensors: an input whose non-normalized dimensions contain 0 elements is not supported; the empty-reduction scenario (the normalized dimensions contain 0 elements) is not within the public support scope of this API and its behavior is undefined (the implementation may let it pass and only write `rstdOut`), so its numerical results must not be relied on.
+- Non-contiguous tensors: inputs support non-contiguous tensors; outputs do not support non-contiguous tensors.
 - Boundary value scenario description:
   - When the input is Inf, the output is Inf.
   - When the input is NaN, the output is NaN.
