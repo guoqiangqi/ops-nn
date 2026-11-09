@@ -19,7 +19,9 @@ Atlas A3系列产品
 Ascend 950PR&950DT系列产品
 <!-- end id4 -->
 
-![](../../../docs/zh/figures/inplace_add_layer_norm_fusion_pass_1.png)
+![InplaceAddLayerNorm融合pass的输入输出与计算流程示意](../../../docs/zh/figures/inplace_add_layer_norm_fusion_pass_1.png)
+
+图1 InplaceAddLayerNorm融合pass流程示意
 
 <!-- end id1 -->
 
