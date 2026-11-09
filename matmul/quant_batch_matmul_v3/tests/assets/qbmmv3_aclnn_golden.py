@@ -120,6 +120,24 @@ def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale, **kwargs
         if cleaned is not tensor:
             _util.write_back(tensor, cleaned)
 
+    # 1b. uint8/int8 e8m0 carrier：raw 255 是 NaN，按 scale dtype 提示清洗。
+    # 只处理 scale/pertoken 槽，避免误清 x1/x2 的 fp4 uint8 数据。
+    for tensor, dtype_hint in (
+        (scale, kwargs.get("scale_dtype")),
+        (pertoken_scale, kwargs.get("pertoken_scale_dtype")),
+    ):
+        if tensor is None or dtype_hint is None:
+            continue
+        try:
+            is_e8m0 = int(dtype_hint) == 293
+        except (TypeError, ValueError):
+            is_e8m0 = str(dtype_hint) == "float8_e8m0"
+        if not is_e8m0:
+            continue
+        cleaned = _util.sanitize_e8m0_carrier(tensor, testcase_name)
+        if cleaned is not tensor:
+            _util.write_back(tensor, cleaned)
+
     # 2. UINT64 scale 合理化重新生成（in-place write_back）
     if scale is not None:
         if isinstance(scale, np.ndarray):
