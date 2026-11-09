@@ -1,0 +1,48 @@
+# UnionSparseGen 实现与资源分发
+
+输入契约决定是否需要无序累积或虚拟尾块；资源预算决定具体算法。
+代码没有 Step/Qwen 模型分支，不按 Q/KV 的完整 shape 新增 tilingkey。
+
+## A2
+
+默认有序 mode 0 复用直接归并、表、驻留/流式向量归并及共用 causal writer。
+三个 tilingkey 标识已编译资源类：DIRECT_MERGE、ADAPTIVE_VECTOR256、
+ADAPTIVE_VECTOR512；实际算法继续根据有效 count、逻辑域和 UB 预算选择。
+
+无序或隐式尾块路径：
+
+- 短逻辑域使用有界 membership 表，W8 每块使用一个字节，W16/32 使用 uint32。
+- 大于128块且排序资源足够时，批量 Sort32 产生短 run，多级四路 MrgSort 归并。
+  128 是已测工作量阈值；Sort32 的255次 repeat 限制是 API 资源边界。
+- 排序 key 为 block ID 的精确有限正浮点位编码，载荷为 query bit，不做整数到
+  浮点的数值转换，也不做 TopK 截断。相同 ID 的 membership 按位 OR。
+- count 允许完整前缀批量搬运时复用既有 input UB，减少逐行读入；其余情况按有效
+  前缀窗口读入，不能依赖输入 padding 已初始化。
+- 分段 OR 在证明没有跨当前距离的重复段时提前结束，跨向量 tile 仍保留进位状态。
+- 扩展归并函数保持 noinline 边界，限制新路径活跃状态对默认路径寄存器分配的影响。
+
+表放不下整个逻辑域时按绝对块基址分片，压紧和输出跨片保持升序。
+表、guard、bitmap 所有被读取的范围均初始化。Y4 使用独立 Gather 广播，
+Y8/16/128 使用块广播，最后共享 causal token mask 生成与 padding。
+
+## A5
+
+有序 mode 0 使用按 W 划分的 WarpMerge；其余语义共享 membership 累积。
+资源计划单独描述 WarpMerge、PackedMembership、RadixMembership，不复用无关字段。
+
+- 逻辑域可驻留时使用 W-bit packed membership 和 presence bitmap，利用并行 prefix
+  排名按升序压紧，避免全域单线程扫描。
+- 需要多片扫描且完整输入记录的资源足够时使用原生 uint32 RadixSort，携带 query bit，
+  通过分段排名与 atomic OR 合并重复块。跨512记录 slab 保留重复状态。
+- 更大输入保留有界分片表。零输入组只形成虚拟尾块，不扫描整个域或运行排序。
+- 用位移和按位 mask 计算受支持的二次幂块宽度，减少逐条记录的整数除法。
+
+UB 预算包含四个排序数组、SDK 查询的最大临时区、压紧/表/bitmap、608字节共享状态和
+64KiB 预留；选中缓冲区通过 SetDynUBufSize 显式预留。没有 GM 排序张量或 GM bitset。
+系统工作区由生成的 AscendC 入口初始化，算子内不重复读取未初始化的旧私有状态。
+
+## 有效范围
+
+优化按 count、域长、排序承诺、W 和实际资源划分，可复用于一类输入。
+收益和工作量阈值需要实测，不能推出所有 shape 的全局最优。
+模型同规模合成输入不等于真实模型 ID/count dump；A3 没有实机结论。

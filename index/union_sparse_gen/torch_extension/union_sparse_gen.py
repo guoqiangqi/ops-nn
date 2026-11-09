@@ -1,0 +1,366 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+from typing import Optional, Tuple
+import torch
+import torch_npu  # noqa: F401
+from torch.library import impl
+from cann_ops_nn.op_builder import OpBuilder, get_as_library
+
+
+def _capacity(k, width, logical, residual):
+    torch._check(
+        width in (8, 16, 32)
+        and residual in (0, 1)
+        and 0 < k <= 9223372036854775807 // width - residual
+        and 0 < logical <= 2147483647,
+        lambda: "invalid width, residual mode, input capacity, or logical block bound",
+    )
+    return min(width * (k + residual), logical)
+
+
+class UnionSparseGenOpBuilder(OpBuilder):
+    def __init__(self):
+        super().__init__("union_sparse_gen_launch")
+
+    def sources(self):
+        return ["csrc/union_sparse_gen.cpp"]
+
+    def schema(self):
+        return (
+            "union_sparse_gen_launch(Tensor sparse_idx, Tensor sparse_count, Tensor cu_sqlen_q, "
+            "Tensor? cu_sqlen_kv=None, Tensor? seq_used_q=None, Tensor? seq_used_kv=None, "
+            "int block_x=1, int block_y=8, int union_size=8, bool is_causal=True, "
+            "int max_q_seqlen=-1, int max_kv_seqlen=-1, int layout_sparse_pattern=4, "
+            "bool is_input_idx_sorted=True, int residual_block_mode=0, "
+            "int num_q_union_groups=0, int max_logical_blocks=1) -> (Tensor, Tensor, Tensor)"
+        )
+
+    def register_meta(self):
+        @impl(get_as_library(), self.name, "Meta")
+        def meta(
+            sparse_idx,
+            sparse_count,
+            cu_sqlen_q,
+            cu_sqlen_kv=None,
+            seq_used_q=None,
+            seq_used_kv=None,
+            block_x=1,
+            block_y=8,
+            union_size=8,
+            is_causal=True,
+            max_q_seqlen=-1,
+            max_kv_seqlen=-1,
+            layout_sparse_pattern=4,
+            is_input_idx_sorted=True,
+            residual_block_mode=0,
+            num_q_union_groups=0,
+            max_logical_blocks=1,
+        ):
+            torch._check(
+                block_x == 1 and block_y in (4, 8, 16, 128) and is_causal,
+                lambda: "unsupported block/causal attributes",
+            )
+            torch._check(
+                layout_sparse_pattern == 4
+                and max_q_seqlen >= -1
+                and max_kv_seqlen >= -1,
+                lambda: "unsupported layout/maximum length",
+            )
+            torch._check(
+                cu_sqlen_kv is not None or seq_used_kv is not None,
+                lambda: "KV lengths required",
+            )
+            torch._check(
+                sparse_idx.dim() == 3 and num_q_union_groups >= 0,
+                lambda: "invalid input/groups",
+            )
+            torch._check(
+                sparse_idx.numel() <= 9223372036854775807 // 4,
+                lambda: "input byte size overflow",
+            )
+            torch._check(
+                sparse_idx.shape[0] > 0
+                and sparse_count.shape == sparse_idx.shape[:2]
+                and sparse_idx.dtype == torch.int32
+                and sparse_count.dtype == torch.int32,
+                lambda: "sparse tensors must be int32 [H,T,K] and [H,T], with H > 0",
+            )
+            torch._check(
+                cu_sqlen_q.dim() == 1
+                and cu_sqlen_q.numel() >= 1
+                and cu_sqlen_q.dtype == torch.int32,
+                lambda: "cu_sqlen_q must be int32 [B+1]",
+            )
+            batch = cu_sqlen_q.numel() - 1
+            for length, size in (
+                (cu_sqlen_kv, batch + 1),
+                (seq_used_q, batch),
+                (seq_used_kv, batch),
+            ):
+                if length is not None:
+                    torch._check(
+                        length.dim() == 1
+                        and length.numel() == size
+                        and length.dtype == torch.int32,
+                        lambda: "length tensors must have matching int32 batch geometry",
+                    )
+            capacity = _capacity(
+                sparse_idx.shape[2], union_size, max_logical_blocks, residual_block_mode
+            )
+            torch._check(
+                sparse_idx.shape[0] * num_q_union_groups * capacity * block_y
+                <= 9223372036854775807 // 4,
+                lambda: "output byte size overflow",
+            )
+            options = dict(dtype=torch.int32, device="meta")
+            return (
+                torch.empty(
+                    (sparse_idx.shape[0], num_q_union_groups, capacity), **options
+                ),
+                torch.empty((sparse_idx.shape[0], num_q_union_groups), **options),
+                torch.empty(
+                    (sparse_idx.shape[0], num_q_union_groups, capacity * block_y),
+                    **options,
+                ),
+            )
+
+
+union_sparse_gen_builder = UnionSparseGenOpBuilder()
+union_sparse_gen_builder._ensure_initialized()
+
+
+@impl(get_as_library(), union_sparse_gen_builder.name, "PrivateUse1")
+def union_sparse_gen_launch(
+    sparse_idx,
+    sparse_count,
+    cu_sqlen_q,
+    cu_sqlen_kv=None,
+    seq_used_q=None,
+    seq_used_kv=None,
+    block_x=1,
+    block_y=8,
+    union_size=8,
+    is_causal=True,
+    max_q_seqlen=-1,
+    max_kv_seqlen=-1,
+    layout_sparse_pattern=4,
+    is_input_idx_sorted=True,
+    residual_block_mode=0,
+    num_q_union_groups=0,
+    max_logical_blocks=1,
+):
+    return union_sparse_gen_builder.load().union_sparse_gen_launch(
+        sparse_idx,
+        sparse_count,
+        cu_sqlen_q,
+        cu_sqlen_kv,
+        seq_used_q,
+        seq_used_kv,
+        block_x,
+        block_y,
+        union_size,
+        is_causal,
+        max_q_seqlen,
+        max_kv_seqlen,
+        layout_sparse_pattern,
+        is_input_idx_sorted,
+        residual_block_mode,
+        num_q_union_groups,
+        max_logical_blocks,
+    )
+
+
+def _cpu_lengths(name: str, tensor: torch.Tensor) -> list[int]:
+    torch._check(
+        tensor.device.type == "cpu",
+        lambda: f"{name} must be CPU-visible metadata",
+    )
+    torch._check(
+        tensor.dtype in (torch.int32, torch.int64),
+        lambda: f"{name} must be int32 or int64",
+    )
+    torch._check(tensor.dim() == 1, lambda: f"{name} must be rank 1")
+    values = [int(v) for v in tensor.tolist()]
+    torch._check(
+        all(0 <= value <= 2147483647 for value in values),
+        lambda: f"{name} values must fit nonnegative int32 metadata",
+    )
+    return values
+
+
+def union_sparse_gen(
+    sparse_idx: torch.Tensor,
+    sparse_count: torch.Tensor,
+    cu_sqlen_q: torch.Tensor,
+    cu_sqlen_kv: Optional[torch.Tensor] = None,
+    seq_used_q: Optional[torch.Tensor] = None,
+    seq_used_kv: Optional[torch.Tensor] = None,
+    *,
+    block_x: int = 1,
+    block_y: int = 8,
+    union_size: int = 8,
+    is_causal: bool = True,
+    max_q_seqlen: int = -1,
+    max_kv_seqlen: int = -1,
+    layout_sparse_pattern: int = 4,
+    is_input_idx_sorted: bool = True,
+    residual_block_mode: int = 0,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Build the logical union and token-wise query bitmask metadata."""
+    torch._check(
+        sparse_idx.device.type == "npu",
+        lambda: "sparse_idx must be an NPU tensor",
+    )
+    torch._check(
+        sparse_count.device == sparse_idx.device,
+        lambda: "sparse_count device mismatch",
+    )
+    torch._check(
+        sparse_idx.dtype == torch.int32 and sparse_count.dtype == torch.int32,
+        lambda: "sparse_idx and sparse_count must be int32",
+    )
+    torch._check(sparse_idx.dim() == 3, lambda: "sparse_idx must be [H,T,K]")
+    torch._check(
+        sparse_idx.numel() <= 9223372036854775807 // 4,
+        lambda: "input byte size overflow",
+    )
+    torch._check(
+        sparse_count.shape == sparse_idx.shape[:2],
+        lambda: "sparse_count must be [H,T]",
+    )
+    # Validate scalar attributes together: separate symbolic checks add measurable
+    # eager-call overhead for short kernels. Fake/host validation stays independent.
+    torch._check(
+        block_x == 1
+        and block_y in (4, 8, 16, 128)
+        and union_size in (8, 16, 32)
+        and is_causal
+        and layout_sparse_pattern == 4
+        and residual_block_mode in (0, 1)
+        and max_q_seqlen >= -1
+        and max_kv_seqlen >= -1,
+        lambda: (
+            f"unsupported attributes: block_x={block_x}, block_y={block_y}, union_size={union_size}, "
+            f"is_causal={is_causal}, layout_sparse_pattern={layout_sparse_pattern}, "
+            f"residual_block_mode={residual_block_mode}, max_q_seqlen={max_q_seqlen}, max_kv_seqlen={max_kv_seqlen}"
+        ),
+    )
+    torch._check(
+        cu_sqlen_kv is not None or seq_used_kv is not None,
+        lambda: "KV lengths required",
+    )
+    q_offsets = _cpu_lengths("cu_sqlen_q", cu_sqlen_q)
+    if cu_sqlen_kv is None:
+        kv_offsets = [0]
+        for value in _cpu_lengths("seq_used_kv", seq_used_kv):
+            kv_offsets.append(kv_offsets[-1] + value)
+    else:
+        kv_offsets = _cpu_lengths("cu_sqlen_kv", cu_sqlen_kv)
+    torch._check(
+        len(q_offsets) == len(kv_offsets),
+        lambda: "cu length vectors must have the same length",
+    )
+    torch._check(
+        len(q_offsets) >= 1 and q_offsets[0] == 0 and kv_offsets[0] == 0,
+        lambda: "cu length vectors must start at 0",
+    )
+    torch._check(
+        all(b >= a for a, b in zip(q_offsets, q_offsets[1:])),
+        lambda: "cu_sqlen_q must be nondecreasing",
+    )
+    torch._check(
+        all(b >= a for a, b in zip(kv_offsets, kv_offsets[1:])),
+        lambda: "cu_sqlen_kv must be nondecreasing",
+    )
+    batch = len(q_offsets) - 1
+    torch._check(
+        q_offsets[-1] == sparse_idx.shape[1],
+        lambda: "cu_sqlen_q must cover T",
+    )
+    q_lens = [b - a for a, b in zip(q_offsets, q_offsets[1:])]
+    kv_lens = [b - a for a, b in zip(kv_offsets, kv_offsets[1:])]
+    q_capacity = list(q_lens)
+    kv_capacity = list(kv_lens)
+
+    if seq_used_q is not None:
+        q_lens = _cpu_lengths("seq_used_q", seq_used_q)
+        torch._check(
+            len(q_lens) == batch,
+            lambda: "seq_used_q must contain one length per batch",
+        )
+        torch._check(
+            all(
+                0 <= length <= capacity for length, capacity in zip(q_lens, q_capacity)
+            ),
+            lambda: "seq_used_q must satisfy 0 <= seq_used_q[b] <= cu_sqlen_q capacity",
+        )
+    if seq_used_kv is not None:
+        kv_lens = _cpu_lengths("seq_used_kv", seq_used_kv)
+        torch._check(
+            len(kv_lens) == batch,
+            lambda: "seq_used_kv must contain one length per batch",
+        )
+        torch._check(
+            all(
+                0 <= length <= capacity
+                for length, capacity in zip(kv_lens, kv_capacity)
+            ),
+            lambda: "seq_used_kv must satisfy 0 <= seq_used_kv[b] <= cu_sqlen_kv capacity",
+        )
+
+    num_groups = sum((length + union_size - 1) // union_size for length in q_lens)
+    max_logical_blocks = max(
+        1,
+        max(((length + block_y - 1) // block_y for length in kv_lens), default=0),
+    )
+    if max_q_seqlen > 0:
+        torch._check(
+            max(q_lens, default=0) <= max_q_seqlen,
+            lambda: "effective Q length exceeds max_q_seqlen",
+        )
+    if max_kv_seqlen > 0:
+        torch._check(
+            max(kv_lens, default=0) <= max_kv_seqlen,
+            lambda: "effective KV length exceeds max_kv_seqlen",
+        )
+    capacity = _capacity(
+        sparse_idx.shape[2], union_size, max_logical_blocks, residual_block_mode
+    )
+    torch._check(
+        sparse_idx.shape[0] * num_groups * capacity * block_y
+        <= 9223372036854775807 // 4,
+        lambda: "output byte size overflow",
+    )
+
+    def to_npu(tensor: torch.Tensor) -> torch.Tensor:
+        return tensor.to(device=sparse_idx.device, dtype=torch.int32).contiguous()
+
+    npu_cu_q = to_npu(cu_sqlen_q)
+    npu_cu_kv = to_npu(cu_sqlen_kv) if cu_sqlen_kv is not None else None
+    npu_seq_q = to_npu(seq_used_q) if seq_used_q is not None else None
+    npu_seq_kv = to_npu(seq_used_kv) if seq_used_kv is not None else None
+    torch._check(len(q_lens) == batch, lambda: "unreachable batch mismatch")
+    return torch.ops.cann_ops_nn.union_sparse_gen_launch(
+        sparse_idx,
+        sparse_count,
+        npu_cu_q,
+        npu_cu_kv,
+        npu_seq_q,
+        npu_seq_kv,
+        block_x,
+        block_y,
+        union_size,
+        is_causal,
+        max_q_seqlen,
+        max_kv_seqlen,
+        layout_sparse_pattern,
+        is_input_idx_sorted,
+        residual_block_mode,
+        num_groups,
+        max_logical_blocks,
+    )

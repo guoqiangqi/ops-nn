@@ -1,0 +1,750 @@
+[
+  {
+    "id": 0,
+    "default_seed": 20261021,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "default_seed": 20268940,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "default_seed": 20276859,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "default_seed": 20284778,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "default_seed": 20292697,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "default_seed": 20300616,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "default_seed": 20308535,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "default_seed": 20316454,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "default_seed": 20324373,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "default_seed": 20332292,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "default_seed": 20340211,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "default_seed": 20348130,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "default_seed": 20356049,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "default_seed": 20363968,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "default_seed": 20371887,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "default_seed": 20379806,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "default_seed": 20387725,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "default_seed": 20395644,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "default_seed": 20403563,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "default_seed": 20411482,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "default_seed": 20419401,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "default_seed": 20427320,
+    "name": "union_sparse_gen",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_gen",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  }
+]

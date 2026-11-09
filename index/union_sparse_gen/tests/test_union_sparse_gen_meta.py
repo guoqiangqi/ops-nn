@@ -1,0 +1,79 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+"""Shape-only validation of the formal Torch schema."""
+
+import pytest
+import torch
+import torch_npu  # noqa: F401
+import cann_ops_nn_custom  # noqa: F401
+
+
+def call(**overrides):
+    options = dict(
+        sparse_idx=torch.empty((2, 45, 17), dtype=torch.int32, device="meta"),
+        sparse_count=torch.empty((2, 45), dtype=torch.int32, device="meta"),
+        cu_sqlen_q=torch.empty((4,), dtype=torch.int32, device="meta"),
+        cu_sqlen_kv=torch.empty((4,), dtype=torch.int32, device="meta"),
+        num_q_union_groups=6,
+        max_logical_blocks=33,
+    )
+    options.update(overrides)
+    return torch.ops.cann_ops_nn.union_sparse_gen_launch(**options)
+
+
+@pytest.mark.parametrize("y", [4, 8, 16, 128])
+@pytest.mark.parametrize("width", [8, 16, 32])
+@pytest.mark.parametrize("residual", [0, 1])
+def test_automatic_meta_geometry(y, width, residual):
+    capacity = min(width * (17 + residual), 33)
+    output = call(block_y=y, union_size=width, residual_block_mode=residual)
+    assert [list(t.shape) for t in output] == [
+        [2, 6, capacity],
+        [2, 6],
+        [2, 6, capacity * y],
+    ]
+    assert all(t.dtype == torch.int32 for t in output)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"block_x": 2},
+        {"block_y": 2},
+        {"union_size": 4},
+        {"is_causal": False},
+        {"layout_sparse_pattern": 0},
+        {"residual_block_mode": 2},
+        {"max_q_seqlen": -2},
+        {"cu_sqlen_kv": None},
+        {"num_q_union_groups": -1},
+        {"max_logical_blocks": 0},
+        {"num_q_union_groups": 1 << 62},
+    ],
+)
+def test_invalid_meta_attributes(options):
+    with pytest.raises(RuntimeError):
+        call(**options)
+
+
+@pytest.mark.parametrize(
+    "name,shape,dtype",
+    [
+        ("sparse_idx", (2, 45, 17), torch.float32),
+        ("sparse_count", (2, 44), torch.int32),
+        ("sparse_count", (2, 45), torch.int64),
+        ("cu_sqlen_q", (2, 2), torch.int32),
+        ("cu_sqlen_kv", (3,), torch.int32),
+        ("seq_used_q", (2,), torch.int32),
+        ("seq_used_kv", (3,), torch.int64),
+    ],
+)
+def test_invalid_meta_tensor_geometry(name, shape, dtype):
+    with pytest.raises(RuntimeError):
+        call(**{name: torch.empty(shape, dtype=dtype, device="meta")})
