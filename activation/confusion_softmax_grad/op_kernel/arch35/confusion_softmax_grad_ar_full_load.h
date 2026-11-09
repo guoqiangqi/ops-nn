@@ -17,7 +17,6 @@
 #define NORM_CONFUSION_SOFTMAX_GRAD_AR_FULL_LOAD_H
 
 #include "confusion_softmax_grad_base.h"
-
 #ifndef INFINITY
 #define INFINITY (__builtin_inff())
 #endif
@@ -58,10 +57,6 @@ private:
     __aicore__ inline void CopyInX(const LocalTensor<T>& xInUb, const GlobalTensor<T>& xInGm, int64_t ubA,
                                    int64_t offset);
     __aicore__ inline void CopyOutY(const LocalTensor<T>& yOutUb, int64_t ubA, int64_t offset);
-    __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
-                                                   AscendC::Reg::MaskReg& preg, uint32_t offset);
-    __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
-                                                 AscendC::Reg::MaskReg& preg, uint32_t offset);
 
 private:
     /* global memory address */
@@ -172,23 +167,7 @@ __aicore__ inline void ConfusionSoftmaxGradAR<T>::NormComputePostWithMul(const L
         __ubuf__ T* x0 = (__ubuf__ T*)x0Tensor.GetPhyAddr();
         __ubuf__ T* x1 = (__ubuf__ T*)x1Tensor.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            uint32_t count = static_cast<uint32_t>(rSize);
-            AscendC::Reg::RegTensor<float> reg0, reg1, reg2;
-            AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg maskOri;
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                LoadTensorForDtypeTIn(x0, reg0, pMask, i * stride);
-                LoadTensorForDtypeTIn(x1, reg1, pMask, i * stride);
-                AscendC::Reg::Mul(reg2, reg0, reg1, pMask);
-                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pMask);
-                Duplicate(reg2, reg2, pFull);
-                AscendC::Reg::Sub(reg0, reg0, reg2, pMask);
-                StoreTensorForDtypeTOut(dst, reg0, pMask, i * stride);
-            }
-        }
+        asc_vf_call<ArFullLoadPostWithMulSmallVF<T>>(dst, x0, x1, loopTimes, stride, rSize);
     } else {
         __ubuf__ T* dst = (__ubuf__ T*)dstTensor.GetPhyAddr();
         __ubuf__ T* x0 = (__ubuf__ T*)x0Tensor.GetPhyAddr();
@@ -197,39 +176,7 @@ __aicore__ inline void ConfusionSoftmaxGradAR<T>::NormComputePostWithMul(const L
         __ubuf__ T* x1 = (__ubuf__ T*)x1Tensor.GetPhyAddr();
         __ubuf__ T* x1_1 = (__ubuf__ T*)x1Tensor.GetPhyAddr() + VL_FP32;
 
-        __VEC_SCOPE__
-        {
-            uint32_t count = static_cast<uint32_t>(rSize - VL_FP32);
-            AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1, reg1_1, reg2, reg2_1;
-            AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg maskOri;
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                LoadTensorForDtypeTIn(x0, reg0, pFull, i * stride);
-                LoadTensorForDtypeTIn(x0_1, reg0_1, pMask, i * stride);
-
-                LoadTensorForDtypeTIn(x1, reg1, pFull, i * stride);
-                LoadTensorForDtypeTIn(x1_1, reg1_1, pMask, i * stride);
-
-                AscendC::Reg::Mul(reg2, reg0, reg1, pFull);
-                AscendC::Reg::Mul(reg2_1, reg0_1, reg1_1, pMask);
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2, reg2_1, pMask);
-#else
-                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg2_1, reg2, reg2_1, pMask);
-                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
-#endif
-                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
-                Duplicate(reg2, reg2, pFull);
-
-                Sub(reg0, reg0, reg2, pFull);
-                StoreTensorForDtypeTOut(dst, reg0, pFull, i * stride);
-
-                Sub(reg0_1, reg0_1, reg2, pMask);
-                StoreTensorForDtypeTOut(dst, reg0_1, pMask, i * stride + VL_FP32);
-            }
-        }
+        asc_vf_call<ArFullLoadPostWithMulLargeVF<T>>(dst, x0, x0_1, x1, x1_1, loopTimes, stride, rSize);
     }
 }
 
@@ -284,62 +231,10 @@ __aicore__ inline void ConfusionSoftmaxGradAR<T>::NormCompute(
     __ubuf__ T* tailSrcX1B = (__ubuf__ T*)x1Tensor.GetPhyAddr() + tailSrcBOffset;
     __ubuf__ T* unFoldX1 = (__ubuf__ T*)x1Tensor.GetPhyAddr() + unFoldSrcOffset;
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::UnalignRegForStore UReg;
-
-        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            dst = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr() + i * outerLoopDstStride;
-            for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
-                AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1, reg1_1, reg2, reg2_1;
-                LoadTensorForDtypeTIn(foldSrcX0A, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
-                LoadTensorForDtypeTIn(foldSrcX0B, reg1, pFull, i * outerLoopStride + j * innerLoopStride);
-
-                LoadTensorForDtypeTIn(foldSrcX1A, reg0_1, pFull, i * outerLoopStride + j * innerLoopStride);
-                LoadTensorForDtypeTIn(foldSrcX1B, reg1_1, pFull, i * outerLoopStride + j * innerLoopStride);
-
-                AscendC::Reg::Mul(reg2, reg0, reg0_1, pFull);
-                AscendC::Reg::Mul(reg2_1, reg1, reg1_1, pFull);
-                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg2, reg2, reg2_1, pFull);
-                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
-                AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
-            }
-            for (uint16_t j = 0; j < tailFoldLoopTimes; ++j) {
-                uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
-                AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1, reg1_1, reg2, reg2_1;
-
-                AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-
-                LoadTensorForDtypeTIn(tailSrcX0A, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
-                LoadTensorForDtypeTIn(tailSrcX0B, reg1, pMask, i * outerLoopStride + j * innerLoopStride);
-
-                LoadTensorForDtypeTIn(tailSrcX1A, reg0_1, pFull, i * outerLoopStride + j * innerLoopStride);
-                LoadTensorForDtypeTIn(tailSrcX1B, reg1_1, pMask, i * outerLoopStride + j * innerLoopStride);
-
-                AscendC::Reg::Mul(reg2, reg0, reg0_1, pFull);
-                AscendC::Reg::Mul(reg2_1, reg1, reg1_1, pMask);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2, reg2_1, pMask);
-#else
-                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg2_1, reg2, reg2_1, pMask);
-                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
-#endif
-                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
-                AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
-            }
-            for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
-                AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1;
-                LoadTensorForDtypeTIn(unFoldX0, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
-                LoadTensorForDtypeTIn(unFoldX1, reg0_1, pFull, i * outerLoopStride + j * innerLoopStride);
-
-                AscendC::Reg::Mul(reg1, reg0, reg0_1, pFull);
-                Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg1, pFull);
-                AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg1, UReg, 1);
-            }
-            AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
-        }
-    }
+    asc_vf_call<ArFullLoadNormComputeVF<T>>(dst, foldSrcX0A, foldSrcX0B, tailSrcX0A, tailSrcX0B, unFoldX0, foldSrcX1A,
+                                            foldSrcX1B, tailSrcX1A, tailSrcX1B, unFoldX1, outerLoopTimes,
+                                            mainFoldLoopTimes, tailFoldLoopTimes, unFoldLoopTimes, tailFoldElemCount,
+                                            outerLoopStride, innerLoopStride, outerLoopDstStride);
     NormComputePost(dstTensor, x0Tensor, x1Tensor, reduceSumTempTensor, aSize, foldPoint, outerLoopDstStride);
 }
 
@@ -369,76 +264,16 @@ __aicore__ inline void ConfusionSoftmaxGradAR<T>::NormComputePost(
         __ubuf__ T* x1 = (__ubuf__ T*)x1Tensor.GetPhyAddr();
         __ubuf__ float* sumTmp = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            uint32_t count = static_cast<uint32_t>(rSize);
-            AscendC::Reg::RegTensor<float> reg0, reg1, reg2;
-            AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg maskOri;
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                LoadAlign(reg0, (__ubuf__ float*)sumTmp + i * stride);
-                Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg0, pMask);
-                Duplicate(reg2, reg1, pFull);
-                uint32_t sreg0 = static_cast<uint32_t>(oriR);
-                for (uint16_t j = 0; j < rLoopCount; ++j) {
-                    maskOri = AscendC::Reg::UpdateMask<float>(sreg0);
-                    uint32_t addrPtr = j * VL_FP32 + i * oriRAligned;
-                    LoadTensorForDtypeTIn(x0, reg1, maskOri, addrPtr);
-                    AscendC::Reg::Sub(reg1, reg1, reg2, maskOri);
-                    StoreTensorForDtypeTOut(dst, reg1, maskOri, addrPtr);
-                }
-            }
-        }
+        asc_vf_call<ArFullLoadPostSmallVF<T>>(dst, x0, x1, sumTmp, loopTimes, stride, rSize, rLoopCount, oriR,
+                                              oriRAligned);
     } else {
         __ubuf__ T* dst = (__ubuf__ T*)dstTensor.GetPhyAddr();
         __ubuf__ float* sumTmpA = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr();
         __ubuf__ float* sumTmpB = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr() + VL_FP32;
         __ubuf__ T* x0 = (__ubuf__ T*)x0Tensor.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            uint32_t count = static_cast<uint32_t>(rSize - VL_FP32);
-            AscendC::Reg::RegTensor<float> reg0, reg1, reg2;
-            AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg maskOri;
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                LoadAlign(reg0, (__ubuf__ float*)sumTmpA + i * stride);
-                LoadAlign(reg1, (__ubuf__ float*)sumTmpB + i * stride);
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg0, reg1, pMask);
-#else
-                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg1, reg0, reg1, pMask);
-                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg1, pMask);
-#endif
-                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
-                Duplicate(reg2, reg2, pFull);
-                uint32_t sreg0 = static_cast<uint32_t>(oriR);
-                for (uint16_t j = 0; j < rLoopCount; ++j) {
-                    maskOri = AscendC::Reg::UpdateMask<float>(sreg0);
-                    uint32_t addrPtr = j * VL_FP32 + i * oriRAligned;
-                    LoadTensorForDtypeTIn(x0, reg1, maskOri, addrPtr);
-                    AscendC::Reg::Sub(reg1, reg1, reg2, maskOri);
-                    StoreTensorForDtypeTOut(dst, reg1, maskOri, addrPtr);
-                }
-            }
-        }
-    }
-}
-
-template <typename T>
-__aicore__ inline void ConfusionSoftmaxGradAR<T>::LoadTensorForDtypeTIn(__ubuf__ T* src,
-                                                                        AscendC::Reg::RegTensor<float>& dst,
-                                                                        AscendC::Reg::MaskReg& preg, uint32_t offset)
-{
-    if constexpr (IsSameType<T, float>::value) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, src + offset);
-    } else {
-        AscendC::Reg::RegTensor<T> xFp16;
-        LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xFp16, src + offset);
-        Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
+        asc_vf_call<ArFullLoadPostLargeVF<T>>(dst, x0, sumTmpA, sumTmpB, loopTimes, stride, rSize, rLoopCount, oriR,
+                                              oriRAligned);
     }
 }
 
@@ -453,20 +288,6 @@ __aicore__ inline void ConfusionSoftmaxGradAR<T>::CopyInX(const LocalTensor<T>& 
     copyInParams.srcStride = 0;
     copyInParams.dstStride = (tl_->rAligned - tl_->r) * sizeof(T) / BLOCK_SIZE;
     DataCopyPad(xInUb, xInGm[offset], copyInParams, padParams);
-}
-
-template <typename T>
-__aicore__ inline void ConfusionSoftmaxGradAR<T>::StoreTensorForDtypeTOut(__ubuf__ T* dst,
-                                                                          AscendC::Reg::RegTensor<float>& src,
-                                                                          AscendC::Reg::MaskReg& preg, uint32_t offset)
-{
-    if constexpr (IsSameType<T, float>::value) {
-        StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst + offset, src, preg);
-    } else {
-        AscendC::Reg::RegTensor<T> xFp16;
-        Cast<T, float, castTraitFp32ToFp16>(xFp16, src, preg);
-        StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
-    }
 }
 
 template <typename T>

@@ -20,6 +20,7 @@
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "softmax_grad_base.h"
+#include "vf/softmax_grad_vf.h"
 
 namespace SoftmaxGradOps {
 using namespace AscendC;
@@ -153,25 +154,8 @@ private:
         __ubuf__ T* x0 = (__ubuf__ T*)x0Main_.GetPhyAddr();
         __ubuf__ T* x1 = (__ubuf__ T*)x1Main_.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            MaskReg pregMask;
-            uint32_t sreg = curTileA0Len;
-
-            RegTensor<float> x0Reg;
-            RegTensor<float> x1Reg;
-
-            for (uint16_t j = 0; j < loopA0Num; ++j) {
-                pregMask = UpdateMask<float>(sreg);
-                for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                    uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
-                    LoadTensorForDtypeT(x0, x0Reg, pregMask, xOffset);
-                    LoadTensorForDtypeT(x1, x1Reg, pregMask, xOffset);
-                    Mul(x0Reg, x0Reg, x1Reg, pregMask);
-                    StoreAlign((__ubuf__ float*)dst + xOffset, x0Reg, pregMask);
-                }
-            }
-        }
+        asc_vf_call<AraRecomputeMainBlockVF<T>>(dst, x0, x1, loopA0Num, outerLoopTimes, outerLoopSrcStride,
+                                                curTileA0Len);
 
         x0Queue_.FreeTensor(x0Main_);
         x1Queue_.FreeTensor(x1Main_);
@@ -193,27 +177,8 @@ private:
         __ubuf__ T* x0 = (__ubuf__ T*)x0Fold.GetPhyAddr();
         __ubuf__ T* x1 = (__ubuf__ T*)x1Fold.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            MaskReg pregMask;
-            uint32_t sreg = curTileA0Len;
-
-            RegTensor<float> x0Reg;
-            RegTensor<float> x1Reg;
-
-            for (uint16_t j = 0; j < loopA0Num; ++j) {
-                pregMask = UpdateMask<float>(sreg);
-                for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                    uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
-                    LoadTensorForDtypeT(x0, x0Reg, pregMask, i * outerLoopSrcStride + j * VL_FP32);
-                    LoadTensorForDtypeT(x1, x1Reg, pregMask, i * outerLoopSrcStride + j * VL_FP32);
-                    Mul(x0Reg, x0Reg, x1Reg, pregMask);
-                    LoadAlign(x1Reg, (__ubuf__ float*)dst + xOffset);
-                    Add(x1Reg, x1Reg, x0Reg, pregMask);
-                    StoreAlign((__ubuf__ float*)dst + xOffset, x1Reg, pregMask);
-                }
-            }
-        }
+        asc_vf_call<AraRecomputeFoldBlockVF<T>>(dst, x0, x1, loopA0Num, outerLoopTimes, outerLoopSrcStride,
+                                                curTileA0Len);
 
         x0Queue_.FreeTensor(x0Fold);
         x1Queue_.FreeTensor(x1Fold);
@@ -261,59 +226,13 @@ private:
 
         uint32_t tileA0Len = tilingData_->tileA0Len;
         uint16_t curTileRLenVl = static_cast<uint16_t>(curTileRLen);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x0Reg;
-            RegTensor<float> x1Reg;
-            RegTensor<float> sumReg;
-
-            MaskReg pregMask;
-            uint32_t sreg = curTileA0Len;
-
-            for (uint16_t k = 0; k < loopA0Num; k++) {
-                pregMask = UpdateMask<float>(sreg);
-                LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal + k * VL_FP32);
-                for (uint16_t i = 0; i < curTileRLenVl; i++) {
-                    uint32_t xOffset = i * tileA0Len + k * VL_FP32;
-                    LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
-                    LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    Mul(x1Reg, x0Reg, x1Reg, pregMask);
-                    FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
-#else
-                    Mul(x1Reg, x0Reg, x1Reg, pregMask);
-                    Neg(x0Reg, x0Reg, pregMask);
-                    MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
-#endif
-
-                    // copy out
-                    if constexpr (IsSameType<T, float>::value) {
-                        StoreAlign(((__ubuf__ float*)yLocal) + xOffset, x1Reg, pregMask);
-                    } else { // fp16、bf16
-                        RegTensor<T> xFp16;
-                        Cast<T, float, castTraitFp32ToFp16>(xFp16, x1Reg, pregMask);
-                        StoreAlign<T, StoreDist::DIST_PACK_B32>(((__ubuf__ T*)yLocal) + xOffset, xFp16, pregMask);
-                    }
-                }
-            }
-        }
+        asc_vf_call<AraRecomputeCalcOutputVF<T>>(yLocal, xSumLocal, x0Local, x1Local, tileA0Len, curTileRLenVl,
+                                                 loopA0Num, curTileA0Len);
 
         yQueue_.EnQue(y);
 
         x0Queue_.FreeTensor<T>(x0);
         x1Queue_.FreeTensor<T>(x1);
-    }
-
-    __aicore__ inline void LoadTensorForDtypeT(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
-    {
-        if constexpr (IsSameType<T, float>::value) {
-            LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
-        } else { // fp16、bf16
-            RegTensor<T> xFp16;
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
-            Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
-        }
     }
 
     __aicore__ inline void CopyOutY(int64_t yGmOffset, int64_t curTileRLen, uint32_t curTileA0Len)
