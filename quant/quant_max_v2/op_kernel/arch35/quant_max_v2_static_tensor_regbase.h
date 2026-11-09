@@ -294,13 +294,21 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::MergeAmax
     WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
     inQueueGroupMax_.FreeTensor(groupMax);
 
-    int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
-    SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
-    WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
-
     LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
-    asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
-                                                         (__ubuf__ T*)amaxLocal.GetPhyAddr(), 1, vectorLength_);
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        // max(abs(BF16)) is exactly representable in BF16; no arithmetic rounding.
+        const uint32_t maxBits = merged.template ReinterpretCast<uint32_t>().GetValue(0);
+        amaxLocal.template ReinterpretCast<uint16_t>().SetValue(0, static_cast<uint16_t>(maxBits >> 16));
+        int32_t scalarToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
+        SetFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+        WaitFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+    } else {
+        int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
+        SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
+        WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
+        asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
+                                                             (__ubuf__ T*)amaxLocal.GetPhyAddr(), 1, vectorLength_);
+    }
     outQueueAmax_.EnQue(amaxLocal);
     amaxLocal = outQueueAmax_.DeQue<T>();
     DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
