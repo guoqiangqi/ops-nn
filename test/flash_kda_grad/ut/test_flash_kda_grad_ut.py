@@ -5608,16 +5608,27 @@ def test_padded_ragged_backward_matches_token_autograd(layout, length_source):
     )
 
     device_inputs = tuple(tensor.detach().npu() for tensor in cpu_inputs)
-    state, a_log_npu, bias_npu = (tensor.detach().npu() for tensor in (h0, a_log, bias))
+    a_log_npu, bias_npu = (tensor.detach().npu() for tensor in (a_log, bias))
     cache = flash_kda_fwd(
-        *(packed(tensor) for tensor in device_inputs),
-        state,
-        a_log_npu,
-        bias_npu,
+        *(packed(tensor) for tensor in cpu_inputs),
+        h0.detach(),
+        a_log.detach(),
+        bias.detach(),
         cu_seqlens=offsets,
         scale=scale,
         lower_bound=-0.7,
         layout="TND",
+    )
+    # These are mathematical reference caches, not the production forward.
+    # Construct them on CPU: device-side strided packing/matmul in the PyTorch
+    # reference can corrupt U/v_new and feed unrelated errors into backward.
+    cache = FlashKDAForward(
+        **{
+            name: tensor.detach().to(device_inputs[0].device)
+            if isinstance(tensor, torch.Tensor)
+            else tensor
+            for name, tensor in vars(cache).items()
+        }
     )
     metadata = _metadata(device_inputs[0], device_inputs[2], layout, offsets)
     explicit_lengths = (
@@ -9901,6 +9912,49 @@ def test_persistent_loss_scaling_matches_token_autograd(monkeypatch, gradient_sc
         layout, lengths, 4, 4, True, True, True, 1.0, -5.0, "both", True,
         gradient_scale=gradient_scale,
     )
+
+
+@integration.kernel
+def _tail_gradient_copy_cast(
+    source, scratch, output, token, state, product, valid: integration.dtypes.int64
+):
+    # Match Stage 2's mixed kernel: one Cube block has two AIV partners.
+    post = integration.StageTwoReversePostVector()
+    integration.StageTwoMatmul().compute_token_state(
+        token, state, post.result.next_write(), True
+    )
+    post.finish_token_gradient(product, 1.0)
+    integration._sync_cube_vector_handoff(0)
+    vector = integration.StageTwoVector()
+    cast = integration.BackwardCastVector(128, rows=16)
+    row = integration.get_subblock_id() * 32
+    vector.copy_window(source, row, scratch, row, max(0, min(32, valid - row)), 128, True)
+    cast.run(scratch, output, True)
+
+
+@integration.host
+def _run_tail_gradient_copy_cast(source, scratch, output, token, state, product, valid: int):
+    _tail_gradient_copy_cast[1](source, scratch, output, token, state, product, valid)
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("length", [17, 31, 33, 49])
+def test_tail_gradient_copy_cast_preserves_rows(length):
+    """A tail's conversion must not read the paired AIV's pending GM stores."""
+    pytest.importorskip("torch_npu")
+    source_cpu = torch.arange(64 * 128, dtype=torch.float32).reshape(64, 128) / 64
+    expected = source_cpu.bfloat16()
+    expected[length:] = 0
+    source = source_cpu.npu()
+    scratch = torch.empty_like(source)
+    output = torch.empty_like(source, dtype=torch.bfloat16)
+    token = source.bfloat16()
+    state = torch.eye(128, dtype=torch.bfloat16).npu()
+    product = torch.empty_like(source)
+    for _ in range(32):
+        scratch.fill_(-16384.0)
+        _run_tail_gradient_copy_cast(source, scratch, output, token, state, product, length)
+        torch.testing.assert_close(output.cpu(), expected, rtol=0, atol=0)
 
 
 @integration.kernel

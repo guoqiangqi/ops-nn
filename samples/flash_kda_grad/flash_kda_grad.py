@@ -191,11 +191,26 @@ class BackwardCastVector:
         )
 
     @jit
-    def run(self, gm_source, gm_destination):
+    def run(
+        self, gm_source, gm_destination, contiguous_partition: Constexpr[bool] = False
+    ):
+        if const_expr(contiguous_partition):
+            # The preceding copy_window publishes through GM, outside this
+            # RingBuffer's dependency chain. Retire this AIV's stores before
+            # loading its own half; no paired-AIV or Cube barrier is needed.
+            vec_sync_all()
         if self.rows > 1 and gm_source.shape[-2] % self.rows == 0:
-            for group in range(
+            for group_index in range(
                 get_subblock_id(), gm_source.shape[-2] // self.rows, get_subblock_dim()
             ):
+                group = group_index
+                if const_expr(contiguous_partition):
+                    # Match copy_window's consecutive half-chunk ownership.
+                    # Interleaving 16-row groups would read the other AIV's
+                    # pending GM writes before the following Cube handoff.
+                    group = (group_index % get_subblock_dim()) * (
+                        gm_source.shape[-2] // self.rows // get_subblock_dim()
+                    ) + group_index // get_subblock_dim()
                 mem_copy(
                     self.source.next_write(),
                     tile_slice(gm_source, (self.rows, self.width), (group, 0)),
@@ -1890,6 +1905,7 @@ def _finish_track_chunk(
                 tile_slice(
                     gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)
                 ),
+                True,  # Preserve the preceding copy_window's AIV row ownership.
             )
             d_gate_last = tile_slice(
                 d_gate_destination, (1, KEY_DIM), (gradient_slot, 0)
