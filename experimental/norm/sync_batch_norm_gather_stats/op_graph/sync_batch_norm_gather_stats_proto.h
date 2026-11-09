@@ -41,8 +41,8 @@ of "total_sum".
 
 * @par Attributes:
 * Two Attributes, including:
-* @li momentum: An optional float. Control the update speed of the moving average. Defaults to 0.1. \n
-* @li eps: An optional float. A very small value to prevent division by zero. Defaults to 0.00001. \n
+* @li momentum: A required float. Control the update speed of the moving average. \n
+* @li eps: A required float. A very small value to prevent division by zero. \n
 
 * @par Outputs:
 * include:

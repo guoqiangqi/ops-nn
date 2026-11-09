@@ -93,20 +93,6 @@
     <td>ND</td>
 </tr>
 <tr>
-    <td>momentum</td>
-    <td>属性</td>
-    <td>runningMean和runningVar的指数平滑参数。</td>
-    <td>FLOAT</td>
-    <td>-</td>
-</tr>
-<tr>
-    <td>eps</td>
-    <td>属性</td>
-    <td>用于防止产生除0的偏移。</td>
-    <td>FLOAT</td>
-    <td>-</td>
-</tr>
-<tr>
     <td>batch_mean</td>
     <td>输出</td>
     <td>表示全局批均值，对应公式中的batchMean。</td>
@@ -134,21 +120,36 @@
     <td>FLOAT16、FLOAT</td>
     <td>ND</td>
 </tr>
+<tr>
+    <td>momentum</td>
+    <td>属性</td>
+    <td>runningMean和runningVar的指数平滑参数。</td>
+    <td>FLOAT</td>
+    <td>-</td>
+</tr>
+<tr>
+    <td>eps</td>
+    <td>属性</td>
+    <td>用于防止产生除0的偏移。</td>
+    <td>FLOAT</td>
+    <td>-</td>
+</tr>
 </tbody></table>
 
 ## 约束说明
 
-- 不支持空 Tensor：所有输入（total_sum、total_square_sum、sample_count、mean、variance）与输出（batch_mean、batch_invstd）均不可为空 Tensor。
-- 维度约束：total_sum、total_square_sum 为 2 维 [N, C]，且两者的 N、C 分别相等；sample_count、mean、variance 为 1 维 [C]。
+- 不支持空 Tensor：所有输入（total_sum、total_square_sum、sample_count、mean、variance）与输出（batch_mean、batch_invstd、mean、variance）均不可为空 Tensor。
+- 维度约束：total_sum、total_square_sum 为 2 维 [N, C]，且两者的 N、C 分别相等；sample_count 为 1 维 [N]，长度与 total_sum 的第一维 N 一致；mean、variance 为 1 维 [C]，长度与 total_sum 的第二维 C 一致。
 - 数据类型：total_sum、total_square_sum、mean、variance、batch_mean、batch_invstd 支持 FLOAT16、FLOAT32，且这些张量的数据类型必须一致；sample_count 支持 INT32、FLOAT16、FLOAT32。
 - 属性约束：momentum、eps 均为必需（REQUIRED）的 float 属性；其中 eps 必须大于 0，momentum 取值范围为 [0, 1]。
+- 边界行为：当 ΣsampleCount=0 时，batchMean 与 batchVar 置为 0、batchInvstd=1/√eps；当 0<ΣsampleCount≤1 时，runningVar 更新跳过无偏修正，按 momentum×batchVar 的有偏形式更新。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_sync_batch_norm_gather_stats](../sync_batch_norm_gather_stats/examples/test_aclnn_sync_batch_norm_gather_stats.cpp) | 通过[aclnnSyncBatchNormGatherStats](../sync_batch_norm_gather_stats/docs/aclnnSyncBatchNormGatherStats.md)接口方式调用SyncBatchNormGatherStats算子。 |
-| 图模式 | [test_geir_sync_batch_norm_gather_stats](../sync_batch_norm_gather_stats/examples/test_geir_sync_batch_norm_gather_stats.cpp) | 通过[算子IR](op_graph/sync_batch_norm_gather_stats_proto.h)构图方式调用SyncBatchNormGatherStats算子。         |
+| aclnn API  | [test_aclnn_sync_batch_norm_gather_stats](../sync_batch_norm_gather_stats/examples/test_aclnn_sync_batch_norm_gather_stats.cpp) | 通过[aclnnSyncBatchNormGatherStats](../sync_batch_norm_gather_stats/docs/aclnnSyncBatchNormGatherStats.md)接口方式调用SyncBatchNormGatherStats算子。 |
+| GE图模式 | [test_geir_sync_batch_norm_gather_stats](../sync_batch_norm_gather_stats/examples/test_geir_sync_batch_norm_gather_stats.cpp) | 通过[算子IR](op_graph/sync_batch_norm_gather_stats_proto.h)构图方式调用SyncBatchNormGatherStats算子。         |
 
 ## 贡献说明
 
