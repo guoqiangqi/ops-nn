@@ -49,12 +49,16 @@ def _cast(value, dtype_name):
 def sync_batch_norm_backward_reduce_golden(
     sum_dy, sum_dy_dx_pad, mean, invert_std, **kwargs
 ):
-    sd = numpy.asarray(sum_dy, dtype=numpy.float64)
-    sd_pad = numpy.asarray(sum_dy_dx_pad, dtype=numpy.float64)
-    mu = numpy.asarray(mean, dtype=numpy.float64)
-    inv = numpy.asarray(invert_std, dtype=numpy.float64)
-    sum_dy_xmu = sd_pad - mu * sd
-    y = sum_dy_xmu * inv
+    # kernel dag（arch35 sync_batch_norm_backward_reduce_dag.h:37-39）为
+    # OpTMul = Mul<float>(mu, sd) → OpResult0 = Sub<float>(sd_pad, OpTMul)
+    # → OpResult1 = Mul<float>(OpResult0, inv)，每步 fp32 舍入；golden 同链路，
+    # 否则乘积舍入与减法抵消场景会与 kernel 判读不一致（review 2026-11-06）。
+    sd = numpy.asarray(sum_dy, dtype=numpy.float32)
+    sd_pad = numpy.asarray(sum_dy_dx_pad, dtype=numpy.float32)
+    mu = numpy.asarray(mean, dtype=numpy.float32)
+    inv = numpy.asarray(invert_std, dtype=numpy.float32)
+    sum_dy_xmu = (sd_pad - (mu * sd).astype(numpy.float32)).astype(numpy.float32)
+    y = (sum_dy_xmu * inv).astype(numpy.float32)
     out_dtypes = kwargs.get("output_dtypes") or ()
     def _dt(i, fallback):
         if len(out_dtypes) > i and out_dtypes[i] is not None:

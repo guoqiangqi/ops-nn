@@ -21,8 +21,11 @@ kernel = sync_batch_norm_gather_stats（numpy 入/出）：
 语义来源：op_graph/sync_batch_norm_gather_stats_proto.h；
 op_kernel/arch35/sync_batch_norm_gather_stats_n_full_load.h:194-241
 （reciCountAll / invCountAllMom / oneSubMomentum 的逐式实现）。
-注意：kernel 对 batch_var 结果直接 Sqrt(var + eps)，不做非负截断；fp32 舍入导致 batch_var 略负时
-kernel 得到 NaN，golden 保持同一行为，不额外 clamp。
+注意：kernel 全链 fp32（Muls/Sub/Adds/Sqrt/Div 逐步舍入），golden 按同一链路复现：
+batch_mean 与 batch_square_mean 各自在 fp32 内乘 reciCountAll，平方与减法也在 fp32 内做，
+再 Sqrt(var + eps)。这样「平方舍入导致 var 抵消为 0 / 略负」的合法场景与 kernel 判读一致
+（含 4097^2 类抵消例：kernel 得 invstd≈316.23，旧 float64 实现会得 NaN）。
+kernel 不做非负截断，golden 不额外 clamp。
 """
 
 import numpy
@@ -59,22 +62,36 @@ def sync_batch_norm_gather_stats_golden(
     momentum=0.1, eps=1e-5, **kwargs
 ):
     mean_dtype = str(numpy.asarray(mean).dtype)
-    ts = numpy.asarray(total_sum, dtype=numpy.float64)
-    tss = numpy.asarray(total_square_sum, dtype=numpy.float64)
-    cnt = numpy.asarray(sample_count, dtype=numpy.float64)
-    rm = numpy.asarray(mean, dtype=numpy.float64)
-    rv = numpy.asarray(variance, dtype=numpy.float64)
-    n = float(cnt.sum())
-    batch_mean = ts.sum(axis=0) / n
-    batch_square_mean = tss.sum(axis=0) / n
-    batch_var = batch_square_mean - batch_mean * batch_mean
-    batch_invstd = 1.0 / numpy.sqrt(batch_var + float(eps))
-    rm_out = (1.0 - float(momentum)) * rm + float(momentum) * batch_mean
+    # kernel 全链在 float32 寄存器内逐步舍入（arch35 NFullLoadBatchNormVF：
+    # Muls/Sub/Adds/Sqrt/Div 均为 fp32），golden 必须同链路舍入，否则可被
+    # 合法统计量构造出「kernel 有限、golden NaN」的抵消场景（review 2026-11-06）。
+    ts = numpy.asarray(total_sum, dtype=numpy.float32)
+    tss = numpy.asarray(total_square_sum, dtype=numpy.float32)
+    cnt = numpy.asarray(sample_count)
+    rm = numpy.asarray(mean, dtype=numpy.float32)
+    rv = numpy.asarray(variance, dtype=numpy.float32)
+    n = int(cnt.sum())
+    n32 = numpy.float32(n)
+    reci_count_all = numpy.float32(1.0) / n32
+    # ReduceSum 按 rank 维（axis=0）在 float32 内累加
+    sum_all = numpy.sum(ts, axis=0, dtype=numpy.float32)
+    square_sum_all = numpy.sum(tss, axis=0, dtype=numpy.float32)
+    batch_mean = (sum_all * reci_count_all).astype(numpy.float32)
+    batch_mean_sq = (batch_mean * batch_mean).astype(numpy.float32)
+    batch_square_mean = (square_sum_all * reci_count_all).astype(numpy.float32)
+    batch_var = (batch_square_mean - batch_mean_sq).astype(numpy.float32)
+    eps32 = numpy.float32(eps)
+    batch_invstd = (numpy.float32(1.0)
+                    / numpy.sqrt((batch_var + eps32).astype(numpy.float32))).astype(numpy.float32)
+    momentum32 = numpy.float32(momentum)
+    one_sub_momentum = numpy.float32(1.0) - momentum32
+    rm_out = (one_sub_momentum * rm + momentum32 * batch_mean).astype(numpy.float32)
     if n > 1:
-        unbiased = batch_var * (n / (n - 1.0))
+        inv_count_all_mom = ((n32 / (n32 - numpy.float32(1.0))) * momentum32).astype(numpy.float32)
+        rv_out = (batch_var * inv_count_all_mom
+                  + one_sub_momentum * rv).astype(numpy.float32)
     else:
-        unbiased = numpy.full_like(batch_var, numpy.nan)
-    rv_out = (1.0 - float(momentum)) * rv + float(momentum) * unbiased
+        rv_out = numpy.full_like(batch_var, numpy.nan)
     out_dtypes = kwargs.get("output_dtypes") or ()
 
     def _dt(i, fallback):
