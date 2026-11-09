@@ -52,8 +52,7 @@ public:
             .DynamicRankSupportFlag(true)   // x rank 0~8，y rank 由 attr shape 决定
             .DynamicShapeSupportFlag(true)  // 动态 shape 场景算子
             .NeedCheckSupportFlag(false)    // dtype/attr 约束由 host 侧 tiling 校验
-            .PrecisionReduceFlag(false)     // 纯 int64 元数据搬运，无浮点通路
-            .ExtendCfgInfo("opFile.value", "update_tensor_desc_apt");
+            .PrecisionReduceFlag(false);    // 纯 int64 元数据搬运，无浮点通路
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
