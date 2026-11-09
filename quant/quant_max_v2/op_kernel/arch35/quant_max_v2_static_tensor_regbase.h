@@ -58,6 +58,7 @@ private:
     constexpr static int32_t Y_BUFFER_NUM = 2;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
+    constexpr static uint16_t MAX_READY_FLAG = 14;
     constexpr static int64_t ALIGN_BYTES = 32;
     constexpr static int64_t VF_BYTES = platform::GetVRegSize();
     constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float); // 8
@@ -151,6 +152,7 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
 {
     if (coreIdx_ >= actualCoreNum_) {
+        CrossCoreSetFlag<0, PIPE_MTE3>(MAX_READY_FLAG);
         return;
     }
 
@@ -197,12 +199,6 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
             CopyOutY(prevLen, coreStart + prev * ubFactor);
         }
     }
-    const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
-    for (int64_t i = drainFrom; i < tileCount; ++i) {
-        const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-        CopyOutY(drainLen, coreStart + i * ubFactor);
-    }
-
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
     int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -211,13 +207,21 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
 
-    // Drain the copy-out before SyncAll (KERNEL-10 WAR hazard on maxBuf_).
+    // Complete the local max read before the merge VF can overwrite maxBuf_.
     int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
     SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
     WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
     int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
     SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
     WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+    // Publish the core maximum before draining the final output tile.
+    // The flag is ordered on MTE3, and maxBuf_ reuse remains protected above.
+    CrossCoreSetFlag<0, PIPE_MTE3>(MAX_READY_FLAG);
+    const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
+    for (int64_t i = drainFrom; i < tileCount; ++i) {
+        const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+        CopyOutY(drainLen, coreStart + i * ubFactor);
+    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -271,6 +275,8 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::CopyOutY(
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::MergeAmax()
 {
+    // All launched cores participate, including cores without input.
+    CrossCoreWaitFlag<0, PIPE_MTE2>(MAX_READY_FLAG);
     // Scene 2 fixed path: G==1 single-group reduction over the core maxima.
     if (coreIdx_ >= 1) {
         return;
