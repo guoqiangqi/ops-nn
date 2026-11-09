@@ -31,6 +31,10 @@ constexpr int32_t BLOCK_SIZE = 32;
 constexpr int32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t REPEAT_SIZE = 256;
 constexpr uint16_t FOUR_UNFOLD = 4;
+constexpr uint32_t TBUF_POOL_DEPTH = 16;
+// Dispatcher mask bits: bit0 = weight present, bit1 = linear_beta active.
+constexpr int32_t MASK_HAS_WEIGHT = 0b01;
+constexpr int32_t MASK_HAS_LINEAR_BETA = 0b10;
 
 __aicore__ inline int32_t CeilDiv(int32_t a, int b)
 {
@@ -48,15 +52,6 @@ __aicore__ inline int64_t CeilDiv(int64_t a, int64_t b)
         return a;
     }
     return (a + b - 1) / b;
-}
-
-__aicore__ inline int32_t CeilAlign(int32_t a, int b) { return CeilDiv(a, b) * b; }
-
-template <typename T>
-__aicore__ inline int32_t RoundUp(int32_t num)
-{
-    int32_t elemNum = BLOCK_SIZE / sizeof(T);
-    return CeilAlign(num, elemNum);
 }
 
 template <typename T>
@@ -235,11 +230,11 @@ __aicore__ inline void SituGluGroupDispatcher(const LocalTensor<T>& yLocal, cons
                                               uint16_t curRowNum, uint32_t curColNum, float beta, float linearBeta,
                                               int32_t maskBit)
 {
-    if (maskBit == 0b00) {
+    if (maskBit == 0) {
         VFSitu<T, false, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
-    } else if (maskBit == 0b01) {
+    } else if (maskBit == MASK_HAS_WEIGHT) {
         VFSitu<T, true, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
-    } else if (maskBit == 0b10) {
+    } else if (maskBit == MASK_HAS_LINEAR_BETA) {
         VFSitu<T, false, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
     } else {
         VFSitu<T, true, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
@@ -265,7 +260,7 @@ __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubu
         Add(sum, sum, x, pregMain);
     }
     Reduce<ReduceType::SUM>(sum, sum, pregMain);
-    if (withUbReduce) {
+    if constexpr (withUbReduce) {
         RegTensor<T> origin;
         LoadAlign(origin, yLocalAddr);
         Add(sum, sum, origin, pregMerge);
@@ -313,7 +308,7 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
     Add(sum2, sum2, sum3, pregMain);
     Add(sum0, sum0, sum2, pregMain);
     Reduce<ReduceType::SUM>(sum0, sum0, pregMain);
-    if (withUbReduce) {
+    if constexpr (withUbReduce) {
         RegTensor<T> origin;
         LoadAlign(origin, yLocalAddr);
         Add(sum0, sum0, origin, pregMerge);
@@ -385,9 +380,14 @@ __aicore__ inline void SetGroupIndexBlockTiling(const SituGluGroupTilingData* ti
         return;
     }
 
-    rowOfFormerBlock = CeilDiv(realBs, static_cast<int64_t>(tilingData->coreNumAll));
-    usedCoreNums = CeilDiv(realBs, rowOfFormerBlock) < tilingData->coreNumAll ? CeilDiv(realBs, rowOfFormerBlock) :
-                                                                                tilingData->coreNumAll;
+    // Split over the block count actually launched (GetBlockNum()), not tilingData->coreNum.
+    // Host sets blockDim = coreNum, but the runtime may enable fewer blocks (core limiting /
+    // fused scheduling); rows assigned to blocks that do not exist would be silently skipped.
+    // This also keeps the core-count source identical to SetDefaultBlockTiling.
+    const int64_t blockNum = static_cast<int64_t>(GetBlockNum());
+    rowOfFormerBlock = CeilDiv(realBs, blockNum);
+    int64_t blocksNeeded = CeilDiv(realBs, rowOfFormerBlock);
+    usedCoreNums = blocksNeeded < blockNum ? blocksNeeded : blockNum;
     rowOfTailBlock = realBs - (usedCoreNums - 1) * rowOfFormerBlock;
 
     rowLoopOfFormerBlock = CeilDiv(rowOfFormerBlock, tilingData->rowFactor);
@@ -410,36 +410,50 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
                                                int64_t& tailRowFactorOfTailBlock)
 {
     // Follow the host-side presence decision: a non-null pointer with a null shape is treated as
-    // absent by Tiling (no gLoop/gFactor), so the kernel must take the default path instead of
-    // reading an uninitialized group sum.
-    if (tilingData->hasGroupIndex == 0 || groupIndex == nullptr) {
+    // absent by Tiling (no groupIndexLoop/groupIndexFactor), so the kernel must take the default
+    // path instead of reading an uninitialized group sum.
+    if (tilingData->hasGroupIndex == 0) {
         SetDefaultBlockTiling(tilingData, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
                               rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
         return;
     }
+    if (groupIndex == nullptr) {
+        // Tiling said group_index is present but the runtime pointer is null (inconsistent state).
+        // Do not fall back to GetBlockNum(): with group_index the blockDim equals coreNum while the
+        // row tiling is based on usedCoreNums, so treating all blocks as active would read/write
+        // past bs. Compute nothing instead of risking an out-of-bounds access.
+        usedCoreNums = 0;
+        return;
+    }
 
     groupIndexGm.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
-    tBufPool.InitBuffer(groupIndexQue, DOUBLE_BUFFER_NUM, RoundUp<int64_t>(tilingData->gFactor) * sizeof(int64_t));
+    tBufPool.InitBuffer(groupIndexQue, DOUBLE_BUFFER_NUM,
+                        RoundUp<int64_t>(tilingData->groupIndexFactor) * sizeof(int64_t));
     tBufPool.InitBuffer(groupIndexSumBuf, BLOCK_SIZE);
     groupSumLocal = groupIndexSumBuf.Get<int64_t>();
-    for (int64_t idx = 0; idx < tilingData->gLoop; idx++) {
-        int64_t curGFactor = (idx == tilingData->gLoop - 1) ? tilingData->tailGFactor : tilingData->gFactor;
+    // Ascend950 provides Mutex; use it for the V->S edge instead of SetFlag/WaitFlag<V_S>.
+    MutexID mutexId = AscendC::AllocMutexID();
+    AscendC::Mutex::Lock<PIPE_V>(mutexId);
+    for (int64_t idx = 0; idx < tilingData->groupIndexLoop; idx++) {
+        int64_t curGroupIndexFactor = (idx == tilingData->groupIndexLoop - 1) ? tilingData->tailGroupIndexFactor :
+                                                                                tilingData->groupIndexFactor;
         LocalTensor<int64_t> groupIndexLocal = groupIndexQue.template AllocTensor<int64_t>();
-        CopyIn(groupIndexGm[idx * tilingData->gFactor], groupIndexLocal, 1, curGFactor);
+        CopyIn(groupIndexGm[idx * tilingData->groupIndexFactor], groupIndexLocal, 1, curGroupIndexFactor);
         groupIndexQue.template EnQue(groupIndexLocal);
         groupIndexLocal = groupIndexQue.template DeQue<int64_t>();
         if (idx == 0) {
-            VFProcessGroupIndex<int64_t, false>(groupSumLocal, groupIndexLocal, curGFactor);
+            VFProcessGroupIndex<int64_t, false>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
         } else {
-            VFProcessGroupIndex<int64_t, true>(groupSumLocal, groupIndexLocal, curGFactor);
+            VFProcessGroupIndex<int64_t, true>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
         }
         groupIndexQue.template FreeTensor(groupIndexLocal);
     }
-    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventId);
-    WaitFlag<HardEvent::V_S>(eventId);
+    AscendC::Mutex::Unlock<PIPE_V>(mutexId);
+    AscendC::Mutex::Lock<PIPE_S>(mutexId);
     int64_t groupSum = groupSumLocal.GetValue(0);
-    int64_t realBs = groupSum > tilingData->dimBatchSize ? tilingData->dimBatchSize : groupSum;
+    AscendC::Mutex::Unlock<PIPE_S>(mutexId);
+    AscendC::ReleaseMutexID(mutexId);
+    int64_t realBs = groupSum > tilingData->bs ? tilingData->bs : groupSum;
     SetGroupIndexBlockTiling(tilingData, realBs, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
                              rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
     tBufPool.Reset();
@@ -465,80 +479,85 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y,
                                 const SituGluGroupTilingData* tilingDataPtr, TPipe* pipePtr)
     {
-        pipe = pipePtr;
-        tilingData = tilingDataPtr;
+        pipe_ = pipePtr;
+        tilingData_ = tilingDataPtr;
 
         xGm.SetGlobalBuffer((__gm__ T*)x);
         yGm.SetGlobalBuffer((__gm__ T*)y);
 
-        pipe->InitBufPool(tBufPool, tilingData->ubSize);
-        ProcessGroupIndexTiling(groupIndex, tilingData, tBufPool, groupIndexQue, groupIndexSumBuf, groupIndexGm,
-                                groupSumLocal, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
-                                rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
+        pipe_->InitBufPool(tBufPool, tilingData_->ubSize);
+        ProcessGroupIndexTiling(groupIndex, tilingData_, tBufPool, groupIndexQue, groupIndexSumBuf, groupIndexGm,
+                                groupSumLocal, usedCoreNums_, rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_,
+                                rowLoopOfTailBlock_, tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
 
-        // Follow the Tiling decision strictly: Tiling sets hasWeight only when the weight shape is
-        // present and included in the UB budget. Do not additionally gate on the pointer, otherwise
-        // a present-but-null pointer would silently drop the per-row scaling instead of failing loudly.
-        if (tilingData->hasWeight != 0) {
+        // Follow the Tiling decision: Tiling sets hasWeight only when the weight shape is present
+        // and included in the UB budget. The kernel still guards the pointer so an inconsistent
+        // present-but-null weight can never reach DataCopyPad with a null GM address.
+        if (tilingData_->hasWeight != 0) {
+            if (weight == nullptr) {
+                // Deterministic no-op instead of reading from a null GM address.
+                usedCoreNums_ = 0;
+                return;
+            }
             hasWeight_ = true;
             weightGm.SetGlobalBuffer((__gm__ float*)weight);
-            tBufPool.InitBuffer(weightQue, DOUBLE_BUFFER_NUM, RoundUp<float>(tilingData->rowFactor) * sizeof(float));
+            tBufPool.InitBuffer(weightQue, DOUBLE_BUFFER_NUM, RoundUp<float>(tilingData_->rowFactor) * sizeof(float));
         }
 
         tBufPool.InitBuffer(gateQue, DOUBLE_BUFFER_NUM,
-                            tilingData->rowFactor * RoundUp<T>(tilingData->dFactor) * sizeof(T));
+                            tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor) * sizeof(T));
         tBufPool.InitBuffer(upQue, DOUBLE_BUFFER_NUM,
-                            tilingData->rowFactor * RoundUp<T>(tilingData->dFactor) * sizeof(T));
+                            tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor) * sizeof(T));
         tBufPool.InitBuffer(yQue, DOUBLE_BUFFER_NUM,
-                            tilingData->rowFactor * RoundUp<T>(tilingData->dFactor) * sizeof(T));
-        hasLinearBeta_ = (tilingData->linearBeta > 0.0f);
+                            tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor) * sizeof(T));
+        hasLinearBeta_ = (tilingData_->linearBeta > 0.0f);
         // activateLeft == 1: gate is the front half [0, splitD); otherwise gate is the back half.
-        gateHalfOffset_ = (tilingData->activateLeft == 1) ? 0 : tilingData->splitD;
-        upHalfOffset_ = (tilingData->activateLeft == 1) ? tilingData->splitD : 0;
+        gateHalfOffset_ = (tilingData_->activateLeft == 1) ? 0 : tilingData_->splitD;
+        upHalfOffset_ = (tilingData_->activateLeft == 1) ? tilingData_->splitD : 0;
     }
 
     __aicore__ inline void Process()
     {
-        if (tilingData->dimBatchSize == 0 || tilingData->splitD == 0) {
+        if (tilingData_->bs == 0 || tilingData_->splitD == 0) {
             // Empty input (zero row count or zero cut-dim extent): nothing to compute.
             return;
         }
-        if (GetBlockIdx() >= usedCoreNums) {
+        if (GetBlockIdx() >= usedCoreNums_) {
             return;
         }
         int64_t curBlockIdx = GetBlockIdx();
-        int64_t rowOuterLoop = (curBlockIdx == usedCoreNums - 1) ? rowLoopOfTailBlock : rowLoopOfFormerBlock;
-        int64_t tailRowFactor = (curBlockIdx == usedCoreNums - 1) ? tailRowFactorOfTailBlock :
-                                                                    tailRowFactorOfFormerBlock;
-        int64_t rowGmBase = curBlockIdx * rowOfFormerBlock;
-        int64_t gateGmBaseOffset = rowGmBase * tilingData->dim2H + gateHalfOffset_;
-        int64_t upGmBaseOffset = rowGmBase * tilingData->dim2H + upHalfOffset_;
-        int64_t yGmBaseOffset = rowGmBase * tilingData->splitD;
+        int64_t rowOuterLoop = (curBlockIdx == usedCoreNums_ - 1) ? rowLoopOfTailBlock_ : rowLoopOfFormerBlock_;
+        int64_t tailRowFactor = (curBlockIdx == usedCoreNums_ - 1) ? tailRowFactorOfTailBlock_ :
+                                                                     tailRowFactorOfFormerBlock_;
+        int64_t rowGmBase = curBlockIdx * rowOfFormerBlock_;
+        int64_t gateGmBaseOffset = rowGmBase * tilingData_->d + gateHalfOffset_;
+        int64_t upGmBaseOffset = rowGmBase * tilingData_->d + upHalfOffset_;
+        int64_t yGmBaseOffset = rowGmBase * tilingData_->splitD;
         int64_t weightGmBaseOffset = rowGmBase;
         for (int64_t rowOuterIdx = 0; rowOuterIdx < rowOuterLoop; rowOuterIdx++) {
-            int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : tilingData->rowFactor;
+            int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : tilingData_->rowFactor;
             if (hasWeight_) {
                 weightLocal = weightQue.template AllocTensor<float>();
-                CopyIn(weightGm[weightGmBaseOffset + rowOuterIdx * tilingData->rowFactor], weightLocal, 1,
+                CopyIn(weightGm[weightGmBaseOffset + rowOuterIdx * tilingData_->rowFactor], weightLocal, 1,
                        curRowFactor);
                 weightQue.template EnQue(weightLocal);
                 weightLocal = weightQue.template DeQue<float>();
             }
 
-            for (int64_t dLoopIdx = 0; dLoopIdx < tilingData->dLoop; dLoopIdx++) {
-                int64_t curDFactor = (dLoopIdx == tilingData->dLoop - 1) ? tilingData->tailDFactor :
-                                                                           tilingData->dFactor;
-                int64_t xBaseOffset = rowOuterIdx * tilingData->rowFactor * tilingData->dim2H +
-                                      dLoopIdx * tilingData->dFactor;
+            for (int64_t dLoopIdx = 0; dLoopIdx < tilingData_->dLoop; dLoopIdx++) {
+                int64_t curDFactor = (dLoopIdx == tilingData_->dLoop - 1) ? tilingData_->tailDFactor :
+                                                                            tilingData_->dFactor;
+                int64_t xBaseOffset = rowOuterIdx * tilingData_->rowFactor * tilingData_->d +
+                                      dLoopIdx * tilingData_->dFactor;
                 gateLocal = gateQue.template AllocTensor<T>();
                 CopyIn(xGm[gateGmBaseOffset + xBaseOffset], gateLocal, curRowFactor, curDFactor,
-                       tilingData->dim2H - curDFactor);
+                       tilingData_->d - curDFactor);
                 gateQue.template EnQue(gateLocal);
                 gateLocal = gateQue.template DeQue<T>();
 
                 upLocal = upQue.template AllocTensor<T>();
                 CopyIn(xGm[upGmBaseOffset + xBaseOffset], upLocal, curRowFactor, curDFactor,
-                       tilingData->dim2H - curDFactor);
+                       tilingData_->d - curDFactor);
                 upQue.template EnQue(upLocal);
                 upLocal = upQue.template DeQue<T>();
 
@@ -552,9 +571,9 @@ public:
                 yQue.template EnQue(yLocal);
                 yLocal = yQue.template DeQue<T>();
                 CopyOut(yLocal,
-                        yGm[yGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
-                            dLoopIdx * tilingData->dFactor],
-                        curRowFactor, curDFactor, tilingData->splitD - curDFactor);
+                        yGm[yGmBaseOffset + rowOuterIdx * tilingData_->rowFactor * tilingData_->splitD +
+                            dLoopIdx * tilingData_->dFactor],
+                        curRowFactor, curDFactor, tilingData_->splitD - curDFactor);
                 yQue.template FreeTensor(yLocal);
             }
             if (hasWeight_) {
@@ -563,17 +582,19 @@ public:
         }
     }
 
-    __aicore__ inline void ComputeVf(LocalTensor<T>& yLocal, LocalTensor<T>& gateLocal, LocalTensor<T>& upLocal,
-                                     LocalTensor<float>& weightLocal, int64_t curRowFactor, int64_t curDFactor)
+    __aicore__ inline void ComputeVf(const LocalTensor<T>& yLocal, const LocalTensor<T>& gateLocal,
+                                     const LocalTensor<T>& upLocal, const LocalTensor<float>& weightLocal,
+                                     int64_t curRowFactor, int64_t curDFactor)
     {
-        int32_t maskBit = (hasLinearBeta_ ? 0b10 : 0b00) | (hasWeight_ ? 0b01 : 0b00);
+        int32_t maskBit = (hasLinearBeta_ ? MASK_HAS_LINEAR_BETA : 0) | (hasWeight_ ? MASK_HAS_WEIGHT : 0);
         SituGluGroupDispatcher<T>(yLocal, gateLocal, upLocal, weightLocal, static_cast<uint16_t>(curRowFactor),
-                                  static_cast<uint32_t>(curDFactor), tilingData->beta, tilingData->linearBeta, maskBit);
+                                  static_cast<uint32_t>(curDFactor), tilingData_->beta, tilingData_->linearBeta,
+                                  maskBit);
     }
 
 private:
-    TPipe* pipe;
-    const SituGluGroupTilingData* tilingData;
+    TPipe* pipe_;
+    const SituGluGroupTilingData* tilingData_;
     GlobalTensor<T> xGm;
     GlobalTensor<T> yGm;
     GlobalTensor<float> weightGm;
@@ -586,7 +607,7 @@ private:
 
     TQue<QuePosition::VECIN, 1> groupIndexQue;
     TBuf<QuePosition::VECCALC> groupIndexSumBuf;
-    TBufPool<QuePosition::VECCALC, 16> tBufPool;
+    TBufPool<QuePosition::VECCALC, TBUF_POOL_DEPTH> tBufPool;
 
     LocalTensor<T> gateLocal;
     LocalTensor<T> upLocal;
@@ -600,13 +621,13 @@ private:
     int64_t gateHalfOffset_ = 0;
     int64_t upHalfOffset_ = 0;
 
-    int64_t tailRowFactorOfTailBlock = 0;
-    int64_t tailRowFactorOfFormerBlock = 0;
-    int64_t rowLoopOfTailBlock = 0;
-    int64_t rowLoopOfFormerBlock = 0;
-    int64_t usedCoreNums = 0;
-    int64_t rowOfFormerBlock = 0;
-    int64_t rowOfTailBlock = 0;
+    int64_t tailRowFactorOfTailBlock_ = 0;
+    int64_t tailRowFactorOfFormerBlock_ = 0;
+    int64_t rowLoopOfTailBlock_ = 0;
+    int64_t rowLoopOfFormerBlock_ = 0;
+    int64_t usedCoreNums_ = 0;
+    int64_t rowOfFormerBlock_ = 0;
+    int64_t rowOfTailBlock_ = 0;
 };
 
 } // namespace SituGluGroupOp

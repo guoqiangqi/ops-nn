@@ -17,16 +17,15 @@
 
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
-#include "util/math_util.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(SituGluGroupTilingData)
-TILING_DATA_FIELD_DEF(int64_t, coreNumAll);
-TILING_DATA_FIELD_DEF(int64_t, dimBatchSize);
-TILING_DATA_FIELD_DEF(int64_t, dim2H);
+TILING_DATA_FIELD_DEF(int64_t, coreNum);
+TILING_DATA_FIELD_DEF(int64_t, bs);
+TILING_DATA_FIELD_DEF(int64_t, d);
 TILING_DATA_FIELD_DEF(int64_t, splitD);
 TILING_DATA_FIELD_DEF(int64_t, rowOfFormerBlock);
 TILING_DATA_FIELD_DEF(int64_t, rowOfTailBlock);
@@ -41,11 +40,11 @@ TILING_DATA_FIELD_DEF(int64_t, tailDFactor);
 TILING_DATA_FIELD_DEF(float, beta);
 TILING_DATA_FIELD_DEF(float, linearBeta);
 TILING_DATA_FIELD_DEF(int64_t, activateLeft);
-TILING_DATA_FIELD_DEF(int64_t, g);
+TILING_DATA_FIELD_DEF(int64_t, groupIndexElemNum);
 TILING_DATA_FIELD_DEF(int64_t, ubSize);
-TILING_DATA_FIELD_DEF(int64_t, gLoop);
-TILING_DATA_FIELD_DEF(int64_t, gFactor);
-TILING_DATA_FIELD_DEF(int64_t, tailGFactor);
+TILING_DATA_FIELD_DEF(int64_t, groupIndexLoop);
+TILING_DATA_FIELD_DEF(int64_t, groupIndexFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailGroupIndexFactor);
 // Presence flags decided by Tiling. The kernel must follow these instead of only testing the
 // input pointers: if an optional descriptor exists but its shape is null, Tiling treats it as
 // absent and excludes it from the UB budget, so the kernel must not enter that path either.
@@ -56,7 +55,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(SituGluGroup, SituGluGroupTilingData)
 
 // Intentionally empty: platform parameters (coreNum/ubSize) are queried directly in Tiling
-// instead of being passed through CompileInfo (HOST-4).
+// instead of being passed through CompileInfo.
 struct SituGluGroupCompileInfo {};
 
 ge::graphStatus Tiling4SituGluGroupArch35(gert::TilingContext* context);

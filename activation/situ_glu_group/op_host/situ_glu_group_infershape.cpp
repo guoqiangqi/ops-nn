@@ -10,7 +10,7 @@
 
 /*!
  * \file situ_glu_group_infershape.cpp
- * \brief
+ * \brief InferShape for SituGluGroup: y equals x with the dim axis halved.
  */
 
 #include <string>
@@ -30,7 +30,7 @@ const size_t SPLIT_NUM = 2;
 namespace ops {
 static ge::graphStatus InferShapeForSituGluGroup(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSituGluGroup");
+    OP_LOGD(context->GetNodeName(), "Start InferShape for SituGluGroup");
     auto xShape = context->GetInputShape(GLU_IN_X);
     OPS_CHECK_NULL_WITH_CONTEXT(context, xShape);
     auto yShape = context->GetOutputShape(GLU_OUT_Y);
@@ -55,9 +55,9 @@ static ge::graphStatus InferShapeForSituGluGroup(gert::InferShapeContext* contex
                                                   std::to_string(xShape->GetDimNum() - 1) + "]");
         return GRAPH_FAILED;
     }
-    OP_LOGD(context->GetNodeName(), "Begin to generate yShape");
+    OP_LOGD(context->GetNodeName(), "Start generating yShape");
     *yShape = *xShape;
-    // dynamic shape
+    // Dynamic shape.
     if (xShape->GetDim(splitDim) == -1) {
         return ge::GRAPH_SUCCESS;
     }
@@ -68,10 +68,10 @@ static ge::graphStatus InferShapeForSituGluGroup(gert::InferShapeContext* contex
     }
 
     yShape->SetDim(splitDim, xShape->GetDim(splitDim) / SPLIT_NUM);
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeForSituGluGroup");
+    OP_LOGD(context->GetNodeName(), "Finish InferShape for SituGluGroup");
     return ge::GRAPH_SUCCESS;
 }
 
-// InferDataType is implemented in op_graph/situ_glu_group_graph_infer.cpp (HOST-1).
+// InferDataType is implemented in op_graph/situ_glu_group_graph_infer.cpp.
 IMPL_OP_INFERSHAPE(SituGluGroup).InferShape(InferShapeForSituGluGroup);
 } // namespace ops

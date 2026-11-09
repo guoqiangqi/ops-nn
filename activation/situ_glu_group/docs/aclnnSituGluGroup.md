@@ -345,7 +345,7 @@ aclnnStatus aclnnSituGluGroup(
 - 确定性说明：aclnnSituGluGroup默认确定性实现。
 - 本接口当前仅在Ascend 950PR/950DT系列产品上实现，其他产品不支持。
 - beta必须为非零值，传入0会返回参数校验失败；weightOptional、groupIndexOptional为可选输入，不传时置nullptr。
-- groupIndexOptional传入时，元素值必须大于等于0且sum必须大于0；仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
+- groupIndexOptional传入时，元素值必须大于等于0且sum必须大于0；仅前realBs行写出，其余行内容未定义，调用方需自行掩码。若传入负值或sum溢出int64，行为未定义：接口不返回错误，可能整次调用不写出任何行。
 
 ## 调用示例
 

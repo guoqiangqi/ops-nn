@@ -10,7 +10,7 @@
 
 /*!
  * \file situ_glu_group_def.cpp
- * \brief
+ * \brief OpDef registration for SituGluGroup (x/weight/group_index -> y, ascend950).
  */
 #include <register/op_def_registry.h>
 

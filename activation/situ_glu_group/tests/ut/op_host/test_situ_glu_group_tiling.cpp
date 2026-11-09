@@ -185,6 +185,33 @@ TEST_F(SituGluGroupTilingTest, tiling_group_index_valid)
     ExecuteTilingCase(tc);
 }
 
+TEST_F(SituGluGroupTilingTest, tiling_weight_and_group_index)
+{
+    SituGluGroupTilingCase tc;
+    tc.hasWeight = true;
+    tc.hasGroupIndex = true;
+    ExecuteTilingCase(tc);
+}
+
+// group_index above one UB chunk: exercises the multi-chunk search and the 16-element
+// down-alignment branch of CalcGroupIndexTiling (groupIndexLoop > 1).
+TEST_F(SituGluGroupTilingTest, tiling_group_index_multichunk)
+{
+    SituGluGroupTilingCase tc;
+    tc.hasGroupIndex = true;
+    tc.groupIndexShape = {{20001}, {20001}};
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupTilingTest, tiling_error_empty_group_index)
+{
+    SituGluGroupTilingCase tc;
+    tc.hasGroupIndex = true;
+    tc.groupIndexShape = {{0}, {0}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
 TEST_F(SituGluGroupTilingTest, tiling_dim_non_last)
 {
     // dim=1: rows = 8, d = 128*8192, weight element count = 8.

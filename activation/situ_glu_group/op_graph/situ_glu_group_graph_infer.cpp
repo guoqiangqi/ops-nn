@@ -10,20 +10,18 @@
 
 /*!
  * \file situ_glu_group_graph_infer.cpp
- * \brief InferDataType for SituGluGroup (must live in op_graph, see HOST-1).
+ * \brief InferDataType for SituGluGroup (must live in op_graph).
  */
 
-#include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "log/log.h"
 
 using namespace ge;
 
 namespace ops {
 ge::graphStatus InferDataTypeForSituGluGroup(gert::InferDataTypeContext* context)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const ge::DataType dtype = context->GetInputDataType(0);
     return context->SetOutputDataType(0, dtype);
 }

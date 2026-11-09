@@ -10,7 +10,7 @@
 
 /*!
  * \file situ_glu_group_proto.h
- * \brief
+ * \brief SituGluGroup prototype (SiTU-gated linear unit with optional weight / group_index).
  */
 #ifndef OPS_BUILT_IN_OP_PROTO_INC_SITU_GLU_GROUP_PROTO_H_
 #define OPS_BUILT_IN_OP_PROTO_INC_SITU_GLU_GROUP_PROTO_H_
