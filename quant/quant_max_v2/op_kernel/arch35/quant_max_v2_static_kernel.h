@@ -41,6 +41,8 @@ __aicore__ inline void RunStaticTensorKernel(const QuantMaxV2TilingData* tilingD
     op.Init(x, scale, groupList, y, amax, yScale, workspace);
     op.Process();
     SyncAll();
+    op.PrefetchAmax();
+    op.DrainTailY();
     op.MergeAmax();
 }
 
