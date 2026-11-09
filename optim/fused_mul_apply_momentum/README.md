@@ -45,7 +45,7 @@
 | var | 输入 | 待更新的模型参数，对应公式中 var<sub>t-1</sub>。 | FLOAT、FLOAT16 | ND |
 | accum | 输入 | 动量累积器，对应公式中 accum<sub>t-1</sub>。shape 与 var 一致。 | FLOAT、FLOAT16 | ND |
 | lr | 输入 | 学习率，对应公式中 η，标量。 | FLOAT、FLOAT16 | ND |
-| x1 | 输入 | 梯度张量，对应公式中 x<sub>1</sub>。shape 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| x1 | 输入 | 梯度张量，对应公式中 x<sub>1</sub>。shape 需与 var、accum 按 ND 广播规则兼容，已验证 [1,3] 可广播至 var 的 [2,3]。 | FLOAT、FLOAT16 | ND |
 | momentum | 输入 | 动量系数，对应公式中 m，标量，典型值 0.9。 | FLOAT、FLOAT16 | ND |
 | x2 | 输入 | 梯度缩放因子，对应公式中 x<sub>2</sub>，标量。 | FLOAT、FLOAT16 | ND |
 | use_nesterov | 属性 | <ul><li>Nesterov 模式开关。</li><li>默认值为 false。</li></ul> | BOOL | - |
@@ -55,7 +55,7 @@
 
 ## 约束说明
 
-- var、accum、x1 三个 Tensor 的 shape 和数据类型必须完全一致。
+- var 和 accum 的 shape 必须完全一致；x1 的 shape 需与 var、accum 按 ND 广播规则兼容；var、accum、x1 的数据类型必须完全一致。
 - lr、momentum、x2 为标量（shape [1]），数据类型必须与 Tensor 的数据类型一致。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16，以保证长期训练中动量累积器的精度。
 - use_locking 属性为 TensorFlow 兼容保留，Ascend C 实现中不使用。
