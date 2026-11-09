@@ -42,10 +42,8 @@ indices in the order given in index.
 */
 REG_OP(IndexFillD)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_BF16, DT_BOOL}))
-    .INPUT(assist1,
-           TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_BF16, DT_BOOL}))
-    .INPUT(assist2,
-           TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_BF16, DT_BOOL}))
+    .INPUT(assist1, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_BF16, DT_BOOL}))
+    .INPUT(assist2, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_BF16, DT_BOOL}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_BF16, DT_BOOL}))
     .REQUIRED_ATTR(dim, Int)
     .OP_END_FACTORY_REG(IndexFillD)
