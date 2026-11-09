@@ -102,6 +102,33 @@ inline static const std::string& GetReductionStr(int64_t reduction)
     }
 }
 
+// 空输入且 reduction!=none 时，out 为 broadcast 后去掉第 0 轴的形状，可能非空（如 {0,3} -> {3}）。
+// 需对 out 整体填充标准值：mean 填 NAN、sum 填 0；0 维标量按 {1} 处理，兼容 0 元素张量。
+inline static aclnnStatus FillEmptyReducedOut(aclTensor* out, float val, aclOpExecutor* executor)
+{
+    FVector<int64_t> fillShape;
+    size_t dimNum = out->GetViewShape().GetDimNum();
+    if (dimNum == 0) {
+        fillShape.push_back(1);
+    } else {
+        for (size_t idx = 0; idx < dimNum; idx++) {
+            fillShape.push_back(out->GetViewShape().GetDim(idx));
+        }
+    }
+    auto dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
+    CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
+    CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    FVector<float> valVector = {val};
+    auto valTensor = executor->ConvertToTensor(valVector.data(), valVector.size(), out->GetDataType());
+    CHECK_RET(valTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto fillOut = l0op::Fill(dims, valTensor, shapeArray, executor);
+    CHECK_RET(fillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto viewCopyResult = l0op::ViewCopy(fillOut, out, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction,
                                             aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
@@ -117,8 +144,16 @@ aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTens
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (self->IsEmpty() || target->IsEmpty()) {
-        // 根据实际支持情况补充
-        *workspaceSize = 0;
+        // reduction=none 时 out 恒为空（broadcast 含 0 维），无需写入；
+        // reduction=mean/sum 时 out 可能非空，需按语义填充，避免返回成功但输出未初始化。
+        if (reduction == REDUCTION_MEAN_NUM) {
+            ret = FillEmptyReducedOut(out, NAN, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        } else if (reduction == REDUCTION_SUM_NUM) {
+            ret = FillEmptyReducedOut(out, 0, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
