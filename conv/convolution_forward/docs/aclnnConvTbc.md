@@ -211,7 +211,7 @@ aclnnStatus aclnnConvTbc(
   <tr><td align="left">weight的dim不为3。</td></tr>
   <tr><td align="left">bias的dim不为1。</td></tr>
   <tr><td align="left">self的第二个维度值不等于weight的第二个维度值。</td></tr>
-  <tr><td align="left">bias的维度不等于weight的第一个维度。</td></tr>
+  <tr><td align="left">bias的长度不等于weight的输出通道数C<sub>out</sub>（即weight的第三个维度）。</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>
   <td align="left">561103</td>
