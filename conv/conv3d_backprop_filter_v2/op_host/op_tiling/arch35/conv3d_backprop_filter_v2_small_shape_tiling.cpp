@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the License).
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_filter_v2_small_shape_tiling.cpp
- * \brief 小shape模板tiling实现，设计文档见 docs/Conv3DBackpropFilterV2SmallShapeDesign.md
+ * \brief 小shape模板tiling实现
  */
 #include "conv3d_backprop_filter_v2_small_shape_tiling.h"
 
@@ -162,6 +162,9 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
     }
     // 通用tiling为满足L1/LOAD3D限制可能切kernel或切W，均破坏“每核单轮搬入”，回退streamk
     if (blockTiling_.isSplitKernelHW || blockTiling_.splitWo != runInfo_.wo) {
+        OP_LOGD(opName_,
+                "The split kernel[%u] or splitWo[%u] != wo[%u] scenario cannot be admitted small shape tiling.",
+                blockTiling_.isSplitKernelHW, blockTiling_.splitWo, runInfo_.wo);
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -169,12 +172,16 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
 
     uint64_t totalCnt = CalTotalCnt();
     if (totalCnt > platformInfo_.core_num) {
+        OP_LOGD(opName_, "The totalCnt[%u] > core_num[%u] scenario cannot be admitted small shape tiling.", totalCnt,
+                platformInfo_.core_num);
         return ge::GRAPH_PARAM_INVALID;
     }
 
     // kernel精简实现要求singleCoreN==baseN（核内无n子块迭代、fixpipe走Normal单路径）：
     // baseN须为hk*wk*16整倍，否则回退streamk
     if (blockTiling_.blockBaseN % (runInfo_.kh * runInfo_.kw * BLOCK_CUBE) != 0) {
+        OP_LOGD(opName_, "The baseN[%u] '%' 16khkw != 0 scenario cannot be admitted small shape tiling.",
+                blockTiling_.blockBaseN);
         return ge::GRAPH_PARAM_INVALID;
     }
 

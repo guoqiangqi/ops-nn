@@ -73,26 +73,17 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         return;
     }
 
-    // 小shape模板：核间不切K、每核单轮搬入/计算/搬出、核内无GM累加，无workspace；
-    // 保守保留输出清零（atomic写依赖），入口user1无要求
-    if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE) {
-        Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
-        opInitOutput.Init(y, &tilingData);
-        opInitOutput.Process();
-        opInitOutput.Destroy();
-
-        Conv3dDwBasicBlockSmallShape<DTYPE_X> op;
-        op.Init(x, out_backprop, y, &tilingData);
-        op.Process();
-        return;
-    }
-
     Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
     opInitOutput.Init(y, &tilingData);
     opInitOutput.Process();
     opInitOutput.Destroy();
 
     if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
+        // 小shape模板：核间不切K、每核单轮搬入/计算/搬出、核内无GM累加，无workspace
+        Conv3dDwBasicBlockSmallShape<DTYPE_X> op;
+        op.Init(x, out_backprop, y, &tilingData);
+        op.Process();
+    } else if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
         CONV3D_DW_INPUT_RUN_OP(Conv3dDwBasicBlockStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP,
                                                          DTYPE_Y, FORMAT_Y, isSplitKernelHW, groupEnlarge>);
     } else if constexpr (conv3DDWTemplateId == TPL_MN_STREAM_K) {
