@@ -117,13 +117,13 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(winogradTilingFlag, ASCENDC_TPL_UI_LIST,
                                               TPL_WINOGRAD_SINGLE_SHAPE_TILE_2),
                          ASCENDC_TPL_BOOL_SEL(winogradResidentFlag, TPL_WINOGRAD_RESIDENT_DY)),
-    // DLoad tiling key: 第 13 行（原 fmap_resident 槽位改名——DLoad 主线模板，priority=1 host 模板）
+    // DLoad tiling key
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_VALUE),
                          ASCENDC_TPL_UINT_SEL(conv3DDWTemplateId, ASCENDC_TPL_UI_LIST, TPL_DLOAD),
                          ASCENDC_TPL_BOOL_SEL(isSplitKernelHW, 0), ASCENDC_TPL_BOOL_SEL(groupEnlarge, 0),
                          ASCENDC_TPL_UINT_SEL(winogradTilingFlag, ASCENDC_TPL_UI_LIST, TPL_WINOGRAD_DISABLE),
                          ASCENDC_TPL_BOOL_SEL(winogradResidentFlag, 0)),
-    // 小shape tiling key: 第 14 行（尾部 append，既有 13 个 key 编码零变化）
+    // 小shape tiling key
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_VALUE),
                          ASCENDC_TPL_UINT_SEL(conv3DDWTemplateId, ASCENDC_TPL_UI_LIST, TPL_SMALL_SHAPE),
                          ASCENDC_TPL_BOOL_SEL(isSplitKernelHW, 0), ASCENDC_TPL_BOOL_SEL(groupEnlarge, 0),
