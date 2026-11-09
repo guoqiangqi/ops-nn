@@ -43,6 +43,8 @@ public:
                                 GM_ADDR workspace);
     // Static mode always computes amax alongside quantization.
     __aicore__ inline void Process();
+    template <int64_t ChunkTiles>
+    __aicore__ inline void ProcessCyclic();
     __aicore__ inline void MergeAmax();
 
 private:
@@ -188,6 +190,11 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Init(GM_AD
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Process()
 {
+    // Alternative schedule; the original contiguous path remains below.
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        ProcessCyclic<1>();
+        return;
+    }
     if (coreIdx_ >= actualCoreNum_) {
         return;
     }
@@ -285,6 +292,100 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Process()
         }
     }
 
+    LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
+    int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+
+    // Drain the copy-out before SyncAll: MergeAmax overwrites maxBuf_ on the
+    // vector (and G<8 scalar) pipe right after the barrier, and SyncAll does
+    // not flush this core's MTE3 reads (KERNEL-10 WAR hazard).
+    int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+    SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+template <int64_t ChunkTiles>
+__aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::ProcessCyclic()
+{
+    static_assert(ChunkTiles > 0, "A cyclic chunk must contain at least one tile");
+    if (coreIdx_ >= actualCoreNum_) {
+        return;
+    }
+    // Mirror the dual-axis operator: number blocks continuously across groups
+    // and distribute them round-robin. Each core retains one partial max/group.
+    // Unlike MX quantization, whole-group quantization still merges these maxima.
+    int64_t globalChunkBase = 0;
+    int64_t groupStart = 0;
+    for (int64_t g = 0; g < numGroups_; ++g) {
+        const int64_t groupEnd = groupListLocal_.GetValue(g) * dim1_;
+        const int64_t groupLen = groupEnd - groupStart;
+        const int64_t tiles = (groupLen + ubFactor_ - 1) / ubFactor_;
+        const int64_t chunks = (tiles + ChunkTiles - 1) / ChunkTiles;
+        const int64_t first = (coreIdx_ - globalChunkBase % actualCoreNum_ + actualCoreNum_) % actualCoreNum_;
+        globalChunkBase += chunks;
+        if (first >= chunks) {
+            groupStart = groupEnd;
+            continue;
+        }
+        const int64_t ownedChunks = (chunks - first + actualCoreNum_ - 1) / actualCoreNum_;
+        const int64_t lastChunk = first + (ownedChunks - 1) * actualCoreNum_;
+        const int64_t lastCount = (tiles - lastChunk * ChunkTiles < ChunkTiles) ? tiles - lastChunk * ChunkTiles :
+                                                                                  ChunkTiles;
+        const int64_t ownedTiles = (ownedChunks - 1) * ChunkTiles + lastCount;
+        scaleValue_ = scaleLocal_.GetValue(g);
+        constexpr int64_t prefetchDepth = X_BUFFER_NUM - 1;
+        constexpr int64_t outputDelay = Y_BUFFER_NUM - 1;
+        for (int64_t s = 0; s < ownedTiles && s < prefetchDepth; ++s) {
+            const int64_t seedLogical = s;
+            const int64_t seedTile = (first + (seedLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                     seedLogical % ChunkTiles;
+            const int64_t seedOffset = groupStart + seedTile * ubFactor_;
+            const int64_t seedLen = (groupEnd - seedOffset < ubFactor_) ? groupEnd - seedOffset : ubFactor_;
+            CopyInX(seedLen, seedOffset);
+        }
+        for (int64_t i = 0; i < ownedTiles; ++i) {
+            if (i + prefetchDepth < ownedTiles) {
+                const int64_t nextLogical = i + prefetchDepth;
+                const int64_t nextTile = (first + (nextLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                         nextLogical % ChunkTiles;
+                const int64_t nextOffset = groupStart + nextTile * ubFactor_;
+                const int64_t nextLen = (groupEnd - nextOffset < ubFactor_) ? groupEnd - nextOffset : ubFactor_;
+                CopyInX(nextLen, nextOffset);
+            }
+            const int64_t curLogical = i;
+            const int64_t curTile = (first + (curLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                    curLogical % ChunkTiles;
+            const int64_t curOffset = groupStart + curTile * ubFactor_;
+            const int64_t curLen = (groupEnd - curOffset < ubFactor_) ? groupEnd - curOffset : ubFactor_;
+            Compute(curLen, g);
+            if (i >= outputDelay) {
+                const int64_t outLogical = i - outputDelay;
+                const int64_t outTile = (first + (outLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                        outLogical % ChunkTiles;
+                const int64_t outOffset = groupStart + outTile * ubFactor_;
+                const int64_t outLen = (groupEnd - outOffset < ubFactor_) ? groupEnd - outOffset : ubFactor_;
+                CopyOutY(outLen, outOffset);
+            }
+        }
+        const int64_t drainFrom = ownedTiles > outputDelay ? ownedTiles - outputDelay : 0;
+        for (int64_t i = drainFrom; i < ownedTiles; ++i) {
+            const int64_t drainLogical = i;
+            const int64_t drainTile = (first + (drainLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                      drainLogical % ChunkTiles;
+            const int64_t drainOffset = groupStart + drainTile * ubFactor_;
+            const int64_t drainLen = (groupEnd - drainOffset < ubFactor_) ? groupEnd - drainOffset : ubFactor_;
+            CopyOutY(drainLen, drainOffset);
+        }
+        groupStart = groupEnd;
+    }
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
     int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);

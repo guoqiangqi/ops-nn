@@ -46,6 +46,8 @@ public:
     template <bool Reverse>
     __aicore__ inline void Process();
     __aicore__ inline void MergeScale();
+    template <int64_t ChunkTiles, bool Reverse>
+    __aicore__ inline void ProcessCyclic();
     __aicore__ inline void MergeAmax();
     __aicore__ inline void EmitYScale();
 
@@ -192,6 +194,11 @@ template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
 __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
 {
+    // Alternative schedule; the original contiguous path remains below.
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        ProcessCyclic<1, Reverse>();
+        return;
+    }
     if (coreIdx_ >= actualCoreNum_) {
         return;
     }
@@ -357,6 +364,122 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
         }
     }
 
+    if constexpr (Reverse) {
+        return;
+    }
+    LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
+    int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+
+    // Drain the copy-out before SyncAll: MergeScale/MergeAmax overwrite
+    // maxBuf_ on the vector (and the G<8 scalar) pipe right after the
+    // barrier, and SyncAll does not flush this core's MTE3 reads (KERNEL-10
+    // WAR hazard).
+    int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+    SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+template <int64_t ChunkTiles, bool Reverse>
+__aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::ProcessCyclic()
+{
+    static_assert(ChunkTiles > 0, "A cyclic chunk must contain at least one tile");
+    if (coreIdx_ >= actualCoreNum_) {
+        return;
+    }
+    // Mirror the dual-axis operator: number blocks continuously across groups
+    // and distribute them round-robin. Each core retains one partial max/group.
+    // Unlike MX quantization, whole-group quantization still merges these maxima.
+    int64_t globalChunkBase = 0;
+    int64_t groupStart = 0;
+    firstGroupForCore_ = 0;
+    lastGroupForCore_ = numGroups_ - 1;
+    for (int64_t g = 0; g < numGroups_; ++g) {
+        const int64_t groupEnd = groupListLocal_.GetValue(g) * dim1_;
+        const int64_t groupLen = groupEnd - groupStart;
+        const int64_t tiles = (groupLen + ubFactor_ - 1) / ubFactor_;
+        const int64_t chunks = (tiles + ChunkTiles - 1) / ChunkTiles;
+        const int64_t first = (coreIdx_ - globalChunkBase % actualCoreNum_ + actualCoreNum_) % actualCoreNum_;
+        globalChunkBase += chunks;
+        if (first >= chunks) {
+            groupStart = groupEnd;
+            continue;
+        }
+        const int64_t ownedChunks = (chunks - first + actualCoreNum_ - 1) / actualCoreNum_;
+        const int64_t lastChunk = first + (ownedChunks - 1) * actualCoreNum_;
+        const int64_t lastCount = (tiles - lastChunk * ChunkTiles < ChunkTiles) ? tiles - lastChunk * ChunkTiles :
+                                                                                  ChunkTiles;
+        const int64_t ownedTiles = (ownedChunks - 1) * ChunkTiles + lastCount;
+        if constexpr (Reverse) {
+            scaleValue_ = scaleLocal_.GetValue(g);
+        } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+            tileMaxCount_ = 0;
+        }
+        constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
+        constexpr int64_t outputDelay = OUTPUT_BUFFER_NUM - 1;
+        for (int64_t s = 0; s < ownedTiles && s < prefetchDepth; ++s) {
+            const int64_t seedLogical = Reverse ? ownedTiles - 1 - s : s;
+            const int64_t seedTile = (first + (seedLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                     seedLogical % ChunkTiles;
+            const int64_t seedOffset = groupStart + seedTile * ubFactor_;
+            const int64_t seedLen = (groupEnd - seedOffset < ubFactor_) ? groupEnd - seedOffset : ubFactor_;
+            CopyInX(seedLen, seedOffset);
+        }
+        for (int64_t i = 0; i < ownedTiles; ++i) {
+            if (i + prefetchDepth < ownedTiles) {
+                const int64_t nextLogical = Reverse ? ownedTiles - 1 - (i + prefetchDepth) : i + prefetchDepth;
+                const int64_t nextTile = (first + (nextLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                         nextLogical % ChunkTiles;
+                const int64_t nextOffset = groupStart + nextTile * ubFactor_;
+                const int64_t nextLen = (groupEnd - nextOffset < ubFactor_) ? groupEnd - nextOffset : ubFactor_;
+                CopyInX(nextLen, nextOffset);
+            }
+            const int64_t curLogical = Reverse ? ownedTiles - 1 - i : i;
+            const int64_t curTile = (first + (curLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                    curLogical % ChunkTiles;
+            const int64_t curOffset = groupStart + curTile * ubFactor_;
+            const int64_t curLen = (groupEnd - curOffset < ubFactor_) ? groupEnd - curOffset : ubFactor_;
+            if constexpr (Reverse) {
+                Compute<true, false>(curLen, g);
+            } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+                ComputeDynamicBf16Max(curLen);
+            } else {
+                Compute<false, true>(curLen, g);
+            }
+            if constexpr (Reverse) {
+                if (i >= outputDelay) {
+                    const int64_t outLogical = Reverse ? ownedTiles - 1 - (i - outputDelay) : i - outputDelay;
+                    const int64_t outTile = (first + (outLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                            outLogical % ChunkTiles;
+                    const int64_t outOffset = groupStart + outTile * ubFactor_;
+                    const int64_t outLen = (groupEnd - outOffset < ubFactor_) ? groupEnd - outOffset : ubFactor_;
+                    CopyOutY(outLen, outOffset);
+                }
+            }
+        }
+        if constexpr (Reverse) {
+            const int64_t drainFrom = ownedTiles > outputDelay ? ownedTiles - outputDelay : 0;
+            for (int64_t i = drainFrom; i < ownedTiles; ++i) {
+                const int64_t drainLogical = Reverse ? ownedTiles - 1 - i : i;
+                const int64_t drainTile = (first + (drainLogical / ChunkTiles) * actualCoreNum_) * ChunkTiles +
+                                          drainLogical % ChunkTiles;
+                const int64_t drainOffset = groupStart + drainTile * ubFactor_;
+                const int64_t drainLen = (groupEnd - drainOffset < ubFactor_) ? groupEnd - drainOffset : ubFactor_;
+                CopyOutY(drainLen, drainOffset);
+            }
+        } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+            FinalizeDynamicBf16GroupMax(g);
+        }
+        groupStart = groupEnd;
+    }
     if constexpr (Reverse) {
         return;
     }
