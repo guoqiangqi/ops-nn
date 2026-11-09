@@ -38,7 +38,11 @@ def generate(runner, destination, catalog_path, low_precision=False):
                 "tensor_dtypes": repr(
                     (names[case["dtype"]], names[case["gamma_dtype"]])
                 ),
-                "attributes": repr({"case_name": case["name"]}),
+                "attributes": repr(
+                    {"case_name": case["name"], "values": "epsilon_sensitive"}
+                    if case["name"].startswith("epsilon_exact_")
+                    else {"case_name": case["name"]}
+                ),
                 "golden_api": "ge_rms_norm_matrix.baseline",
             }
         )
@@ -105,7 +109,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--low-precision",
         action="store_true",
-        help="Validate opt-in T1, including known precision counterexamples; failures block enablement",
+        help="Validate that unsupported T1 preserves the original graph, even with the legacy opt-in attribute",
     )
     arguments = parser.parse_args()
     generate(

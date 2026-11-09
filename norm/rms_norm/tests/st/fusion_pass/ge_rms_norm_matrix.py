@@ -228,6 +228,11 @@ def _inputs(x, gamma, case, values):
     elif values == "ones":
         x = torch.ones_like(x)
         gamma = torch.ones_like(gamma)
+    elif values == "epsilon_sensitive":
+        # A small square makes epsilon dominate the denominator, exposing even
+        # small changes to the attribute instead of masking them with x**2.
+        x = torch.full_like(x, 0.0001)
+        gamma = torch.ones_like(gamma)
     elif values == "small":
         x = (x.float() * 0.0001).to(x.dtype)
     elif values == "large":

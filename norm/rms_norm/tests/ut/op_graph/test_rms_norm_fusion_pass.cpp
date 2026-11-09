@@ -112,7 +112,7 @@ void CheckInterleavedCallbacks()
             ++count;
             float epsilon = -1;
             ASSERT_EQ(node.GetAttr("epsilon", epsilon), ge::GRAPH_SUCCESS);
-            EXPECT_FLOAT_EQ(epsilon, index == 0 ? a.eps : b.eps);
+            EXPECT_EQ(epsilon, index == 0 ? a.eps : b.eps);
             ge::TensorDesc desc;
             ASSERT_EQ(node.GetOutputDesc(0, desc), ge::GRAPH_SUCCESS);
             EXPECT_EQ(desc.GetShape().GetDims(), index == 0 ? a.dims : b.dims);
@@ -150,7 +150,7 @@ void CheckExecutionAttributes(const std::string& name, ge::DataType dtype)
     }
     const auto before = Snapshot(*graph);
     ops::RmsNormFusionPass pass;
-    const bool valid = name == "stream_same" && ExpectedPlatformEnabled();
+    const bool valid = name == "stream_same" && dtype == ge::DT_FLOAT && ExpectedPlatformEnabled();
     ASSERT_EQ(pass.RunGraph(graph), valid ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED);
     if (!valid) {
         EXPECT_EQ(Snapshot(*graph), before);
@@ -168,7 +168,7 @@ void CheckExecutionAttributes(const std::string& name, ge::DataType dtype)
             ++arithmetic;
         }
         EXPECT_EQ(norms, 1U);
-        EXPECT_EQ(arithmetic, dtype == ge::DT_FLOAT ? 1U : 4U);
+        EXPECT_EQ(arithmetic, 1U);
     }
     EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
 }
@@ -208,7 +208,7 @@ TEST_P(RmsNormFusionPassTest, Contract)
         ++norms;
         float epsilon = -1;
         ASSERT_EQ(node.GetAttr("epsilon", epsilon), ge::GRAPH_SUCCESS);
-        EXPECT_FLOAT_EQ(epsilon, c.eps);
+        EXPECT_EQ(epsilon, c.eps);
         ge::TensorDesc y;
         ASSERT_EQ(node.GetOutputDesc(0, y), ge::GRAPH_SUCCESS);
         EXPECT_EQ(y.GetShape().GetDims(), c.dims);

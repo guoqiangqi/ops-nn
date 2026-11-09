@@ -181,6 +181,31 @@ inline std::vector<Case> ExtendedCases()
     add("epsilon_all_ones", [](Case& c) { c.epsilonShape = {1, 1}; });
     add("epsilon_zero", [](Case& c) { c.eps = 0; });
     add("epsilon_large", [](Case& c) { c.eps = 1.0F; });
+    // Epsilon must survive ES construction and inference exactly, including
+    // adjacent FP32 values around the IR default and the observed regression.
+    const std::vector<float> epsilonValues{0.0F,
+                                           1e-8F,
+                                           1e-7F,
+                                           std::nextafter(1e-6F, 0.0F),
+                                           1e-6F,
+                                           std::nextafter(1e-6F, 1.0F),
+                                           1.013278961181640625e-6F,
+                                           1.25e-6F,
+                                           2e-6F,
+                                           1.0013580322265625e-5F};
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+        for (int casts = dtype == ge::DT_FLOAT ? 0 : 1; casts <= (dtype == ge::DT_FLOAT ? 0 : 3); ++casts)
+            for (int expression = 0; expression < 3; ++expression)
+                for (size_t index = 0; index < epsilonValues.size(); ++index)
+                    add("epsilon_exact_d" + std::to_string(dtype) + "t" + std::to_string(casts) + "e" +
+                            std::to_string(expression) + "v" + std::to_string(index),
+                        [&](Case& c) {
+                            c.dtype = dtype;
+                            c.casts = casts;
+                            c.epsilon = expression;
+                            c.eps = epsilonValues[index];
+                            c.coverage = "epsilon/exact_attribute/E1/E2/E3/T0/T2/T3/T4";
+                        });
     add("independent_candidates", [](Case& c) { c.repeat = 1; });
     add("chained_candidates", [](Case& c) { c.repeat = 2; });
     add("shared_constant", [](Case& c) { c.sharedConstant = true; });
@@ -420,16 +445,17 @@ inline std::vector<Case> ExtendedCases()
         if ((c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16) && c.casts == 0)
             c.valid = false;
     }
-    // Keep the default-off catalog, and exercise compatibility mode separately.
+    // Keep opt-in counterexamples as rejection tests. A compatibility request
+    // must not bypass the target's inability to preserve low-dtype statistics.
     const auto original = cases;
     for (const auto& c : original) {
         if (c.name.find("_t1_") == std::string::npos || c.name.find("default_off") != std::string::npos)
             continue;
         Case enabled = c;
         enabled.name = "compat_" + c.name;
-        enabled.coverage = "T1/explicit_opt_in/" + c.coverage;
+        enabled.coverage = "T1/unsupported_precision/rejected_opt_in/" + c.coverage;
         enabled.lowPrecision = 1;
-        enabled.valid = true;
+        enabled.valid = false;
         cases.push_back(std::move(enabled));
     }
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
@@ -439,6 +465,7 @@ inline std::vector<Case> ExtendedCases()
             c.typedConstants = true;
             c.eps = 0.125F;
             c.lowPrecision = 1;
+            c.valid = false;
         };
         for (int setting : {2, 3})
             add(

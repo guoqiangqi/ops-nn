@@ -229,6 +229,13 @@ inline ge::GraphPtr Build(const Case& c)
     auto stable = c.epsilon == 0 ? ge::es::Add(left, right) :
                   c.epsilon == 1 ? ge::es::AddV2(left, right) :
                                    ge::es::Adds(mean, c.eps);
+    // Preserve small, nonzero E3 values even when the ES builder omits float
+    // attributes near the default. The input graph must match the test case.
+    float requestedEpsilon = c.eps;
+    if (c.epsilon == 2 && (stable.GetProducer() == nullptr ||
+                           stable.GetProducer()->SetAttr("value", requestedEpsilon) != ge::GRAPH_SUCCESS)) {
+        return nullptr;
+    }
     Describe(stable, statisticShape, computeType);
     Tensor scale;
     switch (c.root) {

@@ -31,7 +31,6 @@
 namespace ops {
 namespace {
 constexpr const char* kPassName = "RmsNormFusionPass";
-constexpr const char* kLowPrecisionAttr = "_rms_norm_fusion_low_precision";
 constexpr size_t kMaxRank = 8;
 // A5, MC62 (1952), and A6 DT/PR, using the shared compilation-target check.
 const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
@@ -632,14 +631,12 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
     if (!Describe(normalized, compute) || !Floating(compute.GetDataType())) {
         return false;
     }
-    // T1 changes intermediate rounding. Opt in per candidate only after model
-    // precision regression; absent, false or mistyped attributes keep the graph.
-    // Node attributes avoid global state and CustomPassContext version dependencies.
+    // T1 rounds the square, reduction and epsilon addition in the low dtype.
+    // RmsNorm accumulates statistics in FP32; casting its rstd afterwards cannot
+    // reproduce FP16 underflow/overflow or those rounding points. An opt-in
+    // attribute cannot prove precision equivalence, so preserve this graph.
     if (Half(compute.GetDataType())) {
-        bool enabled = false;
-        if (output.first->GetAttr(kLowPrecisionAttr, enabled) != ge::GRAPH_SUCCESS || !enabled) {
-            return false;
-        }
+        return false;
     }
     match.computeType = compute.GetDataType();
     match.scale = Input(normalized, scalePort);
@@ -732,20 +729,16 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match)
     if (norm.y.GetProducer() == nullptr) {
         return nullptr;
     }
-    const auto normNode = *norm.y.GetProducer();
-    auto y = norm.y;
-    if (Half(match.computeType)) {
-        // T1 needs low-precision rounding of the scale, normalized value and
-        // final gamma product. Reuse RmsNorm's statistics, preserving those
-        // rounding points instead of taking its FP32-accumulated y directly.
-        const auto scale = ge::es::Cast(norm.rstd, match.computeType);
-        y = ge::es::Mul(ge::es::Mul(x, scale), gamma);
-    }
-    if (y.GetProducer() == nullptr) {
+    auto normNode = *norm.y.GetProducer();
+    // Some ES builders omit float attributes close to their IR default. Epsilon
+    // is part of the computation, so write the proven value explicitly rather
+    // than allowing InferShape to restore a different default value.
+    float requestedEpsilon = match.epsilon;
+    if (normNode.SetAttr("epsilon", requestedEpsilon) != ge::GRAPH_SUCCESS) {
         return nullptr;
     }
-    const auto outputNode = *y.GetProducer();
-    std::vector<ge::es::EsTensorHolder> outputs{y};
+    const auto outputNode = normNode;
+    std::vector<ge::es::EsTensorHolder> outputs{norm.y};
     auto replacement = builder.BuildAndReset(outputs);
     if (replacement == nullptr) {
         return nullptr;
@@ -753,6 +746,11 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match)
     const auto infer = ge::GeUtils::InferShape(*replacement, inputShapes);
     if (infer != ge::SUCCESS) {
         OPS_LOG_D(kPassName, "skip: replacement InferShape status=%u", infer);
+        return nullptr;
+    }
+    float epsilon = 0.0F;
+    if (normNode.GetAttr("epsilon", epsilon) != ge::GRAPH_SUCCESS || epsilon != match.epsilon) {
+        OPS_LOG_D(kPassName, "skip: replacement epsilon differs");
         return nullptr;
     }
     ge::TensorDesc expected;
