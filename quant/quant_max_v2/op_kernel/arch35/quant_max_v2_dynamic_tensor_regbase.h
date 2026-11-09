@@ -129,7 +129,23 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Init(GM_
     vectorLength_ = VF_BYTES / sizeof(float);
     if (coreIdx_ < actualCoreNum_) {
         const int64_t normalCoreNum = actualCoreNum_ - blockTailCoreNum_;
-        if (coreIdx_ < normalCoreNum) {
+        const bool isTailCore = coreIdx_ >= normalCoreNum;
+        const int64_t segLen = isTailCore ? blockTailFactor_ : blockFactor_;
+#if QMV2_ARM_DG1_4_OFF
+        // B1 DG1-4 off arm: recompute the schedule in-kernel instead of
+        // consuming the 8 host fields (attribution of the 84.8-vs-83.95
+        // knife-edge drift to the schedule plumbing).
+        if (!isTailCore) {
+            coreStart_ = coreIdx_ * blockFactor_;
+        } else {
+            coreStart_ = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_ +
+                         (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockTailFactor_;
+        }
+        loopNum_ = segLen / ubFactor_;
+        loopTail_ = segLen % ubFactor_;
+        tileCount_ = loopNum_ + (loopTail_ != 0);
+#else
+        if (!isTailCore) {
             coreStart_ = coreIdx_ * blockFactor_;
             loopNum_ = tilingData_->tensorBlockLoopNum;
             loopTail_ = tilingData_->tensorBlockLoopTail;
@@ -140,6 +156,7 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Init(GM_
             loopTail_ = tilingData_->tensorTailLoopTail;
             tileCount_ = tilingData_->tensorTailTileCount;
         }
+#endif
     }
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));

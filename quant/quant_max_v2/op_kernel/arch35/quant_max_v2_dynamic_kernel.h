@@ -44,9 +44,22 @@ __aicore__ inline void RunDynamicTensorKernel(const QuantMaxV2TilingData* tiling
     op.template Process<false>();
     SyncAll();
     op.MergeScale();
+#if QMV2_ARM_EPI_FRONT
+    // B1 EPI arm: run the epilogue inside the pass2 seed window (MergeScale
+    // has already pre-issued the first pass2 tiles). core0/core1 do the tiny
+    // VF + 4B DMA while every core's seed DMA is still in flight.
+    op.MergeAmax();
+    op.EmitYScale();
+    op.template Process<true>();
+#elif QMV2_ARM_NO_TAIL
+    // B1 de-tail arm: drop the epilogue entirely to measure its share of the
+    // wall (drain shadow). amax/y_scale are NOT written in this arm.
+    op.template Process<true>();
+#else
     op.template Process<true>();
     op.MergeAmax();
     op.EmitYScale();
+#endif
 }
 
 } // namespace NsQuantMaxV2

@@ -21,6 +21,27 @@
 #include "op_kernel/platform_util.h"
 #include "quant_max_v2_struct.h"
 
+// ---------------------------------------------------------------------------
+// B1 experiment arm switches (diagnostic builds; production = all 0).
+//   QMV2_ARM_DG1_4_OFF: dynamic tensor falls back to computing loop/tail/tile
+//                       counts in-kernel instead of consuming the 8 host
+//                       schedule fields (DG1-4 on/off attribution arm).
+//   QMV2_ARM_EPI_FRONT : move MergeAmax/EmitYScale ahead of Process<true> so
+//                       the epilogue lands inside the pass2 seed window
+//                       (EPI arm).
+//   QMV2_ARM_NO_TAIL   : skip MergeAmax/EmitYScale entirely (de-tail arm;
+//                       measures the drain shadow directly as DeltaS).
+// ---------------------------------------------------------------------------
+#ifndef QMV2_ARM_DG1_4_OFF
+#define QMV2_ARM_DG1_4_OFF 0
+#endif
+#ifndef QMV2_ARM_EPI_FRONT
+#define QMV2_ARM_EPI_FRONT 0
+#endif
+#ifndef QMV2_ARM_NO_TAIL
+#define QMV2_ARM_NO_TAIL 0
+#endif
+
 namespace NsQuantMaxV2 {
 using namespace AscendC;
 using namespace Ops::Base;
