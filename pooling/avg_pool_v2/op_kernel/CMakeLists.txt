@@ -8,10 +8,20 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
+if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
+    add_kernel_sources(
+        KERNEL_SRC avg_pool_v2_apt.cpp
+        NPU_ARCH dav_3510 dav_9201
+        SIMPLIFIED_KEY 0
+        IMPL_MODE high_performance,high_precision
+        AUTO_SYNC false
+        OPTIONS "--cce-no-dcache-flush"
+    )
+endif()
+
 add_kernel_sources(
     KERNEL_SRC avg_pool_v2_apt.cpp
-    NPU_ARCH dav_3510 dav_9201
-    COMPUTE_UNITS mc62
+    COMPUTE_UNITS ascend350 mc62
     SIMPLIFIED_KEY 0
     IMPL_MODE high_performance,high_precision
     AUTO_SYNC false

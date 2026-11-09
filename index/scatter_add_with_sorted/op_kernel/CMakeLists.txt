@@ -8,7 +8,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
+    add_kernel_sources(
+        KERNEL_SRC arch35/scatter_add_with_sorted.cpp
+        NPU_ARCH dav_3510 dav_9201
+    )
+endif()
+
 add_kernel_sources(
     KERNEL_SRC arch35/scatter_add_with_sorted.cpp
-    NPU_ARCH dav_3510 dav_9201
+    COMPUTE_UNITS ascend350
 )

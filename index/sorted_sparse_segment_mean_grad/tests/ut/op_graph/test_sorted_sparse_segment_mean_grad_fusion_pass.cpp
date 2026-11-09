@@ -214,16 +214,25 @@ TEST_F(SortedSparseSegmentMeanGradFusionPassTest, sortedSparseSegmentMeanGradFus
     EXPECT_TRUE(FindNodeType(graph, kTargetOpType));
     EXPECT_FALSE(FindNodeType(graph, kSourceOpType));
 }
-
-TEST_F(SortedSparseSegmentMeanGradFusionPassTest, sortedSparseSegmentMeanGradDav3510UnlistedSocSuccess)
+TEST_F(SortedSparseSegmentMeanGradFusionPassTest, mc62WithoutNpuArchRetainsFusion)
 {
-    Ops::NN::Test::SetPlatformNpuArch("Unlisted3510", "3510");
-    auto graph = BuildGraph("fusion_fp32_int32", DT_FLOAT, DT_INT32);
-
-    CustomPassContext passContext;
+    SetPlatform("MC62CM12A");
+    Ops::NN::Test::SetPlatformNpuArch("MC62CM12A", "");
+    auto graph = BuildGraph("mc62_without_arch", DT_FLOAT, DT_INT32);
+    CustomPassContext context;
     SortedSparseSegmentMeanGradFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-    EXPECT_TRUE(FindNodeType(graph, kSortOpType));
+    EXPECT_EQ(pass.Run(graph, context), SUCCESS);
     EXPECT_TRUE(FindNodeType(graph, kTargetOpType));
-    EXPECT_FALSE(FindNodeType(graph, kSourceOpType));
+}
+
+TEST_F(SortedSparseSegmentMeanGradFusionPassTest, unlistedDav5102ProductRetainsLegacyDecision)
+{
+    SetPlatform("Unlisted5102");
+    Ops::NN::Test::SetPlatformNpuArch("Unlisted5102", "5102");
+    auto graph = BuildGraph("unlisted_mc62_arch", DT_FLOAT, DT_INT32);
+    CustomPassContext context;
+    SortedSparseSegmentMeanGradFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+    EXPECT_TRUE(FindNodeType(graph, kSourceOpType));
+    EXPECT_FALSE(FindNodeType(graph, kTargetOpType));
 }

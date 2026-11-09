@@ -9,9 +9,18 @@
 # ----------------------------------------------------------------------------
 
 
+if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
+    add_kernel_sources(
+        KERNEL_SRC unsorted_segment_min.cpp
+        NPU_ARCH dav_3510 dav_9201
+        IMPL_MODE high_performance,high_precision,support_out_of_bound_index
+        AUTO_SYNC false
+    )
+endif()
+
 add_kernel_sources(
     KERNEL_SRC unsorted_segment_min.cpp
-    NPU_ARCH dav_3510 dav_9201
+    COMPUTE_UNITS ascend350
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     AUTO_SYNC false
 )
