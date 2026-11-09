@@ -20,6 +20,7 @@
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "softmax_grad_base.h"
+#include "vf/softmax_grad_vf.h"
 
 namespace SoftmaxGradOps {
 using namespace AscendC;
@@ -98,7 +99,15 @@ public:
             for (int64_t j = 0; j < curTileA1Len; j++) {
                 int64_t offset = j * tilingData_->tileA0Len * tilingData_->totalRLen;
                 CalcReduceSum(x0Local + offset, x1Local + offset, curTileA0Len, offset);
-                CalcOutput(x0Local + offset, x1Local + offset, curTileA0Len, offset);
+                __ubuf__ T* yLocal = (__ubuf__ T*)yMain_.GetPhyAddr() + offset;
+                __ubuf__ float* xSumLocal = (__ubuf__ float*)xSumTensor_.GetPhyAddr();
+
+                uint32_t tileA0Len = tilingData_->tileA0Len;
+                uint16_t curTileRLenVl = static_cast<uint16_t>(tilingData_->totalRLen);
+                uint16_t loopA0Num = ops::CeilDiv(curTileA0Len, VL_FP32);
+
+                asc_vf_call<AraCalcOutputVF<T>>(yLocal, xSumLocal, x0Local + offset, x1Local + offset, tileA0Len,
+                                                curTileRLenVl, loopA0Num, curTileA0Len);
             }
 
             yQueue_.EnQue(yMain_);
@@ -111,7 +120,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CalcReduceSum(const __ubuf__ T* x0Local, const __ubuf__ T* x1Local, uint32_t curTileA0Len,
+    __aicore__ inline void CalcReduceSum(__ubuf__ T* x0Local, __ubuf__ T* x1Local, uint32_t curTileA0Len,
                                          int64_t a0BlockOffset)
     {
         __ubuf__ float* yLocal = (__ubuf__ float*)yMain_.GetPhyAddr() + a0BlockOffset;
@@ -119,91 +128,12 @@ private:
         uint32_t tileA0Len = tilingData_->tileA0Len;
         uint16_t curTileRLenVl = static_cast<uint16_t>(tilingData_->totalRLen);
         uint16_t loopA0Num = ops::CeilDiv(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x0Reg;
-            RegTensor<float> x1Reg;
-
-            MaskReg pregMask;
-            uint32_t sreg = curTileA0Len;
-
-            for (uint16_t k = 0; k < loopA0Num; k++) {
-                pregMask = UpdateMask<float>(sreg);
-                for (uint16_t i = 0; i < curTileRLenVl; i++) {
-                    uint32_t xOffset = i * tileA0Len + k * VL_FP32;
-                    LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
-                    LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
-
-                    Mul(x0Reg, x0Reg, x1Reg, pregMask);
-                    StoreAlign(((__ubuf__ float*)yLocal) + xOffset, x0Reg, pregMask);
-                }
-            }
-        }
+        asc_vf_call<AraCalcReduceSumVF<T>>(yLocal, x0Local, x1Local, tileA0Len, curTileRLenVl, loopA0Num, curTileA0Len);
 
         xSumTensor_ = xSumBuffer_.Get<float>();
         uint32_t srcShape[2] = {uint32_t(tilingData_->totalRLen), uint32_t(tilingData_->tileA0Len)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(xSumTensor_, yMain_[a0BlockOffset], srcShape,
                                                                       false);
-    }
-
-    __aicore__ inline void CalcOutput(const __ubuf__ T* x0Local, const __ubuf__ T* x1Local, uint32_t curTileA0Len,
-                                      int64_t a0BlockOffset)
-    {
-        __ubuf__ T* yLocal = (__ubuf__ T*)yMain_.GetPhyAddr() + a0BlockOffset;
-        __ubuf__ float* xSumLocal = (__ubuf__ float*)xSumTensor_.GetPhyAddr();
-
-        uint32_t tileA0Len = tilingData_->tileA0Len;
-        uint16_t curTileRLenVl = static_cast<uint16_t>(tilingData_->totalRLen);
-        uint16_t loopA0Num = ops::CeilDiv(curTileA0Len, VL_FP32);
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x0Reg;
-            RegTensor<float> x1Reg;
-            RegTensor<float> sumReg;
-
-            MaskReg pregMask;
-            uint32_t sreg = curTileA0Len;
-
-            for (uint16_t k = 0; k < loopA0Num; k++) {
-                pregMask = UpdateMask<float>(sreg);
-                LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal + k * VL_FP32);
-                for (uint16_t i = 0; i < curTileRLenVl; i++) {
-                    uint32_t xOffset = i * tileA0Len + k * VL_FP32;
-                    LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
-                    LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    Mul(x1Reg, x0Reg, x1Reg, pregMask);
-                    FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
-#else
-                    Mul(x1Reg, x0Reg, x1Reg, pregMask);
-                    Neg(x0Reg, x0Reg, pregMask);
-                    MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
-#endif
-
-                    if constexpr (IsSameType<T, float>::value) {
-                        StoreAlign(((__ubuf__ float*)yLocal) + xOffset, x1Reg, pregMask);
-                    } else { // fp16、bf16
-                        RegTensor<T> xFp16;
-                        Cast<T, float, castTraitFp32ToFp16>(xFp16, x1Reg, pregMask);
-                        StoreAlign<T, StoreDist::DIST_PACK_B32>(((__ubuf__ T*)yLocal) + xOffset, xFp16, pregMask);
-                    }
-                }
-            }
-        }
-    }
-
-    __aicore__ inline void LoadTensorForDtypeT(const __ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
-                                               uint32_t offset)
-    {
-        if constexpr (IsSameType<T, float>::value) {
-            LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
-        } else { // fp16、bf16
-            RegTensor<T> xFp16;
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
-            Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
-        }
     }
 
     __aicore__ inline void CopyInX(int64_t xGmOffset, uint32_t curTileA0Len, uint32_t curTileA1Len)

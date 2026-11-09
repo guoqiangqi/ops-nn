@@ -17,7 +17,6 @@
 #define NORM_CONFUSION_SOFTMAX_GRAD_AR_RECOMPUTE_H
 
 #include "confusion_softmax_grad_base.h"
-
 namespace ConfusionSoftmaxGradOps {
 using namespace AscendC;
 using AscendC::Reg::LoadAlign;
@@ -40,14 +39,9 @@ public:
 private:
     __aicore__ inline void CalcReduceSum(int64_t xDimOffset);
     __aicore__ inline void CalcOutVF(uint32_t ubFactor);
-
     __aicore__ inline void MainBlockVF(__ubuf__ float* dst, uint32_t ubFactor);
     __aicore__ inline void FoldBlockVF(__ubuf__ float* dst, uint32_t ubFactor);
-    __aicore__ inline void LoadTensorForDtypeT(__ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
-                                               AscendC::Reg::MaskReg& pregMask, uint32_t offset);
 
-    __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
-                                                   AscendC::Reg::MaskReg& preg, uint32_t offset);
     __aicore__ inline void CopyInX0(int64_t xGmOffset, uint32_t ubFactor);
     __aicore__ inline void CopyInX0X1(int64_t xGmOffset, uint32_t ubFactor);
     __aicore__ inline void CopyOutY(int64_t yGmOffset, int64_t ubFactor);
@@ -185,24 +179,7 @@ __aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::MainBlockVF(__ubuf__ 
     __ubuf__ T* x0Local = (__ubuf__ T*)x0.GetPhyAddr();
     __ubuf__ T* x1Local = (__ubuf__ T*)x1.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<float> reg0, reg1;
-        AscendC::Reg::MaskReg pregMask;
-
-        uint32_t sreg = ubFactor;
-        uint16_t loopNum = CeilDivision(ubFactor, VL_FP32);
-        for (uint16_t j = 0; j < loopNum; j++) {
-            pregMask = AscendC::Reg::UpdateMask<float>(sreg);
-            uint32_t offset = j * VL_FP32;
-            LoadTensorForDtypeT(x0Local, reg0, pregMask, offset);
-            LoadTensorForDtypeT(x1Local, reg1, pregMask, offset);
-
-            Mul(reg0, reg0, reg1, pregMask);
-
-            AscendC::Reg::StoreAlign(dst + offset, reg0, pregMask);
-        }
-    }
+    asc_vf_call<ArRecomputeMainBlockComputeVF<T>>(dst, x0Local, x1Local, ubFactor);
 
     x0Queue_.FreeTensor(x0);
     x1Queue_.FreeTensor(x1);
@@ -217,35 +194,7 @@ __aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::FoldBlockVF(__ubuf__ 
     __ubuf__ T* x0Local = (__ubuf__ T*)x0.GetPhyAddr();
     __ubuf__ T* x1Local = (__ubuf__ T*)x1.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<float> reg0, reg1;
-        AscendC::Reg::MaskReg pregMask;
-        AscendC::Reg::MaskReg maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-
-        uint16_t loopTimes = CeilDivision(ubFactor, VL_FP32);
-        uint32_t sreg = ubFactor;
-        for (uint16_t j = 0; j < loopTimes; j++) {
-            pregMask = AscendC::Reg::UpdateMask<float>(sreg);
-            uint32_t offset = j * VL_FP32;
-
-            LoadTensorForDtypeT(x0Local, reg0, pregMask, offset);
-            LoadTensorForDtypeT(x1Local, reg1, pregMask, offset);
-
-            Mul(reg1, reg0, reg1, pregMask);
-
-            AscendC::Reg::LoadAlign(reg0, dst + offset);
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg0, reg1, pregMask);
-#else
-            AscendC::Reg::Add(reg1, reg0, reg1, pregMask);
-            AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg1, pregMask);
-#endif
-
-            AscendC::Reg::StoreAlign(dst + offset, reg0, maskFull);
-        }
-    }
+    asc_vf_call<ArRecomputeFoldBlockComputeVF<T>>(dst, x0Local, x1Local, ubFactor);
 
     x0Queue_.FreeTensor(x0);
     x1Queue_.FreeTensor(x1);
@@ -261,57 +210,10 @@ __aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::CalcOutVF(uint32_t ub
     __ubuf__ T* x0Local = (__ubuf__ T*)x0.GetPhyAddr();
     __ubuf__ T* yLocal = (__ubuf__ T*)y.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<float> sumReg, x0Reg;
-        AscendC::Reg::MaskReg pregMask;
-
-        uint32_t sreg = ubFactor;
-        uint16_t loopTimes = CeilDivision(ubFactor, VL_FP32);
-
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumLocal);
-
-        for (uint16_t j = 0; j < loopTimes; j++) {
-            pregMask = AscendC::Reg::UpdateMask<float>(sreg);
-            uint32_t offset = j * VL_FP32;
-            LoadTensorForDtypeT(x0Local, x0Reg, pregMask, offset);
-            Sub(x0Reg, x0Reg, sumReg, pregMask);
-            StoreTensorForDtypeTOut(yLocal, x0Reg, pregMask, offset);
-        }
-    }
+    asc_vf_call<ArRecomputeCalcOutComputeVF<T>>(xSumLocal, x0Local, yLocal, ubFactor);
 
     yQueue_.EnQue(y);
     x0Queue_.FreeTensor(x0);
-}
-
-template <typename T>
-__aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::LoadTensorForDtypeT(__ubuf__ T* src,
-                                                                               AscendC::Reg::RegTensor<float>& dst,
-                                                                               AscendC::Reg::MaskReg& pregMask,
-                                                                               uint32_t offset)
-{
-    if constexpr (IsSameType<T, float>::value) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
-    } else { // fp16、bf16
-        AscendC::Reg::RegTensor<T> xFp16;
-        LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
-        Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, pregMask);
-    }
-}
-
-template <typename T>
-__aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::StoreTensorForDtypeTOut(__ubuf__ T* dst,
-                                                                                   AscendC::Reg::RegTensor<float>& src,
-                                                                                   AscendC::Reg::MaskReg& preg,
-                                                                                   uint32_t offset)
-{
-    if constexpr (IsSameType<T, float>::value) {
-        StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst + offset, src, preg);
-    } else {
-        AscendC::Reg::RegTensor<T> xFp16;
-        Cast<T, float, castTraitFp32ToFp16>(xFp16, src, preg);
-        StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
-    }
 }
 
 template <typename T>
