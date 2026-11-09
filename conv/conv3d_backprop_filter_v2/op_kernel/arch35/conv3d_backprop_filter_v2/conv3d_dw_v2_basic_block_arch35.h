@@ -58,7 +58,13 @@ public:
             // vector GetBlockIdx() 与 Cube不同，此处注意使用全局变量准确
             return;
         }
-        CalBasicBlock();
+        // calRound_==0：全量 streamK 场景（totalCnt < usedCoreNum，原 TPL_STREAM_K 模板行为），
+        // 主轮无基本块可算，直接进尾轮 K 切分+确定性累加，跳过空转主循环
+        if (calRound_ == 0) {
+            CalcStreamK(block_idx);
+        } else {
+            CalBasicBlock();
+        }
         this->dw_.End();
     }
 
@@ -312,12 +318,6 @@ protected:
     __aicore__ inline void CalBasicBlock()
     {
         uint64_t basicBlockIdx = block_idx;
-        // calRound_==0：全量 streamK 场景（totalCnt < usedCoreNum，原 TPL_STREAM_K 模板行为），
-        // 主轮无基本块可算，直接进尾轮 K 切分+确定性累加，跳过空转主循环
-        if (calRound_ == 0) {
-            CalcStreamK(basicBlockIdx);
-            return;
-        }
         // 主轮的基本块为完整的singleShapeM、singleShapeN、singleShapeK， BatchDout内移，在L0C内累加
         for (uint64_t j = 0; j < calRound_; ++j) {
             if (basicBlockIdx >= totalCnt_) {
