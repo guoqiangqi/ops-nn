@@ -176,12 +176,15 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">传入的self、target或out是空指针。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="2">161002</td>
+      <td class="tg-0pky" rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="3">161002</td>
       <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td class="tg-0pky">self和target的shape不满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>规则，或者<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape与out不一致。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">reduction取值不在0('none')、1('mean')、2('sum')范围内。</td>
     </tr>
   </tbody>
   </table>
@@ -233,10 +236,13 @@ aclnnStatus aclnnSoftMarginLoss(
 
 - 确定性计算：
   - aclnnSoftMarginLoss默认确定性实现。
+- 形状与维度：self/target 的维度范围为 1-8，超过 8 维时返回 161002；aclnn 接口支持 broadcast，图模式（GEIR）要求 self/target 形状一致。
+- 空 tensor：支持空输入；reduction='none' 返回空输出，'mean' 返回 NaN，'sum' 返回 0。
+- 数据格式：仅支持 ND；Ascend 950 上私有格式返回 161002。
 
 - 数值边界（算子在float32精度下计算，FLOAT16/BFLOAT16输入同样适用）：
   - 溢出：当逐元素满足 $-target \times self > \ln(FLT\_MAX) \approx 88.72$ 时，$\exp(-target \times self)$ 溢出为+inf，输出 $log(1+inf)=inf$；reduction为'mean'或'sum'时，任一元素为inf会使标量输出为inf。典型场景为预测方向严重错误（如target=1且self取较大的负值）。
-  - 下溢：当逐元素满足 $target \times self > \ln(2^{24}) \approx 16.64$ 时，$\exp(-target \times self) < 2^{-24}$，$1+\exp(-target \times self)$ 舍入为1，输出为0。
+  - 下溢：实现使用 log1p 稳定计算 $\log(1+\exp(-target \times self))$。当 $target \times self$ 较大时，输出约为 $\exp(-target \times self)$，不会因 $1+\exp(-target \times self)$ 舍入为1而提前变为0。
 
 ## 调用示例
 

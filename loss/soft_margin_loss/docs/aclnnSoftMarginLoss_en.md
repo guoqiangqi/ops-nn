@@ -35,7 +35,7 @@
   \text{out}(self,target)=L=log(1+\exp(-target[i]*self[i]))
   $$
 
-  When reduction is 'none':
+  When reduction is not 'none':
 
 $$
 \text{out}(self,target)=
@@ -129,7 +129,7 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0lax">If reduction is set to 'none', the shape must be the same as the shape of self and target after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a>. Otherwise, out is a scalar.</td>
       <td class="tg-0lax">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">1-8 when reduction is 'none' (matching the broadcast shape); 0-dimensional scalar when reduction is 'mean' or 'sum'</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -178,12 +178,15 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">The self, target, or out pointer is null.</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="2">161002</td>
+      <td class="tg-0pky" rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="3">161002</td>
       <td class="tg-0pky">The data type of self, target, or out is not supported.</td>
     </tr>
     <tr>
       <td class="tg-0pky">The shapes of self and target do not comply with the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> rules, or the shape after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> is inconsistent with that of out.</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">reduction is not one of 0('none'), 1('mean'), or 2('sum').</td>
     </tr>
   </tbody>
   </table>
@@ -235,6 +238,12 @@ aclnnStatus aclnnSoftMarginLoss(
 
 - Deterministic computation:
   - aclnnSoftMarginLoss defaults to a deterministic implementation.
+- Shape and rank: self/target have a rank of 1-8; rank greater than 8 returns 161002. The aclnn interface supports broadcast, while graph mode (GEIR) requires self and target to have the same shape.
+- Empty tensors: empty inputs are supported; reduction='none' returns an empty output, 'mean' returns NaN, and 'sum' returns 0.
+- Data format: only ND is supported; private formats return 161002 on Ascend 950.
+- Numerical boundaries (the operator computes in float32 precision, which also applies to FLOAT16/BFLOAT16 inputs):
+  - Overflow: when an element satisfies $-target \times self > \ln(FLT\_MAX) \approx 88.72$, $\exp(-target \times self)$ overflows to +inf, and the output is $log(1+inf)=inf$; when reduction is 'mean' or 'sum', any element being inf makes the scalar output inf. A typical scenario is a severely wrong prediction direction (for example, target=1 and self takes a large negative value).
+  - Underflow: the implementation uses a stable log1p form of $\log(1+\exp(-target \times self))$. For large $target \times self$, the output is approximately $\exp(-target \times self)$ instead of becoming 0 because $1+\exp(-target \times self)$ rounds to 1.
 
 ## Example
 
