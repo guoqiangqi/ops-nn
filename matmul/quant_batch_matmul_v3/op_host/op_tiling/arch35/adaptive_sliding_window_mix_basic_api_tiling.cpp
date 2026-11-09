@@ -276,7 +276,12 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseM = baseBlockRes.baseM;
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
-    OptimizeBaseBlock();
+    // Use the common base block for the ordinary ND and INT8 WeightNZ Mix routes.
+    const bool isInt8WeightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
+                                inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    if (inputParams_.bFormat != ge::FORMAT_ND && !isInt8WeightNz) {
+        OptimizeBaseBlock();
+    }
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
     return true;
 }
