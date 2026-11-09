@@ -197,6 +197,12 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
             CopyOutY(prevLen, coreStart + prev * ubFactor);
         }
     }
+    const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
+    for (int64_t i = drainFrom; i < tileCount; ++i) {
+        const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+        CopyOutY(drainLen, coreStart + i * ubFactor);
+    }
+
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
     int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -204,13 +210,6 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
 
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
-
-    // Issue partial maximum before draining the last delayed Y stores.
-    const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
-    for (int64_t i = drainFrom; i < tileCount; ++i) {
-        const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-        CopyOutY(drainLen, coreStart + i * ubFactor);
-    }
 
     // Drain the copy-out before SyncAll (KERNEL-10 WAR hazard on maxBuf_).
     int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
