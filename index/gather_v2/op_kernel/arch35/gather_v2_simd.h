@@ -163,7 +163,8 @@ __aicore__ inline INDICES_T Gatherv2Simd<INDICES_T>::GetIndex(int64_t idx, int64
             copyLen = startBIdx + maxBSize > endBIdx ? (endBIdx - startBIdx + 1) * gatherSize_ : maxBSize * gatherSize_;
             indicesOffsetBase_ = startBIdx * gatherSize_;
         } else {
-            copyLen = idx + maxIndex_ > endIdx + 1 ? endIdx - idx + 1 : maxIndex_;
+            copyLen = startGIdx + maxIndex_ >= (endBIdx + 1) * gatherSize_ ? (endBIdx + 1) * gatherSize_ - idx :
+                                                                             maxIndex_;
             indicesOffsetBase_ = idx;
         }
         curIndexSize_ = copyLen;
