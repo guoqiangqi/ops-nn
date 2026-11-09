@@ -1542,7 +1542,7 @@ def _finish_full_track_chunk(
             FusedBaseNorm(vector).process(
                 gm_gamma,gm_d_qg,gm_d_gate_pair,scratch_chunk,
                 gm_q_rstd,gm_k_rstd,gm_public_d_query,gm_public_d_key,
-                raw_batch,qk_head,raw_row_start,use_l2norm,valid_rows,resident_dqg,True,
+                raw_batch,qk_head,raw_row_start,use_l2norm,valid_rows,resident_dqg,True,base_ready=row_ready,
             )
         else:
             vector.fuse_base_chunk(

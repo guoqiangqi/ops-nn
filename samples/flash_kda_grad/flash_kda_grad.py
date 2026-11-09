@@ -580,10 +580,11 @@ class FusedBaseNorm:
     @jit
     def process(self,gm_gamma,gm_dqg,gm_gate_pair,chunk,gm_qstd,gm_kstd,
                 gm_public_q,gm_public_k,batch,head,row_start,use_norm,
-                valid_rows,resident_dqg=None,row_gate:Constexpr[bool]=False):
+                valid_rows,resident_dqg=None,row_gate:Constexpr[bool]=False,base_ready=0):
         shape=(CHUNK_SIZE//2,SUPPORTED_HEAD_DIM)
         row_tile=(chunk*2+get_subblock_id(),0)
-        mem_copy(self.gamma,tile_slice(gm_gamma,shape,row_tile))
+        if base_ready==0:
+            mem_copy(self.gamma,tile_slice(gm_gamma,shape,row_tile))
         if const_expr(resident_dqg is None):
             mem_copy(self.dqg,tile_slice(gm_dqg,shape,row_tile))
         else:
@@ -1944,7 +1945,7 @@ def _finish_track_chunk(
 class StageOneMatmul:
     """Cube contractions for WY, inverse, and causal gradients."""
 
-    def __init__(self, causal_results=None, causal_l1=None, stacked_matrix=None, wy_results=None):
+    def __init__(self, causal_results=None, causal_l1=None, stacked_matrix=None, wy_results=None, weighted_resident=False):
         self.wy_results = wy_results
         self.stacked_matrix = stacked_matrix
         self.use_stacked = stacked_matrix is not None
@@ -1998,17 +1999,13 @@ class StageOneMatmul:
             else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, SUPPORTED_HEAD_DIM))
         )
         self.gradient_l0c_alt=_cube_ring(MemLoc.L0C,dtypes.float32,make_layout((CHUNK_SIZE,SUPPORTED_HEAD_DIM)),depth=1,_slot=1)
-        self.pair_left_l1 = RingBuffer(
-            MemLoc.L1,
-            dtypes.bfloat16,
-            make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=1,
-        )
+        # Weighted-gradient products retire this tile before the inverse chain.
+        self.pair_left_l1 = self.gradient_l1
+        self.weighted_resident = weighted_resident
+        self.weighted_l1 = None
         self.pair_right_l1 = RingBuffer(
-            MemLoc.L1,
-            dtypes.bfloat16,
-            make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=1,
+            MemLoc.L1, dtypes.bfloat16,
+            make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1,
         )
         self.pair_left_l0a = _MatrixSlotView(
             self._operand_a_storage, (CHUNK_SIZE, SUPPORTED_HEAD_DIM)
@@ -2125,9 +2122,13 @@ class StageOneMatmul:
             else self.pair_l0c.next_write()
         )
         mem_copy(self.pair_left_l1.next_write(), gm_d_v_new_low)
-        mem_copy(self.pair_right_l1.next_write(), gm_weighted_v)
+        if self.weighted_l1 is None:
+            mem_copy(self.pair_right_l1.next_write(), gm_weighted_v)
+            weighted_v = self.pair_right_l1.next_read()
+        else:
+            weighted_v = self.weighted_l1[0]
         mem_copy(self.pair_left_l0a.next_write(), self.pair_left_l1.next_read())
-        mem_copy(self.pair_right_l0b.next_write(), self.pair_right_l1.next_read())
+        mem_copy(self.pair_right_l0b.next_write(), weighted_v)
         matmul(
             pair_sum,
             self.pair_left_l0a.next_read(),
@@ -2135,9 +2136,13 @@ class StageOneMatmul:
             init=True,
         )
         mem_copy(self.pair_left_l1.next_write(), gm_d_w_low)
-        mem_copy(self.pair_right_l1.next_write(), gm_weighted_k)
+        if self.weighted_l1 is None:
+            mem_copy(self.pair_right_l1.next_write(), gm_weighted_k)
+            weighted_k = self.pair_right_l1.next_read()
+        else:
+            weighted_k = self.weighted_l1[1]
         mem_copy(self.pair_left_l0a.next_write(), self.pair_left_l1.next_read())
-        mem_copy(self.pair_right_l0b.next_write(), self.pair_right_l1.next_read())
+        mem_copy(self.pair_right_l0b.next_write(), weighted_k)
         matmul(
             pair_sum,
             self.pair_left_l0a.next_read(),
@@ -4446,7 +4451,7 @@ class StageOneVector:
 
     @jit
     def prefetch_fused_base(
-        self, gm_qg, gm_kg, gm_gamma, gm_dkbeta, gm_dkg, gm_dgamma, chunk, valid_rows=CHUNK_SIZE
+        self, gm_qg, gm_kg, gm_gamma, gm_dkbeta, gm_dkg, gm_dgamma, chunk, valid_rows=CHUNK_SIZE, base_ready=0
     ):
         # Causal operands and dV have released these depth-one UB slots.
         # The full cached causal combine does not read or write either slot.
@@ -4459,20 +4464,21 @@ class StageOneVector:
             )
             mem_copy(
                 reinterpret(
-                    self.value_gradient.next_write(), layout=make_layout(shape)
+                    self.value_gradient.next_write(),layout=make_layout(shape)
                 ),
                 tile_slice(gm_dkg, shape, (chunk * 2, 0)),
             )
             self._fused_terminal_prefix(
                 reinterpret(self.value_output.next_read(), layout=make_layout(shape)),
-                reinterpret(self.value_gradient.next_read(), layout=make_layout(shape)),
+                reinterpret(self.value_gradient.next_read(),layout=make_layout(shape)),
             )
         shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
         tile = chunk * 2 + get_subblock_id()
         fp = self.value_gradient.next_write()
         low = self.value_output.next_write()
         mem_copy(tile_slice(fp, shape, (0, 0)), tile_slice(gm_dkbeta, shape, (tile, 0)))
-        mem_copy(tile_slice(fp, shape, (1, 0)), tile_slice(gm_dkg, shape, (tile, 0)))
+        if base_ready==0:
+            mem_copy(tile_slice(fp, shape, (1, 0)), tile_slice(gm_dkg, shape, (tile, 0)))
         mem_copy(tile_slice(low, shape, (0, 0)), tile_slice(gm_qg, shape, (tile, 0)))
         mem_copy(tile_slice(low, shape, (1, 0)), tile_slice(gm_kg, shape, (tile, 0)))
         mem_copy(
@@ -4671,13 +4677,22 @@ class StageOneVector:
 class StageOneWyOperandVector:
     """Form beta-weighted BF16 operands for the four WY Cube products."""
 
-    def __init__(self, shared: StageOneVector):
+    def __init__(self, shared: StageOneVector, weighted_l1=None):
+        self.weighted_l1 = weighted_l1
         self.batch_values, self.batch_keys = shared.batch_bf16
         self.batch_gamma = shared.batch_fp32[2]
         shape=(CHUNK_SIZE//2,SUPPORTED_HEAD_DIM)
         low=shared.value_output.next_write()
         self.weighted_values=tile_slice(low,shape,(0,0))
         self.weighted_keys=tile_slice(low,shape,(1,0))
+        if weighted_l1 is not None:
+            # A partitioned UB-to-L1 transfer requires packed NZ source rows.
+            self.weighted_values = reinterpret(
+                low, layout=make_layout(shape), data_format="nz"
+            )
+            self.weighted_keys = reinterpret(
+                low, offset=8192, layout=make_layout(shape), data_format="nz"
+            )
         self.beta = shared.beta_values
 
     @jit
@@ -4704,10 +4719,14 @@ class StageOneWyOperandVector:
             self.beta.next_read(),
             get_subblock_id() * (CHUNK_SIZE // 2),
         )
-        mem_copy(
-            tile_slice(gm_weighted_values, shape, (row_tile, 0)), self.weighted_values
-        )
-        mem_copy(tile_slice(gm_weighted_keys, shape, (row_tile, 0)), self.weighted_keys)
+        if const_expr(self.weighted_l1 is not None):
+            mem_copy(self.weighted_l1[0].partition(dim=0,part_id=get_subblock_id()),self.weighted_values)
+            mem_copy(self.weighted_l1[1].partition(dim=0,part_id=get_subblock_id()),self.weighted_keys)
+        else:
+            mem_copy(
+                tile_slice(gm_weighted_values, shape, (row_tile, 0)), self.weighted_values
+            )
+            mem_copy(tile_slice(gm_weighted_keys, shape, (row_tile, 0)), self.weighted_keys)
 
     @jit
     def _weight_chunk(self, values, keys, gamma, beta, token_start):
@@ -4730,21 +4749,41 @@ class StageOneWyOperandVector:
                     gate = vexp(vload(gamma, offset), mask=full)
                     value_product = vmul(factor, value, mask=full)
                     key_product = vmul(factor, vmul(gate, key, mask=full), mask=full)
-                    vstore_pack(
-                        self.weighted_values,
-                        offset,
-                        vcast(value_product, dtypes.bfloat16, mask=full),
-                        full,
-                        pack_mode=PackMode.B32_TO_B16,
-                    )
-                    vstore_pack(
-                        self.weighted_keys,
-                        offset,
-                        vcast(key_product, dtypes.bfloat16, mask=full),
-                        full,
-                        pack_mode=PackMode.B32_TO_B16,
-                    )
+                    if const_expr(self.weighted_l1 is not None):
+                        self._store_weighted(self.weighted_values,row,half,value_product,full)
+                    else:
+                        vstore_pack(
+                            self.weighted_values,
+                            offset,
+                            vcast(value_product, dtypes.bfloat16, mask=full),
+                            full,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
+                    if const_expr(self.weighted_l1 is not None):
+                        self._store_weighted(self.weighted_keys,row,half,key_product,full)
+                    else:
+                        vstore_pack(
+                            self.weighted_keys,
+                            offset,
+                            vcast(key_product, dtypes.bfloat16, mask=full),
+                            full,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
             vmem_bar("vst_vld")
+
+
+    @jit
+    def _store_weighted(self, destination, row, half, value, mask):
+        high = vcast(value, dtypes.bfloat16, mask=mask)
+        packed_mask, _ = update_mask(D_HALF, elem_bits=16)
+        packed = vreinterpret(
+            vpack(vreinterpret_lanes(high, dtypes.uint32), dtypes.uint16),
+            dtypes.bfloat16,
+        )
+        vstore_strided(
+            destination, row * 16 + half * 2048, packed, packed_mask,
+            block_stride=32, repeat_stride=0,
+        )
 
 
 class StageOneWyResultVector:
@@ -5646,13 +5685,22 @@ class CenteredCausalMatmul:
         mem_copy(self.col_result, col_c.next_read().partition(dim=0))
 
     @jit
-    def compute(self, coefficients, lower, valid, gm_flags, chunk):
+    def compute(self, coefficients, lower, valid, gm_flags, chunk,gm_dkb=None,gm_dkg=None,gm_gamma=None):
         for owner in range(2):
             mem_copy(tile_slice(self.common_gamma, (1, CHUNK_SIZE // 2), (0, owner)),
                      gm_flags[chunk * CHUNK_SIZE + 1 + owner:chunk * CHUNK_SIZE + 2 + owner, 8:8 + CHUNK_SIZE // 2])
         self._publish_coefficients(coefficients, lower, valid)
         self._publish_features(valid)
         self._compute_cube()
+        if const_expr(self.shared.fuse_base and gm_dkb is not None and gm_dkg is not None):
+            # Feature publication has retired these slots. Start the base
+            # loads while Cube produces the causal contractions; its vector
+            # combine only consumes the separate panel and Q/K/G caches.
+            shape=(CHUNK_SIZE//2,SUPPORTED_HEAD_DIM)
+            tile=(chunk*2+get_subblock_id(),0)
+            fp=self.shared.value_gradient.next_write()
+            mem_copy(tile_slice(fp,shape,(1,0)),tile_slice(gm_dkg,shape,tile))
+            mem_copy(self.shared.wy_diagonal_residual[0],tile_slice(gm_gamma,shape,tile))
         first = get_subblock_id() * (CHUNK_SIZE // 2)
         with vf(mode="simd"):
             full = create_mask(pattern="all")
@@ -5725,7 +5773,7 @@ class DirectCausalDeltaVector:
         gm_partial,
         scale,
         chunk,
-        valid,
+        valid, gm_dkb=None,gm_dkg=None,gm_gamma=None,
     ):
         feature = get_subblock_id()
         q = reinterpret(self.query, layout=make_layout((CHUNK_SIZE, D_HALF)))
@@ -5804,7 +5852,7 @@ class DirectCausalDeltaVector:
                 safe_first = load_bypass(flags.ptr((chunk * CHUNK_SIZE + 1, 0)))
                 safe_second = load_bypass(flags.ptr((chunk * CHUNK_SIZE + 2, 0)))
                 if safe_first == 0x3F800000 and safe_second == 0x3F800000:
-                    self.panel.compute(coefficients, lower, valid, gm_partial, chunk)
+                    self.panel.compute(coefficients, lower, valid, gm_partial, chunk,gm_dkb,gm_dkg,gm_gamma)
                     row_ready = 1
                 else:
                     self._reload_features(gm_q, gm_k, gm_g, q, k, g, chunk, feature)
@@ -9249,14 +9297,13 @@ class StageOneProcess:
             self.vector.causal_results,
             self.vector.causal_l1,
             self.vector.stacked_matrix,
-            wy_results,
+            wy_results,weighted_resident=fuse_base and (adjacent_decay or panel_causal) and not cube_causal,
         )
         self.vector.cache_causal_inputs = cube_causal
         if cube_causal:
             self.inverse_mask = StageOneInverseMaskVector(self.vector)
             self.causal_operands = StageOneCausalOperandVector(False, self.vector)
             self.causal_result = StageOneCausalResultVector(False, self.vector)
-        self.wy_operands = StageOneWyOperandVector(self.vector)
         reuse_causal = adjacent_decay and fuse_base and not cube_causal
         self.wy_result = StageOneWyResultVector(self.vector, reuse_causal, True, resident_wy)
         self.base_gradient = BaseGradientVector(self.vector)
@@ -9264,6 +9311,17 @@ class StageOneProcess:
         self.beta_combine = BetaCombineVector(self.vector)
         self.direct_delta = DirectCausalDeltaVector(
             self.vector, adjacent_decay and not cube_causal, panel_causal, fuse_base, reuse_causal
+        )
+
+        if self.matmul.weighted_resident:
+            # The causal feature pool is idle throughout the WY chain. Its
+            # existing synchronization resource also covers these operands.
+            self.matmul.weighted_l1 = (
+                self.direct_delta.panel.features[0],
+                self.direct_delta.panel.features[1],
+            )
+        self.wy_operands = StageOneWyOperandVector(
+            self.vector, self.matmul.weighted_l1
         )
 
     @jit
@@ -9324,7 +9382,14 @@ class StageOneProcess:
         self.wy_operands.process_chunk(
             gm_values, gm_keys, gm_gamma, gm_beta, gm_weighted_v, gm_weighted_k, chunk
         )
-        _sync_cube_vector_handoff(0, reset_sync_id=True)
+        if const_expr(self.matmul.weighted_l1 is None):
+            _sync_cube_vector_handoff(0, reset_sync_id=True)
+        else:
+            # L1 tickets order weighted operands toward Cube. Keep the reverse
+            # notification: WY reduction still reads Cube's GM gradients.
+            cube_sync_all()
+            cube_sync_block_arrive(PIPE.MTE3, 8, mode=2)
+            vec_sync_block_wait(PIPE.S, 8, mode=2)
         self.matmul.compute_inverse_chain(
             inverse,
             tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
@@ -9461,7 +9526,7 @@ class StageOneProcess:
                 gm_d_beta_matrix,
                 scale,
                 chunk,
-                valid_rows,
+                valid_rows, gm_d_beta_k,gm_d_kg,gm_gamma,
             )
             if const_expr(not self.wy_result.cache_causal):
                 self.value_beta.process_chunk(
@@ -9469,7 +9534,7 @@ class StageOneProcess:
                 )
             if const_expr(self.vector.fuse_base):
                 self.vector.prefetch_fused_base(
-                    gm_qg, gm_kg, gm_gamma, gm_d_beta_k, gm_d_kg, gm_d_gate_last, chunk, valid_rows
+                    gm_qg, gm_kg, gm_gamma, gm_d_beta_k, gm_d_kg, gm_d_gate_last, chunk, valid_rows, row_ready
                 )
             if const_expr(self.vector.fuse_base):
                 # Direct's beta handoff already published both feature owners'
