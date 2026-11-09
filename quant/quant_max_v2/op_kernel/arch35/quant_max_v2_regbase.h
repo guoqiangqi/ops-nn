@@ -1145,6 +1145,7 @@ public:
         return IsSameType<T, bfloat16_t>::value && numGroups_ >= 16 && numGroups_ <= actualCoreNum_;
     }
     __aicore__ inline void ProcessWholeGroup();
+    __aicore__ inline void MergeOwnedGroup();
     // 静态模式量化时同步计算 amax。
     __aicore__ inline void Process();
     template <int64_t ChunkTiles>
@@ -1212,6 +1213,9 @@ private:
     int64_t blockTailCoreNum_;
     int64_t blockFactor_;
     int64_t blockTailFactor_;
+    int64_t ownedGroup_ = -1;
+    int64_t ownedFirstCore_ = 0;
+    int64_t ownedCoreCount_ = 1;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -1414,12 +1418,65 @@ __aicore__ inline void
 QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::ProcessWholeGroup()
 {
     // 每个完整组仅有一个写者，amax不经过核间矩阵或跨核归并。
-    if (coreIdx_ >= numGroups_) {
+    if (coreIdx_ >= actualCoreNum_) {
         return;
     }
-    const int64_t g = coreIdx_;
-    const int64_t begin = g == 0 ? 0 : groupListLocal_.GetValue(g - 1) * dim1_;
-    const int64_t end = groupListLocal_.GetValue(g) * dim1_;
+    const int64_t totalRows = groupListLocal_.GetValue(numGroups_ - 1);
+    int64_t low = (totalRows + actualCoreNum_ - 1) / actualCoreNum_;
+    if (low < 1) {
+        low = 1;
+    }
+    int64_t high = totalRows > low ? totalRows : low;
+    // 寻找可放进现有核数的最小单核行数，兼顾大组拆分与小组独占。
+    while (low < high) {
+        const int64_t middle = (low + high) / 2;
+        int64_t required = 0;
+        int64_t previous = 0;
+        for (int64_t k = 0; k < numGroups_; ++k) {
+            const int64_t boundary = groupListLocal_.GetValue(k);
+            const int64_t rows = boundary - previous;
+            const int64_t cores = (rows + middle - 1) / middle;
+            required += cores > 0 ? cores : 1;
+            previous = boundary;
+        }
+        if (required <= actualCoreNum_) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    int64_t groupBegin = 0;
+    int64_t begin = 0;
+    int64_t end = 0;
+    int64_t g = 0;
+    int64_t first = 0;
+    // 各组连续分配贡献核；空组保留一位写者，未用核仍参加入口屏障。
+    for (; g < numGroups_; ++g) {
+        const int64_t groupEnd = groupListLocal_.GetValue(g);
+        const int64_t count = (groupEnd - groupBegin + low - 1) / low;
+        const int64_t after = first + (count > 0 ? count : 1);
+        if (coreIdx_ >= first && coreIdx_ < after) {
+            ownedGroup_ = g;
+            ownedFirstCore_ = first;
+            ownedCoreCount_ = after - first;
+            const int64_t elements = (groupEnd - groupBegin) * dim1_;
+            const int64_t units = (elements + ALIGN_BYTES - 1) / ALIGN_BYTES;
+            const int64_t rank = coreIdx_ - first;
+            const int64_t left = units * rank / ownedCoreCount_ * ALIGN_BYTES;
+            int64_t right = units * (rank + 1) / ownedCoreCount_ * ALIGN_BYTES;
+            if (right > elements) {
+                right = elements;
+            }
+            begin = groupBegin * dim1_ + (left < elements ? left : elements);
+            end = groupBegin * dim1_ + right;
+            break;
+        }
+        groupBegin = groupEnd;
+        first = after;
+    }
+    if (ownedGroup_ < 0) {
+        return;
+    }
     const int64_t length = end - begin;
     scaleValue_ = scaleLocal_.GetValue(g);
     const int64_t full = length / ubFactor_;
@@ -1441,6 +1498,37 @@ QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>:
     }
     if (tiles > 0) {
         CopyOutY(tail != 0 ? tail : ubFactor_, begin + (tiles - 1) * ubFactor_);
+    }
+    if (ownedCoreCount_ > 1) {
+        int32_t vectorToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+        SetFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
+        WaitFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
+        DataCopyExtParams params{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+        DataCopyPad(coreGroupMaxGm_[coreIdx_ * groupStride_], maxLocal_, params);
+        int32_t mte3ToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+        SetFlag<AscendC::HardEvent::MTE3_S>(mte3ToScalar);
+        WaitFlag<AscendC::HardEvent::MTE3_S>(mte3ToScalar);
+    }
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void
+QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::MergeOwnedGroup()
+{
+    if (ownedGroup_ < 0 || coreIdx_ != ownedFirstCore_) {
+        return;
+    }
+    const int64_t g = ownedGroup_;
+    if (ownedCoreCount_ > 1) {
+        // 仅组首核读取本组贡献核；单核组完全不写、不读局部max矩阵。
+        LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
+        DataCopy(groupMax, coreGroupMaxGm_[ownedFirstCore_ * groupStride_], ownedCoreCount_ * groupStride_);
+        inQueueGroupMax_.EnQue(groupMax);
+        groupMax = inQueueGroupMax_.DeQue<float>();
+        asc_vf_call<GroupedQuantMergeAmaxVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+                                             (__ubuf__ float*)maxLocal_.GetPhyAddr(), numGroups_,
+                                             static_cast<uint16_t>(ownedCoreCount_), groupStride_, vectorLength_);
+        inQueueGroupMax_.FreeTensor(groupMax);
     }
     LocalTensor<T> result = outQueueAmax_.AllocTensor<T>();
     int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);

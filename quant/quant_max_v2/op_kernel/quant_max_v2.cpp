@@ -41,8 +41,10 @@ __global__ __aicore__ void quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupL
     } else {
         op.Process();
         if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
-            if (!op.UsesWholeGroupSchedule()) {
-                SyncAll();
+            SyncAll();
+            if (op.UsesWholeGroupSchedule()) {
+                op.MergeOwnedGroup();
+            } else {
                 op.MergeAmax();
             }
         } else {
