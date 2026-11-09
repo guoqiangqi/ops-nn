@@ -165,7 +165,7 @@ aclnnStatus aclnnIndexPutImpl(
     - <term>Atlas training products</term>: The BFLOAT16 data type is not supported.
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR&950DT products</term>: When accumulate is False and indices contain duplicate index values, the result is not order-preserving.
+    - <term>Ascend 950PR&950DT products</term>: When accumulate is False and indices contain duplicate index values, the winner is not guaranteed with determinism disabled; on arch35 the deterministic global-sort path for integer indices applies FIRST (the earliest update in the flattened broadcast order).
     <!-- end id8 -->
 
 * **Return Value**
@@ -255,14 +255,17 @@ aclnnStatus aclnnIndexPutImpl(
 ## Constraints
 
 - Deterministic computation:
-  - aclnnIndexPutImpl defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtCtxSetSysParamOpt.
+  - aclnnIndexPutImpl defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtSetSysParamOpt.
+  - The deterministic global-sort path for integer indices on Ascend 950 supports FP16/BF16/FP32 accumulation and INT64/INT32/FP32/FP16/BF16/INT8/UINT8/BOOL replacement. Duplicate replacement takes the FIRST update in the flattened broadcast order; accumulation uses FP32 local partials merged in a fixed row order.
+  - The path first contiguizes the raw views, broadcasts indices and values, and normalizes them to ND, then calls a single-core IndexPutV2. Overlapping values are truly snapshotted at the API layer, with ViewCopy back to selfRef when needed. unsafe=false runs the index range check before the update.
+  - The path performs a shared resource preflight before the legacy AICPU thresholds, using the actual SortLib/UB/workspace and address-overflow bounds; the legacy 4-dimension optimization and the 60,000,000-style empirical limits below do not apply to this path. See [README](../README_en.md) for the direct single-op/GEIR contiguous, pre-broadcast input contract.
 
 - The input parameters selfRef, indices, and values generally have the following constraints:
   - The number of tensors in indices cannot exceed the dimension of selfRef (a maximum of 8 dimensions).
   - When the data type of indices is BOOL, each tensor serves as a mask input and corresponds to the dimensions of selfRef in order. The size of each dimension of each mask tensor must be completely consistent with the size of the corresponding dimension in selfRef. For example, if the shape of selfRef is (3,4,5) and indices contains two tensors of the BOOL type, the shape of the first mask must be (3,) and the shape of the second mask must be (4,).
   - The dimensions of values must satisfy the following formula or satisfy it after broadcasting:
       - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
-      - This means that the first half of the values dimensions must match the dimensions of the tensors in indices (the tensors in indices are broadcast to the same shape), and the second half must match the dimensions of selfRef minus the number of tensors in indices.
+      - Denote the common broadcast shape of the valid integer indices by B. With adjacent indexed axes the full values shape is leading non-indexed dims + B + trailing non-indexed dims; with separated indexed axes it is B + all non-indexed dims in original order.
 
 - Non-contiguous tensor support:
   - selfRef, indices, and values support non-contiguous tensors (that is, tensors whose strides do not meet the contiguous storage condition).

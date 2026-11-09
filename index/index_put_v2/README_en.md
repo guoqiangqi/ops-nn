@@ -90,7 +90,29 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+### Direct IndexPutV2 / GEIR
+
+- The first release enables the template only on Ascend950 (DAV_3510). The deterministic template accepts only contiguous, non-overlapping ND self/value/indices; self rank is 1 to 8.
+- `indexed_sizes` is a 1-D int64 tensor of 0/1 axis flags whose length equals the self rank; the number of ones must equal the dynamic indices count. `indexed_strides` is compatibility metadata and does not participate in addressing.
+- All valid indices must already be broadcast and materialized to one common shape with dtype int32 or int64. values must already be broadcast to the full logical update shape. This operator does not broadcast raw inputs or materialize non-contiguous views.
+- With adjacent indexed axes the values shape is "leading non-indexed dims + indices shape + trailing non-indexed dims"; with separated indexed axes it is "indices shape + all non-indexed dims in original order".
+- With determinism enabled (boolean switch or deterministic level=1), FP16/BF16/FP32 accumulation and INT64/INT32/FP32/FP16/BF16/INT8/UINT8/BOOL replacement route to the global-sort template first. Planning failures raise errors and never fall back to the atomic template.
+- Scalar indices are treated as logical rank 0 and accept the physical `[1]` ND storage; M=0 still performs the out-of-place self copy.
+- Duplicate replacement uses **FIRST**: in the flattened broadcast order of indices, the earliest update wins. Replacement keeps the original dtype.
+- Accumulation performs FP32 adds in stable-sort position order inside each core; cross-core segments merge FP32 partials in a fixed row order, add the original self once, then convert to the output type. Only bitwise-identical repeats on a fixed platform, shape, version and tiling are promised; bitwise equality with different partitions or the legacy serial reduction is not.
+- Out-of-place output copies self first; fully aliased output updates in place. Callers must not submit partially overlapping self/output. aclnn materializes a real TensorMove snapshot for overlapping values at the API layer, and the GE IndexPutV2AliasSnapshotPass snapshots same-source and common contiguous-view chains. Address relations across different Data nodes cannot be judged by a graph pass; callers must guarantee non-overlap or pre-materialize. Direct kernel callers must also protect overlapping values in advance; the kernel keeps no snapshot workspace and performs no device assertion.
+- Indices must lie in `[-D, D)` of the corresponding dim; negative values add D once. unsafe=false of aclnn enqueues IndexCheck; direct single-op callers own index validity. The kernel turns invalid tuples into invalid keys to avoid out-of-bounds addressing, which does not replace interface checks.
+- The shared planner checks SortLib, UB, row partition Q and workspace uniformly, using address and size_t overflow bounds instead of an empirical 8 GiB cap. Actual allocation failures surface as runtime errors.
+- V2 Phase 3 partitions only normal/tail row blocks by sorted position with C fixed to 1; each core walks all A columns through in-core column tiles with SIMD column vectors. The key/position/value/FP32-sum UB blocks match the host budget. Duplicate-run order is preserved across tiles, and cross-core merges use 128B-aligned key/FP32 partial slots.
+- A local duplicate run connected to both neighbors writes REAR only; connected to the previous core only, it writes FRONT. The merge owner matches REAR first in row order, then FRONT, and stops the run once FRONT matches. key=-1 only marks an empty slot and does not imply absence of duplicates in that direction.
+- The legacy IndexPutV2FusionPass keeps its source but is no longer registered. The alias normalization pass only inserts TensorMove on demand and keeps a single IndexPutV2 node. The same legacy rule inside the runtime package must be disabled as well to verify the single core IndexPutV2 launch.
+
+### aclnnIndexPutImpl
+
+- aclnn first performs contiguity, indices/values broadcast, then calls the template above, with ViewCopy back to the original self when needed.
+- Target integer-index scenarios are dispatched before the legacy AICPU shape thresholds; FP16/BF16 are not promoted at the API layer.
+- Raw bool masks and non-target dtype/mode keep using the existing supported paths. Framework scenarios whose masks are already converted to integer indices may enter the new template.
+- Disabling determinism keeps existing template selection and makes no guarantee on the duplicate-replacement winner.
 
 ## Invocation Description
 
