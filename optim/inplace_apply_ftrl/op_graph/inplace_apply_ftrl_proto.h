@@ -26,11 +26,13 @@ namespace ge {
  *  computing process:
  *    accum_new = accum + grad * grad
  *    pow_new = accum_new ^ (-lr_power)
- *    linear_new = linear + grad - (pow_new - pow_old) / lr * var
+ *    pow_old = accum ^ (-lr_power)
+ *    linear_new = linear + (grad - (pow_new - pow_old) / lr * var)
  *    var_new = (|linear_new| > l1) ? (sign(linear_new) * l1 - linear_new) / (pow_new / lr + 2 * l2) : 0
  *
  * @attention Constraints:
- *  All input tensors must have the same shape.
+ *  var, accum, linear and grad must have the same shape.
+ *  lr, l1, l2 and lr_power must be scalars. All inputs must have the same dtype.
  *
  * @par Inputs:
  * @li var: A mutable tensor. Should be from a Variable().
@@ -54,7 +56,9 @@ namespace ge {
  * Compatible with the TensorFlow operator ApplyFtrl.
  *
  * @par Restrictions:
- * None.
+ * accum >= 0, lr > 0, l1 >= 0, l2 >= 0 and lr_power <= 0.
+ * These value constraints must be guaranteed by the caller.
+ * Only use_locking=False is supported.
  */
 
 #ifndef OPS_PROTO_DEF_INPLACEAPPLYFTRL
