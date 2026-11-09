@@ -1724,8 +1724,8 @@ private:
 
 private:
     // 输入预取 X_BUFFER_NUM - 1 块，输出延后一块写回，与分组模板保持一致。
-    constexpr static int32_t X_BUFFER_NUM = IsSameType<T, bfloat16_t>::value ? 2 : 4;
-    constexpr static int32_t Y_BUFFER_NUM = IsSameType<T, bfloat16_t>::value ? 2 : 2;
+    constexpr static int32_t X_BUFFER_NUM = 4;
+    constexpr static int32_t Y_BUFFER_NUM = 2;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
