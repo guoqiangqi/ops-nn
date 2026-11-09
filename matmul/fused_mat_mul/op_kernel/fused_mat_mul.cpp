@@ -381,9 +381,7 @@ template <int8_t BATCH_ITER_MODEL, int8_t MODEL, int8_t FULL_LOAD, int8_t L0C2OU
           int8_t INNER_PRECISE, typename LayoutX1, typename LayoutX2>
 __aicore__ inline void FusedMatMulBasicDispatch(const FusedMatMulKernelArgs& args)
 {
-    if constexpr (MODEL == MAT_MUL_K_EQUAL_ZERO) {
-        FusedMatMulKEqZero<BATCH_ITER_MODEL, FULL_LOAD, L0C2OUT_MODEL, OPTYPE>(args);
-    } else if constexpr (MODEL == MAT_MUL_STREAM_K) {
+    if constexpr (MODEL == MAT_MUL_STREAM_K) {
         static_assert(FULL_LOAD == MAT_MUL_NO_FULL_LOAD, "Stream-K only supports non-full-load output");
         FusedMatMulStreamK<BATCH_ITER_MODEL, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE, LayoutX1, LayoutX2>(args);
     } else if constexpr (MODEL == MAT_MUL_BASIC) {

@@ -53,9 +53,9 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
             auto it = FUSED_OP_TYPE_MAP.find(opType);
             if (it != FUSED_OP_TYPE_MAP.end()) {
                 if (IsFusedMatMulBmmShape(context_)) {
-                    // BMM K=0 add/mul stays on the legacy basic-level kernels.
+                    // BMM K=0 uses the Tensor key and retains batch tiling for x3 broadcasting.
                     return GET_TPL_TILING_KEY(
-                        static_cast<uint64_t>(MAT_MUL_BASIC_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
+                        static_cast<uint64_t>(MAT_MUL_TENSOR_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
                         MAT_MUL_FOR_FUSED_BATCH, static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO),
                         static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD), static_cast<uint64_t>(MAT_MUL_ON_THE_FLY),
                         static_cast<uint64_t>(it->second), static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
