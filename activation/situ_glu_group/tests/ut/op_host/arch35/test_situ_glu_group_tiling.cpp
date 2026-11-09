@@ -22,7 +22,7 @@
 #include "test_cube_util.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#include "../../../op_host/arch35/situ_glu_group_tiling_arch35.h"
+#include "../../../../op_host/arch35/situ_glu_group_tiling_arch35.h"
 
 namespace {
 struct SituGluGroupTilingCase {
