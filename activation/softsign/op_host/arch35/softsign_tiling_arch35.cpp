@@ -73,14 +73,29 @@ static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
     auto inputShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
     auto storageShape = inputShape->GetStorageShape();
-    const int64_t unknownRankDim = -2;
     const size_t inputRank = storageShape.GetDimNum();
 
-    bool isUnknownRank = (inputRank == 1 && storageShape.GetDim(0) == unknownRankDim);
+    // 输入 shape 各维不允许负值：负维值（未知维 -1、未知秩 -2 等框架元数据哨兵）不是合法的
+    // 具体形状，参与分块算术会以 0 为除数计算分块参数；维度乘积溢出导致元素总数为负时同样
+    // 拒绝。合法 shape 各维非负，本检查不限制 rank 数量。
+    for (size_t i = 0; i < inputRank; i++) {
+        OP_CHECK_IF(storageShape.GetDim(i) < 0,
+                    OP_LOGE(context, "Softsign: input dim[%zu] is %ld, negative dim is not supported", i,
+                            static_cast<long>(storageShape.GetDim(i))),
+                    return ge::GRAPH_FAILED);
+    }
+    OP_CHECK_IF(storageShape.GetShapeSize() < 0,
+                OP_LOGE(context, "Softsign: input shape size is %ld, negative shape size is not supported",
+                        static_cast<long>(storageShape.GetShapeSize())),
+                return ge::GRAPH_FAILED);
 
-    // 标量(rank==0)与空 tensor(totalNum==0)统一放行：SetBlockDim(1) + return SUCCESS，
-    // 与 relu6/selu/hard_shrink 等 15 个同类 arch35 elementwise 算子一致
-    if (!isUnknownRank && storageShape.GetShapeSize() == 0) {
+    // 空 tensor(totalNum==0)放行：SetBlockDim(1) + return SUCCESS；
+    // 标量(rank==0)的 totalNum==1，走下方正常 tiling 路径。
+    // workspace 大小须与正常路径一致声明，保证调用方按 x/y/workspace/tiling
+    // 完整参数信封构造 launch 参数，kernel 从固定槽位读取 tiling 指针
+    if (storageShape.GetShapeSize() == 0) {
+        OP_CHECK_IF(PrepareWorkspace(context) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "Softsign: PrepareWorkspace failed"), return ge::GRAPH_FAILED);
         auto tilingData = context->GetTilingData<SoftsignTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
         OP_CHECK_IF(memset_s(tilingData, sizeof(SoftsignTilingData), 0, sizeof(SoftsignTilingData)) != EOK,
