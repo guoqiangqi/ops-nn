@@ -57,7 +57,7 @@ struct LpNormV3CompileInfoShapeInfo {
     uint64_t blockSize{0};
 
     float p{2.0f};
-    int64_t axis{0};
+    int64_t axis{-1};
     uint64_t rows{0};
     uint64_t cols{0};
 };
@@ -114,13 +114,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
     uint64_t ubDataNumber = UB_DATA_NUMBER_FLOAT;
     OP_CHECK_IF(dataType != ge::DT_FLOAT16 && dataType != ge::DT_FLOAT, OP_LOGE(context, "dataType is error"),
                 return ge::GRAPH_FAILED);
-    info.tileBlockNum = (ubSize / BUFFER_NUM / info.blockSize) / ubDataNumber;
-    if (info.inputBytes == 0) {
-        return ge::GRAPH_FAILED;
-    }
-    info.tileDataNum = (info.tileBlockNum * info.blockSize) / info.inputBytes;
-    info.inputLengthAlign32 = (((inputLength + info.blockSize - 1) / info.blockSize) * info.blockSize);
-
     auto attrs = context->GetAttrs();
     if (attrs) {
         if (attrs->GetFloat(0)) {
@@ -130,8 +123,43 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
             info.axis = *(attrs->GetInt(1));
         }
     }
-    info.rows = context->GetInputShape(0)->GetStorageShape().GetDim(0);
-    info.cols = context->GetInputShape(0)->GetStorageShape().GetDim(1);
+    const auto storageShape = context->GetInputShape(0)->GetStorageShape();
+    const size_t dimNum = storageShape.GetDimNum();
+    if (info.axis != -1 && info.axis != 0 && info.axis != 1) {
+        OP_LOGE(context, "LpNormV3 does not support axis %ld", info.axis);
+        return ge::GRAPH_FAILED;
+    }
+    if ((info.axis == 0 || info.axis == 1) && dimNum != 2) {
+        OP_LOGE(context, "LpNormV3 axis %ld only supports 2D input, but got rank %zu", info.axis, dimNum);
+        return ge::GRAPH_FAILED;
+    }
+    if (dimNum >= 2) {
+        info.rows = storageShape.GetDim(0);
+        info.cols = storageShape.GetDim(1);
+    }
+
+    if (info.inputBytes == 0) {
+        return ge::GRAPH_FAILED;
+    }
+
+    uint64_t fixedUbElements = 0;
+    if (info.axis == -1) {
+        fixedUbElements = SLOT_STRIDE + 8; // tmp_base and all_base
+    } else if (info.axis == 0) {
+        fixedUbElements = info.rows * (SLOT_STRIDE + 1); // tmp_base and row_base
+    } else if (info.axis == 1) {
+        fixedUbElements = info.cols * (SLOT_STRIDE + 1); // tmp_base and col_base
+    }
+    const uint64_t fixedUbBytes = fixedUbElements * sizeof(float);
+    OP_CHECK_IF(ubSize <= fixedUbBytes, OP_LOGE(context, "UB size is too small for reduction buffers"),
+                return ge::GRAPH_FAILED);
+    const uint64_t availableUbSize = ubSize - fixedUbBytes;
+    info.tileBlockNum = (availableUbSize / BUFFER_NUM / info.blockSize) / ubDataNumber;
+    if (info.tileBlockNum == 0) {
+        return ge::GRAPH_FAILED;
+    }
+    info.tileDataNum = (info.tileBlockNum * info.blockSize) / info.inputBytes;
+    info.inputLengthAlign32 = (((inputLength + info.blockSize - 1) / info.blockSize) * info.blockSize);
     return ge::GRAPH_SUCCESS;
 }
 //分块信息
