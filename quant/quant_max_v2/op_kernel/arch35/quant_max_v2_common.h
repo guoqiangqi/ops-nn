@@ -41,6 +41,14 @@
 #ifndef QMV2_ARM_NO_TAIL
 #define QMV2_ARM_NO_TAIL 0
 #endif
+// ---------------------------------------------------------------------------
+// B2 E1 scalar-injection diagnostic (dose in FADD iterations; 0 = off).
+// Injects a serially-dependent scalar chain into dynamic pass2 to measure
+// dWall/dScal (M1 vs M2 verdict). Tiles/bytes unchanged.
+// ---------------------------------------------------------------------------
+#ifndef QMV2_INJECT_ITERS
+#define QMV2_INJECT_ITERS 0
+#endif
 
 namespace NsQuantMaxV2 {
 using namespace AscendC;

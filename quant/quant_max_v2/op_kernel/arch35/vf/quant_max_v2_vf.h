@@ -31,7 +31,7 @@ using namespace AscendC;
 constexpr uint16_t BF16_ABS_MASK = 0x7fff;
 
 // Main quantize path shared by the static kernel and the dynamic second pass.
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool DualChain = false>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength);
@@ -72,7 +72,7 @@ template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength);
 
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool DualChain>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength)
@@ -268,6 +268,54 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             } else {
                 AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
                                                                                vregTileMaxFp32_1, maskAll);
+            }
+            firstSingleLoop = pairedLoops;
+        } else if constexpr (WriteY && !ComputeMax && DualChain && IsSameType<T, bfloat16_t>::value) {
+            // B2 P1-A: dual-chain software pipelining for the dynamic pass2
+            // (compile-time DualChain: separate instantiation keeps the
+            // single-chain variant free of the paired-loop registers).
+            // quantize loop, bf16 only. Same shape as the static paired ring
+            // minus the max chains: two independent load->cast->mul->cast->
+            // store chains let the loads of vector i+1 overlap the arithmetic
+            // of vector i. fp16 stays single-chain (Route A: vec is the U
+            // numerator — pairing lowers U 2-4pt); fp32 stays single-chain
+            // (Route B: vec is off the critical chain, no wall to cut).
+            AscendC::Reg::RegTensor<bfloat16_t> vregX1;
+            AscendC::Reg::RegTensor<float> vregFloatX1;
+            AscendC::Reg::RegTensor<float> vregFloatY1;
+            AscendC::Reg::RegTensor<U> vregY1;
+            const uint16_t pairedLoops = (fullLoops / 2) * 2;
+            for (uint16_t i = 0; i < pairedLoops; i += 2) {
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX, xAddr + i * vectorLength);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX1, xAddr + (i + 1) * vectorLength);
+                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                    vregFloatX, vregX, maskFull);
+                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                    vregFloatX1, vregX1, maskFull);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
+                if constexpr (IsSameType<U, hifloat8_t>::value) {
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                        vregY1, vregFloatY1, maskFull);
+                } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                        vregY1, vregFloatY1, maskFull);
+                } else {
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                        vregY1, vregFloatY1, maskFull);
+                }
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                            maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + (i + 1) * vectorLength,
+                                                                            vregY1, maskFull);
             }
             firstSingleLoop = pairedLoops;
         }

@@ -279,6 +279,20 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Process(
     }
 
     if constexpr (Reverse) {
+#if QMV2_INJECT_ITERS > 0
+        // B2 E1 scalar injection: serially-dependent scalar FADD chain in
+        // pass2; the guard is never true at runtime but cannot be proven so,
+        // keeping the chain alive. Tiles and bytes are unchanged.
+        {
+            float injectAcc = 0.0f;
+            for (int32_t inj = 0; inj < QMV2_INJECT_ITERS; ++inj) {
+                injectAcc += 1.0f;
+            }
+            if (injectAcc == -12345.0f) {
+                yScaleGm_.SetValue(0, injectAcc);
+            }
+        }
+#endif
         return;
     }
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
@@ -316,6 +330,9 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::Compute(
         outAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
     }
 
+    // B2 P1-A final: dual chain is GROUP-path only (per-case gates: the only
+    // bf16 tensor case, shared_dynamic, measured -0.6~-1.7pt U and flat dur —
+    // fails the pre-registered gate; g384 passes with +2.6~+2.8pt).
     asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
         (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
         static_cast<uint32_t>(dataCount), 0, vectorLength_);
