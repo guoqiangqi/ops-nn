@@ -49,31 +49,41 @@ class AscendAntiQuantTestSpec:
         """量化输入统一解码为 float64。
 
         int8 等原生 dtype 直接 astype；float8_e5m2 / float8_e4m3fn（ml_dtypes）
-        与 hifloat8（en_dtypes）扩展 dtype 的 astype 即按位解码。TTK 有时以
-        void（|V1）形式传递量化输入、丢失 dtype，此时按 kwargs['input_dtypes']
-        声明的逻辑 dtype 还原位模式，避免把 fp8 字节误当 hifloat8 解码。
+        与 hifloat8（en_dtypes）扩展 dtype 按位解码。注意 kind == "V" 并不等于
+        dtype 丢失：ml_dtypes 的 float8_e4m3fn 与 en_dtypes 的 hifloat8 注册的
+        kind 都是 V。因此优先用数组自身的 dtype 名，真正裸 void 才回退到
+        kwargs['input_dtypes'] 声明的逻辑 dtype，避免把 fp8 字节误当 hifloat8。
         """
         arr = np.asarray(x)
         hint = AscendAntiQuantTestSpec._dtype_hint(dtype_hint)
         if arr.dtype.kind != "V" and "hifloat8" not in hint:
             return arr.astype(np.float64)
 
-        raw = np.ascontiguousarray(arr).view(np.uint8)
-        if "hifloat8" in hint or hint == "":
-            from en_dtypes import hifloat8
+        name = str(getattr(arr.dtype, "name", "")).lower()
+        tag = ""
+        for candidate in ("float8_e5m2", "float8_e4m3fn", "hifloat8", "int8"):
+            if candidate in name:
+                tag = candidate
+                break
+        if not tag:
+            tag = hint.lower()
 
-            return raw.view(hifloat8).astype(np.float64)
-        if "float8_e5m2" in hint:
+        raw = np.ascontiguousarray(arr).view(np.uint8)
+        if "float8_e5m2" in tag:
             from ml_dtypes import float8_e5m2
 
             return raw.view(float8_e5m2).astype(np.float64)
-        if "float8_e4m3fn" in hint:
+        if "float8_e4m3fn" in tag:
             from ml_dtypes import float8_e4m3fn
 
             return raw.view(float8_e4m3fn).astype(np.float64)
-        if "int8" in hint:
+        if "hifloat8" in tag or tag == "":
+            from en_dtypes import hifloat8
+
+            return raw.view(hifloat8).astype(np.float64)
+        if "int8" in tag:
             return raw.view(np.int8).astype(np.float64)
-        raise TypeError(f"cannot decode void input with dtype hint {hint!r}")
+        raise TypeError(f"cannot decode input dtype {arr.dtype} (hint={hint!r})")
 
     @staticmethod
     def golden(x, *, scale=1.0, offset=0.0, dtype=1, sqrt_mode=False, input_dtypes=None, **kwargs):
