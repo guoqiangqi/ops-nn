@@ -409,7 +409,7 @@ ge::graphStatus MaxPoolV3GradTilingBase::GetShapeAttrsInfo()
     inputData.inputDtype = origInputDesc->GetDataType();
     inputData.indexDtype = ge::DT_INT32;
     inputData.inputFormat = dataFormat == "NCHW" ? ge::Format::FORMAT_NCHW : ge::Format::FORMAT_NHWC;
-    inputData.isInt32Meet = (inputHW > MAX_INT32) ? 1 : 0;
+    inputData.isInt32Meet = (totalInputElements > MAX_INT32) ? 1 : 0;
 
     inputHW_ = inputHW;
     totalInputElements_ = totalInputElements;

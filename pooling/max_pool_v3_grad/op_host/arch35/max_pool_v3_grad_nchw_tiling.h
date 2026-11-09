@@ -29,6 +29,9 @@ public:
 
 protected:
     void DoBufferCalculate() override;
+    void SetTilingData(gert::TilingContext* context, uint64_t key) override;
+    int64_t GetMinTileArea() const override { return 32; }
+    bool PreferHSplitFirst() const override { return baseData.hProBatchSize <= baseData.wProBatchSize; }
 };
 
 class MaxPoolV3GradNCHWTiling : public MaxPoolV3GradTilingBase {
@@ -44,7 +47,7 @@ private:
     ge::graphStatus PostTiling() override;
 
     MaxPoolV3GradNCHWTilingHelper commonTiling{&inputData};
-    MaxPoolGradWithArgmaxHardwareInfo hwInfo;
+    MaxPoolGradWithArgmaxHardwareInfo hwInfo{};
 };
 
 } // namespace optiling
