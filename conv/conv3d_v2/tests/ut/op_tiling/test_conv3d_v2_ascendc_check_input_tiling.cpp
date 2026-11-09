@@ -743,7 +743,27 @@ CONV3D_INPUT_ERR(check_output_shape_d_overflow_fail, {"out_D_overflow",
                                                       0,
                                                       true})
 
-// 26. CheckOutputShape �?output H out of max range �?FAILED
+// 26. CheckOutputShape - output C must match filter N - FAILED
+CONV3D_INPUT_ERR(check_output_shape_channel_mismatch_fail, {"out_C_mismatch",
+                                                            DFL_FM_SHAPE,
+                                                            {},
+                                                            DFL_WT_SHAPE,
+                                                            {},
+                                                            {},
+                                                            {},
+                                                            {1, 15, 8, 16, 16},
+                                                            {},
+                                                            DFL_PADS,
+                                                            DFL_STRIDES,
+                                                            DFL_DILAS,
+                                                            DFL_DT_FP16,
+                                                            DFL_FMTS,
+                                                            1,
+                                                            0,
+                                                            0,
+                                                            true})
+
+// 27. CheckOutputShape �?output H out of max range �?FAILED
 CONV3D_INPUT_ERR(check_output_shape_h_overflow_fail, {"out_H_overflow",
                                                       DFL_FM_SHAPE,
                                                       {},
@@ -763,7 +783,7 @@ CONV3D_INPUT_ERR(check_output_shape_h_overflow_fail, {"out_H_overflow",
                                                       0,
                                                       true})
 
-// 27. CheckOutputShape �?output W out of max range �?FAILED
+// 28. CheckOutputShape �?output W out of max range �?FAILED
 CONV3D_INPUT_ERR(check_output_shape_w_overflow_fail, {"out_W_overflow",
                                                       DFL_FM_SHAPE,
                                                       {},
@@ -783,7 +803,7 @@ CONV3D_INPUT_ERR(check_output_shape_w_overflow_fail, {"out_W_overflow",
                                                       0,
                                                       true})
 
-// 28. CheckOutputShape �?output D/H/W all valid �?SUCCESS
+// 29. CheckOutputShape �?output D/H/W all valid �?SUCCESS
 CONV3D_INPUT_OK(check_output_shape_valid_success, {"out_valid",
                                                    DFL_FM_SHAPE,
                                                    {},
@@ -803,7 +823,7 @@ CONV3D_INPUT_OK(check_output_shape_valid_success, {"out_valid",
                                                    0,
                                                    true})
 
-// 29. CheckParamsDtype �?with bias, valid BF16 �?SUCCESS
+// 30. CheckParamsDtype �?with bias, valid BF16 �?SUCCESS
 CONV3D_INPUT_OK(check_params_dtype_with_bias_bf16_success, {"dtype_bias_bf16",
                                                             DFL_FM_SHAPE,
                                                             {},
