@@ -335,7 +335,7 @@ TEST_F(RotateQuantInferShape, OptionalAlphaPreservesOrdinaryAndGroupedInputs)
     }
 }
 
-// ==================== ascend960dt (v121) platform mock ====================
+// ==================== dav9201 (v121) platform mock ====================
 static void SetPlatform960DT()
 {
     fe::PlatformInfo platformInfo;

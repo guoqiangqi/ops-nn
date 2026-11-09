@@ -641,9 +641,10 @@ bool FlatQuantTiling::ValidateAll()
             OP_CHECK_IF(
                 mMxfp4 % CEIL_SIZE != 0 || nMxfp4 % CEIL_SIZE != 0,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    tilingContext_->GetNodeName(), "ascend960",
+                    tilingContext_->GetNodeName(), "dav9201/dav9202",
                     (std::to_string(mMxfp4) + ", " + std::to_string(nMxfp4) + ", " + std::to_string(CEIL_SIZE)).c_str(),
-                    "on ascend960, FLOAT4_E2M1 output with empty kronecker_p2 requires M and N to be aligned to , or "
+                    "on dav9201/dav9202, FLOAT4_E2M1 output with empty kronecker_p2 requires M and N to be aligned to "
+                    ", or "
                     "provide kronecker_p2 of shape [N,N]"),
                 return false);
         }
@@ -715,7 +716,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
                     return ge::GRAPH_FAILED);
     }
     if (compileInfo->npuArch == Ops::Base::DAV_9201 || compileInfo->npuArch == Ops::Base::DAV_9202) {
-        // ascend960(v121): AIC:AIV = 1:1
+        // dav9201/dav9202(v121): AIC:AIV = 1:1
         OP_CHECK_IF(compileInfo->aivNum != compileInfo->aicNum,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         context->GetNodeName(), "flat_quant_tiling", std::to_string(compileInfo->aivNum).c_str(),

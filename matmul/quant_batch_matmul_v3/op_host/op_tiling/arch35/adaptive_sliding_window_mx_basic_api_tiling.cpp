@@ -162,7 +162,7 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 {
-    // L0C ping-pong remains a DAV_3510-only template; Ascend960 does not register kernel type 9/10.
+    // L0C ping-pong remains a DAV_3510-only template; DAV_9201/DAV_9202 does not register kernel type 9/10.
     const bool useMxL0CPingpong = compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_);
     if (isAFullLoad_ && useMxL0CPingpong) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
@@ -179,7 +179,7 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 bool AdaptiveSlidingWindowMXBasicAPITiling::CheckDtype() const
 {
     if (GetMxTilingCapabilities(compileInfo_.npuArch).useDedicatedChecker) {
-        // tiling_util's arch switch has no Ascend960 case, so the MX checker is invoked directly here.
+        // tiling_util's arch switch has no DAV_9201/DAV_9202 case, so the MX checker is invoked directly here.
         QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
         return checker.CheckDtype();
     }

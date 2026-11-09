@@ -40,8 +40,8 @@ extern "C" {
  * @param [in] groupListType: Host侧的int64_t参数，代表groupListOptional输入的分组方式，取值范围0-2。
  * @param [out] out: Device侧的aclTensor，支持非连续的Tensor，数据格式支持ND。
  * 类型为INT32时，shape的最后一维是入参`x`最后一维的1/8，其余维度和x一致；类型为INT4时，shape与入参`x`一致。
- * 类型为FLOAT4_E2M1(mxfp4)时，shape为[M, N1*N2]（仅Ascend950/Ascend350/Ascend960系列支持）；
- * 类型为HIFLOAT4(hif4)时，shape为[M, N1*N2]（仅Ascend960DT/Ascend960PR(v121)支持）。
+ * 类型为FLOAT4_E2M1(mxfp4)时，shape为[M, N1*N2]（仅Ascend950/Ascend350/DAV_9201/DAV_9202系列支持）；
+ * 类型为HIFLOAT4(hif4)时，shape为[M, N1*N2]（仅DAV_9201/DAV_9202(v121)支持）。
  * @param [out] quantScale: Device侧的aclTensor，支持非连续的Tensor，数据格式支持ND。
  * 类型为INT4/INT32时，shape为[M]，M与x中M维一致，数据类型支持FLOAT32。
  * 类型为FLOAT4_E2M1(mxfp4)时，shape为[M, ceil(N1*N2/64), 2]，数据类型为FLOAT8_E8M0。

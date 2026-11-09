@@ -586,7 +586,7 @@ INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMuldav3510, TransposeQuantBatchMat
                         testing::ValuesIn(dav3510_cases_params));
 
 // DAV_9201 regression cases for qbmm load-balance tiling reuse.
-static TilingTestParam ascend960dt_cases_params[] = {
+static TilingTestParam dav9201_cases_params[] = {
     {"TransposeQuantBatchMatMul_960dt_test_1_mxfp8",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
@@ -768,8 +768,8 @@ static TilingTestParam ascend960dt_cases_params[] = {
      DT_FLOAT16},
 };
 
-INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulascend960dt, TransposeQuantBatchMatMulTilingRuntime,
-                        testing::ValuesIn(ascend960dt_cases_params));
+INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulDav9201, TransposeQuantBatchMatMulTilingRuntime,
+                        testing::ValuesIn(dav9201_cases_params));
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
 {

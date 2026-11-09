@@ -99,7 +99,7 @@ public:
         aicConfig.ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicConfig);
 
-        // ascend960dt/ascend960pr(v121): 独立 config, 复用 arch35 kernel路径
+        // dav9201/dav9202(v121): 独立 config, 复用 arch35 kernel路径
         OpAICoreConfig aicoreDav9201Config;
         aicoreDav9201Config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)

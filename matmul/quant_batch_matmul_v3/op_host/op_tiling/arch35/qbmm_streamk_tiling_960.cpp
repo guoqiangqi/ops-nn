@@ -10,7 +10,7 @@
 
 /*!
  * \file qbmm_streamk_tiling_960.cpp
- * \brief Ascend960DT/PR(DAV_9201/9202) StreamK tiling,
+ * \brief DAV_9201/DAV_9202 StreamK tiling,
  *        与3510版qbmm_streamk_tiling的差异：面向CMCT BasicAPI StreamK kernel，
  *        tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData（与3510 Blaze
  * StreamK共用布局），按NpuArch注册调度。

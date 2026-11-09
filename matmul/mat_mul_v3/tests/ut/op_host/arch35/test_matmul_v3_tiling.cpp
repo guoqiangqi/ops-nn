@@ -1571,7 +1571,7 @@ INSTANTIATE_TEST_CASE_P(MatMulV3Dav3510, MatMulV3TilingRuntime, testing::ValuesI
 // 9201/9202(ascend960dt/ascend960pr)回归case：golden期望值留空待回填，
 // 首次运行时打印实际tiling_key/block_dim/tiling_data，校验后填入param的对应字段。
 // 注意：hardware_info中CORE_NUM与vector_core_cnt按9201/9202的aiv:aic=1:1配置，buffer规格暂按950占位，需按真实960规格调整。
-static TilingTestParam ascend960dt_cases_params[] = {
+static TilingTestParam dav9201_cases_params[] = {
     {"MatMulV3_960dt_basic_test00",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
@@ -1720,7 +1720,7 @@ static TilingTestParam ascend960dt_cases_params[] = {
      0UL,
      ""},
 };
-INSTANTIATE_TEST_CASE_P(MatMulV3Ascend960, MatMulV3TilingRuntime, testing::ValuesIn(ascend960dt_cases_params));
+INSTANTIATE_TEST_CASE_P(MatMulV3Dav9201, MatMulV3TilingRuntime, testing::ValuesIn(dav9201_cases_params));
 
 static std::string GetPlatformConfigKey(const std::string& compile_info)
 {

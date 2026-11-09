@@ -350,7 +350,7 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_FAILED},
 
-    // ==================== ascend960dt (v121) hif4 success cases ====================
+    // ==================== dav9201 (v121) hif4 success cases ====================
     // 4: hif4 bf16 x, K=64, scale shape (M, CeilDiv(N,64), 1)
     {"v121_hif4_bf16_k64",
      COMPILE_INFO_960DT,
@@ -419,7 +419,7 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_FAILED},
 
-    // ==================== ascend960dt (v121) mxfp success cases ====================
+    // ==================== dav9201 (v121) mxfp success cases ====================
     // 8: mxfp4 bf16 x, K=64, scaleAlg=0, scale shape (4, 1, 2)
     {"v121_mxfp4_bf16_k64_alg0",
      COMPILE_INFO_960DT,
@@ -506,7 +506,7 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      ge::GRAPH_SUCCESS,
      1}, // DAV_920系列 AIC:AIV=1:1 -> aivNumRatio=1
 
-    // ==================== ascend960dt (v121) hif4 fail cases ====================
+    // ==================== dav9201 (v121) hif4 fail cases ====================
     // 13: hif4 K=32 not allowed (must be 64 or 128)
     {"v121_hif4_k32_fail",
      COMPILE_INFO_960DT,
@@ -588,7 +588,7 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_FAILED},
 
-    // ==================== ascend960dt (v121) mxfp fail cases ====================
+    // ==================== dav9201 (v121) mxfp fail cases ====================
     // 18: mxfp4 K=48 not in {32, 64, 128}
     {"v121_mxfp4_k48_fail",
      COMPILE_INFO_960DT,
@@ -670,7 +670,7 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_FAILED},
 
-    // ==================== ascend960dt (v121) common fail cases ====================
+    // ==================== dav9201 (v121) common fail cases ====================
     // 23: x dtype unsupported (FP32)
     {"v121_x_fp32_fail",
      COMPILE_INFO_960DT,

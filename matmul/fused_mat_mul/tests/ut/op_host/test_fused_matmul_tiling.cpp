@@ -3542,7 +3542,7 @@ static TilingTestParam dav3510_cases_params[] = {
 INSTANTIATE_TEST_CASE_P(FusedMatMulDav3510, FusedMatMulTilingRuntime, testing::ValuesIn(dav3510_cases_params));
 
 // Buffer sizes follow the existing MatMulV3 960 UT placeholders; verify against the target platform.
-static TilingTestParam ascend960dt_cases_params[] = {
+static TilingTestParam dav9201_cases_params[] = {
     {"FusedMatMul_960dt_none_basic",
      "FusedMatMul",
      "",
@@ -3824,9 +3824,9 @@ static TilingTestParam ascend960dt_cases_params[] = {
      ge::DT_FLOAT16,
      ge::GRAPH_FAILED},
 };
-INSTANTIATE_TEST_CASE_P(FusedMatMulAscend960dt, FusedMatMulTilingRuntime, testing::ValuesIn(ascend960dt_cases_params));
+INSTANTIATE_TEST_CASE_P(FusedMatMulDav9201, FusedMatMulTilingRuntime, testing::ValuesIn(dav9201_cases_params));
 
-static TilingTestParam ascend960pr_cases_params[] = {
+static TilingTestParam dav9202_cases_params[] = {
     {"FusedMatMul_960pr_none_basic",
      "FusedMatMul",
      "",
@@ -4108,6 +4108,6 @@ static TilingTestParam ascend960pr_cases_params[] = {
      ge::DT_FLOAT16,
      ge::GRAPH_FAILED},
 };
-INSTANTIATE_TEST_CASE_P(FusedMatMulAscend960pr, FusedMatMulTilingRuntime, testing::ValuesIn(ascend960pr_cases_params));
+INSTANTIATE_TEST_CASE_P(FusedMatMulDav9202, FusedMatMulTilingRuntime, testing::ValuesIn(dav9202_cases_params));
 
 } // namespace
