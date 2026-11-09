@@ -92,15 +92,19 @@ static bool IsMxScaleNz(const aclTensor* scale)
                op::Format::FORMAT_FRACTAL_NZ_C0_2;
 }
 
-static bool CheckMxScaleNzShape(const aclTensor* scale)
+static bool CheckMxScaleNzShape(const aclTensor* scale, int64_t expectedRows = -1)
 {
-    const auto& viewShape = scale->GetViewShape();
+    auto viewShape = scale->GetViewShape();
     const auto& storageShape = scale->GetStorageShape();
     if (viewShape.GetDimNum() == MIN_DIM_NUM_NZ && storageShape.GetDimNum() == MIN_DIM_NUM_NZ &&
         viewShape.GetDim(0) == storageShape.GetDim(0) && viewShape.GetDim(1) == storageShape.GetDim(1) &&
         viewShape.GetDim(2) == storageShape.GetDim(2) && viewShape.GetDim(3) == storageShape.GetDim(3) &&
         storageShape.GetDim(2) == 16 && storageShape.GetDim(3) == MX_SCALE_LAST_DIM) {
-        const int64_t rows = storageShape.GetDim(0) * storageShape.GetDim(2);
+        const int64_t storageRows = storageShape.GetDim(0) * storageShape.GetDim(2);
+        const int64_t rows = expectedRows > 0 ? expectedRows : storageRows;
+        if (rows <= 0 || rows > storageRows) {
+            return false;
+        }
         const int64_t scaleKGroup = storageShape.GetDim(1);
         op::Shape logicalShape;
         op::ToShape(op::ShapeVector{rows, scaleKGroup, MX_SCALE_LAST_DIM}, logicalShape);
@@ -109,12 +113,30 @@ static bool CheckMxScaleNzShape(const aclTensor* scale)
         mutableScale->SetOriginalShape(logicalShape);
         mutableScale->SetViewStrides(
             op::Strides{scaleKGroup * MX_SCALE_LAST_DIM, MX_SCALE_LAST_DIM, 1});
+        viewShape = logicalShape;
+    }
+    if (viewShape.GetDimNum() == MX_SCALE_MAX_DIM && storageShape.GetDimNum() == MIN_DIM_NUM_NZ) {
+        const int64_t scaleKGroup = storageShape.GetDim(1);
+        const auto& viewStrides = scale->GetViewStrides();
+        if (viewShape.GetDim(0) == scaleKGroup && viewStrides[0] == MX_SCALE_LAST_DIM &&
+            viewStrides[1] == scaleKGroup * MX_SCALE_LAST_DIM) {
+            const int64_t rows = viewShape.GetDim(1);
+            op::Shape internalShape;
+            op::ToShape(op::ShapeVector{rows, scaleKGroup, MX_SCALE_LAST_DIM}, internalShape);
+            auto* mutableScale = const_cast<aclTensor*>(scale);
+            mutableScale->SetViewShape(internalShape);
+            mutableScale->SetOriginalShape(internalShape);
+            mutableScale->SetViewStrides(
+                op::Strides{scaleKGroup * MX_SCALE_LAST_DIM, MX_SCALE_LAST_DIM, 1});
+            viewShape = internalShape;
+        }
     }
 
     if (viewShape.GetDimNum() != MX_SCALE_MAX_DIM || storageShape.GetDimNum() != MIN_DIM_NUM_NZ) {
         return false;
     }
     if (viewShape.GetDim(MX_SCALE_LAST_DIM_INDEX) != MX_SCALE_LAST_DIM ||
+        (expectedRows > 0 && viewShape.GetDim(0) != expectedRows) ||
         storageShape.GetDim(0) != CeilDiv(viewShape.GetDim(0), static_cast<int64_t>(16)) ||
         storageShape.GetDim(1) != viewShape.GetDim(1) || storageShape.GetDim(2) != 16 ||
         storageShape.GetDim(3) != MX_SCALE_LAST_DIM) {
@@ -401,7 +423,11 @@ static aclnnStatus PreMatmulCalcProcess(TupleTensor& mandatoryTensors, TupleOpti
         if (IsMicroScaling(perTokenScale, scale)) {
             CHECK_RET(MxScaleContiguousProcess(perTokenScale, executor), ACLNN_ERR_INNER_NULLPTR);
             if (IsMxScaleNz(scale)) {
-                CHECK_RET(CheckMxScaleNzShape(scale), ACLNN_ERR_PARAM_INVALID);
+                const int64_t x2DimNum = x2->GetViewShape().GetDimNum();
+                const int64_t expectedRows =
+                    transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
+                                  x2->GetViewShape().GetDim(x2DimNum - 1);
+                CHECK_RET(CheckMxScaleNzShape(scale, expectedRows), ACLNN_ERR_PARAM_INVALID);
             } else {
                 CHECK_RET(MxScaleContiguousProcess(scale, executor), ACLNN_ERR_INNER_NULLPTR);
             }
