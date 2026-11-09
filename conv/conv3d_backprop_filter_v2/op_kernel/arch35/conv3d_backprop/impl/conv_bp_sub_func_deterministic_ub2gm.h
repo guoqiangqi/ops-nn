@@ -292,6 +292,33 @@ static __aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typena
 }
 
 template <class Intf>
+static __aicore__ inline void DataCopyPadBaseNUndividedPerWk(Intf* self,
+                                                             const GlobalTensor<typename Intf::DstT>& output,
+                                                             const uint32_t srcStride, const uint64_t j,
+                                                             const uint64_t srcSize,
+                                                             const CutDeterMinisticMNSize& cutMNSize,
+                                                             LoopModeParams& loopParams, DataCopyExtParams& ub2GmParams)
+{
+    uint64_t wkCnt = ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE) < self->ctx.hwK_ ?
+                         ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE) :
+                         self->ctx.hwK_;
+    uint64_t totalHwk = wkCnt * self->ctx.curNIdx_ + j;
+    uint64_t tailNSize = self->ctx.singleShapeCin_ - cutMNSize.usedNSize / self->ctx.hwK_ -
+                         j / self->ctx.hwK_ * BLOCK_CUBE;
+    ub2GmParams.blockCount = (tailNSize > BLOCK_CUBE) ? BLOCK_CUBE : tailNSize;
+    uint64_t srcOffset = j * BLOCK_CUBE;
+    uint64_t dstOffset = (static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM +
+                          static_cast<uint64_t>(cutMNSize.usedMSize)) *
+                             self->ctx.dhwK_ * self->ctx.tiling_->cin1G +
+                         (totalHwk / self->ctx.hwK_) * (self->ctx.dhwK_ * BLOCK_CUBE) + totalHwk % self->ctx.hwK_ +
+                         static_cast<uint64_t>(cutMNSize.usedNSize) * self->ctx.tiling_->dk;
+    SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
+    DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset], self->ctx.vecOutBuf_[srcSize + srcOffset],
+                                                           ub2GmParams);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+}
+
+template <class Intf>
 static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf* self, const uint32_t srcStride,
                                                                 const GlobalTensor<typename Intf::DstT>& output,
                                                                 const CutDeterMinisticMNSize& cutMNSize)
@@ -315,13 +342,30 @@ static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf* self, cons
     uint16_t wkSrcStride = coutNum * BLOCK_CUBE;
     uint16_t coutDstStride = C0_PER_REG * cutMNSize.curNSize;
 
-    Rearrange2GmScatterBaseNUndividedSimdVf<typename Intf::DstT>(srcPtr, dstPtr, indexPtr, sreg, tailSreg, iterWk,
-                                                                 iterCout, wkSrcStride, coutDstStride);
-
-    SyncEvent<HardEvent::V_MTE3>();
     if constexpr (Intf::Config::dType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
-        DataCopyPadBaseNUndivided(self, output, srcStride, cutMNSize);
+        // NCDHW: scatter(V)与落盘(MTE3)按wk块流水, 第j+1块scatter与第j块DataCopyPad重叠执行;
+        // wk块间目的地址按j*BLOCK_CUBE平移且块内索引<16, 各wk块写读区域严格不相交
+        LoopModeParams loopParams;
+        DataCopyExtParams ub2GmParams;
+        loopParams.loop2Size = 1;
+        loopParams.loop1Size = cutMNSize.curMSize;
+        loopParams.loop1SrcStride = BLOCK_CUBE * srcStride * DST_DTYPE_BYTES;
+        loopParams.loop1DstStride = self->ctx.tiling_->cin1G * self->ctx.dhwK_ * DST_DTYPE_BYTES;
+        ub2GmParams.srcStride = 0;
+        ub2GmParams.blockLen = DST_DTYPE_BYTES; // len:byte
+        ub2GmParams.dstStride = (self->ctx.dhwK_ - 1) * DST_DTYPE_BYTES;
+        for (uint64_t j = 0; j < srcStride; j++) {
+            Rearrange2GmScatterBaseNUndividedSimdVf<typename Intf::DstT>(
+                srcPtr + j * wkSrcStride, dstPtr + j * BLOCK_CUBE, indexPtr, sreg, tailSreg, 1, iterCout, wkSrcStride,
+                coutDstStride);
+            SyncEvent<HardEvent::V_MTE3>();
+            DataCopyPadBaseNUndividedPerWk(self, output, srcStride, j, srcSize, cutMNSize, loopParams, ub2GmParams);
+        }
     } else {
+        Rearrange2GmScatterBaseNUndividedSimdVf<typename Intf::DstT>(srcPtr, dstPtr, indexPtr, sreg, tailSreg, iterWk,
+                                                                     iterCout, wkSrcStride, coutDstStride);
+
+        SyncEvent<HardEvent::V_MTE3>();
         DataCopyPadBaseNUndividedForNDHWC(self, output, srcStride, cutMNSize);
     }
 }
@@ -393,41 +437,6 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf* self, const uint32_
 
     SyncEvent<HardEvent::V_MTE3>();
     DataCopyPadDkEqOne(self, output, cutMNSize, ctx.baseCin);
-}
-
-template <class Intf>
-static __aicore__ inline void DataCopyPadBaseNUndivided(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
-                                                        const uint32_t srcStride,
-                                                        const CutDeterMinisticMNSize& cutMNSize)
-{
-    uint64_t srcSize = cutMNSize.curNSize * cutMNSize.curMSize;
-    uint64_t wkCnt = ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE) < self->ctx.hwK_ ?
-                         ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE) :
-                         self->ctx.hwK_;
-    LoopModeParams loopParams;
-    DataCopyExtParams ub2GmParams;
-    loopParams.loop2Size = 1;
-    loopParams.loop1Size = cutMNSize.curMSize;
-    loopParams.loop1SrcStride = BLOCK_CUBE * srcStride * DST_DTYPE_BYTES;
-    loopParams.loop1DstStride = self->ctx.tiling_->cin1G * self->ctx.dhwK_ * DST_DTYPE_BYTES;
-    ub2GmParams.blockLen = DST_DTYPE_BYTES; // len:byte
-    ub2GmParams.dstStride = (self->ctx.dhwK_ - 1) * DST_DTYPE_BYTES;
-    for (uint64_t j = 0; j < srcStride; j++) {
-        uint64_t totalHwk = wkCnt * self->ctx.curNIdx_ + j;
-        uint64_t tailNSize = self->ctx.singleShapeCin_ - cutMNSize.usedNSize / self->ctx.hwK_ -
-                             j / self->ctx.hwK_ * BLOCK_CUBE;
-        ub2GmParams.blockCount = (tailNSize > BLOCK_CUBE) ? BLOCK_CUBE : tailNSize;
-        uint64_t srcOffset = j * BLOCK_CUBE;
-        uint64_t dstOffset = (static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM +
-                              static_cast<uint64_t>(cutMNSize.usedMSize)) *
-                                 self->ctx.dhwK_ * self->ctx.tiling_->cin1G +
-                             (totalHwk / self->ctx.hwK_) * (self->ctx.dhwK_ * BLOCK_CUBE) + totalHwk % self->ctx.hwK_ +
-                             static_cast<uint64_t>(cutMNSize.usedNSize) * self->ctx.tiling_->dk;
-        SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
-        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
-                                                               self->ctx.vecOutBuf_[srcSize + srcOffset], ub2GmParams);
-        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    }
 }
 
 template <class Intf>
