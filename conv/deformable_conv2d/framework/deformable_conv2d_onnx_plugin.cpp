@@ -91,8 +91,9 @@ static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Ope
                             dilations.push_back(static_cast<int32_t>(value));
                         }
                     } else if (attr_name == "data_format" && attr_type == ATTR_TYPE_STRING) {
-                        // GE 序列化会省略值为空的 "s" 字段，此时属性实际值为空字符串
-                        data_format = attr.contains("s") ? attr["s"].get<std::string>() : std::string("");
+                        // GE 序列化会省略值为空的 "s" 字段，此时属性实际值为空字符串；
+                        // "s" 是 protobuf CEscape 转义文本，须还原成原始字节
+                        data_format = attr.contains("s") ? UnescapeOnnxString(attr["s"].get<std::string>()) : "";
                     } else if (attr_name == "deformable_groups" && attr_type == ATTR_TYPE_INT) {
                         // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不回落默认值
                         deformable_groups = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
