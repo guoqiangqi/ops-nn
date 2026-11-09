@@ -21,7 +21,7 @@
 - <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
-> 说明：Ascend 950PR/950DT 由本仓 Ascend C 实现提供；Atlas A3/A2、Atlas推理/训练由 canndev TBE 实现承接；Atlas 200I/500 A2 无对应二进制配置，不支持。Atlas推理/训练仅支持 FLOAT、FLOAT16，不支持 BFLOAT16。
+> 说明：Ascend 950PR/950DT、Ascend 350 由本仓 Ascend C 实现提供；Atlas A3/A2、Atlas推理/训练由 canndev TBE 实现承接；Atlas 200I/500 A2 无对应二进制配置，不支持。Atlas推理/训练仅支持 FLOAT、FLOAT16，不支持 BFLOAT16。
 
 ## 功能说明
 
@@ -98,8 +98,8 @@ aclnnStatus aclnnSoftshrink(
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
       <td>输入的标量，公式中的输入λ。</td>
-      <td>必须为FLOAT标量且数值大于等于0；负数和NaN返回参数非法错误，+Inf合法。</td>
-      <td>FLOAT</td>
+      <td>接口不显式校验标量dtype，统一通过ToFloat转换为FLOAT后参与计算；数值必须大于等于0；负数和NaN返回参数非法错误，+Inf合法。</td>
+      <td>FLOAT（接口契约）；实现不显式校验aclScalar dtype</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -166,12 +166,9 @@ aclnnStatus aclnnSoftshrink(
       <td>传入的self、lambd或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>self或out的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>lambd的数据类型不是FLOAT。</td>
     </tr>
     <tr>
       <td>self和out的shape不一致。</td>
@@ -235,7 +232,7 @@ aclnnStatus aclnnSoftshrink(
 - 数据格式仅支持ND。
 - self支持0~8维输入；0维标量输入会被视作shape为(1,)的1维tensor处理。
 - out的dtype可以与self不同，接口按out的dtype进行Cast；建议与self一致以避免精度损失。
-- lambd仅支持FLOAT标量，取值范围为[0, +∞)：允许0、正数和+Inf，负数或NaN返回ACLNN_ERR_PARAM_INVALID(161002)。
+- ACLNN接口不显式校验lambd的aclScalar dtype，统一通过ToFloat转换为FLOAT后参与计算；取值范围为[0, +∞)：允许0、正数和+Inf，负数或NaN返回ACLNN_ERR_PARAM_INVALID(161002)。
 - 输入self为NaN时，输出为0，不进行NaN透传；依赖NaN传播的调用方需注意该差异。
 - 支持空Tensor（元素个数为0），直接返回同shape的空输出。
 - 支持动态shape（含-1维度）：tiling在运行期按实际shape计算切分，无需重新编译。
