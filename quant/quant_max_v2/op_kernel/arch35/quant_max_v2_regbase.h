@@ -1500,8 +1500,11 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
-    // 组段可能未对齐，统一使用带填充搬运；对齐快速搬运仅用于不分组模板。
-    if (xLen == ubFactor_) {
+    // 对齐组段直接搬运；通用shape的未对齐组头、组尾保持原路径。
+    constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
+    if (xLen % alignElements == 0 && xInOffset % alignElements == 0) {
+        DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
+    } else if (xLen == ubFactor_) {
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
         DataCopyPad<T>(xLocal, xGm_[xInOffset], fullInParams_, padParams);
     } else {
