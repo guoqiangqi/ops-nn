@@ -61,6 +61,7 @@ private:
     // Static mode runs a deep MTE2 prefetch pipeline: more input buffers let
     // the next tiles' DMAs issue while earlier ones compute. Depth is
     // X_BUFFER_NUM - 1; the output side keeps a 1-tile delayed write.
+    constexpr static bool USE_CYCLIC_SCHEDULE = false;
     constexpr static int32_t X_BUFFER_NUM = 4;
     constexpr static int32_t Y_BUFFER_NUM = 2;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
@@ -190,8 +191,9 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Init(GM_AD
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Process()
 {
-    // Alternative schedule; the original contiguous path remains below.
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
+    // Select the original scheme for the independent reciprocal ablation.
+    // The alternative block-cyclic scheme is retained for subsequent tuning.
+    if constexpr (IsSameType<T, bfloat16_t>::value && USE_CYCLIC_SCHEDULE) {
         // Larger chunks amortize group changes; small-G keeps the old path
         // and its original BF16 tile-max scratch capacity.
         if (numGroups_ >= 16) {
@@ -262,8 +264,8 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Process()
 
         scaleValue_ = scaleLocal_.GetValue(g);
         const int64_t ubFactor = ubFactor_;
-        const int64_t loopNum = segLen / ubFactor;
-        const int64_t loopTail = segLen % ubFactor;
+        const int64_t loopNum = QuantMaxExactDivide(segLen, ubFactor, tilingData_->tileDivReciprocal);
+        const int64_t loopTail = segLen - loopNum * ubFactor;
 
         // Deep prefetch: seed PREFETCH_DEPTH tiles ahead, then issue one more
         // per iteration so the MTE2 pipe stays full across the group segment.
@@ -331,15 +333,20 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::ProcessCyc
     for (int64_t g = 0; g < numGroups_; ++g) {
         const int64_t groupEnd = groupListLocal_.GetValue(g) * dim1_;
         const int64_t groupLen = groupEnd - groupStart;
-        const int64_t tiles = (groupLen + ubFactor_ - 1) / ubFactor_;
+        const int64_t tiles = QuantMaxExactDivide(groupLen + ubFactor_ - 1, ubFactor_, tilingData_->tileDivReciprocal);
         const int64_t chunks = (tiles + ChunkTiles - 1) / ChunkTiles;
-        const int64_t first = (coreIdx_ - globalChunkBase % actualCoreNum_ + actualCoreNum_) % actualCoreNum_;
+        const int64_t baseRemainder = globalChunkBase - QuantMaxExactDivide(globalChunkBase, actualCoreNum_,
+                                                                            tilingData_->coreDivReciprocal) *
+                                                            actualCoreNum_;
+        const int64_t firstUnwrapped = coreIdx_ - baseRemainder + actualCoreNum_;
+        const int64_t first = firstUnwrapped >= actualCoreNum_ ? firstUnwrapped - actualCoreNum_ : firstUnwrapped;
         globalChunkBase += chunks;
         if (first >= chunks) {
             groupStart = groupEnd;
             continue;
         }
-        const int64_t ownedChunks = (chunks - first + actualCoreNum_ - 1) / actualCoreNum_;
+        const int64_t ownedChunks = QuantMaxExactDivide(chunks - first + actualCoreNum_ - 1, actualCoreNum_,
+                                                        tilingData_->coreDivReciprocal);
         const int64_t lastChunk = first + (ownedChunks - 1) * actualCoreNum_;
         const int64_t lastCount = (tiles - lastChunk * ChunkTiles < ChunkTiles) ? tiles - lastChunk * ChunkTiles :
                                                                                   ChunkTiles;

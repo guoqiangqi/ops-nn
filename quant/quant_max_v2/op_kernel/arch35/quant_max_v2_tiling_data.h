@@ -27,7 +27,10 @@ public:
     int64_t ubFactor;
     int64_t dim1;
     int64_t numGroups;
-    int64_t hasGroupList;
+    // Group presence is a template argument. Reuse its former eight bytes
+    // for exact integer division reciprocals without increasing tiling size.
+    uint32_t coreDivReciprocal;
+    uint32_t tileDivReciprocal;
     float dstTypeMax;
     // Shape-only dynamic per-tensor schedule. Group paths do not consume these.
     int64_t tensorBlockLoopNum;
@@ -39,5 +42,7 @@ public:
     int64_t tensorTailCoreStart;
     int64_t tensorBf16TileMaxBufferSize;
 };
+
+static_assert(sizeof(QuantMaxV2TilingData) == 144, "Keep the original tiling transfer size");
 
 #endif // _QUANT_MAX_V2_TILING_DATA_H_

@@ -171,8 +171,8 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
 
     const int64_t segLen = blockLen;
     const int64_t ubFactor = ubFactor_;
-    const int64_t loopNum = segLen / ubFactor;
-    const int64_t loopTail = segLen % ubFactor;
+    const int64_t loopNum = QuantMaxExactDivide(segLen, ubFactor, tilingData_->tileDivReciprocal);
+    const int64_t loopTail = segLen - loopNum * ubFactor;
 
     // Deep prefetch: seed PREFETCH_DEPTH tiles ahead, then issue one more per
     // iteration (identical pipeline to the group base, single segment).

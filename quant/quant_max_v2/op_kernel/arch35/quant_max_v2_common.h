@@ -25,6 +25,22 @@ namespace NsQuantMaxV2 {
 using namespace AscendC;
 using namespace Ops::Base;
 
+// Host computes floor(2^32 / divisor). For a 32-bit nonnegative numerator,
+// multiply-high underestimates floor(n / divisor) by at most one. Correcting
+// the remainder therefore preserves exact offsets, including tile boundaries.
+__aicore__ inline int64_t QuantMaxExactDivide(int64_t numerator, int64_t divisor, uint32_t reciprocal)
+{
+    if (divisor == 1) {
+        return numerator;
+    }
+    if (static_cast<uint64_t>(numerator) > 0xffffffffULL || reciprocal == 0) {
+        return numerator / divisor;
+    }
+    const uint64_t quotient = (static_cast<uint64_t>(numerator) * reciprocal) >> 32;
+    const uint64_t remainder = static_cast<uint64_t>(numerator) - quotient * divisor;
+    return static_cast<int64_t>(quotient + (remainder >= static_cast<uint64_t>(divisor)));
+}
+
 template <typename T, typename U, uint64_t RoundMode>
 class QuantMaxV2Base {
 public:

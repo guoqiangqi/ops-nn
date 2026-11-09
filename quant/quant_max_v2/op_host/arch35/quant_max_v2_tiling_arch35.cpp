@@ -520,7 +520,9 @@ ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
     tilingData_->ubFactor = ubFactor_;
     tilingData_->dim1 = dim1_;
     tilingData_->numGroups = numGroups_;
-    tilingData_->hasGroupList = hasGroupList_;
+    tilingData_->coreDivReciprocal = actualCoreNum_ > 1 ? static_cast<uint32_t>((uint64_t{1} << 32) / actualCoreNum_) :
+                                                          0;
+    tilingData_->tileDivReciprocal = ubFactor_ > 1 ? static_cast<uint32_t>((uint64_t{1} << 32) / ubFactor_) : 0;
     tilingData_->dstTypeMax = dstTypeMax_;
     tilingData_->tensorBlockLoopNum = 0;
     tilingData_->tensorBlockLoopTail = 0;

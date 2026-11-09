@@ -65,6 +65,7 @@ private:
     // reverse prefetch (the forward loop structure stays depth-1 but the
     // reverse loop automatically scales with BUFFER_NUM). Depth 4 confirmed
     // optimal by the D=2..6 sweep (perf_depth_sweep_20261103).
+    constexpr static bool USE_CYCLIC_SCHEDULE = false;
     constexpr static int32_t BUFFER_NUM = 4;
     constexpr static int32_t OUTPUT_BUFFER_NUM = 3;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
@@ -159,7 +160,9 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Init(GM_A
         const int64_t maxCoreElements = tilingData_->blockFactor;
         const int64_t maxGroupSegments = (numGroups_ < tilingData_->blockFactor) ? numGroups_ :
                                                                                    tilingData_->blockFactor;
-        const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
+        const int64_t maxTileCount = QuantMaxExactDivide(maxCoreElements + ubFactor_ - 1, ubFactor_,
+                                                         tilingData_->tileDivReciprocal) +
+                                     maxGroupSegments;
         int64_t tileCapacity = ((maxTileCount + VF_BYTES / sizeof(uint16_t) - 1) / (VF_BYTES / sizeof(uint16_t))) *
                                (VF_BYTES / sizeof(uint16_t));
         if (tileCapacity == 0) {
@@ -194,8 +197,9 @@ template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
 __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
 {
-    // Alternative schedule; the original contiguous path remains below.
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
+    // Select the original scheme for the independent reciprocal ablation.
+    // The alternative block-cyclic scheme is retained for subsequent tuning.
+    if constexpr (IsSameType<T, bfloat16_t>::value && USE_CYCLIC_SCHEDULE) {
         // Larger chunks amortize group changes; small-G keeps the old path
         // and its original BF16 tile-max scratch capacity.
         if (numGroups_ >= 16) {
@@ -291,8 +295,8 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
             scaleValue_ = scaleLocal_.GetValue(g);
         }
         int64_t ubFactor = ubFactor_;
-        int64_t loopNum = segLen / ubFactor;
-        int64_t loopTail = segLen % ubFactor;
+        int64_t loopNum = QuantMaxExactDivide(segLen, ubFactor, tilingData_->tileDivReciprocal);
+        int64_t loopTail = segLen - loopNum * ubFactor;
 
         if constexpr (Reverse) {
             // Prefetch depth must track the input queue depth: with 2 buffers a
@@ -409,15 +413,20 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::ProcessCy
     for (int64_t g = 0; g < numGroups_; ++g) {
         const int64_t groupEnd = groupListLocal_.GetValue(g) * dim1_;
         const int64_t groupLen = groupEnd - groupStart;
-        const int64_t tiles = (groupLen + ubFactor_ - 1) / ubFactor_;
+        const int64_t tiles = QuantMaxExactDivide(groupLen + ubFactor_ - 1, ubFactor_, tilingData_->tileDivReciprocal);
         const int64_t chunks = (tiles + ChunkTiles - 1) / ChunkTiles;
-        const int64_t first = (coreIdx_ - globalChunkBase % actualCoreNum_ + actualCoreNum_) % actualCoreNum_;
+        const int64_t baseRemainder = globalChunkBase - QuantMaxExactDivide(globalChunkBase, actualCoreNum_,
+                                                                            tilingData_->coreDivReciprocal) *
+                                                            actualCoreNum_;
+        const int64_t firstUnwrapped = coreIdx_ - baseRemainder + actualCoreNum_;
+        const int64_t first = firstUnwrapped >= actualCoreNum_ ? firstUnwrapped - actualCoreNum_ : firstUnwrapped;
         globalChunkBase += chunks;
         if (first >= chunks) {
             groupStart = groupEnd;
             continue;
         }
-        const int64_t ownedChunks = (chunks - first + actualCoreNum_ - 1) / actualCoreNum_;
+        const int64_t ownedChunks = QuantMaxExactDivide(chunks - first + actualCoreNum_ - 1, actualCoreNum_,
+                                                        tilingData_->coreDivReciprocal);
         const int64_t lastChunk = first + (ownedChunks - 1) * actualCoreNum_;
         const int64_t lastCount = (tiles - lastChunk * ChunkTiles < ChunkTiles) ? tiles - lastChunk * ChunkTiles :
                                                                                   ChunkTiles;
