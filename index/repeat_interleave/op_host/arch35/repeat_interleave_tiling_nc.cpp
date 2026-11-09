@@ -64,6 +64,11 @@ bool RepeatInterleaveTilingKernelNc::IsCapable()
 // op_api/aclnn_repeat_interleave.cpp 的 IsNcDirectReadSupported 保持一致, 改动需两处同步。
 bool RepeatInterleaveTilingKernelNc::CanHandleNc()
 {
+    // 调试开关: force 模式下无条件接管(GetShapeAttrsInfo 先于 IsCapable 执行,
+    // 必须在此同步生效; ParseViewInfo 已支持 stride 元数据缺失时合成连续 stride)
+    if (IsForceNddma()) {
+        return true;
+    }
     // ① 仅 dav-3510/5102 存在 NDDMA 指令, 其余架构(如 dav-2201)交还存量模板
     auto platformInfoPtr = context_->GetPlatformInfo();
     if (platformInfoPtr == nullptr) {
