@@ -26,7 +26,7 @@ $$
 S_c=S_{c-1}\operatorname{diag}(\mathrm{decay}_c)+\Delta_c^{\top}k^g_c.
 $$
 
-这里状态的存储形状为 `[D, D]`，`D = 128`。主算子直接消费预处理施加过 mask 的 `mqk`，不再生成 mask；最后一个不足 64 行的 chunk 只写有效行。`local_initial_state` 由外部 CP prefix scan 用预处理的 `(transition, state_ext)` 与全局初始状态合成，本接口从它开始递推。
+这里状态的存储形状为 `[D, D]`，`D = 128`。主算子使用已施加下三角 mask 的 `mqk`；最后一个不足 64 行的 chunk 只写有效行。`local_initial_state` 由外部 CP prefix scan 用预处理的 `(transition, state_ext)` 与全局初始状态合成，本接口从它开始递推。
 
 ## 函数原型
 

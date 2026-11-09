@@ -14,7 +14,6 @@ import dataclasses
 import os
 import threading
 from collections import OrderedDict
-from functools import lru_cache
 from typing import Optional
 
 import cannbotdsl
@@ -59,14 +58,9 @@ from cannbotdsl.ops.sync import (
 from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import idx2crd, reinterpret, tile_slice
 
-try:
-    from cannbotdsl import aot
-except ImportError:  # pragma: no cover - compatibility with pre-0.7 hosts
-    aot = None
+from cannbotdsl import aot
 
 os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
-
-compile_cache = getattr(aot, "compile_cache", lru_cache(maxsize=1))
 
 
 @jit
@@ -1005,7 +999,7 @@ def _cp_sequence_tensor_spec(dtype, shape, prefix):
     return cannbotdsl.TensorSpec(shape, dtype, stride=strides)
 
 
-@compile_cache
+@aot.compile_cache
 def _compile_cp_main_kernel():
     physical_batch = cannbotdsl.Dim("P")
     batch = cannbotdsl.Dim("B")
@@ -1295,12 +1289,10 @@ HEADER_VALUE_HEADS = 6
 HEADER_WORDS = 9
 STATUS_OK = 0
 
-if aot is not None and hasattr(aot, "export"):
-
-    @aot.export("flash_kda_cp_main")
-    def export_flash_kda_cp_main():
-        """Export the dynamic CP main AICore binary."""
-        _compile_cp_main_kernel()
+@aot.export("flash_kda_cp_main")
+def export_flash_kda_cp_main():
+    """Export the dynamic CP main AICore binary."""
+    _compile_cp_main_kernel()
 
 
 __all__ = ["flash_kda_cp_main", "FlashKdaCpKernel", "flash_kda_cp_kernel", "clear_execution_cache"]
