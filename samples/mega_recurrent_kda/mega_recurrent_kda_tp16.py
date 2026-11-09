@@ -3267,7 +3267,7 @@ def execute_variable(a,prefix,cores):
     beta_weight=torch.zeros((128,7168),dtype=torch.bfloat16,device=x.device)
     beta_weight[:HEADS].copy_(torch_npu.npu_format_cast(a['beta_projection_weight'],2))
     beta_weight=torch_npu.npu_format_cast(beta_weight,29)
-    cu=a['cu_seqlens'] if prefix is None else torch.tensor(prefix,dtype=torch.int32,device=x.device)
+    cu=a['cu_seqlens'].to(dtype=torch.int32).contiguous() if prefix is None else torch.tensor(prefix,dtype=torch.int32,device=x.device)
     wc=a['conv1d_weight']
     if tuple(wc.shape)!=(4,3*p):
         wc=_pack_conv_weights(wc,HEADS).permute(2,0,1,3).reshape(4,3*p).contiguous()
