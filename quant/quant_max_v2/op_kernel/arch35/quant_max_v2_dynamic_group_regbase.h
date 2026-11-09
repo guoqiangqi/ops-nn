@@ -65,7 +65,7 @@ private:
     // reverse prefetch (the forward loop structure stays depth-1 but the
     // reverse loop automatically scales with BUFFER_NUM). Depth 4 confirmed
     // optimal by the D=2..6 sweep (perf_depth_sweep_20261103).
-    constexpr static bool USE_CYCLIC_SCHEDULE = false;
+    constexpr static bool USE_CYCLIC_SCHEDULE = true;
     constexpr static int32_t BUFFER_NUM = 4;
     constexpr static int32_t OUTPUT_BUFFER_NUM = 3;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
@@ -115,6 +115,7 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
+    int64_t cyclicTotalChunks_ = 0;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -197,8 +198,8 @@ template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
 __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
 {
-    // Select the original scheme for the independent reciprocal ablation.
-    // The alternative block-cyclic scheme is retained for subsequent tuning.
+    // Both schedules remain available. This ablation enables cyclic scheduling
+    // with exact reciprocal division and reverse group traversal.
     if constexpr (IsSameType<T, bfloat16_t>::value && USE_CYCLIC_SCHEDULE) {
         // Larger chunks amortize group changes; small-G keeps the old path
         // and its original BF16 tile-max scratch capacity.
@@ -406,21 +407,34 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::ProcessCy
     // Mirror the dual-axis operator: number blocks continuously across groups
     // and distribute them round-robin. Each core retains one partial max/group.
     // Unlike MX quantization, whole-group quantization still merges these maxima.
-    int64_t globalChunkBase = 0;
+    int64_t globalChunkBase = Reverse ? cyclicTotalChunks_ : 0;
+    int64_t reverseGroupEnd = Reverse ? groupListLocal_.GetValue(numGroups_ - 1) * dim1_ : 0;
     int64_t groupStart = 0;
     firstGroupForCore_ = 0;
     lastGroupForCore_ = numGroups_ - 1;
-    for (int64_t g = 0; g < numGroups_; ++g) {
-        const int64_t groupEnd = groupListLocal_.GetValue(g) * dim1_;
+    for (int64_t groupStep = 0; groupStep < numGroups_; ++groupStep) {
+        const int64_t g = Reverse ? numGroups_ - 1 - groupStep : groupStep;
+        const int64_t groupEnd = Reverse ? reverseGroupEnd : groupListLocal_.GetValue(g) * dim1_;
+        if constexpr (Reverse) {
+            groupStart = g == 0 ? 0 : groupListLocal_.GetValue(g - 1) * dim1_;
+            reverseGroupEnd = groupStart;
+        }
         const int64_t groupLen = groupEnd - groupStart;
         const int64_t tiles = QuantMaxExactDivide(groupLen + ubFactor_ - 1, ubFactor_, tilingData_->tileDivReciprocal);
         const int64_t chunks = (tiles + ChunkTiles - 1) / ChunkTiles;
+        if constexpr (Reverse) {
+            // Recreate the exact forward ownership, but consume globally
+            // numbered chunks in reverse group order to reuse the hot tail.
+            globalChunkBase -= chunks;
+        }
         const int64_t baseRemainder = globalChunkBase - QuantMaxExactDivide(globalChunkBase, actualCoreNum_,
                                                                             tilingData_->coreDivReciprocal) *
                                                             actualCoreNum_;
         const int64_t firstUnwrapped = coreIdx_ - baseRemainder + actualCoreNum_;
         const int64_t first = firstUnwrapped >= actualCoreNum_ ? firstUnwrapped - actualCoreNum_ : firstUnwrapped;
-        globalChunkBase += chunks;
+        if constexpr (!Reverse) {
+            globalChunkBase += chunks;
+        }
         if (first >= chunks) {
             groupStart = groupEnd;
             continue;
@@ -496,6 +510,7 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::ProcessCy
     if constexpr (Reverse) {
         return;
     }
+    cyclicTotalChunks_ = globalChunkBase;
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
     int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
