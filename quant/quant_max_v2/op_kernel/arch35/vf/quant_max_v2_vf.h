@@ -30,9 +30,8 @@ __simd_callee__ inline void GroupedQuantRoundProductFp16(AscendC::Reg::RegTensor
                                                          AscendC::Reg::MaskReg& mask)
 {
     AscendC::Reg::RegTensor<half> narrow;
-    constexpr AscendC::Reg::CastTrait toHalf = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                                AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-    AscendC::Reg::Cast<half, float, toHalf>(narrow, product, mask);
+    AscendC::Reg::Cast<half, float, QuantMaxV2Base<bfloat16_t, hifloat8_t, RoundMode>::CAST_TRAIT_FP32_TO_X_DETYPE>(
+        narrow, product, mask);
     AscendC::Reg::Cast<float, half, QuantMaxV2Base<bfloat16_t, hifloat8_t, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
         product, narrow, mask);
 }
