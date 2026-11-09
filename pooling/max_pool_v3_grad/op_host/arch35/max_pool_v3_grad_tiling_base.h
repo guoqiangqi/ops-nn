@@ -41,8 +41,6 @@ constexpr int64_t KSIZE_THRESHOLD = 128;
 constexpr int64_t KERNEL_OFFSET = 1;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t DOUBLE = 2;
-constexpr int64_t BIG_DOUBLE_BUFFER = 2;
-constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 constexpr uint32_t BATCH_MODE = 1;
 
 constexpr int32_t ATTR_INDEX_KSIZE = 0;

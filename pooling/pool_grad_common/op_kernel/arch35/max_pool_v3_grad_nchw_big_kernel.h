@@ -47,6 +47,10 @@ using PoolGradCommon::GenInitial1DIndices;
 using PoolUtils::Compute::FilterMask;
 using PoolUtils::Index::IndexConvNchw;
 
+// 大小核分发阈值(ksize元素数), 与op_host侧KSIZE_THRESHOLD保持一致:
+// 统一tiling模板按此值分流缓冲公式, kernel入口按tiling数据中的ksize运行时分发实现
+constexpr int64_t V3_GRAD_KSIZE_THRESHOLD = 128;
+
 constexpr int32_t INT_REPEAT_ELEMS = 64; // lane按32bit槽解包, 单次vector恒处理64个元素
 constexpr uint16_t UINT8_HIGH_MASK = 0x00FF;
 constexpr uint16_t UINT8_SIGN_BIT = 0x0080;
