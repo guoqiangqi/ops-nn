@@ -61,10 +61,20 @@ struct FusionMatch {
     GNode matmul;
     GNode dequantOrRequant;
     GNode outputNode;
+    // Optional Add(bias) between AscendDequant and the tail: amct pergroup quantization
+    // cannot absorb the bias into the multi-dim deq_scale, so the graph keeps an Add node
+    // that this pass absorbs into the fused operator's bias input.
+    GNode addNode;
     bool isThreeNodePattern = false;
+    bool hasAdd = false;
     bool isWeightOnly = false;
     bool transposeA = false;
     bool transposeB = false;
+    // 1952 X2 per-group: multi-dim UINT64 deq_scale (FixPipe per-group dequant + AIV FP32
+    // accumulation). Requant must then run in the AIV domain via qbmmv4 y_scale instead of
+    // being re-encoded into the FixPipe scale word.
+    bool isPergroup = false;
+    int64_t pergroupSize = 0;
     // Descriptors are normalized by PrepareFusionMatch before any graph mutation.
     TensorDesc x1Desc;
     TensorDesc x2Desc;
@@ -72,6 +82,8 @@ struct FusionMatch {
     TensorDesc biasDesc;
     TensorDesc outputDesc;
     std::vector<uint64_t> encodedScale;
+    // Add(bias) constants: raw FP32/FP16 values and the FP16 [N] replacement data.
+    std::vector<float> addBiasRaw;
 };
 
 template <typename T, typename = void>
@@ -308,11 +320,201 @@ bool ReadTransposeAttributes(FusionMatch& match)
            match.matmul.GetAttr(isBatchMatmul ? "adj_x2" : "transpose_x2", match.transposeB) == GRAPH_SUCCESS;
 }
 
+// ===================== 1952 X2 per-group recognition (shared with pass2) =====================
+
+// Pergroup deq_scale: UINT64 tensor of rank >= 2 whose trailing dims are [ceilDiv(K, G), N]
+// (the operator checker validates the full contract). The graph-side recognition only
+// needs the rank/dtype signal plus a K-consistent group size.
+bool ReadPergroupScale(const FusionMatch& match, TensorDesc& scaleDesc, int64_t& groupSize)
+{
+    if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, scaleDesc) != GRAPH_SUCCESS ||
+        scaleDesc.GetDataType() != DT_UINT64) {
+        return false;
+    }
+    const auto& shape = scaleDesc.GetShape().GetDims();
+    if (shape.size() < 2) {
+        return false;
+    }
+    // K comes from x1's inner axis (MxK when not transposed).
+    const auto& x1Dims = match.x1Desc.GetShape().GetDims();
+    if (x1Dims.size() < 2) {
+        return false;
+    }
+    const int64_t k = match.transposeA ? x1Dims[x1Dims.size() - 2] : x1Dims.back();
+    const int64_t groupCnt = shape[shape.size() - 2];
+    if (k <= 0 || groupCnt <= 0 || k % groupCnt != 0) {
+        return false;
+    }
+    groupSize = k / groupCnt;
+    return true;
+}
+
+// ===================== Add(bias) admission (pergroup amct graphs) =====================
+
+// IEEE 754 half -> float without external dependencies (the const bias may be FP16).
+inline float Fp16ToFloat(uint16_t bits)
+{
+    const uint32_t sign = static_cast<uint32_t>(bits >> 15) << 31;
+    const uint32_t exponent = (bits >> 10) & 0x1FU;
+    const uint32_t mantissa = bits & 0x3FFU;
+    uint32_t word = 0;
+    if (exponent == 0U) {
+        if (mantissa == 0U) {
+            word = sign;
+        } else {
+            // Subnormal half: normalize into a float32 subnormal.
+            uint32_t e = 0U;
+            uint32_t m = mantissa;
+            while ((m & 0x400U) == 0U) {
+                m <<= 1U;
+                ++e;
+            }
+            word = sign | ((127UL - 15UL - e) << 23) | ((m & 0x3FFU) << 13U);
+        }
+    } else if (exponent == 0x1FU) {
+        word = sign | 0x7F800000U | (mantissa << 13U);
+    } else {
+        word = sign | ((exponent + 112UL) << 23) | (mantissa << 13U);
+    }
+    float result = 0;
+    std::memcpy(&result, &word, sizeof(result));
+    return result;
+}
+
+// float -> IEEE 754 half with round-to-nearest-even (the D7 FP32->FP16 bias conversion).
+inline uint16_t FloatToFp16(float value)
+{
+    uint32_t word = 0;
+    std::memcpy(&word, &value, sizeof(word));
+    const uint32_t sign = (word >> 16) & 0x8000U;
+    int32_t exponent = static_cast<int32_t>((word >> 23) & 0xFFU) - 127 + 15;
+    uint32_t mantissa = word & 0x7FFFFFU;
+    if (exponent >= 0x1F) {
+        // Overflow saturates to inf (finite inputs only reach here via huge magnitudes).
+        return static_cast<uint16_t>(sign | 0x7C00U);
+    }
+    if (exponent <= 0) {
+        if (exponent < -10) {
+            return static_cast<uint16_t>(sign);
+        }
+        // Subnormal half: shift the implicit one in and round.
+        mantissa |= 0x800000U;
+        const int32_t shift = 14 - exponent;
+        const uint32_t half = mantissa >> shift;
+        const uint32_t rem = mantissa & ((1U << shift) - 1U);
+        const uint32_t halfWay = 1U << (shift - 1);
+        uint16_t result = static_cast<uint16_t>(sign | half);
+        if (rem > halfWay || (rem == halfWay && (half & 1U) != 0U)) {
+            ++result;
+        }
+        return result;
+    }
+    const uint32_t half = mantissa >> 13;
+    const uint32_t rem = mantissa & 0x1FFFU;
+    uint16_t result = static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | half);
+    if (rem > 0x1000U || (rem == 0x1000U && (half & 1U) != 0U)) {
+        ++result;
+    }
+    return result;
+}
+
+// Read the Add node's constant bias input. The other input must come from the Dequant.
+bool ReadAddBiasConst(const GraphPtr& graph, const GNode& addNode, const GNode& dequantNode, Tensor& weights,
+                      int64_t& biasPort)
+{
+    AscendString dequantName;
+    (void)dequantNode.GetName(dequantName);
+    for (int64_t port = 0; port < 2; ++port) {
+        const auto source = GetInputSource(addNode, port);
+        if (!source.first) {
+            continue;
+        }
+        if (GetNodeName(*source.first) == dequantName.GetString()) {
+            continue;
+        }
+        // The bias side must be a readable constant (Const/Constant or a const Data input).
+        Tensor current;
+        if (IsNodeType(*source.first, "Const") || IsNodeType(*source.first, "Constant")) {
+            if (source.first->GetAttr("value", current) != GRAPH_SUCCESS || current.GetData() == nullptr) {
+                return false;
+            }
+        } else if (IsNodeType(*source.first, "Data")) {
+            const auto parent = graph->GetParentNode();
+            const bool whileBody = parent && (IsNodeType(*parent, "While") || IsNodeType(*parent, "StatelessWhile") ||
+                                              IsNodeType(*parent, "_While"));
+            if (whileBody || addNode.GetInputConstData(port, current) != GRAPH_SUCCESS ||
+                current.GetData() == nullptr) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+        weights = current;
+        biasPort = port;
+        return true;
+    }
+    return false;
+}
+
+// Design 5.3 admission: dim == 1, shape[0] == N, dtype in {FP16, FP32}, values finite,
+// and the Add output dtype stays in the FP32/FP16 white list (amct keeps the original
+// FP32 chain; the fused output desc is decided by the target operator, not the Add).
+bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
+{
+    if (!IsNodeType(match.addNode, "Add")) {
+        return false;
+    }
+    TensorDesc addOutDesc;
+    if (match.addNode.GetOutputDesc(0, addOutDesc) != GRAPH_SUCCESS ||
+        (addOutDesc.GetDataType() != DT_FLOAT && addOutDesc.GetDataType() != DT_FLOAT16)) {
+        return false;
+    }
+    Tensor weights;
+    int64_t biasPort = -1;
+    if (!ReadAddBiasConst(graph, match.addNode, match.dequantOrRequant, weights, biasPort)) {
+        return false;
+    }
+    const int64_t n = match.x2Desc.GetShape().GetDims().empty() ?
+                          -1 :
+                          (match.transposeB ?
+                               match.x2Desc.GetShape().GetDims()[match.x2Desc.GetShape().GetDims().size() - 2] :
+                               match.x2Desc.GetShape().GetDims().back());
+    const auto& weightShape = weights.GetTensorDesc().GetShape().GetDims();
+    if (weightShape.size() != 1 || weightShape[0] != n) {
+        return false;
+    }
+    const size_t count = weights.GetSize() / sizeof(float);
+    match.addBiasRaw.resize(count);
+    if (weights.GetTensorDesc().GetDataType() == DT_FLOAT16) {
+        const auto* halfData = reinterpret_cast<const uint16_t*>(weights.GetData());
+        for (size_t i = 0; i < count; ++i) {
+            uint16_t bits = 0;
+            std::memcpy(&bits, halfData + i, sizeof(bits));
+            match.addBiasRaw[i] = Fp16ToFloat(bits);
+        }
+    } else if (weights.GetTensorDesc().GetDataType() == DT_FLOAT) {
+        std::memcpy(match.addBiasRaw.data(), weights.GetData(), count * sizeof(float));
+    } else {
+        return false;
+    }
+    for (float value : match.addBiasRaw) {
+        if (!std::isfinite(value)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool PrepareFusionDescriptors(FusionMatch& match, DataType outputType)
 {
     if (!match.isThreeNodePattern && IsNodeType(match.dequantOrRequant, "AscendDequant")) {
         // The fused operator uses FP16 output for the two-node AscendDequant pattern.
         outputType = DT_FLOAT16;
+    }
+    if (match.isPergroup && match.isThreeNodePattern) {
+        // 1952 pergroup + requant lands on qbmmv4: the INT8 output is produced by the AIV
+        // epilogue (y_scale), not by a FixPipe re-encoded scale word.
+        outputType = DT_INT8;
     }
     // Take the output shape from MatMul and the dtype from the selected quantization pattern.
     match.outputDesc = TensorDesc(match.outputDesc.GetShape(), FORMAT_ND, outputType);
@@ -340,12 +542,49 @@ bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
     if (!ReadOutputDataType(match, outputType) || !ReadTransposeAttributes(match)) {
         return false;
     }
+    // Pergroup recognition precedes everything else: it changes both the scale handling
+    // (direct pass-through, no UINT64 re-encoding) and the three-node target operator.
+    if (IsNodeType(match.dequantOrRequant, "AscendDequant")) {
+        match.isPergroup = ReadPergroupScale(match, match.scaleDesc, match.pergroupSize);
+    }
+    if (match.hasAdd && !match.isPergroup) {
+        // Add absorption is scoped to the pergroup route (amct keeps the bias there; the
+        // perchannel FixPipe contract has no FP16 bias carrier). Rejecting the _add match
+        // lets the no-Add two-node variant fuse MatMul+Dequant with the Add kept outside.
+        return false;
+    }
+    if (match.hasAdd && !IsValidBiasAdd(graph, match)) {
+        // The Add does not qualify as a bias (non-const / wrong shape / wrong dtype):
+        // reject this match for the same reason - the matched subgraph contains the Add,
+        // so fusing without it would silently drop the bias.
+        return false;
+    }
     if (match.isThreeNodePattern) {
-        if (!EncodeScale(graph, match)) {
+        if (match.isPergroup) {
+            // Requant is carried by the FP32[1] y_scale = 1 / AscendQuant.scale; an offset
+            // cannot be expressed (v1 boundary), and the scale must be a positive constant.
+            float quantScale = 0;
+            float quantOffset = 0;
+            if (match.outputNode.GetAttr("scale", quantScale) != GRAPH_SUCCESS ||
+                match.outputNode.GetAttr("offset", quantOffset) != GRAPH_SUCCESS || !std::isfinite(quantScale) ||
+                quantScale <= 0.0f || quantOffset != 0.0f) {
+                return false;
+            }
+        } else if (!EncodeScale(graph, match)) {
             return false;
         }
     } else if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, match.scaleDesc) != GRAPH_SUCCESS) {
         return false;
+    }
+    if (match.isPergroup) {
+        // Weight-only x pergroup has no carrier (WQBMMV2 lacks the pergroup route).
+        if (match.isWeightOnly) {
+            return false;
+        }
+        // The pergroup operator contract: non-transposed ND activations + NZ weights.
+        if (match.transposeA || match.x2Desc.GetFormat() != FORMAT_FRACTAL_NZ) {
+            return false;
+        }
     }
     return PrepareFusionDescriptors(match, outputType);
 }
@@ -434,9 +673,15 @@ bool ReadFusionInputs(FusionMatch& match, FusionInputs& inputs)
 GNode CreateFusedMatmul(const GraphPtr& graph, const FusionMatch& match)
 {
     Builder builder(graph.get());
-    builder.OpType(match.isWeightOnly ? "WeightQuantBatchMatmulV2" : "QuantBatchMatmulV3")
-        .Name((GetNodeName(match.matmul) + (match.isWeightOnly ? "weightQuantBatchmatmulv2_" : "quantBatchmatmulv3_"))
-                  .c_str());
+    // 1952 pergroup + requant lands on QuantBatchMatmulV4: v3 has no y_scale input to
+    // carry the AIV per-tensor requant coefficient.
+    const bool useV4 = match.isPergroup && match.isThreeNodePattern;
+    builder
+        .OpType(match.isWeightOnly ? "WeightQuantBatchMatmulV2" : (useV4 ? "QuantBatchMatmulV4" : "QuantBatchMatmulV3"))
+        .Name(
+            (GetNodeName(match.matmul) + (match.isWeightOnly ? "weightQuantBatchmatmulv2_" :
+                                                               (useV4 ? "quantBatchmatmulv4_" : "quantBatchmatmulv3_")))
+                .c_str());
     // Declare the target IR exactly; the rewriter validates it against the runtime registry.
     if (match.isWeightOnly) {
         builder.IrDefInputs({{"x", Builder::kEsIrInputRequired, ""},
@@ -446,6 +691,17 @@ GNode CreateFusedMatmul(const GraphPtr& graph, const FusionMatch& match)
                              {"quant_scale", Builder::kEsIrInputOptional, ""},
                              {"quant_offset", Builder::kEsIrInputOptional, ""},
                              {"bias", Builder::kEsIrInputOptional, ""}});
+    } else if (useV4) {
+        builder.IrDefInputs({{"x1", Builder::kEsIrInputRequired, ""},
+                             {"x2", Builder::kEsIrInputRequired, ""},
+                             {"bias", Builder::kEsIrInputOptional, ""},
+                             {"x1_scale", Builder::kEsIrInputOptional, ""},
+                             {"x2_scale", Builder::kEsIrInputOptional, ""},
+                             {"y_scale", Builder::kEsIrInputOptional, ""},
+                             {"x1_offset", Builder::kEsIrInputOptional, ""},
+                             {"x2_offset", Builder::kEsIrInputOptional, ""},
+                             {"y_offset", Builder::kEsIrInputOptional, ""},
+                             {"x2_table", Builder::kEsIrInputOptional, ""}});
     } else {
         builder.IrDefInputs({{"x1", Builder::kEsIrInputRequired, ""},
                              {"x2", Builder::kEsIrInputRequired, ""},
@@ -464,7 +720,9 @@ GNode CreateFusedMatmul(const GraphPtr& graph, const FusionMatch& match)
 Status SetFusedMatmulAttributes(const FusionMatch& match, GNode& target)
 {
     int64_t outputType = static_cast<int64_t>(match.outputDesc.GetDataType());
-    int64_t groupSize = 0;
+    // Pergroup carries the real group size (G = K / scaleShape[-2], D8); everything else
+    // keeps group_size 0 (per-tensor / per-channel semantics).
+    int64_t groupSize = match.isPergroup ? match.pergroupSize : 0;
     // GNode::SetAttr takes mutable references in older public SDK headers.
     bool transposeA = match.transposeA;
     bool transposeB = match.transposeB;
@@ -502,6 +760,70 @@ Status CreateEncodedScale(const GraphPtr& graph, const FusionMatch& match, GNode
     return GRAPH_SUCCESS;
 }
 
+// qbmmv4 y_scale: FP32[1] per-tensor requant multiplier = 1 / AscendQuant.scale (D1).
+// amct's scale attribute is the division coefficient, so the multiplier is its reciprocal
+// (F2: whether amct pre-inverts is pending alignment; the inversion happens here).
+Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
+{
+    TensorDesc desc(Shape({1}), FORMAT_ND, DT_FLOAT);
+    desc.SetOriginShape(desc.GetShape());
+    desc.SetOriginFormat(FORMAT_ND);
+    if (!SetOriginDataType(desc, DT_FLOAT)) {
+        return GRAPH_FAILED;
+    }
+    float quantScale = 0;
+    if (match.outputNode.GetAttr("scale", quantScale) != GRAPH_SUCCESS || !std::isfinite(quantScale) ||
+        quantScale == 0.0f) {
+        return GRAPH_FAILED;
+    }
+    const float multiplier = 1.0f / quantScale;
+    constant = Builder(graph.get())
+                   .OpType("Const")
+                   .Name((GetNodeName(match.matmul) + "_qbmm_y_scale").c_str())
+                   .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                   .InstanceOutputDataType("y", DT_FLOAT)
+                   .InstanceOutputShape("y", {1})
+                   .InstanceOutputFormat("y", FORMAT_ND)
+                   .Build();
+    Tensor value(desc, reinterpret_cast<const uint8_t*>(&multiplier), sizeof(float));
+    if (constant.SetAttr("value", value) != GRAPH_SUCCESS || constant.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    return GRAPH_SUCCESS;
+}
+
+// Add(bias) FP32 -> FP16 [N] Const (D7): the pergroup kernel stores bias as FP16 and adds
+// it in the FP32 domain after the cross-group accumulation, so the pass converts the amct
+// FP32 constant once at graph time instead of extending the operator to a FP32 bias input.
+Status CreateBiasFp16Const(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
+{
+    const auto& x2Dims = match.x2Desc.GetShape().GetDims();
+    const int64_t n = x2Dims.empty() ? 0 : (match.transposeB ? x2Dims[x2Dims.size() - 2] : x2Dims.back());
+    TensorDesc desc(Shape({n}), FORMAT_ND, DT_FLOAT16);
+    desc.SetOriginShape(desc.GetShape());
+    desc.SetOriginFormat(FORMAT_ND);
+    if (!SetOriginDataType(desc, DT_FLOAT16)) {
+        return GRAPH_FAILED;
+    }
+    std::vector<uint16_t> fp16(match.addBiasRaw.size());
+    for (size_t i = 0; i < match.addBiasRaw.size(); ++i) {
+        fp16[i] = FloatToFp16(match.addBiasRaw[i]);
+    }
+    constant = Builder(graph.get())
+                   .OpType("Const")
+                   .Name((GetNodeName(match.matmul) + "_qbmm_bias").c_str())
+                   .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                   .InstanceOutputDataType("y", DT_FLOAT16)
+                   .InstanceOutputShape("y", {n})
+                   .InstanceOutputFormat("y", FORMAT_ND)
+                   .Build();
+    Tensor value(desc, reinterpret_cast<const uint8_t*>(fp16.data()), fp16.size() * sizeof(uint16_t));
+    if (constant.SetAttr("value", value) != GRAPH_SUCCESS || constant.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    return GRAPH_SUCCESS;
+}
+
 } // namespace
 
 // Only direct Const cleanup needs graph-run state; matching and all edge
@@ -518,6 +840,9 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
         std::vector<GNode> nodes = {match.matmul, match.dequantOrRequant};
         if (match.isThreeNodePattern) {
             nodes.push_back(match.outputNode);
+        }
+        if (match.hasAdd) {
+            nodes.push_back(match.addNode);
         }
         for (const auto& node : nodes) {
             for (const auto port : GetConnectedInputPorts(graph, node)) {
@@ -565,62 +890,95 @@ ge::Status MatmulQuantToFixpipeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
 std::vector<ge::fusion::PatternUniqPtr> MatmulQuantToFixpipeFusionPass::Patterns()
 {
     std::vector<ge::fusion::PatternUniqPtr> patterns;
-    // The three-node family must run before the two-node fallback family.
+    // The three-node family must run before the two-node fallback family. Each family has
+    // an optional Add(bias) variant: amct pergroup graphs keep `Dequant -> Add -> tail`
+    // because the multi-dim deq_scale cannot absorb the bias (design 03-5.2).
     for (bool three : {true, false}) {
         for (const auto* type : {"MatMul", "BatchMatMul", "BatchMatMulV2", "MatMulV2"}) {
             for (const auto* quantType : {"AscendDequant", "AscendRequant"}) {
                 if (three && std::strcmp(quantType, "AscendRequant") == 0) {
                     continue;
                 }
-                for (bool bias : {false, true}) {
-                    ge::es::EsGraphBuilder builder(three ? "matmul_dequant_quant" : "matmul_dequant_requant");
-                    auto* graph = builder.GetCGraphBuilder()->GetGraph();
-                    auto a = builder.CreateInput(0);
-                    auto b = builder.CreateInput(1);
-                    auto optionalBias = bias ? builder.CreateInput(2) : ge::es::EsTensorHolder(nullptr);
-                    auto scale = builder.CreateInput(bias ? 3 : 2);
-                    auto matmul = Builder(graph)
-                                      .Name("matmul")
-                                      .OpType(type)
-                                      .IrDefInputs({{"x1", Builder::kEsIrInputRequired, ""},
-                                                    {"x2", Builder::kEsIrInputRequired, ""},
-                                                    {"bias", Builder::kEsIrInputOptional, ""}})
-                                      .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
-                                      .Build();
-                    graph->AddDataEdge(*a.GetProducer(), 0, matmul, 0);
-                    graph->AddDataEdge(*b.GetProducer(), 0, matmul, 1);
-                    if (bias) {
-                        graph->AddDataEdge(*optionalBias.GetProducer(), 0, matmul, 2);
+                for (bool add : {false, true}) {
+                    // AscendRequant two-node consumers consume the requant output directly;
+                    // an Add between them is not an amct pergroup shape.
+                    if (add && std::strcmp(quantType, "AscendRequant") == 0) {
+                        continue;
                     }
-                    auto dequant = Builder(graph)
-                                       .Name("dequant")
-                                       .OpType(quantType)
-                                       .IrDefInputs({{"x", Builder::kEsIrInputRequired, ""},
-                                                     {"scale", Builder::kEsIrInputRequired, ""}})
-                                       .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
-                                       .Build();
-                    graph->AddDataEdge(matmul, 0, dequant, 0);
-                    graph->AddDataEdge(*scale.GetProducer(), 0, dequant, 1);
-                    auto tail = dequant;
-                    if (three) {
-                        tail = Builder(graph)
-                                   .Name("quant")
-                                   .OpType("AscendQuant")
-                                   .IrDefInputs({{"x", Builder::kEsIrInputRequired, ""}})
-                                   .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
-                                   .Build();
-                        graph->AddDataEdge(dequant, 0, tail, 0);
+                    for (bool bias : {false, true}) {
+                        std::string name = three ? "matmul_dequant_quant" : "matmul_dequant_requant";
+                        if (add) {
+                            name += "_add";
+                        }
+                        ge::es::EsGraphBuilder builder(name);
+                        auto* graph = builder.GetCGraphBuilder()->GetGraph();
+                        auto a = builder.CreateInput(0);
+                        auto b = builder.CreateInput(1);
+                        auto optionalBias = bias ? builder.CreateInput(2) : ge::es::EsTensorHolder(nullptr);
+                        auto scale = builder.CreateInput(bias ? 3 : 2);
+                        auto matmul = Builder(graph)
+                                          .Name("matmul")
+                                          .OpType(type)
+                                          .IrDefInputs({{"x1", Builder::kEsIrInputRequired, ""},
+                                                        {"x2", Builder::kEsIrInputRequired, ""},
+                                                        {"bias", Builder::kEsIrInputOptional, ""}})
+                                          .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                                          .Build();
+                        graph->AddDataEdge(*a.GetProducer(), 0, matmul, 0);
+                        graph->AddDataEdge(*b.GetProducer(), 0, matmul, 1);
+                        if (bias) {
+                            graph->AddDataEdge(*optionalBias.GetProducer(), 0, matmul, 2);
+                        }
+                        auto dequant = Builder(graph)
+                                           .Name("dequant")
+                                           .OpType(quantType)
+                                           .IrDefInputs({{"x", Builder::kEsIrInputRequired, ""},
+                                                         {"scale", Builder::kEsIrInputRequired, ""}})
+                                           .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                                           .Build();
+                        graph->AddDataEdge(matmul, 0, dequant, 0);
+                        graph->AddDataEdge(*scale.GetProducer(), 0, dequant, 1);
+                        auto tail = dequant;
+                        GNode addNode;
+                        if (add) {
+                            auto addBias = builder.CreateInput(bias ? 4 : 3);
+                            addNode = Builder(graph)
+                                          .Name("biasAdd")
+                                          .OpType("Add")
+                                          .IrDefInputs({{"x1", Builder::kEsIrInputRequired, ""},
+                                                        {"x2", Builder::kEsIrInputRequired, ""}})
+                                          .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                                          .Build();
+                            graph->AddDataEdge(dequant, 0, addNode, 0);
+                            graph->AddDataEdge(*addBias.GetProducer(), 0, addNode, 1);
+                            tail = addNode;
+                        }
+                        if (three) {
+                            auto quant = Builder(graph)
+                                             .Name("quant")
+                                             .OpType("AscendQuant")
+                                             .IrDefInputs({{"x", Builder::kEsIrInputRequired, ""}})
+                                             .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                                             .Build();
+                            graph->AddDataEdge(tail, 0, quant, 0);
+                            tail = quant;
+                        }
+                        auto output = ge::es::EsTensorHolder(
+                            builder.GetCGraphBuilder()->GetTensorHolderFromNode(tail, 0));
+                        // Only the final tensor is a pattern output. A shared Dequant
+                        // cannot be consumed by this three-node pattern and falls back to two nodes.
+                        auto patternGraph = builder.BuildAndReset({output});
+                        auto pattern = std::make_unique<ge::fusion::Pattern>(std::move(*patternGraph));
+                        pattern->CaptureTensor({matmul, 0}).CaptureTensor({dequant, 0});
+                        if (three) {
+                            pattern->CaptureTensor({tail, 0});
+                        }
+                        if (add) {
+                            // Captured after the optional quant so its index depends on three-ness.
+                            pattern->CaptureTensor({addNode, 0});
+                        }
+                        patterns.push_back(std::move(pattern));
                     }
-                    auto output = ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(tail, 0));
-                    // Only the final tensor is a pattern output. A shared Dequant
-                    // cannot be consumed by this three-node pattern and falls back to two nodes.
-                    auto patternGraph = builder.BuildAndReset({output});
-                    auto pattern = std::make_unique<ge::fusion::Pattern>(std::move(*patternGraph));
-                    pattern->CaptureTensor({matmul, 0}).CaptureTensor({dequant, 0});
-                    if (three) {
-                        pattern->CaptureTensor({tail, 0});
-                    }
-                    patterns.push_back(std::move(pattern));
                 }
             }
         }
@@ -638,12 +996,25 @@ std::unique_ptr<FusionMatch> ReadPatternMatch(const std::unique_ptr<ge::fusion::
     }
     AscendString name;
     result->GetPatternGraph().GetName(name);
-    const bool three = name == "matmul_dequant_quant";
+    const std::string patternName = name.GetString() == nullptr ? "" : name.GetString();
+    const bool three = patternName.rfind("matmul_dequant_quant", 0) == 0;
+    const bool hasAdd = patternName.length() > 4 && patternName.compare(patternName.length() - 4, 4, "_add") == 0;
     tail = dequant;
     if (three && result->GetCapturedTensor(2, tail) != GRAPH_SUCCESS) {
         return nullptr;
     }
-    return std::make_unique<FusionMatch>(matmul.node, dequant.node, tail.node, three);
+    auto match = std::make_unique<FusionMatch>(matmul.node, dequant.node, tail.node, three);
+    match->hasAdd = hasAdd;
+    if (hasAdd) {
+        // Captured order: matmul(0), dequant(1), [quant(2)], add(2 or 3).
+        ge::fusion::NodeIo add;
+        const size_t addIndex = three ? 3 : 2;
+        if (result->GetCapturedTensor(addIndex, add) != GRAPH_SUCCESS) {
+            return nullptr;
+        }
+        match->addNode = add.node;
+    }
+    return match;
 }
 } // namespace
 
@@ -678,42 +1049,91 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         return nullptr;
     }
     FusionInputs sourceInputs;
-    if (!ReadFusionInputs(*match, sourceInputs) || inputs.size() != (sourceInputs.bias.first ? 4U : 3U)) {
+    if (!ReadFusionInputs(*match, sourceInputs)) {
         return nullptr;
     }
-    const bool hasBias = sourceInputs.bias.first != nullptr;
+    // Boundary order follows Patterns: A, B, optional MatMul bias, scale, optional Add bias.
+    const bool matmulBias = sourceInputs.bias.first != nullptr;
+    const size_t expected = 3U + (matmulBias ? 1U : 0U) + (match->hasAdd ? 1U : 0U);
+    if (inputs.size() != expected) {
+        return nullptr;
+    }
+    // The Add bias and the MatMul's own bias port are mutually exclusive carriers.
+    if (match->hasAdd && matmulBias) {
+        return nullptr;
+    }
+    const bool useV4 = match->isPergroup && match->isThreeNodePattern;
     int32_t biasPort = -1;
-    if (hasBias && (target.GetInputIndexByName("bias", biasPort) != GRAPH_SUCCESS || biasPort < 0)) {
+    if ((matmulBias || match->hasAdd) && target.GetInputIndexByName("bias", biasPort) != GRAPH_SUCCESS) {
         return nullptr;
     }
-    // Boundary indices come from Patterns: A, B, optional bias, scale. Do not
-    // infer roles from producers: A and B may share the same source tensor.
+    const size_t scaleIndex = 2U + (matmulBias ? 1U : 0U);
     for (size_t index = 0; index < inputs.size(); ++index) {
         auto input = builder.CreateInput(index);
-        const bool scaleInput = index == inputs.size() - 1;
-        if (scaleInput && match->isThreeNodePattern) {
+        if (match->hasAdd && index == inputs.size() - 1) {
+            // The Add bias is re-materialized as an FP16 Const below, not wired through.
             continue;
         }
-        // Preserve the bias role across the two target IRs, whose bias indices differ.
-        const int64_t targetPort = scaleInput ? 2 : (hasBias && index == 2 ? biasPort : index);
-        const TensorDesc& desc = scaleInput ? match->scaleDesc :
-                                 index == 0 ? match->x1Desc :
-                                 index == 1 ? match->x2Desc :
-                                              match->biasDesc;
+        if (index == scaleIndex) {
+            if (useV4) {
+                // Pergroup deq_scale passes through untouched at x2_scale (port 4): the
+                // FixPipe consumes it per group; requant is NOT re-encoded into it.
+                if (ConnectInput(graph, *input.GetProducer(), 0, target, 4, match->scaleDesc) != GRAPH_SUCCESS) {
+                    return nullptr;
+                }
+                continue;
+            }
+            if (match->isThreeNodePattern) {
+                // Non-pergroup three-node: the encoded scale Const is created below.
+                continue;
+            }
+            if (ConnectInput(graph, *input.GetProducer(), 0, target, 2, match->scaleDesc) != GRAPH_SUCCESS) {
+                return nullptr;
+            }
+            continue;
+        }
+        // A / B / MatMul bias keep their boundary role; the bias lands on its named port.
+        const int64_t targetPort = (matmulBias && index == 2) ? biasPort : static_cast<int64_t>(index);
+        const TensorDesc& desc = index == 0 ? match->x1Desc : index == 1 ? match->x2Desc : match->biasDesc;
         if (ConnectInput(graph, *input.GetProducer(), 0, target, targetPort, desc) != GRAPH_SUCCESS) {
             return nullptr;
         }
     }
-    if (match->isThreeNodePattern) {
+    std::vector<GNode> constNodes;
+    if (match->hasAdd) {
+        GNode bias;
+        if (CreateBiasFp16Const(graph, *match, bias) != GRAPH_SUCCESS ||
+            ConnectInput(graph, bias, 0, target, biasPort, bias.GetOutputDesc(0)) != GRAPH_SUCCESS) {
+            return nullptr;
+        }
+        constNodes.push_back(bias);
+    }
+    if (match->isThreeNodePattern && !match->isPergroup) {
         GNode scale;
         if (CreateEncodedScale(graph, *match, scale) != GRAPH_SUCCESS ||
             ConnectInput(graph, scale, 0, target, 2, match->scaleDesc) != GRAPH_SUCCESS) {
             return nullptr;
         }
+        constNodes.push_back(scale);
+    }
+    if (useV4) {
+        GNode yScale;
+        if (CreateRequantScaleConst(graph, *match, yScale) != GRAPH_SUCCESS) {
+            return nullptr;
+        }
+        TensorDesc yScaleDesc;
+        if (yScale.GetOutputDesc(0, yScaleDesc) != GRAPH_SUCCESS ||
+            ConnectInput(graph, yScale, 0, target, 5, yScaleDesc) != GRAPH_SUCCESS) {
+            return nullptr;
+        }
+        constNodes.push_back(yScale);
+    }
+    if (!constNodes.empty()) {
         bool multi = true;
-        for (auto node : {target, scale}) {
+        for (auto node : constNodes) {
             node.SetAttr("_datadump_is_multiop", multi);
         }
+        target.SetAttr("_datadump_is_multiop", multi);
     }
     if (!match->outputNode.GetOutDataNodesAndPortIndexs(0).empty() &&
         CopyDumpOutputMapping(match->outputNode, target) != GRAPH_SUCCESS) {

@@ -1,0 +1,62 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file quant_batch_matmul_v4_x2_pergroup_tiling.h
+ * \brief QuantBatchMatmulV4 wrapper over the qbmmv3 X2 per-group tiling (1952 / DAV_RESV).
+ *
+ * Wraps X2PerGroupTiling instead of duplicating it: the whole tiling computation
+ * (base block, L1 windows, reuse mode, tiling data layout) is the qbmmv3 PR 11609
+ * logic. The wrapper only adapts the v4 input layout (x2_scale / bias / y_scale live
+ * on different ports), validates the v4-only y_scale contract (FP32[1], present iff
+ * y is INT8) and re-encodes the tiling key in the QuantBatchMatmulV4 argument layout
+ * with the pergroup kernel types 12/13/14 (streaming / A-resident / B-resident).
+ * Named X2PerGroup to stay clear of the int4 K-G PergroupArch35 path (DAV_3510).
+ */
+#pragma once
+
+#include "quant_batch_matmul_v4_checker_for_mmads8s4.h"
+#include "../../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_pergroup_tilling.h"
+
+namespace optiling {
+
+// Registered before LUT_PRIORITY so the 1952 registerList tries the per-group route first
+// (mirrors the qbmmv3 side where X2_PERGROUP is the top priority on DAV_RESV).
+constexpr int32_t X2_PERGROUP_V4_PRIORITY = 9;
+
+class QuantBatchMatmulV4X2PerGroupTiling : public X2PerGroupTiling {
+public:
+    explicit QuantBatchMatmulV4X2PerGroupTiling(gert::TilingContext* context) : X2PerGroupTiling(context) {}
+    ~QuantBatchMatmulV4X2PerGroupTiling() override = default;
+
+    uint64_t GetTilingKey() const override;
+
+protected:
+    // QuantBatchMatmulV4 input order: x1, x2, bias, x1_scale, x2_scale, y_scale,
+    // x1_offset, x2_offset, y_offset, x2_table.
+    uint32_t GetX1Idx() const override { return X1_INDEX_V4; }
+    uint32_t GetX2Idx() const override { return X2_INDEX_V4; }
+    uint32_t GetScaleIdx() const override { return X2_SCALE_INDEX_V4; }
+    uint32_t GetOffsetIdx() const override { return X2_OFFSET_INDEX_V4; }
+    uint32_t GetBiasIdx() const override { return BIAS_INDEX_V4; }
+    uint32_t GetPertokenIdx() const override { return X1_SCALE_INDEX_V4; }
+
+    // The shared tiling-util checker assumes the qbmmv3 port layout; dispatch to the v4
+    // checker, whose per-group branch carries the y_scale/bias FP16/UINT64-scale rules.
+    bool CheckDtype() const override;
+    bool CheckShape(const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
+                    const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
+    // x2_scale is optional on the v4 IR: fail cleanly when absent instead of dereferencing.
+    bool AnalyzeDtype() override;
+    // QuantBatchMatmulV4CompileInfo is not layout-compatible with the v3 struct the shared
+    // base reinterprets (no l2Size/socVersionStr); query the platform like the v4 ASW route.
+    bool SetPlatformInfoForTiling() override;
+};
+} // namespace optiling

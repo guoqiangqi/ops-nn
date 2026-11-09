@@ -60,6 +60,26 @@
 #define QBMMV4_LUT_ASW 1
 #define QBMMV4_LUT_AL1FULL 2
 #define QBMMV4_ANTIQUANT_VECTOR 3
+// 1952 X2 per-group CMCT templates, sharing the kernel-type numbering with qbmmv3
+// (12 streaming / 13 A-resident / 14 B-resident). Only compiled for the
+// supportMmadS8S4 (mc62) fixed-point binaries with pergroup dtype combos.
+#define QBMMV4_X2_PERGROUP 12
+#define QBMMV4_X2_PERGROUP_AFULL 13
+#define QBMMV4_X2_PERGROUP_BFULL 14
+
+// 1952 X2 per-group binary gate: A8 activations, INT8/INT4 NZ weights, UINT64 multi-dim
+// scale, and INT8 (requant) or FP16 (no requant) output. DTYPE_Y=INT8 is the new capability;
+// qbmmv3 keeps its FP16-only gate in quant_batch_matmul_v3_apt_tiling_key.h.
+#if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_X2_SCALE) && \
+    defined(ORIG_DTYPE_Y) && defined(DT_INT8) && defined(DT_INT4) && defined(DT_UINT64) && defined(DT_FLOAT16) &&  \
+    defined(FORMAT_X2) && defined(FORMAT_FRACTAL_NZ)
+#define QBMMV4_IS_X2_PERGROUP_DTYPE_TPL                                                             \
+    (ORIG_DTYPE_X1 == DT_INT8 && (ORIG_DTYPE_X2 == DT_INT8 || ORIG_DTYPE_X2 == DT_INT4) &&          \
+     ORIG_DTYPE_X2_SCALE == DT_UINT64 && (ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_FLOAT16) && \
+     FORMAT_X2 == FORMAT_FRACTAL_NZ)
+#else
+#define QBMMV4_IS_X2_PERGROUP_DTYPE_TPL false
+#endif
 
 ASCENDC_TPL_ARGS_DECL(QuantBatchMatmulV4,
                       ASCENDC_TPL_UINT_DECL(TRANS, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, QBMMV4_NOT_TRANS,
@@ -72,7 +92,8 @@ ASCENDC_TPL_ARGS_DECL(QuantBatchMatmulV4,
                       ASCENDC_TPL_UINT_DECL(WEIGHTNZ, ASCENDC_TPL_1_BW, ASCENDC_TPL_UI_LIST, QBMMV4_NOT_WEIGHT_NZ,
                                             QBMMV4_IS_WEIGHT_NZ),
                       ASCENDC_TPL_UINT_DECL(KERNEL_TEMPLATE_TYPE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, QBMMV4_BASIS,
-                                            QBMMV4_LUT_ASW, QBMMV4_LUT_AL1FULL, QBMMV4_ANTIQUANT_VECTOR), );
+                                            QBMMV4_LUT_ASW, QBMMV4_LUT_AL1FULL, QBMMV4_ANTIQUANT_VECTOR,
+                                            QBMMV4_X2_PERGROUP, QBMMV4_X2_PERGROUP_AFULL, QBMMV4_X2_PERGROUP_BFULL), );
 
 ASCENDC_TPL_SEL(
 #if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
@@ -147,6 +168,19 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(OPTION_ATTRS, ASCENDC_TPL_UI_LIST, QBMMV4_OPTION_ATTR_NONE),
                          ASCENDC_TPL_UINT_SEL(WEIGHTNZ, ASCENDC_TPL_UI_LIST, QBMMV4_IS_WEIGHT_NZ),
                          ASCENDC_TPL_UINT_SEL(KERNEL_TEMPLATE_TYPE, ASCENDC_TPL_UI_LIST, QBMMV4_LUT_ASW,
-                                              QBMMV4_LUT_AL1FULL), ),
+                                              QBMMV4_LUT_AL1FULL)),
+#endif
+#if !defined(__CCE_AICORE__) || (__FIXED_POINT_ONLY_CUBE_TO_L0C__ && QBMMV4_IS_X2_PERGROUP_DTYPE_TPL)
+    // 1952 X2 per-group CMCT: coupled 1 AIC + 1 AIV kernel (same ration as qbmmv3 pergroup),
+    // host-selected streaming / A-resident / B-resident K windows; y may be INT8 (requant)
+    // or FP16 (requant disabled). transA is always false; transB is either way, matching
+    // the qbmmv3 pergroup template.
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(TRANS, ASCENDC_TPL_UI_LIST, QBMMV4_NOT_TRANS, QBMMV4_B_TRANS),
+                         ASCENDC_TPL_UINT_SEL(QUANT_TYPE, ASCENDC_TPL_UI_LIST, QBMMV4_QUANT_TYPE_NONE),
+                         ASCENDC_TPL_UINT_SEL(OPTION_ATTRS, ASCENDC_TPL_UI_LIST, QBMMV4_OPTION_ATTR_NONE),
+                         ASCENDC_TPL_UINT_SEL(WEIGHTNZ, ASCENDC_TPL_UI_LIST, QBMMV4_IS_WEIGHT_NZ),
+                         ASCENDC_TPL_UINT_SEL(KERNEL_TEMPLATE_TYPE, ASCENDC_TPL_UI_LIST, QBMMV4_X2_PERGROUP,
+                                              QBMMV4_X2_PERGROUP_AFULL, QBMMV4_X2_PERGROUP_BFULL)),
 #endif
 );
