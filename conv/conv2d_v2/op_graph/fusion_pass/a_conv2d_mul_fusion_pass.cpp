@@ -291,6 +291,8 @@ bool AConv2dMulFusion::InsertWeightMul(Graph& graph, GNode& convNode, const GNod
     return true;
 }
 
+std::vector<ge::GNode> AConv2dMulFusion::GetNodesBeforeFuse(const ge::GNode& convNode) { return {convNode, *mulNode}; }
+
 bool AConv2dMulFusion::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode, CustomPassContext& passContext)
 {
     FUSION_PASS_CHECK(graph == nullptr, OP_LOGE(FUSION_NAME, "%s graph is nullptr.", convDescInfo.nodeNameStr.c_str()),
@@ -298,7 +300,6 @@ bool AConv2dMulFusion::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode, C
 
     std::vector<GNode> nodesBeforeFuse = {convNode, *mulNode};
     FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return false);
-    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
 
     FUSION_PASS_CHECK(!RelinkConvOutputToMulConsumers(*graph, convNode),
                       OP_LOGE(convDescInfo.nodeNameStr, "relink conv output to mul's consumers failed."), return false);

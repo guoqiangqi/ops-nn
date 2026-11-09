@@ -36,6 +36,11 @@ protected:
     virtual bool MeetRequirements(const ge::GNode& convNode) = 0;
     virtual std::set<ge::AscendString> GetNodeTypes() const = 0;
     virtual void PrintGraphStructure() const = 0;
+    // 融合前节点集合（锚点与被融合节点），框架统一执行 CanFuse 环检查；
+    // CanFuse 拒绝时仅跳过当前候选（对齐老 pattern 框架 pattern_fusion_run.cc 的 continue 语义，
+    // 不可将"会成环"等可跳过情形当作整 pass 失败）。子类按各自融合结构 override，
+    // ConvFusionReplaceImpl 内的 ReportMatchNodes 复用同一来源以保证上报顺序一致。
+    virtual std::vector<ge::GNode> GetNodesBeforeFuse(const ge::GNode& convNode) { return {convNode}; }
     virtual ge::Status ConvFusionPreImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext)
     {
         return ge::SUCCESS;

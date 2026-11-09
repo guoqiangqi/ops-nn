@@ -441,14 +441,8 @@ void Conv2DQuantProcessFusionPass::PostProcAfterOptimize(const std::vector<ge::G
     }
 }
 
-bool Conv2DQuantProcessFusionPass::ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode,
-                                                         ge::CustomPassContext& passContext)
+std::vector<ge::GNode> Conv2DQuantProcessFusionPass::GetNodesBeforeFuse(const ge::GNode& convNode)
 {
-    ge::AscendString convNodeName;
-    (void)convNode.GetName(convNodeName);
-    OP_LOGI(convDescInfo.nodeNameStr,
-            "New op_graph fusion pass Conv2DQuantProcessFusionPass execute fusion on node [%s].",
-            convNodeName.GetString() == nullptr ? "" : convNodeName.GetString());
     std::vector<ge::GNode> nodesBeforeFuse = {convNode};
     if (quantNode != nullptr) {
         nodesBeforeFuse.emplace_back(*quantNode);
@@ -459,7 +453,18 @@ bool Conv2DQuantProcessFusionPass::ConvFusionReplaceImpl(ge::GraphPtr& graph, ge
     if (dequantNode != nullptr) {
         nodesBeforeFuse.emplace_back(*dequantNode);
     }
-    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
+    return nodesBeforeFuse;
+}
+
+bool Conv2DQuantProcessFusionPass::ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode,
+                                                         ge::CustomPassContext& passContext)
+{
+    ge::AscendString convNodeName;
+    (void)convNode.GetName(convNodeName);
+    OP_LOGI(convDescInfo.nodeNameStr,
+            "New op_graph fusion pass Conv2DQuantProcessFusionPass execute fusion on node [%s].",
+            convNodeName.GetString() == nullptr ? "" : convNodeName.GetString());
+    const std::vector<ge::GNode> nodesBeforeFuse = GetNodesBeforeFuse(convNode);
 
     auto cubeNodePtr = dequantNode->GetInDataNodesAndPortIndexs(INPUT_INDEX_0).first;
     FUSION_PASS_CHECK(cubeNodePtr == nullptr,

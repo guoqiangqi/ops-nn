@@ -289,6 +289,11 @@ void PadDepthwiseConv2dFusionPass::PrintGraphStructure() const
             paddingsB, paddingsL, paddingsR);
 }
 
+std::vector<ge::GNode> PadDepthwiseConv2dFusionPass::GetNodesBeforeFuse(const ge::GNode& convNode)
+{
+    return {convNode, *padNode};
+}
+
 bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode,
                                                          CustomPassContext& passContext)
 {
@@ -300,7 +305,6 @@ bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode&
 
     std::vector<GNode> nodesBeforeFuse = {convNode, *padNode};
     FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return false);
-    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
 
     FUSION_PASS_CHECK(convNode.UpdateInputDesc(CONV_FMAP_INPUT_INDEX, padXDesc) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Update DepthwiseConv2D input desc failed."), return false);

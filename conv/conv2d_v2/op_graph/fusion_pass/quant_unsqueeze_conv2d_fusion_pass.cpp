@@ -287,16 +287,20 @@ Status QuantUnsqueezeConv2DFusionPass::ConvFusionPreImpl(GraphPtr& graph, GNode&
     return SUCCESS;
 }
 
-bool QuantUnsqueezeConv2DFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode,
-                                                           CustomPassContext& passContext)
+std::vector<GNode> QuantUnsqueezeConv2DFusionPass::GetNodesBeforeFuse(const GNode& convNode)
 {
     std::vector<GNode> nodesBeforeFuse = {*quantNode, *unsqueezeNode, convNode, *squeezeNode, *dequantNode};
     if (broadcastFlag && broadcastNode != nullptr) {
         nodesBeforeFuse.emplace_back(*broadcastNode);
     }
+    return nodesBeforeFuse;
+}
 
+bool QuantUnsqueezeConv2DFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode,
+                                                           CustomPassContext& passContext)
+{
+    const std::vector<GNode> nodesBeforeFuse = GetNodesBeforeFuse(convNode);
     FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return false);
-    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
 
     FUSION_PASS_CHECK(!UpdateQuantUnsqueezeDesc(),
                       OP_LOGE(convDescInfo.nodeNameStr, "Update quant/unsqueeze desc failed."), return false);

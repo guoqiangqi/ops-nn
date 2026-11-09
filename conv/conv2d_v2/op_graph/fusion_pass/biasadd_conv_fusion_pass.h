@@ -67,6 +67,7 @@ protected:
     void OrderMatchedNodes(std::vector<ge::GNode>& matchedNodes) override;
     bool CheckMatchStructure(const ge::GNode& matchNode) override;
     bool MeetRequirements(const ge::GNode& convNode) override;
+    std::vector<ge::GNode> GetNodesBeforeFuse(const ge::GNode& convNode) override;
     std::set<ge::AscendString> GetNodeTypes() const override;
     void PrintGraphStructure() const override;
     bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext) override;

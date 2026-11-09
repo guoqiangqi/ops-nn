@@ -555,13 +555,17 @@ bool PadConv2dFusionPass::UpdateCubeNodes(Graph& graph, GNode& convNode)
     return true;
 }
 
+std::vector<ge::GNode> PadConv2dFusionPass::GetNodesBeforeFuse(const ge::GNode& convNode)
+{
+    return {convNode, *padNode};
+}
+
 bool PadConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode, CustomPassContext& passContext)
 {
     FUSION_PASS_CHECK(graph == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "Graph is nullptr."), return false);
 
     std::vector<GNode> nodesBeforeFuse = {convNode, *padNode};
     FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return false);
-    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
 
     FUSION_PASS_CHECK_NOLOG(!HandleBackwardPath(*graph), return false);
     FUSION_PASS_CHECK_NOLOG(!UpdateCubeNodes(*graph, convNode), return false);

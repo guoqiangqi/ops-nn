@@ -559,17 +559,21 @@ bool AABiasaddConvFusion::MigrateStreamSwitchControlEdges(Graph& graph, GNode& c
     return true;
 }
 
+std::vector<GNode> AABiasaddConvFusion::GetNodesBeforeFuse(const GNode& convNode)
+{
+    // Removed node first: the legacy pattern framework records the fused (removed)
+    // output node before the surviving conv, and the om graph keeps that order in
+    // _datadump_original_op_names/_original_op_attrs_in_fusion_process.
+    return {*addNode, convNode};
+}
+
 bool AABiasaddConvFusion::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode, CustomPassContext& passContext)
 {
     FUSION_PASS_CHECK(graph == nullptr, OP_LOGE(FUSION_NAME, "%s graph is nullptr.", convDescInfo.nodeNameStr.c_str()),
                       return false);
 
-    // Removed node first: the legacy pattern framework records the fused (removed)
-    // output node before the surviving conv, and the om graph keeps that order in
-    // _datadump_original_op_names/_original_op_attrs_in_fusion_process.
-    std::vector<GNode> nodesBeforeFuse = {*addNode, convNode};
+    const std::vector<GNode> nodesBeforeFuse = GetNodesBeforeFuse(convNode);
     FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return false);
-    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
 
     FUSION_PASS_CHECK(!LinkBiasSourceToConv(*graph, convNode), OP_LOGE(FUSION_NAME, "Link bias source to conv failed."),
                       return false);

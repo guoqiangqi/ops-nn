@@ -70,6 +70,7 @@ class __attribute__((visibility("default"))) ADepthwiseFusionPass : public ConvF
 protected:
     void InitMember() override;
     bool MeetRequirements(const ge::GNode& depthwiseNode) override;
+    std::vector<ge::GNode> GetNodesBeforeFuse(const ge::GNode& depthwiseNode) override;
     std::set<ge::AscendString> GetNodeTypes() const override;
     void PrintGraphStructure() const override;
     bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& depthwiseNode,

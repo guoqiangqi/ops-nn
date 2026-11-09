@@ -152,6 +152,11 @@ Status ConvFusionBasePass::Run(GraphPtr& graph, CustomPassContext& pass_context)
             OP_LOGD(fusionName, "%s is not meet requirements, skip.", convDescInfo.nodeNameStr.c_str());
             continue;
         }
+        if (!CanFuseNodes(GetNodesBeforeFuse(node))) {
+            // 对齐老 pattern 框架语义：候选融合会成环等 CanFuse 拒绝情形仅跳过该候选，pass 继续
+            OP_LOGD(fusionName, "%s can not fuse, skip.", convDescInfo.nodeNameStr.c_str());
+            continue;
+        }
 
         Status preRes = ConvFusionPreImpl(graph, node, pass_context);
         if (preRes == FAILED) {

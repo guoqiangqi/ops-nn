@@ -82,6 +82,11 @@ void ADepthwiseFusionPass::PrintGraphStructure() const
             convDescInfo.nodeNameStr.c_str(), reshapeCounter);
 }
 
+std::vector<ge::GNode> ADepthwiseFusionPass::GetNodesBeforeFuse(const ge::GNode& depthwiseNode)
+{
+    return {depthwiseNode};
+}
+
 bool ADepthwiseFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& depthwiseNode, CustomPassContext& passContext)
 {
     FUSION_PASS_CHECK(graph == nullptr, OP_LOGE(FUSION_NAME, "%s graph is nullptr.", convDescInfo.nodeNameStr.c_str()),
@@ -89,7 +94,6 @@ bool ADepthwiseFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& depthwi
 
     std::vector<GNode> nodesBeforeFuse = {depthwiseNode};
     FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return false);
-    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
 
     GNodePtr filterProducer = depthwiseNode.GetInDataNodesAndPortIndexs(FILTER_INPUT_INDEX).first;
     FUSION_PASS_CHECK(
