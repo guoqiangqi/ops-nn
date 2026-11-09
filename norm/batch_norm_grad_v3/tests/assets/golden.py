@@ -159,4 +159,76 @@ class AclnnBatchNormBackwardTestSpec:
         return outputs
 
 
-__spec__ = {"aclnnBatchNormBackward": "AclnnBatchNormBackwardTestSpec"}
+def batch_norm_grad_v3_kernel_golden(
+    dy, x, weight, running_mean, running_var, save_mean, save_rstd,
+    is_training=True, epsilon=1e-5, output_mask=(True, True, True), **kwargs
+):
+    """Kernel 级真值：输入为 numpy，输出 dx/dweight/dbias（numpy）。
+
+    语义来源 op_graph/batch_norm_grad_v3_proto.h：
+      xhat = (x - save_mean) * save_rstd
+      dx     = (dy - mean(dy) - xhat * mean(dy * xhat)) * save_rstd * weight
+      dweight= sum(dy * xhat)   dbias = sum(dy)
+    训练态用 save_mean/save_rstd；推理态用 running_mean/running_var 并令 dweight/dbias 无意义。
+    归约轴 = 除通道轴外全部轴；通道轴按（format 或 weight 长度）推断。
+    """
+    import numpy as np
+
+    x_np = np.asarray(x, dtype=np.float64)
+    dy_np = np.asarray(dy, dtype=np.float64)
+    w = np.asarray(weight, dtype=np.float64)
+    size = int(w.size)
+    if x_np.shape[1:2] == (size,):
+        axis = 1
+    elif x_np.shape[-1:] == (size,):
+        axis = x_np.ndim - 1
+    else:
+        axis = 1
+    xc = np.moveaxis(x_np, axis, 1)
+    dyc = np.moveaxis(dy_np, axis, 1)
+    red = (0,) + tuple(range(2, xc.ndim))
+    shape = [1] * xc.ndim
+    shape[1] = -1
+    if is_training:
+        mu = np.asarray(save_mean, dtype=np.float64).reshape(shape)
+        rstd = np.asarray(save_rstd, dtype=np.float64).reshape(shape)
+    else:
+        mu = np.asarray(running_mean, dtype=np.float64).reshape(shape)
+        rstd = 1.0 / np.sqrt(np.asarray(running_var, dtype=np.float64).reshape(shape) + float(epsilon))
+    xhat = (xc - mu) * rstd
+    mean_dy = dyc.mean(axis=red, keepdims=True)
+    mean_dy_xhat = (dyc * xhat).mean(axis=red, keepdims=True)
+    dx = (dyc - mean_dy - xhat * mean_dy_xhat) * rstd * w.reshape(shape)
+    dx = np.moveaxis(dx, 1, axis)
+    dweight = (dyc * xhat).sum(axis=red)
+    dbias = dyc.sum(axis=red)
+    out_dtypes = kwargs.get("output_dtypes") or ()
+    def _dt(i, fallback):
+        if len(out_dtypes) > i and out_dtypes[i] is not None:
+            return str(out_dtypes[i])
+        return fallback
+    try:
+        import ml_dtypes  # noqa: F401
+    except ImportError:  # pragma: no cover
+        ml_dtypes = None
+    def _cast(v, name):
+        name = str(name).lower()
+        if name == "bfloat16":
+            return np.asarray(v).astype(np.float32).astype(ml_dtypes.bfloat16)
+        return np.asarray(v).astype(np.dtype(name))
+    values = (dx, dweight, dbias)
+    masks = tuple(output_mask) if output_mask is not None else (True, True, True)
+    return [
+        _cast(v, _dt(i, str(np.asarray(dy).dtype)))
+        for i, (v, m) in enumerate(zip(values, masks))
+    ]
+
+
+class BatchNormGradV3KernelTestSpec:
+    golden = staticmethod(batch_norm_grad_v3_kernel_golden)
+
+
+__spec__ = {
+    "aclnnBatchNormBackward": "AclnnBatchNormBackwardTestSpec",
+    "batch_norm_grad_v3": "BatchNormGradV3KernelTestSpec",
+}
