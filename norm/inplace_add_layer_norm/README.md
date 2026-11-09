@@ -30,6 +30,21 @@
   y = (x-\bar{x}) * rstd * \gamma + \beta
   $$
 
+  其中：
+
+  - $\bar{x}$：
+
+    $$
+    \operatorname{\bar{x}}=\frac{1}{D}\sum_{1}^{D}{x_i}
+    $$
+
+    D为x中参加均值计算的数量。
+
+  - $Var(x)$：
+    $$
+    Var(x) = E(x-\bar{x})^2
+    $$
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
@@ -58,28 +73,56 @@
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示AddLayerNorm中加法计算的输入，对应公式中的`x2`。</td>
+      <td>表示AddLayerNorm中加法计算的输入，对应公式中的`x2`。shape需要与`x1`一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示层归一化中的`gamma`参数，对应公式中的`γ`。</td>
+      <td>表示层归一化中的`gamma`参数，对应公式中的`γ`。shape与`x1`的norm的维度值相同。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>表示层归一化中的`beta`参数，对应公式中的`β`。</td>
+      <td>表示层归一化中的`beta`参数，对应公式中的`β`。shape与`x1`的norm的维度值相同。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>bias</td>
       <td>可选输入</td>
-      <td>表示AddLayerNorm中加法计算的输入，对应公式中的`biasOptional`。</td>
+      <td>表示AddLayerNorm中加法计算的输入，对应公式中的`biasOptional`。shape可以和`gamma`/`beta`或`x1`/`x2`一致。</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>x1</td>
+      <td>输出</td>
+      <td>表示LayerNorm的结果输出，对应公式中的`y`。shape需要与输入`x1`一致。</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>mean</td>
+      <td>输出</td>
+      <td>输出LayerNorm计算过程中（x1 + x2 + biasOptional）的结果的均值，对应公式中的x的平均值。shape需要与`x1`满足broadcast关系（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度）。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>rstd</td>
+      <td>输出</td>
+      <td>输出LayerNorm计算过程中`rstd`的结果，对应公式中的`rstd`。shape需要与`x1`满足broadcast关系（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度）。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>x2</td>
+      <td>输出</td>
+      <td>表示Add的结果输出，对应公式中的`x`。`additional_output`为false（默认值）时不写入该输出，其内容未定义。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -97,35 +140,9 @@
       <td>BOOL</td>
       <td>-</td>
     </tr>
-    <tr>
-      <td>x1</td>
-      <td>输出</td>
-      <td>表示LayerNorm的结果输出，对应公式中的`y`。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>mean</td>
-      <td>输出</td>
-      <td>输出LayerNorm计算过程中（x1 + x2 + biasOptional）的结果的均值，对应公式中的x的平均值。</td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>rstd</td>
-      <td>输出</td>
-      <td>输出LayerNorm计算过程中`rstd`的结果，对应公式中的`rstd`。</td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>x2</td>
-      <td>输出</td>
-      <td>表示Add的结果输出，对应公式中的`x`。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
-    </tr>
   </tbody></table>
+
+  - <term>Ascend 950PR&950DT系列产品</term>：`x2`的数据类型须与`x1`一致；`gamma`与`beta`的数据类型须相同，且等于`x1`的数据类型或为FLOAT32；`bias`的数据类型须与`x1`一致。
 
   - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
     - 所有的输入参数和输出参数`x1`、`x2`的数据类型不支持BFLOAT16。
@@ -142,4 +159,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式 | [test_geir_inplace_add_layer_norm](examples/test_geir_inplace_add_layer_norm.cpp)  | 通过[算子IR](op_graph/inplace_add_layer_norm_proto.h)构图方式调用InplaceAddLayerNorm算子。         |
+| GE图模式 | [test_geir_inplace_add_layer_norm](examples/test_geir_inplace_add_layer_norm.cpp)  | 通过[算子IR](op_graph/inplace_add_layer_norm_proto.h)构图方式调用InplaceAddLayerNorm算子。         |
