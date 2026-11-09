@@ -23,19 +23,6 @@ using namespace AscendC;
 // 清除 BF16/FP16 符号位，非负绝对值可以按 uint16 比较。
 constexpr uint16_t BF16_ABS_MASK = 0x7fff;
 
-// FP16中间乘积消融：保留原FP32乘法，单独评估窄中间表示的三方精度和转换成本。
-// 当前SDK没有BF16直转HIFLOAT8，此处回到FP32复用已验证的输出打包，不能视为已完成FP16快速管线。
-template <uint64_t RoundMode>
-__simd_callee__ inline void GroupedQuantRoundProductFp16(AscendC::Reg::RegTensor<float>& product,
-                                                         AscendC::Reg::MaskReg& mask)
-{
-    AscendC::Reg::RegTensor<half> narrow;
-    AscendC::Reg::Cast<half, float, QuantMaxV2Base<bfloat16_t, hifloat8_t, RoundMode>::CAST_TRAIT_FP32_TO_X_DETYPE>(
-        narrow, product, mask);
-    AscendC::Reg::Cast<float, half, QuantMaxV2Base<bfloat16_t, hifloat8_t, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
-        product, narrow, mask);
-}
-
 // 静态量化和动态第二遍共用的量化计算。
 template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
@@ -233,13 +220,7 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                                                                                    vregFloatAbs1, maskFull);
                 }
                 AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
-                if constexpr (StaticBf16Bits && IsSameType<U, hifloat8_t>::value) {
-                    GroupedQuantRoundProductFp16<RoundMode>(vregFloatY, maskFull);
-                }
                 AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
-                if constexpr (StaticBf16Bits && IsSameType<U, hifloat8_t>::value) {
-                    GroupedQuantRoundProductFp16<RoundMode>(vregFloatY1, maskFull);
-                }
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                         vregY, vregFloatY, maskFull);
@@ -295,9 +276,6 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             }
             if constexpr (WriteY) {
                 AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
-                if constexpr (StaticBf16Bits && IsSameType<U, hifloat8_t>::value) {
-                    GroupedQuantRoundProductFp16<RoundMode>(vregFloatY, maskFull);
-                }
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                         vregY, vregFloatY, maskFull);
@@ -343,9 +321,6 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             }
             if constexpr (WriteY) {
                 AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
-                if constexpr (StaticBf16Bits && IsSameType<U, hifloat8_t>::value) {
-                    GroupedQuantRoundProductFp16<RoundMode>(vregFloatY, mask);
-                }
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                         vregY, vregFloatY, mask);
