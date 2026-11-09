@@ -387,6 +387,15 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     int64_t alignElem = std::lcm(alignElemX, alignElemY);
     ubFactor_ = (ubFactor_ / alignElem) * alignElem;
 
+    // 静态BF16单组整块对齐双路VF，减少每块单路与尾掩码；不改变四入两出容量。
+    if (hasScale_ && !hasGroupList_ && xDtype_ == ge::DT_BF16) {
+        constexpr int64_t STATIC_VF_PAIR_ELEMENTS = 2 * VREG_BYTES / sizeof(float);
+        const int64_t alignedFactor = ubFactor_ / STATIC_VF_PAIR_ELEMENTS * STATIC_VF_PAIR_ELEMENTS;
+        if (alignedFactor > 0) {
+            ubFactor_ = alignedFactor;
+        }
+    }
+
     bf16TileMaxBufferSize_ = 0;
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
         // 限制单次 MTE2 搬运长度，使四个输入缓冲覆盖搬运延迟；G=1 时组段额外开销退化为一个尾块，与 kernel
