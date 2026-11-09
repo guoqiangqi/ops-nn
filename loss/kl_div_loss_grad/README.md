@@ -121,7 +121,7 @@
 - input的shape与y的shape必须相同。
 - input与target的shape需满足broadcast关系；grad的shape需能广播到broadcast(input, target)的结果形状，否则通过 aclnn API 调用时返回ACLNN_ERR_PARAM_INVALID（161002）。
 - grad、input、target与y的维度个数（rank）均不超过8。
-- reduction取值域：算子IR支持"none"、"mean"、"sum"、"batchmean"，tiling阶段对其余字符串报错；aclnn API支持整型0、1、2、3，其余取值返回ACLNN_ERR_PARAM_INVALID（161002）。
+- reduction取值域：算子IR支持"none"、"mean"、"sum"、"batchmean"，tiling阶段对其余字符串报错；aclnn API支持整型0、1、2、3，其余取值当前不报错且被映射为"none"（越域校验待后续版本补齐）。
 - reduction为"mean"或"batchmean"时，input不可为空Tensor（存在元素数为0的维度），否则tiling阶段报错。
 - 空Tensor（存在零长度维、元素总数为0）的行为按调用通路区分，三者口径当前不一致，统一方案待裁定：
     - aclnn API：self为空Tensor时第一段接口直接返回ACLNN_SUCCESS且workspaceSize为0，不下发设备计算。
