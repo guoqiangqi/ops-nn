@@ -162,6 +162,9 @@ protected:
     size_t GetSysWorkspaceSize();
 
     bool GetTilingFromRepo();
+    // KB 回放后按当前场景修正条目未覆盖的场景契约字段（loadB1FractalZ、groupConvMode）。
+    void ApplyRepoSceneContract();
+
     struct LocalWAttemptState {
         TilingRunInfo tilingRunInfo;
         int32_t initOutputFlag;
