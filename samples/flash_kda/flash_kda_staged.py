@@ -804,16 +804,17 @@ def _copy_padded_normalized_k(dst, src):
 class StageOneVector:
     """Vector 侧标量、mask、搬运和状态更新封装。"""
 
-    def __init__(self, *, scale_value, subblock_idx):
+    def __init__(self, *, scale_value, subblock_idx, prepared_inputs: bool = False):
+        self.prepared_inputs = prepared_inputs
         self.scale_value = scale_value
         self.subblock_idx = subblock_idx
         self.ub_q = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
         self.ub_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
-        self.ub_qk_exchange = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
-        self.ub_g_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
+        self.ub_qk_exchange = Buffer(MemLoc.UB, dtypes.float32, make_layout((1 if prepared_inputs else CHUNK_SIZE, D_HALF)))
+        self.ub_g_raw = RingBuffer(MemLoc.UB, dtypes.float32 if prepared_inputs else dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
         self.ub_dt_bias = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)), depth=1).next_write()
         self.ub_alpha = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1,)), depth=1).next_write()
-        self.ub_beta_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, 1)), depth=1).next_write()
+        self.ub_beta_raw = RingBuffer(MemLoc.UB, dtypes.float32 if prepared_inputs else dtypes.bfloat16, make_layout((CHUNK_SIZE, 1)), depth=1).next_write()
         self.ub_beta = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, 1)))
         self.ub_v_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
         self.ub_gamma_c = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)), depth=1).next_write()
@@ -1033,35 +1034,40 @@ class StageOneVector:
         if valid_rows < CHUNK_SIZE:
             self._fill_bf16_invalid_rows(q_half, valid_rows=valid_rows, cols=D_HALF, value=0.0)
             self._fill_bf16_invalid_rows(k_half, valid_rows=valid_rows, cols=D_HALF, value=0.0)
-        local_partials = self.ub_qk_exchange.flatten()[0:2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
-        self.compute_qk_partial_sums(q_half, k_half, local_partials)
-        local_partials = self.ub_qk_exchange.flatten()[0:2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
-        if self.subblock_idx == 0:
-            self.publish_qk_partials(gm_qk_exchange[block_idx, 0, None, None], local_partials)
-        else:
-            self.publish_qk_partials(gm_qk_exchange[block_idx, 1, None, None], local_partials)
+        if const_expr(not self.prepared_inputs):
+            local_partials = self.ub_qk_exchange.flatten()[0:2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
+            self.compute_qk_partial_sums(q_half, k_half, local_partials)
+            local_partials = self.ub_qk_exchange.flatten()[0:2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
+            if self.subblock_idx == 0:
+                self.publish_qk_partials(gm_qk_exchange[block_idx, 0, None, None], local_partials)
+            else:
+                self.publish_qk_partials(gm_qk_exchange[block_idx, 1, None, None], local_partials)
 
     @jit
     def issue_peer_qk_partials(self, gm_qk_exchange, block_idx):
         """Start receiving both partial-sum vectors from the peer AIV."""
-        incoming_partials = self.ub_qk_exchange.flatten()[2 * CHUNK_SIZE:2 * CHUNK_SIZE + 2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
-        if self.subblock_idx == 0:
-            self.issue_qk_partials(gm_qk_exchange[block_idx, 1, None, None], incoming_partials)
-        else:
-            self.issue_qk_partials(gm_qk_exchange[block_idx, 0, None, None], incoming_partials)
+        if const_expr(not self.prepared_inputs):
+            incoming_partials = self.ub_qk_exchange.flatten()[2 * CHUNK_SIZE:2 * CHUNK_SIZE + 2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
+            if self.subblock_idx == 0:
+                self.issue_qk_partials(gm_qk_exchange[block_idx, 1, None, None], incoming_partials)
+            else:
+                self.issue_qk_partials(gm_qk_exchange[block_idx, 0, None, None], incoming_partials)
 
     @jit
     def finish_qk_partial_exchange(self, buffer_parity: int):
         """Finish the one-round exchange and normalize both local halves."""
-        self.finish_issued_qk_partials()
-        local_partials = self.ub_qk_exchange
-        peer_partials = self.ub_qk_exchange.flatten()[2 * CHUNK_SIZE:2 * CHUNK_SIZE + 2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
-        inverse_norms = self.ub_qk_exchange.flatten()[4 * CHUNK_SIZE:4 * CHUNK_SIZE + 2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
-        q_half = self.ub_q[buffer_parity]
-        k_half = self.ub_k[buffer_parity]
-        self.compute_qk_inverse_vectors(local_partials, peer_partials, inverse_norms)
-        self.normalize_local_qk_from_inverse_vectors(q_half, k_half, inverse_norms)
-        return (k_half, q_half)
+        if const_expr(self.prepared_inputs):
+            return (self.ub_k[buffer_parity], self.ub_q[buffer_parity])
+        else:
+            self.finish_issued_qk_partials()
+            local_partials = self.ub_qk_exchange
+            peer_partials = self.ub_qk_exchange.flatten()[2 * CHUNK_SIZE:2 * CHUNK_SIZE + 2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
+            inverse_norms = self.ub_qk_exchange.flatten()[4 * CHUNK_SIZE:4 * CHUNK_SIZE + 2 * CHUNK_SIZE,].reshape((2, CHUNK_SIZE))
+            q_half = self.ub_q[buffer_parity]
+            k_half = self.ub_k[buffer_parity]
+            self.compute_qk_inverse_vectors(local_partials, peer_partials, inverse_norms)
+            self.normalize_local_qk_from_inverse_vectors(q_half, k_half, inverse_norms)
+            return (k_half, q_half)
 
     @jit
     def issue_raw_gate(
@@ -1072,11 +1078,10 @@ class StageOneVector:
             gm_g[batch_idx, head_idx, None, None], (CHUNK_SIZE, D_HALF), (chunk_idx, self.subblock_idx),
         )
         g_chunk = _valid_rows_view(g_chunk, valid_rows, D_HALF)
-        bias_half = tile_slice(gm_dt_bias[head_idx, None], (D_HALF,), (self.subblock_idx,))
-        alpha = tile_slice(gm_A_log, (1,), (head_idx,))
         mem_copy(self.ub_g_raw, g_chunk)
-        mem_copy(self.ub_dt_bias, bias_half)
-        mem_copy(self.ub_alpha, alpha)
+        if const_expr(not self.prepared_inputs):
+            mem_copy(self.ub_dt_bias, tile_slice(gm_dt_bias[head_idx, None], (D_HALF,), (self.subblock_idx,)))
+            mem_copy(self.ub_alpha, tile_slice(gm_A_log, (1,), (head_idx,)))
         vec_sync_notify(PIPE.MTE2, PIPE.V, GATE_MTE2_TO_V_EVENT_ID)
 
     @jit
@@ -1086,29 +1091,40 @@ class StageOneVector:
         g_slot = self.ub_g_raw
         rows_to_activate = valid_rows
         gate_cumsum_snapshot = self.ub_cs_snapshot[buffer_parity]
-        with vf(mode="simd"):
-            lane_mask, _ = update_mask(D_HALF, elem_bits=32)
-            bound = vdups(lower_bound, dtypes.float32, mask=lane_mask)
-            one = vdups(1.0, dtypes.float32, mask=lane_mask)
-            alpha = vload_broadcast(self.ub_alpha, 0)
-            alpha_exp = vexp(alpha, mask=lane_mask)
-            neg_exp_a = vmuls(alpha_exp, -1.0, mask=lane_mask)
-            prefix = vdups(0.0, dtypes.float32, mask=lane_mask)
-            dt_bias = vload(self.ub_dt_bias, 0)
-            for row in dsl_range(0, rows_to_activate, 1, unroll=4):
-                offset = row * D_HALF
-                unpacked_g = vload_unpack(g_slot, offset, unpack_mode=UnpackMode.B16_TO_B32)
-                raw_g = vcast(unpacked_g, dtypes.float32, mask=lane_mask)
-                biased_g = vadd(raw_g, dt_bias, mask=lane_mask)
-                gate_logit = vmul(neg_exp_a, biased_g, mask=lane_mask)
-                exp_gate_logit = vexp(gate_logit, mask=lane_mask)
-                gate_denominator = vadd(one, exp_gate_logit, mask=lane_mask)
-                gate = vdiv(bound, gate_denominator, mask=lane_mask)
-                prefix = vadd(prefix, gate, mask=lane_mask)
-                vstore(gate_cumsum_snapshot, offset, prefix, lane_mask)
-            for row in dsl_range(valid_rows, CHUNK_SIZE, 1, unroll=4):
-                vstore(gate_cumsum_snapshot, row * D_HALF, prefix, lane_mask)
-            vmem_bar("vst_vld")
+        if const_expr(self.prepared_inputs):
+            with vf(mode="simd"):
+                lane_mask, _ = update_mask(D_HALF, elem_bits=32)
+                prefix = vdups(0.0, dtypes.float32, mask=lane_mask)
+                for row in dsl_range(0, valid_rows, 1, unroll=4):
+                    prefix = vload(g_slot, row * D_HALF)
+                    vstore(gate_cumsum_snapshot, row * D_HALF, prefix, lane_mask)
+                for row in dsl_range(valid_rows, CHUNK_SIZE, 1, unroll=4):
+                    vstore(gate_cumsum_snapshot, row * D_HALF, prefix, lane_mask)
+                vmem_bar("vst_vld")
+        else:
+            with vf(mode="simd"):
+                lane_mask, _ = update_mask(D_HALF, elem_bits=32)
+                bound = vdups(lower_bound, dtypes.float32, mask=lane_mask)
+                one = vdups(1.0, dtypes.float32, mask=lane_mask)
+                alpha = vload_broadcast(self.ub_alpha, 0)
+                alpha_exp = vexp(alpha, mask=lane_mask)
+                neg_exp_a = vmuls(alpha_exp, -1.0, mask=lane_mask)
+                prefix = vdups(0.0, dtypes.float32, mask=lane_mask)
+                dt_bias = vload(self.ub_dt_bias, 0)
+                for row in dsl_range(0, rows_to_activate, 1, unroll=4):
+                    offset = row * D_HALF
+                    unpacked_g = vload_unpack(g_slot, offset, unpack_mode=UnpackMode.B16_TO_B32)
+                    raw_g = vcast(unpacked_g, dtypes.float32, mask=lane_mask)
+                    biased_g = vadd(raw_g, dt_bias, mask=lane_mask)
+                    gate_logit = vmul(neg_exp_a, biased_g, mask=lane_mask)
+                    exp_gate_logit = vexp(gate_logit, mask=lane_mask)
+                    gate_denominator = vadd(one, exp_gate_logit, mask=lane_mask)
+                    gate = vdiv(bound, gate_denominator, mask=lane_mask)
+                    prefix = vadd(prefix, gate, mask=lane_mask)
+                    vstore(gate_cumsum_snapshot, offset, prefix, lane_mask)
+                for row in dsl_range(valid_rows, CHUNK_SIZE, 1, unroll=4):
+                    vstore(gate_cumsum_snapshot, row * D_HALF, prefix, lane_mask)
+                vmem_bar("vst_vld")
         return gate_cumsum_snapshot
 
     @jit
@@ -1127,12 +1143,15 @@ class StageOneVector:
         with vf(mode="simd"):
             lane_mask, _ = update_mask(VL, elem_bits=32)
             one = vdups(1.0, dtypes.float32, mask=lane_mask)
-            unpacked_beta = vload_unpack(beta_slot, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            raw_beta = vcast(unpacked_beta, dtypes.float32, mask=lane_mask)
-            neg_beta = vmuls(raw_beta, -1.0, mask=lane_mask)
-            exp_neg_beta = vexp(neg_beta, mask=lane_mask)
-            sigmoid_denominator = vadd(one, exp_neg_beta, mask=lane_mask)
-            beta = vdiv(one, sigmoid_denominator, mask=lane_mask)
+            if const_expr(self.prepared_inputs):
+                beta = vload(beta_slot, 0)
+            else:
+                unpacked_beta = vload_unpack(beta_slot, 0, unpack_mode=UnpackMode.B16_TO_B32)
+                raw_beta = vcast(unpacked_beta, dtypes.float32, mask=lane_mask)
+                neg_beta = vmuls(raw_beta, -1.0, mask=lane_mask)
+                exp_neg_beta = vexp(neg_beta, mask=lane_mask)
+                sigmoid_denominator = vadd(one, exp_neg_beta, mask=lane_mask)
+                beta = vdiv(one, sigmoid_denominator, mask=lane_mask)
             zero = vdups(0.0, dtypes.float32, mask=lane_mask)
             valid_mask, _ = update_mask(valid_rows, elem_bits=32)
             invalid_mask = mask_xor(lane_mask, valid_mask, exec_mask=lane_mask)
@@ -1532,6 +1551,7 @@ def _run_stage1_body(
     task_end: int,
     scale_value: float,
     lower_bound: float,
+    prepared_inputs: bool = False,
 ):
     """Chunk Kimi Delta Attention Stage1。
 
@@ -1548,7 +1568,7 @@ def _run_stage1_body(
     heads_per_key_head = value_head_count // key_head_count
     if block_idx < active_core_num:
         stage1_matmul = StageOneMatmul()
-        vector = StageOneVector(scale_value=scale_value, subblock_idx=subblock_idx)
+        vector = StageOneVector(scale_value=scale_value, subblock_idx=subblock_idx, prepared_inputs=prepared_inputs)
         task_indices = Array(dtypes.int64, 2)
         task_valid_row_counts = Array(dtypes.int64, 2)
         identity = stage1_matmul.prepare_packed64_identity_l1(gm_identity16)
@@ -2536,6 +2556,7 @@ def _run_staged_serial(
     gm_metadata: Tensor,
     scale_value: float,
     lower_bound: float,
+    prepared_inputs: bool = False,
 ):
     block_idx = get_block_idx()
     block_num = get_block_num()
@@ -2600,7 +2621,7 @@ def _run_staged_serial(
                     tail_group, tail_rows, k, v, q, beta, gate, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_q_decayed,
                     gm_Mqk, gm_k_restored, gm_gamma, gm_U, gm_w, gm_identity16, prefix_start, value_heads, value_heads,
                     chunks_total, seq_len, 0, group_start, chunk_num_per_group, chunk_num_per_group, block_num,
-                    task_start, task_end, scale_value, lower_bound,
+                    task_start, task_end, scale_value, lower_bound, prepared_inputs,
                 )
             _stage_boundary_reset(STAGE1_BOUNDARY_FLAG_ID)
             stage2_core_range_word = stage2_core_ranges_base + block_idx * 2
@@ -2800,9 +2821,10 @@ def run_staged_flash_kda(
     gm_metadata: Tensor,
     scale_value: float,
     lower_bound: float,
+    prepared_inputs: bool = False,
 ):
     onchip_rewind(reset_sync_id=True)
-    _run_staged_serial(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
+    _run_staged_serial(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, prepared_inputs)
 
 
 @jit
