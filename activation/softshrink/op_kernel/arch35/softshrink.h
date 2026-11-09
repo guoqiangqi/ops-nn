@@ -140,6 +140,18 @@ template <typename T, int BUFFER_MODE, int NEED_UPCAST>
 __aicore__ inline void SoftShrink<T, BUFFER_MODE, NEED_UPCAST>::CopyIn(int64_t progress, int64_t currentNum)
 {
     AscendC::LocalTensor<IO_T> inputLocal = inputQueue.template AllocTensor<IO_T>();
+    if constexpr (NEED_UPCAST == 0) {
+        // 尾块 Compare/Select 按 alignedNum 读取 inputLocal，先在 DataCopyPad 前把
+        // [0, alignedNum) 整体清零；DataCopyPad 只覆盖 [0, currentNum)，尾部保持 0。
+        int64_t alignElems = VEC_ALIGN_BYTES / static_cast<int64_t>(sizeof(IO_T));
+        int64_t alignedNum = (currentNum + alignElems - 1) / alignElems * alignElems;
+        if (alignedNum > ubLength_) {
+            alignedNum = ubLength_;
+        }
+        if (alignedNum > currentNum) {
+            AscendC::Duplicate(inputLocal, static_cast<IO_T>(0), alignedNum);
+        }
+    }
     AscendC::DataCopyParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = currentNum * sizeof(IO_T);
@@ -177,6 +189,14 @@ __aicore__ inline void SoftShrink<T, BUFFER_MODE, NEED_UPCAST>::Compute(int64_t 
         // 与 PyTorch CPU fp16/bf16 vectorized 升精路径完全对齐 (cpu/Activation.cpp:642-663)
         AscendC::LocalTensor<COMPUTE_T> floatInLocal = floatInBuf.Get<COMPUTE_T>();
 
+        // 尾块 Compare/Select 按 alignedNum 读取；在 Cast/Sub/Add 写入前，用对齐基址 0
+        // 将 [0, alignedNum) 整体清零，后续写入只覆盖 [0, currentNum)，尾部保持 0。
+        if (alignedNum > currentNum) {
+            AscendC::Duplicate(floatInLocal, static_cast<COMPUTE_T>(0), alignedNum);
+            AscendC::Duplicate(xSubLocal, static_cast<COMPUTE_T>(0), alignedNum);
+            AscendC::Duplicate(xAddLocal, static_cast<COMPUTE_T>(0), alignedNum);
+        }
+
         // Cast inputLocal(IO_T) → floatInLocal(float)
         AscendC::Cast(floatInLocal, inputLocal, AscendC::RoundMode::CAST_NONE, currentNum);
 
@@ -203,6 +223,13 @@ __aicore__ inline void SoftShrink<T, BUFFER_MODE, NEED_UPCAST>::Compute(int64_t 
         }
     } else {
         // 直通路径（fp32）：COMPUTE_T = T = IO_T，inputLocal 和 outputLocal 直接参与计算
+
+        // 尾块 Compare/Select 按 alignedNum 读取；inputLocal 已在 CopyIn 中按对齐基址
+        // 清零，xSub/xAdd 在写入前用对齐基址 0 清零，后续写入只覆盖 [0, currentNum)。
+        if (alignedNum > currentNum) {
+            AscendC::Duplicate(xSubLocal, static_cast<COMPUTE_T>(0), alignedNum);
+            AscendC::Duplicate(xAddLocal, static_cast<COMPUTE_T>(0), alignedNum);
+        }
 
         // 计算 xSub = x - lambd, xAdd = x + lambd
         AscendC::Sub(xSubLocal, inputLocal, lambdLocal, currentNum);
