@@ -99,12 +99,26 @@ constexpr int32_t kNhwcDimN = 0;
 constexpr int32_t kNhwcDimH = 1;
 constexpr int32_t kNhwcDimW = 2;
 constexpr int32_t kNhwcDimC = 3;
+constexpr int32_t NDHWC_DIM_N = 0;
+constexpr int32_t NDHWC_DIM_H = 2;
+constexpr int32_t NDHWC_DIM_W = 3;
+constexpr int32_t NDHWC_DIM_C = 4;
+constexpr int32_t NCDHW_DIM_N = 0;
+constexpr int32_t NCDHW_DIM_C = 1;
+constexpr int32_t NCDHW_DIM_H = 3;
+constexpr int32_t NCDHW_DIM_W = 4;
+constexpr int32_t DHWCN_DIM_H = 1;
+constexpr int32_t DHWCN_DIM_W = 2;
+constexpr int32_t DHWCN_DIM_C = 3;
+constexpr int32_t DHWCN_DIM_N = 4;
 
 const std::map<ge::Format, std::map<std::string, int32_t>> kAxisIndexOfFormat = {
     {ge::FORMAT_NCHW, {{"N", kNchwDimN}, {"C", kNchwDimC}, {"H", kNchwDimH}, {"W", kNchwDimW}}},
     {ge::FORMAT_HWCN, {{"N", kHwcnDimN}, {"C", kHwcnDimC}, {"H", kHwcnDimH}, {"W", kHwcnDimW}}},
-    {ge::FORMAT_NHWC, {{"N", kNhwcDimN}, {"C", kNhwcDimC}, {"H", kNhwcDimH}, {"W", kNhwcDimW}}}};
-
+    {ge::FORMAT_NHWC, {{"N", kNhwcDimN}, {"C", kNhwcDimC}, {"H", kNhwcDimH}, {"W", kNhwcDimW}}},
+    {ge::FORMAT_NDHWC, {{"N", NDHWC_DIM_N}, {"C", NDHWC_DIM_C}, {"H", NDHWC_DIM_H}, {"W", NDHWC_DIM_W}}},
+    {ge::FORMAT_NCDHW, {{"N", NCDHW_DIM_N}, {"C", NCDHW_DIM_C}, {"H", NCDHW_DIM_H}, {"W", NCDHW_DIM_W}}},
+    {ge::FORMAT_DHWCN, {{"N", DHWCN_DIM_N}, {"C", DHWCN_DIM_C}, {"H", DHWCN_DIM_H}, {"W", DHWCN_DIM_W}}}};
 std::atomic<uint64_t> gHostCpuAtomicId{0};
 
 uint64_t GetHostCpuAtomicId() { return gHostCpuAtomicId.fetch_add(1U); }
@@ -505,22 +519,7 @@ ge::Status BiasOptimizeQuantRollbackBase::OptimizeMainProc(ge::GraphPtr& graph, 
     return ge::SUCCESS;
 }
 
-bool BiasOptimizeQuantRollbackBase::CheckOpSupported(const ge::GNode& node) const
-{
-    bool isSupported = false;
-    ge::AscendString unsupportedReason;
-    if (ge::GeUtils::CheckNodeSupportOnAicore(node, isSupported, unsupportedReason) != ge::SUCCESS) {
-        OPS_LOG_W(kLogTag, "CheckNodeSupportOnAicore failed for node[%s], treat as unsupported.",
-                  NodeName(node).c_str());
-        return false;
-    }
-    if (!isSupported) {
-        const char* reasonStr = unsupportedReason.GetString();
-        OPS_LOG_D(kLogTag, "Node[%s, %s] is not supported on aicore: %s.", NodeName(node).c_str(),
-                  NodeType(node).c_str(), (reasonStr == nullptr) ? "unknown reason" : reasonStr);
-    }
-    return isSupported;
-}
+bool BiasOptimizeQuantRollbackBase::CheckOpSupported(const ge::GNode& node) const { return true; }
 
 ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
 {
@@ -543,7 +542,7 @@ ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNod
         return ge::FAILED;
     }
 
-    const int32_t indexCo = GetAxisIndexByFormat(filterFormat, "N");
+    const int32_t indexCo = GetAxisIndexByFormat(filterFormat, "C");
     if (indexCo < 0) {
         OPS_LOG_E(kLogTag, "Node[%s] index_co is negative, check filter format.", NodeName(*cubeNode).c_str());
         return ge::FAILED;
@@ -703,11 +702,14 @@ ge::Status BiasOptimizeQuantRollbackBase::RemoveEnter(ge::Graph& graph, const ge
             continue;
         }
         const ge::GNodePtr preNode = peer.first;
+        if (NodeType(*preNode) != kEnterOpType) {
+            continue;
+        }
         const size_t outDataNum = preNode->GetOutDataNodesAndPortIndexs(0).size() +
                                   preNode->GetOutControlNodes().size();
         const bool hasSingleInput = (preNode->GetInDataNodesAndPortIndexs(0).first != nullptr) &&
                                     preNode->GetInControlNodes().empty();
-        if (NodeType(*preNode) != kEnterOpType || outDataNum != 1U || !hasSingleInput) {
+        if (outDataNum != 1U || !hasSingleInput) {
             continue;
         }
         const ge::GNodePtr srcNode = IsPeerOutConst(preNode, graph);
@@ -1245,7 +1247,7 @@ ge::Status BiasOptimizeQuantRollbackBase::LinkHostOpEdge(ge::Graph& graph, const
             OPS_LOG_E(kLogTag,
                       "Failed to add edge between weight const node and host op[%s], cube node[%s], "
                       "input index %zu.",
-                      NodeName(*patternNode.cubeNode).c_str(), NodeName(*hostNode).c_str(), index);
+                      NodeName(*hostNode).c_str(), NodeName(*patternNode.cubeNode).c_str(), index);
             return ge::FAILED;
         }
     } else if (graph.AddDataEdge(*convWeightPeer.first, convWeightPeer.second, *hostNode,
@@ -1373,15 +1375,18 @@ ge::Status BiasOptimizeQuantRollbackBase::GetWeightNodesOfCubeNode(const ge::GNo
     const ge::GNodePtr cubeWeightInputNode = cubeWeightPeer.first;
     const std::string cubeWeightInputType = NodeType(*cubeWeightInputNode);
     const bool isRootGraphData = (cubeWeightInputType == kDataOpType) || (cubeWeightInputType == kRefDataOpType);
-    const auto firstInputPeer = cubeWeightInputNode->GetInDataNodesAndPortIndexs(0);
-    if (firstInputPeer.first == nullptr || isRootGraphData) {
+    ge::GNodePtr firstInputNode = nullptr;
+    if (!isRootGraphData && cubeWeightInputNode->GetInputsSize() > 0U) {
+        firstInputNode = cubeWeightInputNode->GetInDataNodesAndPortIndexs(0).first;
+    }
+    if (firstInputNode == nullptr) {
         OPS_LOG_D(kLogTag, "In caffe case, set ascend_weight_quant node to nullptr.");
         ascendWeightQuantNode = nullptr;
         weightConstNode = cubeWeightInputNode;
         return ge::SUCCESS;
     }
     ascendWeightQuantNode = cubeWeightInputNode;
-    weightConstNode = firstInputPeer.first;
+    weightConstNode = firstInputNode;
     return ge::SUCCESS;
 }
 
