@@ -126,12 +126,8 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Init(GM_A
     pipe_.InitBuffer(outQueueY_, Y_BUFFER_NUM, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, sizeof(float));
     pipe_.InitBuffer(maxBuf_, groupStride_ * sizeof(float));
-    // Input/output and main max buffers above keep the same layout on all cores.
-    // Only core0 consumes the final merge and amax output queues.
-    if (coreIdx_ == 0) {
-        pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
-        pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE, groupStride_ * sizeof(T));
-    }
+    pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
+    pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE, groupStride_ * sizeof(T));
 
     scaleLocal_ = scaleBuf_.Get<float>();
     maxLocal_ = maxBuf_.Get<float>();
