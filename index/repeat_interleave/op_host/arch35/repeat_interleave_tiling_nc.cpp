@@ -16,6 +16,7 @@
 #include "repeat_interleave_tiling_nc.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include <cstdlib>
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
@@ -26,6 +27,14 @@ static constexpr int64_t NC_UB_ALIGN = 32;
 static constexpr int64_t NC_CACHELINE_SIZE = 128;
 // NDDMA src stride 位域上限(元素单位)
 static constexpr int64_t NC_STRIDE_LIMIT = (1LL << 40);
+
+// 调试开关: 设置 NC_FORCE_NDDMA_KEY 环境变量后, NC 模板强制接管全部输入(含连续)并路由
+// 到 NDDMA(103), 用于 kernel 模式打点/单分支调试; 默认关闭, 不影响正常路由。
+static bool IsForceNddma()
+{
+    const char* env = getenv("NC_FORCE_NDDMA_KEY");
+    return env != nullptr && env[0] != '\0' && env[0] != '0';
+}
 
 // 判断给定 shape+stride 是否为连续布局(从最后一维向前连乘)。size==1 的维不破坏连续性。
 static bool IsContiguousStride(const gert::Shape& shape, const gert::Stride& stride)
@@ -42,7 +51,13 @@ static bool IsContiguousStride(const gert::Shape& shape, const gert::Stride& str
     return true;
 }
 
-bool RepeatInterleaveTilingKernelNc::IsCapable() { return CanHandleNc(); }
+bool RepeatInterleaveTilingKernelNc::IsCapable()
+{
+    if (IsForceNddma()) {
+        return true;
+    }
+    return CanHandleNc();
+}
 
 // 判定本模板能否处理当前输入: 仅 dav-3510/5102 + 元数据自洽 + 真非连续。
 // 供 GetShapeAttrsInfo(早于 IsCapable 执行) 与 IsCapable 共用, 条件须与
@@ -94,13 +109,25 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ParseViewInfo()
     auto xShapePtr = context_->GetRequiredInputShape(INDEX_X_INPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto inputStride = context_->GetInputStride(INDEX_X_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputStride);
     auto viewShape = xShapePtr->GetShape();
     viewDimNum_ = static_cast<int64_t>(viewShape.GetDimNum());
     if (viewDimNum_ < 1 || viewDimNum_ > NC_DIM_NUM) {
         OP_LOGE(context_->GetNodeName(), "nc: view rank %ld is not in [1, %ld]", viewDimNum_, NC_DIM_NUM);
         return ge::GRAPH_FAILED;
     }
+    // force 模式(kernel 连续输入无 stride 元数据): 合成连续 stride
+    static gert::Stride synthStride;
+    if (IsForceNddma() && (inputStride == nullptr || static_cast<int64_t>(inputStride->GetDimNum()) != viewDimNum_)) {
+        synthStride.SetDimNum(viewDimNum_);
+        int64_t s = 1;
+        for (int64_t i = viewDimNum_ - 1; i >= 0; --i) {
+            synthStride.SetStride(i, s);
+            s *= viewShape.GetDim(i);
+        }
+        OP_LOGI(context_->GetNodeName(), "nc: force mode, synthesize contiguous strides for kernel input.");
+        inputStride = &synthStride;
+    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputStride);
     if (static_cast<int64_t>(inputStride->GetDimNum()) != viewDimNum_) {
         OP_LOGE(context_->GetNodeName(), "nc: view stride dim num mismatch, expect %ld", viewDimNum_);
         return ge::GRAPH_FAILED;
@@ -344,7 +371,15 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t RepeatInterleaveTilingKernelNc::GetTilingKey() const { return static_cast<uint64_t>(NC_TILING_KEY); }
+uint64_t RepeatInterleaveTilingKernelNc::GetTilingKey() const
+{
+    // 调试: force 模式按环境变量取 key(缺省 103=NDDMA)
+    const char* forceKey = getenv("NC_FORCE_NDDMA_KEY");
+    if (forceKey != nullptr && forceKey[0] != '\0') {
+        return static_cast<uint64_t>(atoi(forceKey));
+    }
+    return static_cast<uint64_t>(NC_TILING_KEY);
+}
 
 void RepeatInterleaveTilingKernelNc::SaveTilingData()
 {
