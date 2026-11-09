@@ -1751,8 +1751,6 @@ private:
     const QuantMaxV2TilingData* tilingData_;
     int32_t coreIdx_ = 0;
     float scaleValue_ = 0.0f;
-    int32_t scaleReadyV_ = 0;
-    int32_t scaleReadyS_ = 0;
     int64_t groupStride_ = 0; // 固定单组，按 8 个 float 对齐。
     uint16_t vectorLength_ = 0;
     // 整块搬运复用预构建的描述符参数。
@@ -1809,12 +1807,12 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     Duplicate<float>(maxLocal_, 0.0f, groupStride_);
 
     // Process 通过标量读取 scale，必须保证 MTE2 到标量流水的同步。
-    if (coreIdx_ < actualCoreNum_) {
-        scaleReadyV_ = GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE2_V>();
-        SetFlag<AscendC::HardEvent::MTE2_V>(scaleReadyV_);
-        scaleReadyS_ = GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE2_S>();
-        SetFlag<AscendC::HardEvent::MTE2_S>(scaleReadyS_);
-    }
+    int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
+    SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    int32_t eventIDMTE2ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -1825,6 +1823,8 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     }
 
     scaleLocal_ = scaleBuf_.Get<float>();
+    // 整个张量共用一个 scale，只读取一次，无逐组加载。
+    scaleValue_ = scaleLocal_.GetValue(0);
 
     int64_t coreStart = 0;
     int64_t blockLen = 0;
@@ -1850,13 +1850,6 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
         const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
         CopyInX(seedLen, coreStart + s * ubFactor);
     }
-    // 先提交与scale无关的首批X搬运，再等待此前标记的scale就绪事件。
-    WaitFlag<AscendC::HardEvent::MTE2_V>(scaleReadyV_);
-    GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE2_V>(scaleReadyV_);
-    WaitFlag<AscendC::HardEvent::MTE2_S>(scaleReadyS_);
-    GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE2_S>(scaleReadyS_);
-    // 整个张量共用一个 scale，只读取一次，无逐组加载。
-    scaleValue_ = scaleLocal_.GetValue(0);
     for (int64_t i = 0; i < tileCount; ++i) {
         if (i + PREFETCH_DEPTH < tileCount) {
             const int64_t next = i + PREFETCH_DEPTH;
