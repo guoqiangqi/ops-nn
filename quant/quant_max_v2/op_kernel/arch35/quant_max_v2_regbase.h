@@ -1720,12 +1720,13 @@ public:
 private:
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
     __aicore__ inline void Compute(int64_t dataCount);
+    __aicore__ inline void ComputePair(int64_t firstCount, int64_t secondCount);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
     // 输入预取 X_BUFFER_NUM - 1 块，输出延后一块写回，与分组模板保持一致。
     constexpr static int32_t X_BUFFER_NUM = 4;
-    constexpr static int32_t Y_BUFFER_NUM = 2;
+    constexpr static int32_t Y_BUFFER_NUM = IsSameType<T, bfloat16_t>::value ? 3 : 2;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -1844,30 +1845,62 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 
     // 先预取 PREFETCH_DEPTH 块，再每轮补充一块；不分组仅处理单个连续段。
     constexpr int64_t PREFETCH_DEPTH = X_BUFFER_NUM - 1;
-    constexpr int64_t OUTPUT_DELAY = Y_BUFFER_NUM - 1;
+    constexpr int64_t OUTPUT_DELAY = 1;
     const int64_t tileCount = loopNum + (loopTail != 0);
     for (int64_t s = 0; s < tileCount && s < PREFETCH_DEPTH; ++s) {
         const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
         CopyInX(seedLen, coreStart + s * ubFactor);
     }
-    for (int64_t i = 0; i < tileCount; ++i) {
-        if (i + PREFETCH_DEPTH < tileCount) {
-            const int64_t next = i + PREFETCH_DEPTH;
-            const int64_t nextLen = (next == loopNum && loopTail != 0) ? loopTail : ubFactor;
-            CopyInX(nextLen, coreStart + next * ubFactor);
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        for (int64_t i = 0; i < tileCount; i += 2) {
+            if (i + PREFETCH_DEPTH < tileCount) {
+                const int64_t next = i + PREFETCH_DEPTH;
+                CopyInX(next == loopNum && loopTail != 0 ? loopTail : ubFactor, coreStart + next * ubFactor);
+            }
+            const int64_t firstLen = i == loopNum && loopTail != 0 ? loopTail : ubFactor;
+            const bool paired = i + 1 < tileCount;
+            if (paired) {
+                const int64_t secondLen = i + 1 == loopNum && loopTail != 0 ? loopTail : ubFactor;
+                ComputePair(firstLen, secondLen);
+                // 四个输入槽先消费两块，再补第二块的远端预取，避免申请第五个槽。
+                if (i + PREFETCH_DEPTH + 1 < tileCount) {
+                    const int64_t next = i + PREFETCH_DEPTH + 1;
+                    CopyInX(next == loopNum && loopTail != 0 ? loopTail : ubFactor, coreStart + next * ubFactor);
+                }
+            } else {
+                Compute(firstLen);
+            }
+            if (i != 0) {
+                CopyOutY(ubFactor, coreStart + (i - 1) * ubFactor);
+            }
+            if (paired) {
+                CopyOutY(firstLen, coreStart + i * ubFactor);
+            }
         }
-        const int64_t curLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-        Compute(curLen);
-        if (i >= OUTPUT_DELAY) {
-            const int64_t prev = i - OUTPUT_DELAY;
-            const int64_t prevLen = (prev == loopNum && loopTail != 0) ? loopTail : ubFactor;
-            CopyOutY(prevLen, coreStart + prev * ubFactor);
+        // 始终只留下最后一块；第三个Y槽容纳上一块加本次两块，避免分配死锁。
+        if (tileCount != 0) {
+            CopyOutY(loopTail != 0 ? loopTail : ubFactor, coreStart + (tileCount - 1) * ubFactor);
         }
-    }
-    const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
-    for (int64_t i = drainFrom; i < tileCount; ++i) {
-        const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-        CopyOutY(drainLen, coreStart + i * ubFactor);
+    } else {
+        for (int64_t i = 0; i < tileCount; ++i) {
+            if (i + PREFETCH_DEPTH < tileCount) {
+                const int64_t next = i + PREFETCH_DEPTH;
+                const int64_t nextLen = (next == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                CopyInX(nextLen, coreStart + next * ubFactor);
+            }
+            const int64_t curLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+            Compute(curLen);
+            if (i >= OUTPUT_DELAY) {
+                const int64_t prev = i - OUTPUT_DELAY;
+                const int64_t prevLen = (prev == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                CopyOutY(prevLen, coreStart + prev * ubFactor);
+            }
+        }
+        const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
+        for (int64_t i = drainFrom; i < tileCount; ++i) {
+            const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+            CopyOutY(drainLen, coreStart + i * ubFactor);
+        }
     }
 
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
@@ -1920,6 +1953,24 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::ComputePair(
+    int64_t firstCount, int64_t secondCount)
+{
+    LocalTensor<T> firstX = inQueueX_.template DeQue<T>();
+    LocalTensor<T> secondX = inQueueX_.template DeQue<T>();
+    LocalTensor<U> firstY = outQueueY_.template AllocTensor<U>();
+    LocalTensor<U> secondY = outQueueY_.template AllocTensor<U>();
+    asc_vf_call<GroupedQuantComputePairVf<T, U, RoundMode, true, true>>(
+        (__ubuf__ T*)firstX.GetPhyAddr(), (__ubuf__ T*)secondX.GetPhyAddr(), (__ubuf__ U*)firstY.GetPhyAddr(),
+        (__ubuf__ U*)secondY.GetPhyAddr(), (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
+        static_cast<uint32_t>(firstCount), static_cast<uint32_t>(secondCount), 0, vectorLength_);
+    inQueueX_.FreeTensor(firstX);
+    inQueueX_.FreeTensor(secondX);
+    outQueueY_.EnQue(firstY);
+    outQueueY_.EnQue(secondY);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
