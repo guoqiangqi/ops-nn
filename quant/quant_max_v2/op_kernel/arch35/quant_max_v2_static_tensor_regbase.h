@@ -177,7 +177,7 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
     // Deep prefetch: seed PREFETCH_DEPTH tiles ahead, then issue one more per
     // iteration (identical pipeline to the group base, single segment).
     constexpr int64_t PREFETCH_DEPTH = X_BUFFER_NUM - 1;
-    constexpr int64_t OUTPUT_DELAY = Y_BUFFER_NUM - 1;
+    constexpr int64_t OUTPUT_DELAY = 0;
     const int64_t tileCount = loopNum + (loopTail != 0);
     for (int64_t s = 0; s < tileCount && s < PREFETCH_DEPTH; ++s) {
         const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
