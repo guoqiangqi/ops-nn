@@ -40,6 +40,8 @@ constexpr uint64_t FP32_OUTPUT_TIMES = 4;
 constexpr uint64_t FP16_OUTPUT_TIMES = 2;
 constexpr uint64_t PING_PONG_TIMES = 2;
 constexpr uint64_t UB_ALIGN_SIZE = 32;
+// 粗筛后仅对 balance 最优的 top-K 候选做真实耗时精评，控制 tiling 搜索耗时。
+constexpr uint64_t LB_REFINE_TOP_K = 3UL;
 } // namespace
 
 namespace optiling {
