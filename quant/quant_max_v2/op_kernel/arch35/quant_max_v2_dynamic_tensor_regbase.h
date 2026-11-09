@@ -382,19 +382,11 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
     DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
     inQueueGroupMax_.EnQue(groupMax);
-    groupMax = inQueueGroupMax_.DeQue<float>();
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-
-    // N-2T: pre-issue pass2's first consumed tiles (the LAST tiles, where
-    // the reverse walk starts) right here in MergeScale — after the matrix
-    // copy lands, before the VF merge runs — so their DMA streams under the
-    // merge window. Strictly post-barrier (SyncAll in the kernel shell has
-    // already passed); in-flight at this point is 0 of BUFFER_NUM.
-    // Tensor path is distinct from the N-2 group-path rejection: matrix is
-    // only 2KB (vs 98KB), the merge window MTE2 is idle, no bandwidth
-    // contention with pass2 prefetch exists.
+    // Queue independent pass2 X before waiting for the matrix. The MTE2_S
+    // flag was submitted before these copies, so its wait covers only the
+    // matrix. SyncAll has already completed; retain three seeds/four buffers.
     if (coreIdx_ < actualCoreNum_) {
         const int64_t coreStartN2 = coreStart_;
         const int64_t loopNumN2 = loopNum_;
@@ -409,6 +401,9 @@ __aicore__ inline void QuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::MergeSca
             ++kIssued_;
         }
     }
+
+    groupMax = inQueueGroupMax_.DeQue<float>();
+    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
 
     LocalTensor<float> quantScale = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
