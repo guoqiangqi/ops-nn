@@ -36,6 +36,8 @@ constexpr int64_t SIZE_INT32 = sizeof(int32_t);
 constexpr int64_t SIZE_FLOAT = sizeof(float);
 constexpr int64_t ALIGN_ELEM = 16;
 constexpr int64_t SIZE_25000 = 25000;
+constexpr int64_t SIZE_1 = 1;
+constexpr int64_t SIZE_27 = 27;
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum,
                                        uint32_t* blockSize, uint32_t* vectorLength)
@@ -265,6 +267,11 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* outputDtypePtr = attrs->GetAttrPointer<int64_t>(0);
     int64_t outputDtype = (outputDtypePtr == nullptr) ? 1 : *outputDtypePtr;
+    OP_TILING_CHECK(
+        outputDtype != SIZE_1 && outputDtype != SIZE_27,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context->GetNodeName(), "Attr output_dtype must be 1 (float16) or 27 (bfloat16), got %ld.", outputDtype),
+        return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
