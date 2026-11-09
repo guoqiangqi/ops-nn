@@ -9,7 +9,14 @@
 # ----------------------------------------------------------------------------
 
 # 使用 sparse_to_dense.cpp 作为 kernel 入口
+if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
+    add_kernel_sources(
+        KERNEL_SRC sparse_to_dense.cpp
+        NPU_ARCH dav_3510 dav_9201
+    )
+endif()
+
 add_kernel_sources(
     KERNEL_SRC sparse_to_dense.cpp
-    NPU_ARCH dav_3510 dav_9201
+    COMPUTE_UNITS ascend350
 )

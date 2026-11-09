@@ -257,8 +257,14 @@ main() {
     local key_word_in_list="\"name\":\s*\"${op_type}\""
     local config_unit_patterns=(-e "${soc_version_lower}")
     case "${soc_version_lower}" in
-      ascend950|ascend350)
+      ascend950)
         config_unit_patterns+=(-e "dav_3510")
+        ;;
+      ascend960dt)
+        config_unit_patterns+=(-e "dav_9201")
+        ;;
+      ascend960pr)
+        config_unit_patterns+=(-e "dav_9202")
         ;;
     esac
     local ascendc_op_conf=$(grep "${key_word_in_list}" "${ascendc_config_file}" | grep -w "${config_unit_patterns[@]}")

@@ -13,11 +13,33 @@
 #include <limits.h>
 #include <dlfcn.h>
 #include <iostream>
+#include <cstring>
+#include "runtime/runtime/base.h"
 #include "platform/platform_info.h"
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "register/register_custom_pass.h"
 
 using namespace std;
+
+// Legacy platform checks must use the simulated UT target rather than the physical test device.
+extern "C" rtError_t rtGetSocSpec(const char* label, const char* key, char* value, const uint32_t maxLen)
+{
+    if (label != nullptr && key != nullptr && std::strcmp(label, "version") == 0 && std::strcmp(key, "NpuArch") == 0) {
+        fe::PlatFormInfos platformInfo;
+        fe::OptionalInfos optionalInfo;
+        std::string arch;
+        if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != 0 ||
+            !platformInfo.GetPlatformRes("version", "NpuArch", arch) || arch.empty() || value == nullptr ||
+            arch.size() >= maxLen) {
+            return -1;
+        }
+        std::memcpy(value, arch.c_str(), arch.size() + 1);
+        return RT_ERROR_NONE;
+    }
+    using RealGetSocSpec = rtError_t (*)(const char*, const char*, char*, uint32_t);
+    static auto realGetSocSpec = reinterpret_cast<RealGetSocSpec>(dlsym(RTLD_NEXT, "rtGetSocSpec"));
+    return realGetSocSpec != nullptr ? realGetSocSpec(label, key, value, maxLen) : -1;
+}
 
 namespace ge {
 /*
