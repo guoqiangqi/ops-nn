@@ -41,6 +41,7 @@
 #include "util/math_util.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <cmath>
 
 using namespace op;
@@ -71,7 +72,23 @@ constexpr int64_t RADIX_TOP_K_S_THRESHOLD_1 = 12000000;
 constexpr int64_t RADIX_TOP_K_S_K_RATIO_1 = 100;
 constexpr int64_t RADIX_TOP_K_S_THRESHOLD_2 = 100000000;
 constexpr int64_t RADIX_TOP_K_S_K_RATIO_2 = 50;
-constexpr int64_t RADIX_TOP_K_MIN_K = 1000;
+constexpr int64_t RADIX_TOP_K_MIN_K = 8;
+
+// RadixTopK 的 k 下限门控：k >= 8 时走 RadixTopK（默认 8）。
+// 小 k 收益扫描（68 例：sortLen=12e6、fp16/bf16、batch 1/160、k∈[2,4096]）结论：
+//   k >= 8 时 RadixTopK 全面快于 TopKV2（约 2.57x~9.51x），无收益倒挂点；
+//   k < 8 由两段 TopK 分支（k < MAX_AICORE_CALC_DIM=8）先行拦截，不会走到这里。
+// 可用环境变量 ASCEND_RADIX_TOPK_MIN_K 运行时覆盖（k >= env 走 Radix），用于灰度/回退；
+// 该门控只影响“是否值得走 RadixTopK”，不影响正确性（与 ops-math 侧保持一致）。
+static int64_t GetRadixTopKMinK()
+{
+    static const int64_t kDefaultMinK = RADIX_TOP_K_MIN_K;
+    const char* env = std::getenv("ASCEND_RADIX_TOPK_MIN_K");
+    if (env != nullptr && env[0] != '\0') {
+        return std::atoll(env);
+    }
+    return kDefaultMinK;
+}
 static const int64_t NON_TRANSPOSE_DIM_MAX = 8;
 const int64_t TOPK_NON_TRANSPOSE_AXIS_THRESHOLD = 2048;
 constexpr int64_t SMALL_ROW_LARGE_OUTER_THRESHOLD = 1024;
@@ -604,7 +621,7 @@ static bool IsRadixTopKSupported(const aclTensor* self, int64_t k, bool sorted, 
     } else if (sortLen >= RADIX_TOP_K_S_THRESHOLD_1) {
         shapeCheck = sortLen > RADIX_TOP_K_S_K_RATIO_1 * k;
     }
-    return socCheck && dtypeCheck && shapeCheck && k > RADIX_TOP_K_MIN_K;
+    return socCheck && dtypeCheck && shapeCheck && k >= GetRadixTopKMinK();
 }
 
 static const aclTensor* GetTensorWithValueZero(aclTensor* out, aclOpExecutor* executor)
