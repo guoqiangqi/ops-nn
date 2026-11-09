@@ -616,8 +616,8 @@ aclnnStatus aclnnLstmBackward(
       <td>必需的input、hx、params、七类保存列表或梯度输出为空指针；dy、dh、dc及batchSizesOptional的可选性见参数表。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>如果传入参数为aclTensor或aclTensorList，数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -631,6 +631,12 @@ aclnnStatus aclnnLstmBackward(
     </tr>
     <tr>
       <td>950系列上batchSizesOptional非空、bidirectional=True、dropout非0、train=False或time_step非正。</td>
+    </tr>
+    <tr>
+      <td>张量格式不符合当前路径的格式要求。</td>
+    </tr>
+    <tr>
+      <td>张量列表长度不合法，或非空outputMask的长度不为4。</td>
     </tr>
   </tbody>
   </table>

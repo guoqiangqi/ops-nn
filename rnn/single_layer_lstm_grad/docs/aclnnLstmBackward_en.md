@@ -25,7 +25,9 @@
 
 ## Function
 
-- Description: Backward propagation of LSTM. Computes the gradients of the forward input input, the weights params, and the initial state hx.
+- Description: Computes the gradients of the forward input input, initial state hx, and parameters params. This API does not return new forward outputs. The caller provides dy, dh, and dc as the upstream gradients of the output sequence, final hidden states, and final cell states.
+- For fixed upstream gradients, this is the gradient of $S=\langle output,dy\rangle+\langle hy,dh\rangle+\langle cy,dc\rangle$ with respect to input, h_0, c_0, and params. Each inner product is the sum of elementwise products.
+- The seven saved-state lists must come from the same train=True forward call. Their members are time-first [time_step, batch_size, hidden_size] regardless of batchFirst: iOut maps to i, jOut to g, fOut to f, oOut to o, hOut to h, cOut to c, and tanhCOut to tanhc.
 - Formula:
 
   <details>
@@ -33,10 +35,10 @@
 
     | Component | Formula |
     |:---|:---|
-    | Input concatenation | $\mathbf{z}_t = \begin{bmatrix} \mathbf{h}_{t-1} \\ \mathbf{x}_t \end{bmatrix}$ |
+    | Input concatenation | $\mathbf{z}_t = \begin{bmatrix} \mathbf{x}_t \\ \mathbf{h}_{t-1} \end{bmatrix}$ |
     | Forget gate | $\mathbf{f}_t = \sigma(\mathbf{W}_f \mathbf{z}_t + \mathbf{b}_f)$ |
     | Input gate | $\mathbf{i}_t = \sigma(\mathbf{W}_i \mathbf{z}_t + \mathbf{b}_i)$ |
-    | Candidate state | $\mathbf{g}_t = \tanh(\mathbf{W}_g \mathbf{z}_t + \mathbf{b}_c)$ |
+    | Candidate state | $\mathbf{g}_t = \tanh(\mathbf{W}_g \mathbf{z}_t + \mathbf{b}_g)$ |
     | Output gate | $\mathbf{o}_t = \sigma(\mathbf{W}_o \mathbf{z}_t + \mathbf{b}_o)$ |
     | Cell state | $\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t$ |
     | Hidden state | $\mathbf{h}_t = \mathbf{o}_t \odot \tanh(\mathbf{c}_t)$ |
@@ -53,7 +55,7 @@
 
     <summary> Backward Propagation Variable Definitions</summary>
 
-    - Total loss: $L = \sum_{t=1}^{T} L_t$
+    - Total scalar objective: $L=S$, with caller-provided upstream gradients dy, dh, and dc.
     - Hidden state gradient: $\delta\mathbf{h}_t = \frac{\partial L}{\partial \mathbf{h}_t}$
     - Cell state gradient: $\delta\mathbf{c}_t = \frac{\partial L}{\partial \mathbf{c}_t}$
   </details>
@@ -65,7 +67,7 @@
     - **Initialization**
 
     $$
-    \delta\mathbf{h}_{T} = \mathbf{0}, \quad \delta\mathbf{c}_{T} = \mathbf{0}, \quad \mathbf{f}_{T} = \mathbf{0}
+    \delta\mathbf{h}_{\text{next}} = \mathrm{dh}, \quad \delta\mathbf{c}_{\text{next}} = \mathrm{dc}
     $$
 
     - **Loop from $t = T - 1$ to $0$**
@@ -73,13 +75,13 @@
       1. **Current hidden state gradient**
 
         $$
-        \delta\mathbf{h}_t = \frac{\partial L_t}{\partial \mathbf{h}_t} + \delta\mathbf{h}_{\text{next}}
+        \delta\mathbf{h}_t = \mathrm{dy}_t + \delta\mathbf{h}_{\text{next}}
         $$
 
       2. **Current cell state gradient**
 
         $$
-        \delta\mathbf{c}_t = \delta\mathbf{h}_t \odot \mathbf{o}_t \odot (1 - \tanh^2(\mathbf{c}_t)) + \delta\mathbf{c}_{\text{next}} \odot \mathbf{f}_{\text{next}}
+        \delta\mathbf{c}_t = \delta\mathbf{h}_t \odot \mathbf{o}_t \odot (1 - \tanh^2(\mathbf{c}_t)) + \delta\mathbf{c}_{\text{next}}
         $$
 
       3. **Gate gradient computation**
@@ -141,7 +143,7 @@
         $$
 
         $$
-        \delta\mathbf{h}_{\text{prev}} = \delta\mathbf{z}_t[1:\dim(\mathbf{h}_{t-1})]
+        \delta\mathbf{x}_t = \delta\mathbf{z}_t[0:I], \quad \delta\mathbf{h}_{\text{prev}} = \delta\mathbf{z}_t[I:I+H]
         $$
 
         $$
@@ -156,10 +158,6 @@
 
         $$
         \delta\mathbf{c}_{\text{next}} \leftarrow \delta\mathbf{c}_{\text{prev}}
-        $$
-
-        $$
-        \mathbf{f}_{\text{next}} \leftarrow \mathbf{f}_t
         $$
 
     </details>
@@ -193,43 +191,35 @@
     - **Parameter Gradient Derivation**
 
       $$
-      \frac{\partial L}{\partial \mathbf{W}_f} = \sum_{t=1}^{T} \delta\mathbf{f}_t \mathbf{z}_t^\top
+      \frac{\partial L}{\partial \mathbf{W}_f} = \sum_{t=0}^{T-1} \delta\mathbf{f}_t \mathbf{z}_t^\top
       $$
 
     - **LSTM Gradient Flow Characteristics**
 
-      **Long-Term Dependency Handling**
+      **Direct cell-state path with fixed gate values**
 
       $$
-      \frac{\partial \mathbf{c}_T}{\partial \mathbf{c}_1} = \prod_{k=2}^{T} \mathbf{f}_k \quad \text{( diagonal matrix)}
+      \frac{\partial \mathbf{c}_t}{\partial \mathbf{c}_s} = \prod_{k=s+1}^{t} \operatorname{diag}(\mathbf{f}_k), \quad 0 \le s < t < T
       $$
 
   </details>
 
   <details>
 
-    <summary> Multi-layer LSTMBackward backward propagation</summary>
-    In a multi-layer LSTM network, gradient propagation between layers only concerns the transfer of hidden states (intra-layer details such as gating mechanisms or cell states are ignored). Let:
-
-    - $\mathbf{h}^{(l)}$: the hidden state of layer $l$ ($l = 1, 2, \dots, L$, where $L$ is the total number of layers)
-    - $L$: Loss function
-    - $\frac{\partial L}{\partial \mathbf{h}^{(l)}}$: Gradient of the loss function with respect to the hidden state of layer $l$
+    <summary>Multi-layer LSTMBackward backpropagation</summary>
+    The input sequence of layer $l$ is the hidden-state sequence of layer $l-1$. The following describes gradient transfer between layers; the gate and time recurrences within each layer are given above. Let $\mathbf{h}^{(l)}$ be the hidden-state sequence of layer $l$, with $\mathbf{h}^{(0)}$ denoting the original input sequence.
 
     **Core propagation formula**
 
-    Gradients propagate from the top layer ($l = L$) to the bottom layer ($l = 1$). The inter-layer relationship is given by the chain rule:
+    Gradients propagate from the top layer to the bottom layer. Flattening the sequences into column vectors, the contribution through the hidden-state sequence follows the chain rule:
 
     $$
-    \frac{\partial L}{\partial \mathbf{h}^{(l-1)}} = \frac{\partial L}{\partial \mathbf{h}^{(l)}} \cdot \frac{\partial \mathbf{h}^{(l)}}{\partial \mathbf{h}^{(l-1)}}
+    \left.\frac{\partial L}{\partial \mathbf{h}^{(l-1)}}\right|_{\mathbf{h}^{(l)}} =
+    \left(\frac{\partial \mathbf{h}^{(l)}}{\partial \mathbf{h}^{(l-1)}}\right)^\top
+    \frac{\partial L}{\partial \mathbf{h}^{(l)}}
     $$
 
-    Where:
-
-    - $\frac{\partial L}{\partial \mathbf{h}^{(l)}}$: Gradient of the current layer $l$ (already obtained by backward propagation from the previous layer)
-    - $\frac{\partial \mathbf{h}^{(l)}}{\partial \mathbf{h}^{(l-1)}}$: Jacobian matrix of the hidden state of layer $l$ with respect to the hidden state of layer $l-1$
-    - $\cdot$: Matrix multiplication (gradient propagation is essentially vector-matrix multiplication)
-
-    That is, the output gradient dx of each layer is the input gradient dy of the upper layer.
+    The top layer receives dy from the caller; lower layers receive the input gradient of the layer above. Each layer also receives its own terminal dh and dc contributions. The first layer's input gradient becomes dxOut; initial-state and parameter gradients are returned in the API's prescribed order.
   </details>
 
 ## Function Prototype
@@ -306,7 +296,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Input</td>
       <td>Fixed-length input sequence of LSTM, corresponding to x in the formula.</td>
       <td>batch_size indicates the number of sequences; time_step indicates the time dimension; input_size indicates the number of input features.</td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL (non-packed); ND (packed)</td>
       <td><ul>
       <li>If valid batchSizesOptional is passed in, the shape is [time_step * batch_size, input_size]</li>
@@ -317,8 +307,8 @@ aclnnStatus aclnnLstmBackward(
       <td>hx</td>
       <td>Input</td>
       <td>Initial hidden and cell states of each LSTM layer, corresponding to h(t-1) and c(t-1) at time 0.</td>
-      <td><ul><li>The list length is 2, containing h_0 and c_0.</li><li>For multi-layer bidirectional mode, the data in each tensor is arranged along dimension 0 in forward-then-backward order first, and then layer by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td><ul><li>The list length is 2, containing h_0 and c_0.</li><li>For multi-layer bidirectional mode, the data in each tensor is arranged along dimension 0 in forward-then-backward order first, and then layer by layer.</li><li>The data type is consistent with that of input.</li><li>hx and both members are required; if the forward call omitted hx, provide the corresponding zero initial states for backward.</li></ul></td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>The shape of each tensor in the list is [D * num_layers, batch_size, hidden_size].</td>
       <td>√</td>
@@ -327,19 +317,19 @@ aclnnStatus aclnnLstmBackward(
       <td>params</td>
       <td>Input</td>
       <td>List of weight and bias tensors for each LSTM layer, corresponding to w and b in the formula.</td>
-      <td><ul><li>If bidirectional is True, `D = 2`; otherwise, `D = 1`. If hasBias is True, `B = 2`; otherwise, `B = 1`. The list length is D * B * num_layers.</li><li>When both bidirectional and hasBias are True, the layout is: [weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0].</li>
+      <td><ul><li>If bidirectional is True, `D = 2`; otherwise, `D = 1`. The list length is D * numLayers * (hasBias ? 4 : 2).</li><li>When both bidirectional and hasBias are True, the layout is: [weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0].</li>
       <li>If hasBias is False, no bias item is included; if bidirectional is False, no reverse item is included.</li><li>For multiple layers, tensors are arranged layer by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td><ul><li>weight_ih: [4*hidden_size, cur_input_size]</li><li>weight_hh: [4*hidden_size, hidden_size]</li><li>bias_ih: [4*hidden_size]</li><li>bias_hh: [4*hidden_size]</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
       <td>dy</td>
-      <td>Input</td>
+      <td>Optional Input</td>
       <td>Gradient of the output hidden of the last layer in LSTM forward propagation. ∂L/∂h^(l) in the corresponding formula.</td>
       <td><ul><li>When bidirectional, data along the last dimension is arranged in forward-then-backward order.</li><li>The data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL (non-packed); ND (packed)</td>
       <td><ul>
       <li>If a valid batchSizesOptional is passed in, the shape is [time_step * batch_size, hidden_size * D].</li>
@@ -348,20 +338,20 @@ aclnnStatus aclnnLstmBackward(
     </tr>
     <tr>
       <td>dh</td>
-      <td>Input</td>
+      <td>Optional Input</td>
       <td>Gradient of the hidden output of each layer in the LSTM forward pass at time step T, propagated from the next time step. Corresponds to δh_next.</td>
       <td><ul><li>For multi-layer bidirectional, data is laid out along dimension 0 in forward-then-backward order, then layer by layer.</li><li>The data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
       <td>dc</td>
-      <td>Input</td>
+      <td>Optional Input</td>
       <td>Gradient of the output cell of each LSTM layer at time step T, passed from the next time step. Corresponds to δc_next.</td>
       <td><ul><li>For multi-layer bidirectional mode, data is laid out along dimension 0 in forward-then-backward order, then layer by layer.</li><li>The data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
       <td>√</td>
@@ -371,7 +361,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Input</td>
       <td>Activation value of the input gate output by each layer in the LSTM forward pass. Corresponds to i in the formula.</td>
       <td><ul><li>List length is D * num_layers.</li><li>For multi-layer bidirectional, tensors are arranged in bidirectional-first then multi-layer order.</li><li>Data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -381,7 +371,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Input</td>
       <td>Activation value of the candidate cell state output by each layer in the LSTM forward pass. Corresponds to g in the formula.</td>
       <td><ul><li>List length is D * num_layers.</li><li>For multi-layer bidirectional, tensors are arranged in bidirectional-first then multi-layer order.</li><li>Data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -391,7 +381,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Input</td>
       <td>Activation value of the forget gate of each in forward pass of each LSTM layer. The f in the corresponding formula.</td>
       <td><ul><li>The list length is D * num_layers.</li><li>For multi-layer bidirectional cases, tensors are laid out bidirectionally first and then layer by layer.</li><li>The data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -401,7 +391,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Input</td>
       <td>Activation values of the output gate of each layer in the LSTM forward pass. Corresponding to o in the formula.</td>
       <td><ul><li>The list length is D * num_layers.</li><li>For multi-layer bidirectional, tensors are laid out in forward-then-backward order first, then by layer.</li><li>The data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -411,7 +401,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Input</td>
       <td>Layer hidden state of each layer in the LSTM forward pass. It corresponds to h in the formula.</td>
       <td><ul><li>The list length is D * num_layers.</li><li>In multi-layer bidirectional scenarios, tensors are arranged in forward-then-backward order first and then layer by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -421,7 +411,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Input</td>
       <td>Final cell state of each layer in the LSTM forward pass. It corresponds to c in the formula.</td>
       <td><ul><li>The list length is D * num_layers.</li><li>For multi-layer bidirectional LSTMs, tensors are laid out in forward-then-backward order first, and then by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -431,16 +421,16 @@ aclnnStatus aclnnLstmBackward(
       <td>Input</td>
       <td>The output obtained by passing the final cell state of each layer in the LSTM forward pass through the tanh activation function. Corresponds to tanh(c).</td>
       <td><ul><li>The list length is D * num_layers.</li><li>For multi-layer bidirectional LSTMs, tensors are laid out in forward-then-backward order first, and then by layer.</li><li>The data type is consistent with that of input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
       <td>batchSizesOptional</td>
-      <td>Input</td>
+      <td>Optional Input</td>
       <td>Number of valid sequence batches at each time step of the variable-length LSTM input sequence.</td>
-      <td>Supported for variable-length sequences.</td>
+      <td>See Constraints for product-specific support.</td>
       <td>INT64</td>
       <td>ND</td>
       <td>[time_step]</td>
@@ -470,7 +460,7 @@ aclnnStatus aclnnLstmBackward(
       <td>dropout</td>
       <td>Input</td>
       <td>Indicates the probability of the random mask.</td>
-      <td>-</td>
+      <td>Must be 0.0 on Ascend 950; dropout backward is unsupported.</td>
       <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
@@ -480,7 +470,7 @@ aclnnStatus aclnnLstmBackward(
       <td>train</td>
       <td>Input</td>
       <td>Indicates whether it is a training use case.</td>
-      <td>-</td>
+      <td>Must be True on Ascend 950; saved states must come from the corresponding train=True forward call.</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -490,7 +480,7 @@ aclnnStatus aclnnLstmBackward(
       <td>bidirectional</td>
       <td>Input</td>
       <td>Indicates whether it is bidirectional.</td>
-      <td>-</td>
+      <td>Only False is supported on Ascend 950.</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -499,8 +489,8 @@ aclnnStatus aclnnLstmBackward(
     <tr>
       <td>batchFirst</td>
       <td>Input</td>
-      <td>Indicates whether the format of input data input, y, dy, and dxOut has batch as the first dimension.</td>
-      <td>-</td>
+      <td>Indicates whether the batch dimension of input, dy, and dxOut is the first axis.</td>
+      <td>The dimension order of hx, dh, dc, initial-state gradients, and seven saved-state lists is fixed; see their shapes above.</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -521,7 +511,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Output</td>
       <td>Gradient of the input. It is δx in the corresponding formula.</td>
       <td><ul><li>The shape is consistent with input.</li><li>The data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL (non-packed); ND (packed)</td>
       <td>-</td>
       <td>√</td>
@@ -531,7 +521,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Output</td>
       <td>Gradient of the initial hidden state of each LSTM layer, corresponding to δh_prev at t=0.</td>
       <td><ul><li>For multi-layer bidirectional, data along dimension 0 is laid out in forward-then-backward order first, then layer by layer.</li><li>The data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
@@ -541,7 +531,7 @@ aclnnStatus aclnnLstmBackward(
       <td>Output</td>
       <td>Gradient of the initial cell on each LSTM layer, corresponding to δc_prev at t=0.</td>
       <td><ul><li>In multi-layer bidirectional mode, data along dimension 0 is laid out in forward-then-backward order and then layer by layer.</li><li>Data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NCL</td>
       <td>[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
@@ -550,10 +540,10 @@ aclnnStatus aclnnLstmBackward(
       <td>dparamsOut</td>
       <td>Output</td>
       <td>Tensor list of gradients of weights and biases. δw and δb in the corresponding formula.</td>
-      <td><ul><li>List length is D * B * num_layers.</li><li>Layout is consistent with the input params.</li><li>Data type is consistent with input.</li></ul></td>
-      <td>FLOAT32, FLOAT16</td>
+      <td><ul><li>List length is D * numLayers * (hasBias ? 4 : 2).</li><li>Layout is consistent with the input params.</li><li>Data type is consistent with input.</li></ul></td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td><ul><li>dweight_ih: [4*hidden_size, cur_input_size]</li><li>dweight_hh: [4*hidden_size, hidden_size]</li><li>dbias: [4*hidden_size]</li></ul></td>
+      <td><ul><li>dweight_ih: [4*hidden_size, cur_input_size]</li><li>dweight_hh: [4*hidden_size, hidden_size]</li><li>dbias_ih and dbias_hh: each [4*hidden_size]; no bias gradient items when hasBias=False</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
@@ -598,11 +588,11 @@ aclnnStatus aclnnLstmBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>If the passed-in parameter is aclTensor or aclTensorList and is not batchSizesOptional, it is a null pointer.</td>
+      <td>Required input, hx, params, any of the seven saved-state lists, or a gradient output is null. See the parameter table for optional dy, dh, dc, and batchSizesOptional.</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>If the passed-in parameter is aclTensor or aclTensorList, the data type is not in the supported range.</td>
     </tr>
     <tr>
@@ -612,7 +602,16 @@ aclnnStatus aclnnLstmBackward(
       <td>If the passed-in parameter is of the type aclTensor or aclTensorList, the shape does not meet the corresponding shape requirements.</td>
     </tr>
     <tr>
-      <td>numLayers does not meet the requirement of >0.</td>
+      <td>numLayers does not meet the requirement of &gt;0.</td>
+    </tr>
+    <tr>
+      <td>On Ascend 950, batchSizesOptional is non-null, bidirectional=True, dropout is nonzero, train=False, or time_step is nonpositive.</td>
+    </tr>
+    <tr>
+      <td>A tensor format does not match its path-specific requirement.</td>
+    </tr>
+    <tr>
+      <td>A tensor-list length is invalid, or a non-null outputMask does not have length 4.</td>
     </tr>
   </tbody>
   </table>
@@ -660,14 +659,28 @@ aclnnStatus aclnnLstmBackward(
 
 ## Constraints
 
-- When batchSizesOptional is null, input, dy, and dxOut must use NCL. When it is non-null, they must use ND. Ascend 950 supports only the non-packed path, so batchSizesOptional must be null and these tensors must use NCL. States and saved gates use NCL; params and dparamsOut use ND.
-
 - Deterministic computation:
   - aclnnLstmBackward defaults to a deterministic implementation.
 
-- Boundary value scenario description:
-  - When the input is Inf, the output is NAN.
-  - When the input is NaN, the output is NaN.
+- Non-packed input means batchSizesOptional=nullptr. The full input is a three-dimensional tensor with shape [time_step, batch_size, input_size] or [batch_size, time_step, input_size], selected by batchFirst. Every sequence runs for all time_step steps; zero padding is not automatically treated as an invalid time step. Non-contiguous tensors are supported.
+- FLOAT32, FLOAT16, and BFLOAT16 correspond to ACL_FLOAT, ACL_FLOAT16, and ACL_BF16. BFLOAT16 applies only to the Ascend 950 non-packed path. Floating-point inputs, saved states, and outputs in one call must have the input dtype. batchSizesOptional uses INT64.
+- NCL and ND in the parameter table are aclTensor descriptor format tags, corresponding to ACL_FORMAT_NCL and ACL_FORMAT_ND. Logical shapes follow the parameter table and batchFirst. When batchSizesOptional is null, input, dy, and dxOut use NCL; when it is non-null, these tensors and batchSizesOptional use ND. On both paths, hx, dh/dc, the seven saved-state lists, and dhPrevOut/dcPrevOut use NCL; params/dparamsOut use ND.
+
+- The caller provides dy, dh, and dc. On the non-packed path, passing nullptr for one of them means that upstream gradient is zero.
+- NaN/Inf propagation depends on the inputs and arithmetic operations; outputs may contain NaN/Inf.
+
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT products</term>:
+  - Use non-packed input with batchSizesOptional=nullptr. Multiple layers, optional bias, and both batchFirst layouts are supported; train=True, bidirectional=False, and dropout=0 are required.
+  - time_step must be positive; input_size, hidden_size, and batch_size may be zero. For input_size=0, recurrent states, bias gradients, and recurrent-weight gradients are still computed.
+  - For hidden_size=0, state and parameter gradients are empty and nonempty dxOut is filled with zero; SingleLayerLstmGrad is not launched. For batch_size=0, input/state gradients are empty and nonempty parameter gradients are filled with zero.
+  - The seven saved-state lists must come from the corresponding forward call and have the input dtype. Gradient outputs use the same dtype.
+  - FLOAT32, FLOAT16, and BFLOAT16 are supported; non-null batchSizesOptional returns ACLNN_ERR_PARAM_INVALID.
+<!-- end id7 -->
+
+<!-- npu="A3,910b" id8 -->
+- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: The existing non-packed and variable-length paths support FLOAT32 and FLOAT16, but not BFLOAT16.
+<!-- end id8 -->
 
 ## Example
 
