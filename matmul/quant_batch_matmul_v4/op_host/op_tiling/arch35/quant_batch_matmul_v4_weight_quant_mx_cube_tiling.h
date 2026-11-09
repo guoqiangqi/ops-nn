@@ -68,7 +68,6 @@ private:
     bool CheckOperandDtypes() const;
     bool CheckOutputAndBiasDtypes() const;
     bool CheckDisabledInputs() const;
-    bool AnalyzeMatrixShapes(const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& yShape);
     bool CheckMatrixShape(const char* name, const gert::Shape& shape) const;
     bool CheckMxShapes() const;
     bool CheckTensorLayout(const char* name, const gert::CompileTimeTensorDesc* desc, const gert::StorageShape* shape,
