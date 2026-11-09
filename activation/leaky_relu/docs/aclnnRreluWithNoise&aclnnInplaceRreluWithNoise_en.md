@@ -1,4 +1,4 @@
-# aclnnRReluWithNoise&aclnnInplaceRReluWithNoise
+# aclnnRreluWithNoise&aclnnInplaceRreluWithNoise
 
 <!-- md-trans-meta sourceCommit=unknown translatedAt=2026-09-20T11:50:45.656Z -->
 
@@ -30,7 +30,7 @@
 - Formula:
 
   $$
-  RReluWithNoise(self)=\begin{cases}
+  RreluWithNoise(self)=\begin{cases}
   self, & self\gt0 \\
   a*self, & self\le 0
   \end{cases}
@@ -48,27 +48,27 @@
 
 ## Function Prototype
 
-- aclnnRReluWithNoise and aclnnInplaceRReluWithNoise implement the same functionality. The differences in usage are as follows. Select the appropriate API based on your actual scenario.
-  - aclnnRReluWithNoise: Requires creating a new output tensor object to store the computation result.
-  - aclnnInplaceRReluWithNoise: Does not require creating a new output tensor object and directly stores the computation result in the memory of the input tensor.
-- Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). First call "aclnnRReluWithNoiseGetWorkspaceSize" or "aclnnInplaceRReluWithNoiseGetWorkspaceSize" to obtain the input parameters and calculate the required workspace size according to the process, and then call "aclnnRReluWithNoise" or "aclnnInplaceRReluWithNoise" to execute the computation.
+- aclnnRreluWithNoise and aclnnInplaceRreluWithNoise implement the same functionality. The differences in usage are as follows. Select the appropriate API based on your actual scenario.
+  - aclnnRreluWithNoise: Requires creating a new output tensor object to store the computation result.
+  - aclnnInplaceRreluWithNoise: Does not require creating a new output tensor object and directly stores the computation result in the memory of the input tensor.
+- Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). First call "aclnnRreluWithNoiseGetWorkspaceSize" or "aclnnInplaceRreluWithNoiseGetWorkspaceSize" to obtain the input parameters and calculate the required workspace size according to the process, and then call "aclnnRreluWithNoise" or "aclnnInplaceRreluWithNoise" to execute the computation.
 
 ```Cpp
-aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(
+aclnnStatus aclnnRreluWithNoiseGetWorkspaceSize(
   const aclTensor *self,
-  const aclTensor *noise,
   const aclScalar *lower,
   const aclScalar *upper,
   bool             training,
   int64_t          seed,
   int64_t          offset,
-  aclTensor       *out,
+  aclTensor       *y,
+  aclTensor       *noise,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
 
 ```Cpp
-aclnnStatus aclnnRReluWithNoise(
+aclnnStatus aclnnRreluWithNoise(
   void*             workspace,
   uint64_t          workspaceSize,
   aclOpExecutor*    executor,
@@ -76,9 +76,9 @@ aclnnStatus aclnnRReluWithNoise(
 ```
 
 ```Cpp
-aclnnStatus aclnnInplaceRReluWithNoiseGetWorkspaceSize(
-  const aclTensor* self,
-  const aclTensor* noise,
+aclnnStatus aclnnInplaceRreluWithNoiseGetWorkspaceSize(
+  aclTensor*       selfRef,
+  aclTensor*       noiseRef,
   const aclScalar* lower,
   const aclScalar* upper,
   bool             training,
@@ -89,14 +89,14 @@ aclnnStatus aclnnInplaceRReluWithNoiseGetWorkspaceSize(
 ```
 
 ```Cpp
-aclnnStatus aclnnInplaceRReluWithNoise(
+aclnnStatus aclnnInplaceRreluWithNoise(
   void*             workspace,
   uint64_t          workspaceSize,
   aclOpExecutor*    executor,
   const aclrtStream stream)
 ```
 
-## aclnnRReluWithNoiseGetWorkspaceSize
+## aclnnRreluWithNoiseGetWorkspaceSize
 
 - **Parameters:**
 
@@ -125,23 +125,14 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <tr>
       <td>self (aclTensor*)</td>
       <td>Input</td>
-      <td>Input parameter for the RReluWithNoise computation, self in the formula.</td>
+      <td>Input parameter for the RreluWithNoise computation, self in the formula.</td>
       <td><ul><li>The supported dimensions of shape do not exceed 25.</li><li>The data type needs to be consistent with the data type of out.</li><li>The shape needs to be consistent with the shape of out.</li><li>The data format needs to be consistent with the data format of out.</li><li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
       <td>√</td>
     </tr>
-    <tr>
-      <td>noise (aclTensor*)</td>
-      <td>Input</td>
-      <td>noise_i in the formula.</td>
-      <td><ul><li>The size must not be smaller than that of self (the shape is recommended to be consistent with that of self).</li><li>The data type needs to be consistent with the data type of self.</li><li>The shape needs to be consistent with the shape of self.</li><li>The supported dimension of shape does not exceed 25.</li><li>Empty tensors are supported.</li></ul></td>
-      <td>BFLOAT16, FLOAT16, FLOAT</td>
-      <td>ND</td>
-      <td>0-25</td>
-      <td>√</td>
-    </tr>
+    
       <tr>
       <td>lower (aclScalar*)</td>
       <td>Input</td>
@@ -193,9 +184,19 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>-</td>
     </tr>
        <tr>
-      <td>out (aclTensor*)</td>
+      <td>y (aclTensor*)</td>
       <td>Output</td>
-      <td>upper in the uniform distribution U.</td>
+      <td>The result of applying RreluWithNoise to self.</td>
+      <td><ul><li>The data type needs to be consistent with the data type of self.</li><li>The shape needs to be consistent with the shape of self.</li><li>The data format needs to be consistent with the data format type of self.</li></ul></td>
+      <td>BFLOAT16, FLOAT16, FLOAT</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>noise (aclTensor*)</td>
+      <td>Output</td>
+      <td>The noise_i in the formula, an element-wise slope tensor.</td>
       <td><ul><li>The data type needs to be consistent with the data type of self.</li><li>The shape needs to be consistent with the shape of self.</li><li>The data format needs to be consistent with the data format type of self.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>-</td>
@@ -250,28 +251,28 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>The self, noise, or out parameter is a null pointer.</td>
+      <td>The self, lower, upper, y, or noise parameter is a null pointer.</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="5">161002</td>
-      <td>The data type of self or noise is not in the supported range.</td>
+      <td>The data type of self, y, or noise is not in the supported range.</td>
     </tr>
     <tr>
-      <td>The size of self is greater than the size of noise.</td>
+      <td>The shape of y is inconsistent with the shape of self.</td>
     </tr>
     <tr>
-      <td>The data types or data formats of self, noise, and out are inconsistent.</td>
+      <td>The data types or data formats of self, y, and noise are inconsistent.</td>
     </tr>
        <tr>
       <td>The shapes of self and out are inconsistent.</td>
     </tr>
     <tr>
-      <td>The shape of self or noise exceeds 25 dimensions.</td>
+      <td>The shape of self, y, or noise exceeds 25 dimensions.</td>
     </tr>
   </tbody></table>
 
-## aclnnRReluWithNoise
+## aclnnRreluWithNoise
 
 - **Parameters:**
 
@@ -295,7 +296,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     <tr>
       <td>workspaceSize</td>
       <td>Input</td>
-      <td>Workspace size allocated on the Device side, obtained by the first-phase API aclnnRReluWithNoiseGetWorkspaceSize.</td>
+      <td>Workspace size allocated on the Device side, obtained by the first-phase API aclnnRreluWithNoiseGetWorkspaceSize.</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -314,7 +315,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
-## aclnnInplaceRReluWithNoiseGetWorkspaceSize
+## aclnnInplaceRreluWithNoiseGetWorkspaceSize
 
 - **Parameters:**
 
@@ -341,20 +342,20 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     </tr></thead>
   <tbody>
       <tr>
-      <td>self</td>
+      <td>selfRef</td>
       <td>Input</td>
-      <td>self in the formula.</td>
-      <td>The supported dimensions of shape do not exceed 25.</td>
+      <td>The self in the formula.</td>
+      <td>Dual in-place semantics: this tensor will be written back. The supported dimensions of shape do not exceed 25.</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>noise</td>
+      <td>noiseRef</td>
       <td>Input</td>
-      <td>noise_i in the formula.</td>
-      <td><ul><li>The size must not be smaller than that of self (the shape is recommended to be consistent with self).</li><li>The data type needs to be consistent with the data type of self.</li><li>The data format needs to be consistent with the data format of self.</li><li>The supported dimension of shape does not exceed 25.</li></ul></td>
+      <td>The noise_i in the formula, an element-wise slope tensor.</td>
+      <td><ul><li>Dual in-place semantics: this tensor will be written back.</li><li>The shape needs to be consistent with the shape of selfRef.</li><li>The data type needs to be consistent with the data type of selfRef.</li><li>The data format needs to be consistent with the data format of selfRef.</li><li>The supported dimension of shape does not exceed 25.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
@@ -457,25 +458,25 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>The self or noise parameter is a null pointer.</td>
+      <td>The selfRef or noiseRef parameter is a null pointer.</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
-      <td>The data type of self or noise is out of the supported range.</td>
+      <td>The data type of selfRef or noiseRef is out of the supported range.</td>
     </tr>
        <tr>
-      <td>The Size of self is greater than the Size of noise.</td>
+      <td>The shape of selfRef is inconsistent with the shape of noiseRef.</td>
     </tr>
        <tr>
-      <td>The data type and data format of self are inconsistent with those of noise.</td>
+      <td>The data type and data format of selfRef are inconsistent with those of noiseRef.</td>
     </tr>
     <tr>
       <td>The shape of self or noise has more than 25 dimensions.</td>
     </tr>
   </tbody></table>
 
-## aclnnInplaceRReluWithNoise
+## aclnnInplaceRreluWithNoise
 
 - **Parameters:**
 
@@ -499,7 +500,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     <tr>
       <td>workspaceSize</td>
       <td>Input</td>
-      <td>Workspace size allocated on the Device side, obtained by calling the first-phase API aclnnInplaceRReluWithNoiseGetWorkspaceSize.</td>
+      <td>Workspace size allocated on the Device side, obtained by calling the first-phase API aclnnInplaceRreluWithNoiseGetWorkspaceSize.</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -521,7 +522,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 ## Constraints
 
 - Deterministic computation:
-  - aclnnRReluWithNoise&aclnnInplaceRReluWithNoise default to a deterministic implementation.
+  - aclnnRreluWithNoise&aclnnInplaceRreluWithNoise default to a deterministic implementation.
 
 ## Example
 
@@ -635,20 +636,20 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 
-  // aclnnRReluWithNoise API call example
-  // 3. Call the first-phase API of aclnnRReluWithNoise
-  ret = aclnnRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
-                                            out, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // aclnnRreluWithNoise API call example
+  // 3. Call the first-phase API of aclnnRreluWithNoise
+  ret = aclnnRreluWithNoiseGetWorkspaceSize(self, lower, upper, training, seed, offset,
+                                            y, noise, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRreluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // Allocate device memory based on the workspaceSize calculated by the first-phase API
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // Call the second-phase API of aclnnRReluWithNoise
-  ret = aclnnRReluWithNoise(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRReluWithNoise failed. ERROR: %d\n", ret); return ret);
+  // Call the second-phase API of aclnnRreluWithNoise
+  ret = aclnnRreluWithNoise(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRreluWithNoise failed. ERROR: %d\n", ret); return ret);
 
   // 4. (Boilerplate) Synchronize and wait for the task to complete
   ret = aclrtSynchronizeStream(stream);
@@ -664,20 +665,20 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // aclnnInplaceRReluWithNoise API call example
-  // step3. Call the first-phase API of aclnnInplaceRReluWithNoise.
-  ret = aclnnInplaceRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
+  // aclnnInplaceRreluWithNoise API call example
+  // step3. Call the first-phase API of aclnnInplaceRreluWithNoise.
+  ret = aclnnInplaceRreluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
                                                    &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRreluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret);
                                           return ret);
   // Allocate device memory according to the workspaceSize calculated by the first-phase API.
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // Call the second-phase API of aclnnInplaceRReluWithNoise.
-  ret = aclnnInplaceRReluWithNoise(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRReluWithNoise failed. ERROR: %d\n", ret); return ret);
+  // Call the second-phase API of aclnnInplaceRreluWithNoise.
+  ret = aclnnInplaceRreluWithNoise(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRreluWithNoise failed. ERROR: %d\n", ret); return ret);
 
   // step4. (Boilerplate) Wait for the task to complete.
   ret = aclrtSynchronizeStream(stream);
