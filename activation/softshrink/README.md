@@ -12,7 +12,7 @@
 |  <term>Atlas训练系列产品</term>    |     √    |
 
 > 说明：
-> - Ascend 950PR/950DT 由本仓 Ascend C 实现提供；Atlas A3/A2、Atlas推理/训练由 canndev TBE 实现承接；Atlas 200I/500 A2 无对应二进制配置，不支持。
+> - Ascend 950PR/950DT、Ascend 350 由本仓 Ascend C 实现提供（OpDef/CMake 覆盖 ascend950/ascend350）；Atlas A3/A2、Atlas推理/训练由 canndev TBE 实现承接；Atlas 200I/500 A2 无对应二进制配置，不支持。
 > - Ascend 950PR/950DT、Atlas A3/A2 支持 FLOAT、FLOAT16、BFLOAT16；Atlas推理/训练仅支持 FLOAT、FLOAT16，不支持 BFLOAT16。
 
 ## 功能说明
@@ -64,8 +64,8 @@ $$
     <tr>
       <td>lambd</td>
       <td>属性</td>
-      <td>Softshrink的阈值参数，公式中的λ，默认值为0.5。取值为NaN或负数时接口返回非法参数错误；+Inf合法。</td>
-      <td>FLOAT</td>
+      <td>Softshrink的阈值参数，公式中的λ，默认值为0.5。接口内部转换为fp32参与计算；取值为NaN或负数时接口返回非法参数错误，+Inf合法。</td>
+      <td>FLOAT（GEIR属性）；ACLNN支持除COMPLEX64、COMPLEX128外的数值标量类型</td>
       <td>-</td>
     </tr>
   </tbody></table>
@@ -73,12 +73,12 @@ $$
 ## 约束说明
 
 - 数据格式仅支持ND。
-- 输入input_x的dtype为fp16/fp32/bf16，输出output_y与input_x的dtype一致；Atlas推理/训练不支持BF16（仅FLOAT、FLOAT16）。
-- 输入支持任意rank（0~8维）；0维标量输入会被视作shape为(1,)的1维tensor处理。
-- lambd仅支持FLOAT标量，取值范围为[0, +∞)：允许0、正数和+Inf，负数或NaN会返回参数非法错误。
+- 输入input_x的dtype为fp16/fp32/bf16；GEIR/OpDef的输出output_y与input_x的dtype一致；ACLNN接口允许out dtype与self不同，接口内部按out dtype进行Cast。Atlas推理/训练不支持BF16（仅FLOAT、FLOAT16）。
+- ACLNN接口支持0~8维输入；GEIR/图模式以框架/接口限制为准。0维标量在Tiling内部按shape (1,)计算，输出shape以InferShape为准。
+- ACLNN接口中lambd支持除COMPLEX64、COMPLEX128外的数值标量类型，接口内部转换为FLOAT后参与计算；GEIR属性lambd为FLOAT。取值范围为[0, +∞)：允许0、正数和+Inf，负数或NaN会返回参数非法错误。
 - 本仓Ascend C实现中，输入input_x为NaN时输出为0，不进行NaN透传；依赖NaN传播的调用方需注意该差异。
 - 支持空Tensor（元素个数为0），直接返回同shape的空输出。
-- 支持动态shape（含-1维度）：tiling在运行期按实际shape计算切分，无需重新编译。
+- 支持动态shape（含-1维度）：动态维度由框架在运行期concretize后，tiling按实际shape计算切分，无需重新编译。
 - 默认确定性实现，相同输入始终产生相同输出。
 
 ## 调用说明
