@@ -1069,29 +1069,10 @@ static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const
     CHECK_RET(
         CreateBatchMatmulOpInfo(x1View, x2View, bias, out, matmulOpInfo, cubeMathType, isBaddbmm) == ACLNN_SUCCESS,
         nullptr);
-    // B单非连续的A若需要转换计算dtype，继续走原BMM流程。
-    if (!isABNonContiguous && matmulOpInfo.support_info.self_dtype != self->GetDataType()) {
-        return nullptr;
-    }
 
     auto contiguousBias = bias;
     if (bias != nullptr) {
-        const auto& shape = bias->GetViewShape();
-        const auto rank = shape.GetDimNum();
-        const auto n = x2View->GetViewShape().GetDim(permX2List[2]);
-        if (rank == 0 || shape.GetDim(rank - 1) != n) {
-            return nullptr;
-        }
-        for (size_t i = 0; i + 1 < rank; ++i) {
-            if (shape.GetDim(i) != 1) {
-                return nullptr;
-            }
-        }
         CHECK_RET(ContiguousAndCastBias(bias, contiguousBias, matmulOpInfo.support_info.bias_dtype, executor), nullptr);
-        if (rank != 1) {
-            contiguousBias = l0op::Reshape(contiguousBias, {n}, executor);
-            CHECK_RET(contiguousBias != nullptr, nullptr);
-        }
     }
 
     auto permX1 = executor->AllocIntArray(permX1List, NUM_THREE);

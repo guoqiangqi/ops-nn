@@ -83,8 +83,9 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
          tilingData.matMulTilingData.nBaseTailSplitCnt, tilingData.matMulTilingData.mTailMain,
          tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.mmadParam),
          static_cast<uint32_t>(tilingData.matMulTilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-         tilingData.innerBatch, static_cast<uint8_t>(tilingData.transBatchB),
-         static_cast<uint8_t>(PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2)}};
+         tilingData.innerBatch}};
+    params.schParams.transBatchB = static_cast<uint8_t>(tilingData.transBatchB);
+    params.schParams.transBatchC = static_cast<uint8_t>(PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2);
     MatmulKernel mm;
     mm(params);
 }
