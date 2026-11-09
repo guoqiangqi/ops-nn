@@ -57,9 +57,13 @@ $$
 ## 约束说明
 
 - `pred`、`target`、`dout`、`grad`与存在时的`weight`必须是非空二维ND Tensor，shape完全相同，不支持广播。
-- `target`只支持INT32，业务标签语义为0或1；IR和Kernel不在运行前逐元素检查Device侧数值。
+- `target`只支持INT32，业务标签语义为0或1；IR和Kernel不在运行前逐元素检查Device侧数值，取0/1以外的值时不保证结果正确。
 - `pred`、`dout`和`weight`可分别使用FLOAT16或FLOAT，`grad`的数据类型必须与`pred`相同。
+- FLOAT16输入在算子内部统一按FLOAT32计算，结果再按`pred`的数据类型回写（FLOAT16输出按就近舍入）；中间结果超出FLOAT16可表示范围时回写为±Inf。
+- 计算`log(p)`与`log(1-p)`前，分别将`p`与`1-p`钳位到最小正规格化数`1.17549435e-38`，因此`pred`处于饱和区（`p`趋近0或1）时仍返回有限值。
+- `pred`、`dout`或`weight`包含NaN或±Inf时不在支持范围内，结果不保证正确。
 - `alpha`和`gamma`必须为有限数；`reduction`只能为mean、sum或none。
+- `alpha`、`gamma` 的乘积等中间量超出 FP32 表示范围时按 IEEE Inf/NaN 传播，不额外拦截；需要有限极值的场景应在属性取值上避免此类组合。
 - Ascend 950图模式支持动态Shape（-1未知维），不支持动态Rank（-2未知秩）。
 
 ## 调用说明
@@ -67,3 +71,5 @@ $$
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
 | GE图模式 | [test_geir_sigmoid_focal_loss_grad.cpp](examples/arch35/test_geir_sigmoid_focal_loss_grad.cpp) | 通过[SigmoidFocalLossGrad IR定义](op_graph/sigmoid_focal_loss_grad_proto.h)构建算子图。 |
+
+样例依赖CANN软件包与GE图模式运行环境，头文件、链接库来源及编译、运行步骤参见[编译与运行样例](../../docs/zh/context/compile_and_run_sample.md)；样例输入在`main`函数中硬编码，可按需替换。
