@@ -22,12 +22,13 @@
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/gemm/utils/layout_utils.h"
 #include "blaze/gemm/utils/common_utils.h"
+#include "transpose_batch_mat_mul_tiling_key_public.h"
 
 namespace TransposeBatchMatMulAdvanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          uint64_t PERM_X1 = 0, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0,
-          uint64_t NON_CONTIGIOUS_TYPE = 0>
+          uint64_t PERM_X1 = 0, uint64_t PERM_Y = TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2, uint64_t FULL_LOAD_MODE = 0,
+          uint64_t FUSED_OP_TYPE = 0, uint64_t NON_CONTIGIOUS_TYPE = 0>
 __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR cGM,
                                         GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData,
                                         int64_t batch = 0)
@@ -83,7 +84,7 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
          tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.mmadParam),
          static_cast<uint32_t>(tilingData.matMulTilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
          tilingData.innerBatch, static_cast<uint8_t>(tilingData.transBatchB),
-         static_cast<uint8_t>(tilingData.transBatchC)}};
+         static_cast<uint8_t>(PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2)}};
     MatmulKernel mm;
     mm(params);
 }

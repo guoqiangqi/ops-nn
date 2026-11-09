@@ -245,7 +245,6 @@ ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingDataProcess(BatchM
 {
     tilingData.batchSplitFactor = 1;
     tilingData.transBatchB = transBatchB_;
-    tilingData.transBatchC = 1U; // iterbatch仅bmn输出(准入保证)
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
 

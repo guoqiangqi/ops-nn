@@ -183,7 +183,6 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     } else {
         transBatchB_ = (isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1) ? 1U : 0U; // nbk
     }
-    transBatchC_ = permY_ == TBMMPermY::PERM_Y_0_1_2;
 }
 
 uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
@@ -210,7 +209,6 @@ ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV
 {
     tilingData.batchSplitFactor = batchSplitFactor_;
     tilingData.transBatchB = transBatchB_;
-    tilingData.transBatchC = transBatchC_ ? 1U : 0U;
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
 

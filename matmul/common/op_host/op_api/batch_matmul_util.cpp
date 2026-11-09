@@ -1037,9 +1037,10 @@ static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const
                                                     NonContiguousMode nonContiguousMode, bool transposeSelf,
                                                     bool isBNeedSwapInnerTwoDim, bool isBaddbmm)
 {
-    // 原分类已排除NZ并校验左右矩阵dtype一致；此处补充迁移平台、shape和输出dtype约束。
+    // 3510Series还包含DAV_9201/9202，本路由仅支持DAV_3510。
+    // 原分类已保证右矩阵三维；左矩阵仍可能来自带前导batch维的MatMul调用。
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 ||
-        self->GetViewShape().GetDimNum() != NUM_THREE || mat2->GetViewShape().GetDimNum() != NUM_THREE ||
+        self->GetViewShape().GetDimNum() != NUM_THREE ||
         self->GetViewShape().GetDim(0) != mat2->GetViewShape().GetDim(0) || self->GetDataType() != out->GetDataType()) {
         return nullptr;
     }

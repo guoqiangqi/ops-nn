@@ -72,8 +72,8 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
                          TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC &&
                          ITER_MODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_MODEL_FOR_BATCH) {
         TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
-                                                       layoutC, PERM_X1>(aGM, bGM, biasGM, scalesGM, cGM, nullptr,
-                                                                         tilingData);
+                                                       layoutC, PERM_X1, PERM_Y>(aGM, bGM, biasGM, scalesGM, cGM,
+                                                                                 nullptr, tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
                          TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K && !IS_INT_8_OUTPUT) {
         TransposeBatchMatMulAdvanced::TBMMSplitKTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
