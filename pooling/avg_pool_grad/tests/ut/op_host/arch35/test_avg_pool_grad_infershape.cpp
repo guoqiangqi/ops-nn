@@ -112,6 +112,18 @@ TEST_F(AvgPoolGradInfershape, nhwc_4d_valid)
                                      "VALID", {1, 2, 2, 1}, {1, 2, 2, 1}, ge::GRAPH_SUCCESS, "[2, 8, 8, 3]");
 }
 
+TEST_F(AvgPoolGradInfershape, nchw_4d_short_ksize_and_strides)
+{
+    ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT, "NCHW",
+                                     "SAME", {2}, {2}, ge::GRAPH_SUCCESS, "[2, 3, 8, 8]");
+}
+
+TEST_F(AvgPoolGradInfershape, nhwc_4d_spatial_ksize_and_strides)
+{
+    ExecuteAvgPoolGradInfershapeTest({2, 8, 8, 3}, {{2, 4, 4, 3}, {2, 4, 4, 3}}, ge::FORMAT_NHWC, ge::DT_FLOAT, "NHWC",
+                                     "SAME", {2, 2}, {2, 2}, ge::GRAPH_SUCCESS, "[2, 8, 8, 3]");
+}
+
 // ======================== Failure Cases: OP_LOGE_FOR_INVALID_FORMAT ========================
 
 TEST_F(AvgPoolGradInfershape, fail_invalid_grad_format)
@@ -133,7 +145,7 @@ TEST_F(AvgPoolGradInfershape, fail_invalid_padding)
 TEST_F(AvgPoolGradInfershape, fail_invalid_ksize_length)
 {
     ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT, "NCHW",
-                                     "SAME", {2, 2}, {1, 1, 2, 2}, ge::GRAPH_FAILED, "");
+                                     "SAME", {2, 2, 2}, {1, 1, 2, 2}, ge::GRAPH_FAILED, "");
 }
 
 // ======================== Failure Cases: OP_LOGE_FOR_INVALID_LISTSIZE (strides) ========================
@@ -141,7 +153,7 @@ TEST_F(AvgPoolGradInfershape, fail_invalid_ksize_length)
 TEST_F(AvgPoolGradInfershape, fail_invalid_strides_length)
 {
     ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT, "NCHW",
-                                     "SAME", {1, 1, 2, 2}, {2, 2}, ge::GRAPH_FAILED, "");
+                                     "SAME", {1, 1, 2, 2}, {2, 2, 2}, ge::GRAPH_FAILED, "");
 }
 
 // ======================== Failure Cases: OP_LOGE_FOR_INVALID_VALUE_WITH_REASON (NCHW ksize/strides)

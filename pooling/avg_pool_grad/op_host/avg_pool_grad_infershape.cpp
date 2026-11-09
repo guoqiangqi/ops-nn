@@ -28,9 +28,6 @@ namespace ops {
 static constexpr size_t IDX_ORIGIN_INPUT = 0;
 static constexpr size_t IDX_GRAD_INPUT = 1;
 static constexpr size_t IDX_OUTPUT = 0;
-static constexpr size_t IDX_ZERO = 0;
-static constexpr size_t IDX_ONE = 1;
-static constexpr size_t IDX_THREE = 3;
 static constexpr size_t CHW_DIMS = 3;
 static constexpr size_t NCHW_DIMS = 4;
 static constexpr size_t ATTR_LIST_SHAPE_SIZE = 4;
@@ -67,78 +64,64 @@ inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_
 ge::graphStatus CheckKernelAndStrides(const gert::InferShapeContext* context, const std::string& dataFormatStr)
 {
     auto attrs = context->GetAttrs();
-    auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_KERNEL_POS);
-    OP_CHECK_IF(
-        ksize == nullptr,
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "ksize",
-                                                 "required input, descriptor, attribute or attribute data is missing"),
-        return ge::GRAPH_FAILED);
-    if (ksize->GetSize() != ATTR_LIST_SHAPE_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "ksize", std::to_string(ksize->GetSize()).c_str(),
-                                     std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
-        return GRAPH_FAILED;
-    }
-    auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
+    auto checkAttr = [&](size_t attrPos, const char* attrName) -> ge::graphStatus {
+        auto attr = attrs->GetAttrPointer<gert::ContinuousVector>(attrPos);
+        OP_CHECK_IF(attr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        Ops::Base::GetOpInfo(context).c_str(), attrName,
+                        "required input, descriptor, attribute or attribute data is missing"),
+                    return ge::GRAPH_FAILED);
 
-    if (dataFormatStr == "NCHW") {
-        if (ksize_data[IDX_ZERO] != ONE) {
-            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ksize[0]", std::to_string(ksize_data[IDX_ZERO]).c_str(),
-                                      "1");
+        const size_t attrSize = attr->GetSize();
+        if (attrSize != 1 && attrSize != 2 && attrSize != ATTR_LIST_SHAPE_SIZE) {
+            OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), attrName, std::to_string(attrSize).c_str(),
+                                         "1, 2, or 4");
             return GRAPH_FAILED;
         }
-        if (ksize_data[IDX_ONE] != ONE) {
-            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ksize[1]", std::to_string(ksize_data[IDX_ONE]).c_str(),
-                                      "1");
+        const auto* data = static_cast<const int64_t*>(attr->GetData());
+        size_t hDim = 0;
+        size_t wDim = attrSize == 1 ? 0 : 1;
+        if (attrSize == ATTR_LIST_SHAPE_SIZE) {
+            if (dataFormatStr == "NCHW") {
+                hDim = 2;
+                wDim = 3;
+            } else if (dataFormatStr == "NHWC") {
+                hDim = 1;
+                wDim = 2;
+            }
+            if ((dataFormatStr == "NCHW" || dataFormatStr == "NHWC") && data[0] != ONE) {
+                const std::string dimName = std::string(attrName) + "[0]";
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), dimName.c_str(), std::to_string(data[0]).c_str(),
+                                          "1");
+                return GRAPH_FAILED;
+            }
+            if (dataFormatStr == "NCHW" && data[1] != ONE) {
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), (std::string(attrName) + "[1]").c_str(),
+                                          std::to_string(data[1]).c_str(), "1");
+                return GRAPH_FAILED;
+            }
+            if (dataFormatStr == "NHWC" && data[3] != ONE) {
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), (std::string(attrName) + "[3]").c_str(),
+                                          std::to_string(data[3]).c_str(), "1");
+                return GRAPH_FAILED;
+            }
+        }
+        if (data[hDim] <= 0 || data[wDim] <= 0) {
+            const std::string dims = std::string(attrName) + " spatial dimensions";
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                context->GetNodeName(), dims.c_str(),
+                ("[" + std::to_string(data[hDim]) + ", " + std::to_string(data[wDim]) + "]").c_str(),
+                "must be greater than 0");
             return GRAPH_FAILED;
         }
-    } else if (dataFormatStr == "NHWC") {
-        if (ksize_data[IDX_ZERO] != ONE) {
-            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ksize[0]", std::to_string(ksize_data[IDX_ZERO]).c_str(),
-                                      "1");
-            return GRAPH_FAILED;
-        }
-        if (ksize_data[IDX_THREE] != ONE) {
-            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ksize[3]", std::to_string(ksize_data[IDX_THREE]).c_str(),
-                                      "1");
-            return GRAPH_FAILED;
-        }
-    }
+        return ge::GRAPH_SUCCESS;
+    };
 
-    auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_STRIDE_POS);
-    OP_CHECK_IF(
-        strides == nullptr,
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "strides",
-                                                 "required input, descriptor, attribute or attribute data is missing"),
-        return ge::GRAPH_FAILED);
-    if (strides->GetSize() != ATTR_LIST_SHAPE_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "strides", std::to_string(strides->GetSize()).c_str(),
-                                     std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
-        return GRAPH_FAILED;
+    if (checkAttr(ATTR_KERNEL_POS, "ksize") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
-    auto strides_data = static_cast<const int64_t*>(strides->GetData());
-
-    if (dataFormatStr == "NCHW") {
-        if (strides_data[IDX_ZERO] != ONE) {
-            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "strides[0]",
-                                      std::to_string(strides_data[IDX_ZERO]).c_str(), "1");
-            return GRAPH_FAILED;
-        }
-        if (strides_data[IDX_ONE] != ONE) {
-            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "strides[1]",
-                                      std::to_string(strides_data[IDX_ONE]).c_str(), "1");
-            return GRAPH_FAILED;
-        }
-    } else if (dataFormatStr == "NHWC") {
-        if (strides_data[IDX_ZERO] != ONE) {
-            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "strides[0]",
-                                      std::to_string(strides_data[IDX_ZERO]).c_str(), "1");
-            return GRAPH_FAILED;
-        }
-        if (strides_data[IDX_THREE] != ONE) {
-            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "strides[3]",
-                                      std::to_string(strides_data[IDX_THREE]).c_str(), "1");
-            return GRAPH_FAILED;
-        }
+    if (checkAttr(ATTR_STRIDE_POS, "strides") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
