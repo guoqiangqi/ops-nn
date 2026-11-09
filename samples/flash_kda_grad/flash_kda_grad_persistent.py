@@ -53,6 +53,7 @@ from cannbotdsl.ops.memcpy import mem_copy
 from cannbotdsl.ops.sync import (
     onchip_rewind,
     cube_sync_block_wait,
+    cube_sync_all,
     vec_sync_all,
     vec_sync_block_arrive,
     vec_sync_block_wait,
@@ -63,6 +64,8 @@ from cannbotdsl.tensor import reinterpret, tile_slice
 if __package__:
     from .flash_kda_grad import (
         _cube_ring,
+        _FixedScratchSlot,
+        _prefetch_stage_two_tokens,
         ABI_VERSION,
         CHUNK_SIZE,
         CUBE_TILE_ROWS,
@@ -105,6 +108,8 @@ if __package__:
 else:
     from flash_kda_grad import (
         _cube_ring,
+        _FixedScratchSlot,
+        _prefetch_stage_two_tokens,
         ABI_VERSION,
         CHUNK_SIZE,
         CUBE_TILE_ROWS,
@@ -147,9 +152,12 @@ else:
 
 
 class StageTwoTrack:
-    """Full chunk Stage 2: keep operands in L1 and state columns in AIV UB."""
+    """Keep operands in L1 and retain eligible FP32 state rows across chunks."""
 
-    def __init__(self, scale, dqg_cache=None, dr_cache=None, dw_cache=None):
+    def __init__(self, scale, dqg_cache=None, dr_cache=None, dw_cache=None, keep_state=False, state_cache_rows=VALUE_DIM//2, prefetch_tokens=False):
+        self.prefetch_tokens = prefetch_tokens
+        self.keep_state = keep_state
+        self.state_cache_rows = state_cache_rows
         self.dqg_cache = dqg_cache
         self.dr_cache = dr_cache
         self.dw_cache = dw_cache
@@ -201,6 +209,10 @@ class StageTwoTrack:
                 ),
             ),
         )
+        if prefetch_tokens:
+            # This pool stays at L1 address zero through the Stage 1 epoch.
+            pool=RingBuffer(MemLoc.L1,dtypes.bfloat16,make_layout((5*CHUNK_SIZE,KEY_DIM)),depth=1).next_write()
+            self.tokens=tuple(_FixedScratchSlot(pool[i*CHUNK_SIZE:(i+1)*CHUNK_SIZE,None]) for i in range(5))
         self.state_l1 = RingBuffer(
             MemLoc.L1, dtypes.bfloat16, make_layout((2 * VALUE_DIM, KEY_DIM)), depth=1
         )
@@ -215,11 +227,15 @@ class StageTwoTrack:
             make_layout((VALUE_DIM, result_width)),
             depth=result_depth,
         )
-        self.tokens = tuple(
-            RingBuffer(
-                MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, KEY_DIM)), depth=1
+        if not prefetch_tokens:
+            self.tokens = tuple(
+                RingBuffer(
+                    MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, KEY_DIM)), depth=1
+                )
+                for _ in range(5)
             )
-            for _ in range(5)
+        self.next_tokens = (
+            tuple(t.next_write() for t in self.tokens) if prefetch_tokens else None
         )
         self.aqk = RingBuffer(
             MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
@@ -573,14 +589,22 @@ class StageTwoTrack:
                 ),
             )
         else:
-            mem_copy(
-                self.state,
-                tile_slice(
-                    stage_two_gm_dh0[sequence, head, None, None],
-                    (VALUE_DIM, D_HALF),
-                    (0, get_subblock_id()),
-                ),
-            )
+            if const_expr(self.keep_state):
+                # Stage 1 preserved these leading rows without quantization.
+                # Only the specialization's spilled rows need a GM reload.
+                if const_expr(self.state_cache_rows<VALUE_DIM):
+                    mem_copy(self.state[self.state_cache_rows:VALUE_DIM,None],
+                        tile_slice(stage_two_gm_dh0[sequence,head,self.state_cache_rows:VALUE_DIM,None],
+                            (VALUE_DIM-self.state_cache_rows,D_HALF),(0,get_subblock_id())))
+            else:
+                mem_copy(
+                    self.state,
+                    tile_slice(
+                        stage_two_gm_dh0[sequence, head, None, None],
+                        (VALUE_DIM, D_HALF),
+                        (0, get_subblock_id()),
+                    ),
+                )
         mem_copy(
             self.saved,
             tile_slice(
@@ -691,19 +715,21 @@ class StageTwoTrack:
                 )
             else:
                 # Load each immutable token tile once for all its Cube consumers.
+                if not self.prefetch_tokens or chunk == chunks-1:
+                    mem_copy(self.tokens[0].next_write(), gm_qg)
+                    mem_copy(self.tokens[1].next_write(), gm_kg)
+                    mem_copy(self.tokens[2].next_write(), gm_w)
+                    mem_copy(self.tokens[3].next_write(), gm_v)
+                    mem_copy(self.tokens[4].next_write(), gm_do)
+                mem_copy(self.aqk.next_write(), gm_aqk)
+        else:
+            # Load each immutable token tile once for all its Cube consumers.
+            if not self.prefetch_tokens or chunk == chunks-1:
                 mem_copy(self.tokens[0].next_write(), gm_qg)
                 mem_copy(self.tokens[1].next_write(), gm_kg)
                 mem_copy(self.tokens[2].next_write(), gm_w)
                 mem_copy(self.tokens[3].next_write(), gm_v)
                 mem_copy(self.tokens[4].next_write(), gm_do)
-                mem_copy(self.aqk.next_write(), gm_aqk)
-        else:
-            # Load each immutable token tile once for all its Cube consumers.
-            mem_copy(self.tokens[0].next_write(), gm_qg)
-            mem_copy(self.tokens[1].next_write(), gm_kg)
-            mem_copy(self.tokens[2].next_write(), gm_w)
-            mem_copy(self.tokens[3].next_write(), gm_v)
-            mem_copy(self.tokens[4].next_write(), gm_do)
             mem_copy(self.aqk.next_write(), gm_aqk)
         qg, kg, w, value, output = (
             self.tokens[0].next_read(),
@@ -826,14 +852,30 @@ class StageTwoTrack:
                 )
             )
         )
-        mem_copy(
-            tile_slice(
-                stage_two_gm_dh0[sequence, head, None, None],
-                (VALUE_DIM, D_HALF),
-                (0, get_subblock_id()),
-            ),
-            self.state,
-        )
+        if const_expr(self.keep_state):
+            if chunk>0:
+                if const_expr(self.state_cache_rows<VALUE_DIM):
+                    mem_copy(tile_slice(stage_two_gm_dh0[sequence,head,self.state_cache_rows:VALUE_DIM,None],
+                        (VALUE_DIM-self.state_cache_rows,D_HALF),(0,get_subblock_id())),self.state[self.state_cache_rows:VALUE_DIM,None])
+            else:
+                # Publish the complete public dh0 at the owner's final step.
+                mem_copy(
+                    tile_slice(
+                        stage_two_gm_dh0[sequence, head, None, None],
+                        (VALUE_DIM, D_HALF),
+                        (0, get_subblock_id()),
+                    ),
+                    self.state,
+                )
+        else:
+            mem_copy(
+                tile_slice(
+                    stage_two_gm_dh0[sequence, head, None, None],
+                    (VALUE_DIM, D_HALF),
+                    (0, get_subblock_id()),
+                ),
+                self.state,
+            )
         self._token_state(output, saved, gm_dqg, self.scale, self.dqg_cache)
         mem_copy(self.token_a.next_write(), value)
         left = self.token_a.next_read()
@@ -844,6 +886,18 @@ class StageTwoTrack:
         matmul(dkg, left, self.state_b.next_read(), init=False)
         self._store_token_result(self.token_c.next_read(), gm_dkg)
         self._token_state(dr, saved, gm_dw, -1.0, self.dw_cache)
+
+
+        if const_expr(self.prefetch_tokens):
+            # The initial tail uses the masked Stage 1 epilogue. Prefetch here;
+            # subsequent full chunks overlap their prefetch with that epilogue.
+            if chunk>0 and valid_rows<CHUNK_SIZE:
+                _prefetch_stage_two_tokens(self.next_tokens,
+                    _full_token_tile(stage_two_gm_qg[batch,head,None,None],row-CHUNK_SIZE,KEY_DIM),
+                    _full_token_tile(stage_two_gm_kg[batch,head,None,None],row-CHUNK_SIZE,KEY_DIM),
+                    _full_token_tile(stage_two_gm_w[batch,head,None,None],row-CHUNK_SIZE,KEY_DIM),
+                    _full_token_tile(stage_two_gm_v_new[batch,head,None,None],row-CHUNK_SIZE,KEY_DIM),
+                    _full_token_tile(stage_two_gm_output_gradient[batch,head,None,None],row-CHUNK_SIZE,KEY_DIM))
 
 
 class StageTwoPersistentState:
@@ -1289,6 +1343,7 @@ def _finish_full_track_chunk(
     resident_dqg=None,
     resident_dr=None,
     resident_dw=None,
+    future_w=None,future_value=None,future_output=None,
 ):
     gm_inverse = tile_slice(gm_inverse, (CHUNK_SIZE, CHUNK_SIZE), (get_block_idx(), 0))
     gm_values = tile_slice(
@@ -1513,6 +1568,16 @@ def _finish_full_track_chunk(
         valid_rows,
         diagonal_ready,
     )
+    if const_expr(process.matmul.token_cache is not None):
+        # Cube has retired the current contractions while AIV still owns the
+        # base/norm and gate epilogues, leaving time for next-chunk GM loads.
+        if selected_chunk>0:
+            _prefetch_stage_two_tokens(process.matmul.token_cache,
+                _full_token_tile(qg_source,raw_row_start-CHUNK_SIZE,KEY_DIM),
+                _full_token_tile(kg_source,raw_row_start-CHUNK_SIZE,KEY_DIM),
+                _full_token_tile(future_w[raw_batch,value_head,None,None],raw_row_start-CHUNK_SIZE,KEY_DIM),
+                _full_token_tile(future_value[raw_batch,value_head,None,None],raw_row_start-CHUNK_SIZE,KEY_DIM),
+                _full_token_tile(future_output[raw_batch,value_head,None,None],raw_row_start-CHUNK_SIZE,KEY_DIM))
     if const_expr(fuse_base):
         # Centered contractions retain this AIV's 32 rows in UB. The direct
         # fallback exchanges its feature-owned outputs before the same epilogue.
@@ -1649,6 +1714,9 @@ def _finish_full_track_chunk(
         # process_chunk has retired the Cube consumers. Notify Cube when the
         # vector epilogues finish, before it reuses the shared UB storage.
         vec_sync_all()
+        if const_expr(process.matmul.token_cache is not None):
+            # Complete retained L1 writes before the next allocation epoch.
+            cube_sync_all()
         vec_sync_block_arrive(PIPE.MTE3, 1, mode=2)
         cube_sync_block_wait(PIPE.S, 1, mode=2)
         onchip_rewind(reset_sync_id=True)
@@ -1808,7 +1876,8 @@ def run_persistent_flash_kda_grad(
                     full_chunk = (chunk + 1) * CHUNK_SIZE <= length
                     if chunks > 0:
                         StageTwoTrack(
-                            stage_two_scale, resident_dqg, resident_dr, resident_dw
+                            stage_two_scale, resident_dqg, resident_dr, resident_dw, keep_state=not cube_causal, state_cache_rows=VALUE_DIM if needs_masked_chunks else VALUE_DIM//2,
+                            prefetch_tokens=needs_masked_chunks and not cube_causal
                         ).run_step(
                             stage_two_gm_Aqk,
                             stage_two_gm_qg,
@@ -1918,6 +1987,9 @@ def run_persistent_flash_kda_grad(
                     resident_dw=resident_dw,
                     resident_dqg=resident_dqg,
                     panel_results=use_full_chunks and not cube_causal,
+                    preserve_state=use_full_chunks and not cube_causal,
+                    state_cache_rows=VALUE_DIM if needs_masked_chunks else VALUE_DIM//2,
+                    prefetch_tokens=use_full_chunks and needs_masked_chunks and not cube_causal,
                 ) as stage_one_scratch:
                     if const_expr(use_full_chunks):
                         if full_chunk:
@@ -1994,6 +2066,7 @@ def run_persistent_flash_kda_grad(
                                 stage_one_scratch.resident_dqg,
                                 stage_one_scratch.resident_dr,
                                 stage_one_scratch.resident_dw,
+                                stage_two_gm_w,stage_two_gm_v_new,stage_two_gm_output_gradient,
                             )
                     if const_expr(needs_masked_chunks):
                         if not use_full_chunks or not full_chunk:

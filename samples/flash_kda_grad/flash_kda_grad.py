@@ -572,8 +572,14 @@ class FusedBaseNorm:
         self.dkg=tile_slice(fp,shape,(1,0))
         self.qg=tile_slice(low,shape,(0,0))
         self.kg=tile_slice(low,shape,(1,0))
-        self.qout=tile_slice(low,shape,(2,0))
-        self.kout=tile_slice(low,shape,(3,0))
+        if shared.compact_memory:
+            # Each row's normalized operands retire before its output stores.
+            # Keep outputs on the BF16 arena, independent of the FP32 loads.
+            self.qout=self.qnorm
+            self.kout=self.knorm
+        else:
+            self.qout=tile_slice(low,shape,(2,0))
+            self.kout=tile_slice(low,shape,(3,0))
         self.qstd=reinterpret(fp,offset=32768,layout=make_layout((CHUNK_SIZE//2,8)))
         self.kstd=reinterpret(fp,offset=33792,layout=make_layout((CHUNK_SIZE//2,8)))
 
@@ -704,6 +710,11 @@ class FusedBaseNorm:
                 for half in range(2):
                     vstore(self.bias,half*D_HALF,zero,mask)
                 vmem_bar("vst_vld")
+        if const_expr(self.s.defer_terminal_prefix):
+            # Exchange the already-computed terminal partial at the gate join.
+            # This avoids loading the first half's KG/dKg again on AIV 1.
+            if get_subblock_id()==0:
+                mem_copy(tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+4,0)),self.s.fused_terminal)
         if get_subblock_id()==1:
             self._gate_suffix()
             mem_copy(tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+3,0)),self.s.fused_terminal)
@@ -726,9 +737,14 @@ class FusedBaseNorm:
         self.raw=reinterpret(self.s.value_gradient.next_read(),dtype=gm_raw.dtype,layout=make_layout(shape))
         self.bias=self.s.fp32_rows[2]
         if get_subblock_id()==0:
-            mem_copy(self.s.fused_terminal,tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+3,0)))
+            if const_expr(self.s.defer_terminal_prefix):
+                mem_copy(self.s.fp32_rows[0],tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+3,0)))
+            else:
+                mem_copy(self.s.fused_terminal,tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+3,0)))
             self._gate_compute(alog,lower_bound,True)
         else:
+            if const_expr(self.s.defer_terminal_prefix):
+                mem_copy(self.s.fp32_rows[0],tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+4,0)))
             self._gate_compute(alog,lower_bound,False)
         first=get_subblock_id()*(CHUNK_SIZE//2)
         active=max(0,min(CHUNK_SIZE//2,valid-first))
@@ -748,8 +764,15 @@ class FusedBaseNorm:
             alog_sum=zero
             for half in range(2):
                 running=zero
-                if const_expr(has_suffix):
-                    running=vload(self.s.fused_terminal,half*D_HALF)
+                if const_expr(self.s.defer_terminal_prefix):
+                    # The omitted terminal partial belongs to the last gate
+                    # row, so it contributes to every reverse-scan result.
+                    running=vload(self.s.fp32_rows[0],half*D_HALF)
+                    if const_expr(has_suffix):
+                        running=vadd(running,vload(self.s.fused_terminal,half*D_HALF),mask=mask)
+                else:
+                    if const_expr(has_suffix):
+                        running=vload(self.s.fused_terminal,half*D_HALF)
                 bias=vload(self.bias,half*D_HALF)
                 bias_sum=zero
                 for reverse_row in range(CHUNK_SIZE//2):
@@ -933,9 +956,14 @@ class _StageOneScratchScope:
     """Allocate shared full/tail temporaries after Stage 2 has retired."""
 
     def __init__(
-        self, resident_dr=None, resident_dw=None, resident_dqg=None, panel_results=False
+        self, resident_dr=None, resident_dw=None, resident_dqg=None,
+        panel_results=False, preserve_state=False,
+        state_cache_rows=VALUE_DIM//2, prefetch_tokens=False,
     ):
         self.panel_results = panel_results
+        self.preserve_state = preserve_state
+        self.state_cache_rows = state_cache_rows
+        self.prefetch_tokens = prefetch_tokens
         self.has_resident_gradients = resident_dqg is not None
         self.resident_dqg = resident_dqg
         self.resident_dr = resident_dr
@@ -969,16 +997,22 @@ class _StageOneScratchScope:
                 dtypes.float32,
                 (max(3 * half, 12 * CAUSAL_BATCH_ROWS), VALUE_DIM),
             ),
-            ("value_output", dtypes.bfloat16, (2 * CHUNK_SIZE, VALUE_DIM)),
+            ("value_output", dtypes.bfloat16, ((CHUNK_SIZE if self.panel_results else 2*CHUNK_SIZE), VALUE_DIM)),
         ]
         if self.panel_results:
             fields.append(("panel_results", dtypes.float32, (3 * CHUNK_SIZE, D_HALF)))
-        pool = {}
+        pool = {
+            "compact_memory": self.panel_results,
+            "prefetch_tokens": self.prefetch_tokens,
+        }
         if self.panel_results:
             for group in (("fp32","value_gradient"),("bf16","value_output"),("terminal","batch_scalar","scalars","low_scalars"),("panel_results",)):
                 sizes=[math.prod(shape)*(4 if dtype==dtypes.float32 else 2) for name,dtype,shape in fields if name in group]
-                arena=RingBuffer(MemLoc.UB,dtypes.uint8,make_layout((sum(sizes),)),depth=1).next_write()
-                offset=0
+                # Stage 2 retains its leading FP32 state rows at this address.
+                # Reserve them after the optional resident-gradient prefix.
+                prefix = self.state_cache_rows*D_HALF*FP32_ELEMENT_BYTES if self.preserve_state and "fp32" in group else 0
+                arena=RingBuffer(MemLoc.UB,dtypes.uint8,make_layout((sum(sizes)+prefix,)),depth=1).next_write()
+                offset=prefix
                 for name,dtype,shape in fields:
                     if name in group:
                         pool[(name,dtype,shape)]=reinterpret(arena,offset=offset,dtype=dtype,layout=make_layout(shape))
@@ -1942,10 +1976,17 @@ def _finish_track_chunk(
 # ---------------------------------------------------------------------------
 
 
+@jit
+def _prefetch_stage_two_tokens(cache,qg,kg,w,value,output):
+    """Fill the retained Cube-only L1 pool for the next reverse-scan chunk."""
+    for destination,source in zip(cache,(qg,kg,w,value,output)):
+        mem_copy(destination,source)
+
+
 class StageOneMatmul:
     """Cube contractions for WY, inverse, and causal gradients."""
 
-    def __init__(self, causal_results=None, causal_l1=None, stacked_matrix=None, wy_results=None, weighted_resident=False):
+    def __init__(self, causal_results=None, causal_l1=None, stacked_matrix=None, wy_results=None, weighted_resident=False, token_prefetch=False):
         self.wy_results = wy_results
         self.stacked_matrix = stacked_matrix
         self.use_stacked = stacked_matrix is not None
@@ -1978,9 +2019,20 @@ class StageOneMatmul:
         )
         # Stage 1 runs after Stage 2 in the fused kernel. These addresses
         # reuse its L0 range and stay disjoint within Stage 1.
-        self.inverse_l1 = RingBuffer(
-            MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
-        )
+        self.token_cache = None
+        if token_prefetch:
+            # Match StageTwoTrack's leading token pool. Stage 1 only uses the
+            # inverse tile after this prefix, preserving the prefetched bytes.
+            token_bytes = 5 * CHUNK_SIZE * KEY_DIM * BF16_ELEMENT_BYTES
+            inverse_bytes = CHUNK_SIZE * CHUNK_SIZE * BF16_ELEMENT_BYTES
+            storage=RingBuffer(MemLoc.L1,dtypes.uint8,make_layout((token_bytes+inverse_bytes,)),depth=1,data_format="nd").next_write()
+            tokens=reinterpret(storage,dtype=dtypes.bfloat16,layout=make_layout((5*CHUNK_SIZE,KEY_DIM)),data_format="nz")
+            self.token_cache=tuple(tokens[i*CHUNK_SIZE:(i+1)*CHUNK_SIZE,None] for i in range(5))
+            self.inverse_l1=_FixedScratchSlot(reinterpret(storage,offset=token_bytes,dtype=dtypes.bfloat16,layout=make_layout((CHUNK_SIZE,CHUNK_SIZE)),data_format="nz"))
+        else:
+            self.inverse_l1 = RingBuffer(
+                MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+            )
         self.gradient_l1 = RingBuffer(
             MemLoc.L1,
             dtypes.bfloat16,
@@ -2036,26 +2088,29 @@ class StageOneMatmul:
             if self.use_stacked
             else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, CHUNK_SIZE))
         )
-        self.matrix_l1 = RingBuffer(
-            MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
-        )
-        self.feature_l1 = RingBuffer(
-            MemLoc.L1,
-            dtypes.bfloat16,
-            make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=1,
-        )
-        self.matrix_l0a = _MatrixSlotView(
-            self._operand_a_storage, (CHUNK_SIZE, CHUNK_SIZE)
-        )
-        self.feature_l0b = _MatrixSlotView(
-            self._operand_b_storage, (SUPPORTED_HEAD_DIM, CHUNK_SIZE)
-        )
-        self.causal_result_l0c = (
-            self.shared_c
-            if self.use_stacked
-            else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, SUPPORTED_HEAD_DIM))
-        )
+        if not token_prefetch:
+            # The centered path uses its own causal operands. Avoid reserving
+            # unused legacy Buffer IDs alongside the retained token pool.
+            self.matrix_l1 = RingBuffer(
+                MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+            )
+            self.feature_l1 = RingBuffer(
+                MemLoc.L1,
+                dtypes.bfloat16,
+                make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+                depth=1,
+            )
+            self.matrix_l0a = _MatrixSlotView(
+                self._operand_a_storage, (CHUNK_SIZE, CHUNK_SIZE)
+            )
+            self.feature_l0b = _MatrixSlotView(
+                self._operand_b_storage, (SUPPORTED_HEAD_DIM, CHUNK_SIZE)
+            )
+            self.causal_result_l0c = (
+                self.shared_c
+                if self.use_stacked
+                else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, SUPPORTED_HEAD_DIM))
+            )
 
     def compute_weighted_beta_gradient(self, gm_inverse, gm_gradient, gm_result, reuse_inverse=False):
         gradient = self.gradient_l0c_alt if reuse_inverse else self.gradient_l0c
@@ -2470,6 +2525,9 @@ class StageOneVector:
         resident_dr=None,
         resident_dw=None,
     ):
+        scope = _STAGE_ONE_SCRATCH_SCOPE.get()
+        self.compact_memory = scope is not None and scope.get("compact_memory", False)
+        self.prefetch_tokens = scope is not None and scope.get("prefetch_tokens",False)
         self.direct_results = direct_results
         self.fuse_base = fuse_base
         if fuse_base:
@@ -2517,6 +2575,7 @@ class StageOneVector:
                 )
         self.batch_rows = batch_rows
         self.cache_causal_inputs = False
+        self.defer_terminal_prefix = False
         self.correct_wy_diagonal = batch_rows
         batch_height = CHUNK_SIZE // 2
         fp32_capacity = 15 + (3 * batch_height if batch_rows else 0)
@@ -2610,10 +2669,11 @@ class StageOneVector:
                 (max(3 * CHUNK_SIZE // 2, 12 * CAUSAL_BATCH_ROWS), VALUE_DIM),
             )
         )
-        output_rows = 2 * CHUNK_SIZE if direct_results or fuse_base else CHUNK_SIZE
+        output_rows = CHUNK_SIZE if self.compact_memory else (2 * CHUNK_SIZE if direct_results or fuse_base else CHUNK_SIZE)
+        low_capacity = CHUNK_SIZE if self.compact_memory else 2*CHUNK_SIZE
         self.value_output = _FixedScratchSlot(
             _stage_one_scratch(
-                "value_output", dtypes.bfloat16, (2 * CHUNK_SIZE, VALUE_DIM)
+                "value_output", dtypes.bfloat16, (low_capacity, VALUE_DIM)
             )[:output_rows, None]
         )
         # Scalar accumulators are disjoint views of one fixed slot. This keeps
@@ -4456,7 +4516,7 @@ class StageOneVector:
         # Causal operands and dV have released these depth-one UB slots.
         # The full cached causal combine does not read or write either slot.
         self._reset_fused_terminal()
-        if get_subblock_id() == 1:
+        if get_subblock_id() == 1 and not self.defer_terminal_prefix:
             shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
             mem_copy(
                 reinterpret(self.value_output.next_write(), layout=make_layout(shape)),
@@ -9287,6 +9347,7 @@ class StageOneProcess:
             resident_dw=resident_dw,
             direct_results=cube_causal,
         )
+        self.vector.defer_terminal_prefix = fuse_base and adjacent_decay and not cube_causal
         self.cube_causal = cube_causal
         resident_wy = False
         wy_results=None
@@ -9298,6 +9359,7 @@ class StageOneProcess:
             self.vector.causal_l1,
             self.vector.stacked_matrix,
             wy_results,weighted_resident=fuse_base and (adjacent_decay or panel_causal) and not cube_causal,
+            token_prefetch=self.vector.prefetch_tokens,
         )
         self.vector.cache_causal_inputs = cube_causal
         if cube_causal:
@@ -9881,74 +9943,82 @@ def _finish_masked_track_chunk(
                 FusedBaseNorm(vector).process(
                     gm_gamma,gm_d_qg,gm_d_gate_pair,scratch_chunk,
                     gm_q_rstd,gm_k_rstd,gm_public_d_query,gm_public_d_key,
-                    raw_batch,qk_head,raw_row_start,use_l2norm,valid_rows,
+                    raw_batch,qk_head,raw_row_start,use_l2norm,valid_rows,row_gate=True,
                 )
-            _sync_cube_vector_handoff(1, reset_sync_id=True)
-            vector.begin_gate_chunk()
-            alog = 0.0
-            if fused_gate:
-                alog = gm_A_log[value_head]
-            first_half = get_subblock_id()
-            half_stride = get_subblock_dim()
-            for half in range(first_half, 2, half_stride):
-                vector.begin_gate_half()
-                gate_rows = valid_rows
+            if const_expr(panel_causal):
+                FusedBaseNorm(vector).prepare_gate(raw_gate_source,gm_dt_bias,gm_d_gate_pair,scratch_chunk,raw_row_start,valid_rows,value_head,has_bias)
+                vec_sync_all()
+                vec_sync_block_arrive(PIPE.MTE3,0,mode=1)
+                vec_sync_block_wait(PIPE.S,0,mode=1)
+                onchip_rewind(reset_sync_id=True)
+                FusedBaseNorm(vector).finish_gate(raw_gate_source,gm_dt_bias,gm_d_gate_pair,gate_destination,gm_public_dA,gm_public_dBias,scratch_chunk,raw_row_start,valid_rows,value_head,has_bias,gm_A_log[value_head],lower_bound)
+            else:
+                _sync_cube_vector_handoff(1, reset_sync_id=True)
+                vector.begin_gate_chunk()
+                alog = 0.0
                 if fused_gate:
-                    if valid_rows == CHUNK_SIZE:
-                        vector.gate_full_chunk(
+                    alog = gm_A_log[value_head]
+                first_half = get_subblock_id()
+                half_stride = get_subblock_dim()
+                for half in range(first_half, 2, half_stride):
+                    vector.begin_gate_half()
+                    gate_rows = valid_rows
+                    if fused_gate:
+                        if valid_rows == CHUNK_SIZE:
+                            vector.gate_full_chunk(
+                                gm_d_gate_base,
+                                gm_d_gate_pair,
+                                raw_gate_source,
+                                gm_dt_bias,
+                                gate_destination,
+                                scratch_chunk,
+                                raw_row_start,
+                                half,
+                                value_head,
+                                alog,
+                                has_bias,
+                                softplus,
+                                lower_bound,
+                            )
+                            gate_rows = 0
+                        else:
+                            vector.gate_padded_chunk(
+                                gm_d_gate_base,
+                                gm_d_gate_pair,
+                                raw_gate_source,
+                                gm_dt_bias,
+                                gate_destination,
+                                scratch_chunk,
+                                raw_row_start,
+                                valid_rows,
+                                half,
+                                value_head,
+                                alog,
+                                has_bias,
+                                softplus,
+                                lower_bound,
+                            )
+                            gate_rows = 0
+                    for reverse_row in range(gate_rows):
+                        row = valid_rows - reverse_row - 1
+                        vector.gate_row(
                             gm_d_gate_base,
                             gm_d_gate_pair,
                             raw_gate_source,
                             gm_dt_bias,
                             gate_destination,
-                            scratch_chunk,
-                            raw_row_start,
+                            scratch_chunk * CHUNK_SIZE + row,
+                            raw_row_start + row,
                             half,
                             value_head,
                             alog,
+                            fused_gate,
                             has_bias,
                             softplus,
                             lower_bound,
                         )
-                        gate_rows = 0
-                    else:
-                        vector.gate_padded_chunk(
-                            gm_d_gate_base,
-                            gm_d_gate_pair,
-                            raw_gate_source,
-                            gm_dt_bias,
-                            gate_destination,
-                            scratch_chunk,
-                            raw_row_start,
-                            valid_rows,
-                            half,
-                            value_head,
-                            alog,
-                            has_bias,
-                            softplus,
-                            lower_bound,
-                        )
-                        gate_rows = 0
-                for reverse_row in range(gate_rows):
-                    row = valid_rows - reverse_row - 1
-                    vector.gate_row(
-                        gm_d_gate_base,
-                        gm_d_gate_pair,
-                        raw_gate_source,
-                        gm_dt_bias,
-                        gate_destination,
-                        scratch_chunk * CHUNK_SIZE + row,
-                        raw_row_start + row,
-                        half,
-                        value_head,
-                        alog,
-                        fused_gate,
-                        has_bias,
-                        softplus,
-                        lower_bound,
-                    )
-                if fused_gate:
-                    vector.accumulate_gate_chunk(half)
+                    if fused_gate:
+                        vector.accumulate_gate_chunk(half)
             half_start = get_subblock_id() * (CHUNK_SIZE // 2)
             vector.store_value_window(
                 gm_d_value,
@@ -10061,7 +10131,7 @@ def _finish_masked_track_chunk(
                         use_l2norm,
                     )
             _sync_cube_vector_handoff(2, reset_sync_id=True)
-    if fused_gate:
+    if fused_gate and not panel_causal:
         if chunk < chunks:
             if recompute_single_chunk_alog:
                 # Short sequences replace only dA by the FP32 chunk JVP.
