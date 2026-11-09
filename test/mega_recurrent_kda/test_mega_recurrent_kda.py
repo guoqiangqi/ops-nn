@@ -498,7 +498,7 @@ def test_core_count_resolution(monkeypatch,hardware_cubes,hardware_vectors,strea
  ('epsilon','BSH'),('lower_bound','BSH'),('scale','BSH')]])
 def test_mega_metadata_rejections(kind,layout):
  a,_,_=_make_arguments(dict(B=2,N=6,S=9,layout=layout),device='meta');_mutate(a,kind)
- with pytest.raises((TypeError,ValueError)):_module().mega_recurrent_kda_op(**a)
+ with pytest.raises((TypeError,ValueError)):_module().InputValidation.mega_metadata(a)
 
 @pytest.mark.interception
 @pytest.mark.parametrize('kind',['cu_start','cu_end','cu_empty','cu_descending','negative_index','index_oob','duplicate_index','count_negative','count_oob'])
@@ -516,7 +516,7 @@ def test_epsilon_safety_boundary(value):
 @pytest.mark.interception
 def test_record_pool_capacity_rejected():
  a,_,_=_make_arguments(dict(B=2,blocks=1),device='meta')
- with pytest.raises(ValueError,match='block_num'):_module().mega_recurrent_kda_op(**a)
+ with pytest.raises(ValueError,match='block_num'):_module().InputValidation.mega_metadata(a)
 
 @pytest.mark.interception
 def test_overlapping_pa_storage_rejected():

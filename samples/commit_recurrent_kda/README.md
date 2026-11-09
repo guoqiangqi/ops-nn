@@ -54,7 +54,7 @@ def commit_recurrent_kda(
 
 - 所有输入为同一 NPU 上的普通 Tensor，使用 ND；Parameter 先 `.detach()`。
 - 两个控制张量连续；池只允许第 0 轴非连续。
-- 块号范围为 `[0,block_num)`，同次调用互不重复；块 0 是普通有效块。
+- 块号范围为 `[0,block_num)`；按本接入约定，块 0 是可重复的占位块，接受数必须为 0。所有非零块号同次调用不得重复，即使对应接受数为 0。
 - 接受计数在 `[0,S]` 内，且不得超过该请求本轮实际生成的有效记录长度；后者由调用方保证。
 - replay 必须来自对应 checkpoint 的同一轮生成，不能使用过期或尚未写入的记录。
 - 每个请求按 token 顺序提交前缀，接受计数为 0 时，该 checkpoint 块完全不变。
@@ -97,3 +97,6 @@ Native 导出名保持 `commit_recurrent_kda`，Torch 入口为
 `torch.ops.cannbotdsl_commit_recurrent_kda.commit_recurrent_kda`。
 
 `InputValidation` 仅负责参数和存储约束校验；`KDAExecutionGuard.serialized` 负责调用同步和异步资源生命周期保护，与 Mega 共享锁和待完成事件状态。
+
+
+Graph path: the Meta and graph custom-op execution entries do not call Python InputValidation (including shape/dtype/alias/value checks). Eager public calls retain validation; compilation/capture bypass it. TH graph execution forwards cu_seqlens to Native without reading its values on CPU. Caller contracts and Native/framework ABI rules still apply.

@@ -84,7 +84,7 @@ def _build_commit_arguments(config=None,device='cpu'):
     records[2].sigmoid_()
     accepted=torch.tensor(c.get('accepted',[0,s][:b] if b<=2 else [i%(s+1) for i in range(b)]),dtype=torch.int32,device=device)
     if accepted.ndim==0:accepted=accepted.expand(b).clone()
-    indices=torch.tensor([blocks-1,*range(max(b-1,0))] if b else [],dtype=torch.int32,device=device)
+    indices=torch.tensor([blocks-1,*range(1,b)] if b else [],dtype=torch.int32,device=device)
     return dict(checkpoint_state=cp,replay_u=records[0],replay_k=records[1],replay_decay=records[2],
         num_accepted_tokens=accepted,state_indices=indices)
 
@@ -145,7 +145,7 @@ def test_commit_metadata_rejections(kind):
  elif kind=='accepted_dtype':a['num_accepted_tokens']=a['num_accepted_tokens'].long()
  elif kind=='index_dtype':a['state_indices']=a['state_indices'].long()
  elif kind=='record_batch':a['replay_k']=a['replay_k'][:1]
- with pytest.raises(ValueError):_commit_module().commit_recurrent_kda_op(**a)
+ with pytest.raises(ValueError):_commit_module().InputValidation.commit_metadata(a)
 
 @pytest.mark.interception
 @pytest.mark.npu

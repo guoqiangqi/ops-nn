@@ -865,12 +865,22 @@ class InputValidation:
 
     @staticmethod
     def validate_commit_values(a):
+        if torch.compiler.is_compiling():
+            return
         if torch.npu.is_current_stream_capturing():
             return
         indices = a['state_indices'].detach().cpu().tolist()
         InputValidation._bounded(indices, 0, a['checkpoint_state'].shape[0] - 1, 'state_indices')
-        InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch')
-        InputValidation._bounded(a['num_accepted_tokens'].detach().cpu().tolist(), 0, a['replay_u'].shape[2], 'num_accepted_tokens')
+        counts = a['num_accepted_tokens'].detach().cpu().tolist()
+        InputValidation._bounded(counts, 0, a['replay_u'].shape[2], 'num_accepted_tokens')
+        # Slot 0 is reserved for padding by this integration contract.
+        real_indices = [slot for slot in indices if slot != 0]
+        InputValidation.require(
+            len(real_indices) == len(set(real_indices)),
+            'non-padding state_indices must be distinct across batch')
+        InputValidation.require(
+            all(slot != 0 or count == 0 for slot, count in zip(indices, counts)),
+            'padding state_indices=0 requires num_accepted_tokens=0')
 
     @staticmethod
     def validate_aliases(tensors, writable):
@@ -963,19 +973,9 @@ class KDAExecutionGuard:
         return checked
 
 
-@KDAExecutionGuard.serialized
-def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,replay_k:torch.Tensor,
+def _execute_commit_unchecked(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,replay_k:torch.Tensor,
     replay_decay:torch.Tensor,num_accepted_tokens:torch.Tensor,state_indices:torch.Tensor)->None:
-    """将已接受的 PA 记录前缀提交到对应的检查点块。
-
-    checkpoint_state 为 FP32，形状为 [block_num,N,D,D]。
-    记录只读，形状为 [block_num,N,S,D]；U、K、decay 分别为 FP32、FP16、FP32。
-    当前 D=128。各池均通过 state_indices 寻址，第 0 轴可独立包含填充间隙。
-    块 0 是有效块。未选块、PA 间隙和全部记录保持不变。
-    """
-    a=locals().copy();tensors=InputValidation.commit_metadata(a)
-    InputValidation.real_boundary(tensors,('checkpoint_state',))
-    InputValidation.validate_commit_values(a)
+    """Graph execution entry; inputs are supplied by the caller contract."""
     batch=state_indices.shape[0];heads=checkpoint_state.shape[1]
     cores=_resolve_block_num(checkpoint_state)
     lanes=_commit_launch_blocks(batch,heads,cores)
@@ -986,6 +986,25 @@ def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,rep
         num_accepted_tokens,state_indices,checkpoint_state.stride(0),replay_u.stride(0),
         replay_k.stride(0),replay_decay.stride(0),heads,replay_u.shape[2],lanes)
 
+
+
+@KDAExecutionGuard.serialized
+def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,replay_k:torch.Tensor,
+    replay_decay:torch.Tensor,num_accepted_tokens:torch.Tensor,state_indices:torch.Tensor)->None:
+    """将已接受的 PA 记录前缀提交到对应的检查点块。
+
+    checkpoint_state 为 FP32，形状为 [block_num,N,D,D]。
+    记录只读，形状为 [block_num,N,S,D]；U、K、decay 分别为 FP32、FP16、FP32。
+    当前 D=128。各池均通过 state_indices 寻址，第 0 轴可独立包含填充间隙。
+    块 0 为占位块，其接受数必须为 0；非零块号在同次调用中不得重复。
+    未选块、PA 间隙和全部记录保持不变。
+    """
+    if not torch.compiler.is_compiling() and not torch.npu.is_current_stream_capturing():
+        a=locals().copy();tensors=InputValidation.commit_metadata(a)
+        InputValidation.real_boundary(tensors,('checkpoint_state',))
+        InputValidation.validate_commit_values(a)
+    return _execute_commit_unchecked(checkpoint_state,replay_u,replay_k,replay_decay,
+        num_accepted_tokens,state_indices)
 
 @export('commit_recurrent_kda')
 def export_commit_recurrent_kda():
@@ -1000,11 +1019,12 @@ _graph_library.define('commit_recurrent_kda(Tensor(a!) checkpoint_state, Tensor 
 @torch.library.impl(_graph_library,'commit_recurrent_kda','Meta')
 def _commit_recurrent_kda_meta(checkpoint_state,replay_u,replay_k,replay_decay,num_accepted_tokens,
     state_indices):
-    InputValidation.commit_metadata(locals());return None
+    return None
 
 
 @torch.library.impl(_graph_library,'commit_recurrent_kda','PrivateUse1')
-def _commit_recurrent_kda_privateuse1(*args,**kwargs):return commit_recurrent_kda(*args,**kwargs)
+@KDAExecutionGuard.serialized
+def _commit_recurrent_kda_privateuse1(*args,**kwargs):return _execute_commit_unchecked(*args,**kwargs)
 
 
 commit_recurrent_kda_op=torch.ops.cannbotdsl_commit_recurrent_kda.commit_recurrent_kda
