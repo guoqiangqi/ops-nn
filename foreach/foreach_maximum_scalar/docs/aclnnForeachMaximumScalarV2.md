@@ -1,7 +1,5 @@
 # aclnnForeachMaximumScalarV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_maximum_scalar)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -114,7 +112,7 @@ aclnnStatus aclnnForeachMaximumScalarV2(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -164,11 +162,10 @@ aclnnStatus aclnnForeachMaximumScalarV2(
       <td>传入的x、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>x、scalar和out的数据类型不在支持的范围之内。</td>
     </tr>
-    <tr>
-      <td>x、scalar和out的数据类型不在支持的范围之内。</td></tr>
     <tr>
       <td>x和out的数据类型不一致。</td></tr>
     <tr><td>x与out的shape不满足约束。</td></tr>
