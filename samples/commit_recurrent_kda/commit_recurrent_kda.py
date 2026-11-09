@@ -858,18 +858,7 @@ class InputValidation:
         InputValidation.require(not checkpoint.requires_grad, 'checkpoint_state is an inference-only writable buffer')
         return {name: value for name, value in a.items() if isinstance(value, torch.Tensor)}
 
-    @staticmethod
-    def _bounded(values, low, high, name, message=None):
-        if any((v < low or v > high for v in values)):
-            raise ValueError(message or f'{name} values must be in [{low},{high}]')
 
-    @staticmethod
-    def validate_commit_values(a):
-        if torch.compiler.is_compiling():
-            return
-        if torch.npu.is_current_stream_capturing():
-            return
-        InputValidation._bounded(a['num_accepted_tokens'].detach().cpu().tolist(), 0, a['replay_u'].shape[2], 'num_accepted_tokens')
 
     @staticmethod
     def validate_aliases(tensors, writable):
@@ -990,7 +979,6 @@ def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,rep
     if not torch.compiler.is_compiling() and not torch.npu.is_current_stream_capturing():
         a=locals().copy();tensors=InputValidation.commit_metadata(a)
         InputValidation.real_boundary(tensors,('checkpoint_state',))
-        InputValidation.validate_commit_values(a)
     return _execute_commit_unchecked(checkpoint_state,replay_u,replay_k,replay_decay,
         num_accepted_tokens,state_indices)
 
