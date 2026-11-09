@@ -1022,154 +1022,88 @@ const aclTensor* ExecBmmOp(const aclTensor* self, const aclTensor* mat2, const a
     return ExecBmmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor, isBaddbmm);
 }
 
-// TBMM路由沿用原BMM非连续模板的同类型输入输出规格。
-static const aclTensor* BuildTBMMNonContigRoute(const aclTensor* x1View, const aclTensor* x2View, const aclTensor* bias,
-                                                const aclTensor* out, int8_t cubeMathType, const int64_t* permX1List,
-                                                const int64_t* permX2List, aclOpExecutor* executor, bool isBaddbmm)
+// 按轴顺序重建视图，保留存储描述和偏移供Tiling识别非连续布局。
+static const aclTensor* CreateTBMMInputView(const aclTensor* tensor, const int64_t* order, aclOpExecutor* executor)
 {
-    if (x1View->GetViewShape().GetDimNum() != NUM_THREE ||
-        x1View->GetViewShape().GetDim(permX1List[0]) != x2View->GetViewShape().GetDim(permX2List[0])) {
+    const auto& shape = tensor->GetViewShape();
+    const auto& strides = tensor->GetViewStrides();
+    op::Shape viewShape{shape.GetDim(order[0]), shape.GetDim(order[1]), shape.GetDim(order[2])};
+    op::Strides viewStrides{strides[order[0]], strides[order[1]], strides[order[2]]};
+    return executor->CreateView(tensor, viewShape, tensor->GetStorageShape(), viewStrides, tensor->GetViewOffset());
+}
+
+static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
+                                                    const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor,
+                                                    NonContiguousMode nonContiguousMode, bool transposeSelf,
+                                                    bool isBNeedSwapInnerTwoDim, bool isBaddbmm)
+{
+    // 原分类已排除NZ并校验左右矩阵dtype一致；此处补充迁移平台、shape和输出dtype约束。
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 ||
+        self->GetViewShape().GetDimNum() != NUM_THREE || mat2->GetViewShape().GetDimNum() != NUM_THREE ||
+        self->GetViewShape().GetDim(0) != mat2->GetViewShape().GetDim(0) || self->GetDataType() != out->GetDataType()) {
         return nullptr;
     }
-    const auto dtype = x1View->GetDataType();
-    if (dtype != x2View->GetDataType() || dtype != out->GetDataType() ||
-        (dtype != op::DataType::DT_FLOAT16 && dtype != op::DataType::DT_BF16 && dtype != op::DataType::DT_FLOAT)) {
-        return nullptr;
+
+    const bool isABNonContiguous = nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS;
+    int64_t permX1List[3] = {0, 1, 2};
+    if (isABNonContiguous) {
+        std::swap(permX1List[0], permX1List[1]); // mbk
+    } else if (transposeSelf) {
+        std::swap(permX1List[1], permX1List[2]); // A已由原预处理还原为(b,k,m)视图
     }
+    const int64_t permX2NbkList[3] = {0, 2, 1};
+    const int64_t permX2KbnList[3] = {1, 0, 2};
+    const auto* permX2List = isBNeedSwapInnerTwoDim ? permX2NbkList : permX2KbnList;
+    const int64_t permYList[3] = {0, 1, 2};
+
+    auto x1View = self;
+    if (isABNonContiguous) {
+        x1View = CreateTBMMInputView(self, permX1List, executor);
+        CHECK_RET(x1View != nullptr, nullptr);
+    }
+    auto x2View = CreateTBMMInputView(mat2, permX2List, executor);
+    CHECK_RET(x2View != nullptr, nullptr);
+
     MmOpInfo matmulOpInfo;
     CHECK_RET(
         CreateBatchMatmulOpInfo(x1View, x2View, bias, out, matmulOpInfo, cubeMathType, isBaddbmm) == ACLNN_SUCCESS,
         nullptr);
-    // 原B单非连续路径对A做类型转换；需要转换的场景仍由原流程处理。
-    if (permX1List[0] == 0 && matmulOpInfo.support_info.self_dtype != x1View->GetDataType()) {
+    // B单非连续的A若需要转换计算dtype，继续走原BMM流程。
+    if (!isABNonContiguous && matmulOpInfo.support_info.self_dtype != self->GetDataType()) {
         return nullptr;
     }
+
     auto contiguousBias = bias;
     if (bias != nullptr) {
         const auto& shape = bias->GetViewShape();
-        if (shape.GetDimNum() == 0 ||
-            shape.GetDim(shape.GetDimNum() - 1) != x2View->GetViewShape().GetDim(permX2List[2])) {
+        const auto rank = shape.GetDimNum();
+        const auto n = x2View->GetViewShape().GetDim(permX2List[2]);
+        if (rank == 0 || shape.GetDim(rank - 1) != n) {
             return nullptr;
         }
-        for (size_t i = 0; i + 1 < shape.GetDimNum(); ++i) {
+        for (size_t i = 0; i + 1 < rank; ++i) {
             if (shape.GetDim(i) != 1) {
                 return nullptr;
             }
         }
         CHECK_RET(ContiguousAndCastBias(bias, contiguousBias, matmulOpInfo.support_info.bias_dtype, executor), nullptr);
-        if (shape.GetDimNum() != 1) {
-            contiguousBias = l0op::Reshape(contiguousBias, {shape.GetDim(shape.GetDimNum() - 1)}, executor);
+        if (rank != 1) {
+            contiguousBias = l0op::Reshape(contiguousBias, {n}, executor);
             CHECK_RET(contiguousBias != nullptr, nullptr);
         }
     }
-    const int64_t permYList[3] = {0, 1, 2};
-    auto permX1 = executor->AllocIntArray(permX1List, 3UL);
-    auto permX2 = executor->AllocIntArray(permX2List, 3UL);
-    auto permY = executor->AllocIntArray(permYList, 3UL);
+
+    auto permX1 = executor->AllocIntArray(permX1List, NUM_THREE);
+    auto permX2 = executor->AllocIntArray(permX2List, NUM_THREE);
+    auto permY = executor->AllocIntArray(permYList, NUM_THREE);
     CHECK_RET(permX1 != nullptr && permX2 != nullptr && permY != nullptr, nullptr);
     auto tbmmOut = l0op::TransposeBatchMatMul(x1View, x2View, contiguousBias, nullptr, permX1, permX2, permY,
                                               matmulOpInfo.enableHf32, 1, executor);
     CHECK_RET(tbmmOut != nullptr, nullptr);
-    // 调用方按原流程在后续计算完成后转换最终输出类型。
-    auto reformatTbmmOut = l0op::ReFormat(tbmmOut, out->GetViewFormat());
-    CHECK_RET(reformatTbmmOut != nullptr, nullptr);
+    auto result = l0op::ReFormat(tbmmOut, out->GetViewFormat());
+    CHECK_RET(result != nullptr, nullptr);
     OP_LOGI("Non-contiguous batchmatmul routed to TransposeBatchMatMul tensor-api.");
-    return reformatTbmmOut;
-}
-
-// AB双非连续(mbk×nbk)路由到TBMM tensor-api(permY=[0,1,2]批次前置输出):
-// x1重构为(m,b,k)实际shape视图匹配permX1=[1,0,2]; x2复用已构造的换轴视图匹配permX2=[0,2,1];
-// 门控不过返回nullptr, 由调用方回退ASW_BASIC旧路径
-static const aclTensor* TryRouteABNonContiguousToTBMM(const aclTensor* self, const aclTensor* mat2SwapView,
-                                                      const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
-                                                      aclOpExecutor* executor, bool isBaddbmm)
-{
-    // 非连续收编仅支持DAV_3510，DAV_9201/9202等其他架构沿用旧BMM路径。
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        return nullptr;
-    }
-    if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
-        mat2SwapView->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-        return nullptr;
-    }
-    // x1: (b,m,k)非连续视图 -> (m,b,k)实际shape视图(交换dim0/dim1的shape与stride), 5参CreateView携带完整描述符
-    op::Shape selfShape = self->GetViewShape();
-    op::Shape mbkShape = selfShape;
-    mbkShape.SetDim(0, selfShape.GetDim(1));
-    mbkShape.SetDim(1, selfShape.GetDim(0));
-    op::Strides mbkStrides = self->GetViewStrides();
-    std::swap(mbkStrides[0], mbkStrides[1]);
-    auto x1MbkView = executor->CreateView(self, mbkShape, self->GetStorageShape(), mbkStrides, self->GetViewOffset());
-    OP_CHECK(x1MbkView != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "create mbk view for x1 failed in AB non-contiguous TBMM route."),
-             return nullptr);
-    // x2: 复用换轴视图并按5参CreateView重包装(携带storageShape+strides),
-    // 确保view描述符经l0op节点传递到tiling侧(与生产路径ExecBatchMatmulOpWithBiasAndAttrsV2一致)
-    auto x2NbkView = executor->CreateView(mat2SwapView, mat2SwapView->GetViewShape(), mat2SwapView->GetStorageShape(),
-                                          mat2SwapView->GetViewStrides(), mat2SwapView->GetViewOffset());
-    OP_CHECK(x2NbkView != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "re-create nbk view for x2 failed in AB non-contiguous TBMM route."),
-             return nullptr);
-
-    // perm映射: x1=[1,0,2](mbk), x2=[0,2,1](nbk换轴视图), y=[0,1,2](bmn输出)
-    const int64_t permX1List[3] = {1, 0, 2};
-    const int64_t permX2List[3] = {0, 2, 1};
-    return BuildTBMMNonContigRoute(x1MbkView, x2NbkView, bias, out, cubeMathType, permX1List, permX2List, executor,
-                                   isBaddbmm);
-}
-
-// B单非连续路由到TBMM tensor-api+iterbatch，支持A连续及内轴转置:
-// nbk(isBNeedSwapInnerTwoDim=true, stride模式{2,0,1}): x2按dim1/dim2换轴构造(b,n,k)视图匹配permX2=[0,2,1];
-// kbn(isBNeedSwapInnerTwoDim=false, stride模式{1,0,2}): x2按dim0/dim1换轴构造(k,b,n)存储形状视图匹配permX2=[1,0,2];
-// 门控不过返回nullptr, 由调用方回退BMM iterbatch旧路径
-static const aclTensor* TryRouteBNonContiguousToTBMM(const aclTensor* self, const aclTensor* mat2,
-                                                     const aclTensor* bias, const aclTensor* out, bool transposeSelf,
-                                                     bool isBNeedSwapInnerTwoDim, int8_t cubeMathType,
-                                                     aclOpExecutor* executor, bool isBaddbmm)
-{
-    // 非连续收编仅支持DAV_3510，DAV_9201/9202等其他架构沿用旧BMM路径。
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        return nullptr;
-    }
-    if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
-        mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-        return nullptr;
-    }
-    // A连续或仅内轴转置，保持原存储布局。
-    const int64_t permX1List[3] = {0, transposeSelf ? 2 : 1, transposeSelf ? 1 : 2};
-    if (isBNeedSwapInnerTwoDim) {
-        // nbk存储(n,b,k), k连续: mat2视图(b,k,n) -> 换轴(b,n,k)视图(交换dim1/dim2的shape与stride),
-        // 5参CreateView携带完整描述符, 避免经l0op节点丢失stride描述符
-        op::Shape mat2Shape = mat2->GetViewShape();
-        op::Shape nbkShape = mat2Shape;
-        nbkShape.SetDim(1, mat2Shape.GetDim(NUM_TWO));
-        nbkShape.SetDim(NUM_TWO, mat2Shape.GetDim(1));
-        op::Strides nbkStrides = mat2->GetViewStrides();
-        std::swap(nbkStrides[1], nbkStrides[NUM_TWO]);
-        auto x2NbkView = executor->CreateView(mat2, nbkShape, mat2->GetStorageShape(), nbkStrides,
-                                              mat2->GetViewOffset());
-        OP_CHECK(x2NbkView != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "create nbk view for x2 failed in B non-contiguous TBMM route."),
-                 return nullptr);
-        const int64_t permX2NbkList[3] = {0, 2, 1};
-        return BuildTBMMNonContigRoute(self, x2NbkView, bias, out, cubeMathType, permX1List, permX2NbkList, executor,
-                                       isBaddbmm);
-    }
-    // kbn存储(k,b,n), n连续: mat2视图(b,k,n) -> 换轴(k,b,n)存储形状视图(交换dim0/dim1的shape与stride),
-    // permX2=[1,0,2]直接表达批次居中自然B, tiling侧由perm推导transBatchB, 不依赖stride检测
-    op::Shape mat2Shape = mat2->GetViewShape();
-    op::Shape kbnShape = mat2Shape;
-    kbnShape.SetDim(0, mat2Shape.GetDim(1));
-    kbnShape.SetDim(1, mat2Shape.GetDim(0));
-    op::Strides kbnStrides = mat2->GetViewStrides();
-    std::swap(kbnStrides[0], kbnStrides[1]);
-    auto x2KbnView = executor->CreateView(mat2, kbnShape, mat2->GetStorageShape(), kbnStrides, mat2->GetViewOffset());
-    OP_CHECK(x2KbnView != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "create kbn view for x2 failed in B non-contiguous TBMM route."),
-             return nullptr);
-    const int64_t permX2KbnList[3] = {1, 0, 2};
-    return BuildTBMMNonContigRoute(self, x2KbnView, bias, out, cubeMathType, permX1List, permX2KbnList, executor,
-                                   isBaddbmm);
+    return result;
 }
 
 const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
@@ -1265,19 +1199,10 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
         contiguousMat2->SetStorageShape(mat2->GetStorageShape());
     }
 
-    // AB双非连续场景优先路由TBMM tensor-api(permY=[0,1,2]); 门控不过回退旧路径
-    if (nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
-        auto tbmmOut = TryRouteABNonContiguousToTBMM(self, contiguousMat2, bias, out, cubeMathType, executor,
-                                                     isBaddbmm);
-        if (tbmmOut != nullptr) {
-            return tbmmOut;
-        }
-    }
-
-    // B单非连续场景保留A内轴转置，门控不过回退原BMM路径。
-    if (nonContiguousMode == NonContiguousMode::B_NON_CONTINUOUS) {
-        auto tbmmOut = TryRouteBNonContiguousToTBMM(contiguousSelf, mat2, bias, out, transposeSelf,
-                                                    isBNeedSwapInnerTwoDim, cubeMathType, executor, isBaddbmm);
+    // 复用原分类和预处理；TBMM未接收的调用继续执行旧BMM路径。
+    if (nonContiguousMode != NonContiguousMode::CONTINUOUS) {
+        auto tbmmOut = TryRouteNonContiguousToTBMM(contiguousSelf, mat2, bias, out, cubeMathType, executor,
+                                                   nonContiguousMode, transposeSelf, isBNeedSwapInnerTwoDim, isBaddbmm);
         if (tbmmOut != nullptr) {
             return tbmmOut;
         }
