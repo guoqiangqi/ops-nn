@@ -65,7 +65,7 @@
 
 ## 约束说明
 
-- 在<term>Ascend 950PR&950DT系列产品</term>上，输入张量列表最多包含256个Tensor；超过上限时tiling失败，算子不执行。该上限来自当前Ascend 950 arch35实现的tiling数据固定容量，并非硬件限制。
+- 在<term>Ascend 950PR&950DT系列产品</term>的当前实现中，受tiling数据容量限制，输入张量列表`x`最多包含256个Tensor；超过上限时tiling失败，算子不执行。
 
 ## 调用说明
 

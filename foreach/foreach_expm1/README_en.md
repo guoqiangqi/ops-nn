@@ -67,7 +67,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- On <term>Ascend 950PR&950DT products</term>, the input tensor list can contain at most 256 tensors. If this limit is exceeded, tiling fails and the operator is not executed.
+- In the current implementation on <term>Ascend 950PR&950DT products</term>, the input tensor list `x` can contain at most 256 tensors due to the tiling data capacity. If this limit is exceeded, tiling fails and the operator is not executed.
 
 ## Invocation Description
 
