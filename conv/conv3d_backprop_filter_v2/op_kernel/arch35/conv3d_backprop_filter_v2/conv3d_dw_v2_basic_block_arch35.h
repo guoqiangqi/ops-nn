@@ -231,7 +231,14 @@ protected:
                     CubeNotifyVector();
                 }
                 if ASCEND_IS_AIV {
-                    this->ClearWorkspace(this->workspaceGm_[this->offsetCubeWorkSpaceC_]);
+                    // 仅在"本轮槽位会被确定性树读取且本核cube不会fixpipe写入"时才需清零:
+                    // 1、计算轮fixpipe对槽内[0,ΣmnSize)逐字节连续覆盖(NZ布局dstStride=m*16, 无对齐间隙), 清零冗余;
+                    // 2、isCurIter为false的轮次树不运行, 槽位无读;
+                    // 3、isCompute=false的组(ho pad外零算)树仍会运行且槽位未被写, 必须清零保证读出0;
+                    // 4、isNoDeter核槽位在真实组之外, 无人读
+                    if (isCurIter && !isCompute && !isNoDeter) {
+                        this->ClearWorkspace(this->workspaceGm_[this->offsetCubeWorkSpaceC_]);
+                    }
                     VecNotifyCube();
                     this->dw_.Iterate();
                     VecWaitCube();
