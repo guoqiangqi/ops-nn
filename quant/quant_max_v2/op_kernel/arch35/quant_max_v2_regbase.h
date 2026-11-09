@@ -1140,6 +1140,11 @@ public:
     __aicore__ inline explicit QuantMaxV2Regbase(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
+    __aicore__ inline bool UsesWholeGroupSchedule() const
+    {
+        return IsSameType<T, bfloat16_t>::value && numGroups_ >= 16 && numGroups_ <= actualCoreNum_;
+    }
+    __aicore__ inline void ProcessWholeGroup();
     // 静态模式量化时同步计算 amax。
     __aicore__ inline void Process();
     template <int64_t ChunkTiles>
@@ -1281,6 +1286,10 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::Process()
 {
+    if (UsesWholeGroupSchedule()) {
+        ProcessWholeGroup();
+        return;
+    }
     // 默认保留原分核；轮转分块作为独立实验保留，便于后续调优。
     if constexpr (IsSameType<T, bfloat16_t>::value && USE_CYCLIC_SCHEDULE) {
         // 连续多块摊薄组切换开销；组数较少时保留原路径及 BF16 暂存区容量。
@@ -1398,6 +1407,55 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
     SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
     WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void
+QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::ProcessWholeGroup()
+{
+    // 每个完整组仅有一个写者，amax不经过核间矩阵或跨核归并。
+    if (coreIdx_ >= numGroups_) {
+        return;
+    }
+    const int64_t g = coreIdx_;
+    const int64_t begin = g == 0 ? 0 : groupListLocal_.GetValue(g - 1) * dim1_;
+    const int64_t end = groupListLocal_.GetValue(g) * dim1_;
+    const int64_t length = end - begin;
+    scaleValue_ = scaleLocal_.GetValue(g);
+    const int64_t full = length / ubFactor_;
+    const int64_t tail = length - full * ubFactor_;
+    const int64_t tiles = full + (tail != 0);
+    constexpr int64_t depth = X_BUFFER_NUM - 1;
+    for (int64_t i = 0; i < tiles && i < depth; ++i) {
+        CopyInX(i == full ? tail : ubFactor_, begin + i * ubFactor_);
+    }
+    for (int64_t i = 0; i < tiles; ++i) {
+        if (i + depth < tiles) {
+            const int64_t next = i + depth;
+            CopyInX(next == full ? tail : ubFactor_, begin + next * ubFactor_);
+        }
+        Compute(i == full ? tail : ubFactor_, g);
+        if (i > 0) {
+            CopyOutY(ubFactor_, begin + (i - 1) * ubFactor_);
+        }
+    }
+    if (tiles > 0) {
+        CopyOutY(tail != 0 ? tail : ubFactor_, begin + (tiles - 1) * ubFactor_);
+    }
+    LocalTensor<T> result = outQueueAmax_.AllocTensor<T>();
+    int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+    SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+    WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+    const uint32_t maxBits = maxLocal_.template ReinterpretCast<uint32_t>().GetValue(g);
+    result.template ReinterpretCast<uint16_t>().SetValue(0, static_cast<uint16_t>(maxBits >> 16));
+    int32_t scalarToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
+    SetFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+    WaitFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+    outQueueAmax_.EnQue(result);
+    result = outQueueAmax_.DeQue<T>();
+    DataCopyExtParams params{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+    DataCopyPad(amaxGm_[g], result, params);
+    outQueueAmax_.FreeTensor(result);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
