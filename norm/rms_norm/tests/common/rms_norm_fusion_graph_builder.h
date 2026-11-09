@@ -44,9 +44,12 @@ struct Case {
     bool wrongRestore = false;
     std::string coverage;
     bool restoreAtRoot = false;
+    bool splitRestore = false;
+    bool inferSource = false;
     bool keep = true;
     bool side = false;
     bool beta = false;
+    bool betaAdds = false;
     bool residual = false;
     bool residualSwap = false;
     bool residualAddV2 = false;
@@ -215,12 +218,19 @@ inline ge::GraphPtr Build(const Case& c)
         Describe(mean, statisticShape, computeType);
     }
     if (c.restore != 0 && !c.restoreAtRoot) {
-        for (int i = 0; i < c.restoreDepth; ++i) {
+        const int steps = c.splitRestore ? 1 : c.restoreDepth;
+        for (int i = 0; i < steps; ++i) {
             mean = Restore(builder, mean, c.restore, keep);
-            Describe(mean, c.wrongRestore ? Dims{1, c.dims.front()} : keep, computeType);
+            // An insertion restores one axis per node; only Reshape restores all
+            // axes at once. Keep descriptors faithful to the actual primitives.
+            if (c.restore == 1)
+                statisticShape = keep;
+            else
+                statisticShape.push_back(1);
+            if (c.wrongRestore)
+                statisticShape = {1, c.dims.front()};
+            Describe(mean, statisticShape, computeType);
         }
-        statisticShape = c.wrongRestore ? Dims{1, c.dims.front()} : keep;
-        Describe(mean, statisticShape, computeType);
     }
     auto epsilon = c.dynamicEpsilon ? builder.CreateInput(2, "epsilon", ge::DT_FLOAT, ge::FORMAT_ND, {}) :
                                       Scalar(builder, c.eps, constantType, c.epsilonShape);
@@ -265,13 +275,18 @@ inline ge::GraphPtr Build(const Case& c)
             break;
     }
     Describe(scale, statisticShape, computeType);
-    if (c.restore != 0 && c.restoreAtRoot) {
-        for (int i = 0; i < c.restoreDepth; ++i) {
+    if (c.restore != 0 && (c.restoreAtRoot || c.splitRestore)) {
+        const int steps = c.splitRestore ? c.restoreDepth - 1 : c.restoreDepth;
+        for (int i = 0; i < steps; ++i) {
             scale = Restore(builder, scale, c.restore, keep);
-            Describe(scale, c.wrongRestore ? Dims{1, c.dims.front()} : keep, computeType);
+            if (c.restore == 1)
+                statisticShape = keep;
+            else
+                statisticShape.push_back(1);
+            if (c.wrongRestore)
+                statisticShape = {1, c.dims.front()};
+            Describe(scale, statisticShape, computeType);
         }
-        statisticShape = c.wrongRestore ? Dims{1, c.dims.front()} : keep;
-        Describe(scale, statisticShape, computeType);
     }
     if (c.downcastScale) {
         scale = ge::es::Cast(scale, c.dtype);
@@ -336,7 +351,7 @@ inline ge::GraphPtr Build(const Case& c)
         Describe(y, c.dims, outputDtype);
     }
     if (c.beta) {
-        y = ge::es::Add(y, Scalar(builder, 1.0F, outputDtype));
+        y = c.betaAdds ? ge::es::Adds(y, 1.0F) : ge::es::Add(y, Scalar(builder, 1.0F, outputDtype));
         Describe(y, c.dims, outputDtype);
     }
     std::vector<Tensor> outputs{y};

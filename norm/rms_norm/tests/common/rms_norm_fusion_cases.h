@@ -368,7 +368,7 @@ inline std::vector<Case> ExtendedCases()
             c.restore = 1;
             c.restoreDepth = 4;
         },
-        false, false);
+        true, false);
     add(
         "wrong_restore_shape",
         [](Case& c) {
@@ -439,6 +439,52 @@ inline std::vector<Case> ExtendedCases()
                         c.coverage = "rank/tail/odd_reduction/T0/T3";
                     });
             }
+        }
+    }
+    // K1 must preserve symbolic prefix dimensions through every restore step,
+    // including chains split across scalar epsilon/root operations.
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (int casts = dtype == ge::DT_FLOAT ? 0 : 1; casts <= (dtype == ge::DT_FLOAT ? 0 : 3); ++casts) {
+            const std::string mode = "d" + std::to_string(dtype) + "c" + std::to_string(casts);
+            for (int dynamic = 0; dynamic < 3; ++dynamic)
+                for (int restore = 1; restore <= 4; ++restore) {
+                    // A constant Reshape can infer only one unknown dimension.
+                    if (dynamic == 2 && restore == 1)
+                        continue;
+                    for (int placement = 0; placement < 3; ++placement)
+                        add("k1_chain_" + mode + "_dynamic" + std::to_string(dynamic) + "_restore" +
+                                std::to_string(restore) + "_place" + std::to_string(placement),
+                            [&](Case& c) {
+                                c.dtype = dtype;
+                                c.casts = casts;
+                                c.dims = dynamic == 0 ? Dims{2, 4, 16} :
+                                         dynamic == 1 ? Dims{-1, 4, 16} :
+                                                        Dims{-1, -1, 4, 16};
+                                c.runtimeDims = dynamic == 2 ? Dims{2, 3, 4, 16} : Dims{2, 4, 16};
+                                c.gamma = {4, 16};
+                                c.axes = {-2, -1};
+                                c.tail = 2;
+                                c.restore = restore;
+                                c.restoreDepth = 2;
+                                c.restoreAtRoot = placement == 1;
+                                c.splitRestore = placement == 2;
+                                c.epsilon = placement;
+                                c.root = (restore + placement) % 6;
+                                c.inferSource = true;
+                            });
+                }
+            for (int castsAfter = 0; castsAfter < 3; ++castsAfter)
+                add(
+                    "beta_adds_" + mode + "_casts" + std::to_string(castsAfter),
+                    [&](Case& c) {
+                        c.dtype = dtype;
+                        c.casts = casts;
+                        c.beta = true;
+                        c.betaAdds = true;
+                        c.outputCasts = castsAfter;
+                        c.inferSource = true;
+                    },
+                    false);
         }
     }
     for (auto& c : cases) {

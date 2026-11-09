@@ -194,11 +194,15 @@ bool Integers(const Edge& edge, Dims& values, Match& match)
 
 bool StripRestore(Edge& edge, Match& match)
 {
-    for (size_t count = 0; count < 4; ++count) {
+    std::set<std::string> visited;
+    while (true) {
         const bool tensorAxes = Is(edge, "Reshape", 2) || Is(edge, "ExpandDims", 2);
         const bool attributeAxes = Is(edge, "Unsqueeze", 1) || Is(edge, "UnsqueezeV2", 1);
         if (!tensorAxes && !attributeAxes) {
             return true;
+        }
+        if (!visited.insert(Name(*edge.first)).second) {
+            return false;
         }
         Dims axes;
         if (tensorAxes ? !Integers(Input(edge, 1), axes, match) :
@@ -212,7 +216,6 @@ bool StripRestore(Edge& edge, Match& match)
         }
         edge = Input(edge);
     }
-    return false;
 }
 
 bool Root(Edge edge, bool inverse, Edge& stable, Match& match)
@@ -381,6 +384,79 @@ bool BroadcastScale(const Dims& actual, const Dims& expected)
     return padded == expected;
 }
 
+// Restoring keepdims may take several nodes. Each intermediate keeps the exact
+// non-reduced prefix and contains only trailing singleton reduction dimensions.
+bool PartialKeepdims(const Dims& shape, const Dims& prefix, size_t rank)
+{
+    return shape.size() >= prefix.size() && shape.size() <= rank &&
+           std::equal(prefix.begin(), prefix.end(), shape.begin()) &&
+           std::all_of(shape.begin() + prefix.size(), shape.end(), [](int64_t dim) { return dim == 1; });
+}
+
+bool RestoreShape(const Edge& restore, const Dims& prefix, size_t rank, Match& match)
+{
+    ge::TensorDesc input;
+    ge::TensorDesc output;
+    if (!Describe(Input(restore), input) || !Describe(restore, output) || input.GetDataType() != output.GetDataType() ||
+        input.GetFormat() != output.GetFormat()) {
+        return false;
+    }
+    const auto before = input.GetShape().GetDims();
+    const auto after = output.GetShape().GetDims();
+    if (!PartialKeepdims(before, prefix, rank) || !PartialKeepdims(after, prefix, rank)) {
+        return false;
+    }
+    Dims values;
+    if (Is(restore, "Reshape", 2)) {
+        int64_t axis = 0;
+        int64_t numAxes = -1;
+        if ((restore.first->HasAttr("axis") && restore.first->GetAttr("axis", axis) != ge::GRAPH_SUCCESS) ||
+            (restore.first->HasAttr("num_axes") && restore.first->GetAttr("num_axes", numAxes) != ge::GRAPH_SUCCESS) ||
+            axis != 0 || numAxes != -1 || !Integers(Input(restore, 1), values, match) ||
+            values.size() != after.size()) {
+            return false;
+        }
+        size_t inferred = 0;
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (values[i] == -1) {
+                ++inferred;
+            } else if (values[i] <= 0 || values[i] != after[i]) {
+                return false;
+            }
+        }
+        // Singleton-only reshaping preserves element count symbolically. One
+        // inferred dimension is unambiguous even when the prefix is dynamic.
+        return inferred <= 1;
+    }
+    if (Is(restore, "ExpandDims", 2) ?
+            (!Integers(Input(restore, 1), values, match) || values.size() != 1) :
+            (restore.first->GetAttr(Is(restore, "UnsqueezeV2", 1) ? "axis" : "axes", values) != ge::GRAPH_SUCCESS ||
+             values.empty())) {
+        return false;
+    }
+    if (before.size() + values.size() != after.size()) {
+        return false;
+    }
+    const auto outputRank = static_cast<int64_t>(after.size());
+    for (auto& axis : values) {
+        if (axis < -outputRank || axis >= outputRank) {
+            return false;
+        }
+        if (axis < 0) {
+            axis += outputRank;
+        }
+    }
+    std::sort(values.begin(), values.end());
+    if (std::adjacent_find(values.begin(), values.end()) != values.end()) {
+        return false;
+    }
+    Dims expected = before;
+    for (auto axis : values) {
+        expected.insert(expected.begin() + axis, 1);
+    }
+    return expected == after;
+}
+
 bool Shapes(Match& match)
 {
     ge::TensorDesc x;
@@ -445,22 +521,15 @@ bool Shapes(Match& match)
         !BroadcastScale(scale.GetShape().GetDims(), keep)) {
         return false;
     }
-    // Every restored tensor must be precisely the keepdims representation of the reduction.
     for (const auto& restore : match.restores) {
-        ge::TensorDesc before;
-        ge::TensorDesc after;
-        int64_t beforeSize = 0;
-        int64_t afterSize = 0;
-        if (!Describe(Input(restore), before) || !Describe(restore, after) || before.GetShape().GetDims() != reduced ||
-            after.GetShape().GetDims() != keep || !Product(reduced, beforeSize) || !Product(keep, afterSize) ||
-            beforeSize != afterSize) {
+        if (!RestoreShape(restore, reduced, keep.size(), match)) {
             return false;
         }
     }
     for (const auto& moment : match.moments) {
         ge::TensorDesc desc;
         if (!Describe(moment, desc) || desc.GetDataType() != match.computeType ||
-            (desc.GetShape().GetDims() != keep && desc.GetShape().GetDims() != reduced)) {
+            !PartialKeepdims(desc.GetShape().GetDims(), reduced, keep.size())) {
             return false;
         }
     }
@@ -510,6 +579,11 @@ bool OutputConsumers(const Match& match)
                 return false;
             }
             const auto type = Type(*consumer.first);
+            // Output-side Adds is a scalar beta, also when reached through
+            // Casts. Epsilon Adds is inside the statistical chain, not here.
+            if (type == "Adds") {
+                return false;
+            }
             if (type == "Add" || type == "AddV2") {
                 // T2/T4 round the normalized value before multiplying gamma.
                 // RmsNorm removes that rounding; residual cancellation can

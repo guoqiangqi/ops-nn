@@ -17,6 +17,7 @@
 #include <sstream>
 #include <fstream>
 #include "ge/ge_api.h"
+#include "ge/ge_utils.h"
 #include "../../common/rms_norm_fusion_cases.h"
 
 namespace {
@@ -173,9 +174,54 @@ void CheckExecutionAttributes(const std::string& name, ge::DataType dtype)
     EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
 }
 
+void CheckRestoreAttributes(const Case& c)
+{
+    auto graph = Build(c);
+    ASSERT_NE(graph, nullptr);
+    bool changed = false;
+    for (auto node : graph->GetAllNodes()) {
+        const auto type = Type(node);
+        if (type == "Reshape" && c.name == "restore_guard_partial_reshape") {
+            int64_t axis = 1;
+            ASSERT_EQ(node.SetAttr("axis", axis), ge::GRAPH_SUCCESS);
+        } else if (type == "Reshape" && c.name == "restore_guard_num_axes") {
+            int64_t numAxes = 1;
+            ASSERT_EQ(node.SetAttr("num_axes", numAxes), ge::GRAPH_SUCCESS);
+        } else if (type == "Reshape" || type == "ExpandDims") {
+            auto source = node.GetInDataNodesAndPortIndexs(1).first;
+            ASSERT_NE(source, nullptr);
+            ge::Tensor value;
+            ASSERT_EQ(source->GetAttr("value", value), ge::GRAPH_SUCCESS);
+            Dims bad = type == "ExpandDims" ? Dims{0} : Dims{1, 2};
+            if (c.name == "restore_guard_two_inferred")
+                bad = {-1, -1};
+            ge::Tensor replacement(value.GetTensorDesc(), reinterpret_cast<const uint8_t*>(bad.data()),
+                                   bad.size() * sizeof(int64_t));
+            ASSERT_EQ(source->SetAttr("value", replacement), ge::GRAPH_SUCCESS);
+        } else if (type == "Unsqueeze" || type == "UnsqueezeV2") {
+            Dims bad{0};
+            ASSERT_EQ(node.SetAttr(type == "Unsqueeze" ? "axes" : "axis", bad), ge::GRAPH_SUCCESS);
+        } else {
+            continue;
+        }
+        changed = true;
+    }
+    ASSERT_TRUE(changed);
+    // Descriptors still look like keepdims. The pass must also prove the actual
+    // operator attributes/constant arguments, without changing a rejected graph.
+    const auto before = Snapshot(*graph);
+    ops::RmsNormFusionPass pass;
+    EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
+    EXPECT_EQ(Snapshot(*graph), before);
+}
+
 TEST_P(RmsNormFusionPassTest, Contract)
 {
     const auto& c = GetParam();
+    if (c.name.rfind("restore_guard_", 0) == 0) {
+        CheckRestoreAttributes(c);
+        return;
+    }
     if (c.name.rfind("stream_", 0) == 0) {
         for (const auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
             SCOPED_TRACE(dtype);
@@ -195,6 +241,12 @@ TEST_P(RmsNormFusionPassTest, Contract)
     }
     auto graph = Build(c);
     ASSERT_NE(graph, nullptr);
+    if (c.inferSource) {
+        // These regression graphs must be valid according to the real SDK,
+        // rather than passing solely because the fixture populated descriptors.
+        const std::vector<ge::Shape> inputs{ge::Shape(c.dims), ge::Shape(c.gamma)};
+        ASSERT_EQ(ge::GeUtils::InferShape(*graph, inputs), ge::GRAPH_SUCCESS);
+    }
     const auto originalCount = graph->GetAllNodes().size();
     const auto originalGraph = Snapshot(*graph);
 
@@ -377,6 +429,10 @@ std::vector<Case> Cases()
             c.wrongNormalizedType = true;
         },
         false);
+    for (const auto& name : {"partial_reshape", "num_axes", "reshape_target", "two_inferred"})
+        add(std::string("restore_guard_") + name, [](Case& c) { c.restore = 1; }, false);
+    for (int restore = 2; restore <= 4; ++restore)
+        add("restore_guard_axes_" + std::to_string(restore), [=](Case& c) { c.restore = restore; }, false);
     auto extended = ExtendedUtCases();
     for (auto& c : extended) {
         c.name = "extended_" + c.name;
