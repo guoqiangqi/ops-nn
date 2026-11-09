@@ -75,7 +75,7 @@ public:
     bool CheckShapeInfo();
     bool CheckShapeInfoForN();
     bool CheckShapeInfoForCT();
-    bool CheckDtypeInfo();
+    bool CheckDtypeInfo() const;
     void PrintTilingData() const;
     void TilingDataPrint();
     bool GetMaxTargetLengths();
