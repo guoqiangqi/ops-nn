@@ -106,7 +106,8 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     if constexpr (StaticBf16Bits) {
         // DIST_UNPACK_B16 leaves each BF16 value in the low half of a B32 lane.
         // The previous nonnegative maximum is exactly representable as BF16.
-        AscendC::Reg::ShiftRights(vregBitsMax, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32, 16, maskAll);
+        AscendC::Reg::ShiftRights(vregBitsMax, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32,
+                                  static_cast<int16_t>(16), maskAll);
         AscendC::Reg::Duplicate<uint32_t>(vregBitsMask, 0x7fff, maskAll);
     }
     if constexpr (WriteY) {
@@ -195,8 +196,8 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32_1,
                                                                                  maxAddr + groupIndex);
             if constexpr (StaticBf16Bits) {
-                AscendC::Reg::ShiftRights(vregBitsMax1, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32_1, 16,
-                                          maskAll);
+                AscendC::Reg::ShiftRights(vregBitsMax1, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32_1,
+                                          static_cast<int16_t>(16), maskAll);
             }
             const uint16_t pairedLoops = (fullLoops / 2) * 2;
             for (uint16_t i = 0; i < pairedLoops; i += 2) {
@@ -363,7 +364,8 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
 
     if constexpr (StaticBf16Bits) {
         AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregBitsMax, vregBitsMax, maskAll);
-        AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32, vregBitsMax, 16, maskAll);
+        AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32, vregBitsMax,
+                                 static_cast<int16_t>(16), maskAll);
     }
     if constexpr (ComputeMax) {
         if constexpr (!StaticBf16Bits) {
