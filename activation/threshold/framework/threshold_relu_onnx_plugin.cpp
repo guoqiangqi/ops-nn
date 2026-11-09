@@ -8,29 +8,62 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "nn_onnx_plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "activation/threshold/op_graph/threshold_relu_proto.h"
+
 using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-using OpDesc = std::shared_ptr<ge::OpDesc>;
-static Status ParseParamsThresholdedRelu(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+
+static Status ParseParamsThresholdedRelu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     float alpha = 1.0;
-    for (auto attr : node->attribute()) {
-        if (attr.name() == "alpha") {
-            alpha = attr.f();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    // 迁移前对 alpha 无 type 校验、无 break：任何 name=="alpha" 的属性都参与解析，
+                    // 同名属性重复出现时后出现者生效。
+                    if (attr.value("name", "") == "alpha") {
+                        if (attr.contains("f")) {
+                            std::string alpha_str = attr["f"];
+                            if (!StrToFloat(alpha_str, alpha)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid alpha value: %s", alpha_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，
+                            // 此时 alpha 实际值为 0，不能用默认值 1.0 兜底。
+                            alpha = 0.0f;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("alpha", alpha);
     op_dest.SetAttr("original_type", "ai.onnx::11::ThresholdedRelu");
 
@@ -70,7 +103,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::ThresholdedRelu"), ge::AscendString("ai.onnx::15::ThresholdedRelu"),
                    ge::AscendString("ai.onnx::16::ThresholdedRelu"), ge::AscendString("ai.onnx::17::ThresholdedRelu"),
                    ge::AscendString("ai.onnx::18::ThresholdedRelu")})
-    .ParseParamsFn(ParseParamsThresholdedRelu)
+    .ParseParamsByOperatorFn(ParseParamsThresholdedRelu)
     .ParseOpToGraphFn(ParseOpToThresholdedRelu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

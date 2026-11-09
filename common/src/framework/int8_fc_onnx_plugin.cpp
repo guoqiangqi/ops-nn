@@ -8,39 +8,76 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include <map>
+#include <string>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "quant/ascend_dequant/op_graph/ascend_dequant_proto.h"
 #include "quant/ascend_quant/op_graph/ascend_quant_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-using OpDesc = std::shared_ptr<ge::OpDesc>;
+using json = nlohmann::json;
 
-static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
+// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+static constexpr int32_t ATTR_TYPE_FLOAT = 1;
+static constexpr int32_t ATTR_TYPE_INT = 2;
+
+static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ParseParamsInt8Fc", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     std::map<string, float> scale_map;
     std::map<string, int> offset_map;
-    for (auto& attr : node->attribute()) {
-        if (attr.name().find("scale") != std::string::npos && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale_map[attr.name()] = attr.f();
-        } else if (attr.name().find("zero_point") != std::string::npos &&
-                   attr.type() == ge::onnx::AttributeProto::INT) {
-            offset_map[attr.name()] = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 迁移前逐条扫描全部属性、无 break：同名属性入 std::map 时后者覆盖前者；
+                // 属性 type 与算子声明不符时按缺失处理
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name.find("scale") != std::string::npos && attr_type == ATTR_TYPE_FLOAT) {
+                        // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时取值为 0，不回落默认值
+                        float scale_value = 0.0f;
+                        if (attr.contains("f")) {
+                            std::string scale_str = attr["f"];
+                            if (!StrToFloat(scale_str, scale_value)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s", scale_str.c_str());
+                                return FAILED;
+                            }
+                        }
+                        scale_map[attr_name] = scale_value;
+                    } else if (attr_name.find("zero_point") != std::string::npos && attr_type == ATTR_TYPE_INT) {
+                        // 同 scale：属性在而 "i" 键缺省时取值为 0
+                        offset_map[attr_name] = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
-    int op_input_size = node->input_size();
-    int op_output_size = node->output_size();
+    // 迁移前取 node->input_size()/node->output_size()，解耦后取 op_src 的输入/输出个数
+    int op_input_size = static_cast<int>(GetOnnxInputCount(op_src));
+    int op_output_size = static_cast<int>(GetOnnxOutputCount(op_src));
     op_dest.DynamicInputRegister("x", op_input_size);
     op_dest.DynamicOutputRegister("y", op_output_size);
 
@@ -49,7 +86,12 @@ static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("num_input", op_input_size);
     op_dest.SetAttr("num_output", op_output_size);
 
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
 
     unsigned int s_conter = 0;
     for (auto iter = scale_map.begin(); iter != scale_map.end(); ++iter) {
@@ -139,14 +181,19 @@ static Status ParseOpToGraphInt8Fc(const ge::Operator& op, Graph& graph)
                             .set_attr_sqrt_mode(false)
                             .set_attr_round_mode("Round");
 
-    ge::TensorDesc tensor = ascend_quant.GetOutputDesc(0);
-    tensor.SetOriginFormat(ge::FORMAT_NCHW);
-    tensor.SetFormat(ge::FORMAT_NCHW);
     uint32_t output_idx = 0U;
-    auto ret_y = ascend_quant.UpdateOutputDesc(output_idx, tensor);
-    if (ret_y != ge::GRAPH_SUCCESS) {
-        OP_LOGE("Int8FC", "update quant output format failed.");
-        return FAILED;
+    // 未挂接输出描述时（如裸 Operator）无可改写的描述，跳过
+    if (static_cast<size_t>(output_idx) >= ascend_quant.GetOutputsSize()) {
+        OP_LOGW("Int8FC", "quant op has no output desc, skip update output format.");
+    } else {
+        ge::TensorDesc tensor = ascend_quant.GetOutputDesc(output_idx);
+        tensor.SetOriginFormat(ge::FORMAT_NCHW);
+        tensor.SetFormat(ge::FORMAT_NCHW);
+        auto ret_y = ascend_quant.UpdateOutputDesc(output_idx, tensor);
+        if (ret_y != ge::GRAPH_SUCCESS) {
+            OP_LOGE("Int8FC", "update quant output format failed.");
+            return FAILED;
+        }
     }
     std::vector<std::pair<ge::Operator, std::vector<size_t>>> output_indexs;
 
@@ -160,7 +207,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::Int8FC", "ai.onnx::9::Int8FC", "ai.onnx::10::Int8FC", "ai.onnx::11::Int8FC",
                    "ai.onnx::12::Int8FC", "ai.onnx::13::Int8FC", "ai.onnx::14::Int8FC", "ai.onnx::15::Int8FC",
                    "ai.onnx::16::Int8FC"})
-    .ParseParamsFn(ParseParamsInt8Fc)
+    .ParseParamsByOperatorFn(ParseParamsInt8Fc)
     .ParseOpToGraphFn(ParseOpToGraphInt8Fc)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

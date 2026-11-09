@@ -13,30 +13,61 @@
  * \brief onnx plugin for custom operator npu_lstm
  */
 
-#include "onnx_common.h"
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "rnn/dynamic_rnnv2/op_graph/dynamic_rnnv2_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace {
 const int OUTPUT_SIZE = 8;
-}
-namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+const int32_t ATTR_TYPE_INT = 2;
+} // namespace
 
-static Status ParseParamsNpuLSTMCell(const Message* op_src, ge::Operator& op_dest)
+namespace domi {
+using json = nlohmann::json;
+
+static Status ParseParamsNpuLSTMCell(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     std::string direction = "UNIDIRECTIONAL";
     std::string gate_order = "ifco";
     bool train = false;
     bool flag_bias = true;
 
-    for (auto& attr : node->attribute()) {
-        if (attr.name() == "hasBias" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 0) {
-            flag_bias = false;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 与声明不符时按缺失处理（迁移前 type() != INT 的属性不参与判定）
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    // 迁移前无 break，逐条扫描：任一 hasBias==0 即置 false，其后出现的非零值不再回置 true
+                    if (attr_name == "hasBias" && attr_type == ATTR_TYPE_INT) {
+                        // GE 序列化 attr 时会省略值为 0 的 "i" 字段，此时实际取值为 0
+                        const int64_t has_bias = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
+                        if (has_bias == 0) {
+                            flag_bias = false;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -44,10 +75,16 @@ static Status ParseParamsNpuLSTMCell(const Message* op_src, ge::Operator& op_des
     op_dest.SetAttr("gate_order", gate_order);
     op_dest.SetAttr("is_training", train);
     op_dest.SetAttr("flag_bias", flag_bias);
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("original_type", "npu::1::NPULstmCell");
 
-    auto input_size = node->input_size();
+    // 迁移前取 node->input_size()，解耦后优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
+    auto input_size = static_cast<int>(GetOnnxInputCount(op_src));
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
 
@@ -151,7 +188,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::NPULstmCell"), ge::AscendString("ai.onnx::15::NPULstmCell"),
                    ge::AscendString("ai.onnx::16::NPULstmCell"), ge::AscendString("ai.onnx::17::NPULstmCell"),
                    ge::AscendString("ai.onnx::18::NPULstmCell")})
-    .ParseParamsFn(ParseParamsNpuLSTMCell)
+    .ParseParamsByOperatorFn(ParseParamsNpuLSTMCell)
     .ParseOpToGraphFn(ParseOpToGraphNpuLSTMCell)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

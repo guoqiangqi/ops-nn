@@ -12,22 +12,42 @@
  * \file gather_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 
-static Status ParseParamsGatherElements(const Message* op_src, ge::Operator& op_dest)
+static const int32_t ATTR_TYPE_INT = 2;
+
+static Status ParseParamsGatherElements(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE_FOR_INVALID_GRAPH_NODE(GetOpName(op_dest).c_str(), "Expected an ONNX NodeProto source node.");
-        return FAILED;
-    }
-
     int dim_value = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dim_value = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    // 属性 type 与声明不符（非 INT）时按缺失处理，保留默认值
+                    if (attr.value("type", 0) != ATTR_TYPE_INT) {
+                        continue;
+                    }
+                    if (attr.value("name", "") == "axis") {
+                        // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时 axis 实际值为 0，
+                        // 不能用默认值兜底。
+                        dim_value = attr.contains("i") ? static_cast<int>(attr["i"].get<int64_t>()) : 0;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("dim", dim_value);
@@ -42,6 +62,6 @@ REGISTER_CUSTOM_OP("GatherElements")
                    ge::AscendString("ai.onnx::14::GatherElements"), ge::AscendString("ai.onnx::15::GatherElements"),
                    ge::AscendString("ai.onnx::16::GatherElements"), ge::AscendString("ai.onnx::17::GatherElements"),
                    ge::AscendString("ai.onnx::18::GatherElements")})
-    .ParseParamsFn(ParseParamsGatherElements)
+    .ParseParamsByOperatorFn(ParseParamsGatherElements)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

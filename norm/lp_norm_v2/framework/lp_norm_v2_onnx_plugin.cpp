@@ -12,7 +12,13 @@
  * \file lp_normalization_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "nn_onnx_plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "nlohmann/json.hpp"
+#include "stub_ops.h"
 #include "norm/lp_norm_v2/op_graph/lp_norm_v2_proto.h"
 
 using namespace std;
@@ -20,14 +26,12 @@ using namespace ge;
 using ge::Operator;
 
 namespace domi {
-static Status parse_params_lp_normalization(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+using json = nlohmann::json;
 
+static const int32_t ATTR_TYPE_INT = 2;
+
+static Status parse_params_lp_normalization(const ge::Operator& op_src, ge::Operator& op_dest)
+{
     // 1.add dynamic input and out
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
@@ -36,16 +40,40 @@ static Status parse_params_lp_normalization(const Message* op_src, ge::Operator&
     // 3.set attrs
     int axis = -1;
     int p = 2;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis = static_cast<int>(attr.i());
-        } else if (attr.name() == "p" && attr.type() == ge::onnx::AttributeProto::INT) {
-            p = static_cast<int>(attr.i());
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 与算子声明不符（非 INT）时按缺失处理，保留默认值
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name == "axis" && attr_type == ATTR_TYPE_INT) {
+                        // GE 序列化 attr 时会省略值为 0 的 "i" 字段，此时取值为 0，不回落默认值 -1
+                        axis = attr.contains("i") ? static_cast<int>(attr["i"].get<int64_t>()) : 0;
+                    } else if (attr_name == "p" && attr_type == ATTR_TYPE_INT) {
+                        // 同 axis：属性在而 "i" 键缺省时取值为 0，不回落默认值 2
+                        p = attr.contains("i") ? static_cast<int>(attr["i"].get<int64_t>()) : 0;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("p", p);
     op_dest.SetAttr("axis", axis);
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     return SUCCESS;
 }
 
@@ -93,7 +121,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::13::LpNormalization"), ge::AscendString("ai.onnx::14::LpNormalization"),
                    ge::AscendString("ai.onnx::15::LpNormalization"), ge::AscendString("ai.onnx::16::LpNormalization"),
                    ge::AscendString("ai.onnx::17::LpNormalization"), ge::AscendString("ai.onnx::18::LpNormalization")})
-    .ParseParamsFn(parse_params_lp_normalization)
+    .ParseParamsByOperatorFn(parse_params_lp_normalization)
     .ParseOpToGraphFn(parse_op_to_graph_lp_normalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -173,6 +173,12 @@ class OpDependenciesParser:
             op_name = plugin_file.name[: -len("_onnx_plugin.cpp")]
             if op_name not in self.all_ops:
                 framework_only_ops.add(op_name)
+        repo_root = Path(build_path).resolve().parent
+        experimental_plugin_pattern = "experimental/*/*/framework/*_onnx_plugin.cpp"
+        for plugin_file in repo_root.glob(experimental_plugin_pattern):
+            op_name = plugin_file.parent.parent.name
+            if op_name not in self.all_ops:
+                framework_only_ops.add(op_name)
         return framework_only_ops
 
     def get_dependencies_by_ops(self, ops):
