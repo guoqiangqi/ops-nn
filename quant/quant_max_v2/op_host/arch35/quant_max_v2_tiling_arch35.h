@@ -48,6 +48,8 @@ protected:
     void CalcTilingKey();
     ge::graphStatus CalcUbFactor();
     ge::graphStatus WriteTilingData();
+    template <uint64_t QuantMode, uint64_t HasGroup>
+    ge::graphStatus WriteSelectedTilingData();
 
 private:
     gert::TilingContext* context_ = nullptr;

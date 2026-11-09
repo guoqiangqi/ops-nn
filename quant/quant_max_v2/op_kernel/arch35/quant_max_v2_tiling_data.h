@@ -17,8 +17,21 @@
 #define _QUANT_MAX_V2_TILING_DATA_H_
 #include <cstdint>
 
-class QuantMaxV2TilingData {
-public:
+template <uint64_t QuantMode, uint64_t HasGroup>
+struct QuantMaxV2TilingData;
+
+template <>
+struct QuantMaxV2TilingData<0, 0> {
+    int64_t totalCoreNum;
+    int64_t actualCoreNum;
+    int64_t blockTailCoreNum;
+    int64_t blockFactor;
+    int64_t blockTailFactor;
+    int64_t ubFactor;
+};
+
+template <>
+struct QuantMaxV2TilingData<0, 1> {
     int64_t totalCoreNum;
     int64_t actualCoreNum;
     int64_t blockTailCoreNum;
@@ -27,8 +40,17 @@ public:
     int64_t ubFactor;
     int64_t dim1;
     int64_t numGroups;
+};
+
+template <>
+struct QuantMaxV2TilingData<1, 0> {
+    int64_t totalCoreNum;
+    int64_t actualCoreNum;
+    int64_t blockTailCoreNum;
+    int64_t blockFactor;
+    int64_t blockTailFactor;
+    int64_t ubFactor;
     float dstTypeMax;
-    // Shape-only dynamic per-tensor schedule. Group paths do not consume these.
     int64_t tensorBlockLoopNum;
     int64_t tensorBlockLoopTail;
     int64_t tensorBlockTileCount;
@@ -38,5 +60,27 @@ public:
     int64_t tensorTailCoreStart;
     int64_t tensorBf16TileMaxBufferSize;
 };
+
+template <>
+struct QuantMaxV2TilingData<1, 1> {
+    int64_t totalCoreNum;
+    int64_t actualCoreNum;
+    int64_t blockTailCoreNum;
+    int64_t blockFactor;
+    int64_t blockTailFactor;
+    int64_t ubFactor;
+    int64_t dim1;
+    int64_t numGroups;
+    float dstTypeMax;
+};
+
+using QuantMaxV2StaticTensorTilingData = QuantMaxV2TilingData<0, 0>;
+static_assert(sizeof(QuantMaxV2StaticTensorTilingData) == 48, "Unexpected tiling layout");
+using QuantMaxV2StaticGroupTilingData = QuantMaxV2TilingData<0, 1>;
+static_assert(sizeof(QuantMaxV2StaticGroupTilingData) == 64, "Unexpected tiling layout");
+using QuantMaxV2DynamicTensorTilingData = QuantMaxV2TilingData<1, 0>;
+static_assert(sizeof(QuantMaxV2DynamicTensorTilingData) == 120, "Unexpected tiling layout");
+using QuantMaxV2DynamicGroupTilingData = QuantMaxV2TilingData<1, 1>;
+static_assert(sizeof(QuantMaxV2DynamicGroupTilingData) == 72, "Unexpected tiling layout");
 
 #endif // _QUANT_MAX_V2_TILING_DATA_H_

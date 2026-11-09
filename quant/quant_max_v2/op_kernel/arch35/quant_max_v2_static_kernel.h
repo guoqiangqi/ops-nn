@@ -20,7 +20,7 @@ namespace NsQuantMaxV2 {
 // always reduce and emit it. The hierarchical path (N-1) performs its own
 // second SyncAll inside MergeAmax.
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void RunStaticGroupKernel(const QuantMaxV2TilingData* tilingData, GM_ADDR x, GM_ADDR scale,
+__aicore__ inline void RunStaticGroupKernel(const QuantMaxV2TilingData<0, 1>* tilingData, GM_ADDR x, GM_ADDR scale,
                                             GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                             GM_ADDR workspace)
 {
@@ -33,7 +33,7 @@ __aicore__ inline void RunStaticGroupKernel(const QuantMaxV2TilingData* tilingDa
 
 // Scene 2: static per-tensor (xScale, no groupList).
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void RunStaticTensorKernel(const QuantMaxV2TilingData* tilingData, GM_ADDR x, GM_ADDR scale,
+__aicore__ inline void RunStaticTensorKernel(const QuantMaxV2TilingData<0, 0>* tilingData, GM_ADDR x, GM_ADDR scale,
                                              GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                              GM_ADDR workspace)
 {
