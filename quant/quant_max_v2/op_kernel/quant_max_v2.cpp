@@ -24,7 +24,30 @@ template <uint64_t RoundMode, uint64_t QuantMode, uint64_t HasGroup>
 __global__ __aicore__ void quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                         GM_ADDR yScale, GM_ADDR workspace, GM_ADDR tiling)
 {
-    // Diagnostic ablation only: keep the launch ABI and task type, execute no operator work.
+    int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     REGISTER_TILING_DEFAULT(QuantMaxV2TilingData);
+    GET_TILING_DATA_WITH_STRUCT(QuantMaxV2TilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
+    if constexpr (QuantMode == TPL_QUANT_MODE_DYNAMIC) {
+        if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
+            RunDynamicGroupKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
+                                                               usrWorkspace);
+        } else {
+            static_assert(HasGroup == TPL_GROUP_MODE_TENSOR, "Unsupported group mode");
+            RunDynamicTensorKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
+                                                                usrWorkspace);
+        }
+    } else {
+        static_assert(QuantMode == TPL_QUANT_MODE_STATIC, "Unsupported quantization mode");
+        if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
+            RunStaticGroupKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
+                                                              usrWorkspace);
+        } else {
+            static_assert(HasGroup == TPL_GROUP_MODE_TENSOR, "Unsupported group mode");
+            RunStaticTensorKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
+                                                               usrWorkspace);
+        }
+    }
+    SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 }
