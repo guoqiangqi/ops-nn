@@ -246,8 +246,6 @@ def batch_norm_grad_v3_kernel_golden(
         xhat = (xc - mu) * rstd
         dx = dyc * rstd * w.reshape(shape)
     dx = np.moveaxis(dx, 1, axis)
-    dweight = (dyc * xhat).sum(axis=red)
-    dbias = dyc.sum(axis=red)
     out_dtypes = kwargs.get("output_dtypes") or ()
     dy_dtype = str(np.asarray(dy).dtype)
 
@@ -256,6 +254,14 @@ def batch_norm_grad_v3_kernel_golden(
             return str(out_dtypes[i])
         return dy_dtype
 
+    if not is_training:
+        # 推理态 kernel（apt.cpp 两个 INFER 分支）只写 dx，dweight/dbias 输出地址根本没传入，
+        # 缓冲保持框架初值；TTK 只有 golden=None 才跳过比较（comparison.validate_outputs:
+        # golden None → SUPPRESSED+PASS）。这里必须返回 None，否则拿未写缓冲做逐元素比较
+        # 会产生假失败（review bartonfang 2026-11-06 20:35）。
+        return [_kernel_cast(dx, _dt(0)), None, None]
+    dweight = (dyc * xhat).sum(axis=red)
+    dbias = dyc.sum(axis=red)
     values = (dx, dweight, dbias)
     return [_kernel_cast(v, _dt(i)) for i, v in enumerate(values)]
 

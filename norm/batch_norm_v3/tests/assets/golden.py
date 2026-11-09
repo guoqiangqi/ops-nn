@@ -129,9 +129,13 @@ def batch_norm_v3_golden(
         y = (xf - mean) * rstd * w.reshape(shape) + b.reshape(shape)
         rm_out = rm
         rv_out = rv
-        # kernel 推理通路不写出这两路；golden 给出推理实际使用的统计量，比较器不应据此判定。
-        save_mean = numpy.asarray(running_mean, dtype=numpy.float64)
-        save_rstd = 1.0 / numpy.sqrt(rv + float(epsilon))
+        # kernel 推理通路（apt.cpp INFER 分支）只写 y，running_mean/running_var 为原地输出
+        # （output_inplace_indexes=(None,3,4,None,None)，缓冲仍为输入值，照常比较）；
+        # save_mean/save_rstd 不写、缓冲保持框架初值，TTK 只有 golden=None 才跳过
+        # （comparison.validate_outputs: SUPPRESSED+PASS），故推理态返回 None
+        # （review bartonfang 2026-11-06 20:35）。
+        save_mean = None
+        save_rstd = None
     y = numpy.moveaxis(y, 1, axis)
     out_dtypes = kwargs.get("output_dtypes") or ()
 
@@ -144,8 +148,8 @@ def batch_norm_v3_golden(
         _cast(y, _dt(0, orig["x"])),
         _cast(rm_out, _dt(1, orig["running"])),
         _cast(rv_out, _dt(2, orig["running"])),
-        _cast(save_mean, _dt(3, "float32")),
-        _cast(save_rstd, _dt(4, "float32")),
+        None if save_mean is None else _cast(save_mean, _dt(3, "float32")),
+        None if save_rstd is None else _cast(save_rstd, _dt(4, "float32")),
     ]
 
 
