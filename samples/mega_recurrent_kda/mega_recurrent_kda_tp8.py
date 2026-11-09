@@ -2394,9 +2394,10 @@ class S4ProjectionSchedule(_ProjectionScheduleOperations):
 class S4AuxiliarySchedule:
     """计算 Beta 并融合 Fa/Fb，避免 beta 重排和 Fa 经 GM 中转。"""
 
-    def __init__(self, heads):
+    def __init__(self, heads, pipelined=False):
         self.heads = heads
         self.beta_width = 16
+        self.pipelined = pipelined
 
     @jit
     def beta_panel(self, beta, x, weight, group, rows, policy):
@@ -2421,7 +2422,12 @@ class S4AuxiliarySchedule:
     def split_decay(self, decay, beta, fa, x, wa, wb, wbeta, rows, policy):
         """让 Beta 与 Fa 共用任务池，再按行组与 head 分散 Fb。"""
         groups = x.shape[0] // rows
-        for task in range(get_block_idx(), 2 * groups, get_block_num()):
+        rank = get_block_idx()
+        if const_expr(self.pipelined):
+            qkv_groups = x.shape[0] // TILE
+            offset = (qkv_groups * self.heads) % get_block_num()
+            rank = (rank - offset + get_block_num()) % get_block_num()
+        for task in range(rank, 2 * groups, get_block_num()):
             if task < groups:
                 self.beta_panel(beta, x, wbeta, task, rows, policy)
             else:
@@ -2456,7 +2462,9 @@ class S4AuxiliarySchedule:
     @jit
     def execute(self, decay, beta, fa, x, wa, wb, wbeta, rows, policy):
         # 完整行块较多时，让原先串行的 Fb head 在 AIC 间并行。
-        if get_block_num() == 32 and rows == TILE and x.shape[0] >= 2 * TILE:
+        if const_expr(self.pipelined):
+            self.split_decay(decay, beta, fa, x, wa, wb, wbeta, rows // 2, policy)
+        elif get_block_num() == 32 and rows == TILE and x.shape[0] >= 2 * TILE:
             self.split_decay(decay, beta, fa, x, wa, wb, wbeta, rows, policy)
         else:
             self.execute_fused(decay, beta, x, wa, wb, wbeta, rows, policy)
@@ -2502,13 +2510,53 @@ class S4BackendSchedule:
             stage.project(out, gated, weight, self.heads, chunk)
 
 
+class S4PipelinedBackendSchedule(S4BackendSchedule):
+    """按完整行块发布输出投影，并预取下一项递推状态。"""
+
+    @jit
+    def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
+        recurrent = RecurrentStage(128, self.heads, Schedule(), state_buffer_depth=2)
+        output_gate = OutputGateStage()
+        stage = S4OutputProjectionStage(rows, self.heads)
+        stage.weight_l2_cache_ctl = policy
+        recurrent.load_gate_params(alog, bias)
+        output_gate.load_gamma(gamma)
+        first = get_block_idx() * 2 + get_subblock_id()
+        stride = 2 * get_block_num()
+        batch = replay_u.indices.shape[0]
+        total = batch * self.heads
+        if first < total:
+            prefetch_recurrent_item(recurrent, output_gate, q, k, v, decay, gate, beta,
+                first, batch, 4, self.heads, 128)
+            prefetch_checkpoint_state(recurrent, initial, replay_k, replay_decay,
+                first, batch, 4, self.heads, 128)
+        # 每个完整发布块对应一组连续 batch，AIV 可在 Cube 投影时递推下一组。
+        chunk_items = rows // S4_SEQUENCE_LENGTH * self.heads
+        for slot in range(ceil_div(total, stride)):
+            item = slot * stride + first
+            if item < total:
+                run_recurrent_wave(recurrent, output_gate, q, k, v, decay, gate, beta,
+                    initial, replay_u, replay_k, replay_decay, item, item + 1, batch, 4,
+                    self.heads, 128, scale, lower, eps, defer_final_snapshot=True,
+                    first_inputs_prefetched=True, first_state_prefetched=True,
+                    next_item_stride=stride, checkpoint_prefetched=True)
+            ready_before = slot * stride // chunk_items
+            ready_after = ((slot + 1) * stride if (slot + 1) * stride < total else total) // chunk_items
+            if ready_after > ready_before:
+                publish_vector_grid_to_cube(3, 4, ack_flag=5)
+                for chunk in range(ready_before, ready_after):
+                    stage.project(out, q, wo, self.heads, chunk)
+                cube_sync_all()
+        global_sync_all()
+
+
 class S4MultiCoreSchedule(_S4StagedPipeline):
     """通用 S4 融合，支持 TP4/8/16 和 8/16/24/28/32 AIC。"""
 
-    def __init__(self, heads):
+    def __init__(self, heads, pipelined=False):
         self.main = S4ProjectionSchedule(heads)
-        self.auxiliary = S4AuxiliarySchedule(heads)
-        self.backend = S4BackendSchedule(heads)
+        self.auxiliary = S4AuxiliarySchedule(heads, pipelined=pipelined)
+        self.backend = S4PipelinedBackendSchedule(heads) if pipelined else S4BackendSchedule(heads)
 
 
 class _Core32ProjectionSchedule(_ProjectionScheduleOperations):
@@ -3541,11 +3589,12 @@ def plan_s4(model_batch, tp, cores):
     width = 384
     if total_rows >= 512 and total_rows % 256 == 0:
         main_rows, width = 256, 256
-    if cores == 32 and model_batch == 16:
-        main_rows, width = 128, 384
     template = 0
-    if cores == 32 and model_batch <= 2:
-        main_rows, width, template = total_rows, 128, 1
+    if cores == 32:
+        if model_batch <= 2:
+            main_rows, width, template = total_rows, 128, 1
+        elif model_batch in (8, 16):
+            main_rows, width, template = 128, 384, 2
 
     return dict(main_rows=main_rows, width=width,
         policy=4 if total_rows <= 128 else 0, template=template)
@@ -3561,6 +3610,7 @@ class TPOptimizedKernel:
         else:
             self.stage = S4MultiCoreSchedule(HEADS)
             self.parallel = S4ParallelSchedule()
+            self.pipelined = S4MultiCoreSchedule(HEADS, pipelined=True)
 
     @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp8',
         op_type='MegaRecurrentKDA', outputs=('out','replay_u','replay_k','replay_decay'), inouts=('conv',)))
@@ -3582,6 +3632,10 @@ class TPOptimizedKernel:
             output_rows = main_rows if main_rows <= 128 else 128
             if selector == 1:
                 self.parallel.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                    gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                    scale,lower,eps,main_rows,width,policy,output_rows)
+            elif selector == 2:
+                self.pipelined.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
                     gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
                     scale,lower,eps,main_rows,width,policy,output_rows)
             else:
