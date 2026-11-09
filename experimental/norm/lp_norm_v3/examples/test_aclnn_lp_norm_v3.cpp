@@ -336,8 +336,8 @@ int VerifyResult(const std::vector<float>& goldenData, const std::vector<int64_t
 
     // 3. 打印验证结果
     LOG_PRINT("=== %s Result Verification ===", dataTypeStr.c_str());
-    LOG_PRINT("Max Error: %.6f", maxError);
-    LOG_PRINT("Avg Error: %.6f", avgError);
+    LOG_PRINT("Max Diff: %.6f", maxError);
+    LOG_PRINT("Avg Diff: %.6f", avgError);
 
     // 4. 精度校验
     const float errorThreshold = (std::is_same<T, float>::value) ? 1e-5f : 1e-3f;
