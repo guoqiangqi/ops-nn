@@ -6,7 +6,7 @@ English | [简体中文](./README.md)
 
 | Product                                                     | Support |
 | :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR&950DT products</term>                   |    √     |
+| <term>Ascend 950PR&950DT products</term>                   |    ×     |
 | <term>Atlas A3 products</term>|    √     |
 | <term>Atlas A2 products</term> |    √     |
 | <term>Atlas 200I/500 A2 inference products</term>                  |    √     |
@@ -70,7 +70,7 @@ English | [简体中文](./README.md)
       <td>Input</td>
       <td>Input <code>x</code> in the formula, serving as the update base value.</td>
       <td>[N, d1, ..., d(D-1)], supporting 1 to 8 dimensions.</td>
-      <td>FLOAT16, FLOAT, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, COMPLEX32, COMPLEX64</td>
+      <td>FLOAT16, FLOAT, INT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -86,7 +86,7 @@ English | [简体中文](./README.md)
       <td>Input</td>
       <td>Input <code>v</code> in the formula, representing the update values added to the target rows; its data type must be the same as that of <code>x</code>.</td>
       <td>[K, d1, ..., d(D-1)], supporting 1 to 8 dimensions, and the number of dimensions must be the same as that of x.</td>
-      <td>FLOAT16, FLOAT, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, COMPLEX32, COMPLEX64</td>
+      <td>FLOAT16, FLOAT, INT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -94,7 +94,7 @@ English | [简体中文](./README.md)
       <td>Output</td>
       <td>Output <code>y</code> in the formula, with the same shape and data type as <code>x</code>; the interface does not declare storage sharing with <code>x</code>.</td>
       <td>Same as x, supporting 1 to 8 dimensions.</td>
-      <td>FLOAT16, FLOAT, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, COMPLEX32, COMPLEX64</td>
+      <td>FLOAT16, FLOAT, INT32</td>
       <td>ND</td>
     </tr>
   </tbody>
@@ -109,13 +109,6 @@ English | [简体中文](./README.md)
 - When multiple indices correspond to the same target row, the output content is undefined, and the accumulation order, determinism, or specific values are not guaranteed.
 - Integer addition does not provide saturation operation guarantees, and callers should not rely on the results after integer overflow.
 - This operator does not provide an aclnn single-operator interface and supports only GE graph-mode invocation. The existing same-named `aclnnInplaceAdd` performs the element-wise or broadcast computation `self += alpha * other`, which differs from the indexed row update semantics of this operator, so the two cannot be mixed.
-- <term>Ascend 950PR&950DT products</term>:
-  - Data types: `x`, `v`, and `y` support FLOAT16, FLOAT, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, COMPLEX32, and COMPLEX64.
-  - Input scenario: `indices` supports runtime input or compile-time constant.
-  - Shape capability: static shapes, dynamic shapes, and dynamic ranks are supported, with ND input -> ND output.
-  - Index rule: when $N>0$, the target row is determined by $row_j=((indices_j \bmod N)+N)\bmod N$.
-  - Empty tensors: $K=0$ is supported; when $N=0$, $K=0$ is required, and when any trailing dimension is 0, the output is empty.
-  - Scale limits: $N$ and $K$ do not exceed the maximum value of INT32; the trailing dimension sizes, tensor element counts, total processing scale, and byte sizes must be representable in INT64.
 - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>, <term>Atlas 200I/500 A2 inference products</term>, and <term>Atlas inference products</term>:
   - Data types: `x`, `v`, and `y` support FLOAT16, FLOAT, and INT32.
   - Input scenario: `indices` supports runtime input or compile-time constant.
@@ -130,4 +123,4 @@ English | [简体中文](./README.md)
 
 | Invocation method | Sample code | Description |
 | :------- | :------- | :--- |
-| GE graph mode | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | Invokes the InplaceAdd operator by building a graph through the [operator IR](op_graph/inplace_add_proto.h), and supports FLOAT, FLOAT16, BFLOAT16, INT8, UINT8, and INT32 inputs. |
+| GE graph mode | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | Invokes the InplaceAdd operator by building a graph through the [operator IR](op_graph/inplace_add_proto.h). |

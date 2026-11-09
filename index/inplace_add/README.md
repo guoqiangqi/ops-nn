@@ -4,7 +4,7 @@
 
 | 产品                                                     | 是否支持 |
 | :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR&950DT系列产品</term>                   |    √     |
+| <term>Ascend 950PR&950DT系列产品</term>                   |    ×     |
 | <term>Atlas A3系列产品</term>|    √     |
 | <term>Atlas A2系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2推理产品</term>                  |    √     |
@@ -68,7 +68,7 @@
       <td>输入</td>
       <td>公式中的输入<code>x</code>，作为更新基值。</td>
       <td>[N, d1, ..., d(D-1)]，支持1～8维。</td>
-      <td>FLOAT16、FLOAT、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、COMPLEX32、COMPLEX64</td>
+      <td>FLOAT16、FLOAT、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -84,7 +84,7 @@
       <td>输入</td>
       <td>公式中的输入<code>v</code>，表示加到目标行上的更新值，数据类型必须与<code>x</code>相同。</td>
       <td>[K, d1, ..., d(D-1)]，支持1～8维，维度数必须与x相同。</td>
-      <td>FLOAT16、FLOAT、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、COMPLEX32、COMPLEX64</td>
+      <td>FLOAT16、FLOAT、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -92,7 +92,7 @@
       <td>输出</td>
       <td>公式中的输出<code>y</code>，shape和数据类型与<code>x</code>相同；接口不声明与<code>x</code>共享存储。</td>
       <td>与x相同，支持1～8维。</td>
-      <td>FLOAT16、FLOAT、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、COMPLEX32、COMPLEX64</td>
+      <td>FLOAT16、FLOAT、INT32</td>
       <td>ND</td>
     </tr>
   </tbody>
@@ -107,13 +107,6 @@
 - 当多个索引对应同一目标行时，输出内容未定义，不保证累加顺序、确定性或具体数值。
 - 整数加法不提供饱和运算保证，调用方不应依赖整数溢出后的结果。
 - 本算子不提供aclnn单算子接口，仅支持GE图模式调用。现有同名`aclnnInplaceAdd`执行的是逐元素或Broadcast计算`self += alpha * other`，与本算子的按索引行更新语义不同，不能混用。
-- <term>Ascend 950PR&950DT系列产品</term>：
-  - 数据类型：`x`、`v`、`y`支持FLOAT16、FLOAT、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、COMPLEX32、COMPLEX64。
-  - 输入场景：`indices`支持运行期输入或编译期常量。
-  - shape能力：支持静态shape、动态shape和动态Rank，输入ND->输出ND。
-  - 索引规则：当$N>0$时，按$row_j=((indices_j \bmod N)+N)\bmod N$确定目标行。
-  - 空Tensor：支持$K=0$；当$N=0$时要求$K=0$，当任一尾维为0时输出为空。
-  - 规模限制：$N$和$K$不超过INT32最大值；尾维大小、张量元素数、合计处理规模及字节大小必须在INT64可表示范围内。
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>：
   - 数据类型：`x`、`v`、`y`支持FLOAT16、FLOAT、INT32。
   - 输入场景：`indices`支持运行期输入或编译期常量。
@@ -128,4 +121,4 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :------- | :------- | :--- |
-| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构图方式调用InplaceAdd算子，支持FLOAT、FLOAT16、BFLOAT16、INT8、UINT8、INT32输入。 |
+| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构图方式调用InplaceAdd算子。 |
