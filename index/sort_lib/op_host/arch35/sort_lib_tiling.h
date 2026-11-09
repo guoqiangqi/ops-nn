@@ -173,6 +173,11 @@ inline bool TrySingleCore(SortTilingResult& r, int64_t totalElements, uint32_t u
         static_cast<uint64_t>(totalElements) > static_cast<uint64_t>(std::numeric_limits<uint32_t>::max())) {
         return false;
     }
+    // Reject a single-core candidate before narrowing byte counts to uint32_t.
+    // This also avoids querying the Sort API with a shape that cannot fit in UB.
+    if (static_cast<uint64_t>(totalElements) > usableUb / (2ULL * dtypeSize + indexSize)) {
+        return false;
+    }
     uint32_t n = static_cast<uint32_t>(totalElements);
     uint32_t xUbSize = static_cast<uint32_t>(
         AlignUp(static_cast<int64_t>(n) * dtypeSize, static_cast<int64_t>(blockUbSize)));
@@ -295,7 +300,13 @@ inline SortTilingResult SortTilingCompute(int64_t totalElements, int64_t coreCou
         return r;
     }
 
-    uint32_t tileCount = static_cast<uint32_t>(detail::CeilDiv(totalElements, static_cast<int64_t>(numTileData)));
+    const uint64_t tiles = static_cast<uint64_t>(totalElements) / numTileData +
+                           (static_cast<uint64_t>(totalElements) % numTileData != 0);
+    if (tiles > std::numeric_limits<uint32_t>::max()) {
+        r.errCode = SORT_TILING_ERR_UB_INSUFFICIENT;
+        return r;
+    }
+    uint32_t tileCount = static_cast<uint32_t>(tiles);
     uint32_t activeCores = static_cast<uint32_t>((coreCount < tileCount) ? coreCount : tileCount);
 
     r.workspaceBytes = detail::ComputeWorkspaceBytes(totalElements, tileCount, numTileData, dtypeSize, counterSize,

@@ -43,6 +43,46 @@ struct IndexPutV2SimdTilingData {
     int64_t indexedStrides[8] = {0};
 };
 
+// This POD is shared verbatim by host and device. All offsets are user-workspace byte offsets.
+struct IndexPutV2GlobalSortTilingData {
+    int64_t m = 0;
+    int64_t a = 0;
+    int64_t selfNumel = 0;
+    int64_t valueNumel = 0;
+    int64_t indexedValueStride = 0;
+    int64_t indexedSize[8] = {};
+    int64_t indexedSelfStride[8] = {};
+    int64_t sliceSize[8] = {};
+    int64_t sliceSelfStride[8] = {};
+    int64_t sliceValueStride[8] = {};
+    uint64_t wsLinear = 0;
+    uint64_t wsSorted = 0;
+    uint64_t wsPerm = 0;
+    uint64_t wsEdgeMeta = 0;
+    uint64_t wsEdgeSum = 0;
+    uint64_t edgeSlotPitch = 0;
+    uint64_t userWorkspaceBytes = 0;
+    uint32_t indexedDims = 0;
+    uint32_t sliceDims = 0;
+    uint32_t rows = 1;
+    uint32_t cols = 1;
+    uint32_t keyBytes = 4;
+    uint32_t permBytes = 4;
+    uint32_t numTileData = 0;
+    uint32_t tileCount = 0;
+    uint32_t activeCores = 0;
+    uint32_t tmpUbSize = 0;
+    uint32_t isSingleCore = 1;
+    uint32_t indicesFactor = 1;
+    uint32_t ubFactor = 1;
+    uint32_t reserved = 0;
+    int64_t rowBlockFactor = 0;
+    int64_t rowTailBlockFactor = 0;
+    int64_t colBlockFactor = 0;
+    int64_t colTailBlockFactor = 0;
+};
+static_assert(sizeof(IndexPutV2GlobalSortTilingData) % 8 == 0, "tiling ABI must be 64-bit aligned");
+
 } // namespace IndexPutV2
 
 #endif // _INDEX_PUT_V2_TILING_DATA_H_

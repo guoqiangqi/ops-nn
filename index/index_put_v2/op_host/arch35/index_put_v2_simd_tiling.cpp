@@ -201,7 +201,7 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 
 uint64_t IndexPutV2SimdTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, static_cast<uint64_t>(accumulateMode_), 0);
+    return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, static_cast<uint64_t>(accumulateMode_), 0, 0);
 }
 
 std::set<int64_t> IndexListFactors(int64_t usedCoreNum)
