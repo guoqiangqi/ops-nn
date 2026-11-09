@@ -295,7 +295,7 @@ TEST_F(AInplaceSubFusionPassTest, inplaceSubFusionBf16Ascend910_93UnsupportedFai
     EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));
 }
 
-TEST_F(AInplaceSubFusionPassTest, native950PreservesAllDataDtypes)
+TEST_F(AInplaceSubFusionPassTest, inplaceSub950DtypeMatrix)
 {
     SetPlatform("Ascend950");
     const std::vector<DataType> dtypes = {
@@ -307,14 +307,16 @@ TEST_F(AInplaceSubFusionPassTest, native950PreservesAllDataDtypes)
         auto graph = BuildTestGraph(dtype, {4, 8}, {2}, {2, 8});
         CustomPassContext passContext;
         OPS::NN::AInplaceSubFusionPass pass;
-        EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-        EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));
-        EXPECT_FALSE(FindNodeByType(graph, "TensorMove"));
-        EXPECT_FALSE(FindNodeByType(graph, "ScatterSub"));
+        const bool shouldFuse = dtype == DT_FLOAT16 || dtype == DT_FLOAT || dtype == DT_INT32 || dtype == DT_INT8 ||
+                                dtype == DT_UINT8 || dtype == DT_BF16;
+        EXPECT_EQ(pass.Run(graph, passContext), shouldFuse ? SUCCESS : GRAPH_NOT_CHANGED);
+        EXPECT_EQ(FindNodeByType(graph, "InplaceSub"), !shouldFuse);
+        EXPECT_EQ(FindNodeByType(graph, "TensorMove"), shouldFuse);
+        EXPECT_EQ(FindNodeByType(graph, "ScatterSub"), shouldFuse);
     }
 }
 
-TEST_F(AInplaceSubFusionPassTest, native950PreservesDynamicAndEmptyShapes)
+TEST_F(AInplaceSubFusionPassTest, inplaceSub950DynamicAndEmptyShapes)
 {
     SetPlatform("Ascend950");
     const std::vector<std::vector<int64_t>> shapes = {{-2}, {-1, 8}, {0, 8}, {4, 0, 3}};
@@ -327,8 +329,9 @@ TEST_F(AInplaceSubFusionPassTest, native950PreservesDynamicAndEmptyShapes)
         auto graph = BuildTestGraph(DT_FLOAT, shape, {0}, updatesShape);
         CustomPassContext passContext;
         OPS::NN::AInplaceSubFusionPass pass;
-        EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-        EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));
-        EXPECT_FALSE(FindNodeByType(graph, "ScatterSub"));
+        EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+        EXPECT_FALSE(FindNodeByType(graph, "InplaceSub"));
+        EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
+        EXPECT_TRUE(FindNodeByType(graph, "ScatterSub"));
     }
 }

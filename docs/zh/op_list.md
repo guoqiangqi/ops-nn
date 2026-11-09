@@ -2061,7 +2061,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/inplace_sub/README.md">inplace_sub</a></td>
-    <td>✓</td>
+    <td>✗</td>
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>

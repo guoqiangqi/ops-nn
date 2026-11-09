@@ -25,7 +25,6 @@
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
-#include "common/inc/op_host/npu_arch_util.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
@@ -38,7 +37,8 @@ namespace {
 const std::string kPassName = "AInplaceAddFusionPass";
 const char* kInplaceAddType = "InplaceAdd";
 const char* kNotSupportSoc = "Ascend310";
-const char* kNativeInplaceAddSoc = "Ascend950";
+const char* kNativeInplaceAddSoc = "Ascend350";
+const char* kAscend950Soc = "Ascend950";
 const char* kAscend910Soc = "Ascend910";
 const int64_t kCaptureInplaceAdd = 0L;
 const int32_t kInplaceAddInputNum = 3;
@@ -70,12 +70,14 @@ CustomPassStage GetInplaceAddPassStage()
 #endif
 }
 
-// The legacy ScatterAdd implementation supports float/int32 on Ascend910 and
-// additionally supports float16 on the other products served by this pass.
+// Match ScatterAdd's data types without widening the contract on older products.
 bool IsSupportedDataDtype(const DataType dtype, const std::string& soc)
 {
     static const std::initializer_list<DataType> kCommonDataDtypes = {DT_FLOAT, DT_INT32};
     if (std::find(kCommonDataDtypes.begin(), kCommonDataDtypes.end(), dtype) != kCommonDataDtypes.end()) {
+        return true;
+    }
+    if (soc == kAscend950Soc && (dtype == DT_BF16 || dtype == DT_INT8 || dtype == DT_UINT8)) {
         return true;
     }
     return soc != kAscend910Soc && dtype == DT_FLOAT16;
@@ -100,8 +102,8 @@ std::string GetCurrentSocVersion()
     return platformInfo.str_info.short_soc_version;
 }
 
-// Ascend310 does not support the legacy lowering. Ascend950 and Ascend960DT provide a native InplaceAdd
-// implementation, so their graphs must keep the original node and dispatch to the native binary.
+// Ascend310 does not support this lowering. Ascend350 and Ascend960DT retain the native implementation.
+// Route by the compilation target, independently of the local runtime architecture.
 bool IsSupportSoc()
 {
     const std::string curSoc = GetCurrentSocVersion();
@@ -110,7 +112,7 @@ bool IsSupportSoc()
         return false;
     }
     OPS_LOG_D(kPassName.c_str(), "cur_soc is %s", curSoc.c_str());
-    if (curSoc == kNotSupportSoc || curSoc == kNativeInplaceAddSoc || ops::IsDav3510Arch() || curSoc == "Ascend960DT") {
+    if (curSoc == kNotSupportSoc || curSoc == kNativeInplaceAddSoc || curSoc == "Ascend960DT") {
         OPS_LOG_D(kPassName.c_str(), "cur_soc %s does not use the legacy fusion.", curSoc.c_str());
         return false;
     }
@@ -212,7 +214,7 @@ bool AInplaceAddFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
         return false;
     }
 
-    // Keep the legacy lowering for older supported products; Ascend950 uses the native InplaceAdd binary.
+    // Preserve native dispatch only on products that still provide it.
     if (!IsSupportSoc()) {
         return false;
     }
