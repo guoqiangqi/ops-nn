@@ -40,17 +40,8 @@ __global__ __aicore__ void quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupL
         op.EmitYScale();
     } else {
         op.Process();
-        if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
-            SyncAll();
-            if (op.UsesWholeGroupSchedule()) {
-                op.MergeOwnedGroup();
-            } else {
-                op.MergeAmax();
-            }
-        } else {
-            SyncAll();
-            op.MergeAmax();
-        }
+        SyncAll();
+        op.MergeAmax();
     }
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 }
