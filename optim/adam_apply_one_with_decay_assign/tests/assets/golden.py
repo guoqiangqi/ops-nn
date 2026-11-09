@@ -122,7 +122,11 @@ def _np_to_torch(x):
     import numpy as np
     import torch
 
-    arr = np.ascontiguousarray(x)
+    # np.ascontiguousarray would promote shape () to (1,), turning a scalar
+    # carrier into a one-element vector; a 0-d array is contiguous already.
+    arr = np.asarray(x)
+    if not arr.flags["C_CONTIGUOUS"]:
+        arr = arr.copy(order="C")
     if arr.dtype.name == "bfloat16":
         return torch.from_numpy(arr.view("int16")).view(torch.bfloat16)
     return torch.from_numpy(arr)
@@ -381,4 +385,23 @@ if __name__ == "__main__":
     assert np.array_equal(out[2], ref), (
         f"promoted golden downcast to FP32: {out[2]} != {ref}"
     )
+    # Rank regression (review): a 0-d carrier must stay 0-d on every leg.
+    # np.ascontiguousarray promotes shape () to (1,), which would silently turn
+    # a scalar state into a one-element vector in the numpy->torch bridge.
+    _s0 = [np.array(0.5, np.float32) for _ in range(11)]
+    _o0 = adam_apply_one_with_decay_assign_golden(*_s0)
+    assert all(_o.shape == () for _o in _o0), (
+        f"0-d carrier promoted to {[_o.shape for _o in _o0]}"
+    )
+    _t0 = _AdamApplyOneWithDecayAssignTorchCompose()(*_s0)
+    assert all(tuple(_t.shape) == () for _t in _t0), (
+        "torch leg promoted the 0-d carrier"
+    )
+    _s1 = [np.array([0.5], np.float32) for _ in range(11)]
+    _o1 = adam_apply_one_with_decay_assign_golden(*_s1)
+    assert all(_o.shape == (1,) for _o in _o1), "(1,) carrier lost its rank"
+    assert all(np.array_equal(_a.reshape(1), _b) for _a, _b in zip(_o0, _o1)), (
+        "0-d and (1,) carriers disagree"
+    )
+
     print("adam_apply_one_with_decay_assign_golden promote self-smoke OK")

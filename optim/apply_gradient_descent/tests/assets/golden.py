@@ -113,7 +113,11 @@ def _np_to_torch(x):
     """numpy ndarray -> torch tensor, bit-exact (bfloat16 via int16 bit view)."""
     import torch
 
-    arr = np.ascontiguousarray(x)
+    # np.ascontiguousarray would promote shape () to (1,), turning a scalar
+    # carrier into a one-element vector; a 0-d array is contiguous already.
+    arr = np.asarray(x)
+    if not arr.flags["C_CONTIGUOUS"]:
+        arr = arr.copy(order="C")
     bf16 = _bf16_dtype(arr.dtype)
     if bf16 is not None:
         if arr.dtype != bf16:
@@ -365,6 +369,24 @@ if __name__ == "__main__":
     assert np.array_equal(out64, ref64), (
         f"promoted golden downcast to FP32: {out64} != {ref64}"
     )
+
+    # Rank regression (review): a 0-d carrier must stay 0-d on every leg.
+    # np.ascontiguousarray promotes shape () to (1,), which would silently turn
+    # a scalar var into a one-element vector in the numpy->torch bridge.
+    _v0 = np.array(1.0, "float32")
+    _a0 = np.array(0.5, "float32")
+    _d0 = np.array(2.0, "float32")
+    _o0 = apply_gradient_descent_golden(_v0, _a0, _d0)[0]
+    assert _o0.shape == (), f"0-d carrier promoted to {_o0.shape}"
+    assert tuple(_ApplyGradientDescentTorchCompose()(_v0, _a0, _d0)[0].shape) == (), (
+        "torch leg promoted the 0-d carrier"
+    )
+    assert tuple(_ApplyGradientDescentTfCompose()(_v0, _a0, _d0)[0].shape) == (), (
+        "tf leg promoted the 0-d carrier"
+    )
+    _o1 = apply_gradient_descent_golden(np.array([1.0], "float32"), _a0, _d0)[0]
+    assert _o1.shape == (1,), "(1,) carrier lost its rank"
+    assert np.array_equal(_o0.reshape(1), _o1), "0-d and (1,) carriers disagree"
 
     print("apply_gradient_descent golden self-smoke OK")
 

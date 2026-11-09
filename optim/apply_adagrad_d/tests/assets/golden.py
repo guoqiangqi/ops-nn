@@ -248,7 +248,11 @@ def _np_to_torch(x):
     """numpy ndarray -> torch tensor, bit-exact (bfloat16 via int16 bit view)."""
     import torch
 
-    arr = np.ascontiguousarray(x)
+    # np.ascontiguousarray would promote shape () to (1,), turning a scalar
+    # carrier into a one-element vector; a 0-d array is contiguous already.
+    arr = np.asarray(x)
+    if not arr.flags["C_CONTIGUOUS"]:
+        arr = arr.copy(order="C")
     if _bf16_dtype(arr.dtype) is not None:
         return torch.from_numpy(arr.view(np.int16)).view(torch.bfloat16)
     return torch.from_numpy(arr)
@@ -462,6 +466,24 @@ if __name__ == "__main__":
     # Eager execution of the host process is untouched by the v1 sessions — this
     # is the regression the previous disable_v2_behavior() revision caused.
     assert tf_mod.executing_eagerly(), "global eager mode was disabled"
+
+    # Rank regression (review): a 0-d carrier must stay 0-d on every leg.
+    # np.ascontiguousarray promotes shape () to (1,), which would silently turn
+    # a scalar state into a one-element vector in the numpy->torch bridge.
+    _z = [np.array(_x, "float32") for _x in (1.0, 2.0, 0.5, 0.25)]
+    _o0 = apply_adagrad_d_golden(*_z)
+    assert [_o.shape for _o in _o0] == [(), ()], (
+        f"0-d carrier promoted to {[_o.shape for _o in _o0]}"
+    )
+    assert [tuple(_t.shape) for _t in _ApplyAdagradDTorchCompose()(*_z)] == [(), ()], (
+        "torch leg promoted the 0-d carrier"
+    )
+    _v = [np.array([_x], "float32") for _x in (1.0, 2.0, 0.5, 0.25)]
+    _o1 = apply_adagrad_d_golden(*_v)
+    assert [_o.shape for _o in _o1] == [(1,), (1,)], "(1,) carrier lost its rank"
+    assert all(np.array_equal(_a.reshape(1), _b) for _a, _b in zip(_o0, _o1)), (
+        "0-d and (1,) carriers disagree"
+    )
 
     print("apply_adagrad_d golden self-smoke OK")
 

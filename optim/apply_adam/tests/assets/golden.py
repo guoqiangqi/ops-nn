@@ -333,6 +333,22 @@ def _adam_formula(
     return var - lr_hat * num / (eps + sqrt(v_new)), m_new, v_new
 
 
+def _torch_scalar(t):
+    """Single-element coefficient -> 0-d tensor (device and dtype untouched).
+
+    ApplyAdamTiling::CheckIsScalar accepts any shape holding one element and the
+    kernel reads a single value, so a (1, 1) coefficient must not broadcast the
+    rank of the result; reshaping the result afterwards would only mask it.
+    """
+    if t.dim() == 0:
+        return t
+    if t.numel() != 1:
+        raise ValueError(
+            f"ApplyAdam scalar input must hold one element, got shape {tuple(t.shape)}"
+        )
+    return t.reshape(())
+
+
 class _ApplyAdamTorchCompose:
     """torch third-party provider (spec-mode class form).
 
@@ -364,17 +380,20 @@ class _ApplyAdamTorchCompose:
             t = x if isinstance(x, torch.Tensor) else _np_to_torch(np.asarray(x))
             return t if t.dtype == torch.float64 else t.to(torch.float32)
 
+        def s32(x):
+            return _torch_scalar(f32(x))
+
         out_dtype = (var if isinstance(var, torch.Tensor) else _np_to_torch(var)).dtype
         var_out, _, _ = _adam_formula(
             f32(var),
             f32(m),
             f32(v),
-            f32(beta1_power),
-            f32(beta2_power),
-            f32(lr),
-            f32(beta1),
-            f32(beta2),
-            f32(epsilon),
+            s32(beta1_power),
+            s32(beta2_power),
+            s32(lr),
+            s32(beta1),
+            s32(beta2),
+            s32(epsilon),
             f32(grad),
             bool(use_nesterov),
             torch.sqrt,
@@ -391,6 +410,23 @@ def _tf_native_f32(tf, x):
 def _tf_native_state_dtype(tf, x):
     """Dtype of a TF tensor / numpy carrier, read natively (no host copy)."""
     return x.dtype if tf.is_tensor(x) else tf.convert_to_tensor(np.asarray(x)).dtype
+
+
+def _tf_scalar_f32(tf, x):
+    """FP32 cast of a single-element coefficient, with its rank dropped to 0.
+
+    TF counterpart of ``_torch_scalar``: keeps the tensor on its own device and
+    stops a (1, 1) coefficient from broadcasting the result's rank.
+    """
+    t = _tf_native_f32(tf, x)
+    if t.shape.rank == 0:
+        return t
+    num = t.shape.num_elements()
+    if num is not None and num != 1:
+        raise ValueError(
+            f"ApplyAdam scalar input must hold one element, got shape {tuple(t.shape)}"
+        )
+    return tf.reshape(t, [])
 
 
 class _ApplyAdamTfCompose:
@@ -424,12 +460,12 @@ class _ApplyAdamTfCompose:
             _tf_native_f32(tf, var),
             _tf_native_f32(tf, m),
             _tf_native_f32(tf, v),
-            _tf_native_f32(tf, beta1_power),
-            _tf_native_f32(tf, beta2_power),
-            _tf_native_f32(tf, lr),
-            _tf_native_f32(tf, beta1),
-            _tf_native_f32(tf, beta2),
-            _tf_native_f32(tf, epsilon),
+            _tf_scalar_f32(tf, beta1_power),
+            _tf_scalar_f32(tf, beta2_power),
+            _tf_scalar_f32(tf, lr),
+            _tf_scalar_f32(tf, beta1),
+            _tf_scalar_f32(tf, beta2),
+            _tf_scalar_f32(tf, epsilon),
             _tf_native_f32(tf, grad),
             bool(use_nesterov),
             tf.sqrt,
@@ -468,6 +504,9 @@ class _ApplyAdamAclnnTorchCompose:
             t = x if isinstance(x, torch.Tensor) else _np_to_torch(np.asarray(x))
             return t.to(torch.float32)
 
+        def s32(x):
+            return _torch_scalar(f32(x))
+
         out_dtype = (
             varRef if isinstance(varRef, torch.Tensor) else _np_to_torch(varRef)
         ).dtype
@@ -475,12 +514,12 @@ class _ApplyAdamAclnnTorchCompose:
             f32(varRef),
             f32(m),
             f32(v),
-            f32(beta1Power),
-            f32(beta2Power),
-            f32(lr),
-            f32(beta1),
-            f32(beta2),
-            f32(epsilon),
+            s32(beta1Power),
+            s32(beta2Power),
+            s32(lr),
+            s32(beta1),
+            s32(beta2),
+            s32(epsilon),
             f32(grad),
             bool(useNesterov),
             torch.sqrt,
@@ -513,12 +552,12 @@ class _ApplyAdamAclnnTfCompose:
             _tf_native_f32(tf, varRef),
             _tf_native_f32(tf, m),
             _tf_native_f32(tf, v),
-            _tf_native_f32(tf, beta1Power),
-            _tf_native_f32(tf, beta2Power),
-            _tf_native_f32(tf, lr),
-            _tf_native_f32(tf, beta1),
-            _tf_native_f32(tf, beta2),
-            _tf_native_f32(tf, epsilon),
+            _tf_scalar_f32(tf, beta1Power),
+            _tf_scalar_f32(tf, beta2Power),
+            _tf_scalar_f32(tf, lr),
+            _tf_scalar_f32(tf, beta1),
+            _tf_scalar_f32(tf, beta2),
+            _tf_scalar_f32(tf, epsilon),
             _tf_native_f32(tf, grad),
             bool(useNesterov),
             tf.sqrt,
@@ -559,16 +598,19 @@ class _ApplyAdamE2ETorchCompose:
             t = x if isinstance(x, torch.Tensor) else _np_to_torch(np.asarray(x))
             return t.to(torch.float32)
 
+        def s32(x):
+            return _torch_scalar(f32(x))
+
         outs = _adam_formula(
             f32(var),
             f32(m),
             f32(v),
-            f32(beta1_power),
-            f32(beta2_power),
-            f32(lr),
-            f32(beta1),
-            f32(beta2),
-            f32(epsilon),
+            s32(beta1_power),
+            s32(beta2_power),
+            s32(lr),
+            s32(beta1),
+            s32(beta2),
+            s32(epsilon),
             f32(grad),
             bool(use_nesterov),
             torch.sqrt,
@@ -607,12 +649,12 @@ class _ApplyAdamE2ETfCompose:
             _tf_native_f32(tf, var),
             _tf_native_f32(tf, m),
             _tf_native_f32(tf, v),
-            _tf_native_f32(tf, beta1_power),
-            _tf_native_f32(tf, beta2_power),
-            _tf_native_f32(tf, lr),
-            _tf_native_f32(tf, beta1),
-            _tf_native_f32(tf, beta2),
-            _tf_native_f32(tf, epsilon),
+            _tf_scalar_f32(tf, beta1_power),
+            _tf_scalar_f32(tf, beta2_power),
+            _tf_scalar_f32(tf, lr),
+            _tf_scalar_f32(tf, beta1),
+            _tf_scalar_f32(tf, beta2),
+            _tf_scalar_f32(tf, epsilon),
             _tf_native_f32(tf, grad),
             bool(use_nesterov),
             tf.sqrt,
@@ -970,6 +1012,55 @@ if __name__ == "__main__":
         assert isinstance(_v, str) and _v in globals(), f"bad __spec__ entry {_k}"
 
     _provider_binding_selftest()
+    # Scalar-contract regression (review): ApplyAdamTiling::CheckIsScalar accepts
+    # any shape holding one element, so (), (1,) and (1, 1) coefficients must all
+    # produce a var-shaped result on every leg — a (1, 1) coefficient broadcasting
+    # var (2,) into (1, 2) is a shape regression a flattened comparison would miss.
+    _cs = (0.9, 0.999, 0.01, 0.9, 0.999, 1e-8)
+    _sv = np.array([1.0, 2.0], np.float32)
+    _sm = np.array([0.1, 0.2], np.float32)
+    _svv = np.array([0.3, 0.4], np.float32)
+    _sg = np.array([0.5, 0.6], np.float32)
+    _ref = apply_adam_golden(_sv, _sm, _svv, *[np.float32(_c) for _c in _cs], _sg)
+    for _shape in ((), (1,), (1, 1)):
+        _co = [np.full(_shape, _c, np.float32) for _c in _cs]
+        _g = apply_adam_golden(_sv, _sm, _svv, *_co, _sg)
+        assert _g.shape == _sv.shape, (
+            f"golden shape {_g.shape} for coefficient {_shape}"
+        )
+        _legs = (
+            ("kernel/torch", _ApplyAdamTorchCompose()(_sv, _sm, _svv, *_co, _sg)),
+            ("kernel/tf", _ApplyAdamTfCompose()(_sv, _sm, _svv, *_co, _sg)),
+            ("aclnn/torch", _ApplyAdamAclnnTorchCompose()(_sv, _sm, _svv, *_co, _sg)),
+            ("aclnn/tf", _ApplyAdamAclnnTfCompose()(_sv, _sm, _svv, *_co, _sg)),
+            ("e2e/torch", _ApplyAdamE2ETorchCompose()(*_co, _sg, out=(_sv, _sm, _svv))),
+            ("e2e/tf", _ApplyAdamE2ETfCompose()(*_co, _sg, out=(_sv, _sm, _svv))),
+        )
+        for _name, _outs in _legs:
+            for _o in _outs:
+                assert tuple(_o.shape) == _sv.shape, (
+                    f"{_name}: coefficient {_shape} broadcast var into {tuple(_o.shape)}"
+                )
+            assert np.allclose(_outs[0].numpy(), _ref, rtol=1e-6, atol=1e-7), (
+                f"{_name}: value mismatch for coefficient {_shape}"
+            )
+
+    # a coefficient that is not single-element is rejected, never broadcast
+    try:
+        _ApplyAdamTorchCompose()(
+            _sv, _sm, _svv, *[np.full((2,), _c, np.float32) for _c in _cs], _sg
+        )
+        raise AssertionError("multi-element coefficient must be rejected")
+    except ValueError:
+        pass
+
+    # 0-d state keeps rank 0 even when the coefficients arrive as (1, 1)
+    _z = np.array(1.0, np.float32)
+    _c11 = [np.full((1, 1), _c, np.float32) for _c in _cs]
+    assert tuple(_ApplyAdamTorchCompose()(_z, _z, _z, *_c11, _z)[0].shape) == (), (
+        "0-d state promoted by a (1, 1) coefficient"
+    )
+
     print("apply_adam golden self-smoke OK")
 
 

@@ -157,6 +157,24 @@ def _benchmark_apply_adam_w(
         # Promote-aware: keep a promoted float64 reference exact.
         return t if t.dtype == torch.float64 else t.to(torch.float32)
 
+    def scalar32(x):
+        """Read one of the seven coefficients as a 0-d tensor.
+
+        ApplyAdamWTiling::CheckIsScalar accepts any shape holding a single
+        element and the kernel reads one value, so a (1, 1) carrier must not
+        broadcast the rank of var/m/v. max_grad_norm is not in this set: it is
+        shape-checked against var and stays element-wise.
+        """
+        t = f32(x)
+        if t is None or t.dim() == 0:
+            return t
+        if t.numel() != 1:
+            raise ValueError(
+                "ApplyAdamW scalar input must hold one element, got shape "
+                f"{tuple(t.shape)}"
+            )
+        return t.reshape(())
+
     var_f, m_f, v_f, grad_f, mgn_f = (
         f32(var),
         f32(m),
@@ -165,13 +183,13 @@ def _benchmark_apply_adam_w(
         f32(max_grad_norm),
     )
     b1p, b2p, lr_f, wd_f, b1_f, b2_f, eps_f = (
-        f32(beta1_power),
-        f32(beta2_power),
-        f32(lr),
-        f32(weight_decay),
-        f32(beta1),
-        f32(beta2),
-        f32(epsilon),
+        scalar32(beta1_power),
+        scalar32(beta2_power),
+        scalar32(lr),
+        scalar32(weight_decay),
+        scalar32(beta1),
+        scalar32(beta2),
+        scalar32(epsilon),
     )
 
     g = -grad_f if maximize else grad_f
@@ -619,4 +637,62 @@ def _provider_binding_selftest():
 
 
 if __name__ == "__main__":
+    import numpy as np
+
     _provider_binding_selftest()
+
+    # Scalar-contract regression (review): ApplyAdamWTiling::CheckIsScalar accepts
+    # any shape holding one element, so (), (1,) and (1, 1) coefficients must all
+    # produce var-shaped states on the golden and on every third-party leg — a
+    # (1, 1) coefficient broadcasting var (2,) into (1, 2) is a shape regression a
+    # flattened comparison would miss.
+    _cs = (0.9, 0.999, 0.01, 0.0, 0.9, 0.999, 1e-8)
+    _sv = np.array([1.0, 2.0], np.float32)
+    _sm = np.array([0.1, 0.2], np.float32)
+    _svv = np.array([0.3, 0.4], np.float32)
+    _sg = np.array([0.5, 0.6], np.float32)
+    _ref = apply_adam_w_golden(_sv, _sm, _svv, *[np.float32(_c) for _c in _cs], _sg)
+    for _shape in ((), (1,), (1, 1)):
+        _co = [np.full(_shape, _c, np.float32) for _c in _cs]
+        _g = apply_adam_w_golden(_sv, _sm, _svv, *_co, _sg)
+        assert [_o.shape for _o in _g] == [_sv.shape] * 3, (
+            f"golden shapes {[_o.shape for _o in _g]} for coefficient {_shape}"
+        )
+        assert all(np.array_equal(_a, _b) for _a, _b in zip(_g, _ref)), (
+            f"golden value mismatch for coefficient {_shape}"
+        )
+        _legs = (
+            ("kernel/torch", _ApplyAdamWTorchCompose()(_sv, _sm, _svv, *_co, _sg)),
+            ("aclnn/torch", _ApplyAdamWAclnnTorchCompose()(_sv, _sm, _svv, *_co, _sg)),
+            (
+                "e2e/torch",
+                _ApplyAdamWE2ETorchCompose()(*_co, _sg, out=(_sv, _sm, _svv)),
+            ),
+        )
+        for _name, _outs in _legs:
+            assert [tuple(_o.shape) for _o in _outs] == [_sv.shape] * 3, (
+                f"{_name}: coefficient {_shape} broadcast var into "
+                f"{[tuple(_o.shape) for _o in _outs]}"
+            )
+            assert all(
+                np.allclose(_o.numpy(), _b, rtol=1e-6, atol=1e-7)
+                for _o, _b in zip(_outs, _ref)
+            ), f"{_name}: value mismatch for coefficient {_shape}"
+
+    # a coefficient that is not single-element is rejected, never broadcast
+    try:
+        apply_adam_w_golden(
+            _sv, _sm, _svv, *[np.full((2,), _c, np.float32) for _c in _cs], _sg
+        )
+        raise AssertionError("multi-element coefficient must be rejected")
+    except ValueError:
+        pass
+
+    # 0-d state keeps rank 0 even when the coefficients arrive as (1, 1)
+    _z = np.array(1.0, np.float32)
+    _c11 = [np.full((1, 1), _c, np.float32) for _c in _cs]
+    assert [_o.shape for _o in apply_adam_w_golden(_z, _z, _z, *_c11, _z)] == [
+        ()
+    ] * 3, "0-d state promoted by a (1, 1) coefficient"
+
+    print("apply_adam_w golden self-smoke OK")

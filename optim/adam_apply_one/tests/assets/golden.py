@@ -118,7 +118,11 @@ def _np_to_torch(x):
     import numpy as np
     import torch
 
-    arr = np.ascontiguousarray(x)
+    # np.ascontiguousarray would promote shape () to (1,), turning a scalar
+    # carrier into a one-element vector; a 0-d array is contiguous already.
+    arr = np.asarray(x)
+    if not arr.flags["C_CONTIGUOUS"]:
+        arr = arr.copy(order="C")
     if arr.dtype.name == "bfloat16":
         return torch.from_numpy(arr.view("int16")).view(torch.bfloat16)
     return torch.from_numpy(arr)
@@ -351,6 +355,46 @@ class AdamApplyOneKernelSpec:
     golden = staticmethod(adam_apply_one_golden)
     third_party = {"torch": _AdamApplyOneTorchCompose}
     tolerance = _TOLERANCE
+
+
+if __name__ == "__main__":
+    import numpy as np
+
+    # Rank regression (review): a 0-d carrier must stay 0-d on every leg.
+    # np.ascontiguousarray promotes shape () to (1,), which would silently turn
+    # a scalar state into a one-element vector in the numpy->torch bridge.
+    _VALS = (0.5, 1.0, 2.0, 3.0, 0.1, 0.9, 0.1, 0.999, 0.001, 1e-8)
+    for _dt in ("float32", "float16"):
+        _s0 = [np.array(_x, _dt) for _x in _VALS]
+        _o0 = adam_apply_one_golden(*_s0)
+        assert [_o.shape for _o in _o0] == [(), (), ()], (
+            f"{_dt} 0-d carrier promoted to {[_o.shape for _o in _o0]}"
+        )
+        assert all(_o.dtype == np.dtype(_dt) for _o in _o0), f"{_dt} 0-d dtype"
+        _t0 = _AdamApplyOneTorchCompose()(*_s0)
+        assert [tuple(_t.shape) for _t in _t0] == [(), (), ()], (
+            f"{_dt} torch leg promoted the 0-d carrier"
+        )
+        _s1 = [np.array([_x], _dt) for _x in _VALS]
+        _o1 = adam_apply_one_golden(*_s1)
+        assert [_o.shape for _o in _o1] == [(1,), (1,), (1,)], f"{_dt} (1,) carrier"
+        assert all(np.array_equal(_a.reshape(1), _b) for _a, _b in zip(_o0, _o1)), (
+            f"{_dt} 0-d and (1,) carriers disagree"
+        )
+
+    try:
+        import ml_dtypes
+
+        _sb = [np.array(_x, ml_dtypes.bfloat16) for _x in _VALS]
+        _ob = adam_apply_one_golden(*_sb)
+        assert [_o.shape for _o in _ob] == [(), (), ()], "bf16 0-d carrier promoted"
+        assert all(_o.dtype == np.dtype(ml_dtypes.bfloat16) for _o in _ob), (
+            "bf16 0-d dtype"
+        )
+    except ImportError:
+        pass
+
+    print("adam_apply_one golden self-smoke OK")
 
 
 # 通路交付情况
