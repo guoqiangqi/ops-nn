@@ -8,10 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file quant_max_v2_common.h
- * \brief QuantMaxV2 kernel base
- */
+// QuantMaxV2 公共定义及类型转换配置。
 
 #ifndef QUANT_MAX_V2_COMMON_H
 #define QUANT_MAX_V2_COMMON_H
@@ -19,19 +16,17 @@
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #include "op_kernel/platform_util.h"
-#include "quant_max_v2_struct.h"
+#include "quant_max_v2_tiling_key.h"
 
 namespace NsQuantMaxV2 {
 using namespace AscendC;
 using namespace Ops::Base;
 
-// Keep the verified reciprocal experiment available to both schedules.
-// Adjacent package measurements did not show a consistent overall gain.
+// 原分核与轮转分核共用的倒数实验；相邻复测未见稳定收益，默认关闭。
 constexpr bool QUANT_MAX_V2_USE_RECIPROCAL_DIVISION = false;
 
-// Host computes floor(2^32 / divisor). For a 32-bit nonnegative numerator,
-// multiply-high underestimates floor(n / divisor) by at most one. Correcting
-// the remainder therefore preserves exact offsets, including tile boundaries.
+// Host 预计算 floor(2^32 / divisor)。对非负 32 位分子，乘法高位得到的商最多少 1；通过余数修正，保持 tile 和 offset
+// 精确。
 __aicore__ inline int64_t QuantMaxExactDivide(int64_t numerator, int64_t divisor, uint32_t reciprocal)
 {
     if constexpr (!QUANT_MAX_V2_USE_RECIPROCAL_DIVISION) {
@@ -54,8 +49,7 @@ public:
     __aicore__ inline QuantMaxV2Base(){};
 
 protected:
-    // Cast traits are consumed by the free __simd_vf__ functions, which cannot
-    // reach protected members, so they must stay public.
+    // 独立 VF 函数需要访问类型转换配置，因此这些常量保持公开。
 public:
     constexpr static AscendC::Reg::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,

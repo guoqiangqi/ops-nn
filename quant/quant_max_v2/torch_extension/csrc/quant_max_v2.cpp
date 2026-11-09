@@ -39,9 +39,7 @@ std::tuple<at::Tensor, c10::optional<at::Tensor>, at::Tensor> QuantMax(const at:
     if (hasGroup) {
         TORCH_CHECK(groupList->device() == x.device() && groupList->scalar_type() == at::kLong && groupList->dim() == 1,
                     "groupList must be int64 [num_groups] on the same NPU");
-        // Element values (non-decreasing / in-range / last == rows) are a caller
-        // input contract by design and are intentionally NOT validated here —
-        // same as V1. No synchronous D2H copy on this path.
+        // 边界单调、范围和末尾行号由调用方保证，与 V1 一致；此处不引入同步 D2H 检查。
     }
     TORCH_CHECK(dstType == 34 || dstType == 35 || dstType == 36, "unsupported dstType");
     TORCH_CHECK(
@@ -54,11 +52,9 @@ std::tuple<at::Tensor, c10::optional<at::Tensor>, at::Tensor> QuantMax(const at:
                                                   at::ScalarType::Float8_e4m3fn;
     const aclDataType aclYDtype = dstType == 34 ? ACL_HIFLOAT8 : dstType == 35 ? ACL_FLOAT8_E5M2 : ACL_FLOAT8_E4M3FN;
     at::Tensor y = at::empty(x.sizes(), x.options().dtype(yDtype));
-    // amax is a mandatory output with shape [num_groups].
+    // amax 为必选输出，形状为 [num_groups]。
     at::Tensor amax = at::empty({groups}, x.options());
-    // Dynamic: y_scale [num_groups] is produced. Static: the aclnn call passes
-    // nullptr and the caller-facing result is a shape-[0] placeholder (design
-    // contract); the kernel never writes y_scale in static mode.
+    // 动态输出 [num_groups] 的 y_scale；静态 ACLNN 传 nullptr，对外返回形状 [0] 的占位张量，kernel 不写 y_scale。
     at::Tensor yScaleOut = hasScale ? at::empty({0}, x.options().dtype(at::kFloat)) :
                                       at::empty({groups}, x.options().dtype(at::kFloat));
     c10::optional<at::Tensor> yScaleArg = hasScale ? c10::nullopt : c10::optional<at::Tensor>(yScaleOut);

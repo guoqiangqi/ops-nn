@@ -8,18 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * @file quant_max_v2_infershape.cpp
- * @brief QuantMaxV2 shape and dtype inference
- *
- * Shape inference:
- * - Output y: same shape as input x
- * - Output amax: shape [numGroupsLocal]
- *
- * Dtype inference:
- * - Output y: determined by dst_type attribute (34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN)
- * - Output amax: same dtype as input x
- */
+// QuantMaxV2 形状推导：y 与 x 同形，amax 为 [numGroupsLocal]；输出类型推导在 op_graph 注册。
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
@@ -69,9 +58,7 @@ static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
     }
 
     const gert::Shape* groupListShape = context->GetOptionalInputShape(INPUT_GROUP_LIST_INDEX);
-    // group_list drives the amax/y_scale output dims, so its rank and dim0
-    // must be validated here (TOPK-7) with the same contract as tiling's
-    // CheckShape: rank 1 and dim0 either dynamic (-1) or in [1, 384].
+    // group_list 决定 amax/y_scale 的形状，维数必须为 1；第 0 维为动态值 -1 或位于 [1, 384]，与 tiling 的约束一致。
     if (groupListShape != nullptr) {
         if (groupListShape->GetDimNum() != 1) {
             OP_LOGE("QuantMaxV2", "group_list must be rank one, got rank %zu.", groupListShape->GetDimNum());
@@ -84,7 +71,7 @@ static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
         }
     }
 
-    // Validate the y/amax output shapes.
+    // 校验 y 和 amax 的输出形状。
     gert::Shape* outputYShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     if (outputYShape == nullptr) {
         OP_LOGE("QuantMaxV2", "InferShape got nullptr y output shape.");
@@ -92,7 +79,7 @@ static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
     }
     *outputYShape = *inputXShape;
 
-    // amax is a mandatory output: always [numGroups] ([1] for per-tensor).
+    // amax 必选，形状为 [numGroups]；不分组时为 [1]。
     gert::Shape* outputAmaxShape = context->GetOutputShape(OUTPUT_AMAX_INDEX);
     auto numGroupsLocal = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
     if (outputAmaxShape == nullptr) {
@@ -103,8 +90,7 @@ static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
     outputAmaxShape->SetDim(0, numGroupsLocal);
 
     gert::Shape* outputYScaleShape = context->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
-    // y_scale is optional: static quantization leaves it unconnected, so the
-    // shape pointer may be null and only the dynamic path materializes it.
+    // y_scale 可选；静态模式的形状指针可以为空，动态模式才生成该输出。
     if (outputYScaleShape != nullptr) {
         outputYScaleShape->SetDimNum(1);
         outputYScaleShape->SetDim(0, context->GetOptionalInputShape(INPUT_SCALE_INDEX) == nullptr ?
@@ -115,8 +101,7 @@ static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// Register the shape inference function (dtype inference lives in op_graph).
-// Register shape and dtype inference functions
+// 注册形状推导；类型推导在 op_graph 中注册。
 IMPL_OP_INFERSHAPE(QuantMaxV2).InferShape(InferShape4QuantMaxV2);
 
 } // namespace ops

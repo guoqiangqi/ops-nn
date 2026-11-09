@@ -21,16 +21,9 @@
 extern "C" {
 #endif
 
-ACLNN_API /*
-           * groupListOptional data contract (per the design specification):
-           * groupListOptional[g] is the cumulative end row of group g on dim-0. Values
-           * must be non-decreasing, within [0, x.shape[0]], and the last value must
-           * equal x.shape[0]; adjacent equal values denote empty groups. These value
-           * constraints are a CALLER-side input contract — the operator does not
-           * validate them (consistent with V1 aclnnGroupedQuantMax); violating them
-           * yields undefined results. The torch entry (cann_ops_nn.quant_max) enforces
-           * the contract with a cached D2H validation.
-           */
+ACLNN_API // groupListOptional[g] 表示第 g 组沿第 0 维的累计结束行号。边界必须单调不减、位于 [0,
+          // x.shape[0]]，最后一个边界等于 x.shape[0]；相邻边界相等表示空组。与 V1 一致，ACLNN
+          // 由调用方保证这些数值约束，违反约束的结果未定义；Torch 入口通过缓存的 D2H 检查约束。
     aclnnStatus
     aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,
                                     const aclTensor* groupListOptional, const char* roundMode, int64_t dstType,

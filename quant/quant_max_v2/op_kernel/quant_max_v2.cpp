@@ -8,18 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "arch35/quant_max_v2_dynamic_kernel.h"
-#include "arch35/quant_max_v2_static_kernel.h"
-#include "arch35/quant_max_v2_tiling_data.h"
-#include "arch35/quant_max_v2_struct.h"
+#include "arch35/quant_max_v2_regbase.h"
+#include "arch35/quant_max_v2_tilingdata.h"
+#include "arch35/quant_max_v2_tiling_key.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace AscendC;
 using namespace NsQuantMaxV2;
 
-// Four scene bases selected by the TilingKey: quantMode (static/dynamic) x
-// hasGroup (tensor/group). amax is a mandatory output on every path.
+// 通过 QuantMode 和 HasGroup 在编译期选择量化场景，所有场景都输出 amax。
 template <uint64_t RoundMode, uint64_t QuantMode, uint64_t HasGroup>
 __global__ __aicore__ void quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                         GM_ADDR yScale, GM_ADDR workspace, GM_ADDR tiling)
@@ -29,25 +27,21 @@ __global__ __aicore__ void quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupL
     GET_TILING_DATA_WITH_STRUCT(QuantMaxV2TilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
+    static_assert(QuantMode == TPL_QUANT_MODE_STATIC || QuantMode == TPL_QUANT_MODE_DYNAMIC, "不支持的量化模式");
+    static_assert(HasGroup == TPL_GROUP_MODE_TENSOR || HasGroup == TPL_GROUP_MODE_GROUP, "不支持的分组模式");
+    QuantMaxV2Regbase<DTYPE_X, DTYPE_Y, RoundMode, QuantMode, HasGroup> op(&tilingData);
+    op.Init(x, scale, groupList, y, amax, yScale, usrWorkspace);
     if constexpr (QuantMode == TPL_QUANT_MODE_DYNAMIC) {
-        if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
-            RunDynamicGroupKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
-                                                               usrWorkspace);
-        } else {
-            static_assert(HasGroup == TPL_GROUP_MODE_TENSOR, "Unsupported group mode");
-            RunDynamicTensorKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
-                                                                usrWorkspace);
-        }
+        op.template Process<false>();
+        SyncAll();
+        op.MergeScale();
+        op.template Process<true>();
+        op.MergeAmax();
+        op.EmitYScale();
     } else {
-        static_assert(QuantMode == TPL_QUANT_MODE_STATIC, "Unsupported quantization mode");
-        if constexpr (HasGroup == TPL_GROUP_MODE_GROUP) {
-            RunStaticGroupKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
-                                                              usrWorkspace);
-        } else {
-            static_assert(HasGroup == TPL_GROUP_MODE_TENSOR, "Unsupported group mode");
-            RunStaticTensorKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale,
-                                                               usrWorkspace);
-        }
+        op.Process();
+        SyncAll();
+        op.MergeAmax();
     }
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 }

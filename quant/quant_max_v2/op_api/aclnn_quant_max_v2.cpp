@@ -33,7 +33,7 @@ static constexpr const char* K_OP_NAME = "aclnnQuantMaxV2";
 constexpr int64_t MAX_GROUP_NUM = 384;
 constexpr float DST_TYPE_MAX_LIMIT = 32768.0f;
 
-// dstType enum values: 34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN
+// dstType 枚举：34=HIFLOAT8，35=FLOAT8_E5M2，36=FLOAT8_E4M3FN
 constexpr int64_t DST_TYPE_HIFLOAT8 = 34;
 constexpr int64_t DST_TYPE_FLOAT8_E5M2 = 35;
 constexpr int64_t DST_TYPE_FLOAT8_E4M3FN = 36;
@@ -70,27 +70,27 @@ static bool IsShapeEquals(const aclTensor* tensor1, const aclTensor* tensor2)
     return true;
 }
 
-// 1. Null-pointer checks
+// 1. 校验空指针。
 static aclnnStatus CheckNullParams(const aclTensor* x, const aclTensor* y, const aclTensor* amaxOut,
                                    const char* roundMode)
 {
     OP_CHECK_NULL(x, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(y, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(amaxOut, return ACLNN_ERR_PARAM_NULLPTR); // amax is a mandatory output
+    OP_CHECK_NULL(amaxOut, return ACLNN_ERR_PARAM_NULLPTR); // amax 为必选输出。
     return ACLNN_SUCCESS;
 }
 
-// 2. Input parameter checks (x, scale, groupList)
+// 2. 校验 x、scale、groupList 输入参数。
 static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, const aclTensor* groupList)
 {
-    // x dtype check
+    // 校验 x 的数据类型。
     if (!CheckType(x->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(K_OP_NAME, "x", op::ToString(x->GetDataType()).GetString(),
                                               "The dtype of x must be within the range FLOAT/FLOAT16/BFLOAT16");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // x shape check: rank in [2, 8]
+    // 校验 x 的维数范围 [2, 8]。
     auto xShape = x->GetViewShape();
     if (xShape.GetDimNum() < ACLNN_MIN_SHAPE_RANK || xShape.GetDimNum() > ACLNN_MAX_SHAPE_RANK) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(K_OP_NAME, "x", std::to_string(xShape.GetDimNum()).c_str(),
@@ -98,15 +98,13 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // scale dtype check: must be FLOAT
+    // scale 的数据类型必须为 FLOAT。
     if (scale != nullptr && scale->GetDataType() != DataType::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE(K_OP_NAME, "scale", op::ToString(scale->GetDataType()).GetString(), "FLOAT");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // scale shape check: must be [num_groups]; empty tensors are rejected.
-    // Rank and emptiness are reported separately so a rank error is not
-    // misreported as "empty"
+    // scale 必须为非空的 [num_groups]；维数错误与空张量分别报错。
     if (scale != nullptr && scale->GetViewShape().GetDimNum() != 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(K_OP_NAME, "scale",
                                                  std::to_string(scale->GetViewShape().GetDimNum()).c_str(),
@@ -118,14 +116,13 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // groupList dtype check: must be INT64
+    // groupList 的数据类型必须为 INT64。
     if (groupList != nullptr && groupList->GetDataType() != DataType::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE(K_OP_NAME, "groupList", op::ToString(groupList->GetDataType()).GetString(), "INT64");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // groupList shape check: must be [num_groups]; empty tensors are rejected.
-    // Rank and emptiness are reported separately (same as scale)
+    // groupList 必须为非空的 [num_groups]；维数错误与空张量分别报错。
     if (groupList != nullptr && groupList->GetViewShape().GetDimNum() != 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(K_OP_NAME, "groupList",
                                                  std::to_string(groupList->GetViewShape().GetDimNum()).c_str(),
@@ -147,7 +144,7 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
     return ACLNN_SUCCESS;
 }
 
-// 3. dstType check
+// 3. 校验 dstType。
 static aclnnStatus CheckDstType(int64_t dstType)
 {
     if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 && dstType != DST_TYPE_FLOAT8_E4M3FN) {
@@ -158,26 +155,24 @@ static aclnnStatus CheckDstType(int64_t dstType)
     return ACLNN_SUCCESS;
 }
 
-// 4. roundMode check
-// - FLOAT8_E5M2 (35) / FLOAT8_E4M3FN (36): only "rint" is supported
-// - HIFLOAT8 (34): "round" or "hybrid" is supported
+// 4. 校验舍入模式：FP8 仅支持 rint，HIFLOAT8 支持 round 或 hybrid。
 static aclnnStatus CheckRoundMode(int64_t dstType, const char* roundMode)
 {
-    // roundMode must not be nullptr
+    // roundMode 不能为空指针。
     if (roundMode == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "roundMode", "nullptr", "roundMode cannot be nullptr");
         return ACLNN_ERR_PARAM_NULLPTR;
     }
 
-    // roundMode must not be an empty string
+    // roundMode 不能为空字符串。
     if (strlen(roundMode) == 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "roundMode", "<empty>", "roundMode cannot be empty string");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // Validate roundMode against dstType
+    // 校验舍入模式与输出类型是否匹配。
     if (dstType == DST_TYPE_FLOAT8_E5M2 || dstType == DST_TYPE_FLOAT8_E4M3FN) {
-        // FLOAT8_E5M2 / FLOAT8_E4M3FN only support "rint"
+        // FLOAT8_E5M2 和 FLOAT8_E4M3FN 仅支持 rint。
         if (strcmp(roundMode, "rint") != 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 K_OP_NAME, "roundMode", roundMode,
@@ -185,7 +180,7 @@ static aclnnStatus CheckRoundMode(int64_t dstType, const char* roundMode)
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else if (dstType == DST_TYPE_HIFLOAT8) {
-        // HIFLOAT8 only supports "round" or "hybrid"
+        // HIFLOAT8 仅支持 round 或 hybrid。
         if (strcmp(roundMode, "round") != 0 && strcmp(roundMode, "hybrid") != 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "roundMode", roundMode,
                                                   "roundMode must be 'round' or 'hybrid' for dstType HIFLOAT8(34)");
@@ -196,12 +191,11 @@ static aclnnStatus CheckRoundMode(int64_t dstType, const char* roundMode)
     return ACLNN_SUCCESS;
 }
 
-// 5. Output parameter checks (y, amax, yScaleOutOptional)
-// amax is mandatory with shape [num_groups]; yScaleOutOptional is only emitted in dynamic mode
+// 5. 校验输出：amax 必选，形状为 [num_groups]；yScale 仅动态模式输出。
 static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupList, bool isDynamic, int64_t dstType,
                                      const aclTensor* y, const aclTensor* amaxOut, const aclTensor* yScaleOutOptional)
 {
-    // y dtype check: must correspond to dstType
+    // y 的数据类型必须与 dstType 对应。
     auto expectedYDtype = GetOutputDtype(dstType);
     if (y->GetDataType() != expectedYDtype) {
         OP_LOGE_FOR_INVALID_DTYPE(K_OP_NAME, "y", op::ToString(y->GetDataType()).GetString(),
@@ -209,7 +203,7 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // y shape check: must match x
+    // y 的形状必须与 x 相同。
     if (!IsShapeEquals(y, x)) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(K_OP_NAME, "y", op::ToString(y->GetViewShape()).GetString(),
                                                "The shape of y must be equal to the shape of x");
@@ -218,8 +212,7 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
 
     const auto groups = groupList == nullptr ? 1 : groupList->GetViewShape().GetDim(0);
     if (yScaleOutOptional == nullptr) {
-        // Static quantization passes nullptr by convention; dynamic must pass a
-        // real tensor.
+        // 静态量化约定传入 nullptr；动态量化必须提供实际的 yScale 张量。
         if (isDynamic) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale", "nullptr",
                                                   "dynamic quantization must output yScale");
@@ -228,23 +221,21 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
     } else if (yScaleOutOptional->GetDataType() != DataType::DT_FLOAT ||
                yScaleOutOptional->GetViewShape().GetDimNum() != 1 ||
                yScaleOutOptional->GetViewShape().GetDim(0) != groups) {
-        // A non-null yScale in static mode is tolerated (the caller convention
-        // is nullptr; the tensor is simply not written) — only dtype/shape of
-        // a passed tensor are checked.
+        // 静态模式容许传入 yScale，但不会写入；仅校验已传入张量的形状和类型。
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale",
                                               op::ToString(yScaleOutOptional->GetViewShape()).GetString(),
                                               "yScale must be FLOAT [num_groups]");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // amax dtype check: must match x
+    // amax 的数据类型必须与 x 相同。
     if (amaxOut->GetDataType() != x->GetDataType()) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(K_OP_NAME, "amax", op::ToString(amaxOut->GetDataType()).GetString(),
                                               "The dtype of amax must be the same as x");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // amax shape check: must be [num_groups]
+    // amax 的形状必须为 [num_groups]。
     const auto& shape = amaxOut->GetViewShape();
     if (shape.GetDimNum() != 1 || shape.GetDim(0) != groups) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "amax", op::ToString(shape).GetString(),
@@ -258,23 +249,23 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const
                                const char* roundMode, int64_t dstType, float dstTypeMax, const aclTensor* y,
                                const aclTensor* amaxOut, const aclTensor* yScaleOutOptional)
 {
-    // Null-pointer checks
+    // 校验空指针。
     auto ret = CheckNullParams(x, y, amaxOut, roundMode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // Input dtype and shape checks
+    // 校验输入类型和形状。
     ret = CheckInputParams(x, scale, groupList);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // dstType check
+    // 校验 dstType。
     ret = CheckDstType(dstType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // roundMode value check
+    // 校验 roundMode 取值。
     ret = CheckRoundMode(dstType, roundMode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // Output dtype and shape checks
+    // 校验输出类型和形状。
     if (!std::isfinite(dstTypeMax) || dstTypeMax < 0.0f || dstTypeMax > DST_TYPE_MAX_LIMIT) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "dstTypeMax", std::to_string(dstTypeMax).c_str(),
                                               "dstTypeMax must be finite and in [0.0, 32768.0]");
@@ -323,7 +314,7 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor*
                                 l0op::Contiguous(yScaleOutOptional, uniqueExecutor.get());
     CHECK_RET(yScaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // roundMode was validated in CheckParams; use it directly
+    // roundMode 已在 CheckParams 中校验，可直接使用。
     auto opResult = l0op::QuantMaxV2(xContiguous, scaleContiguous, groupListContiguous, roundMode, dstType, dstTypeMax,
                                      yContiguous, amaxContiguous, yScaleContiguous, uniqueExecutor.get());
     CHECK_RET(opResult[0] != nullptr && opResult[1] != nullptr && opResult[2] != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -332,7 +323,7 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor*
     auto amaxComputeOut = opResult[1];
     auto yScaleComputeOut = opResult[2];
 
-    // If an output tensor is non-contiguous, copy the contiguous result into it
+    // 输出非连续时，将连续计算结果拷贝到调用方张量。
     auto viewCopyResultY = l0op::ViewCopy(yComputeOut, yOut, uniqueExecutor.get());
     CHECK_RET(viewCopyResultY != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

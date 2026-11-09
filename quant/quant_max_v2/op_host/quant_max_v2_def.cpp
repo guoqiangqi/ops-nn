@@ -8,10 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * @file quant_max_v2_def.cpp
- * @brief QuantMaxV2 operator definition: inputs, outputs, attributes, and platform config
- */
+// QuantMaxV2 算子定义：输入、输出、属性及平台配置。
 #include "register/op_def_registry.h"
 
 namespace ops {
