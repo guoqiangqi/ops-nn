@@ -55,12 +55,10 @@ constexpr uint32_t KFAST_MIN_KITER = 4;
 // B1 固定偏移按 xType 布局与 vecTrans 状态三选一(镜像 LoadGmDataToB1 的偏移公式)。
 // ============================================================
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline uint32_t PreComputeKParams(Intf* self, uint64_t curInnerKdIdx, uint64_t srcAOff0,
-                                                    KFastParamEntry* kp, uint32_t maxKIter)
+static __aicore__ inline void PreComputeKParamsChunk(Intf* self, uint64_t curInnerKdIdx, uint64_t srcAOff0,
+                                                     KFastParamEntry* kp, uint32_t chunkSize, uint64_t startIdx)
 {
     const uint64_t kIter = self->ctx.kIter_;
-    if (kIter > maxKIter)
-        return 0; // 超出表容量, 回退原路径
     const uint32_t baseK = self->ctx.tiling_->baseK;
     const uint32_t tailK = self->ctx.tailK_;
 
@@ -81,33 +79,33 @@ static __aicore__ inline uint32_t PreComputeKParams(Intf* self, uint64_t curInne
     const uint32_t tailCoutSizeB = DivHkWk<Intf>(self, (self->ctx.stepKbTail - 1) * baseK + tailK);
     const uint64_t tailBoundaryB = self->ctx.kIterStepKbTail;
 
-    for (uint32_t i = 0; i < kIter; i++) {
+    for (uint32_t j = 0; j < chunkSize; j++) {
+        const uint64_t i = startIdx + j;
         const uint32_t coutIdx = DivHkWk<Intf>(self, i * baseK);
         if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-            kp[i].srcAOff = srcAOff0 + static_cast<uint64_t>(coutIdx) * self->ctx.doHoWo_;
+            kp[j].srcAOff = srcAOff0 + static_cast<uint64_t>(coutIdx) * self->ctx.doHoWo_;
         } else {
             // Nd2Nz: coOffset = coutIdx(不乘 doHoWo, 参考 CalcA1Nd2NzLoadParams)
-            kp[i].srcAOff = srcAOff0 + static_cast<uint64_t>(coutIdx);
+            kp[j].srcAOff = srcAOff0 + static_cast<uint64_t>(coutIdx);
         }
         if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
             // 前置转置布局(Cout,Dk,Hk,Wk,Cin1,Cin0): cinG 对齐到16
             const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
-            kp[i].srcBOff = static_cast<uint64_t>(coutIdx) * cinAlign * dkHkWk + curCinIdx + kdOff * cinAlign;
+            kp[j].srcBOff = static_cast<uint64_t>(coutIdx) * cinAlign * dkHkWk + curCinIdx + kdOff * cinAlign;
         } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
             // 1982 gm shape (cout, cin, dk, hk, wk)
-            kp[i].srcBOff = static_cast<uint64_t>(coutIdx) * cinG * dkHkWk + curCinIdx * dkHkWk + kdOff;
+            kp[j].srcBOff = static_cast<uint64_t>(coutIdx) * cinG * dkHkWk + curCinIdx * dkHkWk + kdOff;
         } else {
             // NDHWC (cout, dk, hk, wk, cin)
-            kp[i].srcBOff = static_cast<uint64_t>(coutIdx) * cinG * dkHkWk + curCinIdx + kdOff * cinG;
+            kp[j].srcBOff = static_cast<uint64_t>(coutIdx) * cinG * dkHkWk + curCinIdx + kdOff * cinG;
         }
         uint32_t csA = (i >= tailBoundaryA) ? tailCoutSizeA : midCoutSizeA;
-        kp[i].coutSizeA = csA < (singleShapeCout - coutIdx) ? csA : (singleShapeCout - coutIdx);
+        kp[j].coutSizeA = csA < (singleShapeCout - coutIdx) ? csA : (singleShapeCout - coutIdx);
         uint32_t csB = (i >= tailBoundaryB) ? tailCoutSizeB : midCoutSizeB;
-        kp[i].coutSizeB = csB < (singleShapeCout - coutIdx) ? csB : (singleShapeCout - coutIdx);
-        kp[i].mmadK = (i + 1 == kIter || kIter == 1) ? tailK : baseK;
-        kp[i].kExt = kp[i].mmadK;
+        kp[j].coutSizeB = csB < (singleShapeCout - coutIdx) ? csB : (singleShapeCout - coutIdx);
+        kp[j].mmadK = (i + 1 == kIter || kIter == 1) ? tailK : baseK;
+        kp[j].kExt = kp[j].mmadK;
     }
-    return static_cast<uint32_t>(kIter);
 }
 
 // ============================================================
@@ -244,16 +242,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         }
     }
 
-    // ---- Phase 2: K 变化参数预计算(每 k 的 srcAOff/srcBOff/coutSize/mmadK) ----
+    // ---- Phase 2: K 参数分块预计算(支持任意 kIter, 每 KFAST_MAX_KITER 步重填) ----
     KFastParamEntry kp[KFAST_MAX_KITER];
-    const uint32_t nEntries = PreComputeKParams<Intf, ksCoutFullLoad>(self, curInnerKdIdx, srcAOff0, kp,
-                                                                      KFAST_MAX_KITER);
-    if (nEntries == 0) {
-        // 超出表容量或异常, 回退原路径
-        ComputeForKIter<Intf, hasBias, ksCoutFullLoad>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                       l0PingPongFlag, isLastKd);
-        return;
-    }
+    const uint64_t firstChunk = (kIter < KFAST_MAX_KITER) ? kIter : KFAST_MAX_KITER;
+    PreComputeKParamsChunk<Intf, ksCoutFullLoad>(self, curInnerKdIdx, srcAOff0, kp, static_cast<uint32_t>(firstChunk),
+                                                 0);
 
     // ---- Phase 3: initial A1/B1 load (kIdx=0) ----
     // Single gate for all preload/keep consumption checks: when no feature
@@ -298,7 +291,13 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         curStepKb = self->ctx.stepKbTail;
     }
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
-        const uint32_t ki = static_cast<uint32_t>(kIdx);
+        // 分块重填: kIdx 到达当前块末尾时为下一块预填(与当前块 MMAD 重叠)
+        if (kIdx > 0 && (kIdx % KFAST_MAX_KITER) == 0) {
+            uint64_t rem = kIter - kIdx;
+            uint32_t csz = (rem < KFAST_MAX_KITER) ? static_cast<uint32_t>(rem) : KFAST_MAX_KITER;
+            PreComputeKParamsChunk<Intf, ksCoutFullLoad>(self, curInnerKdIdx, srcAOff0, kp, csz, kIdx);
+        }
+        const uint32_t ki = static_cast<uint32_t>(kIdx % KFAST_MAX_KITER);
 
         // stepKa/stepKb 尾部切换(与原 UpdateL1KParams 一致, 无 kIdx>0 守卫):
         // kIterStepKaTail==0 时(kIter<=stepKa, 整个K循环是一个尾窗)必须从 kIdx=0
@@ -319,7 +318,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 if (l0aKIdx == 0) {
                     const uint64_t nextA1KIdx = kIdx + curStepKa;
                     if (nextA1KIdx < kIter) {
-                        const uint32_t ni = static_cast<uint32_t>(nextA1KIdx);
+                        const uint32_t ni = static_cast<uint32_t>(nextA1KIdx % KFAST_MAX_KITER);
                         IssueA1LoadFast<Intf>(self, kp[ni].srcAOff, kp[ni].coutSizeA, dn2NzA, dstAOff, needZeroInit);
                     } else if (isLastKd && self->ctx.isLastIter_ != 0 &&
                                Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
@@ -329,7 +328,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 if (l0bKIdx == 0 && (likely(!featuresActive) || likely(self->ctx.b1KeepActive_ == 0))) {
                     const uint64_t nextB1KIdx = kIdx + curStepKb;
                     if (nextB1KIdx < kIter) {
-                        const uint32_t ni = static_cast<uint32_t>(nextB1KIdx);
+                        const uint32_t ni = static_cast<uint32_t>(nextB1KIdx % KFAST_MAX_KITER);
                         IssueB1LoadFast<Intf>(self, kp[ni].srcBOff, kp[ni].coutSizeB);
                     }
                 }

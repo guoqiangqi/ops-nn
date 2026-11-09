@@ -531,8 +531,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             // kIter上限=KFAST_MAX_KITER(kp预计算表容量): 超容量的用例进门后
             // PreComputeKParams必然回退原路径, 白付Phase1参数计算, 直接在准入拦截
             v2Active = !self->ctx.enableSplitK_ && !self->ctx.curEnableFullLoad_ && self->ctx.tiling_->al1Pbuffer > 1 &&
-                       self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER &&
-                       self->ctx.kIter_ <= KFAST_MAX_KITER && v2PadOk;
+                       self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER && v2PadOk;
         }
     }
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
