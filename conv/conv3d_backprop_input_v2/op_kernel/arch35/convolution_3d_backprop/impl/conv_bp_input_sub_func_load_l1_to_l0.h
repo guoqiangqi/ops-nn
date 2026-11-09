@@ -121,7 +121,7 @@ static __aicore__ inline void UpdateLoadToB2ParamsN(Intf* self)
         self->ctx.dstB2Stride_ = self->ctx.blockBaseN_ * blockSize;
     } else {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            if (unlikely(self->ctx.kSCoutFullLoad_ != 0)) {
+            if (self->ctx.kSCoutFullLoad_) {
                 if (self->ctx.tiling_->strideH == self->ctx.tiling_->hk) {
                     self->ctx.load2dv2_.srcStride = self->ctx.blockBaseN_;
                 } else {
