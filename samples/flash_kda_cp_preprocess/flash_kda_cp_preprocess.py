@@ -71,6 +71,7 @@ from cannbotdsl.ops.reg import (
 )
 from cannbotdsl.ops.reg import vselect as vselect_raw
 from cannbotdsl.ops.sync import (
+    cube_fill_l1_zero,
     cube_sync_all,
     cube_sync_block_arrive,
     cube_sync_block_wait,
@@ -82,11 +83,6 @@ from cannbotdsl.ops.sync import (
     vec_sync_notify,
     vec_sync_wait,
 )
-try:
-    from cannbotdsl.ops.memcpy import cube_fill_l1_zero
-except ImportError:
-    from cannbotdsl.ops.sync import cube_fill_l1_zero
-
 from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import idx2crd, reinterpret, tile_slice, tile_slice_multi
 
@@ -384,15 +380,6 @@ class _Stage1Constants(NamedTuple):
 _STAGE1_CONSTANTS_CACHE: dict[tuple[str, int | None, torch.dtype], _Stage1Constants] = {}
 
 
-def _empty_like_device(
-    shape: tuple[int, ...],
-    *,
-    ref: torch.Tensor,
-    dtype: torch.dtype = torch.float32,
-) -> torch.Tensor:
-    return torch.empty(shape, dtype=dtype, device=ref.device)
-
-
 def allocate_qk_exchange_workspace(
     *,
     active_block_num: int,
@@ -401,7 +388,7 @@ def allocate_qk_exchange_workspace(
     """Allocate one pair of bf16 Q/K half-exchange tiles per physical block."""
     if not (active_block_num > 0):
         raise ValueError("active_block_num must be positive")
-    return _empty_like_device((active_block_num, 2, CHUNK_SIZE, D_HALF), ref=ref, dtype=LOW_DTYPE)
+    return torch.empty((active_block_num, 2, CHUNK_SIZE, D_HALF), dtype=LOW_DTYPE, device=ref.device)
 
 
 def _resolved_device_key(ref: torch.Tensor) -> tuple[str, int | None]:
@@ -468,9 +455,9 @@ class _CPExecutionCache:
                         active_block_num=block_num,
                         ref=ref,
                     ),
-                    summary_phi=_empty_like_device((1, WORKSPACE_SLOTS, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), ref=ref),
-                    summary_guard=_empty_like_device((WORKSPACE_SLOTS, 2, 1, 8), ref=ref, dtype=torch.int32),
-                    summary_zero_status=_empty_like_device((block_num, 2, 1, 8), ref=ref, dtype=torch.int32),
+                    summary_phi=torch.empty((1, WORKSPACE_SLOTS, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), dtype=torch.float32, device=ref.device),
+                    summary_guard=torch.empty((WORKSPACE_SLOTS, 2, 1, 8), dtype=torch.int32, device=ref.device),
+                    summary_zero_status=torch.empty((block_num, 2, 1, 8), dtype=torch.int32, device=ref.device),
                 )
             self._entries[key] = cached
             while len(self._entries) > self._max_entries:
