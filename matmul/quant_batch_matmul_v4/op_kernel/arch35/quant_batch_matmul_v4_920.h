@@ -20,7 +20,6 @@
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #endif
-#include "quant_batch_matmul_v4_constant.h"
 #include "quant_batch_matmul_v4_tiling_key.h"
 #include "quant_batch_matmul_v4_tiling_data_apt.h"
 #include "quant_batch_matmul_v4_general.h"
