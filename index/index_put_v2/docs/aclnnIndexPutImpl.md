@@ -163,7 +163,7 @@ aclnnStatus aclnnIndexPutImpl(
     - <term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR&950DT系列产品</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
+    - <term>Ascend 950PR&950DT系列产品</term>：当accumulate为False，且indices有重复索引值时，关闭确定性不保证胜者；arch35 整数索引的确定性全局排序路径采用 FIRST（广播后展平顺序的最早更新）。
     <!-- end id8 -->
 
 * **返回值**
@@ -254,13 +254,16 @@ aclnnStatus aclnnIndexPutImpl(
 
 - 确定性计算：
   - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  - Ascend950 的整数索引确定性全局排序路径支持 FP16/BF16/FP32 累加和 INT64/INT32/FP32/FP16/BF16/INT8/UINT8/BOOL 替换。重复替换取广播展平后的 FIRST；累加使用 FP32 局部和及固定 row 顺序归并。
+  - 该路径先将原始 view 连续化、广播索引和值并归一化为 ND，再调用单个核心 IndexPutV2。重叠 values 在 API 层真实快照，必要时 ViewCopy 回 selfRef。unsafe=false 在更新前执行索引范围检查。
+  - 该路径在旧 AICPU 阈值前进行共享资源预检，使用实际 SortLib/UB/workspace 和地址溢出约束；下述旧路径的 4 维优化和 60,000,000 等经验限制不适用于该路径。直接单算子/GEIR 的连续、已广播输入合同见 [README](../README.md)。
 
 - 输入参数selfRef, indices, values一般有以下约束：
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
   - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。例如selfRef的shape为(3,4,5)，indices包含两个BOOL类型的Tensor，则第一个掩码的shape必须为(3,)，第二个掩码的shape必须为(4,)。
   - values的维度需满足以下公式或广播后满足以下公式：
       - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
-      - 其意义是values前一半维度需要与indices中的Tensor维度相同（indices中的Tensor会广播成相同shape），后一半维度需要与selfRef维度扣除indices中Tensor个数后相同。
+      - 记有效整数索引的共同广播 shape 为 B。索引轴相邻时，完整 values shape 为前置非索引维 + B + 后置非索引维；索引轴分离时为 B + 按原顺序排列的所有非索引维。
 
 - 非连续Tensor支持：
   - selfRef、indices、values均支持非连续Tensor（即strides不满足连续存储条件的Tensor）。

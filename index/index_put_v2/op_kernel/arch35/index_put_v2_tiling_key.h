@@ -40,7 +40,8 @@ ASCENDC_TPL_ARGS_DECL(IndexPutV2,
                                              INDEX_PUT_V2_TPL_B32, INDEX_PUT_V2_TPL_B64, INDEX_PUT_V2_TPL_B128),
                       ASCENDC_TPL_DTYPE_DECL(FULL_LOAD_TYPE, 0), ASCENDC_TPL_BOOL_DECL(IS_PERF, 0, 1),
                       ASCENDC_TPL_BOOL_DECL(IS_SIMD, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_NOCON, 0, 1),
-                      ASCENDC_TPL_BOOL_DECL(IS_ACCUMULATE, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_OVERLENGTH, 0, 1));
+                      ASCENDC_TPL_BOOL_DECL(IS_ACCUMULATE, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_OVERLENGTH, 0, 1),
+                      ASCENDC_TPL_BOOL_DECL(IS_GLOBAL_SORT, 0, 1));
 
 // Host tiling describes both paths; device compilation enables DMA only on DAV_9201.
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 9201)
@@ -51,6 +52,13 @@ ASCENDC_TPL_ARGS_DECL(IndexPutV2,
 
 // 模板选择器
 ASCENDC_TPL_SEL(
+    // Appended selector preserves all existing keys (the extra bit is zero for legacy templates).
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY), ASCENDC_TPL_DTYPE_SEL(X_DTYPE, 0),
+                         ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, 0), ASCENDC_TPL_BOOL_SEL(IS_PERF, 0),
+                         ASCENDC_TPL_BOOL_SEL(IS_SIMD, 0), ASCENDC_TPL_BOOL_SEL(IS_NOCON, 0),
+                         ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0),
+                         ASCENDC_TPL_BOOL_SEL(IS_GLOBAL_SORT, 1),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(IndexPutV2GlobalSortTilingData)),
     // index_tiling_arch35.cpp: 普通 SIMT 模板
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_DTYPE_SEL(X_DTYPE, INDEX_PUT_V2_TPL_B8, INDEX_PUT_V2_TPL_B16, INDEX_PUT_V2_TPL_B32,
@@ -58,6 +66,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, 0), ASCENDC_TPL_BOOL_SEL(IS_PERF, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_SIMD, 0), ASCENDC_TPL_BOOL_SEL(IS_NOCON, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0, 1),
+                         ASCENDC_TPL_BOOL_SEL(IS_GLOBAL_SORT, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(Index::IndexSimtTilingData)),
 
     // index_tiling_no_continuous.cpp: 非连续模板
@@ -65,6 +74,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, 0), ASCENDC_TPL_BOOL_SEL(IS_PERF, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_SIMD, 0), ASCENDC_TPL_BOOL_SEL(IS_NOCON, 1),
                          ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0, 1),
+                         ASCENDC_TPL_BOOL_SEL(IS_GLOBAL_SORT, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(Index::IndexNonContinuousTilingData)),
 
     // index_put_v2_simd_tiling.cpp: SIMD 模板
@@ -72,6 +82,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, 0), INDEX_PUT_V2_DMA_SEL,
                          ASCENDC_TPL_BOOL_SEL(IS_SIMD, 1), ASCENDC_TPL_BOOL_SEL(IS_NOCON, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0),
+                         ASCENDC_TPL_BOOL_SEL(IS_GLOBAL_SORT, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(IndexPutV2SimdTilingData)));
 
 #undef INDEX_PUT_V2_DMA_SEL

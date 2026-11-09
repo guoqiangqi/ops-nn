@@ -13,7 +13,7 @@
 set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350" "ascend960dt" "ascend960pr")
 # 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
 set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35" "arch35")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE index_put_v2 ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE DEPENDENCIES index index_put index_put_with_sort index_put_with_sort_v2 index_check)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE index_put_v2 ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE DEPENDENCIES index index_put index_put_with_sort index_put_with_sort_v2 index_check sort_lib)
 
 # Index does not select its arch35 tiling sources for 960 yet.
 # Include the shared SIMT and non-contiguous implementations required by IndexPutV2.
@@ -22,4 +22,11 @@ if((ASCEND_COMPUTE_UNIT STREQUAL "ascend960dt" OR ASCEND_COMPUTE_UNIT STREQUAL "
     target_sources(${OPHOST_NAME}_tiling_obj PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../index/op_host/arch35/index_tiling_arch35.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../index/op_host/arch35/index_tiling_no_continuous.cpp)
+endif()
+
+# API and host run the same SortLib resource planner before submitting the operator.
+if(TARGET ${OPHOST_NAME}_opapi_obj)
+    target_link_libraries(${OPHOST_NAME}_opapi_obj PUBLIC tiling_api platform)
+    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE
+        ${ASCEND_DIR}/${SYSTEM_PREFIX}/ascendc/include/highlevel_api)
 endif()
