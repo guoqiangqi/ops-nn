@@ -984,7 +984,9 @@ class _StageOneScratchScope:
         self.preserve_state = preserve_state
         self.state_cache_rows = state_cache_rows
         self.prefetch_tokens = prefetch_tokens
-        self.has_resident_gradients = resident_dqg is not None
+        self.has_resident_gradients = any(
+            t is not None for t in (resident_dqg, resident_dr, resident_dw)
+        )
         self.resident_dqg = resident_dqg
         self.resident_dr = resident_dr
         self.resident_dw = resident_dw
@@ -997,14 +999,21 @@ class _StageOneScratchScope:
         half = CHUNK_SIZE // 2
         if self.has_resident_gradients:
             # The Stage 2 handoff rewinds address allocation, including live
-            # plain Buffer reservations. Re-declare the identical three leading
-            # slots in the new epoch before allocating any Stage 1 scratch.
-            # These aliases retain the bytes at 0/16/32 KiB; no copy or cast is
-            # needed. Keep their order identical to run_persistent_flash_kda_grad.
-            self.resident_dqg, self.resident_dr, self.resident_dw = tuple(
-                Buffer(MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM)))
-                for _ in range(3)
-            )
+            # plain Buffer reservations. Re-declare the active leading slots
+            # before Stage 1 scratch, in the same dQG/dR/dW order as the owner
+            # loop. Mixed tails retain dR/dW; complete tracks retain all three.
+            if self.resident_dqg is not None:
+                self.resident_dqg = Buffer(
+                    MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM))
+                )
+            if self.resident_dr is not None:
+                self.resident_dr = Buffer(
+                    MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM))
+                )
+            if self.resident_dw is not None:
+                self.resident_dw = Buffer(
+                    MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM))
+                )
         fields = [
             ("fp32", dtypes.float32, (self.fp32_rows, SUPPORTED_HEAD_DIM)),
             ("bf16", dtypes.bfloat16, (8 + 2 * half, SUPPORTED_HEAD_DIM)),
@@ -2159,18 +2168,21 @@ class StageOneMatmul:
             self.gradient_l0b.next_read(),
             init=True,
         )
-        mem_copy(
-            gm_result,
-            (
-                reinterpret(
-                    gradient.next_read(),
-                    data_format="nz",
-                    layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-                )
-                if self.use_stacked
-                else gradient.next_read()
-            ),
-        )
+        # The resident WY reduction consumes dV directly. dK still feeds the
+        # later base/norm epilogue through its existing GM cache.
+        if const_expr(self.wy_results is None) or reuse_inverse:
+            mem_copy(
+                gm_result,
+                (
+                    reinterpret(
+                        gradient.next_read(),
+                        data_format="nz",
+                        layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+                    )
+                    if self.use_stacked
+                    else gradient.next_read()
+                ),
+            )
 
         if self.wy_results is not None:
             result=reinterpret(gradient.next_read(),data_format="nz",layout=make_layout((CHUNK_SIZE,SUPPORTED_HEAD_DIM)))
@@ -9372,11 +9384,27 @@ class StageOneProcess:
         )
         self.vector.defer_terminal_prefix = fuse_base and adjacent_decay and not cube_causal
         self.cube_causal = cube_causal
-        resident_wy = False
+        resident_wy = fuse_base and not cube_causal and self.vector.prefetch_tokens
         wy_results=None
         if resident_wy:
             shape=(CHUNK_SIZE//2,SUPPORTED_HEAD_DIM)
-            wy_results=tuple(tile_slice(self.vector.value_gradient.next_write(),shape,(i,0)) for i in range(2))
+            # Causal results have no live values during WY. Reuse their
+            # Cube-produced arena so feature preparation cannot overwrite
+            # these gradients through the shared vector workspace.
+            panel = _stage_one_scratch(
+                "panel_results", dtypes.float32, (3 * CHUNK_SIZE, D_HALF)
+            )
+            wy_results = tuple(
+                tile_slice(
+                    reinterpret(
+                        panel,
+                        layout=make_layout((3 * CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)),
+                    ),
+                    shape,
+                    (i, 0),
+                )
+                for i in range(2)
+            )
         self.matmul = StageOneMatmul(
             self.vector.causal_results,
             self.vector.causal_l1,
@@ -9391,6 +9419,8 @@ class StageOneProcess:
             self.causal_result = StageOneCausalResultVector(False, self.vector)
         reuse_causal = adjacent_decay and fuse_base and not cube_causal
         self.wy_result = StageOneWyResultVector(self.vector, reuse_causal, True, resident_wy)
+        if resident_wy:
+            self.wy_result.wy_fp32 = wy_results
         self.base_gradient = BaseGradientVector(self.vector)
         self.value_beta = ValueBetaEpilogueVector(self.vector)
         self.beta_combine = BetaCombineVector(self.vector)
@@ -9729,8 +9759,15 @@ def _finish_masked_track_chunk(
     selected_chunk: dtypes.int64,
     staged: Constexpr[bool] = False,
     panel_causal: Constexpr[bool] = False,
+    resident_dr=None,
+    resident_dw=None,
 ):
-    process = StageOneProcess(fuse_base=panel_causal, panel_causal=panel_causal)
+    process = StageOneProcess(
+        fuse_base=panel_causal,
+        panel_causal=panel_causal,
+        resident_dr=resident_dr,
+        resident_dw=resident_dw,
+    )
     vector = process.vector
     block_idx = get_block_idx()
     task = selected_task

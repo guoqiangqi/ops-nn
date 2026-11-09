@@ -219,8 +219,16 @@ class StageTwoTrack:
         self.saved_l1 = RingBuffer(
             MemLoc.L1, dtypes.bfloat16, make_layout((VALUE_DIM, KEY_DIM)), depth=1
         )
-        result_width = D_HALF if dqg_cache is not None else KEY_DIM
-        result_depth = 2 if dqg_cache is not None else 1
+        # Sequential mixed-chunk consumers need at most 128 x 64 FP32 values.
+        # The compact result leaves space for the retained dR/dW prefix and
+        # masked input windows without increasing the synchronization depth.
+        result_width = (
+            D_HALF
+            if dqg_cache is not None
+            or (prefetch_tokens and (dr_cache is not None or dw_cache is not None))
+            else KEY_DIM
+        )
+        result_depth = 1 if prefetch_tokens else (2 if dqg_cache is not None else 1)
         self.result = RingBuffer(
             MemLoc.UB,
             dtypes.float32,
@@ -1849,6 +1857,16 @@ def run_persistent_flash_kda_grad(
         resident_dw = Buffer(
             MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE // 2, KEY_DIM))
         )
+    if const_expr(use_full_chunks and needs_masked_chunks and not cube_causal):
+        # Stage 1 converts these exact FP32 gradients in place and retains
+        # their rounding residuals. Preserve the full recurrent state behind
+        # this prefix; dQG continues to use the existing GM handoff.
+        resident_dr = Buffer(
+            MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE // 2, KEY_DIM))
+        )
+        resident_dw = Buffer(
+            MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE // 2, KEY_DIM))
+        )
     begin, end, step = _owner_loop_bounds(gm_owner_schedule, groups)
     for slot in range(begin, end, step):
         owner = _scheduled_owner(gm_owner_schedule, slot)
@@ -2137,6 +2155,8 @@ def run_persistent_flash_kda_grad(
                                 task,
                                 chunk,
                                 panel_causal=use_full_chunks and not cube_causal,
+                                resident_dr=stage_one_scratch.resident_dr,
+                                resident_dw=stage_one_scratch.resident_dw,
                             )
     # Full-chunk dispatch requires a bounded gate; softplus never selects it.
     if const_expr(not use_full_chunks):
