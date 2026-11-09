@@ -21,6 +21,7 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "../../../../op_kernel/arch35/foreach_expm1_tiling_data.h"
+#include "../../../../op_kernel/arch35/foreach_expm1_tiling_key.h"
 
 static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
 
@@ -40,6 +41,83 @@ static string to_string(const std::stringstream& tiling_data)
         memcpy(&tmp, data.c_str() + i, sizeof(tmp));
         result += std::to_string(tmp);
         result += " ";
+    }
+    return result;
+}
+
+struct ForeachExpm1TilingResult {
+    ge::graphStatus status = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
+    int32_t tensorCount = 0;
+};
+
+static ForeachExpm1TilingResult RunScalarListTiling(uint32_t tensorNum, const std::string& shortSocVersion)
+{
+    const auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachExpm1");
+    if (opImpl == nullptr) {
+        return {};
+    }
+
+    const std::string compileInfoString = R"({
+        "hardware_info": {
+            "BT_SIZE": 0,
+            "UB_SIZE": 253952,
+            "L2_SIZE": 117440512,
+            "L1_SIZE": 524288,
+            "L0A_SIZE": 65536,
+            "L0B_SIZE": 65536,
+            "L0C_SIZE": 262144,
+            "CORE_NUM": 56
+        }
+    })";
+    std::map<std::string, std::string> socInfos;
+    std::map<std::string, std::string> aicoreSpec;
+    std::map<std::string, std::string> intrinsics;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    if (!platformInfo.Init()) {
+        return {};
+    }
+    platformInfo.SetPlatformRes("SoCInfo", socInfos);
+    platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platformInfo.SetCoreNumByCoreType("AICore");
+    platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    std::map<std::string, std::string> versionInfo = {{"Short_SoC_version", shortSocVersion}};
+    platformInfo.SetPlatformRes("version", versionInfo);
+
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    if (tilingData == nullptr) {
+        return {};
+    }
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    gert::StorageShape scalarShape = {{1}, {1}};
+    std::vector<gert::StorageShape*> inputShapes(tensorNum, &scalarShape);
+    int32_t compileInfo = 0;
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({tensorNum})
+                      .InputShapes(inputShapes)
+                      .OutputShapes({&scalarShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
+                      .Build();
+
+    auto context = holder.GetContext<gert::TilingContext>();
+    ForeachExpm1TilingResult result;
+    result.status = opImpl->tiling(context);
+    result.tilingKey = context->GetTilingKey();
+    if (result.status == ge::GRAPH_SUCCESS) {
+        const auto rawTilingData = context->GetRawTilingData();
+        if (rawTilingData != nullptr && rawTilingData->GetData() != nullptr) {
+            result.tensorCount = reinterpret_cast<const ForeachExpm1TilingData*>(rawTilingData->GetData())->tensorCount;
+        }
     }
     return result;
 }
@@ -334,6 +412,30 @@ TEST_F(ForeachExpm1Arch35Tiling, rejects_tensor_list_over_capacity)
                       .Build();
 
     EXPECT_EQ(op_impl->tiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachExpm1Arch35Tiling, accepts_tensor_list_at_capacity)
+{
+    const auto result = RunScalarListTiling(FOREACH_EXPM1_MAX_TENSOR_NUM, "Ascend950");
+
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tensorCount, static_cast<int32_t>(FOREACH_EXPM1_MAX_TENSOR_NUM));
+}
+
+TEST_F(ForeachExpm1Arch35Tiling, routes_ascend950_family_to_optimized_kernel)
+{
+    const auto result = RunScalarListTiling(32, "Ascend950");
+
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, GET_TPL_TILING_KEY(FOREACH_EXPM1_TPL_SCH_MODE_PACKED_FLOAT));
+}
+
+TEST_F(ForeachExpm1Arch35Tiling, keeps_non_ascend950_on_legacy_route)
+{
+    const auto result = RunScalarListTiling(32, "Ascend910B");
+
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, GET_TPL_TILING_KEY(FOREACH_EXPM1_TPL_SCH_MODE_FLOAT));
 }
 
 TEST_F(ForeachExpm1Arch35Tiling, rejects_inconsistent_tensor_list_dtypes)

@@ -34,9 +34,10 @@ constexpr int64_t MIN_PER_CORE = 1024;
 
 struct ForeachExpm1CompileInfo {};
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, fe::PlatFormInfos*& platformInfoPtr,
+                                       uint64_t& ubSize, int64_t& coreNum)
 {
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
@@ -48,9 +49,10 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 
 static ge::graphStatus ForeachExpm1TilingFunc(gert::TilingContext* context)
 {
+    fe::PlatFormInfos* platformInfoPtr = nullptr;
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetPlatformInfo(context, platformInfoPtr, ubSize, coreNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
@@ -58,6 +60,7 @@ static ge::graphStatus ForeachExpm1TilingFunc(gert::TilingContext* context)
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+    // Protect the fixed tensorElements capacity in ForeachExpm1TilingData before populating it.
     OP_CHECK_IF(
         tensorNum > FOREACH_EXPM1_MAX_TENSOR_NUM,
         OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %lu", tensorNum, FOREACH_EXPM1_MAX_TENSOR_NUM),
@@ -110,19 +113,18 @@ static ge::graphStatus ForeachExpm1TilingFunc(gert::TilingContext* context)
             homogeneousMidList = homogeneousMidList && numel == midListLength && numel >= 1024 && numel <= 8192;
         }
     }
-    std::string socVersion;
-    const bool isTargetSoc = context->GetPlatformInfo()->GetPlatformRes("version", "SoC_version", socVersion) &&
-                             socVersion == "Ascend950PR_957b";
-    const bool packedScalarRoute = isTargetSoc &&
+    const auto socVersion = platform_ascendc::PlatformAscendC(platformInfoPtr).GetSocVersion();
+    const bool isAscend950Family = socVersion == platform_ascendc::SocVersion::ASCEND950;
+    const bool packedScalarRoute = isAscend950Family &&
                                    (dataType == ge::DT_FLOAT || dataType == ge::DT_FLOAT16 ||
                                     dataType == ge::DT_BF16) &&
                                    tensorNum >= 32 && tensorNum <= 256 &&
                                    totalElements == static_cast<int64_t>(tensorNum) &&
                                    nonemptyCount == static_cast<int64_t>(tensorNum) && scalarList;
-    const bool smallListRoute = isTargetSoc &&
+    const bool smallListRoute = isAscend950Family &&
                                 (dataType == ge::DT_FLOAT || dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) &&
                                 scalarList && nonemptyCount >= 32 && totalElements <= 256;
-    const bool midListRoute = isTargetSoc &&
+    const bool midListRoute = isAscend950Family &&
                               (dataType == ge::DT_FLOAT || dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) &&
                               homogeneousMidList && nonemptyCount >= 32 && totalElements > 256;
     const bool tensorOwnedRoute = smallListRoute || midListRoute;
