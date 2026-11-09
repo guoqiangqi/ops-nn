@@ -1807,9 +1807,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     Duplicate<float>(maxLocal_, 0.0f, groupStride_);
 
     // Process 通过标量读取 scale，必须保证 MTE2 到标量流水的同步。
-    int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
-    SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
-    WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    // scale 仅由 GetValue 读取，保留 MTE2_S；不为不存在的向量消费者等待。
     int32_t eventIDMTE2ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
     WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
