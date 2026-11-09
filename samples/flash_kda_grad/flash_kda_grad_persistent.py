@@ -780,21 +780,20 @@ class StageTwoTrack:
         )
         # high/low already capture dH_next, so the independent Q contribution
         # can update the private FP32 state while Cube starts computing dR.
-        if const_expr(not tail_safe):
-            self._outer(output, qg)
-            self._prepare_state(
-                (
-                    reinterpret(
-                        self.result.next_read(),
-                        data_format="nd",
-                        layout=make_layout((VALUE_DIM, D_HALF)),
-                    )
-                    if self.dqg_cache is not None
-                    else reinterpret(
-                        self.result.next_read(), layout=make_layout((VALUE_DIM, D_HALF))
-                    )
+        self._outer(output, qg)
+        self._prepare_state(
+            (
+                reinterpret(
+                    self.result.next_read(),
+                    data_format="nd",
+                    layout=make_layout((VALUE_DIM, D_HALF)),
+                )
+                if self.dqg_cache is not None
+                else reinterpret(
+                    self.result.next_read(), layout=make_layout((VALUE_DIM, D_HALF))
                 )
             )
+        )
         # Keep the accepted L0C accumulation order and FP32 public scratch.
         mem_copy(self.token_a.next_write(), kg)
         mem_copy(self.state_b.next_write(), high)
@@ -823,21 +822,6 @@ class StageTwoTrack:
         self._store_token_result(dr_fp32, gm_dr, self.dr_cache)
         mem_copy(self.dr.next_write(), dr_fp32)
         dr = self.dr.next_read()
-        if const_expr(tail_safe):
-            self._outer(output, qg)
-            self._prepare_state(
-                (
-                    reinterpret(
-                        self.result.next_read(),
-                        data_format="nd",
-                        layout=make_layout((VALUE_DIM, D_HALF)),
-                    )
-                    if self.dqg_cache is not None
-                    else reinterpret(
-                        self.result.next_read(), layout=make_layout((VALUE_DIM, D_HALF))
-                    )
-                )
-            )
         self._outer(dr, w)
         self._finish_state(
             (
@@ -1345,6 +1329,7 @@ def _finish_full_track_chunk(
     resident_dw=None,
     future_w=None,future_value=None,future_output=None,
 ):
+    """Run the fused complete-chunk path, including eligible nonempty tails."""
     gm_inverse = tile_slice(gm_inverse, (CHUNK_SIZE, CHUNK_SIZE), (get_block_idx(), 0))
     gm_values = tile_slice(
         gm_values, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (get_block_idx(), 0)
@@ -1419,16 +1404,14 @@ def _finish_full_track_chunk(
         gm_d_value, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (get_block_idx(), 0)
     )
     gm_d_beta = tile_slice(gm_d_beta, (CHUNK_SIZE,), (get_block_idx(),))
-    # A complete chunk can fuse the base and causal epilogues even when the
-    # launch also contains masked tails. Nonresident Stage 2 gradients are
-    # loaded into retired WY scratch before the fused combine.
+    # Direct operand loads zero each invalid half-row. Eligible tails can
+    # therefore share the complete chunk's cached WY and causal epilogues.
     process = StageOneProcess(
         fuse_base=fuse_base,
         resident_dr=resident_dr,
         resident_dw=resident_dw,
-        # This branch always has 64 valid rows, including in mixed full/tail
-        # launches. Built-in bounded gates are nonpositive, so adjacent decay
-        # products are safe without an inverse exponential or gate-span bound.
+        # Built-in bounded gates are nonpositive on every live row, so the
+        # adjacent-decay fallback is safe for complete chunks and tails.
         adjacent_decay=True,
         cube_causal=cube_causal,
     )
@@ -1465,8 +1448,7 @@ def _finish_full_track_chunk(
     # All scratch tensors above are already sliced to this core's slot.
     chunk = selected_chunk
     scratch_chunk = dtypes.int64(0)
-    # The caller selected a complete chunk; later or earlier chunks may be masked.
-    valid_rows = CHUNK_SIZE
+    valid_rows = min(CHUNK_SIZE, seq_len - chunk * CHUNK_SIZE)
     raw_row_start = raw_token_start + chunk * CHUNK_SIZE
     compact_row_start = get_block_idx() * CHUNK_SIZE
     inverse_batch = dtypes.int64(raw_batch)
@@ -1483,7 +1465,7 @@ def _finish_full_track_chunk(
     gm_d_qg = _full_token_tile(d_qg_source, compact_row_start, KEY_DIM)
     gm_d_kg = _full_token_tile(d_kg_source, compact_row_start, KEY_DIM)
     gm_d_Aqk = _full_token_tile(d_Aqk_source, 0, CHUNK_SIZE)
-    # The full 64-row path reads these saved caches directly.
+    # Consumer loads mask the invalid rows of these original-stride views.
     gm_inverse = _full_token_tile(inverse_source, inverse_row_start, CHUNK_SIZE)
     gm_qg = _full_token_tile(qg_source, raw_row_start, KEY_DIM)
     gm_kg = _full_token_tile(kg_source, raw_row_start, KEY_DIM)
@@ -1519,15 +1501,22 @@ def _finish_full_track_chunk(
         1,
         resident=resident_dw,
     )
-    diagonal_ready = 1
+    diagonal_ready = dtypes.int32(0)
+    if valid_rows == CHUNK_SIZE:
+        diagonal_ready = 1
     if get_subblock_id() == 0:
-        if beta_source.physical_layout.stride[-2] == 1:
-            vector.load_contiguous_beta_chunk(
-                beta_source, raw_row_start, gm_beta, scratch_chunk
-            )
+        if valid_rows == CHUNK_SIZE:
+            if beta_source.physical_layout.stride[-2] == 1:
+                vector.load_contiguous_beta_chunk(
+                    beta_source, raw_row_start, gm_beta, scratch_chunk
+                )
+            else:
+                vector.load_strided_beta_chunk(
+                    beta_source, raw_row_start, gm_beta, scratch_chunk
+                )
         else:
-            vector.load_strided_beta_chunk(
-                beta_source, raw_row_start, gm_beta, scratch_chunk
+            vector.load_beta_window(
+                beta_source, raw_row_start, gm_beta, scratch_chunk, valid_rows
             )
     _sync_cube_vector_handoff(0)
     row_ready = process.process_chunk(
@@ -1667,10 +1656,11 @@ def _finish_full_track_chunk(
                 gm_d_beta, scratch_chunk, beta_destination, raw_row_start
             )
             beta_output_rows = 0
-        for row in range(beta_output_rows):
-            scratch_row = scratch_chunk * CHUNK_SIZE + row
-            raw_row = raw_row_start + row
-            vector.store_beta_scalar(gm_d_beta, scratch_row, beta_destination, raw_row)
+        if beta_output_rows > 0:
+            vector.store_beta_window(
+                gm_d_beta, scratch_chunk, beta_destination,
+                raw_row_start, beta_output_rows,
+            )
     # This value head is the only contributor to its Q/K head.
     # Consume the just-produced rows before the next chunk.
     if const_expr(not fuse_base or cube_causal):
@@ -1992,7 +1982,7 @@ def run_persistent_flash_kda_grad(
                     prefetch_tokens=use_full_chunks and needs_masked_chunks and not cube_causal,
                 ) as stage_one_scratch:
                     if const_expr(use_full_chunks):
-                        if full_chunk:
+                        if full_chunk or (not cube_causal and chunks > 0):
                             _finish_full_track_chunk(
                                 stage_one_gm_effective_query,
                                 stage_one_gm_effective_key,
@@ -2069,7 +2059,7 @@ def run_persistent_flash_kda_grad(
                                 stage_two_gm_w,stage_two_gm_v_new,stage_two_gm_output_gradient,
                             )
                     if const_expr(needs_masked_chunks):
-                        if not use_full_chunks or not full_chunk:
+                        if not use_full_chunks or (not full_chunk and cube_causal) or chunks == 0:
                             _finish_masked_track_chunk(
                                 stage_one_gm_effective_query,
                                 stage_one_gm_effective_key,

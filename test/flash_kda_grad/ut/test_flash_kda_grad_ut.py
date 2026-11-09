@@ -9864,6 +9864,33 @@ def test_mixed_full_chunk_epilogue_matches_token_autograd(
 
 
 @pytest.mark.npu
+@pytest.mark.parametrize("layout", ["TND", "BNSD", "BSND"])
+@pytest.mark.parametrize("tail", [1, 31, 32, 33, 63])
+@pytest.mark.parametrize("norm", [True, False])
+def test_mixed_tail_half_boundary_matches_token_autograd(
+    monkeypatch, layout, tail, norm
+):
+    """Check both AIV terminal ownership and parameter reductions at a tail."""
+    monkeypatch.setattr(integration, "_device_block_num", lambda *_: 4)
+    launches = []
+    original = integration._launch_backward_program
+
+    def checked_launch(*args, **kwargs):
+        config = args[3]
+        assert config[11] and config[12] and not config[13] and not config[14]
+        launches.append(config)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(integration, "_launch_backward_program", checked_launch)
+    lengths = [64, tail] if layout == "TND" else [64 + tail, 64 + tail]
+    test_full_train_backward_npu(
+        layout, lengths, 4, 4, norm, True, True, 1.0, -5.0, "both", True,
+        qk_scale=1.0 if norm else 0.1,
+    )
+    assert launches
+
+
+@pytest.mark.npu
 @pytest.mark.parametrize("gradient_scale", [1e-20, 1e-8, 1.0, 1e4])
 @pytest.mark.parametrize("layout", ["TND", "BSND", "BNSD"])
 def test_persistent_loss_scaling_matches_token_autograd(monkeypatch, gradient_scale, layout):

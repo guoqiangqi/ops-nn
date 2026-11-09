@@ -555,6 +555,17 @@ def _load_zero_padded(destination, source):
         )
 
 
+@jit
+def _load_valid_half(destination, source, valid):
+    """Load this AIV's live token rows and zero its remaining operand rows."""
+    half = CHUNK_SIZE // 2
+    active = max(0, min(half, valid - get_subblock_id() * half))
+    if active == half:
+        mem_copy(destination, source)
+    else:
+        _load_zero_padded(destination, source[:active, None])
+
+
 class FusedBaseNorm:
     def __init__(self,shared):
         self.s=shared
@@ -590,7 +601,7 @@ class FusedBaseNorm:
         shape=(CHUNK_SIZE//2,SUPPORTED_HEAD_DIM)
         row_tile=(chunk*2+get_subblock_id(),0)
         if base_ready==0:
-            mem_copy(self.gamma,tile_slice(gm_gamma,shape,row_tile))
+            _load_valid_half(self.gamma,tile_slice(gm_gamma,shape,row_tile),valid_rows)
         if const_expr(resident_dqg is None):
             mem_copy(self.dqg,tile_slice(gm_dqg,shape,row_tile))
         else:
@@ -640,6 +651,11 @@ class FusedBaseNorm:
         gbase=vsub(vadd(vmul(qg,dqg,mask=mask),vmul(ktilde,dkt,mask=mask),mask=mask),kr,mask=mask)
         terminal=vadd(terminal,kr,mask=mask)
         gtail=vadd(vadd(gbase,terminal,mask=mask),vmul(e,last_dg,mask=mask),mask=mask)
+        if const_expr(self.s.defer_terminal_prefix and self.s.prefetch_tokens):
+            # The gate join supplies AIV 0's terminal partial to every live
+            # row. Defer it here too when the tail ends in the first half.
+            initial_half=veqs(vdups(first,dtypes.int32,mask=mask),0,mask=mask)
+            gtail=vselect(vsub(gtail,terminal,mask=mask),gtail,cond_mask=initial_half)
         is_last=veqs(vdups(first+row,dtypes.int32,mask=mask),valid-1,mask=mask)
         gbase=vselect(gtail,gbase,cond_mask=is_last)
         ggrad=vadd(gbase,vload(self.g,offset),mask=mask)
@@ -741,11 +757,11 @@ class FusedBaseNorm:
                 mem_copy(self.s.fp32_rows[0],tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+3,0)))
             else:
                 mem_copy(self.s.fused_terminal,tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+3,0)))
-            self._gate_compute(alog,lower_bound,True)
+            self._gate_compute(alog,lower_bound,True,valid)
         else:
             if const_expr(self.s.defer_terminal_prefix):
                 mem_copy(self.s.fp32_rows[0],tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+4,0)))
-            self._gate_compute(alog,lower_bound,False)
+            self._gate_compute(alog,lower_bound,False,valid)
         first=get_subblock_id()*(CHUNK_SIZE//2)
         active=max(0,min(CHUNK_SIZE//2,valid-first))
         if active>0:
@@ -755,7 +771,7 @@ class FusedBaseNorm:
         mem_copy(tile_slice(gm_dA,(1,8),(head,0)),self.s.gate_task_alog_sum,options=copy_options(atomic_add=True))
 
     @jit
-    def _gate_compute(self,alog:dtypes.float32,lower_bound:dtypes.float32,has_suffix:Constexpr[bool]):
+    def _gate_compute(self,alog:dtypes.float32,lower_bound:dtypes.float32,has_suffix:Constexpr[bool],valid=CHUNK_SIZE):
         with vf(mode="simd"):
             mask=create_mask(pattern="all")
             one,_=update_mask(1,elem_bits=32)
@@ -787,6 +803,10 @@ class FusedBaseNorm:
                     tiny=vexp(vsub(vmins(x,0.0,mask=mask),vmaxs(x,0.0,mask=mask),mask=mask),mask=mask)
                     sigmoid=vdiv(vselect(tiny,vdups(1.0,dtypes.float32,mask=mask),cond_mask=vlts(x,0.0,mask=mask)),vadds(tiny,1.0,mask=mask),mask=mask)
                     dz=vmuls(vmul(running,vmul(sigmoid,vadds(vmuls(sigmoid,-1.0,mask=mask),1.0,mask=mask),mask=mask),mask=mask),lower_bound,mask=mask)
+                    if const_expr(self.s.prefetch_tokens):
+                        # Padded tail rows must not enter the parameter atomics.
+                        live=vlts(vdups(get_subblock_id()*(CHUNK_SIZE//2)+row,dtypes.int32,mask=mask),valid,mask=mask)
+                        dz=vselect(dz,zero,cond_mask=live)
                     grad=vmul(alpha,dz,mask=mask)
                     bias_sum=vadd(bias_sum,grad,mask=mask)
                     alog_sum=vmadd(dz,x,alog_sum,mask=mask)
@@ -4539,8 +4559,8 @@ class StageOneVector:
         mem_copy(tile_slice(fp, shape, (0, 0)), tile_slice(gm_dkbeta, shape, (tile, 0)))
         if base_ready==0:
             mem_copy(tile_slice(fp, shape, (1, 0)), tile_slice(gm_dkg, shape, (tile, 0)))
-        mem_copy(tile_slice(low, shape, (0, 0)), tile_slice(gm_qg, shape, (tile, 0)))
-        mem_copy(tile_slice(low, shape, (1, 0)), tile_slice(gm_kg, shape, (tile, 0)))
+        _load_valid_half(tile_slice(low,shape,(0,0)),tile_slice(gm_qg,shape,(tile,0)),valid_rows)
+        _load_valid_half(tile_slice(low,shape,(1,0)),tile_slice(gm_kg,shape,(tile,0)),valid_rows)
         mem_copy(
             self.fp32_rows[0],
             tile_slice(
@@ -4765,13 +4785,14 @@ class StageOneWyOperandVector:
         gm_weighted_values,
         gm_weighted_keys,
         chunk,
+        valid_rows=CHUNK_SIZE,
     ):
         shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
         row_tile = chunk * 2 + get_subblock_id()
         mem_copy(self.beta.next_write(), tile_slice(gm_beta, (CHUNK_SIZE,), (chunk,)))
-        mem_copy(self.batch_values, tile_slice(gm_values, shape, (row_tile, 0)))
-        mem_copy(self.batch_keys, tile_slice(gm_keys, shape, (row_tile, 0)))
-        mem_copy(self.batch_gamma, tile_slice(gm_gamma, shape, (row_tile, 0)))
+        _load_valid_half(self.batch_values,tile_slice(gm_values,shape,(row_tile,0)),valid_rows)
+        _load_valid_half(self.batch_keys,tile_slice(gm_keys,shape,(row_tile,0)),valid_rows)
+        _load_valid_half(self.batch_gamma,tile_slice(gm_gamma,shape,(row_tile,0)),valid_rows)
         self._weight_chunk(
             self.batch_values,
             self.batch_keys,
@@ -4899,12 +4920,14 @@ class StageOneWyResultVector:
             mem_copy(keys, tile_slice(gm_keys, shape, (row_tile, 0)))
             mem_copy(gamma, tile_slice(gm_gamma, shape, (row_tile, 0)))
         if const_expr(self.cache_causal):
-            mem_copy(self.raw_query, tile_slice(gm_query, shape, (row_tile, 0)))
+            _load_valid_half(self.raw_query,tile_slice(gm_query,shape,(row_tile,0)),valid_rows)
         self._reduce_beta_chunk(
             d_value, d_key, values, keys, gamma, self.block_beta, diagonal_ready, valid_rows
         )
         if const_expr(self.cache_causal):
-            mem_copy(tile_slice(gm_value_out, shape, (row_tile,0)),self.value_out)
+            active=max(0,min(half_rows,valid_rows-get_subblock_id()*half_rows))
+            if active>0:
+                mem_copy(tile_slice(gm_value_out,shape,(row_tile,0))[:active,None],self.value_out[:active,None])
         mem_copy(tile_slice(gm_d_beta, (half_rows,), (row_tile,)), self.block_beta)
         if const_expr(self.cache_causal):
             mem_copy(tile_slice(gm_flags, (1, SUPPORTED_HEAD_DIM), (chunk * CHUNK_SIZE + 1 + get_subblock_id(), 0)), self.range_flag)
@@ -5760,7 +5783,7 @@ class CenteredCausalMatmul:
             tile=(chunk*2+get_subblock_id(),0)
             fp=self.shared.value_gradient.next_write()
             mem_copy(tile_slice(fp,shape,(1,0)),tile_slice(gm_dkg,shape,tile))
-            mem_copy(self.shared.wy_diagonal_residual[0],tile_slice(gm_gamma,shape,tile))
+            _load_valid_half(self.shared.wy_diagonal_residual[0],tile_slice(gm_gamma,shape,tile),valid)
         first = get_subblock_id() * (CHUNK_SIZE // 2)
         with vf(mode="simd"):
             full = create_mask(pattern="all")
@@ -5808,7 +5831,7 @@ class DirectCausalDeltaVector:
         self.prepared_inputs = prepared_inputs
         self.panel_causal = adjacent_decay or panel_causal
         if self.panel_causal:
-            self.panel = CenteredCausalMatmul(shared, masked=not adjacent_decay)
+            self.panel = CenteredCausalMatmul(shared, masked=not adjacent_decay or shared.prefetch_tokens)
         self.query = shared.batch_fp32[0]
         self.key = shared.batch_fp32[1]
         self.gamma = shared.batch_fp32[2]
@@ -9442,7 +9465,7 @@ class StageOneProcess:
             True,
         )
         self.wy_operands.process_chunk(
-            gm_values, gm_keys, gm_gamma, gm_beta, gm_weighted_v, gm_weighted_k, chunk
+            gm_values, gm_keys, gm_gamma, gm_beta, gm_weighted_v, gm_weighted_k, chunk, valid_rows
         )
         if const_expr(self.matmul.weighted_l1 is None):
             _sync_cube_vector_handoff(0, reset_sync_id=True)
