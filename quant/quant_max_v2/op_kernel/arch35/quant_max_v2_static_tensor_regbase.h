@@ -81,8 +81,6 @@ private:
     const QuantMaxV2TilingData* tilingData_;
     int32_t coreIdx_ = 0;
     float scaleValue_ = 0.0f;
-    int32_t scaleReadyToVector_ = 0;
-    int32_t scaleReadyToScalar_ = 0;
     int64_t groupStride_ = 0; // fixed: align8(1) = 8
     uint16_t vectorLength_ = 0;
     // S-3: full-tile copies reuse prebuilt descriptor params.
@@ -141,41 +139,50 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Init(GM_A
 
     // scale is consumed by scalar GetValue in Process; MTE2 alone does not
     // order the copy against the scalar pipe (RED-7).
-    // Submit scale-ready events now; wait only after independent X prefetch.
-    scaleReadyToVector_ = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
-    SetFlag<AscendC::HardEvent::MTE2_V>(scaleReadyToVector_);
-    scaleReadyToScalar_ = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
-    SetFlag<AscendC::HardEvent::MTE2_S>(scaleReadyToScalar_);
+    int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
+    SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    int32_t eventIDMTE2ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
 {
     if (coreIdx_ >= actualCoreNum_) {
-        WaitFlag<AscendC::HardEvent::MTE2_V>(scaleReadyToVector_);
-        WaitFlag<AscendC::HardEvent::MTE2_S>(scaleReadyToScalar_);
         return;
     }
-    const bool isTailCore = coreIdx_ >= actualCoreNum_ - blockTailCoreNum_;
-    const int64_t coreStart = isTailCore ? tilingData_->tensorTailCoreStart +
-                                               (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockTailFactor_ :
-                                           coreIdx_ * blockFactor_;
+
+    scaleLocal_ = scaleBuf_.Get<float>();
+    // Scene 2: one scale for the whole tensor — read once, no per-group load.
+    scaleValue_ = scaleLocal_.GetValue(0);
+
+    int64_t coreStart = 0;
+    int64_t blockLen = 0;
+    if (coreIdx_ < actualCoreNum_ - blockTailCoreNum_) {
+        blockLen = blockFactor_;
+        coreStart = coreIdx_ * blockLen;
+    } else {
+        blockLen = blockTailFactor_;
+        coreStart = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_ +
+                    (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockLen;
+    }
+
+    const int64_t segLen = blockLen;
     const int64_t ubFactor = ubFactor_;
-    const int64_t loopNum = isTailCore ? tilingData_->tensorTailLoopNum : tilingData_->tensorBlockLoopNum;
-    const int64_t loopTail = isTailCore ? tilingData_->tensorTailLoopTail : tilingData_->tensorBlockLoopTail;
+    const int64_t loopNum = segLen / ubFactor;
+    const int64_t loopTail = segLen % ubFactor;
 
     // Deep prefetch: seed PREFETCH_DEPTH tiles ahead, then issue one more per
     // iteration (identical pipeline to the group base, single segment).
     constexpr int64_t PREFETCH_DEPTH = X_BUFFER_NUM - 1;
     constexpr int64_t OUTPUT_DELAY = Y_BUFFER_NUM - 1;
-    const int64_t tileCount = isTailCore ? tilingData_->tensorTailTileCount : tilingData_->tensorBlockTileCount;
+    const int64_t tileCount = loopNum + (loopTail != 0);
     for (int64_t s = 0; s < tileCount && s < PREFETCH_DEPTH; ++s) {
         const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
         CopyInX(seedLen, coreStart + s * ubFactor);
     }
-    WaitFlag<AscendC::HardEvent::MTE2_V>(scaleReadyToVector_);
-    WaitFlag<AscendC::HardEvent::MTE2_S>(scaleReadyToScalar_);
-    scaleValue_ = scaleLocal_.GetValue(0);
     for (int64_t i = 0; i < tileCount; ++i) {
         if (i + PREFETCH_DEPTH < tileCount) {
             const int64_t next = i + PREFETCH_DEPTH;
