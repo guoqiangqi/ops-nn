@@ -21,6 +21,8 @@
 #include "op_common/op_host/util/op_const_def.h"
 #include "acl/acl_platform.h"
 
+// EMPTY TEST
+
 using namespace ge;
 namespace ops {
 static const int32_t DTYPE_FLOAT4_E2M1 = 40;
