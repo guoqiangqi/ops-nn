@@ -24,7 +24,7 @@ namespace ge {
  *   grad      = x1 * x2
  *   accum'    = accum * momentum - grad * lr
  *   var'      = var + accum'                              (standard)
- *             = var + accum' * momentum - grad * lr       (Nesterov)
+ *             = var + (accum' * momentum - grad * lr)     (Nesterov)
  * var / accum are updated in place.
  *
  * @li var: state weight tensor (float16/float32).
