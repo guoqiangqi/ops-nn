@@ -387,12 +387,6 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     int64_t alignElem = std::lcm(alignElemX, alignElemY);
     ubFactor_ = (ubFactor_ / alignElem) * alignElem;
 
-    // 静态单组独立消融：保持四入两出，只改变单块长度。
-    if (hasScale_ && !hasGroupList_ && xDtype_ == ge::DT_BF16) {
-        constexpr int64_t BF16_STATIC_TENSOR_TILE_CAP = 16384;
-        ubFactor_ = std::min(ubFactor_, BF16_STATIC_TENSOR_TILE_CAP);
-    }
-
     bf16TileMaxBufferSize_ = 0;
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
         // 限制单次 MTE2 搬运长度，使四个输入缓冲覆盖搬运延迟；G=1 时组段额外开销退化为一个尾块，与 kernel
