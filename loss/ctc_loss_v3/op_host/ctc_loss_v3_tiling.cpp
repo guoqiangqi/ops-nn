@@ -116,7 +116,7 @@ private:
     int64_t logAlphaT = 0;
 };
 
-bool CTCLossV3Tiling::CheckDtypeInfo()
+bool CTCLossV3Tiling::CheckDtypeInfo() const
 {
     auto nodeName = context->GetNodeName();
     auto logProbsDesc = context->GetInputDesc(INPUT_LOG_PROB_IDX);

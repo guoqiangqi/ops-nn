@@ -130,7 +130,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
 struct MseLossGradCompileInfo {};
 
-static ge::graphStatus TilingParse4MseLossGrad(gert::TilingParseContext* context)
+static ge::graphStatus TilingParse4MseLossGrad(const gert::TilingParseContext* context)
 {
     if (context == nullptr) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON("MseLossGradV2", "context",
