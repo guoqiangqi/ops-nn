@@ -112,8 +112,7 @@ struct CanonicalPower : public Vec::ElemwiseTernaryOP<T, T, T, T> {
 // replaces: Mul(grad, grad) + Add(accum, ...)              [2 nodes -> 1 node]
 template <typename T>
 struct CalcAccumNew : public Vec::ElemwiseBinaryOP<T, T, T> {
-    __aicore__ inline CalcAccumNew(LocalTensor<T>& accumNew, LocalTensor<T>& accum, LocalTensor<T>& grad,
-                                   int32_t count)
+    __aicore__ inline CalcAccumNew(LocalTensor<T>& accumNew, LocalTensor<T>& accum, LocalTensor<T>& grad, int32_t count)
     {
 #ifdef __CCE_AICORE__
         constexpr uint32_t LANES = AscendC::GetVecLen() / sizeof(T);
