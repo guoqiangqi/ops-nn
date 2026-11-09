@@ -108,13 +108,21 @@ def _cast_bf16_rne(f32):
 
 
 def _write_back(y64, dtype):
-    """fp64 结果回写原 dtype：先 RNE 到 fp32（设备回写路径），再 fp16 RNE / bf16 RNE。"""
-    f32 = np.asarray(y64, dtype=np.float64).astype(np.float32)
-    if dtype == np.float16:
-        return f32.astype(np.float16)
-    if dtype == np.float32:
-        return f32
-    return _cast_bf16_rne(f32)
+    """fp64 结果回写输入 dtype；promote dtype 原样保留（对齐 V1 "including Promote dtype"）。
+
+    TTK 在 mix_tolerance / cross_check 模式下会把输入 promote（如 float32 ->
+    float64），此时必须 retain 提升后的 dtype 返回，禁止降精度回写——否则与
+    三方参考（torch 同样 retain）对比时 dtype/精度失配。
+    """
+    dt = np.dtype(dtype)
+    if dt == np.float16:
+        return np.asarray(y64).astype(np.float64).astype(np.float32).astype(np.float16)
+    if dt == np.float32:
+        return np.asarray(y64).astype(np.float64).astype(np.float32)
+    if "bfloat16" in str(dt):
+        return _cast_bf16_rne(np.asarray(y64).astype(np.float64).astype(np.float32))
+    # promote dtype（float64 等）：retain，不降精度、不误入 bf16 分支
+    return np.asarray(y64).astype(dt)
 
 
 def _special_kind(name):
