@@ -23,8 +23,10 @@ using namespace std;
 
 namespace {
 // The UT build links the CANN-installed libnnopbase whose registry may predate
-// the tiling-stage error codes reported by this repository. Register them here
-// so assertions observe the same codes that a product build emits.
+// the tiling-stage error codes reported by this repository. In single-operator
+// UT builds the opbase format registrations can also be dropped by archive
+// linking when nothing references that object file. Register the codes used by
+// host UT assertions here so they observe the same records a product build emits.
 constexpr const char* kOpsNnHostUtErrorCodes = R"json({"error_info_list":[
     {"errClass":"Nnopbase Errors","errTitle":"Execution_Error",
      "ErrCode":"EZ1008",
@@ -35,7 +37,12 @@ constexpr const char* kOpsNnHostUtErrorCodes = R"json({"error_info_list":[
      "ErrCode":"EZ1014",
      "ErrMessage":"Failed to execute operator %s. Reason: %s.",
      "Arglist":"opName, reason",
-     "suggestion":{"Possible Cause":"N/A","Solution":"N/A"}}
+     "suggestion":{"Possible Cause":"N/A","Solution":"N/A"}},
+    {"errClass":"Operator Errors","errTitle":"Invalid_Argument_Tensor_Shape",
+     "ErrCode":"EZ0010",
+     "ErrMessage":"Parameters %s of %s have incorrect shapes %s. Reason: %s.",
+     "Arglist":"param_names, op_name, incorrect_shapes, reason",
+     "suggestion":{"Possible Cause":"N/A","Solution":"Check whether the shapes of input/output tensors meet the relationship."}}
 ]})json";
 
 int PinLoadedSo(struct dl_phdr_info* info, size_t, void*)
