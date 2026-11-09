@@ -63,12 +63,7 @@ private:
     constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float); // 8
 
     TPipe pipe_;
-    TBuf<TPosition::VECIN> inputRing_;
-    event_t inputReady_[X_BUFFER_NUM];
-    event_t inputFree_[X_BUFFER_NUM];
-    int32_t inputWriteSlot_ = 0;
-    int32_t inputReadSlot_ = 0;
-    int64_t inputIssued_ = 0;
+    TQue<QuePosition::VECIN, X_BUFFER_NUM> inQueueX_;
     TQue<QuePosition::VECOUT, Y_BUFFER_NUM> outQueueY_;
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> maxBuf_;
@@ -127,11 +122,7 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Init(GM_A
     coreGroupMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE),
                                     groupStride_ * totalCoreNum_);
 
-    pipe_.InitBuffer(inputRing_, X_BUFFER_NUM * ubFactor_ * sizeof(T));
-    for (int32_t slot = 0; slot < X_BUFFER_NUM; ++slot) {
-        inputReady_[slot] = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
-        inputFree_[slot] = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE2));
-    }
+    pipe_.InitBuffer(inQueueX_, X_BUFFER_NUM, ubFactor_ * sizeof(T));
     pipe_.InitBuffer(outQueueY_, Y_BUFFER_NUM, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, sizeof(float));
     pipe_.InitBuffer(maxBuf_, groupStride_ * sizeof(float));
@@ -232,12 +223,7 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Process()
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
-    // Reuse a slot only after its previous VF consumer has completed.
-    const int32_t slot = inputWriteSlot_;
-    if (inputIssued_ >= X_BUFFER_NUM) {
-        WaitFlag<HardEvent::V_MTE2>(inputFree_[slot]);
-    }
-    LocalTensor<T> xLocal = inputRing_.Get<T>()[slot * ubFactor_];
+    LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
     // Fast path kept for performance (measured): segment starts are core
     // boundaries, aligned whenever the tiling block factor is — checked here
@@ -252,29 +238,20 @@ __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::CopyInX(i
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
         DataCopyPad<T>(xLocal, xGm_[xInOffset], copyParams, padParams);
     }
-    SetFlag<HardEvent::MTE2_V>(inputReady_[slot]);
-    ++inputIssued_;
-    if (++inputWriteSlot_ == X_BUFFER_NUM) {
-        inputWriteSlot_ = 0;
-    }
+    inQueueX_.EnQue(xLocal);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2StaticTensorRegbase<T, U, RoundMode>::Compute(int64_t dataCount)
 {
-    const int32_t slot = inputReadSlot_;
-    WaitFlag<HardEvent::MTE2_V>(inputReady_[slot]);
-    LocalTensor<T> xLocal = inputRing_.Get<T>()[slot * ubFactor_];
+    LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
 
     asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, true, true>>(
         (__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ U*)outLocal.GetPhyAddr(), (__ubuf__ float*)maxLocal_.GetPhyAddr(),
         scaleValue_, static_cast<uint32_t>(dataCount), 0, vectorLength_);
 
-    SetFlag<HardEvent::V_MTE2>(inputFree_[slot]);
-    if (++inputReadSlot_ == X_BUFFER_NUM) {
-        inputReadSlot_ = 0;
-    }
+    inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
 }
 
