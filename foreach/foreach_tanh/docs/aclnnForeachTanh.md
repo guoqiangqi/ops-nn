@@ -126,6 +126,8 @@ aclnnStatus aclnnForeachTanh(
 
 - **返回值**
 
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -168,8 +170,6 @@ aclnnStatus aclnnForeachTanh(
       <td>x或out的Tensor列表中存在空指针的Tensor。</td>
     </tr>
   </tbody></table>
-
-  内部异常（561xxx）的返回码说明详见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnForeachTanh
 

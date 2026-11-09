@@ -132,6 +132,8 @@ aclnnStatus aclnnForeachSign(
 
 - **返回值**
 
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
@@ -172,8 +174,6 @@ aclnnStatus aclnnForeachSign(
       <td>x或out的Tensor列表中存在空指针的Tensor。</td>
     </tr>
   </tbody></table>
-
-  内部异常（561xxx）的返回码说明详见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnForeachSign
 

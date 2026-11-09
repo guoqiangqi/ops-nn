@@ -134,6 +134,8 @@ aclnnStatus aclnnForeachSign(
 
 - **Return Value**
 
+  aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
+
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
@@ -176,8 +178,6 @@ aclnnStatus aclnnForeachSign(
       <td>A tensor in the x or out tensor list is a null pointer.</td>
     </tr>
   </tbody></table>
-
-  Internal errors (561xxx) are described in [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## aclnnForeachSign
 

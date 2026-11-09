@@ -128,6 +128,8 @@ aclnnStatus aclnnForeachExp(
 
 - **Return Value**
 
+  aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
+
   The first-phase API performs input parameter validation and returns an error in the following scenarios:
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -172,8 +174,6 @@ aclnnStatus aclnnForeachExp(
       <td>A tensor in the x or out tensor list is a null pointer.</td>
     </tr>
   </tbody></table>
-
-  Internal errors (561xxx) are described in [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## aclnnForeachExp
 
