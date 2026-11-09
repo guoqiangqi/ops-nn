@@ -281,6 +281,85 @@ static __aicore__ inline void InitSubCoreInx(Intf* self)
 #endif
 }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+// 扁平直读最大累加核数: 小addNum场景树深仅1~2级, 改由根pair按固定槽位升序直读全部CUBE工作区,
+// 省去中间VEC槽位的写+读与逐级全核barrier; 超过该核数后根核串行读带宽劣势放大, 仍走二叉树
+constexpr uint64_t FLAT_REDUCE_CORE_NUM_MAX = 4;
+
+// 扁平直读(仅960小addNum场景): 根pair(折叠后addIndex为0的两个物理核)各自负责subCoreInx对应MN切片,
+// 按固定升序串行读全部CUBE槽位并累加后直接重排输出:
+// 1、无中间VEC槽位写读与逐级BarrierVector, 960的DDR带宽(约7.5T)下每核串行读带宽充裕;
+// 2、非根核无产出直接返回, 槽位覆盖时序由下一迭代VecNotifyCube的MODE2全核同步保证;
+// 3、固定升序求和, run-to-run确定性保持; addNum<=2时与原树形顺序一致, 结果bit级不变
+template <class Intf>
+static __aicore__ inline void DeterministicAddFlat(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
+                                                   const GlobalTensor<typename Intf::DstT>& userGm,
+                                                   DeterMinisticShape& deterShape)
+{
+    if (IsCoreNonCalc(self, 1, deterShape)) {
+        return;
+    }
+    if (self->ctx.deterAddCoreIndex_ != 0) {
+        return;
+    }
+
+    auto vecMiddleBuf = self->ctx.vecBuf_.template GetWithOffset<float>(VECTOR_UB_SIZE_HALF >> FLOAT_SHIFT_SIZE,
+                                                                        VECTOR_UB_SIZE_HALF);
+    const uint64_t mnSize = deterShape.mnSize[self->ctx.subCoreInx_];
+    // 分块流水: 首块32B对齐, 数据量不足2块时退化为单块, 使尾块搬入与首块Add重叠
+    constexpr uint64_t chunkAlign = AscendC::ONE_BLOCK_SIZE / sizeof(typename Intf::DstT);
+    const uint64_t chunkSize = (mnSize >= (chunkAlign << 1)) ? (((mnSize >> 1) / chunkAlign) * chunkAlign) : 0;
+    const uint64_t firstSize = (chunkSize == 0) ? mnSize : chunkSize;
+    const uint64_t tailSize = mnSize - firstSize;
+
+    DataCopyParams chunkParams0;
+    DataCopyParams chunkParams1;
+    chunkParams0.blockCount = 1;
+    chunkParams1.blockCount = 1;
+    chunkParams0.srcStride = 0;
+    chunkParams1.srcStride = 0;
+    chunkParams0.dstStride = 0;
+    chunkParams1.dstStride = 0;
+    chunkParams0.blockLen = Ceil(firstSize * sizeof(typename Intf::DstT), AscendC::ONE_BLOCK_SIZE);
+    chunkParams1.blockLen = Ceil(tailSize * sizeof(typename Intf::DstT), AscendC::ONE_BLOCK_SIZE);
+
+    AscendC::TEventID mte2ToVec0 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>();
+    AscendC::TEventID mte2ToVec1 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>();
+
+    // 首槽: 直读入vecOutBuf, 无需累加
+    uint64_t rdGmAddr = self->ctx.coreStartIndexTotal_ * CUBE_WORKSPACE + deterShape.addrOffset[self->ctx.subCoreInx_];
+    DataCopy(self->ctx.vecOutBuf_, userGm[rdGmAddr], chunkParams0);
+    if (tailSize > 0) {
+        DataCopy(self->ctx.vecOutBuf_[firstSize], userGm[rdGmAddr + firstSize], chunkParams1);
+    }
+
+    // 其余槽位: 固定升序读入middleBuf并累加
+    for (uint64_t slot = 1; slot < self->ctx.deterAddCoreNum_; slot++) {
+        PipeBarrier<PIPE_MTE2>(); // 上一槽位Add(middleBuf)完成后再覆写middleBuf
+        rdGmAddr = (self->ctx.coreStartIndexTotal_ + slot) * CUBE_WORKSPACE +
+                   deterShape.addrOffset[self->ctx.subCoreInx_];
+        DataCopy(vecMiddleBuf, userGm[rdGmAddr], chunkParams0);
+        SetFlag<HardEvent::MTE2_V>(mte2ToVec0);
+        if (tailSize > 0) {
+            DataCopy(vecMiddleBuf[firstSize], userGm[rdGmAddr + firstSize], chunkParams1);
+        }
+        SetFlag<HardEvent::MTE2_V>(mte2ToVec1);
+
+        WaitFlag<HardEvent::MTE2_V>(mte2ToVec0);
+        Add<float>(self->ctx.vecOutBuf_[0], self->ctx.vecOutBuf_[0], vecMiddleBuf[0], firstSize);
+        WaitFlag<HardEvent::MTE2_V>(mte2ToVec1);
+        if (tailSize > 0) {
+            Add<float>(self->ctx.vecOutBuf_[firstSize], self->ctx.vecOutBuf_[firstSize], vecMiddleBuf[firstSize],
+                       tailSize);
+        }
+    }
+
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(mte2ToVec1);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(mte2ToVec0);
+    UBRearrange2Gm(self, output, deterShape);
+}
+#endif
+
 template <class Intf>
 static __aicore__ inline void DeterministicAddFunc(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                                    const GlobalTensor<typename Intf::DstT>& userGm)
@@ -296,6 +375,17 @@ static __aicore__ inline void DeterministicAddFunc(Intf* self, const GlobalTenso
     if (IsCoreNonCalc(self, coreAddCnt, deterShape)) {
         loopEndFlag = true;
     }
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    // 960小addNum场景(尾块streamK常见: addNum=core_num/streamkCnt)走扁平直读,
+    // 跳过中间VEC槽位与逐级barrier; 非参与核一并直接返回
+    if (self->ctx.deterAddCoreNum_ <= FLAT_REDUCE_CORE_NUM_MAX) {
+        if (!loopEndFlag) {
+            DeterministicAddFlat(self, output, userGm, deterShape);
+        }
+        return;
+    }
+#endif
 
     // 分块流水事件: 每次确定性累加申请/释放一次, MTE2->V与V->MTE3各两份
     DeterAddEvent addEvent;
