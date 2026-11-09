@@ -9,13 +9,13 @@
  */
 
 /*!
- * \file fused_matmul_k_equal_zero_tiling.cpp
+ * \file fused_mat_mul_k_equal_zero_tiling.cpp
  * \brief
  */
-#include "fused_matmul_k_equal_zero_tiling.h"
+#include "fused_mat_mul_k_equal_zero_tiling.h"
 
-#include "fused_matmul_builtin_tiling_strategy.h"
-#include "fused_matmul_common.h"
+#include "fused_mat_mul_builtin_tiling_strategy.h"
+#include "fused_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h"
 
@@ -73,7 +73,7 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     return tilingKey.SetTrans(false, false)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetModel(MatMulV3Model::K_EQUAL_ZERO)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)

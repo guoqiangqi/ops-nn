@@ -9,15 +9,15 @@
  */
 
 /* !
- * \file fused_matmul_builtin_tiling.cpp
+ * \file fused_mat_mul_builtin_tiling.cpp
  * \brief FusedMatMul built-in tiling implementation.
  */
 
-#include "fused_matmul_builtin_tiling.h"
+#include "fused_mat_mul_builtin_tiling.h"
 
-#include "fused_matmul_common.h"
-#include "fused_matmul_builtin_tiling_strategy.h"
-#include "fused_matmul_tiling_key.h"
+#include "fused_mat_mul_common.h"
+#include "fused_mat_mul_builtin_tiling_strategy.h"
+#include "fused_mat_mul_tiling_key.h"
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_strategy.h"
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_advanced.h"
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_common_advanced.h"
@@ -176,7 +176,13 @@ void FusedMatMulBuiltInTiling::ExtractAttrFlags()
     if (args_.isHf32 && !IsDav3510Series(arch_)) {
         OP_LOGW(args_.opName, "Hf32 flag is: %d, which is not supported yet", args_.isHf32);
     }
-    innerPrecise_ = *context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    const int64_t innerPrecise = *context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    const bool supportsInnerPrecise = IsAddMulOpType(opType_) &&
+                                      (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16);
+    // Normalize valid modes here; keep invalid values for ValidateOpSpecific to reject.
+    innerPrecise_ = !supportsInnerPrecise && innerPrecise == INNER_PRECISE_HIGH_PRECISION ?
+                        INNER_PRECISE_HIGH_PERFORMANCE :
+                        innerPrecise;
     OP_LOGI(args_.opName, "FusedMatMul built-in tiling inner_precise is %ld", innerPrecise_);
     OP_LOGD(args_.opName, "Hf32 flag is: %d", args_.isHf32);
 }
@@ -527,12 +533,7 @@ MatMulV3TilingKey* FusedMatMulBuiltInTiling::GetTilingKeyObj()
         return nullptr;
     }
     fusedMatmulTilingKey_.SetFusedOpType(it->second);
-    // FP32 fusion and non-add/mul operations do not need a separate high-precision key.
-    const bool supportsInnerPrecise = IsAddMulOpType(opType_) &&
-                                      (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16);
-    const FusedInnerPrecise innerPrecise = supportsInnerPrecise ? static_cast<FusedInnerPrecise>(innerPrecise_) :
-                                                                  FusedInnerPrecise::HIGH_PERFORMANCE;
-    fusedMatmulTilingKey_.SetInnerPrecise(innerPrecise);
+    fusedMatmulTilingKey_.SetInnerPrecise(static_cast<FusedInnerPrecise>(innerPrecise_));
     return &fusedMatmulTilingKey_;
 }
 } // namespace fused_matmul

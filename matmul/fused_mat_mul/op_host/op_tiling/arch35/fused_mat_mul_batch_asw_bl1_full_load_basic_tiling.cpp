@@ -9,13 +9,13 @@
  */
 
 /* !
- * \file fused_matmul_batch_asw_bl1_full_load_basic_tiling.cpp
+ * \file fused_mat_mul_batch_asw_bl1_full_load_basic_tiling.cpp
  * \brief
  */
-#include "fused_matmul_batch_asw_bl1_full_load_basic_tiling.h"
-#include "fused_matmul_builtin_tiling.h"
-#include "fused_matmul_builtin_tiling_strategy.h"
-#include "fused_matmul_common.h"
+#include "fused_mat_mul_batch_asw_bl1_full_load_basic_tiling.h"
+#include "fused_mat_mul_builtin_tiling.h"
+#include "fused_mat_mul_builtin_tiling_strategy.h"
+#include "fused_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
 
@@ -42,9 +42,6 @@ bool FusedMatMulBatchAswBL1FullLoadBasicTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
-        return false;
-    }
     if (opType != "relu" && opType != "add" && opType != "mul") {
         return false;
     }
@@ -58,7 +55,7 @@ uint64_t FusedMatMulBatchAswBL1FullLoadBasicTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    MatMulV3ApiLevel apiLevel = ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) ?
+    MatMulV3ApiLevel apiLevel = (opType == "relu" && compileInfo_.npuArch != NpuArch::DAV_RESV) ?
                                     MatMulV3ApiLevel::TENSOR_LEVEL :
                                     MatMulV3ApiLevel::BASIC_LEVEL;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)

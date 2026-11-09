@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file fused_matmul_common.h
+ * \file fused_mat_mul_common.h
  * \brief
  */
 #pragma once

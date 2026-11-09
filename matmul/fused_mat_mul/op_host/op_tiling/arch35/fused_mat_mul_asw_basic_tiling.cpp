@@ -9,12 +9,12 @@
  */
 
 /* !
- * \file fused_matmul_asw_basic_tiling.cpp
+ * \file fused_mat_mul_asw_basic_tiling.cpp
  * \brief
  */
-#include "fused_matmul_asw_basic_tiling.h"
-#include "fused_matmul_builtin_tiling_strategy.h"
-#include "fused_matmul_common.h"
+#include "fused_mat_mul_asw_basic_tiling.h"
+#include "fused_mat_mul_builtin_tiling_strategy.h"
+#include "fused_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/log_format_util.h"
@@ -240,7 +240,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType.empty() && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+    if (opType.empty()) {
         // Empty fusion uses the non-full-load, on-the-fly MM template.
         ge::graphStatus status = MatMulV3AswTiling::DoOpTiling();
         fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;

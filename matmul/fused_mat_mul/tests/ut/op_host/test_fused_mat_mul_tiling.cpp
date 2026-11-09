@@ -685,7 +685,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      0,
      64,
-     318775297UL,
+     318775298UL,
      "5 64 "},
     {"FusedMatMul_dav3510_mmoe_fused_op_type_none_basic_asw",
      "FusedMatMul",
@@ -1433,7 +1433,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      0,
      64,
-     268443649UL,
+     268443650UL,
      "64 64 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT,
@@ -1574,7 +1574,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      0,
      64,
-     352329729UL,
+     352329730UL,
      "64 64 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT,
@@ -4041,7 +4041,7 @@ static TilingTestParam ascend960pr_cases_params[] = {
 };
 INSTANTIATE_TEST_CASE_P(FusedMatMulAscend960pr, FusedMatMulTilingRuntime, testing::ValuesIn(ascend960pr_cases_params));
 
-// K=0 relu uses the Basic clear-output key on both DAV_9201 and DAV_9202.
+// K=0 relu uses the Tensor-level clear-output key on both DAV_9201 and DAV_9202.
 static TilingTestParam ascend960_k_zero_cases[] = {
     {"FusedMatMul_960dt_relu_k_equal_zero",
      "FusedMatMul",
@@ -4072,7 +4072,7 @@ static TilingTestParam ascend960_k_zero_cases[] = {
      0,
      0,
      32,
-     352329729UL,
+     352329730UL,
      "40 32 "},
     {"FusedMatMul_960pr_bmm_relu_k_equal_zero",
      "FusedMatMul",
@@ -4103,7 +4103,7 @@ static TilingTestParam ascend960_k_zero_cases[] = {
      0,
      0,
      32,
-     352329729UL,
+     352329730UL,
      "64 32 "},
 };
 INSTANTIATE_TEST_CASE_P(FusedMatMulAscend960KEqZero, FusedMatMulTilingRuntime,
