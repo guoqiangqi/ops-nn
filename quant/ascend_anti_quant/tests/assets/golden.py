@@ -14,7 +14,7 @@
 算子语义（per-tensor 反量化，scale/offset 为标量属性）：
     sqrt_mode == False : y = cast((x + offset) * scale)
     sqrt_mode == True  : y = cast((x + offset) * scale * scale)
-    dtype = 0 -> float32, dtype = 1 -> float16
+    dtype = 0 -> float32（缺省，与 OpDef/GEIR 原型一致）, dtype = 1 -> float16
 
 输入 x 支持 int8 / float8_e5m2 / float8_e4m3fn / hifloat8，统一解码到
 float64 后按上式求真值，最后一次性 cast 到输出 dtype（不提前舍入）。
@@ -86,7 +86,7 @@ class AscendAntiQuantTestSpec:
         raise TypeError(f"cannot decode input dtype {arr.dtype} (hint={hint!r})")
 
     @staticmethod
-    def golden(x, *, scale=1.0, offset=0.0, dtype=1, sqrt_mode=False, input_dtypes=None, **kwargs):
+    def golden(x, *, scale=1.0, offset=0.0, dtype=0, sqrt_mode=False, input_dtypes=None, **kwargs):
         x_fp64 = AscendAntiQuantTestSpec._decode_to_float64(x, input_dtypes)
 
         s = float(scale * scale if sqrt_mode else scale)
@@ -105,7 +105,7 @@ class AscendAntiQuantTestSpec:
         golden 保持 float64 真值作基准。
         """
 
-        def __init__(self, *, scale=1.0, offset=0.0, dtype=1, sqrt_mode=False, **kwargs):
+        def __init__(self, *, scale=1.0, offset=0.0, dtype=0, sqrt_mode=False, **kwargs):
             self.scale = float(scale)
             self.offset = float(offset)
             self.dtype = int(dtype)
