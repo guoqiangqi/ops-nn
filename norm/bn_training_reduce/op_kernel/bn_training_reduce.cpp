@@ -9,7 +9,7 @@
  */
 
 #include "kernel_operator.h"
-#include "arch35/bn_training_reduce.h"
+#include "arch35/bn_training_reduce_tbe.h"
 #include "arch35/bn_training_reduce_empty.h"
 #include "arch35/bn_training_reduce_small_r.h"
 #include "arch35/bn_training_reduce_struct.h"
@@ -36,22 +36,13 @@ __global__ __aicore__ void bn_training_reduce(GM_ADDR x, GM_ADDR sum, GM_ADDR sq
         }
         (void)x;
         (void)workspace;
-    } else if constexpr (!templateType) {
-        NsBNTrainingReduce::BNTrainingReduceKernel<DTYPE_X, isTailR, isDeterministic> op;
-        op.Init(x, sum, squareSum, &tilingData);
-        for (int32_t outputIdx = 0; outputIdx < 2; ++outputIdx) {
-            op.Process(outputIdx);
-        }
-    } else if constexpr (templateType) {
-        NsBNTrainingReduce::BNTrainingReduceKernel<DTYPE_X, isTailR, isDeterministic> op;
+    } else {
+        NsBNTrainingReduceTbe::Kernel<DTYPE_X, isDeterministic> op;
         GM_ADDR userWorkspace = workspace;
         if constexpr (isDeterministic) {
             userWorkspace = AscendC::GetUserWorkspace(workspace);
         }
-        op.InitGroup(x, sum, squareSum, userWorkspace, &tilingData);
-        for (int32_t outputIdx = 0; outputIdx < 2; ++outputIdx) {
-            op.ProcessGroup(outputIdx);
-            AscendC::SyncAll();
-        }
+        op.Init(x, sum, squareSum, userWorkspace, &tilingData.tbe);
+        op.Process();
     }
 }
