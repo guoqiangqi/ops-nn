@@ -45,7 +45,7 @@ constexpr uint32_t kGraphId = 1;
 constexpr uint32_t kUnknownRankGraphId = 2;
 constexpr float kAlpha = 0.25F;
 constexpr float kGamma = 2.0F;
-constexpr float kAtol = 1.0e-5F;  // spec: fp32 rtol=atol=1e-5
+constexpr float kAtol = 1.0e-5F; // spec: fp32 rtol=atol=1e-5
 constexpr float kRtol = 1.0e-5F;
 constexpr float kLogEps = 1.17549435e-38F;
 
