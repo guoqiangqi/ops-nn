@@ -29,16 +29,14 @@ namespace conv_ops_tiling {
 ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
 {
     // aclnn use GetCompileInfo, others use PlatformInfo
-    NpuArch npuArch;
     paramInfo_.nodeType = context_->GetNodeType();
     Conv2dTilingCache& tilingCache = Conv2dTilingCache::GetInstance();
     *opInfo_ = tilingCache.GetPlatFormInfo();
-    npuArch = tilingCache.GetSocVersion();
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
     if (platformInfoPtr != nullptr) {
         opInfo_->isCubeVectorFuse = IsCubeVectorFuseSoc(*platformInfoPtr);
     }
-    if (npuArch == NpuArch::DAV_RESV) {
+    if (opInfo_->npuArch == NpuArch::DAV_RESV) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
         opInfo_->aicoreNum = ascendcPlatform.GetCoreNumAic();
