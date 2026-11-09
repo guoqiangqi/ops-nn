@@ -25,11 +25,18 @@ namespace NsQuantMaxV2 {
 using namespace AscendC;
 using namespace Ops::Base;
 
+// Keep the verified reciprocal experiment available to both schedules.
+// Adjacent package measurements did not show a consistent overall gain.
+constexpr bool QUANT_MAX_V2_USE_RECIPROCAL_DIVISION = false;
+
 // Host computes floor(2^32 / divisor). For a 32-bit nonnegative numerator,
 // multiply-high underestimates floor(n / divisor) by at most one. Correcting
 // the remainder therefore preserves exact offsets, including tile boundaries.
 __aicore__ inline int64_t QuantMaxExactDivide(int64_t numerator, int64_t divisor, uint32_t reciprocal)
 {
+    if constexpr (!QUANT_MAX_V2_USE_RECIPROCAL_DIVISION) {
+        return numerator / divisor;
+    }
     if (divisor == 1) {
         return numerator;
     }

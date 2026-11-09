@@ -65,7 +65,7 @@ private:
     // reverse prefetch (the forward loop structure stays depth-1 but the
     // reverse loop automatically scales with BUFFER_NUM). Depth 4 confirmed
     // optimal by the D=2..6 sweep (perf_depth_sweep_20261103).
-    constexpr static bool USE_CYCLIC_SCHEDULE = true;
+    constexpr static bool USE_CYCLIC_SCHEDULE = false;
     constexpr static int32_t BUFFER_NUM = 4;
     constexpr static int32_t OUTPUT_BUFFER_NUM = 3;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
@@ -198,8 +198,8 @@ template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
 __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
 {
-    // Both schedules remain available. This ablation enables cyclic scheduling
-    // with exact reciprocal division and reverse group traversal.
+    // Both schedules remain available. Keep contiguous ownership as the
+    // default until the cyclic path wins across the supported network cases.
     if constexpr (IsSameType<T, bfloat16_t>::value && USE_CYCLIC_SCHEDULE) {
         // Larger chunks amortize group changes; small-G keeps the old path
         // and its original BF16 tile-max scratch capacity.
