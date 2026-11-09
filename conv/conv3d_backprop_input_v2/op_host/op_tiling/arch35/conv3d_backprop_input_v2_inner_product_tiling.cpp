@@ -2127,7 +2127,7 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
     // KERNEL_SPLIT_HW 真实任务数已完美分核时的 B 流量否决：虚拟视图的轮次判断不可靠，
     // 不能仅凭真实任务完美就放弃搜索(搜索可能在均衡/块大小上仍有真实收益)；
     // 但搜索结果使 baseN/baseM 增大(B 矩阵重复装载流量上升)时，真实任务已完美分核的场景
-    // 不存在流量换均衡的空间，回退初始方案(实测: 搜索结果 B 流量+80% 劣化)
+    // 不存在流量换均衡的空间，回退初始方案
     bool vetoKernelSplitSearch = false;
     if (kernelSplitMode_ == KERNEL_SPLIT_HW && best.schemeM != 0 && best.schemeN != 0) {
         uint64_t initRealIter = initTotalIter * ctx.iterScale;
@@ -2492,7 +2492,7 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
     // baseK 放大 / coreNum 提升的优化路径乘积不缩减，不受影响；初始方案无效时（如 1x1 kernel
     // 限制 baseN<=256 导致初始方案超界）无回退基准，保持搜索结果。
     // KERNEL_SPLIT_HW 不生效：搜索在 splitWi 虚拟视图上运行，(M,N) 语义与真实 M 轴不同，乘积判据
-    // 不可靠；CI 实测 split 用例的搜索结果多为真实改善(轮次/均衡收益)，盲回退会丢失收益
+    // 不可靠；split 用例的搜索结果多为轮次/均衡的真实改善，盲回退会丢失收益
     if (initSchemeValid && best.schemeM != 0 && best.schemeN != 0 && kernelSplitMode_ != KERNEL_SPLIT_HW) {
         uint32_t searchBaseK = std::max(CalcMaxBaseK(best.schemeM, best.schemeN, l0Params), tilingRunInfo_.k0);
         uint32_t initBaseK = std::max(CalcMaxBaseK(initScheme.schemeM, initScheme.schemeN, l0Params),
@@ -2757,13 +2757,13 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
                                                     STEP_K_RATIO_LIMIT * std::min(params1.stepKa, params1.stepKb);
     bool preferParams1;
     if (IsSocVersion960() && !isParams1Balanced) {
-        // A6 B 主导(memory bound)场景的流量加权决策: 4:1 均衡门超限且 B 流量占比高(>75%)时,
+        // 960 族 B 主导(memory bound)场景的流量加权决策: 4:1 均衡门超限且 B 流量占比高(>75%)时,
         // 不再无条件选 Ladder, 而按 MTE2 传输成本择优 ——
         //   B 矩阵(weight)按 M 任务数重复装载: B_traffic ∝ mValue × baseN/baseM
         //   A 矩阵(dedy)  按 N 任务数重复装载: A_traffic ∝ nValue × baseM/baseN
         //   cost = B_traffic × ceil(KTaskCnt/stepKb) + A_traffic × ceil(KTaskCnt/stepKa)
         // B 强主导时 A 大块驻留方案(stepKa 覆盖长 K, A 传输次数少)是 MTE2 最优, 不应被均衡门拒绝;
-        // A 主导(compute bound)时均衡方案的流水收益大于传输差异, 维持原 4:1 均衡门(CI 实测验证)
+        // A 主导(compute bound)时均衡方案的流水收益大于传输差异, 维持原 4:1 均衡门
         const uint64_t bTraffic = tilingRunInfo_.mValue * l0Params.baseN / l0Params.baseM;
         const uint64_t aTraffic = tilingRunInfo_.nValue * l0Params.baseM / l0Params.baseN;
         const bool isBDominant = bTraffic > 3 * aTraffic;

@@ -270,7 +270,7 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
         }
     }
     AdjustBaseMNK(l0Params, tilingRunInfo_);
-    // AdjustBaseMNK 可能重新调整 baseM（L0 上界保护/A6 基本块搜索等），
+    // AdjustBaseMNK 可能重新调整 baseM（L0 上界保护/960 基本块搜索等），
     // singleCoreM 需与最终 baseM 保持一致（不超过实际 M 维 hwI），避免下发不一致的 tiling
     coreParams.singleCoreM = std::min(static_cast<uint64_t>(l0Params.baseM), hwI);
     coreParams.singleCoreCin = l0Params.baseN;
