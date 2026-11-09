@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachAsin(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>List of output tensors for the arcsine operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input `x`, and the shape is the same as that of input `x`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The number of tensors in the tensor list is the same as that of input `x`.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input `x`, and the shape is the same as that of input `x`.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
