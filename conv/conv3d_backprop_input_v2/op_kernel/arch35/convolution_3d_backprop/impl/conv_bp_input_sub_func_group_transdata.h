@@ -100,8 +100,7 @@ static __aicore__ inline void LoadUbDiag4GroupNCDHWVselr(Intf* self, uint64_t sr
         self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_2] = self->ctx.dkHkWk_;
         self->ctx.groupCopyParams_.loopInfo.loopDstStride[INDEX_2] = dstCinGStride;
         // NDDMA Loop3 params
-        self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_3] = coutPerGroup * cinPerGroup *
-                                                                     self->ctx.dkHkWk_;
+        self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_3] = coutPerGroup * cinPerGroup * self->ctx.dkHkWk_;
         self->ctx.groupCopyParams_.loopInfo.loopDstStride[INDEX_3] = dstEnlargeStride;
     }
     self->ctx.groupCopyParams_.loopInfo.loopSize[INDEX_3] = self->ctx.curEnlarge;
@@ -492,8 +491,7 @@ __aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t 
             if (UseVselr4GroupTransdata<Intf>(self)) {
                 uint64_t rowElems = ((self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) << self->ctx.tiling_->c0BitsB) +
                                     self->ctx.vselrScatterPadElems_;
-                srcUbOffset += static_cast<uint32_t>(static_cast<uint64_t>(curCout1Idx) * self->ctx.hkWk_ *
-                                                     rowElems);
+                srcUbOffset += static_cast<uint32_t>(static_cast<uint64_t>(curCout1Idx) * self->ctx.hkWk_ * rowElems);
                 GroupTransdataWeightCore<Intf, true>(self, curCinSize, curCoutSize, srcGmOffset, srcUbOffset,
                                                      useB1Tbuf);
                 return;
