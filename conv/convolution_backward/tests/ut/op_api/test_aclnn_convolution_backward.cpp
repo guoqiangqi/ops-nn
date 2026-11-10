@@ -2783,6 +2783,40 @@ TEST_F(convolution_backward_test, ascend960_test_Conv3DBackwardW1FmNDxByMmBatchN
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
+// cover aclnn_convolution_backward.cpp GetDw1x1TransToMmMode 960放宽准入:
+// 960 3D 1x1x1 kernel + batch>1 fp32输入(fp32门禁放开) + N*Co*Cin超4M(ReduceSum放宽阈值)
+// + Co非16对齐(Co对齐门禁放开) dw batchN matmul
+TEST_F(convolution_backward_test, ascend960_test_Conv3DBackwardW1FmNDwByMmBatchNFp32Relaxed)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_9201);
+    auto input_tensor_desc = TensorDesc({16, 512, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCDHW);
+    auto weight_tensor_desc = TensorDesc({520, 512, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCDHW);
+    auto grad_output_tensor_desc = TensorDesc({16, 520, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCDHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{520});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{false, true, false});
+    auto gradInput = TensorDesc({16, 512, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCDHW);
+    auto gradWeight = TensorDesc({520, 512, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCDHW);
+    auto gradBias = TensorDesc({520}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    int8_t cubeMathType = 0;
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
 TEST_F(convolution_backward_test, ascend910B2_test_Conv3DBackward_Fp32_USE_HF32)
 {
     auto input_tensor_desc = TensorDesc({1, 16, 2, 10, 10}, ACL_FLOAT, ACL_FORMAT_NCDHW);

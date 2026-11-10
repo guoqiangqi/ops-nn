@@ -65,6 +65,9 @@ constexpr int64_t PAD_DIM_SIMPLE = 2;
 constexpr int64_t REDUCE_SUM_THRESHOLD = 4000000;
 constexpr int64_t REDUCE_SUM_THRESHOLD_RELAXED = 20000000;
 constexpr int64_t DW1X1_MM_COUT_ALIGN = 16;
+// L2缓存准入系数以1/2为单位(避免浮点): 放宽为3(即1.5倍), 维持为2(即1倍)
+constexpr int64_t DW1X1_MM_L2_RELAX_MULTIPLIER = 3;
+constexpr int64_t DW1X1_MM_L2_BASE_MULTIPLIER = 2;
 
 enum class Dw1x1TransToMmMode {
     NONE,    // 不满足1x1 dw转matmul条件
@@ -2681,7 +2684,19 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
     return true;
 }
 
-static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& inputTensor, bool relaxedLimit)
+// 硬件->L2缓存准入系数映射: 仅batch>1时按硬件放宽, batch=1维持1倍, 与dx侧IsW1FmNDxTransToMm的
+// batch=1按1倍L2拦截口径一致; Ascend960(DAV_9201/9202)放宽至3/2, Ascend950(DAV_3510/DAV_5102)
+// 维持2/2, 后续硬件迭代在此扩展
+static int64_t GetDw1x1L2CacheLimitMultiplier(int64_t batchDim)
+{
+    if (batchDim > 1 && l0op::IsSocVersion960()) {
+        return DW1X1_MM_L2_RELAX_MULTIPLIER;
+    }
+    return DW1X1_MM_L2_BASE_MULTIPLIER;
+}
+
+static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& inputTensor,
+                                     int64_t l2CacheLimitMultiplier)
 {
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     op::Shape inputShape = inputTensor.input->GetViewShape();
@@ -2702,8 +2717,8 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
     }
     const int64_t l2CacheSize = static_cast<int64_t>(GetL2CacheSize());
     OP_LOGD("L2Cache size from platform: %ld", l2CacheSize);
-    // 数据量超过l2cache时不走matmul路径，batch>1时需乘以batch; Ascend960放宽至1.5倍, Ascend950维持1倍
-    const int64_t l2CacheLimit = relaxedLimit ? l2CacheSize * 3 / 2 : l2CacheSize;
+    // 数据量超过l2cache时不走matmul路径，batch>1时需乘以batch; L2准入系数以1/2为单位按硬件差异化放宽
+    const int64_t l2CacheLimit = l2CacheSize * l2CacheLimitMultiplier / 2;
     if (batchDim * (m * k + k * n + n * m) * typeSize > l2CacheLimit) {
         OP_LOGD("dw 1x1 shape exceeds L2Cache, batch = %ld, m = %ld, k = %ld, n = %ld", batchDim, m, k, n);
         return true;
@@ -2753,6 +2768,41 @@ static bool CheckDw1x1TransToMmBase(const ConvolutionBackwardInputTensor& inputT
     return true;
 }
 
+// fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外);
+// Ascend960(DAV_9201/9202)放开该拦截, 后续硬件迭代在此对soc单独判断
+static bool IsDw1x1MmFp32Blocked(const ConvolutionBackwardInputTensor& inputTensor,
+                                 const ConvolutionBackwardParams& params)
+{
+    if (l0op::IsSocVersion960()) {
+        return false;
+    }
+    return CalcPromoteType(inputTensor) == DataType::DT_FLOAT && params.cubeMathType != ALLOW_FP32_DOWN_PRECISION &&
+           params.cubeMathType != USE_HF32;
+}
+
+// N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径;
+// Ascend960(DAV_9201/9202)上fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值,
+// 后续硬件迭代在此对soc单独判断
+static bool IsDw1x1MmReduceSumBlocked(const ConvolutionBackwardInputTensor& inputTensor, int64_t batchDim,
+                                      int64_t cOutDim, int64_t cInDim)
+{
+    int64_t reduceSumThreshold = REDUCE_SUM_THRESHOLD;
+    if (l0op::IsSocVersion960() && CalcPromoteType(inputTensor) != DataType::DT_FLOAT16) {
+        reduceSumThreshold = REDUCE_SUM_THRESHOLD_RELAXED;
+    }
+    return batchDim * cOutDim * cInDim > reduceSumThreshold;
+}
+
+// Co非16对齐时容易性能劣化，回退到dw计算路径;
+// Ascend960(DAV_9201/9202)放开该拦截, 后续硬件迭代在此对soc单独判断
+static bool IsDw1x1MmCoAlignBlocked(int64_t cOutDim)
+{
+    if (l0op::IsSocVersion960()) {
+        return false;
+    }
+    return cOutDim % DW1X1_MM_COUT_ALIGN != 0;
+}
+
 static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTensor& inputTensor,
                                                 const ConvolutionBackwardParams& params)
 {
@@ -2764,23 +2814,21 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
     if (!CheckDw1x1TransToMmBase(inputTensor, params)) {
         return Dw1x1TransToMmMode::NONE;
     }
-    // Ascend960(DAV_9201/DAV_9202)放宽准入, Ascend950维持原准入, 判别方式与dx侧IsW1FmNDxTransToMm一致
-    bool relaxedAdmission = l0op::IsSocVersion960();
-    // 是否是超大shape,超过l2cache进行拦截
-    if (IsGreaterL2CacheForDw1x1(inputTensor, relaxedAdmission)) {
+    int64_t batchDim = inputTensor.input->GetViewShape().GetDim(nDimNCDHWIdx);
+    // 是否是超大shape,超过l2cache进行拦截; 仅batch>1按硬件放宽L2准入, batch=1维持1倍(与dx侧口径一致)
+    int64_t l2CacheLimitMultiplier = GetDw1x1L2CacheLimitMultiplier(batchDim);
+    if (IsGreaterL2CacheForDw1x1(inputTensor, l2CacheLimitMultiplier)) {
         OP_LOGD("Dw1x1TransToMm return NONE: shape exceeds L2Cache limit");
         return Dw1x1TransToMmMode::NONE;
     }
 
     op::Shape weightShape = inputTensor.weight->GetViewShape();
-    int64_t batchDim = inputTensor.input->GetViewShape().GetDim(nDimNCDHWIdx);
     if (batchDim == 1) {
         OP_LOGD("Dw1x1TransToMm return BATCH_1: batch=1, 1x1 dw trans to matmul");
         return Dw1x1TransToMmMode::BATCH_1;
     }
     // fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外); Ascend960放开该拦截
-    if (!relaxedAdmission && CalcPromoteType(inputTensor) == DataType::DT_FLOAT &&
-        params.cubeMathType != ALLOW_FP32_DOWN_PRECISION && params.cubeMathType != USE_HF32) {
+    if (IsDw1x1MmFp32Blocked(inputTensor, params)) {
         OP_LOGD("Dw1x1TransToMm return NONE: not support fp32 input");
         return Dw1x1TransToMmMode::NONE;
     }
@@ -2788,16 +2836,12 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
     // Ascend960上fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值
     int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
     int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
-    int64_t reduceSumThreshold = REDUCE_SUM_THRESHOLD;
-    if (relaxedAdmission && CalcPromoteType(inputTensor) != DataType::DT_FLOAT16) {
-        reduceSumThreshold = REDUCE_SUM_THRESHOLD_RELAXED;
-    }
-    if (batchDim * cOutDim * cInDim > reduceSumThreshold) {
+    if (IsDw1x1MmReduceSumBlocked(inputTensor, batchDim, cOutDim, cInDim)) {
         OP_LOGD("Dw1x1TransToMm return NONE: ReduceSum input size exceeds threshold");
         return Dw1x1TransToMmMode::NONE;
     }
     // Co非16对齐时容易性能劣化，回退到dw计算路径; Ascend960放开该拦截
-    if (!relaxedAdmission && cOutDim % DW1X1_MM_COUT_ALIGN != 0) {
+    if (IsDw1x1MmCoAlignBlocked(cOutDim)) {
         OP_LOGD("Dw1x1TransToMm return NONE: only support 16-aligned cOutDim");
         return Dw1x1TransToMmMode::NONE;
     }
