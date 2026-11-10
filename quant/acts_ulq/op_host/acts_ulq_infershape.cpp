@@ -18,6 +18,7 @@
 #include "op_common/log/log.h"
 #include "util/shape_util.h"
 #include <algorithm>
+#include <cstdint>
 
 using namespace ge;
 
@@ -38,6 +39,8 @@ static int64_t GetShapeSize(const gert::Shape& s)
     for (int64_t d = 0; d < s.GetDimNum(); d++) {
         int64_t dim = s.GetDim(d);
         if (dim < 0)
+            return -1;
+        if (dim != 0 && size > INT64_MAX / dim)
             return -1;
         size *= dim;
     }
@@ -76,15 +79,6 @@ static ge::graphStatus InferShape4ActsULQ(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4ActsUlq(gert::InferDataTypeContext* context)
-{
-    const ge::DataType x_data_type = context->GetInputDataType(0);
-    for (int i = 0; i < 4; i++) {
-        context->SetOutputDataType(i, x_data_type);
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ActsULQ).InferShape(InferShape4ActsULQ).InferDataType(InferDataType4ActsUlq);
+IMPL_OP_INFERSHAPE(ActsULQ).InferShape(InferShape4ActsULQ);
 
 } // namespace ops
