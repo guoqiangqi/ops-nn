@@ -62,7 +62,7 @@ public:
         regbaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "grouped_situ_mx_quant_apt");
+            .ExtendCfgInfo("opFile.value", "grouped_situ_mx_quant_apt"); // kernel entrance
         this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };
