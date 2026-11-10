@@ -829,16 +829,16 @@ TEST_F(l2_max_pool2d_with_indices_backward_test, ascend910B2_abnormal_dilationSi
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// 异常场景：out与indices的shape不一致
+// 异常场景：gradOutput合法，仅indices与gradOutput的shape不一致
 TEST_F(l2_max_pool2d_with_indices_backward_test, ascend910B2_abnormal_out_indices_diff)
 {
-    vector<int64_t> self_dims = {3, 2, 2, 2};
+    vector<int64_t> self_dims = {1, 1, 4, 4};
     vector<int64_t> kernel_dims = {2, 2};
-    vector<int64_t> stride_dims = {1, 1};
+    vector<int64_t> stride_dims = {2, 2};
     vector<int64_t> padding_dims = {0, 0};
     vector<int64_t> dilation_dims = {1, 1};
-    vector<int64_t> out_dims = {3, 1, 1, 2};
-    vector<int64_t> indices_dims = {3, 1, 2, 2};
+    vector<int64_t> out_dims = {1, 1, 2, 2};
+    vector<int64_t> indices_dims = {1, 1, 2, 1};
 
     auto kernel_desc = IntArrayDesc(kernel_dims);
     auto stride_desc = IntArrayDesc(stride_dims);
