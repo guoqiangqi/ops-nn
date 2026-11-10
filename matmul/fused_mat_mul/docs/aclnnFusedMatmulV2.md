@@ -262,6 +262,7 @@ aclnnStatus aclnnFusedMatmulV2(
       - fusedOpType取值为"add"或"mul"；
       - x1和x2的维度数必须相同，且同时为2维或同时为3维；
       - x1、x2、x3三者的数据类型完全一致，且同为BFLOAT16或同为FLOAT16。
+    - 当alphaOptional或betaOptional不为1（scale_add场景）时，cubeMathType不支持0（KEEP_DTYPE）和4（USE_FP32_ADD），仅支持1、2、3。
 
   <!-- end id7 -->
 
@@ -393,7 +394,7 @@ aclnnStatus aclnnFusedMatmulV2(
 - 当fusedOpType取值为"add"、"mul"时，在BMM（三维）场景下，x1、x2和y支持三维；x3支持2-3维，二维x3可按矩阵广播用于三维输出，三维x3的batch轴需要与y一致或为1。
 - 当fusedOpType取值为"16cast32"时，输出y的数据类型必须为FLOAT32。
 - 当x1或x2为空Tensor时，fusedOpType取值为""、"relu"、"gelu_erf"、"gelu_tanh"、"add"、"mul"时支持，取值为"16cast32"、"sigmoid"时不支持。
-- aclnnFusedMatmulV2中，alphaOptional或betaOptional不等于1时，仅支持B、M、N、K均大于0的三维"add"场景。该场景不支持bias、转置和batch轴广播，x1、x2、x3和y的数据类型必须同为FLOAT16、BFLOAT16或FLOAT32（FLOAT32时cubeMathType仅支持3，以HF32模式计算）。
+- aclnnFusedMatmulV2中，alphaOptional或betaOptional不等于1时，仅支持B、M、N、K均大于0的三维"add"场景。该场景不支持bias、转置和batch轴广播，x1、x2、x3和y的数据类型必须同为FLOAT16、BFLOAT16或FLOAT32（FLOAT32时cubeMathType仅支持3，以HF32模式计算）；cubeMathType不支持0（KEEP_DTYPE）和4（USE_FP32_ADD），仅支持1、2、3。
 
 ## 调用示例
 

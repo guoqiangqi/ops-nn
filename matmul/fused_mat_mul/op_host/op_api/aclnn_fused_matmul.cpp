@@ -423,8 +423,14 @@ static bool CheckScaleParams(const aclScalar* alphaOptional, const aclScalar* be
 }
 
 static bool CheckFmmWithScaleAddScenario(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
-                                         const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
+                                         const aclTensor* x3, const char* fusedOpType, int8_t cubeMathType,
+                                         const aclTensor* y)
 {
+    if (cubeMathType == KEEP_DTYPE || cubeMathType == USE_FP32_ADD) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The scale_add scenario does not support cubeMathType 0 (KEEP_DTYPE) or 4 (USE_FP32_ADD).");
+        return false;
+    }
     if (std::strcmp(fusedOpType, "add") != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha or beta scale is only supported when fusedOpType is add.");
         return false;
@@ -504,7 +510,8 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
 
     CHECK_RET(CheckScaleParams(alphaOptional, betaOptional), ACLNN_ERR_PARAM_INVALID);
     if (HasNonDefaultScale(alphaOptional) || HasNonDefaultScale(betaOptional)) {
-        CHECK_RET(CheckFmmWithScaleAddScenario(x1, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckFmmWithScaleAddScenario(x1, x2, bias, x3, fusedOpType, cubeMathType, y),
+                  ACLNN_ERR_PARAM_INVALID);
     }
 
     return ACLNN_SUCCESS;
