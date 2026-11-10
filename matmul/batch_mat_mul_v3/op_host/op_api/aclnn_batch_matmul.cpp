@@ -147,15 +147,14 @@ static bool CheckFormat(const aclTensor* selfTensor, [[maybe_unused]] const aclT
     return true;
 }
 
-static inline bool CheckBmmResIsEmpty([[maybe_unused]] const aclTensor* self, [[maybe_unused]] const aclTensor* mat2,
-                                      const aclTensor* out)
+static inline bool CheckBmmResIsEmpty(const aclTensor* self, const aclTensor* mat2)
 {
-    // batch 维允许单侧为 1 广播，结果 batch = max(self[0], mat2[0])，CheckShape 已校验 out shape 为
-    // [max(self[0], mat2[0]), self[1], mat2[2]]，因此 bmm 结果为空当且仅当 out 为空。
-    // 注意 self[0]==0 且 mat2[0]==1 时 out 非空（如 [1,M,N]），不能按空 tensor 早退，
-    // 否则返回成功但 out 不会被写入（此时应走正常路径由 ProcessEmptyTensor 补零填充，
-    // 与对称场景 self[0]==1 且 mat2[0]==0 输出全 0 的行为保持一致）。
-    return out->IsEmpty();
+    // batch 维允许单侧为 1 广播，结果 batch = max(self[0], mat2[0])，仅当 self[0] 与
+    // mat2[0] 同时为 0 时结果 batch 才为 0。注意 self[0]==0 且 mat2[0]==1（或反之）时
+    // 结果非空（如 [1,M,N]），不能按空 tensor 早退，否则返回成功但 out 不会被写入，
+    // 应走正常路径由 ProcessEmptyTensor 补零填充（与对称场景输出全 0 的行为保持一致）。
+    return (self->GetViewShape().GetDim(FIRST_DIM) == 0 && mat2->GetViewShape().GetDim(FIRST_DIM) == 0) ||
+           self->GetViewShape().GetDim(SECOND_DIM) == 0 || mat2->GetViewShape().GetDim(THIRD_DIM) == 0;
 }
 
 static aclnnStatus CheckParamsV2(const aclTensor* self, const aclTensor* mat2, const aclTensor* out,
@@ -305,7 +304,7 @@ std::shared_ptr<MatmulGraphImpl> CreateBatchMatmulGraphImpl(const aclTensor* sel
 {
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
     // 空tensor
-    if (CheckBmmResIsEmpty(self, mat2, out)) {
+    if (CheckBmmResIsEmpty(self, mat2)) {
         matmulGraph = std::make_shared<BatchmmEmptyTensorGraph>(self, mat2, nullptr, out, nullptr, nullptr,
                                                                 cubeMathType, executor);
     } else {
@@ -336,7 +335,7 @@ aclnnStatus aclnnBatchMatMulGetWorkspaceSize(const aclTensor* self, const aclTen
              return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 空tensor场景
-    if (CheckBmmResIsEmpty(self, mat2, out)) {
+    if (CheckBmmResIsEmpty(self, mat2)) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
