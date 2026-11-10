@@ -116,7 +116,7 @@ void ActsUlqGolden(const float* data, const float* cmin, const float* cmax, floa
         float ori_clip_min = fixed_min ? 0.0f : std::min(cmin_val, 0.0f);
         float ori_clip_max = std::max(cmax_val, step * eps);
         float scale = (ori_clip_max - ori_clip_min) * inv_step;
-        float offset = std::round(ori_clip_min / scale);
+        float offset = std::nearbyint(ori_clip_min / scale);
         float clip_min = scale * offset;
         float clip_max = scale * (offset + step);
 
@@ -125,11 +125,11 @@ void ActsUlqGolden(const float* data, const float* cmin, const float* cmax, floa
         float cmask_max = (data[i] <= clip_max) ? 1.0f : 0.0f;
 
         float raw_x = clamped_x / scale;
-        float round_x = std::round(raw_x);
+        float round_x = std::nearbyint(raw_x);
         float clamped_loss = (round_x - raw_x) * inv_step;
 
         float raw_m = ori_clip_min / scale;
-        float round_m = std::round(raw_m);
+        float round_m = std::nearbyint(raw_m);
         float loss_m = (round_m - raw_m) * inv_step;
 
         float x_clamped_loss = (cmask_min != 0.0f) ? clamped_loss : loss_m;
@@ -342,6 +342,9 @@ int main(int argc, char* argv[])
         printf("%s - ERROR - [GEIR]: AddGraph failed\n", GetTime().c_str());
         delete session;
         GEFinalize();
+        delete[] data_host;
+        delete[] cmin_host;
+        delete[] cmax_host;
         return FAILED;
     }
     printf("%s - INFO - [GEIR]: AddGraph success\n", GetTime().c_str());
@@ -352,6 +355,9 @@ int main(int argc, char* argv[])
         printf("%s - ERROR - [GEIR]: Run graph failed with error code: %d\n", GetTime().c_str(), ret);
         delete session;
         GEFinalize();
+        delete[] data_host;
+        delete[] cmin_host;
+        delete[] cmax_host;
         return FAILED;
     }
     printf("%s - INFO - [GEIR]: Run graph success\n", GetTime().c_str());
