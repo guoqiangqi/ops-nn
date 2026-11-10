@@ -984,8 +984,9 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SqzNonZeroNumB8(int32_t processNu
     uint16_t repeatTimes = CeilDivision(processNum, repeatElmB8_);
     int32_t startIdx = blockOffset_ + idx * processSize_;
     int32_t repeatElmB8 = repeatElmB8_;
-    int32_t offsetStep = repeatElmB8 / 4;
-    int32_t offsetNum = repeatElmB8 - 3 * offsetStep;
+    int32_t offsetValue = GetVRegSize() / sizeof(int32_t);
+    int32_t offsetNumSub = offsetValue - static_cast<int32_t>(GetVRegSize());
+    int32_t offsetNum = offsetNumSub + repeatElmB8;
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T1> xSrcReg;
@@ -1013,15 +1014,15 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SqzNonZeroNumB8(int32_t processNu
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg1);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
-            AscendC::Reg::Adds(idsReg, idsReg, offsetStep, preg1);
+            AscendC::Reg::Adds(idsReg, idsReg, offsetValue, preg1);
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg2);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
-            AscendC::Reg::Adds(idsReg, idsReg, offsetStep, preg1);
+            AscendC::Reg::Adds(idsReg, idsReg, offsetValue, preg1);
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg3);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
-            AscendC::Reg::Adds(idsReg, idsReg, offsetStep, preg1);
+            AscendC::Reg::Adds(idsReg, idsReg, offsetValue, preg1);
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg4);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
@@ -1039,8 +1040,8 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SqzNonZeroNumB16(int32_t processN
     uint16_t repeatTimes = CeilDivision(processNum, repeatElmB16_);
     int32_t startIdx = blockOffset_ + idx * processSize_;
     int32_t repeatElmB16 = repeatElmB16_;
-    int32_t offsetStep = repeatElmB16 / 2;
-    int32_t offsetNum = repeatElmB16 - offsetStep;
+    int32_t offsetValue = GetVRegSize() / sizeof(int32_t);
+    int32_t offsetNum = repeatElmB16 - offsetValue;
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T1> xSrcReg;
@@ -1063,7 +1064,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SqzNonZeroNumB16(int32_t processN
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, pregLower);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
-            AscendC::Reg::Adds(idsReg, idsReg, offsetStep, preg1);
+            AscendC::Reg::Adds(idsReg, idsReg, offsetValue, preg1);
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, pregHigher);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
