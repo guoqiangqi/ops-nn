@@ -516,9 +516,9 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         constexpr bool v2XTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                     Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
         // 编译期收窄: V2 仅编入 TRANSPOSE_AND_REVERSE 或 KS 模板。
-        // NO_SPLIT+REVERSE_ONLY 场景(最常见模板组合)的 kIter 几乎总是 >32,
+        // NO_SPLIT+REVERSE_ONLY 场景(最常见模板组合)的 kIter 几乎总是超过表容量,
         // V2 实际不生效但 ~90 行代码内联进热函数会挤占 icache 布局,
-        // 是小用例 ±2-8% 性能摆动的主因。
+        // 是小型用例性能波动的主要来源。
         constexpr bool v2TemplateOk = (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_AND_REVERSE) ||
                                       (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL);
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
@@ -528,11 +528,15 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
                                   self->ctx.tiling_->backpropPadRight >= 0) ||
                                  (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
-            // kIter上限=KFAST_MAX_KITER(kp预计算表容量): 超容量的用例进门后
-            // PreComputeKParams必然回退原路径, 白付Phase1参数计算, 直接在准入拦截
-            v2Active = !self->ctx.enableSplitK_ && !self->ctx.curEnableFullLoad_ && self->ctx.tiling_->al1Pbuffer > 1 &&
-                       self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER &&
-                       self->ctx.kIter_ <= KFAST_MAX_KITER && v2PadOk;
+            // kIter 门: 下限内(表项过少时预计算摊不回参数计算开销), 上限=KFAST_MAX_KITER
+            // (kp预计算表容量): 超容量时 PreComputeKParams 必然回退原路径, 白付Phase1
+            // 参数计算, 直接在准入拦截。
+            // ksCoutFullLoad 的窗口尺寸语义(curCoutSize=singleCoreCout 等全载分支)只在
+            // 原路径 ComputeForKIter<true> 的模板分派里生效, V2 固定按非全载窗口数学
+            // 预计算, 必须在准入排除(V2 内部对该语义硬编码 false)。
+            v2Active = !self->ctx.enableSplitK_ && !self->ctx.kSCoutFullLoad_ && !self->ctx.curEnableFullLoad_ &&
+                       self->ctx.tiling_->al1Pbuffer > 1 && self->ctx.tiling_->bl1Pbuffer > 1 &&
+                       self->ctx.kIter_ >= KFAST_MIN_KITER && self->ctx.kIter_ <= KFAST_MAX_KITER && v2PadOk;
         }
     }
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
@@ -549,8 +553,8 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         const bool isLastKd = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk);
         if (unlikely(v2Active)) {
-            ComputeForKIterV2<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                    l0PingPongFlag, isLastKd);
+            ComputeForKIterV2<Intf, hasBias>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag,
+                                             isLastKd);
             isFirstDk = false;
             continue;
         }
@@ -1111,8 +1115,9 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 // 不满足时整块跳过下一块参数预计算, 避免白付索引换入换出/偏移重算的标量开销。
 // 与ArmCrossBlockPreload内部的完整门控保持一致(在相同时间点读相同ctx字段)。
 // 各 loadB2Condition 布局(REVERSE_ONLY/TRANSPOSE_*)均放开: REVERSE_ONLY 曾按
-// "B侧MTE2快, 仅L0C乒乓才可能暴露MTE2边界" 保守关闭 cl0Pbuffer<=1 场景,
-// 板测 memory-bound 用例(大kIter)在该场景预取仍有实际收益, 对齐主线放开。
+// "B侧MTE2快, 仅L0C乒乓才可能暴露MTE2边界" 保守整体关闭; memory-bound(大kIter)
+// 场景的块间隙MTE2等待在该布局同样存在, 预取仍有实际收益, 故与其他布局一致放开,
+// 仅保留 REVERSE_ONLY 下 cl0Pbuffer>1 的约束。
 template <class Intf>
 static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
@@ -1263,7 +1268,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
 // scalar overhead in the K-loop critical path would negate MTE2 overlap gains.
 // B侧搬运较慢(DHWCN/分片权重碎片化访问), 是块间隙的主要构成, 必须与A侧一并提前。
 //
-// [fix] B1头预取死锁修复: 触发点(A侧预载耗尽)可能早于B侧预载耗尽(stepKb<stepKa时),
+// B1头预取死锁修复: 触发点(A侧预载耗尽)可能早于B侧预载耗尽(stepKb<stepKa时),
 // 此时B1队列需同时容纳当前窗口+B头+同迭代的B预载窗口 = 3槽 > 2槽深度 → AllocTensor
 // 自旋等待永不满足(FreeTensor在同一标量线程的后续迭代, 循环等待死锁)。
 // 修复: 仅当 kIdx+stepKb >= kIter(B侧预载窗口同迭代已耗尽, 无后续B预载冲突)时
@@ -1292,7 +1297,7 @@ static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
         self->ctx.inQueL1A_.EnQue(useA1Buf);
         self->ctx.a1HeadPreloaded_ = 1;
         // B1头部: B ping slot与A ping同时释放
-        // [fix] B1头安全条件: kIdx+stepKb >= kIter(同迭代B侧无预载冲突)
+        // B1头安全条件: kIdx+stepKb >= kIter(同迭代B侧无预载冲突)
         if (likely(self->ctx.xblkB1Ok_ != 0 && kIdx + self->ctx.curStepKb_ >= self->ctx.kIter_)) {
             auto savedWeightB = self->ctx.weightGlobal_;
             self->ctx.weightGlobal_ = self->ctx.xblkWeightB_;

@@ -54,7 +54,7 @@ constexpr uint32_t KFAST_MIN_KITER = 4;
 // 此处仅叠加每 k 变化的 cout 项(NCDHW: *doHoWo, NDHWC: +coutIdx);
 // B1 固定偏移按 xType 布局与 vecTrans 状态三选一(镜像 LoadGmDataToB1 的偏移公式)。
 // ============================================================
-template <class Intf, bool ksCoutFullLoad>
+template <class Intf>
 static __aicore__ inline uint32_t PreComputeKParams(Intf* self, uint64_t curInnerKdIdx, uint64_t srcAOff0,
                                                     KFastParamEntry* kp, uint32_t maxKIter)
 {
@@ -135,10 +135,10 @@ static __aicore__ inline void IssueA1LoadFast(Intf* self, uint64_t srcOff, uint3
 }
 
 // ============================================================
-// B1 快速装载 — 严格镜像 LoadGmDataToB1 的分派结构
-// 按 (enableVecTrans, xType格式, loadB2Condition, kernelSplitMode)
-// 完整分派, 修复既有缺口: NDHWC+REVERSE_ONLY+dkHkWk>1 原走 Dn2NzTranspose(错),
-// vecTrans 前置转置布局原走 NCDHU 公式(错); KS 模式分派到 ForKernelSplit* 变体
+// B1 快速装载 — 严格镜像 LoadGmDataToB1 的分派结构(叶子函数一致):
+// 按 (enableVecTrans, xType格式, loadB2Condition, kernelSplitMode, dkHkWk)
+// 完整分派; 前置转置布局走 Nd2NzTranspose/ForKernelSplit,
+// KS 模式分派到 ForKernelSplit* 变体, dkHkWk==1 走 TransposeForDkHkWkIsOne
 // ============================================================
 template <class Intf>
 static __aicore__ inline void IssueB1LoadFast(Intf* self, uint64_t srcOff, uint32_t coutSize)
@@ -194,12 +194,12 @@ static __aicore__ inline void IssueB1LoadFast(Intf* self, uint64_t srcOff, uint3
 // 结构: [WaitL0 → L0装载 → PreLoad下一K → MMAD → ReleaseL0]
 // 目标 ~50 条标量指令/迭代(原 ~410)
 // ============================================================
-template <class Intf, bool hasBias, bool ksCoutFullLoad>
 // 注意: 本函数及 ArmCrossBlockPreload/CrossBlockPreloadA1/PrefetchNextRoundA1Head
 // 均不可加 noinline — 这些函数的深栈帧(本函数含kp[32]预计算表~1.3KB局部数组)在
 // 独立栈帧下与 KS-HW 模板的深调用链(KsBlock继承OswBlock, IterateAllForKernelSplit→
-// Iterate→Compute→块循环)叠加会栈溢出触发 AICore 执行异常(TTK OpenSora KS-HW 用例
-// 实测, 2809fb400 曾引入); 内联进调用者帧后编译器跨作用域合并优化, 实际栈深更小
+// Iterate→Compute→块循环)叠加会栈溢出触发 AICore 执行异常; 内联进调用者帧后
+// 编译器跨作用域合并优化, 实际栈深更小
+template <class Intf, bool hasBias>
 static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                                 LocalTensor<typename Intf::SrcBT>& l0b,
                                                 LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,
@@ -227,8 +227,8 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     {
         const uint32_t curDoutIdxU32 = static_cast<uint32_t>(curDoutIdx);
         if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-            Convolution3DBackpropFunc::CalcA1Dn2NzLoadParams<Intf, ksCoutFullLoad>(self, 0, curDoutIdxU32, dn2NzA,
-                                                                                   srcAOff0, dstAOff, needZeroInit);
+            Convolution3DBackpropFunc::CalcA1Dn2NzLoadParams<Intf, false>(self, 0, curDoutIdxU32, dn2NzA, srcAOff0,
+                                                                          dstAOff, needZeroInit);
         } else {
             AscendC::Nd2NzParams nd2NzA;
             Convolution3DBackpropFunc::CalcA1Nd2NzLoadParams<Intf>(self, 0, curDoutIdxU32, nd2NzA, srcAOff0, dstAOff,
@@ -246,12 +246,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
 
     // ---- Phase 2: K 变化参数预计算(每 k 的 srcAOff/srcBOff/coutSize/mmadK) ----
     KFastParamEntry kp[KFAST_MAX_KITER];
-    const uint32_t nEntries = PreComputeKParams<Intf, ksCoutFullLoad>(self, curInnerKdIdx, srcAOff0, kp,
-                                                                      KFAST_MAX_KITER);
+    const uint32_t nEntries = PreComputeKParams<Intf>(self, curInnerKdIdx, srcAOff0, kp, KFAST_MAX_KITER);
     if (nEntries == 0) {
         // 超出表容量或异常, 回退原路径
-        ComputeForKIter<Intf, hasBias, ksCoutFullLoad>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                       l0PingPongFlag, isLastKd);
+        ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag,
+                                              isLastKd);
         return;
     }
 
@@ -271,7 +270,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 self->ctx.load3d_.mStartPt = savedMStartPt;
                 self->ctx.load3d_.mExtension = savedMExtension;
                 self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
-                // [fix] snapshot fmatrix is invalid here (overwritten by the next
+                // The snapshot fmatrix is invalid here (overwritten by the next
                 // round of arming before consumption); Phase 1 already computed
                 // this block's own fmatrix, so recompute to undo the clobber.
                 uint32_t woExpandCur = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
@@ -328,7 +327,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                         IssueA1LoadFast<Intf>(self, kp[ni].srcAOff, kp[ni].coutSizeA, dn2NzA, dstAOff, needZeroInit);
                     } else if (isLastKd && self->ctx.isLastIter_ != 0 &&
                                Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-                        CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
+                        CrossBlockPreloadA1<Intf, false>(self, kIdx);
                     }
                 }
                 if (l0bKIdx == 0 && (likely(!featuresActive) || likely(self->ctx.b1KeepActive_ == 0))) {
@@ -369,7 +368,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
         }
         // L0B 装载(内部含 DeQue + LoadToB2 + Free)
-        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+        ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
 
         // MMAD
         if ASCEND_IS_AIC_SCALAR {
