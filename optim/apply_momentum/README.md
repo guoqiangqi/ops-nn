@@ -24,7 +24,7 @@
   - 若use_nesterov = True:
 
     $$
-    var = var - grad \times lr + accum \times momentum \times lr
+    var = var - grad \times lr - accum \times momentum \times lr
     $$
 
   - 若use_nesterov = False:
@@ -111,7 +111,7 @@
 
 ## 约束说明
 
-输入张量必须具有相同的形状和类型。
+var、accum和grad张量必须具有相同的形状和类型；lr和momentum必须为标量，且与var具有相同的数据类型。
 
 ## 调用说明
 

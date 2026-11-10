@@ -26,7 +26,7 @@ English | [简体中文](./README.md)
   - If use_nesterov = True:
 
     $$
-    var = var - grad \times lr + accum \times momentum \times lr
+    var = var - grad \times lr - accum \times momentum \times lr
     $$
 
   - If use_nesterov = False:
@@ -113,7 +113,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-The input tensors must have the same shape and type.
+The tensors var, accum, and grad must have the same shape and data type. The inputs lr and
+momentum must be scalars with the same data type as var.
 
 ## Invocation Description
 
