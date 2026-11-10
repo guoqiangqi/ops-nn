@@ -50,9 +50,12 @@ constexpr int64_t INT8_BYTE_SIZE = 1;
 constexpr int64_t DOUBLE_VL = 2;
 constexpr int64_t DGAMMA_VL_BUFFER_COUNT = 4; // dy + x + dgamma + dgamma_tmp
 constexpr int64_t DX_UB_FACTOR = 6144;
-// 实验分支：950 基准 UB 容量（npu-arch 白皮书口径 248KB 可用≈245760B，向下取整为
-// 稳妥基准）；DX_UB_FACTOR 即按此容量的标定值。后代平台按 ubScale_ 等比放大阈值。
-constexpr uint64_t DEFAULT_UB_SIZE_950 = 245760;
+// 实验分支：950 基准 UB 容量（A5 实机 CANN 9.3.0 的 soc-spec ini 实测值：
+// Ascend950DT_9581/950PR_9589 均为 ub_size=253952）。DX_UB_FACTOR 即按此
+// 容量的标定值。960 及后续平台的 UB 实际值待环境确认（本地 npu-arch 文档
+// 与 CANN 9.3.0 平台配置均未覆盖 960）；若与 950 相同，ubScale_ 恒为 1，
+// 自适应自动退化为无害代码；若有差异则按比例生效。
+constexpr uint64_t DEFAULT_UB_SIZE_950 = 253952;
 constexpr uint32_t REG_BASE_KEY = 7000;
 constexpr uint32_t DX_SPLIT_KEY = 10;
 constexpr uint32_t DG_SPLIT_KEY = 1;
@@ -632,9 +635,10 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetWorkspaceSize()
 ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
 {
     // 实验分支①：多核准入守卫——总数据量/单核下限 = 最多值得启用的核数。
-    // 防核数更多的平台（如 960）上小任务被切得过碎、启动开销倒挂。
-    // 950/350 上该守卫在常规训练形状（总元素 >= 1024×核数）下惰性；
-    // 极小 shape（总元素 < 1024×核数）时核数收缩为 1，行为更保守（少用核），数值不变。
+    // 防核数更多的平台上小任务被切得过碎、启动开销倒挂。
+    // 注意：960 的核数是否多于 950 待环境确认（本守卫不依赖该假设——
+    // 任何平台上总元素 < 1024×核数 时均触发收缩，数值不变仅少用核）。
+    // 950/350 上常规训练形状（总元素 >= 1024×核数）下惰性。
     int64_t maxUsefulCores = Ops::Base::CeilDiv(rows_ * cols_, MIN_DATANUM_PER_CORE);
     int64_t cappedCoreNum = maxUsefulCores < 1 ? 1 : (maxUsefulCores > aivCoreNum_ ? aivCoreNum_ : maxUsefulCores);
     blockFactorDx_ = Ops::Base::CeilDiv(rows_, cappedCoreNum);
