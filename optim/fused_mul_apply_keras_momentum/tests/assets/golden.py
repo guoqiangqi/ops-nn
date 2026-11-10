@@ -32,6 +32,8 @@ def _np_to_tf_dtype(np_dtype):
         return tf.bfloat16
     elif "float16" in s:
         return tf.float16
+    elif "float64" in s or "double" in s:
+        return tf.float64
     return tf.float32
 
 
