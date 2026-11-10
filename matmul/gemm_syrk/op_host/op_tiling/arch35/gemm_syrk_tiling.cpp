@@ -327,7 +327,6 @@ void GemmSyrkTiling::SetTilingData(const BatchMatMulV3BasicTilingData& bmmTiling
     tilingData_.baseK = bmmTiling.matMulTilingData.baseK;
     tilingData_.kL1 = bmmTiling.matMulTilingData.kL1;
     tilingData_.usedCoreNum = bmmTiling.matMulTilingData.usedCoreNum;
-    tilingData_.fillMode = GetFillModeCode();
     tilingData_.alpha = alpha_;
     tilingData_.beta = beta_;
 }
@@ -355,7 +354,6 @@ ge::graphStatus GemmSyrkTiling::DoTiling()
         tilingData_.baseK = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
         tilingData_.kL1 = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
         tilingData_.usedCoreNum = 1U;
-        tilingData_.fillMode = GetFillModeCode();
         tilingData_.alpha = alpha_;
         tilingData_.beta = beta_;
         context_->SetTilingKey(GetTilingKey());
@@ -389,7 +387,10 @@ ge::graphStatus GemmSyrkTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t GemmSyrkTiling::GetTilingKey() const { return GemmSyrkTilingKey().SetTrans(transX_).GetTilingKey(); }
+uint64_t GemmSyrkTiling::GetTilingKey() const
+{
+    return GemmSyrkTilingKey().SetTrans(transX_).SetFillMode(GetFillModeCode()).GetTilingKey();
+}
 
 } // namespace gemm_syrk
 } // namespace optiling
