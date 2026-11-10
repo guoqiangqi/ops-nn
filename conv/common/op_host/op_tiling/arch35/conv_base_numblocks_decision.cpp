@@ -194,7 +194,7 @@ bool ConvBaseDeci::CheckInstrLimitsHWmode()
             stringstream ss;
             ss << "If the format of input x is NDHWC, ";
             ss << "the constraint of instruction %s must be met: ";
-            ss << "shape[%zu] * shape [%zu] \u2264 %lu";
+            ss << "shape[%zu] * shape [%zu] ≤ %lu";
             vector<int64_t> outputShape = {static_cast<int64_t>(shapeInfo_.batch),
                                            static_cast<int64_t>(shapeInfo_.dout), static_cast<int64_t>(shapeInfo_.ho),
                                            static_cast<int64_t>(shapeInfo_.wo), static_cast<int64_t>(shapeInfo_.co)};
