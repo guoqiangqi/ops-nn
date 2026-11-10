@@ -88,7 +88,6 @@ English | [简体中文](./README.md)
   </tbody></table>
 
 - The data types of `x` and `y` must be the same.
-- In the operator IR, `x` and `y` are declared to support BFLOAT16, but the current AI CPU implementation does not cover this data type.
 
 ## Constraints
 
