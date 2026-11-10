@@ -127,6 +127,7 @@ struct QuantBatchMatmulInfo {
     bool supportL0c2Out;
     bool supportL12BtBf16;
     bool weightNz;
+    bool scaleBNz;
     uint32_t libApiWorkSpaceSize;
     uint64_t groupSize;
     uint64_t mSize;
@@ -197,6 +198,8 @@ private:
     bool AnalyzeX1scaleDtype(const gert::CompileTimeTensorDesc* x1ScaleDesc);
     bool AnalyzeX2scaleDtype(const gert::CompileTimeTensorDesc* x2ScaleDesc);
     bool AnalyzeYScaleOffsetShape(const gert::StorageShape* yScaleShape, const gert::StorageShape* yOffsetShape) const;
+    bool AnalyzeX2Format();
+    bool AnalyzeScaleBNzFormat();
     bool AnalyzeTranspose();
     bool IsX2Hif4PerGroup();
     bool AnalyzeGroupSize();
