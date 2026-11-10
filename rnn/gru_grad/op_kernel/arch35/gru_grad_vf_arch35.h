@@ -137,7 +137,7 @@ __simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr
     AscendC::Reg::RegTensor<T> oneReg, aVal, t1, t2, t3, t4;
     AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<T>();
     AscendC::Reg::Duplicate(oneReg, (T)1.0);
-    const uint32_t chunks = hAb / oneRepeatSize;
+    const uint32_t chunks = (hAb + oneRepeatSize - 1) / oneRepeatSize; // 上取整: 尾拍部分掩码(hAb<VL 域)
     for (uint32_t row = 0; row < bRows; ++row) {
         const uint32_t offFull = row * hA + bandOff;
         const uint32_t offComp = row * hAb;
@@ -145,6 +145,9 @@ __simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr
         __ubuf__ T* dGhR = dGhAddr + row * GRU_GATE_SIZE * hA;
         for (uint32_t c = 0; c < chunks; ++c) {
             const uint32_t cOff = c * oneRepeatSize;
+            uint32_t lanes = hAb - c * oneRepeatSize;
+            lanes = (lanes < oneRepeatSize) ? lanes : oneRepeatSize;
+            mask = AscendC::Reg::UpdateMask<T>(lanes);
             AscendC::Reg::LoadAlign(gResReg, gemmResAddr + offComp + cOff); // dhPrevF32(t+1) 带
             AscendC::Reg::LoadAlign(dyReg, dyAddr + offFull + cOff);        // dy(t) 带
             AscendC::Reg::LoadAlign(dhInReg, dhfhInAddr + offFull + cOff);  // dhFromH(t+1) 带

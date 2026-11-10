@@ -45,6 +45,7 @@ constexpr int64_t RESIDENT_MIN_SLOTS = 2; // dgate B 侧驻留最少槽位（scr
 constexpr int64_t PIPELINE_MAX_HIDDEN = 256; // 深度-1 流水域门：H 超此值 L1 预算超限（实证承重，勿放开）
 constexpr int64_t DCCI_LINE_BYTES = 64;      // D-cache 行粒度（SINGLE_CACHE_LINE 刷新粒度）
 constexpr int64_t DCCI_PERLINE_MAX_BYTES = 131072; // 按行 DCCI 区域上限（超过走 ENTIRE 整缓存 sweep）
+constexpr int64_t BAND_VF_MIN_HIDDEN = 8;    // 带路径 H 下限（hAb>=8 单元粒度, band VF 尾拍掩码覆盖）
 constexpr int64_t FP16_BYTES = FLOAT_BYTES / 2; // fp16 元素字节数（sizeof 分派判据）
 constexpr int64_t WNZ_STAGE_BUFFS = 4;          // wNz 段预装的 MTE2/MTE3 四级中转缓冲槽数
 // ------------------------------------------------------------------------------------------------
@@ -247,6 +248,8 @@ private:
     __aicore__ inline void ConsumePrefetchSwaps();
 
     __aicore__ inline void VecProcessBand();
+
+    __aicore__ inline void M3BandPlanes(int64_t gmOffGi, const DataCopyExtParams& cpBand, int64_t hAligned);
 
     __aicore__ inline void InitDhPrev();
 
