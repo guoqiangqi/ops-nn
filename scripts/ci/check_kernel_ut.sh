@@ -124,6 +124,12 @@ done
 
 supportedSocVersion=("ascend910b" "ascend310p" "ascend950")
 
+# Keep build.sh's default when CI leaves this optional path unset.
+experimental_cann_3rd_lib_path_args=()
+if [[ -n "${ASCEND_3RD_LIB_PATH:-}" ]]; then
+    experimental_cann_3rd_lib_path_args+=("--cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH}")
+fi
+
 for name in "${ops_name[@]}"
 do
     for soc_version in "${supportedSocVersion[@]}"
@@ -140,10 +146,18 @@ done
 
 for name in "${experimental_ops_name[@]}"
 do
+    echo "[EXECUTE_COMMAND] bash build.sh -u --ophost --ops=$name ${cov} --soc=ascend910b --experimental"
+    bash build.sh -u --ophost --ops=$name ${cov} --soc=ascend910b "${experimental_cann_3rd_lib_path_args[@]}" -j16 --experimental
+    status=$?
+    if [ $status -ne 0 ]; then
+        echo "${name} experimental host ut fail"
+        exit 1
+    fi
+
     for soc_version in "${supportedSocVersion[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --experimental"
-        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16  --experimental
+        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version "${experimental_cann_3rd_lib_path_args[@]}" -j16 --experimental
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} kernel ut fail"
