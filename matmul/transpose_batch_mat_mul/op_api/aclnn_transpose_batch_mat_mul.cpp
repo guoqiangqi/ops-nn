@@ -376,23 +376,6 @@ static bool CheckBias(const aclTensor* x1, const aclTensor* x2, const aclTensor*
     return true;
 }
 
-static const aclTensor* PrepareBias(const aclTensor* bias, aclOpExecutor* executor)
-{
-    auto contiguousBias = bias;
-    if (bias != nullptr) {
-        contiguousBias = l0op::Contiguous(bias, executor);
-        CHECK_RET(contiguousBias != nullptr, nullptr);
-        contiguousBias = l0op::Cast(contiguousBias, DataType::DT_FLOAT, executor);
-        CHECK_RET(contiguousBias != nullptr, nullptr);
-        if (contiguousBias->GetViewShape().GetDimNum() == 2) {
-            contiguousBias = l0op::Reshape(contiguousBias, {contiguousBias->GetViewShape().GetDim(1)}, executor);
-            CHECK_RET(contiguousBias != nullptr, nullptr);
-        }
-    }
-
-    return contiguousBias;
-}
-
 static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
                                                        const aclTensor* scale, const aclIntArray* perm_x1,
                                                        const aclIntArray* perm_x2, const aclIntArray* perm_y,
@@ -427,8 +410,10 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
                  return nullptr);
     }
 
-    auto contiguousBias = PrepareBias(bias, executor);
-    CHECK_RET(bias == nullptr || contiguousBias != nullptr, nullptr);
+    auto contiguousBias = bias;
+    if (bias != nullptr) {
+        CHECK_RET(ContiguousAndCastBias(bias, contiguousBias, DataType::DT_FLOAT, executor), nullptr);
+    }
 
     // 构建matmul计算图
     return l0op::TransposeBatchMatMul(reformX1, reformX2, contiguousBias, contiguousScale, perm_x1, perm_x2, perm_y,
@@ -471,8 +456,10 @@ static const aclTensor* BuildTransposeBatchMatMulWeightNzGraph(const aclTensor* 
                  return nullptr);
     }
 
-    auto contiguousBias = PrepareBias(bias, executor);
-    CHECK_RET(bias == nullptr || contiguousBias != nullptr, nullptr);
+    auto contiguousBias = bias;
+    if (bias != nullptr) {
+        CHECK_RET(ContiguousAndCastBias(bias, contiguousBias, DataType::DT_FLOAT, executor), nullptr);
+    }
 
     // 构建matmul计算图
     return l0op::TransposeBatchMatMul(reformX1, contiguousX2, contiguousBias, contiguousScale, perm_x1, perm_x2, perm_y,
