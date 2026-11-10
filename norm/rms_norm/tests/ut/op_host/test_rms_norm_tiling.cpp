@@ -2007,6 +2007,90 @@ TEST(RmsNormTemplatesTiling, ExistingFallbackAndInvalidPlatform)
     EXPECT_EQ(RunTiling(1, 0, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "GemmaRmsNorm").status, ge::GRAPH_FAILED);
 }
 
+gert::StorageShape MakeRstdRankTestShape(size_t rank, int64_t lastDim = 1)
+{
+    gert::StorageShape shape;
+    for (size_t i = 0; i < rank; ++i) {
+        const int64_t dim = i + 1 == rank ? lastDim : 1;
+        shape.MutableOriginShape().AppendDim(dim);
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+    return shape;
+}
+
+TEST(RmsNormTemplatesTiling, RejectsRstdRankAboveLimit)
+{
+    const gert::StorageShape x = {{2, 4, 16}, {2, 4, 16}};
+    for (const auto& platform : {std::make_pair("Ascend950", "3510"), std::make_pair("Ascend910B", "2201"),
+                                 std::make_pair("Ascend910_93", "2201"), std::make_pair("Ascend310P", "2002")}) {
+        SCOPED_TRACE(platform.first);
+        for (const auto& [dx, dg] : DTYPES) {
+            if (std::string(platform.first) == "Ascend310P" && (dx == ge::DT_BF16 || dx != dg)) {
+                continue;
+            }
+            SCOPED_TRACE(dx);
+            SCOPED_TRACE(dg);
+            for (size_t rank : {9U, 10U, 25U}) {
+                SCOPED_TRACE(rank);
+                const auto rstd = MakeRstdRankTestShape(rank);
+                EXPECT_EQ(RunShapeTiling(x, x, rstd, dx, dg, 0, "RmsNorm", 64, 253952, platform.first, platform.second)
+                              .status,
+                          ge::GRAPH_FAILED);
+            }
+        }
+    }
+}
+
+TEST(RmsNormTemplatesTiling, RejectsRstdRankAboveInputRank)
+{
+    const gert::StorageShape x = {{2, 4, 16}, {2, 4, 16}};
+    for (const auto& platform : {std::make_pair("Ascend950", "3510"), std::make_pair("Ascend910B", "2201"),
+                                 std::make_pair("Ascend910_93", "2201"), std::make_pair("Ascend310P", "2002")}) {
+        SCOPED_TRACE(platform.first);
+        for (const auto& [dx, dg] : DTYPES) {
+            if (std::string(platform.first) == "Ascend310P" && (dx == ge::DT_BF16 || dx != dg)) {
+                continue;
+            }
+            SCOPED_TRACE(dx);
+            SCOPED_TRACE(dg);
+            for (size_t rank = 4; rank <= 8; ++rank) {
+                SCOPED_TRACE(rank);
+                for (int64_t lastDim : {1, 4}) {
+                    SCOPED_TRACE(lastDim);
+                    const auto rstd = MakeRstdRankTestShape(rank, lastDim);
+                    EXPECT_EQ(
+                        RunShapeTiling(x, x, rstd, dx, dg, 0, "RmsNorm", 64, 253952, platform.first, platform.second)
+                            .status,
+                        ge::GRAPH_FAILED);
+                }
+            }
+        }
+    }
+}
+
+TEST(RmsNormTemplatesTiling, AcceptsRstdRanksWithinLimit)
+{
+    for (const auto& platform : {std::make_pair("Ascend950", "3510"), std::make_pair("Ascend910B", "2201"),
+                                 std::make_pair("Ascend910_93", "2201"), std::make_pair("Ascend310P", "2002")}) {
+        SCOPED_TRACE(platform.first);
+        for (const auto& [dx, dg] : DTYPES) {
+            if (std::string(platform.first) == "Ascend310P" && (dx == ge::DT_BF16 || dx != dg)) {
+                continue;
+            }
+            SCOPED_TRACE(dx);
+            SCOPED_TRACE(dg);
+            for (size_t rank = 1; rank <= 8; ++rank) {
+                SCOPED_TRACE(rank);
+                const auto x = MakeRstdRankTestShape(rank, 64);
+                const auto rstd = MakeRstdRankTestShape(rank);
+                EXPECT_EQ(RunShapeTiling(x, x, rstd, dx, dg, 0, "RmsNorm", 64, 253952, platform.first, platform.second)
+                              .status,
+                          ge::GRAPH_SUCCESS);
+            }
+        }
+    }
+}
+
 TEST(RmsNormTemplatesTiling, NonRegbaseRstdNumelMustEqualRows)
 {
     // 非 regbase 平台（910B，NpuArch=2201）：rstdOut 元素数小于归一化行数 x.numel / gamma.numel 时，
