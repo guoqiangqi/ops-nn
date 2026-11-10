@@ -117,7 +117,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>self</td>
         <td>Input</td>
         <td>Tensor to be computed.</td>
-        <td>The product D*H*W of the three dimensions D, H, and W cannot exceed the maximum value of int32, and the data type must be the same as that of outputOut.</td>
+        <td>When indicesOut is INT32, the product D*H*W of the three dimensions D, H, and W cannot exceed the maximum value of int32; this limit does not apply when indicesOut is INT64. The data type of self must be the same as that of outputOut.</td>
         <td>BFLOAT16, FLOAT16, FLOAT32</td>
         <td>NCHW, NCDHW</td>
         <td>4-5</td>
@@ -222,7 +222,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
       <td>The platform is not supported.</td>
     </tr>
     <tr>
-      <td>depth * height * width > max int32, which exceeds the representable range of indices.</td>
+      <td>When indicesOut is INT32, depth * height * width > max int32, which exceeds the representable range of indices.</td>
     </tr>
   </tbody>
   </table>
