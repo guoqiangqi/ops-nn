@@ -1,5 +1,7 @@
 # aclnnQuantMatmulActivationQuantWeightNz
 
+**Notice: This API will be deprecated in a future version. Use [aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2_en.md).**
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -206,7 +208,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x1 (const aclTensor*)</td>
         <td>Input</td>
         <td>Left matrix, corresponding to X<sub>1</sub> in the formulas.</td>
-        <td><ul> <li>Required and nonempty.</li> <li>See <a href="#shapes">Shapes</a> and <a href="#data-types-and-activations">Data Types and Activations</a> for shape and transpose restrictions.</li> </ul></td>
+        <td>
+          <ul>
+            <li>Required and nonempty.</li>
+            <li>See <a href="#shapes">Shapes</a> and <a href="#data-types-and-activations">Data Types and Activations</a> for shape and transpose restrictions.</li>
+          </ul>
+        </td>
         <td>FLOAT8_E4M3FN, FLOAT8_E5M2, FLOAT4_E2M1</td>
         <td>ND</td>
         <td>2–6</td>
@@ -216,7 +223,13 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x2 (const aclTensor*)</td>
         <td>Input</td>
         <td>Right matrix, corresponding to X<sub>2</sub> in the formulas.</td>
-        <td><ul> <li>Required and nonempty.</li> <li>See <a href="#shapes">Shapes</a> for logical shapes and <a href="#layout-and-storage">Layout and Storage</a> for storage requirements.</li> <li>Only complete NZ storage and its last-two-axis transpose view are supported.</li> </ul></td>
+        <td>
+          <ul>
+            <li>Required and nonempty.</li>
+            <li>See <a href="#shapes">Shapes</a> for logical shapes and <a href="#layout-and-storage">Layout and Storage</a> for storage requirements.</li>
+            <li>Only complete NZ storage and its last-two-axis transpose view are supported.</li>
+          </ul>
+        </td>
         <td>FLOAT8_E4M3FN, FLOAT4_E2M1</td>
         <td>FRACTAL_NZ</td>
         <td>Logical: 2–6; storage: 4–8</td>
@@ -226,7 +239,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x1ScaleOptional (const aclTensor*)</td>
         <td>Input</td>
         <td>Scales for x1 groups along K, corresponding to S<sub>1</sub>.</td>
-        <td><ul> <li>This API supports only MX mode; this input must be supplied and must not be nullptr.</li> <li>Must be nonempty; batch dimensions must match x1.</li> </ul></td>
+        <td>
+          <ul>
+            <li>This API supports only MX mode; this input must be supplied and must not be nullptr.</li>
+            <li>Must be nonempty; batch dimensions must match x1.</li>
+          </ul>
+        </td>
         <td>FLOAT8_E8M0</td>
         <td>ND</td>
         <td>3–7</td>
@@ -236,7 +254,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x2Scale (const aclTensor*)</td>
         <td>Input</td>
         <td>Scales for x2 groups along K, corresponding to S<sub>2</sub>.</td>
-        <td><ul> <li>Required and nonempty.</li> <li>Batch dimensions must match x2.</li> </ul></td>
+        <td>
+          <ul>
+            <li>Required and nonempty.</li>
+            <li>Batch dimensions must match x2.</li>
+          </ul>
+        </td>
         <td>FLOAT8_E8M0</td>
         <td>ND</td>
         <td>3–7</td>
@@ -246,7 +269,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>biasOptional (const aclTensor*)</td>
         <td>Optional input</td>
         <td>Bias added before activation, corresponding to b.</td>
-        <td><ul> <li>Shape: (N,); (B,1,N) is also supported for a 3D output.</li> <li>Pass nullptr to omit the bias. A supplied tensor must be nonempty.</li> </ul></td>
+        <td>
+          <ul>
+            <li>Shape: (N,); (B,1,N) is also supported for a 3D output.</li>
+            <li>Pass nullptr to omit the bias. A supplied tensor must be nonempty.</li>
+          </ul>
+        </td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1 or 3</td>
@@ -256,7 +284,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>transposeX1 (bool)</td>
         <td>Input</td>
         <td>Whether to transpose the last two dimensions of x1.</td>
-        <td><ul> <li>false means no transpose, and true means transpose.</li> <li>For supported data type and activation combinations, see <a href="#data-types-and-activations">Data Types and Activations</a>.</li> <li>For supported transpose combinations, see <a href="#constraints">Constraints</a>.</li></ul></td>
+        <td>false means no transpose, and true means transpose. For supported combinations, see <a href="#data-types-and-activations">Data Types and Activations</a>.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -266,7 +294,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>transposeX2 (bool)</td>
         <td>Input</td>
         <td>Whether to transpose the last two dimensions of x2.</td>
-        <td><ul> <li>false means no transpose, and true means transpose.</li> <li>For supported combinations, see <a href="#constraints">Constraints</a>.</li></ul></td>
+        <td>false means no transpose, and true means transpose. For supported combinations, see <a href="#data-types-and-activations">Data Types and Activations</a>.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -276,7 +304,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>groupSize (int64_t)</td>
         <td>Input</td>
         <td>Encoded input quantization group sizes along M, N, and K.</td>
-        <td><ul> <li>Only 0 and 4295032864 are supported; both specify [1,1,32].</li> </ul></td>
+        <td>Only 0 and 4295032864 are supported; both specify [1,1,32].</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -286,7 +314,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>activationType (char*)</td>
         <td>Input</td>
         <td>Activation type.</td>
-        <td><ul> <li>Supports "gelu_tanh", "gelu_erf", "silu", and "swiglu".</li> <li>Must not be nullptr.</li> </ul></td>
+        <td>Supports "gelu_tanh", "gelu_erf", "silu", and "swiglu". Must not be nullptr.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -296,7 +324,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>quantMode (char*)</td>
         <td>Input</td>
         <td>Quantization mode.</td>
-        <td><ul> <li>Only "mx" is supported. Must not be nullptr.</li> </ul></td>
+        <td>Only "mx" is supported. Must not be nullptr.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -306,7 +334,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>roundMode (char*)</td>
         <td>Input</td>
         <td>Rounding mode for output quantization.</td>
-        <td><ul> <li>FP8 supports only "rint": round to the nearest representable value, with ties to even.</li> <li>FP4 also supports "floor" (round toward negative infinity) and "round" (round to the nearest representable value, with ties away from zero).</li> <li>Must not be nullptr.</li> </ul></td>
+        <td>FP8 supports only "rint": round to the nearest representable value, with ties to even. FP4 also supports "floor" (round toward negative infinity) and "round" (round to the nearest representable value, with ties away from zero). Must not be nullptr.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -316,7 +344,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>scaleAlg (int64_t)</td>
         <td>Input</td>
         <td>Algorithm for calculating output scales.</td>
-        <td><ul> <li>FP8 supports 0 and 1; FP4 supports 0 and 2.</li> <li>0 uses the OCP shared exponent; 1 uses the FP8 maximum finite value; 2 uses the range specified by dstTypeMax.</li> </ul></td>
+        <td>FP8 supports 0 and 1; FP4 supports 0 and 2. 0 uses the OCP shared exponent; 1 uses the FP8 maximum finite value; 2 uses the range specified by dstTypeMax.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -326,7 +354,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>dstTypeMax (double)</td>
         <td>Input</td>
         <td>Reference maximum used to calculate output scales when scaleAlg=2, corresponding to d in the formulas.</td>
-        <td><ul> <li>Applies only when scaleAlg=2: 0.0 selects 6.0; finite values in [6.0,12.0] are also supported.</li> <li>Ignored by the other algorithms.</li> </ul></td>
+        <td>Applies only when scaleAlg=2: 0.0 selects 6.0; finite values in [6.0,12.0] are also supported. Ignored by the other algorithms.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -336,7 +364,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>yOut (aclTensor*)</td>
         <td>Output</td>
         <td>Dynamically quantized result, corresponding to yOut in the formulas.</td>
-        <td><ul> <li>Required and nonempty.</li> <li>Must have the same data type as x1. Shape: (batch,M,H).</li> </ul></td>
+        <td>
+          <ul>
+            <li>Required and nonempty.</li>
+            <li>Must have the same data type as x1. Shape: (batch,M,H).</li>
+          </ul>
+        </td>
         <td>FLOAT8_E4M3FN, FLOAT8_E5M2, FLOAT4_E2M1</td>
         <td>ND (see <a href="#layout-and-storage">Layout and Storage</a> for compatible formats)</td>
         <td>2–6</td>
@@ -346,7 +379,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>yScaleOut (aclTensor*)</td>
         <td>Output</td>
         <td>Scales for output groups, corresponding to s in the formulas.</td>
-        <td><ul> <li>Required and nonempty.</li> <li>Shape: (batch,M,ceil(H/64),2).</li> </ul></td>
+        <td>
+          <ul>
+            <li>Required and nonempty.</li>
+            <li>Shape: (batch,M,ceil(H/64),2).</li>
+          </ul>
+        </td>
         <td>FLOAT8_E8M0</td>
         <td>ND (see <a href="#layout-and-storage">Layout and Storage</a> for compatible formats)</td>
         <td>3–7</td>
@@ -356,7 +394,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>workspaceSize (uint64_t*)</td>
         <td>Output</td>
         <td>Returns the workspace size to allocate on the device, in bytes.</td>
-        <td><ul> <li>Must not be nullptr.</li> </ul></td>
+        <td>Must not be nullptr.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -366,7 +404,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>executor (aclOpExecutor**)</td>
         <td>Output</td>
         <td>Returns the op executor containing the operator's computation flow.</td>
-        <td><ul> <li>Must not be nullptr.</li> </ul></td>
+        <td>Must not be nullptr.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -663,13 +701,13 @@ int AclnnQuantMatmulGeluMxQuantWeightNzTest(aclrtStream stream)
     int64_t n = 128;
     bool transposeX1 = false;
     bool transposeX2 = true;
-    constexpr int64_t MX_SCALE_BLOCK_SIZE = 64; // Alignment used to calculate scale shapes.
+    constexpr int64_t mxScaleBlockSize = 64; // Alignment used to calculate scale shapes.
     std::vector<int64_t> x1Shape = {m, k};
     std::vector<int64_t> x2Shape = {n, k};
-    std::vector<int64_t> x1ScaleShape = {m, (k + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE, 2};
-    std::vector<int64_t> x2ScaleShape = {n, (k + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE, 2};
+    std::vector<int64_t> x1ScaleShape = {m, (k + mxScaleBlockSize - 1) / mxScaleBlockSize, 2};
+    std::vector<int64_t> x2ScaleShape = {n, (k + mxScaleBlockSize - 1) / mxScaleBlockSize, 2};
     std::vector<int64_t> outShape = {m, n};
-    std::vector<int64_t> outScaleShape = {m, (n + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE, 2};
+    std::vector<int64_t> outScaleShape = {m, (n + mxScaleBlockSize - 1) / mxScaleBlockSize, 2};
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
     void* x1ScaleDeviceAddr = nullptr;
@@ -748,8 +786,8 @@ int AclnnQuantMatmulGeluMxQuantWeightNzTest(aclrtStream stream)
     char quantMode[] = "mx";
     char roundMode[] = "rint";
     ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
-        x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSizeValue, activationType, quantMode, roundMode,
-        0, 0.0, out, outScale, &workspaceSize, &executor);
+        x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSizeValue, activationType,
+        quantMode, roundMode, 0, 0.0, out, outScale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);

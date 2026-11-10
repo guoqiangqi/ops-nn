@@ -19,7 +19,6 @@
 namespace QuantMatmulActivationQuantAclnnCheck {
 
 using namespace op;
-using namespace ge;
 using Ops::Base::CeilDiv;
 using Ops::NN::IsTransposeLastTwoDims;
 using Ops::NN::SwapLastTwoDimValue;

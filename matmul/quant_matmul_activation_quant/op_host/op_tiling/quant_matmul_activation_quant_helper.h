@@ -78,7 +78,7 @@ protected:
 private:
     QMMAQ::ActivationAlg activationType_ = QMMAQ::ActivationAlg::TANH;
     QMMAQ::QuantAlg scaleAlg_ = QMMAQ::QuantAlg::OCP;
-    QMMAQ::MX_QUANT_ROUND_MODE roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::RINT;
+    QMMAQ::MxQuantRoundMode roundMode_ = QMMAQ::MxQuantRoundMode::RINT;
     float dstTypeMax_ = 0.0;
 };
 

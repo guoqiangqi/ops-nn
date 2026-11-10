@@ -18,6 +18,8 @@ Covers MXFP8 and MXFP4 computation for GELU (tanh/erf), and MXFP8 computation fo
 - TTK requires `ml-dtypes` and `en-dtypes>=0.0.4`. ACLNN, E2E, and NPU Golden require `torch` and `torch_npu`; E2E also requires `cann_ops_nn`.
 - For NZ or FP4 tests, TTK must support passing the complete NZ storage and using a custom NPU Golden for FP4.
 
+Sigmoid + mul requires 2D logical x1, x2, x3 and y, with x3 matching y. Batch dimensions (including size-1 dimensions) and broadcasting are rejected. API/Tiling CSVs cover these rejection paths; other activations retain their batch coverage when x3 is absent.
+
 ## Kernel UT
 
 Run the following command in the root directory of ops-nn:
