@@ -14,7 +14,8 @@
 | expert_tokens 必选（REQUIRED） | **自然规避 F3**：opc 生成的 simplifiedKey 自动包含 int64 段（`.../27,2/9,2/36,2/37,2`），eager 模式无需手工补 key（合并版需补，见 F3） | 本包 binary_info_config 已验证含 4 段 key |
 | tiling key | **单变体 key=0**（无 TPL），high_precision 为 kernel 内运行时分支 | 与 recipes 完全一致（合并版为复用 TPL 框架走了 12 实例） |
 | kernel 入口 | `extern "C" __global__ void grouped_situ_mx_quant(...)`（recipes 原版）+ ops-nn 式 `REGISTER_TILING_DEFAULT`/`GET_TILING_DATA_WITH_STRUCT` | 非 extern "C" 会导致 kernel UT 双重定义链接失败（UT target 同时编用例与 tbe 源拷贝，模板函数无此问题，见 §4 坑 2） |
-| **校验口径（用户裁定）** | **全面对齐 recipes 原版**：无空 tensor 拒绝（[0,128] 放行→blockDim/validRows=0 退化、空 expert_tokens 放行→validRows=0 空转）、无 tiling 层 x/y/mxscale dtype 校验、无 EPR≤3072 上限拒绝、aclnn 壳/torch 扩展同步放开（保留非空指针/dtype 白名单/format/输出 shape 比对等"提前报错等效"防呆） | 移植不得夹带合并版口径（空 tensor 拒绝、F2 防呆均源自合并版，已按用户裁定全部移除） |
+| **校验口径（用户裁定）** | **全面对齐 recipes 原版**：无空 tensor 拒绝（[0,128] 放行→blockDim/validRows=0 退化、空 expert_tokens 放行→validRows=0 空转）、无 tiling 层 x/y/mxscale dtype 校验、无 EPR≤3072 上限拒绝、aclnn 壳/torch 扩展同步放开（保留非空指针/dtype 白名单/输出 shape 比对等"提前报错等效"防呆） | 移植不得夹带合并版口径（空 tensor 拒绝、F2 防呆均源自合并版，已按用户裁定全部移除） |
+| **CheckFormat 保留（用户裁定）** | aclnn 壳保留线性格式白名单（ND/NCL/NCHW/NCDHW），**维度无关**：任意维数 + NZ 等非线性格式标签一律拒绝 | 与 recipes 的行为差异（有意保留）：非线性格式下 recipes eager 为静默错数据、移植版报 ACLNN_ERR_PARAM_INVALID——用户裁定保留该防御纵深。已知局限：校验只看 format 标签，"标签 ND 实际分形存储"拦不住（GE 图模式下由 def FORMAT_ND 注册在编译期按标签匹配，两版一致） |
 | F1 / D2 / F2 遗留 | 保持 recipes 原行为：EPR<128 时 mxscale 静默丢失；EPR%32≠0 尾组垃圾；**EPR>3072 整行 CopyIn 越界（真机实测 UB 踩踏）**——base.h 头注释 KNOWN LIMITATIONS 标记，均由上游 MoE 场景保证不触达 | EPR>3072 的越界风险需调用方自行保证（recipes 原语义） |
 
 ## 2. 文件清单与来源
