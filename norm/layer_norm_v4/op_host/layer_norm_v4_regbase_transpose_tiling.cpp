@@ -21,6 +21,7 @@ constexpr uint64_t BFP32_SIZE = sizeof(float);
 constexpr uint64_t B16_SIZE = BFP32_SIZE / NUM_TWO;
 constexpr uint64_t TRANSPOSE_R_LIMIT = 16;
 constexpr uint64_t TRANSPOSE_MIN_VL_PER_CORE = 8;
+constexpr uint64_t PACK_OUTPUT_MIN_A = 150000;
 constexpr uint64_t TRANSPOSE_ROWS = 16;
 constexpr uint64_t TRANSPOSE_BLOCK_BYTES = 32;
 constexpr uint64_t TRANSPOSE_MAX_REPEATS = 255;
@@ -53,12 +54,17 @@ ge::graphStatus LayerNormV4RegBaseTransposeTiling::DoOpTiling()
     const uint64_t blockBytes = commonParams.blockSize;
     // TransDataTo5HD consumes 16 rows and 16 B16 / 8 B32 columns per repeat.
     const uint64_t rAlignment = TRANSPOSE_BLOCK_BYTES / xBytes;
-    const uint64_t aAlignment = commonParams.vlFp32;
     const uint64_t rAlign = CeilAlign(r, rAlignment);
     const uint64_t paramAlign = CeilAlign(r * paramBytes, blockBytes) / paramBytes;
+    uint64_t aAlignment = commonParams.vlFp32;
+    uint64_t tempBytesPerA = rAlign * BFP32_SIZE;
+    if ((r == 1 || r == NUM_TWO) && commonParams.colSize >= PACK_OUTPUT_MIN_A) {
+        // Align both the packed group length and each 5HD source address.
+        aAlignment = TRANSPOSE_ROWS * std::max(TRANSPOSE_ROWS / r, rAlignment);
+        tempBytesPerA = r * (BFP32_SIZE + xBytes);
+    }
     // FP32 input/centered data, AR output double buffers, shared reduce/RA-output storage,
     // and two slots for each FP32 statistic. Keep this budget consistent with Init.
-    const uint64_t tempBytesPerA = rAlign * BFP32_SIZE;
     const uint64_t bytesPerA = BUFFER_COUNT * (r * BFP32_SIZE + rAlign * xBytes) + tempBytesPerA +
                                NUM_TWO * BUFFER_COUNT * BFP32_SIZE;
     const uint64_t paramsSize = NUM_TWO * paramAlign * paramBytes;
