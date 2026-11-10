@@ -15,19 +15,7 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace LayerNormV4 {
-using AscendC::Reg::Add;
-using AscendC::Reg::Div;
-using AscendC::Reg::Duplicate;
-using AscendC::Reg::LoadAlign;
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::Mul;
-using AscendC::Reg::MulDstAdd;
-using AscendC::Reg::Muls;
-using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreAlign;
-using AscendC::Reg::Sub;
-using AscendC::Reg::UpdateMask;
+using namespace AscendC::Reg;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
@@ -36,6 +24,7 @@ class LayerNormV4RegbaseTranspose {
     static constexpr uint32_t TRANSPOSE_SIZE = NCHW_CONV_ADDR_LIST_SIZE;
     static constexpr uint32_t B16_PER_B32 = sizeof(float) / sizeof(uint16_t);
     static constexpr uint32_t B32_TRANSPOSE_COLS = TRANSPOSE_SIZE / B16_PER_B32;
+    static constexpr uint64_t PACK_OUTPUT_MIN_A = 150000;
 
 public:
     __aicore__ inline LayerNormV4RegbaseTranspose(const LayerNormV4TilingDataRegBaseTranspose* tiling, TPipe* pipe)
@@ -58,10 +47,13 @@ public:
         paramAlign_ = td_->paramAlign;
         hasGamma_ = td_->nullptrGamma == 0;
         hasBeta_ = td_->nullptrBeta == 0;
+        packOutput_ = (r_ == 1 || r_ == NUM_TWO) && td_->a >= PACK_OUTPUT_MIN_A;
 
         pipe_->InitBuffer(xQueue_, DOUBLE_BUFFER, tileA_ * r_ * sizeof(float));
         pipe_->InitBuffer(yQueue_, DOUBLE_BUFFER, tileA_ * rAlign_ * sizeof(T));
-        pipe_->InitBuffer(tempBuf_, tileA_ * rAlign_ * sizeof(float));
+        const uint32_t tempBytes = packOutput_ ? tileA_ * r_ * (sizeof(float) + sizeof(T)) :
+                                                 tileA_ * rAlign_ * sizeof(float);
+        pipe_->InitBuffer(tempBuf_, tempBytes);
         pipe_->InitBuffer(meanQueue_, DOUBLE_BUFFER, tileA_ * sizeof(float));
         pipe_->InitBuffer(rstdQueue_, DOUBLE_BUFFER, tileA_ * sizeof(float));
         pipe_->InitBuffer(paramsQueue_, 1, NUM_TWO * paramAlign_ * sizeof(U));
@@ -326,16 +318,76 @@ private:
         }
     }
 
+    __aicore__ inline void PackOutput(const LocalTensor<T>& src, const LocalTensor<T>& dst)
+    {
+        const uint32_t groupRows = tileA_ / TRANSPOSE_SIZE;
+        constexpr uint32_t cols = IsSameType<T, float>::value ? B32_TRANSPOSE_COLS : TRANSPOSE_SIZE;
+        uint64_t srcList[TRANSPOSE_SIZE];
+        __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr();
+        uint64_t dstList[TRANSPOSE_SIZE];
+        __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
+        TransDataTo5HDParams params;
+        params.repeatTimes = groupRows / cols;
+        params.srcRepStride = params.repeatTimes == 1 ? 0 : 1;
+        params.dstRepStride = params.repeatTimes == 1 ? 0 : TRANSPOSE_SIZE * r_;
+        for (uint32_t r = 0; r < r_; ++r) {
+            for (uint32_t group = 0; group < TRANSPOSE_SIZE; ++group) {
+                srcList[group] = (uint64_t)(srcAddr + r * tileA_ + group * groupRows);
+                if constexpr (IsSameType<T, float>::value) {
+                    dstList[group] = (uint64_t)(dstAddr + (group / B16_PER_B32 * r_ + r) * TRANSPOSE_SIZE +
+                                         group % B16_PER_B32 * B32_TRANSPOSE_COLS);
+                } else {
+                    dstList[group] = (uint64_t)(dstAddr + (group * r_ + r) * TRANSPOSE_SIZE);
+                }
+            }
+            TransDataTo5HD<T>(dstList, srcList, params);
+        }
+    }
+
+    __aicore__ inline void TransposePackedOutput(const LocalTensor<T>& src, const LocalTensor<T>& dst)
+    {
+        const uint32_t groupLen = tileA_ / TRANSPOSE_SIZE * r_;
+        uint64_t srcList[TRANSPOSE_SIZE];
+        __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr();
+        uint64_t dstList[TRANSPOSE_SIZE];
+        __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
+        TransDataTo5HDParams params;
+        params.repeatTimes = groupLen / TRANSPOSE_SIZE;
+        params.srcRepStride = params.repeatTimes == 1 ? 0 : TRANSPOSE_SIZE * sizeof(T) / sizeof(uint16_t);
+        params.dstRepStride = params.repeatTimes == 1 ? 0 : sizeof(T) / sizeof(uint16_t);
+        constexpr uint32_t parts = sizeof(T) / sizeof(uint16_t);
+        for (uint32_t part = 0; part < parts; ++part) {
+            for (uint32_t idx = 0; idx < TRANSPOSE_SIZE; ++idx) {
+                srcList[idx] = (uint64_t)(srcAddr + idx * TRANSPOSE_SIZE + part * B32_TRANSPOSE_COLS);
+                if constexpr (IsSameType<T, float>::value) {
+                    dstList[idx] = (uint64_t)(dstAddr + (part * B32_TRANSPOSE_COLS + idx / B16_PER_B32) * groupLen +
+                                       (idx % B16_PER_B32) * B32_TRANSPOSE_COLS);
+                } else {
+                    dstList[idx] = (uint64_t)(dstAddr + idx * groupLen);
+                }
+            }
+            TransDataTo5HD<T>(dstList, srcList, params);
+        }
+    }
+
     __aicore__ inline void CopyOutY(uint64_t row, uint32_t curA)
     {
         LocalTensor<T> src = tempBuf_.Get<T>();
         LocalTensor<T> dst = yQueue_.template AllocTensor<T>();
-        TransposeOutput(src, dst, curA);
+        if (packOutput_) {
+            // Keep the RA source separate from the packed [B * R, 16] input to 5HD.
+            LocalTensor<T> packed = src[tileA_ * r_ * sizeof(float) / sizeof(T)];
+            PackOutput(src, packed);
+            PipeBarrier<PIPE_V>();
+            TransposePackedOutput(packed, dst);
+        } else {
+            TransposeOutput(src, dst, curA);
+        }
         yQueue_.EnQue(dst);
         dst = yQueue_.template DeQue<T>();
         DataCopyExtParams copy;
-        copy.blockCount = curA;
-        copy.blockLen = r_ * sizeof(T);
+        copy.blockCount = packOutput_ ? 1 : curA;
+        copy.blockLen = (packOutput_ ? curA : 1) * r_ * sizeof(T);
         copy.srcStride = 0;
         copy.dstStride = 0;
         DataCopyPad(yGm_[row * r_], dst, copy);
@@ -369,7 +421,7 @@ private:
     LocalTensor<float> meanLocal_, rstdLocal_;
     uint32_t tileA_, r_, rAlign_, paramAlign_;
     float scale_, powerOfTwo_;
-    bool hasGamma_, hasBeta_;
+    bool hasGamma_, hasBeta_, packOutput_;
 };
 } // namespace LayerNormV4
 #endif // LAYER_NORM_V4_REGBASE_TRANSPOSE_H
