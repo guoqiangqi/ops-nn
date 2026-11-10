@@ -58,7 +58,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行相反数计算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行相反数计算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`对应位置的Tensor一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16、INT16、INT8、UINT8</td>
       <td>ND</td>
     </tr>

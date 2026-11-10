@@ -60,7 +60,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Denotes the output tensor list for negation computation, corresponding to `y` in the formula. The data type and data format are consistent with those of the input parameter `x`, and the shape size equals the shape size of the input parameter `x`. The data types of all tensors in this parameter are consistent.</td>
+      <td>Denotes the output tensor list for negation computation, corresponding to `y` in the formula. The data type and data format are consistent with those of the input parameter `x`, and the shape is the same as that of the input parameter `x`. The data types of all tensors in this parameter are consistent.</td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16, INT16, INT8, UINT8</td>
       <td>ND</td>
     </tr>
