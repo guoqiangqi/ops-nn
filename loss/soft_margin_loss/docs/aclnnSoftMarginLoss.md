@@ -176,9 +176,12 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">传入的self、target或out是空指针。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="2">161002</td>
+      <td class="tg-0pky" rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="3">161002</td>
       <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">reduction的取值不为0('none')、1('mean')或2('sum')。</td>
     </tr>
     <tr>
       <td class="tg-0pky">self和target的shape不满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>规则，或者<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape与out不一致。</td>

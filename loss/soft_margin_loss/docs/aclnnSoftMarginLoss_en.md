@@ -178,9 +178,12 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">The self, target, or out pointer is null.</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="2">161002</td>
+      <td class="tg-0pky" rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="3">161002</td>
       <td class="tg-0pky">The data type of self, target, or out is not supported.</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">The value of reduction is not 0('none'), 1('mean'), or 2('sum').</td>
     </tr>
     <tr>
       <td class="tg-0pky">The shapes of self and target do not comply with the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> rules, or the shape after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> is inconsistent with that of out.</td>

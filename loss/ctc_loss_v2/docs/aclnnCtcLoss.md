@@ -109,7 +109,7 @@ aclnnStatus aclnnCtcLoss(
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
-        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小，C为类别数，必须大于0，包括空白标识</td>
+        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小(N需要小于等于8180)，C为类别数(C需要小于等于200000)，必须大于0，包括空白标识</td>
         <td>√</td>
       </tr>
       <tr>

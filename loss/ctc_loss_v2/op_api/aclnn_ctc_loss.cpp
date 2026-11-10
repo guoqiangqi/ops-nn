@@ -86,9 +86,11 @@ static bool CheckDtypeValid(const aclTensor* logProbs, const aclTensor* targets,
     int64_t inputN = logProbs->GetViewShape().GetDim(1);
     int64_t inputC = logProbs->GetViewShape().GetDim(CDIM);
     int64_t inputS = (logAlphaOut->GetViewShape().GetDim(SDIM) - 1) / DOUBLE;
+    atuo logAlphaOutDimNum = logAlphaOut->GetViewShape().GetDimNum();
     bool shapeCheck = inputC > MAX_SYMBOL_SET_LEN_V3 || inputN > MAX_BATCH || inputS > MAX_LABEL_LEN;
     bool dtypeCheck = logProbs->GetDataType() == op::DataType::DT_BF16 ||
                       logProbs->GetDataType() == op::DataType::DT_FLOAT16;
+    bool isThreeDim = logAlphaOutDimNum == DIM_NUM_THREE;
 
     if (!is910bSocVersion && !IsRegbaseSocVersion) {
         OP_CHECK_DTYPE_NOT_SUPPORT(logProbs, DTYPE_SUPPORT_LOGPROB_LIST, return false);
@@ -96,7 +98,7 @@ static bool CheckDtypeValid(const aclTensor* logProbs, const aclTensor* targets,
         OP_CHECK_DTYPE_NOT_SUPPORT(logProbs, DTYPE_SUPPORT_BF16_LOGPROB_LIST, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(logProbs, DTYPE_SUPPORT_BF16_LOGPROB_LIST, return false);
-        if (shapeCheck && dtypeCheck) {
+        if (isThreeDim && shapeCheck && dtypeCheck) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not supported now, we will support it later.");
             return false;
         }
