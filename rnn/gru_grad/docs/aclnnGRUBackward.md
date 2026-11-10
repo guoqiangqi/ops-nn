@@ -33,7 +33,7 @@
   * $\text{上游总梯度：} \quad dh_t = dy_t + dh_{next} \quad $($dy_t$为上层梯度，$dh_{next}$为t+1时刻传回的梯度)
   * $\text{更新门梯度：} \quad dz_t = dh_t * (h_{t-1} - \tilde{h}_t) * z_t * (1 - z_t)$
   * $\text{候选态梯度：} \quad dh_{\tilde{h}t} = dh_t * (1 - z_t) * (1 - \tilde{h}_t^2)$
-  * $\text{重置门梯度：} \quad dr_t = dh_{\tilde{h}t} * W_{hr} * r_t * (1 - r_t)$
+  * $\text{重置门梯度：} \quad dr_t = dh_{\tilde{h}t} * h_n * r_t * (1 - r_t)$
   * $\text{线性变换梯度拆分：}$
     $\quad dlin_{ih} = [dr_t; dz_t; dh_{\tilde{h}t}], \quad dlin_{hh} = [dr_t; dz_t; dh_{\tilde{h}t} * r_t]$
   * $\text{输入梯度（传给下层）：} \quad dx_t = W_{ih}^T @ dlin_{ih}$
