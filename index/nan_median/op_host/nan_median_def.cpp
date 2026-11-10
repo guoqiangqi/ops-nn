@@ -9,6 +9,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 // Keep the public dtype contract aligned with KthValue. For integer inputs,
@@ -49,10 +50,10 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "nan_median")
             .ExtendCfgInfo("opInterface.value", "nan_median");
-        this->AICore().AddConfig("ascend950", config);
+        // ascend950 / ascend350 同属 DAV_3510，按架构统一注册
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config);
         this->AICore().AddConfig("ascend960dt", config);
         this->AICore().AddConfig("ascend960pr", config);
-        this->AICore().AddConfig("ascend350", config);
     }
 };
 
