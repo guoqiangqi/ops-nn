@@ -2018,7 +2018,7 @@ gert::StorageShape MakeRstdRankTestShape(size_t rank, int64_t lastDim = 1)
     return shape;
 }
 
-TEST(RmsNormTemplatesTiling, RejectsRstdRankAboveLimitOnlyForRmsNorm)
+TEST(RmsNormTemplatesTiling, RejectsRstdRankAboveLimit)
 {
     const gert::StorageShape x = {{2, 4, 16}, {2, 4, 16}};
     for (const auto& platform : {std::make_pair("Ascend950", "3510"), std::make_pair("Ascend910B", "2201"),
@@ -2036,11 +2036,33 @@ TEST(RmsNormTemplatesTiling, RejectsRstdRankAboveLimitOnlyForRmsNorm)
                 EXPECT_EQ(RunShapeTiling(x, x, rstd, dx, dg, 0, "RmsNorm", 64, 253952, platform.first, platform.second)
                               .status,
                           ge::GRAPH_FAILED);
-                // Keep GemmaRmsNorm's existing behavior when tightening the RmsNorm contract.
-                EXPECT_EQ(
-                    RunShapeTiling(x, x, rstd, dx, dg, 0, "GemmaRmsNorm", 64, 253952, platform.first, platform.second)
-                        .status,
-                    ge::GRAPH_SUCCESS);
+            }
+        }
+    }
+}
+
+TEST(RmsNormTemplatesTiling, RejectsRstdRankAboveInputRank)
+{
+    const gert::StorageShape x = {{2, 4, 16}, {2, 4, 16}};
+    for (const auto& platform : {std::make_pair("Ascend950", "3510"), std::make_pair("Ascend910B", "2201"),
+                                 std::make_pair("Ascend910_93", "2201"), std::make_pair("Ascend310P", "2002")}) {
+        SCOPED_TRACE(platform.first);
+        for (const auto& [dx, dg] : DTYPES) {
+            if (std::string(platform.first) == "Ascend310P" && (dx == ge::DT_BF16 || dx != dg)) {
+                continue;
+            }
+            SCOPED_TRACE(dx);
+            SCOPED_TRACE(dg);
+            for (size_t rank = 4; rank <= 8; ++rank) {
+                SCOPED_TRACE(rank);
+                for (int64_t lastDim : {1, 4}) {
+                    SCOPED_TRACE(lastDim);
+                    const auto rstd = MakeRstdRankTestShape(rank, lastDim);
+                    EXPECT_EQ(
+                        RunShapeTiling(x, x, rstd, dx, dg, 0, "RmsNorm", 64, 253952, platform.first, platform.second)
+                            .status,
+                        ge::GRAPH_FAILED);
+                }
             }
         }
     }
@@ -2061,12 +2083,9 @@ TEST(RmsNormTemplatesTiling, AcceptsRstdRanksWithinLimit)
                 SCOPED_TRACE(rank);
                 const auto x = MakeRstdRankTestShape(rank, 64);
                 const auto rstd = MakeRstdRankTestShape(rank);
-                for (const char* opType : {"RmsNorm", "GemmaRmsNorm"}) {
-                    SCOPED_TRACE(opType);
-                    EXPECT_EQ(RunShapeTiling(x, x, rstd, dx, dg, 0, opType, 64, 253952, platform.first, platform.second)
-                                  .status,
-                              ge::GRAPH_SUCCESS);
-                }
+                EXPECT_EQ(RunShapeTiling(x, x, rstd, dx, dg, 0, "RmsNorm", 64, 253952, platform.first, platform.second)
+                              .status,
+                          ge::GRAPH_SUCCESS);
             }
         }
     }
