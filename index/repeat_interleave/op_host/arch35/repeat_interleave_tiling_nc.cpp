@@ -299,6 +299,18 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     if (copyBlockSize_ > rowElemCount_) {
         copyBlockSize_ = rowElemCount_;
     }
+    // dmaLevel=1 的 fill 为最内维上的任意连续段, 无内层块边界约束, 可缩小 fill 粒度
+    // 启用列切分占满核数——修复碎段/行切片视图 MTE2 并行度不足:
+    // 行切只占 rowCount 个核(如 006 族 rowCount=8 仅用 8/40 核, nc_049 rowCount=1 仅 1 核)
+    if (dmaLevel_ == 1 && rowElemCount_ > 1) {
+        int64_t rowGroupNum = std::min(rowCount_, totalCoreNum_);
+        int64_t wantColTiles = std::max<int64_t>(1, totalCoreNum_ / rowGroupNum);
+        int64_t targetFill = std::max<int64_t>(1, rowElemCount_ / wantColTiles);
+        if (targetFill < copyBlockSize_) {
+            copyBlockSize_ = targetFill;
+            alignUnitSize_ = 1; // 单层部分覆盖, 任意起点/长度均合法
+        }
+    }
 }
 
 void RepeatInterleaveTilingKernelNc::ComputeCoreSplit()
@@ -311,8 +323,11 @@ void RepeatInterleaveTilingKernelNc::ComputeCoreSplit()
 
     // 列切: 行数不足以占满核时, 把每行再切成多个 tile
     int64_t fillAlignSize = alignUnitSize_ <= ubFactor_ ? copyBlockSize_ : innermostDimSize_;
-    // 每个 tile 至少容纳 2 个 fill, 避免切得过碎
-    int64_t maxColTileNum = rowElemCount_ / (2 * fillAlignSize);
+    // dmaLevel=1 的 fill 为最内维任意连续段, 允许 1 fill/tile(无内层块对齐约束),
+    // 配合 ComputeFillPlan 的粒度收缩启用列切分占满核数; dmaLevel>=2 仍要求
+    // 每 tile 至少 2 个 fill(避免多级 NDDMA 描述符切得过碎)
+    int64_t fillsPerTile = (dmaLevel_ == 1) ? 1 : 2;
+    int64_t maxColTileNum = rowElemCount_ / std::max<int64_t>(1, fillsPerTile * fillAlignSize);
     if (maxColTileNum < 1) {
         maxColTileNum = 1;
     }
