@@ -19,10 +19,10 @@
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | ---- | ---- | ---- | ---- | ---- |
-| `x` | 输入 | 输入张量，rank至少为1。 | FLOAT、DOUBLE、FLOAT16 | ND |
+| `x` | 输入 | 输入张量，rank至少为1。 | FLOAT、DOUBLE、FLOAT16、BFLOAT16 | ND |
 | `indices` | 输入 | 一维张量，表示从`x`第0维选取的行索引。 | INT32、INT64 | ND |
 | `segment_ids` | 输入 | 一维张量，元素个数与`indices`一致，值必须非负且按非递减顺序排列。 | INT32、INT64 | ND |
-| `y` | 输出 | 输出张量，数据类型与`x`一致，第0维大小为`segment_ids`最后一个元素加1，其余维度与`x`一致。 | FLOAT、DOUBLE、FLOAT16 | ND |
+| `y` | 输出 | 输出张量，数据类型与`x`一致，第0维大小为`segment_ids`最后一个元素加1，其余维度与`x`一致。 | FLOAT、DOUBLE、FLOAT16、BFLOAT16 | ND |
 
 ## 约束说明
 
@@ -33,6 +33,7 @@
 - `segment_ids`必须非负且按非递减顺序排列。
 - `x`和`y`的数据类型必须一致。
 - 本算子支持AI CPU实现，AI CPU实现支持FLOAT、DOUBLE、FLOAT16。
+- BFLOAT16 在本仓 Ascend C AICore 的 `ascend950`、`ascend350` 和 `ascend960dt` 注册配置中受到支持；其他产品实现路径的 BFLOAT16 支持范围请以对应实现版本为准。
 
 ## 调用说明
 
