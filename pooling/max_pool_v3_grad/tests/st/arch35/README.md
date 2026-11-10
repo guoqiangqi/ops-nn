@@ -60,7 +60,8 @@ old-range pass reports are not evidence for these updated inputs.
 
 ## Generalization ST cases
 
-`ttk_kernel_max_pool_v3_grad_generalization.csv` adds 348 kernel ST cases.
+`ttk_kernel_max_pool_v3_grad_generalization.csv` contains 395 kernel ST cases
+(348 existing plus 47 fixed coverage cases).
 They cover channel alignment and tails, kernel areas around 128, overlap-batch
 limits, asymmetric padding, retained partial ceil windows, ties, NaN/Inf,
 signed zero, and integer fallback paths. The randomized cases use shape seed
@@ -74,3 +75,51 @@ so infinite endpoint conversion cannot turn them into ordinary finite cases.
 `ceil_mode` changes output sizes only for `CALCULATED`; `VALID` ignores it.
 The `ceil_partial` cases retain a partial final window and guard against
 missing implicit trailing padding in the NHWC path.
+
+### Coverage contracts for the new NHWC implementation
+
+The `general_cov_*` cases are fixed branch targets, independent of random
+shape selection. Their `remark` column names the expected path conditions.
+Each expected path is checked against the actual tiling data returned by
+real NPU ST; a passing accuracy result alone is insufficient. The float32-only
+backward packing branches have
+separate cases because float16/bfloat16 deliberately use `SingleLineProcessVF`.
+
+| New code path | Fixed case suffix / representative case | Required tiling condition |
+| --- | --- | --- |
+| `MultiNcGather` main loop and N tail | `multinc_main_full`, `multinc_main_tail` | N tile exceeds one SIMD batch; the latter has an N tail |
+| `MultiRowGather` full/tail H batches | `multi_row_full`, `multi_row_tail` | W*C <= 64 < H*W*C; H batch has zero/nonzero remainder |
+| `SingleRowGather` full W batches | `single_row_full` | W*C > 64; multiple full W batches |
+| `ChunkCGather` and C tails | existing `general_float32_c65_ties` and channel boundary cases | Global C exceeds half a vector; include full and tail C chunks |
+| Big kernel without splitting | `global_big` | Entire valid pooling window fits the forward buffer |
+| Big kernel split by H | `big_splith` | A row fits, but the entire window exceeds the forward buffer |
+| Big kernel split by W | `big_splitw` | One row exceeds the forward buffer |
+| Streaming with range checks disabled | `general_cov_float32_big_splith_no_check`, `general_cov_float32_big_splitw_no_check` | Key 275, whole H/W tiles, and H/W streaming buffer conditions |
+| `MultipleLineWProcessVF` | `general_cov_float32_bwd_mlw` | 17 concurrent W windows with C=4 exceed 64 lanes |
+| `MultipleLineHwProcessVF` | `general_cov_float32_bwd_mlhw` | 16 W groups and 2 H groups fit 32 index pairs |
+| `CompensatedGatherProcessVF` | `general_cov_float32_big_splith` | Big kernel with H/W overlap-batch product >= 16 |
+| No-window output tiles | existing gap/ceil cases, including `general_float32_k1x128_c3` | A tile has zero intersecting pooled windows |
+| N adjustment after UB limit | `adjust_n_ub_221`, `adjust_n_ub_253` | Per-plane UB pressure first limits N, then multi-core adjustment reduces it |
+| Aligned / unaligned H adjustment | `adjust_h_aligned`, `adjust_h_unaligned` | Both range-check template choices and H splitting |
+| C search rejection / W shrinking | `c_binary_ub`, `ub_w_shrink` | Larger C candidate exceeds UB; final buffers fit after C/W fallback |
+| Fast-path capability fallback | `ub_fallback`, `empty_n`, `empty_grad` | SIMD rejects unsupported buffer/empty dimensions and selects SIMT |
+| Global pooling | `global_small`, `global_big` | Covers both small and big kernel selection |
+
+The three floating dtypes each have deterministic no-range-check cases,
+streaming H/W split cases, gather batch/tail cases, and empty/UB fallback cases.
+These accuracy CSV cases exercise legal inputs and the supported computation
+paths; invalid platform/attribute rejection code is outside their scope.
+
+Coverage must be checked from the returned tiling data, rather than case names
+or a passing accuracy result alone.
+The kernel paths above were checked against real NPU tiling and source branch
+conditions; this is path evidence, not an instrumented device line-coverage
+measurement.
+
+The final CSV has 395 cases: a 393-case full run plus two additional no-check
+streaming cases all passed on Ascend950PR (seed 20261110). Their recorded
+shapes, attributes, dtypes, and ranges match the committed CSV. All 47 fixed
+cases satisfied the path conditions in `remark`; H/W streaming and compensated
+gather were each exercised with both range-check template choices. The 47 new
+cases also passed independent NumPy / native PyTorch CPU / NPU comparisons.
+These counts and path checks come from CSV executions, not host UT coverage.
