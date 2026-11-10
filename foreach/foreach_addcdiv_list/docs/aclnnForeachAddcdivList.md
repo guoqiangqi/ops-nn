@@ -258,6 +258,7 @@ aclnnStatus aclnnForeachAddcdivList(
 
 - 确定性计算：
   - aclnnForeachAddcdivList默认确定性实现。
+- `out`的Tensor数量必须大于等于`x`的tensor数量。
 
 ## 调用示例
 

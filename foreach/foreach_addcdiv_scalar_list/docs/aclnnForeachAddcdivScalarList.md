@@ -261,6 +261,7 @@ aclnnStatus aclnnForeachAddcdivScalarList(
   - aclnnForeachAddcdivScalarList默认确定性实现。
 - 单个Tensor列表中Tensor的数量不超过256个，超出上限时算子执行失败。
 - 空TensorList（含0个Tensor的TensorList）为合法输入：`x1`、`x2`、`x3`、`out`均为空TensorList时，`scalars`的元素个数为0，接口返回成功，不执行计算、不修改`out`。
+- `out`的Tensor数量必须大于等于`x1`的tensor数量
 
 ## 调用示例
 
