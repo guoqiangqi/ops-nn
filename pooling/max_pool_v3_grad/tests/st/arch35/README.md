@@ -57,3 +57,56 @@ shares the golden's NumPy algorithm; this does not establish independent native
 TensorFlow reference coverage. Full-run artifacts are under
 `st_run_logs/new_ranges_full_verify/` in the development workspace. Earlier
 old-range pass reports are not evidence for these updated inputs.
+
+## Independent native PyTorch verification
+
+`three_way.py` adds an independent CPU PyTorch reference rather than using
+`ThirdPartyImpl` from `golden.py`. It checks all three pairs: NPU vs NumPy,
+NPU vs native PyTorch, and NumPy vs native PyTorch. Both CPU references use
+float64 accumulation; PyTorch supplies native `max_pool2d` indices, with a
+validity-mask correction for all-negative-infinity windows at explicit padding.
+The NumPy implementation vectorizes the original golden's scan across output
+columns. For inputs up to 65,536 elements it additionally requires exact
+agreement with the original golden, including NaN positions.
+
+Integer outputs must match exactly. Floating comparisons check every element,
+require matching NaN locations and infinity signs, and allow a forward error
+bound based on the number and absolute sum of accumulated gradients, float32
+accumulation, and destination rounding. The plugin writes the three mismatch
+counts for each case to `MAX_POOL_REVIEW_RESULTS`. These are independent native
+PyTorch **CPU** checks, not measurements of another accelerator, and do not use
+the TTK remote XPU `cross_check` service.
+
+Generate the 348 additional cases (144 randomized configurations plus channel,
+kernel-area, overlap-batch, ceil-window, and integer boundaries):
+
+```bash
+python3 pooling/max_pool_v3_grad/tests/st/arch35/generate_generalization.py --seed 20261110
+```
+
+After building and privately installing the branch's `max_pool_v3_grad` package,
+run from an isolated ops-test-kit checkout with `compare_context` support:
+
+```bash
+source /usr/local/Ascend/cann/set_env.sh
+REVIEW_VENDOR=/path/to/private/install/vendors/maxpool_review_nn
+source "$REVIEW_VENDOR/bin/set_env.bash"
+export LD_LIBRARY_PATH="$REVIEW_VENDOR/op_proto/es/lib/linux/$(uname -m):$LD_LIBRARY_PATH"
+export TORCH_DEVICE_BACKEND_AUTOLOAD=0
+export MAX_POOL_REVIEW_RESULTS=/tmp/max_pool_v3_grad_pairs
+python3 -m ttk kernel \
+  -i /path/to/ops-nn/pooling/max_pool_v3_grad/tests/st/arch35/ttk_kernel_max_pool_v3_grad_generalization.csv \
+  --plugin /path/to/ops-nn/pooling/max_pool_v3_grad/tests/st/arch35/three_way.py \
+  -b=release -d=false --expect-impl-source=custom=maxpool_review_nn \
+  --devices=6 --pc=2 --seed=20261110 --run=1 --warmup=false --task-prof=false \
+  --dump-on-fail -o /tmp/max_pool_v3_grad_results.csv
+```
+
+Use the original 590-case CSV with the same plugin for the existing suite.
+Change both the generator's seed and TTK's seed to vary shapes and values.
+`ceil_mode` changes output sizes only for `CALCULATED`; `VALID` ignores it.
+The `ceil_partial` cases require a retained partial final window, unlike the
+older tests that only check dropping a window whose start lies outside input.
+The named `neginf` cases explicitly fill every input value with `-inf` through
+`customize_inputs`, because infinite CSV endpoints may be finite-clamped by
+input generators.

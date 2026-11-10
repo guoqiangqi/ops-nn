@@ -1,0 +1,105 @@
+{
+  "branch": "dev_max_pool_v3_grad",
+  "pr": "https://gitcode.com/cann/ops-nn/pull/12949",
+  "reviewed_commit": "f15363b362d8632087f4c5e01b1fa3bacab6e00d",
+  "implementation_source": "custom=maxpool_review_nn",
+  "device_family": "Ascend950PR",
+  "cann": "9.2.0-beta.1",
+  "native_reference": "PyTorch CPU 2.10.0+cpu",
+  "runs": [
+    {
+      "name": "fixed_seed20261110",
+      "cases": 938,
+      "passed": 938,
+      "dtype_counts": {
+        "float32": 410,
+        "float16": 275,
+        "bfloat16": 244,
+        "int32": 2,
+        "int8": 2,
+        "int16": 2,
+        "uint8": 1,
+        "uint16": 1,
+        "int64": 1
+      },
+      "tiling_key_counts": {
+        "787 (0x0000000000000313)": 607,
+        "258 (0x0000000000000102)": 21,
+        "274 (0x0000000000000112)": 52,
+        "275 (0x0000000000000113)": 258
+      },
+      "elements_checked": 4898359808,
+      "pair_mismatches": {
+        "numpy_vs_torch": 0,
+        "npu_vs_numpy": 0,
+        "npu_vs_torch": 0
+      }
+    },
+    {
+      "name": "fixed_seed20261111",
+      "cases": 348,
+      "passed": 348,
+      "dtype_counts": {
+        "float32": 114,
+        "float16": 114,
+        "int8": 1,
+        "bfloat16": 114,
+        "uint8": 1,
+        "int16": 1,
+        "uint16": 1,
+        "int32": 1,
+        "int64": 1
+      },
+      "tiling_key_counts": {
+        "787 (0x0000000000000313)": 281,
+        "274 (0x0000000000000112)": 45,
+        "258 (0x0000000000000102)": 16,
+        "275 (0x0000000000000113)": 6
+      },
+      "elements_checked": 38167790,
+      "pair_mismatches": {
+        "numpy_vs_torch": 0,
+        "npu_vs_numpy": 0,
+        "npu_vs_torch": 0
+      }
+    }
+  ],
+  "host_ut": {
+    "before_fix_passed": 52,
+    "regression_before_fix": "53 passed, 1 failed",
+    "after_fix_passed": 54
+  },
+  "shared_kernel_compile": [
+    "max_pool_grad",
+    "max_pool3d_grad"
+  ],
+  "total_cases": 1286,
+  "library_sha256": {
+    "install": "c01a669f6bd355f82b86398e147754c1ed7a9964b55c9723588143b9db8b5b5d",
+    "install_fixed": "41c7fd2cd5c117c8f7e89df1ba9662a9c123d72adf29cd42eb4465cb072091dd"
+  },
+  "final_entry_smoke": {
+    "cases": 18,
+    "passed": 18,
+    "plugin": "pooling/max_pool_v3_grad/tests/st/arch35/three_way.py"
+  },
+  "reference_control_cases": 263,
+  "static_checks": {
+    "ruff_0.14.14_check": "PASS",
+    "ruff_0.14.14_format": "PASS",
+    "clang_format_changed_cpp_lines": "PASS",
+    "git_diff_check": "PASS"
+  },
+  "final_source_sha256": {
+    "pooling/max_pool_v3_grad/op_host/arch35/max_pool_v3_grad_tiling.cpp": "449eb5044ffd3d5e45cbbd1808c21f14b923c0eec45d304bbe0758b707009146",
+    "pooling/max_pool_v3_grad/tests/ut/op_host/arch35/test_max_pool_v3_grad_tiling.cpp": "58807e01854a0c9c0947118a00953b4e6043d922698a62c8a06fcf856c551f73",
+    "pooling/max_pool_v3_grad/tests/st/arch35/three_way.py": "568900d6d1637ae8307c34a7bc3c10a7fa0a9afb885b02f45d45052b31726da0",
+    "pooling/max_pool_v3_grad/tests/st/arch35/generate_generalization.py": "df83a30b922ea0ecd9c366631e739868b2e125c828833d3b8d8176290ed23e90",
+    "pooling/max_pool_v3_grad/tests/st/arch35/ttk_kernel_max_pool_v3_grad_generalization.csv": "b9fb839536eba42dc2b9c4749e7f05906be38b74edfb93e5e1f42aeaf0641955",
+    "pooling/max_pool_v3_grad/tests/assets/numpy_reference.py": "9952c50166d0ff675e15b1ca2aed621764a76b20b06b92fb08505e3496ef0031",
+    "pooling/max_pool_v3_grad/tests/assets/torch_reference.py": "8754aabdf57129f6f86f603b0b0842c2fa9d7bb34716dd02f3f1f87dafa91e2f"
+  },
+  "post_validation_format_changes": [
+    "CSV line endings normalized to LF; all 348 parsed cases are unchanged."
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "input_shape": [
+    1,
+    4,
+    4,
+    3
+  ],
+  "input_value": -1.0,
+  "grad_shape": [
+    1,
+    2,
+    2,
+    3
+  ],
+  "grad_value": 1.0,
+  "attributes": {
+    "ksize": [
+      1,
+      3,
+      3,
+      1
+    ],
+    "strides": [
+      1,
+      2,
+      2,
+      1
+    ],
+    "padding_mode": "CALCULATED",
+    "pads": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "data_format": "NHWC",
+    "global_pooling": false,
+    "ceil_mode": true
+  },
+  "expected_channel_0": [
+    [
+      1,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "baseline_npu_channel_0": [
+    [
+      1,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "baseline_commit": "f15363b362d8632087f4c5e01b1fa3bacab6e00d",
+  "baseline_valid_cases": 9,
+  "baseline_valid_cases_failed": 9
+}

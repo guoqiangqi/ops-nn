@@ -859,3 +859,46 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_fix_alignc_cinner_o
     tc.expectBufferSizeLE = 262144 - 5120;
     DoTilingTest(ge::DT_FLOAT16, tc);
 }
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_ceil_partial_window)
+{
+    // ceil retains a last window at (2, 2), extending past H/W=4 by one.
+    // Its trailing implicit padding must reserve the padded input buffer.
+    TilingTestCase tc;
+    tc.origInput = {1, 4, 4, 3};
+    tc.origOutput = {1, 2, 2, 3};
+    tc.grad = tc.origOutput;
+    tc.outGrad = tc.origInput;
+    tc.ksize = {1, 3, 3, 1};
+    tc.strides = {1, 2, 2, 1};
+    tc.dataFormat = "NHWC";
+    tc.ceilMode = true;
+    tc.expectTilingKey = 787;
+    tc.expectIsBigKernel = 0;
+    tc.expectPadH = 0;
+    tc.expectPadHBack = 1;
+    tc.expectPadW = 0;
+    tc.expectPadWBack = 1;
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        DoTilingTest(dtype, tc);
+    }
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_valid_ignores_ceil)
+{
+    TilingTestCase tc;
+    tc.origInput = {1, 4, 4, 3};
+    tc.origOutput = {1, 1, 1, 3};
+    tc.grad = tc.origOutput;
+    tc.outGrad = tc.origInput;
+    tc.ksize = {1, 3, 3, 1};
+    tc.strides = {1, 2, 2, 1};
+    tc.paddingMode = "VALID";
+    tc.dataFormat = "NHWC";
+    tc.ceilMode = true;
+    tc.expectTilingKey = 787;
+    tc.expectIsBigKernel = 0;
+    tc.expectPadHBack = 0;
+    tc.expectPadWBack = 0;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
