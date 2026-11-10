@@ -56,7 +56,7 @@
     <td>公式中的输入x。</td>
     <td>FLOAT、FLOAT16、BFLOAT16、INT32、INT8</td>
     <td>ND</td>
-    <td>1-8</td>
+    <td>任意维</td>
   </tr>
   <tr>
     <td>y</td>
@@ -64,7 +64,7 @@
     <td>公式中的输出y，shape与输入x相同。</td>
     <td>FLOAT、FLOAT16、BFLOAT16、INT32、INT8</td>
     <td>ND</td>
-    <td>1-8</td>
+    <td>任意维</td>
   </tr>
 </tbody></table>
 
@@ -78,3 +78,4 @@
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_selu](./examples/test_aclnn_selu.cpp) | 通过[aclnnSelu&aclnnInplaceSelu](./docs/aclnnSelu&aclnnInplaceSelu.md)接口方式调用Selu算子。 |
 | aclnn调用 | [test_aclnn_inplace_selu](./examples/test_aclnn_inplace_selu.cpp) | 通过[aclnnSelu&aclnnInplaceSelu](./docs/aclnnSelu&aclnnInplaceSelu.md)接口方式调用Selu算子。 |
+| GE图模式 | [test_geir_selu](./examples/test_geir_selu.cpp) | 通过[算子IR](./op_graph/selu_proto.h)构图方式调用Selu算子。 |

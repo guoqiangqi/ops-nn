@@ -13,6 +13,7 @@
 #include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace Ops {
 namespace NN {
@@ -51,7 +52,7 @@ bool NeedCubeGoHF32(const op::DataType cubeTensorPromoteType, int8_t cubeMathTyp
 inline bool IsNpuArch3510Series()
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_3510);
+    return (npuArch == ::Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202);
 }
 
 // 检查针对x芯片，cube算子是否支持FP32
@@ -72,6 +73,15 @@ inline bool IsCubeSupportHf32()
         return false;
     }
     return true;
+}
+
+// 检查当前平台核配是否为AIV:AIC=2:1 (fmm add/mul/scale_add 的 MIX_AIC_1_2 协作架构硬约束,
+// 不满足时 fmm tiling 直接 GRAPH_FAILED, 路由层提前拦截保证回退而非报错)
+inline bool IsAivNumDoubleOfAicNum()
+{
+    constexpr int64_t AIV_PER_AIC = 2;
+    const auto& platformInfo = op::GetCurrentPlatformInfo();
+    return platformInfo.GetVectorCoreNum() == platformInfo.GetCubeCoreNum() * AIV_PER_AIC;
 }
 
 bool CheckUnSupportDtype(const aclTensor* input, const aclTensor* weight);

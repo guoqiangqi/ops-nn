@@ -22,6 +22,37 @@
 namespace conv {
 using namespace AscendC;
 
+enum class ConvFormat : std::uint8_t {
+    ND = 0,
+    NCHW,
+    NHWC,
+    HWCN,
+    NC1HWC0,
+    FRACTAL_Z,
+    FRACTAL_Z_C04,
+    NDC1HWC0,
+    FRACTAL_Z_3D,
+    NCDHW,
+    NDHWC,
+    DHWCN
+};
+
+enum class ConvCoutFallback : uint8_t { COUT, ORG_CO };
+
+template <ConvFormat FMT, ConvCoutFallback FB = ConvCoutFallback::COUT, typename CONV_TILING>
+__aicore__ __forceinline__ uint64_t ConvGetEffectiveCout(const CONV_TILING* tiling)
+{
+    if constexpr (FMT == ConvFormat::NCHW || FMT == ConvFormat::NHWC) {
+        if (tiling->strideWriteDstStride != 0) {
+            return tiling->total_shape_cout;
+        }
+    }
+    if constexpr (FB == ConvCoutFallback::ORG_CO) {
+        return tiling->orgCo;
+    }
+    return tiling->cout;
+}
+
 // 新加bitmode
 #pragma pack(push, 1) // 确保无填充，严格按位排列
 typedef struct {
@@ -59,9 +90,20 @@ union UnionDataXm {
     __aicore__ inline UnionDataXm() : n(0) {}
 };
 
-const static uint64_t L0A_HALF_SIZE = ASC_L0A_SIZE / 2;
-const static uint64_t L0B_HALF_SIZE = ASC_L0B_SIZE / 2;
-const static uint64_t L0C_HALF_SIZE = ASC_L0C_SIZE / 2;
+const static uint64_t L0A_SIZE = 65536;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+const static uint64_t L0B_SIZE = 16384;
+const static uint64_t L0B_HALF_SIZE = 8192;
+const static uint64_t FB_SIZE = 2048;
+const static uint64_t DST_MEM_BLOCK_PRE_RELU_UINT = 64;
+const static uint64_t DST_MEM_BLOCK_PRE_QUANT_UINT = 128;
+#else
+const static uint64_t L0B_SIZE = 65536;
+const static uint64_t L0B_HALF_SIZE = 32768;
+#endif
+const static uint64_t L0C_SIZE = 262144;
+const static uint64_t L0A_HALF_SIZE = 32768;
+const static uint64_t L0C_HALF_SIZE = 131072;
 const static uint64_t C0_SIZE = 32;
 const static uint64_t BT_SIZE = 64;
 const static uint64_t PAD_IDX_T = 2;
@@ -98,14 +140,24 @@ const static uint8_t CV_SYNC_ID_FIXP_V = 1;
 
 // Opt Group
 const static uint16_t REG_SIZE = 256;
-const static uint16_t CO0_LOOP_TIMES = 2;
+const static uint16_t CO0_LOOP_TIMES = 512 / REG_SIZE;
 const static uint16_t B8_CO0_LOOP_TIMES = 4;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+const static uint8_t VEC_NUM = 1;
+const static uint8_t VEC_ID_MAX = 2;
+const static uint8_t VEC_ID_BUFFER_OFFSET = 2;
+#else
 const static uint8_t VEC_NUM = 2;
 const static uint8_t VEC_ID_MAX = 16;
+const static uint8_t VEC_ID_BUFFER_OFFSET = 0;
+#endif
+const static uint8_t SINGLE_VEC_CORE = 1;
+const static uint8_t DOUBLE_VEC_CORE = 2;
 const static uint8_t CV_SYNC_ID_MTE3_MTE1 = 0;
 const static uint8_t CV_SYNC_ID_MTE1_MTE3 = 1;
 const static uint8_t CV_SYUC_ID_V_ROTATE = 2;
 const static uint8_t NDDMA_DIMS_BASE = 1;
+const static uint8_t NDDMA_DIMS_NO_TRANS = 2;
 const static uint8_t NDDMA_DIMS = 3;
 const static uint8_t NDDMA_DIMS_LOAD_FMAP = 3;
 const static uint8_t NDDMA_HWC_DIMS = 4;
@@ -114,6 +166,10 @@ const static uint8_t NDDMA_LOOP1_INDEX = 1;
 const static uint8_t NDDMA_LOOP2_INDEX = 2;
 const static uint8_t NDDMA_LOOP3_INDEX = 3;
 const static uint8_t CV_ENHANCE_MODE = 4;
+const static uint32_t VSELR_KERNEL_SIZE = 3;
+const static uint32_t VSCATTER_OFFSET = 17;
+const static uint32_t VSELR_COUT_OPT_SIZE = 511;
+const static uint16_t VSELR_CI0_DIV_NUM = 2;
 
 // Load3d parameters offset
 const static uint8_t MSTEP_OFFSET = 16;
@@ -161,7 +217,7 @@ constexpr FixpipeConfig CFG_ROW_MAJOR_FIXED_POINT = {CO2Layout::ROW_MAJOR, false
 };
 constexpr FixpipeConfig CFG_ROW_MAJOR_UB = {CO2Layout::ROW_MAJOR, true};
 
-#if defined(__DAV_35_FAMILY__)
+#if defined(__DAV_35_FAMILY__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
 #define ASCEND_IS_AIC_CONV constexpr(true)
 #define ASCEND_IS_AIV_CONV constexpr(true)
 #else
@@ -210,6 +266,30 @@ static __aicore__ inline ASWTBlockIndex CalcASWTBlockIndex(uint64_t taskIdx, uin
 }
 
 enum class QuantModeType : std::uint8_t { NO_QUANT = 0, SCALAR_QUANT, VECTOR_QUANT };
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+struct MappingMode {
+    QuantMode_t quantMode;
+    pre_quant_t preQuantMode;
+};
+
+const MappingMode mappingTable[] = {
+    {QuantMode_t::VREQ8, pre_quant_t::REQS8_Vector},
+    {QuantMode_t::REQ8, pre_quant_t::REQS8_Scalar},
+    {QuantMode_t::VDEQF16, pre_quant_t::DEQF16_Vector},
+    {QuantMode_t::DEQF16, pre_quant_t::DEQF16_Scalar},
+};
+
+__aicore__ inline pre_quant_t MapQuantModeToPreQuant(QuantMode_t quantMode)
+{
+    for (const auto& entry : mappingTable) {
+        if (entry.quantMode == quantMode) {
+            return entry.preQuantMode;
+        }
+    }
+    return pre_quant_t::No_Quant;
+}
+#endif
 
 } // namespace conv
 

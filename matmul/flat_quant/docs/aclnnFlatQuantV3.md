@@ -1,7 +1,5 @@
 # aclnnFlatQuantV3
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/flat_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -36,7 +34,7 @@
   - 若量化不进行分组，使用默认的目标精度最大值，使用INT4/INT32量化输出类型，V1、V2和V3版本均可使用。
   - 对于需要更精细控制量化范围以优化模型性能或精度的场景，推荐使用V2和V3版本。
 
-- 接口功能：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
+- 接口功能：该融合算子为输入矩阵x依次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
 
 - 矩阵乘计算公式：
 
@@ -69,7 +67,9 @@
      $$
 
   pergroup量化方式：
+
   - 当dstTypeMax = 0.0时：
+
     1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式其中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
 
     2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
@@ -112,7 +112,9 @@
       $$
 
     - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+
   - 当dstTypeMax != 0.0/6.0/7.0时：
+
     - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
     - 找到该块中数值的最大绝对值：
 
@@ -195,7 +197,7 @@ aclnnStatus aclnnFlatQuantV3(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入的原始数据，对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，其中，M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，M为第一维大小，N1和N2分别为第二维和第三维大小；M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -205,7 +207,7 @@ aclnnStatus aclnnFlatQuantV3(
       <td>kroneckerP1（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵1，对应公式中的`kroneckerP1`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N1, N1]，N1与x中N1维一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N1, N1]，两维大小均与x的第二维大小N1一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -215,7 +217,7 @@ aclnnStatus aclnnFlatQuantV3(
       <td>kroneckerP2（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵2，对应公式中的`kroneckerP2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，其中N2与x中N2维一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，两维大小均与x的第三维大小N2一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -329,8 +331,8 @@ aclnnStatus aclnnFlatQuantV3(
       <td>传入参数中的必选输入（x、kroneckerP1、kroneckerP2）、必选输出（out、quantScale）是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="13">161002</td>
+      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="12">161002</td>
       <td>x、kroneckerP1、kroneckerP2、out、quantScale的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -359,9 +361,6 @@ aclnnStatus aclnnFlatQuantV3(
     </tr>
     <tr>
       <td>out的数据类型为INT4时，x的shape尾轴大小不是偶数，或者x的shape与out的shape不一致。</td>
-    </tr>
-    <tr>
-      <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。</td>
     </tr>
     <tr>
       <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。</td>

@@ -31,7 +31,7 @@ using namespace Ops::NN::Optiling;
 
 constexpr uint8_t TILING_GROUP_MODE_ORIGIN = 0;
 constexpr uint8_t TILING_GROUP_MODE_ENLARGE = 1;
-
+constexpr int64_t WORKSIZE = 16777216;
 const int32_t PAD_DIM_LOW = 0;
 const int32_t PAD_DIM_UP = 255;
 constexpr uint32_t DB_ON = 2;
@@ -53,7 +53,7 @@ const size_t FILTER_INDEX = 1;
 const size_t OUTPUT_BP_INDEX = 2;
 const size_t TRANSPOSE_X_INDEX = 1;
 const size_t TRANSPOSE_FILTER_INDEX = 2;
-const size_t BAIS_INDEX = 3;
+const size_t BIAS_INDEX = 3;
 const size_t SCALE0_INDEX = 4;
 const size_t SCALE1_INDEX = 5; // MDC双输出场景下的第二个output对应的Scale1 input索引
 const size_t ENABLE_HF32_INDEX = 5;
@@ -185,8 +185,9 @@ protected:
     bool IsLocalWGroupOneAdmitted() const;
     bool ChooseLocalWTile(const L0TilingParams& l0Params);
     bool RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params, CoreTilingParams& coreParams);
-    bool TryJointLocalWSplit();
+    bool TryJointLocalWSplit(uint64_t baselineCriticalWork);
     uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
+    uint64_t GetStrategyCriticalWork(uint64_t baseM, uint64_t singleCoreCin, uint64_t singleCoreM) const;
     bool IsBalancedMSplitCapable();
     bool IsBalancedMBusinessAdmitted() const;
     void InitLocalWBaseMNK(L0TilingParams& l0Params);
@@ -210,6 +211,8 @@ protected:
         const uint32_t scale1Count = runInfo_.quantMode1 == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
         return scale0Count + scale1Count;
     }
+    bool IsSocVersion950() const;
+    bool IsSocVersion960() const;
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;

@@ -152,7 +152,7 @@ TEST_F(ExtendConvTransposeProtoTest, base_dtype)
                            {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_INT8, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .InputDataTypes({&input_sizeDtype, &xDtype, &filterDtype})
                       .OutputDataTypes({&yDtype})
@@ -177,6 +177,9 @@ TEST_F(ExtendConvTransposeProtoTest, infers_registered_output_dtype_for_input_co
         ge::DataType expected_y;
     };
     const std::vector<DTypeCase> cases = {
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::GRAPH_FAILED, ge::DT_UNDEFINED},
         {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
         {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_UNDEFINED, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
         {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::GRAPH_FAILED, ge::DT_UNDEFINED},

@@ -36,9 +36,9 @@
 | <div style="width:120px">参数名</div>  | <div style="width:120px">输入/输出/属性</div>  | <div style="width:380px">描述</div> | <div style="width:350px">数据类型</div>             | <div style="width:220px">数据格式</div> |
 | ------------------| ------------------ | ------------------------------------------------------------------------------------------------ |-------------------------------------------------|-------------------------------------|
 | input_size | 输入  | <ul><li>1D张量，用于表示输入张量的形状，即卷积正向的输入（本算子输出'y'）的形状。</li></ul> | INT32、INT64                                     | -                                   |
-| x  | 输入 | <ul><li>特征图，相当于公式中的($N,C_{in},D_{in},H_{in},W_{in}$)。</li><li>一个张量，数据格式与'y'一致。</li></ul> | INT8                   | NCDHW                         |
-| filter | 输入 | <ul><li>一个5D张量，表示卷积核权重，形状为($C_{out}$, $C_{in}$/groups, kD, kH, kW)，其中kD、kH、kW相当于公式中的kernelSize[0]、kernelSize[1]、kernelSize[2]。</li></ul> | INT8                   | NCDHW                         |
-| bias | 可选输入 | <ul><li>一个1D张量，卷积偏置张量，按$out\_channels$顺序存储。</li></ul> | INT32                           | ND                                  |
+| x  | 输入 | <ul><li>特征图，相当于公式中的($N,C_{in},D_{in},H_{in},W_{in}$)。</li><li>一个张量，数据格式与'y'一致。</li></ul> | FLOAT16、INT8          | NCDHW                         |
+| filter | 输入 | <ul><li>一个5D张量，表示卷积核权重，形状为($C_{out}$, $C_{in}$/groups, kD, kH, kW)，其中kD、kH、kW相当于公式中的kernelSize[0]、kernelSize[1]、kernelSize[2]。</li></ul> | FLOAT16、INT8           | NCDHW、NDHWC                 |
+| bias | 可选输入 | <ul><li>一个1D张量，卷积偏置张量，按$out\_channels$顺序存储。</li></ul> | FLOAT16、INT32          | ND                                  |
 | scale | 可选输入 | <ul><li>一个1D张量，与输出对应的通道维量化/反量化参数（channelwise）。</li></ul> | UINT64                                          | ND                                  |
 | strides | 必填属性 | <ul><li>一个包含5个整数的元组或列表，用于指定滑动窗口在输入张量'x'每个维度上的步长。</li><li>轴顺序与特征图格式一致。</li></ul> | -                                               | -                                   |
 | pads | 必填属性 | <ul><li>一个包含6个整数的元组或列表，用于指定各方向的填充量，相当于公式中的pads[0]～pads[5]。</li></ul> | -                                               | -                                   |
@@ -52,6 +52,7 @@
 | y | 输出 | <ul><li>相当于公式中的($N,C_{out},D_{out},H_{out},W_{out}$)。</li><li>数据格式与'x'一致。</li></ul> | FLOAT16、INT8 | NCDHW                         |
 
 ## 约束说明
+
 * input_size
     - 可输入的轴序列如下：
         - [batch, in_channels, in_depth, in_height, in_width]
@@ -75,4 +76,4 @@
 * 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [Link](https://www.hiascend.com/support)获取技术支持。
 
 ## 调用说明
-该算子无对应的aclnn接口。图模式下，INT8 Conv2DTranspose 会转换为 ExtendConvTranspose 进行量化实现；Host AICore 注册还包含 A16W8 组合（x 为 FLOAT16、filter 为 INT8），其输出为 FLOAT16。
+该算子无对应的aclnn接口。Host 注册支持 INT8/INT8、FP16/INT8 和 FP16/FP16 三种 x/filter 类型组合；前两种中，FP16/INT8 仅支持 FP16 输出，INT8/INT8 支持 FP16 或 INT8 输出，FP16/FP16 仅支持 FP16 输出。图模式下，INT8 Conv2DTranspose 会转换为 ExtendConvTranspose 进行量化实现。
