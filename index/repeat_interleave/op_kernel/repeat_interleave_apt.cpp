@@ -20,6 +20,7 @@
 #include "arch35/cum_sum_split_batch_simt.h"
 #include "arch35/cum_sum_split_repeat_simt.h"
 #include "arch35/repeat_interleave_repeat.h"
+#include "arch35/repeat_interleave_simt.h"
 
 using namespace RepeatInterleave;
 
@@ -40,6 +41,10 @@ using namespace RepeatInterleave;
 #define SPLIT_BATCH_SIMT_ADDR_INT64_CAST_CUMSUMINUB 15101
 #define SPLIT_BATCH_SIMT_ADDR_INT64_CUMSUMINUB 15100
 #define SPLIT_BATCH_SIMT_ADDR_INT32_CUMSUMINUB 15000
+#define BATCH_TILING_SIMT_NON_CONTIGUOUS_INT32 301
+#define BATCH_TILING_SIMT_NON_CONTIGUOUS_INT64 302
+#define BATCH_TILING_SIMT_NON_CONTIGUOUS_UB_INT32 303
+#define BATCH_TILING_SIMT_NON_CONTIGUOUS_UB_INT64 304
 
 extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,
                                                         GM_ADDR tiling)
@@ -214,6 +219,50 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         RepeatInterleaveRepeatImpl<DTYPE_X, int64_t, DTYPE_REPEATS, DTYPE_REPEATS> repeatOp(tilingInfo, pipe);
         repeatOp.Init(x, repeats, y, userWs);
         repeatOp.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS_INT32)) {
+        // 非连续视图输入: SIMT 逐元素映射(SIMT 参考实现统一使用 AIV_ONLY 任务类型)
+        // key 布局: bit0=int64 宽度, bit1=UB 路由。GM 档(301/302)恒为 tensor repeats,
+        // apt 侧先以 CumSumExclusive 产出前缀和; UB 档(303/304)为本核扫描或标量, 直进主模板
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSimt, tilingData, tiling);
+        const RepeatInterleaveTilingKernelDataSimt& tilingInfo = tilingData;
+        RepeatInterleave::CumSumExclusive<DTYPE_X, DTYPE_REPEATS, int32_t, RepeatInterleaveTilingKernelDataSimt>
+            cumsumOp(tilingInfo, pipe);
+        cumsumOp.Init(x, repeats, y, userWs);
+        cumsumOp.Process();
+        SyncAll();
+        pipe.Reset();
+        RepeatInterleave::RepeatInterleaveSimtImpl<DTYPE_X, DTYPE_REPEATS, int32_t, false> op(pipe, tilingInfo);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS_INT64)) {
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSimt, tilingData, tiling);
+        const RepeatInterleaveTilingKernelDataSimt& tilingInfo = tilingData;
+        RepeatInterleave::CumSumExclusive<DTYPE_X, DTYPE_REPEATS, int64_t, RepeatInterleaveTilingKernelDataSimt>
+            cumsumOp(tilingInfo, pipe);
+        cumsumOp.Init(x, repeats, y, userWs);
+        cumsumOp.Process();
+        SyncAll();
+        pipe.Reset();
+        RepeatInterleave::RepeatInterleaveSimtImpl<DTYPE_X, DTYPE_REPEATS, int64_t, false> op(pipe, tilingInfo);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS_UB_INT32)) {
+        // UB 路由(小 repeats 本核冗余扫描)或标量 repeats(无前缀和), 均免 apt 前置相位
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSimt, tilingData, tiling);
+        const RepeatInterleaveTilingKernelDataSimt& tilingInfo = tilingData;
+        RepeatInterleave::RepeatInterleaveSimtImpl<DTYPE_X, DTYPE_REPEATS, int32_t, true> op(pipe, tilingInfo);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SIMT_NON_CONTIGUOUS_UB_INT64)) {
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSimt, tilingData, tiling);
+        const RepeatInterleaveTilingKernelDataSimt& tilingInfo = tilingData;
+        RepeatInterleave::RepeatInterleaveSimtImpl<DTYPE_X, DTYPE_REPEATS, int64_t, true> op(pipe, tilingInfo);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
     }
     return;
 }
