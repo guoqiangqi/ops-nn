@@ -25,11 +25,14 @@
 namespace optiling {
 namespace gemmv3 {
 namespace strategy {
+constexpr int32_t BASIC_ASWT = 4; // 与 matmul_v3_advanced::strategy::BASIC_ASWT 保持一致
 constexpr int32_t BASE = 999;
 
-const static std::map<NpuArch, std::vector<int32_t>> Gemmv3PrioritiesMap = {{Ops::Base::DAV_3510, {strategy::BASE}},
-                                                                            {NpuArch::DAV_9201, {strategy::BASE}},
-                                                                            {NpuArch::DAV_9202, {strategy::BASE}}};
+// BASIC_ASWT: A5/A6 Blaze(TENSOR_LEVEL) ASWT；BASE: 回退到原 HIGH_LEVEL ASWT
+const static std::map<NpuArch, std::vector<int32_t>> Gemmv3PrioritiesMap = {
+    {Ops::Base::DAV_3510, {strategy::BASIC_ASWT, strategy::BASE}},
+    {NpuArch::DAV_9201, {strategy::BASIC_ASWT, strategy::BASE}},
+    {NpuArch::DAV_9202, {strategy::BASIC_ASWT, strategy::BASE}}};
 
 inline std::vector<int32_t> GetGemmV3Priorities(NpuArch npuArch)
 {
