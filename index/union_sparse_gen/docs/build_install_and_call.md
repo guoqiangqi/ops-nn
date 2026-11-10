@@ -1,5 +1,8 @@
 # UnionSparseGen 构建、安装和调用
 
+本文为命令速查；模型输入适配、隔离环境、完整调用示例和验收方法见
+[模型接入与编译调用指南](model_integration_and_build.md)。
+
 在 ops-nn 仓库根目录构建。正式目录为 `index/union_sparse_gen`，无需 experimental 开关。
 使用与目标设备匹配的 CANN、PyTorch 和 torch_npu，并在可写的独立 venv 中准备 ninja、build。
 
