@@ -21,6 +21,7 @@
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_common/op_host/util/math_util.h"
+#include "op_host/tiling_util.h"
 #include "error_util.h"
 #include "../../../../common/inc/op_host/op_const_def_nn.h"
 
@@ -281,6 +282,14 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
         isSimtWithSort_ = 1;
     }
+
+    if (!Ops::NN::OpTiling::IsSimtSupported(context_)) {
+        isSimtWithSort_ = 0;
+        if (isDeterminstic_ != 1) {
+            isSimdNonDeterminstic_ = 1;
+        }
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
