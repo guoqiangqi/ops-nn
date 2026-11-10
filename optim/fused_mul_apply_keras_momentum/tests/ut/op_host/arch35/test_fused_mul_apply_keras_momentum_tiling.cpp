@@ -20,7 +20,7 @@
  * 覆盖矩阵：两 TilingKey（RANK_4 / RANK_8）× 两 dtype（fp16/fp32）× 标准/Nesterov 分支
  * + 边界（rank0 标量 / 空 tensor / 标量广播 / 8D 最大 rank / 大 shape 多核）
  * + 三个新增负例/正例：rank>8 拒绝、8D 最大合法 rank 正例、六输入 dtype 不一致拒绝。
- * + P1 连续输入掩码：同 shape 全槽置位、广播输入拒绝、CalcContigMask 逐维判定。
+ * + 连续输入掩码：同 shape 全槽置位、广播输入拒绝、CalcContigMask 逐维判定。
  *
  * TilingKey 由 GET_TPL_TILING_KEY 生成，其数值编码不硬编码；本 UT 通过
  * "同组一致、跨组相异" 的关系断言验证两档 RANK Key 正确分流：

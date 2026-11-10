@@ -31,8 +31,7 @@
  * 张量输入(参与搬运)只有 var/accum/x1 → tiling 张量槽 {0:var, 1:accum, 2:x1}
  * 标量 lr/momentum/x2 循环前一次读入 float 寄存器，不占每 tile data buffer。
  *
- * 连续输入（input_contig 置位）走 flat DataCopyPad，否则回退 NDDMA；
- * 性能方案见 docs/perf_fix_p1_p2.md。
+ * 连续输入（input_contig 置位）走 flat DataCopyPad，否则回退 NDDMA。
  */
 #pragma once
 #include "kernel_operator.h"
