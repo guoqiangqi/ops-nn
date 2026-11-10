@@ -102,6 +102,14 @@ kda_prolog:
   options:
     - kda_prolog
 
+chunk_flash_kda:
+  module: True
+  src:
+    - samples/chunk_flash_kda
+    - test/chunk_flash_kda
+  options:
+    - chunk_flash_kda
+
 flash_kda:
   module: True
   src:
