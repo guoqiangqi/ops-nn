@@ -1041,8 +1041,23 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
     dwt.al1Pbuffer = blockTiling_.dbL1A;
     dwt.bl1Pbuffer = blockTiling_.dbL1B;
     dwt.cl0Pbuffer = blockTiling_.dbL0C;
-    tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
-    tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
+    // [STEPK-DECOUPLE] 纯尾轮（calRound=0）时L1 bound用尾轮stepK计算，避免A侧缓冲区过大挤压B侧
+    // 有主轮时保持主轮stepK计算（主轮是性能主导方，需要完整L1驻留深度）
+    if (blockTiling_.coreBindDirection == STREAM_K) {
+        // 纯尾轮：用 stepKaStreamk/stepKbStreamk 算 bound
+        uint32_t mainStepKa = blockTiling_.stepKa;
+        uint32_t mainStepKb = blockTiling_.stepKb;
+        blockTiling_.stepKa = blockTiling_.stepKaStreamk;
+        blockTiling_.stepKb = blockTiling_.stepKbStreamk;
+        tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
+        tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
+        blockTiling_.stepKa = mainStepKa;
+        blockTiling_.stepKb = mainStepKb;
+    } else {
+        // 有主轮（MN_STREAM_K）：用主轮 stepK 算 bound
+        tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
+        tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
+    }
     dwt.singleCoreCout = blockTiling_.singleCoreM;
     dwt.splitWo = static_cast<uint32_t>(blockTiling_.splitWo);
 
