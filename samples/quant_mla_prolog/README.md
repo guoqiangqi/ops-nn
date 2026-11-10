@@ -371,7 +371,6 @@ build(
 
 ```bash
 export CANNBOTDSL_NATIVE_BINARY_MODE=require
-export CANNBOTDSL_NATIVE_BINARY_REPORT=/absolute/results/native-report.json
 export PYTHONPATH="/absolute/deployment-directory${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
@@ -383,11 +382,21 @@ q, descale_q, qr, descale_qr = quant_mla_prolog(**inputs, **attrs)
 torch.npu.synchronize()
 ```
 
-`require` 保留元信息校验，设备值仍由显式预检检查。`CANNBOTDSL_QMP_PROFILES` 可指定 JSON profile 文件，字段为
-`T, dim, q_lora, N, Dn, Dr, w_qr_quant_mode, qkv_quant_mode, cache_mode, rope_mode, weight_format`；
-不接受外部核数或 tiling 参数，未指定时使用源码中的默认合法组合。
-默认导出不等于任意 Shape 全覆盖，部署前须核对实际规格，未命中时应报错。
-构建、安装、二进制命中和图执行需分别验证；文档示例不代表当前提交完成了新一轮 wheel 验收。
+导出入口将编译键与二进制映射写入 DSL 生成的 `operator.json`。运行时直接加载匹配的
+Native，并按键缓存 Program，不重建 IR。映射不匹配时使用 SDK 原加载或编译路径；
+`require` 要求命中预编译产物，缺少变体时报错。设备值仍由显式预检检查。
+
+编译键包含输入量化类别、规范化 QKV 算法、权重格式，以及必要的 q_lora 容量和 NZ
+`(dim,q_lora)` 物理跨度。ND MX 的 q_lora=1024/1536/2048 共用动态容量类；
+MX mode 0/1 共用矩阵程序，Cache 编码在运行时选择。
+T、head 数、Dn/Dr、核配额、Cache/RoPE 模式和尾块均在运行时处理。
+其他编译条件相同时，小 T 与大 T 共用 Native；8191、8192、8193 不产生不同变体。
+全规格有 476 个潜在逻辑键（ND 12、NZ 464），不等同于某个包的二进制数量。
+
+`CANNBOTDSL_QMP_PROFILES` 可指定 JSON profile 清单，字段为
+`T,dim,q_lora,N,Dn,Dr,w_qr_quant_mode,qkv_quant_mode,cache_mode,rope_mode,weight_format`。
+不接受外部核数或 tiling 参数。构建清单须覆盖部署使用的 NZ 跨度；
+更新算子后重新构建配套 Native。
 
 ### ACLGraph 捕获和回放
 
@@ -437,29 +446,17 @@ torch.npu.synchronize()
 python -m pytest -v test/quant_mla_prolog/test_quant_mla_prolog.py
 ```
 
-包含以下 7 个 Eager Case，每例调用目标算子一次：
+保留 4 个核心用例，对应四种输出模式：
 
-| Case | 输入 / QKV 模式 | T / q_lora / N | 权重 / Cache | 分支 |
-| --- | --- | --- | --- | --- |
-| MXFP8 BF16 输出 | 1 / 0 | 3 / 1024 / 4 | ND / PA_BSND | 小 T head 交接，RoPE mode 1 |
-| MXFP8 分组 Cache | 1 / 1 | 16 / 1536 / 4 | NZ / PA_BSND | 小 T head 交接，RoPE mode 1 |
-| MXFP8 量化输出 | 1 / 2 | 33 / 2048 / 104 | NZ / PA_NZ | T=33 扩展 head 交接，RoPE mode 1 |
-| HiF8 量化输出 | 2 / 3 | 3 / 1024 / 2 | ND / PA_NZ | HiF8 路径，RoPE mode 2 |
-| MXFP8 HALF ND | 1 / 0 | 3 / 1024 / 4 | ND / PA_BSND | RoPE mode 2 |
-| MXFP8 HALF NZ | 1 / 0 | 3 / 1024 / 4 | NZ / PA_BSND | RoPE mode 2 |
-| HiF8 HALF NZ | 2 / 3 | 3 / 1024 / 2 | NZ / PA_NZ | RoPE mode 2 |
+| Case | 输入 / QKV 模式 | T / q_lora / N | 权重 / Cache |
+| --- | --- | --- | --- |
+| MXFP8 BF16 输出 | 1 / 0 | 3 / 1024 / 4 | ND / PA_BSND |
+| MXFP8 分组 Cache | 1 / 1 | 16 / 1536 / 4 | NZ / PA_BSND |
+| MXFP8 量化输出 | 1 / 2 | 33 / 2048 / 104 | NZ / PA_NZ |
+| HiF8 量化输出 | 2 / 3 | 3 / 1024 / 2 | ND / PA_NZ |
 
-前三例在公开调用选取编译配置时断言实际启用了 head 交接，避免仅凭 Shape 推断分支覆盖。
-MXFP8 的 ND Case 使用 ND descale；NZ Case 使用真实 format 29 descale，并分别覆盖 E8M0 与 uint8 载体。测试同时检查三路 descale 的格式错配在启动前被拒绝。
-测试的模块 fixture 另检查 `return_qr` 非 bool 值在 Torch 分派前被拒绝，并验证默认 False 和显式 True/False 的传递；不增加 Case 数。
-
-每例检查四输出 Shape/dtype/ND Format、Cache 存储身份、未命中区域字节及数值。CPU 普通 Golden、高精度 Golden 和比较器位于同一个测试文件，按职责分区。两方使用普通 Golden；三方分别计算 D/G 与 C/G，并使用独立的 G 副本。HiF8 两方参考为普通 Golden 编码后再解码的 FP32 值。
-
-另有 4 个图模式 Case：E8M0/UINT8 两种真实 NZ 权重 descale，分别验证 ACLGraph 和 `torch.compile(backend="npugraph_ex", fullgraph=True)`。每例包含 Eager 编译准备、图捕获/编译及重放，检查输出精度、Cache 未命中区域和 scale 地址/格式不变，并检查 UINT8 ND 权重 scale 和 UINT8 激活 scale 被拒绝。与上述 7 个 Eager Case 合计收集 11 个 Case。
-
-Q 和 KV Cache 各自为同一种 dtype 时，先比较合并后的完整输出，两方或三方任一通过即接受；合并两方、三方均失败后，再拆分 NoPE/KV 与 RoPE/KR。拆分后每个分支均须两方或三方至少一个通过，任一分支两者均失败则该输出失败。混合 dtype 的内容从一开始分别比较，不因使用同一种字节载体而合并。当前 mode 0/1 的 Q 为 BF16，mode 2 为 E4M3FN，mode 3 为 HiF8；mode 1 Cache 中的 FP8 KV、BF16 KR 和 FP32 scale 继续独立检查。QR、descale_q、descale_qr、mode 1 Cache scale 及 E8M0 descale 同样按各自两方/三方结果验收。三方 warning 视为接受；误差阈值和特殊值处理保持既定对齐规则。
-
-这些用例是代表性回归，不等于全量模式和 Shape 覆盖，也不是性能采集脚本。历史全量 Case、性能原始数据和专项脚本保留在先前提交及独立实验目录。
+各例检查输出元信息、Cache 原地更新和精度，沿用既定两方、三方比较规则。
+这四例为代表性回归，不代表全量 Shape 或性能验收。
 
 ### Cache 首轴跨度
 
@@ -474,13 +471,26 @@ PA_BSND、PA_NZ 与所有 QKV 量化模式均按实际首轴跨度原地写入�
 从仓库根目录，在已激活 CANN / CANNBotDSL 的环境下执行：
 
 ```bash
-python net/native_package/build.py --operator quant_mla_prolog --target dav-3510
+python packaging/native/build.py --operator quant_mla_prolog --target dav-3510
 ```
 
 打包器复用上述 AOT 导出入口，将源码与 `_native` 一同放入 `ops` 包，
-产物位于 `net/native_package/output/operators/quant_mla_prolog/wheels/`。
+产物位于 `packaging/native/output/operators/quant_mla_prolog/wheels/`。
 安装后从 `ops.quant_mla_prolog` 导入。同一环境同时使用两个算子时，
 用 `--operators mla_prolog_v4 quant_mla_prolog` 联合构建；两个单算子 wheel
-沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../net/native_package/README.md)。
+沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../../packaging/native/README.md)。
 
 HiF8 两方比较将设备输出与普通 Golden 的 HiF8 编码分别解码为 FP32，再按 ULP 规则比较；不再使用普通 Golden 量化前中间值。ULP 公式、门限、特殊值处理及三方比较规则不变。
+
+### 临时存储
+
+普通入口在内部按当前输入分配输出和临时 arena，无需传入 `out`、`workspace` 或建立
+预分配池。arena 视图按 512 字节对齐，并按阶段复用；公开输出独立持有存储。
+仍存在必要的 `torch.empty` 分配，缓存不持有跨调用 workspace。
+
+单块输入保留原调度；大输入按每行暂存需求选择 128～1024 token 的分块，
+32 MiB 是容量选择目标。容量与尾块有效行数在运行时确定，不增加 Native 键。
+
+HiF8 QR 与 Q 分别保持全 T 范围的 scale。全局 Q 中间结果较大时，第一遍累计 amax，
+第二遍从 QR 重算并量化 Q；Cache 仅写入一次。QR、QA 等空间仍可能随 T 增长。
+MXFP8 的逐组、逐行量化不需要这次全局重算。
