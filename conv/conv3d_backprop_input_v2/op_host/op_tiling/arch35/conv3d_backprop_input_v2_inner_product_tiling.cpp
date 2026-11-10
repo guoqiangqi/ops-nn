@@ -15,6 +15,8 @@
 
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <map>
 #include <numeric>
 #include <limits>
@@ -202,8 +204,11 @@ constexpr double P13_TAIL_LAMBDA = 1.0;           // 长尾放大系数 λ，直
 constexpr double P13_COST_DEAD_ZONE = 0.99;       // 采纳候选的 1% 死区，沿用 IP 既有约定
 // P1-2 单核 din 合一候选上限（s ∈ {2,4,8}）
 constexpr uint32_t P12_MAX_DIN_SPLIT = 8;
-// O-9/O6：L2 PERSISTENT 开关默认关闭；打开后仍须满足 filterBytes <= L2 * ratio 的保守门限
-constexpr bool P12_L2_PERSISTENT_ENABLE = false;  // TODO: 标定后再开（默认关，零风险）
+// O-9/O6：L2 PERSISTENT 开关（运行期可调，默认关）；打开后仍须满足 filterBytes <= L2 * ratio 的保守门限。
+// 取值优先级：成员注入（UT/调测，>=0 生效）> 环境变量 CONV3D_DX_L2_PERSISTENT=1 > 默认关。
+// 只影响 reserved[0]（kernel 的 filter L2 hint），不改变搬运顺序与数值结果。
+constexpr const char* P12_L2_PERSISTENT_ENV = "CONV3D_DX_L2_PERSISTENT";
+constexpr int8_t P12_L2_PERSISTENT_UNSPECIFIED = -1;
 constexpr double P12_L2_PERSISTENT_FILTER_RATIO = 0.25;
 // P1-2c：reserved[1] 任务序取值
 constexpr uint8_t LOOP_DIRECT_AUTO = 0;
@@ -1145,7 +1150,8 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
                                                      uint32_t baseK)
 {
     if (totalCnt == 0 || usedCoreNum == 0 || usedCoreNum + 1 > LPT_CORE_BEGIN_CAP || mCnt == 0 || nCnt == 0 ||
-        dinCnt == 0) {
+        dinCnt == 0 || totalCnt < usedCoreNum) {
+        // totalCnt < usedCoreNum 时无法保证「每核至少 1 个任务」，连续分段表会退化，交回 legacy 轮转
         return false;
     }
     const uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w);
@@ -1224,23 +1230,26 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
         return false;
     }
 
-    // 二分最小「最大段和」
+    // 二分最小「最大段和」。
+    // 可行性判据必须是「按上限 mid 贪心切出的段数 ≤ usedCoreNum」，即 seg 不能截顶到 usedCoreNum：
+    // 一旦写成 `acc + wi > mid && seg < usedCoreNum`，seg 恒 <= usedCoreNum、判据恒真，二分下界
+    // 会停在 maxW，分段退化成「前 C-1 核各 1 个任务 + 末核承担剩余」，max/avg 远差于轮转。
+    // lo 从 maxW 起步，故 mid >= maxW >= 每个 w[i]，贪心产生的每段都非空（每段和 <= mid）。
     double lo = maxW;
     double hi = totalW;
     for (uint32_t iter = 0; iter < 64 && lo < hi; ++iter) {
         const double mid = (lo + hi) * 0.5;
-        uint32_t seg = 1;
+        uint64_t seg = 1;
         double acc = 0.0;
-        bool feasible = true;
         for (uint64_t i = 0; i < totalCnt; ++i) {
             const double wi = w[static_cast<size_t>(i)];
-            if (acc + wi > mid && seg < usedCoreNum) {
-                seg++;
+            if (acc + wi > mid) {
+                ++seg;
                 acc = 0.0;
             }
             acc += wi;
         }
-        (void)feasible;
+        // 「总核数足够」：段数不超过可用核数即可行
         if (seg <= usedCoreNum) {
             hi = mid;
         } else {
@@ -1248,7 +1257,10 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
         }
     }
 
-    // 贪心生成 coreBegin（C+1 项）
+    // 贪心生成 coreBegin（C+1 项）：用二分的可行侧 hi 作为装段上限。
+    // 注意不能用 lo：lo 始终停在「最后一个不可行 mid」，即最优点下方一个极小的 ε，
+    // 用它当上限会让本来能装下的两个任务被判超限，退化回「每段一个任务 + 末段堆剩余」。
+    const double segCap = hi;
     uint32_t seg = 1;
     coreBegin_[0] = 0;
     double acc = 0.0;
@@ -1256,7 +1268,12 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
     double curSegSum = 0.0;
     for (uint64_t i = 0; i < totalCnt; ++i) {
         const double wi = w[static_cast<size_t>(i)];
-        if (acc + wi > lo && seg < usedCoreNum) {
+        // 贪心只保证「段数 <= usedCoreNum」，会留下空核。这里额外保证「每核至少 1 个任务」：
+        // 剩余任务数恰等于「尚未开启的核数」时必须收段，使分段表正好 usedCoreNum 段且段段非空。
+        const uint64_t leftTasks = totalCnt - i;
+        const uint64_t leftSegs = usedCoreNum - static_cast<uint64_t>(seg);
+        const bool mustClose = leftTasks == leftSegs;
+        if (acc > 0.0 && seg < usedCoreNum && (acc + wi > segCap || mustClose)) {
             coreBegin_[seg++] = static_cast<uint32_t>(i);
             maxSegSum = std::max(maxSegSum, curSegSum);
             acc = 0.0;
@@ -1564,22 +1581,9 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
     std::fill_n(dxt.get_reserved(), RESERVED_SIZE, uint8_t{0});
-    // reserved[0] = l2PersistentEnable（O6，默认关）；reserved[1] = loopDirectOverride；
+    // reserved[0] = l2PersistentEnable（O-9 运行期开关，默认关）；reserved[1] = loopDirectOverride；
     // reserved[2] = balanceMode（0=legacy 轮转）；reserved[3] = P0-1 候选 id（仅取证）
-    uint8_t l2PersistentEnable = 0;
-    if (P12_L2_PERSISTENT_ENABLE) {
-        const uint64_t filterBytes = static_cast<uint64_t>(runInfo_.dedy_cout) *
-                                     static_cast<uint64_t>(runInfo_.dedx_cin) *
-                                     static_cast<uint64_t>(runInfo_.kernel_d) *
-                                     static_cast<uint64_t>(runInfo_.kernel_h) *
-                                     static_cast<uint64_t>(runInfo_.kernel_w) * dtypeByteL0b_;
-        const uint64_t l2Size = GetL2Size();
-        if (l2Size != 0 && static_cast<double>(filterBytes) <=
-                               static_cast<double>(l2Size) * P12_L2_PERSISTENT_FILTER_RATIO) {
-            l2PersistentEnable = 1;
-        }
-    }
-    dxt.get_reserved()[0] = l2PersistentEnable;
+    dxt.get_reserved()[0] = ResolveL2PersistentEnable();
     dxt.get_reserved()[1] = loopDirectOverride_;
     dxt.get_reserved()[2] = balanceMode_ ? BALANCE_MODE_LPT : BALANCE_MODE_LEGACY;
     dxt.get_reserved()[3] = p01CandId_;
@@ -2371,20 +2375,27 @@ double Conv3DDXV2InnerProductTiling::EstCandidateCost(uint64_t tileM, uint32_t b
     const uint64_t usedCoreNum = std::max<uint64_t>(ONE_U64, std::min<uint64_t>(total, static_cast<uint64_t>(coreNum_)));
     const uint64_t rounds = Ops::Base::CeilDiv(total, usedCoreNum);
 
-    // 单任务（基本块）成本，时间量纲 cycle；A1 与 B 各按一次搬入计
-    const double tileWork = static_cast<double>(tileM) * static_cast<double>(baseN) * static_cast<double>(kValue);
+    // 单任务（基本块）成本，时间量纲 cycle。一个任务覆盖 sDin 个 din（P1-2 单核 din 合并）：
+    //  - MMAD / A1 载入 / L0C 出数 / 标量开销：每个 din 各做一遍 -> 随 dinSize 线性
+    //  - B（filter）装载：sDin 个 din 共用同一份 B（B1 驻留），每个任务只搬一次 -> 总搬运量 ∝ 1/sDin
+    // 漏掉 dinSize 会让 blockCost 与 sDin 无关，而任务数 ∝ 1/sDin，总代价退化成 1/sDin，
+    // 候选必然收敛到「最大可行 s」（盲目选 s=8），代价模型失去权衡能力。
+    const double dinSize = static_cast<double>(sDin);
+    const double tileWork =
+        static_cast<double>(tileM) * static_cast<double>(baseN) * static_cast<double>(kValue) * dinSize;
     const double a1Bytes = static_cast<double>(dByteA) * static_cast<double>(CalFmapH(static_cast<int32_t>(tileM))) *
                            static_cast<double>(runInfo_.dedy_w) * static_cast<double>(runInfo_.stride_w) *
-                           static_cast<double>(blockSize_);
+                           static_cast<double>(blockSize_) * dinSize;
     const double bBytes = static_cast<double>(baseN) * static_cast<double>(kValue) * static_cast<double>(dByteB);
     double blockCost = tileWork / P01_MAC_PER_CYCLE                      // MMAD
-                       + (a1Bytes + bBytes) / P01_MTE2_BW                // GM->L1
-                       + static_cast<double>(tileM) * static_cast<double>(baseN) * static_cast<double>(dByteC) /
-                             P01_FIXP_BW                                 // L0C->GM
+                       + (a1Bytes + bBytes) / P01_MTE2_BW                // GM->L1（B 每任务一次）
+                       + static_cast<double>(tileM) * static_cast<double>(baseN) * static_cast<double>(dByteC) *
+                             dinSize / P01_FIXP_BW                       // L0C->GM（每 din 一份输出）
                        + static_cast<double>(Ops::Base::CeilDiv(kValue, static_cast<uint64_t>(baseK))) *
-                             P01_SCALAR_OVERHEAD;                        // 标量/同步
+                             P01_SCALAR_OVERHEAD * dinSize;              // 标量/同步（每 din 跑一遍 K）
     if (bl1Pbuffer <= DB_OFF) {
-        // B1 单缓冲无法预取，单块 B 搬运完全暴露（§4.3.1 步 0 的代价显式计入）
+        // B1 单缓冲无法预取，单块 B 搬运完全暴露（§4.3.1 步 0 的代价显式计入）。
+        // 该暴露以「每个任务一次 B 搬运」计，不随 dinSize 缩小，也不重复按 din 放大。
         blockCost += bBytes / P01_MTE2_BW;
     }
 
@@ -2402,6 +2413,42 @@ uint64_t Conv3DDXV2InnerProductTiling::GetL2Size() const
     uint64_t l2Size = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Size);
     return l2Size;
+}
+
+bool Conv3DDXV2InnerProductTiling::IsL2PersistentSwitchOn() const
+{
+    // O-9：运行期可调开关，默认关。成员注入优先（UT/调测可直接指定开/关态），其次环境变量。
+    if (l2PersistentOverride_ != P12_L2_PERSISTENT_UNSPECIFIED) {
+        return l2PersistentOverride_ > 0;
+    }
+    const char* env = std::getenv(P12_L2_PERSISTENT_ENV);
+    if (env == nullptr) {
+        return false;
+    }
+    return std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0;
+}
+
+uint8_t Conv3DDXV2InnerProductTiling::ResolveL2PersistentEnable() const
+{
+    if (!IsL2PersistentSwitchOn()) {
+        return 0;
+    }
+    // 保守门限：filter 超过 L2 的 25% 会把 A 的流式数据挤出 L2，明确不放行
+    const uint64_t filterBytes = static_cast<uint64_t>(runInfo_.dedy_cout) *
+                                 static_cast<uint64_t>(runInfo_.dedx_cin) *
+                                 static_cast<uint64_t>(runInfo_.kernel_d) *
+                                 static_cast<uint64_t>(runInfo_.kernel_h) *
+                                 static_cast<uint64_t>(runInfo_.kernel_w) * dtypeByteL0b_;
+    const uint64_t l2Size = GetL2Size();
+    if (l2Size == 0 ||
+        static_cast<double>(filterBytes) > static_cast<double>(l2Size) * P12_L2_PERSISTENT_FILTER_RATIO) {
+        OP_LOGW(context_->GetNodeName(),
+                "P1-2d: L2 PERSISTENT switch on but gated by filter size (filterBytes=%lu, L2=%lu)",
+                filterBytes, l2Size);
+        return 0;
+    }
+    OP_LOGW(context_->GetNodeName(), "P1-2d: L2 PERSISTENT enabled (filterBytes=%lu, L2=%lu)", filterBytes, l2Size);
+    return 1;
 }
 
 bool Conv3DDXV2InnerProductTiling::TrySelectBaseBlockForPingPong(const L0TilingParams& refL0Params,
