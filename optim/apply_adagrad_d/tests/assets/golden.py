@@ -172,20 +172,36 @@ def _benchmark_apply_adagrad_d(var32, accum32, lr32, grad32, update_slots):
     which is deterministic — a single combined fetch would leave the read/write
     order unspecified.
 
-    Returns (var32, accum32) as FP32 ndarrays in op-def output order; carrier /
+    The node is evaluated in float64 regardless of the carrier. ApplyAdagrad's
+    CPU kernel realises var - lr*grad/sqrt(accum') as a multiply by an
+    approximate rsqrt, so an FP32 evaluation leaves up to 1 ULP(@1.0) of the
+    kernel's own approximation in the reference (measured 1.25e-07 over 100
+    random draws). That residue is harmless in the bulk but becomes an O(1)
+    relative error wherever the exact result is zero, which is precisely what
+    the deterministic near-zero case probes. In float64 the same stock node
+    stays within 2.2e-16 of the exact value, so the reference no longer carries
+    an error the operator under test does not have. A float64 carrier (TTK
+    Promote / cross_check) was already float64 and is unaffected.
+
+    Returns (var, accum) as float64 ndarrays in op-def output order; carrier /
     dtype restoration is the caller's job. Never touches the operator under test.
     """
     tf = _tf()
-    tf_dtype = tf.as_dtype(np.asarray(var32).dtype)
+    calc = np.float64
+    var_c = np.asarray(var32, dtype=calc)
+    accum_c = np.asarray(accum32, dtype=calc)
+    grad_c = np.asarray(grad32, dtype=calc)
+    lr_c = calc(lr32)
+    tf_dtype = tf.as_dtype(calc)
     with tf.Graph().as_default() as graph:
         with tf.device("/CPU:0"):
-            var = tf.compat.v1.Variable(var32, name="var", use_resource=False)
-            accum = tf.compat.v1.Variable(accum32, name="accum", use_resource=False)
+            var = tf.compat.v1.Variable(var_c, name="var", use_resource=False)
+            accum = tf.compat.v1.Variable(accum_c, name="accum", use_resource=False)
             upd = tf.raw_ops.ApplyAdagrad(
                 var=var,
                 accum=accum,
-                lr=tf.constant(lr32, dtype=tf_dtype),
-                grad=tf.constant(grad32, dtype=tf_dtype),
+                lr=tf.constant(lr_c, dtype=tf_dtype),
+                grad=tf.constant(grad_c, dtype=tf_dtype),
                 use_locking=False,
                 update_slots=bool(update_slots),
             )
