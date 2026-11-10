@@ -57,7 +57,7 @@ def golden_ps_roi_pooling_grad_v2(
         output_dim,
         group_size,
         input_size,
-        coord_dtype=torch.float64,
+        coord_dtype=torch.float32,
     )
     return [output.numpy()]
 
@@ -77,25 +77,25 @@ def _ps_roi_pooling_grad_v2_torch_core(
     plus chunked vectorized scatter-add over (batch, r_count, output_dim).
     ``x`` and ``rois`` are already-validated Torch tensors on the same device.
 
-    ``coord_dtype`` controls the precision used for ROI coordinate computation
-    (sw_f/sh_f/ew_f/eh_f, bin_w/bin_h, hs_f/he_f/ws_f/we_f). The CPU golden
-    passes ``torch.float64`` for a high-precision reference; third-party device
-    references should pass ``torch.float32`` (or leave None when calc_dtype is
-    already fp32) to match the device operator's coordinate math.
+    ROI coordinates use binary32 even when a test runner promotes gradient
+    inputs. Each eager Torch multiply/add rounds separately before floor/ceil;
+    higher precision would change the discrete bin coverage. ``coord_dtype``
+    defaults to float32, as used by both public reference entry points.
     """
     batch, _, r_count = rois.shape
     group = int(group_size)
     height, width = int(input_size[0]), int(input_size[1])
-    scale = float(spatial_scale)
+    scale = float(np.float32(spatial_scale))
     output_dim = int(output_dim)
 
     orig_dtype = x.dtype
     calc_dtype = torch.float32 if orig_dtype == torch.float16 else orig_dtype
     x = x.to(calc_dtype)
-    rois = rois.to(calc_dtype)
+    # Cast before nearest-even rounding, including for promoted inputs.
+    rois = rois.to(torch.float32)
 
     if coord_dtype is None:
-        coord_dtype = torch.float64
+        coord_dtype = torch.float32
 
     y = torch.zeros(
         (batch, output_dim * group * group, height, width),

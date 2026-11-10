@@ -144,6 +144,34 @@ static ge::graphStatus ValidateDtype(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus ValidateFormat(gert::TilingContext* context)
+{
+    const auto* xDesc = context->GetInputDesc(X_INDEX);
+    const auto* roisDesc = context->GetInputDesc(ROIS_INDEX);
+    const auto* yDesc = context->GetOutputDesc(Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, roisDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
+    const auto& xFormat = xDesc->GetFormat();
+    const auto& roisFormat = roisDesc->GetFormat();
+    const auto& yFormat = yDesc->GetFormat();
+    const auto validFeatureFormat = [](ge::Format format) {
+        return format == ge::FORMAT_ND || format == ge::FORMAT_NCHW;
+    };
+    // Check both logical and physical layouts for direct tiling callers as well as GE.
+    // ND and NCHW share the contiguous four-dimensional layout used by this kernel.
+    OP_CHECK_IF(roisFormat.GetOriginFormat() != ge::FORMAT_ND ||
+                    roisFormat.GetStorageFormat() != ge::FORMAT_ND ||
+                    !validFeatureFormat(xFormat.GetOriginFormat()) ||
+                    !validFeatureFormat(xFormat.GetStorageFormat()) ||
+                    xFormat.GetOriginFormat() != yFormat.GetOriginFormat() ||
+                    xFormat.GetStorageFormat() != yFormat.GetStorageFormat(),
+                OP_LOGE(context, "PSROIPoolingGradV2D: rois origin/storage formats must be ND; "
+                                 "x and y must have matching origin and storage formats, each ND or NCHW"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ValidateShape(gert::TilingContext* context, ShapeInfo& info)
 {
     const auto* xShapePtr = context->GetInputShape(X_INDEX);
@@ -219,6 +247,9 @@ static ge::graphStatus ValidateAttr(gert::TilingContext* context, AttrInfo& info
 static ge::graphStatus ValidateInputs(gert::TilingContext* context, ShapeInfo& shape, AttrInfo& attrs)
 {
     if (ValidateDtype(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (ValidateFormat(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (ValidateShape(context, shape) != ge::GRAPH_SUCCESS) {
