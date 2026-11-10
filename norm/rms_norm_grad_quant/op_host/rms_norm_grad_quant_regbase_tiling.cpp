@@ -67,15 +67,28 @@ const std::string OP_NAME = "RmsNormGradQuant";
 ge::graphStatus RmsNormGradQuantRegbaseTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo(); // 判断条件修改
-    if (platformInfo != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        ubSize_ = ubSizePlatform;
-        aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
-        blockSize_ = Ops::Base::GetUbBlockSize(context_);
-        vecRegSize_ = Ops::Base::GetVRegSize(context_);
-    }
+    OP_CHECK_IF(platformInfo == nullptr,
+                ReportTilingStageError("RmsNormGradQuant",
+                                       "GetPlatformInfo: platform info is null; check the platform info query and "
+                                       "the OPP/SoC installation"),
+                return ge::GRAPH_FAILED);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    uint64_t ubSizePlatform = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+    ubSize_ = ubSizePlatform;
+    aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
+    blockSize_ = Ops::Base::GetUbBlockSize(context_);
+    vecRegSize_ = Ops::Base::GetVRegSize(context_);
+    OP_CHECK_IF(ubSize_ == 0,
+                ReportTilingStageError("RmsNormGradQuant",
+                                       "GetPlatformInfo: UB size is 0; check the platform info query and the "
+                                       "OPP/SoC installation"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(aivCoreNum_ == 0,
+                ReportTilingStageError("RmsNormGradQuant",
+                                       "GetPlatformInfo: AIV core num is 0; check the platform info query and the "
+                                       "OPP/SoC installation"),
+                return ge::GRAPH_FAILED);
     vlFp32_ = vecRegSize_ / sizeof(float);
     // 实验分支：按 UB 容量比例缩放切列阈值（锚定 950 基准标定值 6144）。
     // 950/350 上 ubScale_ 恒为 1（原值原路），仅 UB 容量不同的后代平台自适应放大。
@@ -620,7 +633,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
 {
     // 实验分支①：多核准入守卫——总数据量/单核下限 = 最多值得启用的核数。
     // 防核数更多的平台（如 960）上小任务被切得过碎、启动开销倒挂。
-    // 950/350 上该守卫数学上惰性（常规训练形状总元素远超 1024×核数），行为不变。
+    // 950/350 上该守卫在常规训练形状（总元素 >= 1024×核数）下惰性；
+    // 极小 shape（总元素 < 1024×核数）时核数收缩为 1，行为更保守（少用核），数值不变。
     int64_t maxUsefulCores = Ops::Base::CeilDiv(rows_ * cols_, MIN_DATANUM_PER_CORE);
     int64_t cappedCoreNum = maxUsefulCores < 1 ? 1 : (maxUsefulCores > aivCoreNum_ ? aivCoreNum_ : maxUsefulCores);
     blockFactorDx_ = Ops::Base::CeilDiv(rows_, cappedCoreNum);

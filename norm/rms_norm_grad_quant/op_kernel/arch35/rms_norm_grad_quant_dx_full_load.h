@@ -21,6 +21,8 @@
 #include "rms_norm_grad_quant_common.h"
 
 namespace RmsNormGradQuant {
+// 实验分支：ubScale 上限钳制（防异常值传入 ubFactor_ 乘法造成回绕/越界分配）
+constexpr uint64_t MAX_UB_SCALE = 8;
 using namespace AscendC;
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X,
           typename T_OFFSET_X, bool HAS_OFFSET_X, bool DIV_MODE>
@@ -56,9 +58,11 @@ public:
         colsAlign2VL_ = AlignUp(cols_, FLOAT_NUM_2VL);
 
         ubFactor_ = UB_FACTOR_DX_FULL_LOAD;
-        // 实验分支：按 UB 容量缩放单批元素数（host 传 ubScale，950/350 恒为 1）
+        // 实验分支：按 UB 容量缩放单批元素数（host 传 ubScale，950/350 恒为 1）。
+        // 上限钳制防异常值（截断回绕/垃圾值）——MAX_UB_SCALE 为保守上限，
+        // 950(1x)~预期 960(<=4x) 均在界内。
         uint64_t ubScale = tiling_->ubScale;
-        if (ubScale > 1) {
+        if (ubScale > 1 && ubScale <= MAX_UB_SCALE) {
             ubFactor_ = ubFactor_ * ubScale;
         }
         ubFactorD_ = colsAlign2VL_;

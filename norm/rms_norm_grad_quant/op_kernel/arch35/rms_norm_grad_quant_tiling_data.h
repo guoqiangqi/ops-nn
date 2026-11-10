@@ -24,7 +24,8 @@ struct RmsNormGradQuantRegbaseDxTilingData {
     uint64_t usedCoreNumDx;
     // 实验分支：UB 容量缩放系数（950/350 恒为 1；后代平台按 ubSize/950 基准放大）。
     // kernel 侧 ubFactor_（单批进 UB 的元素数）按此缩放，吃满更大 UB。
-    uint64_t ubScale;
+    // 默认值 1 兜底：策略侧漏填时退化为"不缩放"而非未定义行为。
+    uint64_t ubScale = 1;
 };
 
 struct RmsNormGradQuantRegbaseTilingData {
