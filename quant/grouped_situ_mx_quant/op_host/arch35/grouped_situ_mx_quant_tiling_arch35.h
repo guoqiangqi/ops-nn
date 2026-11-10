@@ -42,16 +42,9 @@ struct GroupedSituMxQuantCompileInfo {
 
 // ==================== Input Info ====================
 struct GroupedSituMxQuantInputInfo {
-    ge::DataType xDtype{ge::DT_UNDEFINED};
     int64_t dimNum{0};
     int64_t totalRows{1}; // product of leading dims (may include padding tail)
     int64_t lastDim{0};   // 2*EPR
-};
-
-// ==================== Output Info ====================
-struct GroupedSituMxQuantOutputInfo {
-    ge::DataType yDtype{ge::DT_UNDEFINED};
-    ge::DataType mxscaleDtype{ge::DT_UNDEFINED};
 };
 
 // ==================== Attr Params ====================
@@ -69,7 +62,6 @@ public:
     ge::graphStatus GetNpuInfo();
     ge::graphStatus ParseAttrs();
     ge::graphStatus ValidateInput();
-    ge::graphStatus ValidateOutput();
     ge::graphStatus CalculateTiling();
     ge::graphStatus FillTilingData();
     void SetTilingKeyAndCore();
@@ -78,7 +70,6 @@ public:
 private:
     GroupedSituMxQuantCompileInfo compileInfo_;
     GroupedSituMxQuantInputInfo inputInfo_;
-    GroupedSituMxQuantOutputInfo outputInfo_;
     GroupedSituMxQuantAttrParam attrParam_;
 
     // tiling results (recipes caliber)
