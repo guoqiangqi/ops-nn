@@ -77,7 +77,7 @@ $$
 - Only the ND data format is supported.
 - The dtype of input_x is fp16/fp32/bf16, and output_y has the same dtype as input_x. Atlas inference/training products do not support BF16 and support only FLOAT and FLOAT16.
 - Inputs of any rank are supported (0D to 8D). A 0D scalar input is processed as a 1D tensor with shape (1,).
-- lambd must be a FLOAT scalar in the range [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return an invalid-parameter error.
+- The ACLNN interface does not explicitly validate the aclScalar dtype of lambd and converts it to FLOAT via ToFloat; the GEIR attribute lambd is FLOAT. The range is [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return an invalid-parameter error.
 - In the Ascend C implementation in this repository, when input_x is NaN, the output is 0. NaN is not propagated; callers that rely on NaN propagation should note this difference.
 - Empty tensors (with 0 elements) are supported, and an empty output of the same shape is directly returned.
 - Dynamic shapes (including -1 dimensions) are supported: tiling computes the split based on the actual shape at runtime, without recompilation.

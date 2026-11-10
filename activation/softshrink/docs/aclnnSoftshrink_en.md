@@ -100,7 +100,7 @@ aclnnStatus aclnnSoftshrink(
       <td>lambd(aclScalar*)</td>
       <td>Input</td>
       <td>Input scalar, which is λ in the formula.</td>
-      <td>Must be a FLOAT scalar greater than or equal to 0. Negative values and NaN return an invalid-parameter error; +Inf is allowed.</td>
+      <td>The interface does not explicitly validate the scalar dtype and converts it to FLOAT via ToFloat. The value must be greater than or equal to 0; negative values and NaN return an invalid-parameter error; +Inf is allowed.</td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -168,12 +168,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>self, lambd, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>The data type of self or out is not within the supported range.</td>
-    </tr>
-    <tr>
-      <td>The data type of lambd is not FLOAT.</td>
     </tr>
     <tr>
       <td>The shapes of self and out are inconsistent.</td>
@@ -237,7 +234,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 - Only the ND data format is supported.
 - self supports 0D to 8D input. A 0D scalar input is processed as a 1D tensor with shape (1,).
 - The dtype of out can differ from that of self; the API casts the result to the out dtype. Using the same dtype as self is recommended to avoid precision loss.
-- lambd must be a FLOAT scalar in the range [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return ACLNN_ERR_PARAM_INVALID(161002).
+- The ACLNN interface does not explicitly validate the aclScalar dtype of lambd and converts it to FLOAT via ToFloat. The range is [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return ACLNN_ERR_PARAM_INVALID(161002).
 - When self is NaN, the output is 0. NaN is not propagated; callers that rely on NaN propagation should note this difference.
 - Empty tensors (with 0 elements) are supported, and an empty output of the same shape is directly returned.
 - Dynamic shapes (including -1 dimensions) are supported: tiling computes the split based on the actual shape at runtime, without recompilation.

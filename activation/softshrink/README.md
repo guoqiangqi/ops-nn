@@ -75,7 +75,7 @@ $$
 - 数据格式仅支持ND。
 - 输入input_x的dtype为fp16/fp32/bf16，输出output_y与input_x的dtype一致；Atlas推理/训练不支持BF16（仅FLOAT、FLOAT16）。
 - 输入支持任意rank（0~8维）；0维标量输入会被视作shape为(1,)的1维tensor处理。
-- lambd仅支持FLOAT标量，取值范围为[0, +∞)：允许0、正数和+Inf，负数或NaN会返回参数非法错误。
+- ACLNN接口不显式校验lambd的aclScalar dtype，统一通过ToFloat转换后参与计算；GEIR属性lambd为FLOAT。取值范围为[0, +∞)：允许0、正数和+Inf，负数或NaN会返回参数非法错误。
 - 本仓Ascend C实现中，输入input_x为NaN时输出为0，不进行NaN透传；依赖NaN传播的调用方需注意该差异。
 - 支持空Tensor（元素个数为0），直接返回同shape的空输出。
 - 支持动态shape（含-1维度）：tiling在运行期按实际shape计算切分，无需重新编译。

@@ -168,7 +168,7 @@ $$
 6. **lr is the learning rate; the caller must ensure lr > 0**. l1 and l2 should be greater than or equal to 0, and lr\_power should be less than or equal to 0. Host/Tiling does not read device-side scalar values, so no runtime value-range validation is performed; invalid values lead to undefined results.
 7. **indices must be unique** (duplicate values are not allowed). Both TensorFlow and Ascend officially state that the behavior is undefined when indices contain duplicates; the current implementation does not perform a runtime duplicate check.
 8. **The value range of indices must satisfy 0 <= indices[i] < var.shape[0]**. The kernel does not perform a runtime out-of-bounds check; going out of bounds will cause out-of-bounds memory reads and writes.
-9. **The input tensors must have a contiguous memory layout**. The kernel uses flat addressing, which assumes contiguous memory; `AutoContiguous()` takes effect only on the aclnn path, and on the geir/tf path the caller must guarantee that the inputs are contiguous.
+9. **The input tensors must use a contiguous ND layout**. The operator prototype declares `AutoContiguous()` for its inputs; the framework/executor that loads this OpDef handles contiguous conversion as needed. The kernel itself uses flat addressing, so a kernel direct call that bypasses the prototype must guarantee contiguous inputs.
 10. **The outputs var/accum/linear are independent output buffers and do not share storage in-place with the inputs**. The caller should use the output tensors to obtain the updated results.
 11. **Only the ND data format is supported**. The current binary_config provides only FLOAT + INT32/INT64 with ND. Positional formats such as NCHW/NHWC from historical versions are not supported in this version.
 
