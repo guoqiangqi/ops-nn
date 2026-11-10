@@ -21,10 +21,10 @@ English | [简体中文](./README.md)
 
 | Parameter name | Input/Output/Attribute | Description | Data type | Data format |
 | ---- | ---- | ---- | ---- | ---- |
-| `x` | Input | The input tensor, with a rank of at least 1. | FLOAT, DOUBLE, FLOAT16 | ND |
+| `x` | Input | The input tensor, with a rank of at least 1. | FLOAT, DOUBLE, FLOAT16, BFLOAT16 | ND |
 | `indices` | Input | A one-dimensional tensor, representing the row indices selected from dimension 0 of `x`. | INT32, INT64 | ND |
 | `segment_ids` | Input | A one-dimensional tensor whose number of elements is consistent with `indices`; the values must be non-negative and arranged in non-decreasing order. | INT32, INT64 | ND |
-| `y` | Output | The output tensor, whose data type is consistent with `x`, whose dimension 0 size is the last element of `segment_ids` plus 1, and whose remaining dimensions are consistent with `x`. | FLOAT, DOUBLE, FLOAT16 | ND |
+| `y` | Output | The output tensor, whose data type is consistent with `x`, whose dimension 0 size is the last element of `segment_ids` plus 1, and whose remaining dimensions are consistent with `x`. | FLOAT, DOUBLE, FLOAT16, BFLOAT16 | ND |
 
 ## Constraints
 
@@ -35,6 +35,7 @@ English | [简体中文](./README.md)
 - `segment_ids` must be non-negative and arranged in non-decreasing order.
 - The data types of `x` and `y` must be consistent.
 - This operator supports the AI CPU implementation, and the AI CPU implementation supports FLOAT, DOUBLE, and FLOAT16.
+- BFLOAT16 is supported by the Ascend C AICore registrations in this repository for `ascend950`, `ascend350`, and `ascend960dt`; check the corresponding implementation version for BFLOAT16 support on other products.
 
 ## Invocation Description
 
