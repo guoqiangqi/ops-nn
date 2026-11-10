@@ -155,7 +155,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offsetOut</td>
       <td>输入</td>
       <td>表示前向传播可变形卷积的输出采样点。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, inC, outH * K<sub>H</sub>, outW * K<sub>W</sub>]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, C<sub>in</sub>, H * K<sub>H</sub>, W<sub>out</sub> * K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>weight</td>
       <td>输入</td>
       <td>表示前向传播的卷积核权重。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[outC, inC/groups, K<sub>H</sub>, K<sub>W</sub>]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[C<sub>out</sub>, C<sub>in</sub>/groups, K<sub>H</sub>, K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offset</td>
       <td>输入</td>
       <td>表示前向传播的x-y坐标偏移和掩码。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -255,7 +255,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradInput</td>
       <td>输出</td>
       <td>表示输入数据的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, inC, inH, inW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, C<sub>in</sub>, H<sub>in</sub>, W<sub>in</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -265,7 +265,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradWeight</td>
       <td>输出</td>
       <td>表示卷积核权重的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[outC, inC/groups, K<sub>H</sub>, K<sub>W</sub>]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[C<sub>out</sub>, C<sub>in</sub>/groups, K<sub>H</sub>, K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -275,7 +275,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradOffset</td>
       <td>输出</td>
       <td>表示偏移量的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, outH, outW]；当modulated为False时，shape为[N, 2 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>]；当modulated为False时，shape为[N, 2 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -285,7 +285,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradBias</td>
       <td>输出</td>
       <td>表示偏置的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[outC]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[C<sub>out</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>ND</td>
       <td>1</td>
