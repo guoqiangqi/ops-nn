@@ -31,7 +31,7 @@ uint64_t ConvCeilDiv(uint64_t a, uint64_t b)
     return (a + b - 1) / b;
 }
 
-uint32_t ConvAlignB(uint32_t a, uint32_t b)
+uint64_t ConvAlignB(uint64_t a, uint64_t b)
 {
     if (b == 0) {
         return 0;
@@ -638,9 +638,11 @@ void ConvCalcCommFactor(const uint64_t num, const uint32_t numMax, std::vector<u
             if (i <= numMax) {
                 reslist.emplace_back(i);
             }
-            uint32_t right = num / i;
+            // num may exceed the uint32 range (e.g. m1 = orgHo * orgWo / m0 in M split mode),
+            // keep the factor in uint64 to avoid a truncated value sneaking into reslist.
+            uint64_t right = num / i;
             if (right != i && right <= numMax) {
-                reslist.emplace_back(right);
+                reslist.emplace_back(static_cast<uint32_t>(right));
             }
         }
     }

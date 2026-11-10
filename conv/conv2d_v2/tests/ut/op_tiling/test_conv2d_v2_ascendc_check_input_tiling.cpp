@@ -133,7 +133,7 @@ protected:
 };
 
 // ============================================================================
-// CheckFmapShape: dim > MAX_FM_H_B16_SHAPE(1000000) → FAILED
+// CheckFmapShape: h > MAX_FM_H_B16_SHAPE(1000000) → FAILED; w > MAX_FM_W_B16_SHAPE(10000000) → FAILED
 // ============================================================================
 TEST_F(TestConv2dCheckInput, fmap_h_over_max_fail)
 {
@@ -142,7 +142,7 @@ TEST_F(TestConv2dCheckInput, fmap_h_over_max_fail)
 
 TEST_F(TestConv2dCheckInput, fmap_w_over_max_fail)
 {
-    RunInputCheckTest("fmap_w_over", {1, 16, 16, 1000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
+    RunInputCheckTest("fmap_w_over", {1, 16, 16, 10000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
 }
 
 // ============================================================================
@@ -232,11 +232,11 @@ TEST_F(TestConv2dCheckInput, weight_cin_zero_fail)
 }
 
 // ============================================================================
-// CheckOutputShape: output wo > MAX_OUT_SHAPE → FAILED
+// CheckFmapShape/CheckOutputShape: w axis over bound (10000001 > 10000000) → FAILED
 // ============================================================================
 TEST_F(TestConv2dCheckInput, output_w_over_max_fail)
 {
-    RunInputCheckTest("output_w_over", {1, 16, 16, 1000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
+    RunInputCheckTest("output_w_over", {1, 16, 16, 10000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
 }
 
 // ============================================================================
