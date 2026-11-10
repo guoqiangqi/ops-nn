@@ -111,7 +111,7 @@
 
 ## 约束说明
 
-var、accum和grad张量必须具有相同的形状和类型；lr和momentum必须为标量，且与var具有相同的数据类型。
+var、accum和grad张量必须具有相同的形状和类型；lr和momentum必须为0维标量或元素数为1的张量，且与var具有相同的数据类型。
 
 ## 调用说明
 
