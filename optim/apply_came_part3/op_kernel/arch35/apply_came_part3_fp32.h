@@ -42,13 +42,18 @@ protected:
     __aicore__ inline void CopyScalar(AscendC::GlobalTensor<float>& scaleGm, float& scaleValue);
     __aicore__ inline void SetNM();
 
-    __aicore__ inline void CalcSumURC(AscendC::LocalTensor<float>& ubLocal4, AscendC::LocalTensor<float>& ubLocal3);
     __aicore__ inline void CalcSumUR(AscendC::LocalTensor<float>& ubLocal2, AscendC::LocalTensor<float>& ubLocal3,
                                      AscendC::LocalTensor<float>& ubLocal4);
+    __aicore__ inline void InitSumURAccumulator();
+    __aicore__ inline void AccumulateSumUR(AscendC::LocalTensor<float>& partial, int64_t count);
+    __aicore__ inline void FinalizeSumUR(AscendC::LocalTensor<float>& output, int64_t count);
+    __aicore__ inline void StoreSumURPartial(int64_t offset, int64_t count);
+    __aicore__ inline void AccumulateSumURPrecise(AscendC::LocalTensor<float>& input, int64_t count);
     __aicore__ inline void CalcSumURReduce(AscendC::LocalTensor<float>& ubLocal3, AscendC::LocalTensor<float>& ubLocal4,
                                            uint8_t repStride);
     __aicore__ inline void CalcSumURAddBlock(AscendC::LocalTensor<float>& ubLocal2, int64_t repeatTimes);
-    __aicore__ inline void CalcSumUC(AscendC::LocalTensor<float>& ubLocal2, AscendC::LocalTensor<float>& ubLocal4);
+    __aicore__ inline void CalcSumUC(AscendC::LocalTensor<float>& ubLocal2, AscendC::LocalTensor<float>& ubLocal3,
+                                     AscendC::LocalTensor<float>& ubLocal4, AscendC::LocalTensor<float>& ubLocal5);
     __aicore__ inline void CalcSumUCTailBlock(AscendC::LocalTensor<float>& ubLocal4,
                                               AscendC::LocalTensor<float>& ubLocal3, int64_t rowNum, int64_t calcSize);
     __aicore__ inline void CalcAddEps(AscendC::LocalTensor<float>& ubLocal2);
@@ -81,18 +86,20 @@ protected:
     AscendC::GlobalTensor<float> sumUCGm;
     AscendC::GlobalTensor<float> sumURCGm;
 
-    AscendC::GlobalTensor<float> workspaceSumGradRC_;
-    AscendC::GlobalTensor<float> workspaceSumGradC_;
+    AscendC::GlobalTensor<float> workspaceSumGradCHigh_;
+    AscendC::GlobalTensor<float> workspaceSumGradCLow_;
+    AscendC::GlobalTensor<float> workspaceSumGradRHigh_;
+    AscendC::GlobalTensor<float> workspaceSumGradRLow_;
     AscendC::GlobalTensor<int32_t> gmDetWorkspace; // workspace gm for deterministic algorithm
 
     // LocalTensor
-    AscendC::LocalTensor<float> ubLocal2, ubLocal3, ubLocal4;
+    AscendC::LocalTensor<float> ubLocal2, ubLocal3, ubLocal4, ubLocal5, sumURHigh, sumURLow;
     AscendC::LocalTensor<int32_t> ubDetWorkspace; // workspace ub for deterministic algorithm
 
     // Queue
     AscendC::TQue<AscendC::QuePosition::VECIN, DEFAULT_QUEUE_BUFFE_SIZE> inQueue;
     AscendC::TQue<AscendC::QuePosition::VECOUT, DEFAULT_QUEUE_BUFFE_SIZE> outQueue;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> calcBuf, detBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> calcBuf, detBuf, sumURBuf;
 
     int64_t mOffset;
     int64_t oriMOffset;
@@ -101,12 +108,9 @@ protected:
     int64_t blockOffset;
     int64_t outMOffset;
 
-    int64_t workspaceRCSize;
-    int64_t workspaceRCOffset;
     int64_t workspaceCOffset;
-    int64_t cBlockNum;
-    int64_t workspaceRCOffsetBase;
     int64_t workspaceCOffsetBase;
+    int64_t workspaceROffset;
     int64_t tilingBaseM;
 
     float eps;
@@ -114,8 +118,8 @@ protected:
     float beta2;
     float clipThreshold;
     float sumSquareU;
-    float globalM;
-    float globalN;
+    int64_t globalM;
+    int64_t globalN;
     float maxValue = 1;
 
     int64_t mLoop;
@@ -130,6 +134,8 @@ protected:
     int64_t usedCoreNum;
     int64_t curN;
     int64_t curM;
+    int64_t tilingRNumCalc;
+    int64_t tilingBaseN;
     int64_t rNumCalc;
     int64_t cNumCalc;
     int64_t baseN;
@@ -138,6 +144,7 @@ protected:
     int64_t cCoreNum;
     int64_t isGlobalShape;
     int64_t useFirstMoment;
+    bool isRTailCore{false};
 
     int64_t maxMLoop{0};
     int64_t maxNLoop{0};

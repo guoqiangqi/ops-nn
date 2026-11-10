@@ -55,6 +55,7 @@ struct TilingValueDwArch35 {
 
 struct BasicBlockTilingParamsArch35 {
     uint32_t usedCoreNum = 0;
+    uint32_t coreNum = 0;
     uint32_t blockBaseM = 128;
     uint32_t blockBaseN = 128;
     uint32_t blockBaseK = 128;
@@ -132,7 +133,9 @@ protected:
     // Conv3DBackpropFilterV2Tiling orginial methods
     void Reset();
 
-    bool IsSocVersion91095();
+    bool IsArchAfter35();
+
+    bool IsSocVersion960();
 
     bool CheckVectorCoreNum();
 
@@ -239,6 +242,7 @@ protected:
     PlatformCompileInfo platformInfo_;
     uint32_t channelVal_ = 0;
     uint32_t libApiWorkSpaceSize_ = 0;
+    uint32_t coreNum_ = 1;
     bool isHiF8Flag_ = false;
     int32_t dtypeByte_ = 2;
     const char* opName_ = "";
