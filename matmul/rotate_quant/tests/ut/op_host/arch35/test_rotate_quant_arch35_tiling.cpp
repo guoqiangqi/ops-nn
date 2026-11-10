@@ -249,7 +249,7 @@ static const string COMPILE_INFO_960DT = R"({
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
-    "CORE_NUM": 32, "socVersion": "Ascend960DT",
+    "CORE_NUM": 32, "npuArch": "dav9201",
     "core_type_list": "CubeCore,VectorCore",
     "cube_core_cnt": 32, "vector_core_cnt": 32}
 })";

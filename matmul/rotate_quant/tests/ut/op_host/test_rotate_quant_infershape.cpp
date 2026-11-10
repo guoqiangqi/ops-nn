@@ -245,8 +245,8 @@ TEST_F(RotateQuantInferShape, GroupedRotationRequiresAscend950)
 {
     CheckGroupedInferShapePlatform("Ascend350", ge::GRAPH_FAILED);
     CheckGroupedInferShapePlatform("Ascend910B", ge::GRAPH_FAILED);
-    CheckGroupedInferShapePlatform("Ascend960DT", ge::GRAPH_FAILED);
-    CheckGroupedInferShapePlatform("Ascend960PR", ge::GRAPH_FAILED);
+    CheckGroupedInferShapePlatform("dav9201", ge::GRAPH_FAILED);
+    CheckGroupedInferShapePlatform("dav9202", ge::GRAPH_FAILED);
 }
 
 TEST_F(RotateQuantInferShape, GroupedPerNRotation)
@@ -343,9 +343,9 @@ static void SetPlatform960DT()
     platformInfo.soc_info.ai_core_cnt = AICORE_CNT_960DT;
     // SocVersion→NpuArch迁移(#12680)后infershape按soc_info.arch_type判断平台, mock需同步补该字段
     platformInfo.soc_info.arch_type = static_cast<int32_t>(Ops::Base::DAV_9201);
-    platformInfo.str_info.short_soc_version = "Ascend960DT";
-    optiCompilationInfo.soc_version = "Ascend960DT";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend960DT"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "dav9201";
+    optiCompilationInfo.soc_version = "dav9201";
+    fe::PlatformInfoManager::Instance().platform_info_map_["dav9201"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 }
 
