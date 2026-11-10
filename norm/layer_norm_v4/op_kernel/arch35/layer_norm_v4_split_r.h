@@ -44,9 +44,10 @@ public:
         auto* contributionAddr = (__ubuf__ float*)contributions.GetPhyAddr();
         auto* meanOutAddr = (__ubuf__ float*)meanOut.GetPhyAddr();
         constexpr uint32_t vl = NormCommon::V_LENGTH;
+        constexpr uint32_t REDUCTION_FOLD_FACTOR = 2;
         uint32_t foldPoint = vl;
-        while (foldPoint <= splits / 2) {
-            foldPoint *= 2;
+        while (foldPoint <= splits / REDUCTION_FOLD_FACTOR) {
+            foldPoint *= REDUCTION_FOLD_FACTOR;
         }
         // RegBase vector loops require a uint16_t induction variable and a
         // bound divisible by the step; the mask covers the aligned tail.
@@ -127,7 +128,7 @@ public:
         // Each GM record occupies a UB block; compact copies pack lane 0 from
         // every record into vector-aligned mean/variance planes.
         partialHalf_ = (this->td_->splitR + VECTOR_FLOATS - 1) / VECTOR_FLOATS * VECTOR_FLOATS;
-        this->pipe_->InitBuffer(partialIn_, 1, 2 * partialHalf_ * sizeof(float));
+        this->pipe_->InitBuffer(partialIn_, PARTIAL_QUEUE_DEPTH, PARTIAL_PLANE_COUNT * partialHalf_ * sizeof(float));
         this->InitCommon(gamma, beta);
     }
 
@@ -249,6 +250,9 @@ private:
         return end - SegmentStart(split);
     }
 
+    static constexpr int32_t PARTIAL_QUEUE_DEPTH = 1;
+    // Partial input contains one mean plane and one variance plane.
+    static constexpr int64_t PARTIAL_PLANE_COUNT = 2;
     static constexpr int64_t SPLIT_ALIGNMENT = 16;
     static constexpr int64_t PARTIAL_FLOATS = platform::GetUbBlockSize() / sizeof(float);
     static constexpr int64_t VECTOR_FLOATS = LayerNormV4Regbase::GetVRegSize() / sizeof(float);
@@ -258,7 +262,7 @@ private:
     int64_t segmentStart_ = 0;
     int64_t segmentCount_ = 0;
     GlobalTensor<float> partialGm_;
-    TQue<QuePosition::VECIN, 1> partialIn_;
+    TQue<QuePosition::VECIN, PARTIAL_QUEUE_DEPTH> partialIn_;
 };
 
 } // namespace LayerNormV4
