@@ -184,8 +184,8 @@ aclnnStatus aclnnDeformableConv2dBackward(
     <tr>
       <td>kernelSize</td>
       <td>输入</td>
-      <td>表示卷积核大小，对应公式中的$K_H，K_W$。</td>
-      <td>size为2(K_H, K_W)，各元素均大于零，K_H * K_W不能超过2048，K_H * K_W * inC/groups不能超过65535。</td>
+      <td>表示卷积核大小，对应公式中的K<sub>H</sub>，K<sub>W</sub>。</td>
+      <td>size为2(K<sub>H</sub>, K<sub>W</sub>)，各元素均大于零，K_H * K_W不能超过2048，K_H * K_W * inC/groups不能超过65535。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
