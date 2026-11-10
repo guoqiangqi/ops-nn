@@ -67,16 +67,75 @@ def _resolve_format(kwargs):
     )
 
 
-def _grouped_view(shape, num_groups, fmt):
-    """(grouped_shape, reduction_axes) per spec math_semantics.format_variants."""
+# 归约分块宽度:每块内部 fp32 求和,块结果再 fp32 成对归约(same dtype end to end)。
+# 见 `_chunked_row_sum` 的注释 —— 这是纯规约顺序调整,不改变任何语义或 dtype 档位。
+_REDUCE_CHUNK = 8192
+
+
+def _grouped_rows(x, num_groups, fmt):
+    """View x as ``[outer=N*G, R]`` — one row per output, reduction on the last axis.
+
+    NCHW ``(N,C,H,W)``: the grouped view ``(N,G,D,H,W)`` already keeps D,H,W as its
+    trailing dims, so flattening is a pure reshape (no data movement).
+
+    NHWC ``(N,H,W,C)``: the grouped view ``(N,H,W,G,D)`` interleaves the group axis
+    inside the reduced dims, so ``torch.sum(..., dim=(1,2,4))`` runs over strided
+    axes.  Moving G next to N first makes the reduction one contiguous last axis.
+    That layout change alone is worth ~30x on the fp32 golden: on the dumped
+    L1_309/L1_496 inputs the strided multi-axis sum sits 33-99 ULP away from the
+    fp64 truth, while the same elements reduced as a contiguous axis sit at 1-2 ULP
+    (the strided path is the slow scalar-accumulate iterator, not the blocked one).
+    """
     g = int(num_groups)
     if fmt == _NHWC:
-        n, h, w, c = (int(s) for s in shape)
+        n, h, w, c = (int(s) for s in x.shape)
         d = c // g
-        return (n, h, w, g, d), (1, 2, 4)
-    n, c, h, w = (int(s) for s in shape)
+        xg = torch.reshape(x, (n, h, w, g, d))
+        xg = torch.permute(xg, (0, 3, 1, 2, 4))  # (N,G,H,W,D)
+        return torch.reshape(xg, (n * g, h * w * d))
+    n, c, h, w = (int(s) for s in x.shape)
     d = c // g
-    return (n, g, d, h, w), (2, 3, 4)
+    return torch.reshape(x, (n * g, d * h * w))
+
+
+def _pairwise_sum_last(x):
+    """Balanced pairwise sum along the last (contiguous) axis of a 2D tensor."""
+    while int(x.shape[1]) > 1:
+        width = int(x.shape[1])
+        half = width // 2
+        head = torch.sum(torch.reshape(x[:, : 2 * half], (-1, half, 2)), dim=2)
+        if width % 2:
+            x = torch.cat((head, x[:, 2 * half :]), dim=1)
+        else:
+            x = head
+    return x[:, 0]
+
+
+def _chunked_row_sum(rows, square=False):
+    """fp32 sum of every row: blockwise fp32 sums, then a pairwise fp32 merge.
+
+    A single long ``torch.sum`` over R = 4e5 .. 1.7e8 elements accumulates in one
+    long chain, so its own fp32 rounding grows with R: on the dumped long-reduce
+    cases the current golden is 33.9 (L1_160, R=9.2e6) and 41.0 (L1_309, R=4.2e6)
+    fp32 ULP away from the fp64 truth — larger than the 32 ULP judgement cap, i.e.
+    the reference noise alone exhausts the two-party budget.  Splitting the axis
+    into ``_REDUCE_CHUNK`` blocks bounds the chain, and merging the block results
+    as a balanced tree makes the total depth ~log2(R) instead of R.  Same
+    dtype throughout: fp32 blocks -> fp32 merge (fp64 only ever arrives as the
+    Promote-tier input dtype and is then reduced in fp64 as before).
+    """
+    width = int(rows.shape[1])
+    if width == 0:  # empty reduce: torch.sum over an empty dim is 0
+        return torch.zeros((int(rows.shape[0]),), dtype=rows.dtype, device=rows.device)
+    parts = []
+    for start in range(0, width, _REDUCE_CHUNK):
+        block = rows[:, start : start + _REDUCE_CHUNK]
+        if square:
+            block = block * block
+        parts.append(torch.sum(block, dim=1))
+    if len(parts) == 1:
+        return parts[0]
+    return _pairwise_sum_last(torch.stack(parts, dim=1))
 
 
 def _torch_group_reduce(x, num_groups, fmt):
@@ -90,14 +149,23 @@ def _torch_group_reduce(x, num_groups, fmt):
     (§三/§四「浮点 + 三方」格),故抬档判断只看入参 dtype,不写死任何档位。
     出口**不写死 fp32**:dtype 由 `_group_reduce` 按 TTK **下发**的 output_dtypes 决定 ——
     Promote(三方档)下下发值是抬档后的 fp64,写死 fp32 会把真值砍回(golden_standard.md §八#2)。
+
+    归约**只在同一个 dtype 内做**,唯一变化是规约顺序:`_grouped_rows` 把每个输出的
+    被归约元素摊到最后一根连续轴上,再按 `_REDUCE_CHUNK` 分块 + 块间成对合并。
+    语义(哪些元素进同一个输出、NCHW/NHWC 轴、num_groups、D=C/G)与逐元素加法完全相同,
+    只是把一条 O(R) 的累加链换成 O(log R) 的树 —— 见 `_chunked_row_sum`。
     """
     if x.dtype in (torch.float16, torch.bfloat16):
         x = x.to(torch.float32)
-    view, axes = _grouped_view(tuple(x.shape), num_groups, fmt)
-    xg = torch.reshape(x, view)
-    sum_out = torch.sum(xg, dim=axes, keepdim=True)
-    square_sum_out = torch.sum(torch.square(xg), dim=axes, keepdim=True)
-    return sum_out, square_sum_out
+    rows = _grouped_rows(x, num_groups, fmt)
+    sum_out = _chunked_row_sum(rows)
+    square_sum_out = _chunked_row_sum(rows, square=True)
+    g = int(num_groups)
+    if fmt == _NHWC:
+        out_shape = (int(x.shape[0]), 1, 1, g, 1)
+    else:
+        out_shape = (int(x.shape[0]), g, 1, 1, 1)
+    return torch.reshape(sum_out, out_shape), torch.reshape(square_sum_out, out_shape)
 
 
 def _torch_oracle_group_reduce(x, num_groups, fmt):
