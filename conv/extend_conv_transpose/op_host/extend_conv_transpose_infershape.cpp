@@ -396,17 +396,16 @@ static ge::graphStatus InferDataTypeForExtendConvTranspose(gert::InferDataTypeCo
     const auto x_data_type = context->GetInputDataType(1);
     const auto filter_data_type = context->GetInputDataType(2);
     const auto y_desc = context->GetOutputDesc(0);
-    OP_CHECK_IF(y_desc == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
-
-    const bool valid_input_type =
-        (x_data_type == ge::DT_FLOAT16 &&
-         (filter_data_type == ge::DT_FLOAT16 || filter_data_type == ge::DT_INT8)) ||
-        (x_data_type == ge::DT_INT8 && filter_data_type == ge::DT_INT8);
-    OP_CHECK_IF(!valid_input_type,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-                                      "Unsupported ExtendConvTranspose input dtype combination."),
+    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"),
                 return ge::GRAPH_FAILED);
+
+    const bool valid_input_type = (x_data_type == ge::DT_FLOAT16 &&
+                                   (filter_data_type == ge::DT_FLOAT16 || filter_data_type == ge::DT_INT8)) ||
+                                  (x_data_type == ge::DT_INT8 && filter_data_type == ge::DT_INT8);
+    OP_CHECK_IF(
+        !valid_input_type,
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Unsupported ExtendConvTranspose input dtype combination."),
+        return ge::GRAPH_FAILED);
 
     auto y_data_type = y_desc->GetDataType();
     if (y_data_type == ge::DT_UNDEFINED) {
@@ -420,8 +419,8 @@ static ge::graphStatus InferDataTypeForExtendConvTranspose(gert::InferDataTypeCo
                 return ge::GRAPH_FAILED);
 
     const auto ret = context->SetOutputDataType(0, y_data_type);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

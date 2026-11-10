@@ -205,8 +205,7 @@ TEST_F(ExtendConvTransposeProtoTest, infers_registered_output_dtype_for_input_co
                           .OutputDataTypes({&y_dtype})
                           .Build();
 
-        auto infer_dtype_func =
-            gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_datatype;
+        auto infer_dtype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_datatype;
         auto context = holder.GetContext<gert::InferDataTypeContext>();
         ASSERT_NE(context, nullptr);
         EXPECT_EQ(infer_dtype_func(context), test_case.status);
