@@ -18,6 +18,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "opdev/shape_utils.h"
 
 using namespace op;
@@ -76,9 +77,10 @@ const aclTensor* MseLoss(const aclTensor* self, const aclTensor* target, const s
                          aclOpExecutor* executor)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curNpuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
          socVersion == SocVersion::ASCEND310P ||
-         socVersion == SocVersion::ASCEND950) && // MSELossV2支持910B/910_93/310P;arch35扩展支持Ascend950(A5,不改A2分支)
+         curNpuArch == Ops::Base::DAV_3510) && // MSELossV2支持910B/910_93/310P;arch35扩展支持Ascend950(A5,不改A2分支)
         self->GetViewShape() == target->GetViewShape() &&
         self->GetViewFormat() == target->GetViewFormat() &&
         (self->GetViewFormat() == ge::FORMAT_ND || self->GetViewFormat() == ge::FORMAT_NCL)) {

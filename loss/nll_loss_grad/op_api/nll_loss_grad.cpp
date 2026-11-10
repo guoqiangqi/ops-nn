@@ -16,6 +16,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "opdev/shape_utils.h"
 #include "op_api/aclnn_util.h"
 
@@ -31,7 +32,7 @@ static const std::initializer_list<op::DataType> ASCEND910_AICORE_DTYPE_SUPPORT_
 static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                          op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND950_AICORE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DAV_3510_AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 
 static const int64_t NONE = 0;
@@ -45,9 +46,9 @@ static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportLi
         case NpuArch::DAV_2201: {
             return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
         case NpuArch::DAV_9201: {
-            return ASCEND950_AICORE_DTYPE_SUPPORT_LIST;
+            return DAV_3510_AICORE_DTYPE_SUPPORT_LIST;
         }
         case NpuArch::DAV_1001: {
             return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;

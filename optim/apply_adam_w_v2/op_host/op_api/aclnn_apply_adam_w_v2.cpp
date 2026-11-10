@@ -22,6 +22,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -59,7 +60,7 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySo
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
         case NpuArch::DAV_2201:
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
         case NpuArch::DAV_9201: {
             return ASCEND910B_DTYPE_SUPPORT_LIST;
         }
