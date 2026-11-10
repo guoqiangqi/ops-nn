@@ -14,8 +14,9 @@
  *        支持A/B转置输入: transA为A tile原生[K,baseM]取向驻留 + VF广播装载编译期步长交换(零开销);
  *        transB为CopyIn阶段两步直转(staging原生[N,K]取向搬入 + DataCopyGather转置pass -> BT[K,baseN]),
  *        VF计算体对全布局统一为NN形态(B恒行连续装载), 4布局每k步发射槽逐指令相同;
- *        bias经首k组C寄存器初值装载(免UB预清零/预填充): 首组装载bias行写CPing, 次组清零写CPong,
- *        其余k组乒乓接力UB装载, 末尾Add得最终结果; 单k组CPing即结果直接CopyOut;
+ *        bias经C乒乓预初始化承载: operator()在k循环前将CPing填充为bias行广播(无bias清零)、CPong清零,
+ *        FmaVf全部k组统一"从UB装载C"路径, VF体内零运行时分支(VF硬约束, 实测分支使编译器对整个
+ *        计算体保守化, 破坏MTE2/V流水, 性能显著劣化);
  *        baseN由tiling固定为2倍regbase宽度128(NR=2寄存器分块行宽), B/C的UB行宽即FMA_BLOCK_N, 全掩码, 地址由指针偏移计算
  */
 
@@ -90,17 +91,14 @@ public:
         currentK_ = baseK_;
         loopK_ = loopK;
         hasBias_ = hasBias;
-        // bias行接在UB布局末尾(偏移公式与operator()一致); 无bias时Init清零一次, 跨tile复用
-        // (FmaVf首组寄存器初值恒为装载bias行, 无bias即装载零行, 数值等价于清零)
+        // bias行接在UB布局末尾(偏移公式与operator()一致), 仅作GM->UB的搬运暂存,
+        // 由operator()的预填充阶段将其广播到CPing(无bias则CPing直接清零)
         if constexpr (TRANS_B) {
             InitTranspose();
             ubOffsetBias_ = ubOffsetIdx_ + FMA_IDX_ELEMS;
         } else {
             const uint64_t bTileElems = baseK_ * baseN_;
             ubOffsetBias_ = baseM_ * baseK_ * 2 + bTileElems * 2 + baseM_ * baseN_ * 3;
-        }
-        if (!hasBias_) {
-            AscendC::Duplicate<float>(ubLocal_[ubOffsetBias_], 0, static_cast<int32_t>(FMA_BLOCK_N));
         }
     }
 
@@ -196,6 +194,22 @@ public:
         AscendC::DataCopyPad(biasLocal, biasGlobal, copyParams, copyPadParams);
     }
 
+    // bias行广播填充CPing执行体: bias行(128宽, 仅列方向与m无关)装载两半到寄存器后逐行写回CPing;
+    // 在operator()预填充阶段调用(V管线), 与k循环首组的MTE2搬入并行, 墙钟时间被完全隐藏;
+    // V管程序序保证填充先于FmaVf首组从CPing装载, 无需跨管同步; VF硬约束: 单层uint16_t循环
+    static __simd_vf__ inline void BiasFillVf(__ubuf__ float* dstPtr, __ubuf__ float* biasPtr, uint64_t rows)
+    {
+        AscendC::Reg::RegTensor<float> regTensorB0;
+        AscendC::Reg::RegTensor<float> regTensorB1;
+        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0, biasPtr);
+        AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB1, biasPtr + FMA_VL_FP32);
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); ++r) {
+            AscendC::Reg::DataCopy<float>(dstPtr + r * FMA_BLOCK_N, regTensorB0, pregAll);
+            AscendC::Reg::DataCopy<float>(dstPtr + r * FMA_BLOCK_N + FMA_VL_FP32, regTensorB1, pregAll);
+        }
+    }
+
     // C[i][j:j+128] += A[i][k] * B[k][j:j+128], regbase 256B, fp32一次64个数;
     // MR=8行 x NR=2寄存器分块: 每行C占2个寄存器, B行一次加载供8行复用,
     // 每k步2条B行装载 + 8条A广播装载(DIST_BRC_B32) + 16条MulAddDst = 26发射槽;
@@ -203,13 +217,13 @@ public:
     //         NN:(aStride,1) / TN:(1,aStride)), 指令数与发射槽和NN逐指令相同(零开销);
     // B恒为[K,N]取向(transB转置已在Process转pass完成), 行装载恒为行连续LoadDist, 全布局统一NN形态;
     // baseN由tiling固定为2倍regbase宽度128, B/C的UB行宽即FMA_BLOCK_N, 无需n方向分块循环;
-    // C寄存器初值三段化(免UB预清零): 首k组装载bias行(无bias为零行, C=Ab+bias的bias源, 仅列方向
-    // 与m无关)写CPing, 次k组清零写CPong, 其余k组从UB加载已累积的C(乒乓接力);
+    // VF体内严禁运行时分支(实测会使编译器对整个计算体保守化, 破坏MTE2/V流水): 所有k组一律
+    // 从UB装载C——首k组装载到的即operator()预填充的CPing(有bias为bias行广播, 无bias为0),
+    // 次k组为预清零的CPong, 其余k组为UB累积值(乒乓接力), bias语义完全由预填充内容承载;
     // 单k组时CPing即最终结果, 调用方免Add直接CopyOut(CPing)
     template <bool TRANS_A>
     static __simd_vf__ inline void FmaVf(__ubuf__ float* cubPtr, __ubuf__ float* aubPtr, __ubuf__ float* bubPtr,
-                                         __ubuf__ float* biasPtr, uint64_t mAub, uint64_t kBub, uint64_t aStride,
-                                         bool firstGroup, bool secondGroup)
+                                         uint64_t mAub, uint64_t kBub, uint64_t aStride)
     {
         const uint32_t aMStride = TRANS_A ? 1U : static_cast<uint32_t>(aStride);
         const uint32_t aKStride = TRANS_A ? static_cast<uint32_t>(aStride) : 1U;
@@ -252,99 +266,39 @@ public:
             const uint32_t row5 = (mIdx + 5U) * FMA_BLOCK_N;
             const uint32_t row6 = (mIdx + 6U) * FMA_BLOCK_N;
             const uint32_t row7 = (mIdx + 7U) * FMA_BLOCK_N;
-            if (firstGroup) {
-                // 首k组: C寄存器初值 = bias行两半(无bias为零行), 偶数寄存器取前64列, 奇数取后64列
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC0,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC1,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC2,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC3,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC4,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC5,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC6,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC7,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC8,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC9,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC10,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC11,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC12,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC13,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC14,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC15,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-            } else if (secondGroup) {
-                // 次k组: C寄存器清零(CPing已含bias初值, CPong从零累加)
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC0, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC1, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC2, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC3, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC4, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC5, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC6, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC7, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC8, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC9, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC10, 0.0f,
-                                                                                            pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC11, 0.0f,
-                                                                                            pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC12, 0.0f,
-                                                                                            pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC13, 0.0f,
-                                                                                            pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC14, 0.0f,
-                                                                                            pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC15, 0.0f,
-                                                                                            pregAll);
-            } else {
-                // 其余k组: 从UB加载已累积的C(乒乓接力)
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC0,
-                                                                                 cubPtr + row0 + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC1,
-                                                                                 cubPtr + row0 + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC2,
-                                                                                 cubPtr + row1 + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC3,
-                                                                                 cubPtr + row1 + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC4,
-                                                                                 cubPtr + row2 + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC5,
-                                                                                 cubPtr + row2 + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC6,
-                                                                                 cubPtr + row3 + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC7,
-                                                                                 cubPtr + row3 + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC8,
-                                                                                 cubPtr + row4 + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC9,
-                                                                                 cubPtr + row4 + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC10,
-                                                                                 cubPtr + row5 + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC11,
-                                                                                 cubPtr + row5 + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC12,
-                                                                                 cubPtr + row6 + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC13,
-                                                                                 cubPtr + row6 + 1U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC14,
-                                                                                 cubPtr + row7 + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC15,
-                                                                                 cubPtr + row7 + 1U * FMA_VL_FP32);
-            }
+            // 从UB加载C(所有k组统一路径, 首k组即预填充的CPing内容)
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC0,
+                                                                             cubPtr + row0 + 0U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC1,
+                                                                             cubPtr + row0 + 1U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC2,
+                                                                             cubPtr + row1 + 0U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC3,
+                                                                             cubPtr + row1 + 1U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC4,
+                                                                             cubPtr + row2 + 0U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC5,
+                                                                             cubPtr + row2 + 1U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC6,
+                                                                             cubPtr + row3 + 0U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC7,
+                                                                             cubPtr + row3 + 1U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC8,
+                                                                             cubPtr + row4 + 0U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC9,
+                                                                             cubPtr + row4 + 1U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC10,
+                                                                             cubPtr + row5 + 0U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC11,
+                                                                             cubPtr + row5 + 1U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC12,
+                                                                             cubPtr + row6 + 0U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC13,
+                                                                             cubPtr + row6 + 1U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC14,
+                                                                             cubPtr + row7 + 0U * FMA_VL_FP32);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC15,
+                                                                             cubPtr + row7 + 1U * FMA_VL_FP32);
             for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
                 // 将B[k][j:j+128]前后两半搬到regTensorB0/B1
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0,
@@ -404,25 +358,11 @@ public:
             AscendC::Reg::DataCopy<float>(cubPtr + row7 + 0U * FMA_VL_FP32, regTensorC14, pregAll);
             AscendC::Reg::DataCopy<float>(cubPtr + row7 + 1U * FMA_VL_FP32, regTensorC15, pregAll);
         }
-        // m方向尾部不足8行, 逐行计算
+        // m方向尾部不足8行, 逐行计算(从UB加载C, 所有k组统一路径)
         for (; mIdx < mNum; ++mIdx) {
-            if (firstGroup) {
-                // 首k组: C寄存器初值 = bias行两半(无bias为零行)
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC0,
-                                                                                 biasPtr + 0U * FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC1,
-                                                                                 biasPtr + 1U * FMA_VL_FP32);
-            } else if (secondGroup) {
-                // 次k组: C寄存器清零
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC0, 0.0f, pregAll);
-                AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(regTensorC1, 0.0f, pregAll);
-            } else {
-                // 其余k组: 从UB加载已累积的C
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC0,
-                                                                                 cubPtr + mIdx * FMA_BLOCK_N);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    regTensorC1, cubPtr + mIdx * FMA_BLOCK_N + FMA_VL_FP32);
-            }
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC0, cubPtr + mIdx * FMA_BLOCK_N);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC1,
+                                                                             cubPtr + mIdx * FMA_BLOCK_N + FMA_VL_FP32);
             for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0,
                                                                                  bubPtr + kIdx * FMA_BLOCK_N);
@@ -464,13 +404,12 @@ public:
         }
     }
 
-    // 寄存体内核调度(VF体内无类成员访问, 分支在编译期消除):
+    // 寄存体内核调度(VF体内无类成员访问与运行时分支, 分支在编译期消除):
     //   transB=0: B已是[K,N]取向, 直接FmaVf(100% NN路径);
     //   transB=1: 先转置pass(TransposeTileVf: staging列收集 -> BT[K,N])再FmaVf读BT,
     //             连续VF_CALL硬件保序: pass写BT先于FmaVf读BT, 无需显式同步;
-    // C乒乓接力, 首组寄存器初值为bias行, 次组清零, 其余UB装载(见FmaVf)
-    __aicore__ inline void Process(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC, bool firstGroup,
-                                   bool secondGroup)
+    // C乒乓接力, 全部k组统一UB装载(首组即预填充的CPing, 见FmaVf)
+    __aicore__ inline void Process(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
     {
         AscendC::LocalTensor<float> aubLocal = ubLocal_[ubOffsetA];
         AscendC::LocalTensor<float> bubLocal = ubLocal_[ubOffsetB];
@@ -478,7 +417,6 @@ public:
         __ubuf__ float* cubPtr = (__ubuf__ float*)cubLocal.GetPhyAddr();
         __ubuf__ float* bubPtr = (__ubuf__ float*)bubLocal.GetPhyAddr();
         __ubuf__ float* aubPtr = (__ubuf__ float*)aubLocal.GetPhyAddr();
-        __ubuf__ float* biasPtr = (__ubuf__ float*)ubLocal_[ubOffsetBias_].GetPhyAddr();
         // A tile行距: NN为baseK, TN为baseM([K, baseM]原生取向)
         const uint64_t aStride = TRANS_A ? baseM_ : baseK_;
         if constexpr (TRANS_B) {
@@ -486,11 +424,9 @@ public:
             __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)ubLocal_.ReinterpretCast<uint32_t>()[ubOffsetIdx_]
                                             .GetPhyAddr();
             AscendC::VF_CALL<TransposeTileVf>(btPtr, bubPtr, idxPtr, currentK_);
-            AscendC::VF_CALL<FmaVf<TRANS_A>>(cubPtr, aubPtr, btPtr, biasPtr, tailM_, currentK_, aStride, firstGroup,
-                                             secondGroup);
+            AscendC::VF_CALL<FmaVf<TRANS_A>>(cubPtr, aubPtr, btPtr, tailM_, currentK_, aStride);
         } else {
-            AscendC::VF_CALL<FmaVf<TRANS_A>>(cubPtr, aubPtr, bubPtr, biasPtr, tailM_, currentK_, aStride, firstGroup,
-                                             secondGroup);
+            AscendC::VF_CALL<FmaVf<TRANS_A>>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, aStride);
         }
     }
 
@@ -528,11 +464,22 @@ public:
         uint64_t ubOffsetB[] = {ubOffsetBPing, ubOffsetBPong};
         uint64_t ubOffsetC[] = {ubOffsetCPing, ubOffsetCPong};
 
-        // bias行准备: 有bias按本tile的n段搬入(MTE2, 与后续A/B搬入同队列保序), 无bias为Init预清零的零行;
-        // C乒乓接力免UB预清零: 首组寄存器初值为bias行写CPing, 次组清零写CPong, 其余UB装载
+        // C乒乓预初始化(FmaVf免运行时分支的代价与前提, 在k循环之前与MTE2搬入并行执行):
+        //   CPing: 有bias时装入bias行并广播填充全baseM行(首k组C寄存器初值=bias), 无bias清零;
+        //   CPong: 恒清零(次k组从CPong装载需0初值, 单k组时Add分支虽不读亦无害);
+        // 有bias路径: CopyInBias(MTE2)后标量流等待其完成, 再发射BiasFillVf(V管广播写CPing),
+        // 与k循环首组CopyInA/B(MTE2)两管线并行; V管程序序保证填充先于FmaVf首组从CPing装载
         if (hasBias_) {
             CopyInBias(biasGlobal, ubLocal_[ubOffsetBias_]);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0x0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0x0);
+            __ubuf__ float* cpingPtr = (__ubuf__ float*)ubLocal_[ubOffsetCPing].GetPhyAddr();
+            __ubuf__ float* biasPtr = (__ubuf__ float*)ubLocal_[ubOffsetBias_].GetPhyAddr();
+            AscendC::VF_CALL<BiasFillVf>(cpingPtr, biasPtr, baseM_);
+        } else {
+            AscendC::Duplicate<float>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
         }
+        AscendC::Duplicate<float>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
         for (uint64_t j = 0; j < loopK_; ++j) {
             currentK_ = (j + 1 == loopK_) ? tailK_ : baseK_;
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
@@ -557,12 +504,12 @@ public:
             }
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             // 微指令完成(tailM, currentK) * (currentK, tailN) -> (tailM, tailN), 累加到C[j&1]
-            Process(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC[j & 0x1], j == 0, j == 1);
+            Process(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC[j & 0x1]);
             // A矩阵和B矩阵使用完毕，可以搬新的进来了
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
         }
         if (loopK_ == 1U) {
-            // 单k组: CPing即最终结果(首组寄存器初值含bias), 免Add与CPong
+            // 单k组: CPing即最终结果(含预填充的bias初值), 免Add与CPong
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
             CopyOut(cGlobal, ubLocal_[ubOffsetCPing]);
