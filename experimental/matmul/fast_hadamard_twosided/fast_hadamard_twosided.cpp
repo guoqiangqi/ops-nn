@@ -1123,11 +1123,9 @@ uint32_t TwosidedBlockDim(uint32_t batch, uint32_t n, uint32_t maxBlockDim)
 // The case table's span. The bottom is hard: the cube needs N = R * C with both factors
 // whole fractals, so nothing below it splits.
 #define FAST_HADAMARD_TWOSIDED_N_CASE(NVal, ...) (NVal),
-constexpr int64_t TWOSIDED_NS[] = {FAST_HADAMARD_TWOSIDED_CASES(FAST_HADAMARD_TWOSIDED_N_CASE)};
+constexpr int64_t MIN_TWOSIDED_N = std::min<int64_t>({FAST_HADAMARD_TWOSIDED_CASES(FAST_HADAMARD_TWOSIDED_N_CASE)});
+constexpr int64_t MAX_TWOSIDED_N = std::max<int64_t>({FAST_HADAMARD_TWOSIDED_CASES(FAST_HADAMARD_TWOSIDED_N_CASE)});
 #undef FAST_HADAMARD_TWOSIDED_N_CASE
-
-constexpr int64_t MIN_TWOSIDED_N = *std::min_element(std::begin(TWOSIDED_NS), std::end(TWOSIDED_NS));
-constexpr int64_t MAX_TWOSIDED_N = *std::max_element(std::begin(TWOSIDED_NS), std::end(TWOSIDED_NS));
 
 // The next tile tier down, as TwosidedSamplesPerTile steps it.
 constexpr uint32_t TwosidedTierDown(uint32_t s) { return (s / 2 > 1) ? s / 2 : 1; }

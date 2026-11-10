@@ -232,7 +232,7 @@ AICORE void IssueTileLoad(__gm__ half* x, uint32_t sample, uint32_t rows, bool w
     Common::MatTileV<S, N, DYNAMIC> x_l1;
     TASSIGN(x_l1, L::XSlot(Slot));
     x_l1.SetValidRow(rows);
-    __gm__ half* x_tile = x + sample * N;
+    __gm__ half* x_tile = x + static_cast<uint64_t>(sample) * static_cast<uint64_t>(N);
 
     Common::GmTileDyn<S, N> x_gm(x_tile);
     TASSIGN(x_gm, x_tile);
@@ -333,7 +333,7 @@ AICORE void OnesidedTile(__gm__ half* y, uint32_t sample, uint32_t rows, bool fr
     TileAcc<float, S, N, DYNAMIC> acc_out;
     TASSIGN(acc_out, L::L0cAcc(Par));
     acc_out.SetValidRow(rows);
-    __gm__ half* y_tile = y + sample * N;
+    __gm__ half* y_tile = y + static_cast<uint64_t>(sample) * static_cast<uint64_t>(N);
     Common::GmTileDyn<S, N> y_gm(y_tile);
     TASSIGN(y_gm, y_tile);
     y_gm.template SetShape<GlobalTensorDim::DIM_3>(rows);
@@ -644,11 +644,9 @@ uint32_t OnesidedBlockDim(uint32_t batch, uint32_t n, uint32_t maxBlockDim)
 // The supported range is the case table's span, so it cannot be widened without adding a
 // tile schedule. The top is a compute crossover, not a capacity limit -- see README.md.
 #define FAST_HADAMARD_ONESIDED_N_CASE(NVal, ...) (NVal),
-constexpr int64_t ONESIDED_NS[] = {FAST_HADAMARD_ONESIDED_CASES(FAST_HADAMARD_ONESIDED_N_CASE)};
+constexpr int64_t MIN_ONESIDED_N = std::min<int64_t>({FAST_HADAMARD_ONESIDED_CASES(FAST_HADAMARD_ONESIDED_N_CASE)});
+constexpr int64_t MAX_ONESIDED_N = std::max<int64_t>({FAST_HADAMARD_ONESIDED_CASES(FAST_HADAMARD_ONESIDED_N_CASE)});
 #undef FAST_HADAMARD_ONESIDED_N_CASE
-
-constexpr int64_t MIN_ONESIDED_N = *std::min_element(std::begin(ONESIDED_NS), std::end(ONESIDED_NS));
-constexpr int64_t MAX_ONESIDED_N = *std::max_element(std::begin(ONESIDED_NS), std::end(ONESIDED_NS));
 
 // The form LoadHadamard reads: the +-H_M pair once H_n stops fitting L0B beside a second slot.
 // A pure function of n, so one operand serves every launch at that n, whatever the batch.
