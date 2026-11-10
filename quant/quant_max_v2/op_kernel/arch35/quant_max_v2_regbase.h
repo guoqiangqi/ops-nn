@@ -776,6 +776,8 @@ private:
     int64_t tileMaxCount_ = 0;
     // 记录 MergeScale 中已预取的第二遍倒序块数。
     int64_t kIssued_ = 0;
+    bool amaxEmitted_ = false;
+    bool yScaleEmitted_ = false;
     // 保留首遍最后一块原始X，第二遍倒序直接消费，避免一次GM重读。
     LocalTensor<T> retainedTail_[3];
     int64_t retainedTailCount_ = 0;
@@ -881,6 +883,13 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
                 }
                 const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
                 Compute<true, false>(tileLen);
+                // 全局结果已就绪；首块量化提交后输出，尝试隐藏第二遍结束后的收尾。
+                if constexpr (IsSameType<T, bfloat16_t>::value) {
+                    if (revStep == 0) {
+                        MergeAmax();
+                        EmitYScale();
+                    }
+                }
                 if (revStep >= outputDelay) {
                     const int64_t previous = i + outputDelay;
                     const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor;
@@ -1101,6 +1110,10 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::MergeAmax()
 {
+    if (amaxEmitted_) {
+        return;
+    }
+    amaxEmitted_ = true;
     if (coreIdx_ >= 1) {
         return;
     }
@@ -1124,6 +1137,10 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::EmitYScale()
 {
+    if (yScaleEmitted_) {
+        return;
+    }
+    yScaleEmitted_ = true;
     // 核 1 写 y_scale，与核 0 转换和写 amax 并行。
     if (coreIdx_ != (actualCoreNum_ > 1 ? 1 : 0)) {
         return;
