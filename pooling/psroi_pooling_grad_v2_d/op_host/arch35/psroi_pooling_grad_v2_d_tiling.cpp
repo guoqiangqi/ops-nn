@@ -152,22 +152,16 @@ static ge::graphStatus ValidateFormat(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context, roisDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
-    const auto& xFormat = xDesc->GetFormat();
-    const auto& roisFormat = roisDesc->GetFormat();
-    const auto& yFormat = yDesc->GetFormat();
+    const auto xFormat = xDesc->GetStorageFormat();
+    const auto roisFormat = roisDesc->GetStorageFormat();
+    const auto yFormat = yDesc->GetStorageFormat();
     const auto validFeatureFormat = [](ge::Format format) {
         return format == ge::FORMAT_ND || format == ge::FORMAT_NCHW;
     };
-    // Check both logical and physical layouts for direct tiling callers as well as GE.
-    // ND and NCHW share the contiguous four-dimensional layout used by this kernel.
-    OP_CHECK_IF(roisFormat.GetOriginFormat() != ge::FORMAT_ND ||
-                    roisFormat.GetStorageFormat() != ge::FORMAT_ND ||
-                    !validFeatureFormat(xFormat.GetOriginFormat()) ||
-                    !validFeatureFormat(xFormat.GetStorageFormat()) ||
-                    xFormat.GetOriginFormat() != yFormat.GetOriginFormat() ||
-                    xFormat.GetStorageFormat() != yFormat.GetStorageFormat(),
-                OP_LOGE(context, "PSROIPoolingGradV2D: rois origin/storage formats must be ND; "
-                                 "x and y must have matching origin and storage formats, each ND or NCHW"),
+    // Validate the physical layout used by GetStorageShape() and kernel indexing.
+    OP_CHECK_IF(roisFormat != ge::FORMAT_ND || !validFeatureFormat(xFormat) || xFormat != yFormat,
+                OP_LOGE(context, "PSROIPoolingGradV2D: rois storage format must be ND; "
+                                 "x and y must have the same storage format, either ND or NCHW"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

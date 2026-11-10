@@ -223,7 +223,7 @@ TEST_F(PSROIPoolingGradV2DTiling, EmptyBatchAndEmptyRois)
     EXPECT_GT(data.needCoreNum, 0U);
 }
 
-TEST_F(PSROIPoolingGradV2DTiling, AcceptsRegisteredFormatsAndContiguousStorage)
+TEST_F(PSROIPoolingGradV2DTiling, AcceptsRegisteredStorageFormats)
 {
     TilingCase c;
     Run(c, ge::GRAPH_SUCCESS);
@@ -231,34 +231,36 @@ TEST_F(PSROIPoolingGradV2DTiling, AcceptsRegisteredFormatsAndContiguousStorage)
     Run(c, ge::GRAPH_SUCCESS);
     c.formats[0] = c.formats[2] = {ge::FORMAT_NCHW, ge::FORMAT_ND};
     Run(c, ge::GRAPH_SUCCESS);
+    // Origin metadata does not change the storage layout checked by tiling.
+    for (const size_t index : {0U, 2U}) {
+        c = TilingCase{};
+        c.formats[index].origin = ge::FORMAT_NCHW;
+        Run(c, ge::GRAPH_SUCCESS);
+    }
 }
 
-TEST_F(PSROIPoolingGradV2DTiling, RejectsMixedFeatureFormatsInBothDirections)
+TEST_F(PSROIPoolingGradV2DTiling, RejectsMixedFeatureStorageFormatsInBothDirections)
 {
     for (const size_t index : {0U, 2U}) {
         TilingCase c;
-        c.formats[index].origin = ge::FORMAT_NCHW;
-        Run(c, ge::GRAPH_FAILED);
-        c = TilingCase{};
         c.formats[index].storage = ge::FORMAT_NCHW;
         Run(c, ge::GRAPH_FAILED);
     }
 }
 
-TEST_F(PSROIPoolingGradV2DTiling, RejectsUnsupportedOriginAndStorageFormats)
+TEST_F(PSROIPoolingGradV2DTiling, RejectsUnsupportedStorageFormats)
 {
     for (const ge::Format invalidFormat : {ge::FORMAT_NHWC, ge::FORMAT_NC1HWC0}) {
         TilingCase c;
-        c.formats[0].origin = c.formats[2].origin = invalidFormat;
-        Run(c, ge::GRAPH_FAILED);
-        c = TilingCase{};
         c.formats[0].storage = c.formats[2].storage = invalidFormat;
         Run(c, ge::GRAPH_FAILED);
+        for (const size_t index : {0U, 2U}) {
+            c = TilingCase{};
+            c.formats[index].storage = invalidFormat;
+            Run(c, ge::GRAPH_FAILED);
+        }
     }
     TilingCase c;
-    c.formats[1].origin = ge::FORMAT_NCHW;
-    Run(c, ge::GRAPH_FAILED);
-    c = TilingCase{};
     c.formats[1].storage = ge::FORMAT_NCHW;
     Run(c, ge::GRAPH_FAILED);
 }
