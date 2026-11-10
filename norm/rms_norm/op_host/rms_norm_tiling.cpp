@@ -293,6 +293,11 @@ bool CalMixDtypeTiling(uint32_t& modeKey, uint64_t& rowFactor, uint64_t& ubFacto
 
 static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
 {
+    const size_t rstdDimNum = context->GetOutputShape(1)->GetStorageShape().GetDimNum();
+    OP_TILING_CHECK(rstdDimNum > MAX_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "rstd", std::to_string(rstdDimNum).c_str(),
+                                                 "not greater than 8"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!CheckInputShape4RmsNorm(context), OP_LOGE(context, "Input shape invalid."),
                     return ge::GRAPH_FAILED);
     bool isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
