@@ -74,12 +74,32 @@ inline void CalcWeight5HDUbTiling(uint64_t kernelHxkernelW, uint64_t orgCi, uint
     // kdSplit 上界 = chunk 的深度片数 dk_sub = kBL1/(cinAlign×hw)——除数用 k0 对齐的 cinAlign
     //（kBL1Range 的整除口径；fp32 下若误用 16 对齐的 cinSplit，kBL1=cinAlign×hw 的整除项会除成 0 白白回退）
     uint64_t kdSplit = kBL1 / (AlignB(orgCi, k0) * kernelHxkernelW);
-    while (cinSplit * kdSplit * alignHwByte > halfUb) {
+    // 修复：kBL1 < cinAlign×hw（L1 chunk 装不下整 cin 的单个 d 片）时 kdSplit=0——原代码下方除法除零
+    // → SIGFPE（fp16_ci2048_kd4 / bi_ci2048_kd2 实测）。此时走 case1（子 d 片 chunk：chunk = 单 dk
+    // 片内的连续 ci 段，kernel 侧 SetParams/ConvertChunk 双形态分解已支持）。case1 放行约束：kBL1 须为
+    // hw×groupAlign 整倍数——chunk 边界落在 c1 tile 列边界（CopyOut 整 tile 搬运）与 16 通道转置组
+    // 边界上（8bit 档 groupAlign=32=c1 宽，16/32bit 档=16=转置组宽）；不满足则回退非 5HD
+    //（buK/buN 保持调用方默认 0，tilingKey 反推 CLOSE）。
+    if (kdSplit == 0) {
+        if (kBL1 % (kernelHxkernelW * groupAlign) != 0) {
+            return;
+        }
+        kdSplit = 1;  // 单 dk 片起搜：靠 while 缩 cinSplit 把 UB pass 装进 chunk（chunk-fit 约束已有）
+    }
+    // 修复：显式保证 UB pass 覆盖（cinSplit×kdSplit×hw，与 kBL1 同行单位——全部已验证用例该校验
+    // 恰为整块相等，见 k222/ci256/kd8/ci512/ci768/hif8_ci1024/ci1024_kd4）不超过 L1 chunk（kBL1）。
+    // 原代码仅在"cin 完整"时由 kdSplit 初值隐式满足；kdSplit 钳 1 后必须显式约束，否则 AIV 单 pass 越出 chunk。
+    while (cinSplit * kdSplit * alignHwByte > halfUb || cinSplit * kdSplit * kernelHxkernelW > kBL1) {
         if (kdSplit > 1) {
             kdSplit--;  // case2：先缩 kd（cin 保持完整）
         } else {
             cinSplit = cinSplit >= cinSplitStep ? cinSplit - cinSplitStep : 0;  // case1：kd 已 1，缩 cin
         }
+    }
+    // 修复：收缩到底（连单个 16/32 通道组都装不下 chunk——UB 侧门控已排除，仅防御病态小 kBL1）时
+    // 直接返回：buK/buN 保持调用方默认 0（tilingKey 反推 CLOSE，回退非 5HD），并跳过下方除法杜绝除零。
+    if (cinSplit == 0) {
+        return;
     }
 
     // 2) N 方向（cout）独立搜：每个 vec 核负责的 cout 数（bUbNStep），

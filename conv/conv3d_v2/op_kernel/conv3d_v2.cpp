@@ -116,6 +116,24 @@ __global__ __aicore__ void conv3dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     REGISTER_TILING_DEFAULT(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2);
     GET_TILING_DATA(tilingData, tiling);
 
+    // Weight 5HD（WeightUbTrans=OPEN）满核启动下 tiles < blockDim 的 block 为空 AIC：无任何计算
+    // 任务，但主线 Init/迭代骨架在空核上的队列簿记存在缺陷（errcode 271：空核 × bias × 每块内层
+    // d 迭代≥3，conv3dv2_w5hd_{bf16,fp16,hif8}_k222_bias 与 hif8_c65 实测；hif8 quant-class Intf
+    // 在 4352 变体同样触发）。空核 AIC 整体跳过 conv 体——baseConv3d 不构造，无未初始化队列的
+    // 析构问题；AIV 半边不受影响（5HD 转换/barrier 按 AIV 自身判定，空块 AIV 本就跳过 mode-2）。
+    // 非 5HD 变体 constexpr 剔除、字节不变；非 5HD 恒有 blockDim==tiles，gate 逻辑上亦不触发。
+    // numBlocks 与 conv3d_v2_weight_5hd_impl.h 空核门控同公式（hoDim 口径）；==0 时不开 gate
+    //（5HD 不与 mSplit 共存的既有假设，退化现状而非全跳）。
+    if constexpr (WeightUbTrans == CONV_WEIGHT_UB_TRANS_OPEN) {
+        if ASCEND_IS_AIC {
+            const uint64_t numBlocks = static_cast<uint64_t>(tilingData.batchDim) * tilingData.doDim *
+                                       tilingData.hoDim * tilingData.nDim * tilingData.groupDim;
+            if (numBlocks > 0 && static_cast<uint64_t>(GetBlockIdx()) >= numBlocks) {
+                return;
+            }
+        }
+    }
+
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y)
     using fmapType = ConvType<TPosition::GM, fmapFormat, DTYPE_X>;
     using weightType = ConvType<TPosition::GM, filterFormat, DTYPE_FILTER>;
