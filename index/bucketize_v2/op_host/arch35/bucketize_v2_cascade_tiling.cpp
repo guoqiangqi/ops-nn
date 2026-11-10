@@ -35,11 +35,13 @@ using namespace BucketizeV2;
 bool BucketizeV2CascadeTiling::IsCapable()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo == nullptr ||
-        platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() == NpuArch::DAV_RESV) {
+    if (platformInfo == nullptr) {
         return true;
     }
     auto curNpuArch = platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
+    if (curNpuArch == NpuArch::DAV_RESV) {
+        return true;
+    }
     if (!Ops::NN::OpTiling::IsSimtSupportedNpuArch(curNpuArch)) {
         return false;
     }
