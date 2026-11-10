@@ -41,18 +41,19 @@ is ND.
 *@li slot_mapping: A 1-D input tensor. When spec_token and accepted_num are None, length equal to num_seqs. When
 spec_token and accepted_num are NOT None, length equal to num_seqs * (spec_num + 1). Must be int64 type. Must be int64
 type. Format is ND.
-*@li block_tables: When spec_token and accepted_num are None, A 1-D input tensor, and length equal to num_seqs. When
-spec_token and accepted_num are NOT None, A 2-D input tensor, the first dim equal to num_seqs and the second dim equal
-to spec_num+1. Must be int64 type. Format is ND.
+*@li block_tables: A 2-D input tensor. The first dim equal to num_seqs. The second dim is the block table stride
+* (block tables capacity per sequence), which must be a positive integer; callers must guarantee the stride covers
+* the max block index over all sequences, i.e. max(seq_lens) / block_size < stride. The same 2-D shape contract
+* applies with or without spec_token and accepted_num. Must be int64 type. Format is ND.
 *@li spec_token: A 2-D optional input tensor, which the first dim equal to num_seqs and the second dim equal to
 spec_num. Must be int64 type. Format is ND.
 *@li accepted_num: A 1-D optional input tensor, and length equal to num_seqs. Must be int64 type. Format is ND. \n
 
 *@par Attributes:
-*@li num_seqs: A required Int, which equal to the length of input_tokens, input_positions, seq_lens,
-* slot_mapping and block_tables. The value of it must bigger than 0.
-*@li num_queries: A required Int, which equal to the length of sampled_token_ids's first dim.
-* The value of it must bigger than 0.
+*@li num_seqs: A required Int, which is a positive integer smaller than 200000000. When spec_token and accepted_num
+* are None, it equals the length of input_tokens, input_positions, seq_lens and slot_mapping, and must be greater
+* than num_queries. When spec_token and accepted_num are NOT None, it equals num_queries.
+*@li num_queries: A required Int, which is a positive integer, equal to the first dim of sampled_token_ids.
 *@li block_size: A required Int, which means the basic block length of each block. The value of it must bigger than 0.
 \n
 

@@ -46,6 +46,7 @@ private:
     int64_t num_seqs;
     int64_t num_queries;
     int64_t block_size;
+    int64_t per_core_queries;
 };
 
 template <typename T>
@@ -66,6 +67,7 @@ __aicore__ inline void KernelAdvanceStep<T>::Init(GM_ADDR input_tokens, GM_ADDR 
     num_seqs = tilingData->numSeqs;
     num_queries = tilingData->numQueries;
     block_size = tilingData->blockSize;
+    per_core_queries = tilingData->perCoreSeqs;
 }
 
 template <typename T>
@@ -81,8 +83,24 @@ __aicore__ inline void KernelAdvanceStep<T>::Process()
         }
     }
 
-    // The legacy tiling launches one core to advance all queries.
-    for (int64_t index = 0; index < num_queries; ++index) {
+    // 更新 [0, numQueries) 的 query 行（REQUIREMENTS §4.1 公式），多核分块切分：核 b 处理
+    // [b*perCoreQueries, min((b+1)*perCoreQueries, numQueries))，各核行区间连续且之并为全量。
+    // perCoreQueries 来自 tiling（多核时 CeilDiv(numQueries, aivNum)、单核时 = numQueries）。
+    // blockTables 查表下标由 GM 数据值（seqLens）驱动，host 侧无法校验：契约要求
+    // max(seqLens)/blockSize < blockTablesStride（查表下标落在张量内）；契约外输入
+    // （越上界或负值）防御性不读 GM、查表值取 0——与 V2 路径 A5 防护"越界写 0"
+    // 语义一致（advance_step_spec.h GatherRowsScalar，包络为张量全长）。
+    // 查表公式与 V2 及 issue #6573 修正对齐：物理块号按平坦下标 stride*i + pos/blockSize 读取。
+    const int64_t btNumel = num_seqs * block_tables_stride;
+    const int64_t rowStart = blockIdx * per_core_queries;
+    if (rowStart >= num_queries) {
+        return;
+    }
+    int64_t rowEnd = rowStart + per_core_queries;
+    if (rowEnd > num_queries) {
+        rowEnd = num_queries;
+    }
+    for (int64_t index = rowStart; index < rowEnd; index++) {
         // Update input_tokens
         input_tokens_ptr.SetValue(index, sampled_token_ids_ptr.GetValue(index));
 
@@ -97,7 +115,11 @@ __aicore__ inline void KernelAdvanceStep<T>::Process()
         int64_t block_index = next_input_pos / block_size; // 第几个q块
         int64_t block_offset = next_input_pos % block_size;
 
-        int64_t physical_block = block_tables_ptr.GetValue(block_tables_stride * index + block_index);
+        int64_t physical_block = 0;
+        const int64_t flatIdx = block_tables_stride * index + block_index;
+        if (flatIdx >= 0 && flatIdx < btNumel) {
+            physical_block = block_tables_ptr.GetValue(flatIdx);
+        }
         int64_t slot_num = physical_block * block_size + block_offset;
         // Update slot_mapping
         slot_mapping_ptr.SetValue(index, slot_num);
