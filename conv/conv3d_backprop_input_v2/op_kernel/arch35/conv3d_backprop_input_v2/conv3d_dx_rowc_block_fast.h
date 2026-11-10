@@ -271,6 +271,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 self->ctx.load3d_.mStartPt = savedMStartPt;
                 self->ctx.load3d_.mExtension = savedMExtension;
                 self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
+                // [fix] snapshot fmatrix is invalid here (overwritten by the next
+                // round of arming before consumption); Phase 1 already computed
+                // this block's own fmatrix, so recompute to undo the clobber.
+                uint32_t woExpandCur = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+                Convolution3DBackpropFunc::CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, woExpandCur);
             } else {
                 IssueA1LoadFast<Intf>(self, kp[0].srcAOff, kp[0].coutSizeA, dn2NzA, dstAOff, needZeroInit);
             }
