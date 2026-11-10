@@ -289,6 +289,9 @@ bool CheckOffsetXAndOffsetW(const char* opName, const gert::TilingContext* conte
 bool CheckTranspose(const char* opName, const gert::TilingContext* context);
 bool CheckBiasParams(gert::TilingContext* context, const OtherParams& otherParams);
 void SetInitOutput(Conv3dBpInputV2RunInfo& runInfoV2, const optiling::OpTypeV2 opType, const OtherParams& otherParams);
+// arch35 DX 输出覆盖性精确判定：返回 true 表示存在无写者的输出位置（或无法确定）
+bool HasOutputCoverageHole(const Conv3dBpInputV2RunInfo& runInfoV2, const OtherParams& otherParams, bool& certain);
+void SetInitOutputArch35(Conv3dBpInputV2RunInfo& runInfoV2, const OtherParams& otherParams);
 
 } // namespace Conv
 } // namespace NN

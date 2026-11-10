@@ -315,17 +315,21 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
     uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo * runInfo_.dedy_w * runInfo_.stride_w *
                          blockSize_;
     uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * tilingRunInfo_.lenHkWkC0 * minBaseN;
+    // arch35 DX 的 initOutputFlag 由 SetRunInfoToV2 的覆盖性精确判定给出，此处不再覆盖
+    const bool preciseInitOutput = UseArch35OutputCoverage(context_, opType_);
     if ((minA1Size + minB1Size) <= platformInfo_.l1_size && runInfo_.backprop_pad_l <= PAD_DIM_UP &&
         bpPadRight <= PAD_DIM_UP && runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP &&
         runInfo_.dilation_h <= PAD_DIM_UP && runInfo_.dilation_w <= PAD_DIM_UP) {
         tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
-        if (runInfo_.stride_d > runInfo_.kernel_d) {
+        if (!preciseInitOutput && runInfo_.stride_d > runInfo_.kernel_d) {
             runInfo_.initOutputFlag = 1; // 存在跳过场景，默认开启清零
         }
         return ge::GRAPH_SUCCESS;
     }
 
-    runInfo_.initOutputFlag = 1; // 存在跳过场景，默认开启清零
+    if (!preciseInitOutput) {
+        runInfo_.initOutputFlag = 1; // 存在跳过场景，默认开启清零
+    }
     minB1Size /= runInfo_.kernel_h;
     curHo = CalFmapH(minBaseM, true);
     minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo * runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
@@ -1020,7 +1024,10 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit(uint64_t baselineCritical
     tilingRunInfo_.kValue = static_cast<uint64_t>(runInfo_.dedy_cout1_g) * tilingRunInfo_.lenHkWkC0;
     tilingRunInfo_.enableSplitK = 0;
     tilingRunInfo_.useUbAccumForSplitK = false;
-    runInfo_.initOutputFlag = 0;
+    // localW 准入不约束 stride_d 与 kernel_d，arch35 DX 沿用覆盖性精确判定，避免 stride_d > kernel_d 时漏清零
+    if (!UseArch35OutputCoverage(context_, opType_)) {
+        runInfo_.initOutputFlag = 0;
+    }
 
     L0TilingParams l0Params;
     L1TilingParams l1Params;
@@ -1331,9 +1338,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_polyphaseDense(0);
     dxt.set_polyphaseDualAiv(0);
     dxt.set_polyphaseBulkFilter(0);
-    if (enableLocalWSplit_ || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
-        dxt.set_initOutputFlag(runInfo_.initOutputFlag);
-    }
+    dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     dxt.set_isBiasFullLoad(l1Params.isBiasFullLoad);
 }
 
