@@ -250,46 +250,32 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t
         }
     }
 
-    // y 整行同值 = CE * FW
+    // Combine low cross terms before the final rounding; retain ordinary nonfinite products.
     AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
-    // Diagnostic candidate: recover the rounded high-product residual.
-    AscendC::Muls(redTmp, rowVal, -1.0f, static_cast<int32_t>(rows));
-    AscendC::Muls(ceBuf, fwAcc, 1.0f, static_cast<int32_t>(rows));
-    AscendC::FusedMulAdd(ceBuf, ceAcc, redTmp, static_cast<int32_t>(rows));
-    AscendC::Mul(redTmp, ceLo, fwAcc, static_cast<int32_t>(rows));
-    AscendC::Add(ceBuf, ceBuf, redTmp, static_cast<int32_t>(rows));
-    AscendC::Mul(redTmp, fwLo, ceAcc, static_cast<int32_t>(rows));
-    AscendC::Add(ceBuf, ceBuf, redTmp, static_cast<int32_t>(rows));
-    AscendC::Add(rowVal, rowVal, ceBuf, static_cast<int32_t>(rows));
-
-    // Preserve IEEE results of the ordinary product when compensation is nonfinite.
-    AscendC::Mul(redTmp, ceAcc, fwAcc, static_cast<int32_t>(rows));
-    __ubuf__ float* outPtr = (__ubuf__ float*)rowVal.GetPhyAddr();
-    __ubuf__ float* basePtr = (__ubuf__ float*)redTmp.GetPhyAddr();
-    __ubuf__ float* ceLowPtr = (__ubuf__ float*)ceLo.GetPhyAddr();
-    __ubuf__ float* fwLowPtr = (__ubuf__ float*)fwLo.GetPhyAddr();
-    uint16_t guardRepeats = static_cast<uint16_t>((rows + VL_FP32 - 1) / VL_FP32);
-    uint32_t guardRemaining = static_cast<uint32_t>(rows);
+    AscendC::Mul(ceBuf, ceLo, fwAcc, static_cast<int32_t>(rows));
+    AscendC::Mul(fwBuf, fwLo, ceAcc, static_cast<int32_t>(rows));
+    AscendC::Add(ceBuf, ceBuf, fwBuf, static_cast<int32_t>(rows));
+    __ubuf__ float* output = (__ubuf__ float*)rowVal.GetPhyAddr();
+    __ubuf__ float* correction = (__ubuf__ float*)ceBuf.GetPhyAddr();
+    uint16_t repeats = static_cast<uint16_t>((rows + VL_FP32 - 1) / VL_FP32);
+    uint32_t remaining = static_cast<uint32_t>(rows);
     __VEC_SCOPE__
     {
-        RegTensor<float> resultReg, baseReg, lowReg, absReg;
-        MaskReg finiteMask;
-        for (uint16_t i = 0; i < guardRepeats; ++i) {
-            MaskReg active = AscendC::Reg::UpdateMask<float>(guardRemaining);
-            AscendC::Reg::LoadAlign(resultReg, outPtr + i * VL_FP32);
-            AscendC::Reg::LoadAlign(baseReg, basePtr + i * VL_FP32);
-            AscendC::Reg::Abs(absReg, baseReg, active);
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finiteMask, absReg, 3.4028234663852886e38f, active);
-            AscendC::Reg::Select(resultReg, resultReg, baseReg, finiteMask);
-            AscendC::Reg::LoadAlign(lowReg, ceLowPtr + i * VL_FP32);
-            AscendC::Reg::Abs(absReg, lowReg, active);
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finiteMask, absReg, 3.4028234663852886e38f, active);
-            AscendC::Reg::Select(resultReg, resultReg, baseReg, finiteMask);
-            AscendC::Reg::LoadAlign(lowReg, fwLowPtr + i * VL_FP32);
-            AscendC::Reg::Abs(absReg, lowReg, active);
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finiteMask, absReg, 3.4028234663852886e38f, active);
-            AscendC::Reg::Select(resultReg, resultReg, baseReg, finiteMask);
-            AscendC::Reg::StoreAlign(outPtr + i * VL_FP32, resultReg, active);
+        RegTensor<float> base, low, result, absValue, zero;
+        MaskReg finite;
+        AscendC::Reg::Duplicate(zero, 0.0f);
+        for (uint16_t i = 0; i < repeats; ++i) {
+            MaskReg active = AscendC::Reg::UpdateMask<float>(remaining);
+            AscendC::Reg::LoadAlign(base, output + i * VL_FP32);
+            AscendC::Reg::LoadAlign(low, correction + i * VL_FP32);
+            AscendC::Reg::Abs(absValue, low, active);
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finite, absValue, 3.4028234663852886e38f, active);
+            AscendC::Reg::Select(low, low, zero, finite);
+            AscendC::Reg::Add(result, base, low, active);
+            AscendC::Reg::Abs(absValue, base, active);
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finite, absValue, 3.4028234663852886e38f, active);
+            AscendC::Reg::Select(result, result, base, finite);
+            AscendC::Reg::StoreAlign(output + i * VL_FP32, result, active);
         }
     }
 
