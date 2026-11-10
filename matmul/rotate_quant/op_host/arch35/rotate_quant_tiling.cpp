@@ -798,7 +798,10 @@ ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 
 ge::graphStatus RotateQuantAptTiling::PostTiling()
 {
-    context_->SetBlockDim(inputParams_.realCoreNum);
+    // Temporary single-pair control-flow probe: preserve the selected tile/workspace geometry,
+    // but launch only one AIC and its two AIVs for ordinary dual-AIV mode.
+    const bool singlePairProbe = !inputParams_.groupMode && tilingData_.aivNumRatio == AIC_AIV_RATIO_950;
+    context_->SetBlockDim(singlePairProbe ? 1U : inputParams_.realCoreNum);
     context_->SetScheduleMode(SCHEDULE_MODE_STATIC);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void*>(&tilingData_), tilingDataSize_);

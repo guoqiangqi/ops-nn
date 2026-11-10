@@ -62,6 +62,7 @@ __aicore__ inline void RotateQuantTbmmKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM_
     params.mmadParams.kL0 = tilingData.baseK;
     params.mmadParams.l1Stages = 2;
     params.mmadParams.l0cStages = 2;
+    // Experiment 3D: retain both AIV consumers for the full-tile Split-M region copy.
     params.mmadParams.splitM = L0COutModel == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
     params.mmadParams.ubDB = 1;
     params.epiloguePipeline = {tilingData.ubStageCount, BlockEpilogue::WorkspaceBytes(tilingData.mL1)};
