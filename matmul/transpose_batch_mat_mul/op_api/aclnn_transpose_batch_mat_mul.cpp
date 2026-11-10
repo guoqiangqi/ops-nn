@@ -191,21 +191,6 @@ static bool CheckPermLimit(const aclIntArray* perm_x1, const aclIntArray* perm_x
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y should be [1, 0, 2] or [0, 1, 2].");
         return false;
     }
-    // perm_y=[0,1,2](bmn输出)仅3510系列tensor-api支持
-    auto isBatchFirstY = ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
-    if (isBatchFirstY && !IsNpuArch3510Series()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "the perm of y [0, 1, 2] is only supported on 3510 series npu arch, current arch is [%d].",
-                static_cast<int>(op::GetCurrentPlatformInfo().GetCurNpuArch()));
-        return false;
-    }
-    // perm_x2=[1,0,2](kbn批次居中自然B)仅3510系列tensor-api支持
-    if (x2_kbn_support && !IsNpuArch3510Series()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "the perm of x2 [1, 0, 2] is only supported on 3510 series npu arch, current arch is [%d].",
-                static_cast<int>(op::GetCurrentPlatformInfo().GetCurNpuArch()));
-        return false;
-    }
     return true;
 }
 } // namespace
@@ -216,18 +201,6 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
 {
     if (!CheckPermLimit(perm_x1, perm_x2, perm_y)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm is invalid.");
-        return false;
-    }
-    // bmn输出(perm_y=[0,1,2])与scale/batchSplitFactor互斥
-    auto isBatchFirstY = ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
-    if (isBatchFirstY && (scale != nullptr || batch_split_factor != 1)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y [0, 1, 2] is exclusive with scale or batchSplitFactor.");
-        return false;
-    }
-    // kbn(perm_x2=[1,0,2])仅ND布局支持, NZ权重场景保持perm_x2=[0,1,2]/[0,2,1]
-    auto isKbnX2 = ((*perm_x2)[0] == 1 && (*perm_x2)[1] == 0 && (*perm_x2)[2] == 2);
-    if (isKbnX2 && x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 [1, 0, 2] is exclusive with FRACTAL_NZ format of x2.");
         return false;
     }
     op::Shape x1Shape = x1->GetViewShape();
@@ -294,23 +267,51 @@ static inline bool CheckNzStorageShape(const aclTensor* x2)
     return true;
 }
 
-inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale, aclTensor* out,
-                                      const aclIntArray* perm_x1, const aclIntArray* perm_x2, const aclIntArray* perm_y,
-                                      int8_t cubeMathType, int32_t batch_split_factor)
+inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                                      const aclTensor* scale, aclTensor* out, const aclIntArray* perm_x1,
+                                      const aclIntArray* perm_x2, const aclIntArray* perm_y, int8_t cubeMathType,
+                                      int32_t batch_split_factor)
 {
     CHECK_RET(CheckNotNull(x1, x2, out, perm_x1, perm_x2, perm_y), ACLNN_ERR_PARAM_NULLPTR);
+    // perm必须为3维
+    if (perm_x1->Size() != EXPECTED_DIM || perm_x2->Size() != EXPECTED_DIM || perm_y->Size() != EXPECTED_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The perm parameter must be three-dimensional.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    // 新增功能先校验芯片能力，再校验对应的布局、shape和dtype。
+    const auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    const bool is3510Series = IsNpuArch3510Series();
+    const bool isBatchFirstY = ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
+    const bool isKbnX2 = ((*perm_x2)[0] == 1 && (*perm_x2)[1] == 0 && (*perm_x2)[2] == 2);
+    if (bias != nullptr && npuArch != NpuArch::DAV_3510) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias is only supported on DAV_3510.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (!is3510Series && (isBatchFirstY || isKbnX2)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "bmn output and kbn input are only supported on 3510 series npu arch, "
+                "current arch is [%d].",
+                static_cast<int>(npuArch));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // x1,x2必须为3维
     if ((x1->GetViewShape().GetDimNum() != EXPECTED_DIM) || (x2->GetViewShape().GetDimNum() != EXPECTED_DIM)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dims of the two inputs should be 3, now they are %s and %s",
                 op::ToString(x1->GetViewShape()).GetString(), op::ToString(x2->GetViewShape()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    // perm必须为3维
-    if (perm_x1->Size() != EXPECTED_DIM || perm_x2->Size() != EXPECTED_DIM || perm_y->Size() != EXPECTED_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The perm parameter must be three-dimensional.");
+    // bmn输出(perm_y=[0,1,2])与scale/batchSplitFactor互斥
+    if (isBatchFirstY && (scale != nullptr || batch_split_factor != 1)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y [0, 1, 2] is exclusive with scale or batchSplitFactor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (IsNpuArch3510Series() && cubeMathType == -1) {
+    // kbn(perm_x2=[1,0,2])仅ND布局支持, NZ权重场景保持perm_x2=[0,1,2]/[0,2,1]
+    if (isKbnX2 && x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 [1, 0, 2] is exclusive with FRACTAL_NZ format of x2.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (is3510Series && cubeMathType == -1) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnTransposeBatchMatMulGetWorkspaceSize", "cubeMathType",
             Ops::NN::FormatString("%d", cubeMathType).c_str(),
@@ -346,34 +347,25 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
     if (x2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
         CHECK_RET(CheckNzStorageShape(x2), ACLNN_ERR_PARAM_INVALID);
     }
-    return ACLNN_SUCCESS;
-}
 
-static bool CheckBias(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclIntArray* permX2)
-{
-    if (bias == nullptr) {
-        return true;
+    if (bias != nullptr) {
+        const auto& shape = bias->GetViewShape();
+        const int64_t n = x2->GetViewShape().GetDim((*perm_x2)[2]);
+        if (!((shape.GetDimNum() == 1 && shape.GetDim(0) == n) ||
+              (shape.GetDimNum() == 2 && shape.GetDim(0) == 1 && shape.GetDim(1) == n))) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias shape must be (N,) or (1,N).");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must use ND format.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (bias->GetDataType() != x1->GetDataType() && bias->GetDataType() != DataType::DT_FLOAT) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias dtype must match x1 or be float32.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
     }
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias is only supported on DAV_3510.");
-        return false;
-    }
-    const auto& shape = bias->GetViewShape();
-    const int64_t n = x2->GetViewShape().GetDim((*permX2)[2]);
-    if (!((shape.GetDimNum() == 1 && shape.GetDim(0) == n) ||
-          (shape.GetDimNum() == 2 && shape.GetDim(0) == 1 && shape.GetDim(1) == n))) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias shape must be (N,) or (1,N).");
-        return false;
-    }
-    if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must use ND format.");
-        return false;
-    }
-    if (bias->GetDataType() != x1->GetDataType() && bias->GetDataType() != DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias dtype must match x1 or be float32.");
-        return false;
-    }
-    return true;
+    return ACLNN_SUCCESS;
 }
 
 static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
@@ -483,7 +475,7 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
     cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     // 入参检查
-    auto ret = CheckParams(x1, x2, scale, out, permX1, permX2, permY, cubeMathType, batchSplitFactor);
+    auto ret = CheckParams(x1, x2, bias, scale, out, permX1, permX2, permY, cubeMathType, batchSplitFactor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 空tensor 处理
@@ -491,8 +483,6 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnTransposeBatchMatMul does not support empty tensor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-
-    CHECK_RET(CheckBias(x1, x2, bias, permX2), ACLNN_ERR_PARAM_INVALID);
 
     // 构建matmul计算图
     const aclTensor* tbmmOut = nullptr;
@@ -541,7 +531,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize(const aclTensor* x
     cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     // 入参检查
-    auto ret = CheckParams(x1, x2, scale, out, permX1, permX2, permY, cubeMathType, batchSplitFactor);
+    auto ret = CheckParams(x1, x2, bias, scale, out, permX1, permX2, permY, cubeMathType, batchSplitFactor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // x2 format must be NZ
@@ -556,8 +546,6 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize(const aclTensor* x
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnTransposeBatchMatMulWeightNz does not support empty tensor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-
-    CHECK_RET(CheckBias(x1, x2, bias, permX2), ACLNN_ERR_PARAM_INVALID);
 
     // 构建matmul计算图
     const aclTensor* tbmmOut = nullptr;
