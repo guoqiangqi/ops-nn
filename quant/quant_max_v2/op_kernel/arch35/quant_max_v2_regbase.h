@@ -777,8 +777,8 @@ private:
     // 记录 MergeScale 中已预取的第二遍倒序块数。
     int64_t kIssued_ = 0;
     // 保留首遍最后一块原始X，第二遍倒序直接消费，避免一次GM重读。
-    LocalTensor<T> retainedTail_;
-    bool retainedTailValid_ = false;
+    LocalTensor<T> retainedTail_[3];
+    int64_t retainedTailCount_ = 0;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -960,9 +960,8 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
     LocalTensor<T> xLocal;
     if constexpr (WriteY && IsSameType<T, bfloat16_t>::value) {
-        if (retainedTailValid_) {
-            xLocal = retainedTail_;
-            retainedTailValid_ = false;
+        if (retainedTailCount_ > 0) {
+            xLocal = retainedTail_[--retainedTailCount_];
         } else {
             xLocal = inQueueX_.template DeQue<T>();
         }
@@ -1012,9 +1011,8 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
         static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vlB16);
 
     ++tileMaxCount_;
-    if (tileMaxCount_ == tileCount_) {
-        retainedTail_ = xLocal;
-        retainedTailValid_ = true;
+    if (tileMaxCount_ + 3 > tileCount_) {
+        retainedTail_[retainedTailCount_++] = xLocal;
     } else {
         inQueueX_.FreeTensor(xLocal);
     }
@@ -1074,7 +1072,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
         const int64_t loopTailN2 = loopTail_;
         const int64_t tileCountN2 = tileCount_;
         constexpr int64_t kPrefetchDepth = BUFFER_NUM - 1;
-        kIssued_ = retainedTailValid_ ? 1 : 0;
+        kIssued_ = retainedTailCount_;
         for (int64_t s = kIssued_; s < tileCountN2 && s < kPrefetchDepth; ++s) {
             const int64_t seedIdx = tileCountN2 - 1 - s;
             const int64_t seedLen = (seedIdx == loopNumN2 && loopTailN2 != 0) ? loopTailN2 : ubFactor_;
