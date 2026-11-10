@@ -9,7 +9,7 @@
 """Single-launch AW1 MLA prolog with runtime token and core counts.
 
 The kernel consumes physical FP8 NZ weights directly.  Its MXFP8 matrix
-multiplications use declarative depth-2 L1/L0 ring buffers, so CANNBotDSL derives
+multiplications use bounded L1/L0 ring buffers, so CANNBotDSL derives
 the double-buffer schedule without manual buffer transactions.  C0 produces
 BF16 Q/KV; C1 produces per-token-head FP8 Q plus ``descale_q`` and per-tensor
 FP8 KV.  Each AOT specialization completes in one MixKernel and writes KV
@@ -54,7 +54,6 @@ from cannbotdsl.ops.sync import (
     cube_sync_block_arrive,
     cube_sync_notify,
     cube_sync_wait,
-    global_sync_all,
     vec_sync_all,
     vec_sync_block_arrive,
     vec_sync_block_wait,
@@ -269,7 +268,7 @@ class _MlaKvEpilogMxfp8Unit:
         self.output_channel = RingBuffer(
             MemLoc.UB,
             Float8E4M3FN,
-            make_layout((FEATURES // 32, 32)),
+            make_layout((1, FEATURES)),
             depth=output_depth,
         )
         self.scale_ub = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 8)))
@@ -961,7 +960,7 @@ def _o11_front_sync_aic_to_aiv(drain_vec=True):
     """Three-phase Mix barrier without the redundant AIV all-core phase."""
     # Drain every producer before publishing readiness.  AIVs funnel through
     # their paired AIC, the 32 AICs meet once, and each AIC wakes its two
-    # local AIVs.  The omitted AIV-to-AIV meeting in global_sync_all() cannot
+    # local AIVs.  The omitted AIV-to-AIV meeting in _o11_front_sync_aic_to_aiv() cannot
     # add ordering here because all AIVs are already held by the funnel.
     cube_sync_all()
     if drain_vec:
@@ -970,7 +969,7 @@ def _o11_front_sync_aic_to_aiv(drain_vec=True):
     _sync_ops.cube_sync_block_wait(_sync_ops.PIPE.S, 0, mode=2)
     cube_sync_block_arrive(_sync_ops.PIPE.FIXPIPE, 1, mode=0)
     _sync_ops.cube_sync_block_wait(_sync_ops.PIPE.S, 1, mode=0)
-    cube_sync_block_arrive(_sync_ops.PIPE.MTE3, 2, mode=2)
+    cube_sync_block_arrive(_sync_ops.PIPE.FIXPIPE, 2, mode=2)
     vec_sync_block_wait(_sync_ops.PIPE.S, 2, mode=2)
 
 
@@ -1006,7 +1005,7 @@ class _O11MlaRef17FrontUnit:
             MemLoc.L1,
             dtypes.int8,
             make_layout((self.m, DIM if self.resident_a else kl1)),
-            depth=1 if self.resident_a else 2,
+            depth=1,
             data_format="nz",
         )
         # The int8 NZ backing must cover the FP8 reinterpretation footprint;
@@ -1015,7 +1014,7 @@ class _O11MlaRef17FrontUnit:
             MemLoc.L1,
             dtypes.int8,
             make_layout((kl1, (bn + 63) // 64 * 64)),
-            depth=2,
+            depth=1,
             data_format="nz",
         )
         self.l1_scale_a = _TransposedScaleRing(
@@ -1033,9 +1032,9 @@ class _O11MlaRef17FrontUnit:
         self.l0a = RingBuffer(
             MemLoc.L0A, Float8E4M3FN, make_layout((self.m, bk)), depth=2
         )
-        self.l0b = RingBuffer(MemLoc.L0B, Float8E4M3FN, make_layout((bn, bk)), depth=2)
+        self.l0b = RingBuffer(MemLoc.L0B, Float8E4M3FN, make_layout((bn, bk)), depth=1)
         self.l0c = RingBuffer(
-            MemLoc.L0C, dtypes.float32, make_layout((self.m, bn)), depth=2
+            MemLoc.L0C, dtypes.float32, make_layout((self.m, bn)), depth=1
         )
 
     @jit
@@ -1079,7 +1078,7 @@ class _O11MlaRef17FrontUnit:
             l1_a_read = self.l1_a.next_read()
         l0c_write = self.l0c.next_write()
         for k1 in range_constexpr(DIM // kl1):
-            # B advances by K1024 with depth=2. Non-resident A follows the
+            # B advances by K1024 with depth=1. Non-resident A follows the
             # same windows; resident QA A is reused across all K iterations.
             if const_expr(not self.resident_a):
                 l1_a_write = self.l1_a.next_write()
@@ -1267,7 +1266,7 @@ class _O11QbHeadMixNoAlias:
             data_format="nz",
         )
         self.l1_b = RingBuffer(
-            MemLoc.L1, dtypes.int8, make_layout((kl1, bn)), depth=2, data_format="nz"
+            MemLoc.L1, dtypes.int8, make_layout((kl1, bn)), depth=1, data_format="nz"
         )
         self.l1_scale_a = _TransposedScaleRing(
             RingBuffer(
@@ -1278,15 +1277,15 @@ class _O11QbHeadMixNoAlias:
             MemLoc.L1,
             Float8E8M0,
             make_layout((self.scale_l1_len, bn)),
-            depth=2,
+            depth=1,
             data_format="nz",
         )
         self.l0a = RingBuffer(
-            MemLoc.L0A, Float8E4M3FN, make_layout((self.m, bk)), depth=2
+            MemLoc.L0A, Float8E4M3FN, make_layout((self.m, bk)), depth=1
         )
-        self.l0b = RingBuffer(MemLoc.L0B, Float8E4M3FN, make_layout((bn, bk)), depth=2)
+        self.l0b = RingBuffer(MemLoc.L0B, Float8E4M3FN, make_layout((bn, bk)), depth=1)
         self.l0c = RingBuffer(
-            MemLoc.L0C, dtypes.float32, make_layout((self.m, bn)), depth=2
+            MemLoc.L0C, dtypes.float32, make_layout((self.m, bn)), depth=1
         )
 
         block = get_block_idx()
@@ -1401,7 +1400,7 @@ class _T8QbEarlyWeightUnit:
             MemLoc.L1,
             dtypes.int8,
             make_layout((kl1, bn * self.heads_per_group)),
-            depth=2,
+            depth=1,
             data_format="nz",
         )
         self.l1_scale_a = _TransposedScaleRing(
@@ -1417,9 +1416,9 @@ class _T8QbEarlyWeightUnit:
             data_format="nz",
         )
         self.l0a = RingBuffer(
-            MemLoc.L0A, Float8E4M3FN, make_layout((self.m, bk)), depth=2
+            MemLoc.L0A, Float8E4M3FN, make_layout((self.m, bk)), depth=1
         )
-        self.l0b = RingBuffer(MemLoc.L0B, Float8E4M3FN, make_layout((bn, bk)), depth=2)
+        self.l0b = RingBuffer(MemLoc.L0B, Float8E4M3FN, make_layout((bn, bk)), depth=1)
         self.l0c_group = Buffer(
             MemLoc.L0C,
             dtypes.float32,
@@ -1427,15 +1426,6 @@ class _T8QbEarlyWeightUnit:
             data_format="nz",
         )
 
-        # Independent 128 KiB after grouped-weight QB allocations;
-        # WKB A/B0 ends at 139264 bytes. B1 reuse is issued only after
-        # the first head has drained. Verify these ranges in generated code.
-        self.wkb_first = Buffer(
-            MemLoc.L1,
-            dtypes.bfloat16,
-            make_layout((QK_NOPE, KV_LORA)),
-            data_format="nz",
-        )
         block = get_block_idx()
         # Only static weights are read here. QA activation/scale are not ready.
         scale_b_write = self.l1_scale_b.next_write()
@@ -1542,18 +1532,6 @@ class _T8QbEarlyWeightUnit:
                     tile_slice(wqb, (kl1, bn * self.heads_per_group), (k1, group)),
                     options=copy_options(l2_cache_ctl=4),
                 )
-            if const_expr(k1 + 1 == Q_LORA // kl1):
-                if group + get_block_num() >= self.n_tiles // self.heads_per_group:
-                    first_head = get_block_idx() * N_HEADS // get_block_num()
-                    mem_copy(
-                        self.wkb_first,
-                        tile_slice(
-                            wkb_gm.view((N_HEADS * QK_NOPE, KV_LORA)),
-                            (QK_NOPE, KV_LORA),
-                            (first_head, 0),
-                        ),
-                        options=copy_options(l2_cache_ctl=4),
-                    )
             b_fp8 = self.l1_b.next_read().reinterpret(dtype=Float8E4M3FN)
             for k0 in range_constexpr(kl1 // bk):
                 global_k0 = k1 * (kl1 // bk) + k0
@@ -1643,7 +1621,7 @@ class _O11QbHeadOwnedMixT128:
             MemLoc.L1, dtypes.int8, make_layout((bm, Q_LORA)), depth=1, data_format="nz"
         )
         self.l1_b = RingBuffer(
-            MemLoc.L1, dtypes.int8, make_layout((kl1, bn)), depth=2, data_format="nz"
+            MemLoc.L1, dtypes.int8, make_layout((kl1, bn)), depth=1, data_format="nz"
         )
         self.l1_scale_a = _TransposedScaleRing(
             RingBuffer(
@@ -1654,13 +1632,13 @@ class _O11QbHeadOwnedMixT128:
             MemLoc.L1,
             Float8E8M0,
             make_layout((self.scale_l1_len, bn)),
-            depth=2,
+            depth=1,
             data_format="nz",
         )
-        self.l0a = RingBuffer(MemLoc.L0A, Float8E4M3FN, make_layout((bm, bk)), depth=2)
-        self.l0b = RingBuffer(MemLoc.L0B, Float8E4M3FN, make_layout((bn, bk)), depth=2)
+        self.l0a = RingBuffer(MemLoc.L0A, Float8E4M3FN, make_layout((bm, bk)), depth=1)
+        self.l0b = RingBuffer(MemLoc.L0B, Float8E4M3FN, make_layout((bn, bk)), depth=1)
         self.l0c = RingBuffer(
-            MemLoc.L0C, dtypes.float32, make_layout((bm, bn)), depth=2
+            MemLoc.L0C, dtypes.float32, make_layout((bm, bn)), depth=1
         )
 
         block = get_block_idx()
@@ -2192,7 +2170,7 @@ class _T8WkbLookaheadUnit:
         )
 
     @jit
-    def process_head(self, q_combined, wkb, q_latent, head, first_b, use_prefetch):
+    def process_head(self, q_combined, wkb, q_latent, head):
         q_token_major = q_combined.view((self.padded_m, N_HEADS * HEAD_DIM))
         q_col_start = head * HEAD_DIM
         w_flat = wkb.view((N_HEADS * QK_NOPE, KV_LORA))
@@ -2202,10 +2180,7 @@ class _T8WkbLookaheadUnit:
         # run while the current head consumes its four N128 tiles on AIC.
         # T=128 keeps one slot: the extra 128 KiB slot makes its resident
         # M128 path slower through L1 pressure.
-        if const_expr(use_prefetch):
-            b_l1_read = first_b
-        else:
-            b_l1_read = self.b_l1.next_read()
+        b_l1_read = self.b_l1.next_read()
         for m_tile in range_constexpr(self.m_tiles):
             m_start = m_tile * self.bm
             a_l1_write = self.a_l1.next_write()
@@ -2336,100 +2311,30 @@ class _MlaRuntimeTileUnit:
             head_start = block * N_HEADS // core_num
             head_end = (block + 1) * N_HEADS // core_num
 
-        # C1 joint front: QA (16 N96 jobs) and KVA (9 N64 jobs) use disjoint
-        # AICs. Besides the original T8 path, the 32-AIC T128 hot path uses
-        # the same ownership so the two independent projections share one
-        # front epoch instead of paying two serial MTE2 windows and handoffs.
-        joint_qa_tiles = Q_LORA // 96
-        joint_kva_tiles = FEATURES // 64
-        joint_jobs = joint_qa_tiles + joint_kva_tiles
-        joint_front = self.quant_mode_c == 1 and (
-            self.m == 8 or (self.m == 128 and self.core_profile == 32)
-        )
-        if joint_front and core_num >= joint_jobs:
-            if block < joint_qa_tiles:
-                front = _O11MlaRef17FrontUnit(self.m, 96, weight_l2_policy=4)
+        qa_tiles = Q_LORA // 64
+        front = _O11MlaRef17FrontUnit(self.m)
+        if core_num >= qa_tiles:
+            if block < qa_tiles:
                 front.project_qa_owned_tile(qa_raw, x, wqa, sx, swqa, block, 0)
-            elif block < joint_jobs:
-                onchip_rewind(reset_sync_id=True)
-                front = _O11MlaRef17FrontUnit(self.m, weight_l2_policy=4)
-                front.project_kva_tile(
-                    kva_raw, x, wkva, sx, swkva, block - joint_qa_tiles, 0
-                )
-            _o11_front_sync_aic_to_aiv()
-            onchip_rewind(reset_sync_id=True)
         else:
-            # Probe path: preserve the validated QA -> KVA phase ordering while
-            # distributing every N64 tile by the actual launch block count.
-            qa_tiles = Q_LORA // 64
-            if core_num >= qa_tiles:
-                # At 24/28/32 cores each active AIC owns exactly one N64 tile.
-                # Express this as a guard rather than a single-iteration runtime
-                # loop: the CANN 9.2 Bisheng frontend crashes while lowering the
-                # large unrolled MXFP8 body when it is nested inside that loop.
-                if block < qa_tiles:
-                    front = _O11MlaRef17FrontUnit(self.m)
-                    front.project_qa_owned_tile(
-                        qa_raw,
-                        x,
-                        wqa,
-                        sx,
-                        swqa,
-                        block,
-                        0,
-                    )
-            else:
-                onchip_rewind(reset_sync_id=True)
-                front = _O11MlaRef17FrontUnit(self.m)
-                for qa_tile in range(block, qa_tiles, core_num):
-                    front.project_qa_owned_tile(
-                        qa_raw,
-                        x,
-                        wqa,
-                        sx,
-                        swqa,
-                        qa_tile,
-                        0,
-                    )
-            # No AIV work precedes the first front handoff.  T<=64 can publish
-            # AIC readiness without an empty vector-pipeline drain.  T=128 keeps
-            # the drain as a useful pacing point for its bandwidth-heavy path.
-            _o11_front_sync_aic_to_aiv(self.m == 128)
-            # QA has fully drained its L1/L0 channel epoch.  KVA reuses the same
-            # physical arena with the same regular K1024 FIFO structure.
-            onchip_rewind(reset_sync_id=True)
-            kva_tiles = FEATURES // 64
-            if core_num >= kva_tiles:
-                if block < kva_tiles:
-                    front = _O11MlaRef17FrontUnit(self.m)
-                    front.project_kva_tile(
-                        kva_raw,
-                        x,
-                        wkva,
-                        sx,
-                        swkva,
-                        block,
-                        0,
-                    )
-            else:
-                onchip_rewind(reset_sync_id=True)
-                front = _O11MlaRef17FrontUnit(self.m)
-                for kva_tile in range(block, kva_tiles, core_num):
-                    front.project_kva_tile(
-                        kva_raw,
-                        x,
-                        wkva,
-                        sx,
-                        swkva,
-                        kva_tile,
-                        0,
-                    )
+            for qa_tile in range(block, qa_tiles, core_num):
+                front.project_qa_owned_tile(qa_raw, x, wqa, sx, swqa, qa_tile, 0)
+        _o11_front_sync_aic_to_aiv(self.m == 128)
+        onchip_rewind(reset_sync_id=True)
+
+        kva_tiles = FEATURES // 64
+        front = _O11MlaRef17FrontUnit(self.m)
+        if core_num >= kva_tiles:
+            if block < kva_tiles:
+                front.project_kva_tile(kva_raw, x, wkva, sx, swkva, block, 0)
+        else:
+            for kva_tile in range(block, kva_tiles, core_num):
+                front.project_kva_tile(kva_raw, x, wkva, sx, swkva, kva_tile, 0)
 
         if const_expr(self.m == 8 and self.quant_mode_c == 1):
             # Low-core QA/KVA fallback may still have KVA transfers in flight.
             # Finish that local front before starting the QB allocation epoch.
-            if core_num < joint_jobs:
-                cube_sync_all()
+            cube_sync_all()
             onchip_rewind(reset_sync_id=True)
             qb = _T8QbEarlyWeightUnit(self.m, HEAD_DIM)
             qb.prepare_weights(wqb, swqb)
@@ -2612,13 +2517,9 @@ class _MlaRuntimeTileUnit:
         vec_sync_all()
         vec_sync_block_arrive(_sync_ops.PIPE.MTE3, self.tail_done, mode=2)
         if const_expr(self.m == 8 and self.quant_mode_c == 1):
-            wkb_unit = _T8WkbLookaheadUnit(self.padded_m, cdepth=2, bdepth=2)
-            # QB-tail storage survives only through the first head. WKB A/B0
-            # do not overlap it. B1 is used after first-head completion.
-            # Inspect generated addresses after any allocation change.
-            wkb_unit.process_head(
-                q_head, wkb, q_latent_h, head_start, qb.wkb_first, True
-            )
+            wkb_unit = _T8WkbLookaheadUnit(self.padded_m, cdepth=1, bdepth=1)
+            wkb_unit.prefetch_head_weight(wkb, head_start)
+            wkb_unit.process_head(q_head, wkb, q_latent_h, head_start)
             if core_num < 8:
                 cube_sync_all()
             if core_num >= 8:
@@ -2631,7 +2532,7 @@ class _MlaRuntimeTileUnit:
                 )
             for head in range(head_start + 1, head_end):
                 wkb_unit.process_head(
-                    q_head, wkb, q_latent_h, head, qb.wkb_first, False
+                    q_head, wkb, q_latent_h, head
                 )
                 if core_num >= 8:
                     cube_sync_notify(_sync_ops.PIPE.FIXPIPE, _sync_ops.PIPE.MTE2, 0)
@@ -2642,7 +2543,7 @@ class _MlaRuntimeTileUnit:
                         mode=2,
                     )
         else:
-            wkb_unit = _O11MlaWkbTokenMajorUnit(self.padded_m, cdepth=2, bdepth=2)
+            wkb_unit = _O11MlaWkbTokenMajorUnit(self.padded_m, cdepth=1, bdepth=1)
             for head in range(block, N_HEADS, core_num):
                 wkb_unit.process_head(q_head, wkb, q_latent_h, head)
                 if core_num >= 8:
@@ -2658,7 +2559,7 @@ class _MlaRuntimeTileUnit:
             cube_sync_wait(_sync_ops.PIPE.FIXPIPE, _sync_ops.PIPE.MTE2, 0)
             cube_sync_block_arrive(_sync_ops.PIPE.MTE2, self.head_ready, mode=2)
         _sync_ops.cube_sync_block_wait(_sync_ops.PIPE.S, self.tail_done, mode=2)
-        global_sync_all()
+        _o11_front_sync_aic_to_aiv()
 
 
 @kernel
@@ -2707,7 +2608,7 @@ class _MlaRuntimeKernel:
         sx_block = sx_pad
         if valid < self.tile_m:
             self.tail.pad(x_tile, sx_tile, x_pad, sx_pad, valid, self.tile_m)
-            global_sync_all()
+            _o11_front_sync_aic_to_aiv()
             x_block = x_pad
             sx_block = sx_pad
         else:
@@ -3068,7 +2969,7 @@ class _MlaRuntimePrefillKernel:
         valid, capacity = x.shape[0], x_pad.shape[0]
         x_block, sx_block = x_pad, sx_pad
         self.tail.pad(x, sx, x_pad, sx_pad, valid, capacity)
-        global_sync_all()
+        _o11_front_sync_aic_to_aiv()
         front = _O11MlaRef17FrontUnit(128)
         for n in range(block, Q_LORA // 64, cores):
             for m_idx in range(capacity // 128):
@@ -3157,7 +3058,7 @@ class _MlaRuntimePrefillKernel:
             cube_sync_wait(_sync_ops.PIPE.FIXPIPE, _sync_ops.PIPE.MTE2, 0)
             cube_sync_block_arrive(_sync_ops.PIPE.MTE2, 3, mode=2)
         _sync_ops.cube_sync_block_wait(_sync_ops.PIPE.S, 2, mode=2)
-        global_sync_all()
+        _o11_front_sync_aic_to_aiv()
 
 
 class _MlaRuntimePrefillLauncher:
