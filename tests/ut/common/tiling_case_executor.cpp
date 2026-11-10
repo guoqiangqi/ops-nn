@@ -161,8 +161,14 @@
         throw std::invalid_argument("not found " + tilingContextPara.opName_);                                                                                                                                                               \
     }                                                                                                                                                                                                                                        \
     auto tilingFunc = functionStruct->tiling; /* 4. check tiling func */                                                                                                                                                                     \
-    /* 4. check tiling func */                                                                                                                                                                                                               \
-    auto tilingRet = tilingFunc(tilingContext);
+    auto tilingRet = ge::GRAPH_FAILED;                                                                                                                                                                                                       \
+    if (tilingFunc == nullptr) {                                                                                                                                                                                                             \
+        std::cout << "[ERROR] op " << tilingContextPara.opName_ << " has no tiling func under soc " << STR(BUILD_SOC_VERSION)                                                                                                                \
+                  << ", skip tiling execution." << std::endl;                                                                                                                                                                                \
+    } else {                                                                                                                                                                                                                                 \
+        /* 4. check tiling func */                                                                                                                                                                                                           \
+        tilingRet = tilingFunc(tilingContext);                                                                                                                                                                                               \
+    }
 
 template <typename T>
 static string to_string(void* buf, size_t size)
@@ -249,7 +255,7 @@ void ExecuteTestCase(const gert::TilingContextPara& tilingContextPara, ge::graph
 
     // check tiling func
     EXPECT_EQ(tilingRet, expectResult);
-    if (expectResult == ge::GRAPH_FAILED) {
+    if (expectResult == ge::GRAPH_FAILED || tilingRet != ge::GRAPH_SUCCESS) {
         return;
     }
 
@@ -341,7 +347,7 @@ void ExecuteTestCaseForEle(const gert::TilingContextPara& tilingContextPara, ge:
 
     // check tiling func
     EXPECT_EQ(tilingRet, expectResult);
-    if (expectResult == ge::GRAPH_FAILED) {
+    if (expectResult == ge::GRAPH_FAILED || tilingRet != ge::GRAPH_SUCCESS) {
         return;
     }
 

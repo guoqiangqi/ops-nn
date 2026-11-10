@@ -317,7 +317,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_52)
     int32_t B = 1023;
     int32_t W = 4;
     int32_t N = 2;
-    int32_t S1 = 16;
+    int32_t S1 = 8;
     int32_t S2 = 16;
     gert::StorageShape x_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
