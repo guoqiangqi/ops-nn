@@ -1,0 +1,62 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file ascend_weight_quant_def.cpp
+ * \brief AscendWeightQuant op 定义（opFile=Null 的图处理算子，无 kernel 实现）。
+ *
+ * 对照 canndev 老定义（op_proto/inc/quantize_ops.h 的 REG_OP(AscendWeightQuant) 与
+ * aic-ascend950-ops-info.ini 条目）：x/offset 为 int8 HWCN 必选输入，y 为 int8/int4
+ * HWCN 输出，dst_type 为可选 int 属性（默认 DT_INT8）。
+ *
+ * 隔离说明：canndev 侧 REG_OP 仍是 IR 注册源，本 op_def 由算子目录 CMakeLists 的
+ * ENABLE_ASCEND_WEIGHT_QUANT_OP_DEF 选项控制整体接入（默认 OFF 不进构建），待
+ * canndev 侧注册源正式移除后开启接管。注意不要在 def.cpp 内加预处理宏门控：
+ * configure 期 npu_op_code_gen 的独立编译不继承目录级 add_definitions，宏门控会使
+ * 注册体被裁空、ops-info 生成丢失。
+ */
+#include "register/op_def_registry.h"
+
+namespace ops {
+// (int8, int8) -> int8 / int4 两组 dtype 组合
+class AscendWeightQuant : public OpDef {
+public:
+    explicit AscendWeightQuant(const char* name) : OpDef(name)
+    {
+        OpAICoreConfig config;
+        config.Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_INT8, ge::DT_INT8})
+            .Format({ge::FORMAT_HWCN, ge::FORMAT_HWCN})
+            .UnknownShapeFormat({ge::FORMAT_HWCN, ge::FORMAT_HWCN});
+        config.Input("offset")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_INT8, ge::DT_INT8})
+            .Format({ge::FORMAT_HWCN, ge::FORMAT_HWCN})
+            .UnknownShapeFormat({ge::FORMAT_HWCN, ge::FORMAT_HWCN});
+        config.Output("y")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_INT8, ge::DT_INT4})
+            .Format({ge::FORMAT_HWCN, ge::FORMAT_HWCN})
+            .UnknownShapeFormat({ge::FORMAT_HWCN, ge::FORMAT_HWCN});
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
+
+        config.DynamicCompileStaticFlag(false)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(false)
+            .DynamicShapeSupportFlag(false)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true);
+        this->AICore().AddConfig("ascend950", config);
+    }
+};
+
+OP_ADD(AscendWeightQuant);
+} // namespace ops
