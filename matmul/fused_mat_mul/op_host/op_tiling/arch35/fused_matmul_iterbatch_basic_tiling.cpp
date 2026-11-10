@@ -42,8 +42,8 @@ using SetNeedNdDmaFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args
 
 const static std::map<NpuArch, SetNeedNdDmaFunc> SetNeedNdDmaFuncMap = {
     {Ops::Base::DAV_3510, SetNeedNdDmaDav3510},
-    {NpuArch::DAV_9201, SetNeedNdDmaDav3510},
-    {NpuArch::DAV_9202, SetNeedNdDmaDav3510},
+    {Ops::Base::DAV_9201, SetNeedNdDmaDav3510},
+    {Ops::Base::DAV_9202, SetNeedNdDmaDav3510},
 };
 } // namespace
 
@@ -72,7 +72,8 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
+    if ((compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) &&
+        opType != "relu") {
         return false;
     }
     if (IsGeluOpType(opType) || opType == "scale_add" || opType == "sigmoid") {

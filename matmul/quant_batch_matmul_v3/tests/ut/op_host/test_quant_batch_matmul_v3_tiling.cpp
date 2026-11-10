@@ -175,7 +175,7 @@ static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext*
     }
     GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
     if (isDav960) {
-        // 960DT/PR bind one AIV per AIC. Keep the resource fixture explicit and independent of SDK INI files.
+        // DAV_9201/DAV_9202 bind one AIV per AIC. Keep the resource fixture explicit and independent of SDK INI files.
         socInfos["ai_core_cnt"] = "32";
         socInfos["vector_core_cnt"] = "32";
         aicoreSpec["l0_c_size"] = socVersion == "Dav9202" ? "524288" : "262144";
