@@ -18,21 +18,19 @@
 | `S` | replay 池每个块的 token 容量，至少覆盖本次最长序列；可大于 `seq_len`。 |
 | `L` | Conv 池每个块的缓存行数，至少覆盖本次最长序列长度加 2。 |
 
-| TP | N | 实现文件 |
-|---:|---:|---|
-| 4 | 24 | [mega_recurrent_kda_tp4.py](mega_recurrent_kda_tp4.py) |
-| 8 | 12 | [mega_recurrent_kda_tp8.py](mega_recurrent_kda_tp8.py) |
-| 16 | 6 | [mega_recurrent_kda_tp16.py](mega_recurrent_kda_tp16.py) |
+| TP | N |
+|---:|---:|
+| 4 | 24 |
+| 8 | 12 |
+| 16 | 6 |
 
-[mega_recurrent_kda.py](mega_recurrent_kda.py) 仅保留统一接口、输入校验和分发。
-三个 TP 文件各自包含对应的计算组件、优化调度、Kernel、工作区和编译缓存。
-[mega_recurrent_kda_common.py](mega_recurrent_kda_common.py) 提供共用的 PA 池视图、按块和 head 寻址、
-物理存储展平以及投影操作。统一入口分发到各 TP，各 TP 再导入公共模块。
-投影缓冲区的分配和布局由各 TP 的计算阶段负责。公共投影方法沿用原有 NZ 布局、
-L0C 到 AIV 的 FP32 半块及 BF16 发布流程。
-TP8 和 TP16 共用 replay 的逻辑 batch 切片，TP8 在自己的实现文件中处理 checkpoint 的逻辑 batch 切片。
-head 数通过 `MODEL_HEAD_COUNT` 和 `TP4_DEGREE` / `TP8_DEGREE` / `TP16_DEGREE` 推导，
-统一入口维护完整 TP 映射；各 TP 实现文件仅定义自身的 `TP_DEGREE`，并通过 `HEADS = MODEL_HEAD_COUNT // TP_DEGREE` 推导本设备的 head 数。
+[mega_recurrent_kda.py](mega_recurrent_kda.py) 管理公开接口、输入校验、TP 调度、
+主投影分块几何、内核下发、工作区和编译缓存。
+[mega_recurrent_kda_frontend.py](mega_recurrent_kda_frontend.py) 实现主投影、卷积和辅助投影阶段。
+[mega_recurrent_kda_backend.py](mega_recurrent_kda_backend.py) 实现递推计算、任务映射、记录发布、
+门控和输出投影。
+[mega_recurrent_kda_common.py](mega_recurrent_kda_common.py) 提供 PA 池视图和寻址、
+逻辑 batch 切片、物理存储展平以及通用投影原语。
 核数配额、任务数、预取 token 和同步标志采用各自的语义常量，彼此不混用。
 等长 8 或 4、且 `B=TP*model_batch`、`model_batch` 在 1～32 内时，选择对应优化路径；
 其他合法形状使用变长路径。支持的有效计算核配额为 8、16、24、28、32 AIC，AIV 至少为 AIC 的两倍。
@@ -51,14 +49,11 @@ head 数通过 `MODEL_HEAD_COUNT` 和 `TP4_DEGREE` / `TP8_DEGREE` / `TP16_DEGREE
 | 后端 | 完整行块发布 | 通用 S4 `S4BackendSchedule` 按完整行块发布；TP16 的 S4 输出阶段可驻留权重。 |
 | 后端 | head 分组发布 | TP4/TP8 `_HeadPanelBackend` 和 TP8 `_HeadStreamSchedule` 分组交付结果，输出投影跨组保留累加器。 |
 
-[mega_recurrent_kda_blocks.py](mega_recurrent_kda_blocks.py) 共享 Q/K 归一化、
-衰减与 Beta 激活、delta 计算和状态更新。缓冲分配、搬运与预取仍由各 TP 阶段负责。
-[mega_recurrent_kda_kernel.py](mega_recurrent_kda_kernel.py) 共享通用 S4
-的阶段编排；各 TP 继续构造实际阶段对象并选择分块、配额与特殊路径。
+后端的递推算术包含 Q/K 归一化、衰减与 Beta 激活、delta 计算和状态更新。
+S4 顶层阶段编排由统一入口文件维护，各 TP 沿用原有的分块、配额和特殊路径。
 
-TP8 的 S4 分阶段路径在有效配额为 32 AIC、输出行块为 128 行且至少有两个完整行块时，
-先把 Beta 和 Fa 分配给辅助投影任务池，再按行块和 head 并行执行 Fb。Fa 复用现有工作区，
-其他形状和配额使用原有辅助投影。
+TP8 S4 在 32 AIC、模型 batch 8 或 16 时启用跨项预取、128 行输出投影发布，
+以及辅助投影 M64 和任务轮转。其余形状沿用各自的调度。
 
 ## 函数原型
 
