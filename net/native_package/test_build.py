@@ -269,15 +269,13 @@ def test_native_worker_failure_stops_compiler_groups_before_merge(
     assert not (final / "native").exists()
 
 
-def test_catalog_exports_and_staged_resources(tmp_path, monkeypatch):
-    operators, _ = builder.load_catalog()
-    sources = tmp_path / "sources"
-    builder.materialize_flat_sources(sources, list(operators), operators)
-    # Exercise the DSL static discovery used by the package builder.
+def _assert_catalog_exports(operators, sources):
+    """Each selected task must be exported by its own declared source set."""
     from cannbotdsl.aot.publication import _declares_registration
 
-    exports = set()
+    exports_by_source = {}
     for source in sources.glob("*.py"):
+        exports = set()
         if _declares_registration(source, {"export"}):
             for node in ast.walk(ast.parse(source.read_text())):
                 if isinstance(node, ast.FunctionDef):
@@ -293,7 +291,22 @@ def test_catalog_exports_and_staged_resources(tmp_path, monkeypatch):
                             continue
                         if name == "export":
                             exports.add(ast.literal_eval(decorator.args[0]))
-    assert exports == set(operators)
+        exports_by_source[source.name] = exports
+    for operator, filenames in operators.items():
+        declared = set().union(
+            *(exports_by_source.get(name, set()) for name in filenames)
+        )
+        assert operator in declared, (
+            f"Catalog operator {operator!r} has no matching export in its declared "
+            f"sources {filenames!r}; found {sorted(declared)!r}"
+        )
+
+
+def test_catalog_exports_and_staged_resources(tmp_path, monkeypatch):
+    operators, _ = builder.load_catalog()
+    sources = tmp_path / "sources"
+    builder.materialize_flat_sources(sources, list(operators), operators)
+    _assert_catalog_exports(operators, sources)
     package = tmp_path / "package"
     builder.stage_python_package(package, list(operators), operators, sources)
     for source in sources.glob("*.py"):
@@ -310,6 +323,45 @@ def test_catalog_exports_and_staged_resources(tmp_path, monkeypatch):
         {"__package__": "ops", "__file__": str(init)},
     )
     assert calls == [(package / "src" / "ops" / "_native",)]
+
+
+@pytest.mark.parametrize("problem", ["missing", "swapped_sources"])
+def test_catalog_rejects_missing_or_misassigned_exports(tmp_path, problem):
+    (tmp_path / "first.py").write_text(
+        'from cannbotdsl.aot import export\n@export("second")\ndef collect():\n    pass\n'
+    )
+    if problem == "missing":
+        operators = {"first": ["first.py"]}
+    else:
+        (tmp_path / "second.py").write_text(
+            'from cannbotdsl.aot import export\n@export("first")\ndef collect():\n    pass\n'
+        )
+        operators = {"first": ["first.py"], "second": ["second.py"]}
+    with pytest.raises(
+        AssertionError, match="no matching export in its declared sources"
+    ):
+        _assert_catalog_exports(operators, tmp_path)
+
+
+def test_catalog_allows_auxiliary_exports_without_selecting_them(tmp_path):
+    from cannbotdsl.aot.collection import discover
+
+    marker = tmp_path / "selected"
+    (tmp_path / "public.py").write_text(
+        "from pathlib import Path\nfrom cannbotdsl.aot import export\n"
+        '@export("public")\ndef collect():\n'
+        f'    Path({str(marker)!r}).write_text("public")\n'
+    )
+    (tmp_path / "template.py").write_text(
+        'from cannbotdsl.aot import export\n@export("template")\ndef collect():\n'
+        '    raise AssertionError("Unselected auxiliary export was invoked")\n'
+    )
+    operators = {"public": ["public.py", "template.py"]}
+    _assert_catalog_exports(operators, tmp_path)
+    with discover(collectors=tmp_path, operators=list(operators)) as tasks:
+        assert set(tasks) == {"public"}
+        tasks["public"]()
+    assert marker.read_text() == "public"
 
 
 @pytest.fixture

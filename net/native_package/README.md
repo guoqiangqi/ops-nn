@@ -18,6 +18,11 @@ ds41 = ["mqsmla", "qli", "qsli"]
 
 **算子用到的辅助模块必须一并列在它的文件数组里**（例如 `matmul_streamk = ["matmul_streamk.py", "_sample_raw_vf.py", "device_properties.py"]`）。漏列会导致打出的 wheel 内缺模块，装载后 import 失败。
 
+登记项表示要执行的 Native 导出任务。辅助模块还可以提供直接模板导出，例如
+`persistent_flash_kda`、`staged_flash_kda` 及其训练前向入口；SDK 按构建时的
+`operators` 列表筛选任务。清单检查要求每个登记算子都能在其声明的源码集合中
+找到同名 `@export(...)`，允许辅助模块另有未选中的导出。
+
 扁平化后文件名即模块名。正式算子目录与开发副本同名时，优先选择文件名所属的正式目录（如 `flash_kda/flash_kda*.py`），避免误打包 `flash_kda_dev` 副本；其他无法唯一消歧的重名仍被拒绝。
 
 ## 构建命令
