@@ -802,3 +802,9 @@ int main() {
   return 0;
 }
 ```
+
+### Empty tensors on Ascend 950
+
+On Ascend 950PR/950DT, split x1 into row dimensions M and normalized dimensions N according to the rank of gamma. Zero rows (M=0) are supported with either N>0 or N=0. y1, enabled y2, x, and enabled dynamic output scales are empty; no tensor data is read or written. Disabled outputs retain their existing placeholder shapes. Static output scales are unused.
+
+For M>0 and N=0, the existing empty-reduction behavior is preserved: y1, enabled y2 and x are empty, and enabled dynamic output scales contain negative infinity. This addition preserves the behavior on other chips.

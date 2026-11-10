@@ -1349,3 +1349,157 @@ TEST_F(AddLayerNormQuantTiling, check_input_dtype_scales_invalid_fail)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+namespace {
+struct EmptyRowsCase {
+    gert::StorageShape input;
+    gert::StorageShape gamma;
+    gert::StorageShape reduce;
+    std::string mode;
+    bool valid;
+    const char* soc = "Ascend950";
+    bool hasWorkspace = true;
+    size_t workspaceCapacity = 4096;
+    bool hasTilingData = true;
+};
+class AddLayerNormQuantEmptyRows : public testing::TestWithParam<EmptyRowsCase> {};
+} // namespace
+
+TEST_P(AddLayerNormQuantEmptyRows, Tiling)
+{
+    const auto& testCase = GetParam();
+    gert::StorageShape inputShape = testCase.input;
+    gert::StorageShape gammaShape = testCase.gamma;
+    gert::StorageShape outShape = testCase.input;
+    gert::StorageShape reduceShape = testCase.reduce;
+
+    std::map<std::string, std::string> socInfos;
+    std::map<std::string, std::string> aicoreSpec;
+    std::map<std::string, std::string> intrinsics;
+    std::map<std::string, std::string> socVersionInfos = {
+        {"Short_SoC_version", testCase.soc}, {"SoC_version", testCase.soc}, {"NpuArch", "3510"}};
+    map<string, string> npuArchs = socVersionInfos;
+    std::string compileInfoString = R"({
+      "hardware_info": {
+        "BT_SIZE": 0, "load3d_constraints": "1",
+        "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
+      }
+    })";
+    std::string opType("AddLayerNormQuant");
+
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    struct AddLayerNormQuantCompileInfo {
+        uint32_t aivCoreNum_ = 0;
+        uint32_t sysWorkspaceSize_ = 0;
+        uint64_t ubSize_ = 0;
+        uint32_t vecRegSize_ = 0;
+        uint32_t blockSize_ = 0;
+        bool isRegbase = false;
+    };
+    AddLayerNormQuantCompileInfo compileInfo;
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AddLayerNormQuant")->tiling;
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AddLayerNormQuant")->tiling_parse;
+    auto genSimplifiedKeyFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AddLayerNormQuant")->gen_simplifiedkey;
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+
+    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuArchs);
+    ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(testCase.workspaceCapacity);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    ASSERT_NE(param, nullptr);
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .NodeIoNum(7, 5)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&inputShape, &inputShape, &gammaShape, &gammaShape, &gammaShape, &gammaShape, &gammaShape})
+                      .OutputShapes({&outShape, &outShape, &outShape, &reduceShape, &reduceShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"quant_mode", Ops::NN::AnyValue::CreateFrom<std::string>(testCase.mode)},
+                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01f)},
+                                  {"additional_output", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .TilingData(testCase.hasTilingData ? param.get() : nullptr)
+                      .Workspace(testCase.hasWorkspace ? wsSize : nullptr)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    ge::char_t simplifiedKey[100];
+    ASSERT_EQ(genSimplifiedKeyFunc(tilingContext, simplifiedKey), ge::GRAPH_SUCCESS);
+
+    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("version", npuArchs);
+
+    if (testCase.valid) {
+        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tilingContext->GetTilingKey(), 0);
+        EXPECT_EQ(tilingContext->GetBlockDim(), 1);
+        EXPECT_EQ(tilingContext->GetRawTilingData()->GetDataSize(), 0);
+        EXPECT_EQ(tilingContext->GetWorkspaceSizes(1)[0], 0);
+    } else {
+        EXPECT_NE(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Ascend950, AddLayerNormQuantEmptyRows,
+    testing::Values(
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{128}, {128}}, {{0}, {0}}, "dynamic", true},
+        EmptyRowsCase{{{3, 0, 128}, {3, 0, 128}}, {{128}, {128}}, {{3, 0}, {3, 0}}, "dynamic", true},
+        EmptyRowsCase{{{0, 0}, {0, 0}}, {{0}, {0}}, {{0}, {0}}, "dynamic", true},
+        EmptyRowsCase{{{0, 2, 0}, {0, 2, 0}}, {{2, 0}, {2, 0}}, {{0}, {0}}, "dynamic", true},
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{128}, {128}}, {{1}, {1}}, "static", true},
+        EmptyRowsCase{{{0, 0}, {0, 0}}, {{0}, {0}}, {{1}, {1}}, "static", true},
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{64}, {64}}, {{0}, {0}}, "dynamic", false},
+        EmptyRowsCase{{{0, -1}, {0, -1}}, {{-1}, {-1}}, {{0}, {0}}, "dynamic", false},
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{128}, {128}}, {{1}, {1}}, "dynamic", false},
+        EmptyRowsCase{{{0}, {0}}, {{1, 0}, {1, 0}}, {{0}, {0}}, "dynamic", false},
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{128}, {128}}, {{0}, {0}}, "dynamic", false, "Ascend350"},
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{128}, {128}}, {{0}, {0}}, "dynamic", false, "Ascend950", false},
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{128}, {128}}, {{1}, {1}}, "static", false, "Ascend950", false},
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{128}, {128}}, {{0}, {0}}, "dynamic", false, "Ascend950", true, 0},
+        EmptyRowsCase{{{0, 128}, {0, 128}}, {{128}, {128}}, {{1}, {1}}, "static", false, "Ascend950", true, 0},
+        EmptyRowsCase{
+            {{0, 128}, {0, 128}}, {{128}, {128}}, {{0}, {0}}, "dynamic", false, "Ascend950", true, 4096, false},
+        EmptyRowsCase{
+            {{0, 128}, {0, 128}}, {{128}, {128}}, {{1}, {1}}, "static", false, "Ascend950", true, 4096, false}));

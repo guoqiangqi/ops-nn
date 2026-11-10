@@ -240,7 +240,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Split x1 into row dimensions and normalization dimensions according to the rank of gamma, and denote their dimension products by M and N, respectively. Ascend 950PR/950DT supports zero-row inputs with M=0, for both N>0 and N=0. Valid outputs are empty, and no input is read or output written.
+- For empty reductions with M>0 and N=0, valid outScales outputs in dynamic quantization contain negative infinity. Static quantization outScales outputs have no defined value. See [Ascend 950 empty tensor cases](docs/aclnnAddLayerNormQuant_en.md#empty-tensors-on-ascend-950) for valid outputs and placeholder shapes.
 
 ## Invocation Description
 

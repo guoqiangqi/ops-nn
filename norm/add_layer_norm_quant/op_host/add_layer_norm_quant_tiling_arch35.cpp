@@ -107,8 +107,20 @@ void AddLayerNormQuantRegbaseTiling::ApplyFullLoadTilingResult(int64_t rowStep, 
     this->ubTilingPolicy_ = UB_TILING_POLICY::FULL_LOAD;
 }
 
-void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLayerNormQuantRegbaseTilingData* tiling)
+bool AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLayerNormQuantRegbaseTilingData* tiling)
 {
+    if (this->rows_ == 0) {
+        auto* rawTilingData = context_->GetRawTilingData();
+        size_t* workspace = context_->GetWorkspaceSizes(1);
+        OP_CHECK_IF(rawTilingData == nullptr || workspace == nullptr,
+                    OP_LOGE(context_->GetNodeName(), "Empty input tiling outputs are null."), return false);
+        // No output elements are produced. Keep the no-op kernel independent of UB tiling.
+        context_->SetTilingKey(0);
+        context_->SetBlockDim(1);
+        rawTilingData->SetDataSize(0);
+        workspace[0] = 0;
+        return true;
+    }
     tiling->set_rowsPerCore(this->rowsPerCore_);
     tiling->set_rowsPerTailCore(this->rowsPerTailCore_);
     tiling->set_rowsPerLoop(this->rowsPerLoop_);
@@ -179,6 +191,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     OP_LOGI("SetTilingData", "binaryAddNum: %ld, binaryAddK:%ld, binaryAddLastNum:%ld", this->binaryAddNum_,
             this->binaryAddK_, this->binaryAddLastNum_);
     OP_LOGI("SetTilingData", "eps: %f, needOutputX:%d", this->eps_, this->needOutputX_);
+    return true;
 }
 
 bool AddLayerNormQuantRegbaseTiling::DoTiling()
@@ -188,6 +201,9 @@ bool AddLayerNormQuantRegbaseTiling::DoTiling()
     OP_CHECK_IF(!GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo failed, return false"), return false);
     OP_CHECK_IF(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo failed, return false"), return false);
     OP_CHECK_IF(!CheckDtype(), OP_LOGE(context_->GetNodeName(), "CheckDtype failed, return false"), return false);
+    if (this->rows_ == 0) {
+        return true;
+    }
     OP_CHECK_IF(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling failed, return false"), return false);
     OP_CHECK_IF(!DoUbTiling(), OP_LOGE(context_->GetNodeName(), "DoUbTiling failed, return false"), return false);
     OP_LOGW(context_->GetNodeName(), "Finish DoTiling");
@@ -309,7 +325,7 @@ bool AddLayerNormQuantRegbaseTiling::GetShapeInfo()
     this->rows_ = numRow;
     this->cols_ = numCol;
     this->colsAligned_ = Ops::Base::CeilDiv(this->cols_, static_cast<int64_t>(this->blockSize_)) * this->blockSize_;
-    this->avgFactor_ = 1.0f / (static_cast<float>(this->cols_));
+    this->avgFactor_ = (this->cols_ == 0) ? 0.0f : 1.0f / (static_cast<float>(this->cols_));
 
     OP_LOGW("GetShapeInfo", "[M, N] = [%ld, %ld], dtSizeX1=%lu, avgFactor_=%f", this->rows_, this->cols_,
             this->dtSizeX1_, this->avgFactor_);
@@ -599,6 +615,40 @@ bool AddLayerNormQuantRegbaseTiling::CheckTensorAndAttr()
                         "Got x1/x2/y1/x shape not equal OR gamma/beta Shape not equal, tiling FAILED."),
                 return false);
 
+    // Only Ascend 950 accepts zero row dimensions. Empty reductions with nonzero rows
+    // continue to use the dedicated empty-input tiling path.
+    bool emptyRows = false;
+    auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    if ((this->arch == NpuArch::DAV_3510) && (platform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) &&
+        (elewiseDimNum >= weightDimNum)) {
+        auto xStorageShape = x1Shape->GetStorageShape();
+        auto gammaStorageShape = gammaShape->GetStorageShape();
+        for (size_t i = 0; i < elewiseDimNum; ++i) {
+            OP_CHECK_IF(xStorageShape.GetDim(i) < 0,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            context_->GetNodeName(), "x1", Ops::Base::ToString(xStorageShape).c_str(),
+                            ("Dimension " + std::to_string(i) + " must be nonnegative, got " +
+                             std::to_string(xStorageShape.GetDim(i)))
+                                .c_str()),
+                        return false);
+            if ((i < elewiseDimNum - weightDimNum) && (xStorageShape.GetDim(i) == 0)) {
+                emptyRows = true;
+            }
+        }
+        if (emptyRows) {
+            for (size_t i = 0; i < weightDimNum; ++i) {
+                OP_CHECK_IF(
+                    gammaStorageShape.GetDim(i) < 0 ||
+                        gammaStorageShape.GetDim(i) != xStorageShape.GetDim(elewiseDimNum - weightDimNum + i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "gamma and x1",
+                        (Ops::Base::ToString(gammaStorageShape) + " and " + Ops::Base::ToString(xStorageShape)).c_str(),
+                        "gamma must match the trailing dimensions of x1 and have nonnegative dimensions"),
+                    return false);
+            }
+            return true;
+        }
+    }
     OP_CHECK_IF(HasZeroDim(x1Shape),
                 OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "x1", "0", "greater than 0"), return false);
     OP_CHECK_IF(HasZeroDim(gammaShape),

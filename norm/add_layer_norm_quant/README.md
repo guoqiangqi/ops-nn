@@ -238,7 +238,8 @@
 
 ## 约束说明
 
-无
+- 将 x1 按 gamma 的维数划分为行维度与归一化维度，分别以其维度乘积记为 M 和 N。Ascend 950PR/950DT 支持 M=0 的零行输入，包括 N>0 和 N=0；此时有效输出为空，不读取输入或写入输出。
+- 对 M>0、N=0 的空归约，动态量化的有效 outScales 输出为负无穷；静态量化的 outScales 无实际意义。详细的有效输出及占位 shape 说明见 [Ascend 950 空 Tensor 场景](docs/aclnnAddLayerNormQuant.md#ascend-950-空-tensor-场景)。
 
 ## 调用说明
 
