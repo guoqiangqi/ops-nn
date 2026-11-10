@@ -98,6 +98,7 @@ static void FillSmallRTilingData(const BNTrainingReducePublicInputs& inputs, BNT
     td.tmpBufUbSize = outputBytes;
     td.cacheBufUbSize = 0;
     td.rGroupCnt = 0;
+    td.vectorSize = static_cast<int32_t>(inputs.vectorSize);
 }
 
 bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result)

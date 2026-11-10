@@ -23,7 +23,6 @@ namespace {
 constexpr int64_t kCacheBytes = 16 * 1024;
 constexpr int64_t kFp32Bytes = 4;
 constexpr int64_t kFp16Bytes = 2;
-constexpr int64_t kVectorBytes = 256;
 constexpr int32_t kAxisPairStride = 2;      // step/parity used when walking the interleaved A/R axis pairs
 constexpr int64_t kHalveFactor = 2;         // halving factor
 constexpr int32_t kMinAxisNum = 2;          // a normalized pattern keeps at least one A+R axis pair
@@ -117,6 +116,7 @@ struct TilingContext {
     int64_t ubSize = 0;
     int64_t blockSize = 0;
     int64_t cacheLineSize = 0;
+    int64_t vectorSize = 0;
     int64_t dtypeSize = 0;
     int32_t aSplitAxisIdx = 0;
     int32_t rSplitAxisIdx = 0;
@@ -183,8 +183,8 @@ BNTrainingReducePublicStatus ValidateInputsImpl(const BNTrainingReducePublicInpu
         return BNTrainingReducePublicStatus::DTYPE_NOT_SUPPORTED;
     }
     if (inputs.coreNum <= 0 || inputs.coreNum > std::numeric_limits<int32_t>::max() || inputs.ubSize <= 0 ||
-        inputs.blockSize <= 0 || inputs.cacheLineSize <= 0 || inputs.vectorSize != kVectorBytes ||
-        inputs.blockSize < DTypeSize(inputs.inputDtype)) {
+        inputs.blockSize <= 0 || inputs.cacheLineSize <= 0 || inputs.vectorSize < kFp32Bytes ||
+        inputs.vectorSize % kFp32Bytes != 0 || inputs.blockSize < DTypeSize(inputs.inputDtype)) {
         return BNTrainingReducePublicStatus::TILING_FAILED;
     }
     return BNTrainingReducePublicStatus::SUCCESS;
@@ -210,6 +210,7 @@ bool NormalizePattern(const BNTrainingReducePublicInputs& inputs, TilingContext&
     ctx.ubSize = inputs.ubSize;
     ctx.blockSize = inputs.blockSize;
     ctx.cacheLineSize = inputs.cacheLineSize;
+    ctx.vectorSize = inputs.vectorSize;
     ctx.dtypeSize = DTypeSize(inputs.inputDtype);
 
     std::array<bool, kMaxInputRank> initialTypes = {true, true, true, true, true};
@@ -749,6 +750,7 @@ void FillTilingData(const TilingContext& ctx, BNTrainingReduceTilingData& tiling
     tilingData.tmpBufUbSize = ctx.tmpBufUbSize;
     tilingData.cacheBufUbSize = kCacheBytes;
     tilingData.rGroupCnt = ctx.rGroupCnt;
+    tilingData.vectorSize = static_cast<int32_t>(ctx.vectorSize);
 }
 
 BNTrainingReducePublicResult ComputeEmptyTiling(const BNTrainingReducePublicInputs& inputs,
@@ -759,6 +761,7 @@ BNTrainingReducePublicResult ComputeEmptyTiling(const BNTrainingReducePublicInpu
     result.tilingKey = static_cast<int64_t>(BNTrainingReduceTilingKey::EMPTY);
     result.workspaceSize = inputs.systemWorkspaceSize;
     result.scheduleMode = 0;
+    result.tilingData.vectorSize = static_cast<int32_t>(inputs.vectorSize);
     if (emptyKind == BNTrainingReduceEmptyKind::EMPTY_A) {
         result.blockDim = 1;
         return result;
