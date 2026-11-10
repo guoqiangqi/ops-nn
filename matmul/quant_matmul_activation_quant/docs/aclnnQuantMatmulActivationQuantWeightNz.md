@@ -1,5 +1,7 @@
 # aclnnQuantMatmulActivationQuantWeightNz
 
+**须知：该接口后续版本会废弃，请使用最新接口[aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2.md)。**
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -206,7 +208,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x1（const aclTensor*）</td>
         <td>输入</td>
         <td>矩阵乘的左矩阵，对应公式中的X<sub>1</sub>。</td>
-        <td><ul> <li>不可为nullptr，不支持空Tensor。</li> <li>shape及转置限制见<a href="#形状">形状</a>和<a href="#数据类型与激活">数据类型与激活</a>。</li> </ul></td>
+        <td>
+          <ul>
+            <li>不可为nullptr，不支持空Tensor。</li>
+            <li>shape及转置限制见<a href="#形状">形状</a>和<a href="#数据类型与激活">数据类型与激活</a>。</li>
+          </ul>
+        </td>
         <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
         <td>ND</td>
         <td>2～6</td>
@@ -216,7 +223,13 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x2（const aclTensor*）</td>
         <td>输入</td>
         <td>矩阵乘的右矩阵，对应公式中的X<sub>2</sub>。</td>
-        <td><ul> <li>不可为nullptr，不支持空Tensor。</li> <li>逻辑shape见<a href="#形状">形状</a>，存储要求见<a href="#布局与存储">布局与存储</a>。</li> <li>仅支持完整NZ存储及其末两轴转置视图。</li> </ul></td>
+        <td>
+          <ul>
+            <li>不可为nullptr，不支持空Tensor。</li>
+            <li>逻辑shape见<a href="#形状">形状</a>，存储要求见<a href="#布局与存储">布局与存储</a>。</li>
+            <li>仅支持完整NZ存储及其末两轴转置视图。</li>
+          </ul>
+        </td>
         <td>FLOAT8_E4M3FN、FLOAT4_E2M1</td>
         <td>FRACTAL_NZ</td>
         <td>逻辑2～6；存储4～8</td>
@@ -226,7 +239,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x1ScaleOptional（const aclTensor*）</td>
         <td>输入</td>
         <td>x1沿K轴的分组scale，对应公式中的S<sub>1</sub>。</td>
-        <td><ul> <li>本接口仅支持MX模式，该输入必须提供，不可为nullptr。</li> <li>不支持空Tensor，batch维与x1一致。</li> </ul></td>
+        <td>
+          <ul>
+            <li>本接口仅支持MX模式，该输入必须提供，不可为nullptr。</li>
+            <li>不支持空Tensor，batch维与x1一致。</li>
+          </ul>
+        </td>
         <td>FLOAT8_E8M0</td>
         <td>ND</td>
         <td>3～7</td>
@@ -236,7 +254,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x2Scale（const aclTensor*）</td>
         <td>输入</td>
         <td>x2沿K轴的分组scale，对应公式中的S<sub>2</sub>。</td>
-        <td><ul> <li>不可为nullptr，不支持空Tensor。</li> <li>batch维与x2一致。</li> </ul></td>
+        <td>
+          <ul>
+            <li>不可为nullptr，不支持空Tensor。</li>
+            <li>batch维与x2一致。</li>
+          </ul>
+        </td>
         <td>FLOAT8_E8M0</td>
         <td>ND</td>
         <td>3～7</td>
@@ -246,7 +269,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>biasOptional（const aclTensor*）</td>
         <td>可选输入</td>
         <td>在激活前相加的偏置，对应公式中的b。</td>
-        <td><ul> <li>shape为(N,)；三维输出还支持(B,1,N)。</li> <li>不使用时传nullptr；传入时不支持空Tensor。</li> </ul></td>
+        <td>
+          <ul>
+            <li>shape为(N,)；三维输出还支持(B,1,N)。</li>
+            <li>不使用时传nullptr；传入时不支持空Tensor。</li>
+          </ul>
+        </td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1或3</td>
@@ -256,7 +284,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>transposeX1（bool）</td>
         <td>输入</td>
         <td>是否转置x1的最后两维。</td>
-        <td><ul> <li>false表示不转置，true表示转置。</li> <li>支持的类型与激活组合见<a href="#数据类型与激活">数据类型与激活</a>。</li> <li>false表示不转置，true表示转置；可用组合见<a href="#约束说明">约束说明</a>。</li></ul></td>
+        <td>false表示不转置，true表示转置。支持的类型与激活组合见<a href="#数据类型与激活">数据类型与激活</a>。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -266,7 +294,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>transposeX2（bool）</td>
         <td>输入</td>
         <td>是否转置x2的最后两维。</td>
-        <td><ul> <li>false表示不转置，true表示转置。</li> <li>false表示不转置，true表示转置；可用组合见<a href="#约束说明">约束说明</a>。</li></ul></td>
+        <td>false表示不转置，true表示转置。支持的类型与激活组合见<a href="#数据类型与激活">数据类型与激活</a>。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -276,7 +304,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>groupSize（int64_t）</td>
         <td>输入</td>
         <td>输入量化在M、N、K方向的分组大小编码。</td>
-        <td><ul> <li>仅支持0或4295032864，均表示[1,1,32]。</li> </ul></td>
+        <td>仅支持0或4295032864，均表示[1,1,32]。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -286,7 +314,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>activationType（char*）</td>
         <td>输入</td>
         <td>激活类型。</td>
-        <td><ul> <li>支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"。</li> <li>不可为nullptr。</li> </ul></td>
+        <td>支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"。不可为nullptr。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -296,7 +324,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>quantMode（char*）</td>
         <td>输入</td>
         <td>量化模式。</td>
-        <td><ul> <li>仅支持"mx"，不可为nullptr。</li> </ul></td>
+        <td>仅支持"mx"，不可为nullptr。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -306,7 +334,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>roundMode（char*）</td>
         <td>输入</td>
         <td>输出量化的舍入模式。</td>
-        <td><ul> <li>FP8仅支持"rint"，表示舍入到最近的可表示值，中间值取尾数最低位为0的值。</li> <li>FP4还支持"floor"（向负无穷方向舍入）、"round"（舍入到最近的可表示值，中间值向远离0的方向舍入）。</li> <li>不可为nullptr。</li> </ul></td>
+        <td>FP8仅支持"rint"，表示舍入到最近的可表示值，中间值取尾数最低位为0的值。FP4还支持"floor"（向负无穷方向舍入）、"round"（舍入到最近的可表示值，中间值向远离0的方向舍入）。不可为nullptr。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -316,7 +344,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>scaleAlg（int64_t）</td>
         <td>输入</td>
         <td>输出scale的计算方法。</td>
-        <td><ul> <li>FP8支持0、1，FP4支持0、2。</li> <li>0为OCP共享指数算法，1按FP8最大有限值计算，2按dstTypeMax指定的范围计算。</li> </ul></td>
+        <td>FP8支持0、1，FP4支持0、2。0为OCP共享指数算法，1按FP8最大有限值计算，2按dstTypeMax指定的范围计算。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -326,7 +354,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>dstTypeMax（double）</td>
         <td>输入</td>
         <td>scaleAlg=2时计算输出scale所用的参考上限，对应公式中的d。</td>
-        <td><ul> <li>仅scaleAlg=2时生效：支持0.0（等价于6.0）或[6.0,12.0]内的有限值。</li> <li>其他算法忽略该参数。</li> </ul></td>
+        <td>仅scaleAlg=2时生效：支持0.0（等价于6.0）或[6.0,12.0]内的有限值。其他算法忽略该参数。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -336,7 +364,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>yOut（aclTensor*）</td>
         <td>输出</td>
         <td>动态量化结果，对应公式中的yOut。</td>
-        <td><ul> <li>不可为nullptr，不支持空Tensor。</li> <li>类型须与x1一致，shape为(batch,M,H)。</li> </ul></td>
+        <td>
+          <ul>
+            <li>不可为nullptr，不支持空Tensor。</li>
+            <li>类型须与x1一致，shape为(batch,M,H)。</li>
+          </ul>
+        </td>
         <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
         <td>ND（兼容格式见<a href="#布局与存储">布局与存储</a>）</td>
         <td>2～6</td>
@@ -346,7 +379,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>yScaleOut（aclTensor*）</td>
         <td>输出</td>
         <td>输出的分组scale，对应公式中的s。</td>
-        <td><ul> <li>不可为nullptr，不支持空Tensor。</li> <li>shape为(batch,M,ceil(H/64),2)。</li> </ul></td>
+        <td>
+          <ul>
+            <li>不可为nullptr，不支持空Tensor。</li>
+            <li>shape为(batch,M,ceil(H/64),2)。</li>
+          </ul>
+        </td>
         <td>FLOAT8_E8M0</td>
         <td>ND（兼容格式见<a href="#布局与存储">布局与存储</a>）</td>
         <td>3～7</td>
@@ -356,7 +394,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小，单位为字节。</td>
-        <td><ul> <li>不可为nullptr。</li> </ul></td>
+        <td>不可为nullptr。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -366,7 +404,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
-        <td><ul> <li>不可为nullptr。</li> </ul></td>
+        <td>不可为nullptr。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -537,11 +575,13 @@ $$
 
 ## 调用示例
 
-以下示例使用FLOAT8_E4M3FN输入、GELU（tanh）激活和`scaleAlg=0`。x2先由ND转换为NZ格式。
+### FP8（GELU）
+
+以下示例使用FP8（E4M3FN）矩阵、E8M0输入scale和GELU（tanh）激活，采用MX量化，设置`scaleAlg=0`。x2先由ND转换为NZ格式。
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-完整源文件见[NZ权重调用样例](../examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp)。
+V2接口的对应示例见[FP8（GELU）NZ权重样例](../examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp)。
 
 ```cpp
 // Preprocess ND weights to WeightNZ, then run QuantMatmul + GELU(tanh) + MXFP8 quantization.
@@ -663,13 +703,13 @@ int AclnnQuantMatmulGeluMxQuantWeightNzTest(aclrtStream stream)
     int64_t n = 128;
     bool transposeX1 = false;
     bool transposeX2 = true;
-    constexpr int64_t MX_SCALE_BLOCK_SIZE = 64; // scale块对齐大小，用于计算scale shape
+    constexpr int64_t mxScaleBlockSize = 64; // scale块对齐大小，用于计算scale shape
     std::vector<int64_t> x1Shape = {m, k};
     std::vector<int64_t> x2Shape = {n, k};
-    std::vector<int64_t> x1ScaleShape = {m, (k + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE, 2};
-    std::vector<int64_t> x2ScaleShape = {n, (k + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE, 2};
+    std::vector<int64_t> x1ScaleShape = {m, (k + mxScaleBlockSize - 1) / mxScaleBlockSize, 2};
+    std::vector<int64_t> x2ScaleShape = {n, (k + mxScaleBlockSize - 1) / mxScaleBlockSize, 2};
     std::vector<int64_t> outShape = {m, n};
-    std::vector<int64_t> outScaleShape = {m, (n + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE, 2};
+    std::vector<int64_t> outScaleShape = {m, (n + mxScaleBlockSize - 1) / mxScaleBlockSize, 2};
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
     void* x1ScaleDeviceAddr = nullptr;
@@ -743,13 +783,13 @@ int AclnnQuantMatmulGeluMxQuantWeightNzTest(aclrtStream stream)
 
     workspaceSize = 0;
     executor = nullptr;
-    int64_t groupSizeValue = 4295032864;
+    constexpr int64_t groupSizeValue = 0; // Use the default MX group sizes [1, 1, 32].
     char activationType[] = "gelu_tanh";
     char quantMode[] = "mx";
     char roundMode[] = "rint";
     ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
-        x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSizeValue, activationType, quantMode, roundMode,
-        0, 0.0, out, outScale, &workspaceSize, &executor);
+        x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSizeValue, activationType,
+        quantMode, roundMode, 0, 0.0, out, outScale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);

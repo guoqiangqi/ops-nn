@@ -23,7 +23,9 @@
 
 ## 功能说明
 
-- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组缩放因子（scale）`y_scale`。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）及SwiGLU（Swish Gated Linear Unit，Swish门控线性单元），x2可使用ND或FRACTAL_NZ格式。
+Torch接口统一调用V2：ND权重使用[aclnnQuantMatmulActivationQuantV2](aclnnQuantMatmulActivationQuantV2.md)，FRACTAL_NZ权重使用[aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2.md)，未传入`x3`时也使用对应的V2接口。
+
+- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组缩放因子（scale）`y_scale`。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）、SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）及sigmoid内容乘法，x2可使用ND或FRACTAL_NZ格式。
 
 - 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。
 
@@ -69,7 +71,9 @@ $$
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-上述激活均在FP32中计算。记激活后的输出宽度为$H$：GELU和SiLU的$H=N$，SwiGLU的$H=N/2$。
+- `activation_type="sigmoid", binary_op_type="mul"`：计算`A = sigmoid(C) * FP32(x3)`。乘法结束后按RINT转为BF16，再进行MX量化；MatMul和sigmoid后不单独舍入为BF16。
+
+上述激活均在FP32中计算。记激活后的输出宽度为$H$：GELU、SiLU和sigmoid的$H=N$，SwiGLU的$H=N/2$。
 
 ### 动态MX量化
 
@@ -104,6 +108,7 @@ cann_ops_nn.quant_matmul_activation_quant(
     *,
     x1_scale=None,
     bias=None,
+    x3=None,
     output_dtype=None,
     x1_dtype=None,
     x2_dtype=None,
@@ -114,7 +119,8 @@ cann_ops_nn.quant_matmul_activation_quant(
     quant_mode="mx",
     round_mode="rint",
     scale_alg=0,
-    dst_type_max=0.0
+    dst_type_max=0.0,
+    binary_op_type="none"
 ) -> Tuple[Tensor, Tensor]
 ```
 
@@ -129,23 +135,27 @@ cann_ops_nn.quant_matmul_activation_quant(
 | x2_scale | Tensor | 必选 | x2的分组scale，对应公式中的$S_2$，使用ND格式。 | torch.float8_e8m0fnu | 3～7维，`(batch2,ceil(K/64),N,2)` |
 | x1_scale | Tensor | 可选 | x1的分组scale，对应公式中的$S_1$，使用ND格式。默认None；本接口仅支持MX模式，调用时必须传入非None的Tensor。 | torch.float8_e8m0fnu | 3～7维，`(batch1,M,ceil(K/64),2)` |
 | bias | Tensor | 可选 | 激活前相加的偏置，对应公式中的$b$，使用ND格式。默认None，表示不加偏置。支持`(N,)`；仅当y为三维时，才支持`(B,1,N)`，B须等于广播后的batch大小。SwiGLU的bias长度仍为激活前的N。 | torch.float32 | `(N,)`或`(B,1,N)` |
+| x3 | Tensor | 可选 | 默认None；binary_op_type="mul"时必填，"none"时不传。BF16 ND；x1、x2、x3及y的逻辑shape必须为二维，且x3与y的shape相同；不支持batch（包括batch维为1）或广播。 | torch.bfloat16 | `(M, N)` |
 | output_dtype | int | 可选 | y的逻辑数据类型标识。默认None，使用x1的逻辑类型；取值范围同x1_dtype，且指定的类型须与x1的逻辑类型一致。 | - | - |
 | x1_dtype | int | 可选 | x1的逻辑数据类型标识。默认None，按x1.dtype推导。FP8可显式传入torch_npu.float8_e5m2或torch_npu.float8_e4m3fn；FP4必须传入torch_npu.float4_e2m1fn_x2。 | - | - |
 | x2_dtype | int | 可选 | x2的逻辑数据类型标识。默认None，按x2.dtype推导。取值范围同x1_dtype，但NZ不支持torch_npu.float8_e5m2；FP4必须传入torch_npu.float4_e2m1fn_x2。 | - | - |
 | x1scale_dtype | int | 可选 | x1_scale的逻辑数据类型标识。默认None，按x1_scale.dtype推导；显式指定时使用torch_npu.float8_e8m0fnu。 | - | - |
 | x2scale_dtype | int | 可选 | x2_scale的逻辑数据类型标识。默认None，按x2_scale.dtype推导；显式指定时使用torch_npu.float8_e8m0fnu。 | - | - |
 | group_sizes | List[int] | 可选 | 输入量化在M、N、K方向的分组大小，按`[groupSizeM,groupSizeN,groupSizeK]`排列。默认None；仅支持None、空列表、`[0,0,0]`或`[1,1,32]`，均表示使用`[1,1,32]`分组。 | - | - |
-| activation_type | str | 可选 | 激活类型。支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"，默认"gelu_tanh"。 | - | - |
+| activation_type | str | 可选 | 激活类型。支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"、"sigmoid"，默认"gelu_tanh"。 | - | - |
 | quant_mode | str | 可选 | 量化模式。仅支持"mx"，默认"mx"。 | - | - |
 | round_mode | str | 可选 | 转换为输出数据类型时的舍入模式。默认"rint"，舍入到最近的可表示值，中间值取尾数最低位为0的值；FP8仅支持此模式。FP4还支持"floor"（向负无穷方向舍入）和"round"（舍入到最近的可表示值，中间值向远离0的方向舍入）。 | - | - |
 | scale_alg | int | 可选 | 输出scale的计算方法：0为OCP（Open Compute Project，开放计算项目）共享指数算法，1按FP8最大有限值计算，2按dst_type_max指定的范围计算。FP8支持0、1，FP4支持0、2。默认0，None等价于0。 | - | - |
 | dst_type_max | float | 可选 | scale_alg=2时计算输出scale所用的参考上限，对应量化公式中的d。默认0.0，按6.0处理；还支持[6.0,12.0]内的有限值。其他算法忽略该参数。 | - | - |
+| binary_op_type | str | 可选 | 默认"none"；支持GELU/SiLU/SwiGLU + none或sigmoid + mul，其余组合报错。 | - | - |
+
+`x3` 非空时，`x1`、`x2`、`x3` 和 `y` 的逻辑shape必须为二维，且 `x3.shape == y.shape == (M, N)`。不支持batch（包括大小为1的batch维）或广播；NZ权重的四维物理存储不属于batch维。此时bias仅支持`(N,)`。
 
 类型参数中的`torch_npu`常量是整数类型标识；使用原生FP8或E8M0 Tensor时，对应参数可保持None。显式指定输入类型只改变数据的解释方式，不执行数值转换，数据须已按对应格式存储。
 
 ## 返回值说明
 
-返回`(y, y_scale)`，两者均位于x1所在的NPU设备。下表中的数据类型为逻辑类型，shape为返回Tensor的实际形状。H为激活后的逻辑输出宽度：GELU、SiLU取N，SwiGLU取N/2。
+返回`(y, y_scale)`，两者均位于x1所在的NPU设备。下表中的数据类型为逻辑类型，shape为返回Tensor的实际形状。H为激活后的逻辑输出宽度：GELU、SiLU、sigmoid取N，SwiGLU取N/2。
 
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
@@ -180,6 +190,7 @@ cann_ops_nn.quant_matmul_activation_quant(
 | "gelu_tanh"、"gelu_erf" | FP8 | N > 0 | 支持转置视图 | 支持转置视图 |
 | "gelu_tanh"、"gelu_erf" | FP4 | 正偶数 | 支持转置视图 | 不支持转置视图 |
 | "silu" | FP8 | N > 0 | 支持转置视图 | 不支持转置视图 |
+| "sigmoid" | FP8 | N > 0 | 支持转置视图 | 不支持转置视图 |
 | "swiglu" | FP8 | 64的正整数倍 | 支持转置视图 | 不支持转置视图 |
 
 上述组合均支持x2的转置视图。x2为NZ时，K、N均须大于1。FP4仅支持GELU，且K > 2、N为偶数。FP4输入在转置前的连续存储布局中，最内轴必须为偶数：x1不转置时为K、转置时为M；x2不转置时为N、转置时为K。FP4的NZ场景要求K、N均为偶数。
@@ -223,7 +234,9 @@ ND输入支持[非连续Tensor](../../../docs/zh/context/non_contiguous_tensor.m
 
 ### 单算子模式调用
 
-#### FP8
+以下示例均使用MX量化，按矩阵数据类型和激活组合区分。
+
+#### FP8（SwiGLU）
 
 以下示例使用SwiGLU和NZ权重。将`activation_type`改为`"gelu_tanh"`、`"gelu_erf"`或`"silu"`可使用其他激活；使用ND权重时，省略`npu_format_cast`这一行。
 
@@ -254,7 +267,41 @@ assert tuple(y_scale.shape) == (m, (h + 63) // 64, 2)
 print(y.cpu(), y_scale.cpu())
 ```
 
-#### FP4
+#### FP8（sigmoid + mul）
+
+以下示例设置`activation_type="sigmoid", binary_op_type="mul"`，使用E4M3FN矩阵、E8M0输入scale和BF16 ND内容张量`x3`，分别演示ND和NZ权重。`x3`必须与输出同shape，本例均为`(5,128)`；sigmoid模式不对输出宽度减半。
+
+矩阵乘与sigmoid在FP32中计算，乘以`x3`后按RINT转为BF16，再执行MX量化。切换为其他激活时不传入`x3`，并使用`binary_op_type="none"`。
+
+```python
+import torch
+import torch_npu
+import cann_ops_nn
+
+m, k, n = 5, 64, 128
+x1 = torch.full((m, k), 0.125).to(torch.float8_e4m3fn).npu()
+x2 = torch.full((k, n), 0.125).to(torch.float8_e4m3fn).npu()
+scale_k = (k + 63) // 64
+# E8M0字节127表示scale=1；x3为独立的BF16 ND张量。
+x1_scale = torch.full((m, scale_k, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+x2_scale = torch.full((scale_k, n, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+x3 = torch.full((m, n), 0.5, dtype=torch.bfloat16).npu()
+
+for use_nz in (False, True):
+    # 仅转换权重x2；输入scale和x3仍为ND格式。
+    weight = torch_npu.npu_format_cast(x2, 29) if use_nz else x2
+    y, y_scale = cann_ops_nn.quant_matmul_activation_quant(
+        x1, weight, x2_scale,
+        x1_scale=x1_scale, x3=x3,
+        activation_type="sigmoid", binary_op_type="mul", round_mode="rint", scale_alg=0,
+    )
+    assert y.dtype == torch.float8_e4m3fn
+    assert tuple(y.shape) == (m, n)
+    assert tuple(y_scale.shape) == (m, (n + 63) // 64, 2)
+    print("NZ" if use_nz else "ND", y.cpu(), y_scale.cpu())
+```
+
+#### FP4（GELU）
 
 以下示例使用ND权重和GELU，以torch.uint8承载打包后的FP4输入。当前扩展返回的FP4输出y也以torch.uint8打包，scale的shape按逻辑输出宽度N计算。
 

@@ -23,7 +23,9 @@
 
 ## Function
 
-- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. Supported activations are GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), and SwiGLU (Swish Gated Linear Unit). x2 supports ND and FRACTAL_NZ. The returned tensors are `y` and `y_scale`.
+The Torch API uses [aclnnQuantMatmulActivationQuantV2](aclnnQuantMatmulActivationQuantV2_en.md) for ND weights and [aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2_en.md) for FRACTAL_NZ weights, including calls that omit `x3`.
+
+- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. Supported activations are GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by content multiplication. x2 supports ND and FRACTAL_NZ. The returned tensors are `y` and `y_scale`.
 
 - Computation: Perform MX matrix multiplication and add the bias, apply the activation, and then dynamically quantize the result in MX mode.
 
@@ -71,6 +73,8 @@ Apply the specified activation to $C$ to obtain $A$:
 
 All activations above are calculated in FP32. Let $H$ be the output width after activation: $H=N$ for GELU and SiLU, and $H=N/2$ for SwiGLU.
 
+For `activation_type="sigmoid", binary_op_type="mul"`, compute `A = sigmoid(C) * FP32(x3)`, then round the product to BF16 with RINT before MX quantization. MatMul and sigmoid do not have separate BF16 rounding steps.
+
 ### Dynamic MX Quantization
 
 Convert the activation result to BF16 using Round to Nearest, ties to Even (RNE): round to the nearest representable value, resolving ties to the value whose least significant mantissa bit is 0. Then divide the last dimension into groups of 32 elements. If the last group contains fewer than 32 elements, pad it with zeros for scale calculation. The padding elements are not written to the output.
@@ -104,6 +108,7 @@ cann_ops_nn.quant_matmul_activation_quant(
     *,
     x1_scale=None,
     bias=None,
+    x3=None,
     output_dtype=None,
     x1_dtype=None,
     x2_dtype=None,
@@ -114,7 +119,8 @@ cann_ops_nn.quant_matmul_activation_quant(
     quant_mode="mx",
     round_mode="rint",
     scale_alg=0,
-    dst_type_max=0.0
+    dst_type_max=0.0,
+    binary_op_type="none"
 ) -> Tuple[Tensor, Tensor]
 ```
 
@@ -129,23 +135,27 @@ All tensors must be nonempty and reside on the same NPU device. Data types and s
 | x2_scale | Tensor | Required | Group scales for x2, corresponding to $S_2$. Uses ND. | torch.float8_e8m0fnu | 3–7 dimensions, `(batch2,ceil(K/64),N,2)` |
 | x1_scale | Tensor | Optional | Group scales for x1, corresponding to $S_1$. Uses ND. Defaults to None; this API supports only MX mode, so a non-None tensor must be supplied when calling it. | torch.float8_e8m0fnu | 3–7 dimensions, `(batch1,M,ceil(K/64),2)` |
 | bias | Tensor | Optional | Bias added before activation, corresponding to $b$. Uses ND. Defaults to None (no bias). Supports `(N,)`; `(B,1,N)` is supported only when y is 3D, with B equal to the broadcast batch size. For SwiGLU, the bias length remains the pre-activation width N. | torch.float32 | `(N,)` or `(B,1,N)` |
+| x3 | Tensor | Optional | Defaults to None. Required for binary_op_type="mul", absent for "none". BF16 ND; Its shape must match the 2D output y. When x3 is provided, x1 and x2 must also have 2D logical shapes; batch dimensions (including size-1 dimensions) and broadcasting are not supported. | torch.bfloat16 | `(M, N)` |
 | output_dtype | int | Optional | Logical data type identifier for y. Defaults to None, which selects the logical type of x1. Accepts the same values as x1_dtype, and the specified type must match the logical type of x1. | - | - |
 | x1_dtype | int | Optional | Logical data type identifier for x1. Defaults to None (inferred from x1.dtype). FP8 can be specified explicitly with torch_npu.float8_e5m2 or torch_npu.float8_e4m3fn; FP4 requires torch_npu.float4_e2m1fn_x2. | - | - |
 | x2_dtype | int | Optional | Logical data type identifier for x2. Defaults to None (inferred from x2.dtype). Accepts the same values as x1_dtype, except that NZ does not support torch_npu.float8_e5m2; FP4 requires torch_npu.float4_e2m1fn_x2. | - | - |
 | x1scale_dtype | int | Optional | Logical data type identifier for x1_scale. Defaults to None (inferred from x1_scale.dtype). Use torch_npu.float8_e8m0fnu to specify it explicitly. | - | - |
 | x2scale_dtype | int | Optional | Logical data type identifier for x2_scale. Defaults to None (inferred from x2_scale.dtype). Use torch_npu.float8_e8m0fnu to specify it explicitly. | - | - |
 | group_sizes | List[int] | Optional | Input quantization group sizes along M, N, and K, ordered as `[groupSizeM,groupSizeN,groupSizeK]`. Defaults to None. Only None, an empty list, `[0,0,0]`, or `[1,1,32]` is supported; all select `[1,1,32]`. | - | - |
-| activation_type | str | Optional | Activation type. Supports "gelu_tanh", "gelu_erf", "silu", and "swiglu". Defaults to "gelu_tanh". | - | - |
+| activation_type | str | Optional | Activation type. Supports "gelu_tanh", "gelu_erf", "silu", "swiglu", and "sigmoid". Defaults to "gelu_tanh". | - | - |
 | quant_mode | str | Optional | Quantization mode. Only "mx" is supported. Defaults to "mx". | - | - |
 | round_mode | str | Optional | Rounding mode when converting to the output data type. Defaults to "rint": round to the nearest representable value, with ties to even. FP8 supports only this mode. FP4 also supports "floor" (round toward negative infinity) and "round" (round to the nearest representable value, with ties away from zero). | - | - |
 | scale_alg | int | Optional | Algorithm for calculating output scales: 0 uses the OCP (Open Compute Project) shared exponent; 1 uses the FP8 maximum finite value; 2 uses the range specified by dst_type_max. FP8 supports 0/1; FP4 supports 0/2. Defaults to 0; None also selects 0. | - | - |
 | dst_type_max | float | Optional | Reference maximum used to calculate output scales when scale_alg=2, corresponding to d in the quantization formulas. Defaults to 0.0, which selects 6.0; finite values in [6.0,12.0] are also supported. Ignored by the other algorithms. | - | - |
+| binary_op_type | str | Optional | Defaults to "none". Supports GELU/SiLU/SwiGLU + none or sigmoid + mul only. | - | - |
+
+When `x3` is provided, `x1`, `x2`, `x3`, and `y` must have 2D logical shapes, with `x3.shape == y.shape == (M, N)`. Batch dimensions (including size-1 dimensions) and broadcasting are not supported. The 4D physical storage of NZ weights does not count as batch dimensions. In this mode, bias supports only `(N,)`.
 
 The `torch_npu` constants used for type parameters are integer type identifiers. With native FP8 or E8M0 tensors, the corresponding parameters can remain None. An explicit input type changes how the data is interpreted; it does not perform a numeric conversion. The data must already use the corresponding representation.
 
 ## Return Values
 
-Returns `(y, y_scale)` on the same NPU device as x1. Data types below are logical types, while shapes are the actual shapes of the returned tensors. H is the logical width after activation: N for GELU/SiLU or N/2 for SwiGLU.
+Returns `(y, y_scale)` on the same NPU device as x1. Data types below are logical types, while shapes are the actual shapes of the returned tensors. H is the logical width after activation: N for GELU/SiLU/sigmoid or N/2 for SwiGLU.
 
 | Parameter | Parameter Type | Optional/Required | Description | Data Type | Dimensions (Shape) |
 | --- | --- | --- | --- | --- | --- |
@@ -180,6 +190,7 @@ In the table below, FP8 refers to torch.float8_e4m3fn or torch.float8_e5m2, and 
 | "gelu_tanh", "gelu_erf" | FP8 | N > 0 | Transpose views supported | Transpose views supported |
 | "gelu_tanh", "gelu_erf" | FP4 | Positive even integer | Transpose views supported | Transpose views not supported |
 | "silu" | FP8 | N > 0 | Transpose views supported | Transpose views not supported |
+| "sigmoid" | FP8 | N > 0 | Transpose views supported | Transpose views not supported |
 | "swiglu" | FP8 | Positive multiple of 64 | Transpose views supported | Transpose views not supported |
 
 x2 supports transpose views for all combinations above. When x2 uses NZ, K and N must both exceed 1. FP4 supports GELU only and requires K > 2 and even N. For FP4 inputs, the innermost dimension of the contiguous layout before transposition must be even: K for non-transposed x1, M for transposed x1, N for non-transposed x2, and K for transposed x2. For FP4 with NZ weights, both K and N must be even.
@@ -223,7 +234,9 @@ Install compatible `torch`, `torch_npu`, and the repository's PyTorch extension.
 
 ### Single-Operator Invocation
 
-#### FP8
+All examples use MX quantization and are organized by matrix data type and activation combination.
+
+#### FP8 (SwiGLU)
 
 This example uses SwiGLU and NZ weights. Set `activation_type` to `"gelu_tanh"`, `"gelu_erf"`, or `"silu"` for other activations. To use ND weights, omit the `npu_format_cast` line.
 
@@ -254,7 +267,41 @@ assert tuple(y_scale.shape) == (m, (h + 63) // 64, 2)
 print(y.cpu(), y_scale.cpu())
 ```
 
-#### FP4
+#### FP8 (sigmoid + mul)
+
+This example sets `activation_type="sigmoid", binary_op_type="mul"` and uses E4M3FN matrices, E8M0 input scales, and a BF16 ND content tensor `x3`. It demonstrates both ND and NZ weights. `x3` must have the same shape as the output, `(5,128)` in this example. Sigmoid preserves the output width.
+
+Matrix multiplication and sigmoid are computed in FP32. After multiplication by `x3`, the product is rounded to BF16 with RINT before MX quantization. For other activations, omit `x3` and use `binary_op_type="none"`.
+
+```python
+import torch
+import torch_npu
+import cann_ops_nn
+
+m, k, n = 5, 64, 128
+x1 = torch.full((m, k), 0.125).to(torch.float8_e4m3fn).npu()
+x2 = torch.full((k, n), 0.125).to(torch.float8_e4m3fn).npu()
+scale_k = (k + 63) // 64
+# E8M0 byte 127 encodes scale=1; x3 is a separate BF16 ND tensor.
+x1_scale = torch.full((m, scale_k, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+x2_scale = torch.full((scale_k, n, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+x3 = torch.full((m, n), 0.5, dtype=torch.bfloat16).npu()
+
+for use_nz in (False, True):
+    # Convert only weight x2; input scales and x3 remain in ND format.
+    weight = torch_npu.npu_format_cast(x2, 29) if use_nz else x2
+    y, y_scale = cann_ops_nn.quant_matmul_activation_quant(
+        x1, weight, x2_scale,
+        x1_scale=x1_scale, x3=x3,
+        activation_type="sigmoid", binary_op_type="mul", round_mode="rint", scale_alg=0,
+    )
+    assert y.dtype == torch.float8_e4m3fn
+    assert tuple(y.shape) == (m, n)
+    assert tuple(y_scale.shape) == (m, (n + 63) // 64, 2)
+    print("NZ" if use_nz else "ND", y.cpu(), y_scale.cpu())
+```
+
+#### FP4 (GELU)
 
 This example uses ND weights and GELU, with packed FP4 inputs stored in torch.uint8. The current extension also returns FP4 output y packed in torch.uint8; the scale shape is calculated from the logical output width N.
 

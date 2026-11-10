@@ -25,6 +25,7 @@ constexpr uint32_t X2_INDEX = 1;
 constexpr uint32_t BIAS_INDEX = 2;
 constexpr uint32_t X1_SCALE_INDEX = 3;
 constexpr uint32_t X2_SCALE_INDEX = 4;
+constexpr uint32_t X3_INDEX = 5;
 
 constexpr uint32_t Y_OUTPUT_INDEX = 0;
 constexpr uint32_t Y_SCALE_OUTPUT_INDEX = 1;
@@ -39,7 +40,8 @@ constexpr uint32_t ATTR_INDEX_ROUND_MODE = 6;
 constexpr uint32_t ATTR_INDEX_SCALE_ALG = 7;
 constexpr uint32_t ATTR_INDEX_DST_TYPE_MAX = 8;
 
-constexpr uint32_t ATTR_INDEX_NUMBERS = 9;
+constexpr uint32_t ATTR_INDEX_BINARY_OP_TYPE = 9;
+constexpr uint32_t ATTR_INDEX_NUMBERS = 10;
 
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
