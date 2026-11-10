@@ -348,10 +348,11 @@ but x1 dimension: %zu, x2 dimension: %zu",
                     return false);
 
     if (inputParams_.aDtype == ge::DT_INT4 && !inputParams_.isPertoken) {
-        OP_TILING_CHECK(x2ShapeLen != A4W4_X2_LEN,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
+        OP_TILING_CHECK(
+            x2ShapeLen != A4W4_X2_LEN,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
 the dimension of x2 must be 2."),
-                        return false);
+            return false);
     }
     return true;
 }
@@ -487,11 +488,13 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
     }
     const auto scaleGroupCnt = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_SECOND_DIM_INDEX));
     const auto scaleN = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX));
+    // UINT64 feeds the FixPipe VDEQF16 dequant; FLOAT selects the AIV-side UB dequant route.
     return inputParams_.aDtype == ge::DT_INT8 &&
            (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&
-           inputParams_.scaleDtype == ge::DT_UINT64 && inputParams_.cDtype == ge::DT_FLOAT16 &&
-           context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr && !inputParams_.isPertoken &&
-           inputParams_.groupSizeM == 1UL && inputParams_.groupSizeN == 1UL && inputParams_.groupSizeK > 0UL &&
+           (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_FLOAT) &&
+           inputParams_.cDtype == ge::DT_FLOAT16 && context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr &&
+           !inputParams_.isPertoken && inputParams_.groupSizeM == 1UL && inputParams_.groupSizeN == 1UL &&
+           inputParams_.groupSizeK > 0UL &&
            scaleGroupCnt == ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) && scaleN == inputParams_.nSize;
 }
 

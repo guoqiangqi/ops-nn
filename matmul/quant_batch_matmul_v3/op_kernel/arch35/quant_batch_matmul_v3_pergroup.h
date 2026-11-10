@@ -157,7 +157,7 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
         }
     }
 
-    result.epilogueParams = {y, bias, mm.m, mm.n, mm.baseM, mm.baseN, pairReduction};
+    result.epilogueParams = {y, bias, scale, groupCount, mm.m, mm.n, mm.baseM, mm.baseN, pairReduction};
     result.groupParams = {p.groupSizeK, pairReduction};
     const bool useWindow = loadMode == Cmct::Gemm::NONE_FULL_LOAD_MODE && !compute.broadcastReuse;
     result.schParams = {useWindow ? mm.baseM : 1U,
@@ -193,14 +193,16 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
     return result;
 }
 
-// The dispatch selects INT8 or INT4 weights; both use this CMCT composition.
-template <class BType, bool TransB, uint64_t LoadMode>
+// The dispatch selects INT8 or INT4 weights; both use this CMCT composition. UbDequant selects the
+// FP32-scale route whose dequantization runs on the AIV instead of in FixPipe.
+template <class BType, bool TransB, uint64_t LoadMode, bool UbDequant = false>
 __aicore__ inline void QbmmX2PerGroupCmctKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR y,
                                                 const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data,
                                                 AscendC::TPipe* pipe)
 {
-    using BlockMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<X2PerGroupWeightTraits<BType>, TransB, LoadMode>;
-    using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup<typename BlockMmad::GroupResultParams>;
+    using BlockMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<X2PerGroupWeightTraits<BType>, TransB, LoadMode,
+                                                             UbDequant>;
+    using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup<typename BlockMmad::GroupResultParams, UbDequant>;
     using BlockScheduler = Cmct::Gemm::QuantBatchMatmulV3Scheduler<>;
     using Kernel = Cmct::Gemm::Kernel::QuantMmBatchX2PerGroup<Cmct::Gemm::MatmulShape, BlockMmad, BlockEpilogue,
                                                               BlockScheduler>;
