@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <cmath>
+
 #include "aclnn_mse_loss_out.h"
 #include "mse_loss.h"
 #include "level0/broadcast_to.h"
@@ -32,6 +34,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "loss/common/level2_base_loss.h"
+#include "op_api/level2_base_caculation_nn.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -103,30 +106,15 @@ inline static const std::string& GetReductionStr(int64_t reduction)
 }
 
 // 空输入且 reduction!=none 时，out 为 broadcast 后去掉第 0 轴的形状，可能非空（如 {0,3} -> {3}）。
-// 需对 out 整体填充标准值：mean 填 NAN、sum 填 0；0 维标量按 {1} 处理，兼容 0 元素张量。
+// 需对 out 整体填充标准值：mean 填 NAN、sum 填 0。
+// 复用公共填充助手，避免重复实现：0 维标量按 {1} 填充（CheckFillScalarLoss），
+// 非 0 维按 out 视图形状整体填充（CheckFillScalarShapeStdAndVar），兼容 0 元素张量。
 inline static aclnnStatus FillEmptyReducedOut(aclTensor* out, float val, aclOpExecutor* executor)
 {
-    FVector<int64_t> fillShape;
-    size_t dimNum = out->GetViewShape().GetDimNum();
-    if (dimNum == 0) {
-        fillShape.push_back(1);
-    } else {
-        for (size_t idx = 0; idx < dimNum; idx++) {
-            fillShape.push_back(out->GetViewShape().GetDim(idx));
-        }
+    if (out->GetViewShape().GetDimNum() == 0) {
+        return CheckFillScalarLoss(out, val, executor);
     }
-    auto dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
-    CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
-    CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    FVector<float> valVector = {val};
-    auto valTensor = executor->ConvertToTensor(valVector.data(), valVector.size(), out->GetDataType());
-    CHECK_RET(valTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto fillOut = l0op::Fill(dims, valTensor, shapeArray, executor);
-    CHECK_RET(fillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResult = l0op::ViewCopy(fillOut, out, executor);
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    return ACLNN_SUCCESS;
+    return CheckFillScalarShapeStdAndVar(out, val, executor);
 }
 
 aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction,
