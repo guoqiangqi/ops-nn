@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <string>
@@ -50,6 +51,7 @@ struct TilingCase {
     bool outputOrigin = false;
     float alpha = 1.0f;
     float bias = 0.0f;
+    int64_t groupListType = 1;
     uint64_t tilingKey = 0;
     bool hasWeight = false;
     bool hasGroupIndex = false;
@@ -154,7 +156,8 @@ void ExecuteTilingCase(const TilingCase& tc)
                     {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(tc.dstTypeMax)},
                     {"output_origin", Ops::NN::AnyValue::CreateFrom<bool>(tc.outputOrigin)},
                     {"alpha", Ops::NN::AnyValue::CreateFrom<float>(tc.alpha)},
-                    {"bias", Ops::NN::AnyValue::CreateFrom<float>(tc.bias)}})
+                    {"bias", Ops::NN::AnyValue::CreateFrom<float>(tc.bias)},
+                    {"group_list_type", Ops::NN::AnyValue::CreateFrom<int64_t>(tc.groupListType)}})
         .TilingData(tilingData.get())
         .Workspace(workspaceSizes);
     if (tc.hasWeight) {
@@ -191,6 +194,26 @@ void ExecuteTilingCase(const TilingCase& tc)
             EXPECT_GT(workspace[0], platform.GetLibApiWorkSpaceSize());
         } else {
             EXPECT_EQ(workspace[0], 0U);
+        }
+    }
+    if (status == ge::GRAPH_SUCCESS && tc.quantMode != 5) {
+        // groupListType is appended to both serialized tiling layouts.
+        int64_t groupListType = 0;
+        const auto* raw = static_cast<const uint8_t*>(tilingContext->GetRawTilingData()->GetData());
+        const size_t size = tilingContext->GetRawTilingData()->GetDataSize();
+        ASSERT_GE(size, sizeof(groupListType));
+        std::memcpy(&groupListType, raw + size - sizeof(groupListType), sizeof(groupListType));
+        EXPECT_EQ(groupListType, tc.groupListType);
+        if (tc.hasGroupIndex && tc.groupListType == 2 && tc.quantMode < 2) {
+            // The block/MX tiling ends in the seven int64 group-index fields.
+            struct GroupTilingTail {
+                int64_t g, ubSize, gLoop, gFactor, tailGFactor, coreNum, groupListType;
+            } data{};
+            ASSERT_GE(size, sizeof(data));
+            std::memcpy(&data, raw + size - sizeof(data), sizeof(data));
+            EXPECT_EQ(data.g, 2 * tc.groupIndexShape.GetStorageShape().GetDim(0));
+            EXPECT_EQ(data.gFactor % 2, 0);
+            EXPECT_EQ(data.tailGFactor % 2, 0);
         }
     }
     if (status == ge::GRAPH_SUCCESS && tc.tilingKey != 0) {
@@ -892,4 +915,84 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_invalid_y_origin_shape)
     tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
+TEST_F(SwigluGroupQuantTilingTest, group_list_type_pair_block_and_mx)
+{
+    for (int64_t mode : {0, 1}) {
+        for (int64_t groups : {3, 15875, 15877, 100001}) {
+            TilingCase tc;
+            tc.quantMode = mode;
+            tc.roundScale = mode == 1;
+            tc.groupListType = 2;
+            tc.hasGroupIndex = true;
+            tc.groupIndexShape = {{groups, 2}, {groups, 2}};
+            if (mode == 1) {
+                tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+                tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+            }
+            ExecuteTilingCase(tc);
+        }
+    }
+}
+
+TEST_F(SwigluGroupQuantTilingTest, group_list_type_pair_hifp8)
+{
+    for (int64_t mode : {2, 3}) {
+        TilingCase tc;
+        tc.quantMode = mode;
+        tc.yDtype = ge::DT_HIFLOAT8;
+        tc.groupListType = 2;
+        tc.hasGroupIndex = true;
+        tc.hasScale = mode == 2;
+        tc.groupIndexShape = {{3, 2}, {3, 2}};
+        tc.scaleShape = {{3}, {3}};
+        ExecuteTilingCase(tc);
+    }
+}
+
+TEST_F(SwigluGroupQuantTilingTest, group_list_type_invalid_value)
+{
+    for (int64_t mode : {0, 1, 2, 3, 5}) {
+        for (int64_t type : {-1, 0, 3}) {
+            TilingCase tc;
+            tc.quantMode = mode;
+            tc.groupListType = type;
+            tc.status = ge::GRAPH_FAILED;
+            ExecuteTilingCase(tc);
+        }
+    }
+}
+
+TEST_F(SwigluGroupQuantTilingTest, group_list_type_pair_requires_input)
+{
+    for (int64_t mode : {0, 1, 2, 3}) {
+        TilingCase tc;
+        tc.quantMode = mode;
+        tc.yDtype = mode >= 2 ? ge::DT_HIFLOAT8 : ge::DT_FLOAT8_E4M3FN;
+        tc.groupListType = 2;
+        tc.status = ge::GRAPH_FAILED;
+        ExecuteTilingCase(tc);
+    }
+}
+
+TEST_F(SwigluGroupQuantTilingTest, group_list_type_pair_invalid_shape)
+{
+    for (int64_t mode : {0, 2, 3}) {
+        for (const std::vector<int64_t>& shape : {std::vector<int64_t>{3}, {3, 1}, {3, 3}, {0, 2}, {2, 2, 2}}) {
+            TilingCase tc;
+            tc.quantMode = mode;
+            tc.yDtype = mode >= 2 ? ge::DT_HIFLOAT8 : ge::DT_FLOAT8_E4M3FN;
+            tc.groupListType = 2;
+            tc.hasGroupIndex = true;
+            for (auto* target : {&tc.groupIndexShape.MutableStorageShape(), &tc.groupIndexShape.MutableOriginShape()}) {
+                target->SetDimNum(shape.size());
+                for (size_t i = 0; i < shape.size(); ++i) {
+                    target->SetDim(i, shape[i]);
+                }
+            }
+            tc.status = ge::GRAPH_FAILED;
+            ExecuteTilingCase(tc);
+        }
+    }
+}
+
 } // namespace
