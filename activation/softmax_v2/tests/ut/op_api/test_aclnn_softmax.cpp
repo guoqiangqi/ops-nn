@@ -113,7 +113,7 @@ TEST_F(l2_softmax_test, case_008_format_NHWC_normal)
 TEST_F(l2_softmax_test, case_010_emptytensor_normal)
 {
     auto self = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto out = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
     int64_t dim = 0;
 
     auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
@@ -121,6 +121,20 @@ TEST_F(l2_softmax_test, case_010_emptytensor_normal)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_softmax_test, case_010_emptytensor_shape_mismatch)
+{
+    // 空张量 + out 与 self 形状不一致：必须返回 161002，与同族 aclnnLogSoftmax 及非空路径一致（issue #8192）
+    auto self = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t dim = 0;
+
+    auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_softmax_test, case_010_emptytensor_invalid_dtype)

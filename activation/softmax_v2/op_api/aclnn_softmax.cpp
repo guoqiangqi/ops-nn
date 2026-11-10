@@ -103,13 +103,14 @@ static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, aclTensor* ou
     // 3. 检查指定dim是否在self的维度范围内
     CHECK_RET(CheckDim(self, dim), ACLNN_ERR_PARAM_INVALID);
 
-    // 空tensor直接返回（先完成上述dtype与dim校验，非法入参在空张量下同样报错，再对合法空张量放行）
+    // 4. 检查输入shape与输出shape是否一致（空tensor早退前完成：空态下out与self形状不符同样按文档错误表返回161002，
+    // 不随早退静默放行，与同族aclnnLogSoftmax及非空路径行为保持一致）
+    CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
+
+    // 空tensor直接返回（先完成上述dtype、dim与shape校验，非法入参在空张量下同样报错，再对合法空张量放行）
     if (self->IsEmpty()) {
         return ACLNN_SUCCESS;
     }
-
-    // 4. 检查输入shape与输出shape是否一致
-    CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
