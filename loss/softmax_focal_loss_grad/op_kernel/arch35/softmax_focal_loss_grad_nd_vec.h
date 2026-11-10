@@ -1137,8 +1137,19 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Grad
     // grad = (d_ce * WF + d_wf * CE) * dout * coef
     AscendC::Reg::Mul(dWf, dWf, ceB, preg);
     AscendC::Reg::MulDstAdd(dCe, wfB, dWf, preg);
-    AscendC::Reg::Mul(dCe, dCe, d32, preg);
-    AscendC::Reg::Muls(dCe, dCe, coef, preg);
+    // Move normalization ahead of a large dout to avoid intermediate overflow.
+    // Small dout retains the original order to avoid premature underflow.
+    RegTensor<float> absDout, scaledDout, finalScale;
+    MaskReg normalizeFirst;
+    AscendC::Reg::Abs(absDout, d32, preg);
+    AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(normalizeFirst, absDout, 1.0f, preg);
+    AscendC::Reg::Muls(scaledDout, d32, coef, preg);
+    AscendC::Reg::Select(scaledDout, scaledDout, d32, normalizeFirst);
+    AscendC::Reg::Duplicate(finalScale, coef);
+    AscendC::Reg::Duplicate(oneReg, 1.0f);
+    AscendC::Reg::Select(finalScale, oneReg, finalScale, normalizeFirst);
+    AscendC::Reg::Mul(dCe, dCe, scaledDout, preg);
+    AscendC::Reg::Mul(dCe, dCe, finalScale, preg);
     AscendC::Reg::StoreAlign(gradAddr, dCe, offO, preg);
 }
 

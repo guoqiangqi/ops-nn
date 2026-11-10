@@ -115,9 +115,9 @@ class _Compose:
     pow 比 exp∘log 更准, 换写法会让竞品凭空更准约 2 倍, cross_check 假红。
     """
 
-    def __init__(self, gamma=2.0, alpha=0.25, reduction="mean", **kwargs):
-        self.gamma = float(gamma)
-        self.alpha = float(alpha)
+    def __init__(self, **kwargs):
+        self.gamma = float(_attr(kwargs, "gamma", 2.0))
+        self.alpha = float(_attr(kwargs, "alpha", 0.25))
 
     def __call__(self, pred, target, weight=None, **kwargs):
         gamma = float(_attr(kwargs, "gamma", self.gamma))

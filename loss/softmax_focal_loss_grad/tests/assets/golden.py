@@ -151,10 +151,10 @@ class _Compose:
     会让竞品凭空更准约 2 倍, cross_check 假红。
     """
 
-    def __init__(self, gamma=2.0, alpha=0.25, reduction="mean", **kwargs):
-        self.gamma = float(gamma)
-        self.alpha = float(alpha)
-        self.reduction = str(reduction)
+    def __init__(self, **kwargs):
+        self.gamma = float(_attr(kwargs, "gamma", 2.0))
+        self.alpha = float(_attr(kwargs, "alpha", 0.25))
+        self.reduction = str(_attr(kwargs, "reduction", "mean"))
 
     def __call__(self, pred, target, dout, weight=None, **kwargs):
         gamma = float(_attr(kwargs, "gamma", self.gamma))
@@ -177,9 +177,15 @@ class _Compose:
 
         d_ce = p * wt_sum - t * w
         d_wf = -gamma * ((wf_sum - wb_sum) + wb) * p
-        grad = (d_ce * wf_sum + d_wf * ce_sum) * d
+        grad = d_ce * wf_sum + d_wf * ce_sum
         if reduction == "mean" and p.numel() > 0:
-            grad = grad * (1.0 / float(p.numel()))
+            coef = 1.0 / float(p.numel())
+            normalize_first = d.abs() > 1.0
+            scaled_dout = torch.where(normalize_first, d * coef, d)
+            grad = grad * scaled_dout
+            grad = torch.where(normalize_first, grad, grad * coef)
+        else:
+            grad = grad * d
         # 浮点输出必须 cast 回 NPU 输出 dtype, 否则竞品天然更准, ratio 失真
         return [grad.contiguous().to(out_dtype) if narrow else grad.contiguous()]
 
