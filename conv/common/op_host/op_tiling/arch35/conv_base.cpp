@@ -380,6 +380,8 @@ void ConvBase::GetSupportedFormats(bool is2dFlag, std::stringstream& ss,
         archKey = NPU_ARCH_KEY_3510;
     } else if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
         archKey = NPU_ARCH_KEY_9201;
+    } else if (npuArch == Ops::Base::DAV_5162) {
+        archKey = NPU_ARCH_KEY_5162;
     }
 
     if (!archKey.empty()) {
@@ -393,7 +395,8 @@ void ConvBase::GetSupportedFormats(bool is2dFlag, std::stringstream& ss,
             supportFormats = is2dFlag ? SUPPORT_CONV2D_FORMAT_LIST_MAP.at(archKey) :
                                         SUPPORT_CONV3D_FORMAT_LIST_MAP.at(archKey);
         } else {
-            supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST : SUPPORT_CONV3D_DEFAULT_FORMAT_LIST;
+            supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST_MAP.at(archKey) :
+                                        SUPPORT_CONV3D_DEFAULT_FORMAT_LIST_MAP.at(archKey);
         }
     } else if (platformInfoPtr != nullptr && IsCubeVectorFuseSoc(*platformInfoPtr)) {
         if (extendConvFlag) {

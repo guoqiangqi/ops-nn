@@ -246,7 +246,10 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrMMod
 {
     CalcStartAddrCommon(din, dout);
 
-    if constexpr (CONV::DIS_CONTINUOUS) {
+    if constexpr (CONV::isConv3D) {
+        // conv3d has no HWNC (disContinuous) input
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize;
+    } else if (convTilingData->disContinuous != 0) {
         fmStartAddr = convOps->batchIdxStart * convTilingData->cin;
     } else {
         fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize;
@@ -257,6 +260,9 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrMMod
     if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04 ||
                   CONV::B_FORMAT == ConvFormat::FRACTAL_Z_3D) {
         weightStartAddr = convOps->nIdxStart * convOps->k0;
+    } else if constexpr (CONV::B_FORMAT == ConvFormat::DHWCN) {
+        // DHWCN (kD,kH,kW,Cin,Co): Co 最内连续, 多核切 Co 的核基址偏移为 nIdxStart
+        weightStartAddr = convOps->nIdxStart;
     } else {
         weightStartAddr = convOps->nIdxStart * convTilingData->cin * kd * convTilingData->kh * convTilingData->kw;
     }
@@ -283,7 +289,11 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrHWod
     int64_t hiStartPosTmp = static_cast<int64_t>(convOps->hoIdxStart * convTilingData->strideH) -
                             static_cast<int64_t>(convTilingData->padTop);
     convOps->singleCoreHiStartPos = hiStartPosTmp < 0 ? 0 : hiStartPosTmp;
-    if constexpr (CONV::DIS_CONTINUOUS) {
+    if constexpr (CONV::isConv3D) {
+        // conv3d has no HWNC (disContinuous) input
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize +
+                      convOps->singleCoreHiStartPos * convTilingData->win;
+    } else if (convTilingData->disContinuous != 0) {
         fmStartAddr = convOps->singleCoreHiStartPos * convTilingData->win * convTilingData->batch *
                           convTilingData->cin +
                       convOps->batchIdxStart * convTilingData->cin;
@@ -296,7 +306,10 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrHWod
         int64_t wiStartPosTmp = static_cast<int64_t>(convOps->woIdxStart * convTilingData->strideW) -
                                 static_cast<int64_t>(convTilingData->padLeft);
         convOps->singleCoreWiStartPos = wiStartPosTmp < 0 ? 0 : wiStartPosTmp;
-        if constexpr (CONV::DIS_CONTINUOUS) {
+        if constexpr (CONV::isConv3D) {
+            // conv3d has no HWNC (disContinuous) input
+            fmStartAddr += convOps->singleCoreWiStartPos;
+        } else if (convTilingData->disContinuous != 0) {
             fmStartAddr += convOps->singleCoreWiStartPos * convTilingData->batch * convTilingData->cin;
         } else {
             fmStartAddr += convOps->singleCoreWiStartPos;
@@ -307,6 +320,9 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrHWod
     if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04 ||
                   CONV::B_FORMAT == ConvFormat::FRACTAL_Z_3D) {
         weightStartAddr = convOps->nIdxStart * convOps->k0;
+    } else if constexpr (CONV::B_FORMAT == ConvFormat::DHWCN) {
+        // DHWCN (kD,kH,kW,Cin,Co): Co 最内连续, 多核切 Co 的核基址偏移为 nIdxStart
+        weightStartAddr = convOps->nIdxStart;
     } else {
         weightStartAddr = convOps->nIdxStart * convTilingData->cin * kd * convTilingData->kh * convTilingData->kw;
     }
@@ -425,6 +441,12 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::InitFixpipeBuffer
                                 extendParams->reluWeight0 +
                                 reluWeightStartAddr * sizeof(typename CONV::RELU_WEIGHT_T)));
                     }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+                    if (convTilingData->clipMode0 == static_cast<uint8_t>(ClipMode::SCALARCLIPRELU)) {
+                        convOps->fixpipeParams.clipValue0.SetGlobalBuffer(
+                            reinterpret_cast<__gm__ typename CONV::CLIP_VALUE_0_T*>(extendParams->clipValue0));
+                    }
+#endif
                     if (convTilingData->dualOutput) {
                         if (convTilingData->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             convOps->fixpipeParams.scale1.SetGlobalBuffer(

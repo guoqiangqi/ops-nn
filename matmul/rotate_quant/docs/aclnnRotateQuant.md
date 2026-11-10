@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- Ascend 950PR&950DT系列产品：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- Atlas A3系列产品：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- Atlas A2系列产品：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- Atlas 200I/500 A2推理产品：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- Atlas推理系列产品：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- Atlas训练系列产品：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -230,7 +230,7 @@ aclnnStatus aclnnRotateQuant(
       <td>alpha(aclTensor*)</td>
       <td>输入</td>
       <td>clamp需要限制的范围的缩放系数</td>
-      <td>可选参数。shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]，不在有效取值范围内不做clamp处理。</td>
+      <td>可选参数。shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)，不在有效取值范围内不做clamp处理。</td>
       <td>BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -260,7 +260,7 @@ aclnnStatus aclnnRotateQuant(
       <td>scaleAlg(int64_t)</td>
       <td>输入</td>
       <td>表示scale的计算算法</td>
-      <td>支持取值0、1、2,默认值0。</td>
+      <td>支持取值0、1、2。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -307,7 +307,7 @@ aclnnStatus aclnnRotateQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize(uint64_t)</td>
+      <td>workspaceSize(uint64_t*)</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小</td>
       <td>-</td>
@@ -317,7 +317,7 @@ aclnnStatus aclnnRotateQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor(aclOpExecutor*)</td>
+      <td>executor(aclOpExecutor**)</td>
       <td>输出</td>
       <td>返回op执行器，包含算子计算流程</td>
       <td>-</td>
@@ -407,14 +407,14 @@ aclnnStatus aclnnRotateQuant(
 
 <!-- npu="950" id9 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-  - x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3], K当前版本仅支持取32，64，128。
+  - x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3], K当前版本仅支持取32，64，128，256。
   - x最后一维的长度(N)必须是K的整数倍。
   - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
   - x和rotation的数据类型必须相同，必须同时为BFLOAT16或FLOAT16。
   - rotation最后两维的长度必须一致。
   - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0。
   - yOut的数据类型必须在[FLOAT4_E2M1,FLOAT8_E4M3FN,FLOAT8_E5M2],yOut的shape必须和x的shape保持一致。
-  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]。传入空指针或者不在有效取值范围内不做clamp处理。
+  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)。传入空指针或者不在有效取值范围内不做clamp处理。
   - axis目前只支持-1或者D-1，D为x的shape的维数。
   - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
   - scaleAlg支持取值0、1、2，当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时只支持0和1，当yOut的数据类型为FLOAT4_E2M1时只支持0和2。
@@ -433,7 +433,9 @@ aclnnStatus aclnnRotateQuant(
   - scaleOut的shape必须是(M)，数据类型为FLOAT。
   - alpha为可选输入，当前版本仅支持传入空指针。
   - axis目前只支持-1或者1。
-  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。
+  <!-- npu="A3,910b" id11 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>的roundMode当前仅支持rint。
+  <!-- end id11 -->
   - scaleAlg目前只支持0。
   - dstTypeMax目前只支持0.0。
   - trans目前只支持false。
@@ -450,8 +452,13 @@ aclnnStatus aclnnRotateQuant(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <cstdio>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
 #include <random>
 
@@ -491,9 +498,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -506,9 +512,9 @@ int CreateAclTensor(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return 1);
     return 0;
 }
 
@@ -537,128 +543,148 @@ std::vector<uint16_t> GenerateIdentityMatrix(int64_t K)
 
 int main()
 {
-    // 1.（固定写法）device/stream初始化，参考acl API手册
+    // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
 
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    {
+        // V1普通RotateQuant：根据芯片选择受支持的输出类型和scale布局。
+        const char* socName = aclrtGetSocName();
+        CHECK_RET(socName != nullptr, LOG_PRINT("aclrtGetSocName failed.\n"); return 1);
+        std::string soc(socName);
+        std::transform(soc.begin(), soc.end(), soc.begin(),
+                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        const bool isInt = soc.rfind("ascend910b", 0) == 0 || soc.rfind("ascend910_93", 0) == 0;
+        const bool isMx = soc.rfind("ascend950", 0) == 0 || soc.rfind("ascend350", 0) == 0 ||
+                          soc.rfind("ascend960dt", 0) == 0 || soc.rfind("ascend960pr", 0) == 0;
+        CHECK_RET(isInt || isMx, LOG_PRINT("Unsupported SOC for this example: %s\n", socName); return 1);
+        LOG_PRINT("Current SOC: %s; mode=ordinary, y=%s, scale=%s\n", socName, isMx ? "FLOAT8_E4M3FN" : "INT8",
+                  isMx ? "FLOAT8_E8M0" : "FLOAT");
 
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
-    // x: (M, N), rot: (K, K), y: (M, N), scale: (M,)
-    // Constraints: rot must be square, N % K == 0, N % 8 == 0
-    int64_t M = 1024;
-    int64_t N = 256;
-    int64_t K = 64;
+        // 2. 构造输入与输出，需要根据API的接口自定义构造
+        // 所有输入行共用一个二维旋转矩阵，取K=N，直接计算x @ rotation后量化。
+        // x: (M, N), rot: (K, K), y: (M, N)
+        // INT scale: (M,); MX scale: (M, CeilDiv(N, 64), 2)
+        const int64_t M = 1024;
+        const int64_t N = 256;
+        const int64_t K = 64;
 
-    std::vector<int64_t> xShape = {M, N};
-    std::vector<int64_t> rotShape = {K, K};
-    std::vector<int64_t> yShape = {M, N};
-    std::vector<int64_t> scaleShape = {M};
+        std::vector<int64_t> xShape = {M, N};
+        std::vector<int64_t> rotShape = {K, K};
+        std::vector<int64_t> yShape = {M, N};
+        std::vector<int64_t> scaleShape = isMx ? std::vector<int64_t>{M, (N + 63) / 64, 2} : std::vector<int64_t>{M};
 
-    // 创建x aclTensor (BF16)
-    auto xHostData = GenerateRandomBf16Data(M * N, 42);
-    void* xDeviceAddr = nullptr;
-    aclTensor* xTensor = nullptr;
-    ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &xTensor);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(xTensor, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> xAddrPtr(xDeviceAddr, aclrtFree);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create x tensor failed.\n"); return ret);
+        // 创建x aclTensor (BF16)
+        auto xHostData = GenerateRandomBf16Data(M * N, 42);
+        void* xDeviceAddr = nullptr;
+        aclTensor* xTensor = nullptr;
+        ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &xTensor);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(xTensor, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> xAddrPtr(xDeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create x tensor failed.\n"); return ret);
 
-    // 创建rot aclTensor (BF16,必须为方阵)
-    auto rotHostData = GenerateIdentityMatrix(K);
-    void* rotDeviceAddr = nullptr;
-    aclTensor* rotTensor = nullptr;
-    ret = CreateAclTensor(rotHostData, rotShape, &rotDeviceAddr, aclDataType::ACL_BF16, &rotTensor);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> rotTensorPtr(rotTensor, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> rotAddrPtr(rotDeviceAddr, aclrtFree);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create rot tensor failed.\n"); return ret);
+        // 创建rot aclTensor (BF16, 必须为方阵)
+        auto rotHostData = GenerateIdentityMatrix(K);
+        void* rotDeviceAddr = nullptr;
+        aclTensor* rotTensor = nullptr;
+        ret = CreateAclTensor(rotHostData, rotShape, &rotDeviceAddr, aclDataType::ACL_BF16, &rotTensor);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> rotTensorPtr(rotTensor, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> rotAddrPtr(rotDeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create rot tensor failed.\n"); return ret);
 
-    // 创建y aclTensor (INT8)
-    std::vector<int8_t> yHostData(M * N, 0);
-    void* yDeviceAddr = nullptr;
-    aclTensor* yTensor = nullptr;
-    ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_INT8, &yTensor);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yTensorPtr(yTensor, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> yAddrPtr(yDeviceAddr, aclrtFree);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create y tensor failed.\n"); return ret);
+        // 创建y aclTensor：INT8和FLOAT8_E4M3FN每个元素均占一个字节。
+        std::vector<int8_t> yHostData(M * N, 0);
+        void* yDeviceAddr = nullptr;
+        aclTensor* yTensor = nullptr;
+        ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr,
+                              isMx ? aclDataType::ACL_FLOAT8_E4M3FN : aclDataType::ACL_INT8, &yTensor);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yTensorPtr(yTensor, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> yAddrPtr(yDeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create y tensor failed.\n"); return ret);
 
-    // 创建scale aclTensor (FLOAT32)
-    std::vector<float> scaleHostData(M, 0.0f);
-    void* scaleDeviceAddr = nullptr;
-    aclTensor* scaleTensor = nullptr;
-    ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scaleTensor);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> scaleTensorPtr(scaleTensor, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> scaleAddrPtr(scaleDeviceAddr, aclrtFree);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create scale tensor failed.\n"); return ret);
+        // 创建scale aclTensor：INT模式使用FLOAT，MX模式使用一字节的FLOAT8_E8M0原始编码。
+        auto scaleSize = GetShapeSize(scaleShape);
+        std::vector<float> scaleHostData(isMx ? 0 : scaleSize, 0.0f);
+        std::vector<uint8_t> scaleMxHostData(isMx ? scaleSize : 0, 0);
+        void* scaleDeviceAddr = nullptr;
+        aclTensor* scaleTensor = nullptr;
+        if (isMx) {
+            ret = CreateAclTensor(scaleMxHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+                                  &scaleTensor);
+        } else {
+            ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scaleTensor);
+        }
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> scaleTensorPtr(scaleTensor, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> scaleAddrPtr(scaleDeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create scale tensor failed.\n"); return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的API名称
-    // 调用aclnnRotateQuant第一段接口
-    int64_t axis = -1;
-    char* roundMode = const_cast<char*>("rint");
-    int64_t scaleAlg = 0;
-    double dstTypeMax = 0.0;
-    bool trans = false;
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor = nullptr;
-    ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, nullptr, axis, roundMode, scaleAlg, dstTypeMax, trans,
-                                            yTensor, scaleTensor, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS,
-                   LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+        // 3. 调用CANN算子库API，需要修改为具体的Api名称
+        // 调用V1第一段接口执行普通旋转量化，alpha传nullptr关闭clamp。
+        int64_t axis = -1;
+        char roundMode[] = "rint";
+        int64_t scaleAlg = 0;
+        double dstTypeMax = 0.0;
+        bool trans = false;
+        uint64_t workspaceSize = 0;
+        aclOpExecutor* executor = nullptr;
+        ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, nullptr, axis, roundMode, scaleAlg, dstTypeMax,
+                                               trans, yTensor, scaleTensor, &workspaceSize, &executor);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
+                  return ret);
 
-    // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
-    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-        workspaceAddrPtr.reset(workspaceAddr);
+        // 根据第一段接口计算出的workspaceSize申请device内存
+        void* workspaceAddr = nullptr;
+        std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
+        if (workspaceSize > 0) {
+            ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+            workspaceAddrPtr.reset(workspaceAddr);
+        }
+
+        // 调用aclnnRotateQuant第二段接口
+        ret = aclnnRotateQuant(workspaceAddr, workspaceSize, executor, stream);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuant failed. ERROR: %d\n", ret); return ret);
+
+        // 4. （固定写法）同步等待任务执行结束
+        ret = aclrtSynchronizeStream(stream);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+        // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+        auto ySize = GetShapeSize(yShape);
+        std::vector<int8_t> yResult(ySize, 0);
+        ret = aclrtMemcpy(yResult.data(), ySize * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t),
+                          ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed.\n"); return ret);
+
+        void* scaleResult = isMx ? static_cast<void*>(scaleMxHostData.data()) :
+                                   static_cast<void*>(scaleHostData.data());
+        auto scaleBytes = scaleSize * (isMx ? sizeof(uint8_t) : sizeof(float));
+        ret = aclrtMemcpy(scaleResult, scaleBytes, scaleDeviceAddr, scaleBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result failed.\n"); return ret);
+
+        // 打印部分结果
+        constexpr int64_t kPrintLimit = 5;
+        for (int64_t i = 0; i < kPrintLimit && i < static_cast<int64_t>(yResult.size()); i++) {
+            if (isMx) {
+                // FP8/E8M0仅打印原始编码，不能直接按INT8/FLOAT解释。
+                LOG_PRINT("y[%ld] code = 0x%02x\n", i, static_cast<unsigned>(static_cast<uint8_t>(yResult[i])));
+            } else {
+                LOG_PRINT("y[%ld] = %d\n", i, static_cast<int>(yResult[i]));
+            }
+        }
+        for (int64_t i = 0; i < kPrintLimit && i < scaleSize; i++) {
+            if (isMx) {
+                LOG_PRINT("scale[%ld] code = 0x%02x\n", i, static_cast<unsigned>(scaleMxHostData[i]));
+            } else {
+                LOG_PRINT("scale[%ld] = %f\n", i, scaleHostData[i]);
+            }
+        }
     }
 
-    // 调用aclnnRotateQuant第二段接口
-    ret = aclnnRotateQuant(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuant failed. ERROR: %d\n", ret); return ret);
-
-    // 4.（固定写法）同步等待任务执行结束
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-
-    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    auto ySize = GetShapeSize(yShape);
-    std::vector<int8_t> yResult(ySize, 0);
-    ret = aclrtMemcpy(yResult.data(), ySize * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed.\n"); return ret);
-
-    auto scaleSize = GetShapeSize(scaleShape);
-    std::vector<float> scaleResult(scaleSize, 0.0f);
-    ret = aclrtMemcpy(scaleResult.data(), scaleSize * sizeof(float), scaleDeviceAddr, scaleSize * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result failed.\n"); return ret);
-
-    // 打印部分结果
-    for (int64_t i = 0; i < 5 && i < static_cast<int64_t>(yResult.size()); i++) {
-        LOG_PRINT("y[%ld] = %d\n", i, static_cast<int>(yResult[i]));
-    }
-    for (int64_t i = 0; i < 5 && i < static_cast<int64_t>(scaleResult.size()); i++) {
-        LOG_PRINT("scale[%ld] = %f\n", i, scaleResult[i]);
-    }
-
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(xTensor);
-    aclDestroyTensor(rotTensor);
-    aclDestroyTensor(yTensor);
-    aclDestroyTensor(scaleTensor);
-
-    // 7. 释放device资源，需要根据具体API的接口定义修改
-    aclrtFree(xDeviceAddr);
-    aclrtFree(rotDeviceAddr);
-    aclrtFree(yDeviceAddr);
-    aclrtFree(scaleDeviceAddr);
-    if (workspaceSize > 0) {
-      aclrtFree(workspaceAddr);
-    }
+    // 6. 释放资源
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();

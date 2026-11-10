@@ -24,6 +24,7 @@
 #include "qbmm_cube_on_the_fly_bl1_full_load.h"
 #include "qbmm_cube_on_the_fly_abl1_full_load.h"
 #include "qbmm_cube_on_the_fly_iterbatch.h"
+#include "quant_batch_matmul_v3_pergroup.h"
 #endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #include "qbmm_mix_online_dynamic.h"
@@ -117,11 +118,14 @@ using namespace matmul;
 #define IS_MX false
 #endif
 
+// Match host tiling SetFormat(): valid non-FRACTAL_NZ inputs use the ND path.
+// Dense graph inputs may retain NCHW; checking FORMAT_ND alone can exclude
+// valid tiling keys or skip kernel execution.
 #if defined(ORIG_DTYPE_SCALE)
 #define CUBE_TEMPLATE_ND                                                                              \
     (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 || ORIG_DTYPE_SCALE == DT_FLOAT || \
      ORIG_DTYPE_SCALE == DT_BF16) &&                                                                  \
-        FORMAT_X2 == FORMAT_ND
+        FORMAT_X2 != FORMAT_FRACTAL_NZ
 #else
 #define CUBE_TEMPLATE_ND false
 #endif
@@ -402,7 +406,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #if SUPPORT_MIX_TILING_KEY
-#if FORMAT_X2 == FORMAT_ND
+#if FORMAT_X2 != FORMAT_FRACTAL_NZ
     using TeBLayout = TeBLayoutNd;
 #else
     using TeBLayout = TeBLayoutNz;
@@ -673,6 +677,22 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             op;
         op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
         op.Process();
+    }
+
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, Cmct::Gemm::NONE_FULL_LOAD_MODE>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
+    }
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, Cmct::Gemm::A_FULL_LOAD_MODE>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
+    }
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, Cmct::Gemm::B_FULL_LOAD_MODE>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
     }
 
     if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {

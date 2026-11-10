@@ -481,6 +481,10 @@ macro(add_category_subdirectory)
 
   if("${ASCEND_OP_NAME}" STREQUAL "add_example" OR "${ASCEND_OP_NAME}" STREQUAL "add_example_aicpu"
      OR "${ASCEND_OP_NAME}" STREQUAL "add_example_pypto")
+    # examples 在算子循环外单独加载，此时 OP_DIR/OP_NAME 仍残留循环最后一次的算子目录，
+    # 会导致 examples 下 AddOpTestCase 误用该目录并在 --ops 过滤时提前 return（UT 用例不注册）。
+    unset(OP_DIR)
+    unset(OP_NAME)
     add_subdirectory(examples)
   endif()
 endmacro()
@@ -1206,8 +1210,8 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa" "ascend960dt" "ascend960pr")
-  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35" "arch35" "arch35")
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa" "ascend960dt" "ascend960pr" "ascend5162")
+  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35" "arch35" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
         list(GET target_dir_values ${index} mapped_value)

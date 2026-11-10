@@ -20,14 +20,12 @@
 #include <utility>
 #include <chrono>
 #include "op_host/tiling_base.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base_utils.h"
 #include "../conv2d_v2_tiling.h"
 #include "conv2d_v2_tuning_tiling.h"
 #include "conv2d_v2_tiling_utils.h"
 #include "conv2d_v2_base_tiling_aswt.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_cache_tiling.h"
-#include "conv/common/op_host/op_tiling/arch35/conv_basic_block.h"
 #include "conv/common/op_host/op_tiling/arch35/conv2d_basic_block_strategy.h"
 #include "error_util.h"
 #include "../../../op_kernel/conv2d_v2_tiling_data.h"
@@ -86,6 +84,7 @@ protected:
     void GetCachedTilingData();
     void GetCachedTilingDataAux();
     void DoBasicBlock();
+    void RestoreKhConvTiling(uint64_t khConv);
     ge::graphStatus GetTilingFromFastTiling();
 
     // ASWT
@@ -221,6 +220,8 @@ private:
     ge::graphStatus CheckNullPtr();
     ge::graphStatus CheckOptionalInputLeagal();
     ge::graphStatus CheckExtendScaleLegal();
+    ge::graphStatus CheckExtendReluWeightLegal();
+    ge::graphStatus CheckExtendClipValueLegal();
     ge::graphStatus CheckExtendConv2dReluWeightAndClipValue(const uint32_t outputIdx, uint8_t& reluMode);
     ge::graphStatus CheckAttrsLeagal();
     ge::graphStatus CheckExtendReluLegal();
@@ -237,6 +238,8 @@ private:
     gert::Shape GetWeightShape(const gert::StorageShape* weightShapePtr) const;
     void SetUnionDataXt(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling);
     void PrintInputArgs(shared_ptr<tuningtiling::Conv2DV2InputArgs> conv2DInput);
+    void SetArch5162BufferSize();
+    uint64_t GetConvToL1Mode() const;
 };
 } // namespace conv_ops_tiling
 } // namespace optiling

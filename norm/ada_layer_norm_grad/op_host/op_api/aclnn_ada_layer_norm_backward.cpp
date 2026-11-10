@@ -26,6 +26,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "log/log.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -105,6 +106,45 @@ inline static bool CheckOptionalOutDtype(const aclTensor* input, const aclTensor
             if (gradBiasOut->GetDataType() != DataType::DT_FLOAT) {
                 OP_CHECK_DTYPE_NOT_SAME(gradBiasOut, input, return false);
             }
+        }
+    }
+    return true;
+}
+
+inline static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const aclTensor* rstd,
+                               const aclTensor* mean, const aclTensor* scale, const aclTensor* shift,
+                               const aclTensor* weightOptional, const aclTensor* biasOptional,
+                               const aclTensor* gradInputOut, const aclTensor* gradScaleOut,
+                               const aclTensor* gradShiftOut, const aclTensor* gradWeightOut,
+                               const aclTensor* gradBiasOut)
+{
+    // 全部入/出参仅支持 ND；私有格式会被当成连续数据计算，结果错且不报错。
+    struct TensorName {
+        const aclTensor* tensor;
+        const char* name;
+    };
+    const TensorName tensors[] = {{gradOut, "gradOut"},
+                                  {input, "input"},
+                                  {rstd, "rstd"},
+                                  {mean, "mean"},
+                                  {scale, "scale"},
+                                  {shift, "shift"},
+                                  {weightOptional, "weightOptional"},
+                                  {biasOptional, "biasOptional"},
+                                  {gradInputOut, "gradInputOut"},
+                                  {gradScaleOut, "gradScaleOut"},
+                                  {gradShiftOut, "gradShiftOut"},
+                                  {gradWeightOut, "gradWeightOut"},
+                                  {gradBiasOut, "gradBiasOut"}};
+    for (const auto& item : tensors) {
+        if (item.tensor == nullptr) {
+            continue;
+        }
+        auto format = item.tensor->GetStorageFormat();
+        if (format != op::Format::FORMAT_ND) {
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON("aclnnAdaLayerNormBackward", item.name,
+                                                   op::ToString(format).GetString(), "only ND format is supported");
+            return false;
         }
     }
     return true;
@@ -378,6 +418,10 @@ static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input,
                                aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut,
                                aclTensor* gradWeightOut, aclTensor* gradBiasOut, int64_t N)
 {
+    // 0. 格式校验：私有格式（如 NZ）会被当连续数据处理，必须前置拒绝
+    CHECK_RET(CheckFormat(gradOut, input, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
+                          gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut),
+              ACLNN_ERR_PARAM_INVALID);
     // 1. 检查数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtype(gradOut, input, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
                          gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut),
@@ -478,9 +522,8 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
 
     CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool gradCompute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-                       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool gradCompute = curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
     if (gradCompute) {
         OP_LOGD("Entering into ada_layer_norm_grad Func.");
         // AdaLayerNormGrad只支持fp32 rstd mean输入，如果不是fp32先转fp32
@@ -493,9 +536,9 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
             gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, scaleContiguous,
             shiftContiguous, weightContiguous, biasContiguous, executor);
 
-        GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, true, executor);
-        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, true, executor);
-        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, true, executor);
+        GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, gradInputOut != nullptr, executor);
+        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, gradScaleOut != nullptr, executor);
+        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, gradShiftOut != nullptr, executor);
         GenOutWithMask(gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, gradWeightOut != nullptr, executor);
         GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, gradBiasOut != nullptr, executor);
     }
