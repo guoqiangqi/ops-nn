@@ -30,14 +30,14 @@ static constexpr uint64_t DATA_SIZE_FP32 = 4UL;
 static constexpr uint64_t DB_SIZE = 2UL;
 static constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 static constexpr uint64_t HARDCODED_BASE_M = 256UL;
-// 950: UB 248KB(半区124KB)下 fp32 256×N 的 16 对齐最大值
+// Arch3510: UB 248KB(半区124KB)下 fp32 256×N 的 16 对齐最大值
 static constexpr uint64_t HARDCODED_BASE_N_950 = 112UL;
-// 960: UB 384KB(半区192KB)不再受限, 取 L0C DB 半区(128KB)恰好容纳的 256×128
+// Arch9201/Arch9202: UB 384KB(半区192KB)不再受限, 取 L0C DB 半区(128KB)恰好容纳的 256×128
 static constexpr uint64_t HARDCODED_BASE_N_960 = 128UL;
 static constexpr uint64_t NUM_TWO = 2UL;
 static constexpr uint64_t NUM_FOUR = 4UL;
-static constexpr uint64_t AIV_PER_AIC_950 = 2UL; // 950: AIC:AIV = 1:2
-static constexpr uint64_t AIV_PER_AIC_960 = 1UL; // 960: AIC:AIV = 1:1
+static constexpr uint64_t AIV_PER_AIC_950 = 2UL; // Arch3510: AIC:AIV = 1:2
+static constexpr uint64_t AIV_PER_AIC_960 = 1UL; // Arch9201/Arch9202: AIC:AIV = 1:1
 static constexpr float EXPECTED_SCALE = 0.00390625f;
 } // namespace
 

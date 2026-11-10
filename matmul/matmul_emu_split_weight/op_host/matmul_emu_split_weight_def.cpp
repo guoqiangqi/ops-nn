@@ -38,7 +38,7 @@ public:
         this->AICore().AddConfig("ascend910_93", aicConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicConfig);
         this->AICore().AddConfig("ascend350", aicConfig);
-        // ascend960dt/ascend960pr: 复用 arch35 kernel 路径
+        // Arch9201/Arch9202: 复用 arch35 kernel 路径
         this->AICore().AddConfig("ascend960dt", aicConfig);
         this->AICore().AddConfig("ascend960pr", aicConfig);
     }

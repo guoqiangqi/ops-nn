@@ -223,7 +223,7 @@ static const string COMPILE_INFO_DAV_3510_BAD_RATIO = R"({
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";
 
-// 9201/9202: AIC:AIV = 1:1, UB 384KB; buffer规格除UB外暂按950占位
+// 9201/9202: AIC:AIV = 1:1, UB 384KB; buffer规格除UB外暂按Arch3510占位
 static const string COMPILE_INFO_DAV_9201 = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown",
     "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
@@ -459,7 +459,7 @@ static MatmulEmuSplitWeightTilingDataParam tiling_cases[] = {
      false,
      0,
      ge::GRAPH_FAILED},
-    // 13: 950 n=192 均分为 2x96, 锁定均分切分行为 (perf case 8000x192x4096)
+    // 13: Arch3510 n=192 均分为 2x96, 锁定均分切分行为 (perf case 8000x192x4096)
     {"dav3510_n192_equal_split",
      COMPILE_INFO_DAV_3510,
      {{8000, 4096}, {8000, 4096}},
@@ -497,7 +497,7 @@ static MatmulEmuSplitWeightTilingDataParam tiling_cases[] = {
      64,
      256,
      32},
-    // 15: 950 n=256 均分为 3 tile (96+96+64)
+    // 15: Arch3510 n=256 均分为 3 tile (96+96+64)
     {"dav3510_n256_equal_split",
      COMPILE_INFO_DAV_3510,
      {{8000, 4096}, {8000, 4096}},
@@ -535,7 +535,7 @@ static MatmulEmuSplitWeightTilingDataParam tiling_cases[] = {
      64,
      256,
      32},
-    // 17: 950 n=112 单条带, 上限值直取
+    // 17: Arch3510 n=112 单条带, 上限值直取
     {"dav3510_n112_single_strip",
      COMPILE_INFO_DAV_3510,
      {{8000, 4096}, {8000, 4096}},
@@ -573,7 +573,7 @@ static MatmulEmuSplitWeightTilingDataParam tiling_cases[] = {
      64,
      256,
      32},
-    // 19: 950 n=113 (非16对齐) 均分 2 tile, 名义 [64,64] 尾tile有效列收缩为 49
+    // 19: Arch3510 n=113 (非16对齐) 均分 2 tile, 名义 [64,64] 尾tile有效列收缩为 49
     {"dav3510_n113_tail_shrink",
      COMPILE_INFO_DAV_3510,
      {{8000, 4096}, {8000, 4096}},
