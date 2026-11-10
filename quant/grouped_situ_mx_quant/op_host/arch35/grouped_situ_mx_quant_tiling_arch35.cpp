@@ -275,7 +275,10 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::FillTilingData()
 
 void GroupedSituMxQuantRegbaseTiling::SetTilingKeyAndCore()
 {
-    // single-variant kernel (no TPL tiling key, recipes caliber: key stays 0)
+    // recipes caliber: single-variant kernel, tiling key stays 0 (explicit, same
+    // as TilingForGroupedSituMxQuant); high_precision is a runtime branch inside
+    // the kernel body, and dtype dispatch goes through the binary json entries.
+    context_->SetTilingKey(0);
     context_->SetBlockDim(blockDim_);
 }
 
