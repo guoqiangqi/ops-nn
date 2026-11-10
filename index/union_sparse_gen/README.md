@@ -54,7 +54,8 @@ is_consistent_topk=False, softmax_precision=0`。该下游路径不能作为 A2 
 
 ## 构建与验证
 
-[完整详设](docs/design.md) 给出数学语义、任务映射、算法、UB布局、生命周期和同步闭环。
+[设计主文](docs/design.md) 从完整例子讲清数据流、A2/A5算法选择和并行组织；
+[实现核对附录](docs/design_implementation.md) 保留精确公式、资源布局、地址生命周期和同步闭环。
 [模型接入与编译调用指南](docs/model_integration_and_build.md) 覆盖Step/Qwen适配、构建安装、
 Python/ACLNN调用、A5 GBSA对接及自检。
 [构建、安装和调用](docs/build_install_and_call.md) 提供独立包与 wheel 的命令。

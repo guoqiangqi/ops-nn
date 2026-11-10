@@ -1,6 +1,7 @@
 # UnionSparseGen 实现与资源分发
 
-本文为结构摘要；完整公式、任务与资源推导、地址生命周期和同步见 [完整详设](design.md)。
+本文为结构摘要；整体方案与贯穿示例见 [设计主文](design.md)，
+精确条件、资源布局和同步依赖见 [实现核对附录](design_implementation.md)。
 
 输入契约决定是否需要无序累积或虚拟尾块；资源预算决定具体算法。
 代码没有 Step/Qwen 模型分支，不按 Q/KV 的完整 shape 新增 tilingkey。
