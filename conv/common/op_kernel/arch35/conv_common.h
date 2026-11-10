@@ -498,10 +498,9 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::InitBufferCommon(
     convOps->outputGm.SetGlobalBuffer(
         reinterpret_cast<__gm__ typename CONV::OUTPUT_T*>(y + outputStartAddr * sizeof(typename CONV::OUTPUT_T)));
     if constexpr (CONV::IS_WEIGHT_5HD) {
+        convOps->weight5HDRootGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(workspace));
         convOps->weight5HDGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(
             workspace + weight5HDStartAddr * sizeof(typename CONV::WEIGHT_T)));
-        // 5HD 转换源复用 filterGm：AIC 的 weight 读取走 5HD 区域（不使用 filterGm），故将其覆盖为
-        // 无块偏移的全量 NCHW 基址，供 AIV 按 cout 全局分摊转换使用（经 SetWeight 桥接到 ctx.bgm）
         convOps->filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(filter));
     }
     if constexpr (CONV::IS_EXTEND_CONV2D) {

@@ -197,12 +197,13 @@ public:
         }
     }
 
-    __aicore__ inline void SetWeight5HD(const GlobalTensor<WeightT>& weight5HD)
+    __aicore__ inline void SetWeight5HD(const GlobalTensor<WeightT>& weight5HDRoot,
+                                        const GlobalTensor<WeightT>& weight5HD)
     {
         if constexpr (weight5HDFlag) {
             using local = typename Ext::SetWeight5HD;
-            if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, weight5HD)) {
-                local::call(this, weight5HD);
+            if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, weight5HDRoot, weight5HD)) {
+                local::call(this, weight5HDRoot, weight5HD);
             }
         }
     }
