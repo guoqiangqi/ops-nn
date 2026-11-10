@@ -111,6 +111,8 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
 bool IsSocVersionFuse(const gert::TilingContext* context);
 bool IsArchAfter35(const gert::TilingContext* context);
 bool IsArch51(const gert::TilingContext* context);
+// 该组合的 initOutputFlag 由 arch35 DX 输出覆盖性精确判定给出
+bool UseArch35OutputCoverage(const gert::TilingContext* context, optiling::OpTypeV2 opType);
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

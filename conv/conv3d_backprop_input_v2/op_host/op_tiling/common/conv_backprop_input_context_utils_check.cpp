@@ -883,6 +883,73 @@ bool CheckBiasParams(gert::TilingContext* context, const OtherParams& otherParam
     return true;
 }
 
+namespace {
+// 判断输入轴上的每个位置是否都能被某个 filter 位置命中：t = i + padFront - k * dilation，
+// 需满足 t >= 0、t % stride == 0 且 t / stride < outSize。任一位置无命中即返回 false。
+bool AxisCovered(int64_t inSize, int64_t padFront, int64_t filterSize, int64_t dilation, int64_t stride,
+                 int64_t outSize)
+{
+    for (int64_t i = 0; i < inSize; ++i) {
+        bool covered = false;
+        for (int64_t k = 0; k < filterSize; ++k) {
+            const int64_t t = i + padFront - k * dilation;
+            if (t >= 0 && (t % stride) == 0 && (t / stride) < outSize) {
+                covered = true;
+                break;
+            }
+        }
+        if (!covered) {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
+bool HasOutputCoverageHole(const Conv3dBpInputV2RunInfo& runInfoV2, const OtherParams& otherParams, bool& certain)
+{
+    certain = false;
+    // 保守回退：负的反向 pad 与 offsetX 不在覆盖模型内
+    if (runInfoV2.backprop_pad_h < 0 || runInfoV2.backprop_pad_t < 0 || runInfoV2.backprop_pad_u < 0 ||
+        runInfoV2.backprop_pad_d < 0 || runInfoV2.backprop_pad_l < 0 || runInfoV2.backprop_pad_r < 0) {
+        return true;
+    }
+    if (runInfoV2.offsetX != 0) {
+        return true;
+    }
+    // 保守回退：退化参数
+    if (runInfoV2.stride_d <= 0 || runInfoV2.stride_h <= 0 || runInfoV2.stride_w <= 0 ||
+        otherParams.c_shape.d <= 0 || otherParams.c_shape.h <= 0 || otherParams.c_shape.w <= 0 ||
+        otherParams.a_shape.d <= 0 || otherParams.a_shape.h <= 0 || otherParams.a_shape.w <= 0) {
+        return true;
+    }
+
+    const bool covD = AxisCovered(otherParams.c_shape.d, runInfoV2.pad_h, otherParams.b_shape.d,
+                                  runInfoV2.dilation_d, runInfoV2.stride_d, otherParams.a_shape.d);
+    const bool covH = AxisCovered(otherParams.c_shape.h, runInfoV2.pad_u, otherParams.b_shape.h,
+                                  runInfoV2.dilation_h, runInfoV2.stride_h, otherParams.a_shape.h);
+    const bool covW = AxisCovered(otherParams.c_shape.w, runInfoV2.pad_l, otherParams.b_shape.w,
+                                  runInfoV2.dilation_w, runInfoV2.stride_w, otherParams.a_shape.w);
+    certain = true;
+    return !(covD && covH && covW);
+}
+
+void SetInitOutputArch35(Conv3dBpInputV2RunInfo& runInfoV2, const OtherParams& otherParams)
+{
+    bool certain = false;
+    // 无法确定（保守回退）或确定存在洞区时都必须清零
+    const bool hasHole = HasOutputCoverageHole(runInfoV2, otherParams, certain);
+    runInfoV2.initOutputFlag = (!certain || hasHole) ? 1 : 0;
+}
+
+bool UseArch35OutputCoverage(const gert::TilingContext* context, optiling::OpTypeV2 opType)
+{
+    // 仅 arch35（不含 arch51）的 Conv3DBackpropInputV2 使用精确判定；
+    // 转置类算子的 output_padding 语义不在覆盖模型内，继续沿用 SetInitOutput 的保守判定
+    return context != nullptr && IsArchAfter35(context) && !IsArch51(context) &&
+           opType == optiling::OpTypeV2::kConv3DBackpropInputV2;
+}
+
 void SetInitOutput(Conv3dBpInputV2RunInfo& runInfoV2, const optiling::OpTypeV2 opType, const OtherParams& otherParams)
 {
     int32_t doModulo = (otherParams.fmap_d_padding - otherParams.filter_d_dilation) % runInfoV2.stride_d;
