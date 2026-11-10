@@ -172,19 +172,28 @@ private:
         LocalTensor<Weight5HDT> nz = nzUbBuf_->template Get<Weight5HDT>();
         uint64_t tileCnt = CeilDiv(cinCnt, static_cast<uint64_t>(K0)); // 本段 c1 tile 数
 
-        // 槽级预刷 0（V 写 nd）；V_MTE2 握手置于刷零之后，保证刷零与上一批 TransTile 均完成后 MTE2 才装载
+        // V-to-V 显式同步：TransDataTo5HD 在 950 上异步执行，覆写 nd/nz 前须等上一批转置读完（对齐 conv3d 已验证结构）
+        PipeBarrier<PIPE_V>();
+        // 槽级预刷 0（V 写 nd）；V_MTE2 握手置于刷零之后，保证刷零完成后 MTE2 才装载
         Duplicate(nd, static_cast<Weight5HDT>(0), static_cast<int32_t>(cfg_.bUbNStep * ndSlotSize_));
         SetFlag<HardEvent::V_MTE2>(evV2M_);
         WaitFlag<HardEvent::V_MTE2>(evV2M_);
         DataCopyExtParams copyInParams;
-        copyInParams.blockCount = static_cast<uint16_t>(cinCnt); // cin 行数
+        // 装载行数收窄为真实通道数（kLocal = 通道起点 × hw_），防 cin 非 K0 对齐时末 cout 越过 NCHW 边界；
+        // [readCnt, cinCnt) 的 pad 通道行由预刷 0 覆盖（对齐 conv3d 的 readCnt 模式）
+        const uint64_t chStart = kLocal / hw_;
+        const uint64_t cinRemain = cfg_.cin > chStart ? cfg_.cin - chStart : 0;
+        const uint64_t readCnt = cinRemain < cinCnt ? cinRemain : cinCnt;
+        copyInParams.blockCount = static_cast<uint16_t>(readCnt); // 真实通道行数
         copyInParams.blockLen = static_cast<uint32_t>(hw_ * sizeof(Weight5HDT));
         copyInParams.srcStride = 0; // NCHW 内 cin 行连续（字节）
         copyInParams.dstStride = 0; // UB 行紧密 → 行宽 alignedHW（DB）
         DataCopyPadExtParams<Weight5HDT> padParams{false, 0, 0, 0};
-        for (uint64_t i = 0; i < nCnt; i++) {
-            uint64_t srcBase = (nBase + i) * cfg_.cin * hw_ + kLocal;
-            DataCopyPad(nd[i * ndSlotSize_], srcGm_[srcBase], copyInParams, padParams);
+        if (readCnt > 0) {
+            for (uint64_t i = 0; i < nCnt; i++) {
+                uint64_t srcBase = (nBase + i) * cfg_.cin * hw_ + kLocal;
+                DataCopyPad(nd[i * ndSlotSize_], srcGm_[srcBase], copyInParams, padParams);
+            }
         }
 
         // 等 GM->UB 搬完及 UB->GM 搬完才能转换
@@ -203,11 +212,11 @@ private:
         copyOutParams.srcStride = (alignedHW_ - hw_) * K0 * sizeof(Weight5HDT) / 32; // DB，跳 pad 行
         copyOutParams.dstStride = 0;
         for (uint64_t i = 0; i < nCnt; i++) {
-            const uint64_t dstBase = (nBase + i) * AlignB(cfg_.cin, static_cast<uint64_t>(K0)) * hw_ * K0 + kLocal;
+            const uint64_t dstBase = (nBase + i) * CeilDiv(cfg_.cin, static_cast<uint64_t>(K0)) * hw_ * K0 + kLocal;
             DataCopyPad(dstGm_[dstBase], nz[i * nzSlotSize_], copyOutParams);
         }
-        SetFlag<HardEvent::MTE3_V>(evM32M_);
-        WaitFlag<HardEvent::MTE3_V>(evM32M_);
+        SetFlag<HardEvent::MTE3_MTE2>(evM32M_);
+        WaitFlag<HardEvent::MTE3_MTE2>(evM32M_);
     }
 
     /* TransDataTo5HD：nd 槽（[cinCnt 行][alignedHW]）→ nz 槽（[tileCnt=c1 tile 数][alignedHW][k0]）

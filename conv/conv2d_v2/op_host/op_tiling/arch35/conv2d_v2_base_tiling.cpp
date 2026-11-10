@@ -814,17 +814,17 @@ ge::graphStatus Conv2dBaseTiling::GetWorkspaceSize()
     } else {
         fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
         workspaces[0] = platform_ascendc::PlatformAscendC(platformInfoPtr).GetLibApiWorkSpaceSize();
-        if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
-            tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
-            auto weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
-            if (weightShapePtr != nullptr) {
-                auto weightShape = GetWeightShape(weightShapePtr);
-                auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
-                workspaces[0] += weightShape.GetDim(FORMAT_NCHW_N_INDEX) *
-                                 ConvAlignB(weightShape.GetDim(FORMAT_NCHW_C_INDEX), k0) *
-                                 weightShape.GetDim(FORMAT_NCHW_H_INDEX) * weightShape.GetDim(FORMAT_NCHW_W_INDEX) *
-                                 dtypeSizeTab.at(descInfo_.weightDtype);
-            }
+    }
+    if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+        tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
+        auto weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
+        if (weightShapePtr != nullptr) {
+            auto weightShape = GetWeightShape(weightShapePtr);
+            auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
+            workspaces[0] += weightShape.GetDim(FORMAT_NCHW_N_INDEX) *
+                             ConvAlignB(weightShape.GetDim(FORMAT_NCHW_C_INDEX), k0) *
+                             weightShape.GetDim(FORMAT_NCHW_H_INDEX) * weightShape.GetDim(FORMAT_NCHW_W_INDEX) *
+                             dtypeSizeTab.at(descInfo_.weightDtype);
         }
     }
 
