@@ -221,7 +221,13 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::Compute(int64_t loop, int64_t s
     LocalTensor<int32_t> accOff = byteOffBuf_.Get<int32_t>();
     Duplicate(accOff, static_cast<int32_t>(elementNum / seqsNum), elementNum);
     PipeBarrier<PIPE_V>();
+#ifdef ASCENDC_CPU_DEBUG
+    for (int32_t i = 0; i < elementNum; i++) {
+        rowIdx.SetValue(i, rowIdx.GetValue(i) / accOff.GetValue(i));
+    }
+#else
     Div(rowIdx, rowIdx, accOff, elementNum);
+#endif
     PipeBarrier<PIPE_V>();
     Muls(accOff, rowIdx, static_cast<int32_t>(sizeof(int32_t)), static_cast<int32_t>(elementNum));
     PipeBarrier<PIPE_V>();
@@ -285,7 +291,13 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeSlotMapping(int64_t loop
     // q = inputPositions / blockSize：除数广播到 slotMappingLocal 复用暂存（向量除）
     Duplicate(slotMappingLocal, static_cast<int32_t>(blockSize_), elementNum);
     PipeBarrier<PIPE_V>();
+#ifdef ASCENDC_CPU_DEBUG
+    for (int32_t i = 0; i < elementNum; i++) {
+        bufferLocal.SetValue(i, inputPositionsLocal.GetValue(i) / slotMappingLocal.GetValue(i));
+    }
+#else
     Div(bufferLocal, inputPositionsLocal, slotMappingLocal, elementNum);
+#endif
     PipeBarrier<PIPE_V>();
 
     // flat 下标 = q + blockTablesStride * 行号：向量化（原逐行 Adds×seqsNum 次标量化调用为
@@ -296,7 +308,13 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeSlotMapping(int64_t loop
     LocalTensor<int32_t> rowBase = byteOffBuf_.Get<int32_t>();
     Duplicate(rowBase, static_cast<int32_t>(rowStride), elementNum);
     PipeBarrier<PIPE_V>();
+#ifdef ASCENDC_CPU_DEBUG
+    for (int32_t i = 0; i < elementNum; i++) {
+        rowIdx.SetValue(i, rowIdx.GetValue(i) / rowBase.GetValue(i));
+    }
+#else
     Div(rowIdx, rowIdx, rowBase, elementNum);
+#endif
     PipeBarrier<PIPE_V>();
     Muls(rowBase, rowIdx, static_cast<int32_t>(blockTablesStride_), static_cast<int32_t>(elementNum));
     PipeBarrier<PIPE_V>();
@@ -369,14 +387,26 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::GatherChunkVector(const LocalTe
     LocalTensor<int32_t> validBuf = btChunkI32[BT_CHUNK_CAP_BYTES / static_cast<int32_t>(sizeof(int32_t))];
 
     // rel = flat - 行块基址（元素域）
+#ifdef ASCENDC_CPU_DEBUG
+    for (int32_t i = 0; i < lanes; i++) {
+        relSlice.SetValue(i, relSlice.GetValue(i) - static_cast<int32_t>(rowStart * blockTablesStride_));
+    }
+#else
     Subs(relSlice, relSlice, static_cast<int32_t>(rowStart * blockTablesStride_), lanes);
+#endif
     PipeBarrier<PIPE_V>();
 
     // valid01 = 1 + (rel>>31) + ((n-1-rel)>>31)，n=chunkElems：rel∈[0,n) 为 1，越界为 0。
     // (n-1-rel) 经 Subs 取 u=rel-(n-1) 后乘 -1 还原，避免标量反向减法
     ShiftRight(validBuf, relSlice, static_cast<int32_t>(31), lanes);
     PipeBarrier<PIPE_V>();
+#ifdef ASCENDC_CPU_DEBUG
+    for (int32_t i = 0; i < lanes; i++) {
+        scratch.SetValue(i, relSlice.GetValue(i) - static_cast<int32_t>(chunkElems - 1));
+    }
+#else
     Subs(scratch, relSlice, static_cast<int32_t>(chunkElems - 1), lanes);
+#endif
     PipeBarrier<PIPE_V>();
     Muls(scratch, scratch, static_cast<int32_t>(-1), lanes);
     PipeBarrier<PIPE_V>();
