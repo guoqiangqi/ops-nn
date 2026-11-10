@@ -18,24 +18,42 @@
 | `S` | replay 池每个块的 token 容量，至少覆盖本次最长序列；可大于 `seq_len`。 |
 | `L` | Conv 池每个块的缓存行数，至少覆盖本次最长序列长度加 2。 |
 
-| TP | N | 实现文件 |
-|---:|---:|---|
-| 4 | 24 | [mega_recurrent_kda_tp4.py](mega_recurrent_kda_tp4.py) |
-| 8 | 12 | [mega_recurrent_kda_tp8.py](mega_recurrent_kda_tp8.py) |
-| 16 | 6 | [mega_recurrent_kda_tp16.py](mega_recurrent_kda_tp16.py) |
+| TP | N |
+|---:|---:|
+| 4 | 24 |
+| 8 | 12 |
+| 16 | 6 |
 
-[mega_recurrent_kda.py](mega_recurrent_kda.py) 仅保留统一接口、输入校验和分发。
-三个 TP 文件各自包含对应的计算组件、优化调度、Kernel、工作区和编译缓存。
-[mega_recurrent_kda_common.py](mega_recurrent_kda_common.py) 提供共用的 PA 池视图、按块和 head 寻址、
-物理存储展平以及投影操作。统一入口分发到各 TP，各 TP 再导入公共模块。
-投影缓冲区的分配和布局由各 TP 的计算阶段负责。公共投影方法沿用原有 NZ 布局、
-L0C 到 AIV 的 FP32 半块及 BF16 发布流程。
-TP8 和 TP16 共用 replay 的逻辑 batch 切片，TP8 在自己的实现文件中处理 checkpoint 的逻辑 batch 切片。
-head 数通过 `MODEL_HEAD_COUNT` 和 `TP4_DEGREE` / `TP8_DEGREE` / `TP16_DEGREE` 推导，
-统一入口维护完整 TP 映射；各 TP 实现文件仅定义自身的 `TP_DEGREE`，并通过 `HEADS = MODEL_HEAD_COUNT // TP_DEGREE` 推导本设备的 head 数。
+[mega_recurrent_kda.py](mega_recurrent_kda.py) 管理公开接口、输入校验、TP 调度、
+主投影分块几何、内核下发、工作区和编译缓存。
+[mega_recurrent_kda_frontend.py](mega_recurrent_kda_frontend.py) 实现主投影、卷积和辅助投影阶段。
+[mega_recurrent_kda_backend.py](mega_recurrent_kda_backend.py) 实现递推计算、任务映射、记录发布、
+门控和输出投影。
+[mega_recurrent_kda_common.py](mega_recurrent_kda_common.py) 提供 PA 池视图和寻址、
+逻辑 batch 切片、物理存储展平以及通用投影原语。
 核数配额、任务数、预取 token 和同步标志采用各自的语义常量，彼此不混用。
 等长 8 或 4、且 `B=TP*model_batch`、`model_batch` 在 1～32 内时，选择对应优化路径；
 其他合法形状使用变长路径。支持的有效计算核配额为 8、16、24、28、32 AIC，AIV 至少为 AIC 的两倍。
+
+## 流水协议与 TP 几何
+
+模型 batch 为 `b` 时，算子 batch `B=b*TP`，head 数 `N=96/TP`，投影行数
+`R=B*seq_len`，投影宽度 `P=N*D`。递推的 `B*N=96*b` 不随 TP 变化，
+而投影形状、权重大小和可驻留数据量随 TP 变化。核数配额还决定每波任务数和同步参与者。
+
+| 层次 | 协议 | 当前实现 |
+|---|---|---|
+| 前端 | 分阶段任务池 | 通用 S4 先执行 QKV/Z 与 Conv，再执行辅助投影。`_S4StagedPipeline` 管理阶段间同步，投影和辅助阶段的资源由各 TP 提供。 |
+| 前端 | 主辅投影分核 | TP8 `S4ParallelSchedule` 在一个行块内划分 QKV/Z 与 Beta、Fa/Fb 任务。 |
+| 前端 | 窗口流水与 Z 后移 | TP4 `_DelayedProjectionSchedule`、TP8 `_HeadStreamSchedule`、TP16 `_ResidentDelayedZSchedule` 在各自窗口内重叠 Z 与递推。 |
+| 后端 | 完整行块发布 | 通用 S4 `S4BackendSchedule` 按完整行块发布；TP16 的 S4 输出阶段可驻留权重。 |
+| 后端 | head 分组发布 | TP4/TP8 `_HeadPanelBackend` 和 TP8 `_HeadStreamSchedule` 分组交付结果，输出投影跨组保留累加器。 |
+
+后端的递推算术包含 Q/K 归一化、衰减与 Beta 激活、delta 计算和状态更新。
+S4 顶层阶段编排由统一入口文件维护，各 TP 沿用原有的分块、配额和特殊路径。
+
+TP8 S4 在 32 AIC、模型 batch 8 或 16 时启用跨项预取、128 行输出投影发布，
+以及辅助投影 M64 和任务轮转。其余形状沿用各自的调度。
 
 ## 函数原型
 
@@ -130,8 +148,9 @@ checkpoint 始终只读。Conv 历史起点为 `max(conv_num_accepted_tokens[b]-
 ## 图模式说明
 
 本文的图捕获指 `torch_npu.npu.NPUGraph` / `torch_npu.npu.graph` 使用的 ACL Graph 流捕获机制。
-捕获期间跳过设备张量的输入值校验，以及包装层的事件等待和事件记录；静态参数校验保留。
-普通调用（包括捕获前的预热）继续执行原有值校验。编译和工作区预热须在捕获前完成，
+Host 校验控制张量的形状、dtype 等元数据。调用方负责确保实际执行的块号在范围内且互不重复，accepted 值合法。
+捕获期间可以用重复的 0 占位，重放前须写入合法块号。捕获期间跳过 TH 前缀值校验及包装层的事件等待和记录。
+编译和工作区预热须在捕获前完成，
 调用方负责图与共享工作区的生命周期和串行使用。TH 路径仍读取 `cu_seqlens` 到主机以选择执行路径，
 本次调整未适配 TH 捕获，也未改变内核对索引的处理。
 
@@ -185,7 +204,7 @@ out, conv_state, replay_u, replay_k, replay_decay = mega_recurrent_kda(
 返回的后四项就是同名输入对象。Commit 应使用本轮生成的记录及相同 `state_indices`。
 Native 仅保留统一导出入口 `mega_recurrent_kda`，按 TP16、TP8、TP4 顺序导出；
 每个 TP 分别导出 S8、S4、变长三个变体，合计九个编译入口，每个仅导出一次。
-打包时包含统一入口、三个 TP 文件和公共模块，支持包内导入及平铺源码加载。各 TP 的 Kernel profile 标识保持不变。原生工作区、PA 步长等参数属于内部 ABI，不属于公开接口。
+打包时包含统一入口、三个 TP 文件以及公共辅助、递推基本块和流水编排模块，支持包内导入及平铺源码加载。各 TP 的 Kernel profile 标识保持不变。原生工作区、PA 步长等参数属于内部 ABI，不属于公开接口。
 
 ### 入口职责
 

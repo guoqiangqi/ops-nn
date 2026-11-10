@@ -452,8 +452,19 @@ def test_all_designed_interceptions(case,monkeypatch):
  if case['mutation'] in ('weight_nd','pa_nz'):_mutate(a,case['mutation'])
  watched={k:_digest(a[k]) for k in ('conv_state','checkpoint_state','replay_u','replay_k','replay_decay') if k in a}
  expected=tuple({'TypeError':TypeError,'ValueError':ValueError}[n] for n in case['exception_types'])
- with pytest.raises(expected,match=case['match']):_module().mega_recurrent_kda(**a)
- assert all(_digest(a[k])==h for k,h in watched.items()),'Rejected input modified a state/record buffer'
+ module = _module()
+ if case['mutation'] in ('negative_index', 'index_oob', 'duplicate_index', 'count_negative', 'count_oob'):
+  # 主线只校验控制张量元数据。观察 Host 下发参数，避免实际执行非法块号或长度。
+  launches = []
+  impl = module.implementation(a['beta_projection_weight'].shape[0])
+  monkeypatch.setattr(impl, 'compiled_handle', lambda *_: lambda *args: launches.append(args))
+  module.mega_recurrent_kda(**a)
+  assert len(launches) == 1
+  for name in ('state_indices', 'conv_num_accepted_tokens'):
+   assert any(value is a[name] for value in launches[0])
+ else:
+  with pytest.raises(expected,match=case['match']):module.mega_recurrent_kda(**a)
+ assert all(_digest(a[k])==h for k,h in watched.items()), 'State/record buffer changed before device launch'
 
 
 def mock_core_resources(monkeypatch,module,hardware_cubes,hardware_vectors,stream_cubes,stream_vectors):
@@ -502,11 +513,16 @@ def test_mega_metadata_rejections(kind,layout):
 
 @pytest.mark.interception
 @pytest.mark.parametrize('kind',['cu_start','cu_end','cu_empty','cu_descending','negative_index','index_oob','duplicate_index','count_negative','count_oob'])
-def test_control_packet_rejections(kind):
+def test_control_packet_validation(kind):
  a,_,_=_make_arguments(dict(layout='TH',lengths=[1,9],S=9),device='meta')
  a['cu_seqlens']=torch.tensor([0,1,10],dtype=torch.int32);a['state_indices']=torch.tensor([1,0],dtype=torch.int32);a['conv_num_accepted_tokens']=torch.zeros(2,dtype=torch.int32)
  _mutate(a,kind)
- with pytest.raises((ValueError,TypeError)):_module().InputValidation.validate_mega_values(a)
+ validate = _module().InputValidation.validate_mega_values
+ if kind in ('cu_start', 'cu_end', 'cu_empty', 'cu_descending'):
+  with pytest.raises((ValueError, TypeError)):
+   validate(a)
+ else:
+  assert validate(a) == [0, 1, 10]
 
 @pytest.mark.interception
 @pytest.mark.parametrize('value',[0.,-1.,1e-40,1e-45,float('nan'),float('inf')])

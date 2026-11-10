@@ -6,20 +6,13 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-
-# fmt: off
-
-"""三个 TP 共用的 PA 视图、主机辅助、递推预取和投影操作。"""
+"""Mega KDA 的 PA 视图、通用矩阵乘及存储搬运。"""
 
 from __future__ import annotations
 
 import dataclasses
-import math
-from typing import NamedTuple
-
 import torch
-
-from cannbotdsl import PIPE, MemLoc, Tensor, dtypes, make_layout
+from cannbotdsl import MemLoc, Tensor, dtypes, make_layout
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang.constexpr import const_expr
 from cannbotdsl.lang.jit import jit
@@ -27,23 +20,45 @@ from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
 from cannbotdsl.ops.reg import PackMode, update_mask, vcast, vload, vstore_pack
-from cannbotdsl.ops.sync import (
-    cube_sync_block_arrive,
-    cube_sync_block_wait,
-    vec_sync_all,
-    vec_sync_block_arrive,
-    vec_sync_block_wait,
-)
-from cannbotdsl.tensor import idx2crd, make_tiler, tile_slice
+from cannbotdsl.ops.sync import vec_sync_all
+from cannbotdsl.tensor import make_tiler, tile_slice
+from typing import NamedTuple
 
 
-# PA 视图、向量计算和投影使用的固定分块。
+# 模型形状
+MODEL_HEAD_COUNT = 96
+HIDDEN_SIZE = 7168
+D = 128
+
+# TP 度数和每分片 head 数
+TP4_TP_DEGREE = 4
+TP8_TP_DEGREE = 8
+TP16_TP_DEGREE = 16
+TP4_HEADS = MODEL_HEAD_COUNT // TP4_TP_DEGREE
+TP8_HEADS = MODEL_HEAD_COUNT // TP8_TP_DEGREE
+TP16_HEADS = MODEL_HEAD_COUNT // TP16_TP_DEGREE
+
+# 序列及卷积形状
+S4_SEQUENCE_LENGTH = 4
+S8_SEQUENCE_LENGTH = 8
+CONV_KERNEL = 4
+
+# 共享 tile 与向量宽度
 TILE = 128
 VL = 64
 BETA_TILE = 16
-CONV_KERNEL = 4
+BATCH_TILE = 16
+
+# 矩阵乘 K 分块
 PROJECTION_KC = 256
 PROJECTION_KS = 128
+OPROJ_KC = 256
+OPROJ_KS = 64
+
+# TP16 N384 投影面板
+QKV_PROJECTION_COUNT = 3
+PROJECTION_PANELS_PER_N384_TASK = 3
+QKV_PANEL_COUNT = QKV_PROJECTION_COUNT * TP16_HEADS // PROJECTION_PANELS_PER_N384_TASK
 
 
 class ReplayPool(NamedTuple):
@@ -85,6 +100,12 @@ def _checkpoint_head(pool, batch, head):
     slot = dtypes.int64(pool.indices[batch])
     begin = slot * pool.stride0 + head * TILE * TILE
     return pool.data[begin:begin + TILE * TILE,].view(TILE, TILE)
+
+
+@jit
+def _checkpoint_batches(pool, begin, end):
+    """切分逻辑 batch，同时保留原有 PA 状态池的完整物理存储。"""
+    return _CheckpointPool(pool.data, pool.indices[begin:end,], pool.stride0)
 
 
 @jit
@@ -198,9 +219,6 @@ class _ProjectionOperations:
         mem_copy(out_half, source)
 
 
-# 主机侧配置、投影几何和张量视图
-
-
 @dataclasses.dataclass(frozen=True)
 class Schedule:
     """保存当前 TP 的编译期分块与缓存策略。"""
@@ -252,36 +270,6 @@ class Schedule:
             raise ValueError("state_update_unroll must be 1,2,4")
 
 
-class _MainGeometry(NamedTuple):
-    cost: int
-    jobs: int
-    rounds: int
-    input_bytes: int
-    weight_bytes: int
-    padded_rows: int
-
-
-def main_geometry(rows, heads, cores, tile_m, tile_n):
-    """平衡各核的行计算量与重复投影准备开销。
-
-    每个波次按一个 head 宽度计入准备开销。N384 要求完整的行分块；
-    N256 对最后一个行分块使用掩码。字节数表示逻辑搬运量的估计值。
-    """
-    groups = (rows + tile_m - 1) // tile_m
-    jobs = groups * (4 * heads * 128 // tile_n)
-    rounds = (jobs + cores - 1) // cores
-    a_bytes = jobs * tile_m * 7168 * 2
-    w_bytes = groups * 4 * heads * 128 * 7168 * 2
-    cost = rounds * (tile_m + 128)
-    if tile_n == 384 and rows % tile_m:
-        cost = 1 << 60
-    return _MainGeometry(cost, jobs, rounds, a_bytes, w_bytes, groups * tile_m)
-
-
-def _tile_rows(rows, tile_rows, ragged):
-    return min(tile_rows, 1 << (rows - 1).bit_length()) if ragged else math.gcd(rows, tile_rows)
-
-
 def _pack_conv_weights(conv1d_weight: torch.Tensor, num_heads: int) -> torch.Tensor:
     if tuple(conv1d_weight.shape) == (3, num_heads, CONV_KERNEL, TILE):
         return conv1d_weight
@@ -298,133 +286,6 @@ def _mega_workspace_views(workspace, row_count, widths):
     for region, width in zip(regions, widths):
         views.append(region.view(row_count, width))
     return tuple(views)
-
-
-# 递推任务索引、输入预取和状态回放
-
-
-@jit
-def _recurrent_item_index(item, batch_size: int, num_heads: int, nb_group_batch: int):
-    """在每个完整的 OProj 发布块内，先按 head、再按 batch 排列任务。
-
-    最后一个块使用实际 batch 数，填充任务不会读取或覆盖其他请求的状态。
-    发布计数仍采用任务的顺序编号。
-    """
-    group_tasks = nb_group_batch * num_heads
-    group_start = item // group_tasks * nb_group_batch
-    group_batch = batch_size - group_start
-    if group_batch > nb_group_batch:
-        group_batch = nb_group_batch
-    offset = item % group_tasks
-    batch = group_start + offset % group_batch
-    head = offset // group_batch
-    return batch * num_heads + head
-
-
-@jit
-def prefetch_recurrent_item(recurrent_stage, output_gate_stage, q_workspace_gm, k_workspace_gm, v_workspace_gm,
-    decay_workspace_gm, output_gate_workspace_gm, beta_workspace_gm, item, batch_size: int, seq_len: int,
-    num_heads: int, row_block: int, nb_group_batch: int = 1):
-    """为一个完整的 batch/head 任务发起 token 0 的输入读取。"""
-    batch_index, value_head = idx2crd(
-        _recurrent_item_index(item, batch_size, num_heads, nb_group_batch), [batch_size, num_heads])
-    base = batch_index * seq_len
-    recurrent_stage.prefetch_inputs(tile_slice(k_workspace_gm, (1, TILE), (base, value_head)),
-        tile_slice(q_workspace_gm, (1, TILE), (base, value_head)),
-        tile_slice(decay_workspace_gm, (1, TILE), (base, value_head)),
-        tile_slice(v_workspace_gm, (1, row_block), (base, value_head)),
-        tile_slice(beta_workspace_gm, (1, 1), (base, value_head)))
-    output_gate_stage.issue_gate(tile_slice(output_gate_workspace_gm, (1, row_block), (base, value_head)))
-
-
-@jit
-def prefetch_checkpoint_state(recurrent_stage, initial_state_gm, replay_k_gm, replay_decay_gm, item,
-    batch_size: int, seq_len: int, num_heads: int, row_block: int, nb_group_batch: int = 1):
-    """读取一个 batch/head 任务的只读检查点。"""
-    batch_index, value_head = idx2crd(
-        _recurrent_item_index(item, batch_size, num_heads, nb_group_batch), [batch_size, num_heads])
-    recurrent_stage.load_state(
-        tile_slice(_checkpoint_head(initial_state_gm, batch_index, value_head), (row_block, TILE), (0, 0)))
-
-
-@jit
-def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_workspace_gm, v_workspace_gm,
-    decay_workspace_gm, output_gate_workspace_gm, beta_workspace_gm, initial_state_gm, replay_u_gm, replay_k_gm,
-    replay_decay_gm, item_start, item_end, batch_size: int, seq_len: int, num_heads: int, row_block: int,
-    scale_value: float, lower_bound: float, rms_norm_eps: float, defer_final_snapshot: bool = False,
-    first_inputs_prefetched: bool = False, first_state_prefetched: bool = False, next_item_stride: int = 0,
-    nb_group_batch: int = 1, checkpoint_prefetched: bool = False):
-    """按 NB 顺序执行任务，并对 token 和状态预取沿用同一顺序。"""
-    for item in range(item_start, item_end):
-        batch_index, value_head = idx2crd(
-        _recurrent_item_index(item, batch_size, num_heads, nb_group_batch), [batch_size, num_heads])
-        base = batch_index * seq_len
-        if not const_expr(first_inputs_prefetched):
-            prefetch_recurrent_item(recurrent_stage, output_gate_stage, q_workspace_gm, k_workspace_gm, v_workspace_gm,
-                decay_workspace_gm, output_gate_workspace_gm, beta_workspace_gm, item, batch_size, seq_len, num_heads,
-                row_block, nb_group_batch=nb_group_batch)
-        if const_expr(checkpoint_prefetched):
-            recurrent_stage.state = recurrent_stage.state_ring.next_read()
-        elif not const_expr(first_state_prefetched):
-            recurrent_stage.load_state(
-                tile_slice(_checkpoint_head(initial_state_gm, batch_index, value_head), (row_block, TILE), (0, 0)))
-        for token in range(seq_len):
-            recurrent_stage.normalize_qk(scale_value)
-            recurrent_stage.publish_replay_k(tile_slice(
-                replay_head(replay_k_gm, batch_index, value_head), (1, TILE), (token, 0)))
-            recurrent_stage.activate_g_beta(lower_bound, value_head)
-            recurrent_stage.publish_replay_decay(tile_slice(
-                replay_head(replay_decay_gm, batch_index, value_head), (1, TILE), (token, 0)))
-            if token + 1 < seq_len:
-                next_row = base + token + 1
-                recurrent_stage.prefetch_inputs(tile_slice(k_workspace_gm, (1, TILE), (next_row, value_head)),
-                    tile_slice(q_workspace_gm, (1, TILE), (next_row, value_head)),
-                    tile_slice(decay_workspace_gm, (1, TILE), (next_row, value_head)),
-                    tile_slice(v_workspace_gm, (1, row_block), (next_row, value_head)),
-                    tile_slice(beta_workspace_gm, (1, 1), (next_row, value_head)))
-                output_gate_stage.issue_gate(
-                    tile_slice(output_gate_workspace_gm, (1, row_block), (next_row, value_head)))
-            if const_expr(checkpoint_prefetched):
-                if token == seq_len - 2 and next_item_stride > 0:
-                    next_item = item + next_item_stride
-                    if next_item < batch_size * num_heads:
-                        next_batch, next_head = idx2crd(
-                            _recurrent_item_index(next_item, batch_size, num_heads, nb_group_batch),
-                            [batch_size, num_heads])
-                        next_state = recurrent_stage.state_ring.next_write()
-                        mem_copy(next_state,
-                            tile_slice(_checkpoint_head(initial_state_gm, next_batch, next_head),
-                                (row_block, TILE), (0, 0)),
-                            options=copy_options(l2_cache_ctl=recurrent_stage.load_policy))
-            recurrent_stage.compute_delta()
-            recurrent_stage.publish_replay_u(tile_slice(
-                replay_head(replay_u_gm, batch_index, value_head), (1, row_block), (token, 0)))
-            recurrent_stage.update_state()
-            output_gate_stage.apply_and_store(
-                tile_slice(q_workspace_gm, (1, row_block), (base + token, value_head)), rms_norm_eps, recurrent_stage.out)
-            if next_item_stride > 0:
-                if token + 1 == seq_len:
-                    next_item = item + next_item_stride
-                    if next_item < batch_size * num_heads:
-                        prefetch_recurrent_item(recurrent_stage, output_gate_stage, q_workspace_gm, k_workspace_gm,
-                            v_workspace_gm, decay_workspace_gm, output_gate_workspace_gm, beta_workspace_gm, next_item,
-                            batch_size, seq_len, num_heads, row_block, nb_group_batch=nb_group_batch)
-                        if not const_expr(checkpoint_prefetched):
-                            prefetch_checkpoint_state(recurrent_stage, initial_state_gm, replay_k_gm, replay_decay_gm,
-                                next_item, batch_size, seq_len, num_heads, row_block, nb_group_batch=nb_group_batch)
-
-
-# 投影搬运、发布握手和计算操作
-
-
-def publish_vector_grid_to_cube(vector_flag: int, cube_flag: int, ack_flag: int):
-    """复用 AIV 标志前先确认槽位接收完成，然后并行执行投影。"""
-    vec_sync_block_arrive(PIPE.MTE3, vector_flag, mode=2)
-    cube_sync_block_wait(PIPE.S, vector_flag, mode=2)
-    cube_sync_block_arrive(PIPE.MTE3, ack_flag, mode=2)
-    vec_sync_block_wait(PIPE.S, ack_flag, mode=2)
-    cube_sync_block_arrive(PIPE.FIXPIPE, cube_flag, mode=0)
-    cube_sync_block_wait(PIPE.S, cube_flag, mode=0)
 
 
 @jit

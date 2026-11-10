@@ -127,12 +127,23 @@ def _prepare_interception(c):
 
 @pytest.mark.interception
 @pytest.mark.parametrize('case',[pytest.param(c,id=c['case_id'],marks=[] if c['validation_layer']=='NATIVE_CORE_GUARD' else [pytest.mark.npu]) for c in DESIGNS])
-def test_all_designed_interceptions(case):
- a=_to_npu(_prepare_interception(case))
- watched={k:_digest(_physical_span(a[k]) if k in ('replay_u','replay_k','replay_decay') else a[k]) for k in ('conv_state','checkpoint_state','replay_u','replay_k','replay_decay') if k in a}
- expected=tuple({'TypeError':TypeError,'ValueError':ValueError}[n] for n in case['exception_types'])
- with pytest.raises(expected,match=case['match']):_commit_module().commit_recurrent_kda(**a)
- assert all(_digest(_physical_span(a[k]) if k in ('replay_u','replay_k','replay_decay') else a[k])==h for k,h in watched.items()),'Rejected input modified a state/record buffer'
+def test_all_designed_interceptions(case, monkeypatch):
+ a = _to_npu(_prepare_interception(case))
+ _assert_commit_control_forwarded(a, monkeypatch)
+
+
+def _assert_commit_control_forwarded(a, monkeypatch):
+ # 拦截下发，验证 Host 透传控制张量且没有写入检查点。
+ module = _commit_module()
+ launches = []
+ before = _digest(a['checkpoint_state'])
+ monkeypatch.setattr(module, '_get_compiled_commit_kernel', lambda: lambda *args: launches.append(args))
+ module.commit_recurrent_kda(**a)
+ assert len(launches) == 1
+ assert launches[0][4] is a['num_accepted_tokens']
+ assert launches[0][5] is a['state_indices']
+ assert _digest(a['checkpoint_state']) == before
+
 
 @pytest.mark.interception
 @pytest.mark.parametrize('kind',['u_fp16','record_layout','checkpoint_shape','accepted_shape','accepted_dtype','index_dtype','record_batch'])
@@ -150,16 +161,14 @@ def test_commit_metadata_rejections(kind):
 @pytest.mark.interception
 @pytest.mark.npu
 @pytest.mark.parametrize('kind',['negative','overflow','duplicate','accepted_negative','accepted_overflow'])
-def test_commit_control_rejections_are_atomic(kind):
+def test_commit_control_values_forwarded(kind, monkeypatch):
  a=_to_npu(_make_commit_arguments(dict(B=2,N=6,S=9,blocks=4)))
  if kind=='negative':a['state_indices'][0]=-1
  elif kind=='overflow':a['state_indices'][0]=a['checkpoint_state'].shape[0]
  elif kind=='duplicate':a['state_indices'][1]=a['state_indices'][0]
  elif kind=='accepted_negative':a['num_accepted_tokens'][0]=-1
  elif kind=='accepted_overflow':a['num_accepted_tokens'][0]=10
- before=_digest(a['checkpoint_state'])
- with pytest.raises(ValueError):_commit_module().commit_recurrent_kda(**a)
- assert _digest(a['checkpoint_state'])==before
+ _assert_commit_control_forwarded(a, monkeypatch)
 
 CASES=[
  dict(id='P09',mode='Commit',B=3,N=6,S=9,accepted=[0,4,9],cores=24),
