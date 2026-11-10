@@ -523,7 +523,6 @@ ge::graphStatus GetAvgPoolV2ShapeAttrsInfo(gert::TilingContext* context, AvgPool
     if (inputData.divisorOverride) {
         RefineShape(inputData);
     }
-
     return ge::GRAPH_SUCCESS;
 }
 
