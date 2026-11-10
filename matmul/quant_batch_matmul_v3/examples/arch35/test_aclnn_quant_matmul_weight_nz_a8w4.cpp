@@ -9,6 +9,7 @@
  */
 
 #include <cstring>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -117,6 +118,9 @@ uint64_t GetStorageTensorSize(const int64_t* storageShape, uint64_t storageShape
     if (dataType == aclDataType::ACL_FLOAT4_E2M1) {
         return (elementCount + 1) / 2;
     }
+    if (dataType == aclDataType::ACL_FLOAT8_E8M0) {
+        return elementCount;
+    }
     return 0;
 }
 
@@ -147,7 +151,8 @@ int CreateAclTensorFp4(const std::vector<float>& hostData, const std::vector<int
 }
 
 int CreateAclTensorWithFormat(const std::vector<int64_t>& shape, int64_t** storageShape, uint64_t* storageShapeSize,
-                              void** deviceAddr, aclDataType dataType, aclTensor** tensor, aclFormat format)
+                              void** deviceAddr, aclDataType dataType, aclTensor** tensor, aclFormat format,
+                              const std::vector<int64_t>* explicitStrides = nullptr)
 {
     auto size = GetStorageTensorSize(*storageShape, *storageShapeSize, dataType);
     CHECK_RET(size > 0, LOG_PRINT("unsupported data type. ERROR: %d\n", static_cast<int>(dataType));
@@ -161,9 +166,14 @@ int CreateAclTensorWithFormat(const std::vector<int64_t>& shape, int64_t** stora
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
     // 计算连续tensor的strides
-    std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = shape.size() - 2; i >= 0; i--) {
-        strides[i] = shape[i + 1] * strides[i + 1];
+    std::vector<int64_t> strides;
+    if (explicitStrides != nullptr) {
+        strides = *explicitStrides;
+    } else {
+        strides.assign(shape.size(), 1);
+        for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
+            strides[i] = shape[i + 1] * strides[i + 1];
+        }
     }
 
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, format, *storageShape,
@@ -178,11 +188,14 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    int64_t m = 5;
-    int64_t k = 64;
-    int64_t n = 128;
+    const char* mEnv = std::getenv("WQM_M");
+    const char* kEnv = std::getenv("WQM_K");
+    const char* nEnv = std::getenv("WQM_N");
+    int64_t m = mEnv == nullptr ? 5 : std::strtoll(mEnv, nullptr, 10);
+    int64_t k = kEnv == nullptr ? 64 : std::strtoll(kEnv, nullptr, 10);
+    int64_t n = nEnv == nullptr ? 128 : std::strtoll(nEnv, nullptr, 10);
     bool transposeX1 = false;
-    bool transposeX2 = true;
+    bool transposeX2 = std::getenv("WQM_NO_TRANS_X2") == nullptr;
     int64_t groupSize = 32;
     int64_t numGroups = (k + groupSize - 1) / groupSize;
     int64_t scaleMidDim = (numGroups + 1) / 2;
@@ -190,6 +203,8 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::vector<int64_t> x2Shape = {n, k};
     std::vector<int64_t> x1ScaleShape = {m, scaleMidDim, 2};
     std::vector<int64_t> x2ScaleShape = {n, scaleMidDim, 2};
+    std::vector<int64_t> x2ScaleStorageShape = x2ScaleShape;
+    aclFormat x2ScaleFormat = aclFormat::ACL_FORMAT_ND;
     std::vector<int64_t> outShape = {m, n};
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
@@ -230,10 +245,43 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> x1ScaleDeviceAddrPtr(x1ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x2Scale aclTensor
-    ret = CreateAclTensor(x2ScaleHostData, x2ScaleShape, &x2ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x2Scale);
+    const bool scaleNz = std::getenv("WQM_SCALE_NZ") != nullptr;
+    const bool scaleNz4D = std::getenv("WQM_SCALE_NZ_4D") != nullptr;
+    const bool scaleNzSrsView = std::getenv("WQM_SCALE_NZ_SRS_VIEW") != nullptr;
+    const bool scaleNzBadStorage = std::getenv("WQM_SCALE_NZ_BAD_STORAGE") != nullptr;
+    if (scaleNz) {
+        x2ScaleStorageShape = {(n + 15) / 16, scaleMidDim, 16, 2};
+        x2ScaleFormat = aclFormat::ACL_FORMAT_FRACTAL_NZ_C0_2;
+        if (scaleNzBadStorage) {
+            x2ScaleStorageShape[0] += 1;
+        }
+        if (scaleNz4D) {
+            x2ScaleShape = x2ScaleStorageShape;
+        } else if (scaleNzSrsView) {
+            x2ScaleShape = {scaleMidDim, n, 2};
+        }
+    }
+    if (scaleNz) {
+        const std::vector<int64_t> srsScaleStrides = {2, scaleMidDim * 2, 1};
+        uint64_t x2ScaleStorageShapeSize = x2ScaleStorageShape.size();
+        int64_t* x2ScaleStorageShapeData = x2ScaleStorageShape.data();
+        ret = CreateAclTensorWithFormat(x2ScaleShape, &x2ScaleStorageShapeData, &x2ScaleStorageShapeSize,
+                                        &x2ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x2Scale, x2ScaleFormat,
+                                        scaleNzSrsView ? &srsScaleStrides : nullptr);
+    } else {
+        ret = CreateAclTensor(x2ScaleHostData, x2ScaleShape, &x2ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+                              &x2Scale);
+    }
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2ScaleDeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (scaleNz) {
+        auto scaleSize = GetShapeSize(x2ScaleStorageShape);
+        x2ScaleHostData.resize(scaleSize, 0b10000101);
+        ret = aclrtMemcpy(x2ScaleDeviceAddr, scaleSize, x2ScaleHostData.data(), scaleSize,
+                          ACL_MEMCPY_HOST_TO_DEVICE);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy ScaleNZ input failed. ERROR: %d\n", ret); return ret);
+    }
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_BF16, &out);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
