@@ -268,25 +268,25 @@ static bool CheckRstdGammaShapeByMode(const gert::TilingContext* context, const 
 
 static bool CheckInputOutputShape(const gert::TilingContext* context)
 {
-    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE(context, "Input Dim invalid."), return false);
-    const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
-    const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
-    const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
-    const gert::StorageShape* y_shape = context->GetOutputShape(RMS_OUTPUT_Y_INDEX);
-    const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
-    const gert::StorageShape* x_shape = context->GetOutputShape(RMS_OUTPUT_X_INDEX);
-
     // InplaceAddRmsNorm 的 rstdOut 为必选输出，且资料声明不支持空Tensor。空 rstdOut 会在
     // CheckNullptr 的模式推导中被误判为 PRE_RMS_NORM 而跳过 rstd 相关校验，导致第一段
     // 静默通过、第二段执行失败（#7407 实测 361001）。此处按算子类型显式拒绝，
     // 第一段返回 561002；不影响 AddRmsNorm 以空 rstd 选择 PRE/POST 模式的既有用法。
-    if (std::string(context->GetNodeType()) == "InplaceAddRmsNorm" &&
+    const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
+    if (std::string(context->GetNodeType()) == "InplaceAddRmsNorm" && rstd_shape != nullptr &&
         rstd_shape->GetOriginShape().GetShapeSize() <= 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstdOut",
                                               Ops::Base::ToString(rstd_shape->GetOriginShape()).c_str(),
                                               "rstdOut cannot be an empty tensor for InplaceAddRmsNorm");
         return false;
     }
+
+    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE(context, "Input Dim invalid."), return false);
+    const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
+    const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
+    const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
+    const gert::StorageShape* y_shape = context->GetOutputShape(RMS_OUTPUT_Y_INDEX);
+    const gert::StorageShape* x_shape = context->GetOutputShape(RMS_OUTPUT_X_INDEX);
 
     size_t x1DimNum = x1_shape->GetStorageShape().GetDimNum();
     size_t gammaDimNum = gamma_shape->GetStorageShape().GetDimNum();

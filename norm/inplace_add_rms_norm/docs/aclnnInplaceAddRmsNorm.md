@@ -194,7 +194,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>输入/输出的维度数（rank）、shape关系不满足约束说明中的要求（如x2Ref与x1Ref的shape不一致、gamma与x1Ref需要归一化的维度不一致、rstdOut的维度数/前缀维/尾维与x1Ref、gamma的关系不成立）、epsilon取值为非有限值/负值，或rstdOut为空Tensor（元素数为0）时，第一段接口在tiling校验阶段报出该内部异常码。</td>
+      <td>输入/输出的维度数（rank）不满足约束说明要求（如gamma与x1Ref需要归一化的维度不一致或rstdOut的维度数/前缀维/尾维与x1Ref、gamma的关系不成立），shape关系不满足约束说明中的要求（如x2Ref与x1Ref的shape不一致）, epsilon取值为非有限值/负值，或rstdOut为空Tensor（元素数为0）。</td>
     </tr>
   </tbody></table>
 
