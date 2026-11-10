@@ -154,6 +154,18 @@ protected:
     virtual void UpdateL0CBufferMode(L0TilingParams& l0Params);
     void SetCommonTilingData(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                              const L0TilingParams& l0Params);
+    // L0C ping-pong 基本块候选，candId: 0 为基线，1 为 (baseM/2, baseN)，2 为 (baseM, baseN/2)
+    struct BaseBlockCand {
+        uint32_t baseM = 0;
+        uint32_t baseN = 0;
+        uint8_t candId = 0;
+        double cost = 0.0;
+    };
+    double EstBlockCost(uint32_t baseM, uint32_t baseN, uint32_t baseK) const;
+    bool TrySelectBaseBlockForPingPong(const L0TilingParams& refL0Params, L0TilingParams& l0Params);
+    bool RecomputeCl0AfterCoreInfo(L0TilingParams& l0Params);
+    ge::graphStatus RunL0CorePipeline(L0TilingParams& l0Params, L1TilingParams& l1Params,
+                                      CoreTilingParams& coreParams, bool reportError);
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
     void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CloseL0PingPong(L0TilingParams& l0Params);
@@ -225,6 +237,7 @@ protected:
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     bool enableLocalWSplit_ = false;
     uint64_t localWSplitTileW_ = 0;
+    uint8_t p01CandId_ = 0;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
