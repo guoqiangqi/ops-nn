@@ -34,9 +34,8 @@
 namespace SoftmaxFocalLossGrad {
 
 // High/low FP32 pairs retain row-sum residuals through the FP16 output stage.
-__aicore__ inline void AddFloatPair(
-    RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& ah, RegTensor<float>& al,
-    RegTensor<float>& bh, RegTensor<float>& bl, MaskReg preg)
+__aicore__ inline void AddFloatPair(RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& ah,
+                                    RegTensor<float>& al, RegTensor<float>& bh, RegTensor<float>& bl, MaskReg preg)
 {
     RegTensor<float> sum, back, error, temp, zero;
     AscendC::Reg::Add(sum, ah, bh, preg);
@@ -57,7 +56,7 @@ __aicore__ inline void AddFloatPair(
 }
 
 __aicore__ inline void AccumulateRowPair(RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& value,
-                                        RegTensor<float>& zeroReg, MaskReg mask)
+                                         RegTensor<float>& zeroReg, MaskReg mask)
 {
     RegTensor<float> sum, back, temp, err;
     MaskReg pregFinite;
@@ -81,9 +80,8 @@ __aicore__ inline void AccumulateRowPair(RegTensor<float>& hi, RegTensor<float>&
 }
 
 template <bool rightLowIsZero = false>
-__aicore__ inline void MultiplyFloatPair(
-    RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& ah, RegTensor<float>& al,
-    RegTensor<float>& bh, RegTensor<float>& bl, MaskReg preg)
+__aicore__ inline void MultiplyFloatPair(RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& ah,
+                                         RegTensor<float>& al, RegTensor<float>& bh, RegTensor<float>& bl, MaskReg preg)
 {
     RegTensor<float> product, error, temp, cross, zero;
     AscendC::Reg::Mul(product, ah, bh, preg);
@@ -104,7 +102,6 @@ __aicore__ inline void MultiplyFloatPair(
     AscendC::Reg::Sub(temp, hi, product, preg);
     AscendC::Reg::Sub(lo, error, temp, preg);
 }
-
 
 // CastTrait 必须定义在命名空间/文件作用域(Cast 的模板参数是 const 引用)
 constexpr static AscendC::Reg::CastTrait CAST_TRAIT_S32_TO_FP32_LOCAL = {
@@ -318,9 +315,10 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Exac
 
 template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
 __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::MergeRowSlots(__ubuf__ float* accBase,
-                                                                               __ubuf__ float* rowHi,
-                                                                               __ubuf__ float* rowLo, int64_t slotSpan,
-                                                                               int64_t g, uint32_t cntMask)
+                                                                                          __ubuf__ float* rowHi,
+                                                                                          __ubuf__ float* rowLo,
+                                                                                          int64_t slotSpan, int64_t g,
+                                                                                          uint32_t cntMask)
 {
     __VEC_SCOPE__
     {
@@ -387,9 +385,10 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Merg
 }
 
 template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::ExactRowSum(__ubuf__ float* src, __ubuf__ float* accHi,
-                                                                             __ubuf__ float* accLo, int64_t rows,
-                                                                             int64_t len)
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::ExactRowSum(__ubuf__ float* src,
+                                                                                        __ubuf__ float* accHi,
+                                                                                        __ubuf__ float* accLo,
+                                                                                        int64_t rows, int64_t len)
 {
     LocalTensor<float> dfLocal = dfBuf_.template Get<float>();
     // 行槽按 ROW_SLOT_ELEM 对齐摆放: StoreAlign 要求 32B 对齐, 单元素偏移是非法地址
@@ -860,13 +859,10 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Load
 }
 
 template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::GradOfSeg(__ubuf__ float* gradAddr,
-                                                                           RegTensor<float>& p32, RegTensor<float>& t32,
-                                                                           RegTensor<float>& w32, RegTensor<float>& d32,
-                                                                           RegTensor<float>& wfB, RegTensor<float>& wdB,
-                                                                           RegTensor<float>& ceB, RegTensor<float>& wB,
-                                                                           AscendC::Reg::AddrReg offO, MaskReg preg,
-    __ubuf__ float* accAddr, int64_t accStride, uint16_t rowIdx)
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::GradOfSeg(
+    __ubuf__ float* gradAddr, RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32,
+    RegTensor<float>& d32, RegTensor<float>& wfB, RegTensor<float>& wdB, RegTensor<float>& ceB, RegTensor<float>& wB,
+    AscendC::Reg::AddrReg offO, MaskReg preg, __ubuf__ float* accAddr, int64_t accStride, uint16_t rowIdx)
 {
     RegTensor<float> oneReg;
     RegTensor<float> tmpReg;
@@ -1054,8 +1050,7 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Grad
                 } else {
                     AscendC::Reg::LoadAlign(d32, doutAddr, offT);
                 }
-                GradOfSeg(gradAddr, p32, t32, w32, d32, wfB, wdB, ceB, wB, offO, preg,
-                          accAddr, accStride, 0);
+                GradOfSeg(gradAddr, p32, t32, w32, d32, wfB, wdB, ceB, wB, offO, preg, accAddr, accStride, 0);
             }
         }
         return;
@@ -1095,8 +1090,7 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Grad
                     AscendC::Reg::LoadAlign(d32, doutAddr, offT);
                 }
 
-                GradOfSeg(gradAddr, p32, t32, w32, d32, wfB, wdB, ceB, wB, offO, preg,
-                          accAddr, accStride, i);
+                GradOfSeg(gradAddr, p32, t32, w32, d32, wfB, wdB, ceB, wB, offO, preg, accAddr, accStride, i);
             }
         }
     }

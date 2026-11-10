@@ -193,7 +193,9 @@ class SoftmaxFocalLossKernelSpec:
 
     def golden(*inputs, **kwargs):
         t = [
-            None if a is None else torch.from_numpy(np.ascontiguousarray(a)).to(torch.float64)
+            None
+            if a is None
+            else torch.from_numpy(np.ascontiguousarray(a)).to(torch.float64)
             if np.issubdtype(a.dtype, np.floating)
             else torch.from_numpy(np.ascontiguousarray(a))
             for a in inputs
