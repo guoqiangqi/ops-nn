@@ -47,7 +47,7 @@
     \frac{\partial L}{\partial x_{n, c_{in}, h, w}} = \sum_{c_{out}=1}^{C_{out}} \sum_{i=1}^{H_{out}} \sum_{j=1}^{W_{out}} \frac{\partial L}{\partial y_{n, c_{out}, i, j}} \cdot w_{c_{out}, c_{in}, p, q} \cdot \delta(p_{n,c_{out},i,j} = (h, w))
     $$
 
-    其中，$L$ 为损失函数，$\frac{\partial L}{\partial y}$ 为输出张量 $y$ 对 $L$ 的梯度（对应函数原型中的gradOutput参数），$\delta(\cdot)$ 为指示函数，当采样位置与输入位置$(h,w)$重合时为1，否则为0。实际实现中通过双线性插值将梯度分配到邻近的像素位置。
+    其中，$L$ 为损失函数，$\frac{\partial L}{\partial y}$ 为输出张量 $y$ 对 $L$ 的梯度（对应函数原型中的gradOutput参数），$w_{c_{out}, c_{in}, p, q}$ 表示卷积核权重张量 $w$（对应函数原型中的weight参数，shape为$(C_{out}, C_{in}/groups, K_H, K_W)$）中第$(p, q)$个元素，$p$ 和 $q$ 分别为卷积核内高度和宽度方向的坐标索引，$p \in [1, K_H]$，$q \in [1, K_W]$，$\delta(\cdot)$ 为指示函数，当采样位置与输入位置$(h,w)$重合时为1，否则为0。实际实现中通过双线性插值将梯度分配到邻近的像素位置。
 
   - 对于 $w$ 的梯度 $\frac{\partial L}{\partial w}$（对应函数原型中的gradWeight参数）：
 
