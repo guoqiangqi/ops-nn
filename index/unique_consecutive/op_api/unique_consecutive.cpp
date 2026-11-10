@@ -31,13 +31,13 @@ OP_TYPE_REGISTER(UniqueConsecutive);
 constexpr int64_t NoneN = 1000;
 constexpr int64_t OUT_SHAPE_SIZE = 27;
 
-static const std::initializer_list<op::DataType> XY_DTYPE_SUPPORT_LIST_ASCEND950 = {
+static const std::initializer_list<op::DataType> XY_DTYPE_SUPPORT_LIST_DAV_3510 = {
     op::DataType::DT_INT64,  op::DataType::DT_INT32,   op::DataType::DT_INT16,  op::DataType::DT_INT8,
     op::DataType::DT_UINT64, op::DataType::DT_UINT32,  op::DataType::DT_UINT16, op::DataType::DT_UINT8,
     op::DataType::DT_BF16,   op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 
-static const std::initializer_list<op::DataType> IDX_DTYPE_SUPPORT_LIST_ASCEND950 = {op::DataType::DT_INT32,
-                                                                                     op::DataType::DT_INT64};
+static const std::initializer_list<op::DataType> IDX_DTYPE_SUPPORT_LIST_DAV_3510 = {op::DataType::DT_INT32,
+                                                                                    op::DataType::DT_INT64};
 
 bool CheckAttr4Aicore(bool returnInverse, int64_t dim)
 {
@@ -50,9 +50,9 @@ bool CheckAttr4Aicore(bool returnInverse, int64_t dim)
 bool CheckTensorDtype4Aicore(const aclTensor* self, const aclTensor* valueOut, const aclTensor* inverseOut,
                              const aclTensor* countsOut)
 {
-    OP_CHECK(CheckType(self->GetDataType(), XY_DTYPE_SUPPORT_LIST_ASCEND950),
+    OP_CHECK(CheckType(self->GetDataType(), XY_DTYPE_SUPPORT_LIST_DAV_3510),
              OP_LOGW("Unsupport input dtype for aicore UniqueConsecutive."), return false);
-    OP_CHECK(CheckType(countsOut->GetDataType(), IDX_DTYPE_SUPPORT_LIST_ASCEND950),
+    OP_CHECK(CheckType(countsOut->GetDataType(), IDX_DTYPE_SUPPORT_LIST_DAV_3510),
              OP_LOGW("Unsupport count dtype for aicore UniqueConsecutive."), return false);
     OP_CHECK(inverseOut->GetDataType() == countsOut->GetDataType(),
              OP_LOGW("Inverse and Count should have same Dtype."), return false);
@@ -64,8 +64,7 @@ bool CheckTensorDtype4Aicore(const aclTensor* self, const aclTensor* valueOut, c
 bool CheckSupport4Aicore(const aclTensor* self, bool returnInverse, int64_t dim, aclTensor* valueOut,
                          aclTensor* inverseOut, aclTensor* countsOut)
 {
-    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(), OP_LOGW("Aicore UniqueConsecutive only support ASCEND950."),
-             return false);
+    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(), OP_LOGW("Aicore UniqueConsecutive only support DAV_3510."), return false);
 
     OP_CHECK(CheckAttr4Aicore(returnInverse, dim), OP_LOGW("Invalid attrs for aicore, use aicpu."), return false);
     OP_CHECK(CheckTensorDtype4Aicore(self, valueOut, inverseOut, countsOut),
