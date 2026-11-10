@@ -45,37 +45,45 @@ diagnose -r aicore_stl_detect -d=N        ← asys.py, 纯 Python 包装(root/�
 
 ## 3. 迁移步骤
 
-### 3.1 跳板机（有 CANN 的机器）上组装
+**名词**：device 环境 = 需迁移并执行 STL 的目标机器（纯 device，无 host）；跳板机 = 与目标机器兼容、带 host、装有完整 CANN 的打包机；本机 = 仅开发脚本与验证的机器。
+
+### 3.1 跳板机上组装（主流程）
+
+跳板机已装与 device 环境兼容的完整 CANN 时，两步完成：
 
 ```bash
-cd /workspace/chengziyang/code/ops-nn/AicStlPort
-./make_bundle.sh [CANN_ROOT]        # 默认 /workspace/chengziyang/Ascend/cann-9.3.0
+# 1. 将本工程拷到跳板机（任一方式）
+git clone -b aclnn_test https://gitcode.com/cheng-ziyang2/ops-nn.git
+#   或从开发机直接 scp: scp -r <开发机>/ops-nn/AicStlPort user@<跳板机>:~/
+
+# 2. 定位 CANN 安装根目录（含 aarch64-linux/ 或 x86_64-linux/ 的那一层），组装
+cd ~/ops-nn/AicStlPort
+./make_bundle.sh /usr/local/Ascend/ascend-toolkit/latest    # 按实际安装路径
 ```
 
-**架构必须匹配**：`CANN_ROOT` 的 arch（`x86_64-linux/` 或 `aarch64-linux/`）必须与目标 device 环境 CPU 架构一致
-（目标环境 `uname -m` 返回 `aarch64` 时，须用 aarch64 CANN 包作 `CANN_ROOT`）。
+跳板机架构与 CANN 包架构一致时（如 aarch64 主机 + aarch64 CANN），脚本自动用**原生 g++** 编译（glibc 兼容性最佳），
+无需任何交叉工具；架构不一致时才走交叉编译链（`CXX` 环境变量 > 系统 `aarch64-linux-gnu-g++` > CANN 自带 `tools/hcc`）。
 
-**aarch64 目标（如 eulerosv2r15.ascend.aarch64）操作流程**：
+**架构必须匹配**：`CANN_ROOT` 的 arch（`x86_64-linux/` 或 `aarch64-linux/`）必须与 device 环境 `uname -m` 一致
+（aarch64 目标须用 aarch64 CANN 包；本机 cann-9.3.0 为 x86_64，仅供脚本开发验证）。
 
-1. 取同版本 aarch64 CANN 包（本机 cann-9.3.0 为 x86_64，不能直接用）：
-   ```bash
-   # 方式A: 下载 run 包后本机免安装解压(--extract 不执行安装动作, 跨架构可用)
-   ./Ascend-cann-toolkit_9.3.0_linux-aarch64.run --extract=/home/user/aarch64_cann
-   # 方式B: 直接 rsync 任一台装有同版本 CANN 的 aarch64 主机的整个 CANN 目录
-   ```
-2. 组装（编译器自动选择：`CXX` 环境变量 > 系统 `aarch64-linux-gnu-g++` >
-   CANN 自带 `tools/hcc/bin/aarch64-target-linux-gnu-g++`，无需手工指定）：
-   ```bash
-   ./make_bundle.sh /home/user/aarch64_cann/Ascend-cann-toolkit-9.3.0
-   ```
-3. 架构无关件（mx.bin、libcpu_kernels_v1.0.1.so、内嵌 kernel）两种包内容一致，脚本自动处理。
+**无 aarch64 跳板机时的替代**（在 x86 机器上自行准备 aarch64 CANN 目录）：
+```bash
+# 方式A: run 包免安装解压（注意必须加 --noexec，否则内嵌安装器会报
+#        "Scene is neither install nor devel, full, uninstall, upgrade"）
+./Ascend-cann-toolkit_9.3.0_linux-aarch64.run --noexec --extract=/home/user/aarch64_cann
+# 方式B: rsync 任一台装有同版本 CANN 的 aarch64 主机的整个 CANN 目录
+```
+注意：toolkit 大包为 combo 组合包（内含 cann-npu-runtime / cann-oam-tools 等 30+ 子 run），
+`--extract` 只解开子包不展开内容，如需从子包取文件，对子 run 再次 `--noexec --extract`。
+架构无关件（mx.bin、libcpu_kernels_v1.0.1.so、内嵌 kernel）两种架构包内容一致。
 
 - **版本配套**：bundle 内 CANN 运行时须与目标环境驱动/固件版本兼容（TsdClient 有 client/server 版本校验）。
 
 ### 3.2 打包传输
 
 ```bash
-cd /workspace/chengziyang/code/ops-nn/AicStlPort
+cd ~/ops-nn/AicStlPort
 tar czf stl_port.tar.gz bundle/
 # scp / u盘 / obc 等任意方式拷到目标环境, 如 /root/stl_port/
 ```
