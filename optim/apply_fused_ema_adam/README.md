@@ -177,7 +177,7 @@
   <tr>
     <td>weightDecay</td>
     <td>属性</td>
-    <td>权重衰减，对应公式中的weightDecay，取值范围是(0,1)，默认为0.0。</td>
+    <td>权重衰减，对应公式中的weightDecay，取值范围是[0,1)，默认为0.0。</td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>

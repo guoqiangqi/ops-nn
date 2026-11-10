@@ -179,7 +179,7 @@ English | [简体中文](./README.md)
   <tr>
     <td>weightDecay</td>
     <td>Attribute</td>
-    <td>Weight decay, which corresponds to weightDecay in the formula. Value range: (0,1). Default value: 0.0.</td>
+    <td>Weight decay, which corresponds to weightDecay in the formula. Value range: [0,1). Default value: 0.0.</td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
