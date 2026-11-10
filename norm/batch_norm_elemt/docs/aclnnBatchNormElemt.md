@@ -27,6 +27,7 @@
 
 - 计算公式：
 
+  <!-- npu="950" idF1 -->
   $$
   y = (x-E[x]) * invstd * weight + bias
   $$
@@ -37,6 +38,24 @@
   - invstd表示x的标准差倒数，直接作为乘子参与计算（语义上对应 \frac{1}{\sqrt{Var(x)+eps}}）。
 
   **eps为兼容保留参数，不参与计算**，对齐`torch aten::batch_norm_elemt`语义；历史实现将eps参与方差反解，在eps为大值、NaN或±inf时存在数值风险，本版本起不再参与。
+  <!-- end idF1 -->
+  <!-- npu="A3,910b,910" idF2 -->
+  $$
+  y = \frac{(x-E[x])}{\sqrt{Var(x)+ eps}} * weight + bias
+  $$
+
+  标准差与方差的关系如下:
+
+  $$
+  \frac{1}{S} = \frac{1}{\sqrt{Var(x) + eps}}
+  $$
+
+  其中：
+
+  - E[x]表示x的均值。
+  - Var(x)表示x的方差。
+  - S表示x的标准差。
+  <!-- end idF2 -->
 
 ## 函数原型
 
@@ -132,8 +151,8 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>invstd（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入数据标准差倒数，直接参与计算（见计算公式）。</td>
-      <td><ul><li>支持空Tensor。</li><li>元素值可为负，负值按符号语义参与计算。</li><li>元素绝对值需小于1e19，超出时方差中间量溢出，输出可能为±inf。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td>表示输入数据标准差倒数，参与计算（见计算公式）。</td>
+      <td><ul><li>支持空Tensor。</li><li><!-- npu="950" idP1 -->元素值可为负，负值按符号语义参与计算；元素绝对值需小于1e19，超出时方差中间量溢出，输出可能为±inf。<!-- end idP1 --><!-- npu="A3,910b,910" idP2 -->支持元素值均大于0的场景。<!-- end idP2 --></li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -142,7 +161,7 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>eps（double）</td>
       <td>输入</td>
-      <td>兼容保留参数，不参与计算（对齐`torch aten::batch_norm_elemt`语义）。</td>
+      <td><!-- npu="950" idE1 -->兼容保留参数，不参与计算（对齐`torch aten::batch_norm_elemt`语义）。<!-- end idE1 --><!-- npu="A3,910b,910" idE2 -->表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`eps`。<!-- end idE2 --></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

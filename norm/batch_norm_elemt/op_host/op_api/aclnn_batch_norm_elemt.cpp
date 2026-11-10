@@ -10,6 +10,8 @@
 #include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "level0/mul.h"
 #include "level0/div.h"
+#include "level0/sub.h"
+#include "level0/ones_like.h"
 #include "level0/greater.h"
 #include "level0/select.h"
 #include "level0/muls.h"
@@ -141,6 +143,77 @@ static aclnnStatus CheckBatchNormElemtParams(const aclTensor* input, const aclTe
     return ACLNN_SUCCESS;
 }
 
+// 以下为 Ascend 950 之外 SoC 保留的原实现（master 逐字保留，行为不变）：
+// 方差反解 var = 1/invstd² − eps，eps 参与计算
+static aclnnStatus PrepareAndComputeBatchNorm(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+                                              const aclTensor* mean, const aclTensor* invstd, double eps,
+                                              aclOpExecutor* executor, aclTensor*& bnOutput)
+{
+    auto inputShape = input->GetViewShape();
+    auto inputDims = inputShape.GetDimNum();
+    auto inputContiguous = l0op::Contiguous(input, executor);
+    CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const size_t maxDims = 5;
+    if (inputDims > maxDims) {
+        const int64_t shapes[5] = {inputShape[0], inputShape[1], inputShape[2], inputShape[3], -1};
+        aclIntArray* shapeArray = executor->AllocIntArray(shapes, 5);
+        inputContiguous = l0op::Reshape(inputContiguous, shapeArray, executor);
+        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        inputContiguous = l0op::ReFormat(inputContiguous, Format::FORMAT_NCDHW);
+        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    size_t dimC = inputShape[1];
+    if (weight == nullptr) {
+        weight = FillScalar(dimC, 1, executor);
+        CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    if (bias == nullptr) {
+        bias = FillScalar(dimC, 0, executor);
+        CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    auto invstdContiguous = l0op::Contiguous(invstd, executor);
+    CHECK_RET(invstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto variance = l0op::Mul(invstdContiguous, invstdContiguous, executor);
+    CHECK_RET(variance != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto one = l0op::OnesLike(variance, executor);
+    CHECK_RET(one != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    variance = l0op::Div(one, variance, executor);
+    CHECK_RET(variance != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto epsScalar = executor->AllocScalar(static_cast<float>(eps));
+    auto epsTensor = executor->ConvertToTensor(epsScalar, variance->GetDataType());
+
+    variance = l0op::Sub(variance, epsTensor, executor);
+    CHECK_RET(variance != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto weightContiguous = l0op::Contiguous(weight, executor);
+    CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto biasContiguous = l0op::Contiguous(bias, executor);
+    CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto meanContiguous = l0op::Contiguous(mean, executor);
+    CHECK_RET(meanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto meanNonConst = executor->CreateView(meanContiguous, meanContiguous->GetViewShape(),
+                                             meanContiguous->GetViewOffset());
+    CHECK_RET(meanNonConst != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto varianceNonConst = executor->CreateView(variance, variance->GetViewShape(), variance->GetViewOffset());
+    CHECK_RET(varianceNonConst != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    bnOutput = nullptr;
+    auto bnResult = BatchNorm(inputContiguous, weightContiguous, biasContiguous, meanNonConst, varianceNonConst, false,
+                              0.0, eps, &bnOutput, nullptr, nullptr, executor);
+    CHECK_RET(bnResult == ACLNN_SUCCESS, bnResult);
+    return ACLNN_SUCCESS;
+}
+
 // 统计/参数统一转 fp32（{C} 规模，转换开销可忽略；同时规避 fp16 下 1/invstd² 的 subnormal 下溢）
 static const aclTensor* ToFp32Core(const aclTensor* t, aclOpExecutor* executor)
 {
@@ -154,7 +227,7 @@ static const aclTensor* ToFp32Core(const aclTensor* t, aclOpExecutor* executor)
     return contig;
 }
 
-// 借用 BatchNorm 融合 kernel（一遍完成），同时修正语义：
+// 借用 BatchNorm 融合 kernel（一遍完成），同时修正语义（仅 Ascend 950 走此路径）：
 //   1) var = 1/invstd² 且 eps 传 0：不再做 1/invstd²−eps 的方差反解，消除灾难性抵消
 //      （invstd=0 → var=inf → 1/sqrt(inf)=0 → y=b，与 (x−m)·0·w+b 语义自洽）
 //   2) 符号折叠：sqrt/var 接口天然丢弃 invstd 符号，将 sign(invstd) 折进 {C} 规模的 weight：
@@ -244,8 +317,16 @@ aclnnStatus aclnnBatchNormElemtGetWorkspaceSize(const aclTensor* input, const ac
     }
 
     aclTensor* bnOutput = nullptr;
-    auto prepRet = PrepareAndComputeBatchNormElemt(input, weight, bias, mean, invstd, uniqueExecutor.get(),
-                                                   bnOutput);
+    // 语义修复仅对 Regbase 架构生效（NpuArch = DAV_3510，含 Ascend 950 及后续 Regbase 芯片，
+    // 判定方式与 batch_norm_grad_v3/layer_norm_v4 等算子的 IsRegbase() 用法一致；
+    // 修复的验证与数据全部基于 950 实测）
+    // 其余 SoC 走原实现（master 逐字保留），行为与既有版本完全一致
+    aclnnStatus prepRet;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        prepRet = PrepareAndComputeBatchNormElemt(input, weight, bias, mean, invstd, uniqueExecutor.get(), bnOutput);
+    } else {
+        prepRet = PrepareAndComputeBatchNorm(input, weight, bias, mean, invstd, eps, uniqueExecutor.get(), bnOutput);
+    }
     CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
 
     auto inputShape = input->GetViewShape();
