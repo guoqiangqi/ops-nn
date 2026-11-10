@@ -38,7 +38,7 @@ namespace {
 const std::string kPassName = "AInplaceAddFusionPass";
 const char* kInplaceAddType = "InplaceAdd";
 const char* kNotSupportSoc = "Ascend310";
-const char* kNativeInplaceAddSoc = "Ascend950";
+const char* kNativeInplaceAddSoc = "Ascend950"; // Ascend960DT/PR same as 950
 const char* kAscend910Soc = "Ascend910";
 const int64_t kCaptureInplaceAdd = 0L;
 const int32_t kInplaceAddInputNum = 3;
@@ -110,7 +110,8 @@ bool IsSupportSoc()
         return false;
     }
     OPS_LOG_D(kPassName.c_str(), "cur_soc is %s", curSoc.c_str());
-    if (curSoc == kNotSupportSoc || curSoc == kNativeInplaceAddSoc || ops::IsDav3510Arch()) {
+    if (curSoc == kNotSupportSoc || curSoc == kNativeInplaceAddSoc || curSoc == "Ascend960DT" ||
+        curSoc == "Ascend960PR" || ops::IsDav3510Arch()) {
         OPS_LOG_D(kPassName.c_str(), "cur_soc %s does not use the legacy fusion.", curSoc.c_str());
         return false;
     }

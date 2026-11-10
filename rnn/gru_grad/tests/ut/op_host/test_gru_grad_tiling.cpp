@@ -24,6 +24,7 @@
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
 #include "op_host/arch22/gru_grad_tiling.h"
+#include "base/err_mgr.h"
 
 namespace {
 using TensorDesc = gert::TilingContextPara::TensorDescription;
@@ -31,63 +32,23 @@ using TensorDesc = gert::TilingContextPara::TensorDescription;
 constexpr int64_t GATE_NUM = 3;
 const std::vector<uint32_t> kInputIr{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0}; // 12 输入, batch_sizes 缺省
 const std::vector<uint32_t> kOutputIr{1, 1, 1, 1, 1, 1};                  // 6 输出
-} // namespace
 
-// 通过弱符号截获 ErrorManager 上报，校验负向路径使用正式错误码且不再产生内部码。
-namespace error_message {
-static thread_local std::string g_last_code;
-static thread_local std::string g_last_detail;
-static thread_local std::vector<std::string> g_all_codes;
-
-__attribute__((weak)) void ResetCapture()
+void ResetErrorReports()
 {
-    g_last_code.clear();
-    g_last_detail.clear();
-    g_all_codes.clear();
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
 }
-__attribute__((weak)) std::string GetLastError() { return g_last_code; }
-__attribute__((weak)) std::string GetLastDetail() { return g_last_detail; }
-__attribute__((weak)) bool HasCode(const std::string& c)
+
+bool HasErrMgrCode(const std::vector<error_message::ErrMsgRawItem>& errors, const std::string& code)
 {
-    for (const auto& code : g_all_codes) {
-        if (code == c) {
+    for (const auto& e : errors) {
+        if (e.error_id != nullptr && std::string(e.error_id.get()) == code) {
             return true;
         }
     }
     return false;
 }
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>&,
-                                                     const std::vector<const char*>& values)
-{
-    g_last_code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    std::string detail;
-    for (const auto& v : values) {
-        detail += std::string(v ? v : "") + " | ";
-    }
-    g_last_detail = detail;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
-{
-    g_last_code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    return 0;
-}
-__attribute__((weak)) int32_t ReportInnerErrMsg(const char*, const char*, uint32_t, const char* error_code, const char*,
-                                                ...)
-{
-    g_last_code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    return 0;
-}
-} // namespace error_message
+} // namespace
 
 class GruGradTiling : public testing::Test {
 protected:
@@ -125,10 +86,14 @@ TEST_F(GruGradTiling, gru_grad_tiling_invalid_shape_reports_formal_code)
     optiling::GruGradCompileInfo compileInfo{};
     gert::TilingContextPara para("GruGrad", inputs, outputs, attrs, kInputIr, kOutputIr, &compileInfo, 1U, 196608ULL,
                                  8192U);
-    error_message::ResetCapture();
+    ResetErrorReports();
     ExecuteTestCase(para, ge::GRAPH_FAILED);
-    EXPECT_EQ(error_message::GetLastError(), "EZ0010") << error_message::GetLastDetail();
-    EXPECT_TRUE(error_message::HasCode("EZ0010"));
-    EXPECT_FALSE(error_message::HasCode("EZ9999"));
-    EXPECT_FALSE(error_message::HasCode("E89999"));
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    if (!errors.empty()) {
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_STREQ(errors[0].error_id.get(), "EZ0010");
+    }
+    EXPECT_FALSE(HasErrMgrCode(errors, "EZ9999"));
+    EXPECT_FALSE(HasErrMgrCode(errors, "E89999"));
 }
