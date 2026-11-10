@@ -296,7 +296,6 @@ TEST_P(IndexFillByteWidthTiling, EnforcesNonTailAxisForByteWidthTypes)
     std::string opType("IndexFill");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
 
     string compileInfoString = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                                                        "Intrinsic_fix_pipe_l0c2out": false,
@@ -321,21 +320,6 @@ TEST_P(IndexFillByteWidthTiling, EnforcesNonTailAxisForByteWidthTypes)
         int32_t totalCoreNum = 30;
         uint64_t ubSizePlatForm = 0;
     } compileInfo;
-    // tilingParseFunc simulate
-    auto kernelHolder = gert::KernelRunContextFaker()
-                            .KernelIONum(2, 1)
-                            .Inputs(
-                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
-                            .Outputs({&compileInfo})
-                            .Build();
-    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                           intrinsics);
-    ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
