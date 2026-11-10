@@ -100,8 +100,7 @@ public:
 
         // nd 整批驻留：bUbNStep 个 cout 槽位（tiling 保证 bUbNStep*bUbKStep*alignedHW*size <= ubSize/2）
         // nz 双槽 ping-pong：V 转置下一 cout 与 MTE3 写出当前 cout 重叠
-        pipe.InitBuffer(ndUbBuf,
-                        static_cast<uint32_t>(static_cast<uint64_t>(cfg.bUbNStep) * ndSlotSize_ * sizeof(WeightT)));
+        pipe.InitBuffer(ndUbBuf, static_cast<uint32_t>(cfg.bUbNStep * ndSlotSize_ * sizeof(WeightT)));
         pipe.InitBuffer(nzUbBuf, static_cast<uint32_t>(2U * nzSlotSize_ * sizeof(WeightT)));
         ndUbBuf_ = &ndUbBuf;
         nzUbBuf_ = &nzUbBuf;
@@ -111,14 +110,8 @@ public:
 
         evV2M_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
         evM2V_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
-        evV2M3_[0] = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
-        evV2M3_[1] = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
-        evM3V_[0] = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
-        evM3V_[1] = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
-        // 预置“槽空闲”状态，避免首轮 Wait 死等
-        SetFlag<HardEvent::V_MTE2>(evV2M_);
-        SetFlag<HardEvent::MTE3_V>(evM3V_[0]);
-        SetFlag<HardEvent::MTE3_V>(evM3V_[1]);
+        evV2M3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
+        evM3V_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
     }
 
     // AIV 主循环：轮数 = KB，每轮真实转换一个 chunk（空闲核仅参与 barrier 与通知）
@@ -135,8 +128,8 @@ public:
                 // 全 AIV barrier：本 chunk 全部 MTE3 写出落盘后才通知配对 AIC
                 CrossCoreSetFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
                 CrossCoreWaitFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
-                CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
             }
+            CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
         }
     }
 
@@ -180,8 +173,10 @@ private:
         LocalTensor<Weight5HDT> nz = nzUbBuf_->template Get<Weight5HDT>();
         const uint64_t tileCnt = CeilDiv(cinCnt, static_cast<uint64_t>(K0)); // 本段 c1 tile 数
 
-        // MTE2 批发射
-        WaitFlag<HardEvent::V_MTE2>(evV2M_); // 上一批 V 已全部读走 nd，才可整批复写
+        // 槽级预刷 0（V 写 nd）；V_MTE2 握手置于刷零之后，保证刷零与上一批 TransTile 均完成后 MTE2 才装载
+        Duplicate(nd, static_cast<Weight5HDT>(0), static_cast<int32_t>(cfg_.bUbNStep * ndSlotSize_));
+        SetFlag<HardEvent::V_MTE2>(evV2M_);
+        WaitFlag<HardEvent::V_MTE2>(evV2M_);
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = static_cast<uint16_t>(cinCnt); // cin 行数
         copyInParams.blockLen = static_cast<uint32_t>(hw_ * sizeof(Weight5HDT));
@@ -192,28 +187,28 @@ private:
             const uint64_t srcBase = (nBase + i) * cfg_.cin * hw_ + kLocal;
             DataCopyPad(nd[i * ndSlotSize_], srcGm_[srcBase], copyInParams, padParams);
         }
-        SetFlag<HardEvent::MTE2_V>(evM2V_);
-        WaitFlag<HardEvent::MTE2_V>(evM2V_); // 批级：整批 MTE2 完成后 V 才启动
 
-        // V + MTE3 逐 cout
+        // 等 GM->UB 搬完及 UB->GM 搬完才能转换
+        SetFlag<HardEvent::MTE2_V>(evM2V_);
+        WaitFlag<HardEvent::MTE2_V>(evM2V_);
+        SetFlag<HardEvent::MTE3_V>(evM3V_);
+        WaitFlag<HardEvent::MTE3_V>(evM3V_);
         for (uint64_t i = 0; i < nCnt; i++) {
-            const uint64_t nzSlot = i & 1U;
-            WaitFlag<HardEvent::MTE3_V>(evM3V_[nzSlot]); // nz 槽已被上轮 MTE3 读空
-            // 槽级预刷 0：保证 MTE3 读出范围内不存在上批残留（置于 WaitFlag 之后，避免与在途 MTE3 竞争）
-            Duplicate(nz[nzSlot * nzSlotSize_], static_cast<WeightT>(0), static_cast<int32_t>(nzSlotSize_));
-            TransTile(nd[i * ndSlotSize_], nz[nzSlot * nzSlotSize_], tileCnt);
-            SetFlag<HardEvent::V_MTE3>(evV2M3_[nzSlot]);
-            WaitFlag<HardEvent::V_MTE3>(evV2M3_[nzSlot]);
-            const uint64_t dstBase = (nBase + i) * AlignB(cfg_.cin, static_cast<uint64_t>(K0)) * hw_ * K0 + kLocal;
-            DataCopyExtParams copyOutParams;
-            copyOutParams.blockCount = static_cast<uint16_t>(tileCnt); // c1 tile 数（按 cinCnt 传会 K0 倍越界读）
-            copyOutParams.blockLen = static_cast<uint32_t>(hw_ * K0 * sizeof(Weight5HDT));
-            copyOutParams.srcStride = (alignedHW_ - hw_) * K0 * sizeof(Weight5HDT) / 32; // DB，跳 pad 行
-            copyOutParams.dstStride = 0;                                                 // 字节，GM 紧凑
-            DataCopyPad(dstGm_[dstBase], nz[nzSlot * nzSlotSize_], copyOutParams);
-            SetFlag<HardEvent::MTE3_V>(evM3V_[nzSlot]); // nz 槽释放
+            TransTile(nd[i * ndSlotSize_], nz[i * nzSlotSize_], tileCnt);
         }
-        SetFlag<HardEvent::V_MTE2>(evV2M_); // 本批 V 已全部读走 nd，槽位释放
+
+        // 等 TransTile 完搬回 GM
+        SetFlag<HardEvent::V_MTE3>(evV2M3_);
+        WaitFlag<HardEvent::V_MTE3>(evV2M3_);
+        DataCopyExtParams copyOutParams;
+        copyOutParams.blockCount = static_cast<uint16_t>(tileCnt); // c1 tile 数（按 cinCnt 传会 K0 倍越界读）
+        copyOutParams.blockLen = static_cast<uint32_t>(hw_ * K0 * sizeof(Weight5HDT));
+        copyOutParams.srcStride = (alignedHW_ - hw_) * K0 * sizeof(Weight5HDT) / 32; // DB，跳 pad 行
+        copyOutParams.dstStride = 0;
+        for (uint64_t i = 0; i < nCnt; i++) {
+            const uint64_t dstBase = (nBase + i) * AlignB(cfg_.cin, static_cast<uint64_t>(K0)) * hw_ * K0 + kLocal;
+            DataCopyPad(dstGm_[dstBase], nz[i * nzSlotSize_], copyOutParams);
+        }
     }
 
     /* TransDataTo5HD：nd 槽（[cinCnt 行][alignedHW]）→ nz 槽（[tileCnt=c1 tile 数][alignedHW][k0]）
@@ -307,10 +302,10 @@ private:
     uint64_t nzSlotSize_ = 0;
 
     // 事件
-    event_t evV2M_ = static_cast<event_t>(0);                                // V_MTE2：nd 批级复用
-    event_t evM2V_ = static_cast<event_t>(0);                                // MTE2_V：MTE2 批完成
-    event_t evV2M3_[2] = {static_cast<event_t>(0), static_cast<event_t>(0)}; // V_MTE3：nz 槽级
-    event_t evM3V_[2] = {static_cast<event_t>(0), static_cast<event_t>(0)};  // MTE3_V：nz 槽释放
+    event_t evV2M_ = static_cast<event_t>(0);  // V_MTE2：nd 批级复用
+    event_t evM2V_ = static_cast<event_t>(0);  // MTE2_V：MTE2 批完成
+    event_t evV2M3_ = static_cast<event_t>(0); // V_MTE3：nz 槽级
+    event_t evM3V_ = static_cast<event_t>(0);  // MTE3_V：nz 槽释放
 };
 
 template <class Intf>
@@ -351,7 +346,7 @@ public:
     {
         self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
         if (kBL1Iter >= loadedChunkCnt_) {
-            CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (kBL1Iter & 1));
+            CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(WEIGHT_5HD_SYNC_ID_BASE + (kBL1Iter & 1));
             self->ctx.loadBL1Ins.LoadBL1From5HD(kBL1Iter, nBL1Iter);
             if (kBL1Iter + 2U < kb_) {
                 CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(WEIGHT_5HD_SYNC_ID_BASE + (kBL1Iter & 1));

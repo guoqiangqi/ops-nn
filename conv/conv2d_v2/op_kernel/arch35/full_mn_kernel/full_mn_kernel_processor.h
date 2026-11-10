@@ -38,7 +38,7 @@ struct BatchProcessor {
         OneProc oneProc_;
         for (uint32_t i = 0; i < batchLoop; i++) {
             bc.batchIdx = baseBatchIdx + i;
-            oneProc_(bc, tiling, x, filter, bias, y, workspace);
+            oneProc_(bc, tiling, x, filter, bias, y, workspace, i == 0);
         }
     }
 };
@@ -63,7 +63,7 @@ struct FullMNKernelProcessor {
     CopyOutTool<BlockCtx, TilingData> copyOut_;
 
     __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling, GM_ADDR x, GM_ADDR filter,
-                                      GM_ADDR bias, GM_ADDR y, GM_ADDR workspace) const
+                                      GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, bool isFstBatch) const
     {
         uint32_t orgWo = static_cast<uint32_t>(tiling.wout);
         uint32_t hoStart = bc.mIdxStart / orgWo;
@@ -135,12 +135,14 @@ struct FullMNKernelProcessor {
         LocalTensor<WeightT> bl1Buf1(TPosition::B1, bl1Offset + bl1BufBytes, bl1ElemCount);
 
         loadAl1Seg_(bc, tiling, curHiLoad, hiLoadStart, fmapGm, 0, al1Buf0);
-        // BL1 段 0：5HD 需先等 AIV 转换完成（chunk 0 就绪），装载后按信用回执
+        // BL1 段 0：5HD 仅首个 batch 需与 AIV 同步（全量转换一次完成），后续 batch 免同步直接重载
         if constexpr (Is5HD) {
             const uint32_t kBL1Segs0 = Bl1SegCount(tiling);
-            CrossCoreWaitFlag<Conv2dFunc::WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(Conv2dFunc::WEIGHT_5HD_SYNC_ID_BASE);
+            if (isFstBatch) {
+                CrossCoreWaitFlag<Conv2dFunc::WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(Conv2dFunc::WEIGHT_5HD_SYNC_ID_BASE);
+            }
             loadBl1Seg5HD_(bc, tiling, weight5HDGm, 0, bl1Buf0);
-            if (kBL1Segs0 > 2U) {
+            if (isFstBatch && kBL1Segs0 > 2U) {
                 CrossCoreSetFlag<Conv2dFunc::WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(Conv2dFunc::WEIGHT_5HD_SYNC_ID_BASE);
             }
         } else {
@@ -179,7 +181,8 @@ struct FullMNKernelProcessor {
         uint32_t kTotal = cinAligned * tiling.kh * tiling.kw;
         uint32_t currentML0Align = static_cast<uint32_t>(AlignB(bc.actualM, M0));
         KLoop(bc, tiling, kTotal, currentML0Align, curHiLoad, hiLoadStart, fmapGm, filterGm, weight5HDGm, outputGm, cl0,
-              al1Buf0, al1Buf1, bl1Buf0, bl1Buf1, al0Buf0, al0Buf1, bl0Buf0, bl0Buf1, load3dXtBase, load3dXmTmp);
+              al1Buf0, al1Buf1, bl1Buf0, bl1Buf1, al0Buf0, al0Buf1, bl0Buf0, bl0Buf1, load3dXtBase, load3dXmTmp,
+              isFstBatch);
 
         // ===== Stage 5: Fixpipe + CopyOut =====
         copyOut_(bc, tiling, outputGm, cl0);
@@ -202,7 +205,7 @@ private:
                                  LocalTensor<WeightT>& bl1Buf0, LocalTensor<WeightT>& bl1Buf1,
                                  LocalTensor<FmapT>& al0Buf0, LocalTensor<FmapT>& al0Buf1,
                                  LocalTensor<WeightT>& bl0Buf0, LocalTensor<WeightT>& bl0Buf1, uint64_t load3dXtBase,
-                                 uint64_t load3dXmTmp) const
+                                 uint64_t load3dXmTmp, bool isFstBatch) const
     {
         uint32_t kL0 = tiling.kL0;
         uint32_t ddr2l0LoopK = static_cast<uint32_t>(CeilDiv(kTotal, kL0));      // k方向L0迭代总数
@@ -249,11 +252,14 @@ private:
                 SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(EVT_BL1_BASE + (bl1PingPongFlag ^ 1)));
                 WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(EVT_BL1_BASE + (bl1PingPongFlag ^ 1)));
                 if constexpr (Is5HD) {
-                    // 5HD：等 AIV 完成 chunk kBL1Iter 的转换（mode-2 就绪），装载后按信用回执
-                    CrossCoreWaitFlag<Conv2dFunc::WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(Conv2dFunc::WEIGHT_5HD_SYNC_ID_BASE +
-                                                                                   (kBL1Iter & 1));
+                    // 5HD：仅首个 batch 等待 AIV 完成 chunk kBL1Iter 的转换（mode-2 就绪）并按信用回执；
+                    // 后续 batch 的 AIV 已全部退出，免同步直接重载（weight 与 batch 无关）
+                    if (isFstBatch) {
+                        CrossCoreWaitFlag<Conv2dFunc::WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(
+                            Conv2dFunc::WEIGHT_5HD_SYNC_ID_BASE + (kBL1Iter & 1));
+                    }
                     loadBl1Seg5HD_(bc, tiling, weight5HDGm, kBL1Iter, bl1Next);
-                    if (kBL1Iter + 2U < kBL1Segs) {
+                    if (isFstBatch && kBL1Iter + 2U < kBL1Segs) {
                         CrossCoreSetFlag<Conv2dFunc::WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(
                             Conv2dFunc::WEIGHT_5HD_SYNC_ID_BASE + (kBL1Iter & 1));
                     }
