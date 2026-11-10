@@ -27,7 +27,6 @@ _NPU_FP8_E5M2 = 291
 _NPU_FP8_E4M3FN = 292
 _FP4 = 296
 _FP4_DTYPES = (_NATIVE_FP4, _FP4)
-_FP4_TORCH_DTYPE = getattr(torch, "float4_e2m1fn_x2", None)
 _MX_SCALE_DTYPE = getattr(torch, "float8_e8m0fnu", None)
 
 _MIN_INPUT_RANK = 1
@@ -58,8 +57,8 @@ _OUTPUT_DTYPES = {
     _FP8_E4M3FN: torch.float8_e4m3fn,
     _NPU_FP8_E5M2: torch.float8_e5m2,
     _NPU_FP8_E4M3FN: torch.float8_e4m3fn,
-    _NATIVE_FP4: _FP4_TORCH_DTYPE,
-    _FP4: _FP4_TORCH_DTYPE,
+    _NATIVE_FP4: torch.uint8,
+    _FP4: torch.uint8,
 }
 
 
@@ -88,10 +87,6 @@ def _check_params(
     torch._check(rotation.dtype == x.dtype, lambda: "rotation dtype must match x dtype")
     torch._check(
         dst_dtype in _OUTPUT_DTYPES, lambda: "unsupported dst_dtype for rotate_quant"
-    )
-    torch._check(
-        _OUTPUT_DTYPES[dst_dtype] is not None,
-        lambda: "FP4 output requires torch.float4_e2m1fn_x2 support",
     )
     torch._check(
         axis in (-1, x.dim() - 1), lambda: "axis must be -1 or the last dimension index"
@@ -301,9 +296,9 @@ def rotate_quant(
         group_list_type: 0 for cumulative row counts, 1 for row counts.
 
     Returns:
-        (y, scale) on x.device. INT4 uses int32 [M, N/8]; FP4 uses native
-        float4_e2m1fn_x2 [*, N/2]. Other targets retain x.shape. INT scale is
-        float32 [M]; MX scale is native float8_e8m0fnu [*, ceil(N/64), 2].
+        (y, scale) on x.device. INT4 uses int32 [M, N/8]; FP4 uses packed
+        uint8 [*, N/2] and requires unpacking. Other targets retain x.shape.
+        INT scale is float32 [M]; MX scale is native float8_e8m0fnu [*, ceil(N/64), 2].
         Uncovered grouped rows have unspecified contents.
         See docs/torchapi_rotate_quant.md for limits.
     """

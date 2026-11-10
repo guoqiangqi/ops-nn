@@ -49,11 +49,11 @@ def _mx_dtype(dst_dtype):
     return _DST_TO_MX[dst_dtype]
 
 
-def _unpack_fp4(tensor):
-    """Decode native packed FP4 without converting its byte values numerically."""
-    if not isinstance(tensor, torch.Tensor) or tensor.dtype != torch.float4_e2m1fn_x2:
-        raise ValueError("Torch FP4 output must have dtype torch.float4_e2m1fn_x2")
-    packed = tensor.detach().view(torch.uint8).cpu().contiguous().numpy()
+def _unpack_fp4(value):
+    """Decode the public uint8 FP4 carrier without numerically converting its bytes."""
+    packed = _as_numpy(value)
+    if packed.dtype != np.dtype(np.uint8):
+        raise ValueError("Packed FP4 output must have dtype uint8")
     codes = np.empty(packed.shape[:-1] + (packed.shape[-1] * 2,), dtype=np.uint8)
     codes[..., 0::2] = packed & 0x0F
     codes[..., 1::2] = packed >> 4
@@ -64,7 +64,7 @@ def _logical_output(value, golden, name):
     """Validate public Torch dtypes before using byte views for NumPy comparison."""
     if isinstance(value, torch.Tensor):
         dtype_names = {
-            "float4_e2m1": "float4_e2m1fn_x2",
+            "float4_e2m1": "uint8",
             "float8_e4m3fn": "float8_e4m3fn",
             "float8_e5m2": "float8_e5m2",
             "float8_e8m0": "float8_e8m0fnu",
@@ -76,9 +76,11 @@ def _logical_output(value, golden, name):
                 "precision": 0.0,
                 "error_info": f"{name} dtype mismatch: actual={value.dtype}, expected={expected}",
             }
-        if expected == torch.float4_e2m1fn_x2:
+        if golden.dtype == np.dtype(np_fp4_e2m1):
             return _unpack_fp4(value), None
     array = _as_numpy(value)
+    if golden.dtype == np.dtype(np_fp4_e2m1) and array.dtype == np.dtype(np.uint8):
+        return _unpack_fp4(array), None
     if array.dtype != golden.dtype:
         return None, {
             "pass": False,
@@ -145,7 +147,7 @@ def _compare_torch_outputs(
 
 
 class CannOpsNnRotateQuantTestSpec:
-    """Native Torch FP4/FP8 outputs and E8M0 scales with logical NumPy references."""
+    """Packed uint8 FP4, native FP8 and E8M0 scales with logical NumPy references."""
 
     @staticmethod
     def golden(

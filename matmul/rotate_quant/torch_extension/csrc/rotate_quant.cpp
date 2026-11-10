@@ -110,15 +110,12 @@ std::tuple<at::Tensor, at::Tensor> rotate_quant(const at::Tensor& x, const at::T
     }
     auto y = at::empty(out_shape, x.options().dtype(out_scalar_type));
     auto scale = at::empty(scale_shape, x.options().dtype(is_mx ? at::kByte : at::kFloat));
-    // Preserve the kernel's encoded bytes while exposing native floating-point
-    // dtypes to Torch callers and subsequent operators.
-    if (out_acl_type == ACL_FLOAT4_E2M1) {
-        y = y.view(at::ScalarType::Float4_e2m1fn_x2);
-    }
+    // Keep FP4 output packed in uint8 for Torch versions without native FP4 support.
+    // Expose E8M0 scales with their native dtype for subsequent operators.
     if (is_mx) {
         scale = scale.view(at::ScalarType::Float8_e8m0fnu);
     }
-    // FP4 x2 counts packed bytes in Torch; ACLNN uses logical FP4 elements.
+    // Torch counts packed FP4 bytes; ACLNN uses logical FP4 elements.
     TensorWrapper y_wrapper{y, out_acl_type, out_acl_type == ACL_FLOAT4_E2M1 ? y.dim() - 1 : -1};
     TensorWrapper scale_wrapper{scale, is_mx ? ACL_FLOAT8_E8M0 : ACL_FLOAT};
 
