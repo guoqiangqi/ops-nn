@@ -33,7 +33,7 @@ constexpr uint32_t FP16_BYTES = 2;
 constexpr uint32_t TILE_W_8 = 8;
 constexpr uint32_t TILE_W_16 = 16;
 
-bool CheckWinoDtype(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
+bool CheckWinoDtype(const Conv3dBpFilterV2RunInfo& runInfo, bool isSocVersion960, const char* opName)
 {
     // float16/bfloat16浮点误差比较严重，禁用，如果有int量化到时可以开下
     if (runInfo.a_dtype != ge::DataType::DT_FLOAT || runInfo.b_dtype != ge::DataType::DT_FLOAT ||
@@ -41,13 +41,19 @@ bool CheckWinoDtype(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
         OP_LOGD(opName, "Winograd tiling only support float");
         return false;
     }
+    // hf32仅在A6(960)上放通, 其余平台保持拦截
+    if (!isSocVersion960 && runInfo.hf32Flag == 1) {
+        OP_LOGD(opName, "Winograd tiling not support hf32");
+        return false;
+    }
     return true;
 }
 
-bool CheckWinoAttrs(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
+bool CheckWinoAttrs(const Conv3dBpFilterV2RunInfo& runInfo, bool isSocVersion960, const char* opName)
 {
-    if (runInfo.kd != 1 && runInfo.kd != WINO_KERNEL_SIZE_3) {
-        OP_LOGD(opName, "Winograd tiling only support kd=1 or kd=3");
+    // 3D(kd=3)场景仅在A6(960)上放通, 其余平台仅支持kd=1的2D场景
+    if (runInfo.kd != 1 && !(isSocVersion960 && runInfo.kd == WINO_KERNEL_SIZE_3)) {
+        OP_LOGD(opName, "Winograd tiling only support kd=1 or kd=3 on soc version 960");
         return false;
     }
     if (runInfo.stride_d != 1 || runInfo.dilation_d != 1) {
@@ -173,11 +179,12 @@ bool Conv3DBackpropFilterV2WinogradTiling::IsCapable()
         return false;
     }
 
-    if (!CheckWinoDtype(runInfo_, opName_)) {
+    const bool isSocVersion960 = IsSocVersion960();
+    if (!CheckWinoDtype(runInfo_, isSocVersion960, opName_)) {
         return false;
     }
 
-    if (!CheckWinoAttrs(runInfo_, opName_)) {
+    if (!CheckWinoAttrs(runInfo_, isSocVersion960, opName_)) {
         return false;
     }
 
