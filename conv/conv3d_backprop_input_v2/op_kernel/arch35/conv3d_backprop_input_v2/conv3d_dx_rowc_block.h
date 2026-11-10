@@ -112,11 +112,6 @@ public:
             return;
         }
 
-        if (GetAicBlockIdx() >= this->usedCoreNum_) {
-            ProcessForUnUsedCore();
-            return;
-        }
-
         CalBasicBlock();
         this->dedx_.End();
     }
@@ -152,12 +147,6 @@ protected:
 #endif
             }
         }
-    }
-
-    __aicore__ inline void ProcessForUnUsedCore()
-    {
-        CrossCoreWaitVecTrans();
-        this->dedx_.End();
     }
 
     __aicore__ inline void CalBasicBlockCnt()
@@ -196,12 +185,7 @@ protected:
         this->totalCnt_ = static_cast<uint64_t>(tiling->batch) * static_cast<uint64_t>(tiling->group) * this->dinCnt_ *
                           this->mCnt_ * this->nCnt_;
 
-        uint64_t blockNum = GetBlockNum();
-        if (this->totalCnt_ < blockNum) {
-            this->usedCoreNum_ = this->totalCnt_;
-        } else {
-            this->usedCoreNum_ = blockNum;
-        }
+        this->usedCoreNum_ = tiling->coreNum;
 
         this->calRound_ = this->totalCnt_ / this->usedCoreNum_;
         this->tailCnt_ = this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
