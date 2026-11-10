@@ -18,44 +18,27 @@
 
 #include <cstdint>
 
-constexpr int64_t kMaxInputSlots = 3;
-constexpr int64_t kMaxOutputSlots = 4;
-constexpr int64_t kPhysNodes = 6;
-constexpr int64_t kCastBufs = 1;
-constexpr int64_t kTotalBufsFp16 = kPhysNodes + kCastBufs;
+// elewise 一维切分常量: 每核最小数据量 4KB(bits)/多核元素对齐 512/UB 对齐 256B(float 计 64)
+constexpr int64_t kMinTilingBitsPerCore = 32768;
+constexpr int64_t kElemAlignFactor = 512;
+constexpr int64_t kUbAlignBytes = 256;
+// UB 固定开销: 标量链临时 2×256B + clamp 标量落点 64B
+constexpr int64_t kUbFixedBytes = 576;
+// 每元素 UB 预算(字节): fp32=9 全缓冲×4B+2 int8 mask×1B; fp16=9 全缓冲×4B+2 half 入×2B+4 half 出×2B
+constexpr int64_t kBytesPerElemFp32 = 38;
+constexpr int64_t kBytesPerElemFp16 = 48;
 
-struct SplitResult {
-    int64_t axis;
-    int64_t a_i;
-    int64_t a_o;
-    int64_t a_i_tail;
-};
-
-struct MultiCoreResult {
-    int64_t num_cores;
-    int64_t total_tiles;
-    int64_t tiles_main;
-    int64_t cores_tail;
-};
-
-template <int64_t kRank>
 struct ActsUlqTilingData {
-    SplitResult split;
-    MultiCoreResult multicore;
-    int64_t rank;
-    int64_t per_buf_bytes;
-    int64_t per_buf_elems;
-    int64_t max_bro_shape[kRank];
-
-    int64_t num_inputs;
-    int64_t num_outputs;
-    int64_t input_shapes[kMaxInputSlots][kRank];
-    int64_t input_strides[kMaxInputSlots][kRank];
-    int64_t output_shapes[kMaxOutputSlots][kRank];
-    int64_t output_strides[kMaxOutputSlots][kRank];
-
-    int64_t fixed_min;
-    int64_t num_bits;
+    int64_t dim0;                // x 元素总数(展平一维)
+    int64_t blockFormer;         // 每核基础元素数(512 对齐)
+    int64_t blockNum;            // 虚拟 block 数(=blockDim;每 block 一连续区间)
+    int64_t ubFormer;            // UB 单段元素数(256B 对齐,float 计)
+    int64_t ubLoopOfFormerBlock; // 首 block 的 UB 循环次数
+    int64_t ubTailOfFormerBlock; // 首 block 的尾段大小
+    int64_t ubLoopOfTailBlock;   // 尾 block 的 UB 循环次数
+    int64_t ubTailOfTailBlock;   // 尾 block 的尾段大小
+    int64_t fixedMin;            // attr fixed_min(0/1)
+    int64_t numBits;             // attr num_bits(恒 8,校验后放行)
 };
 
 #endif
