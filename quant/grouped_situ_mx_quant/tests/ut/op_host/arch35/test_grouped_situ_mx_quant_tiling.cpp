@@ -220,3 +220,15 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_epr_above_3072)
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_FAILED);
 }
+// Wrong output dtype (y = e5m2 instead of the fixed e4m3fn): rejected by
+// ValidateOutput (early-error defense; also rejected by def combination /
+// simplifiedKey one layer later)
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_wrong_y_dtype)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape mxscaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+}
