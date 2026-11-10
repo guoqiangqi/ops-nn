@@ -208,3 +208,15 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_empty_expert_tokens_passes)
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
 }
+// EPR = 4096 > 3072 (MAX_TILE_COLS): the kernel CopyIn moves the whole row into
+// a chunk-sized buffer, so tiling fail-fasts (owner decision, fix-forward of the
+// upstream granularity bug)
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_epr_above_3072)
+{
+    gert::StorageShape xShape = {{4, 8192}, {4, 8192}};
+    gert::StorageShape yShape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxscaleShape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape tokensShape = {{4}, {4}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+}

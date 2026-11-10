@@ -16,7 +16,8 @@
 | kernel 入口 | `extern "C" __global__ void grouped_situ_mx_quant(...)`（recipes 原版）+ ops-nn 式 `REGISTER_TILING_DEFAULT`/`GET_TILING_DATA_WITH_STRUCT` | 非 extern "C" 会导致 kernel UT 双重定义链接失败（UT target 同时编用例与 tbe 源拷贝，模板函数无此问题，见 §4 坑 2） |
 | **校验口径（用户裁定）** | **全面对齐 recipes 原版**：无空 tensor 拒绝（[0,128] 放行→blockDim/validRows=0 退化、空 expert_tokens 放行→validRows=0 空转）、无 tiling 层 x/y/mxscale dtype 校验、无 EPR≤3072 上限拒绝、aclnn 壳/torch 扩展同步放开（保留非空指针/dtype 白名单/输出 shape 比对等"提前报错等效"防呆） | 移植不得夹带合并版口径（空 tensor 拒绝、F2 防呆均源自合并版，已按用户裁定全部移除） |
 | **CheckFormat 保留（用户裁定）** | aclnn 壳保留线性格式白名单（ND/NCL/NCHW/NCDHW），**维度无关**：任意维数 + NZ 等非线性格式标签一律拒绝 | 与 recipes 的行为差异（有意保留）：非线性格式下 recipes eager 为静默错数据、移植版报 ACLNN_ERR_PARAM_INVALID——用户裁定保留该防御纵深。已知局限：校验只看 format 标签，"标签 ND 实际分形存储"拦不住（GE 图模式下由 def FORMAT_ND 注册在编译期按标签匹配，两版一致） |
-| F1 / D2 / F2 遗留 | 保持 recipes 原行为：EPR<128 时 mxscale 静默丢失；EPR%32≠0 尾组垃圾；**EPR>3072 整行 CopyIn 越界（真机实测 UB 踩踏）**——base.h 头注释 KNOWN LIMITATIONS 标记，均由上游 MoE 场景保证不触达 | EPR>3072 的越界风险需调用方自行保证（recipes 原语义） |
+| **EPR≤3072 防呆（owner 决策）** | tiling `CalculateTiling` 校验 `epr > MAX_TILE_COLS` 拒收（ez 报错） | 确认为上游粒度缺陷（kernel CopyIn 整行搬运 vs tiling UB 检查用封顶 chunk，recipes 永远拦不住；真机实测 EPR=4096 越界 y 98% 错），fix-forward：这是移植版对 recipes tiling 的**唯一有意偏差** |
+| F1 / D2 遗留 | 保持 recipes 原行为：EPR<128 时 mxscale 静默丢失；EPR%32≠0 尾组垃圾——base.h 头注释 KNOWN LIMITATIONS 标记，由上游 MoE 场景保证不触达 | 与 EPR>3072（已防）不同，这两项不越界，维持保真 |
 
 ## 2. 文件清单与来源
 
