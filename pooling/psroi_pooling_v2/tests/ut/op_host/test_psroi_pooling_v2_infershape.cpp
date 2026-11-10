@@ -89,6 +89,11 @@ TEST_F(PSROIPoolingV2Infershape, UnknownRoisRankProducesUnknownLeadingDim)
     ExpectShape(MakeContext({2, 18, 8, 8}, {-2}), {-1, 2, 3, 3});
 }
 
+TEST_F(PSROIPoolingV2Infershape, BothInputRanksUnknownProduceKnownOutputRank)
+{
+    ExpectShape(MakeContext({-2}, {-2}), {-1, 2, 3, 3});
+}
+
 TEST_F(PSROIPoolingV2Infershape, RejectsInvalidInputRanks)
 {
     ExpectFailure(MakeContext({2, 18, 8}, {2, 5, 4}));
