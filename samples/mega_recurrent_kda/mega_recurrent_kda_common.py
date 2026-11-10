@@ -86,6 +86,8 @@ class _ConvPool(NamedTuple):
 @jit
 def replay_head(pool, batch, head):
     slot = dtypes.int64(pool.indices[batch])
+    if const_expr(pool.data.rank == 4):
+        return pool.data[slot, head, None, None].view(pool.capacity, TILE)
     begin = slot * pool.stride0 + head * pool.capacity * TILE
     return pool.data[begin:begin + pool.capacity * TILE,].view(pool.capacity, TILE)
 
@@ -98,6 +100,8 @@ def replay_batches(pool, begin, end):
 @jit
 def _checkpoint_head(pool, batch, head):
     slot = dtypes.int64(pool.indices[batch])
+    if const_expr(pool.data.rank == 4):
+        return pool.data[slot, head, None, None].view(TILE, TILE)
     begin = slot * pool.stride0 + head * TILE * TILE
     return pool.data[begin:begin + TILE * TILE,].view(TILE, TILE)
 
@@ -110,6 +114,8 @@ def _checkpoint_batches(pool, begin, end):
 
 @jit
 def _conv_slot(pool, slot):
+    if const_expr(pool.data.rank == 3):
+        return pool.data[slot, None, None].view(pool.length, pool.width)
     begin = slot * pool.stride0
     return pool.data[begin:begin + pool.length * pool.width,].view(pool.length, pool.width)
 

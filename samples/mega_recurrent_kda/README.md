@@ -52,8 +52,19 @@
 后端的递推算术包含 Q/K 归一化、衰减与 Beta 激活、delta 计算和状态更新。
 S4 顶层阶段编排由统一入口文件维护，各 TP 沿用原有的分块、配额和特殊路径。
 
-TP8 S4 在 32 AIC、模型 batch 8 或 16 时启用跨项预取、128 行输出投影发布，
-以及辅助投影 M64 和任务轮转。其余形状沿用各自的调度。
+TP8 S4 在 32 AIC、模型 batch 1～16 下使用同一 Native provider。模型 batch 1、2
+保留原有 N128 主辅并行 device 路径；模型 batch 3～8 在每 32 个实际 batch 的窗口内
+按 head 对发布结果，OProj 以 N224 分配 32 个输出列块，并保留 FP32 累加器；模型
+batch 9～16 按 R128/R256 发布输出，并使用双槽 checkpoint 预取。前端分块与辅助
+任务轮转由运行时整数参数选择。每次调用只启动一个 mixed kernel。
+
+TP8 S4 的 profiling 显式声明全部输入及返回张量，并省略内部工作区。hidden/out
+显示 `[B,4,7168]`；Conv、checkpoint、U/K/decay 显示原始 PA 池逻辑维度，Native
+参数规格保留各池实际 stride 和 dtype。Conv 权重使用公开接口支持的规范化
+`[3,N,4,128]` 布局。使用 PyTorch profiler 时启用 `record_shapes=True` 采集形状。
+
+新增的 `mega_recurrent_kda_s4.py` 只组织任务、搬运和发布协议；PA 公共访问器同时
+接受逻辑池视图与原有展平视图。递推、Q/K 归一化、RMSNorm/gating 继续复用现有定义。
 
 ## 函数原型
 
