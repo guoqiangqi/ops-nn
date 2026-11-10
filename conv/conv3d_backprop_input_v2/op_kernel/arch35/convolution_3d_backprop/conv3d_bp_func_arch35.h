@@ -277,6 +277,9 @@ __aicore__ inline void InitParamsPart2(Intf* self)
     self->ctx.isLoadB1_ = true;
     self->ctx.isFreeA1_ = false;
     self->ctx.isFreeB1_ = false;
+    self->ctx.p12ResidentActive_ = 0;
+    self->ctx.b1ResidentKey_ = 0;
+    self->ctx.b1CurrentKey_ = 0;
     self->ctx.isLastKSegment_ = false;
     self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
@@ -869,7 +872,8 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
         bool suppressB1Free = self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
                               self->ctx.curEnableFullLoad_ && !Intf::conv3dConfig.enableC04Flag &&
                               self->ctx.tiling_->group == 1;
-        self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && !suppressB1Free;
+        // P1-2b：B1 驻留期间不释放（身份变化或 kernel 尾才释放，见 FreeB1Tensor）
+        self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && !suppressB1Free && self->ctx.p12ResidentActive_ == 0;
     }
 }
 
@@ -1035,6 +1039,16 @@ struct SetWeight {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::SrcBT>& weight)
     {
+        // P1-2d（O6）：filter 常驻 L2，由 reserved[0] 开关控制（host 默认关 + 容量门限）。
+        // 只对 weightGlobal_ 的一次性拷贝打标记，不做还原、不重复开关。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        if (self->ctx.tiling_->reserved[0] == 1) {
+            GlobalTensor<typename Intf::SrcBT> hinted = weight;
+            hinted.template SetL2CacheHint<AscendC::CacheRwMode::READ>(AscendC::CacheMode::CACHE_MODE_PERSISTENT);
+            self->ctx.weightGlobal_ = hinted;
+            return;
+        }
+#endif
         self->ctx.weightGlobal_ = weight;
     }
 };
@@ -1162,6 +1176,22 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
             self->ctx.isFreeB1_ = false;
         }
     } else {
+        // P1-2b：B1 全载驻留时，若本基本块的 B 身份（batch, group, n）与驻留 buffer 一致则跳过重载
+        if (self->ctx.p12ResidentActive_ != 0) {
+            if (!self->ctx.isLoadB1_ && self->ctx.b1ResidentKey_ == self->ctx.b1CurrentKey_) {
+                self->ctx.isLoadB1_ = false;
+                self->ctx.isFreeB1_ = false;
+                return;
+            }
+            if (!self->ctx.isLoadB1_) {
+                // 身份变化：先释放旧驻留 buffer（与上次 alloc 配对），再重载
+                self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+                self->ctx.isLoadB1_ = true;
+            }
+            self->ctx.b1ResidentKey_ = self->ctx.b1CurrentKey_;
+            self->ctx.isFreeB1_ = false;
+            return;
+        }
         if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 || Intf::conv3dConfig.enableC04Flag ||
             !self->ctx.curEnableFullLoad_ || self->ctx.tiling_->group != 1) {
             self->ctx.isLoadB1_ = true;
@@ -1198,11 +1228,13 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf* self, bool hasBi
 template <class Intf>
 static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 {
-    if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
-        self->ctx.curMIdx_ = 0;
-        if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
-            self->ctx.curNIdx_ = 0;
-            if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+    // P1-2b：din 最快、m 次、n 最慢，令同一 n 下的相邻任务连续收敛 din，B1 可跨任务驻留。
+    // singleShapeDin == 1 时与基线递增次序完全等价（din 每轮自增后立即回绕）。
+    if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+        self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
+        if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+            self->ctx.curMIdx_ = 0;
+            if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
                 return false;
             }
         }

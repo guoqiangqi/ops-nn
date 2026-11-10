@@ -114,6 +114,8 @@ TILING_DATA_FIELD_DEF(uint8_t, quantMode1);
 TILING_DATA_FIELD_DEF(uint8_t, loadB1FractalZ);
 TILING_DATA_FIELD_DEF(uint8_t, enableLocalW);
 TILING_DATA_FIELD_DEF_ARR(uint8_t, 4, reserved);
+// P1-3c：LPT 连续分段表（C+1 项，末位为 totalCnt；reserved[2]==0 时全 0 = legacy 轮转）
+TILING_DATA_FIELD_DEF_ARR(uint32_t, 68, coreBegin);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseMode);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseStrategy);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDense);
