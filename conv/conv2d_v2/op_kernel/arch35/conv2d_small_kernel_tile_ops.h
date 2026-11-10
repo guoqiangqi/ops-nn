@@ -375,21 +375,15 @@ struct LoadBL0Tool {
 };
 
 // ------------------------------------------------------------------ Mmad
-// IsFmPartload preserves the legacy per-variant arch guards: the full_load /
-// cin_split kernels set fixShiftVal under __DAV_35_FAMILY__, while fm_partload
-// does so under the build-level CONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT switch
-// (the arch that requires it is selected by the build environment).
-template <typename BlockCtx, typename TilingData, bool IsFmPartload = false>
+// fixShiftVal applies to every small-kernel variant under __DAV_35_FAMILY__
+// (the legacy fm-partload used a separate arch id that is equivalent to this
+// family macro).
+template <typename BlockCtx, typename TilingData>
 struct InitMmadParamsTool {
     __aicore__ inline void operator()(const TilingData& tiling, MmadParams& mmadParams, uint32_t m, uint32_t n) const
     {
 #if defined(__DAV_35_FAMILY__)
-        if constexpr (!IsFmPartload && AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
-            mmadParams.fixShiftVal = tiling.fixedShiftValue;
-        }
-#endif
-#if CONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT
-        if constexpr (IsFmPartload && AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
+        if constexpr (AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
             mmadParams.fixShiftVal = tiling.fixedShiftValue;
         }
 #endif

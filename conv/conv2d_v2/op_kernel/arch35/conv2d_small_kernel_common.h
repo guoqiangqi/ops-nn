@@ -70,15 +70,6 @@ constexpr uint32_t FMP_BLOCK_BYTES = 32;
 // per-buffer size comes from chunk geometry, always keep the double buffer.
 constexpr uint32_t AL1_DB_FLAG = 0x08;
 
-// Build-level capability switch: set Mmad fixShiftVal in the fm-partload variant
-// for half fmap. Legacy behaviour enabled it only on the arch whose fm-partload
-// kernels require it; that arch is selected by the build environment through
-// this macro because its identifier must not be spelled out in this repository.
-// Builds targeting that arch must pass -DCONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT=1.
-#ifndef CONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT
-#define CONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT 0
-#endif
-
 // Dtype traits: GK0/GK0Fmap for weight/fmap, L0cT (arch-dependent).
 template <typename FmapT_, typename WeightT_, typename BiasT_, typename OutputT_, typename Output1T_>
 struct SmallTraits {
