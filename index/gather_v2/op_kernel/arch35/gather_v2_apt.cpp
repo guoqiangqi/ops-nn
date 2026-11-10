@@ -160,102 +160,102 @@ extern "C" __global__ __aicore__ void gather_v2(GM_ADDR x, GM_ADDR indices, GM_A
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
 #elif defined(__CCE_AICORE_SUPPORT_SIMT__)
-#if (TILING_KEY_VAR == SIMT_TWO_DIM_B8_INDEX_SIZE_64_TILING_KEY)
+#if TILING_KEY_VAR == SIMT_TWO_DIM_B8_INDEX_SIZE_64_TILING_KEY
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimtTwoDim, tilingDataIn, tiling);
     Gatherv2SimtTwoDim<int8_t, DTYPE_INDICES, uint64_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == SIMT_TWO_DIM_B16_INDEX_SIZE_64_TILING_KEY)
+#elif TILING_KEY_VAR == SIMT_TWO_DIM_B16_INDEX_SIZE_64_TILING_KEY
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimtTwoDim, tilingDataIn, tiling);
     Gatherv2SimtTwoDim<int16_t, DTYPE_INDICES, uint64_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == SIMT_TWO_DIM_B32_INDEX_SIZE_64_TILING_KEY)
+#elif TILING_KEY_VAR == SIMT_TWO_DIM_B32_INDEX_SIZE_64_TILING_KEY
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimtTwoDim, tilingDataIn, tiling);
     Gatherv2SimtTwoDim<int32_t, DTYPE_INDICES, uint64_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == SIMT_TWO_DIM_B64_INDEX_SIZE_64_TILING_KEY)
+#elif TILING_KEY_VAR == SIMT_TWO_DIM_B64_INDEX_SIZE_64_TILING_KEY
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimtTwoDim, tilingDataIn, tiling);
     Gatherv2SimtTwoDim<int64_t, DTYPE_INDICES, uint64_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == SIMT_TWO_DIM_B8_INDEX_SIZE_32_TILING_KEY)
+#elif TILING_KEY_VAR == SIMT_TWO_DIM_B8_INDEX_SIZE_32_TILING_KEY
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimtTwoDim, tilingDataIn, tiling);
     Gatherv2SimtTwoDim<int8_t, DTYPE_INDICES, uint32_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == SIMT_TWO_DIM_B16_INDEX_SIZE_32_TILING_KEY)
+#elif TILING_KEY_VAR == SIMT_TWO_DIM_B16_INDEX_SIZE_32_TILING_KEY
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimtTwoDim, tilingDataIn, tiling);
     Gatherv2SimtTwoDim<int16_t, DTYPE_INDICES, uint32_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == SIMT_TWO_DIM_B32_INDEX_SIZE_32_TILING_KEY)
+#elif TILING_KEY_VAR == SIMT_TWO_DIM_B32_INDEX_SIZE_32_TILING_KEY
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimtTwoDim, tilingDataIn, tiling);
     Gatherv2SimtTwoDim<int32_t, DTYPE_INDICES, uint32_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == SIMT_TWO_DIM_B64_INDEX_SIZE_32_TILING_KEY)
+#elif TILING_KEY_VAR == SIMT_TWO_DIM_B64_INDEX_SIZE_32_TILING_KEY
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimtTwoDim, tilingDataIn, tiling);
     Gatherv2SimtTwoDim<int64_t, DTYPE_INDICES, uint32_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B8_INDEX_SIZE_64)
+#elif TILING_KEY_VAR == TILING_KEY_X_B8_INDEX_SIZE_64
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2<int8_t, DTYPE_INDICES, uint64_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B16_INDEX_SIZE_64)
+#elif TILING_KEY_VAR == TILING_KEY_X_B16_INDEX_SIZE_64
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2<int16_t, DTYPE_INDICES, uint64_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B32_INDEX_SIZE_64)
+#elif TILING_KEY_VAR == TILING_KEY_X_B32_INDEX_SIZE_64
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2<int32_t, DTYPE_INDICES, uint64_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B64_INDEX_SIZE_64)
+#elif TILING_KEY_VAR == TILING_KEY_X_B64_INDEX_SIZE_64
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2<int64_t, DTYPE_INDICES, uint64_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B8_INDEX_SIZE_32)
+#elif TILING_KEY_VAR == TILING_KEY_X_B8_INDEX_SIZE_32
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2<int8_t, DTYPE_INDICES, uint32_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B16_INDEX_SIZE_32)
+#elif TILING_KEY_VAR == TILING_KEY_X_B16_INDEX_SIZE_32
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2<int16_t, DTYPE_INDICES, uint32_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B32_INDEX_SIZE_32)
+#elif TILING_KEY_VAR == TILING_KEY_X_B32_INDEX_SIZE_32
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2<int32_t, DTYPE_INDICES, uint32_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B64_INDEX_SIZE_32)
+#elif TILING_KEY_VAR == TILING_KEY_X_B64_INDEX_SIZE_32
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2<int64_t, DTYPE_INDICES, uint32_t> gatherv2Op;
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B8_INDEX_SIZE_2D)
+#elif TILING_KEY_VAR == TILING_KEY_X_B8_INDEX_SIZE_2D
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2FullLoad<int8_t, DTYPE_INDICES, uint32_t> gatherv2Op(&pipe);
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B16_INDEX_SIZE_2D)
+#elif TILING_KEY_VAR == TILING_KEY_X_B16_INDEX_SIZE_2D
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2FullLoad<int16_t, DTYPE_INDICES, uint32_t> gatherv2Op(&pipe);
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B32_INDEX_SIZE_2D)
+#elif TILING_KEY_VAR == TILING_KEY_X_B32_INDEX_SIZE_2D
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2FullLoad<int32_t, DTYPE_INDICES, uint32_t> gatherv2Op(&pipe);
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
     gatherv2Op.Process();
-#elif (TILING_KEY_VAR == TILING_KEY_X_B64_INDEX_SIZE_2D)
+#elif TILING_KEY_VAR == TILING_KEY_X_B64_INDEX_SIZE_2D
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingData, tilingDataIn, tiling);
     Gatherv2FullLoad<int64_t, DTYPE_INDICES, uint32_t> gatherv2Op(&pipe);
     gatherv2Op.Init(x, indices, axis, y, &tilingDataIn);
