@@ -342,7 +342,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     513,
+     512,
      "1 512 512 16 16 1 16 16 1 32 32 1 2 2 512 32 1 2 2 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 256 64 16 16 16 1 1 0 16384 "
      "4096 0 1 1 16 16 16 0 32 16 64 256 1 0 16 0 1 0 "},
 
@@ -404,7 +404,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     1,
+     0,
      "16 256 256 256 256 20 32 32 22 34 34 3 3 3 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 1 2 2 256 64 144 16 16 16 7 7 0 "
      "8704 114688 0 1 1 256 32 32 1 32 256 144 1024 1 0 16 0 160 0 "},
 
@@ -466,7 +466,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     1,
+     0,
      "1 256 256 256 256 6 66 66 8 128 128 4 4 4 1 1 2 2 2 3 3 3 3 3 3 1 1 1 16 2 2 1 2 2 256 64 256 16 16 16 6 6 0 "
      "32768 98304 0 1 1 256 66 66 0 32 256 256 4356 1 0 16 0 6 0 "},
 
@@ -623,7 +623,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     1,
+     0,
      "1 256 512 256 512 1 16 16 1 16 16 1 3 3 1 1 1 1 1 0 0 1 1 1 1 1 1 1 16 2 2 1 2 2 256 64 144 16 16 16 4 4 0 4608 "
      "65536 0 1 1 256 16 16 0 32 256 144 256 1 0 16 0 1 0 "},
 
@@ -723,7 +723,8 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      "17 14 78 14 78 1 1 240 1 1 240 1 1 1 2 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 80 192 16 16 16 16 2 2 1 11520 "
      "30720 0 1 1 80 1 240 1 32 80 16 240 1 0 16 0 1 0 "},
 
-    // when batchdout=1 or howo=1,streamkType will set 0, and tilingKey must be 2
+    // when batchdout=1 or howo=1, streamkType will set 0; after streamK template merge,
+    // host uniformly emits TPL_STREAM_K (template id 0), no standalone MN_STREAM_K key
     {"3DDW_all_1",
      "3510",
      "3510",
@@ -751,7 +752,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      1,
-     1,
+     0,
      "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 16 16 16 16 1 1 0 256 256 0 1 1 16 1 "
      "1 0 32 16 16 1 1 0 16 0 1 0 "},
 
@@ -905,7 +906,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      1,
-     257,
+     256,
      "1 1 1 1 1 1 1 1 1 2147483646 1 1 1 1 1 1 1 2147483646 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 16 16 16 16 1 1 0 "
      "256 256 0 1 1 16 1 1 0 32 16 16 1 1 0 16 0 1 0 "},
 
@@ -936,7 +937,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      1,
-     257,
+     256,
      "1 1 1 1 1 1 1 1 1 1 2147483646 1 1 1 1 1 1 1 2147483646 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 16 16 16 16 1 1 0 "
      "256 256 0 1 1 16 1 1 0 32 16 16 1 1 0 16 0 1 0 "},
 
@@ -967,7 +968,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      1,
-     257,
+     256,
      "1 1 1 1 1 1 1 1 1 1 2147483646 1 1 1 1 1 1 1 2147483646 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 16 16 16 16 1 1 0 "
      "256 256 0 1 1 16 1 1 0 32 16 16 1 1 0 16 0 1 0 "},
 
@@ -1029,7 +1030,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      1,
-     257,
+     256,
      "1 3 3 3 3 1 1 3 1 54 142 1 1 40 1 1 1 61 57 0 0 0 0 25 26 1 1 2 16 2 2 2 2 2 16 16 224 16 16 16 1 1 0 336 512 0 "
      "1 1 16 1 16 0 32 16 640 3 1 0 16 0 1 0 "},
 
