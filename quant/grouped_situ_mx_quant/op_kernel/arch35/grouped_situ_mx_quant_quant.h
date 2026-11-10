@@ -82,6 +82,14 @@ __simd_vf__ inline void ComputeMaxExpOcpVF(__ubuf__ T* xLocalAddr, __ubuf__ uint
             Reg::Select<uint16_t>(xExpExtract0, xExpExtract0, expMaskBF16, invalidDataMask0);
             Reg::Select<uint16_t>(xExpExtract1, xExpExtract1, expMaskBF16, invalidDataMask1);
             Reg::Max(xMaxExp, xExpExtract0, xExpExtract1, Mask);
+            // NOTE (CANN header compatibility, see docs/port_grouped_situ_mx_quant.md):
+            //   recipes original:  Reg::ReduceDataBlock<ReduceType::MAX>  (unqualified)
+            //   CANN 9.2.0 exposes a top-level AscendC::ReduceType alias, so the recipes
+            //   spelling compiles there; CANN 9.0.0-beta.2 does NOT (ReduceType lives in
+            //   AscendC::Reg, kernel_reg_compute_utils.h), so the fully qualified
+            //   Reg::ReduceType::MAX is used here. Both spellings resolve to the same
+            //   enum value (MAX) and the same instruction - no semantic difference.
+            //   When verifying on CANN 9.2.0, keep this spelling: it compiles on both.
             Reg::ReduceDataBlock<Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE);
@@ -93,6 +101,7 @@ __simd_vf__ inline void ComputeMaxExpOcpVF(__ubuf__ T* xLocalAddr, __ubuf__ uint
             Reg::And(xExpExtract0, (Reg::RegTensor<uint16_t>&)x0, expMaskBF16, Mask);
             Reg::And(xExpExtract1, (Reg::RegTensor<uint16_t>&)x1, expMaskBF16, Mask);
             Reg::Max(xMaxExp, xExpExtract0, xExpExtract1, Mask);
+            // same ReduceType::MAX qualification as above (CANN 9.2.0 alias note)
             Reg::ReduceDataBlock<Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE);
