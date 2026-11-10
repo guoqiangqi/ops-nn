@@ -11,9 +11,13 @@
 add_kernel_sources(
     COMPUTE_UNITS ascend910_93 ascend910b
 )
+set(ce_a5_options)
+if(ASCEND_COMPUTE_UNIT STREQUAL "ascend950")
+    list(APPEND ce_a5_options "-DCROSS_ENTROPY_LOSS_A5_LSE=1")
+endif()
 add_kernel_sources(
     KERNEL_SRC arch35/cross_entropy_loss.cpp
     COMPUTE_UNITS ascend950 ascend350 ascend960dt
     AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush"
+    OPTIONS "--cce-no-dcache-flush" ${ce_a5_options}
 )

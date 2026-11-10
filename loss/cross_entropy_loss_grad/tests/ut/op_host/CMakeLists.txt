@@ -12,3 +12,8 @@ if(UT_TEST_ALL OR OP_HOST_UT)
     add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
     add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
+
+if(ASCEND_COMPUTE_UNIT STREQUAL "ascend950")
+    set_source_files_properties(test_cross_entropy_loss_grad_lse_infershape.cpp
+        PROPERTIES COMPILE_DEFINITIONS CROSS_ENTROPY_LOSS_A5_LSE=1)
+endif()

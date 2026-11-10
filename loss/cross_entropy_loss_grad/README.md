@@ -214,3 +214,8 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_cross_entropy_loss_grad](examples/test_aclnn_cross_entropy_loss_grad.cpp) | 通过[aclnnCrossEntropyLossGrad](docs/aclnnCrossEntropyLossGrad.md)接口方式调用CrossEntropyLossGrad算子。 |
+
+## Ascend950 可选 loss/LSE 模式
+
+仅在 A5 扩展原接口；默认模式保留原计算路径。A5 ACLNN C ABI 有变化，需要配套更新 op-plugin / torch_npu。
+详见 [输入输出、兼容边界与使用方法](../cross_entropy_loss/docs/a5_lse_extension.md)。

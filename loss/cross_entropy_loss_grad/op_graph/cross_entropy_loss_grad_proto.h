@@ -47,6 +47,8 @@ Defaults to 0.0.
 * @par Outputs:
 * x_grad: A 2D tensor. Has the same dtype and shape as log_prob.
 */
+#ifndef OPS_NN_CROSS_ENTROPY_LOSS_GRAD_PROTO_REGISTERED
+#define OPS_NN_CROSS_ENTROPY_LOSS_GRAD_PROTO_REGISTERED
 REG_OP(CrossEntropyLossGrad)
     .INPUT(grad_loss, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .INPUT(log_prob, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
@@ -59,7 +61,11 @@ REG_OP(CrossEntropyLossGrad)
     .ATTR(ignore_index, Int, -100)
     .ATTR(label_smoothing, Float, 0.0)
     .ATTR(lse_square_scale_for_zloss, Float, 0.0)
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    .ATTR(input_is_log_prob, Bool, true)
+#endif // CROSS_ENTROPY_LOSS_A5_LSE
     .OP_END_FACTORY_REG(CrossEntropyLossGrad)
+#endif // OPS_NN_CROSS_ENTROPY_LOSS_GRAD_PROTO_REGISTERED
 
 } // namespace ge
 

@@ -12,6 +12,9 @@
  * \brief
  */
 #include "register/op_def_registry.h"
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+#include <algorithm>
+#endif
 namespace ops {
 static const std::vector<ge::DataType> xDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
                                                  ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
@@ -68,6 +71,37 @@ public:
         this->Attr("label_smoothing").AttrType(OPTIONAL).Float(0.0);
         this->Attr("lse_square_scale_for_zloss").AttrType(OPTIONAL).Float(0.0);
         this->Attr("return_zloss").AttrType(OPTIONAL).Bool(false);
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+        this->Attr("return_log_prob").AttrType(OPTIONAL).Bool(true);
+        this->Attr("return_lse").AttrType(OPTIONAL).Bool(false);
+#endif
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+        const std::vector<ge::DataType> extendedX = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+            ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16};
+        const std::vector<ge::DataType> extendedTarget = {ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+            ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64};
+        const std::vector<ge::DataType> extendedFloat(10, ge::DT_FLOAT);
+        const std::vector<ge::Format> extendedFormat(10, ge::FORMAT_ND);
+        std::vector<ge::DataType> mixed = extendedX;
+        std::fill(mixed.begin() + 6, mixed.end(), ge::DT_FLOAT);
+        OpAICoreConfig a5Config;
+        a5Config.Input("input").ParamType(REQUIRED).DataType(extendedX).Format(extendedFormat)
+            .UnknownShapeFormat(extendedFormat).AutoContiguous();
+        a5Config.Input("target").ParamType(REQUIRED).DataType(extendedTarget).Format(extendedFormat)
+            .UnknownShapeFormat(extendedFormat).AutoContiguous();
+        a5Config.Input("weight").ParamType(OPTIONAL).DataType(extendedFloat).Format(extendedFormat)
+            .UnknownShapeFormat(extendedFormat).AutoContiguous();
+        a5Config.Output("loss").ParamType(REQUIRED).DataType(mixed).Format(extendedFormat)
+            .UnknownShapeFormat(extendedFormat);
+        a5Config.Output("log_prob").ParamType(REQUIRED).DataType(extendedX).Format(extendedFormat)
+            .UnknownShapeFormat(extendedFormat);
+        a5Config.Output("zloss").ParamType(REQUIRED).DataType(extendedX).Format(extendedFormat)
+            .UnknownShapeFormat(extendedFormat);
+        a5Config.Output("lse_for_zloss").ParamType(REQUIRED).DataType(mixed).Format(extendedFormat)
+            .UnknownShapeFormat(extendedFormat);
+        a5Config.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        this->AICore().AddConfig("ascend950", a5Config);
+#else
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
 
@@ -109,6 +143,7 @@ public:
         this->AICore().AddConfig("ascend950", regbaseConfig);
         this->AICore().AddConfig("ascend350", regbaseConfig);
         this->AICore().AddConfig("ascend960dt", regbaseConfig);
+#endif // CROSS_ENTROPY_LOSS_A5_LSE
     }
 };
 OP_ADD(CrossEntropyLoss);

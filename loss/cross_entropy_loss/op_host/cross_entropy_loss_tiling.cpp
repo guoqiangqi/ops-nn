@@ -16,6 +16,10 @@
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+#include "cross_entropy_loss_lse_tiling.h"
+#endif
+
 namespace optiling {
 constexpr uint32_t INPUT_DATA_IDX = 0;
 constexpr uint32_t INPUT_TARGET_IDX = 1;
@@ -434,6 +438,17 @@ static ge::graphStatus GetTilingData(gert::TilingContext* context)
 
 ge::graphStatus Tiling4CrossEntropyLoss(gert::TilingContext* context)
 {
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    if (context != nullptr && CeLossLse::ForwardUsesLse(context->GetAttrs())) {
+        return CeLossLse::TileForward(context);
+    }
+    const auto* lossDesc = context->GetOutputDesc(0);
+    if (lossDesc != nullptr && lossDesc->GetDataType() != ge::DT_UNDEFINED) {
+        OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(0));
+        OP_CHECK_IF(lossDesc->GetDataType() != context->GetInputDesc(0)->GetDataType(),
+            OP_LOGE(context, "legacy CE loss dtype must match input"), return ge::GRAPH_FAILED);
+    }
+#endif
     auto nodeName = context;
     OP_LOGD(nodeName, "Tiling4CrossEntropyLoss begin");
     bool regBase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);

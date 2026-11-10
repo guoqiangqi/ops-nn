@@ -55,6 +55,8 @@ gradient.
 * @par Third-party framework compatibility
 * Compatible with PyTorch operator CrossEntropyLoss.
 */
+#ifndef OPS_NN_CROSS_ENTROPY_LOSS_PROTO_REGISTERED
+#define OPS_NN_CROSS_ENTROPY_LOSS_PROTO_REGISTERED
 REG_OP(CrossEntropyLoss)
     .INPUT(input, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(target, TensorType({DT_INT64, DT_INT32}))
@@ -68,7 +70,12 @@ REG_OP(CrossEntropyLoss)
     .ATTR(label_smoothing, Float, 0.0)
     .ATTR(lse_square_scale_for_zloss, Float, 0.0)
     .ATTR(return_zloss, Bool, false)
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    .ATTR(return_log_prob, Bool, true)
+    .ATTR(return_lse, Bool, false)
+#endif // CROSS_ENTROPY_LOSS_A5_LSE
     .OP_END_FACTORY_REG(CrossEntropyLoss)
+#endif // OPS_NN_CROSS_ENTROPY_LOSS_PROTO_REGISTERED
 
 } // namespace ge
 

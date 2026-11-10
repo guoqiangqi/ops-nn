@@ -9,4 +9,10 @@
 # ----------------------------------------------------------------------------
 message(STATUS "=== Debug: start ops.loss.cross_entropy_loss.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE cross_entropy_loss ACLNNTYPE aclnn)
+if(ASCEND_COMPUTE_UNIT STREQUAL "ascend950" AND NOT PREPROCESS_ONLY)
+    add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE cross_entropy_loss_a5 ACLNNTYPE aclnn)
+    target_compile_definitions(${OPHOST_NAME}_tiling_obj PRIVATE CROSS_ENTROPY_LOSS_A5_LSE=1)
+    target_compile_definitions(${OPHOST_NAME}_infer_obj PRIVATE CROSS_ENTROPY_LOSS_A5_LSE=1)
+else()
+    add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE cross_entropy_loss ACLNNTYPE aclnn)
+endif()

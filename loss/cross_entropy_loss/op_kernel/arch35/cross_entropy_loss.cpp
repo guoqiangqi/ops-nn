@@ -14,6 +14,9 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "cross_entropy_loss_tiling_key.h"
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+#include "cross_entropy_loss_lse.h"
+#endif
 #include "cross_entropy_loss_tiling_data.h"
 #include "cross_entropy_loss_ar_big_c.h"
 #include "cross_entropy_loss_empty.h"
@@ -33,6 +36,13 @@ __global__ __aicore__ void cross_entropy_loss(GM_ADDR input, GM_ADDR target, GM_
 
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     TPipe pipe;
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    if constexpr (schId >= 3) {
+        CrossEntropyLossLseKernel<DTYPE_INPUT, DTYPE_TARGET, schId == 4, schId != 5> op;
+        op.Init(input, target, loss, log_prob, lse_for_zloss, &tilingData, &pipe);
+        op.Process();
+    } else
+#endif
     if constexpr (schId == 0) {
         CrossEntropyLossBigC<DTYPE_INPUT, DTYPE_TARGET, reduction, isWeight, labelS, ignorex> op;
         op.Init(input, target, weight, loss, log_prob, zloss, lse_for_zloss, usrWorkspace, &tilingData, &pipe);

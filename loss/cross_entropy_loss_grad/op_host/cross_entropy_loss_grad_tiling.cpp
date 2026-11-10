@@ -23,6 +23,10 @@
 #include "cross_entropy_loss_grad_tiling.h"
 
 using namespace std;
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+#include "cross_entropy_loss_grad_lse_tiling.h"
+#endif
+
 namespace optiling {
 constexpr uint64_t INPUT_GRAD_LOSS_IDX = 0;
 constexpr uint64_t INPUT_LOG_PROB_IDX = 1;
@@ -310,6 +314,15 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
         OP_LOGE("CrossEntropyLossGrad", "Tiling context is nullptr");
         return ge::GRAPH_FAILED;
     }
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    if (context != nullptr && CeLossLse::BackwardUsesLse(context->GetAttrs())) {
+        return CeLossLse::TileBackward(context);
+    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(0));
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(1));
+    OP_CHECK_IF(context->GetInputDesc(0)->GetDataType() != context->GetInputDesc(1)->GetDataType(),
+        OP_LOGE(context, "legacy CE grad_loss/log_prob dtype must match"), return ge::GRAPH_FAILED);
+#endif
     auto nodeName = context;
     OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling start");
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {

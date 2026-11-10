@@ -556,3 +556,5 @@ int main() {
     return 0;
 }
 ```
+
+> Ascend950 A5 extension: the generated GetWorkspaceSize signature appends optional-mode boolean attributes before output tensors. Legacy C callers require recompilation with matching arguments. Other SoCs keep the original API. See [A5 LSE extension](a5_lse_extension.md).

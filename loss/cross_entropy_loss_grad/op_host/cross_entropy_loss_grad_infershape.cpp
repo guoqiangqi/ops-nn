@@ -16,6 +16,10 @@
 #include "util/shape_util.h"
 #include "util/math_util.h"
 
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+#include "cross_entropy_loss_grad_lse_infershape.h"
+#endif
+
 using namespace ge;
 namespace ops {
 constexpr uint64_t INPUT_Y_GRAD_IDX = 0;
@@ -30,6 +34,11 @@ constexpr uint64_t OUTPUT_X_GRAD_IDX = 0;
 
 static graphStatus InferShape4CrossEntropyLossGrad(gert::InferShapeContext* context)
 {
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    if (optiling::CeLossLse::BackwardUsesLse(context->GetAttrs())) {
+        return optiling::CeLossLse::InferBackward(context);
+    }
+#endif
     OP_LOGD(context, "Begin to do InferShape4CrossEntropyLossGrad.");
     const gert::Shape* yGradShape = context->GetInputShape(INPUT_Y_GRAD_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yGradShape);

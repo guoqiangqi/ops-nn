@@ -15,6 +15,9 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "cross_entropy_loss_grad_tiling_key.h"
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+#include "cross_entropy_loss_grad_lse.h"
+#endif
 #include "cross_entropy_loss_grad_tiling_data.h"
 #include "cross_entropy_loss_grad_weight_not_none.h"
 #include "cross_entropy_loss_grad_weight_none.h"
@@ -33,6 +36,12 @@ __global__ __aicore__ void cross_entropy_loss_grad(GM_ADDR grad_loss, GM_ADDR lo
     GET_TILING_DATA_WITH_STRUCT(CrossEntropyLossGradRegbaseTilingData, tilingData, tiling);
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
 
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    if constexpr (schId == 3) {
+        CrossEntropyLossGradLse::Run<DTYPE_LOG_PROB, DTYPE_TARGET, false>(
+            log_prob, target, grad_loss, lse_for_zloss, x_grad, tilingData);
+    } else
+#endif
     if constexpr (schId == 0 && isWeight == 0) {
         CrossEntropyLossGradWeightNone<DTYPE_GRAD_LOSS, DTYPE_TARGET> CrossEntropyLossGradWeightNoneOp;
         CrossEntropyLossGradWeightNoneOp.Init(grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss, x_grad,

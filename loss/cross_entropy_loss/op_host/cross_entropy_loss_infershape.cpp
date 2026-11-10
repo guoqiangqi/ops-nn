@@ -16,6 +16,10 @@
 #include "util/shape_util.h"
 #include "util/math_util.h"
 
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+#include "cross_entropy_loss_lse_infershape.h"
+#endif
+
 using namespace ge;
 constexpr uint32_t INPUT_DATA_IDX = 0;
 constexpr uint32_t INPUT_TARGET_IDX = 1;
@@ -34,6 +38,11 @@ constexpr uint32_t LOSS_SHAPE = 1;
 namespace ops {
 static ge::graphStatus InferShapeForCrossEntropyLoss(gert::InferShapeContext* context)
 {
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    if (optiling::CeLossLse::ForwardUsesLse(context->GetAttrs())) {
+        return optiling::CeLossLse::InferForward(context);
+    }
+#endif
     // input shape
     OP_LOGD(context, "InferShapeForCrossEntropyLoss Begin.");
     const gert::Shape* inputShape = context->GetInputShape(INPUT_DATA_IDX);
@@ -116,6 +125,15 @@ static ge::graphStatus InferShapeForCrossEntropyLoss(gert::InferShapeContext* co
 
 static graphStatus InferDataTypeForCrossEntropyLoss(gert::InferDataTypeContext* context)
 {
+#ifdef CROSS_ENTROPY_LOSS_A5_LSE
+    if (optiling::CeLossLse::ForwardUsesLse(context->GetAttrs())) {
+        context->SetOutputDataType(0, ge::DT_FLOAT);
+        context->SetOutputDataType(1, context->GetInputDataType(0));
+        context->SetOutputDataType(2, context->GetInputDataType(0));
+        context->SetOutputDataType(3, ge::DT_FLOAT);
+        return ge::GRAPH_SUCCESS;
+    }
+#endif
     OP_LOGD(context, "InferDataTypeForCrossEntropyLoss Begin.");
     context->SetOutputDataType(OUTPUT_LOSS_IDX, context->GetInputDataType(INPUT_DATA_IDX));
     context->SetOutputDataType(OUTPUT_LOGPROB_IDX, context->GetInputDataType(INPUT_DATA_IDX));

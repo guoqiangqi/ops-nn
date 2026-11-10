@@ -9,3 +9,13 @@
 
 message(STATUS "=== Debug: start ops.loss.cross_entropy_loss.graph_plugin.CMakeLists.txt ")
 add_graph_plugin_sources()
+# Generate an expanded A5 proto, leaving all other target schemas unchanged.
+if(ASCEND_COMPUTE_UNIT STREQUAL "ascend950" AND NOT PREPROCESS_ONLY)
+    get_target_property(ce_proto_headers ${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE_SOURCES)
+    list(REMOVE_ITEM ce_proto_headers "${CMAKE_CURRENT_SOURCE_DIR}/cross_entropy_loss_proto.h")
+    set_property(TARGET ${GRAPH_PLUGIN_NAME}_proto_headers PROPERTY INTERFACE_SOURCES "${ce_proto_headers}")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/cross_entropy_loss_proto.h" ce_a5_proto)
+    string(REPLACE "#ifdef CROSS_ENTROPY_LOSS_A5_LSE" "#if 1" ce_a5_proto "${ce_a5_proto}")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cross_entropy_loss_proto.h" "${ce_a5_proto}")
+    target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/cross_entropy_loss_proto.h")
+endif()

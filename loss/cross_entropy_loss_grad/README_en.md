@@ -216,3 +216,9 @@ English | [简体中文](./README.md)
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn interface  | [test_aclnn_cross_entropy_loss_grad](examples/test_aclnn_cross_entropy_loss_grad.cpp) | Calls the CrossEntropyLossGrad operator through the [aclnnCrossEntropyLossGrad](docs/aclnnCrossEntropyLossGrad_en.md) interface. |
+
+## Ascend950 optional loss/LSE mode
+
+The original operator is extended on A5 only. Legacy defaults retain their original compute paths.
+The A5 ACLNN C ABI changes and requires matching op-plugin / torch_npu updates.
+See [interface, dtype and build details](../cross_entropy_loss/docs/a5_lse_extension.md).
