@@ -117,6 +117,7 @@ LD_LIBRARY_PATH=$BUNDLE/lib:<驱动lib64 及 common/driver 子目录>
 | 项 | 说明 |
 |---|---|
 | 单卡 | `./run.sh <device_id>`，阻塞 ~23s |
+| 指定分组 | `./run.sh <device_id> <group>`：`aic` / `aiv` / `mix` / `all`（默认）/ 逗号组合（如 `aic,aiv` 跳过 mix）。分组入口为 `AmlAicoreStl::AmlAicoreStlDetect{Aic,Aiv,Mix}(aclrtContext)`，壳程序复刻主入口流程后仅调指定组 |
 | 多卡 | 逐卡 `./run.sh N`（串行）或多个终端并行，每卡一个进程 |
 | 循环压测 | 外层循环即可：`for i in $(seq 100); do ./run.sh 0; done`；退出码语义（0=PASS / 非0=Warn）与 `diagnose -r aicore_stl_detect` 对齐，可直接嵌入任意压测/扫描流程 |
 | 退出码 | **0 = PASS**；100007 = ACL 初始化失败（查 data/platform_config）；110000 = 算子执行失败（查 opp/aicpu 或设备侧）；2/3 = bundle 自身加载失败（LD_LIBRARY_PATH/文件缺失） |
