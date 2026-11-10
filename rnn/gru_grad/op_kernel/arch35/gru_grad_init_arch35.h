@@ -304,7 +304,8 @@ __aicore__ inline void GruGradKernel<DTYPE>::BuildPlans()
     // H=64(单带全宽) 不二分: 与 VecProcessBand 的 singleBand 判定保持一致。
     TCubeTiling dgateT = this->tiling->dgateMMParam;
     if constexpr (sizeof(DTYPE) == FLOAT_BYTES) {
-        if (!this->tiling->isSeqLength && (this->H % BAND_H_ALIGN) == 0 && this->H >= BAND_H_ALIGN * BAND_NUM) {
+        if (!this->tiling->isSeqLength && (this->H % (BAND_H_ALIGN * BAND_NUM)) == 0 &&
+            this->H >= BAND_H_ALIGN * BAND_NUM) {
             const int64_t halfN = this->H / BAND_NUM; // 带宽 = H 二分
             if (dgateT.baseN > halfN) {
                 dgateT.baseN = halfN;

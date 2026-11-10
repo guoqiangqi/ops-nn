@@ -213,8 +213,12 @@ __aicore__ inline void GruGradKernel<DTYPE>::InitFastPathCache()
         // 带化分派——scatter 域之上加 T>=2（首步无 GEMM 前驱走全 H 路径）与 H%128==0
         // （带宽 hAb=H/2 需 %VL==0 且 >=VL）。预取命中由 pfCapOk_ && mCnt>0 && !seq && T>=2
         // 构造性保证（Tail(t) 对 t>0 恒预取 t-1）。
+        // 带域: 单带 H<128 须 H%64==0(hAb=H 全宽); 双带 H>=128 须 H%128==0(hAb=H/2 须 %VL==0,
+        // 否则 band VF chunks=hAb/64 截断尾块——H=192/320 实证确定性脏尾)。H=192/320 回归 generic。
+        const bool dualAligned = (this->H % (BAND_H_ALIGN * BAND_NUM)) == 0;
         this->bandPath_ = this->dhPrevUbPath_ && this->pfCapOk_ && this->mergedShapeOk_ && this->scatterVOk_ &&
-                          this->T >= BAND_NUM && (this->H % BAND_H_ALIGN) == 0 && mCnt > 0 &&
+                          this->T >= BAND_NUM && (this->H % BAND_H_ALIGN) == 0 &&
+                          (this->H < BAND_H_ALIGN * BAND_NUM || dualAligned) && mCnt > 0 &&
                           mCnt <= this->stagingCapRows_; // T>=2: 首步无 GEMM 前驱走全 H 路径
     }
     this->fastPathInit_ = true;

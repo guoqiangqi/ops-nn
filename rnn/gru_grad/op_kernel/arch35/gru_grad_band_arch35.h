@@ -21,7 +21,8 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     this->dhFromHInHp_ = true;
     const int64_t mStart = this->mStart_, mCnt = this->mCnt_;
     const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
-    // H>=128: 二分带(hAb=H/2, 双带 GEMM 并行); H<128: 单带全宽(hAb=H, 仅 Tail 重叠)
+    // H>=128: 二分带(hAb=H/2, 双带 GEMM 并行; 域门要求 H%128==0 保证 hAb%VL==0);
+    // H<128: 单带全宽(hAb=H, 仅 Tail 重叠)
     const bool singleBand = this->H < BAND_H_ALIGN * BAND_NUM;
     const int64_t hAb = singleBand ? this->H : this->H / BAND_NUM;
     const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
