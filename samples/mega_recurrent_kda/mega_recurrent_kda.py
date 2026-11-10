@@ -203,6 +203,11 @@ else:
     )
 
 
+if __package__:
+    from .mega_recurrent_kda_s4 import S4TP8Stage
+else:
+    from mega_recurrent_kda_s4 import S4TP8Stage
+
 # 模型维度与 TP 映射
 # 下发几何及固定长调度参数。
 VALID_CORES = (8, 16, 24, 28, 32)
@@ -1042,7 +1047,7 @@ class TP4TPOptimizedKernel:
             self.delayed = S4DelayedGateSchedule()
 
     @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp4',
-        op_type='MegaRecurrentKDA', outputs=('out','replay_u','replay_k','replay_decay'), inouts=('conv',)))
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
     def device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
         wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
         indices, accepted, wc, replay_u, replay_k, replay_decay,
@@ -1732,11 +1737,17 @@ def _tp8_prefer_streamed_main(rows, heads, cores, normal_m, normal_n):
     return int(delayed_work < normal_work)
 
 
+_TP8_S4_SCALAR_PLANS = {1: (32, 128, 32, 256, 4), 2: (64, 128, 64, 128, 4), 3: (128, 384, 16, 128, 4), 4: (128, 256, 32, 128, 4), 5: (256, 256, 32, 128, 4), 6: (96, 384, 64, 128, 2), 7: (112, 384, 64, 128, 2), 8: (128, 384, 64, 128, 2), 9: (96, 384, 32, 128, 1), 10: (80, 384, 64, 128, 1), 11: (176, 256, 32, 128, 2), 12: (96, 384, 64, 256, 1), 13: (208, 256, 64, 128, 2), 14: (112, 384, 64, 128, 1), 15: (80, 384, 64, 128, 1), 16: (128, 384, 64, 128, 0)}
+
 def _tp8_plan_s4(model_batch, tp, cores):
     """采用保守的源码调度策略，不依赖实测性能查找表。"""
     if tp != TP8_TP_DEGREE or not 1 <= model_batch <= 32 or cores not in VALID_CORES:
         raise ValueError('S4 requires TP8, model batch 1..32, AIC 8/16/24/28/32')
     total_rows = model_batch * tp * S4_SEQUENCE_LENGTH
+    if cores == 32 and model_batch <= 16:
+        m, n, auxiliary_rows, publish_rows, policy = _TP8_S4_SCALAR_PLANS[model_batch]
+        return dict(main_rows=min(m,total_rows), width=n, policy=policy, template=1 if model_batch<=2 else 3,
+                    auxiliary_rows=auxiliary_rows, publish_rows=publish_rows)
     main_rows = math.gcd(total_rows, 128)
     width = 384
     if total_rows >= 512 and total_rows % 256 == 0:
@@ -1752,6 +1763,57 @@ def _tp8_plan_s4(model_batch, tp, cores):
         policy=4 if total_rows <= 128 else 0, template=template)
 
 
+class TP8S4OptimizedKernel:
+    """All TP8 S4 batches/quotas share this entry; PA and arithmetic stay current."""
+    def __init__(self):
+        self.target = S4TP8Stage()
+        self.fallback = TP8S4MultiCoreSchedule(TP8_HEADS)
+
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp8',
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
+    def device(self,out,q,k,v,decay,gate,beta,fa,norm,x,
+        wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+        replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+        u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+        main_rows,width,policy,selector,auxiliary_rows,publish_rows):
+        out = out.view((out.shape[0]*out.shape[1],HIDDEN_SIZE))
+        x = x.view((x.shape[0]*x.shape[1],HIDDEN_SIZE))
+        initial = _CheckpointPool(checkpoint,indices,checkpoint_stride0)
+        conv = _ConvPool(conv,conv_stride0,conv_length,3*TP8_HEADS*TILE)
+        u = ReplayPool(replay_u,indices,u_stride0,TP8_HEADS,record_s)
+        rk = ReplayPool(replay_k,indices,k_stride0,TP8_HEADS,record_s)
+        rd = ReplayPool(replay_decay,indices,decay_stride0,TP8_HEADS,record_s)
+        if selector == 3:
+            self.target.execute(out,q,k,v,decay,gate,beta,fa,x,wqkv,wz,wa,wb,wbeta,
+                gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps,
+                main_rows,width,policy,auxiliary_rows,publish_rows)
+        else:
+            output_rows = main_rows if main_rows <= 128 else 128
+            self.fallback.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                scale,lower,eps,main_rows,width,policy,output_rows)
+
+    @host
+    def run(self,out,q,k,v,decay,gate,beta,fa,norm,x,
+        wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+        replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+        u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+        main_rows,width,policy,selector,auxiliary_rows,publish_rows,cores):
+        if selector == 1:
+            original = TP8TPOptimizedKernel(S4_SEQUENCE_LENGTH)
+            original.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,
+                wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+                replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+                u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+                main_rows,width,policy,selector)
+        else:
+            self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,
+                wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+                replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+                u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+                main_rows,width,policy,selector,auxiliary_rows,publish_rows)
+
+
 class TP8TPOptimizedKernel:
     """实现单个 TP，为 S8 和 S4 分别缓存编译后的可调用对象。"""
 
@@ -1765,12 +1827,15 @@ class TP8TPOptimizedKernel:
             self.pipelined = TP8S4MultiCoreSchedule(TP8_HEADS, pipelined=True)
 
     @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp8',
-        op_type='MegaRecurrentKDA', outputs=('out','replay_u','replay_k','replay_decay'), inouts=('conv',)))
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
     def device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
         wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
         indices, accepted, wc, replay_u, replay_k, replay_decay,
         checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
         record_s, scale, lower, eps, main_rows, width, policy, selector):
+        if const_expr(self.sequence == S4_SEQUENCE_LENGTH):
+            out = out.view((out.shape[0]*out.shape[1],HIDDEN_SIZE))
+            x = x.view((x.shape[0]*x.shape[1],HIDDEN_SIZE))
         initial = _CheckpointPool(checkpoint, indices, checkpoint_stride0)
         conv = _ConvPool(conv, conv_stride0, conv_length, 3 * TP8_HEADS * TILE)
         u = ReplayPool(replay_u, indices, u_stride0, TP8_HEADS, record_s)
@@ -2300,7 +2365,7 @@ class TP16TPOptimizedKernel:
             self.stage = TP16S4MultiCoreSchedule(TP16_HEADS)
 
     @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp16',
-        op_type='MegaRecurrentKDA', outputs=('out','replay_u','replay_k','replay_decay'), inouts=('conv',)))
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
     def device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
         wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
         indices, accepted, wc, replay_u, replay_k, replay_decay,
@@ -2453,6 +2518,24 @@ class _TPImplementation:
         else:
             run = self.variable_kernel().run
             spec = _variable_specification(self.heads)
+        if self.tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH:
+            run = TP8S4OptimizedKernel().run
+            spec = list(spec)
+            logical_batch = cannbotdsl.Dim('batch',min=8,max=256,multiple_of=8)
+            spec[0] = TensorSpec((logical_batch,4,HIDDEN_SIZE),dtypes.bfloat16)
+            spec[9] = TensorSpec((logical_batch,4,HIDDEN_SIZE),dtypes.bfloat16)
+            blocks = cannbotdsl.Dim('pa_blocks',min=1)
+            length = cannbotdsl.Dim('pa_conv_length',min=6)
+            capacity = cannbotdsl.Dim('pa_record_capacity',min=4)
+            p = TP8_HEADS*TILE
+            spec[19] = TensorSpec((blocks,TP8_HEADS,TILE,TILE),dtypes.float32,
+                stride=(cannbotdsl.Dim('pa_checkpoint_stride',min=1),TILE*TILE,TILE,1))
+            spec[20] = TensorSpec((blocks,length,3*p),dtypes.bfloat16,
+                stride=(cannbotdsl.Dim('pa_conv_stride',min=1),3*p,1))
+            for index,dtype,label in ((24,dtypes.float32,'u'),(25,dtypes.float16,'k'),(26,dtypes.float32,'decay')):
+                spec[index] = TensorSpec((blocks,TP8_HEADS,capacity,TILE),dtype,
+                    stride=(cannbotdsl.Dim('pa_'+label+'_stride',min=1),capacity*TILE,TILE,1))
+            spec = (*spec[:-1], dtypes.int64, dtypes.int64, spec[-1])
         return cannbotdsl.compile(run, *spec)
 
     def compiled_handle(self, sequence, device):
@@ -2482,15 +2565,21 @@ class _TPImplementation:
         else:
             selected = self.plan_s4(model_batch, self.tp, cores)
             geometry = (selected['main_rows'], selected['width'], selected['policy'], selected['template'])
+            if self.tp == TP8_TP_DEGREE:
+                geometry += (selected.get('auxiliary_rows', 64), selected.get('publish_rows',128))
 
+        pool_argument = (lambda value: value) if self.tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH else _physical_span
         out = torch.empty((rows, HIDDEN_SIZE), dtype=torch.bfloat16, device=x.device)
+        public_shapes = self.tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH
+        out_argument = out.view((batch,sequence,HIDDEN_SIZE)) if public_shapes else out
+        hidden_argument = x.view((batch,sequence,HIDDEN_SIZE)) if public_shapes else x
         self.compiled_handle(sequence, x.device)(
-            out, *views, norm, x, a['qkv_projection_weight'], a['decay_projection_a_weight'],
+            out_argument, *views, norm, hidden_argument, a['qkv_projection_weight'], a['decay_projection_a_weight'],
             a['decay_projection_b_weight'], a['beta_projection_weight'], a['output_gate_projection_weight'],
             a['output_norm_weight'], a['output_projection_weight'], a['A_log'], a['dt_bias'],
-            _physical_span(a['checkpoint_state']), _physical_span(a['conv_state']),
+            pool_argument(a['checkpoint_state']), pool_argument(a['conv_state']),
             a['state_indices'], a['conv_num_accepted_tokens'], _pack_conv_weights(a['conv1d_weight'], self.heads),
-            _physical_span(a['replay_u']), _physical_span(a['replay_k']), _physical_span(a['replay_decay']),
+            pool_argument(a['replay_u']), pool_argument(a['replay_k']), pool_argument(a['replay_decay']),
             a['checkpoint_state'].stride(0), a['conv_state'].stride(0), a['conv_state'].shape[1],
             a['replay_u'].stride(0), a['replay_k'].stride(0), a['replay_decay'].stride(0), a['replay_u'].shape[2],
             a['scale'], a['lower_bound'], a['rms_norm_eps'], *geometry, cores,
