@@ -175,8 +175,7 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2)
     OP_CHECK_MAX_DIM(self, maxDims, return false);
     OP_CHECK_MAX_DIM(mat2, maxDims, return false);
 
-    // 维度值不能为负，负维度属非法参数，应在入参阶段拦截，
-    // 避免落入内部计算链路被误报为内部异常 561103（issue #7997）
+    // 维度值不能为负
     for (size_t i = 0; i < selfShape.GetDimNum(); i++) {
         if (selfShape.GetDim(i) < 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value of self is negative, shape is [%s].",
@@ -243,9 +242,8 @@ static bool CheckFormat(const aclTensor* selfTensor, [[maybe_unused]] const aclT
     return true;
 }
 
-// 校验 out 与 matmul 推导结果的元素数契约。aclnnMatmul 的 PostProcess 为
-// Reshape(convOut, out->GetViewShape())，接口允许 out 的 shape 与推导 shape 不同（如 batch 折叠），
-// 但元素总数必须一致，否则 Reshape 失败会被误报为内部异常 561103，属可在第一段预判的参数错误（issue #7997）
+// 校验 out 与 matmul 推导结果的元素数契约：PostProcess 为 Reshape(convOut, out)，
+// 允许 out 的 shape 与推导 shape 不同（如 batch 折叠），但元素总数必须一致
 static bool CheckOutputShapeValid(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
     // 维度值不能为负，负维度属非法参数，应在入参阶段拦截

@@ -149,10 +149,8 @@ static bool CheckFormat(const aclTensor* selfTensor, [[maybe_unused]] const aclT
 
 static inline bool CheckBmmResIsEmpty(const aclTensor* self, const aclTensor* mat2)
 {
-    // batch 维允许单侧为 1 广播，结果 batch = max(self[0], mat2[0])，仅当 self[0] 与
-    // mat2[0] 同时为 0 时结果 batch 才为 0。注意 self[0]==0 且 mat2[0]==1（或反之）时
-    // 结果非空（如 [1,M,N]），不能按空 tensor 早退，否则返回成功但 out 不会被写入，
-    // 应走正常路径由 ProcessEmptyTensor 补零填充（与对称场景输出全 0 的行为保持一致）。
+    // batch 维允许单侧为 1 广播，结果 batch = max(self[0], mat2[0])，
+    // 仅当 self[0] 与 mat2[0] 同时为 0 时结果才为空，可按空 tensor 早退
     return (self->GetViewShape().GetDim(FIRST_DIM) == 0 && mat2->GetViewShape().GetDim(FIRST_DIM) == 0) ||
            self->GetViewShape().GetDim(SECOND_DIM) == 0 || mat2->GetViewShape().GetDim(THIRD_DIM) == 0;
 }
