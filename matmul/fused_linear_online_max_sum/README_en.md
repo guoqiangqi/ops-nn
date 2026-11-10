@@ -185,4 +185,4 @@ None.
 
 | Invocation method   | Sample Code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn API  | [test_aclnn_fused_linear_online_max_sum.cpp](examples/arch22/test_aclnn_fused_linear_online_max_sum.cpp) | Invokes the FusedLinearOnlineMaxSum operator through the [aclnnFusedLinearOnlineMaxSum](docs/aclnnFusedLinearOnlineMaxSum_en.md) API. |
+| aclnn API  | [test_aclnn_fused_linear_online_max_sum.cpp](examples/test_aclnn_fused_linear_online_max_sum.cpp) | Invokes the FusedLinearOnlineMaxSum operator through the [aclnnFusedLinearOnlineMaxSum](docs/aclnnFusedLinearOnlineMaxSum_en.md) API. |
