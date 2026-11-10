@@ -545,7 +545,9 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果拷贝到输出outRef上
-    auto viewCopyResult = l0op::ViewCopy(kernelOut, outRef, uniqueExecutor.get());
+    // kernelOut与outRef同址时为原地场景，使用4参数原型声明，保留aclnn算子缓存
+    const bool inplaceFlag = (kernelOut->GetData() == outRef->GetData());
+    auto viewCopyResult = l0op::ViewCopy(kernelOut, outRef, uniqueExecutor.get(), inplaceFlag);
     OP_CHECK(viewCopyResult != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "viewCopyResult is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 

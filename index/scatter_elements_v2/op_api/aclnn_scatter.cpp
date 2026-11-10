@@ -597,7 +597,9 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
              return ACLNN_ERR_INNER_NULLPTR);
 
     if (index->IsEmpty()) {
-        auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, executor);
+        // out与self同址时为原地场景，使用4参数原型声明，保留aclnn算子缓存
+        const bool inplaceFlag = (selfContiguous->GetData() == out->GetData());
+        auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, executor, inplaceFlag);
         OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
@@ -975,7 +977,9 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
-        auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get());
+        // out与self同址时为原地场景，使用4参数原型声明，保留aclnn算子缓存
+        const bool inplaceFlag = (selfContiguous->GetData() == out->GetData());
+        auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get(), inplaceFlag);
         OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
 
