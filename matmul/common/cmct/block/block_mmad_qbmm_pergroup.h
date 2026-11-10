@@ -11,6 +11,9 @@
 /* !
  * \file block_mmad_qbmm_pergroup.h
  * \brief Shared per-group Cube pipeline with INT8/INT4 weight policies.
+ * UbDequant=true selects the FP32-scale route: L0C int32 results are copied verbatim to UB
+ * (FixPipe NoQuant, no scale operand) and the paired AIV dequantizes with the FP32 scale;
+ * the default route dequantizes in FixPipe with a uint64 scale (VDEQF16).
  */
 #pragma once
 
@@ -22,7 +25,7 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <class WeightPolicy, bool TransB, uint64_t LoadMode>
+template <class WeightPolicy, bool TransB, uint64_t LoadMode, bool UbDequant = false>
 class BlockMmadX2PerGroup {
 public:
     static constexpr uint64_t LOAD_MODE = LoadMode;
@@ -126,6 +129,12 @@ public:
             result.bufferStride = Cmct::Gemm::Align(
                 Cmct::Gemm::CeilDiv(result.bElements, WeightPolicy::ELEMENTS_PER_BYTE), dataBlock);
             result.scaleOffset = result.bOffset + result.bufferStride * FULL_LOAD_BUFFER_COUNT;
+            if constexpr (UbDequant) {
+                // The FP32 route stages no scale rows in L1; every group "fits" one free batch.
+                result.scaleRowsPerBuffer = Cmct::Gemm::Max<uint64_t>(groupCount, 1UL);
+                result.scaleStride = 0UL;
+                return result;
+            }
             const uint64_t scaleRowBytes = result.alignedN * sizeof(uint64_t);
             result.scaleRowsPerBuffer = GetFullLoadScaleRows(result.scaleOffset, scaleRowBytes, groupCount,
                                                              AscendC::TOTAL_L1_SIZE);
@@ -138,6 +147,11 @@ public:
             result.scaleOffset = Cmct::Gemm::Align(
                 result.bOffset + Cmct::Gemm::CeilDiv(result.bElements, WeightPolicy::ELEMENTS_PER_BYTE), dataBlock);
             result.bufferStride = aSlotBytes;
+            if constexpr (UbDequant) {
+                result.scaleRowsPerBuffer = Cmct::Gemm::Max<uint64_t>(groupCount, 1UL);
+                result.scaleStride = 0UL;
+                return result;
+            }
             const uint64_t scaleRowBytes = result.alignedN * sizeof(uint64_t);
             result.scaleRowsPerBuffer = GetFullLoadScaleRows(result.scaleOffset, scaleRowBytes, groupCount,
                                                              AscendC::TOTAL_L1_SIZE);
@@ -147,7 +161,7 @@ public:
         result.bOffset = aSlotBytes;
         result.scaleOffset = Cmct::Gemm::Align(
             result.bOffset + Cmct::Gemm::CeilDiv(result.bElements, WeightPolicy::ELEMENTS_PER_BYTE), dataBlock);
-        const uint64_t scaleRows = streaming ? 1UL : groupCount;
+        const uint64_t scaleRows = UbDequant ? 0UL : (streaming ? 1UL : groupCount);
         result.bufferStride = Cmct::Gemm::Align(result.scaleOffset + scaleRows * result.alignedN * sizeof(uint64_t),
                                                 dataBlock);
         return result;
@@ -189,8 +203,10 @@ public:
         }
     }
 
-    __aicore__ inline void FixGroupResult(const TileParams& tile, uint64_t groupIndex,
-                                          const AscendC::LocalTensor<half>& groupOutput)
+    // The result tensor type follows the route: half for the FixPipe VDEQF16 dequant, int32 for
+    // the UbDequant copy; the mismatch would fail to compile at the Fixpipe call below.
+    template <class ResultTensor>
+    __aicore__ inline void FixGroupResult(const TileParams& tile, uint64_t groupIndex, const ResultTensor& groupOutput)
     {
         const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         const bool residentScales = broadcastReuse_;
@@ -450,8 +466,10 @@ private:
             // Publish A/B readiness before the scale DMA so Cube can start consuming the segment.
             BeginCopyBroadcastSegment(tile, 0UL, firstK, 0U);
             if (broadcastBCacheHit_) {
-                // Even without DMA, consume the FIX release credit exactly once.
-                AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[broadcastBufferId_]);
+                if constexpr (!UbDequant) {
+                    // Even without DMA, consume the FIX release credit exactly once.
+                    AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[broadcastBufferId_]);
+                }
             } else {
                 CopyScales<true>(tile, 0UL, broadcastBufferId_);
             }
@@ -650,38 +668,42 @@ private:
     __aicore__ inline void CopyScales(const TileParams& tile, uint64_t groupIndex, uint8_t bufferId,
                                       uint64_t groupRows = 1UL)
     {
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
-        const auto& mm = *params_;
-        const uint64_t gmOffset = (tile.batchB * groupCount_ + groupIndex) * mm.n + tile.nOffset;
-        const uint64_t rowCount = AllGroups ? groupCount_ : groupRows;
-        const uint64_t fixpipeN = Cmct::Gemm::Align(tile.actualN, BLOCK_CUBE);
-        const uint64_t rowStride = (AllGroups || rowCount > 1UL) ? alignedN_ : fixpipeN;
-        if (fixpipeN != tile.actualN) {
-            // UB NZ2ND writes complete 16-half channel groups. Clear the
-            // expanded channels in every copied row at the selected L1 pitch.
-            auto scaleWords = GetScaleL1(bufferId).template ReinterpretCast<uint16_t>();
-            AscendC::InitConstValueParams<uint16_t> init;
-            init.repeatTimes = 1;
-            init.blockNum = static_cast<uint16_t>(rowCount * rowStride * sizeof(uint64_t) / DATA_BLOCK_BYTES);
-            init.dstGap = 0;
-            init.initValue = 0;
-            AscendC::InitConstValue(scaleWords, init);
-            AscendC::PipeBarrier<PIPE_MTE2>();
+        // The FP32 route consumes its scale on the AIV directly from GM; L1 keeps no scale copy.
+        if constexpr (!UbDequant) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
+            const auto& mm = *params_;
+            const uint64_t gmOffset = (tile.batchB * groupCount_ + groupIndex) * mm.n + tile.nOffset;
+            const uint64_t rowCount = AllGroups ? groupCount_ : groupRows;
+            const uint64_t fixpipeN = Cmct::Gemm::Align(tile.actualN, BLOCK_CUBE);
+            const uint64_t rowStride = (AllGroups || rowCount > 1UL) ? alignedN_ : fixpipeN;
+            if (fixpipeN != tile.actualN) {
+                // UB NZ2ND writes complete 16-half channel groups. Clear the
+                // expanded channels in every copied row at the selected L1 pitch.
+                auto scaleWords = GetScaleL1(bufferId).template ReinterpretCast<uint16_t>();
+                AscendC::InitConstValueParams<uint16_t> init;
+                init.repeatTimes = 1;
+                init.blockNum = static_cast<uint16_t>(rowCount * rowStride * sizeof(uint64_t) / DATA_BLOCK_BYTES);
+                init.dstGap = 0;
+                init.initValue = 0;
+                AscendC::InitConstValue(scaleWords, init);
+                AscendC::PipeBarrier<PIPE_MTE2>();
+            }
+            // DMA pads to one 32-byte block; the remaining FixPipe channels are zeroed above.
+            const uint64_t scalePerBlock = DATA_BLOCK_BYTES / sizeof(uint64_t);
+            const uint64_t paddedN = Cmct::Gemm::Align(tile.actualN, scalePerBlock);
+            AscendC::DataCopyExtParams params{};
+            params.blockCount = static_cast<uint16_t>(rowCount);
+            params.blockLen = static_cast<uint32_t>(tile.actualN * sizeof(uint64_t));
+            if (AllGroups || rowCount > 1UL) {
+                params.srcStride = static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(uint64_t));
+                params.dstStride = static_cast<uint32_t>((rowStride - paddedN) * sizeof(uint64_t) / DATA_BLOCK_BYTES);
+            }
+            AscendC::DataCopyPadExtParams<uint64_t> padParams{true, 0, static_cast<uint8_t>(paddedN - tile.actualN),
+                                                              0UL};
+            AscendC::DataCopyPad(GetScaleL1(bufferId), scale_[gmOffset], params, padParams);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
         }
-        // DMA pads to one 32-byte block; the remaining FixPipe channels are zeroed above.
-        const uint64_t scalePerBlock = DATA_BLOCK_BYTES / sizeof(uint64_t);
-        const uint64_t paddedN = Cmct::Gemm::Align(tile.actualN, scalePerBlock);
-        AscendC::DataCopyExtParams params{};
-        params.blockCount = static_cast<uint16_t>(rowCount);
-        params.blockLen = static_cast<uint32_t>(tile.actualN * sizeof(uint64_t));
-        if (AllGroups || rowCount > 1UL) {
-            params.srcStride = static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(uint64_t));
-            params.dstStride = static_cast<uint32_t>((rowStride - paddedN) * sizeof(uint64_t) / DATA_BLOCK_BYTES);
-        }
-        AscendC::DataCopyPadExtParams<uint64_t> padParams{true, 0, static_cast<uint8_t>(paddedN - tile.actualN), 0UL};
-        AscendC::DataCopyPad(GetScaleL1(bufferId), scale_[gmOffset], params, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
     __aicore__ inline void LoadL0AndMmad(const TileParams& tile, uint32_t currentK, bool firstK, bool lastK,
@@ -810,9 +832,10 @@ private:
         }
     }
 
+    template <class ResultTensor>
     __aicore__ inline void CopyGroupResult(const TileParams& tile, uint64_t groupIndex, uint8_t groupBufferId,
-                                           uint8_t cBufferId, const AscendC::LocalTensor<half>& groupOutput,
-                                           uint64_t scaleRow = 0UL, bool releaseScale = true)
+                                           uint8_t cBufferId, const ResultTensor& groupOutput, uint64_t scaleRow = 0UL,
+                                           bool releaseScale = true)
     {
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
@@ -825,15 +848,23 @@ private:
         params.subBlockId = false;
         params.mSize = tile.actualM;
         params.srcStride = Cmct::Gemm::Align(tile.actualM, BLOCK_CUBE);
-        params.quantPre = QuantMode_t::VDEQF16;
         params.unitFlag = l0cBufferCount_ == DOUBLE_BUFFER ? 0U : Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
-        AscendC::Fixpipe<half, int32_t, ROW_MAJOR_UB>(groupOutput, GetC1(cBufferId),
-                                                      GetScaleL1(groupBufferId)[scaleRow * alignedN_], params);
+        if constexpr (UbDequant) {
+            // Keep the L0C int32 verbatim in UB; the paired AIV casts and applies the FP32 scale.
+            params.quantPre = QuantMode_t::NoQuant;
+            AscendC::Fixpipe<int32_t, int32_t, AscendC::Impl::CFG_ROW_MAJOR_UB>(groupOutput, GetC1(cBufferId), params);
+        } else {
+            params.quantPre = QuantMode_t::VDEQF16;
+            AscendC::Fixpipe<half, int32_t, ROW_MAJOR_UB>(groupOutput, GetC1(cBufferId),
+                                                          GetScaleL1(groupBufferId)[scaleRow * alignedN_], params);
+        }
         CommitGroupResult(groupIndex);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
-        if (releaseScale) {
-            AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
+        if constexpr (!UbDequant) {
+            if (releaseScale) {
+                AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
+            }
         }
     }
 

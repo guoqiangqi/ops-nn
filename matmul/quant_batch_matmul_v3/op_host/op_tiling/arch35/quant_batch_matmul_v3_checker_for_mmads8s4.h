@@ -39,6 +39,11 @@ protected:
 
     bool CheckX2PerGroup(const gert::Shape& scaleShape, const gert::Shape& x2Shape) const;
 
+    // Dtype-time gate for the FLOAT X2 Per-Group scale: mirrors the shape half of
+    // QuantBatchMatmulV3TilingBase::IsX2PerGroupScale, which cannot be reused here because
+    // kSize/nSize are parsed later in AnalyzeInputs.
+    bool IsX2PerGroupScaleShape() const;
+
     bool CheckShapeInRangeForOptionalInputs(const gert::StorageShape* biasShape,
                                             const gert::StorageShape* offsetShape) const;
     bool CheckBias(const gert::StorageShape* biasShape) const;

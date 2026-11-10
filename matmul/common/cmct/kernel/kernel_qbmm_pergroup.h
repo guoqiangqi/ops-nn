@@ -226,7 +226,7 @@ private:
         }
         for (uint64_t firstGroup = 0UL; firstGroup < groupCount_; firstGroup += groupsPerBatch) {
             const bool hasSecond = groupsPerBatch > 1UL && firstGroup + 1UL < groupCount_;
-            aiv.ProcessGroupResults(firstGroup, hasSecond, tile.actualM, tile.actualN);
+            aiv.ProcessGroupResults(firstGroup, hasSecond, tile);
             const uint64_t refillEnd = Cmct::Gemm::Min<uint64_t>(groupCount_, produceGroup + groupsPerBatch);
             // FIX waits for Vector's credit before overwriting the refilled batch.
             for (; produceGroup < refillEnd; ++produceGroup) {
@@ -237,7 +237,8 @@ private:
 
     __aicore__ inline void RunGroupMmad(BlockEpilogue& aiv, const TileParams& tile, uint64_t group, uint64_t groupSizeK)
     {
-        // VDEQF16 remains per group even when Vector reduces a pair.
+        // The group result stays per group (VDEQF16 dequant or verbatim int32 copy) even when
+        // Vector reduces a pair.
         const uint32_t groupK = GetGroupKSize(group, groupSizeK);
         mmadOp_(tile, group, groupK);
         mmadOp_.FixGroupResult(tile, group, aiv.GetGroupResultTensor(group));

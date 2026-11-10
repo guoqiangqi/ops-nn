@@ -67,12 +67,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                                               ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(),
                                               "the dtype of offset must be FLOAT"),
         return false);
-    // scale supports UINT64 and INT64 only.
+    // scale supports UINT64 and INT64; FLOAT is reserved for the X2 Per-Group shape, which is
+    // re-validated (with the group attribute) in CheckX2PerGroup after mode inference.
     OP_TILING_CHECK(
-        !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64),
+        !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64 ||
+          (inputParams_.scaleDtype == ge::DT_FLOAT && IsX2PerGroupScaleShape())),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "scale",
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                                              "the dtype of scale must be UINT64/INT64"),
+                                              "the dtype of scale must be UINT64/INT64 (FLOAT only for X2 Per-Group)"),
         return false);
     // Dtype checking precedes quantization-mode inference, so use the parsed group attribute here.
     // Common dtype checks above apply to both routes; only X2 optional dtypes differ.
@@ -240,6 +242,38 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::ExtraInputCheck() const
     return true;
 }
 
+bool QuantBatchMatmulV3Checker4MmadS8S4::IsX2PerGroupScaleShape() const
+{
+    if (inputParams_.groupSizeK == 0UL || inputParams_.aDtype != ge::DT_INT8 ||
+        (inputParams_.bDtype != ge::DT_INT8 && inputParams_.bDtype != ge::DT_INT4)) {
+        return false;
+    }
+    auto* x1ShapePtr = context_->GetInputShape(GetX1Idx());
+    auto* x2ShapePtr = context_->GetInputShape(GetX2Idx());
+    auto* scaleShapePtr = context_->GetInputShape(GetScaleIdx());
+    if (x1ShapePtr == nullptr || x2ShapePtr == nullptr || scaleShapePtr == nullptr) {
+        return false;
+    }
+    const auto& x1Shape = x1ShapePtr->GetOriginShape();
+    const auto& x2Shape = x2ShapePtr->GetOriginShape();
+    const auto& scaleShape = scaleShapePtr->GetOriginShape();
+    const size_t x1Len = x1Shape.GetDimNum();
+    const size_t x2Len = x2Shape.GetDimNum();
+    const size_t scaleLen = scaleShape.GetDimNum();
+    if (x1Len < X2_PERGROUP_SCALE_MIN_RANK || x2Len < X2_PERGROUP_SCALE_MIN_RANK ||
+        scaleLen < X2_PERGROUP_SCALE_MIN_RANK) {
+        return false;
+    }
+    // Mirror AnalyzeInputs' axis parsing so the gate matches the later mode inference.
+    const auto kSize = static_cast<uint64_t>(inputParams_.transA ? x1Shape.GetDim(x1Len - LAST_SECOND_DIM_INDEX) :
+                                                                   x1Shape.GetDim(x1Len - LAST_FIRST_DIM_INDEX));
+    const auto nSize = static_cast<uint64_t>(inputParams_.transB ? x2Shape.GetDim(x2Len - LAST_SECOND_DIM_INDEX) :
+                                                                   x2Shape.GetDim(x2Len - LAST_FIRST_DIM_INDEX));
+    const uint64_t groupCnt = (kSize + inputParams_.groupSizeK - 1UL) / inputParams_.groupSizeK;
+    return static_cast<uint64_t>(scaleShape.GetDim(scaleLen - LAST_SECOND_DIM_INDEX)) == groupCnt &&
+           static_cast<uint64_t>(scaleShape.GetDim(scaleLen - LAST_FIRST_DIM_INDEX)) == nSize;
+}
+
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scaleShape,
                                                          const gert::Shape& x2Shape) const
 {
@@ -271,7 +305,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                          X2PerGroupConfig::MIN_GROUP_SIZE, X2PerGroupConfig::MAX_GROUP_SIZE)
                 .c_str()),
         return false);
-    // PG dtypes: A=INT8, B=INT8/INT4, scale=UINT64, output=FLOAT16.
+    // PG dtypes: A=INT8, B=INT8/INT4, scale=UINT64 (FixPipe dequant) or FLOAT (AIV UB dequant),
+    // output=FLOAT16.
     OP_TILING_CHECK(
         inputParams_.cDtype != ge::DT_FLOAT16,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "output",
@@ -279,10 +314,10 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                                               "for X2 Per-Group, the dtype of output must be FLOAT16"),
         return false);
     OP_TILING_CHECK(
-        inputParams_.scaleDtype != ge::DT_UINT64,
+        !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_FLOAT),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "scale",
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                                              "for X2 Per-Group, the dtype of scale must be UINT64"),
+                                              "for X2 Per-Group, the dtype of scale must be UINT64/FLOAT"),
         return false);
     // Unlike ordinary S8S4, this PG path requires INT8 activations for both weight types.
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 ||
