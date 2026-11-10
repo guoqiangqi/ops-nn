@@ -31,8 +31,6 @@ extern "C" __global__ __aicore__ void grouped_situ_mx_quant(GM_ADDR x, GM_ADDR e
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(GroupedSituMxQuantTilingData);
     GET_TILING_DATA_WITH_STRUCT(GroupedSituMxQuantTilingData, tilingData, tiling);
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
-    (void)usrWorkspace;
     TPipe pipe;
 #if (__NPU_ARCH__ == 3510)
     // Save the caller's overflow mode; the per-row Compute sets saturation (0)
