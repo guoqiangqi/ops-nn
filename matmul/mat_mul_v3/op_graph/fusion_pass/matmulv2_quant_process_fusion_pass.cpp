@@ -55,7 +55,6 @@ bool IsUnknownDim(const int64_t dim) { return dim == ge::UNKNOWN_DIM || dim == g
 
 ge::Status MatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
 {
-    (void)passContext;
     OPS_LOG_I(kPassName, "[OPS_NN_MATMULV2_QUANT_PROCESS] pass invoked.");
     if (graph == nullptr || !graph->IsValid()) {
         return ge::GRAPH_NOT_CHANGED;
@@ -88,6 +87,17 @@ ge::Status MatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
             }
         }
         if (!fusionNodes.empty()) {
+            // Run 式 pass 需自行上报融合结果（GE/Baize 等测试框架依赖 fusion_result.json 判定命中）；
+            // ReportFusion 内部弱符号探测，UT 环境无实现时自动跳过
+            std::vector<ge::GNode> nodesBeforeFuse = {*quantInput.first, *dequantNode, *cubeNode};
+            std::vector<ge::GNode> nodesAfterFuse;
+            nodesAfterFuse.reserve(fusionNodes.size());
+            for (const auto& node : fusionNodes) {
+                if (node != nullptr) {
+                    nodesAfterFuse.emplace_back(*node);
+                }
+            }
+            ReportFusion(nodesBeforeFuse, nodesAfterFuse, passContext, kPassName);
             OPS_LOG_I(kPassName, "[OPS_NN_MATMULV2_QUANT_PROCESS] optimized MatMulV2 quant chain.");
         }
         changed = changed || !fusionNodes.empty();
