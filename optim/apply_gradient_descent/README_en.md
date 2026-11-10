@@ -53,7 +53,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>alpha</td>
       <td>Input</td>
-      <td>The learning rate, which controls the step size of parameter updates, alpha in the formula.</td>
+      <td>The scalar learning rate that controls the step size of parameter updates (alpha in the formula). The Proto definition specifies alpha as a scalar; the invocation example uses a single-element shape [1].</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
