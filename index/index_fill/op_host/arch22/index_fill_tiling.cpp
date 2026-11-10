@@ -237,12 +237,21 @@ void IndexFillTilingOp::Init()
 static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling for IndexFill start.");
-    auto dtype = context->GetInputDesc(0)->GetDataType();
-    auto rank = context->GetInputShape(0)->GetStorageShape().GetDimNum();
-    auto axis = *(context->GetAttrs()->GetAttrPointer<int64_t>(0));
+    const auto* inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    const auto* inputShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const auto* axisPtr = attrs->GetAttrPointer<int64_t>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, axisPtr);
+
+    const auto dtype = inputDesc->GetDataType();
+    const int64_t rank = inputShape->GetStorageShape().GetDimNum();
+    const int64_t axis = *axisPtr >= 0 ? *axisPtr : *axisPtr + rank;
     const bool needsNonTailAxis = dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 ||
                                   dtype == ge::DT_INT8 || dtype == ge::DT_DOUBLE;
-    if (needsNonTailAxis && rank > 1 && (axis == -1 || axis == static_cast<int64_t>(rank) - 1)) {
+    if (needsNonTailAxis && rank > 1 && axis == rank - 1) {
         OP_LOGE(context->GetNodeName(),
                 "IndexFill requires a non-tail dim for 1-byte and 8-byte inputs with rank greater than 1. "
                 "Use aclnnIndexFill or aclnnInplaceIndexFill for tail-axis filling.");
