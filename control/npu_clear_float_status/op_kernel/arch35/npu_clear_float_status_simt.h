@@ -25,8 +25,8 @@ namespace NsNpuClearFloatStatus {
 using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 128;
-constexpr int32_t OUTPUT_SIZE = 8;      // 输出元素数（固定 8 个 float32）
-constexpr int32_t VEC_DUP_SIZE = 38400; // vector_dup Tensor 元素数（float16[38400]）
+constexpr int32_t OUTPUT_SIZE = 8; // 输出元素数（固定 8 个 float32）
+// VEC_DUP_SIZE 由 npu_clear_float_status_tiling_data.h 提供（Host/Kernel 共享单一来源）
 
 // SIMT VF: 写 totalElements 个零值到输出 GM (Grid-Stride 循环)
 // 由于 totalElements=8 远小于 blockDim*gridDim，实际仅 core 0 前 8 线程
@@ -73,10 +73,13 @@ __aicore__ inline void Process(GM_ADDR addr, GM_ADDR data, const NPUClearFloatSt
         Duplicate(dataUbInput, static_cast<half>(DUP_START_VAL + i), VEC_DUP_SIZE);
     }
 
-    // SIMT VF 写 8 个 float32 零值到输出 GM
-    // SIMT VF 写 GM 后框架自动保证 cache 一致性，无需显式 DataCacheCleanAndInvalid
+    // SIMT VF 写 8 个 float32 零值到输出 GM：仅由 block 0 执行，避免多核并发写同一输出。
+    // vector_dup 触发向量计算单元清状态仍由每个核执行（清各自核的溢出状态寄存器），
+    // 但输出写回只需单一核负责。SIMT VF 写 GM 后框架自动保证 cache 一致性。
     __gm__ T* outputGm = reinterpret_cast<__gm__ T*>(data);
-    asc_vf_call<OpNPUClearFloatStatusSimt<T>>(dim3(THREAD_NUM), OUTPUT_SIZE, outputGm);
+    if (GetBlockIdx() == 0) {
+        asc_vf_call<OpNPUClearFloatStatusSimt<T>>(dim3(THREAD_NUM), OUTPUT_SIZE, outputGm);
+    }
 }
 
 } // namespace NsNpuClearFloatStatus

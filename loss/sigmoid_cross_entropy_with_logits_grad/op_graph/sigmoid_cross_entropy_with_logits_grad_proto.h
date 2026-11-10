@@ -30,7 +30,7 @@ namespace ge {
 * @li target: An ND tensor of type float16, float32, bfloat16, specifying the target value.
 *     Shape must be the same as predict.
 * @li dout: An ND tensor of type float16, float32, bfloat16, specifying the dout value.
-*     Shape needs to satisfy the broadcast relationship with predict. \n
+*     Shape must have the same element count (shape size) as predict; broadcasting is not supported. \n
 
 * @par Outputs:
 * gradient: An ND tensor with the same shape and type as "predict". \n
