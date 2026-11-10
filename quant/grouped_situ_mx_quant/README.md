@@ -15,9 +15,10 @@
 
 - x 末维必须为正偶数；beta > 0，alpha > 0（校验口径与 recipes 原版一致：不拒空 Tensor、
   无 EPR 上限校验）；
+- EPR = x.shape[-1]/2 不可超过 3072（整行 chunk 容量，tiling 强制校验拒收）；
 - recipes 上游场景假设（未强制校验，见 `op_kernel/arch35/grouped_situ_mx_quant_base.h`
-  KNOWN LIMITATIONS）：128 ≤ EPR ≤ 3072 且 EPR%32==0——EPR<128 时 mxscale 静默丢失、
-  EPR>3072 时整行 CopyIn 越界，均沿用原算子行为；
+  KNOWN LIMITATIONS）：EPR ≥ 128 且 EPR%32==0——EPR<128 时 mxscale 静默丢失、
+  EPR%32≠0 时尾组垃圾，沿用原算子行为；
 - 平台：ascend950（arch35 Regbase）。
 
 ## 接口

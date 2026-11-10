@@ -211,6 +211,21 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::CalculateTiling()
     totalElements_ = inputInfo_.totalRows * epr_;
     chunkElements_ = std::min(epr_, MAX_TILE_COLS);
 
+    // The kernel CopyIn moves the whole row (epr*2 elements) into a chunk-sized
+    // buffer — chunk_ == epr_ is the kernel's own assumption (see CopyIn in the
+    // ported base.h). An EPR beyond MAX_TILE_COLS therefore overruns UB
+    // (onboard-found: EPR=4096 yields ~98% wrong y via UB trampling). recipes
+    // never guards this: its UB budget check uses the clamped chunk, so it can
+    // never fire beyond the cap. Guard here per owner decision (fix-forward of
+    // the upstream granularity bug, the single deliberate deviation from the
+    // recipes tiling).
+    OP_CHECK_IF((epr_ > MAX_TILE_COLS),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
+                    ("EPR (x last dim / 2) must not exceed " + std::to_string(MAX_TILE_COLS) +
+                     " (whole-row chunk cap), but got " + std::to_string(epr_) + ".")),
+                return ge::GRAPH_FAILED);
+
     // e8m0 scales per row: ceil(EPR/32) groups, rounded up to even (interleaved layout)
     int64_t groupCount = (epr_ + QUANT_BLOCK_SIZE - 1) / QUANT_BLOCK_SIZE;
     scaleColNum_ = (groupCount + 1) / 2 * 2;
