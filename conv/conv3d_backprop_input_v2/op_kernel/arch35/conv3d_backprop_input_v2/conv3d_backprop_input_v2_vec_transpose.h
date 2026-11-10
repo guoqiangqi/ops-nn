@@ -76,10 +76,10 @@ protected:
             dkhkwkAlign_ = dkhkwkSizeAlign_ >> 1; // 1：filterType is 16bit, sizeof(16bit)=4=2^1
         }
         totalCnt_ = static_cast<uint64_t>(cout_) * static_cast<uint64_t>(cin1_); // 一共处理多少个cin0_*dkhkwk_
-        if (totalCnt_ < tilingData.coreNum * MULTIPLE_AIV_TO_AIC) {              // vec视角
+        if (totalCnt_ < GetBlockNum() * MULTIPLE_AIV_TO_AIC) {                   // vec视角
             usedCoreNum_ = (totalCnt_ + 1) >> 1;                                 // cube视角
         } else {
-            usedCoreNum_ = static_cast<uint32_t>(tilingData.coreNum);
+            usedCoreNum_ = GetBlockNum();
         }
         calBlockRound_ = totalCnt_ / (usedCoreNum_ * MULTIPLE_AIV_TO_AIC);
         tailBlockCnt_ = this->totalCnt_ - this->calBlockRound_ * (this->usedCoreNum_ * MULTIPLE_AIV_TO_AIC);
