@@ -43,10 +43,10 @@ namespace ge {
 * float16, float32, and the data type must be the same as "x". Supports empty Tensor.
 * The format support ND. The shape must be the same as "x".
 *@li clamp_min_mask: A Tensor of the lower-bound mask, value 1.0 (x >= clip_min) or 0.0.
-* Must be one of the following types: bool, float16, float32. Supports empty Tensor.
+* Must be one of the following types: float16, float32. Supports empty Tensor.
 * The format support ND. The shape must be the same as "y".
 *@li clamp_max_mask: A Tensor of the upper-bound mask, value 1.0 (x <= clip_max) or 0.0.
-* Must be one of the following types: bool, float16, float32. Supports empty Tensor.
+* Must be one of the following types: float16, float32. Supports empty Tensor.
 * The format support ND. The shape must be the same as "y".
 *@li x_clamped_loss: A Tensor of the clamp loss. Must be one of the following types:
 * float16, float32. Supports empty Tensor. The format support ND. The shape must be
@@ -62,8 +62,8 @@ REG_OP(ActsULQ)
     .INPUT(clamp_min, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(clamp_max, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(clamp_min_mask, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(clamp_max_mask, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(clamp_min_mask, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(clamp_max_mask, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(x_clamped_loss, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(fixed_min, Bool, false)
     .ATTR(num_bits, Int, 8)
