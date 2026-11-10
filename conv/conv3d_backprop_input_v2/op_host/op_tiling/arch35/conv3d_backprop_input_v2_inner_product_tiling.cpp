@@ -1910,7 +1910,31 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateMaxBaseM(uint32_t baseN)
     if (IsSocVersionFuse(context_) && tilingRunInfo_.enableSplitKernelFlag) {
         return Ops::Base::CeilDiv(USE_UB_SIZE, baseN);
     }
-    return baseN <= tilingRunInfo_.n0 ? BASIC_BLOCK_SIZE_512 : MAX_BASE_MN;
+    if (baseN <= tilingRunInfo_.n0) {
+        // 海量M + 小N(in) 标量长杆: 放宽 baseM 的 512 上限, 减少 M 块数以缓解标量开销
+        if (IsHugeMTinyNBaseMExpand()) {
+            return MAX_BASE_MN;
+        }
+        return BASIC_BLOCK_SIZE_512;
+    }
+    return MAX_BASE_MN;
+}
+
+bool Conv3DDXV2InnerProductTiling::IsHugeMTinyNBaseMExpand() const
+{
+    // 仅在纯 InnerProduct 主路径触发, 其余路径/形状返回 false, 保持原 512 行为
+    if (tilingRunInfo_.enableSplitKernelFlag) { // 非 Pure InnerProduct (KernelSplit/SmallKernel) 不处理
+        return false;
+    }
+    // 小N: cin 对齐后仍只有单 n0 块 (决定 baseN == n0, 原 512 cap 的触发条件)
+    if (static_cast<uint64_t>(runInfo_.dedx_cin) > tilingRunInfo_.n0) {
+        return false;
+    }
+    // 海量M: 默认 baseM=512 时 M 块数远超核数, 标量长杆才会形成
+    const uint64_t hwi = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    const uint64_t hugeMThreshold = static_cast<uint64_t>(BASIC_BLOCK_SIZE_512) * HUGE_M_MIN_BLOCK_PER_CORE *
+                                    static_cast<uint64_t>(coreNum_);
+    return hwi >= hugeMThreshold;
 }
 
 void Conv3DDXV2InnerProductTiling::AdjustBaseMWhenSmallN(uint32_t& baseM, uint32_t baseN,
