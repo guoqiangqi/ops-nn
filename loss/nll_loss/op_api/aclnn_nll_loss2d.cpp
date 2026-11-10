@@ -146,17 +146,20 @@ static bool CheckShape2D(const aclTensor* self, const aclTensor* target, const a
     if (reduction == 0) {
         OP_CHECK_SHAPE_NOT_EQUAL(out, target, return false);
     } else {
-        OP_CHECK(out->Numel() == 1,
+        OP_CHECK(out->GetViewShape().GetDimNum() == 1 && out->GetViewShape().GetDim(0) == 1,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of out tensor should be [1], but current is %s.",
                          op::ToString(out->GetViewShape()).GetString()),
                  return false);
     }
 
-    OP_CHECK(totalWeightOut->Numel() == 1,
+    OP_CHECK(totalWeightOut->GetViewShape().GetDimNum() == 1 && totalWeightOut->GetViewShape().GetDim(0) == 1,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of totalWeightOut tensor should be [1], but current is %s.",
                      op::ToString(totalWeightOut->GetViewShape()).GetString()),
              return false);
 
+    // When C == 0 every non-ignore target is out of bounds. The target values live on device and cannot be
+    // inspected here, so any non-empty target is rejected, including an all-ignore one (which ATen accepts).
+    // Keep this consistent with aclnnNLLLoss' 1D entry, which applies the same guard.
     if (self->IsEmpty() && nClasses == 0 && target->GetViewShape().GetShapeSize() > 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target is out of bounds");
         return false;
