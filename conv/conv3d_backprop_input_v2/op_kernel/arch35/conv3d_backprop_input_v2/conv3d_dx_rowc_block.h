@@ -22,6 +22,9 @@ namespace AscendC {
 constexpr uint8_t LOOP_DNM = 1;
 constexpr uint8_t LOOP_DMN = 2;
 constexpr uint8_t LOOP_MDN = 3;
+constexpr uint8_t LOOP_NMD = 4; // P1-2c：n 最外、m 最快，同波次相邻核共享同一 n 的 B
+// P1-3c：tiling data 中 coreBegin[] 的容量（与 host 端一致）
+constexpr uint32_t CORE_BEGIN_CAP = 68;
 static constexpr uint8_t SYNC_MODE2 = 2;
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 constexpr int BLOCK_CUBE_ALIGN_BITS = 4;
@@ -211,6 +214,12 @@ protected:
     __aicore__ inline void InitBasicBlockLoopDirect()
     {
         const auto* tiling = this->tiling_;
+        // P1-2c：reserved[1] 为任务序开关（0=auto, 1=强制 LOOP_NMD, 2=legacy 四分支）
+        const uint8_t ov = tiling->reserved[1];
+        if (ov == 1) {
+            this->loopDirect_ = LOOP_NMD;
+            return;
+        }
         // 1.Kernel>1时右矩阵格式转换Bound,有效带宽不到1T,先沿着N走位;Kerenel=1沿着窄的方向走位
         // 2.M方向尽可能按照滑窗叠加的方向来分基本块，优先复用D的滑窗OverLap, 其次时H滑窗在L1边界的叠加
         if (tiling->dk > 1) {
@@ -221,6 +230,11 @@ protected:
             this->loopDirect_ = LOOP_DMN;
         } else {
             this->loopDirect_ = LOOP_DNM;
+        }
+        // auto：同波次共享 B 的条件（group==1 是 L2 收益成立的前提）
+        if (ov == 0 && tiling->group == 1 && this->nCnt_ > 1 &&
+            this->mCnt_ * this->dinCnt_ >= static_cast<uint64_t>(GetBlockNum())) {
+            this->loopDirect_ = LOOP_NMD;
         }
     }
 
@@ -270,6 +284,18 @@ protected:
             }
             this->nCoreIdx_ = basicBlockIdx / this->mCnt_;
             basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
+            this->mCoreIdx_ = basicBlockIdx;
+        } else if (this->loopDirect_ == LOOP_NMD) {
+            // n 最外、din 次、m 最快
+            const uint64_t dmCnt = this->dinCnt_ * this->mCnt_;
+            this->nCoreIdx_ = basicBlockIdx / dmCnt;
+            basicBlockIdx -= this->nCoreIdx_ * dmCnt;
+            if (this->dinCnt_ > 1) {
+                this->dCoreIdx_ = basicBlockIdx / this->mCnt_;
+                basicBlockIdx -= this->dCoreIdx_ * this->mCnt_;
+            } else {
+                this->dCoreIdx_ = 0;
+            }
             this->mCoreIdx_ = basicBlockIdx;
         }
     }
@@ -359,81 +385,118 @@ protected:
         this->fullLoadBiasFlag_ = false;
     }
 
-    __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
+    // P1-2b：按 (batch, group, n) 计算 B1 身份，用于跨基本块驻留门控
+    __aicore__ inline void PrepareB1Residency()
     {
-        bool firstloadbias = false;
-        uint64_t basicIdx = blockIdx;
+        const bool p12Eligible = (b1Condition == TPL_GM_TO_L1) && (this->singleShapeDin_ > 1) &&
+                                 (this->tiling_->enableFullLoad == 0) && (this->tiling_->bl1Pbuffer == 1) &&
+                                 this->dedx_.ctx.isB1FullLoadFlag_;
+        this->dedx_.ctx.p12ResidentActive_ = p12Eligible ? 1 : 0;
+        if (p12Eligible) {
+            this->dedx_.ctx.b1CurrentKey_ =
+                ((static_cast<uint64_t>(this->batchCoreIdx_) * static_cast<uint64_t>(this->tiling_->group) +
+                  static_cast<uint64_t>(this->groupCoreIdx_)) *
+                     this->nCnt_ +
+                 this->nCoreIdx_);
+        }
+    }
 
+    __aicore__ inline bool CalOneBasicBlock(uint64_t basicIdx, bool waitVecTrans, bool& firstloadbias)
+    {
         const auto* tiling = this->tiling_;
         const uint32_t group = tiling->group;
         const uint64_t singleCoreM = tiling->singleCoreM;
         const uint32_t singleCoreCin = tiling->singleCoreCin;
 
-        for (uint64_t j = 0; j < this->calRound_; ++j) {
-            this->CalBasicBlockIdx(basicIdx);
-            basicIdx += blockNum;
+        this->CalBasicBlockIdx(basicIdx);
 
-            uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
-            uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
-            uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
-            uint64_t coutCoreUse = this->singleShapeK_;
-            if (unlikely(group > 1)) {
-                coutCoreUse = (this->groupCoreIdx_ == (group - 1)) ? this->coutGroupTail_ : coutCoreUse;
-                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (group - 1))) {
-                    if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
-                        nCoreUse = this->nGroupCoreTail_;
-                    } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
-                        continue;
-                    }
+        uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+        uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
+        uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
+        uint64_t coutCoreUse = this->singleShapeK_;
+        if (unlikely(group > 1)) {
+            coutCoreUse = (this->groupCoreIdx_ == (group - 1)) ? this->coutGroupTail_ : coutCoreUse;
+            if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (group - 1))) {
+                if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
+                    nCoreUse = this->nGroupCoreTail_;
+                } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
+                    return false;
                 }
             }
-            this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
-            this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
-            this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * singleCoreM,
-                                    this->nCoreIdx_ * singleCoreCin, 0);
-            this->CalBasicBlockOffset();
-            this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
-            this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+        }
+        this->PrepareB1Residency();
+        this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
+        this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
+        this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * singleCoreM,
+                                this->nCoreIdx_ * singleCoreCin, 0);
+        this->CalBasicBlockOffset();
+        this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+        this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
 
-            this->CheckFullLoadEnable();
+        this->CheckFullLoadEnable();
 
-            if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                this->dedx_.SetScale(this->scale0Gm_[this->offsetScale_]);
-            }
+        if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            this->dedx_.SetScale(this->scale0Gm_[this->offsetScale_]);
+        }
 #ifdef DTYPE_Y1
-            if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (this->hasSecondOutput_) {
-                    this->dedx_.SetScale1(this->scale1Gm_[this->offsetScale_]);
-                }
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (this->hasSecondOutput_) {
+                this->dedx_.SetScale1(this->scale1Gm_[this->offsetScale_]);
             }
+        }
 #endif
 
-            if (j == 0) {
-                this->CrossCoreWaitVecTrans();
-            }
+        if (waitVecTrans) {
+            this->CrossCoreWaitVecTrans();
+        }
 
-            if (unlikely(this->hasBias_)) {
-                this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
-                this->IterateAllForBias(firstloadbias);
+        if (unlikely(this->hasBias_)) {
+            this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
+            this->IterateAllForBias(firstloadbias);
+        } else {
+#ifdef DTYPE_Y1
+            if (this->hasSecondOutput_) {
+                this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0, false, false);
             } else {
-#ifdef DTYPE_Y1
-                if (this->hasSecondOutput_) {
-                    this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0, false, false);
-                } else {
 #endif
-                    this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
+                this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
 #ifdef DTYPE_Y1
-                }
-#endif
             }
+#endif
+        }
+        return true;
+    }
+
+    __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
+    {
+        bool firstloadbias = false;
+        const auto* tiling = this->tiling_;
+        // P1-3c：balanceMode(reserved[2])==1 时按 coreBegin[] 连续区间遍历，循环体一行不改
+        if (tiling->reserved[2] == 1) {
+            if (unlikely(blockIdx + 1 >= CORE_BEGIN_CAP)) {
+                return;
+            }
+            const uint64_t begin = static_cast<uint64_t>(tiling->coreBegin[blockIdx]);
+            const uint64_t end = static_cast<uint64_t>(tiling->coreBegin[blockIdx + 1]);
+            bool first = true;
+            for (uint64_t idx = begin; idx < end; ++idx) {
+                (void)CalOneBasicBlock(idx, first, firstloadbias);
+                first = false;
+            }
+            return;
+        }
+        uint64_t basicIdx = blockIdx;
+        for (uint64_t j = 0; j < this->calRound_; ++j) {
+            (void)CalOneBasicBlock(basicIdx, j == 0, firstloadbias);
+            basicIdx += blockNum;
         }
     }
 
     __aicore__ inline void CalBasicBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();
-        // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
-        if (blockIdx < this->tailCnt_) {
+        // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮；balanceMode 下任务量已由 coreBegin 定死
+        if (this->tiling_->reserved[2] != 1 && blockIdx < this->tailCnt_) {
             ++this->calRound_;
         }
 

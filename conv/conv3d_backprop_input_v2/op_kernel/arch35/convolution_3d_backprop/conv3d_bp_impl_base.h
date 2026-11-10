@@ -152,6 +152,10 @@ public:
         DEFINE_STUCT_FIELD(bool, isLoadB1_);
         DEFINE_STUCT_FIELD(bool, isFreeA1_);
         DEFINE_STUCT_FIELD(bool, isFreeB1_);
+        // P1-2b：B1 跨基本块驻留（仅当 B 全载进单个 L1 buffer 时生效）
+        DEFINE_STUCT_FIELD(uint8_t, p12ResidentActive_);
+        DEFINE_STUCT_FIELD(uint64_t, b1ResidentKey_);
+        DEFINE_STUCT_FIELD(uint64_t, b1CurrentKey_);
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
         DEFINE_STUCT_FIELD(bool, hasBias_);
