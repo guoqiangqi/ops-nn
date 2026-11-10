@@ -58,6 +58,14 @@ endif()
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OPS_NN_CXX_FLAGS}")
 message(STATUS "compile option:${CMAKE_CXX_FLAGS}")
 
+if(NOT DEFINED TOP_DIR)
+  get_filename_component(_ops_pkg_top_dir "${CMAKE_CURRENT_SOURCE_DIR}/../.." REALPATH )
+  if(EXISTS "${_ops_pkg_top_dir}/metadef" OR EXISTS "${_ops_pkg_top_dir}/ops-base")
+    set(TOP_DIR "${_ops_pkg_top_dir}")
+    message(STATUS "TOP_DIR is set to ${TOP_DIR}")
+  endif()
+endif()
+
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   if(EXISTS "${ASCEND_CANN_PACKAGE_PATH}/${SYSTEM_PREFIX}/tikcpp/ascendc_kernel_cmake")
     find_package(ASC REQUIRED HINTS ${ASCEND_CANN_PACKAGE_PATH}/${SYSTEM_PREFIX}/tikcpp/ascendc_kernel_cmake)
@@ -83,6 +91,22 @@ find_package(securec MODULE)
 find_package(OPBASE MODULE REQUIRED)
 find_package(platform MODULE REQUIRED)
 find_package(metadef MODULE REQUIRED)
+
+if(ENABLE_OP_KERNEL)
+  list(APPEND METADEF_INCLUDE_DIRS
+  ${TOP_DIR}/metadef/inc
+  ${TOP_DIR}/metadef/inc/external/asc
+  ${TOP_DIR}/air/inc/graph_metadef/external
+  )
+endif()
+if(ENABLE_OP_KERNEL AND NOT TARGET rt2_registry_static)
+  foreach(_metadef_lib exe_graph register app_registry rt2_registry rt2_registry_static)
+    if(NOT TARGET ${_metadef_lib})
+      add_library(${_metadef_lib} INTERFACE)
+    endif()
+  endforeach()
+endif()
+
 find_package(mmpa MODULE REQUIRED)
 find_package(runtime MODULE REQUIRED)
 find_package(nnopbase MODULE REQUIRED)

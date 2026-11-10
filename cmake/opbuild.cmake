@@ -41,6 +41,9 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   if(DEFINED OPBASE_SOURCE_PATH AND EXISTS ${OPBASE_SOURCE_PATH}/include)
     list(APPEND OPBUILD_COMPILE_OPTS "-I${OPBASE_SOURCE_PATH}/include")
   endif()
+  if(ENABLE_OP_KERNEL AND EXISTS "${TOP_DIR}/air/inc/graph_metadef/external")
+    list(APPEND OPBUILD_COMPILE_OPTS "-I${TOP_DIR}/air/inc/graph_metadef/external")
+  endif()
   # opbuild_gen_aclnn/opbuild_gen_aclnnInner/opbuild_gen_aclnnExc
   if(module_sources AND ENABLE_GEN_ACLNN)
     if (module_sources)
