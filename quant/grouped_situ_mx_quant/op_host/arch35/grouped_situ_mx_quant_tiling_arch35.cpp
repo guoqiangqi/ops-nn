@@ -1,0 +1,423 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file grouped_situ_mx_quant_tiling_arch35.cpp
+ * \brief Tiling implementation for GroupedSituMxQuant, ported from
+ *        cann-recipes-infer (recipes caliber + ops-nn error reporting style).
+ */
+
+#include "grouped_situ_mx_quant_tiling_arch35.h"
+
+#include <cmath>
+#include <sstream>
+#include "platform/platform_info.h"
+#include "op_host/tiling_util.h"
+#include "util/math_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+using namespace std;
+using namespace ge;
+using namespace AscendC;
+
+namespace optiling {
+// ==================== Constants ====================
+constexpr int64_t INDEX_ATTR_BETA = 0;
+constexpr int64_t INDEX_ATTR_ALPHA = 1;
+constexpr int64_t INDEX_ATTR_HIGH_PRECISION = 2;
+
+constexpr int64_t INDEX_INPUT_EXPERT_TOKENS = 1;
+
+// Whole-row chunk: min(EPR, 3072). 3072 = 96 * 32 keeps the quant group (32)
+// boundaries aligned to the chunk. The kernel CopyIn moves the whole row into a
+// chunk-sized buffer, so EPR must not exceed this cap (onboard-found overrun).
+constexpr int64_t MAX_TILE_COLS = 3072;
+constexpr int64_t QUANT_BLOCK_SIZE = 32;
+// Per activation element (one gate/up column) UB budget, T is 2 bytes:
+//   gate+up in-queue (double buf): 2*2*2 = 8
+//   activation staging (bf16/fp16): 2
+//   y fp8 out-queue (double buf): 1*2 = 2
+//   maxExp/recipScale/scale per group amortized: < 1
+// -> ~13 B/elem, well under UB. Reserve 16 for headroom.
+constexpr int64_t BYTES_PER_ELEMENT = 16;
+constexpr int64_t UB_RESERVE_RATIO_NUM = 7;
+constexpr int64_t UB_RESERVE_RATIO_DEN = 8;
+
+const set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
+const set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E4M3FN};
+const set<ge::DataType> SCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
+const set<ge::DataType> EXPERT_TOKENS_DTYPE_SET = {ge::DT_INT64};
+
+// ==================== Helper Functions ====================
+template <typename T>
+static string Shape2String(const T& shape)
+{
+    ostringstream oss;
+    oss << "[";
+    if (shape.GetDimNum() > 0) {
+        for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
+            oss << shape.GetDim(i) << ", ";
+        }
+        oss << shape.GetDim(shape.GetDimNum() - 1);
+    }
+    oss << "]";
+    return oss.str();
+}
+
+// ==================== Class Methods ====================
+ge::graphStatus GroupedSituMxQuantRegbaseTiling::GetNpuInfo()
+{
+    OP_LOGD(context_->GetNodeName(), "GetNpuInfo begin.");
+    auto platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        // Fallback to the compile-time cached platform info (TilingPrepare), so
+        // that tiling still works when the SuperKernel JIT / tiling-sink path
+        // calls with a null runtime PlatformInfo (recipes caliber).
+        const auto* compileInfo = context_->GetCompileInfo<GroupedSituMxQuantCompileInfo>();
+        if (compileInfo != nullptr && compileInfo->totalCoreNum > 0 && compileInfo->ubSize > 0) {
+            compileInfo_.totalCoreNum = compileInfo->totalCoreNum;
+            compileInfo_.ubSize = compileInfo->ubSize;
+            OP_LOGI(context_->GetNodeName(), "GetNpuInfo uses compile-time cached info: totalCoreNum=%ld, ubSize=%ld",
+                    compileInfo_.totalCoreNum, compileInfo_.ubSize);
+            return ge::GRAPH_SUCCESS;
+        }
+        const std::string msgOpName = std::string(((context_) == nullptr || (context_)->GetNodeName() == nullptr ?
+                                                       "grouped_situ_mx_quant" :
+                                                       (context_)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object platformInfo is unavailable; check the operator registration "
+                               "and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
+                                                         "the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo_.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    if ((compileInfo_.totalCoreNum <= 0)) {
+        const std::string msgOpName = (context_ == nullptr || context_->GetNodeName() == nullptr ?
+                                           "grouped_situ_mx_quant" :
+                                           context_->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "Failed to get core num.");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), "Failed to get core num."}));
+        return ge::GRAPH_FAILED;
+    };
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    compileInfo_.ubSize = static_cast<int64_t>(ubSize);
+    if ((compileInfo_.ubSize <= 0)) {
+        const std::string msgOpName = (context_ == nullptr || context_->GetNodeName() == nullptr ?
+                                           "grouped_situ_mx_quant" :
+                                           context_->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "Failed to get UB size.");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), "Failed to get UB size."}));
+        return ge::GRAPH_FAILED;
+    };
+    OP_LOGI(context_->GetNodeName(), "CompileInfo: totalCoreNum=%ld, ubSize=%ld", compileInfo_.totalCoreNum,
+            compileInfo_.ubSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GroupedSituMxQuantRegbaseTiling::ParseAttrs()
+{
+    auto* attrs = context_->GetAttrs();
+    if (attrs == nullptr) {
+        const std::string msgOpName = std::string(((context_) == nullptr || (context_)->GetNodeName() == nullptr ?
+                                                       "grouped_situ_mx_quant" :
+                                                       (context_)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(
+            msgOpName.c_str(), "%s",
+            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
+                                                         "operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
+
+    auto* attrBeta = attrs->GetAttrPointer<float>(INDEX_ATTR_BETA);
+    attrParam_.beta = (attrBeta != nullptr) ? *attrBeta : 1.0f;
+    OP_CHECK_IF((attrParam_.beta <= 0.0f),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "beta", std::to_string(attrParam_.beta),
+                    ("beta must be greater than 0, but got " + std::to_string(attrParam_.beta) + ".")),
+                return ge::GRAPH_FAILED);
+
+    auto* attrAlpha = attrs->GetAttrPointer<float>(INDEX_ATTR_ALPHA);
+    attrParam_.alpha = (attrAlpha != nullptr) ? *attrAlpha : 1.0f;
+    OP_CHECK_IF((attrParam_.alpha <= 0.0f),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "alpha", std::to_string(attrParam_.alpha),
+                    ("alpha must be greater than 0, but got " + std::to_string(attrParam_.alpha) + ".")),
+                return ge::GRAPH_FAILED);
+
+    auto* attrHighPrecision = attrs->GetAttrPointer<bool>(INDEX_ATTR_HIGH_PRECISION);
+    attrParam_.highPrecision = (attrHighPrecision != nullptr) ? *attrHighPrecision : false;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
+{
+    auto xDtype = context_->GetInputDesc(0)->GetDataType();
+    OP_CHECK_IF(
+        (INPUT_SUPPORT_DTYPE_SET.find(xDtype) == INPUT_SUPPORT_DTYPE_SET.end()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(static_cast<int>(xDtype)),
+                                              ("Input x dtype " + std::to_string(static_cast<int>(xDtype)) +
+                                               " is not supported. Only FLOAT16 and BFLOAT16 are supported.")),
+        return ge::GRAPH_FAILED);
+    inputInfo_.xDtype = xDtype;
+
+    auto xShape = context_->GetInputShape(0);
+    OP_CHECK_IF(xShape == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(
+                    ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "grouped_situ_mx_quant" :
+                                                                                     (context_)->GetNodeName()),
+                    "x"),
+                return ge::GRAPH_FAILED);
+    int64_t dimNum = static_cast<int64_t>(xShape->GetStorageShape().GetDimNum());
+    OP_LOGI(context_->GetNodeName(), "Input x shape = %s", Shape2String(xShape->GetStorageShape()).c_str());
+    int64_t xSize = xShape->GetStorageShape().GetShapeSize();
+    // recipes caliber: rank >= 1 (no upper cap), non-empty
+    OP_CHECK_IF((dimNum < 1 || xSize == 0),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(dimNum),
+                    ("rank of x must >= 1, but is " + std::to_string(dimNum) + ", and not support empty tensor")),
+                return ge::GRAPH_FAILED);
+
+    inputInfo_.dimNum = dimNum;
+    inputInfo_.lastDim = xShape->GetStorageShape().GetDim(dimNum - 1);
+    OP_CHECK_IF((inputInfo_.lastDim <= 0 || inputInfo_.lastDim % 2 != 0),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
+                    ("x last dim must be positive and even, but got " + std::to_string(inputInfo_.lastDim) + ".")),
+                return ge::GRAPH_FAILED);
+
+    // expert_tokens: length = expert count (values stay on device, kernel sums them)
+    auto expertTokensShape = context_->GetInputShape(INDEX_INPUT_EXPERT_TOKENS);
+    OP_CHECK_IF(expertTokensShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "expert_tokens"),
+                return ge::GRAPH_FAILED);
+    expertTokenCount_ = expertTokensShape->GetStorageShape().GetShapeSize();
+    OP_CHECK_IF((expertTokenCount_ <= 0),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "expert_tokens",
+                                                          std::to_string(expertTokenCount_),
+                                                          ("expert_tokens must be a non-empty int64 tensor, but got " +
+                                                           std::to_string(expertTokenCount_) + " elements.")),
+                return ge::GRAPH_FAILED);
+
+    // Collapse leading dims into totalRows (flattened total rows, may include padding tail)
+    int64_t totalRows = 1;
+    for (int64_t i = 0; i < dimNum - 1; i++) {
+        totalRows *= xShape->GetStorageShape().GetDim(i);
+    }
+    inputInfo_.totalRows = totalRows;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateOutput()
+{
+    auto yDtype = context_->GetOutputDesc(0)->GetDataType();
+    OP_CHECK_IF(
+        (Y_SUPPORT_DTYPE_SET.find(yDtype) == Y_SUPPORT_DTYPE_SET.end()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y", std::to_string(static_cast<int>(yDtype)),
+                                              ("Output y dtype " + std::to_string(static_cast<int>(yDtype)) +
+                                               " is not supported. Only FLOAT8_E4M3FN is supported.")),
+        return ge::GRAPH_FAILED);
+    outputInfo_.yDtype = yDtype;
+
+    auto mxscaleDtype = context_->GetOutputDesc(1)->GetDataType();
+    OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(mxscaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context_->GetNodeName(), "mxscale", std::to_string(static_cast<int>(mxscaleDtype)),
+                    ("Output mxscale dtype " + std::to_string(static_cast<int>(mxscaleDtype)) +
+                     " is not supported. Only FLOAT8_E8M0 is supported.")),
+                return ge::GRAPH_FAILED);
+    outputInfo_.mxscaleDtype = mxscaleDtype;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GroupedSituMxQuantRegbaseTiling::CalculateTiling()
+{
+    epr_ = inputInfo_.lastDim / 2;
+    totalElements_ = inputInfo_.totalRows * epr_;
+    chunkElements_ = std::min(epr_, MAX_TILE_COLS);
+
+    // The kernel CopyIn moves the whole row (epr*2 elements) into a chunk-sized
+    // buffer, so a larger EPR would overrun UB (onboard-found). recipes callers
+    // stay within the cap (MoE intermediate size <= 3072); fail fast here.
+    OP_CHECK_IF((epr_ > MAX_TILE_COLS),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
+                    ("EPR (x last dim / 2) must not exceed " + std::to_string(MAX_TILE_COLS) +
+                     " (whole-row chunk cap), but got " + std::to_string(epr_) + ".")),
+                return ge::GRAPH_FAILED);
+
+    // e8m0 scales per row: ceil(EPR/32) groups, rounded up to even (interleaved layout)
+    int64_t groupCount = (epr_ + QUANT_BLOCK_SIZE - 1) / QUANT_BLOCK_SIZE;
+    scaleColNum_ = (groupCount + 1) / 2 * 2;
+
+    // UB budget (recipes density ledger: ~13 B/elem, 16 reserved for headroom)
+    OP_CHECK_IF((compileInfo_.ubSize > 0 && chunkElements_ * BYTES_PER_ELEMENT >
+                                                compileInfo_.ubSize * UB_RESERVE_RATIO_NUM / UB_RESERVE_RATIO_DEN),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(chunkElements_),
+                    ("chunk UB budget exceeds available UB: chunk=" + std::to_string(chunkElements_) +
+                     " elements, budget=" + std::to_string(chunkElements_ * BYTES_PER_ELEMENT) + "B > ubSize*7/8=" +
+                     std::to_string(compileInfo_.ubSize * UB_RESERVE_RATIO_NUM / UB_RESERVE_RATIO_DEN) + "B.")),
+                return ge::GRAPH_FAILED);
+
+    // row-level core dispatch: blockDim = min(coreNum, totalRows)
+    blockDim_ = std::min(compileInfo_.totalCoreNum, inputInfo_.totalRows);
+    if (blockDim_ < 1) {
+        blockDim_ = 1;
+    }
+    OP_LOGI(context_->GetNodeName(),
+            "Tiling: totalRows=%ld, EPR=%ld, chunk=%ld, scaleColNum=%ld, expertTokenCount=%ld, "
+            "blockDim=%ld, highPrecision=%d",
+            inputInfo_.totalRows, epr_, chunkElements_, scaleColNum_, expertTokenCount_, blockDim_,
+            static_cast<int>(attrParam_.highPrecision));
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GroupedSituMxQuantRegbaseTiling::FillTilingData()
+{
+    tilingData_ = context_->GetTilingData<GroupedSituMxQuantTilingData>();
+    if (tilingData_ == nullptr) {
+        const std::string msgOpName = (context_ == nullptr || context_->GetNodeName() == nullptr ?
+                                           "grouped_situ_mx_quant" :
+                                           context_->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "get tilingdata ptr failed");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), "get tilingdata ptr failed"}));
+        return ge::GRAPH_FAILED;
+    };
+    if ((memset_s(tilingData_, sizeof(GroupedSituMxQuantTilingData), 0, sizeof(GroupedSituMxQuantTilingData)) != EOK)) {
+        const std::string msgOpName = (context_ == nullptr || context_->GetNodeName() == nullptr ?
+                                           "grouped_situ_mx_quant" :
+                                           context_->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "memset tilingData failed");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), "memset tilingData failed"}));
+        return ge::GRAPH_FAILED;
+    };
+
+    // recipes field names (kernel body references tiling_->xxx verbatim)
+    tilingData_->totalElements = totalElements_;
+    tilingData_->outputElementsPerRow = epr_;
+    tilingData_->expertTokenCount = expertTokenCount_;
+    tilingData_->chunkElements = chunkElements_;
+    tilingData_->beta = attrParam_.beta;
+    tilingData_->alpha = attrParam_.alpha;
+    tilingData_->highPrecision = attrParam_.highPrecision ? 1 : 0;
+    tilingData_->blockSize = static_cast<int32_t>(QUANT_BLOCK_SIZE);
+    tilingData_->scaleColNum = scaleColNum_;
+    return ge::GRAPH_SUCCESS;
+}
+
+void GroupedSituMxQuantRegbaseTiling::SetTilingKeyAndCore()
+{
+    // single-variant kernel (no TPL tiling key, recipes caliber: key stays 0)
+    context_->SetBlockDim(blockDim_);
+}
+
+void GroupedSituMxQuantRegbaseTiling::PrintTilingData() const
+{
+    OP_LOGI(context_->GetNodeName(),
+            "TilingData: totalElements=%ld, outputElementsPerRow=%ld, expertTokenCount=%ld, chunkElements=%ld, "
+            "beta=%f, alpha=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld",
+            tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->expertTokenCount,
+            tilingData_->chunkElements, tilingData_->beta, tilingData_->alpha, tilingData_->highPrecision,
+            tilingData_->blockSize, tilingData_->scaleColNum);
+}
+
+// ==================== Entry Functions ====================
+ge::graphStatus Tiling4GroupedSituMxQuant(gert::TilingContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do Tiling4GroupedSituMxQuant");
+    GroupedSituMxQuantRegbaseTiling tiling(context);
+
+    OP_CHECK_IF(tiling.GetNpuInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetNpuInfo failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.ParseAttrs() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ParseAttrs failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.ValidateInput() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ValidateInput failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.ValidateOutput() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ValidateOutput failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.CalculateTiling() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CalculateTiling failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.FillTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "FillTilingData failed"), return ge::GRAPH_FAILED);
+    tiling.SetTilingKeyAndCore();
+    tiling.PrintTilingData();
+
+    // Set workspace size; guard null PlatformInfo on the SuperKernel JIT /
+    // tiling-sink path (same fallback caliber as GetNpuInfo, recipes caliber).
+    auto* platformInfo = context->GetPlatformInfo();
+    size_t sysWorkspaceSize = 0;
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    }
+    size_t usrWorkspaceSize = 0;
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    if (currentWorkspace == nullptr) {
+        const std::string msgOpName = std::string(((context) == nullptr || (context)->GetNodeName() == nullptr ?
+                                                       "grouped_situ_mx_quant" :
+                                                       (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object currentWorkspace is unavailable; check the operator "
+                               "registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object currentWorkspace is unavailable; "
+                                                         "check the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
+    *currentWorkspace = usrWorkspaceSize + sysWorkspaceSize;
+
+    OP_LOGI(context->GetNodeName(), "End to do Tiling4GroupedSituMxQuant");
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus TilingPrepare4GroupedSituMxQuant(gert::TilingParseContext* context)
+{
+    // Cache platform info at compile time (recipes caliber) so that TilingFor*
+    // still works when the SuperKernel JIT / tiling-sink path calls GetNpuInfo
+    // with a null runtime PlatformInfo.
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto* compileInfo = context->GetCompiledInfo<GroupedSituMxQuantCompileInfo>();
+    OP_CHECK_IF(compileInfo == nullptr,
+                OP_LOGE_WITHOUT_REPORT("GroupedSituMxQuant", "%s", "Tiling parse compile info is null."),
+                return ge::GRAPH_FAILED);
+    auto* platformInfo = context->GetPlatformInfo();
+    OP_CHECK_IF(platformInfo == nullptr,
+                OP_LOGE_WITHOUT_REPORT("GroupedSituMxQuant", "%s", "Tiling parse platform info is null."),
+                return ge::GRAPH_FAILED);
+    platform_ascendc::PlatformAscendC platform(platformInfo);
+    compileInfo->totalCoreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
+    uint64_t ubSize = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    compileInfo->ubSize = static_cast<int64_t>(ubSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ==================== Registration ====================
+IMPL_OP_OPTILING(GroupedSituMxQuant)
+    .Tiling(Tiling4GroupedSituMxQuant)
+    .TilingParse<GroupedSituMxQuantCompileInfo>(TilingPrepare4GroupedSituMxQuant);
+
+} // namespace optiling
