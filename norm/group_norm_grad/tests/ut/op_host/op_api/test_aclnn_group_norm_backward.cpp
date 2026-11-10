@@ -16,6 +16,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 using namespace std;
@@ -450,7 +451,13 @@ TEST_F(l2_group_norm_backward_test, case_gamma_nullptr_normal)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    // Regbase平台：gamma为必选输入（接口文档未声明可选），nullptr直接报参数错误；
+    // 非Regbase平台保持既有行为（nullptr时内部填充全1），保证旧版本兼容。
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+    } else {
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
+    }
 }
 
 TEST_F(l2_group_norm_backward_test, case_gradinput_nullptr_normal)

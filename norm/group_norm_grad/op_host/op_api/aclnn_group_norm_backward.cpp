@@ -72,12 +72,18 @@ static const std::initializer_list<op::DataType> REGBASE_FP16_FP32_SUPPORT_LIST 
 static const std::initializer_list<op::DataType> REGBASE_BF16_FP32_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                    op::DataType::DT_BF16};
 
-static bool CheckNotNull(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd)
+static bool CheckNotNull(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd,
+                         const aclTensor* gamma)
 {
     OP_CHECK_NULL(gradOut, return false);
     OP_CHECK_NULL(input, return false);
     OP_CHECK_NULL(mean, return false);
     OP_CHECK_NULL(rstd, return false);
+    // Regbase平台：gamma为必选输入（接口文档未声明可选），空指针直接报错。
+    // 非Regbase平台保持既有行为（nullptr时内部填充全1），保证旧版本兼容。
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_NULL(gamma, return false);
+    }
     return true;
 }
 
@@ -260,7 +266,7 @@ static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input,
                                const aclTensor* gradGammaOut, const aclTensor* gradBetaOut)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(gradOut, input, mean, rstd), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(gradOut, input, mean, rstd, gamma), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查对应输出元素是否为空
     CHECK_RET(CheckMaskNotNull(gradInput, gradGammaOut, gradBetaOut, outputMask), ACLNN_ERR_PARAM_INVALID);

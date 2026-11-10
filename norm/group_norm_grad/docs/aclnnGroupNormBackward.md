@@ -301,9 +301,12 @@ aclnnStatus aclnnGroupNormBackward(
   </thead>
   <tbody>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td rowspan="4">161001</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="5">161001</td>
       <td>传入的gradOut、input、mean、rstd是空指针时。</td>
+    </tr>
+    <tr>
+      <td>Ascend 950PR&950DT系列产品上，传入的gamma是空指针时。</td>
     </tr>
     <tr>
       <td>当outputMask[0]为true，传入的gradInput是空指针时。</td>

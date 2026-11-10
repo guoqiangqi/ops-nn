@@ -65,9 +65,15 @@ def _check_mask(mask):
 
 
 def _nchw(x_tensor):
-    """(N, C, ...) → (N, C, HxW)。"""
+    """(N, C, ...) → (N, C, HxW)。0 元素张量时 -1 维存在歧义（torch 无法从 0 推断），
+    显式按原始后缀维乘积折叠。"""
     n, c = x_tensor.shape[0], x_tensor.shape[1]
-    return x_tensor.reshape(n, c, -1)
+    if x_tensor.numel() != 0:
+        return x_tensor.reshape(n, c, -1)
+    hw = 1
+    for s in x_tensor.shape[2:]:
+        hw *= s
+    return x_tensor.reshape(n, c, hw)
 
 
 def _unify_for_aten(*tensors):

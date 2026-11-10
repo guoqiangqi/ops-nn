@@ -303,9 +303,12 @@ aclnnStatus aclnnGroupNormBackward(
   </thead>
   <tbody>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td rowspan="4">161001</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="5">161001</td>
       <td>The passed-in gradOut, input, mean, or rstd is a null pointer.</td>
+    </tr>
+    <tr>
+      <td>On Ascend 950PR&950DT series products, the passed-in gamma is a null pointer.</td>
     </tr>
     <tr>
       <td>The passed-in gradInput is a null pointer when outputMask[0] is true.</td>
