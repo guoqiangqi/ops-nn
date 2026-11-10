@@ -37,8 +37,8 @@ extern "C" {
  * @param [in] expAvgSqsRef: device侧的aclTensorList，优化器二阶矩。数据类型、shape需要与params一致。
  * @param [in] maxExpAvgSqsRef: device侧的aclTensorList，保存最大二阶矩。数据类型、shape需要与params一致。
  * @param [in] stateSteps: device侧的aclTensorList，迭代次数。数据类型、shape需要与params一致。
- * @param [in] gradScaleOptional: device侧的aclTensor，可选输入，梯度因数。数据类型、shape需要与params一致。
- * @param [in] foundInfOptional: device侧的aclTensor，可选输入，等于1时停止更新。数据类型、shape需要与params一致。
+ * @param [in] gradScaleOptional: device侧的aclTensor，可选输入，梯度因数。数据类型为FLOAT，shape为单元素[1]。
+ * @param [in] foundInfOptional: device侧的aclTensor，可选输入，等于1时停止更新。数据类型为FLOAT，shape为单元素[1]。
  * @param [in] lr: 学习率，数据类型DOUBLE。
  * @param [in] beta1: 一阶矩衰减系数，数据类型DOUBLE。
  * @param [in] beta2: 二阶矩衰减系数，数据类型DOUBLE。
