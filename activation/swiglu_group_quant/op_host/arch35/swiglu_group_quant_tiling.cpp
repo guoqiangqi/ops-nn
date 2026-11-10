@@ -47,7 +47,7 @@ int64_t RoundUp(int64_t x, int64_t y) { return CeilDiv(x, y) * y; }
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t REPEAT_SIZE = 256;
 constexpr int64_t D_LIMIT = 256;
-constexpr int64_t MX_QUANT_EXTEND_D_LIMIT = 64;
+constexpr int64_t MX_QUANT_D_LIMIT = 64;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t FP8_BYTES = 1;
 constexpr int64_t B16_BYTES = 2;
@@ -540,9 +540,8 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
                 return ge::GRAPH_FAILED);
 
     // Get Attrs
-    // Resolve the mode before applying geometry rules. Legacy modes retain the
-    // existing 256-element contract; mode 5 shares the dual-axis route-1
-    // contract and therefore accepts D = 2H in 64-element units.
+    // Resolve the mode before applying geometry rules. MX modes 1/5 accept
+    // D = 2H in 64-element units; block and HIF4 modes retain the 256-element contract.
     if (GetAttr() == ge::GRAPH_FAILED) {
         OP_LOGE(context_->GetNodeName(), "Get attr failed.");
         return ge::GRAPH_FAILED;
@@ -576,7 +575,8 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
     d_ = xStorageShape.GetDim(xDimNum - 1);
     // An empty x (last dim 0) is supported by legacy block/MX/HIF4 modes; otherwise the last dim must be
     // greater than or equal to and divisible by the mode-specific D limit. Mode 5 does not support empty x.
-    const int64_t dLimit = quantMode_ == MX_QUANT_EXTEND ? MX_QUANT_EXTEND_D_LIMIT : D_LIMIT;
+    const int64_t dLimit =
+        (quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_EXTEND) ? MX_QUANT_D_LIMIT : D_LIMIT;
     const bool supportsEmpty = quantMode_ == BLOCK_QUANT || quantMode_ == MX_QUANT || quantMode_ == HIF4_QUANT;
     OP_CHECK_IF(((d_ == 0 && !supportsEmpty) || (d_ != 0 && (d_ < dLimit || d_ % dLimit != 0))),
                 OP_LOGE(context_->GetNodeName(),
@@ -693,7 +693,7 @@ int64_t SwigluGroupQuantTiling::AddYOriginSize(int64_t totalSize, int64_t rowFac
 
 int64_t SwigluGroupQuantTiling::CalcMxQuantTotalSize(int64_t rowFactor, int64_t dFactor) const
 {
-    int64_t tryScaleCol = CeilDiv(dFactor, splitFactor_);
+    int64_t tryScaleCol = RoundUp(CeilDiv(dFactor, splitFactor_), MX_SCALE_ALIGN_FACTOR);
     int64_t x0Size = rowFactor * RoundUp(dFactor, B16_ALIGN_NUM) * B16_BYTES * DOUBLE_BUFFER;
     int64_t x1Size = rowFactor * RoundUp(dFactor, B16_ALIGN_NUM) * B16_BYTES * DOUBLE_BUFFER;
     int64_t ySize = rowFactor * RoundUp(dFactor, FP8_ALIGN_NUM) * FP8_BYTES * DOUBLE_BUFFER;
