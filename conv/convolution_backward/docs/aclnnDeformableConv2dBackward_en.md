@@ -157,7 +157,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offsetOut</td>
       <td>Input</td>
       <td>Indicates the output sampling points of deformable convolution in forward propagation.</td>
-      <td><ul><li>Does not support empty tensors.</li><li>The data type and data format keep consistent with input.</li><li>The shape is [N, C<sub>in</sub>, H * K<sub>H</sub>, W<sub>out</sub> * K<sub>W</sub>].</li></ul></td>
+      <td><ul><li>Does not support empty tensors.</li><li>The data type and data format keep consistent with input.</li><li>The shape is [N, C<sub>in</sub>, H<sub>out</sub> * K<sub>H</sub>, W<sub>out</sub> * K<sub>W</sub>].</li></ul></td>
       <td>Keep consistent with input</td>
       <td>NCHW</td>
       <td>4</td>
