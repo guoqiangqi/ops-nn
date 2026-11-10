@@ -78,6 +78,8 @@ protected:
 private:
     void CalcOutStrides();
     void CalcUseInt64();
+    bool BuildMergedView();
+    void UseOriginalView();
     void DumpSimtTilingInfo();
 
 private:
@@ -91,6 +93,14 @@ private:
     int64_t repeatsCount_{-1};
     int64_t prefixInUb_{0};
     int64_t srcRowTabOffset_{0};
+    // 连续轴合并后的内部表示；UseOriginalView() 时退化为原始视图
+    int64_t simtRank_{0};
+    int64_t simtAxis_{0};
+    int64_t simtXStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
+    int64_t simtOutStrides_[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
+    // 原始 repeat 轴信息，合并前保存，供 workspace/table/tiling data 使用
+    int64_t repeatAxisSize_{0};
+    int64_t totalRepeatSum_{0};
 };
 } // namespace optiling
 #endif

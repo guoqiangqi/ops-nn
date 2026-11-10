@@ -20,10 +20,13 @@
 #include "log/log.h"
 
 #include <algorithm>
+#include <limits>
+#include <vector>
 
 namespace optiling {
 namespace {
 constexpr int64_t INT32_MAX_BOUND = 2147483647;
+constexpr int64_t INT64_MAX_BOUND = std::numeric_limits<int64_t>::max();
 constexpr int64_t ALIGN_32 = 32;
 constexpr int64_t THREAD_NUM_MAX = 2048;
 constexpr int64_t SIMT_DCACHE_SIZE = 128 * 1024;     // SIMT占用UB作DCache
@@ -59,7 +62,7 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto sysWorkspace = ascendcPlatform.GetLibApiWorkSpaceSize();
 
-    int64_t repeatAxisDim = inputShape_.GetDim(axis_);
+    int64_t repeatAxisDim = repeatAxisSize_;
     int64_t userSize = 0;
     srcRowTabOffset_ = 0;
     // 不变量 M==1 ⟹ isRepeatScalar_(CheckShape 限定 repeats 形状 ∈ {0 维, [1], [M]}),
@@ -73,7 +76,7 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
             prefixSize = repeatAxisDim * idxBytes;
             coreSumSize = cumSumCoreNum_ * idxBytes;
         }
-        int64_t srcRowTabSize = yShape_.GetDim(axis_) * idxBytes;
+        int64_t srcRowTabSize = totalRepeatSum_ * idxBytes;
         srcRowTabOffset_ = prefixSize + coreSumSize;
         userSize = prefixSize + coreSumSize + srcRowTabSize;
     }
@@ -115,6 +118,96 @@ void RepeatInterleaveTilingKernelSimt::CalcUseInt64()
                 (inputShape_.GetDim(axis_) > INT32_MAX_BOUND) || (isRepeatScalar_ == 0 && repeatDtype_ == ge::DT_INT64);
 }
 
+void RepeatInterleaveTilingKernelSimt::UseOriginalView()
+{
+    simtRank_ = rank_;
+    simtAxis_ = axis_;
+    for (int64_t i = 0; i < REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM; ++i) {
+        simtXStrides_[i] = xStrides_[i];
+        simtOutStrides_[i] = outStrides_[i];
+    }
+}
+
+bool RepeatInterleaveTilingKernelSimt::BuildMergedView()
+{
+    // 把视图折叠成 "axis 左侧块 + axis + axis 右侧块"。
+    // 左侧和右侧各自独立合并，互不影响，因此不需要维护/调整 axis 下标。
+    if (totalOutSize_ <= 0 || rank_ < 1 || rank_ > REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM) {
+        return false;
+    }
+
+    struct DimEntry {
+        int64_t dim;
+        int64_t stride;
+    };
+    std::vector<DimEntry> leading;
+    std::vector<DimEntry> trailing;
+    for (int64_t i = 0; i < rank_; ++i) {
+        if (i != axis_ && inputShape_.GetDim(i) == 1) {
+            continue; // 非 axis 的 size-1 维对地址和元素数都没有贡献
+        }
+        DimEntry entry{inputShape_.GetDim(i), xStrides_[i]};
+        if (i < axis_) {
+            leading.push_back(entry);
+        } else if (i > axis_) {
+            trailing.push_back(entry);
+        }
+    }
+
+    auto mergeAdjacent = [](std::vector<DimEntry>& dims) {
+        std::vector<DimEntry> merged;
+        for (const auto& entry : dims) {
+            if (!merged.empty()) {
+                auto& prev = merged.back();
+                if (prev.stride > 0 && entry.stride > 0 && entry.dim > 0 &&
+                    entry.stride <= INT64_MAX_BOUND / entry.dim && prev.stride == entry.stride * entry.dim) {
+                    prev.dim *= entry.dim;
+                    prev.stride = entry.stride;
+                    continue;
+                }
+            }
+            merged.push_back(entry);
+        }
+        dims.swap(merged);
+    };
+    mergeAdjacent(leading);
+    mergeAdjacent(trailing);
+
+    std::vector<DimEntry> entries;
+    entries.reserve(leading.size() + 1 + trailing.size());
+    entries.insert(entries.end(), leading.begin(), leading.end());
+    const int64_t axisIdx = static_cast<int64_t>(entries.size());
+    entries.push_back({repeatAxisSize_, xStrides_[axis_]});
+    entries.insert(entries.end(), trailing.begin(), trailing.end());
+    if (entries.size() > REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM) {
+        return false;
+    }
+
+    int64_t outProduct = 1;
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const int64_t outDim = (static_cast<int64_t>(i) == axisIdx) ? totalRepeatSum_ : entries[i].dim;
+        if (outDim <= 0 || outProduct > INT64_MAX_BOUND / outDim) {
+            return false;
+        }
+        outProduct *= outDim;
+    }
+    if (outProduct != totalOutSize_) {
+        return false;
+    }
+
+    simtRank_ = static_cast<int64_t>(entries.size());
+    simtAxis_ = axisIdx;
+    simtOutStrides_[simtRank_ - 1] = 1;
+    for (int64_t i = simtRank_ - 2; i >= 0; --i) {
+        const int64_t outDim = (i + 1 == axisIdx) ? totalRepeatSum_ : entries[i + 1].dim;
+        simtOutStrides_[i] = simtOutStrides_[i + 1] * outDim;
+    }
+    for (int64_t i = 0; i < simtRank_; ++i) {
+        simtXStrides_[i] = entries[i].stride;
+    }
+    return true;
+}
+
 ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
 {
     // rank 边界防御(aclnn 层已滤); M/R 均无上限(宽度单点决策后由 key301/302 承接)
@@ -127,10 +220,11 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
 
     // 标量 repeats(0 维/单元素): 前缀和为仿射(本模板自有逻辑), 不走 CumSumExclusive
     isRepeatScalar_ = (repeatShape_.GetDimNum() == 0 || repeatShape_.GetShapeSize() <= 1) ? 1 : 0;
-    int64_t repeatAxisDim = inputShape_.GetDim(axis_);
+    repeatAxisSize_ = inputShape_.GetDim(axis_);
+    totalRepeatSum_ = yShape_.GetDim(axis_);
     // 标量 repeats 的重复数由形状推得(R = M × r0, 同 Norm 的 repeatsCount_ 口径), 直接下发
     // tiling data, 免 kernel 每核搬运 repeats[0]; tensor 恒 -1(kernel 不消费)
-    repeatsCount_ = (isRepeatScalar_ != 0) ? yShape_.GetDim(axis_) / repeatAxisDim : -1;
+    repeatsCount_ = (isRepeatScalar_ != 0) ? totalRepeatSum_ / repeatAxisSize_ : -1;
 
     CalcOutStrides();
     totalOutSize_ = 1;
@@ -160,21 +254,27 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
     // GM 多核分片; 标量 repeats 为仿射, 两者都不走。UB 预算按统一宽度(命中 int64 时 V=8B)
     prefixInUb_ = 0;
     if (isRepeatScalar_ == 0) {
-        int64_t repeatsBytes = repeatAxisDim * static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
+        int64_t repeatsBytes = repeatAxisSize_ * static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
         int64_t vBytes = useInt64_ ? sizeof(int64_t) : sizeof(int32_t);
         // UB 预算: repeats 源 + 扫描暂存; U=int32/V=int64(cast)另有独立 prefix 缓冲
         int64_t ubNeed = Ops::Base::CeilAlign(repeatsBytes, ALIGN_32) +
-                         Ops::Base::CeilAlign(repeatAxisDim * vBytes, ALIGN_32) + 64;
+                         Ops::Base::CeilAlign(repeatAxisSize_ * vBytes, ALIGN_32) + 64;
         if (repeatDtype_ == ge::DT_INT32 && useInt64_) {
-            ubNeed += Ops::Base::CeilAlign(repeatAxisDim * vBytes, ALIGN_32);  // 此时需要cast，在UB上重新开辟了一块空间
+            ubNeed += Ops::Base::CeilAlign(repeatAxisSize_ * vBytes,
+                                           ALIGN_32); // 此时需要cast，在UB上重新开辟了一块空间
         }
         if (repeatsBytes < CUMSUMUB_REPEATS_THRESHOLD && ubNeed + CUMSUMUB_UB_RESERVED <= ubSize_) {
             prefixInUb_ = 1;
         }
     }
+    // 连续轴合并只改变下发给 kernel 的内部 rank/axis/strides，不改变算子输出 shape/M/R。
+    // 合并失败时退回原始视图表示，保证功能不受影响。
+    if (!BuildMergedView()) {
+        UseOriginalView();
+    }
     // CumSumExclusive 约定: coreSum 位于 workspace 元素偏移 mergedDims[1](= M)
     mergedDim_[0] = 0;
-    mergedDim_[1] = repeatAxisDim;
+    mergedDim_[1] = repeatAxisSize_;
     mergedDim_[REPEAT_INTERLEAVE_MERGED_DIM_LENGTH - 1] = 0;
     return ge::GRAPH_SUCCESS;
 }
@@ -204,16 +304,16 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::PostTiling()
     tilingDataSimt.set_formerCoreOutNum(formerCoreOutNum_);
     tilingDataSimt.set_tailCoreOutNum(tailCoreOutNum_);
     tilingDataSimt.set_threadNum(threadNum_);
-    tilingDataSimt.set_rank(rank_);
-    tilingDataSimt.set_axis(axis_);
-    tilingDataSimt.set_repeatAxisSize(inputShape_.GetDim(axis_));
-    tilingDataSimt.set_totalRepeatSum(yShape_.GetDim(axis_));
+    tilingDataSimt.set_rank(simtRank_);
+    tilingDataSimt.set_axis(simtAxis_);
+    tilingDataSimt.set_repeatAxisSize(repeatAxisSize_);
+    tilingDataSimt.set_totalRepeatSum(totalRepeatSum_);
     tilingDataSimt.set_totalOutSize(totalOutSize_);
     tilingDataSimt.set_isRepeatScalar(isRepeatScalar_);
     tilingDataSimt.set_repeatsCount(repeatsCount_);
     tilingDataSimt.set_srcRowTabOffset(srcRowTabOffset_);
-    tilingDataSimt.set_outStrides(outStrides_);
-    tilingDataSimt.set_xStrides(xStrides_);
+    tilingDataSimt.set_outStrides(simtOutStrides_);
+    tilingDataSimt.set_xStrides(simtXStrides_);
     tilingDataSimt.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingDataSimt.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -226,20 +326,27 @@ void RepeatInterleaveTilingKernelSimt::DumpSimtTilingInfo()
     info << ", formerCoreOutNum: " << formerCoreOutNum_;
     info << ", tailCoreOutNum: " << tailCoreOutNum_;
     info << ", threadNum: " << threadNum_;
-    info << ", rank: " << rank_;
-    info << ", axis: " << axis_;
-    info << ", repeatAxisSize: " << inputShape_.GetDim(axis_);
-    info << ", broadcast: " << (inputShape_.GetDim(axis_) == 1 ? 1 : 0);
-    info << ", totalRepeatSum: " << yShape_.GetDim(axis_);
+    info << ", origRank: " << rank_;
+    info << ", origAxis: " << axis_;
+    info << ", rank: " << simtRank_;
+    info << ", axis: " << simtAxis_;
+    info << ", repeatAxisSize: " << repeatAxisSize_;
+    info << ", broadcast: " << (repeatAxisSize_ == 1 ? 1 : 0);
+    info << ", totalRepeatSum: " << totalRepeatSum_;
     info << ", totalOutSize: " << totalOutSize_;
     info << ", isRepeatScalar: " << isRepeatScalar_;
     info << ", repeatsCount: " << repeatsCount_;
     info << ", prefixInUb: " << prefixInUb_;
     info << ", cumSumCoreNum: " << cumSumCoreNum_;
     info << ", srcRowTabOffset: " << srcRowTabOffset_;
-    info << ", outStrides: [" << outStrides_[0] << " " << outStrides_[1] << " " << outStrides_[2] << " "
+    info << ", outStrides: [" << simtOutStrides_[0] << " " << simtOutStrides_[1] << " " << simtOutStrides_[2] << " "
+         << simtOutStrides_[3] << "]";
+    info << ", xStrides: [" << simtXStrides_[0] << " " << simtXStrides_[1] << " " << simtXStrides_[2] << " "
+         << simtXStrides_[3] << "]";
+    info << ", origOutStrides: [" << outStrides_[0] << " " << outStrides_[1] << " " << outStrides_[2] << " "
          << outStrides_[3] << "]";
-    info << ", xStrides: [" << xStrides_[0] << " " << xStrides_[1] << " " << xStrides_[2] << " " << xStrides_[3] << "]";
+    info << ", origXStrides: [" << xStrides_[0] << " " << xStrides_[1] << " " << xStrides_[2] << " " << xStrides_[3]
+         << "]";
     info << ", indexWidth: " << (useInt64_ ? 64 : 32);
     info << ", tilingKey: " << GetTilingKey();
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
