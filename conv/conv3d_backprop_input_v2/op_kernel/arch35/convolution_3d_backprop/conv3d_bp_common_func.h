@@ -95,7 +95,7 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
                 self->ctx.load3d_.mStartPt = savedMStartPt;
                 self->ctx.load3d_.mExtension = savedMExtension;
                 self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
-                // [fix] fmatrix(l1H/l1W/padList) must NOT come from the snapshot:
+                // fmatrix(l1H/l1W/padList) must NOT come from the snapshot:
                 // the snapshot is overwritten by the NEXT round of arming (armed
                 // at this block's entry for the block after next) before this
                 // consumption point reads it, so its l1H is a neighbouring
