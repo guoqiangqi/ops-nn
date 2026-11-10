@@ -9,6 +9,7 @@
 """CPU-only regression checks for the standalone CANNBotDSL package project."""
 
 import ast
+import hashlib
 import importlib.util
 import json
 import os
@@ -23,6 +24,240 @@ PROJECT = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("ds41_native_build", PROJECT / "build.py")
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "bad"])
+def test_native_jobs_reject_invalid_counts(value):
+    with pytest.raises(SystemExit):
+        builder.parse_args(["--jobs", value])
+
+
+@pytest.mark.parametrize(
+    "cpus,memory_gib,requested,expected",
+    [(1, 128, "auto", 1), (4, 128, "auto", 1), (8, 128, "auto", 2),
+     (32, 128, "auto", 8), (256, 1024, "auto", 32),
+     (64, 18, "auto", 4), (64, 5, "auto", 1),
+     (64, None, "auto", 1), (2, 128, 32, 2), (64, 10, 32, 2),
+     (64, 128, 1, 1)],
+)
+def test_native_jobs_respect_small_hosts_and_memory(
+    monkeypatch, cpus, memory_gib, requested, expected
+):
+    memory = None if memory_gib is None else memory_gib * 1024**3
+    monkeypatch.setattr(builder, "native_build_resources", lambda: (cpus, memory))
+    assert builder.native_compile_jobs(requested) == expected
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_native_resources_respect_affinity_and_cgroup_ancestors(monkeypatch, version):
+    monkeypatch.setattr(builder.os, "cpu_count", lambda: 64)
+    monkeypatch.setattr(builder.os, "sched_getaffinity", lambda _: set(range(8)))
+    monkeypatch.setattr(
+        builder, "_cgroup_directories", lambda _: {Path("/outer"), Path("/inner")}
+    )
+    data = {"/proc/meminfo": "MemAvailable: 33554432 kB"}
+    if version == 2:
+        data.update(
+            {
+                "/outer/cpu.max": "200000 100000",
+                "/inner/cpu.max": "max 100000",
+                "/outer/memory.max": str(8 * 1024**3),
+                "/outer/memory.current": str(2 * 1024**3),
+            }
+        )
+    else:
+        data.update(
+            {
+                "/outer/cpu.cfs_quota_us": "200000",
+                "/outer/cpu.cfs_period_us": "100000",
+                "/inner/cpu.cfs_quota_us": "-1",
+                "/inner/cpu.cfs_period_us": "100000",
+                "/outer/memory.limit_in_bytes": str(8 * 1024**3),
+                "/outer/memory.usage_in_bytes": str(2 * 1024**3),
+            }
+        )
+    monkeypatch.setattr(builder, "_read_text", lambda path: data.get(str(path), ""))
+    assert builder.native_build_resources() == (2, 6 * 1024**3)
+
+
+def test_native_cgroup_membership_includes_ancestors(monkeypatch):
+    monkeypatch.setattr(builder, "_read_text", lambda _: "0::/parent/child\n")
+    directories = builder._cgroup_directories("cpu")
+    assert {
+        Path("/sys/fs/cgroup"),
+        Path("/sys/fs/cgroup/parent"),
+        Path("/sys/fs/cgroup/parent/child"),
+    } <= directories
+    monkeypatch.setattr(builder, "_read_text", lambda _: "0::/../../parent/child\n")
+    assert Path("/sys/fs/cgroup/parent/child") in builder._cgroup_directories("cpu")
+
+
+@pytest.mark.parametrize("jobs", [1, 2, 4, 16, 32])
+def test_native_schedule_covers_each_export_shard_once(jobs):
+    schedule = builder.flash_kda_compile_schedule(
+        builder.OPS_ROOT / "flash_kda_grad", jobs
+    )
+    assert len(schedule) == jobs
+    assert sorted(shard for assigned in schedule for shard in assigned) == list(
+        range(72)
+    )
+    # Start with the more expensive recompute/mixed variants.
+    if jobs > 1:
+        assert all(36 <= assigned[0] < 66 for assigned in schedule[: min(jobs, 12)])
+
+
+def _fake_kdag_native_part(path, indices):
+    path.mkdir()
+    index = {}
+    for number in indices:
+        key = f"key{number:03d}"
+        base = f"operators/flash_kda_grad/variants/{key}"
+        (path / base).mkdir(parents=True)
+        (path / base / "provider.so").write_bytes(f"provider {number}".encode())
+        (path / base / "provider.so.meta.json").write_text("{}")
+        descriptor = dict(
+            binary_key=key,
+            target="dav-3510",
+            binary=base + "/provider.so",
+            sidecar=base + "/provider.so.meta.json",
+        )
+        (path / base / "variant.json").write_text(json.dumps(descriptor))
+        index[key] = dict(descriptor=base + "/variant.json")
+    (path / "index.json").write_text(json.dumps(index))
+    inventory = dict(
+        name="flash_kda_grad",
+        requests=len(index),
+        variants=index,
+        artifacts=list(index),
+        sources=[dict(function="export")],
+    )
+    (path / "operators/flash_kda_grad/operator.json").write_text(json.dumps(inventory))
+    manifest = dict(
+        schema_version=1,
+        target="dav-3510",
+        binary_key_schema=1,
+        host_abi_version=1,
+        index="index.json",
+        files={
+            str(f.relative_to(path)): hashlib.sha256(f.read_bytes()).hexdigest()
+            for f in path.rglob("*")
+            if f.is_file()
+        },
+    )
+    (path / "manifest.json").write_text(json.dumps(manifest))
+    return path
+
+
+def test_native_merge_preserves_inventory_and_validates_all_hashes(tmp_path):
+    parts = [
+        _fake_kdag_native_part(tmp_path / "a", range(40)),
+        _fake_kdag_native_part(tmp_path / "b", range(40, 78)),
+    ]
+    output = builder.merge_flash_kda_native(parts, tmp_path / "merged")
+    manifest = json.loads((output / "manifest.json").read_text())
+    for relative, digest in manifest["files"].items():
+        assert hashlib.sha256((output / relative).read_bytes()).hexdigest() == digest
+    index = json.loads((output / "index.json").read_text())
+    task = json.loads((output / "operators/flash_kda_grad/operator.json").read_text())
+    assert len(index) == task["requests"] == len(task["artifacts"]) == 78
+    assert task["variants"] == index
+
+
+@pytest.mark.parametrize("problem", ["corrupt", "missing", "duplicate", "target", "unlisted_inventory", "path"])
+def test_native_merge_rejects_incomplete_or_inconsistent_artifacts(tmp_path, problem):
+    parts = [
+        _fake_kdag_native_part(tmp_path / "a", range(40)),
+        _fake_kdag_native_part(tmp_path / "b", range(40, 78)),
+    ]
+    manifest_file = parts[0] / "manifest.json"
+    manifest = json.loads(manifest_file.read_text())
+    if problem == "corrupt":
+        next(parts[0].rglob("provider.so")).write_bytes(b"corrupt")
+    elif problem == "missing":
+        parts.pop()
+    elif problem == "duplicate":
+        parts.append(parts[0])
+    elif problem == "target":
+        manifest["target"] = "dav-2201"
+    elif problem == "unlisted_inventory":
+        del manifest["files"]["index.json"]
+    elif problem == "path":
+        manifest["files"]["../outside"] = "bad"
+    manifest_file.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError):
+        builder.merge_flash_kda_native(parts, tmp_path / "merged")
+    assert not (tmp_path / "merged").exists()
+
+
+@pytest.mark.parametrize("partial,requested", [("0/1", 1), ("1/8", "auto")])
+def test_native_serial_and_explicit_partial_exports_keep_sdk_route(
+    tmp_path, monkeypatch, partial, requested
+):
+    import cannbotdsl.aot as aot
+
+    calls = []
+    monkeypatch.setenv("CANNBOTDSL_FLASH_KDA_GRAD_EXPORT_SHARD", partial)
+    monkeypatch.setattr(builder, "native_compile_jobs", lambda _: 1)
+    monkeypatch.setattr(
+        aot, "build", lambda **kwargs: calls.append(kwargs) or kwargs["output"]
+    )
+    output = tmp_path / "output"
+    assert (
+        builder.build_native(
+            tmp_path / "sources",
+            ["flash_kda_grad"],
+            output,
+            tmp_path / "work",
+            "dav-3510",
+            requested,
+        )
+        == output
+    )
+    assert len(calls) == 1 and calls[0]["operators"] == ["flash_kda_grad"]
+
+
+def test_native_worker_failure_stops_compiler_groups_before_merge(
+    tmp_path, monkeypatch
+):
+    work = tmp_path / "work"
+    work.mkdir()
+    final = tmp_path / "stage" / "final"
+    final.mkdir(parents=True)
+    stopped = []
+    processes = []
+
+    class Process:
+        def __init__(self, *args, **kwargs):
+            self.pid = 100 + len(processes)
+            self.waited = False
+            assert kwargs["start_new_session"]
+            assert kwargs["env"]["OMP_NUM_THREADS"] == "1"
+            processes.append(self)
+
+        def poll(self):
+            return 1 if self.pid == 100 else None
+
+        def wait(self, timeout=None):
+            self.waited = True
+            return 1
+
+    monkeypatch.setattr(builder, "flash_kda_compile_schedule", lambda *args: [[0], [1]])
+    monkeypatch.setattr(builder.subprocess, "Popen", Process)
+    monkeypatch.setattr(
+        builder.os, "killpg", lambda pid, sig: stopped.append((pid, sig))
+    )
+    monkeypatch.setattr(
+        builder,
+        "merge_flash_kda_native",
+        lambda *args: pytest.fail("Failed workers must not publish a package"),
+    )
+    with pytest.raises(RuntimeError, match="worker 0 exited 1"):
+        builder.build_flash_kda_parallel(
+            tmp_path / "sources", final / "native", work, "dav-3510", 2
+        )
+    assert all(process.waited for process in processes)
+    assert {pid for pid, _ in stopped} == {100, 101}
+    assert not (final / "native").exists()
 
 
 def test_catalog_exports_and_staged_resources(tmp_path, monkeypatch):

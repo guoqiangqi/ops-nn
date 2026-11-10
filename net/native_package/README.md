@@ -44,9 +44,38 @@ ds41 = ["mqsmla", "qli", "qsli"]
 # 也可以传源文件名
 ./run-build.sh --operator mixed_quant_sparse_flash_mla.py
 
+# KDAG 全分支冷编译：自动选择资源允许的并发数
+./run-build.sh --operator flash_kda_grad --jobs auto
+# 显式限制并发；1 表示使用原有串行构建路径
+./run-build.sh --operator flash_kda_grad --jobs 4
+./run-build.sh --operator flash_kda_grad --jobs 1
+
 ```
 
 默认目标是 `dav-3510`。包含 MC2 的 K3、tp8_mc2 与全量选择要求 Ascend 950，其他组可通过 `--target dav-2201` 切换。`run-build.sh` 会优先选择 `net/` 下修改时间最新的 `cannbotdsl-*.whl`。也可设置 `CANNBOTDSL_WHEEL=/path/to/cannbotdsl.whl` 指定版本；如果使用 run-branch 构建目录，可设置 `CANNBOTDSL_ROOT=/path/to/cannbot-dsl`。设置 `CANNBOTDSL_ROOT` 时从 `build/run/payload/` 查找。需要包含 `cannbotdsl.aot.export/build/register_directory` 的 0.8.0 wheel，无需独立 OpKit。
+
+单独选择 `flash_kda_grad` 时，`--jobs` 默认值为 `auto`：结合 CPU affinity、
+cgroup v1/v2 的当前及父级 CPU 配额、主机可用内存和容器剩余内存决定并发。
+自动模式每 4 个可用逻辑 CPU 启动至多一个编译进程，最高 32 进程；按内存
+保留 2 GiB 余量，并为每个并发进程预留 4 GiB。无法确定可用内存时使用单进程。
+显式 `--jobs N` 也会限制在可用 CPU、内存预算和 32 进程以内。CPU 较少时会
+降低并发，`--jobs 1` 可用于小规格服务器或需要明确保留串行行为的场合。
+内存预算用于限制并发，单次编译仍需要足够内存。
+
+KDAG 并行构建沿用已有的 72 个导出分片，覆盖 72 个主计算 provider 和 6 个
+参数梯度重放 provider，优先分配预计耗时较长的分支。各进程隔离临时目录，
+共享 SDK 的内容寻址编译缓存；使用空 `--work-root` 即可测量不复用缓存的冷编译。
+所有分片完成后核对文件哈希、目标架构、provider 索引和 78 个请求的完整性，
+重新生成标准 Native manifest，再执行原有 wheel 打包和发布。worker 失败时
+停止本轮其他 worker 及其编译子进程，保留日志，不替换上一版成功产物。
+日志和调度分配位于 `--work-root` 下对应算子的 `native-workers/`。
+其他算子、组构建及显式设置 `CANNBOTDSL_FLASH_KDA_GRAD_EXPORT_SHARD` 的部分
+导出继续沿用原有路径。
+
+SDK 的 Native 发布要求工作目录支持 Linux `renameat2(RENAME_NOREPLACE)`。
+部分共享 FUSE 文件系统不支持该操作；此时请把 `--work-root` 指向支持该操作的
+本机文件系统（如资源充足的 `/dev/shm/kdag-native-work`），最终 `--output-root`
+仍可放在共享目录。
 
 构建前请设置 `CANN_ENV=/path/to/set_env.sh`，脚本也会尝试发现常见的 `$HOME/Ascend` 安装路径。
 
