@@ -225,6 +225,15 @@ aclnnStatus aclnnGatherV2GetWorkspaceSize(const aclTensor* self, int64_t dim, co
     auto indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
     CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // The AICPU GatherV2 kernel requires self to have at least one dimension.
+    // Adapt a scalar to a one-element tensor and preserve index validation.
+    if (!Ops::NN::AclnnUtil::IsRegbase() && selfContiguous->GetViewShape().GetDimNum() == 0 &&
+        selfContiguous->GetDataType() == DataType::DT_DOUBLE) {
+        const int64_t zero = 0;
+        selfContiguous = l0op::UnsqueezeNd(selfContiguous, zero, uniqueExecutor.get());
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
     auto indexParam = indexContiguous;
     // 判断index是零维的情况：将它转成一维
     if (indexContiguous->GetViewShape().GetDimNum() == 0) {
