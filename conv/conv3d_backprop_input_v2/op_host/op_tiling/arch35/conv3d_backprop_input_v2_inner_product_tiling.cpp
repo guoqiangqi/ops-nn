@@ -1119,49 +1119,238 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
     return isOriginGroupOne || isEnlargedDepthwise;
 }
 
-bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
+bool Conv3DDXV2InnerProductTiling::IsRowAlignedMSplitCapable()
 {
-    const bool isNormalRowCMode = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK &&
-                                   loadB1Condition_ == TPL_GM_TO_L1) ||
-                                  (tilingRunInfo_.tilingHkWkMode == TILING_HK &&
-                                   loadB1Condition_ == ENABLE_TILING_HK) ||
-                                  (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK &&
-                                   loadB1Condition_ == ENABLE_TILING_HK_WK);
-    if (!IsOneDimSplitInputAdmitted() || runInfo_.dedx_w <= 0 || !IsStrictOneDimShape(runInfo_) ||
-        !IsNcdhwOnly(runInfo_) || !isNormalRowCMode || IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) ||
+    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_)) {
+        return false;
+    }
+    if (!IsNcdhwOnly(runInfo_) || IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) ||
         runInfo_.offsetX != 0) {
+        return false;
+    }
+    if (runInfo_.dedx_w <= 0 || runInfo_.dedx_h <= 0) {
+        return false;
+    }
+    if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || loadB1Condition_ != TPL_GM_TO_L1) {
         return false;
     }
     return IsBalancedMBusinessAdmitted();
 }
 
-bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params)
+bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable() { return IsRowAlignedMSplitCapable(); }
+
+bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t usedCoreNum, uint64_t mCnt,
+                                                     uint64_t nCnt, uint64_t dinCnt, uint64_t singleCoreM,
+                                                     uint64_t singleCoreCin, uint64_t singleCoreDin,
+                                                     uint32_t baseK)
 {
-    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_) || !IsBalancedMSplitCapable() ||
-        coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 || l0Params.baseM == 0) {
+    if (totalCnt == 0 || usedCoreNum == 0 || usedCoreNum + 1 > LPT_CORE_BEGIN_CAP || mCnt == 0 || nCnt == 0 ||
+        dinCnt == 0) {
+        return false;
+    }
+    const uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w);
+    const uint64_t kValue = tilingRunInfo_.kValue;
+    const uint64_t dByteA = dtypeByteL0a_;
+    const uint64_t dByteB = dtypeByteL0b_;
+    const uint64_t dByteC = dtypeByteL0c_;
+    const uint64_t mCoreTail = hwI - (mCnt - 1) * singleCoreM;
+    const uint64_t nCoreTail = static_cast<uint64_t>(runInfo_.dedx_cin_g) - (nCnt - 1) * singleCoreCin;
+    const uint64_t dinCoreTail = static_cast<uint64_t>(runInfo_.dedx_d) - (dinCnt - 1) * singleCoreDin;
+    const uint64_t group = static_cast<uint64_t>(runInfo_.real_g);
+    const uint8_t loopDirect = EffectiveLoopDirect(static_cast<uint32_t>(runInfo_.real_g),
+                                                   static_cast<uint32_t>(runInfo_.kernel_d),
+                                                   static_cast<uint32_t>(runInfo_.kernel_h), mCnt, nCnt, dinCnt,
+                                                   usedCoreNum, loopDirectOverride_);
+    const uint64_t kIter = Ops::Base::CeilDiv(kValue, static_cast<uint64_t>(baseK));
+
+    std::vector<double> w(static_cast<size_t>(totalCnt), 1.0);
+    for (uint64_t i = 0; i < totalCnt; ++i) {
+        uint64_t rem = i;
+        uint64_t mCoreIdx = 0;
+        uint64_t nCoreIdx = 0;
+        uint64_t dCoreIdx = 0;
+        if (group > 1) {
+            const uint64_t dmCnt = dinCnt * mCnt * nCnt;
+            rem %= (group * dmCnt);
+            rem %= dmCnt;
+        } else {
+            rem %= (dinCnt * mCnt * nCnt);
+        }
+        if (loopDirect == LD_NMD) {
+            nCoreIdx = rem / (dinCnt * mCnt);
+            rem %= (dinCnt * mCnt);
+            dCoreIdx = rem / mCnt;
+            mCoreIdx = rem % mCnt;
+        } else if (loopDirect == LD_MDN) {
+            mCoreIdx = rem / (dinCnt * nCnt);
+            rem %= (dinCnt * nCnt);
+            dCoreIdx = rem / nCnt;
+            nCoreIdx = rem % nCnt;
+        } else if (loopDirect == LD_DMN) {
+            dCoreIdx = rem / (mCnt * nCnt);
+            rem %= (mCnt * nCnt);
+            mCoreIdx = rem / nCnt;
+            nCoreIdx = rem % nCnt;
+        } else {
+            dCoreIdx = rem / (mCnt * nCnt);
+            rem %= (mCnt * nCnt);
+            nCoreIdx = rem / mCnt;
+            mCoreIdx = rem % mCnt;
+        }
+        const uint64_t mSize = (mCoreIdx + 1 == mCnt) ? mCoreTail : singleCoreM;
+        const uint64_t nSize = (nCoreIdx + 1 == nCnt) ? nCoreTail : singleCoreCin;
+        const uint64_t dinSize = (dCoreIdx + 1 == dinCnt) ? dinCoreTail : singleCoreDin;
+        const double a1Bytes = static_cast<double>(dByteA) * static_cast<double>(CalFmapH(static_cast<int32_t>(mSize))) *
+                               static_cast<double>(runInfo_.dedy_w) * static_cast<double>(runInfo_.stride_w) *
+                               static_cast<double>(blockSize_);
+        const double bBytes = static_cast<double>(nSize) * static_cast<double>(kValue) * static_cast<double>(dByteB);
+        const double taskWork = static_cast<double>(mSize) * static_cast<double>(nSize) *
+                                static_cast<double>(dinSize) * static_cast<double>(kValue);
+        w[i] = taskWork / P01_MAC_PER_CYCLE + (a1Bytes + bBytes) / P01_MTE2_BW +
+               static_cast<double>(mSize) * static_cast<double>(nSize) * static_cast<double>(dByteC) /
+                   P01_FIXP_BW +
+               static_cast<double>(kIter) * P01_SCALAR_OVERHEAD;
+    }
+
+    double totalW = 0.0;
+    double maxW = 0.0;
+    std::vector<double> prefix(static_cast<size_t>(totalCnt) + 1, 0.0);
+    for (uint64_t i = 0; i < totalCnt; ++i) {
+        prefix[i + 1] = prefix[i] + w[static_cast<size_t>(i)];
+        maxW = std::max(maxW, w[static_cast<size_t>(i)]);
+    }
+    totalW = prefix[static_cast<size_t>(totalCnt)];
+    if (totalW <= 0.0) {
         return false;
     }
 
-    uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, coreParams.singleCoreCin);
-    uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g);
-    parallelWork *= nCnt;
+    // 二分最小「最大段和」
+    double lo = maxW;
+    double hi = totalW;
+    for (uint32_t iter = 0; iter < 64 && lo < hi; ++iter) {
+        const double mid = (lo + hi) * 0.5;
+        uint32_t seg = 1;
+        double acc = 0.0;
+        bool feasible = true;
+        for (uint64_t i = 0; i < totalCnt; ++i) {
+            const double wi = w[static_cast<size_t>(i)];
+            if (acc + wi > mid && seg < usedCoreNum) {
+                seg++;
+                acc = 0.0;
+            }
+            acc += wi;
+        }
+        (void)feasible;
+        if (seg <= usedCoreNum) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
 
-    MSplitChoice choice = SelectMSplit(static_cast<uint64_t>(runInfo_.dedx_w), l0Params.baseM, tilingRunInfo_.m0,
-                                       parallelWork, static_cast<uint64_t>(coreNum_), coreParams.singleCoreM,
-                                       l0Params.baseM);
-    if (!choice.enabled) {
+    // 贪心生成 coreBegin（C+1 项）
+    uint32_t seg = 1;
+    coreBegin_[0] = 0;
+    double acc = 0.0;
+    double maxSegSum = 0.0;
+    double curSegSum = 0.0;
+    for (uint64_t i = 0; i < totalCnt; ++i) {
+        const double wi = w[static_cast<size_t>(i)];
+        if (acc + wi > lo && seg < usedCoreNum) {
+            coreBegin_[seg++] = static_cast<uint32_t>(i);
+            maxSegSum = std::max(maxSegSum, curSegSum);
+            acc = 0.0;
+            curSegSum = 0.0;
+        }
+        acc += wi;
+        curSegSum += wi;
+    }
+    maxSegSum = std::max(maxSegSum, curSegSum);
+    while (seg <= usedCoreNum) {
+        coreBegin_[seg++] = static_cast<uint32_t>(totalCnt);
+    }
+    lptMaxAvgRatio_ = (maxSegSum * static_cast<double>(usedCoreNum)) / totalW;
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L1TilingParams& l1Params,
+                                                       const L0TilingParams& l0Params)
+{
+    if (isGetTilingFromRepo || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
+        coreParams.singleCoreDin == 0 || l0Params.baseM == 0) {
         return false;
+    }
+    if (!IsRowAlignedMSplitCapable()) {
+        return false;
+    }
+    const uint64_t wi = static_cast<uint64_t>(runInfo_.dedx_w);
+    const uint64_t h = static_cast<uint64_t>(runInfo_.dedx_h);
+    const uint64_t hwI = h * wi;
+    const uint64_t baseM = l0Params.baseM;
+    const uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, coreParams.singleCoreCin);
+    const uint64_t dinCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_d),
+                                               static_cast<uint64_t>(coreParams.singleCoreDin));
+    const uint64_t batchG = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g);
+    if (wi == 0 || nCnt == 0) {
+        return false;
+    }
+
+    const double refCost = EstCandidateCost(coreParams.singleCoreM, static_cast<uint32_t>(coreParams.singleCoreCin),
+                                            coreParams.singleCoreDin, l0Params.baseK, l1Params.bl1Pbuffer);
+    double bestCost = refCost;
+    uint64_t bestTileW = coreParams.singleCoreM;
+    for (uint64_t rows = 1; rows <= h; ++rows) {
+        const uint64_t tileW = rows * wi;
+        if (tileW > baseM) {
+            break;
+        }
+        if (tileW == coreParams.singleCoreM) {
+            continue;
+        }
+        const uint64_t mCnt = Ops::Base::CeilDiv(hwI, tileW);
+        const uint64_t total = batchG * dinCnt * mCnt * nCnt;
+        if (total < static_cast<uint64_t>(coreNum_)) {
+            continue; // 并行度不退化
+        }
+        const double cost = EstCandidateCost(tileW, static_cast<uint32_t>(coreParams.singleCoreCin),
+                                             coreParams.singleCoreDin, l0Params.baseK, l1Params.bl1Pbuffer);
+        if (cost < bestCost * P13_COST_DEAD_ZONE) {
+            bestCost = cost;
+            bestTileW = tileW;
+        }
     }
 
     const uint64_t oldTileM = coreParams.singleCoreM;
-    coreParams.singleCoreM = choice.tileW;
+    coreParams.singleCoreM = bestTileW;
+
+    // 依据最终单核 M 复算任务数，并在长尾非整除时评估 LPT 连续分段
+    const uint64_t mCnt = Ops::Base::CeilDiv(hwI, bestTileW);
+    const uint64_t total = batchG * dinCnt * mCnt * nCnt;
+    const uint64_t usedCoreNum = std::max<uint64_t>(ONE_U64, std::min<uint64_t>(total, static_cast<uint64_t>(coreNum_)));
+    balanceMode_ = false;
+    lptMaxAvgRatio_ = 1.0;
+    if (total > 0 && usedCoreNum > 1 && (total % usedCoreNum) != 0) {
+        if (BuildLptCoreBegin(total, usedCoreNum, mCnt, nCnt, dinCnt, bestTileW, coreParams.singleCoreCin,
+                              coreParams.singleCoreDin, l0Params.baseK)) {
+            const double rounds = static_cast<double>(Ops::Base::CeilDiv(total, usedCoreNum));
+            const double legacyRatio = rounds * static_cast<double>(usedCoreNum) / static_cast<double>(total);
+            if (lptMaxAvgRatio_ < legacyRatio * P13_COST_DEAD_ZONE) {
+                balanceMode_ = true;
+            }
+        }
+    }
+
+    if (bestTileW == oldTileM && !balanceMode_) {
+        return false;
+    }
     OP_LOGW(context_->GetNodeName(),
-            "Enable balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, baseM=%u, "
-            "criticalWork=%ld",
+            "Enable row-aligned M split for %s: W=%ld, H=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, dinCnt=%ld, "
+            "baseM=%u, cost=%f, refCost=%f, balanceMode=%u, lptMaxAvg=%f",
             groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-group-one",
-            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM), static_cast<int64_t>(choice.tileW),
-            static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(parallelWork), l0Params.baseM,
-            static_cast<int64_t>(choice.criticalWork));
+            static_cast<int64_t>(wi), static_cast<int64_t>(h), static_cast<int64_t>(oldTileM),
+            static_cast<int64_t>(bestTileW), static_cast<int64_t>(mCnt), static_cast<int64_t>(dinCnt), l0Params.baseM,
+            bestCost, refCost, static_cast<uint32_t>(balanceMode_ ? BALANCE_MODE_LPT : BALANCE_MODE_LEGACY),
+            lptMaxAvgRatio_);
     return true;
 }
 
@@ -1646,6 +1835,10 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     tilingData_.set_coreNum(tunerTiling->coreNum);
     tilingData_.set_kSCoutFullLoad(tunerTiling->kSCoutFullLoad);
     tilingData_.set_kSUseWorkSpace(tunerTiling->kSUseWorkSpace);
+    // KB 命中路径必须回退 legacy：reserved 全 0（含 balanceMode=0）且 coreBegin 显式清零，
+    // 避免读到旧 KB 记录/未初始化值（R-8）。
+    std::fill_n(dxt.get_reserved(), RESERVED_SIZE, uint8_t{0});
+    std::fill_n(dxt.get_coreBegin(), LPT_CORE_BEGIN_CAP, 0u);
 }
 
 void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(
@@ -1720,7 +1913,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         }
     }
 
-    ApplyBalancedMSplit(coreParams, l0Params);
+    ApplyBalancedMSplit(coreParams, l1Params, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
     // 切w与当前tiling结果对比
     const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
