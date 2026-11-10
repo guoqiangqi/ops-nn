@@ -56,10 +56,13 @@ extern "C" {
  * output数据类型为HIFLOAT8时，支持round；其他场景不做要求
  * @param [out] output: npu
  * device侧的aclTensor
- * input数据类型为INT8时，数据类型为FLOAT16；
+ * input数据类型为INT8时，数据类型支持FLOAT16、BFLOAT16
  * input数据类型为HIFLOAT8时，数据类型支持FLOAT16、FLOAT32、BFLOAT16、HIFLOAT8
  * input数据类型为FLOAT8_E4M3FN时，数据类型支持FLOAT16、FLOAT32、BFLOAT16、FLOAT8_E4M3FN
- * broadcast之后的shape，数据格式与input一致
+ * broadcast之后的shape
+ * quant conv3d场景(input为INT8且scale为FLOAT)数据格式支持NCDHW；
+ * 在Ascend950/Ascend960系列上还支持NDHWC(与Conv3DV2内核原生输出布局一致, 免去内部转置)
+ * 其余场景数据格式与input一致
  * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
