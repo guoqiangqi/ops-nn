@@ -61,7 +61,8 @@ private:
     __aicore__ inline void ComputeCeFw(int64_t rows, int64_t len);
     __aicore__ inline void CeFwTailSeg(__ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr,
                                        __ubuf__ float* ceAddr, __ubuf__ float* fwAddr, int64_t rowIdx, int64_t strideT,
-                                       int64_t strideW, int64_t strideF, uint32_t doneCols, MaskReg preg);
+                                       int64_t strideW, int64_t strideF, uint32_t doneCols, uint32_t validNum,
+                                       MaskReg preg);
     __aicore__ inline void CeFwVec(__ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr,
                                    __ubuf__ float* ceAddr, __ubuf__ float* fwAddr, int64_t rows, int64_t len);
     __aicore__ inline void CopyOutRow(int64_t rowGm, int64_t colOff, int64_t rows, int64_t len);

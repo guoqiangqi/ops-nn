@@ -111,7 +111,7 @@ template <typename T, typename TW, uint64_t hasWeight>
 __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwTailSeg(
     __ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr, __ubuf__ float* ceAddr,
     __ubuf__ float* fwAddr, int64_t rowIdx, int64_t strideT, int64_t strideW, int64_t strideF, uint32_t doneCols,
-    MaskReg preg)
+    uint32_t validNum, MaskReg preg)
 {
     RegTensor<float> p32;
     RegTensor<float> t32;
@@ -126,11 +126,25 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwTailSeg(
     __ubuf__ TW* weightTail = hasWeight == 1 ? weightAddr + rowIdx * strideW + doneCols : weightAddr;
     AscendC::Reg::AddrReg dummy = AscendC::Reg::CreateAddrReg<float>(0, 0, 0, VL_FP32);
 
-    LoadPredTargetWeight<false>(p32, t32, w32, predTail, targetTail, weightTail, dummy, dummy, dummy, preg);
-    CeFwOfSeg(ceReg, fwReg, p32, t32, w32, gamma_, alpha_, preg);
+    // preg 只覆盖有效尾列(len-doneCols), pad 列不参与计算 —— pad 列的 fw 按
+    // 公式为 alpha*exp(gamma*log(0.5))*0, 当 gamma*log(0.5) > 88.7 (gamma < -127.96)
+    // 时 exp 上溢 INF, INF*0 = NaN, 经行内求和污染整行(真实用例 gamma=-840 触发)。
+    // pad 列直接显式写 0(求和单位元), 与 CeFwVec 头部注释的 pad 语义一致。
+    MaskReg pregValid = AscendC::Reg::UpdateMask<float>(validNum);
+    MaskReg pregPad;
+    AscendC::Reg::Not(pregPad, pregValid, preg);
+    AscendC::Reg::And(pregPad, pregPad, preg, preg);
 
-    AscendC::Reg::StoreAlign(ceTail, ceReg, preg);
-    AscendC::Reg::StoreAlign(fwTail, fwReg, preg);
+    AscendC::Reg::Duplicate(ceReg, 0.0f);
+    AscendC::Reg::Duplicate(fwReg, 0.0f);
+    AscendC::Reg::StoreAlign(ceTail, ceReg, pregPad);
+    AscendC::Reg::StoreAlign(fwTail, fwReg, pregPad);
+
+    LoadPredTargetWeight<false>(p32, t32, w32, predTail, targetTail, weightTail, dummy, dummy, dummy, pregValid);
+    CeFwOfSeg(ceReg, fwReg, p32, t32, w32, gamma_, alpha_, pregValid);
+
+    AscendC::Reg::StoreAlign(ceTail, ceReg, pregValid);
+    AscendC::Reg::StoreAlign(fwTail, fwReg, pregValid);
 }
 
 template <typename T, typename TW, uint64_t hasWeight>
@@ -181,7 +195,7 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwVec(__ubuf__ T*
 
             for (uint16_t k = 0; k < tailLoop; ++k) {
                 CeFwTailSeg(predAddr, targetAddr, weightAddr, ceAddr, fwAddr, i, strideT, strideW, strideF,
-                            repeatTimes * vfLen, pregTail);
+                            repeatTimes * vfLen, tailNum, pregTail);
             }
         }
     }
