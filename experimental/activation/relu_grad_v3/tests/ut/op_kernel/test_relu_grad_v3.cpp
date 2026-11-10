@@ -245,3 +245,32 @@ TEST_F(ReluGradV3Test, test_case_float32_4d_broadcast)
 
     kernel_ut::RunCompareData("./relu_grad_v3_data", {"float32"});
 }
+
+TEST_F(ReluGradV3Test, test_case_empty_broadcast_no_op)
+{
+    auto* x = static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(float)));
+    auto* y = static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(float)));
+    auto* z = static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(float)));
+    auto* ws = static_cast<uint8_t*>(AscendC::GmAlloc(32));
+    auto* tl = static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(ReluGradV3TilingData)));
+    ASSERT_NE(x, nullptr);
+    ASSERT_NE(y, nullptr);
+    ASSERT_NE(z, nullptr);
+    ASSERT_NE(ws, nullptr);
+    ASSERT_NE(tl, nullptr);
+
+    auto* tilingData = reinterpret_cast<ReluGradV3TilingData*>(tl);
+    memset(tilingData, 0, sizeof(ReluGradV3TilingData));
+    ICPU_SET_TILING_KEY(1);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto kf = [](GM_ADDR xArg, GM_ADDR yArg, GM_ADDR zArg, GM_ADDR wArg, GM_ADDR tlArg) {
+        ::relu_grad_v3<1>(xArg, yArg, zArg, wArg, tlArg);
+    };
+    ICPU_RUN_KF(kf, 1, x, y, z, ws, tl);
+
+    AscendC::GmFree(static_cast<void*>(x));
+    AscendC::GmFree(static_cast<void*>(y));
+    AscendC::GmFree(static_cast<void*>(z));
+    AscendC::GmFree(static_cast<void*>(ws));
+    AscendC::GmFree(static_cast<void*>(tl));
+}

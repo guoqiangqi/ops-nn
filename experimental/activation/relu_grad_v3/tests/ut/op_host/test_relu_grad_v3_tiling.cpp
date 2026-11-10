@@ -181,3 +181,43 @@ TEST_F(ReluGradV3Tiling, relu_grad_v3_float32_4d_broadcast_success)
     EXPECT_EQ(tiling->yStrides[2], 64);
     EXPECT_EQ(tiling->yStrides[3], 1);
 }
+
+TEST_F(ReluGradV3Tiling, relu_grad_v3_float32_empty_x_broadcast_success)
+{
+    TilingInfo tilingInfo;
+    auto para = MakeTilingPara(ge::DT_FLOAT, {{0, 4}, {0, 4}}, {{1, 4}, {1, 4}}, {{0, 4}, {0, 4}});
+    ASSERT_TRUE(ExecuteTiling(para, tilingInfo));
+    auto tiling = GetTilingData(tilingInfo);
+    ASSERT_NE(tiling, nullptr);
+    EXPECT_EQ(tilingInfo.blockNum, 1);
+    EXPECT_EQ(tiling->totalLength, 0);
+    EXPECT_EQ(tiling->broadcastMode, 1);
+    EXPECT_EQ(tiling->xElementNum, 0);
+    EXPECT_EQ(tiling->yElementNum, 4);
+    EXPECT_EQ(tiling->outShape[0], 0);
+    EXPECT_EQ(tiling->outShape[1], 4);
+    EXPECT_EQ(tiling->ubPartDataNum, 0);
+    EXPECT_EQ(tiling->smallCoreDataNum, 0);
+    EXPECT_EQ(tiling->smallCoreLoopNum, 0);
+    EXPECT_EQ(tiling->smallCoreTailDataNum, 0);
+}
+
+TEST_F(ReluGradV3Tiling, relu_grad_v3_float32_empty_y_broadcast_success)
+{
+    TilingInfo tilingInfo;
+    auto para = MakeTilingPara(ge::DT_FLOAT, {{1, 4}, {1, 4}}, {{0, 4}, {0, 4}}, {{0, 4}, {0, 4}});
+    ASSERT_TRUE(ExecuteTiling(para, tilingInfo));
+    auto tiling = GetTilingData(tilingInfo);
+    ASSERT_NE(tiling, nullptr);
+    EXPECT_EQ(tilingInfo.blockNum, 1);
+    EXPECT_EQ(tiling->totalLength, 0);
+    EXPECT_EQ(tiling->broadcastMode, 1);
+    EXPECT_EQ(tiling->xElementNum, 4);
+    EXPECT_EQ(tiling->yElementNum, 0);
+    EXPECT_EQ(tiling->outShape[0], 0);
+    EXPECT_EQ(tiling->outShape[1], 4);
+    EXPECT_EQ(tiling->ubPartDataNum, 0);
+    EXPECT_EQ(tiling->smallCoreDataNum, 0);
+    EXPECT_EQ(tiling->smallCoreLoopNum, 0);
+    EXPECT_EQ(tiling->smallCoreTailDataNum, 0);
+}

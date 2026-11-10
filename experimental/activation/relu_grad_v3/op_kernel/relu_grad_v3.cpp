@@ -34,6 +34,9 @@ __global__ __aicore__ void relu_grad_v3(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR
 {
     REGISTER_TILING_DEFAULT(ReluGradV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(ReluGradV3TilingData, tilingData, tiling);
+    if (tilingData.totalLength == 0) {
+        return;
+    }
 
     AscendC::TPipe pipe;
     if constexpr (schMode == RELU_GRAD_V3_TPL_SCH_MODE_BROADCAST) {
