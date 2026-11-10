@@ -283,17 +283,16 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::GetShapeInfo()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         gert::Shape s = shape->GetStorageShape();
         OP_CHECK_IF(s.GetDimNum() != 1 || s.GetDim(0) != 1,
-                    OP_LOGE(ctx_->GetNodeName(), "input %s must be scalar shape [1], actual %s", kInputNames[idx],
-                            ShapeToStr(s).c_str()),
+                    OP_LOGE_FOR_INVALID_SHAPE(ctx_->GetNodeName(), kInputNames[idx], ShapeToStr(s).c_str(), "[1]"),
                     return ge::GRAPH_FAILED);
     }
 
     for (int t = 1; t < kNumTensorInputs; ++t) {
-        OP_CHECK_IF(
-            raw_input_shapes_[t] != raw_input_shapes_[0],
-            OP_LOGE(ctx_->GetNodeName(), "input %s shape %s must equal var shape %s", kInputNames[kTensorGmIdx[t]],
-                    ShapeToStr(raw_input_shapes_[t]).c_str(), ShapeToStr(raw_input_shapes_[0]).c_str()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(raw_input_shapes_[t] != raw_input_shapes_[0],
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        ctx_->GetNodeName(), kInputNames[kTensorGmIdx[t]], ShapeToStr(raw_input_shapes_[t]).c_str(),
+                        (std::string("shape must equal var shape ") + ShapeToStr(raw_input_shapes_[0])).c_str()),
+                    return ge::GRAPH_FAILED);
     }
 
     auto nodeInfo = ctx_->GetComputeNodeInfo();
@@ -313,11 +312,10 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::GetShapeInfo()
     ge::DataType dtype = inputDesc->GetDataType();
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
-    OP_CHECK_IF(
-        supportedDtypes.count(dtype) == 0,
-        OP_LOGE(ctx_->GetNodeName(), "FusedMulApplyKerasMomentum: unsupported dtype %d, only FP16/FP32 supported",
-                static_cast<int>(dtype)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(supportedDtypes.count(dtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE(ctx_->GetNodeName(), "var",
+                                          ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "FLOAT16/FLOAT"),
+                return ge::GRAPH_FAILED);
 
     dtype_size_ = (dtype == ge::DT_FLOAT16) ? kFp16Bytes : kFp32Bytes;
 
@@ -325,8 +323,13 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::GetShapeInfo()
     for (int64_t gmIdx = 0; gmIdx < kMaxInputSlots; ++gmIdx) {
         auto desc = ctx_->GetInputDesc(gmIdx);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
-        OP_CHECK_IF(desc->GetDataType() != dtype,
-                    OP_LOGE(ctx_->GetNodeName(), "input %ld dtype mismatch var dtype", gmIdx), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            desc->GetDataType() != dtype,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ctx_->GetNodeName(), kInputNames[gmIdx],
+                ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(),
+                (std::string("dtype must equal var dtype ") + ge::TypeUtils::DataTypeToSerialString(dtype)).c_str()),
+            return ge::GRAPH_FAILED);
     }
 
     // 获取 use_nesterov 属性（OpDef 中顺序：use_locking=0, use_nesterov=1）
@@ -344,11 +347,16 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::GetShapeInfo()
 
     // rank 上界校验：TilingData 数组容量为 kRank（最大 kMaxRank=8）。若有效 rank_ > 8，
     // 后续 delta = R - rank_ 转负会导致 tiling->max_bro_shape[d+delta] 等负下标越界写。
-    OP_CHECK_IF(rank_ > kMaxRank, OP_LOGE(ctx_->GetNodeName(), "effective rank %ld exceeds max %ld", rank_, kMaxRank),
+    OP_CHECK_IF(rank_ > kMaxRank,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(ctx_->GetNodeName(), "effective rank", std::to_string(rank_).c_str(),
+                                             (std::string("at most ") + std::to_string(kMaxRank) + "D").c_str()),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
-                OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "var, accum, x1 and outputs",
+                                                       ShapeToStr(max_bro_shape_).c_str(),
+                                                       "normalized shapes must be broadcast-compatible"),
+                return ge::GRAPH_FAILED);
 
     OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank=%ld dtype=%ld nesterov=%ld ub=%lu core=%lu", rank_,
             dtype_size_, use_nesterov_, compileInfo->ubSize, compileInfo->coreNum);
@@ -468,7 +476,9 @@ ge::graphStatus TilingPrepareForFmakm(gert::TilingParseContext* context)
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
-    OP_CHECK_IF(compileInfo->ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo->ubSize == 0,
+                OP_LOGE_FOR_INVALID_VALUE("FusedMulApplyKerasMomentum", "ubSize", "0", "greater than 0"),
+                return ge::GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
 

@@ -181,7 +181,7 @@ public:
             // 预广播 momentum 到 B_T2，供 FP32 FMA 使用。
             AscendC::Duplicate(buf_[5].template Get<T>(), static_cast<T>(mom_),
                                static_cast<int32_t>(td_->per_buf_bytes / static_cast<int64_t>(sizeof(T))));
-            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::PipeBarrier<PIPE_V>();
         }
     }
 
@@ -311,7 +311,9 @@ private:
         AscendC::DataCopyPad(buf_[0].template Get<T>(), gmLr_, p, pad);
         AscendC::DataCopyPad(buf_[1].template Get<T>(), gmMomentum_, p, pad);
         AscendC::DataCopyPad(buf_[2].template Get<T>(), gmX2_, p, pad);
-        AscendC::PipeBarrier<PIPE_ALL>(); // 标量搬入(MTE2)完成后再 scalar 读取
+        int32_t evMTE2toS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S));
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(evMTE2toS);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(evMTE2toS);
         lr_ = static_cast<float>(buf_[0].template Get<T>().GetValue(0));
         mom_ = static_cast<float>(buf_[1].template Get<T>().GetValue(0));
         x2_ = static_cast<float>(buf_[2].template Get<T>().GetValue(0));
