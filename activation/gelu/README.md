@@ -10,8 +10,6 @@
 |  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
 |  <term>Atlas推理系列产品</term>     |     √    |
 |  <term>Atlas训练系列产品</term>    |     √    |
-|  <term>KirinX90处理器系列产品</term>     |     √    |
-|  <term>Kirin9030处理器系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -20,8 +18,16 @@
 - 计算公式：
 
   $$
-  out=GELU(self)=self × Φ(self)=0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+  out=GELU(self)=self × Φ(self)=0.5 * self * (1 + erf(self / \sqrt{2}))
   $$
+
+  其中 Φ(self) 为标准正态分布的累积分布函数（上式为 erf 精确定义）。本算子 kernel 实际采用 tanh 近似实现：
+
+  $$
+  out \approx 0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+  $$
+
+  tanh 近似式与上述 erf 精确定义并不严格相等（存在系统性偏差，|x|≈2~3 处最大、约 3e-4 量级），使用时请注意区分。
 
 ## 参数说明
 
@@ -71,7 +77,6 @@
   </table>
 
   - <term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
-  - <term>KirinX90处理器系列产品</term>、<term>Kirin9030处理器系列产品</term>：数据类型支持FLOAT、FLOAT16。
 
 ## 约束说明
 

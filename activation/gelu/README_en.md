@@ -22,8 +22,16 @@ English | [简体中文](./README.md)
 - Formula:
 
   $$
-  out=GELU(self)=self × Φ(self)=0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+  out=GELU(self)=self × Φ(self)=0.5 * self * (1 + erf(self / \sqrt{2}))
   $$
+
+  where Φ(self) is the CDF of the standard normal distribution (the formula above is the exact erf-based definition). The kernel of this operator actually adopts the tanh approximation:
+
+  $$
+  out \approx 0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+  $$
+
+  Note that the tanh approximation is NOT strictly equal to the exact erf-based definition above (systematic deviation, peaking around |x|≈2~3 at about 3e-4 magnitude). Please distinguish them when in use.
 
 ## Parameters
 

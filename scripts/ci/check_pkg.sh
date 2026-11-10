@@ -14,6 +14,8 @@
 #    3. 构建出valid_dirs清单
 
 current_dir=$(pwd)
+# WORKSPACE 未导出时回退为脚本调用目录，避免 cd 落到 $HOME / 原地
+WORKSPACE="${WORKSPACE:-${current_dir}}"
 variables_cmake="cmake/variables.cmake"
 # 提取 OP_CATEGORY_LIST 的值
 op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' $current_dir/$variables_cmake | sed 's/"//g')
@@ -196,7 +198,7 @@ do
 done
 
 echo "==============================="
-cd "${WORKSPACE}"
+cd "${WORKSPACE}" || exit 1
 ls
 tar -zcf single.tar.gz single/
 ls
