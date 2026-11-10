@@ -24,8 +24,8 @@ namespace ge {
 * The second dimension 'rank' supports 1 to 24(included).
 * @li values: A 1D tensor. The values of the SparseTensor.
 * It has shape [n] which is the number all values. The supported datatypes are:
-* [DT_INT64, DT_INT32, DT_UINT16, DT_INT16, DT_UINT8, DT_INT8, DT_FLOAT16, DT_FLOAT, DT_DOUBLE,
-* DT_COMPLEX64, DT_COMPLEX128, DT_BOOL, DT_STRING, DT_RESOURCE, DT_BF16].
+* [DT_INT64, DT_INT32, DT_UINT16, DT_INT16, DT_UINT8, DT_INT8, DT_FLOAT16, DT_FLOAT,
+* DT_BOOL, DT_BF16].
 * @li shape: A 1D tensor of type int64. It has shape [rank]. It is the shape of the SparseTensor.
 * @li start: A 1D tensor of type int64. It has shape [rank]. It is the  start of the slice.
 * @li size: A 1D tensor of type int64. It has shape [rank]. It is the size of the slice. \n
@@ -43,13 +43,13 @@ namespace ge {
 REG_OP(SparseSlice)
     .INPUT(indices, TensorType({DT_INT64}))
     .INPUT(values, TensorType({DT_INT64, DT_INT32, DT_UINT16, DT_INT16, DT_UINT8, DT_INT8, DT_FLOAT16, DT_FLOAT,
-                               DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_BOOL, DT_STRING, DT_RESOURCE, DT_BF16}))
+                               DT_BOOL, DT_BF16}))
     .INPUT(shape, TensorType({DT_INT64}))
     .INPUT(start, TensorType({DT_INT64}))
     .INPUT(size, TensorType({DT_INT64}))
     .OUTPUT(y_indices, TensorType({DT_INT64}))
     .OUTPUT(y_values, TensorType({DT_INT64, DT_INT32, DT_UINT16, DT_INT16, DT_UINT8, DT_INT8, DT_FLOAT16, DT_FLOAT,
-                                  DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_BOOL, DT_STRING, DT_RESOURCE, DT_BF16}))
+                                  DT_BOOL, DT_BF16}))
     .OUTPUT(y_shape, TensorType({DT_INT64}))
     .OP_END_FACTORY_REG(SparseSlice)
 } // namespace ge
