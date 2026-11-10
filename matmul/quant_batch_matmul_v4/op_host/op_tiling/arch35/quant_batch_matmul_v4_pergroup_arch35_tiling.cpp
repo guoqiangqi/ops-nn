@@ -484,7 +484,7 @@ uint64_t QuantBatchMatmulV4PergroupArch35Tiling::GetTilingKey() const
     matmul_v4::KernelTemplateType kernelType = matmul_v4::KernelTemplateType::LUT_ASW;
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(matmul_v4::QuantType::INT4_ASYMMETRICAL),
                               static_cast<uint64_t>(false), static_cast<uint64_t>(false),
-                              static_cast<uint64_t>(kernelType));
+                              static_cast<uint64_t>(false), static_cast<uint64_t>(kernelType));
 }
 
 ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::GetWorkspaceSize()
