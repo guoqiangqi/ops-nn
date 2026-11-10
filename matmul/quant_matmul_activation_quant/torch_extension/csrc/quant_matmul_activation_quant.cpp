@@ -11,6 +11,8 @@
 #include <torch/extension.h>
 #include <string>
 #include "aclnn_common.h"
+#include "op_common/op_host/util/math_util.h"
+
 namespace {
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t BLOCK_SIZE = 32;
@@ -19,21 +21,6 @@ static const size_t OFFSET_32_BITS = 32;
 static const size_t OFFSET_16_BITS = 16;
 static const uint64_t GROUP_MAX = 65535UL;
 static const size_t GROUP_DIM = 3;
-
-int64_t CeilDiv(int64_t value, int64_t factor)
-{
-    int64_t value_num = 0;
-    if (factor == 0) {
-        return value_num;
-    }
-    if (value % factor == 0) {
-        value_num = value / factor;
-    } else {
-        value_num = value / factor + 1;
-    }
-
-    return value_num;
-}
 
 int64_t CheckAndGetGroupSize(at::IntArrayRef group_size_list)
 {
@@ -84,8 +71,9 @@ namespace matmul {
 
 std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     const at::Tensor& x1, const at::Tensor& x2, const at::Tensor& x2_scale, const c10::optional<at::Tensor>& x1_scale,
-    const c10::optional<at::Tensor>& bias, c10::optional<int64_t> output_dtype, c10::optional<int64_t> x1_dtype,
-    c10::optional<int64_t> x2_dtype, c10::optional<int64_t> x1scale_dtype, c10::optional<int64_t> x2scale_dtype,
+    const c10::optional<at::Tensor>& bias, const c10::optional<at::Tensor>& mul_input,
+    c10::optional<int64_t> output_dtype, c10::optional<int64_t> x1_dtype, c10::optional<int64_t> x2_dtype,
+    c10::optional<int64_t> x1scale_dtype, c10::optional<int64_t> x2scale_dtype,
     c10::optional<std::vector<int64_t>>& group_sizes, c10::string_view activation_type, c10::string_view quant_mode,
     c10::string_view round_mode, c10::optional<int64_t> scale_alg, double dst_type_max)
 {
@@ -102,6 +90,8 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     TORCH_CHECK(!bias.has_value() || !bias->defined() || bias->device() == x1.device(),
                 "bias must be on the same NPU device as x1");
 
+    TORCH_CHECK(!mul_input.has_value() || !mul_input->defined() || mul_input->device() == x1.device(),
+                "mul_input must be on the same NPU device as x1");
     int64_t x1_a = x1.size(x1_dim_num - 2);
     int64_t x2_b = x2.size(x2_dim_num - 1);
 
@@ -154,8 +144,8 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
 
     c10::SmallVector<int64_t, op_infer::SIZE> scale_size = op_infer::array_to_small_vector(output_size);
     int64_t axis_change = output_size.size() - 1;
-    int64_t dim_size = CeilDiv(scale_size[axis_change], BLOCK_SIZE);
-    dim_size = (dim_size + ALIGN_NUM - 1) / ALIGN_NUM;
+    int64_t dim_size = Ops::Base::CeilDiv(scale_size[axis_change], BLOCK_SIZE);
+    dim_size = Ops::Base::CeilDiv(dim_size, ALIGN_NUM);
     scale_size[axis_change] = dim_size;
     scale_size.emplace_back(ALIGN_NUM);
 
@@ -229,12 +219,12 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
 
     bool isX2Nz = at_npu::native::get_npu_format(x2) == static_cast<int64_t>(ACL_FORMAT_FRACTAL_NZ);
     if (isX2Nz) {
-        ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper,
-                  bias, transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
-                  scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
+        ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNzV2, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper,
+                  bias, mul_input, transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr,
+                  round_mode_ptr, scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
     } else {
-        ACLNN_CMD(aclnnQuantMatmulActivationQuant, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
-                  transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
+        ACLNN_CMD(aclnnQuantMatmulActivationQuantV2, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
+                  mul_input, transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
                   scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
     }
 

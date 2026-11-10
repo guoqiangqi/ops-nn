@@ -68,8 +68,8 @@ struct QbmmAQLayoutBNz<1> {
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BATCHMODE, int TPL_FULLLOADMODE, int TPL_EPILOGUETYPE>
 __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
-                                                         GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale,
-                                                         GM_ADDR workspace, GM_ADDR tiling)
+                                                         GM_ADDR x2_scale, GM_ADDR mul_input, GM_ADDR y,
+                                                         GM_ADDR y_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::InitSocState();
     REGISTER_NONE_TILING;
@@ -95,6 +95,10 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
             QuantMatmulSiluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB, asc::te::nd_ext_layout_ptn,
                                          TPL_FULLLOADMODE>(x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace,
                                                            &tilingData);
+        } else if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_SIGMOID_MUL) {
+            QuantMatmulSigmoidMulQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB,
+                                               asc::te::nd_ext_layout_ptn, TPL_FULLLOADMODE>(
+                x1, x2, bias, x1_scale, x2_scale, mul_input, y, y_scale, workspace, &tilingData);
         }
     } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQWithoutBatchTilingData, tilingData, tiling);
@@ -110,6 +114,10 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
             QuantMatmulSiluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB,
                                                      asc::te::nd_ext_layout_ptn, TPL_FULLLOADMODE>(
                 x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+        } else if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_SIGMOID_MUL) {
+            QuantMatmulSigmoidMulQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB,
+                                                           asc::te::nd_ext_layout_ptn, TPL_FULLLOADMODE>(
+                x1, x2, bias, x1_scale, x2_scale, mul_input, y, y_scale, workspace, &tilingData);
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();

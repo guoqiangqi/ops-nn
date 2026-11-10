@@ -1,5 +1,7 @@
 # aclnnQuantMatmulActivationQuant
 
+**须知：该接口后续版本会废弃，请使用最新接口[aclnnQuantMatmulActivationQuantV2](aclnnQuantMatmulActivationQuantV2.md)。**
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->

@@ -1,5 +1,7 @@
 # aclnnQuantMatmulActivationQuantWeightNz
 
+**Notice: This API will be deprecated in a future version. Use [aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2_en.md).**
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->

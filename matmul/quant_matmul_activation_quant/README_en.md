@@ -150,7 +150,7 @@ E8M0 encodes $2^e$ as the byte $e+127$. Special cases are handled as follows:
 
 ## Constraints
 
-The following input requirements apply when the operator executes. For interface layout restrictions, see [aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant_en.md) and [aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz_en.md).
+The following input requirements apply when the operator executes. For interface layout restrictions, see [aclnnQuantMatmulActivationQuantV2](docs/aclnnQuantMatmulActivationQuantV2_en.md) and [aclnnQuantMatmulActivationQuantWeightNzV2](docs/aclnnQuantMatmulActivationQuantWeightNzV2_en.md).
 
 - x1 and x2 must each have 2 to 6 logical dimensions. Empty tensors are not supported, and every dimension must be a positive integer.
 - Each logical dimension of x1/x2 and the product of the broadcast batch dimensions must not exceed $2^{32}-1$. The number of output elements before activation must not exceed $2^{63}-1$.
@@ -176,11 +176,14 @@ In the table below, FP8 refers to FLOAT8_E4M3FN or FLOAT8_E5M2, and FP4 refers t
 | "gelu_tanh", "gelu_erf" | FP8 | N | $N>0$ | false, true | false, true |
 | "gelu_tanh", "gelu_erf" | FP4 | N | Positive even integer | false, true | false |
 | "silu" | FP8 | N | $N>0$ | false, true | false |
+| "sigmoid" | FP8 | N | $N>0$ | false, true | false |
 | "swiglu" | FP8 | N/2 | Positive multiple of 64 | false, true | false |
 
 Both false and true are supported for `transpose_x2`. When x2 uses NZ, K and N must both be greater than 1.
 
 FP4 supports only GELU and requires $K>2$ and an even N. For FP4 inputs x1 and x2, the innermost dimension in a contiguous storage layout must be even: check K for non-transposed x1 and M for transposed x1; check N for non-transposed x2 and K for transposed x2.
+
+For `activation_type="sigmoid"`, supply BF16 ND `mul_input` with exactly the shape of `y`. Omit it for other activations. The operator computes `C = BF16_RINT(sigmoid(MatMul_fp32 + bias) * FP32(mul_input))`, then quantizes C in MX mode.
 
 ### Shapes
 
@@ -204,8 +207,8 @@ Nonzero `group_size` values are encoded as `(groupSizeM << 32) | (groupSizeN << 
 
 | Invocation method | Sample code | Description |
 | --- | --- | --- |
-| aclnn API | [GELU example](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp), [SwiGLU example](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) | Calls [aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant_en.md) with x2 in ND format. |
-| aclnn API | [GELU example with NZ weights](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | Calls [aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz_en.md) with x2 in FRACTAL_NZ format. |
+| aclnn API | [GELU example](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp), [SwiGLU example](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) | Calls [aclnnQuantMatmulActivationQuantV2](docs/aclnnQuantMatmulActivationQuantV2_en.md) with x2 in ND format. |
+| aclnn API | [GELU example with NZ weights](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | Calls [aclnnQuantMatmulActivationQuantWeightNzV2](docs/aclnnQuantMatmulActivationQuantWeightNzV2_en.md) with x2 in FRACTAL_NZ format. |
 | GE graph mode | - | Builds and invokes a graph using the [QuantMatmulActivationQuant operator IR](op_graph/quant_matmul_activation_quant_proto.h). |
 | PyTorch API | [FP8 and FP4 examples](docs/torchapi_quant_matmul_activation_quant_en.md#example) | Calls [cann_ops_nn.quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant_en.md). For extension installation, see the [PyTorch extension instructions](../../torch_extension/README_en.md). |
 

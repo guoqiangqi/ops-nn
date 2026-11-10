@@ -1,5 +1,7 @@
 # aclnnQuantMatmulActivationQuantWeightNz
 
+**须知：该接口后续版本会废弃，请使用最新接口[aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2.md)。**
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->

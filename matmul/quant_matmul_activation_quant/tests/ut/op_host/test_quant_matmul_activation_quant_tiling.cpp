@@ -65,32 +65,35 @@ static const string kDav3510CompileInfo = R"({
 struct QuantMatmulActivationQuantTilingParam {
     std::string socVersion;
     std::string caseName;
+    std::string activationType = "gelu_tanh";
+    std::string quantMode = "mx";
+    std::string roundMode = "rint";
     gert::Shape x1Shape;
     gert::Shape x2OriginShape;
     gert::Shape x2StorageShape;
     gert::Shape x1ScaleShape;
     gert::Shape x2ScaleShape;
     gert::Shape biasShape;
-    bool hasBias = false;
+    gert::Shape mulShape;
     gert::Shape yShape;
     gert::Shape yScaleShape;
-    bool x2IsNz = true;
-    bool transposeX1 = false;
-    bool transposeX2 = false;
+    int64_t groupSize = 0;
+    int64_t scaleAlg = 0;
+    int64_t expectTilingKey = -1;
     ge::DataType x1Dtype = ge::DT_FLOAT8_E4M3FN;
     ge::DataType x2Dtype = ge::DT_FLOAT8_E4M3FN;
     ge::DataType x1ScaleDtype = ge::DT_FLOAT8_E8M0;
     ge::DataType x2ScaleDtype = ge::DT_FLOAT8_E8M0;
     ge::DataType biasDtype = ge::DT_FLOAT;
+    ge::DataType mulDtype = ge::DT_BF16;
     ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
-    int64_t groupSize = 0;
-    std::string activationType = "gelu_tanh";
-    std::string quantMode = "mx";
-    std::string roundMode = "rint";
-    int64_t scaleAlg = 0;
     float dstTypeMax = 6.0f;
+    bool hasBias = false;
+    bool hasMul = false;
+    bool x2IsNz = true;
+    bool transposeX1 = false;
+    bool transposeX2 = false;
     bool expectResult = true;
-    int64_t expectTilingKey = -1;
 };
 
 struct QuantMatmulActivationQuantTilingCsvLoadResult {
@@ -112,7 +115,7 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams(const std::strin
 
     std::string line;
     bool skipHeader = true;
-    constexpr size_t kExpectedCols = 29UL;
+    constexpr size_t kExpectedCols = 31UL;
     size_t lineNo = 0UL;
     while (std::getline(csvData, line)) {
         ++lineNo;
@@ -172,6 +175,12 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams(const std::strin
             param.expectResult = (strcasecmp(Trim(cols[idx++]).c_str(), "true") == 0);
             std::string tilingKeyStr = Trim(cols[idx++]);
             param.expectTilingKey = tilingKeyStr.empty() ? -1 : stoll(tilingKeyStr);
+            ++idx; // comment column
+            param.hasMul = !Trim(cols[idx]).empty();
+            param.mulShape = ParseShape(cols[idx++]);
+            if (!Trim(cols[idx]).empty()) {
+                param.mulDtype = ParseDtype(Trim(cols[idx]));
+            }
 
             if (param.socVersion != socVersion) {
                 continue;
@@ -350,6 +359,10 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
     biasShape.MutableOriginShape() = param.biasShape;
     biasShape.MutableStorageShape() = param.biasShape;
 
+    gert::StorageShape mulShape;
+    mulShape.MutableOriginShape() = param.mulShape;
+    mulShape.MutableStorageShape() = param.mulShape;
+
     gert::StorageShape yShape;
     yShape.MutableOriginShape() = param.yShape;
     yShape.MutableStorageShape() = param.yShape;
@@ -376,11 +389,12 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
-                      .NodeIoNum(5, 2)
-                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .NodeIoNum(6, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, param.hasBias ? &biasShape : nullptr,
                                     param.x1ScaleShape.GetDimNum() > 0UL ? &x1ScaleShape : nullptr,
-                                    param.x2ScaleShape.GetDimNum() > 0UL ? &x2ScaleShape : nullptr})
+                                    param.x2ScaleShape.GetDimNum() > 0UL ? &x2ScaleShape : nullptr,
+                                    param.hasMul ? &mulShape : nullptr})
                       .OutputShapes({&yShape, &yScaleShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -390,6 +404,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                       .NodeInputTd(2, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, param.x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(4, param.x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, param.mulDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
@@ -440,6 +455,10 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                 EXPECT_EQ(data.nTailMain, 0U);
                 EXPECT_LE(ops::CeilAlign(static_cast<uint64_t>(data.baseM), 2UL) * data.baseN, 2UL * 64UL * 256UL);
                 EXPECT_LE(ops::CeilAlign(static_cast<uint64_t>(data.baseK), 64UL) * data.baseN, 65536UL / 2UL);
+            } else if (param.activationType == "sigmoid") {
+                EXPECT_EQ(data.activationType, QMMAQ::ActivationAlg::SIGMOID);
+                EXPECT_LE(data.baseM, 256U);
+                EXPECT_LE(data.baseN, 256U);
             } else if (param.activationType == "silu") {
                 EXPECT_EQ(data.activationType, QMMAQ::ActivationAlg::SILU);
             } else {
@@ -465,7 +484,9 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
         }
         const bool isSwiglu = param.activationType == "swiglu";
         const bool isSilu = param.activationType == "silu";
-        const uint64_t epilogueType = isSwiglu ? TPL_EPILOGUE_SWIGLU : (isSilu ? TPL_EPILOGUE_SILU : TPL_EPILOGUE_GELU);
+        const uint64_t epilogueType = param.activationType == "sigmoid" ? TPL_EPILOGUE_SIGMOID_MUL :
+                                      isSwiglu                          ? TPL_EPILOGUE_SWIGLU :
+                                                 (isSilu ? TPL_EPILOGUE_SILU : TPL_EPILOGUE_GELU);
         const uint64_t noFullLoadKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(param.transposeX1),
                                                           static_cast<uint64_t>(param.transposeX2), batchMode,
                                                           TPL_NO_FULLLOAD, epilogueType);

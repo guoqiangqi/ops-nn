@@ -14,6 +14,7 @@
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_matmul_activation_quant.h"
+#include "../../../op_api/aclnn_quant_matmul_activation_quant_v2.h"
 #include "../../../op_api/aclnn_quant_matmul_activation_quant_weight_nz.h"
 
 #include "op_api_ut_common/op_api_ut.h"
@@ -62,6 +63,10 @@ struct QuantMatmulActivationQuantTestParam {
     string scaleAlgStr;
     string dstTypeMaxStr;
     string expectRetStr;
+    string mulShapeStr;
+    string mulDtypeStr;
+    string mulFormatStr;
+    string apiVersion;
 };
 
 static TensorDesc BuildTensorDesc(const string& shapeStr, const string& dtypeStr, const string& formatStr,
@@ -107,7 +112,7 @@ static vector<QuantMatmulActivationQuantTestParam> GetParams()
         }
         vector<string> cols;
         SplitStr2Vec(line, ",", cols);
-        if (cols.size() != 35UL) {
+        if (cols.size() != 39UL) {
             g_csvLoadErrors.push_back("invalid CSV column count: " + line);
             continue;
         }
@@ -149,6 +154,14 @@ static vector<QuantMatmulActivationQuantTestParam> GetParams()
         param.scaleAlgStr = Trim(cols[idx++]);
         param.dstTypeMaxStr = Trim(cols[idx++]);
         param.expectRetStr = Trim(cols[idx++]);
+        param.mulShapeStr = Trim(cols[idx++]);
+        param.mulDtypeStr = Trim(cols[idx++]);
+        param.mulFormatStr = Trim(cols[idx++]);
+        param.apiVersion = Trim(cols[idx++]);
+        if (param.apiVersion != "V1" && param.apiVersion != "V2") {
+            g_csvLoadErrors.push_back("invalid API version: " + line);
+            continue;
+        }
         params.push_back(param);
     }
     return params;
@@ -174,6 +187,8 @@ TEST_P(QuantMatmulActivationQuantAclnnTest, CsvTest)
     auto yDesc = BuildTensorDesc(param.yShapeStr, param.yDtypeStr, param.yFormatStr, param.yStorageStr);
     auto yScaleDesc = BuildTensorDesc(param.yScaleShapeStr, param.yScaleDtypeStr, param.yScaleFormatStr, "");
 
+    auto mulDesc = BuildTensorDesc(param.mulShapeStr, param.mulDtypeStr, param.mulFormatStr, "");
+
     bool hasBias = !param.biasShapeStr.empty();
     auto biasDesc = hasBias ? TensorDesc(ParseInt64Vec(param.biasShapeStr), ParseAclDataType(param.biasDtypeStr),
                                          ACL_FORMAT_ND) :
@@ -197,13 +212,23 @@ TEST_P(QuantMatmulActivationQuantAclnnTest, CsvTest)
 
     uint64_t workspaceSize = 0;
     const auto outputs = OUTPUT(hasY ? yDesc : TensorDesc(), hasYScale ? yScaleDesc : TensorDesc());
-    const auto testWorkspaceSize = [&](const auto& biasInput) {
-        const auto inputs = INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, biasInput, transposeX1, transposeX2,
-                                  groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax);
-        auto ut = OP_API_UT(aclnnQuantMatmulActivationQuant, inputs, outputs);
+    const auto testWorkspaceSize = [&](const auto& biasInput, const auto& mulInput) {
+        if (param.apiVersion == "V1") {
+            const auto inputs = INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, biasInput, transposeX1, transposeX2,
+                                      groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax);
+            auto ut = OP_API_UT(aclnnQuantMatmulActivationQuant, inputs, outputs);
+            return ut.TestGetWorkspaceSize(&workspaceSize);
+        }
+        const auto inputs = INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, biasInput, mulInput, transposeX1,
+                                  transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax);
+        auto ut = OP_API_UT(aclnnQuantMatmulActivationQuantV2, inputs, outputs);
         return ut.TestGetWorkspaceSize(&workspaceSize);
     };
-    const aclnnStatus aclRet = hasBias ? testWorkspaceSize(biasDesc) : testWorkspaceSize(nullptr);
+    const auto testMulInput = [&](const auto& biasInput) {
+        return param.mulShapeStr.empty() ? testWorkspaceSize(biasInput, nullptr) :
+                                           testWorkspaceSize(biasInput, mulDesc);
+    };
+    const aclnnStatus aclRet = hasBias ? testMulInput(biasDesc) : testMulInput(nullptr);
 
     EXPECT_EQ(aclRet, expectRet) << "caseName=" << param.caseName;
 }

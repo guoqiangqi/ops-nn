@@ -29,32 +29,12 @@
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "quant_matmul_activation_quant.h"
+#include "quant_matmul_activation_quant_common.h"
 #include "quant_matmul_activation_quant_checker.h"
 
 namespace QBMMActivationQuant {
 using namespace op;
 using Ops::NN::FormatString;
-
-struct QuantMatmulActivationQuantParams {
-    const aclTensor* x1 = nullptr;
-    const aclTensor* x2 = nullptr;
-    const aclTensor* x1Scale = nullptr;
-    const aclTensor* x2Scale = nullptr;
-    const aclTensor* bias = nullptr;
-    aclTensor* y = nullptr;
-    aclTensor* yScale = nullptr;
-
-    const char* activationType;
-    const char* quantMode;
-    const char* roundMode;
-
-    int64_t groupSize;
-    int64_t yDtype;
-    int64_t scaleAlg;
-    double dstTypeMax;
-    bool transposeX1;
-    bool transposeX2;
-};
 
 struct MatmulShapeInfo {
     int64_t mDim;
@@ -264,7 +244,8 @@ static inline aclnnStatus CheckNotEmpty(const QuantMatmulActivationQuantParams& 
     // 空tensor 处理
     if (params.x1->IsEmpty() || params.x2->IsEmpty() || (params.x1Scale != nullptr && params.x1Scale->IsEmpty()) ||
         (params.x2Scale != nullptr && params.x2Scale->IsEmpty()) ||
-        (params.bias != nullptr && params.bias->IsEmpty()) || params.y->IsEmpty() || params.yScale->IsEmpty()) {
+        (params.bias != nullptr && params.bias->IsEmpty()) ||
+        (params.mulInput != nullptr && params.mulInput->IsEmpty()) || params.y->IsEmpty() || params.yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             apiName, "x1, x2, x1Scale, x2Scale, bias, y, yScale",
             Ops::NN::FormatString(
@@ -282,7 +263,7 @@ static inline aclnnStatus CheckNotEmpty(const QuantMatmulActivationQuantParams& 
     }
 
     // Validate metadata before CreateView and contiguous-layout detection perform shape arithmetic.
-    for (const auto* input : {params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias,
+    for (const auto* input : {params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.mulInput,
                               static_cast<const aclTensor*>(params.y), static_cast<const aclTensor*>(params.yScale)}) {
         if (input == nullptr) {
             continue;
@@ -611,28 +592,50 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantParams& par
     }
 }
 
+// Sigmoid is the gated projection path: B has exactly the output shape, without broadcasting.
+static inline aclnnStatus CheckMulInput(const QuantMatmulActivationQuantParams& params, const char* apiName)
+{
+    const bool sigmoid = params.activationType != nullptr && std::string(params.activationType) == "sigmoid";
+    if (sigmoid != (params.mulInput != nullptr)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName, "mulInputOptional", "invalid presence",
+            "mulInputOptional is required for sigmoid and absent for other activations");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (params.mulInput != nullptr && (params.mulInput->GetDataType() != DataType::DT_BF16 ||
+                                       params.mulInput->GetStorageFormat() != Format::FORMAT_ND ||
+                                       params.mulInput->GetViewShape() != params.y->GetViewShape())) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "mulInputOptional", "invalid tensor",
+                                              "mulInputOptional must be BF16 ND with the same shape as y");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
 static inline aclnnStatus CheckAttributes(const QuantMatmulActivationQuantParams& params, const char* apiName)
 {
     CHECK_RET(params.activationType != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     const std::string activationType(params.activationType);
     if (activationType != "gelu_tanh" && activationType != "gelu_erf" && activationType != "swiglu" &&
-        activationType != "silu") {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "activationType", activationType,
-                                              "The activationType must be gelu_tanh, gelu_erf, swiglu or silu");
+        activationType != "silu" && activationType != "sigmoid") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName, "activationType", activationType,
+            "The activationType must be gelu_tanh, gelu_erf, swiglu, silu or sigmoid");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const bool isWeightNz = params.x2 != nullptr &&
                             ge::GetPrimaryFormat(params.x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
-    const bool isSwiGluOrSilu = activationType == "swiglu" || activationType == "silu";
+    const bool isSwiGluOrSilu = activationType == "swiglu" || activationType == "silu" || activationType == "sigmoid";
     if (isSwiGluOrSilu && ((params.transposeX1 && isWeightNz) || (params.scaleAlg != 0 && params.scaleAlg != 1) ||
                            (params.roundMode != nullptr && std::string(params.roundMode) != "rint"))) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "activation constraints", "unsupported",
-                                              "SwiGLU and SiLU MX require transposeX1=false for WeightNZ, "
+                                              "SwiGLU, SiLU and sigmoid MX require transposeX1=false for WeightNZ, "
                                               "scaleAlg=0/1 and roundMode=rint");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (isSwiGluOrSilu && (!IsMxFp8Input(params.x1, params.x2, params.y, params.yScale))) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(apiName, "x1/x2/y", "non-MXFP8", "SwiGLU and SiLU MX only support MXFP8");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(apiName, "x1/x2/y", "non-MXFP8",
+                                              "SwiGLU, SiLU and sigmoid MX only support MXFP8");
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_RET(params.quantMode != nullptr, ACLNN_ERR_PARAM_NULLPTR);
@@ -916,7 +919,7 @@ static inline bool CheckGroupSize(QuantMatmulActivationQuantParams& params, cons
 static inline bool PrepareInputViews(QuantMatmulActivationQuantParams& params, aclOpExecutor* executor)
 {
     CHECK_RET(executor != nullptr, false);
-    for (auto* input : {&params.x1, &params.x2, &params.x1Scale, &params.x2Scale, &params.bias}) {
+    for (auto* input : {&params.x1, &params.x2, &params.x1Scale, &params.x2Scale, &params.bias, &params.mulInput}) {
         if (*input == nullptr) {
             continue;
         }
@@ -984,6 +987,10 @@ static inline aclnnStatus PrepareCommonInputs(QuantMatmulActivationQuantParams& 
         params.bias = biasNd;
     }
 
+    if (params.mulInput != nullptr) {
+        params.mulInput = l0op::Contiguous(params.mulInput, executor);
+        CHECK_RET(params.mulInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     auto reformattedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
     CHECK_RET(reformattedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     params.x1 = reformattedX1;
@@ -1000,9 +1007,9 @@ static inline aclnnStatus AddQuantMatmulActivationQuantTasks(const QuantMatmulAc
                                                              aclOpExecutor* executor)
 {
     auto [yResult, yScaleResult] = l0op::QuantMatmulActivationQuant(
-        params.x1, params.x2, params.bias, params.x1Scale, params.x2Scale, params.transposeX1, params.transposeX2,
-        params.groupSize, params.activationType, params.yDtype, params.quantMode, params.roundMode, params.scaleAlg,
-        params.dstTypeMax, executor);
+        params.x1, params.x2, params.bias, params.x1Scale, params.x2Scale, params.mulInput, params.transposeX1,
+        params.transposeX2, params.groupSize, params.activationType, params.yDtype, params.quantMode, params.roundMode,
+        params.scaleAlg, params.dstTypeMax, executor);
     CHECK_RET(yResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(yScaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

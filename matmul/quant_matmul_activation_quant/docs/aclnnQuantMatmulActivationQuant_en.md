@@ -1,5 +1,7 @@
 # aclnnQuantMatmulActivationQuant
 
+**Notice: This API will be deprecated in a future version. Use [aclnnQuantMatmulActivationQuantV2](aclnnQuantMatmulActivationQuantV2_en.md).**
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->

@@ -148,7 +148,7 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 
 ## 约束说明
 
-以下为算子执行时的输入要求。接口布局限制见[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)和[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)。
+以下为算子执行时的输入要求。接口布局限制见[aclnnQuantMatmulActivationQuantV2](docs/aclnnQuantMatmulActivationQuantV2.md)和[aclnnQuantMatmulActivationQuantWeightNzV2](docs/aclnnQuantMatmulActivationQuantWeightNzV2.md)。
 
 - x1、x2的逻辑维数为2～6；不支持空Tensor，各维度须为正整数。
 - x1、x2的各逻辑维度及广播后的batch维乘积不超过$2^{32}-1$，激活前输出元素数不超过$2^{63}-1$。
@@ -174,11 +174,14 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 | "gelu_tanh"、"gelu_erf" | FP8 | N | $N>0$ | false、true | false、true |
 | "gelu_tanh"、"gelu_erf" | FP4 | N | 正偶数 | false、true | false |
 | "silu" | FP8 | N | $N>0$ | false、true | false |
+| "sigmoid" | FP8 | N | $N>0$ | false、true | false |
 | "swiglu" | FP8 | N/2 | 64的正整数倍 | false、true | false |
 
 `transpose_x2`均支持false、true。x2为NZ时，K、N均须大于1。
 
 FP4仅支持GELU，且$K>2$、N为偶数。FP4输入x1和x2在连续存储布局下的最内轴须为偶数：x1不转置时检查K，转置时检查M；x2不转置时检查N，转置时检查K。
+
+`activation_type="sigmoid"` 时传入 BF16 ND 的 `mul_input`，形状与 `y` 完全相同；其他激活不传。计算为 `C = BF16_RINT(sigmoid(MatMul_fp32 + bias) * FP32(mul_input))`，再对 C 执行 MX 量化。UB 内复用 B/C 区，不修改 GM 输入。
 
 ### 形状
 
@@ -202,8 +205,8 @@ FP4仅支持GELU，且$K>2$、N为偶数。FP4输入x1和x2在连续存储布局
 
 | 调用方式 | 样例代码 | 说明 |
 | --- | --- | --- |
-| aclnn API | [GELU样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp)、[SwiGLU样例](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) | 通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)调用，x2使用ND格式。 |
-| aclnn API | [GELU的NZ权重样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | 通过[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)调用，x2使用FRACTAL_NZ格式。 |
+| aclnn API | [GELU样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp)、[SwiGLU样例](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) | 通过[aclnnQuantMatmulActivationQuantV2](docs/aclnnQuantMatmulActivationQuantV2.md)调用，x2使用ND格式。 |
+| aclnn API | [GELU的NZ权重样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | 通过[aclnnQuantMatmulActivationQuantWeightNzV2](docs/aclnnQuantMatmulActivationQuantWeightNzV2.md)调用，x2使用FRACTAL_NZ格式。 |
 | GE图模式 | - | 通过[QuantMatmulActivationQuant算子IR](op_graph/quant_matmul_activation_quant_proto.h)构图调用。 |
 | PyTorch API | [FP8和FP4调用示例](docs/torchapi_quant_matmul_activation_quant.md#调用示例) | 通过[cann_ops_nn.quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant.md)调用；扩展安装方法见[PyTorch扩展说明](../../torch_extension/README.md)。 |
 

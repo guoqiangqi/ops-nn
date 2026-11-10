@@ -30,6 +30,7 @@ enum class ActivationAlg : uint8_t {
     ERF = 1,
     SWIGLU = 2,
     SILU = 3,
+    SIGMOID = 4,
 };
 
 enum class MX_QUANT_ROUND_MODE : uint8_t {

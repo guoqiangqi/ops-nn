@@ -44,7 +44,7 @@ def _is_transpose_last_two_dims(tensor: torch.Tensor) -> bool:
 class QuantMatmulActivationQuantOpBuilder(OpBuilder):
     """
     QuantMatmulActivationQuant 算子的构建器
-    基于 aclnnQuantMatmulActivationQuant API 实现，融合量化矩阵乘法、激活函数与输出量化。
+    基于 aclnnQuantMatmulActivationQuantV2 API 实现，融合量化矩阵乘法、激活函数与输出量化。
     """
 
     def __init__(self):
@@ -56,7 +56,7 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
     def schema(self) -> str:
         return (
             "quant_matmul_activation_quant("
-            "Tensor x1, Tensor x2, Tensor x2_scale, *, Tensor? x1_scale=None, Tensor? bias=None, "
+            "Tensor x1, Tensor x2, Tensor x2_scale, *, Tensor? x1_scale=None, Tensor? bias=None, Tensor? mul_input=None, "
             "int? output_dtype=None, int? x1_dtype=None, int? x2_dtype=None, int? x1scale_dtype=None, int? x2scale_dtype=None, "
             'int[]? group_sizes=None, str activation_type="gelu_tanh", str quant_mode="mx", '
             'str round_mode="rint", int? scale_alg=0, float dst_type_max=0.0)'
@@ -72,6 +72,7 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             *,
             x1_scale: Optional[torch.Tensor] = None,
             bias: Optional[torch.Tensor] = None,
+            mul_input: Optional[torch.Tensor] = None,
             output_dtype: Optional[int] = None,
             x1_dtype: Optional[int] = None,
             x2_dtype: Optional[int] = None,
@@ -114,6 +115,19 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
                 # Meta only reflects the epilogue's two-way split.
                 n //= 2
             output_size = batch_size + [m, n]
+            if activation_type == "sigmoid":
+                torch._check(
+                    mul_input is not None, lambda: "sigmoid requires mul_input"
+                )
+                torch._check(
+                    mul_input.dtype == torch.bfloat16, lambda: "mul_input must be BF16"
+                )
+                torch._check(
+                    list(mul_input.shape) == output_size,
+                    lambda: "mul_input must match output shape",
+                )
+            else:
+                torch._check(mul_input is None, lambda: "mul_input requires sigmoid")
 
             # 3. 计算 scale_size (包含分块与对齐逻辑)
             scale_size = list(output_size)
@@ -122,7 +136,7 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             ALIGN_NUM = 2
             BLOCK_SIZE = 32
 
-            # 等价于 C++ 的 op_infer::CeilDiv(a, b) -> (a + b - 1) // b
+            # 与 C++ 的 Ops::Base::CeilDiv 保持一致。
             dim_size = (scale_size[axis_change] + BLOCK_SIZE - 1) // BLOCK_SIZE
             dim_size = (dim_size + ALIGN_NUM - 1) // ALIGN_NUM
 
@@ -180,6 +194,7 @@ def quant_matmul_activation_quant(
     *,
     x1_scale: Optional[torch.Tensor] = None,
     bias: Optional[torch.Tensor] = None,
+    mul_input: Optional[torch.Tensor] = None,
     output_dtype: Optional[int] = None,
     x1_dtype: Optional[int] = None,
     x2_dtype: Optional[int] = None,
@@ -202,6 +217,7 @@ def quant_matmul_activation_quant(
         x2_scale,
         x1_scale,
         bias,
+        mul_input,
         output_dtype,
         x1_dtype,
         x2_dtype,

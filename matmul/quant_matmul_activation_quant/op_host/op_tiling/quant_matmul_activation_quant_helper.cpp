@@ -382,15 +382,17 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                 return false);
     std::string activationType(activationTypePtr);
     OP_CHECK_IF(!(activationType == "gelu_tanh" || activationType == "gelu_erf" || activationType == "swiglu" ||
-                  activationType == "silu"),
+                  activationType == "silu" || activationType == "sigmoid"),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "activationType", activationType,
                                                       "activationType must be one of gelu_tanh, gelu_erf, swiglu, or "
-                                                      "silu."),
+                                                      "silu or sigmoid."),
                 return false);
     if (activationType == "swiglu") {
         activationType_ = QMMAQ::ActivationAlg::SWIGLU;
     } else if (activationType == "silu") {
         activationType_ = QMMAQ::ActivationAlg::SILU;
+    } else if (activationType == "sigmoid") {
+        activationType_ = QMMAQ::ActivationAlg::SIGMOID;
     } else if (activationType == "gelu_erf") {
         activationType_ = QMMAQ::ActivationAlg::ERF;
     } else {
@@ -520,6 +522,20 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
     auto yDtype = outDesc->GetDataType();
     auto yScaleDtype = outScaleDesc->GetDataType();
 
+    const auto* mulShape = this->context_->GetOptionalInputShape(MUL_INPUT_INDEX);
+    const auto* mulDesc = this->context_->GetOptionalInputDesc(MUL_INPUT_INDEX);
+    const bool sigmoid = activationType_ == QMMAQ::ActivationAlg::SIGMOID;
+    OP_CHECK_IF(
+        sigmoid != (mulShape != nullptr),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "mul_input", "invalid presence",
+                                              "mul_input is required for sigmoid and absent for other activations"),
+        return false);
+    OP_CHECK_IF(sigmoid && (mulDesc == nullptr || mulDesc->GetDataType() != ge::DT_BF16 ||
+                            ge::GetPrimaryFormat(mulDesc->GetStorageFormat()) != ge::FORMAT_ND),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "mul_input", "invalid dtype/format",
+                                                      "mul_input must be BF16 ND"),
+                return false);
+
     bool isMxFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
     bool isFp4 = IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype);
     OP_CHECK_IF(
@@ -529,7 +545,8 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.biasDtype).c_str(),
             "the dtype of bias must be FLOAT"),
         return false);
-    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU || activationType_ == QMMAQ::ActivationAlg::SILU) {
+    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU || activationType_ == QMMAQ::ActivationAlg::SILU ||
+        activationType_ == QMMAQ::ActivationAlg::SIGMOID) {
         const auto isNd = [](const auto* desc) {
             return desc != nullptr && ge::GetPrimaryFormat(desc->GetStorageFormat()) == ge::FORMAT_ND;
         };
@@ -546,17 +563,18 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
                           !isNd(this->context_->GetOptionalInputDesc(BIAS_INDEX))) ||
                          (this->inputParams_.transA && x2Format == ge::FORMAT_FRACTAL_NZ)),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        this->inputParams_.opName, "SwiGLU/SiLU input formats", "unsupported",
-                        "SwiGLU and SiLU require ND x1/scales/outputs/bias and ND x2 or E4M3FN "
+                        this->inputParams_.opName, "SwiGLU/SiLU/sigmoid input formats", "unsupported",
+                        "SwiGLU, SiLU and sigmoid require ND x1/scales/outputs/bias and ND x2 or E4M3FN "
                         "FRACTAL_NZ x2; transposeX1 is only supported with ND x2"),
                     return false);
     }
 
-    OP_CHECK_IF(
-        (activationType_ == QMMAQ::ActivationAlg::SWIGLU || activationType_ == QMMAQ::ActivationAlg::SILU) && !isMxFp8,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(this->inputParams_.opName, "x1, x2", "non-FP8",
-                                               "SwiGLU and SiLU MX only support MXFP8 inputs"),
-        return false);
+    OP_CHECK_IF((activationType_ == QMMAQ::ActivationAlg::SWIGLU || activationType_ == QMMAQ::ActivationAlg::SILU ||
+                 activationType_ == QMMAQ::ActivationAlg::SIGMOID) &&
+                    !isMxFp8,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(this->inputParams_.opName, "x1, x2", "non-FP8",
+                                                       "SwiGLU, SiLU and sigmoid MX only support MXFP8 inputs"),
+                return false);
 
     OP_CHECK_IF(yDtype != this->inputParams_.aDtype,
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -850,6 +868,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckBiasAndOutputShapes(const ger
                                                       "y and yScale shapes are required"),
                 return false);
     const auto& yShape = yStorage->GetOriginShape();
+    if (activationType_ == QMMAQ::ActivationAlg::SIGMOID) {
+        const auto* mulShape = this->context_->GetOptionalInputShape(MUL_INPUT_INDEX);
+        OP_CHECK_IF(mulShape == nullptr || mulShape->GetOriginShape() != yShape,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "mul_input shape", "mismatch",
+                                                          "mul_input must have the same shape as y"),
+                    return false);
+    }
     const auto& scaleShape = scaleStorage->GetOriginShape();
     OP_CHECK_IF(yShape.GetDimNum() != rank || scaleShape.GetDimNum() != rank + 1,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(

@@ -14,7 +14,7 @@
 #include <memory>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_quant_matmul_activation_quant.h"
+#include "aclnnop/aclnn_quant_matmul_activation_quant_v2.h"
 #define CHECK_RET(cond, return_expr) \
     do {                             \
         if (!(cond)) {               \
@@ -149,10 +149,11 @@ int AclnnQuantMatmulGeluMxQuantTest(aclrtStream stream)
     char activationType[] = "gelu_tanh";
     char quantMode[] = "mx";
     char roundMode[] = "rint";
-    ret = aclnnQuantMatmulActivationQuantGetWorkspaceSize(x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2,
-                                                          groupSizeValue, activationType, quantMode, roundMode, 0, 0.0,
-                                                          out, outScale, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
+    ret = aclnnQuantMatmulActivationQuantV2GetWorkspaceSize(
+        x1, x2, x1Scale, x2Scale, bias, nullptr, transposeX1, transposeX2, groupSizeValue, activationType, quantMode,
+        roundMode, 0, 0.0, out, outScale, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclnnQuantMatmulActivationQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -162,9 +163,9 @@ int AclnnQuantMatmulGeluMxQuantTest(aclrtStream stream)
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
         workspaceAddrPtr.reset(workspaceAddr);
     }
-    // 调用aclnnQuantMatmulActivationQuant第二段接口
-    ret = aclnnQuantMatmulActivationQuant(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuant failed. ERROR: %d\n", ret); return ret);
+    // 调用aclnnQuantMatmulActivationQuantV2第二段接口
+    ret = aclnnQuantMatmulActivationQuantV2(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantV2 failed. ERROR: %d\n", ret); return ret);
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
