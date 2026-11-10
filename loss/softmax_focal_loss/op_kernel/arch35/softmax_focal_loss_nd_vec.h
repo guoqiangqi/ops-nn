@@ -391,25 +391,7 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf
                     AscendC::Reg::LoadAlign(vR0, grpSrcCe, offF);
                     AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rR0, vR0, preg);
                     AscendC::Reg::LoadAlign(vR1, grpSrcFw, offF);
-                    RegTensor<float> blockLo, lane, blockSum, blockB, blockT, blockErr;
-                    RegTensor<uint32_t> laneIndex;
-                    AscendC::Reg::Select(vR1, vR1, zeroReg, preg);
-                    AscendC::Reg::Duplicate(rR1, 0.0f);
-                    AscendC::Reg::Duplicate(blockLo, 0.0f);
-                    for (uint16_t k = 0; k < VL_FP32; ++k) {
-                        AscendC::Reg::Duplicate(laneIndex, k);
-                        AscendC::Reg::Gather(lane, vR1, laneIndex);
-                        AscendC::Reg::Add(blockSum, rR1, lane, pregMain);
-                        AscendC::Reg::Sub(blockB, blockSum, rR1, pregMain);
-                        AscendC::Reg::Sub(blockT, blockSum, blockB, pregMain);
-                        AscendC::Reg::Sub(blockT, rR1, blockT, pregMain);
-                        AscendC::Reg::Sub(blockErr, lane, blockB, pregMain);
-                        AscendC::Reg::Add(blockErr, blockErr, blockT, pregMain);
-                        AscendC::Reg::Add(blockLo, blockLo, blockErr, pregMain);
-                        AscendC::Reg::Muls(rR1, blockSum, 1.0f, pregMain);
-                    }
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, blockLo, blockLo, pregMain);
-                    AscendC::Reg::Select(blockLo, blockLo, zeroReg, pregFinite);
+                    AscendC::Reg::Select(rR1, vR1, zeroReg, preg);
                     AscendC::Reg::Add(sR0, hi0, rR0, pregMain);
                     AscendC::Reg::Sub(bR0, sR0, hi0, pregMain);
                     AscendC::Reg::Sub(tR0, sR0, bR0, pregMain);
@@ -434,7 +416,6 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf
                     AscendC::Reg::Sub(eR1, rR1, bR1, pregMain);
                     AscendC::Reg::Add(eR1, tR1, eR1, pregMain);
                     AscendC::Reg::Add(eR1, eR1, lo1, pregMain);
-                    AscendC::Reg::Add(eR1, eR1, blockLo, pregMain);
                     AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, eR1, eR1, pregMain);
                     AscendC::Reg::Select(eR1, eR1, zeroReg, pregFinite);
                     AscendC::Reg::Add(hi1, sR1, eR1, pregMain);
@@ -446,6 +427,31 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf
                     AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, lo1, lo1, pregMain);
                     AscendC::Reg::Select(lo1, lo1, zeroReg, pregFinite);
                 }
+                RegTensor<float> blockLo, lane, laneLo, blockSum, blockB, blockT, blockErr;
+                RegTensor<uint32_t> laneIndex, baseIndex, stepIndex;
+
+                AscendC::Reg::Muls(rR1, hi1, 1.0f, pregMain);
+                AscendC::Reg::Muls(blockLo, lo1, 1.0f, pregMain);
+                AscendC::Reg::Arange((RegTensor<int32_t>&)baseIndex, 0);
+                for (uint16_t step = 1; step < VL_FP32; step *= 2) {
+                    AscendC::Reg::Duplicate(stepIndex, static_cast<uint32_t>(step));
+                    AscendC::Reg::Xor(laneIndex, baseIndex, stepIndex, pregMain);
+                    AscendC::Reg::Gather(lane, rR1, laneIndex);
+                    AscendC::Reg::Gather(laneLo, blockLo, laneIndex);
+                    AscendC::Reg::Add(blockSum, rR1, lane, pregMain);
+                    AscendC::Reg::Sub(blockB, blockSum, rR1, pregMain);
+                    AscendC::Reg::Sub(blockT, blockSum, blockB, pregMain);
+                    AscendC::Reg::Sub(blockT, rR1, blockT, pregMain);
+                    AscendC::Reg::Sub(blockErr, lane, blockB, pregMain);
+                    AscendC::Reg::Add(blockErr, blockErr, blockT, pregMain);
+                    AscendC::Reg::Add(blockLo, blockLo, laneLo, pregMain);
+                    AscendC::Reg::Add(blockLo, blockLo, blockErr, pregMain);
+                    AscendC::Reg::Muls(rR1, blockSum, 1.0f, pregMain);
+                }
+                AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, blockLo, blockLo, pregMain);
+                AscendC::Reg::Select(blockLo, blockLo, zeroReg, pregFinite);
+                AscendC::Reg::Muls(hi1, rR1, 1.0f, pregMain);
+                AscendC::Reg::Muls(lo1, blockLo, 1.0f, pregMain);
                 AscendC::Reg::AddrReg offRow = AscendC::Reg::CreateAddrReg<float>(i, ROW_SLOT_ELEM);
                 AscendC::Reg::StoreAlign(rowHi + 0 * slotSpan, hi0, offRow, pregOne);
                 AscendC::Reg::StoreAlign(rowLo + 0 * slotSpan, lo0, offRow, pregOne);
