@@ -31,9 +31,7 @@
 
 - 计算公式：
 
-  $$
-记query行序号 i ∈ [0, numQueries)，pos_i为更新前的seqLens[i]，blockTablesFlat为blockTables按行展开的一维视图。
-  $$
+  记query行序号 i ∈ [0, numQueries)，pos_i为更新前的seqLens[i]，blockTablesFlat为blockTables按行展开的一维视图：
 
   $$
   blockTablesStride = blockTables.stride(0)
@@ -55,7 +53,7 @@
 slotMapping[i] = (blockTablesFlat[⌊pos_i / blockSize⌋] + blockTablesStride * i) * blockSize + (pos_i \% blockSize)
   $$
 
-  padding 行为：numSeqs大于numQueries时，kernel会对 $j = numQueries + k \times aivNum < numSeqs$（$k=0,1,\dots$，$aivNum$ 为芯片AIV核数）的padding行写入 $inputTokens[j]=0$、$inputPositions[j]=0$、$slotMapping[j]=-1$，其余padding行保留输入原值；该写回作用于调用方输入Tensor的对应区域，调用方须保证其可写。
+  padding 行为：numSeqs大于numQueries时，kernel会对满足 j = numQueries + k × aivNum < numSeqs（k = 0, 1, …，aivNum为芯片AIV核数）的padding行写入 inputTokens[j]=0、inputPositions[j]=0、slotMapping[j]=-1，其余padding行保留输入原值；该写回作用于调用方输入Tensor的对应区域，调用方须保证其可写。
 
 ## 函数原型
 
@@ -319,6 +317,18 @@ aclnnStatus aclnnAdvanceStep(
 
 ## 约束说明
 
+- Host侧校验约束（tiling阶段校验，不满足时报错终止）：
+  - 数据类型：所有输入、输出仅支持INT64。
+  - 数据格式：所有输入仅支持ND。
+  - 属性约束：numSeqs、numQueries、blockSize必须为大于0的整数，且numSeqs必须小于200000000；numSeqs必须大于numQueries。
+  - 形状约束：inputTokens、inputPositions、seqLens、slotMapping、blockTables的第一维长度必须等于numSeqs；sampledTokenIds的shape必须为[numQueries, 1]；blockTables为2-D [numSeqs, blockTablesStride]，第二维长度必须大于0。
+  - 所有必选输入不支持空Tensor。
+- 用户保证约束（涉及数据内容或内存布局，Host侧与kernel侧均不校验数据值，由调用方保证，违反时可能导致计算错误或越界访问）：
+  - 所有输入Tensor必须连续，不支持非连续Tensor。
+  - 入参默认值域：输入数据值须为符合业务语义的非负整数（token ID、序列长度、block编号、物理槽位等，0为合法值），token ID按INT64非负全域取值；其中inputTokens、slotMapping为原地输出张量（输入值不参与计算），[numQueries, numSeqs)中未被padding标记覆盖的行保留输入原值。
+  - blockTables的第二维长度必须大于seqLens中最大值除以blockSize，保证block表能覆盖所有序列的最大block索引（查表下标⌊seqLens[i]/blockSize⌋落在blockTables第0行内）。
+  - 值域违约（如负的位置值或超出blockTables覆盖范围的位置）属契约外输入：查表下标越出blockTables张量范围时，kernel防御性不读GM、查表值取0（与aclnnAdvanceStepV2路径的越界防护语义一致）。该行为已定义为公开契约——查表值取0、其余输出按公式对输入原值计算，golden已同步镜像，契约外值域用例可正常精度比对。
+- 内存约束：本算子不使用workspace（GetWorkspaceSize返回的workspaceSize为0）。
 - 确定性计算：
   - aclnnAdvanceStep默认确定性实现。
 

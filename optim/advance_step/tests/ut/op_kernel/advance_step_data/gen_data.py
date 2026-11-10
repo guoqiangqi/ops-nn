@@ -12,6 +12,15 @@ import numpy as np
 import torch
 
 
+def trunc_div_mod(a, b):
+    # C++ 截断除法/取余语义（kernel int64 除法取余）：python // 与 % 为向下取整，
+    # 负值域下两者不一致（如 a=-9,b=8：trunc 商 -1 余 -1；floor 商 -2 余 7）
+    q = abs(a) // abs(b)
+    if (a < 0) != (b < 0):
+        q = -q
+    return q, a - q * b
+
+
 def Advance_step(
     num_seqs,
     num_queries,
@@ -26,6 +35,8 @@ def Advance_step(
 ):
     # aiv_num 与 kernel V1 路径 tiling 中的 needCoreNum（被覆写为 AIV 核数）一致：
     # padding 行以 aiv_num 为步长标记；ascend910B1 为 40，ascend950pr_9599 为 56
+    # 查表防御语义与 kernel 对齐：下标越出 blockTables 张量包络（含负）时查表值取 0
+    bt_numel = block_tables.numel()
     for blockIdx in range(aiv_num):
         n_pad = num_seqs - num_queries
         if n_pad > 0 and blockIdx == 0:
@@ -51,9 +62,11 @@ def Advance_step(
         seq_lens[cur_query_id] = next_seq_len
         input_positions[cur_query_id] = next_input_pos
 
-        block_index = next_input_pos // block_size
-        block_offset = next_input_pos % block_size
-        cur_block = block_tables[block_index]
+        block_index, block_offset = trunc_div_mod(next_input_pos, block_size)
+        if 0 <= block_index < bt_numel:
+            cur_block = int(block_tables[block_index])
+        else:
+            cur_block = 0
         slot_num = (
             cur_block + block_tables.stride(0) * cur_query_id
         ) * block_size + block_offset
@@ -146,9 +159,15 @@ def gen_v2_data_and_golden(
     sampled_token_ids = rng.integers(10, 1000, size=(num_seqs, token_each_reqs)).astype(
         np.int64
     )
-    # 构造哨兵分支：首行行首 -1（lastToken=-1）、次行行内 -1、第三行全非 -1
+    # 构造哨兵分支：首行行首 -1（lastToken=-1）、次行行内 -1、其余行随机全非 -1
     sampled_token_ids[0][0] = -1
-    sampled_token_ids[1] = [5, -1, 3]
+    if token_each_reqs == 3:
+        sampled_token_ids[1] = [5, -1, 3]
+    else:
+        # 其他 te（含 v2spec1 的 te=2）：行内 -1 分支按行宽构造（[5, -1, -1, ...]）
+        sampled_token_ids[1][0] = 5
+        for k in range(1, token_each_reqs):
+            sampled_token_ids[1][k] = -1
 
     out_tokens, out_pos, out_lens, out_slot = advance_step_v2_golden(
         num_seqs,
@@ -179,6 +198,72 @@ def gen_v2_data_and_golden(
     out_pos.tofile("v2_2_golden_advance_step.bin")
     out_lens.tofile("v2_3_golden_advance_step.bin")
     out_slot.tofile("v2_4_golden_advance_step.bin")
+
+
+def gen_v1_oob_data_and_golden(aiv_num=40):
+    # V1 契约外值域用例（对应 issue：AdvanceStep kernel 内存越界）：
+    # seqLens 定点构造越上界/负值/压界位置，见证防御语义——查表下标越出
+    # blockTables 张量包络（含负下标）时不读 GM、查表值取 0。
+    # 参数与 test_advance_step_int_1 的 tiling 一致：
+    #   numSeqs=16, numQueries=8, blockSize=8, blockTables 1-D 16 元素（stride=1），
+    #   包络 = 16 个元素，block_index = trunc(pos/8)
+    num_seqs, num_queries, block_size = 16, 8, 8
+    rng = np.random.default_rng(20261104)
+
+    input_tokens = rng.integers(10, 1000, size=num_seqs).astype(np.int64)
+    sampled_token_ids = rng.integers(10, 1000, size=(num_queries, 1)).astype(np.int64)
+    input_positions = rng.integers(10, 1000, size=num_seqs).astype(np.int64)
+    seq_lens = rng.integers(10, 1000, size=num_seqs).astype(np.int64)
+    slot_mapping = rng.integers(10, 1000, size=num_seqs).astype(np.int64)
+    block_tables = rng.integers(10, 1000, size=num_seqs).astype(np.int64)
+
+    # query 行位置值（pos = 更新前 seqLens[i]）逐行定点：
+    #   [0]=127  → block_index=15，包络内末元素（边界 T-1，正常读）
+    #   [1]=128  → block_index=16，恰压包络边界（防御 0）
+    #   [2]=10^15 → 越上界极端值（issue 同款量级，防御 0）
+    #   [3]=-9   → trunc 商 -1，负下标（防御 0，余 -1）
+    #   [4]=-3   → trunc 商 0，包络内（读 bt[0]，余 -3）
+    #   [5..7]   = 常规域（40/0/95）
+    pos_plan = [127, 128, 10**15, -9, -3, 40, 0, 95]
+    for i in range(num_queries):
+        seq_lens[i] = pos_plan[i]
+
+    input_tokens_tensor = torch.tensor(input_tokens, dtype=torch.int64)
+    sampled_token_ids_tensor = torch.tensor(sampled_token_ids, dtype=torch.int64)
+    input_positions_tensor = torch.tensor(input_positions, dtype=torch.int64)
+    seq_lens_tensor = torch.tensor(seq_lens, dtype=torch.int64)
+    slot_mapping_tensor = torch.tensor(slot_mapping, dtype=torch.int64)
+    block_tables_tensor = torch.tensor(block_tables, dtype=torch.int64)
+
+    Advance_step(
+        num_seqs,
+        num_queries,
+        block_size,
+        input_tokens_tensor,
+        sampled_token_ids_tensor,
+        input_positions_tensor,
+        seq_lens_tensor,
+        slot_mapping_tensor,
+        block_tables_tensor,
+        aiv_num,
+    )
+
+    input_tokens.astype(np.int64).tofile("oob_input_tokens_input_advance_step.bin")
+    sampled_token_ids.astype(np.int64).tofile(
+        "oob_sampled_token_ids_input_advance_step.bin"
+    )
+    input_positions.astype(np.int64).tofile(
+        "oob_input_positions_input_advance_step.bin"
+    )
+    seq_lens.astype(np.int64).tofile("oob_seq_lens_input_advance_step.bin")
+    slot_mapping.astype(np.int64).tofile("oob_slot_mapping_input_advance_step.bin")
+    block_tables.astype(np.int64).tofile("oob_block_tables_input_advance_step.bin")
+    input_tokens_tensor.numpy().astype(np.int64).tofile("oob_1_golden_advance_step.bin")
+    input_positions_tensor.numpy().astype(np.int64).tofile(
+        "oob_2_golden_advance_step.bin"
+    )
+    seq_lens_tensor.numpy().astype(np.int64).tofile("oob_3_golden_advance_step.bin")
+    slot_mapping_tensor.numpy().astype(np.int64).tofile("oob_4_golden_advance_step.bin")
 
 
 def parse_str_to_shape_list(shape_str):
@@ -245,6 +330,17 @@ if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "v2":
         # V2（投机采样）用例：参数与 test_advance_step_int_2 的 tiling 保持一致
         gen_v2_data_and_golden()
+        sys.exit(0)
+    if len(sys.argv) >= 2 and sys.argv[1] == "v2spec1":
+        # V2 specNum=1（tokenEachReqs=2）用例：覆盖 ComputeInputTokens 的 te==2 向量化
+        # 哨兵检索快速路径；参数与 test_advance_step_int_5 的 tiling 保持一致
+        gen_v2_data_and_golden(
+            num_seqs=16, spec_num=1, block_size=128, block_tables_stride=1000
+        )
+        sys.exit(0)
+    if len(sys.argv) >= 2 and sys.argv[1] == "v1oob":
+        # V1 契约外值域（防御语义）用例：参数与 test_advance_step_int_1 的 tiling 保持一致
+        gen_v1_oob_data_and_golden(int(sys.argv[2]) if len(sys.argv) > 2 else 40)
         sys.exit(0)
     if len(sys.argv) != 4 and len(sys.argv) != 5:
         print("Param num must be 4 or 5, actually is ", len(sys.argv))

@@ -19,6 +19,10 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_infos_def.h"
+
+// V1 多核启用阈值：每核行数低于该值时维持单核（短 kernel 标量存储丢失窗口，见
+// Tiling4AdvanceStepLegacy 注释）；1000 为 950PR 实测已验证安全点
+constexpr int64_t ADV_V1_MULTICORE_MIN_PERCORE = 1000;
 #include "advance_step_tiling_def.h"
 
 namespace optiling {
@@ -255,10 +259,22 @@ bool AdvanceStepTilingHelper::Tiling4Seqs()
     int64_t perCoreInBufSize = 4 * AlignBytes(this->tokenEachReqs_ +
                                               ONE_BLOCK_BYTE / static_cast<int64_t>(sizeof(int64_t))) +
                                AlignBytes(this->tokenEachReqs_, static_cast<int64_t>(sizeof(int32_t))) + ONE_BLOCK_BYTE;
+    // 向量化行展开 scratch（kernel rowIdxBuf_/byteOffBuf_）：2 x rowStride x 4B + acc32 4B；
+    // rowStride 按 align 上界 AlignBytes(te,8)/8 + 4 元素计（与 kernel InitBuffer 预留一致）
+    perCoreInBufSize += 2 *
+                            (AlignBytes(this->tokenEachReqs_, static_cast<int64_t>(sizeof(int64_t))) /
+                                 static_cast<int64_t>(sizeof(int64_t)) +
+                             ONE_BLOCK_BYTE / static_cast<int64_t>(sizeof(int64_t))) *
+                            static_cast<int64_t>(sizeof(int32_t)) +
+                        2 * static_cast<int64_t>(sizeof(int64_t)) + static_cast<int64_t>(sizeof(int32_t));
     // buffers to calc ReduceMin
     int64_t perCoreTempBufSize = AlignBytes(1 + this->tokenEachReqs_, static_cast<int64_t>(sizeof(float)));
     // calc: ubRequired = perCoreInBufSize + tempBufSize + UB_RESERVED_BYTE
-    int64_t perCoreAvaliableSize = static_cast<int64_t>(this->ubSize_) - perCoreTempBufSize - UB_RESERVED_BYTE;
+    // 向量化 scratch 常量开销：各 buffer 尾部对齐余量（VEC_SCRATCH_ALIGN_SLACK×3 + buffer3 余量）
+    // 与 colQue 256b 取整上溢，合计按 4KB 预留（与 kernel InitBuffer 常量项对齐）
+    constexpr int64_t ADV_VEC_SCRATCH_CONST_BYTES = 4096;
+    int64_t perCoreAvaliableSize = static_cast<int64_t>(this->ubSize_) - perCoreTempBufSize - UB_RESERVED_BYTE -
+                                   ADV_VEC_SCRATCH_CONST_BYTES;
     OP_CHECK_IF(perCoreAvaliableSize <= perCoreInBufSize, OP_LOGE(context_, "Invalid ubRequired, return false"),
                 return false);
     // calc perLoopSeqs
@@ -423,6 +439,22 @@ ge::graphStatus AdvanceStepTilingHelper::Tiling4AdvanceStepLegacy()
                 OP_LOGE("CheckAdvTiling", "blockTables stride %ld must be positive, empty tensor is not supported.",
                         this->blockTablesStride_),
                 return ge::GRAPH_FAILED);
+
+    // V1 主循环多核切分（阈值启用）：多核短 kernel（每核行数过小）实测存在标量 GM 存储
+    // 在栅格拆除时的丢失窗口（950PR 实测每核 ≤3 行时部分行写入丢失、每核 1000 行正常），
+    // 仅当每核行数达到已验证安全量级（≥1000）时启用多核，否则维持单核全量循环（历史基线路径）。
+    // tilingData->needCoreNum 随后被 PostTiling 覆写为 aivNum（仅作 padding 步长契约），
+    // 与分区无关；kernel 分区按 GetBlockNum() 步进切分，行 r 由核 r % coreNum 处理
+    this->perCoreSeqs_ = CeilDiv(this->numQueries_, static_cast<int64_t>(this->aivNum_));
+    OP_CHECK_IF(this->perCoreSeqs_ <= 0, OP_LOGE("CheckAdvTiling", "Invalid perCoreQueries %ld", this->perCoreSeqs_),
+                return ge::GRAPH_FAILED);
+    if (this->perCoreSeqs_ >= ADV_V1_MULTICORE_MIN_PERCORE) {
+        this->needCoreNum_ = CeilDiv(this->numQueries_, this->perCoreSeqs_);
+    } else {
+        // 单核全量：核 0 的行区间须覆盖 [0, numQueries)
+        this->perCoreSeqs_ = this->numQueries_;
+        this->needCoreNum_ = 1;
+    }
 
     this->ubTilingPolicy_ = UB_TILING_POLICY::ONE_CORE_NO_SPEC;
     return ge::GRAPH_SUCCESS;

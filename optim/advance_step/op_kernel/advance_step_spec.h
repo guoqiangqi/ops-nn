@@ -68,6 +68,11 @@ private:
 
     TBuf<QuePosition::VECCALC> sampledTokenIdsBuf_;
     TBuf<QuePosition::VECCALC> outputInt32Buf_;
+    // 向量化行展开 scratch（替代逐行标量化调用——大 shape 主要耗时源，实测 ~51ns/次×行数）：
+    // rowIdxBuf_（行号/展开结果）、byteOffBuf_（字节偏移/行基址），acc32Buf_（acc int32 化 + te==2 等值掩码）
+    TBuf<QuePosition::VECCALC> rowIdxBuf_;
+    TBuf<QuePosition::VECCALC> byteOffBuf_;
+    TBuf<QuePosition::VECCALC> acc32Buf_;
     int64_t blockIdx_ = 0;
     int64_t blockTablesStride_ = 0;
     int64_t numSeqs_ = 0;
@@ -128,11 +133,23 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::Init(GM_ADDR input_tokens, GM_A
 
     pipe_->InitBuffer(buffer1, 1, (AlignBytes(tokenEachReqs_, sizeof(T)) + BLOCK_BYTES) * perLoopSeqs_);
     pipe_->InitBuffer(buffer2, 1, (AlignBytes(tokenEachReqs_, sizeof(T)) + BLOCK_BYTES) * perLoopSeqs_);
-    pipe_->InitBuffer(buffer3, 1, (AlignBytes(tokenEachReqs_, sizeof(T)) + BLOCK_BYTES) * perLoopSeqs_);
+    // buffer3 尾部加对齐余量：te==2 快速路径的 Select 按 256b 粒度计数写入 [seqs, seqsR) 垃圾 lane
+    pipe_->InitBuffer(buffer3, 1,
+                      (AlignBytes(tokenEachReqs_, sizeof(T)) + BLOCK_BYTES) * perLoopSeqs_ + VEC_SCRATCH_ALIGN_SLACK);
     pipe_->InitBuffer(tempQue_, 1, (AlignBytes(tokenEachReqs_, sizeof(T)) + BLOCK_BYTES) * perLoopSeqs_);
 
     pipe_->InitBuffer(sampledTokenIdsBuf_, AlignBytes(tokenEachReqs_ + 1, sizeof(float)));
     pipe_->InitBuffer(outputInt32Buf_, (AlignBytes(tokenEachReqs_, sizeof(int32_t)) + BLOCK_BYTES) * perLoopSeqs_);
+
+    // 向量化 scratch：与 kernel rowStride（AlignBytes(te,8)/8 + align 时 +4 元素）一致的容量上界，
+    // 尾部附加对齐槽余量（te==2 快速路径的 x0/x1/neg1/t0 子张量须 32B 对齐切片，槽距按 64B 计）
+    int64_t vecRowStride = AlignBytes(tokenEachReqs_, sizeof(T)) / static_cast<int64_t>(sizeof(T));
+    if (align) {
+        vecRowStride += INT64_ONE_BLOCK_NUM;
+    }
+    pipe_->InitBuffer(rowIdxBuf_, perLoopSeqs_ * vecRowStride * sizeof(int32_t) + VEC_SCRATCH_ALIGN_SLACK);
+    pipe_->InitBuffer(byteOffBuf_, perLoopSeqs_ * vecRowStride * sizeof(int32_t) + VEC_SCRATCH_ALIGN_SLACK);
+    pipe_->InitBuffer(acc32Buf_, perLoopSeqs_ * sizeof(int32_t) + VEC_SCRATCH_ALIGN_SLACK);
 
     vectorGather_ = (tilingData->vectorGather != 0);
     if (vectorGather_) {
@@ -191,18 +208,27 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::Compute(int64_t loop, int64_t s
 
     Cast(bufferLocal, inputPositionsLocalInt64, RoundMode::CAST_NONE, elementNum);
     Cast(seqLensLocal, seqLensLocalInt64, RoundMode::CAST_NONE, elementNum);
-    SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
-
-    // 对acceptedNum进行repeat_interval，每个元素tokenEachReqs_次
-    int64_t index = 0;
-    for (uint64_t i = 0; i < seqsNum; i++) {
-        int32_t acceptedNumI = static_cast<int32_t>(acceptedNumLocalInt64.GetValue(i));
-        Adds(bufferLocal[i * elementNum / seqsNum], bufferLocal[i * elementNum / seqsNum], acceptedNumI,
-             tokenEachReqs_);
-    }
-    SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
     PipeBarrier<PIPE_V>();
-    ;
+
+    // acceptedNum 行展开向量化（原逐行 Adds×seqsNum 次标量化调用为大 shape 主要耗时源）：
+    // rowIdx[j]=j/rowStride → ×4 字节偏移 → Gather 展开 acc32 到整块 → 向量加到 positions
+    LocalTensor<int32_t> acc32 = acc32Buf_.Get<int32_t>();
+    Cast(acc32, acceptedNumLocalInt64, RoundMode::CAST_NONE, static_cast<int32_t>(seqsNum));
+    PipeBarrier<PIPE_V>();
+    LocalTensor<int32_t> rowIdx = rowIdxBuf_.Get<int32_t>();
+    ArithProgression(rowIdx, static_cast<int32_t>(0), static_cast<int32_t>(1), static_cast<int32_t>(elementNum));
+    PipeBarrier<PIPE_V>();
+    LocalTensor<int32_t> accOff = byteOffBuf_.Get<int32_t>();
+    Duplicate(accOff, static_cast<int32_t>(elementNum / seqsNum), elementNum);
+    PipeBarrier<PIPE_V>();
+    Div(rowIdx, rowIdx, accOff, elementNum);
+    PipeBarrier<PIPE_V>();
+    Muls(accOff, rowIdx, static_cast<int32_t>(sizeof(int32_t)), static_cast<int32_t>(elementNum));
+    PipeBarrier<PIPE_V>();
+    Gather(rowIdx, acc32, accOff.template ReinterpretCast<uint32_t>(), 0u, static_cast<uint32_t>(elementNum));
+    PipeBarrier<PIPE_V>();
+    Add(bufferLocal, bufferLocal, rowIdx, elementNum);
+    PipeBarrier<PIPE_V>();
     // inputPositions += 1
     Adds(bufferLocal, bufferLocal, 1, elementNum);
     PipeBarrier<PIPE_V>();
@@ -262,12 +288,19 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeSlotMapping(int64_t loop
     Div(bufferLocal, inputPositionsLocal, slotMappingLocal, elementNum);
     PipeBarrier<PIPE_V>();
 
-    // flat 下标 = q + blockTablesStride * seq：从 bufferLocal(q) 逐行加行基址写入
-    // slotMappingLocal（两者分离，避免 q 被后续运算覆盖——q×bs 误作 flat 的回归即源于此）
-    for (int64_t i = 0; i < seqsNum; i++) {
-        Adds(slotMappingLocal[i * rowStride], bufferLocal[i * rowStride], static_cast<int32_t>(blockTablesStride_ * i),
-             static_cast<int32_t>(rowStride));
-    }
+    // flat 下标 = q + blockTablesStride * 行号：向量化（原逐行 Adds×seqsNum 次标量化调用为
+    // 大 shape 主要耗时源）。行号张量 rowIdx[j]=j/rowStride 经 ArithProgression+Div 重建
+    LocalTensor<int32_t> rowIdx = rowIdxBuf_.Get<int32_t>();
+    ArithProgression(rowIdx, static_cast<int32_t>(0), static_cast<int32_t>(1), static_cast<int32_t>(elementNum));
+    PipeBarrier<PIPE_V>();
+    LocalTensor<int32_t> rowBase = byteOffBuf_.Get<int32_t>();
+    Duplicate(rowBase, static_cast<int32_t>(rowStride), elementNum);
+    PipeBarrier<PIPE_V>();
+    Div(rowIdx, rowIdx, rowBase, elementNum);
+    PipeBarrier<PIPE_V>();
+    Muls(rowBase, rowIdx, static_cast<int32_t>(blockTablesStride_), static_cast<int32_t>(elementNum));
+    PipeBarrier<PIPE_V>();
+    Add(slotMappingLocal, bufferLocal, rowBase, elementNum);
     PipeBarrier<PIPE_V>();
 
     // mod = inputPositions - q * blockSize（q 此后不再需要，bufferLocal 原地转存 mod 供末段相加）

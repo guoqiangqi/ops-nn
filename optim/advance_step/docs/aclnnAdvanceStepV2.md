@@ -31,19 +31,19 @@
 
 - 计算公式：
 
-  $$
-V2投机采样路径（specToken与acceptedNum同时传入，numSeqs == numQueries，specNum为specToken第二维长度，tokenEachReqs = specNum + 1）。
-  $$
+  V2投机采样路径（specToken与acceptedNum同时传入，numSeqs == numQueries，specNum为specToken第二维长度，tokenEachReqs = specNum + 1）。
 
   $$
   blockTablesStride = blockTables.stride(0)
   $$
 
-  记序列序号 $i \in [0, numSeqs)$、序列内token序号 $j \in [0, tokenEachReqs)$，更新后位置 $nextPos_{i,j} = inputPositions[i * tokenEachReqs + j] + acceptedNum[i] + 1$：
+  记序列序号 i ∈ [0, numSeqs)、序列内token序号 j ∈ [0, tokenEachReqs)，更新后位置 nextPos_{i,j} = inputPositions[i * tokenEachReqs + j] + acceptedNum[i] + 1：
 
   $$
-  inputTokens[i * tokenEachReqs] = lastToken_i（sampledTokenIds[i] 行末补-1后首个-1的前一元素；行首为-1时 lastToken_i = -1）
+  inputTokens[i * tokenEachReqs] = lastToken_i
   $$
+
+  其中lastToken_i取sampledTokenIds[i]行末补-1后首个-1的前一元素；行首为-1时 lastToken_i = -1。
 
   $$
   inputTokens[i * tokenEachReqs + 1 : (i+1) * tokenEachReqs] = specToken[i, :]
@@ -351,13 +351,26 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 ## 约束说明
 
+- Host侧校验约束（tiling阶段校验，不满足时报错终止）：
+  - 数据类型：所有输入、输出仅支持INT64。
+  - 数据格式：所有输入仅支持ND。
+  - 属性约束：numSeqs、numQueries、blockSize必须为大于0的整数，且numSeqs必须小于200000000；V2路径要求numSeqs等于numQueries。
+  - 形状约束：inputTokens、inputPositions、seqLens、slotMapping的shape必须为[numSeqs * (1 + specNum)]（specNum为specToken第二维长度）；sampledTokenIds的shape必须为[numSeqs, (1 + specNum)]；specToken的shape必须为[numSeqs, specNum]；acceptedNum的shape必须为[numSeqs]；blockTables为2-D [numSeqs, blockTablesStride]，第二维长度必须大于0。
+  - 可选输入约束：specToken与acceptedNum须同时传入或同时不传入；传入空Tensor视为未传入（回落V1路径）；仅传入其一时走V1路径，该输入不参与计算。
+  - 所有必选输入不支持空Tensor。
+- 用户保证约束（涉及数据内容或内存布局，Host侧与kernel侧均不校验数据值，由调用方保证，违反时可能导致计算错误或未定义行为）：
+  - 所有输入Tensor必须连续，不支持非连续Tensor。
+  - 入参默认值域：输入数据值须为符合业务语义的非负整数（token ID、序列长度、block编号、物理槽位等，0为合法值），token ID按INT64非负全域取值；sampledTokenIds另支持-1哨兵值（表示无接受token，行首为-1时lastToken为-1）；其中inputTokens、slotMapping为原地输出张量（输入值不参与计算，V2路径全量覆盖写回）。
+  - blockTables查表覆盖约束：blockTables第二维须覆盖更新后位置的block索引，即满足 pos + acceptedNum + 1 < blockTablesStride * blockSize（pos为更新前的inputPositions值）。
+  - 越界防护行为：V2路径对契约外查表下标防御性写0（不发生GM越界读），该输入域的计算语义未定义。
 - 路径选择：
   - specToken与acceptedNum同时传入走V2路径；未传入或仅传入其一时回落V1路径，此时适用aclnnAdvanceStep的约束与行为（含numSeqs>numQueries时对padding行写入0/0/-1，见该文档功能说明）。
 - V2路径规模约束：
   - specNum受每序列输入缓冲的UB预算限制：tokenEachReqs=specNum+1过大时tiling以Invalid ubRequired失败（561002拒绝），specNum规模上限取决于芯片可用UB。
 - V2路径取值域约束：
   - blockSize与blockTablesStride须小于2^31（tiling校验，违反时报561002）。
-  - 中间计算以int32（位置/序列长度/槽位）与fp32（token ID哨兵检索）参与运算：inputPositions、seqLens、acceptedNum的值及slotMapping计算结果须在int32表示域内，sampledTokenIds、specToken的token ID须在fp32精确整数范围内。
+  - 中间计算以int32参与运算：inputPositions、acceptedNum的值及slotMapping计算结果须在int32表示域内。token ID（sampledTokenIds、specToken）按INT64非负全域取值，仅-1哨兵检索经fp32（fp32不可精确表示的非-1值不会误判为哨兵，边界外取值已由用例验证）。
+- 内存约束：本算子不使用workspace（GetWorkspaceSize返回的workspaceSize为0）。
 - 确定性计算：
   - aclnnAdvanceStepV2默认确定性实现。
 

@@ -163,9 +163,10 @@
 ### 用户保证约束（涉及数据内容或内存布局，host侧无法校验，由调用方保证，违反时可能导致计算错误或越界访问）
 
 - 所有输入Tensor必须连续，不支持非连续Tensor。
-- inputTokens、inputPositions、seqLens、slotMapping、blockTables的数据值须为符合业务语义的非负整数（token ID、序列长度、block编号、物理槽位等，0为合法值）；V2路径sampledTokenIds还支持-1哨兵值（表示无接受token）。
-- blockTables的第二维长度必须大于seqLens中最大值除以blockSize，保证block表能覆盖所有序列的最大block索引。
-- V2路径中间计算以int32（位置/序列长度/槽位）与fp32（token ID哨兵检索）参与运算，相应数值须在int32表示范围与fp32精确整数范围内；blockSize与blockTablesStride小于2^31已由tiling校验。
+- **入参默认值域（host侧与kernel侧均不校验数据值，须由用户保证）**：输入数据值须为符合业务语义的非负整数（token ID、序列长度、block编号、物理槽位等，0为合法值），token ID按INT64非负全域取值（fp32仅用于V2路径-1哨兵检索，fp32不可精确表示的非-1值不会误判为哨兵）；V2路径sampledTokenIds还支持-1哨兵值（表示无接受token）。inputTokens、slotMapping为原地输出张量，其输入值不参与计算（V1路径下[numQueries, numSeqs)中未被padding标记覆盖的行保留输入原值）。
+- blockTables的第二维长度必须大于seqLens中最大值除以blockSize，保证block表能覆盖所有序列的最大block索引；V2路径须计入acceptedNum与投机槽位贡献，即满足 pos + acceptedNum + 1 < blockTablesStride × blockSize（pos为更新前的inputPositions值）。
+- V2路径中间计算以int32参与运算（位置/序列长度/槽位类数值须在int32表示范围内）；blockSize与blockTablesStride小于2^31已由tiling校验。
+- 值域违约（如负的位置值或超出blockTables覆盖范围的位置）属契约外输入：查表下标越出blockTables张量范围时，V1/V2路径均防御性写0（不发生GM越界读）。V1路径该行为已定义为公开契约（查表值取0、其余输出按公式对输入原值计算，golden同步镜像，契约外值域用例可精度比对）；V2路径位置值超出int32表示域时，kernel中间计算（int32管线）与golden（int64计算）存在表示差异，该子域不保证值一致。
 
 ### 图模式（GEIR）能力说明
 
