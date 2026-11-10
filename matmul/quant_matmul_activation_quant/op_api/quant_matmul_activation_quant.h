@@ -19,8 +19,9 @@ constexpr size_t QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM = 2; // output y and ySca
 
 const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulActivationQuant(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x1Scale, const aclTensor* x2Scale,
-    bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, int64_t y_dtype,
-    const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, aclOpExecutor* executor);
+    const aclTensor* x3, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
+    int64_t yDtype, const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax,
+    aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_HOST_OP_API_QUANT_MATMUL_ACTIVATION_QUANT_H
