@@ -83,7 +83,7 @@ class TorchForeachSinhSpec:
     """E2E 路径 — list[torch.Tensor] -> list[torch.Tensor]。"""
 
     def golden(x, **kwargs):
-        return list(torch._foreach_sinh(x))
+        return _sinh_high_precision(x)
 
     third_party = _E2E_THIRD_PARTY
     tolerance = _TOLERANCE
