@@ -52,7 +52,6 @@ def fused_linear_cross_entropy_loss_grad_golden(
 ):
     """Kernel golden (torch BLAS). Params follow def.cpp inputs (without outputs)."""
     BT = input.shape[0]
-    V = weight.shape[0]
 
     input_t = torch.from_numpy(input.astype(np.float32))
     weight_t = torch.from_numpy(weight.astype(np.float32))
@@ -111,7 +110,6 @@ def aclnn_fused_linear_cross_entropy_loss_grad_golden(
     import torch
 
     BT = input.shape[0]
-    V = weight.shape[0]
 
     input_f32 = input.float()
     weight_f32 = weight.float()
@@ -177,7 +175,6 @@ def e2e_fused_linear_cross_entropy_loss_grad_golden(
     语义: softmax(可选) -> update -> mul(grad) -> cast(输入dtype) -> matmul。
     """
     BT = input.shape[0]
-    V = weight.shape[0]
 
     if softmax is not None and getattr(softmax, "dim", lambda: 0)() >= 2:
         grad_logits = softmax.float().clone()
@@ -260,7 +257,6 @@ class FusedLinearCrossEntropyLossGradTestSpec:
         import torch
 
         BT = input.shape[0]
-        V = weight.shape[0]
 
         if softmax is not None and softmax.dim() >= 2:
             grad_logits = softmax.clone()

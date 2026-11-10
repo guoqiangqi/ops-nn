@@ -63,12 +63,11 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, empty_bt_schedules_weight_g
             SCOPED_TRACE(highPerformance ? "high_performance" : "memory_saving");
             auto inputGrad = TensorDesc({0, 16}, dtype, ACL_FORMAT_ND);
             auto weightGrad = TensorDesc({128, 16}, dtype, ACL_FORMAT_ND);
-            CheckWorkspace(0, 16, 128, dtype, ACL_BOOL, 0, highPerformance,
-                           inputGrad, weightGrad, ACLNN_SUCCESS);
+            CheckWorkspace(0, 16, 128, dtype, ACL_BOOL, 0, highPerformance, inputGrad, weightGrad, ACLNN_SUCCESS);
 
             auto stridedWeightGrad = TensorDesc({128, 16}, dtype, ACL_FORMAT_ND, {1, 128}, 0, {16, 128});
-            CheckWorkspace(0, 16, 128, dtype, ACL_UINT8, 0, highPerformance,
-                           inputGrad, stridedWeightGrad, ACLNN_SUCCESS);
+            CheckWorkspace(0, 16, 128, dtype, ACL_UINT8, 0, highPerformance, inputGrad, stridedWeightGrad,
+                           ACLNN_SUCCESS);
         }
     }
 }
@@ -80,11 +79,9 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, empty_v_schedules_input_gra
     for (auto dtype : {ACL_FLOAT16, ACL_BF16}) {
         auto weightGrad = TensorDesc({0, 16}, dtype, ACL_FORMAT_ND);
         auto inputGrad = TensorDesc({9, 16}, dtype, ACL_FORMAT_ND);
-        CheckWorkspace(9, 16, 0, dtype, ACL_BOOL, 9, false,
-                       inputGrad, weightGrad, ACLNN_SUCCESS);
+        CheckWorkspace(9, 16, 0, dtype, ACL_BOOL, 9, false, inputGrad, weightGrad, ACLNN_SUCCESS);
         auto stridedInputGrad = TensorDesc({9, 16}, dtype, ACL_FORMAT_ND, {1, 9}, 0, {16, 9});
-        CheckWorkspace(9, 16, 0, dtype, ACL_UINT8, 2, false,
-                       stridedInputGrad, weightGrad, ACLNN_SUCCESS);
+        CheckWorkspace(9, 16, 0, dtype, ACL_UINT8, 2, false, stridedInputGrad, weightGrad, ACLNN_SUCCESS);
     }
 }
 
@@ -94,12 +91,13 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, both_outputs_empty_remain_n
     for (bool highPerformance : {false, true}) {
         auto inputGrad = TensorDesc({9, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
         auto weightGrad = TensorDesc({128, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
-        EXPECT_EQ(CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_UINT8, 2, highPerformance,
-                                 inputGrad, weightGrad, ACLNN_SUCCESS), 0U);
+        EXPECT_EQ(
+            CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_UINT8, 2, highPerformance, inputGrad, weightGrad, ACLNN_SUCCESS),
+            0U);
     }
-    EXPECT_EQ(CheckWorkspace(0, 16, 0, ACL_FLOAT16, ACL_BOOL, 0, false,
-                             TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND),
-                             TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND), ACLNN_SUCCESS), 0U);
+    EXPECT_EQ(CheckWorkspace(0, 16, 0, ACL_FLOAT16, ACL_BOOL, 0, false, TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND),
+                             TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND), ACLNN_SUCCESS),
+              0U);
 }
 
 TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, mask_length_checks_precede_empty_fast_path)
@@ -109,17 +107,19 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, mask_length_checks_precede_
     auto weightGrad = TensorDesc({128, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
     for (bool highPerformance : {false, true}) {
         for (int64_t length : {2, 3}) {
-            EXPECT_EQ(CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_UINT8, length, highPerformance,
-                                     inputGrad, weightGrad, ACLNN_SUCCESS), 0U);
+            EXPECT_EQ(CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_UINT8, length, highPerformance, inputGrad, weightGrad,
+                                     ACLNN_SUCCESS),
+                      0U);
         }
-        CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_UINT8, 1, highPerformance,
-                       inputGrad, weightGrad, ACLNN_ERR_PARAM_INVALID);
-        CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_BOOL, 8, highPerformance,
-                       inputGrad, weightGrad, ACLNN_ERR_PARAM_INVALID);
-        CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_BOOL, 10, highPerformance,
-                       inputGrad, weightGrad, ACLNN_ERR_PARAM_INVALID);
-        EXPECT_EQ(CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_BOOL, 9, highPerformance,
-                                 inputGrad, weightGrad, ACLNN_SUCCESS), 0U);
+        CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_UINT8, 1, highPerformance, inputGrad, weightGrad,
+                       ACLNN_ERR_PARAM_INVALID);
+        CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_BOOL, 8, highPerformance, inputGrad, weightGrad,
+                       ACLNN_ERR_PARAM_INVALID);
+        CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_BOOL, 10, highPerformance, inputGrad, weightGrad,
+                       ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(
+            CheckWorkspace(9, 0, 128, ACL_FLOAT16, ACL_BOOL, 9, highPerformance, inputGrad, weightGrad, ACLNN_SUCCESS),
+            0U);
     }
 }
 
@@ -139,10 +139,8 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, small_v_is_restricted_only_
     SocVersionManager versionManager(SocVersion::ASCEND910B);
     auto inputGrad = TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto weightGrad = TensorDesc({127, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
-    CheckWorkspace(0, 16, 127, ACL_FLOAT16, ACL_BOOL, 0, false,
-                   inputGrad, weightGrad, ACLNN_SUCCESS);
-    CheckWorkspace(0, 16, 127, ACL_FLOAT16, ACL_BOOL, 0, true,
-                   inputGrad, weightGrad, ACLNN_ERR_PARAM_INVALID);
+    CheckWorkspace(0, 16, 127, ACL_FLOAT16, ACL_BOOL, 0, false, inputGrad, weightGrad, ACLNN_SUCCESS);
+    CheckWorkspace(0, 16, 127, ACL_FLOAT16, ACL_BOOL, 0, true, inputGrad, weightGrad, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_input_empty_success)
