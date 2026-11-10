@@ -75,4 +75,4 @@
 * 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [Link](https://www.hiascend.com/support)获取技术支持。
 
 ## 调用说明
-该算子无对应的aclnn接口，仅在图模式调用Conv2DTranspose算子且输入类型为INT8时，会转为ExtendConvTranspose进行量化相关实现。
+该算子无对应的aclnn接口。图模式下，INT8 Conv2DTranspose 会转换为 ExtendConvTranspose 进行量化实现；Host AICore 注册还包含 A16W8 组合（x 为 FLOAT16、filter 为 INT8），其输出为 FLOAT16。

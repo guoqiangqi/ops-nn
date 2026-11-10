@@ -390,11 +390,42 @@ static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext*
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InferDataTypeForExtendConvTranspose(gert::InferDataTypeContext* context)
+{
+    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "get null context"), return ge::GRAPH_FAILED);
+    const auto x_data_type = context->GetInputDataType(1);
+    const auto filter_data_type = context->GetInputDataType(2);
+    const auto y_desc = context->GetOutputDesc(0);
+    OP_CHECK_IF(y_desc == nullptr,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF((x_data_type != ge::DT_FLOAT16 && x_data_type != ge::DT_INT8) || filter_data_type != ge::DT_INT8,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(),
+                                      "Unsupported ExtendConvTranspose input dtype combination."),
+                return ge::GRAPH_FAILED);
+
+    auto y_data_type = y_desc->GetDataType();
+    if (y_data_type == ge::DT_UNDEFINED) {
+        y_data_type = x_data_type;
+    }
+    const bool valid_y_type = (x_data_type == ge::DT_FLOAT16 && y_data_type == ge::DT_FLOAT16) ||
+                              (x_data_type == ge::DT_INT8 &&
+                               (y_data_type == ge::DT_FLOAT16 || y_data_type == ge::DT_INT8));
+    OP_CHECK_IF(!valid_y_type,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Unsupported ExtendConvTranspose output dtype."),
+                return ge::GRAPH_FAILED);
+
+    const auto ret = context->SetOutputDataType(0, y_data_type);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 } // namespace Conv
 
 IMPL_OP_INFERSHAPE(ExtendConvTranspose)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConvTranspose)
-    .InferDataType(Ops::NN::Conv::InferDataTypeForConvTransposeV2)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForExtendConvTranspose)
     .InputsDataDependency({0})
     .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0));
 

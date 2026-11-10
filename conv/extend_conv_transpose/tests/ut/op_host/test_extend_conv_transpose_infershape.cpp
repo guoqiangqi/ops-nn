@@ -137,7 +137,7 @@ TEST_F(ExtendConvTransposeProtoTest, base_dtype)
 
     ge::DataType input_sizeDtype = ge::DT_INT32;
     ge::DataType xDtype = ge::DT_FLOAT16;
-    ge::DataType filterDtype = ge::DT_FLOAT16;
+    ge::DataType filterDtype = ge::DT_INT8;
     ge::DataType yDtype = ge::DT_UNDEFINED;
 
     auto holder = gert::InferDataTypeContextFaker()
@@ -164,6 +164,51 @@ TEST_F(ExtendConvTransposeProtoTest, base_dtype)
     ASSERT_NE(context, nullptr);
 
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+}
+
+TEST_F(ExtendConvTransposeProtoTest, infers_registered_output_dtype_for_input_combination)
+{
+    ge::DataType input_size_dtype = ge::DT_INT32;
+    struct DTypeCase {
+        ge::DataType x;
+        ge::DataType filter;
+        ge::DataType y_desc;
+        ge::graphStatus status;
+        ge::DataType expected_y;
+    };
+    const std::vector<DTypeCase> cases = {
+        {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
+        {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_UNDEFINED, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
+        {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::GRAPH_FAILED, ge::DT_UNDEFINED},
+        {ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::GRAPH_SUCCESS, ge::DT_INT8},
+        {ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
+        {ge::DT_INT8, ge::DT_INT8, ge::DT_UNDEFINED, ge::GRAPH_SUCCESS, ge::DT_INT8},
+        {ge::DT_INT8, ge::DT_INT8, ge::DT_INT32, ge::GRAPH_FAILED, ge::DT_UNDEFINED},
+        {ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_FAILED, ge::DT_UNDEFINED},
+    };
+
+    for (const auto& test_case : cases) {
+        ge::DataType x_dtype = test_case.x;
+        ge::DataType filter_dtype = test_case.filter;
+        ge::DataType y_dtype = ge::DT_UNDEFINED;
+        auto holder = gert::InferDataTypeContextFaker()
+                          .NodeIoNum(3, 1)
+                          .IrInstanceNum({1, 1, 1})
+                          .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                          .NodeInputTd(1, test_case.x, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                          .NodeInputTd(2, test_case.filter, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                          .NodeOutputTd(0, test_case.y_desc, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                          .InputDataTypes({&input_size_dtype, &x_dtype, &filter_dtype})
+                          .OutputDataTypes({&y_dtype})
+                          .Build();
+
+        auto infer_dtype_func =
+            gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_datatype;
+        auto context = holder.GetContext<gert::InferDataTypeContext>();
+        ASSERT_NE(context, nullptr);
+        EXPECT_EQ(infer_dtype_func(context), test_case.status);
+        EXPECT_EQ(context->GetOutputDataType(0), test_case.expected_y);
+    }
 }
 
 TEST_F(ExtendConvTransposeProtoTest, 2d_extend_3d)
