@@ -135,7 +135,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>input</td>
       <td>输入</td>
       <td>表示前向传播的输入数据。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N, inC, inH, inW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N, C<sub>in</sub>, H<sub>in</sub>, W<sub>in</sub>]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCHW</td>
       <td>4</td>
