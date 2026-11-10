@@ -226,7 +226,9 @@ aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(aclTensor* selfRef, const a
     CHECK_RET(quantUpdateScatterResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将计算结果拷贝到输出data上
-    auto viewCopyResult = l0op::ViewCopy(quantUpdateScatterResult, selfRef, uniqueExecutor.get());
+    // 结果与selfRef同址时为原地场景，使用4参数原型声明，保留aclnn算子缓存
+    const bool inplaceFlag = (quantUpdateScatterResult->GetData() == selfRef->GetData());
+    auto viewCopyResult = l0op::ViewCopy(quantUpdateScatterResult, selfRef, uniqueExecutor.get(), inplaceFlag);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 获取计算过程中需要使用的workspace大小

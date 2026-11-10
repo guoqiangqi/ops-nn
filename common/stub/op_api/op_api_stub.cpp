@@ -147,6 +147,9 @@ const aclTensor* Contiguous(const aclTensor* x, aclOpExecutor* /*executor*/) { r
 
 const aclTensor* ViewCopy(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/) { return x; }
 
+const aclTensor* ViewCopy(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/,
+                          bool /*inplaceFlag*/) { return x; }
+
 const aclTensor* PickViewAsContiguous(const aclTensor* x, aclOpExecutor* /*executor*/) { return x; }
 
 const aclTensor* ReViewToOut(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/) { return x; }
