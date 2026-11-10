@@ -147,6 +147,7 @@ TEST_F(ExtendConvTransposeProtoTest, base_dtype)
     auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_datatype;
     auto context = holder.GetContext<gert::InferDataTypeContext>();
     ASSERT_NE(context, nullptr);
+    ASSERT_EQ(context->SetOutputDataType(0, ge::DT_UNDEFINED), ge::GRAPH_SUCCESS);
     ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
 
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
@@ -195,6 +196,7 @@ TEST_F(ExtendConvTransposeProtoTest, infers_registered_output_dtype_for_input_co
         auto infer_dtype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_datatype;
         auto context = holder.GetContext<gert::InferDataTypeContext>();
         ASSERT_NE(context, nullptr);
+        ASSERT_EQ(context->SetOutputDataType(0, test_case.y_desc), ge::GRAPH_SUCCESS);
         EXPECT_EQ(infer_dtype_func(context), test_case.status);
         if (test_case.status == ge::GRAPH_SUCCESS) {
             EXPECT_EQ(context->GetOutputDataType(0), test_case.expected_y);
