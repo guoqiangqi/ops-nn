@@ -20,8 +20,6 @@ namespace NsBNTrainingReduce {
 
 using namespace AscendC;
 
-constexpr uint32_t kVlBytes = 256U;
-constexpr uint32_t kRepF32 = kVlBytes / sizeof(float);
 constexpr uint32_t kBlockBytes = 32U;
 constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float);
 constexpr int32_t kAxisPairStride = 2;      // step/parity used when walking the interleaved A/R axis pairs
@@ -39,13 +37,13 @@ constexpr AscendC::Reg::CastTrait kCastTraitToFp32{AscendC::Reg::RegLayout::ZERO
 
 template <typename DType>
 __simd_vf__ inline void CastToF32VfImpl(__ubuf__ DType* src, __ubuf__ float* dst, uint32_t totalElems,
-                                        uint16_t repeatTime)
+                                        uint16_t repeatTime, uint32_t repStep)
 {
     constexpr bool kNeedCast = !std::is_same_v<DType, float>;
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = totalElems;
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> f32Reg;
         if constexpr (kNeedCast) {
@@ -61,7 +59,7 @@ __simd_vf__ inline void CastToF32VfImpl(__ubuf__ DType* src, __ubuf__ float* dst
 
 template <typename DType>
 __simd_vf__ inline void CastScaleToF32VfImpl(__ubuf__ DType* src, __ubuf__ float* dst, float scale, uint32_t totalElems,
-                                             uint16_t repeatTime)
+                                             uint16_t repeatTime, uint32_t repStep)
 {
     constexpr bool kNeedCast = !std::is_same_v<DType, float>;
     AscendC::Reg::RegTensor<float> scaleReg;
@@ -69,7 +67,7 @@ __simd_vf__ inline void CastScaleToF32VfImpl(__ubuf__ DType* src, __ubuf__ float
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = totalElems;
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> f32Reg;
         if constexpr (kNeedCast) {
@@ -86,13 +84,13 @@ __simd_vf__ inline void CastScaleToF32VfImpl(__ubuf__ DType* src, __ubuf__ float
 
 template <typename DType>
 __simd_vf__ inline void CastSquareVfImpl(__ubuf__ DType* src, __ubuf__ float* dst, uint32_t totalElems,
-                                         uint16_t repeatTime)
+                                         uint16_t repeatTime, uint32_t repStep)
 {
     constexpr bool kNeedCast = !std::is_same_v<DType, float>;
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = totalElems;
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> f32Reg;
         if constexpr (kNeedCast) {
@@ -108,21 +106,22 @@ __simd_vf__ inline void CastSquareVfImpl(__ubuf__ DType* src, __ubuf__ float* ds
 }
 
 __simd_vf__ inline void ClearChunkExtTailAVfImpl(__ubuf__ float* base, uint32_t startElem, uint32_t clearElems,
-                                                 uint16_t repeats)
+                                                 uint16_t repeats, uint32_t repStep)
 {
     AscendC::Reg::RegTensor<float> zero;
     AscendC::Reg::Duplicate(zero, 0.0f);
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = clearElems;
     for (uint16_t i = 0; i < repeats; ++i) {
-        const int32_t off = static_cast<int32_t>(startElem) + static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(startElem) + static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::StoreAlign(base + off, zero, mask);
     }
 }
 
 __simd_vf__ inline void ClearChunkExtTailRVfImpl(__ubuf__ float* base, uint32_t extStart, uint32_t aStride,
-                                                 uint32_t extLanes, uint16_t aCount, uint16_t repeatsPerA)
+                                                 uint32_t extLanes, uint16_t aCount, uint16_t repeatsPerA,
+                                                 uint32_t repStep)
 {
     AscendC::Reg::RegTensor<float> zero;
     AscendC::Reg::Duplicate(zero, 0.0f);
@@ -131,7 +130,7 @@ __simd_vf__ inline void ClearChunkExtTailRVfImpl(__ubuf__ float* base, uint32_t 
         uint32_t remaining = extLanes;
         for (uint16_t r = 0; r < repeatsPerA; ++r) {
             const int32_t off = aOff + static_cast<int32_t>(extStart) +
-                                static_cast<int32_t>(r) * static_cast<int32_t>(kRepF32);
+                                static_cast<int32_t>(r) * static_cast<int32_t>(repStep);
             auto mask = AscendC::Reg::UpdateMask<float>(remaining);
             AscendC::Reg::StoreAlign(base + off, zero, mask);
         }
@@ -139,12 +138,12 @@ __simd_vf__ inline void ClearChunkExtTailRVfImpl(__ubuf__ float* base, uint32_t 
 }
 
 __simd_vf__ inline void MergeTmpBufVfImpl(__ubuf__ float* slot0, __ubuf__ float* slot1, uint32_t totalElems,
-                                          uint16_t repeats)
+                                          uint16_t repeats, uint32_t repStep)
 {
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = totalElems;
     for (uint16_t i = 0; i < repeats; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> left;
         AscendC::Reg::RegTensor<float> right;
@@ -155,14 +154,15 @@ __simd_vf__ inline void MergeTmpBufVfImpl(__ubuf__ float* slot0, __ubuf__ float*
     }
 }
 
-__simd_vf__ inline void ClearCacheTreeVfImpl(__ubuf__ float* cache, uint32_t totalElems, uint16_t repeats)
+__simd_vf__ inline void ClearCacheTreeVfImpl(__ubuf__ float* cache, uint32_t totalElems, uint16_t repeats,
+                                            uint32_t repStep)
 {
     AscendC::Reg::RegTensor<float> zero;
     AscendC::Reg::Duplicate(zero, 0.0f);
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = totalElems;
     for (uint16_t i = 0; i < repeats; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::StoreAlign(cache + off, zero, mask);
     }
@@ -170,12 +170,12 @@ __simd_vf__ inline void ClearCacheTreeVfImpl(__ubuf__ float* cache, uint32_t tot
 
 __simd_vf__ inline void DoCachingVfImpl(__ubuf__ float* src, __ubuf__ float* cache, uint32_t laneCount,
                                         uint32_t levelStride, int32_t levelOffset, uint16_t repeats,
-                                        uint16_t cacheLevel)
+                                        uint16_t cacheLevel, uint32_t repStep)
 {
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = laneCount;
     for (uint16_t i = 0; i < repeats; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> acc;
         AscendC::Reg::LoadAlign(acc, src + off);
@@ -190,12 +190,12 @@ __simd_vf__ inline void DoCachingVfImpl(__ubuf__ float* src, __ubuf__ float* cac
 }
 
 __simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* root, __ubuf__ float* output, uint32_t lanes,
-                                          uint16_t repeats)
+                                          uint16_t repeats, uint32_t repStep)
 {
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = lanes;
     for (uint16_t i = 0; i < repeats; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> value;
         AscendC::Reg::LoadAlign(value, root + off);
@@ -204,12 +204,12 @@ __simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* root, __ubuf__ float* 
 }
 
 __simd_vf__ inline void Phase2PostElewiseVfImpl(__ubuf__ float* src, __ubuf__ float* dst, uint32_t elems,
-                                                uint16_t repeats)
+                                                uint16_t repeats, uint32_t repStep)
 {
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = elems;
     for (uint16_t i = 0; i < repeats; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> value;
         AscendC::Reg::LoadAlign(value, src + off);
@@ -218,14 +218,14 @@ __simd_vf__ inline void Phase2PostElewiseVfImpl(__ubuf__ float* src, __ubuf__ fl
 }
 
 __simd_vf__ inline void RestoreSumVfImpl(__ubuf__ float* src, __ubuf__ float* dst, float scale, uint32_t elems,
-                                         uint16_t repeats)
+                                         uint16_t repeats, uint32_t repStep)
 {
     AscendC::Reg::RegTensor<float> scaleReg;
     AscendC::Reg::Duplicate(scaleReg, scale);
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = elems;
     for (uint16_t i = 0; i < repeats; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> value;
         AscendC::Reg::LoadAlign(value, src + off);
@@ -273,6 +273,7 @@ public:
         postReduceUbSize_ = td->postReduceUbSize;
         tmpSlotElems_ = td->tmpBufUbSize / static_cast<int64_t>(sizeof(float));
         cacheBufElems_ = td->cacheBufUbSize / static_cast<int64_t>(sizeof(float));
+        repF32_ = static_cast<uint32_t>(td->vectorSize) / sizeof(float);
 
         int64_t reductionTotal = 1;
         for (int32_t i = 1; i < axisNum_; i += kAxisPairStride) {

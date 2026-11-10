@@ -46,6 +46,7 @@ struct BNTrainingReduceTilingData {
     int64_t cacheBufUbSize;   // 二分缓存树字节数，Normal/Group 固定 16KB
 
     int64_t rGroupCnt; // Group Phase 1 分组数及 Phase 2 workspace R 维
+    int32_t vectorSize; // AIV 向量寄存器宽度（字节），host 查询平台后下发，kernel 不得假设固定值
 };
 
 #endif // BN_TRAINING_REDUCE_TILING_DATA_H_

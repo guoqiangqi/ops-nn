@@ -193,19 +193,19 @@ __aicore__ inline void PreElewise(LocalTensor<D_T>& src, uint32_t slot, int32_t 
         tmp[static_cast<int64_t>(slot) * tmpSlotElems_].GetPhyAddr());
     const uint32_t count = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ *
                                                  innerRProdAlign_);
-    const uint16_t repeats = static_cast<uint16_t>((count + kRepF32 - 1U) / kRepF32);
+    const uint16_t repeats = static_cast<uint16_t>((count + repF32_ - 1U) / repF32_);
     if (outputIdx == 0) {
         if constexpr (groupPhase && isTailR) {
-            asc_vf_call<CastToF32VfImpl<D_T>>(srcPtr, dstPtr, count, repeats);
+            asc_vf_call<CastToF32VfImpl<D_T>>(srcPtr, dstPtr, count, repeats, repF32_);
         } else {
             if (sumInputScale_ == 1.0F) {
-                asc_vf_call<CastToF32VfImpl<D_T>>(srcPtr, dstPtr, count, repeats);
+                asc_vf_call<CastToF32VfImpl<D_T>>(srcPtr, dstPtr, count, repeats, repF32_);
             } else {
-                asc_vf_call<CastScaleToF32VfImpl<D_T>>(srcPtr, dstPtr, sumInputScale_, count, repeats);
+                asc_vf_call<CastScaleToF32VfImpl<D_T>>(srcPtr, dstPtr, sumInputScale_, count, repeats, repF32_);
             }
         }
     } else {
-        asc_vf_call<CastSquareVfImpl<D_T>>(srcPtr, dstPtr, count, repeats);
+        asc_vf_call<CastSquareVfImpl<D_T>>(srcPtr, dstPtr, count, repeats, repF32_);
     }
 }
 
@@ -225,17 +225,17 @@ __aicore__ inline void ClearChunkExtensionVf(uint32_t slot, int64_t aLen, int64_
         const uint32_t aStride = static_cast<uint32_t>(rUbFactorAlign_ * innerRProdAlign_);
         if (extStart < aStride) {
             const uint32_t extLanes = aStride - extStart;
-            const uint16_t repeats = static_cast<uint16_t>((extLanes + kRepF32 - 1U) / kRepF32);
+            const uint16_t repeats = static_cast<uint16_t>((extLanes + repF32_ - 1U) / repF32_);
             asc_vf_call<ClearChunkExtTailRVfImpl>(base, extStart, aStride, extLanes, static_cast<uint16_t>(aEntries),
-                                                  repeats);
+                                                  repeats, repF32_);
         }
     } else {
         const uint32_t cellElems = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * innerRProdAlign_);
         const uint32_t startElem = static_cast<uint32_t>(rLen) * cellElems;
         const uint32_t clearElems = (static_cast<uint32_t>(rUbFactor_) - static_cast<uint32_t>(rLen)) * cellElems;
         if (clearElems > 0U) {
-            const uint16_t repeats = static_cast<uint16_t>((clearElems + kRepF32 - 1U) / kRepF32);
-            asc_vf_call<ClearChunkExtTailAVfImpl>(base, startElem, clearElems, repeats);
+            const uint16_t repeats = static_cast<uint16_t>((clearElems + repF32_ - 1U) / repF32_);
+            asc_vf_call<ClearChunkExtTailAVfImpl>(base, startElem, clearElems, repeats, repF32_);
         }
     }
 }
@@ -247,8 +247,8 @@ __aicore__ inline void MergeTmpBufVf()
     __ubuf__ float* slot1 = slot0 + tmpSlotElems_;
     const uint32_t totalElems = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ *
                                                       innerRProdAlign_);
-    const uint16_t repeats = static_cast<uint16_t>((totalElems + kRepF32 - 1U) / kRepF32);
-    asc_vf_call<MergeTmpBufVfImpl>(slot0, slot1, totalElems, repeats);
+    const uint16_t repeats = static_cast<uint16_t>((totalElems + repF32_ - 1U) / repF32_);
+    asc_vf_call<MergeTmpBufVfImpl>(slot0, slot1, totalElems, repeats, repF32_);
 }
 
 __aicore__ inline void ReduceRPattern(uint32_t srcSlot, uint32_t dstSlot)
@@ -271,8 +271,8 @@ __aicore__ inline void ClearCacheTreeVf()
 {
     __ubuf__ float* cache = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr());
     const uint32_t totalElems = static_cast<uint32_t>(cacheBufElems_);
-    const uint16_t repeats = static_cast<uint16_t>((totalElems + kRepF32 - 1U) / kRepF32);
-    asc_vf_call<ClearCacheTreeVfImpl>(cache, totalElems, repeats);
+    const uint16_t repeats = static_cast<uint16_t>((totalElems + repF32_ - 1U) / repF32_);
+    asc_vf_call<ClearCacheTreeVfImpl>(cache, totalElems, repeats, repF32_);
 }
 
 __aicore__ inline void DoCaching(uint16_t cacheID, uint32_t srcSlot)
@@ -284,8 +284,8 @@ __aicore__ inline void DoCaching(uint16_t cacheID, uint32_t srcSlot)
     const uint32_t lanes = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_);
     const uint32_t levelStride = (lanes + kBlockF32 - 1U) / kBlockF32 * kBlockF32;
     const int32_t levelOffset = static_cast<int32_t>(cacheID) * static_cast<int32_t>(levelStride);
-    const uint16_t repeats = static_cast<uint16_t>((lanes + kRepF32 - 1U) / kRepF32);
-    asc_vf_call<DoCachingVfImpl>(src, cache, lanes, levelStride, levelOffset, repeats, cacheID);
+    const uint16_t repeats = static_cast<uint16_t>((lanes + repF32_ - 1U) / repF32_);
+    asc_vf_call<DoCachingVfImpl>(src, cache, lanes, levelStride, levelOffset, repeats, cacheID, repF32_);
 }
 
 __aicore__ inline void CopyInRChunk(int64_t inputBaseOff, int64_t aLen, int64_t rLoopIdx, int64_t& rLen)

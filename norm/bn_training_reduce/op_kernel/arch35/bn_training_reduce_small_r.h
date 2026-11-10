@@ -20,8 +20,6 @@ namespace NsBNTrainingReduce {
 
 using namespace AscendC;
 
-constexpr uint32_t kSmallRVlBytes = 256U;
-constexpr uint32_t kSmallRRepF32 = kSmallRVlBytes / sizeof(float);
 constexpr uint32_t kSmallRCopyLoopDims = 2U; // nested loop dims of the transposed copy (R and C)
 
 constexpr AscendC::Reg::CastTrait kSmallRCastTraitToFp32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
@@ -35,12 +33,13 @@ constexpr AscendC::Reg::CastTrait kSmallRCastTraitToFp32{AscendC::Reg::RegLayout
 template <typename DType>
 __simd_vf__ inline void SmallRFusedStatsVfImpl(__ubuf__ DType* src, __ubuf__ float* sumDst,
                                                __ubuf__ float* squareSumDst, uint32_t channelCount,
-                                               uint32_t channelStride, uint16_t reduceLen, uint16_t repeatTime)
+                                               uint32_t channelStride, uint16_t reduceLen, uint16_t repeatTime,
+                                               uint32_t repStep)
 {
     constexpr bool kNeedCast = !std::is_same_v<DType, float>;
     uint32_t remaining = channelCount;
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        const int32_t channelOff = static_cast<int32_t>(i) * static_cast<int32_t>(kSmallRRepF32);
+        const int32_t channelOff = static_cast<int32_t>(i) * static_cast<int32_t>(repStep);
         auto mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::RegTensor<float> sumReg;
         AscendC::Reg::RegTensor<float> squareSumReg;
@@ -84,6 +83,7 @@ public:
         smallCoreLoopCount_ = td->aSmallCoreLoopCnt;
         bigCoreCount_ = td->aBigCoreCnt;
         usedCoreCount_ = td->usedCoreNum;
+        repF32_ = static_cast<uint32_t>(td->vectorSize) / sizeof(float);
 
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(x));
         sumGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(sum));
@@ -127,11 +127,11 @@ public:
             __ubuf__ D_T* src = reinterpret_cast<__ubuf__ D_T*>(inputLocal.GetPhyAddr());
             __ubuf__ float* sumDst = reinterpret_cast<__ubuf__ float*>(sumLocal.GetPhyAddr());
             __ubuf__ float* squareSumDst = reinterpret_cast<__ubuf__ float*>(squareSumLocal.GetPhyAddr());
-            const uint16_t repeats = static_cast<uint16_t>((channelCount + static_cast<int64_t>(kSmallRRepF32) - 1) /
-                                                           static_cast<int64_t>(kSmallRRepF32));
+            const uint16_t repeats = static_cast<uint16_t>((channelCount + static_cast<int64_t>(repF32_) - 1) /
+                                                           static_cast<int64_t>(repF32_));
             asc_vf_call<SmallRFusedStatsVfImpl<D_T>>(src, sumDst, squareSumDst, static_cast<uint32_t>(channelCount),
                                                      static_cast<uint32_t>(tileChannelsAlign_),
-                                                     static_cast<uint16_t>(reduceLen_), repeats);
+                                                     static_cast<uint16_t>(reduceLen_), repeats, repF32_);
 
             SetFlag<HardEvent::V_MTE3>(vToMte3);
             WaitFlag<HardEvent::V_MTE3>(vToMte3);
@@ -172,6 +172,7 @@ private:
     int64_t smallCoreLoopCount_ = 0;
     int32_t bigCoreCount_ = 0;
     int32_t usedCoreCount_ = 0;
+    uint32_t repF32_ = 0;
     GlobalTensor<D_T> xGm_;
     GlobalTensor<float> sumGm_;
     GlobalTensor<float> squareSumGm_;

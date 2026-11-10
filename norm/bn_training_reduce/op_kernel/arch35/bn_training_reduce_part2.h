@@ -20,13 +20,13 @@ __aicore__ inline void PostGroupPartial(int64_t rCount, int32_t outputIdx)
     auto out = outQue_.AllocTensor<float>();
     __ubuf__ float* srcPtr = reinterpret_cast<__ubuf__ float*>(cache[rootOff].GetPhyAddr());
     __ubuf__ float* dstPtr = reinterpret_cast<__ubuf__ float*>(out.GetPhyAddr());
-    const uint16_t repeats = static_cast<uint16_t>((lanes + kRepF32 - 1U) / kRepF32);
+    const uint16_t repeats = static_cast<uint16_t>((lanes + repF32_ - 1U) / repF32_);
     if constexpr (isTailR) {
-        asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, lanes, repeats);
+        asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, lanes, repeats, repF32_);
     } else if (outputIdx == 0) {
-        asc_vf_call<RestoreSumVfImpl>(srcPtr, dstPtr, sumOutputScale_, lanes, repeats);
+        asc_vf_call<RestoreSumVfImpl>(srcPtr, dstPtr, sumOutputScale_, lanes, repeats, repF32_);
     } else {
-        asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, lanes, repeats);
+        asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, lanes, repeats, repF32_);
     }
     outQue_.EnQue(out);
 }
@@ -135,13 +135,13 @@ __aicore__ inline void Phase2Process(int32_t outputIdx)
         __ubuf__ float* srcPtr = reinterpret_cast<__ubuf__ float*>(tmp.GetPhyAddr());
         __ubuf__ float* dstPtr = reinterpret_cast<__ubuf__ float*>(out.GetPhyAddr());
         const uint32_t elems = static_cast<uint32_t>(aLen);
-        const uint16_t repeats = static_cast<uint16_t>((elems + kRepF32 - 1U) / kRepF32);
+        const uint16_t repeats = static_cast<uint16_t>((elems + repF32_ - 1U) / repF32_);
         if constexpr (isTailR) {
-            asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, elems, repeats);
+            asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, elems, repeats, repF32_);
         } else if (outputIdx == 0) {
-            asc_vf_call<RestoreSumVfImpl>(srcPtr, dstPtr, sumOutputScale_, elems, repeats);
+            asc_vf_call<RestoreSumVfImpl>(srcPtr, dstPtr, sumOutputScale_, elems, repeats, repF32_);
         } else {
-            asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, elems, repeats);
+            asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, elems, repeats, repF32_);
         }
         outQue_.EnQue(out);
 
@@ -168,11 +168,11 @@ __aicore__ inline void PostElewise(int32_t outputIdx)
     __ubuf__ float* root = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr()) + rootOffset;
     auto out = outQue_.AllocTensor<float>();
     __ubuf__ float* output = reinterpret_cast<__ubuf__ float*>(out.GetPhyAddr());
-    const uint16_t repeats = static_cast<uint16_t>((lanes + kRepF32 - 1U) / kRepF32);
+    const uint16_t repeats = static_cast<uint16_t>((lanes + repF32_ - 1U) / repF32_);
     if (outputIdx == 0) {
-        asc_vf_call<RestoreSumVfImpl>(root, output, sumOutputScale_, lanes, repeats);
+        asc_vf_call<RestoreSumVfImpl>(root, output, sumOutputScale_, lanes, repeats, repF32_);
     } else {
-        asc_vf_call<PostElewiseVfImpl>(root, output, lanes, repeats);
+        asc_vf_call<PostElewiseVfImpl>(root, output, lanes, repeats, repF32_);
     }
     outQue_.EnQue(out);
 }
@@ -242,6 +242,7 @@ int64_t preReduceUbSize_ = 0;
 int64_t postReduceUbSize_ = 0;
 int64_t tmpSlotElems_ = 0;
 int64_t cacheBufElems_ = 0;
+uint32_t repF32_ = 0;
 int64_t rGroupCnt_ = 0;
 int64_t aTotal_ = 0;
 float sumInputScale_ = 1.0F;
