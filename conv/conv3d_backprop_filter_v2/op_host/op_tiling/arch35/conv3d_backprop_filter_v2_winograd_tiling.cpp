@@ -173,6 +173,12 @@ bool Conv3DBackpropFilterV2WinogradTiling::IsCapable()
         return false;
     }
 
+    // hf32与3D(kd=3)场景仅在A6(960)上放通, 其余平台仅支持fp32的2D(kd=1)场景
+    if (!IsSocVersion960() && (runInfo_.hf32Flag == 1 || runInfo_.kd != 1)) {
+        OP_LOGD(opName_, "Winograd tiling only support fp32 2D scenario on non-A6 soc");
+        return false;
+    }
+
     if (!CheckWinoDtype(runInfo_, opName_)) {
         return false;
     }
