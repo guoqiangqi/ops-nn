@@ -1,7 +1,5 @@
 # aclnnQuantize
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/quantize)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -273,6 +271,7 @@ aclnnStatus aclnnQuantize(
 
 ## 约束说明
 
+- 当`scales`数据类型为BFLOAT16时，`x`、`zeroPoints`数据类型均为BFLOAT16。
 - 确定性计算：
   - aclnnQuantize默认确定性实现。
 
@@ -320,9 +319,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -339,9 +337,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -411,9 +408,8 @@ int main()
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto outSize = GetShapeSize(outShape);
     std::vector<int32_t> outData(outSize, 0);
-    ret = aclrtMemcpy(
-        outData.data(), outData.size() * sizeof(outData[0]), outDeviceAddr, outSize * sizeof(outData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(outData.data(), outData.size() * sizeof(outData[0]), outDeviceAddr, outSize * sizeof(outData[0]),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < outSize; i++) {
         LOG_PRINT("out[%ld] is: %d\n", i, outData[i]);

@@ -1,7 +1,5 @@
 # aclnnMaxPool2dWithMaskBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/max_pool3d_grad_with_argmax)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -103,7 +101,7 @@ aclnnStatus aclnnMaxPool2dWithMaskBackward(
     <td>indices</td>
     <td>输入</td>
     <td>正向输出的索引。</td>
-    <td>最大值在求mask的kernel位置的bit值组成的Tensor。</td>
+    <td>最大值在mask的kernel位置的bit值组成的Tensor。</td>
     <td>INT8</td>
     <td>NCHW</td>
     <td>4</td>
@@ -211,11 +209,11 @@ aclnnStatus aclnnMaxPool2dWithMaskBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self、indices是空指针。</td>
+      <td>传入的self、indices、gradOutput是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>gradOutput、self、indices、gradInput的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -240,7 +238,7 @@ aclnnStatus aclnnMaxPool2dWithMaskBackward(
       <td>padding的长度不等于1或2。</td>
     </tr>
     <tr>
-      <td>padding的数值中存在小于0或者大于kernelSize的数值</td>
+      <td>padding的数值中存在小于0或者大于kernelSize/2的数值。</td>
     </tr>
     <tr>
       <td>dilation的数值不等于1。</td>
@@ -294,7 +292,7 @@ aclnnStatus aclnnMaxPool2dWithMaskBackward(
 
 - 确定性计算：
   <!-- npu="A3,910b,910" id11 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnMaxPool2dWithMaskBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnMaxPool2dWithMaskBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnMaxPool2dWithMaskBackward默认确定性实现。

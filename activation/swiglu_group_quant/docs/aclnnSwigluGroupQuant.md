@@ -1,7 +1,5 @@
 # aclnnSwigluGroupQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/swiglu_group_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -485,7 +483,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>weightOptional（aclTensor*）</td>
@@ -495,7 +493,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>

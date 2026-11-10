@@ -15,13 +15,14 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_COMMON_H
 #define CONV3D_BACKPROP_INPUT_V2_COMMON_H
 
+#include <cstdint>
+
 namespace Ops {
 namespace NN {
 namespace Conv {
 
 constexpr uint32_t HIF8_DATA_SIZE = 1;
 constexpr uint32_t C04_COUT_SIZE = 4;
-constexpr int32_t VECTOR_REG_WIDTH = 256;
 constexpr int32_t ONE_BLOCK_SIZE = 32;
 constexpr uint32_t BYTE_BLOCK = 32;
 constexpr uint64_t TWO = 2;

@@ -83,6 +83,16 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
     const uint64_t blockFormer = ceilAlign(ceilDiv(total, initialCoreNum), blockAlignElements);
     const uint64_t blockNum = ceilDiv(total, blockFormer);
     const uint64_t blockTail = total - (blockNum - 1U) * blockFormer;
+    // Single-core plans with totalElements near INT64_MAX overflow either blockFormer's
+    // 512-alignment or the kernel's (blockElements + elewiseTile - 1) loop count when
+    // narrowed to int64; reject instead of emitting a wrapped negative plan.
+    const uint64_t int64LoopLimit = static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) - elewiseTile + 1U;
+    if (blockFormer > int64LoopLimit || blockTail > int64LoopLimit) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch0 block plan overflows int64: total=%lu cores=%u blockFormer=%lu blockTail=%lu tile=%lu", total,
+                inputs.availableCoreNum, blockFormer, blockTail, elewiseTile);
+        return;
+    }
 
     output.totalElements = inputs.totalElements;
     output.usedCoreNum = static_cast<int32_t>(blockNum);
@@ -519,6 +529,14 @@ bool HasNonNegativeDims(const gert::Shape& shape)
     return true;
 }
 
+// Rank-0 and rank-1 (1,) both denote the one-element scalar output of sum/mean; callers such as
+// TTK kernel mode may deliver either form (or mix them between origin and storage), mirroring the
+// opbase EnsureNotScalar convention. Reduction outputs accept both instead of requiring rank 0.
+bool IsScalarEquivalentShape(const gert::Shape& shape)
+{
+    return shape.GetDimNum() == 0 || (shape.GetDimNum() == 1 && shape.GetDim(0) == 1);
+}
+
 ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& semanticInfo)
 {
     const auto* predDesc = context->GetInputDesc(0);
@@ -630,7 +648,8 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
     const bool isOutputShapeValid = semanticInfo.reductionMode == REDUCTION_NONE ?
                                         IsSameShape(predOriginShape, outputOriginShape) &&
                                             IsSameShape(predShape, outputShape) :
-                                        outputOriginShape.GetDimNum() == 0 && outputShape.GetDimNum() == 0;
+                                        IsScalarEquivalentShape(outputOriginShape) &&
+                                            IsScalarEquivalentShape(outputShape);
     if (!isOutputShapeValid) {
         OP_LOGE(context->GetNodeName(), "output origin/storage shape does not match reduction=%s",
                 reductionValue.c_str());
@@ -912,8 +931,6 @@ static ge::graphStatus TilingPrepareForSigmoidFocalLoss(gert::TilingParseContext
     return ge::GRAPH_SUCCESS;
 }
 
-// [REF_SAMPLE] The sample tiling implemented broadcast normalization, rank
-// dispatch, multicore splitting and shape/stride population for scale+bias.
 IMPL_OP_OPTILING(SigmoidFocalLoss)
     .Tiling(TilingFuncSigmoidFocalLoss)
     .TilingParse<SigmoidFocalLossCompileInfo>(TilingPrepareForSigmoidFocalLoss);
