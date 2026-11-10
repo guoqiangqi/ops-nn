@@ -161,11 +161,14 @@ echo "[INFO] 生成 run.sh..."
 cat > "${OUT_DIR}/run.sh" <<'RUNEOF'
 #!/bin/bash
 # AICore STL SDC 检测 - 纯 device 环境独立启动脚本
-# 用法: ./run.sh [device_id]     (默认 0)
+# 用法: ./run.sh [device_id] [group]
+#   group 省略或 "all": 完整检测(Mix+Aic+Aiv)
+#   group: mix|aic|aiv 或逗号组合(如 aic,aiv 表示跳过 mix)
 # 退出码: 0=PASS, 非0=异常(看输出与 ~/ascend/log plog)
 set -e
 BUNDLE="$(cd "$(dirname "$0")" && pwd)"
 DEVICE_ID="${1:-0}"
+GROUP="${2:-all}"
 
 # 驱动库路径(目标环境已装驱动; 若路径不同改这里)
 DRIVER_LIB="/usr/local/Ascend/driver/lib64"
@@ -176,7 +179,7 @@ export LD_LIBRARY_PATH="$BUNDLE/lib:${DRIVER_LIB}:${DRIVER_LIB}/common:${DRIVER_
 export STL_SO="$BUNDLE/tools/aml/lib64/aicore_stl/libaml_aicore_stl.so"
 
 mkdir -p "$HOME/ascend/log" 2>/dev/null || true
-exec "$BUNDLE/stl_standalone" "$DEVICE_ID"
+exec "$BUNDLE/stl_standalone" "$DEVICE_ID" "$GROUP"
 RUNEOF
 chmod +x "${OUT_DIR}/run.sh"
 
