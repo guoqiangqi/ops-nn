@@ -11,15 +11,16 @@
 #define OPS_NORM_CENTRALIZATION_GENERIC_IRREGULAR_IMPL_H_
 
 __aicore__ inline void ZeroIrregularVectorSums(LocalTensor<float>& sum, int64_t validKeepElements, int64_t sumStride,
-                                               int64_t validElements)
+                                               int64_t corrBase, int64_t validElements)
 {
     for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
         ZeroSumTileAt(sum, keepLocal * sumStride, validElements);
+        ZeroSumTileAt(sum, corrBase + keepLocal * sumStride, validElements);
     }
 }
 
 __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t keepStride, int64_t innerOffset,
-                                                     int64_t validKeepElements, int64_t sumStride,
+                                                     int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
                                                      int64_t validElements, LocalTensor<float>& sum)
 {
     int64_t reduceCoords[8] = {};
@@ -29,10 +30,11 @@ __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t k
                                                                           currentReduceOffset;
         for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
             const int64_t sumOffset = keepLocal * sumStride;
+            const int64_t corrOffset = corrBase + keepLocal * sumStride;
             const int64_t offset = keepBase + keepLocal * keepStride + reduceOffset + innerOffset;
             CopyInContiguous(offset, validElements);
             LocalTensor<T> input = inQueue_.DeQue<T>();
-            AccumulateContiguousAt(input, sum, sumOffset, validElements);
+            AccumulateContiguousNeumaierAt(input, sum, sumOffset, corrOffset, validElements);
             PipeBarrier<PIPE_V>();
             inQueue_.FreeTensor(input);
         }
@@ -42,17 +44,18 @@ __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t k
     }
 }
 
-__aicore__ inline void ScaleIrregularVectorSums(LocalTensor<float>& sum, int64_t validKeepElements, int64_t sumStride,
-                                                int64_t validElements)
+__aicore__ inline void FinalizeIrregularVectorSums(LocalTensor<float>& sum, int64_t validKeepElements,
+                                                   int64_t sumStride, int64_t corrBase, int64_t validElements)
 {
     for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
-        ScaleSumToMeanAt(sum, keepLocal * sumStride, validElements);
+        const int64_t sumOffset = keepLocal * sumStride;
+        FinalizeMeanHiLoAt(sum, sumOffset, corrBase + sumOffset, validElements);
     }
 }
 
 __aicore__ inline void WriteIrregularVectorTile(int64_t keepBase, int64_t keepStride, int64_t innerOffset,
-                                                int64_t validKeepElements, int64_t sumStride, int64_t validElements,
-                                                LocalTensor<float>& sum)
+                                                int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
+                                                int64_t validElements, LocalTensor<float>& sum)
 {
     int64_t reduceCoordsSecond[8] = {};
     int64_t currentReduceOffset = 0;
@@ -61,11 +64,12 @@ __aicore__ inline void WriteIrregularVectorTile(int64_t keepBase, int64_t keepSt
                                                                           currentReduceOffset;
         for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
             const int64_t meanOffset = keepLocal * sumStride;
+            const int64_t meanLowOffset = corrBase + meanOffset;
             const int64_t offset = keepBase + keepLocal * keepStride + reduceOffset + innerOffset;
             CopyInContiguous(offset, validElements);
             LocalTensor<T> input = inQueue_.DeQue<T>();
             LocalTensor<T> output = outQueue_.AllocTensor<T>();
-            CentralizeContiguousAt(input, output, sum, meanOffset, validElements);
+            CentralizeContiguousHiLoAt(input, output, sum, meanOffset, meanLowOffset, validElements);
             PipeBarrier<PIPE_V>();
             outQueue_.EnQue(output);
             inQueue_.FreeTensor(input);
@@ -82,17 +86,20 @@ __aicore__ inline void ProcessIrregularVectorTileTask(int64_t keepTileStart, int
 {
     LocalTensor<float> sum = sumBuf_.Get<float>();
     const int64_t sumStride = AlignToVector(validElements);
-    ZeroIrregularVectorSums(sum, validKeepElements, sumStride, validElements);
+    const int64_t corrBase = validKeepElements * sumStride;
+    ZeroIrregularVectorSums(sum, validKeepElements, sumStride, corrBase, validElements);
     PipeBarrier<PIPE_V>();
 
     const int64_t keepBase = IrregularKeepOuterBase(keepTileStart);
     const int64_t keepStride = tiling_->irregularKeepOuterRank > 0 ?
                                    tiling_->keepStrides[tiling_->irregularKeepOuterRank - 1] :
                                    0;
-    AccumulateIrregularVectorTile(keepBase, keepStride, innerOffset, validKeepElements, sumStride, validElements, sum);
-    ScaleIrregularVectorSums(sum, validKeepElements, sumStride, validElements);
+    AccumulateIrregularVectorTile(keepBase, keepStride, innerOffset, validKeepElements, sumStride, corrBase,
+                                  validElements, sum);
+    FinalizeIrregularVectorSums(sum, validKeepElements, sumStride, corrBase, validElements);
     PipeBarrier<PIPE_V>();
-    WriteIrregularVectorTile(keepBase, keepStride, innerOffset, validKeepElements, sumStride, validElements, sum);
+    WriteIrregularVectorTile(keepBase, keepStride, innerOffset, validKeepElements, sumStride, corrBase, validElements,
+                             sum);
 }
 
 __aicore__ inline void ProcessIrregularVector(uint32_t core, uint32_t cores)
@@ -160,7 +167,7 @@ __aicore__ inline void ProcessIrregularReduceSuffixTask(int64_t keepOuter)
 }
 
 __aicore__ inline void AccumulateIrregularReduceSuffixTile(int64_t keepBase, int64_t keepStride,
-                                                           int64_t validKeepElements, float* sums)
+                                                           int64_t validKeepElements, LargeCompensatedSum* sums)
 {
     int64_t reduceCoords[8] = {};
     int64_t currentReduceOffset = 0;
@@ -175,7 +182,7 @@ __aicore__ inline void AccumulateIrregularReduceSuffixTile(int64_t keepBase, int
                                                   tiling_->irregularReduceSuffixElements - segmentOffset);
                 CopyInContiguous(segmentBase + segmentOffset, validElements);
                 LocalTensor<T> input = inQueue_.DeQue<T>();
-                sums[keepLocal] += ReduceSegmentToScalar(input, validElements);
+                AddLargeCompensated(sums[keepLocal], ReduceSegmentToScalar(input, validElements));
                 inQueue_.FreeTensor(input);
             }
         }
@@ -185,15 +192,16 @@ __aicore__ inline void AccumulateIrregularReduceSuffixTile(int64_t keepBase, int
     }
 }
 
-__aicore__ inline void ScaleIrregularReduceSuffixSums(float* sums, int64_t validKeepElements)
+__aicore__ inline void FinalizeIrregularReduceSuffixSums(const LargeCompensatedSum* sums, MeanHiLo* means,
+                                                         int64_t validKeepElements)
 {
     for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
-        sums[keepLocal] /= static_cast<float>(tiling_->reduceCount);
+        means[keepLocal] = FinalizeMeanHiLo(sums[keepLocal], tiling_->reduceCount);
     }
 }
 
 __aicore__ inline void WriteIrregularReduceSuffixTile(int64_t keepBase, int64_t keepStride, int64_t validKeepElements,
-                                                      const float* sums)
+                                                      const MeanHiLo* means)
 {
     int64_t reduceCoordsSecond[8] = {};
     int64_t currentReduceOffset = 0;
@@ -209,7 +217,7 @@ __aicore__ inline void WriteIrregularReduceSuffixTile(int64_t keepBase, int64_t 
                 CopyInContiguous(segmentBase + segmentOffset, validElements);
                 LocalTensor<T> input = inQueue_.DeQue<T>();
                 LocalTensor<T> output = outQueue_.AllocTensor<T>();
-                CentralizeSegmentScalar(input, output, validElements, sums[keepLocal]);
+                CentralizeSegmentHiLo(input, output, validElements, means[keepLocal].hi, means[keepLocal].lo);
                 PipeBarrier<PIPE_V>();
                 outQueue_.EnQue(output);
                 inQueue_.FreeTensor(input);
@@ -224,14 +232,15 @@ __aicore__ inline void WriteIrregularReduceSuffixTile(int64_t keepBase, int64_t 
 
 __aicore__ inline void ProcessIrregularReduceSuffixTileTask(int64_t keepTileStart, int64_t validKeepElements)
 {
-    float sums[kMaxIrregularScalarKeepTile] = {};
+    LargeCompensatedSum sums[kMaxIrregularScalarKeepTile] = {};
+    MeanHiLo means[kMaxIrregularScalarKeepTile] = {};
     const int64_t keepBase = IrregularKeepOuterBase(keepTileStart);
     const int64_t keepStride = tiling_->irregularKeepOuterRank > 0 ?
                                    tiling_->keepStrides[tiling_->irregularKeepOuterRank - 1] :
                                    0;
     AccumulateIrregularReduceSuffixTile(keepBase, keepStride, validKeepElements, sums);
-    ScaleIrregularReduceSuffixSums(sums, validKeepElements);
-    WriteIrregularReduceSuffixTile(keepBase, keepStride, validKeepElements, sums);
+    FinalizeIrregularReduceSuffixSums(sums, means, validKeepElements);
+    WriteIrregularReduceSuffixTile(keepBase, keepStride, validKeepElements, means);
 }
 
 __aicore__ inline void ProcessIrregularReduceSuffix(uint32_t core, uint32_t cores)

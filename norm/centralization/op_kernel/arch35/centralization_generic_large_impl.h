@@ -27,39 +27,130 @@ __aicore__ inline void ProcessLargeRowParallel(uint32_t core, uint32_t cores)
     for (int64_t group = core; group < tiling_->groupCount; group += cores) {
         const int64_t base = GroupBase(group);
         const MeanHiLo m = CalculateMeanFromBase(base);
-        StoreWorkspace(WorkspaceSlot(group, 0), m.hi);
-        StoreWorkspace(WorkspaceSlot(group, 1), m.lo);
+        StoreWorkspacePair(WorkspaceSlot(group, 0), m.hi, m.lo);
     }
     SyncAll();
     ProcessOutputBlocks(core, cores, true);
 }
 
-__aicore__ inline void ProcessLargeMultiCoreReduce(uint32_t core, uint32_t /*cores*/)
+__aicore__ inline void ProcessLargeMultiCoreReduce(uint32_t core, uint32_t cores)
 {
     const uint32_t coresPerRow = static_cast<uint32_t>(tiling_->coresPerRow);
-    const int64_t group = static_cast<int64_t>(core) / static_cast<int64_t>(coresPerRow);
-    if (group >= tiling_->groupCount) {
-        return;
-    }
-    const uint32_t localCore = core % coresPerRow;
-    const int64_t base = GroupBase(group);
-    LargeCompensatedSum partial{0.0f, 0.0f};
-    for (int64_t r = static_cast<int64_t>(localCore); r < tiling_->reduceCount;
-         r += static_cast<int64_t>(coresPerRow)) {
-        AddLargeCompensated(partial, LoadInput(base + ReduceOffset(r)));
-    }
-    StoreWorkspace(WorkspaceSlot(static_cast<int64_t>(group), static_cast<int64_t>(localCore)),
-                   TotalLargeCompensated(partial));
-    SyncAll();
-    if (localCore == 0) {
-        float sum = 0.0f;
-        for (uint32_t c = 0; c < coresPerRow; ++c) {
-            sum += LoadWorkspace(WorkspaceSlot(static_cast<int64_t>(group), static_cast<int64_t>(c)));
+    const int64_t taskCount = tiling_->groupCount * static_cast<int64_t>(coresPerRow);
+    for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += static_cast<int64_t>(cores)) {
+        const int64_t group = task / static_cast<int64_t>(coresPerRow);
+        const uint32_t localCore = static_cast<uint32_t>(task % static_cast<int64_t>(coresPerRow));
+        const int64_t base = GroupBase(group);
+        LargeCompensatedSum partial{0.0f, 0.0f};
+        const int64_t lastReduceDim = tiling_->reduceDims[tiling_->reduceRank - 1];
+        if (lastReduceDim > 1 && tiling_->reduceStrides[tiling_->reduceRank - 1] == 1) {
+            const int64_t outerCount = tiling_->reduceCount / lastReduceDim;
+            for (int64_t outer = static_cast<int64_t>(localCore); outer < outerCount;
+                 outer += static_cast<int64_t>(coresPerRow)) {
+                const int64_t offset = base + ReduceOffset(outer * lastReduceDim);
+                for (int64_t col = 0; col < lastReduceDim; col += kLargeChunkElements) {
+                    const int64_t validElements = Min(kLargeChunkElements, lastReduceDim - col);
+                    CopyInContiguous(offset + col, validElements);
+                    LocalTensor<T> input = inQueue_.DeQue<T>();
+                    AddLargeCompensated(partial, ReduceSegmentToScalar(input, validElements));
+                    inQueue_.FreeTensor(input);
+                }
+            }
+        } else {
+            constexpr int64_t kBatch = 8;
+            float batchValues[kBatch] = {};
+            const int64_t chunk = (tiling_->reduceCount + static_cast<int64_t>(coresPerRow) - 1) /
+                                  static_cast<int64_t>(coresPerRow);
+            const int64_t begin = static_cast<int64_t>(localCore) * chunk;
+            const int64_t end = Min(begin + chunk, tiling_->reduceCount);
+            int64_t reduceCoords[8] = {};
+            int64_t beginValue = begin;
+            for (int64_t i = 0; i < tiling_->reduceRank; ++i) {
+                reduceCoords[i] = beginValue / tiling_->reduceIndexStrides[i];
+                beginValue %= tiling_->reduceIndexStrides[i];
+            }
+            int64_t currentOffset = ReduceOffset(begin);
+            for (int64_t batchStart = begin; batchStart < end; batchStart += kBatch) {
+                const int64_t batchCount = Min(kBatch, end - batchStart);
+                int64_t batchOffsets[kBatch] = {};
+                for (int64_t i = 0; i < batchCount; ++i) {
+                    batchOffsets[i] = currentOffset;
+                    AdvanceReduceOffset(currentOffset, reduceCoords, tiling_->reduceRank);
+                }
+                LoadInputBatch(base, batchOffsets, batchCount, batchValues);
+                for (int64_t i = 0; i < batchCount; ++i) {
+                    AddLargeCompensated(partial, batchValues[i]);
+                }
+            }
         }
-        StoreWorkspace(WorkspaceSlot(static_cast<int64_t>(group), 0), sum / static_cast<float>(tiling_->reduceCount));
+        StoreWorkspacePair(WorkspaceSlot(static_cast<int64_t>(group), static_cast<int64_t>(localCore)), partial.sum,
+                           partial.correction);
+    }
+    SyncAll();
+    for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += static_cast<int64_t>(cores)) {
+        const int64_t group = task / static_cast<int64_t>(coresPerRow);
+        const uint32_t localCore = static_cast<uint32_t>(task % static_cast<int64_t>(coresPerRow));
+        if (localCore != 0) {
+            continue;
+        }
+        LargeCompensatedSum total{0.0f, 0.0f};
+        for (uint32_t c = 0; c < coresPerRow; ++c) {
+            float partialSum = 0.0f;
+            float partialCorrection = 0.0f;
+            LoadWorkspacePair(WorkspaceSlot(group, static_cast<int64_t>(c)), partialSum, partialCorrection);
+            AddLargeCompensated(total, partialSum);
+            AddLargeCompensated(total, partialCorrection);
+        }
+        const MeanHiLo m = FinalizeMeanHiLo(total, tiling_->reduceCount);
+        StoreWorkspacePair(WorkspaceSlot(group, 0), m.hi, m.lo);
     }
     SyncAll();
     ProcessOutputBlocks(core, GetBlockNum(), true);
+}
+
+__aicore__ inline void LoadInputBatch(int64_t base, const int64_t* offsets, int64_t count, float* values)
+{
+    constexpr int64_t kBlockBytes = 32;
+    constexpr int64_t kBlockElements = kBlockBytes / sizeof(T);
+    int64_t lanes[8] = {};
+    int64_t slots[8] = {};
+    int64_t blockOffsets[8] = {};
+    int64_t slotCount = 0;
+    LocalTensor<T> input = inQueue_.AllocTensor<T>();
+    for (int64_t i = 0; i < count; ++i) {
+        const int64_t offset = base + offsets[i];
+        const int64_t alignedOffset = offset / kBlockElements * kBlockElements;
+        lanes[i] = offset - alignedOffset;
+        int64_t slot = 0;
+        while (slot < slotCount && blockOffsets[slot] != alignedOffset) {
+            ++slot;
+        }
+        if (slot == slotCount) {
+            blockOffsets[slotCount] = alignedOffset;
+            const int64_t validElements = (tiling_->totalCount - alignedOffset < kBlockElements) ?
+                                              tiling_->totalCount - alignedOffset :
+                                              kBlockElements;
+            LocalTensor<T> dst = input[slotCount * kBlockElements];
+            if (validElements == kBlockElements) {
+                DataCopy(dst, xGm_[static_cast<uint64_t>(alignedOffset)], static_cast<uint32_t>(kBlockElements));
+            } else {
+                DataCopyExtParams copy{1, static_cast<uint32_t>(validElements * sizeof(T)), 0, 0, 0};
+                DataCopyPadExtParams<T> pad{true, 0, static_cast<uint8_t>(kBlockElements - validElements),
+                                            static_cast<T>(0)};
+                DataCopyPad(dst, xGm_[static_cast<uint64_t>(alignedOffset)], copy, pad);
+            }
+            ++slotCount;
+        }
+        slots[i] = slot;
+    }
+    inQueue_.EnQue(input);
+    input = inQueue_.DeQue<T>();
+    SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+    WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+    for (int64_t i = 0; i < count; ++i) {
+        values[i] = static_cast<float>(input.GetValue(slots[i] * kBlockElements + lanes[i]));
+    }
+    inQueue_.FreeTensor(input);
 }
 
 __aicore__ inline float LoadInput(int64_t offset)
@@ -118,8 +209,6 @@ __aicore__ inline void AddLargeCompensated(LargeCompensatedSum& acc, float value
     }
     acc.sum = next;
 }
-
-__aicore__ inline float TotalLargeCompensated(const LargeCompensatedSum& acc) const { return acc.sum + acc.correction; }
 
 // Dekker 拆分：a = hi + lo，hi 保留高 12 位尾数。
 __aicore__ inline void SplitFloat(float a, float& hi, float& lo) const
@@ -229,13 +318,13 @@ __aicore__ inline int64_t GroupFromOffset(int64_t offset) const
 }
 
 __aicore__ inline int64_t BuildMeanCache(int64_t blockOffset, int64_t validElements, uint32_t /*cores*/,
-                                         bool useWorkspace, int64_t* cachedGroups, float* cachedMeans,
-                                         float* cachedMeansLow)
+                                         bool useWorkspace, const int64_t* laneGroups, int64_t* cachedGroups,
+                                         float* cachedMeans, float* cachedMeansLow)
 {
     constexpr int64_t kBlockElements = 32 / sizeof(T);
     int64_t cachedCount = 0;
     for (int64_t lane = 0; lane < validElements; ++lane) {
-        const int64_t group = GroupFromOffset(blockOffset + lane);
+        const int64_t group = laneGroups[lane];
         bool found = false;
         for (int64_t i = 0; i < cachedCount; ++i) {
             if (cachedGroups[i] == group) {
@@ -245,15 +334,19 @@ __aicore__ inline int64_t BuildMeanCache(int64_t blockOffset, int64_t validEleme
         }
         if (!found && cachedCount < kBlockElements) {
             cachedGroups[cachedCount] = group;
-            if (tiling_->rowParallel != 0) {
-                // 行并行：slot0/1 分别保存 hi/lo，完整保留低位
-                cachedMeans[cachedCount] = LoadWorkspace(WorkspaceSlot(group, 0));
-                cachedMeansLow[cachedCount] = LoadWorkspace(WorkspaceSlot(group, 1));
+            if (localMeanTable_) {
+                const LocalTensor<float> table = sumBuf_.Get<float>();
+                cachedMeans[cachedCount] = table.GetValue(group * 2);
+                cachedMeansLow[cachedCount] = table.GetValue(group * 2 + 1);
+            } else if (tiling_->meanCache != 0) {
+                LoadWorkspaceMeanCompact(group, cachedMeans[cachedCount], cachedMeansLow[cachedCount]);
+            } else if (useWorkspace) {
+                // workspace 的 slot0 保存均值 hi/lo，两步相减保留低位
+                LoadWorkspacePair(WorkspaceSlot(group, 0), cachedMeans[cachedCount], cachedMeansLow[cachedCount]);
             } else {
-                // 多核归约：workspace 只存 hi
-                cachedMeans[cachedCount] = useWorkspace ? LoadWorkspace(WorkspaceSlot(group, 0)) :
-                                                          CalculateMean(group).hi;
-                cachedMeansLow[cachedCount] = 0.0f;
+                const MeanHiLo m = CalculateMean(group);
+                cachedMeans[cachedCount] = m.hi;
+                cachedMeansLow[cachedCount] = m.lo;
             }
             ++cachedCount;
         }
@@ -264,11 +357,18 @@ __aicore__ inline int64_t BuildMeanCache(int64_t blockOffset, int64_t validEleme
 __aicore__ inline void ProcessBlock(int64_t blockOffset, int64_t validElements, uint32_t cores, bool useWorkspace)
 {
     constexpr int64_t kBlockElements = 32 / sizeof(T);
+    int64_t laneGroups[kBlockElements] = {};
     int64_t cachedGroups[kBlockElements] = {};
     float cachedMeans[kBlockElements] = {};
     float cachedMeansLow[kBlockElements] = {};
-    const int64_t cachedCount = BuildMeanCache(blockOffset, validElements, cores, useWorkspace, cachedGroups,
-                                               cachedMeans, cachedMeansLow);
+    for (int64_t lane = 0; lane < validElements; ++lane) {
+        laneGroups[lane] = GroupFromOffset(blockOffset + lane);
+    }
+    int64_t cachedCount = 0;
+    if (!localMeanTable_) {
+        cachedCount = BuildMeanCache(blockOffset, validElements, cores, useWorkspace, laneGroups, cachedGroups,
+                                     cachedMeans, cachedMeansLow);
+    }
 
     LocalTensor<T> input = inQueue_.AllocTensor<T>();
     DataCopyExtParams copy{1, static_cast<uint32_t>(validElements * sizeof(T)), 0, 0, 0};
@@ -279,15 +379,21 @@ __aicore__ inline void ProcessBlock(int64_t blockOffset, int64_t validElements, 
     SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
     WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
     LocalTensor<T> output = outQueue_.AllocTensor<T>();
+    const LocalTensor<float> table = sumBuf_.Get<float>();
     for (int64_t lane = 0; lane < validElements; ++lane) {
-        const int64_t group = GroupFromOffset(blockOffset + lane);
+        const int64_t group = laneGroups[lane];
         float mean = 0.0f;
         float meanLow = 0.0f;
-        for (int64_t i = 0; i < cachedCount; ++i) {
-            if (cachedGroups[i] == group) {
-                mean = cachedMeans[i];
-                meanLow = cachedMeansLow[i];
-                break;
+        if (localMeanTable_) {
+            mean = table.GetValue(group * 2);
+            meanLow = table.GetValue(group * 2 + 1);
+        } else {
+            for (int64_t i = 0; i < cachedCount; ++i) {
+                if (cachedGroups[i] == group) {
+                    mean = cachedMeans[i];
+                    meanLow = cachedMeansLow[i];
+                    break;
+                }
             }
         }
         // 两步相减，避免均值低阶在单次减法中被丢弃
@@ -305,11 +411,121 @@ __aicore__ inline void ProcessBlock(int64_t blockOffset, int64_t validElements, 
     inQueue_.FreeTensor(input);
 }
 
+__aicore__ inline void StoreWorkspaceMeanCompact(int64_t group, float hi, float lo)
+{
+    LocalTensor<float> output = outQueue_.AllocTensor<float>();
+    output.SetValue(0, hi);
+    output.SetValue(1, lo);
+    outQueue_.EnQue(output);
+    output = outQueue_.DeQue<float>();
+    SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    DataCopyExtParams copy{1, static_cast<uint32_t>(2 * sizeof(float)), 0, 0, 0};
+    DataCopyPad(workspaceGm_[static_cast<uint64_t>(group * 2)], output, copy);
+    SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
+    outQueue_.FreeTensor(output);
+}
+
+__aicore__ inline void LoadWorkspaceMeanCompact(int64_t group, float& hi, float& lo)
+{
+    LocalTensor<float> input = inQueue_.AllocTensor<float>();
+    DataCopyExtParams copy{1, static_cast<uint32_t>(2 * sizeof(float)), 0, 0, 0};
+    DataCopyPadExtParams<float> pad{false, 0, 0, 0};
+    DataCopyPad(input, workspaceGm_[static_cast<uint64_t>(group * 2)], copy, pad);
+    inQueue_.EnQue(input);
+    input = inQueue_.DeQue<float>();
+    SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+    WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+    hi = input.GetValue(0);
+    lo = input.GetValue(1);
+    inQueue_.FreeTensor(input);
+}
+
+__aicore__ inline void ComputeMeanCache(uint32_t core, uint32_t cores)
+{
+    for (int64_t group = core; group < tiling_->groupCount; group += cores) {
+        const MeanHiLo m = CalculateMean(group);
+        StoreWorkspaceMeanCompact(group, m.hi, m.lo);
+    }
+}
+
+__aicore__ inline void PreloadMeanTable()
+{
+    LocalTensor<float> table = sumBuf_.Get<float>();
+    for (int64_t group = 0; group < tiling_->groupCount; ++group) {
+        float hi = 0.0f;
+        float lo = 0.0f;
+        LoadWorkspacePair(WorkspaceSlot(group, 0), hi, lo);
+        table.SetValue(group * 2, hi);
+        table.SetValue(group * 2 + 1, lo);
+    }
+}
+
+__aicore__ inline void ProcessLargeOutputTile(int64_t offset, int64_t validElements)
+{
+    LocalTensor<T> input = inQueue_.AllocTensor<T>();
+    DataCopyExtParams copy{1, static_cast<uint32_t>(validElements * sizeof(T)), 0, 0, 0};
+    const int64_t alignedElements = AlignToBlock(validElements);
+    DataCopyPadExtParams<T> pad{true, 0, static_cast<uint8_t>(alignedElements - validElements), static_cast<T>(0)};
+    DataCopyPad(input, xGm_[static_cast<uint64_t>(offset)], copy, pad);
+    inQueue_.EnQue(input);
+    input = inQueue_.DeQue<T>();
+    SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+    WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+    LocalTensor<T> output = outQueue_.AllocTensor<T>();
+    const LocalTensor<float> table = sumBuf_.Get<float>();
+    for (int64_t lane = 0; lane < validElements; ++lane) {
+        const int64_t group = GroupFromOffset(offset + lane);
+        const float mean = table.GetValue(group * 2);
+        const float meanLow = table.GetValue(group * 2 + 1);
+        output.SetValue(lane, static_cast<T>((static_cast<float>(input.GetValue(lane)) - mean) - meanLow));
+    }
+    outQueue_.EnQue(output);
+    output = outQueue_.DeQue<T>();
+    DataCopyExtParams copyOut{1, static_cast<uint32_t>(validElements * sizeof(T)), 0, 0, 0};
+    SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    DataCopyPad(yGm_[static_cast<uint64_t>(offset)], output, copyOut);
+    SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
+    outQueue_.FreeTensor(output);
+    inQueue_.FreeTensor(input);
+}
+
 __aicore__ inline void ProcessOutputBlocks(uint32_t core, uint32_t cores, bool useWorkspace)
 {
     constexpr int64_t kBlockElements = 32 / sizeof(T);
+    const int64_t meanTableBytes = tiling_->groupCount * static_cast<int64_t>(2 * sizeof(float));
+    if (useWorkspace && tiling_->largePath != 0 && meanTableBytes > 0 &&
+        meanTableBytes <= static_cast<int64_t>(tiling_->genericSumBufferBytes)) {
+        PreloadMeanTable();
+        localMeanTable_ = true;
+    }
+    if (localMeanTable_) {
+        int64_t tileBytes = kOutputTileBytes;
+        tileBytes = Min(tileBytes, static_cast<int64_t>(tiling_->genericInputBufferBytes));
+        tileBytes = Min(tileBytes, static_cast<int64_t>(tiling_->genericOutputBufferBytes));
+        int64_t tileElements = tileBytes / static_cast<int64_t>(sizeof(T));
+        if (tileElements < 1) {
+            tileElements = 1;
+        }
+        const int64_t tileCount = (tiling_->totalCount + tileElements - 1) / tileElements;
+        const int64_t tilesPerCore = (tileCount + static_cast<int64_t>(cores) - 1) / static_cast<int64_t>(cores);
+        const int64_t tileBegin = static_cast<int64_t>(core) * tilesPerCore;
+        const int64_t tileEnd = Min(tileBegin + tilesPerCore, tileCount);
+        for (int64_t tile = tileBegin; tile < tileEnd; ++tile) {
+            const int64_t offset = tile * tileElements;
+            const int64_t validElements = Min(tileElements, tiling_->totalCount - offset);
+            ProcessLargeOutputTile(offset, validElements);
+        }
+        return;
+    }
     const int64_t blockCount = (tiling_->totalCount + kBlockElements - 1) / kBlockElements;
-    for (int64_t block = core; block < blockCount; block += cores) {
+    const int64_t blocksPerCore = (blockCount + static_cast<int64_t>(cores) - 1) / static_cast<int64_t>(cores);
+    const int64_t begin = static_cast<int64_t>(core) * blocksPerCore;
+    const int64_t end = Min(begin + blocksPerCore, blockCount);
+    for (int64_t block = begin; block < end; ++block) {
         const int64_t blockOffset = block * kBlockElements;
         const int64_t validElements = (tiling_->totalCount - blockOffset < kBlockElements) ?
                                           tiling_->totalCount - blockOffset :
@@ -318,7 +534,7 @@ __aicore__ inline void ProcessOutputBlocks(uint32_t core, uint32_t cores, bool u
     }
 }
 
-__aicore__ inline float LoadWorkspace(int64_t offset)
+__aicore__ inline void LoadWorkspacePair(int64_t offset, float& first, float& second)
 {
     constexpr int64_t kWorkspaceElements = 32 / sizeof(float);
     LocalTensor<float> input = inQueue_.AllocTensor<float>();
@@ -328,19 +544,20 @@ __aicore__ inline float LoadWorkspace(int64_t offset)
     input = inQueue_.DeQue<float>();
     SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
     WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
-    const float value = input.GetValue(0);
+    first = input.GetValue(0);
+    second = input.GetValue(1);
     inQueue_.FreeTensor(input);
-    return value;
 }
 
-__aicore__ inline void StoreWorkspace(int64_t offset, float value)
+__aicore__ inline void StoreWorkspacePair(int64_t offset, float first, float second)
 {
     constexpr int64_t kWorkspaceElements = 32 / sizeof(float);
     LocalTensor<float> output = outQueue_.AllocTensor<float>();
     for (int64_t i = 0; i < kWorkspaceElements; ++i) {
         output.SetValue(i, 0.0f);
     }
-    output.SetValue(0, value);
+    output.SetValue(0, first);
+    output.SetValue(1, second);
     outQueue_.EnQue(output);
     output = outQueue_.DeQue<float>();
     SetFlag<HardEvent::S_MTE3>(eventSToMte3_);

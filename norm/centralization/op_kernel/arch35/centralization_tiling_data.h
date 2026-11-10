@@ -28,6 +28,8 @@ struct CentralizationTilingData {
     int64_t alignedCoresPerRow = 1;
     int64_t alignedReduce = 0;
     int64_t contiguousGeneric = 0;
+    int64_t meanCache = 0;
+    int64_t groupVector = 0;
     int64_t contiguousOuterCount = 1;
     int64_t contiguousInnerCount = 1;
     int64_t contiguousInnerTileElements = 0;

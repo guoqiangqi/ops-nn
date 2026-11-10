@@ -313,8 +313,11 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
         tiling->irregularVectorTileElements = tile;
         tiling->irregularVectorTileCount = CeilDiv(tiling->irregularVectorInnerCount, tile);
         inputElements = tile;
-        sumElements = kGenericContiguousTileElements;
-        sumFactor = 1;
+        const bool irregularVector = tiling->irregularVectorizable == 1;
+        sumElements = irregularVector ?
+                          kGenericContiguousTileElements * std::max<int64_t>(1, tiling->irregularKeepTileElements) :
+                          1;
+        sumFactor = irregularVector ? 2 : 1; // Neumaier: sum + correction
     } else {
         // large（7020）与 generic scalar：ProcessBlock 固定按 32B block 搬运
         inputElements = std::max<int64_t>(
@@ -373,7 +376,7 @@ static int64_t CalcCoresPerRow(int64_t groupCount, int64_t coreNum, int64_t chun
     if (groupCount <= 0) {
         return 1;
     }
-    int64_t coresPerRow = coreNum / groupCount;
+    int64_t coresPerRow = (coreNum + groupCount - 1) / groupCount;
     if (coresPerRow < 1) {
         coresPerRow = 1;
     }
@@ -931,12 +934,16 @@ static bool ContiguousUbFits(const CentralizationTilingData* tiling, size_t elem
 
 static bool IrregularUbFits(const CentralizationTilingData* tiling, size_t elementBytes, uint64_t ubSize)
 {
-    // depth=2：in/out 各 2 份 + sum 1 份；不规则 vector 的 sum 固定按 256 元素分配
+    // depth=2：in/out 各 2 份 + sum 1 份；不规则 vector 的 sum 按 keepTile 的 sum/correction 双区分配
     const size_t perBuffer = AlignDownBytes(UbUsableBytes(ubSize) / 5);
     const int64_t tile = std::max<int64_t>(
         1, std::min<int64_t>(tiling->irregularVectorTileElements, kGenericContiguousTileElements));
+    if (tiling->irregularVectorInnerCount <= 1) {
+        return perBuffer >= static_cast<size_t>(tile) * elementBytes;
+    }
+    const int64_t keepTile = std::max<int64_t>(1, tiling->irregularKeepTileElements);
     return perBuffer >= static_cast<size_t>(tile) * elementBytes &&
-           perBuffer >= static_cast<size_t>(kGenericContiguousTileElements) * sizeof(float);
+           perBuffer >= static_cast<size_t>(keepTile) * kGenericContiguousTileElements * sizeof(float) * 2;
 }
 
 static bool FastUbFits(const CentralizationTilingData* tiling, size_t elementBytes, uint64_t ubSize,
@@ -982,13 +989,37 @@ static void ApplyFastPath(CentralizationTilingData* tiling, int64_t coreNum, siz
     tiling->rowsPerBatch = rows;
 }
 
-static void ApplyGenericScalarPath(CentralizationTilingData* tiling, uint32_t& blockDim)
+static bool CanVectorGroups(const CentralizationTilingData* tiling)
 {
-    // Generic scalar traversal must not interleave output elements across cores.
-    blockDim = 1;
+    return tiling->keepRank > 0 && tiling->keepStrides[tiling->keepRank - 1] == 1 &&
+           tiling->keepDims[tiling->keepRank - 1] >= 8;
+}
+
+static void ApplyGenericScalarPath(CentralizationTilingData* tiling, uint32_t& blockDim, int64_t coreNum,
+                                   ge::DataType dtype, size_t* workspace)
+{
+    // Scalar traversal still writes disjoint 32B output blocks; parallelize by block instead of serializing.
+    const int64_t elementBytes = dtype == DT_FLOAT ? sizeof(float) : sizeof(uint16_t);
+    const int64_t blockElements = static_cast<int64_t>(32 / elementBytes);
+    const int64_t blockCount = CeilDiv(tiling->totalCount, blockElements);
+    const bool canVectorGroups = CanVectorGroups(tiling);
+    // Large keep fan-out with tiny reduce: vectorize across the contiguous last keep dimension.
+    const int64_t scalarCores = canVectorGroups ? coreNum : (tiling->groupCount > 1000000 ? 1 : coreNum);
+    blockDim = static_cast<uint32_t>(std::max<int64_t>(1, std::min<int64_t>(scalarCores, blockCount)));
     tiling->rowsPerLoop = 1;
     tiling->rowsPerBatch = 1;
     tiling->smallContiguous = 0;
+    tiling->irregularVectorizable = 0;
+    tiling->groupVector = canVectorGroups ? 1 : 0;
+    constexpr int64_t kMaxMeanCacheGroups = 128LL * 1024LL * 1024LL;
+    if (!canVectorGroups && tiling->groupCount > 256 && tiling->reduceCount >= 4 &&
+        tiling->groupCount <= kMaxMeanCacheGroups) {
+        const int64_t cacheBytes = tiling->groupCount * static_cast<int64_t>(2 * sizeof(float));
+        if (cacheBytes <= std::numeric_limits<int64_t>::max() - static_cast<int64_t>(kSystemWorkspaceBytes)) {
+            tiling->meanCache = 1;
+            workspace[0] = kSystemWorkspaceBytes + static_cast<size_t>(cacheBytes);
+        }
+    }
 }
 
 static ge::graphStatus ConfigurePath(gert::TilingContext* context, CentralizationTilingData* tiling, ge::DataType dtype,
@@ -1097,7 +1128,17 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
             }
         }
     } else {
-        ApplyGenericScalarPath(tiling, blockDim);
+        ApplyGenericScalarPath(tiling, blockDim, coreNum, dtype, workspace);
+        if (tiling->meanCache != 0) {
+            context->SetScheduleMode(1);
+        }
+    }
+    if (key == kLargeKey && tiling->largePath != 0 && tiling->groupCount >= coreNum && CanVectorGroups(tiling)) {
+        tiling->groupVector = 1;
+        tiling->largePath = 0;
+        tiling->meanCache = 0;
+        workspace[0] = 0;
+        blockDim = static_cast<uint32_t>(coreNum);
     }
     return FinalizePath(context, tiling, dtype, key, blockDim, ubSize);
 }

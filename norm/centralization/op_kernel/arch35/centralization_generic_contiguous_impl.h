@@ -62,15 +62,86 @@ __aicore__ inline void ProcessSmallWholeBlockTask(int64_t outer)
     CopyOutSmallPadded(base, rowElements, rowStride);
 }
 
+__aicore__ inline void ProcessSmallWholeBlockBatchTask(int64_t outerStart, int64_t outerCount)
+{
+    const int64_t reduceCount = tiling_->reduceCount;
+    const int64_t innerCount = tiling_->contiguousInnerCount;
+    const int64_t blockElements = reduceCount * innerCount;
+    const int64_t totalElements = outerCount * blockElements;
+    const int64_t base = ContiguousBase(outerStart, 0);
+    CopyInContiguous(base, totalElements);
+    LocalTensor<T> input = inQueue_.DeQue<T>();
+    SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+    WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+    LocalTensor<T> output = outQueue_.AllocTensor<T>();
+    const float invReduce = 1.0f / static_cast<float>(reduceCount);
+    int64_t numSlots = tiling_->numAccSlots;
+    if (numSlots < 1) {
+        numSlots = 1;
+    } else if (numSlots > static_cast<int64_t>(kMaxAccSlots)) {
+        numSlots = static_cast<int64_t>(kMaxAccSlots);
+    }
+    for (int64_t outer = 0; outer < outerCount; ++outer) {
+        const int64_t outerBase = outer * blockElements;
+        for (int64_t inner = 0; inner < innerCount; ++inner) {
+            float slots[kMaxAccSlots] = {};
+            uint16_t slot = 0;
+            for (int64_t r = 0; r < reduceCount; ++r) {
+                slots[slot] += static_cast<float>(input.GetValue(outerBase + r * innerCount + inner));
+                slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+            }
+            for (uint16_t active = static_cast<uint16_t>(numSlots); active > 1;
+                 active = static_cast<uint16_t>(active / 2)) {
+                const uint16_t half = static_cast<uint16_t>(active / 2);
+                for (uint16_t g = 0; g < half; ++g) {
+                    slots[g] += slots[g + half];
+                }
+            }
+            const float mean = slots[0] * invReduce;
+            for (int64_t r = 0; r < reduceCount; ++r) {
+                const float value = static_cast<float>(input.GetValue(outerBase + r * innerCount + inner));
+                output.SetValue(outerBase + r * innerCount + inner, static_cast<T>(value - mean));
+            }
+        }
+    }
+    SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    outQueue_.EnQue(output);
+    inQueue_.FreeTensor(input);
+    CopyOutContiguous(base, totalElements);
+}
+
 __aicore__ inline void ProcessSmallContiguous(uint32_t core, uint32_t cores)
 {
-    const int64_t taskCount = tiling_->contiguousOuterCount;
-    for (int64_t task = core; task < taskCount; task += cores) {
-        if (tiling_->smallContiguousMode == 1) {
+    if (tiling_->smallContiguousMode == 1) {
+        const int64_t taskCount = tiling_->contiguousOuterCount;
+        for (int64_t task = core; task < taskCount; task += cores) {
             ProcessSmallInnerOneTask(task);
-        } else {
-            ProcessSmallWholeBlockTask(task);
         }
+        return;
+    }
+    const int64_t blockElements = tiling_->smallContiguousBlockElements;
+    const int64_t bufferElements = blockElements > 0 ?
+                                       static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T)) :
+                                       0;
+    constexpr int64_t kBatchTargetBytes = 16 * 1024;
+    const int64_t targetElements = kBatchTargetBytes / static_cast<int64_t>(sizeof(T));
+    int64_t maxBatch = blockElements > 0 ? bufferElements / blockElements : 0;
+    if (maxBatch < 1) {
+        maxBatch = 1;
+    }
+    int64_t targetBatch = blockElements > 0 ? targetElements / blockElements : 1;
+    if (targetBatch < 1) {
+        targetBatch = 1;
+    } else if (targetBatch > maxBatch) {
+        targetBatch = maxBatch;
+    }
+    const int64_t outerBatch = targetBatch;
+    const int64_t taskCount = (tiling_->contiguousOuterCount + outerBatch - 1) / outerBatch;
+    for (int64_t task = core; task < taskCount; task += cores) {
+        const int64_t outerStart = task * outerBatch;
+        const int64_t outerCount = Min(outerBatch, tiling_->contiguousOuterCount - outerStart);
+        ProcessSmallWholeBlockBatchTask(outerStart, outerCount);
     }
 }
 

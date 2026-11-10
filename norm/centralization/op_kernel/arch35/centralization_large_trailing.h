@@ -111,7 +111,64 @@ private:
         acc.sum = next;
     }
 
-    __aicore__ inline float TotalCompensated(const CompensatedSum& acc) const { return acc.sum + acc.correction; }
+    struct MeanHiLo {
+        float hi;
+        float lo;
+    };
+
+    __aicore__ inline void SplitFloat(float a, float& hi, float& lo) const
+    {
+        constexpr float kSplitSafe = 8.0e34f;
+        float scale = 1.0f;
+        float value = a;
+        float absValue = value < 0.0f ? -value : value;
+        while (absValue > kSplitSafe) {
+            value *= 0.5f;
+            absValue *= 0.5f;
+            scale *= 2.0f;
+        }
+        volatile float c = 4097.0f * value;
+        const float h = c - (c - value);
+        hi = h * scale;
+        lo = (value - h) * scale;
+    }
+
+    __aicore__ inline float ExactSubProduct(float a, float b, float acc) const
+    {
+        float aHi = 0.0f;
+        float aLo = 0.0f;
+        float bHi = 0.0f;
+        float bLo = 0.0f;
+        SplitFloat(a, aHi, aLo);
+        SplitFloat(b, bHi, bLo);
+        volatile float p = a * b;
+        volatile float t1 = aHi * bHi - p;
+        volatile float t2 = aHi * bLo;
+        volatile float t3 = aLo * bHi;
+        volatile float t4 = aLo * bLo;
+        const float e = ((t1 + t2) + t3) + t4;
+        return (acc - p) - e;
+    }
+
+    __aicore__ inline MeanHiLo FinalizeMeanHiLo(const CompensatedSum& acc, int64_t count) const
+    {
+        const float n = static_cast<float>(count);
+        MeanHiLo out;
+        out.hi = (acc.sum + acc.correction) / n;
+        constexpr float kMaxFinite = 3.4028235e38f;
+        if (!(out.hi <= kMaxFinite && out.hi >= -kMaxFinite)) {
+            out.lo = 0.0f;
+            return out;
+        }
+        constexpr float kLowMeanLimit = 1.0e20f;
+        if (!(out.hi <= kLowMeanLimit && out.hi >= -kLowMeanLimit)) {
+            out.lo = 0.0f;
+            return out;
+        }
+        const float r = ExactSubProduct(out.hi, n, acc.sum);
+        out.lo = (r + acc.correction) / n;
+        return out;
+    }
 
     __aicore__ inline int64_t RowBase(int64_t row) const { return row * tiling_->reduceCount; }
 
@@ -222,7 +279,7 @@ private:
         return slots[0] / static_cast<float>(tiling_->reduceCount);
     }
 
-    __aicore__ inline float ReduceRowSingleCoreCompensated(int64_t row)
+    __aicore__ inline MeanHiLo ReduceRowSingleCoreCompensated(int64_t row)
     {
         const int64_t chunkCount = (tiling_->reduceCount + kTileElements - 1) / kTileElements;
         const int64_t rowBase = RowBase(row);
@@ -248,7 +305,7 @@ private:
                 AddCompensated(slots[g], slots[g + half].correction);
             }
         }
-        return TotalCompensated(slots[0]) / static_cast<float>(tiling_->reduceCount);
+        return FinalizeMeanHiLo(slots[0], tiling_->reduceCount);
     }
 
     __aicore__ inline void CopyInTile(int64_t offset, int64_t validElements)
@@ -258,7 +315,7 @@ private:
         inQueue_.EnQue(input);
     }
 
-    __aicore__ inline void ComputeTile(int64_t validElements, float mean)
+    __aicore__ inline void ComputeTile(int64_t validElements, float meanHi, float meanLo)
     {
         const int64_t alignedElements = AlignToBlock(validElements);
         LocalTensor<T> input = inQueue_.DeQue<T>();
@@ -277,10 +334,12 @@ private:
         PipeBarrier<PIPE_V>();
 
         LocalTensor<float> meanTensor = meanBuf_.Get<float>();
-        Duplicate(meanTensor, mean, static_cast<int32_t>(alignedElements));
-
+        Duplicate(meanTensor, meanHi, static_cast<int32_t>(alignedElements));
         PipeBarrier<PIPE_V>();
-
+        Sub(calc, calc, meanTensor, static_cast<uint32_t>(alignedElements));
+        PipeBarrier<PIPE_V>();
+        Duplicate(meanTensor, meanLo, static_cast<int32_t>(alignedElements));
+        PipeBarrier<PIPE_V>();
         Sub(calc, calc, meanTensor, static_cast<uint32_t>(alignedElements));
         PipeBarrier<PIPE_V>();
         Muls(calc, calc, outputScale_, static_cast<uint32_t>(alignedElements));
@@ -306,7 +365,7 @@ private:
         outQueue_.FreeTensor(output);
     }
 
-    __aicore__ inline void SubtractRowSingleCore(int64_t row, float mean)
+    __aicore__ inline void SubtractRowSingleCore(int64_t row, float meanHi, float meanLo)
     {
         const int64_t chunkCount = (tiling_->reduceCount + kTileElements - 1) / kTileElements;
         const int64_t rowBase = RowBase(row);
@@ -321,7 +380,7 @@ private:
                 const int64_t chunk = stage - 1;
                 const int64_t col = chunk * kTileElements;
                 const int64_t validElements = Min(kTileElements, tiling_->reduceCount - col);
-                ComputeTile(validElements, mean);
+                ComputeTile(validElements, meanHi, meanLo);
             }
             if (stage >= 2 && (stage - 2) < chunkCount) {
                 const int64_t chunk = stage - 2;
@@ -408,20 +467,23 @@ private:
         return input;
     }
 
-    __aicore__ inline float LoadWorkspaceValue(int64_t row, int64_t slot = 0)
-    {
-        LocalTensor<float> input = LoadWorkspaceTensor(row, slot);
-        const float value = input.GetValue(0);
-        inQueue_.FreeTensor(input);
-        return value;
-    }
-
     __aicore__ inline CompensatedSum LoadWorkspaceCompensated(int64_t row, int64_t slot)
     {
         LocalTensor<float> input = LoadWorkspaceTensor(row, slot);
         const CompensatedSum value{input.GetValue(0), input.GetValue(1)};
         inQueue_.FreeTensor(input);
         return value;
+    }
+
+    __aicore__ inline void StoreWorkspaceMean(int64_t row, MeanHiLo mean)
+    {
+        StoreWorkspaceCompensated(row, 0, CompensatedSum{mean.hi, mean.lo});
+    }
+
+    __aicore__ inline MeanHiLo LoadWorkspaceMean(int64_t row)
+    {
+        const CompensatedSum value = LoadWorkspaceCompensated(row, 0);
+        return MeanHiLo{value.sum, value.correction};
     }
 
     __aicore__ inline void FinalizeMeanRow(int64_t row)
@@ -438,7 +500,7 @@ private:
         SetFlag<HardEvent::V_S>(eventVToS_);
         WaitFlag<HardEvent::V_S>(eventVToS_);
         const float mean = sum.GetValue(0) / static_cast<float>(tiling_->reduceCount);
-        StoreWorkspaceValue(row, 0, mean);
+        StoreWorkspaceMean(row, MeanHiLo{mean, 0.0f});
     }
 
     __aicore__ inline void FinalizeMeanRowCompensated(int64_t row)
@@ -449,19 +511,18 @@ private:
             AddCompensated(partial, slotPartial.sum);
             AddCompensated(partial, slotPartial.correction);
         }
-        const float mean = TotalCompensated(partial) / static_cast<float>(tiling_->reduceCount);
-        StoreWorkspaceValue(row, 0, mean);
+        StoreWorkspaceMean(row, FinalizeMeanHiLo(partial, tiling_->reduceCount));
     }
 
     __aicore__ inline void ProcessRowParallel(uint32_t core, uint32_t cores)
     {
         for (int64_t row = core; row < tiling_->groupCount; row += cores) {
             if constexpr (kUseCompensatedReduce) {
-                const float mean = ReduceRowSingleCoreCompensated(row);
-                SubtractRowSingleCore(row, mean);
+                const MeanHiLo mean = ReduceRowSingleCoreCompensated(row);
+                SubtractRowSingleCore(row, mean.hi, mean.lo);
             } else {
                 const float mean = ReduceRowSingleCore(row);
-                SubtractRowSingleCore(row, mean);
+                SubtractRowSingleCore(row, mean, 0.0f);
             }
         }
     }
@@ -499,7 +560,7 @@ private:
     __aicore__ inline void SubtractRow(int64_t row, uint32_t localCore, uint32_t coresPerRow)
     {
         const int64_t chunkCount = (tiling_->reduceCount + kTileElements - 1) / kTileElements;
-        const float mean = LoadWorkspaceValue(row);
+        const MeanHiLo mean = LoadWorkspaceMean(row);
         const int64_t rowBase = RowBase(row);
         const int64_t tileCount = (chunkCount - static_cast<int64_t>(localCore) + static_cast<int64_t>(coresPerRow) -
                                    1) /
@@ -520,7 +581,7 @@ private:
                 const int64_t chunk = static_cast<int64_t>(localCore) + localTile * static_cast<int64_t>(coresPerRow);
                 const int64_t col = chunk * kTileElements;
                 const int64_t validElements = Min(kTileElements, tiling_->reduceCount - col);
-                ComputeTile(validElements, mean);
+                ComputeTile(validElements, mean.hi, mean.lo);
             }
             if (stage >= 2 && (stage - 2) < tileCount) {
                 const int64_t localTile = stage - 2;

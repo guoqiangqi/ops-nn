@@ -93,12 +93,24 @@ public:
             ProcessLarge(core, cores);
             return;
         }
+        if (tiling_->groupVector != 0) {
+            ProcessGroupVector(core, cores);
+            return;
+        }
+        if (tiling_->meanCache != 0) {
+            ComputeMeanCache(core, cores);
+            SyncAll();
+            ProcessOutputBlocks(core, cores, true);
+            return;
+        }
         ProcessOutputBlocks(core, cores, false);
     }
 
 private:
     static constexpr int64_t kLargeChunkElements = 256;
+    static constexpr int64_t kOutputTileBytes = 2048;
     static constexpr uint16_t kMaxAccSlots = 16;
+    bool localMeanTable_ = false;
     static constexpr int64_t kMaxIrregularScalarKeepTile = 16;
 
     __aicore__ inline int64_t Min(int64_t lhs, int64_t rhs) const { return lhs < rhs ? lhs : rhs; }
@@ -637,9 +649,38 @@ private:
         }
     }
 
+    __aicore__ inline void CentralizeSegmentHiLo(LocalTensor<T>& input, LocalTensor<T>& output, int64_t validElements,
+                                                 float meanHi, float meanLo, int64_t inputOffset = 0,
+                                                 int64_t outputOffset = 0)
+    {
+        __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
+        __local_mem__ T* outputAddr = (__local_mem__ T*)output.GetPhyAddr();
+        const uint16_t loops = static_cast<uint16_t>((validElements + V_LENGTH - 1) / V_LENGTH);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg;
+            RegTensor<float> hiReg;
+            RegTensor<float> loReg;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            for (uint16_t loop = 0; loop < loops; ++loop) {
+                const uint32_t offset = static_cast<uint32_t>(loop) * V_LENGTH;
+                const uint32_t remaining = static_cast<uint32_t>(validElements) - offset;
+                uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
+                MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
+                LoadRegForDtype<T>(inputAddr, xReg, pregLoop, static_cast<uint32_t>(inputOffset) + offset);
+                Duplicate(hiReg, meanHi, pregLoop);
+                Duplicate(loReg, meanLo, pregLoop);
+                Sub(xReg, xReg, hiReg, pregLoop);
+                Sub(xReg, xReg, loReg, pregLoop);
+                StoreRegForDtype<T>(outputAddr, xReg, pregLoop, static_cast<uint32_t>(outputOffset) + offset);
+            }
+        }
+    }
+
 #include "centralization_generic_contiguous_impl.h"
-#include "centralization_generic_irregular_impl.h"
 #include "centralization_generic_large_impl.h"
+#include "centralization_generic_irregular_impl.h"
+#include "centralization_generic_group_vector_impl.h"
 
     TPipe* pipe_;
     const CentralizationTilingData* tiling_;

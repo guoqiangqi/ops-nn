@@ -48,7 +48,8 @@ public:
         const uint32_t batchBytes = static_cast<uint32_t>(batchRows_ * alignedCols_ * sizeof(T));
         pipe_->InitBuffer(inQueue_, bufNum_, batchBytes);
         pipe_->InitBuffer(outQueue_, bufNum_, batchBytes);
-        invCols_ = 1.0f / static_cast<float>(cols_);
+        eventMte2ToS_ = pipe_->FetchEventID(HardEvent::MTE2_S);
+        eventSToMte3_ = pipe_->FetchEventID(HardEvent::S_MTE3);
         rowBytes_ = rowBytes;
     }
 
@@ -75,6 +76,9 @@ public:
     }
 
 private:
+    // Small reductions stay scalar: the vector Reduce tree can round before Neumaier sees it.
+    static constexpr int64_t kScalarReduceLimit = 128;
+
     __aicore__ inline int64_t GetBatchStart(int64_t batch) const { return start_ + batch * batchRows_; }
 
     __aicore__ inline int64_t GetBatchRows(int64_t batchStart) const
@@ -111,8 +115,102 @@ private:
         outQueue_.FreeTensor(output);
     }
 
+    __aicore__ inline void AddNeumaier(float& sum, float& corr, float value) const
+    {
+        const float next = sum + value;
+        const float absSum = sum < 0.0f ? -sum : sum;
+        const float absValue = value < 0.0f ? -value : value;
+        constexpr float kMaxFinite = 3.4028235e38f;
+        if (!(absSum <= kMaxFinite && absValue <= kMaxFinite)) {
+            sum = next;
+            return;
+        }
+        if (absSum >= absValue) {
+            corr += (sum - next) + value;
+        } else {
+            corr += (value - next) + sum;
+        }
+        sum = next;
+    }
+
+    __aicore__ inline void SplitFloat(float a, float& hi, float& lo) const
+    {
+        constexpr float kSplitSafe = 8.0e34f;
+        float scale = 1.0f;
+        float value = a;
+        float absValue = value < 0.0f ? -value : value;
+        while (absValue > kSplitSafe) {
+            value *= 0.5f;
+            absValue *= 0.5f;
+            scale *= 2.0f;
+        }
+        volatile float c = 4097.0f * value;
+        const float h = c - (c - value);
+        hi = h * scale;
+        lo = (value - h) * scale;
+    }
+
+    __aicore__ inline float ExactSubProduct(float a, float b, float acc) const
+    {
+        float aHi = 0.0f;
+        float aLo = 0.0f;
+        float bHi = 0.0f;
+        float bLo = 0.0f;
+        SplitFloat(a, aHi, aLo);
+        SplitFloat(b, bHi, bLo);
+        volatile float p = a * b;
+        volatile float t1 = aHi * bHi - p;
+        volatile float t2 = aHi * bLo;
+        volatile float t3 = aLo * bHi;
+        volatile float t4 = aLo * bLo;
+        const float e = ((t1 + t2) + t3) + t4;
+        return (acc - p) - e;
+    }
+
+    __aicore__ inline void FinalizeMeanHiLo(float sum, float corr, int64_t count, float& hi, float& lo) const
+    {
+        const float n = static_cast<float>(count);
+        hi = sum / n;
+        constexpr float kMaxFinite = 3.4028235e38f;
+        if (!(hi <= kMaxFinite && hi >= -kMaxFinite)) {
+            lo = 0.0f;
+            return;
+        }
+        const float r = ExactSubProduct(hi, n, sum);
+        lo = (r + corr) / n;
+    }
+
+    __aicore__ inline void ComputeBatchScalar(LocalTensor<T>& input, LocalTensor<T>& output, int64_t rowCount)
+    {
+        SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+        WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+        const int64_t rowStride = alignedCols_;
+        const int64_t count = cols_;
+        for (int64_t row = 0; row < rowCount; ++row) {
+            float sum = 0.0f;
+            float corr = 0.0f;
+            const int64_t base = row * rowStride;
+            for (int64_t col = 0; col < count; ++col) {
+                AddNeumaier(sum, corr, static_cast<float>(input.GetValue(base + col)));
+            }
+            float meanHi = 0.0f;
+            float meanLo = 0.0f;
+            FinalizeMeanHiLo(sum, corr, count, meanHi, meanLo);
+            for (int64_t col = 0; col < count; ++col) {
+                const float value = static_cast<float>(input.GetValue(base + col));
+                output.SetValue(base + col, static_cast<T>((value - meanHi) - meanLo));
+            }
+        }
+        SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
+        WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    }
+
     __aicore__ inline void ComputeBatch(LocalTensor<T>& input, LocalTensor<T>& output, int64_t rowCount)
     {
+        if (cols_ > 1 && cols_ <= kScalarReduceLimit) {
+            ComputeBatchScalar(input, output, rowCount);
+            return;
+        }
         __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
         __local_mem__ T* outputAddr = (__local_mem__ T*)output.GetPhyAddr();
         const uint32_t alignedCount = static_cast<uint32_t>(alignedCols_);
@@ -122,29 +220,53 @@ private:
 
         __VEC_SCOPE__
         {
-            RegTensor<float> mean;
-            RegTensor<float> meanDup;
+            RegTensor<float> sum;
+            RegTensor<float> corr;
+            RegTensor<float> meanHigh;
+            RegTensor<float> meanLow;
+            RegTensor<float> meanHiDup;
+            RegTensor<float> meanLoDup;
+            RegTensor<float> nReg;
+            RegTensor<float> negMean;
+            RegTensor<float> tmp;
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            Duplicate(nReg, static_cast<float>(cols_), pregOne);
 
             for (uint16_t row = 0; row < static_cast<uint16_t>(validRows); ++row) {
                 const uint32_t base = row * alignedCount;
-                ReduceRow(inputAddr, mean, base, colLoops, validCount);
-                Muls(mean, mean, invCols_, pregOne);
-                Duplicate(meanDup, mean, pregFull);
-                CentralizeRow(inputAddr, outputAddr, meanDup, base, colLoops, validCount);
+                ReduceRow(inputAddr, sum, corr, base, colLoops, validCount);
+                Div(meanHigh, sum, nReg, pregOne);
+                Muls(negMean, meanHigh, -1.0f, pregOne);
+                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(negMean, nReg, sum, pregOne);
+                Add(tmp, negMean, corr, pregOne);
+                Div(meanLow, tmp, nReg, pregOne);
+                Duplicate(meanHiDup, meanHigh, pregFull);
+                Duplicate(meanLoDup, meanLow, pregFull);
+                CentralizeRow(inputAddr, outputAddr, meanHiDup, meanLoDup, base, colLoops, validCount);
             }
         }
     }
 
-    __aicore__ inline void ReduceRow(__local_mem__ T* inputAddr, RegTensor<float>& sum, uint32_t base,
-                                     uint16_t colLoops, uint32_t validCount)
+    __aicore__ inline void ReduceRow(__local_mem__ T* inputAddr, RegTensor<float>& sum, RegTensor<float>& corr,
+                                     uint32_t base, uint16_t colLoops, uint32_t validCount)
     {
         RegTensor<float> xReg;
         RegTensor<float> partialReg;
+        RegTensor<float> nextReg;
+        RegTensor<float> c1Reg;
+        RegTensor<float> c2Reg;
+        RegTensor<float> addReg;
+        RegTensor<float> absSum;
+        RegTensor<float> absPart;
+        RegTensor<float> zeroReg;
+        MaskReg dom;
+        MaskReg fin;
         MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        Duplicate(zeroReg, static_cast<float>(0.0f), pregFull);
         Duplicate(sum, static_cast<float>(0.0f), pregOne);
+        Duplicate(corr, static_cast<float>(0.0f), pregOne);
         for (uint16_t loop = 0; loop < colLoops; ++loop) {
             const uint32_t offset = base + static_cast<uint32_t>(loop) * V_LENGTH;
             const uint32_t remaining = validCount - static_cast<uint32_t>(loop) * V_LENGTH;
@@ -152,13 +274,26 @@ private:
             MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
             LoadRegForDtype(inputAddr, xReg, pregLoop, offset);
             AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(partialReg, xReg, pregLoop);
-            Add(sum, sum, partialReg, pregOne);
+            Add(nextReg, sum, partialReg, pregOne);
+            Abs(absSum, sum, pregOne);
+            Abs(absPart, partialReg, pregOne);
+            Compare<float, CMPMODE::GE>(dom, absSum, absPart, pregOne);
+            Sub(c1Reg, sum, nextReg, pregOne);
+            Add(c1Reg, c1Reg, partialReg, pregOne);
+            Sub(c2Reg, partialReg, nextReg, pregOne);
+            Add(c2Reg, c2Reg, sum, pregOne);
+            Select(addReg, c1Reg, c2Reg, dom);
+            Abs(absSum, nextReg, pregOne);
+            Compares<float, CMPMODE::LE>(fin, absSum, 3.4028235e38f, pregOne);
+            Select(addReg, addReg, zeroReg, fin);
+            Add(corr, corr, addReg, pregOne);
+            sum = nextReg;
         }
     }
 
     __aicore__ inline void CentralizeRow(__local_mem__ T* inputAddr, __local_mem__ T* outputAddr,
-                                         RegTensor<float>& meanDup, uint32_t base, uint16_t colLoops,
-                                         uint32_t validCount)
+                                         RegTensor<float>& meanHiDup, RegTensor<float>& meanLoDup, uint32_t base,
+                                         uint16_t colLoops, uint32_t validCount)
     {
         RegTensor<float> xReg;
         MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
@@ -168,7 +303,8 @@ private:
             uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
             MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
             LoadRegForDtype(inputAddr, xReg, pregLoop, offset);
-            Sub(xReg, xReg, meanDup, pregLoop);
+            Sub(xReg, xReg, meanHiDup, pregLoop);
+            Sub(xReg, xReg, meanLoDup, pregLoop);
             StoreRegForDtype(outputAddr, xReg, pregLoop, offset);
         }
     }
@@ -197,7 +333,8 @@ private:
     int64_t batchRows_ = 1;
     uint32_t bufNum_ = 2;
     uint32_t rowBytes_ = 0;
-    float invCols_ = 0.0f;
+    TEventID eventMte2ToS_{};
+    TEventID eventSToMte3_{};
     int64_t start_ = 0;
     int64_t end_ = 0;
 };
