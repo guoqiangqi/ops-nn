@@ -21,8 +21,6 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "../../op_kernel/arch35/acts_ulq_tiling_struct.h"
 #include <vector>
-#include <string>
-#include <sstream>
 
 namespace optiling {
 
@@ -31,6 +29,8 @@ struct ActsUlqCompileInfo {
     uint64_t ubSize{0};
 };
 
+// elewise 一维 tiling 生成器:
+// 切分计算按一维连续布局（blockFormer 512 对齐多核切分 + ubFormer 256B 对齐 UB 切分）
 class ActsUlqTiling {
 public:
     explicit ActsUlqTiling(gert::TilingContext* ctx);
@@ -38,17 +38,12 @@ public:
 
 private:
     ge::graphStatus GetShapeInfo();
-    template <int64_t R>
     ge::graphStatus DoTilingAndSet();
 
     gert::TilingContext* ctx_;
-    std::vector<std::vector<int64_t>> raw_input_shapes_;
-    std::vector<std::vector<int64_t>> raw_output_shapes_;
-    std::vector<int64_t> max_bro_shape_;
-    std::vector<std::vector<int64_t>> normal_input_shapes_;
-    std::vector<std::vector<int64_t>> normal_output_shapes_;
-    int64_t rank_{0};
+    int64_t dim0_{0};
     bool is_empty_{false};
+    ge::DataType xDtype_{ge::DT_UNDEFINED}; // GetShapeInfo 步骤1 收集，DoTilingAndSet UB 预算消费
 };
 
 } // namespace optiling
