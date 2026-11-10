@@ -137,8 +137,8 @@ void IndexFillTilingOp::ComputeTilingKey()
             tilingData.tilingKey = FRONT_P_KEY;
         }
         auto dtype = context->GetInputDesc(0)->GetDataType();
-        if (dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 ||
-            dtype == ge::DT_INT8 || dtype == ge::DT_DOUBLE) {
+        if (dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 || dtype == ge::DT_INT8 ||
+            dtype == ge::DT_DOUBLE) {
             tilingData.tilingKey = 0;
         }
     } else {
@@ -237,6 +237,17 @@ void IndexFillTilingOp::Init()
 static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling for IndexFill start.");
+    auto dtype = context->GetInputDesc(0)->GetDataType();
+    auto rank = context->GetInputShape(0)->GetStorageShape().GetDimNum();
+    auto axis = *(context->GetAttrs()->GetAttrPointer<int64_t>(0));
+    const bool needsNonTailAxis = dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 ||
+                                  dtype == ge::DT_INT8 || dtype == ge::DT_DOUBLE;
+    if (needsNonTailAxis && rank > 1 && (axis == -1 || axis == static_cast<int64_t>(rank) - 1)) {
+        OP_LOGE(context->GetNodeName(),
+                "IndexFill requires a non-tail dim for 1-byte and 8-byte inputs with rank greater than 1. "
+                "Use aclnnIndexFill or aclnnInplaceIndexFill for tail-axis filling.");
+        return ge::GRAPH_FAILED;
+    }
     IndexFillTilingOp tilingOp(context);
     tilingOp.Init();
     OP_LOGD(context->GetNodeName(), "Tiling for IndexFill end.");

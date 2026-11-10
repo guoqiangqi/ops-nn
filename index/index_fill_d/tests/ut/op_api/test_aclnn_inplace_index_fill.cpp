@@ -97,9 +97,9 @@ TEST_P(InplaceIndexFillTypes, HandlesOutOfPlaceNoncontiguousViews)
 }
 
 INSTANTIATE_TEST_SUITE_P(A2AndA3, InplaceIndexFillTypes,
-    testing::Combine(testing::Values(op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93),
-                     testing::Values(ACL_INT8, ACL_UINT8, ACL_DOUBLE, ACL_FLOAT16),
-                     testing::Values(ACL_INT32, ACL_INT64), testing::Values(0L, 1L, 2L, -1L)));
+                         testing::Combine(testing::Values(op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93),
+                                          testing::Values(ACL_INT8, ACL_UINT8, ACL_DOUBLE, ACL_FLOAT16),
+                                          testing::Values(ACL_INT32, ACL_INT64), testing::Values(0L, 1L, 2L, -1L)));
 
 TEST(InplaceIndexFillValidation, RejectsUnrequestedTypes)
 {

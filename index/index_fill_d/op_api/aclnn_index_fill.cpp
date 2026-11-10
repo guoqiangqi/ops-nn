@@ -48,8 +48,8 @@ static const std::initializer_list<op::DataType> NULL_SUPPORT_LIST = {};
 
 static const std::initializer_list<op::DataType> DTYPE_910B_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT,
-    op::DataType::DT_INT64, op::DataType::DT_BOOL, op::DataType::DT_BF16,
-    op::DataType::DT_INT8, op::DataType::DT_UINT8, op::DataType::DT_DOUBLE};
+    op::DataType::DT_INT64, op::DataType::DT_BOOL,    op::DataType::DT_BF16,
+    op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_DOUBLE};
 
 static const std::initializer_list<op::DataType> DTYPE_950_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_INT64,
@@ -239,8 +239,8 @@ static bool NeedTranspose(const aclTensor* self, int64_t dim)
     }
 
     auto dtype = self->GetDataType();
-    if (dtype == op::DataType::DT_INT64 || dtype == op::DataType::DT_BOOL ||
-        dtype == op::DataType::DT_INT8 || dtype == op::DataType::DT_UINT8 || dtype == op::DataType::DT_DOUBLE) {
+    if (dtype == op::DataType::DT_INT64 || dtype == op::DataType::DT_BOOL || dtype == op::DataType::DT_INT8 ||
+        dtype == op::DataType::DT_UINT8 || dtype == op::DataType::DT_DOUBLE) {
         auto selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
         dim = dim >= 0 ? dim : dim + selfDimNum;
         if (dim == selfDimNum - 1) {
@@ -260,8 +260,8 @@ static bool NeedInt64View(const aclTensor* self)
 static aclTensor* CreateInt64View(const aclTensor* self, aclOpExecutor* executor)
 {
     // Equal-width views preserve the bits and leave the caller's tensor metadata unchanged.
-    auto view = executor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
-                                     self->GetViewStrides(), self->GetViewOffset());
+    auto view = executor->CreateView(self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(),
+                                     self->GetViewOffset());
     OP_CHECK_NULL(view, return nullptr);
     view->SetDataType(op::DataType::DT_INT64);
     return view;

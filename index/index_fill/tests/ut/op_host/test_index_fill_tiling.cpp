@@ -287,11 +287,12 @@ TEST_F(IndexFillTiling, test_repeat_interleave_tiling_002)
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 }
 
-class IndexFillByteWidthTiling : public testing::TestWithParam<std::tuple<ge::DataType, ge::DataType, int64_t>> {};
+class IndexFillByteWidthTiling
+    : public testing::TestWithParam<std::tuple<ge::DataType, ge::DataType, int64_t, int64_t>> {};
 
-TEST_P(IndexFillByteWidthTiling, RoutesToFrontQ)
+TEST_P(IndexFillByteWidthTiling, EnforcesNonTailAxisForByteWidthTypes)
 {
-    const auto [dtype, indexType, n] = GetParam();
+    const auto [dtype, indexType, n, axis] = GetParam();
     std::string opType("IndexFill");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -341,9 +342,12 @@ TEST_P(IndexFillByteWidthTiling, RoutesToFrontQ)
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
     gert::StorageShape xShape = {{2, n, 7}, {2, n, 7}};
+    if (axis != 1) {
+        xShape = {{2, 7, n}, {2, 7, n}};
+    }
     gert::StorageShape indicesShape = {{1}, {1}};
     gert::StorageShape valueShape = {{1}, {1}};
-    gert::StorageShape outputShape = {{2, n, 7}, {2, n, 7}};
+    gert::StorageShape outputShape = xShape;
 
     // tilingParseFunc simulate
     auto holder = gert::TilingContextFaker()
@@ -358,7 +362,7 @@ TEST_P(IndexFillByteWidthTiling, RoutesToFrontQ)
                       .NodeInputTd(1, indexType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -370,12 +374,19 @@ TEST_P(IndexFillByteWidthTiling, RoutesToFrontQ)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    const auto status = tilingFunc(tilingContext);
+    if (axis != 1) {
+        EXPECT_EQ(status, ge::GRAPH_FAILED);
+        return;
+    }
+    ASSERT_EQ(status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(tilingContext->GetTilingKey(), 0U);
     const size_t expectedWorkspace = 16 * 1024 * 1024 + ((n * 2 + 48 + 31) / 32) * 32;
     EXPECT_EQ(tilingContext->GetWorkspaceSizes(1)[0], expectedWorkspace);
 }
 
 INSTANTIATE_TEST_SUITE_P(ByteAndDouble, IndexFillByteWidthTiling,
-    testing::Combine(testing::Values(ge::DT_INT8, ge::DT_UINT8, ge::DT_DOUBLE, ge::DT_BOOL, ge::DT_INT64),
-                     testing::Values(ge::DT_INT32, ge::DT_INT64), testing::Values(32L, 64L)));
+                         testing::Combine(testing::Values(ge::DT_INT8, ge::DT_UINT8, ge::DT_DOUBLE, ge::DT_BOOL,
+                                                          ge::DT_INT64),
+                                          testing::Values(ge::DT_INT32, ge::DT_INT64),
+                                          testing::Values(32L, 64L, 16384L), testing::Values(1L, 2L, -1L)));
