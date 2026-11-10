@@ -204,6 +204,12 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
         }
         return true;
     }
+    if (xDimNum != rstdDimNum) {
+        std::string dimsMsg = std::to_string(rstdDimNum) + " and " + std::to_string(xDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "rstd and x", dimsMsg.c_str(),
+                                                  "The shape dims of output rstd and input x must be the same");
+        return false;
+    }
     for (uint32_t i = 0; i < rstdDimNum; i++) {
         OP_TILING_CHECK((allowEmpty && rstdShape->GetStorageShape().GetDim(i) < 0) ||
                             (!allowEmpty && rstdShape->GetStorageShape().GetDim(i) == 0),
@@ -211,11 +217,11 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
                                                               ToString(rstdShape->GetStorageShape()).c_str(),
                                                               "Output rstd cannot be an empty tensor"),
                         return false);
-        if (rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i) &&
-            rstdShape->GetStorageShape().GetDim(i) != 1) {
+        const int64_t expectedDim = i < xDimNum - gammaDimNum ? xShape->GetStorageShape().GetDim(i) : 1;
+        if (rstdShape->GetStorageShape().GetDim(i) != expectedDim) {
             std::string shapeMsg = ToString(rstdShape->GetStorageShape());
-            std::string reasonMsg = "The " + std::to_string(i) + "th axis of output rstd must be 1 or equal to the " +
-                                    std::to_string(i) + "th axis of input x";
+            std::string reasonMsg = "The " + std::to_string(i) + "th axis of output rstd must be " +
+                                    std::to_string(expectedDim);
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd", shapeMsg.c_str(), reasonMsg.c_str());
             return false;
         }
