@@ -248,7 +248,7 @@ static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline bool IterateForKernelSplit(Intf* self)
+static __aicore__ inline bool AdvanceSubKernelState(Intf* self)
 {
     uint32_t splitWNext = self->ctx.splitWIndex_ + 1;
     self->ctx.splitWIndex_ = splitWNext >= self->ctx.tiling_->strideW ? 0 : splitWNext;
@@ -286,6 +286,11 @@ static __aicore__ inline bool IterateForKernelSplit(Intf* self)
     return res;
 }
 
+template <class Intf>
+static __aicore__ inline bool IterateForKernelSplit(Intf* self)
+{
+    return AdvanceSubKernelState<Intf>(self);
+}
 template <class Intf>
 struct SetKernelSplitParams {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
