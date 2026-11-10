@@ -60,8 +60,8 @@ public:
 
     __aicore__ inline void Process()
     {
-        // blockDim = usedCoreNum = totalCnt，每核恰一个基本块；防御保留
-        if (block_idx >= ctx_.cfg.usedCoreNum) {
+        // blockDim = coreNum = totalCnt，每核恰一个基本块；防御保留
+        if (block_idx >= ctx_.cfg.coreNum) {
             return;
         }
         bool isFirstMmad = true;
