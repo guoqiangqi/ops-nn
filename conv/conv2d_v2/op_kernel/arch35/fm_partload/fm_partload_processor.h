@@ -35,9 +35,7 @@ struct FmPartloadProcessor {
     using State = CinState<BlockCtx, TilingData>;
 
     Scheme scheme_;
-    // IsFmPartload=true restores the legacy build-level CONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT Mmad fixShiftVal
-    // guard (instead of the cin-split __DAV_35_FAMILY__ guard).
-    CinSplitProcessor<BlockCtx, TilingData, Scheme, true> base_;
+    CinSplitProcessor<BlockCtx, TilingData, Scheme> base_;
     SetupGmTool<BlockCtx, TilingData> setupGm_;
     LoadWeightL1Tool<BlockCtx, TilingData> loadWeight_;
     LoadBiasScaleL1Tool<BlockCtx, TilingData> loadBiasScale_;

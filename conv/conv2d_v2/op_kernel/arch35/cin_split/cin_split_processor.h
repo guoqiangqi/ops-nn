@@ -61,7 +61,7 @@ struct NextUnitInfo {
     uint32_t nextWiLoadOff;
 };
 
-template <typename BlockCtx, typename TilingData, typename Scheme, bool IsFmPartload = false>
+template <typename BlockCtx, typename TilingData, typename Scheme>
 struct CinSplitProcessor {
     using FmapT = typename BlockCtx::FmapT;
     using WeightT = typename BlockCtx::WeightT;
@@ -79,9 +79,7 @@ struct CinSplitProcessor {
     LoadBiasToBTTool<BlockCtx, TilingData> loadBiasToBt_;
     LoadAL0Tool<BlockCtx> loadAl0_;
     LoadBL0Tool<BlockCtx> loadBl0_;
-    // IsFmPartload preserves the legacy build-level CONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT guard for the
-    // fm-partload variant (vs __DAV_35_FAMILY__ for cin-split/full-load).
-    InitMmadParamsTool<BlockCtx, TilingData, IsFmPartload> initMmadParams_;
+    InitMmadParamsTool<BlockCtx, TilingData> initMmadParams_;
     CopyOutTool<BlockCtx, TilingData> copyOut_;
 
     // --------------------------------------------------------------- Init
