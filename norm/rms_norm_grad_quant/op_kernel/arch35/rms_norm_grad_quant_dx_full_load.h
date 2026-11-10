@@ -21,6 +21,8 @@
 #include "rms_norm_grad_quant_common.h"
 
 namespace RmsNormGradQuant {
+// 实验分支：ubScale 上限钳制（防异常值传入 ubFactor_ 乘法造成回绕/越界分配）
+constexpr uint64_t MAX_UB_SCALE = 8;
 using namespace AscendC;
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X,
           typename T_OFFSET_X, bool HAS_OFFSET_X, bool DIV_MODE>
@@ -56,6 +58,13 @@ public:
         colsAlign2VL_ = AlignUp(cols_, FLOAT_NUM_2VL);
 
         ubFactor_ = UB_FACTOR_DX_FULL_LOAD;
+        // 实验分支：按 UB 容量缩放单批元素数（host 传 ubScale，950/350 恒为 1）。
+        // 上限钳制防异常值（截断回绕/垃圾值）——MAX_UB_SCALE 为保守上限，
+        // 950(1x)~预期 960(<=4x) 均在界内。
+        uint64_t ubScale = tiling_->ubScale;
+        if (ubScale > 1 && ubScale <= MAX_UB_SCALE) {
+            ubFactor_ = ubFactor_ * ubScale;
+        }
         ubFactorD_ = colsAlign2VL_;
         ubFactorN_ = ubFactor_ / ubFactorD_;
         avgFactor1_ = 1.0f / cols_;
@@ -194,15 +203,28 @@ public:
                     Sub(subReg, mulReg2, mulReg4, maskReg);
                     Mul(dxReg, subReg, rstdReg, maskReg);
                     // cal quant
-                    LoadTensorForDtypeTIn(scalesXAddr, scalesXReg, maskReg);
-                    if constexpr (DIV_MODE) {
-                        Div(scalesXResultReg, dxReg, scalesXReg, maskReg);
-                    } else {
-                        Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
-                    }
-                    if constexpr (HAS_OFFSET_X) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    if constexpr (!DIV_MODE && HAS_OFFSET_X) {
+                        // 9201/9202 融合指令（对齐 add_rms_norm_quant_regbase_perf.h 先例）:
+                        // dst 参与 src0 位乘法: scalesXResultReg = scalesXResultReg * dxReg + offsetXReg
+                        // 先将 scales 装入结果寄存器, 乘法交换律下与两步版 (dx*scales + offset) 等价
+                        LoadTensorForDtypeTIn(scalesXAddr, scalesXResultReg, maskReg);
                         LoadTensorForDtypeTIn(offsetXAddr, offsetXReg, maskReg);
-                        Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
+                        MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(scalesXResultReg, dxReg, offsetXReg,
+                                                                              maskReg);
+                    } else
+#endif
+                    {
+                        LoadTensorForDtypeTIn(scalesXAddr, scalesXReg, maskReg);
+                        if constexpr (DIV_MODE) {
+                            Div(scalesXResultReg, dxReg, scalesXReg, maskReg);
+                        } else {
+                            Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
+                        }
+                        if constexpr (HAS_OFFSET_X) {
+                            LoadTensorForDtypeTIn(offsetXAddr, offsetXReg, maskReg);
+                            Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
+                        }
                     }
                     if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
                         RegTensor<T_DX> dxRegHif8;
