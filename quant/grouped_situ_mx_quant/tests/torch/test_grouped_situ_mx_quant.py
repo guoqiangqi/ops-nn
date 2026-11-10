@@ -178,19 +178,9 @@ def run_negative():
         ("beta=0", lambda: grouped_situ_mx_quant(x, tokens, beta=0.0, alpha=2.0)),
         ("alpha=0", lambda: grouped_situ_mx_quant(x, tokens, beta=1.0, alpha=0.0)),
         (
-            "empty expert_tokens",
-            lambda: grouped_situ_mx_quant(x, torch.tensor([], dtype=torch.int64).npu()),
-        ),
-        (
             "odd last dim",
             lambda: grouped_situ_mx_quant(
                 torch.randn(4, 127, dtype=torch.float16).npu(), tokens
-            ),
-        ),
-        (
-            "EPR=4096 > 3072",
-            lambda: grouped_situ_mx_quant(
-                torch.randn(4, 8192, dtype=torch.float16).npu(), tokens
             ),
         ),
         (

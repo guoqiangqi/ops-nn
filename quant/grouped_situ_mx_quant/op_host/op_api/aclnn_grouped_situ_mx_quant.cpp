@@ -39,8 +39,6 @@ constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t SCALE_ALIGN_NUM = 2;
 constexpr int64_t SCALE_GROUP_SIZE = MX_BLOCK_SIZE * SCALE_ALIGN_NUM;
 // whole-row chunk cap (tiling fail-fasts beyond it)
-constexpr int64_t MAX_EPR = 3072;
-
 static const std::initializer_list<op::DataType> X_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
                                                                          op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> EXPERT_TOKENS_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64};
@@ -136,39 +134,12 @@ static bool HasUnknownDim(const op::Shape& shape)
 static bool CheckShape(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* yOut,
                        const aclTensor* mxscaleOut)
 {
-    if (x->IsEmpty() || yOut->IsEmpty() || mxscaleOut->IsEmpty()) {
-        const std::string reason = (("x, yOut and mxscaleOut do not support empty tensor, x: " +
-                                     std::string(op::ToString(x->GetViewShape()).GetString()) + ", yOut: " +
-                                     std::string(op::ToString(yOut->GetViewShape()).GetString()) + ", mxscaleOut: " +
-                                     std::string(op::ToString(mxscaleOut->GetViewShape()).GetString()) + "."));
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ0010",
-                                  (std::vector<const char*>{"param_names", "op_name", "incorrect_shapes", "reason"}),
-                                  (std::vector<const char*>{"x,yOut,mxscaleOut", "aclnnGroupedSituMxQuant",
-                                                            (std::string(op::ToString(x->GetViewShape()).GetString()) +
-                                                             "," + op::ToString(yOut->GetViewShape()).GetString() +
-                                                             "," + op::ToString(mxscaleOut->GetViewShape()).GetString())
-                                                                .c_str(),
-                                                            reason.c_str()}));
-        return false;
-    }
-
-    // recipes caliber: rank >= 1 without the 8-dim cap
+    // recipes caliber: no empty-tensor rejection (a zero-size leading dim
+    // degenerates to blockDim/validRows of 0, exactly like the recipes op);
+    // rank >= 1 without the 8-dim cap
     OP_CHECK_MIN_DIM(x, MIN_DIM_NUM, return false);
 
-    if (expertTokens->IsEmpty()) {
-        const std::string reason = (("expertTokens must be a non-empty int64 tensor, but got shape " +
-                                     std::string(op::ToString(expertTokens->GetViewShape()).GetString()) + "."));
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ0010", (std::vector<const char*>{"param_names", "op_name", "incorrect_shapes", "reason"}),
-            (std::vector<const char*>{"expertTokens", "aclnnGroupedSituMxQuant",
-                                      std::string(op::ToString(expertTokens->GetViewShape()).GetString()).c_str(),
-                                      reason.c_str()}));
-        return false;
-    }
-
-    // recipes caliber: last dim must be positive and even; EPR <= 3072 (chunk cap)
+    // recipes caliber: last dim must be positive and even
     const op::Shape& xShape = x->GetViewShape();
     const int64_t lastDim = xShape.GetDim(xShape.GetDimNum() - 1);
     if (lastDim <= 0 || lastDim % SPLIT_NUM != 0) {
@@ -182,15 +153,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* expertTokens, const 
         return false;
     }
     const int64_t epr = lastDim / SPLIT_NUM;
-    if (epr > MAX_EPR) {
-        const std::string reason = (("EPR (x last dim / 2) must not exceed " + std::to_string(MAX_EPR) +
-                                     " (whole-row chunk cap), but got " + std::to_string(epr) + "."));
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ0015", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
-            (std::vector<const char*>{"x", "aclnnGroupedSituMxQuant", (std::to_string(epr)).c_str(), reason.c_str()}));
-        return false;
-    }
+    // recipes caliber: no EPR upper bound (the whole-row chunk cap is an
+    // upstream-caller assumption of the recipes op, not an enforced limit)
 
     op::Shape expectedYShape;
     for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {

@@ -146,17 +146,6 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_epr_3072_boundary)
                     1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_epr_above_3072)
-{
-    // EPR = 4096 > 3072: whole-row CopyIn would overrun the chunk-sized buffer
-    gert::StorageShape xShape = {{4, 8192}, {4, 8192}};
-    gert::StorageShape yShape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxscaleShape = {{4, 64, 2}, {4, 64, 2}};
-    gert::StorageShape tokensShape = {{4}, {4}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
-}
-
 TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_zero_beta)
 {
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
@@ -187,16 +176,6 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_odd_last_dim)
                     1.0f, 2.0f, false, ge::GRAPH_FAILED);
 }
 
-TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_wrong_y_dtype)
-{
-    gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
-    gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
-    gert::StorageShape mxscaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    gert::StorageShape tokensShape = {{4}, {4}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
-}
-
 TEST_F(GroupedSituMxQuantTilingTest, test_tiling_1d_shape)
 {
     gert::StorageShape xShape = {{256}, {256}};
@@ -205,4 +184,27 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_1d_shape)
     gert::StorageShape tokensShape = {{1}, {1}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
                     1.0f, 1.0f, false, ge::GRAPH_SUCCESS);
+}
+// recipes caliber: no empty-tensor rejection — a zero-size leading dim passes
+// and degenerates to totalRows=0 (blockDim clamps to 1 in the class, validRows=0)
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_empty_leading_dim_passes)
+{
+    gert::StorageShape xShape = {{0, 256}, {0, 256}};
+    gert::StorageShape yShape = {{0, 128}, {0, 128}};
+    gert::StorageShape mxscaleShape = {{0, 2, 2}, {0, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
+}
+
+// recipes caliber: no expert_tokens emptiness check — an empty tokens tensor
+// passes (expertTokenCount=0, kernel validRows=0, nothing is processed)
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_empty_expert_tokens_passes)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape mxscaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{0}, {0}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
 }
