@@ -58,6 +58,8 @@ constexpr uint16_t BF16_EXP_INVSUB_MAXFP4 = 0x7f00;
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t FP4_PACK_NUM = 2;
 constexpr int32_t TBUF_POOL_NUM = 12;
+constexpr int64_t GROUP_LIST_TYPE_PAIR = 2;
+constexpr uint32_t GROUP_INDEX_PAIR_ELE_NUM = 2;
 constexpr uint16_t FP4_E1M2_MAX_EXP = 0x0000;
 constexpr uint16_t FP4_E2M1_BF16_MAX_EXP = 0x0100;
 constexpr uint16_t SPECIAL_VALUE_E2M1 = 0x00ff;
@@ -1112,6 +1114,61 @@ __aicore__ inline void SetGroupIndexBlockTiling(const SwigluGroupQuantTilingData
                                                                              rowOfTailBlock % tilingData->rowFactor;
 }
 
+// Type 2 is copied as a contiguous [group_id, count] table, then deinterleaved
+// on the vector unit. As in the reference implementation, counts and their sum
+// must fit int32; group IDs (including their high words) are ignored.
+template <bool withUbReduce>
+__simd_vf__ inline void VFProcessGroupIndexPairVf(__ubuf__ int64_t* yLocalAddr,
+                                                __ubuf__ int32_t* xLocalAddr, uint32_t totalWords)
+{
+    constexpr uint16_t VL_B32 = REPEAT_SIZE / sizeof(int32_t);
+    uint16_t loopCount = (totalWords + VL_B32 - 1) / VL_B32;
+    __ubuf__ int32_t* yLocalAddr32 = reinterpret_cast<__ubuf__ int32_t*>(yLocalAddr);
+    RegTensor<int32_t> words;
+    RegTensor<int32_t> zeroReg;
+    RegTensor<int32_t> evenWords;
+    RegTensor<int32_t> oddWords;
+    RegTensor<int32_t> idWords;
+    RegTensor<int32_t> countWords;
+    RegTensor<int32_t> origin;
+    RegTensor<int32_t> sum;
+    RegTensor<int64_t> zeroReg64;
+    MaskReg pregMain = CreateMask<int32_t, MaskPattern::ALL>();
+    MaskReg pregMerge = CreateMask<int32_t, MaskPattern::VL1>();
+    MaskReg pregMerge64 = CreateMask<int64_t, MaskPattern::VL1>();
+    Duplicate(zeroReg, static_cast<int32_t>(0), pregMain);
+    Duplicate(zeroReg64, static_cast<int64_t>(0), pregMain);
+    Duplicate(sum, static_cast<int32_t>(0), pregMain);
+    uint32_t sreg = totalWords;
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        MaskReg pregLoop = UpdateMask<int32_t>(sreg);
+        LoadAlign(words, xLocalAddr + i * VL_B32);
+        Adds(words, words, static_cast<int32_t>(0), pregLoop);
+        // [id_lo, id_hi, count_lo, count_hi, ...] -> count_lo only.
+        DeInterleave(evenWords, oddWords, words, zeroReg);
+        DeInterleave(idWords, countWords, evenWords, zeroReg);
+        Add(sum, sum, countWords, pregMain);
+    }
+    Reduce<ReduceType::SUM>(sum, sum, pregMain);
+    if constexpr (withUbReduce) {
+        LoadAlign(origin, yLocalAddr32);
+        Add(sum, sum, origin, pregMerge);
+    }
+    // Clear the high word with an aligned int64 store before storing the int32 sum.
+    StoreAlign(yLocalAddr, zeroReg64, pregMerge64);
+    StoreAlign(yLocalAddr32, sum, pregMerge);
+}
+
+template <bool withUbReduce = false>
+__aicore__ inline void VFProcessGroupIndexPair(const LocalTensor<int64_t>& yLocal,
+                                              const LocalTensor<int64_t>& xLocal, uint32_t pairNum)
+{
+    auto* yLocalAddr = reinterpret_cast<__ubuf__ int64_t*>(yLocal.GetPhyAddr());
+    auto* xLocalAddr = reinterpret_cast<__ubuf__ int32_t*>(xLocal.GetPhyAddr());
+    const uint32_t totalWords = pairNum * GROUP_INDEX_PAIR_ELE_NUM * (sizeof(int64_t) / sizeof(int32_t));
+    AscendC::VF_CALL<VFProcessGroupIndexPairVf<withUbReduce>>(yLocalAddr, xLocalAddr, totalWords);
+}
+
 template <typename TBufPoolType>
 __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SwigluGroupQuantTilingData* tilingData,
                                                TBufPoolType& tBufPool, TQue<QuePosition::VECIN, 1>& groupIndexQue,
@@ -1139,7 +1196,14 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SwigluG
         CopyIn(groupIndexGm[idx * tilingData->gFactor], groupIndexLocal, 1, curGFactor);
         groupIndexQue.template EnQue(groupIndexLocal);
         groupIndexLocal = groupIndexQue.template DeQue<int64_t>();
-        if (idx == 0) {
+        if (tilingData->groupListType == GROUP_LIST_TYPE_PAIR) {
+            uint32_t pairNum = curGFactor / GROUP_INDEX_PAIR_ELE_NUM;
+            if (idx == 0) {
+                VFProcessGroupIndexPair<false>(groupSumLocal, groupIndexLocal, pairNum);
+            } else {
+                VFProcessGroupIndexPair<true>(groupSumLocal, groupIndexLocal, pairNum);
+            }
+        } else if (idx == 0) {
             VFProcessGroupIndex<int64_t, false>(groupSumLocal, groupIndexLocal, curGFactor);
         } else {
             VFProcessGroupIndex<int64_t, true>(groupSumLocal, groupIndexLocal, curGFactor);

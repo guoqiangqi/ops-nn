@@ -182,6 +182,11 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
 {
     auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    auto groupListTypeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_GROUP_LIST_TYPE);
+    groupListType_ = groupListTypeAttr == nullptr ? GROUP_LIST_TYPE_COUNT : *groupListTypeAttr;
+    OP_CHECK_IF(groupListType_ != GROUP_LIST_TYPE_COUNT && groupListType_ != GROUP_LIST_TYPE_PAIR,
+                OP_LOGE(context_->GetNodeName(), "group_list_type only supports 1 or 2, got %ld.", groupListType_),
+                return ge::GRAPH_FAILED);
 
     auto quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
     quantMode_ = quantModeAttr == nullptr ? BLOCK_QUANT : *quantModeAttr;
@@ -325,11 +330,12 @@ ge::graphStatus SwigluGroupQuantTiling::CheckGroupIndexInfo()
         if (groupIndexShape != nullptr) {
             auto groupIndexStorageShape = groupIndexShape->GetStorageShape();
             auto groupIndexDimNum = groupIndexStorageShape.GetDimNum();
-            OP_CHECK_IF(
-                (groupIndexDimNum != 1),
-                OP_LOGE(context_->GetNodeName(), "input group_index dim num should be 1, got %zu.", groupIndexDimNum),
-                return ge::GRAPH_FAILED);
-            g_ = groupIndexStorageShape.GetDim(0);
+            const bool isPair = groupListType_ == GROUP_LIST_TYPE_PAIR;
+            OP_CHECK_IF(isPair ? (groupIndexDimNum != 2 || groupIndexStorageShape.GetDim(1) != GROUP_INDEX_PAIR_COLS)
+                              : (groupIndexDimNum != 1),
+                        OP_LOGE(context_->GetNodeName(), "group_index must be [G] for type 1 or [E, 2] for type 2."),
+                        return ge::GRAPH_FAILED);
+            g_ = ShapeElementNum(groupIndexStorageShape);
             // Empty tensor is not supported: a passed group_index must have a positive element count.
             OP_CHECK_IF((g_ <= 0),
                         OP_LOGE(context_->GetNodeName(),
@@ -338,6 +344,9 @@ ge::graphStatus SwigluGroupQuantTiling::CheckGroupIndexInfo()
             hasGroupIndex_ = true;
         }
     }
+    OP_CHECK_IF(groupListType_ == GROUP_LIST_TYPE_PAIR && !hasGroupIndex_,
+                OP_LOGE(context_->GetNodeName(), "group_index is required when group_list_type is 2."),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -623,6 +632,9 @@ ge::graphStatus SwigluGroupQuantTiling::CalcGroupIndexTiling()
     int64_t maxBase = std::max(g_, base);
     while (base <= maxBase) {
         gFactor_ = CeilDiv(g_, base);
+        if (groupListType_ == GROUP_LIST_TYPE_PAIR) {
+            gFactor_ = std::max(DownAlign(gFactor_, GROUP_INDEX_PAIR_COLS), GROUP_INDEX_PAIR_COLS);
+        }
         groupIndexSize = RoundUp(gFactor_, BLOCK_SIZE / sizeof(int64_t)) * DOUBLE_BUFFER * sizeof(int64_t);
         if (groupIndexSize + groupIndexSumSize < static_cast<int64_t>(ubSize_)) {
             break;
@@ -907,6 +919,7 @@ void SwigluGroupQuantTiling::SetBaseTilingData(TilingDataType& tilingData) const
     tilingData.set_gFactor(gFactor_);
     tilingData.set_tailGFactor(tailGFactor_);
     tilingData.set_coreNum(coreNum_);
+    tilingData.set_groupListType(groupListType_);
 }
 
 void SwigluGroupQuantTiling::SetTilingData()
