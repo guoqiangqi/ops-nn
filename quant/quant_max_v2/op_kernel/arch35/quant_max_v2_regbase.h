@@ -1866,7 +1866,6 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
         const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
         CopyInX(seedLen, coreStart + s * ubFactor);
     }
-    bool splitTail = false;
     for (int64_t i = 0; i < tileCount; ++i) {
         if (i + PREFETCH_DEPTH < tileCount) {
             const int64_t next = i + PREFETCH_DEPTH;
@@ -1874,31 +1873,6 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
             CopyInX(nextLen, coreStart + next * ubFactor);
         }
         const int64_t curLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-        if constexpr (IsSameType<T, bfloat16_t>::value) {
-            if (i == tileCount - 1 && curLen >= 128) {
-                // 仅最后一块拆成两段；第一段Y写回与第二段VF重叠。
-                if (i >= OUTPUT_DELAY) {
-                    const int64_t prev = i - OUTPUT_DELAY;
-                    CopyOutY(ubFactor, coreStart + prev * ubFactor);
-                }
-                LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
-                const int64_t firstLen = (curLen / 2 / 64) * 64;
-                for (int part = 0; part < 2; ++part) {
-                    const int64_t offset = part == 0 ? 0 : firstLen;
-                    const int64_t count = part == 0 ? firstLen : curLen - firstLen;
-                    LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
-                    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, true, true>>(
-                        (__ubuf__ T*)xLocal.GetPhyAddr() + offset, (__ubuf__ U*)outLocal.GetPhyAddr(),
-                        (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_, static_cast<uint32_t>(count), 0,
-                        vectorLength_);
-                    outQueueY_.EnQue(outLocal);
-                    CopyOutY(count, coreStart + i * ubFactor + offset);
-                }
-                inQueueX_.FreeTensor(xLocal);
-                splitTail = true;
-                continue;
-            }
-        }
         Compute(curLen);
         if (i >= OUTPUT_DELAY) {
             const int64_t prev = i - OUTPUT_DELAY;
@@ -1907,7 +1881,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
         }
     }
     const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
-    for (int64_t i = drainFrom; !splitTail && i < tileCount; ++i) {
+    for (int64_t i = drainFrom; i < tileCount; ++i) {
         const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
         CopyOutY(drainLen, coreStart + i * ubFactor);
     }
