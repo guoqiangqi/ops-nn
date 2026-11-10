@@ -9,6 +9,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 static const std::vector<ge::DataType> DataTypeXAndValues = {ge::DT_FLOAT16, ge::DT_FLOAT,  ge::DT_INT16, ge::DT_INT8,
@@ -49,10 +50,10 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "kth_value")
             .ExtendCfgInfo("opInterface.value", "kth_value");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        // ascend950 / ascend350 同属 DAV_3510，按架构统一注册
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
         this->AICore().AddConfig("ascend960pr", aicoreConfig);
-        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 

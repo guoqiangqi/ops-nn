@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "platform/platform_info.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
@@ -46,7 +47,7 @@ protected:
         ASSERT_EQ(
             fe::PlatformInfoManager::GeInstance().GetPlatformInfos("Ascend950DT_9574", platformInfo_, optionalInfo),
             ge::GRAPH_SUCCESS);
-        ASSERT_EQ(platform_.GetCurNpuArch(), NpuArch::DAV_3510);
+        ASSERT_EQ(platform_.GetCurNpuArch(), Ops::Base::DAV_3510);
         // Use the repository UT's -fno-access-control to scope the external API platform to this test.
         // GetInstance initialization may already have cached failure in a preceding suite.
         platform_ascendc::PlatformAscendCManager::platformInfo = &platform_;

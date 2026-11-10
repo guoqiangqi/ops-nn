@@ -9,6 +9,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 static const std::vector<ge::DataType> MedianDataTypes = {ge::DT_FLOAT16, ge::DT_FLOAT,  ge::DT_INT16, ge::DT_INT8,
@@ -46,10 +47,10 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "median")
             .ExtendCfgInfo("opInterface.value", "median");
-        this->AICore().AddConfig("ascend950", config);
+        // ascend950 / ascend350 同属 DAV_3510，按架构统一注册
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config);
         this->AICore().AddConfig("ascend960dt", config);
         this->AICore().AddConfig("ascend960pr", config);
-        this->AICore().AddConfig("ascend350", config);
     }
 };
 
