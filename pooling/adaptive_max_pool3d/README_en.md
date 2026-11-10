@@ -7,6 +7,8 @@ English | [简体中文](./README.md)
 | Product | Support |
 | ---- | :----:|
 |Ascend 950PR&950DT products|√|
+|Ascend 960DT products|√|
+|Ascend 350 products|√|
 |Atlas A3 products|√|
 |Atlas A2 products|√|
 |Atlas 200I/500 A2 inference products|×|
@@ -97,7 +99,7 @@ English | [简体中文](./README.md)
       <td>indices</td>
       <td>Output</td>
       <td>Denotes the index positions of the `y` elements in the input `x`. Its shape is consistent with the output parameter `y`.</td>
-      <td>INT32</td>
+      <td>INT32<br>INT64 (Ascend 950PR/950DT, 960DT, and 350 products only)</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -108,10 +110,10 @@ English | [简体中文](./README.md)
 
 Shape description:
 
-  - self.shape = (N, C, Din, Hin, Win)
+  - self.shape = (C, Din, Hin, Win) or (N, C, Din, Hin, Win)
   - outputSize = [Dout, Hout, Wout]
-  - outputOut.shape = (N, C, Dout, Hout, Wout)
-  - indicesOut.shape = (N, C, Dout, Hout, Wout)
+  - outputOut.shape = (C, Dout, Hout, Wout) or (N, C, Dout, Hout, Wout)
+  - indicesOut.shape = (C, Dout, Hout, Wout) or (N, C, Dout, Hout, Wout)
 
 ## Invocation Description
 

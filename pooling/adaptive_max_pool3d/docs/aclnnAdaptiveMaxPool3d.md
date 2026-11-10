@@ -5,6 +5,8 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
+- <term>Ascend 960DT系列产品</term>：支持
+- <term>Ascend 350系列产品</term>：支持
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
@@ -27,7 +29,7 @@
 
 - 计算公式：
   N（Batch）表示批量大小、C（Channels）表示特征图通道、D（Depth）表示特征图深度、H（Height）表示特征图高度、W（Width）表示特征图宽度。
-  对于输入self维度$[N,C,D,H,W]$，outputSize值为$[D_o,H_o,W_o]$的场景，其输出output维度为$[N,C,D_o,H_o,W_o]$，索引indices维度为$[N,C,D_o,H_o,W_o]$，相应tensor中每个元素$(l,m,n)$的计算公式如下：
+  对于输入self维度$[N,C,D,H,W]$，outputSize值为$[D_o,H_o,W_o]$的场景，其输出outputOut维度为$[N,C,D_o,H_o,W_o]$，索引indicesOut维度为$[N,C,D_o,H_o,W_o]$，相应tensor中每个元素$(l,m,n)$的计算公式如下。无Batch的4维输入$[C,D,H,W]$按$N=1$计算，outputOut和indicesOut的维度为$[C,D_o,H_o,W_o]$：
 
   $$
   D^{l}_{left} = \lfloor(l*D)/D_o\rfloor
@@ -176,6 +178,8 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
 
   <!-- end id7 -->
 
+  - `indicesOut`为INT64时，仅Ascend 950PR&950DT、Ascend 960DT、Ascend 350系列产品支持。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -270,10 +274,10 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
   - aclnnAdaptiveMaxPool3d默认确定性实现。
 
 - Shape描述：
-  - self.shape = (N, C, Din, Hin, Win)
+  - self.shape = (C, Din, Hin, Win) 或 (N, C, Din, Hin, Win)
   - outputSize = [Dout, Hout, Wout]
-  - outputOut.shape = (N, C, Dout, Hout, Wout)
-  - indicesOut.shape = (N, C, Dout, Hout, Wout)
+  - outputOut.shape = (C, Dout, Hout, Wout) 或 (N, C, Dout, Hout, Wout)
+  - indicesOut.shape = (C, Dout, Hout, Wout) 或 (N, C, Dout, Hout, Wout)
 
 ## 调用示例
 

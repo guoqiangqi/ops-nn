@@ -5,6 +5,8 @@
 | 产品 | 是否支持 |
 | ---- | :----:|
 |Ascend 950PR&950DT系列产品|√|
+|Ascend 960DT系列产品|√|
+|Ascend 350系列产品|√|
 |Atlas A3系列产品|√|
 |Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
@@ -95,7 +97,7 @@
       <td>indices</td>
       <td>输出</td>
       <td>表示`y`元素在输入`x`中的索引位置。shape与出参`y`的保持一致。</td>
-      <td>INT32</td>
+      <td>INT32<br>INT64（仅Ascend 950PR&950DT、960DT、350系列产品支持）</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -106,10 +108,10 @@
 
 Shape描述：
 
-  - self.shape = (N, C, Din, Hin, Win)
+  - self.shape = (C, Din, Hin, Win) 或 (N, C, Din, Hin, Win)
   - outputSize = [Dout, Hout, Wout]
-  - outputOut.shape = (N, C, Dout, Hout, Wout)
-  - indicesOut.shape = (N, C, Dout, Hout, Wout)
+  - outputOut.shape = (C, Dout, Hout, Wout) 或 (N, C, Dout, Hout, Wout)
+  - indicesOut.shape = (C, Dout, Hout, Wout) 或 (N, C, Dout, Hout, Wout)
 
 ## 调用说明
 
