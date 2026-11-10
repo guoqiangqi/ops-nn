@@ -2770,7 +2770,7 @@ static bool CheckDw1x1TransToMmBase(const ConvolutionBackwardInputTensor& inputT
 
 // fp32输入(降精度/HF32模式除外)时容易性能劣化, 不允许转matmul;
 // Ascend960(DAV_9201/9202)放开该拦截, 后续硬件迭代在此对soc单独判断
-static bool CheckDw1x1MmFp32Input(const ConvolutionBackwardInputTensor& inputTensor,
+static bool CheckDw1x1MmFp32Dtype(const ConvolutionBackwardInputTensor& inputTensor,
                                  const ConvolutionBackwardParams& params)
 {
     if (l0op::IsSocVersion960()) {
@@ -2828,7 +2828,7 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         return Dw1x1TransToMmMode::BATCH_1;
     }
     // fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外); Ascend960放开该拦截
-    if (!CheckDw1x1MmFp32Input(inputTensor, params)) {
+    if (!CheckDw1x1MmFp32Dtype(inputTensor, params)) {
         OP_LOGD("Dw1x1TransToMm return NONE: not support fp32 input");
         return Dw1x1TransToMmMode::NONE;
     }
