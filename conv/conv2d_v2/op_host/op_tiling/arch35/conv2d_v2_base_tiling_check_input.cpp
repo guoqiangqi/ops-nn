@@ -368,12 +368,12 @@ ge::graphStatus Conv2dBaseTiling::CheckOutputShape()
         return ge::GRAPH_FAILED;
     }
 
-    if (!CheckDim(oriShapeAttrInfo_.oriOutputW, MAX_OUT_SHAPE)) {
+    if (!CheckDim(oriShapeAttrInfo_.oriOutputW, MAX_OUT_W_SHAPE)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeType(), "y",
             VectorToString(GetOutputShapeVec(context_, OUTPUT_INDEX), IntToString<int64_t>).c_str(),
             FormatString("Shape[%zu] of this parameter must be within the range [%lu, %lu]",
-                         paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_W_IDX], 1, MAX_OUT_SHAPE)
+                         paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_W_IDX], 1, MAX_OUT_W_SHAPE)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
