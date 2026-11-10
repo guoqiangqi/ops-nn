@@ -27,10 +27,20 @@ static constexpr uint32_t OUTPUT_X_CLAMPED_LOSS_IDX = 3;
 static ge::graphStatus InferDataTypeForActsUlq(gert::InferDataTypeContext* context)
 {
     const ge::DataType dataDtype = context->GetInputDataType(INPUT_DATA_IDX);
-    context->SetOutputDataType(OUTPUT_IDX, dataDtype);
-    context->SetOutputDataType(OUTPUT_CLAMP_MIN_MASK_IDX, dataDtype);
-    context->SetOutputDataType(OUTPUT_CLAMP_MAX_MASK_IDX, dataDtype);
-    context->SetOutputDataType(OUTPUT_X_CLAMPED_LOSS_IDX, dataDtype);
+    OP_CHECK_IF(context->SetOutputDataType(OUTPUT_IDX, dataDtype) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ActsULQ: set output dtype of y failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context->SetOutputDataType(OUTPUT_X_CLAMPED_LOSS_IDX, dataDtype) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ActsULQ: set output dtype of x_clamped_loss failed"), return ge::GRAPH_FAILED);
+    // 掩码输出 dtype 合法域 = x dtype（缺省/预声明同值）或 bool；预声明的其他值归一化为 x dtype
+    const uint32_t maskIdx[2] = {OUTPUT_CLAMP_MIN_MASK_IDX, OUTPUT_CLAMP_MAX_MASK_IDX};
+    for (uint32_t i = 0; i < 2; i++) {
+        const ge::DataType maskDtype = context->GetOutputDataType(maskIdx[i]);
+        if (maskDtype == dataDtype || maskDtype == ge::DT_BOOL) {
+            continue;
+        }
+        OP_CHECK_IF(context->SetOutputDataType(maskIdx[i], dataDtype) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "ActsULQ: set output dtype of mask %u failed", i), return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
