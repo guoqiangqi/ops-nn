@@ -712,17 +712,14 @@ private:
         const uint32_t calcCount = static_cast<uint32_t>(Base::outputBufferSize_) / sizeof(TYPE_ORIG_X);
 
         LocalTensor<TYPE_ORIG_X> yLocal = Base::outputQue_.template AllocTensor<TYPE_ORIG_X>();
+        Duplicate(yLocal, TYPE_ORIG_X(0), calcCount);
+        PipeBarrier<PIPE_ALL>();
+
         if constexpr (IS_B64_DTYPE) {
-            // b64全标量路径: y清零走标量循环。实测向量Duplicate与标量散射存在V->S竞态
-            // (V_S事件同步实测无效), 多tile负载下延迟的向量清零会整体覆盖标量写入的梯度,
-            // 表现为整tile grad丢失; 标量清零与标量散射同pipe天然有序, 以正确性优先。
-            for (uint32_t zi = 0; zi < calcCount; ++zi) {
-                yLocal.SetValue(zi, TYPE_ORIG_X(0));
-            }
-            PipeBarrier<PIPE_ALL>();
-        } else {
-            Duplicate(yLocal, TYPE_ORIG_X(0), calcCount);
-            PipeBarrier<PIPE_ALL>();
+            // 前向标量写argmax对vector可见后才能gather
+            event_t eventSVToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+            SetFlag<HardEvent::S_V>(eventSVToV);
+            WaitFlag<HardEvent::S_V>(eventSVToV);
         }
 
         LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.template DeQue<TYPE_ORIG_X>();
@@ -733,12 +730,6 @@ private:
 
         if constexpr (IS_B64_DTYPE) {
             BackwardComputeInt64Scalar(yLocal, gradLocal, argmaxLocal);
-            // 标量写y后需S->MTE3同步: VECOUT队列EnQue按V->MTE3置事件, 标量写入对CopyOut(MTE3)
-            // 不可见, 多tile负载下CopyOut读到清零后的y导致整tile梯度丢失(与adaptive_max_pool3d
-            // 的NaNIndicesCopy同款S_MTE3模式)
-            event_t eventSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-            SetFlag<HardEvent::S_MTE3>(eventSToMTE3);
-            WaitFlag<HardEvent::S_MTE3>(eventSToMTE3);
         } else {
             BackwardComputeInt(yAddr, gradAddr, argmaxAddr);
         }
@@ -775,11 +766,6 @@ private:
         const uint16_t hArgmaxActual = static_cast<uint16_t>(Base::hArgmaxActual_);
         const uint16_t highAxisActual = static_cast<uint16_t>(Base::highAxisActual_);
 
-        int64_t dbgWriteCount = 0; // DEBUG
-        T1 dbgFirstYOff = 0;        // DEBUG
-        T1 dbgFirstVal = 0;         // DEBUG
-        int64_t dbgLastYOff = 0;   // DEBUG
-
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
             const int64_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxActual;
             const int64_t highGradOffset = highIdx * hArgmaxActual * wArgmaxAligned;
@@ -802,23 +788,9 @@ private:
                     const uint64_t acc = static_cast<uint64_t>(yLocal.GetValue(yOff)) +
                                         static_cast<uint64_t>(gradLocal.GetValue(gradOff));
                     yLocal.SetValue(yOff, static_cast<T1>(acc));
-                    // DEBUG: 首次写记录yOff
-                    if (dbgWriteCount == 0) {
-                        dbgFirstYOff = yOff;
-                        dbgFirstVal = static_cast<T1>(acc);
-                    }
-                    dbgWriteCount++;
-                    dbgLastYOff = yOff;
                 }
             }
         }
-        // DEBUG: 写后回读散射位置(行0安全区: hLocal 19+不覆盖)
-        yLocal.SetValue(0, static_cast<T1>(dbgWriteCount));
-        yLocal.SetValue(1, dbgFirstYOff);
-        yLocal.SetValue(2, dbgFirstVal);
-        yLocal.SetValue(3, dbgLastYOff);
-        yLocal.SetValue(4, yLocal.GetValue(dbgFirstYOff));
-        yLocal.SetValue(5, yLocal.GetValue(dbgLastYOff));
     }
 
     /*
