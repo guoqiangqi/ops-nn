@@ -20,8 +20,16 @@
 - 计算公式：
 
   $$
-  out=GELU(self)=self × Φ(self)=0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+  out=GELU(self)=self × Φ(self)=0.5 * self * (1 + erf(self / \sqrt{2}))
   $$
+
+  其中 Φ(self) 为标准正态分布的累积分布函数（上式为 erf 精确定义）。本算子 kernel 实际采用 tanh 近似实现：
+
+  $$
+  out \approx 0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+  $$
+
+  tanh 近似式与上述 erf 精确定义并不严格相等（存在系统性偏差，|x|≈2~3 处最大、约 3e-4 量级），使用时请注意区分。
 
 ## 参数说明
 
