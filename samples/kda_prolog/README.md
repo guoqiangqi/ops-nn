@@ -1,6 +1,6 @@
 # KDA Prolog
 
-面向 Prefill 的投影与向量计算融合算子。输入 hidden states、投影权重和 Conv cache，输出可直接供 prepared FlashKDA 使用的 Q/K/V、gate 前缀和 beta，并更新 Conv cache。
+面向 Prefill 的投影与向量计算融合算子。输入 hidden states、投影权重和 Conv cache，输出Q/K/V、gate 前缀和 beta，并更新 Conv cache。
 
 ## 计算过程
 
@@ -72,37 +72,13 @@ kda_prolog(
 
 返回 `(q, k, v, g_cumsum, beta, conv_state)`：BSH 输入对应 Q/K/V/g 的 BSND 形状 `[B,S,N,D]`，packed 输入对应 TND `[T,N,D]`；beta 分别为 `[B,S,N]` 和 `[T,N]`。最后一项与传入的 Conv cache 为同一张量。
 
-## 与 FlashKDA 串接
-
-```python
-from kda_prolog.kda_prolog import kda_prolog
-from kda_prolog.kda_prolog_metadata import kda_prolog_metadata
-from flash_kda.flash_kda_prepared import (
-    flash_kda_prepared,
-    flash_kda_prepared_metadata,
-)
-
-metadata = kda_prolog_metadata(x, wqkv, conv_state, cache_indices=indices,
-                              has_initial_state=has_initial)
-q, k, v, g_cumsum, beta, conv_state = kda_prolog(
-    x, wqkv, wa, wb, wbeta, conv_weight, conv_state, A_log, dt_bias,
-    lower_bound, metadata,
-)
-attention_metadata = flash_kda_prepared_metadata(q, v, initial_state, "BSND")
-out, final_state = flash_kda_prepared(
-    q, k, v, g_cumsum, beta, 128**-0.5, initial_state, "BSND", attention_metadata,
-)
-```
-
-prepared 入口使用 staged FlashKDA，跳过已经完成的 Q/K 归一化、gate 激活/cumsum 和 beta sigmoid。原始 `flash_kda` 接口仍接收未处理的 BF16 输入；Prolog 的输出应配合上述 prepared 入口，避免重复处理。
-
 ## 精度验证
 
 ```bash
 pytest -q test/kda_prolog/test_kda_prolog.py
 ```
 
-独立参考保留 Recipe 的 BF16 投影/Conv 边界，以 FP32 计算卷积、归一化、激活和分块前缀和；使用 FlashKDA 相同的 `atol=rtol=5e-3`。验证覆盖非零历史、长 Conv cache、M 尾块、奇数 head、packed 空序列，以及串接 FlashKDA 后的输出和末态。
+独立参考保留 Recipe 的 BF16 投影/Conv 边界，以 FP32 计算卷积、归一化、激活和分块前缀和；使用 FlashKDA 相同的 `atol=rtol=5e-3`。验证覆盖非零历史、长 Conv cache、M 尾块、奇数 head、packed 空序列。
 
 ## 性能
 
@@ -121,4 +97,4 @@ Ascend 950，36 AIC / 72 AIV，DSL 0.8.0。输入和权重为连续 ND BF16，�
 
 独立投影列只执行相同输入上的 QKV、Fa、Fb 和 beta 四个原生 GEMM，用于观察与投影链路的差距。N12 两组 Prolog 比该参考多约 14.5%；N96 仍有约 35%～42% 的差距，其在 Cube 调度、搬运和 Vector 中的分摊需要进一步测量。
 
-四个完整场景的六项输出均满足原精度阈值：Q/K 最大绝对误差不超过 0.00390625，gate 前缀不超过 2.29e-5，V、beta 与 Conv cache 与本轮小算子基线逐元素一致。25 个 NPU 精度用例及 3 个原 FlashKDA staged 回归用例通过。
+四个完整场景的六项输出均满足原精度阈值：Q/K 最大绝对误差不超过 0.00390625，gate 前缀不超过 2.29e-5，V、beta 与 Conv cache 与本轮小算子基线逐元素一致。独立 Prolog 精度用例及原 FlashKDA staged 回归用例通过。

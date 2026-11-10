@@ -130,33 +130,6 @@ def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, len
                                    msg=lambda msg: f'{name}: {msg}')
 
 
-def test_prepared_flash_kda_preserves_output_and_final_state():
-    pytest.importorskip('torch_npu')
-    if not torch.npu.is_available():
-        pytest.skip('Ascend NPU is unavailable')
-    inputs = make_inputs(1, 129, 6).to('npu')
-    q, k, v, g, beta, _ = call(inputs)
-    consumer = load_sample('flash_kda/flash_kda_prepared.py')
-    initial = torch.randn(1, 6, D, D, dtype=torch.float32, device='npu') * .1
-    metadata = consumer.flash_kda_prepared_metadata(q, v, initial, 'BSND')
-    output, final = consumer.flash_kda_prepared(q, k, v, g, beta, D**-0.5, initial, 'BSND', metadata)
-    # Recurrence is independent of FlashKDA's inverse/tiling implementation.
-    q_cpu, k_cpu, v_cpu, g_cpu, beta_cpu = (t.cpu().float() for t in (q, k, v, g, beta))
-    # Public FlashKDA state is [Dv,Dk]; the scalar recurrence below uses [Dk,Dv].
-    state = initial.cpu().transpose(-1, -2).contiguous()
-    expected = torch.empty_like(q_cpu)
-    for token in range(q.shape[1]):
-        current = g_cpu[:, token]
-        gate = current if token % C == 0 else current - g_cpu[:, token - 1]
-        state = state * gate.exp().unsqueeze(-1)
-        prediction = (state * k_cpu[:, token].unsqueeze(-1)).sum(-2)
-        delta = beta_cpu[:, token].unsqueeze(-1) * (v_cpu[:, token] - prediction)
-        state = state + k_cpu[:, token].unsqueeze(-1) * delta.unsqueeze(-2)
-        expected[:, token] = (state * q_cpu[:, token].unsqueeze(-1)).sum(-2) * D**-0.5
-    torch.testing.assert_close(output.cpu().float(), expected, atol=TOL, rtol=TOL)
-    torch.testing.assert_close(final.cpu(), state.transpose(-1, -2).contiguous(), atol=TOL, rtol=TOL)
-
-
 @pytest.mark.parametrize('sequence,cache_length', [(1, 5), (2, 11), (7, 11), (129, 5)])
 @pytest.mark.parametrize('initial', [False, True])
 def test_prolog_updates_native_conv_cache_window(sequence, cache_length, initial):

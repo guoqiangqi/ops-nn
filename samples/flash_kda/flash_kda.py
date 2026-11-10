@@ -199,7 +199,7 @@ def _sequence_spec(dtype, physical_batches, length, heads, width, stride_prefix)
     )
 
 
-def _compile_staged_entry(entry, prepared_inputs=False):
+def _compile_staged_entry(entry):
     """Share the tensor contract while compiling each named AICore entry separately."""
     physical_batches = cannbotdsl.Dim("P")
     storage_length = cannbotdsl.Dim("L")
@@ -214,12 +214,11 @@ def _compile_staged_entry(entry, prepared_inputs=False):
     fake = cannbotdsl.TensorSpec
     qk_spec = _sequence_spec(dtypes.bfloat16, physical_batches, storage_length, n_qk, SUPPORTED_HEAD_DIM, "QK")
     v_spec = _sequence_spec(dtypes.bfloat16, physical_batches, storage_length, n_v, SUPPORTED_HEAD_DIM, "V")
-    beta_spec = _sequence_spec(dtypes.float32 if prepared_inputs else dtypes.bfloat16, physical_batches, storage_length, n_v, 1, "BETA")
-    gate_spec = _sequence_spec(dtypes.float32, physical_batches, storage_length, n_v, SUPPORTED_HEAD_DIM, "GATE") if prepared_inputs else v_spec
+    beta_spec = _sequence_spec(dtypes.bfloat16, physical_batches, storage_length, n_v, 1, "BETA")
     output_spec = _sequence_spec(dtypes.bfloat16, physical_batches, output_length, n_v, SUPPORTED_HEAD_DIM, "OUT")
     state_spec = fake((batch, n_v, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), dtypes.float32)
     return cannbotdsl.compile(
-        entry().run, qk_spec, v_spec, qk_spec, beta_spec, gate_spec, fake((core_num, 2, 2, CHUNK_SIZE), dtypes.float32),
+        entry().run, qk_spec, v_spec, qk_spec, beta_spec, v_spec, fake((core_num, 2, 2, CHUNK_SIZE), dtypes.float32),
         fake((n_v,), dtypes.float32), fake((n_v, SUPPORTED_HEAD_DIM), dtypes.float32),
         fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), fake((gamma_rows, 1), dtypes.float32),
         fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16),
@@ -259,7 +258,6 @@ def _flash_kda_impl(
     metadata: torch.Tensor,
     *,
     internal_template: int = 0,
-    prepared_inputs: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Validate and prepare all inference layouts, then launch the selected native entry."""
     assert layout_qkv in ("TND", "BNSD", "BSND"), (
@@ -351,9 +349,9 @@ def _flash_kda_impl(
     )
     assert n_v % n_qk == 0, f"GQA requires Nv % Nqk == 0, got Nv={n_v}, Nqk={n_qk}"
     assert storage_length > 0, "storage sequence length must be positive"
-    assert q.dtype == k.dtype == v.dtype == torch.bfloat16, "q/k/v must be bf16"
-    gate_dtype = torch.float32 if prepared_inputs else torch.bfloat16
-    assert g.dtype == beta.dtype == gate_dtype, "g/beta dtype does not match the explicit input mode"
+    assert q.dtype == k.dtype == v.dtype == g.dtype == beta.dtype == torch.bfloat16, (
+        "q/k/v/g/beta must be bf16"
+    )
     assert initial_state.dtype == torch.float32, "initial_state must be fp32"
     assert A_log.dtype == torch.float32 and A_log.shape == (n_v,), (
         f"A_log must be fp32 with shape ({n_v},)"
@@ -384,12 +382,7 @@ def _flash_kda_impl(
     assert internal_template in (0, TEMPLATE_STAGED, TEMPLATE_PERSISTENT), (
         "invalid internal template"
     )
-    if prepared_inputs:
-        from .flash_kda_prepared import _compile_flash_kda_prepared
-        assert internal_template == TEMPLATE_STAGED, "prepared inputs require staged metadata"
-        core_num = staged_device_block_num(q)
-        compile_entry = _compile_flash_kda_prepared
-    elif internal_template == TEMPLATE_STAGED:
+    if internal_template == TEMPLATE_STAGED:
         core_num = staged_device_block_num(q)
         compile_entry = compile_staged_kernel
     elif internal_template == TEMPLATE_PERSISTENT:

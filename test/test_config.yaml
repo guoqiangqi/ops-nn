@@ -98,7 +98,6 @@ kda_prolog:
   module: True
   src:
     - samples/kda_prolog
-    - samples/flash_kda
     - test/kda_prolog
   options:
     - kda_prolog
