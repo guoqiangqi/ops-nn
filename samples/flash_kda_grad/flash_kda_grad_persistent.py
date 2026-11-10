@@ -258,8 +258,8 @@ class StageTwoTrack:
         with vf(mode="simd"):
             full = create_mask(pattern="all")
             packed, _ = update_mask(D_HALF, elem_bits=16)
-            nz_stride = self.state_nz.physical_stride[0]
-            saved_stride = self.saved_nz.physical_stride[0]
+            nz_stride = self.state_nz.physical_layout.stride[0]
+            saved_stride = self.saved_nz.physical_layout.stride[0]
             total = vdups(0.0, dtypes.float32, mask=full)
             for row in range(VALUE_DIM):
                 value = vload(self.state, row * D_HALF)
@@ -883,7 +883,7 @@ class StageTwoPersistentState:
             for key in range(0, KEY_DIM, D_HALF):
                 decay = vexp(vload(self.gate_last, key), mask=mask)
                 for value in drange(self.live_rows):
-                    offset = value * self.state_gradient.physical_stride[0] + key
+                    offset = value * self.state_gradient.physical_layout.stride[0] + key
                     state = vmul(vload(self.state_gradient, offset), decay, mask=mask)
                     output = vmuls(
                         vload(self.output_state_gradient, offset), self.scale, mask=mask
@@ -1028,10 +1028,10 @@ class StageTwoPersistentState:
             direct = 0
             if (
                 valid_rows == CHUNK_SIZE
-                and kg_source.physical_stride[-1] == 1
-                and w_source.physical_stride[-1] == 1
-                and matrix_source.physical_stride[-1] == 1
-                and output_source.physical_stride[-1] == 1
+                and kg_source.physical_layout.stride[-1] == 1
+                and w_source.physical_layout.stride[-1] == 1
+                and matrix_source.physical_layout.stride[-1] == 1
+                and output_source.physical_layout.stride[-1] == 1
             ):
                 direct = 1
             kg_tile = tile_slice(
@@ -1460,7 +1460,7 @@ def _finish_full_track_chunk(
     )
     diagonal_ready = 1
     if get_subblock_id() == 0:
-        if beta_source.physical_stride[-2] == 1:
+        if beta_source.physical_layout.stride[-2] == 1:
             vector.load_contiguous_beta_chunk(
                 beta_source, raw_row_start, gm_beta, scratch_chunk
             )
@@ -1578,7 +1578,7 @@ def _finish_full_track_chunk(
     # ValueBetaEpilogue wrote the final dV tile directly.
     if get_subblock_id() == 0:
         beta_output_rows = valid_rows
-        if beta_output_rows == CHUNK_SIZE and beta_destination.physical_stride[-2] == 1:
+        if beta_output_rows == CHUNK_SIZE and beta_destination.physical_layout.stride[-2] == 1:
             vector.store_contiguous_beta_chunk(
                 gm_d_beta, scratch_chunk, beta_destination, raw_row_start
             )

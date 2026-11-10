@@ -17,6 +17,7 @@ operators:
   - flash_mla_with_kvcache
   - attn_prologue
   - flash_kda
+  - flash_kda_dev
   - flash_kda_fwd
   - flash_kda_cp_preprocess
   - flash_kda_cp_main
@@ -49,7 +50,8 @@ operators:
   - mega_recurrent_kda_replayssm
   - commit_recurrent_kda_replayssm
   - quant_mla_prolog
-  - mla_prolog
+  - quant_mla_prolog1
+  - mla_prolog_v4
   - gather_v2
   - scatter_elements
   - reduce_scatter
@@ -57,4 +59,5 @@ operators:
   - moonep
   - sparse_flash_mla
   - sparse_flash_mla_metadata
+  - kv_quant_sparse_flash_attention
   - dynamic_mx_quant_sr

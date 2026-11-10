@@ -9,12 +9,13 @@
 """FlashKDA backward unit, integration and reference checks.
 
 Run from the repository root:
-    python -m pytest test/flash_kda_grad/ut/test_flash_kda_grad_ut.py
-    python -m pytest test/flash_kda_grad/ut/test_flash_kda_grad_ut.py --whitebox
+    python -m pytest -o markers=whitebox -m 'not whitebox' test/flash_kda_grad/ut/test_flash_kda_grad_ut.py
+    python -m pytest -o markers=whitebox test/flash_kda_grad/ut/test_flash_kda_grad_ut.py
 
 This module contains reference formulas, cache construction, precision helpers,
 test cases and fixtures. The npu, ascendc_toolchain, whitebox and slow markers
-keep their original meaning. Direct execution also supports --profile and
+keep their original meaning. Selection uses pytest's native -m option; without
+-m, every case is collected. Direct execution also supports --profile and
 --compare-bin; use this file path for both CLI entry points.
 """
 

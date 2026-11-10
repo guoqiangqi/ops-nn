@@ -46,13 +46,13 @@ ignore:
   - scripts/run_codespell.sh
   - test/test_config.yaml
 
-mla_prolog:
+mla_prolog_v4:
   module: True
   src:
-    - samples/mla_prolog
-    - test/mla_prolog
+    - samples/mla_prolog_v4
+    - test/mla_prolog_v4
   options:
-    - mla_prolog
+    - mla_prolog_v4
 
 add:
   module: True
@@ -93,6 +93,14 @@ attn_prologue:
     - test/attn_prologue
   options:
     - attn_prologue
+
+kda_prolog:
+  module: True
+  src:
+    - samples/kda_prolog
+    - test/kda_prolog
+  options:
+    - kda_prolog
 
 flash_kda:
   module: True
@@ -190,6 +198,14 @@ quant_mla_prolog:
     - test/quant_mla_prolog
   options:
     - quant_mla_prolog
+
+quant_mla_prolog1:
+  module: True
+  src:
+    - samples/quant_mla_prolog1
+    - test/quant_mla_prolog1
+  options:
+    - quant_mla_prolog1
 
 # 文件级路由：matmul/matmul 与 matmul/quant_matmul 目录内混有尚未适配
 # cannbotdsl 0.6.0 接口的存量样例，新增样例按精确文件路径触发各自的

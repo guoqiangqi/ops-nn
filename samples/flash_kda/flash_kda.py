@@ -9,7 +9,7 @@
 # fmt: off
 # Keep compact call argument groups consistent with the original FlashKDA samples.
 
-"""FlashKDA public entry with metadata-selected staged/persistent device templates."""
+"""FlashKDA public entry with metadata-selected staged, persistent and warped device templates."""
 
 __all__ = ["FlashKDA", "clear_caches", "flash_kda", "flash_kda_kernel"]
 
@@ -37,6 +37,7 @@ from .flash_kda_metadata import (
     MAX_AIC_CORES,
     STATUS_OK,
     TEMPLATE_PERSISTENT,
+    TEMPLATE_WARPED,
     TEMPLATE_STAGED,
     WORKSPACE_SLOTS,
 )
@@ -45,6 +46,7 @@ from .flash_kda_staged import (
     allocate_qk_exchange_workspace,
     allocate_stage1_workspace,
     run_staged_flash_kda,
+    run_warped_flash_kda,
     _compile_flash_kda as compile_staged_kernel,
     _device_block_num as staged_device_block_num,
 )
@@ -126,12 +128,20 @@ class flash_kda_kernel:
             and (
                 gm_metadata[HEADER_TEMPLATE] == TEMPLATE_STAGED
                 or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT
+                or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_WARPED
             )
         ):
             selected_template = gm_metadata[HEADER_TEMPLATE]
             if selected_template == TEMPLATE_STAGED:
                 onchip_rewind(reset_sync_id=True)
                 run_staged_flash_kda(
+                    gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma,
+                    gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata,
+                    scale_value, lower_bound,
+                )
+            elif selected_template == TEMPLATE_WARPED:
+                onchip_rewind(reset_sync_id=True)
+                run_warped_flash_kda(
                     gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma,
                     gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata,
                     scale_value, lower_bound,

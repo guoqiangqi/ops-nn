@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 try:
     import tomllib
@@ -49,14 +50,26 @@ _SOURCE_INDEX: dict[str, Path] | None = None
 def source_index() -> dict[str, Path]:
     """Map each sample module's basename to its path.
 
-    Filenames double as module names once flattened, so two samples sharing a
-    basename would silently shadow each other.
+    Prefer an operator's own directory over a development copy with the same
+    filenames (flash_kda/flash_kda*.py versus flash_kda_dev/flash_kda*.py).
+    Other basename collisions remain errors instead of silently shadowing code.
     """
     global _SOURCE_INDEX
     if _SOURCE_INDEX is None:
         index: dict[str, Path] = {}
         for path in sorted(OPS_ROOT.rglob("*.py")):
+            if path.name == "__init__.py":
+                continue
             if path.name in index:
+                previous = index[path.name]
+                candidates = [
+                    candidate for candidate in (previous, path)
+                    if candidate.stem == candidate.parent.name
+                    or candidate.stem.startswith(candidate.parent.name + "_")
+                ]
+                if len(candidates) == 1:
+                    index[path.name] = candidates[0]
+                    continue
                 raise ValueError(
                     f"ambiguous sample module {path.name!r}: "
                     f"{index[path.name]} and {path} both flatten to that name"
@@ -352,6 +365,148 @@ def publish(final: Path, destination: Path, work: Path) -> None:
     shutil.move(final, destination)
 
 
+# MC2 communication resources accompany the standard Native publication.
+import hashlib
+import importlib.metadata
+import json
+
+_mc2_KERNEL_VARIANTS = ('tp8_mb8_single_mc2',)
+
+_mc2_SOURCE_MODULE = 'mega_recurrent_kda_replayssm_mc2.py'
+
+def _mc2_sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+def _mc2_toolkit_directory():
+    """Resolve only configured CANN roots; do not probe a device or a system install."""
+    for name in ('MC2_CANN_ROOT', 'ASCEND_HOME_PATH', 'ASCEND_TOOLKIT_HOME', 'CANN_HOME'):
+        value = os.environ.get(name)
+        if not value:
+            continue
+        configured = Path(value).resolve()
+        for candidate in (configured, configured.parent):
+            if (candidate / 'include').is_dir() and (candidate / 'lib64').is_dir():
+                return candidate
+    raise RuntimeError('Set MC2_CANN_ROOT to the personal CANN toolkit used for this build')
+
+def _stage_mc2_communication(source, staged_ops):
+    source, staged_ops = (Path(source), Path(staged_ops))
+    tree = ast.parse((source / _mc2_SOURCE_MODULE).read_text(encoding='utf-8'))
+    expected = next((ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign) and any((isinstance(target, ast.Name) and target.id == 'DSL_VERSION' for target in node.targets))))
+    installed = importlib.metadata.version('cannbot-dsl')
+    if installed.split('+')[0] != expected:
+        raise RuntimeError(f'MC2 sources require DSL {expected}; builder loaded {installed}')
+    native_root = staged_ops / '_native'
+    manifest = native_root / 'manifest.json'
+    inventory = native_root / 'operators/mega_recurrent_kda_replayssm_mc2/operator.json'
+    operator = json.loads(inventory.read_text())
+    if len(operator['variants']) != len(_mc2_KERNEL_VARIANTS):
+        raise RuntimeError('MC2 Native publication must contain exactly the scoped TP8/B8 entry')
+    destination = staged_ops / '_mc2'
+    resources = staged_ops / '_mc2_sources'
+    if destination.exists() or resources.exists():
+        raise FileExistsError('Keep MC2 package staging fresh')
+    destination.mkdir()
+    resources.mkdir()
+    toolkit = _mc2_toolkit_directory()
+    includes = [
+        toolkit / name
+        for name in (
+            'include',
+            'include/hcomm',
+            'include/hccl',
+            'include/hcomm/ccu',
+        )
+    ]
+    includes.extend(sorted(toolkit.glob('*-linux/pkg_inc/hcomm/ccu')))
+    receipt = dict(dsl_version=installed, native_manifest_sha256=_mc2_sha(manifest), kernels=[], CCU_libraries=[], hardware_acceptance_claimed=False)
+    for name in _mc2_KERNEL_VARIANTS:
+        path = staged_ops / _mc2_SOURCE_MODULE
+        if _mc2_sha(path) != _mc2_sha(source / path.name):
+            raise RuntimeError('Staged MC2 Python source changed: ' + path.name)
+        receipt['kernels'].append(dict(source=path.name, variant=name, source_sha256=_mc2_sha(path), registered_native=True))
+    choices = [(28, 1, 'chunk-major')]
+    for fanout, chunk, layout in choices:
+        original = source / 'mega_recurrent_kda_replayssm_mc2.cpp'
+        copied = resources / original.name
+        if not copied.exists():
+            shutil.copy2(original, copied)
+        binary = destination / (original.stem + f'_c{chunk}_f{fanout}.so')
+        command = ['g++', '-std=c++17', '-O2', '-shared', '-fPIC', f'-DMC2_FANOUT={fanout}', f'-DMC2_CHUNK_ROWS={chunk}', str(original)]
+        command += [f'-I{path}' for path in includes if path.is_dir()]
+        command += [f"-L{toolkit / 'lib64'}", '-Wl,--no-as-needed', '-lhccl', '-lhcomm', '-lascendcl', f"-Wl,-rpath,{toolkit / 'lib64'}", '-o', str(binary)]
+        subprocess.run(command, check=True)
+        receipt['CCU_libraries'].append(dict(source=copied.relative_to(staged_ops).as_posix(), source_sha256=_mc2_sha(copied), binary=binary.name, binary_sha256=_mc2_sha(binary), fanout=fanout, local_chunk=chunk, layout=layout))
+    tuner = source / 'tuner/mc2_ccu_ms_tuner.cpp'
+    header = tuner.with_name('hccl_tuner_plugin.h')
+    (resources / 'tuner').mkdir()
+    for path in (tuner, header):
+        shutil.copy2(path, resources / 'tuner' / path.name)
+    binary = destination / 'libmc2_ccu_ms_tuner.so'
+    subprocess.run(['g++', '-std=c++17', '-O2', '-shared', '-fPIC', f'-I{tuner.parent}', f"-I{toolkit / 'include'}", str(tuner), '-o', str(binary)], check=True)
+    receipt['tuner'] = dict(source='_mc2_sources/tuner/' + tuner.name, source_sha256=_mc2_sha(tuner), header='_mc2_sources/tuner/' + header.name, header_sha256=_mc2_sha(header), binary=binary.name, binary_sha256=_mc2_sha(binary))
+    (destination / 'communication_receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
+    print('MC2_STANDARD_NATIVE_COMMUNICATION_PACKAGE_STAGED', installed, flush=True)
+
+
+def validate_mc2_package(staged_ops: Path) -> None:
+    """Validate generated resources before a wheel is allowed to publish."""
+    staged_ops = Path(staged_ops)
+    receipt_path = staged_ops / '_mc2' / 'communication_receipt.json'
+    if not receipt_path.is_file():
+        raise RuntimeError(f'MC2 communication receipt missing: {receipt_path}')
+    receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+
+    def checked_file(relative, expected):
+        relative = str(relative)
+        parts = relative.split('/')
+        if '\\' in relative or ':' in relative or any(p in ('', '.', '..') for p in parts):
+            raise RuntimeError(f'Unsafe MC2 resource path: {relative!r}')
+        resource = staged_ops.joinpath(*parts)
+        if not resource.is_file() or _mc2_sha(resource) != expected:
+            raise RuntimeError(f'MC2 resource missing or checksum mismatch: {relative}')
+
+    checked_file('_native/manifest.json', receipt['native_manifest_sha256'])
+    kernels = receipt['kernels']
+    if {row['variant'] for row in kernels} != set(_mc2_KERNEL_VARIANTS) or len(kernels) != len(_mc2_KERNEL_VARIANTS):
+        raise RuntimeError('MC2 communication receipt has an unexpected Native variant set')
+    for row in kernels:
+        if row['source'] != _mc2_SOURCE_MODULE:
+            raise RuntimeError('MC2 receipt refers to an unexpected operator source')
+        checked_file(row['source'], row['source_sha256'])
+    libraries = receipt['CCU_libraries']
+    if len(libraries) != 1 or (libraries[0]['fanout'], libraries[0]['local_chunk'], libraries[0]['layout']) != (28, 1, 'chunk-major'):
+        raise RuntimeError('MC2 communication receipt has an unexpected CCU configuration')
+    for row in libraries:
+        checked_file(row['source'], row['source_sha256'])
+        checked_file('_mc2/' + row['binary'], row['binary_sha256'])
+    tuner = receipt['tuner']
+    for key in ('source', 'header'):
+        checked_file(tuner[key], tuner[key + '_sha256'])
+    checked_file('_mc2/' + tuner['binary'], tuner['binary_sha256'])
+
+
+def verify_wheel_contents(wheels: Path, staged_ops: Path, selected: list[str]) -> None:
+    """Check actual ZIP payloads, not only setuptools package-data patterns."""
+    if ('mega_recurrent_kda_replayssm_mc2' in selected
+            or (Path(staged_ops) / _mc2_SOURCE_MODULE).is_file()):
+        validate_mc2_package(staged_ops)
+    artifacts = list(Path(wheels).glob('*.whl'))
+    if len(artifacts) != 1:
+        raise RuntimeError(f'Expected exactly one newly built wheel; found {len(artifacts)}')
+    with zipfile.ZipFile(artifacts[0]) as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise RuntimeError('Wheel contains duplicate ZIP entries')
+        for resource in sorted(Path(staged_ops).rglob('*')):
+            if not resource.is_file() or '__pycache__' in resource.parts:
+                continue
+            member = 'ops/' + resource.relative_to(staged_ops).as_posix()
+            if member not in names or archive.read(member) != resource.read_bytes():
+                raise RuntimeError(f'Wheel resource missing or changed: {member}')
+    print('WHEEL_STAGED_RESOURCE_BYTES_VERIFIED', artifacts[0].name, flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
@@ -362,6 +517,9 @@ def main(argv: list[str] | None = None) -> int:
         selected, selection_path = choose_operators(args, operators, groups)
     except ValueError as error:
         raise SystemExit(f"configuration error: {error}") from error
+
+    if "mega_recurrent_kda_replayssm_mc2" in selected and args.target != "dav-3510":
+        raise SystemExit("TP8/B8 MC2 requires --target dav-3510 (Ascend 950)")
 
     output_root = args.output_root.resolve()
     work_root = args.work_root.resolve()
@@ -383,8 +541,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from cannbotdsl.aot import build
 
-    with tempfile.TemporaryDirectory(prefix="native-build-", dir=work) as temp:
-        stage = Path(temp)
+    # Keep partial Native outputs and compiler diagnostics when a build fails.
+    stage = Path(tempfile.mkdtemp(prefix="native-build-", dir=work))
+    try:
         # Flatten the per-operator sample directories. The collector imports
         # modules by filename, and the samples' sibling imports resolve against
         # this directory; the staged wheel ships the same set.
@@ -405,6 +564,10 @@ def main(argv: list[str] | None = None) -> int:
             output=final / "native",
         )
         shutil.copytree(exported, package / "src" / "ops" / "_native")
+        if "mega_recurrent_kda_replayssm_mc2" in selected:
+            _stage_mc2_communication(OPS_ROOT / "mega_recurrent_kda_replayssm_mc2",
+                                     package / "src" / "ops")
+            validate_mc2_package(package / "src" / "ops")
         build_aicpu_metadata(
             selected, final / "aicpu", stage / "aicpu-work", args.target
         )
@@ -426,7 +589,10 @@ def main(argv: list[str] | None = None) -> int:
             check=True,
             cwd=stage,
         )
+        verify_wheel_contents(final / "wheels", package / "src" / "ops", selected)
         publish(final, output, work)
+    finally:
+        print(f"Build staging retained: {stage}", flush=True)
 
     print(f"Selection: {', '.join(selected)}")
     print(f"Final binaries: {output / 'native'}")

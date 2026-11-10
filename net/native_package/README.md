@@ -18,7 +18,7 @@ ds41 = ["mqsmla", "qli", "qsli"]
 
 **算子用到的辅助模块必须一并列在它的文件数组里**（例如 `matmul_streamk = ["matmul_streamk.py", "_sample_raw_vf.py", "device_properties.py"]`）。漏列会导致打出的 wheel 内缺模块，装载后 import 失败。
 
-采样文件的基名必须唯一：扁平化后文件名即模块名，重名会被构建脚本直接拒绝。
+扁平化后文件名即模块名。正式算子目录与开发副本同名时，优先选择文件名所属的正式目录（如 `flash_kda/flash_kda*.py`），避免误打包 `flash_kda_dev` 副本；其他无法唯一消歧的重名仍被拒绝。
 
 ## 构建命令
 
@@ -34,14 +34,19 @@ ds41 = ["mqsmla", "qli", "qsli"]
 # 编译并打包一个已登记组
 ./run-build.sh --group ds41
 
+# K3 包含 Commit、原版 ReplaySSM 和 TP8/B8 MC2（连同 CCU-MS 与 tuner 资源）
+./run-build.sh --group k3 --target dav-3510
+
 # 编译并打包单个算子
 ./run-build.sh --operator mqsmla
+# 只编译 MC2（包含它必需的 CCU、tuner 和清单），不编译整个 K3 组
+./run-build.sh --operator mega_recurrent_kda_replayssm_mc2 --target dav-3510
 # 也可以传源文件名
 ./run-build.sh --operator mixed_quant_sparse_flash_mla.py
 
 ```
 
-默认目标是 `dav-3510`，可通过 `--target dav-2201` 切换。`run-build.sh` 会优先选择 `net/` 下修改时间最新的 `cannbotdsl-*.whl`。也可设置 `CANNBOTDSL_WHEEL=/path/to/cannbotdsl.whl` 指定版本；如果使用 run-branch 构建目录，可设置 `CANNBOTDSL_ROOT=/path/to/cannbot-dsl`。设置 `CANNBOTDSL_ROOT` 时从 `build/run/payload/` 查找。需要包含 `cannbotdsl.aot.export/build/register_directory` 的 0.7.0 wheel，无需独立 OpKit。
+默认目标是 `dav-3510`。包含 MC2 的 K3、tp8_mc2 与全量选择要求 Ascend 950，其他组可通过 `--target dav-2201` 切换。`run-build.sh` 会优先选择 `net/` 下修改时间最新的 `cannbotdsl-*.whl`。也可设置 `CANNBOTDSL_WHEEL=/path/to/cannbotdsl.whl` 指定版本；如果使用 run-branch 构建目录，可设置 `CANNBOTDSL_ROOT=/path/to/cannbot-dsl`。设置 `CANNBOTDSL_ROOT` 时从 `build/run/payload/` 查找。需要包含 `cannbotdsl.aot.export/build/register_directory` 的 0.8.0 wheel，无需独立 OpKit。
 
 构建前请设置 `CANN_ENV=/path/to/set_env.sh`，脚本也会尝试发现常见的 `$HOME/Ascend` 安装路径。
 
@@ -83,4 +88,14 @@ export CANNBOTDSL_WHEEL=/path/to/cannbotdsl-0.8.0-cp312-cp312-manylinux_2_28_x86
 ./run-build.sh --group ds41
 ```
 
+K3 的 MC2 使用 DSL 0.8.0 和 Ascend 950，当前支持 TP8、每 rank B8（AG 后 B64）、S8/N12/D128/H7168。构建时通过 `MC2_CANN_ROOT` 指定配套 Toolkit；除 Native 外，构建器自动将 CCU 库、严格 CCU-MS tuner 及完整性元数据装入同一个 wheel。无需另跑 `--group tp8_mc2`；该小组仍可用于只构建 MC2 和原版 ReplaySSM 对照。K3 wheel 位于 `output/groups/k3/wheels/`。
+
+构建结束前会打开实际 wheel，逐字节核对 staging 中的所有源码、Native、CCU、tuner 和清单资源。缺少 `_mc2/communication_receipt.json`、源文件或二进制哈希不符时构建失败，不发布不完整 wheel。 MC2 通信资源生成后会先核验一次；最终 wheel 核验同时检查算子选择与 staging 中实际的 MC2 模块，防止含 MC2 的包漏过检查。CCU 头文件目录保留主干的 `*-linux/pkg_inc/hcomm/ccu` 查找，兼容 x86_64 与 aarch64 Toolkit；二进制仍须在匹配的架构与 Python/SDK 环境生成。
+
+安装 K3 wheel 后先运行 `python3 test/mega_recurrent_kda_replayssm_mc2/probe_k3_tp8_mc2.py --check-package`；这一步只用标准库，会报告实际 Python、`ops` 路径和分发名称，并核验 Native 清单、CCU 和 tuner 资源。确认 `PYTHONPATH` 或 `repo/install` 没有遮蔽新装的包，再直接运行同一个 `.py`。详见该目录的 `PROBE.md`。测试保留 Commit/AG，MC2 返回已 RS 的分片；调用方不再追加 RS。
+
 wheel 分发名保留 `cannbot-arena-net`，Python 导入名仍为 `ops`。不要与同样提供 `ops` 的旧分发 `cannbot-arena-net-ops` 混装。
+
+只编 MC2 的 wheel 位于 `output/operators/mega_recurrent_kda_replayssm_mc2/wheels/`，包含 MC2 的 Native、CCU、tuner 与完整性清单，不包含原版 ReplaySSM 或 Commit。K3 对照探针依赖后两者，不能拿 MC2 单算子包运行该完整对照。
+
+出包机器上，`pytest test/mega_recurrent_kda_replayssm_mc2` 默认在导入测试模块之前跳过 MC2，直接指定其中的测试文件也会跳过；只跑这个目录时退出码仍为 0。需要时用 `--run-mc2` 显式启用。普通测试及 `net/native_package` 中不依赖硬件的打包检查照常运行。该 pytest 开关不改变构建器的 Native/CCU 编译和 wheel 完整性检查。真实 NPU/通信执行仍须通过 `qrun-next`，不能因启用测试开关绕过预约。

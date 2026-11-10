@@ -859,20 +859,6 @@ class InputValidation:
         return {name: value for name, value in a.items() if isinstance(value, torch.Tensor)}
 
     @staticmethod
-    def _bounded(values, low, high, name, message=None):
-        if any((v < low or v > high for v in values)):
-            raise ValueError(message or f'{name} values must be in [{low},{high}]')
-
-    @staticmethod
-    def validate_commit_values(a):
-        if torch.npu.is_current_stream_capturing():
-            return
-        indices = a['state_indices'].detach().cpu().tolist()
-        InputValidation._bounded(indices, 0, a['checkpoint_state'].shape[0] - 1, 'state_indices')
-        InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch')
-        InputValidation._bounded(a['num_accepted_tokens'].detach().cpu().tolist(), 0, a['replay_u'].shape[2], 'num_accepted_tokens')
-
-    @staticmethod
     def validate_aliases(tensors, writable):
         spans = {}
         for name, tensor in tensors.items():
@@ -975,7 +961,6 @@ def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,rep
     """
     a=locals().copy();tensors=InputValidation.commit_metadata(a)
     InputValidation.real_boundary(tensors,('checkpoint_state',))
-    InputValidation.validate_commit_values(a)
     batch=state_indices.shape[0];heads=checkpoint_state.shape[1]
     cores=_resolve_block_num(checkpoint_state)
     lanes=_commit_launch_blocks(batch,heads,cores)

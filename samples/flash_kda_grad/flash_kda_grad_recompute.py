@@ -497,7 +497,7 @@ class _Preprocess:
                         (operand_idx * CHUNK_SIZE + row) * 16,
                         operand_bf16,
                         low_mask,
-                        block_stride=self.ub_recurrent_operands_nz.physical_stride[0]
+                        block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0]
                         // 16,
                     )
                 for operand_idx in (2, 3):
@@ -517,7 +517,7 @@ class _Preprocess:
                         ((operand_idx + 2) * CHUNK_SIZE + row) * 16,
                         residual,
                         low_mask,
-                        block_stride=self.ub_recurrent_operands_nz.physical_stride[0]
+                        block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0]
                         // 16,
                     )
                     remainder = vsub(
@@ -530,7 +530,7 @@ class _Preprocess:
                         ((operand_idx + 4) * CHUNK_SIZE + row) * 16,
                         cast_and_pack_bf16(remainder, lane_mask),
                         low_mask,
-                        block_stride=self.ub_recurrent_operands_nz.physical_stride[0]
+                        block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0]
                         // 16,
                     )
 
@@ -773,7 +773,7 @@ class _State:
                     row * 16,
                     state_bf16,
                     low_mask,
-                    block_stride=self.ub_state_nz.physical_stride[0] // 16,
+                    block_stride=self.ub_state_nz.physical_layout.stride[0] // 16,
                 )
 
     def publish_state_snapshot(self):
@@ -801,7 +801,7 @@ class _State:
                     row * 16,
                     state_bf16,
                     low_mask,
-                    block_stride=self.ub_state_nz.physical_stride[0] // 16,
+                    block_stride=self.ub_state_nz.physical_layout.stride[0] // 16,
                 )
 
     def store(self, gm_state_rows):
@@ -1153,14 +1153,14 @@ class _StagedState:
                     row * 16,
                     packed,
                     low_mask,
-                    block_stride=self.state_nz.physical_stride[0] // 16,
+                    block_stride=self.state_nz.physical_layout.stride[0] // 16,
                 )
                 vstore_strided(
                     self.state_nz,
                     (self.value_rows + row) * 16,
                     packed_low,
                     low_mask,
-                    block_stride=self.state_nz.physical_stride[0] // 16,
+                    block_stride=self.state_nz.physical_layout.stride[0] // 16,
                 )
         mem_copy(
             reinterpret(
@@ -1215,7 +1215,7 @@ class _StagedState:
                     row * 16,
                     low,
                     low_mask,
-                    block_stride=self.new_nz.physical_stride[0] // 16,
+                    block_stride=self.new_nz.physical_layout.stride[0] // 16,
                 )
         mem_copy(
             reinterpret(

@@ -118,9 +118,8 @@ flash_kda_cp_preprocess.flash_kda_cp_preprocess.flash_kda_cp_preprocess(
 
 ### 递推精度
 
-rank 内摘要始终使用 FP32 状态和 FP32 MMAD：`H_c=H_{c-1}P_c+b_c` 的
-`transition`、`state_ext` 以及逐 chunk 的局部矩阵乘均以 FP32 累积。输入和公共中间
-张量仍按接口使用 BF16；实现不再提供 BF16 递推分支，也不再分配 BF16 staging 缓存。
+局部仿射矩阵与 rank 摘要的矩阵乘操作数、累加和存储均为 FP32。
+`transition`、`state_ext`、`decay` 使用 FP32；`qg`、`kg`、`u`、`w`、`mqk` 使用 BF16。
 
 ### metadata 入参
 
@@ -204,12 +203,12 @@ python -m pytest -q test/flash_kda_cp_preprocess/test_flash_kda_cp_preprocess.py
 ## 性能
 
 测量环境：Ascend 950 PR、CANN 9.2.0，32 AIC / 64 AIV。
-下表为独立 kernel 的 Task Duration 中位数，单位为 μs。
+下表为独立 kernel 的 Task Duration，单位为 μs；四轮交错对照，每组预热 3 次、采样 8 次，取组中位数的中位数。
 每次预热和采样前完成 1 GiB 软件 L2 驱逐并同步；驱逐、metadata、Host 和外部 prefix scan 不计入耗时。
 
 | 布局 | B | S | Nv=Nqk | D | 耗时（μs） |
 |:---|--:|--:|--:|--:|--:|
-| BSND | 1 | 16384 | 6 | 128 | 1041.067 |
-| BSND | 1 | 16384 | 12 | 128 | 1967.625 |
-| BSND | 1 | 1024 | 96 | 128 | 1007.239 |
-| BNSD | 1 | 577 | 5 | 128 | 62.494 |
+| BSND | 1 | 16384 | 6 | 128 | 1042.894 |
+| BSND | 1 | 16384 | 12 | 128 | 1967.678 |
+| BSND | 1 | 1024 | 96 | 128 | 1008.822 |
+| BNSD | 1 | 577 | 5 | 128 | 62.447 |

@@ -26,7 +26,7 @@ $$
 S_c=S_{c-1}\operatorname{diag}(\mathrm{decay}_c)+\Delta_c^{\top}k^g_c.
 $$
 
-这里状态的存储形状为 `[D, D]`，`D = 128`。主算子直接消费预处理施加过 mask 的 `mqk`，不再生成 mask；最后一个不足 64 行的 chunk 只写有效行。`local_initial_state` 由外部 CP prefix scan 用预处理的 `(transition, state_ext)` 与全局初始状态合成，本接口从它开始递推。
+这里状态的存储形状为 `[D, D]`，`D = 128`。主算子使用已施加下三角 mask 的 `mqk`；最后一个不足 64 行的 chunk 只写有效行。`local_initial_state` 由外部 CP prefix scan 用预处理的 `(transition, state_ext)` 与全局初始状态合成，本接口从它开始递推。
 
 ## 函数原型
 
@@ -81,7 +81,7 @@ metadata 算子读取 `cu_seqlens` 边界值；对于 `qg` 和 `local_initial_st
 
 metadata 记录每条逻辑序列实际消费的 chunk 数；`decay` 和 `mqk` 的 chunk 轴按同一模块导出的 `chunk_capacity_upper_bound(B, S)`（稠密）或 `chunk_capacity_upper_bound(B, T)`（TND）申请，容量为上文定义的 `C`。
 
-主算子的 metadata wrapper 与 CP preprocess 使用同一个共享 CP ABI 和 AICPU 编译对象。主算子跳过共享 ABI 中为预处理调度保留的字段。
+两个 CP metadata 入口使用一致的调度 ABI，分别生成对应算子的调度信息。
 
 ## 返回值说明
 
@@ -139,12 +139,12 @@ python -m pytest -q test/flash_kda_cp_main/test_flash_kda_cp_main.py
 ## 性能
 
 测量环境：Ascend 950 PR、CANN 9.2.0，32 AIC / 64 AIV。
-下表为独立 kernel 的 Task Duration 中位数，单位为 μs。
+下表为独立 kernel 的 Task Duration，单位为 μs；四轮交错对照，每组预热 3 次、采样 8 次，取组中位数的中位数。
 每次预热和采样前完成 1 GiB 软件 L2 驱逐并同步；驱逐、metadata、Host 和外部 prefix scan 不计入耗时。
 
 | 布局 | B | S | Nv | D | 耗时（μs） |
 |:---|--:|--:|--:|--:|--:|
-| BSND | 1 | 16384 | 6 | 128 | 283.369 |
-| BSND | 1 | 16384 | 12 | 128 | 345.142 |
-| BSND | 1 | 1024 | 96 | 128 | 187.986 |
-| BNSD | 1 | 577 | 5 | 128 | 14.517 |
+| BSND | 1 | 16384 | 6 | 128 | 286.374 |
+| BSND | 1 | 16384 | 12 | 128 | 346.141 |
+| BSND | 1 | 1024 | 96 | 128 | 188.779 |
+| BNSD | 1 | 577 | 5 | 128 | 15.231 |

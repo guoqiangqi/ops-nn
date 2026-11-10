@@ -10,6 +10,8 @@
 # Keep the AICPU metadata helper beside the attention module in the wheel.
 # Operator names must match the `@export("...")` name in the source exactly.
 [operators]
+mega_recurrent_kda_replayssm_mc2 = ["mega_recurrent_kda_replayssm_mc2.py"]
+qsfa = ["kv_quant_sparse_flash_attention.py"]
 mqsmla = ["mixed_quant_sparse_flash_mla.py", "mixed_quant_sparse_flash_mla_metadata.py"]
 qli = ["quant_lightning_indexer.py", "quant_lightning_indexer_metadata.py"]
 qsli = ["quant_sparse_lightning_indexer.py", "quant_sparse_lightning_indexer_metadata.py"]
@@ -19,6 +21,7 @@ indexer_prologue_k = ["indexer_prologue_k.py"]
 engram_gate = ["engram_gate.py"]
 block_attn_res_update_rms_norm = ["block_attn_res_update_rms_norm.py"]
 flash_kda = ["flash_kda.py", "flash_kda_metadata.py", "flash_kda_staged.py", "flash_kda_persistent.py"]
+kda_prolog = ["kda_prolog.py", "kda_prolog_metadata.py"]
 flash_kda_grad = ["flash_kda_grad.py", "flash_kda_grad_metadata.py", "flash_kda_grad_persistent.py", "flash_kda_grad_staged.py", "flash_kda_grad_recompute.py"]
 flash_kda_fwd = ["flash_kda_fwd.py", "flash_kda_fwd_metadata.py", "flash_kda_fwd_staged.py", "flash_kda_fwd_persistent.py"]
 flash_kda_cp_preprocess = ["flash_kda_cp_preprocess.py", "flash_kda_cp_preprocess_metadata.py"]
@@ -30,14 +33,18 @@ commit_recurrent_kda = ["commit_recurrent_kda.py"]
 commit_recurrent_kda_replayssm = ["commit_recurrent_kda_replayssm.py"]
 mega_recurrent_kda_replayssm = ["mega_recurrent_kda_replayssm.py"]
 quant_mla_prolog = ["quant_mla_prolog.py"]
+quant_mla_prolog1 = ["quant_mla_prolog1.py"]
+mla_prolog_v4 = ["mla_prolog_v4.py"]
 
 [groups]
 ds41 = ["mqsmla", "qli", "qsli", "indexer_prologue_qw", "indexer_prologue_k", "engram_gate", "attn_epilogue"]
 # The K3 network's operator set. FlashKDA's AICPU metadata ships as source and
 # is JIT-compiled at runtime, mirroring the arena packaging behavior.
 k3 = [
+  "qsfa",
   "block_attn_res_update_rms_norm",
   "flash_kda",
+  "kda_prolog",
   "flash_kda_fwd",
   "flash_kda_grad",
   "flash_kda_cp_preprocess",
@@ -48,5 +55,10 @@ k3 = [
   "commit_recurrent_kda",
   "commit_recurrent_kda_replayssm",
   "mega_recurrent_kda_replayssm",
+  "mega_recurrent_kda_replayssm_mc2",
   "quant_mla_prolog",
+  "mla_prolog_v4",
 ]
+
+# Explicit opt-in; do not change the existing K3 group.
+tp8_mc2 = ["mega_recurrent_kda_replayssm_mc2", "mega_recurrent_kda_replayssm"]
