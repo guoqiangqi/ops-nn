@@ -296,6 +296,7 @@ TEST_P(IndexFillByteWidthTiling, EnforcesNonTailAxisForByteWidthTypes)
     std::string opType("IndexFill");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
 
     string compileInfoString = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                                                        "Intrinsic_fix_pipe_l0c2out": false,
@@ -315,11 +316,31 @@ TEST_P(IndexFillByteWidthTiling, EnforcesNonTailAxisForByteWidthTypes)
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
     // compile info
-    // Match the arch22 IndexFillCompileInfo layout.
+    // Keep the Arch35 field in the fixture so the registry can safely select either implementation.
+    constexpr uint32_t kArch22SysWorkspaceSentinel = 0xA5A5A5A5;
     struct IndexFillCompileInfo {
         int32_t totalCoreNum = 30;
         uint64_t ubSizePlatForm = 0;
+        uint32_t sysWorkspaceSize = kArch22SysWorkspaceSentinel;
     } compileInfo;
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
+    ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    if (compileInfo.sysWorkspaceSize != kArch22SysWorkspaceSentinel) {
+        GTEST_SKIP() << "IndexFillByteWidthTiling validates the Arch22 implementation; Arch35 is covered separately.";
+    }
+
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
