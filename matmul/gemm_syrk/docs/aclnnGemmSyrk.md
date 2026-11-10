@@ -139,7 +139,7 @@ aclnnStatus aclnnGemmSyrk(
       <td>fillMode</td>
       <td>输入</td>
       <td>输出区域模式。</td>
-      <td>可选值为"full"（完整对称矩阵）/"up"（上三角）/"low"（下三角）；当前仅支持"full"，传"up"/"low"返回参数错误。</td>
+      <td>可选值为"full"（完整对称矩阵）/"up"（上三角，含对角）/"low"（下三角，含对角）；"up"/"low"时未写出三角保持原值不动。</td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -201,7 +201,7 @@ aclnnStatus aclnnGemmSyrk(
       <td>cRef不是方阵，或m轴与a不匹配，或batch轴与a不一致。</td>
     </tr>
     <tr>
-      <td>fillMode不为"full"。</td>
+      <td>fillMode不为"full"/"up"/"low"之一；或k = 0 / alpha = 0的退化路径下fillMode不为"full"。</td>
     </tr>
     <tr>
       <td>当前产品不在支持的范围内。</td>
@@ -267,6 +267,7 @@ aclnnStatus aclnnGemmSyrk(
 - β为0时对齐cuBLAS语义：不读取C，输出为α × (A @ A<sup>T</sup>)。
 - m轴或batch轴乘积为0时，接口直接返回成功，不启动kernel。
 - 建议输入C为对称矩阵：β ≠ 0时输出矩阵的对称性依赖输入C对称。
+- fillMode为"up"/"low"时仅写出目标三角（含对角），未写出三角保持原值不动；对角块内按元素粒度掩码，边界元素逐元素精确处理。该场景下k = 0或alpha = 0的退化路径不可用。
 
 ## 调用示例
 

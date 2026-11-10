@@ -55,6 +55,10 @@
 #include "blaze/gemm/kernel/kernel_matmul_syrk.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "gemm_syrk_tiling_data.h"
+// The TPL declaration header must be visible to the kernel class header, not
+// only to the entry .cpp; otherwise the binary builder keeps a single
+// template instance even though ARGS_DECL/SEL enumerate all fill-mode keys.
+#include "gemm_syrk_tiling_key.h"
 
 namespace GemmSyrkAdvanced {
 
@@ -62,7 +66,7 @@ namespace GemmSyrkAdvanced {
 // A+B images (2 * baseBlock * kL1 * dtype) each fit an L1 half.
 constexpr uint8_t SYRK_L1_STAGES = 2U;
 
-template <typename ElementType, bool TRANS>
+template <typename ElementType, bool TRANS, uint8_t FILL_MODE>
 __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR cGm, GM_ADDR workspaceGm,
                                            const GemmSyrkTilingData& tilingData)
 {
@@ -72,7 +76,7 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     using LayoutA = AscendC::Std::conditional_t<TRANS, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using LayoutC = AscendC::Te::NDExtLayoutPtn;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using DispatchPolicy = Blaze::Gemm::MatmulSyrk;
+    using DispatchPolicy = Blaze::Gemm::MatmulSyrk<FILL_MODE>;
     // Compact upper-triangle scheduler: stride polling over triangle-only
     // slots keeps every core busy instead of locking onto column densities.
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerSyrkTriangular<ProblemShape>;
@@ -99,8 +103,9 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
                            {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES},
                            // x3 == output == C: in-place read of beta * C and overwrite with the result.
                            {cInGm, cGm, tilingData.alpha, tilingData.beta},
-                           // Scheduler params: the single symmetric block; no tail splitting (a
-                           // single tail block per axis carries the remainder).
+                           // Scheduler params: the single symmetric block; no tail splitting
+                           // (a single tail block per axis carries the remainder). The
+                           // fill_mode selector lives in the DispatchPolicy template.
                            {block}};
 
     params.epilogueParams.problemShape = params.problemShape;
