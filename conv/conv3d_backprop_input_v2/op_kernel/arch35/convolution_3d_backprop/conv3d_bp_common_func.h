@@ -95,6 +95,17 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
                 self->ctx.load3d_.mStartPt = savedMStartPt;
                 self->ctx.load3d_.mExtension = savedMExtension;
                 self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
+                // [fix] fmatrix(l1H/l1W/padList) must NOT come from the snapshot:
+                // the snapshot is overwritten by the NEXT round of arming (armed
+                // at this block's entry for the block after next) before this
+                // consumption point reads it, so its l1H is a neighbouring
+                // block's row count. A wrong l1H shrinks the declared source
+                // matrix of LoadData3D; when the M window walk crosses the
+                // declared boundary, the trailing cross-row segment loses its
+                // contributions. Skipping the own A1 load also skips
+                // CalcSetFmatrixParams, so recompute it with this block's values.
+                uint32_t woExpandCur = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+                CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, woExpandCur);
                 loadFlag = false;
                 self->ctx.a1HeadPreloaded_ = 0;
             }
