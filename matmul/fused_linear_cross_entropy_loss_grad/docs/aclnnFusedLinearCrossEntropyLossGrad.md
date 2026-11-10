@@ -390,6 +390,8 @@ $$
 
 - 确定性说明：
   - aclnnFusedLinearCrossEntropyLossGrad默认确定性实现。
+- 空tensor说明：
+  - 当input或weight为空tensor时，接口返回成功；此时仍为非空的inputGradOut或weightGradOut会被写成0。
 
 ## 调用示例
 

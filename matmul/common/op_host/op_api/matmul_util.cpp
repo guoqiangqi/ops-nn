@@ -217,19 +217,7 @@ static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTenso
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
     op::Shape outShape = {selfShape.GetDim(0), mat2Shape.GetDim(1)};
-    auto out = executor->AllocTensor(outShape, self->GetDataType());
-    OP_CHECK_NULL(out, return nullptr);
-    if (out->IsEmpty()) {
-        OP_LOGI("Returning an empty tensor without actually doing calculation");
-        return out;
-    }
-    op::FVector<int64_t> fillShape = GetShape(out);
-    const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
-    aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
-    const aclScalar* valueScalar = executor->AllocScalar(0);
-    const aclTensor* valueTensor = executor->ConvertToTensor(valueScalar, out->GetDataType());
-    auto fillTensor = l0op::Fill(dims, valueTensor, shapeArray, executor);
-    return fillTensor;
+    return CreateZeroFilledTensor(outShape, self->GetDataType(), executor);
 }
 
 static const aclTensor* ProcessEmptyTensorWithTrans(const aclTensor* self, const aclTensor* mat2, int64_t transSelf,
@@ -241,19 +229,7 @@ static const aclTensor* ProcessEmptyTensorWithTrans(const aclTensor* self, const
     auto mDim = (transSelf != 0LL) ? selfShape.GetDim(1) : selfShape.GetDim(0);
     auto nDim = (transMat2 != 0LL) ? mat2Shape.GetDim(0) : mat2Shape.GetDim(1);
     op::Shape outShape = {mDim, nDim};
-    auto out = executor->AllocTensor(outShape, self->GetDataType());
-    OP_CHECK_NULL(out, return nullptr);
-    if (out->IsEmpty()) {
-        OP_LOGI("Returning an empty tensor without actually doing calculation");
-        return out;
-    }
-    op::FVector<int64_t> fillShape = GetShape(out);
-    const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
-    aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
-    const aclScalar* valueScalar = executor->AllocScalar(0);
-    const aclTensor* valueTensor = executor->ConvertToTensor(valueScalar, out->GetDataType());
-    auto fillTensor = l0op::Fill(dims, valueTensor, shapeArray, executor);
-    return fillTensor;
+    return CreateZeroFilledTensor(outShape, self->GetDataType(), executor);
 }
 
 static bool CheckSupportSingleSplitKFp16Bf16(const aclTensor* self, const aclTensor* mat2, const DataType selfDtype,
@@ -2444,6 +2420,26 @@ op::FVector<int64_t> GetShape(const aclTensor* tensor)
         }
     }
     return shape;
+}
+
+const aclTensor* CreateZeroFilledTensor(const op::Shape& outShape, op::DataType outDtype, aclOpExecutor* executor)
+{
+    auto out = executor->AllocTensor(outShape, outDtype);
+    OP_CHECK_NULL(out, return nullptr);
+    if (out->IsEmpty()) {
+        OP_LOGI("Returning an empty tensor without actually doing calculation");
+        return out;
+    }
+    op::FVector<int64_t> fillShape = GetShape(out);
+    const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
+    OP_CHECK_NULL(dims, return nullptr);
+    aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
+    OP_CHECK_NULL(shapeArray, return nullptr);
+    const aclScalar* valueScalar = executor->AllocScalar(0);
+    OP_CHECK_NULL(valueScalar, return nullptr);
+    const aclTensor* valueTensor = executor->ConvertToTensor(valueScalar, outDtype);
+    OP_CHECK_NULL(valueTensor, return nullptr);
+    return l0op::Fill(dims, valueTensor, shapeArray, executor);
 }
 
 const aclTensor* ContiguousBias(const aclTensor* self, const aclTensor* bias, aclOpExecutor* executor)

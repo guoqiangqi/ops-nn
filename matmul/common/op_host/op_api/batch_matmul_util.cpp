@@ -17,7 +17,6 @@
 #include "op_api/op_api_def_nn.h"
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "matmul/common/op_host/op_api/batch_matmul.h"
-#include "level0/fill.h"
 #include "level0/mul.h"
 #include "matmul/common/op_host/op_api/matmul_v2tov3.h"
 #include "aclnn_kernels/transdata.h"
@@ -83,19 +82,7 @@ static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTenso
 {
     // 获取shape信息
     op::Shape bmmEmptyShape = {(self->GetViewShape())[0], (self->GetViewShape())[1], (mat2->GetViewShape())[2]};
-    auto output = executor->AllocTensor(bmmEmptyShape, self->GetDataType());
-    OP_CHECK_NULL(output, return nullptr);
-    if (output->IsEmpty()) {
-        OP_LOGI("Returning an empty tensor without actually doing calculation.");
-        return output;
-    }
-    FVector<int64_t> fillShape = GetShape(output);
-    const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
-    aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
-    const aclScalar* valueScalar = executor->AllocScalar(0);
-    const aclTensor* valueTensor = executor->ConvertToTensor(valueScalar, self->GetDataType());
-    auto fillTensor = l0op::Fill(dims, valueTensor, shapeArray, executor);
-    return fillTensor;
+    return CreateZeroFilledTensor(bmmEmptyShape, self->GetDataType(), executor);
 }
 
 static const aclTensor* SetTensorToNDFormat(const aclTensor* input)

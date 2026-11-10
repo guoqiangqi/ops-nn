@@ -392,6 +392,9 @@ Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md).
 
 - Deterministic computation:
   - aclnnFusedLinearCrossEntropyLossGrad defaults to a deterministic implementation.
+- Empty tensors:
+  - When input or weight is an empty tensor, the call succeeds and any non-empty inputGradOut or
+    weightGradOut is filled with zeros.
 
 ## Example
 

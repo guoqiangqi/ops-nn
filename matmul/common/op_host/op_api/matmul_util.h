@@ -191,6 +191,11 @@ const aclTensor* ContiguousBias(const aclTensor* self, const aclTensor* bias, ac
 
 op::FVector<int64_t> GetShape(const aclTensor* tensor);
 
+// Allocates a tensor with outShape/outDtype and fills it with zeros, which is the defined result of
+// an empty reduction. An empty outShape returns the empty tensor directly so callers do not launch
+// a kernel for a zero-element result.
+const aclTensor* CreateZeroFilledTensor(const op::Shape& outShape, op::DataType outDtype, aclOpExecutor* executor);
+
 const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
                                      const aclTensor* out, const int8_t cubeMathType, MmOpInfo& mmOpInfo,
                                      aclOpExecutor* executor, bool transposeX2, bool isFusion = false);
