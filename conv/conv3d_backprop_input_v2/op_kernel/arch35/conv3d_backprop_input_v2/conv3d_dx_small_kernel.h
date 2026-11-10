@@ -133,6 +133,9 @@ private:
     uint32_t al0BufBytes_ = 0;
     uint32_t bl0BufBytes_ = 0;
     uint32_t l0Pbuffer_ = 1;
+    bool b0FullLoaded_ = false;
+    uint32_t b0FullLoadNIdx_ = 0;
+    uint32_t b0FullLoadNAlign_ = 0;
 
     __aicore__ inline void ComputeScalarTiling()
     {
@@ -380,6 +383,14 @@ private:
         }
     }
 
+    __aicore__ inline bool IsB0FullLoadable(uint32_t curNAlign) const
+    {
+        // L0B 整装判定（参考 conv2d_v2 isL0BFullLoadable）：整块 K×N 权重切片（全部 K 迭代、整段 N）
+        // 足迹不超过 L0_AB 预算即可常驻。非 FZ 全 round (nIdx, curNAlign) 不变，每核整装一次全程复用；
+        // FZ 尾段按实际 curNAlign 逐 round 判定。条件不满足时回退原逐 kIter 搬运路径。
+        return static_cast<uint64_t>(kTotal_) * curNAlign * sizeof(filterType) <= SMALL_KERNEL_L0_AB_BUF_SIZE;
+    }
+
     __aicore__ inline void CalSmallBlockMmad(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
                                              LocalTensor<L0cT>& c0, uint32_t localHoSize, uint32_t localPadUp,
                                              uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
@@ -395,16 +406,37 @@ private:
             mmCommand.fixShiftVal = tiling_->fixedShiftVal;
         }
 #endif
+        // L0B 整装（参考 conv2d_v2 isL0BFullLoadable / FullLoadBL0）：整块 K×N 权重切片可常驻 L0B 时
+        // 一次全量 LoadBL0 覆盖全部 K，K 循环内按 kOff 偏移切片寻址，跳过逐 kIter 的 L1→L0B 搬运；
+        // 跨 round 以 (nIdx, curNAlign) 为键复用（上一 round 末尾已消费 M_MTE1，重装无竞争），
+        // 回退路径覆写 B2 后整装失效。
+        const bool isB0FullLoad = IsB0FullLoadable(curNAlign);
+        LocalTensor<filterType> b0Full(TPosition::B2, 0, SMALL_KERNEL_L0_AB_BUF_SIZE / sizeof(filterType));
+        if (isB0FullLoad) {
+            if (!b0FullLoaded_ || b0FullLoadNIdx_ != nIdx || b0FullLoadNAlign_ != curNAlign) {
+                LoadBL0(b0Full, b1Seg, 0, kTotal_, curNAlign);
+                b0FullLoaded_ = true;
+                b0FullLoadNIdx_ = nIdx;
+                b0FullLoadNAlign_ = curNAlign;
+            }
+        } else {
+            b0FullLoaded_ = false;
+        }
         for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
             uint32_t kOff = kIter * tiling_->baseK;
             uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
             uint32_t buf = l0Pbuffer_ == 1 ? 0 : (kIter & 1);
             event_t eventId = static_cast<event_t>(buf);
             LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
-            LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
             WaitFlag<HardEvent::M_MTE1>(eventId);
             LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, curMAlign, kOff, curK);
-            LoadBL0(b0, b1Seg, kOff, curK, curNAlign);
+            LocalTensor<filterType> b0;
+            if (isB0FullLoad) {
+                b0 = b0Full[kOff * curNAlign];
+            } else {
+                b0 = LocalTensor<filterType>(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
+                LoadBL0(b0, b1Seg, kOff, curK, curNAlign);
+            }
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
             if (kIter + 1 == kIter_ && needReuseA1) {
