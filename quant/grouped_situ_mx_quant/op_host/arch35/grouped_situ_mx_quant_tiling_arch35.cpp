@@ -21,6 +21,7 @@
 #include "platform/platform_info.h"
 #include "op_host/tiling_util.h"
 #include "util/math_util.h"
+#include "error_util.h"
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -390,21 +391,20 @@ ge::graphStatus Tiling4GroupedSituMxQuant(gert::TilingContext* context)
     OP_LOGI(context->GetNodeName(), "End to do Tiling4GroupedSituMxQuant");
     return ge::GRAPH_SUCCESS;
 }
-
 ge::graphStatus TilingPrepare4GroupedSituMxQuant(gert::TilingParseContext* context)
 {
-    // Cache platform info at compile time (recipes caliber, logic kept verbatim;
-    // error reporting uses the ops-nn macros since error/ops_error.h is not
-    // available in this repo).
-    OP_CHECK_IF(context == nullptr, OP_LOGE_WITHOUT_REPORT("GroupedSituMxQuant", "%s", "Tiling parse context is null"),
-                return ge::GRAPH_FAILED);
+    // TilingParse: cache platform info at compile time for the SuperKernel / GE
+    // JIT path, so TilingFor* has coreNum/ubSize even when PlatformInfo is null
+    // at run. (recipes TilingPrepareForGroupedSituMxQuant, kept verbatim.)
+    OPS_ERR_IF(context == nullptr, OPS_REPORT_VECTOR_INNER_ERR("GroupedSituMxQuant", "Tiling parse context is null"),
+               return ge::GRAPH_FAILED);
     auto* compileInfo = context->GetCompiledInfo<GroupedSituMxQuantCompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr, OP_LOGE_WITHOUT_REPORT("GroupedSituMxQuant", "%s", "Compile info is null"),
-                return ge::GRAPH_FAILED);
+    OPS_ERR_IF(compileInfo == nullptr, OPS_REPORT_VECTOR_INNER_ERR("GroupedSituMxQuant", "Compile info is null"),
+               return ge::GRAPH_FAILED);
     auto* platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-                OP_LOGE_WITHOUT_REPORT("GroupedSituMxQuant", "%s", "Tiling parse platform info is null"),
-                return ge::GRAPH_FAILED);
+    OPS_ERR_IF(platformInfo == nullptr,
+               OPS_REPORT_VECTOR_INNER_ERR("GroupedSituMxQuant", "Tiling parse platform info is null"),
+               return ge::GRAPH_FAILED);
     platform_ascendc::PlatformAscendC platform(platformInfo);
     compileInfo->totalCoreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
     uint64_t ubSize = 0;
@@ -413,7 +413,6 @@ ge::graphStatus TilingPrepare4GroupedSituMxQuant(gert::TilingParseContext* conte
     compileInfo->socVersion = platform.GetSocVersion();
     return ge::GRAPH_SUCCESS;
 }
-
 // ==================== Registration ====================
 IMPL_OP_OPTILING(GroupedSituMxQuant)
     .Tiling(Tiling4GroupedSituMxQuant)
