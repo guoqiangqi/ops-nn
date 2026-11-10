@@ -20,9 +20,13 @@ English | [简体中文](./README.md)
 
   When reduction is None:
 
+  Here, `log_clip(t) = max(log(t), -100)`, so `log_clip(0) = -100`.
+
   $$
-  \ell(x, y)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[y_{n}·log(x_{n}) + (1 - y_{n})·log(1-x_{n})]
+  \ell(x, y)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[y_{n}·\log_{\mathrm{clip}}(x_{n}) + (1 - y_{n})·\log_{\mathrm{clip}}(1-x_{n})]
   $$
+
+  The clipped logarithm stays finite when the input probability is 0 or 1. For example, `x_n=0, y_n=1, weight_n=2` gives an elementwise loss of `200`; `x_n=1, y_n=0, weight_n=2` gives `200` as well.
 
   When reduction is not None:
 

@@ -18,9 +18,13 @@
 
   当reduction为None时：
 
+  其中，定义 `log_clip(t) = max(log(t), -100)`，因此 `log_clip(0) = -100`。
+
   $$
-  \ell(x, y)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[y_{n}·log(x_{n}) + (1 - y_{n})·log(1-x_{n})]
+  \ell(x, y)= L = \{l_{1},...,l_{n}\}^{T}, \ell_{n} = -  weight_{n}[y_{n}·\log_{\mathrm{clip}}(x_{n}) + (1 - y_{n})·\log_{\mathrm{clip}}(1-x_{n})]
   $$
+
+  输入概率取端点 0 或 1 时，对数结果仍为有限值。例如 `x_n=0, y_n=1, weight_n=2` 时逐元素损失为 `200`；`x_n=1, y_n=0, weight_n=2` 时也为 `200`。
 
   当reduction不为None时：
 
