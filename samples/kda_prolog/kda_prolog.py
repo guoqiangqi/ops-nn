@@ -8,7 +8,7 @@
 
 # fmt: off
 
-"""M-tiled Prefill projections, causal Conv/SiLU and prepared KDA inputs."""
+"""Standalone M-tiled Prefill projections, causal Conv/SiLU and KDA preprocessing."""
 
 import math
 from functools import lru_cache
@@ -56,10 +56,13 @@ from cannbotdsl.tensor import tile_slice
 
 from .kda_prolog_metadata import (
     ABI_VERSION,
+    DEFAULT_CHUNK_SIZE,
+    HIDDEN_SIZE,
     HEAD_DIM,
     HEADER_ABI,
     HEADER_AUX_COUNT,
     HEADER_CORES,
+    HEADER_CHUNK_SIZE,
     HEADER_HEADS,
     HEADER_MAGIC,
     HEADER_MAIN_BASE,
@@ -101,56 +104,76 @@ class Projection:
         self.fa = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((M_TILE, LOW_RANK)))
 
     @jit
+    def load_nz(self, weight, out_tile, k_tile, tile_rows: int, tile_k: int):
+        b = self.b.next_write().reinterpret(layout=make_layout((tile_k, tile_rows)), data_format="nz")
+        mem_copy(b, tile_slice(weight, (tile_k, tile_rows), (k_tile, out_tile)),
+            options=copy_options(l2_cache_ctl=0))
+        return self.b.next_read().reinterpret(layout=make_layout((tile_k, tile_rows)), data_format="nz")
+
+    @jit
     def accumulate(self, c, a, b, initialize, short: bool = False):
         rows = 16 if const_expr(short) else M_TILE
         for part in range(K_PANEL // K_STEP):
             left = self.l0a.next_write().reinterpret(layout=make_layout((rows, K_STEP)), data_format="nz")
-            right = self.l0b.next_write()
+            right = self.l0b.next_write().reinterpret(layout=make_layout((b.shape[1], K_STEP)), data_format="nz")
             mem_copy(left, tile_slice(a, (rows, K_STEP), (0, part)))
-            mem_copy(right, tile_slice(b, (N_TILE, K_STEP), (0, part)))
+            mem_copy(right, tile_slice(b, (K_STEP, b.shape[1]), (part, 0)).permute(1, 0))
             matmul(c, left, right, init=initialize and part == 0)
 
     @jit
     def hidden(self, x, weight, token_start, valid_rows, column_start, column_count, short: bool = False):
         rows = 16 if const_expr(short) else M_TILE
         c = self.c.next_write().reinterpret(layout=make_layout((rows, N_TILE)), data_format="nz")
-        for panel in range(x.shape[1] // K_PANEL):
+        for panel in range(HIDDEN_SIZE // K_PANEL):
             a = self.a.next_write().reinterpret(layout=make_layout((rows, K_PANEL)), data_format="nz")
             mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL])
-            b = self.b.next_write()
-            mem_copy(b[0:column_count, 0:K_PANEL],
-                weight[column_start:column_start + column_count, panel * K_PANEL:(panel + 1) * K_PANEL],
-                options=copy_options(l2_cache_ctl=0))
-            self.accumulate(c, a, b, panel == 0, short)
+            if column_start % N_TILE == 0 and column_count == N_TILE:
+                b = self.load_nz(weight, column_start // N_TILE, panel, N_TILE, K_PANEL)
+                self.accumulate(c, a, b, panel == 0, short)
+            else:
+                for half in range_constexpr(2):
+                    if half * HEAD_DIM < column_count:
+                        b = self.load_nz(weight, column_start // HEAD_DIM + half, panel, HEAD_DIM, K_PANEL)
+                        self.accumulate(c[0:rows, half * HEAD_DIM:(half + 1) * HEAD_DIM], a, b, panel == 0, short)
         return self.c.next_read().reinterpret(layout=make_layout((rows, N_TILE)), data_format="nz")
 
     @jit
     def auxiliary(self, x, fa_weight, beta_weight, token_start, valid_rows):
         c = self.c.next_write().reinterpret(layout=make_layout((M_TILE, N_TILE)), data_format="nz")
-        for panel in range(x.shape[1] // K_PANEL):
+        for panel in range(HIDDEN_SIZE // K_PANEL):
             a = self.a.next_write()
             mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL])
-            b = self.b.next_write()
-            mem_copy(b[0:LOW_RANK, 0:K_PANEL], tile_slice(fa_weight, (LOW_RANK, K_PANEL), (0, panel)))
-            mem_copy(b[LOW_RANK:LOW_RANK + beta_weight.shape[0], 0:K_PANEL],
-                beta_weight[0:beta_weight.shape[0], panel * K_PANEL:(panel + 1) * K_PANEL])
-            self.accumulate(c, a, b, panel == 0)
+            b = self.load_nz(fa_weight, 0, panel, LOW_RANK, K_PANEL)
+            self.accumulate(c[0:M_TILE, 0:LOW_RANK], a, b, panel == 0)
+            heads = beta_weight.shape[1]
+            b = self.load_nz(beta_weight, 0, panel, heads, K_PANEL)
+            beta_c = c.reinterpret(layout=make_layout((M_TILE, heads)), data_format="nz",
+                offset=LOW_RANK * M_TILE * 4)
+            self.accumulate(beta_c, a, b, panel == 0)
         return self.c.next_read().reinterpret(layout=make_layout((M_TILE, N_TILE)), data_format="nz")
 
     @jit
     def low_rank(self, fa_gm, fb_weight, token_start, valid_rows, first_head, head_count):
         c = self.c.next_write().reinterpret(layout=make_layout((M_TILE, N_TILE)), data_format="nz")
         mem_copy(self.fa[0:valid_rows, 0:LOW_RANK], fa_gm[token_start:token_start + valid_rows, 0:LOW_RANK])
-        b = self.b.next_write()
-        mem_copy(b[0:head_count * HEAD_DIM, 0:LOW_RANK],
-            fb_weight[first_head * HEAD_DIM:(first_head + head_count) * HEAD_DIM, 0:LOW_RANK])
+        if first_head % 2 == 0 and head_count == 2:
+            b = self.load_nz(fb_weight, first_head // 2, 0, N_TILE, LOW_RANK)
+            self.accumulate_low_rank(c, b)
+        else:
+            for half in range_constexpr(2):
+                if half < head_count:
+                    b = self.load_nz(fb_weight, first_head + half, 0, HEAD_DIM, LOW_RANK)
+                    self.accumulate_low_rank(c[0:M_TILE, half * HEAD_DIM:(half + 1) * HEAD_DIM], b)
+        return self.c.next_read().reinterpret(layout=make_layout((M_TILE, N_TILE)), data_format="nz")
+
+    @jit
+    def accumulate_low_rank(self, c, b):
         for part in range(LOW_RANK // K_STEP):
             left = self.l0a.next_write()
-            right = self.l0b.next_write()
+            right = self.l0b.next_write().reinterpret(layout=make_layout((b.shape[1], K_STEP)), data_format="nz")
             mem_copy(left, tile_slice(self.fa, (M_TILE, K_STEP), (0, part)))
-            mem_copy(right, tile_slice(b, (N_TILE, K_STEP), (0, part)))
+            mem_copy(right, tile_slice(b, (K_STEP, b.shape[1]), (part, 0)).permute(1, 0))
             matmul(c, left, right, init=part == 0)
-        return self.c.next_read().reinterpret(layout=make_layout((M_TILE, N_TILE)), data_format="nz")
 
 
 class Vector:
@@ -197,7 +220,7 @@ class Vector:
             vmem_bar("vst_vld")
 
     @jit
-    def activate_gate(self, raw, valid_rows, lower_bound):
+    def activate_gate(self, raw, valid_rows, lower_bound, chunk_size):
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
             one = vdups(1.0, dtypes.float32, mask=mask)
@@ -208,7 +231,7 @@ class Vector:
                 bias = vload(self.bias, half * VL)
                 prefix = vdups(0.0, dtypes.float32, mask=mask)
                 for row in dsl_range(0, valid_rows, 1, unroll=2):
-                    if row % 64 == 0:
+                    if row % dtypes.int32(chunk_size) == 0:
                         prefix = vdups(0.0, dtypes.float32, mask=mask)
                     offset = row * HEAD_DIM + half * VL
                     bf16 = vcast(vload(raw, offset), dtypes.bfloat16, mask=mask)
@@ -221,7 +244,7 @@ class Vector:
             vmem_bar("vst_vld")
 
     @jit
-    def convolve(self, raw, valid_rows, group, normalize: bool):
+    def convolve(self, raw, valid_rows, group, scale, normalize: bool):
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
             for half in range(HEAD_DIM // VL):
@@ -254,10 +277,10 @@ class Vector:
                 vstore_pack(self.history, hbase + 2 * HEAD_DIM, vcast(x2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
             vmem_bar("vst_vld")
         if const_expr(normalize):
-            self.normalize(valid_rows)
+            self.normalize(valid_rows, scale)
 
     @jit
-    def normalize(self, valid_rows):
+    def normalize(self, valid_rows, scale):
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
             lane0, _ = update_mask(1, elem_bits=32)
@@ -268,7 +291,7 @@ class Vector:
                 total = vadd(vreduce_sum(vmul(first, first, mask=mask), mask=mask),
                              vreduce_sum(vmul(second, second, mask=mask), mask=mask), mask=lane0)
                 root = vsqrt(vadds(total, 1e-6, mask=lane0), mask=lane0)
-                inverse = vdiv(one, vdup(root, mask=mask), mask=mask)
+                inverse = vmuls(vdiv(one, vdup(root, mask=mask), mask=mask), scale, mask=mask)
                 q0 = vcast(vmul(first, inverse, mask=mask), dtypes.bfloat16, mask=mask)
                 q1 = vcast(vmul(second, inverse, mask=mask), dtypes.bfloat16, mask=mask)
                 vstore_pack(self.output, row * HEAD_DIM, q0, mask, pack_mode=PackMode.B32_TO_B16)
@@ -283,7 +306,7 @@ def run_auxiliary(x, fa_weight, beta_weight, fa_gm, beta_gm, conv, history_gm, m
     beta = Buffer(MemLoc.UB, dtypes.float32, make_layout((M_TILE // 2, HEAD_DIM)))
     history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALO_ROWS, HEAD_DIM)))
     subblock = get_subblock_id()
-    heads = beta_weight.shape[0]
+    heads = beta_weight.shape[1]
     for task in range(get_block_idx(), metadata[HEADER_AUX_COUNT], get_block_num()):
         record = HEADER_WORDS + task * TASK_WORDS
         batch = metadata[record]
@@ -323,7 +346,7 @@ def run_auxiliary(x, fa_weight, beta_weight, fa_gm, beta_gm, conv, history_gm, m
 
 @jit
 def run_main(x, qkv_weight, fb_weight, conv_weight, conv, fa_gm, history_gm,
-             q, k, v, g, A_log, dt_bias, metadata, lower_bound, cache_length):
+             q, k, v, g, A_log, dt_bias, metadata, lower_bound, scale, chunk_size, cache_length):
     projection = Projection()
     vector = Vector()
     heads = A_log.shape[0]
@@ -376,7 +399,7 @@ def run_main(x, qkv_weight, fb_weight, conv_weight, conv, fa_gm, history_gm,
             mem_copy(vector.raw.next_write(), result.partition(dim=1))
             raw = vector.raw.next_read()
             if head < heads:
-                vector.activate_gate(raw, valid, lower_bound)
+                vector.activate_gate(raw, valid, lower_bound, chunk_size)
                 mem_copy(g_flat[token:token + valid, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.gate[0:valid, 0:HEAD_DIM])
             for group in range_constexpr(3):
                 result = projection.hidden(x, qkv_weight, token, valid,
@@ -386,7 +409,7 @@ def run_main(x, qkv_weight, fb_weight, conv_weight, conv, fa_gm, history_gm,
                 if head < heads:
                     column = (group * heads + head) * HEAD_DIM
                     mem_copy(vector.weight, conv_weight[0:4, column:column + HEAD_DIM])
-                    vector.convolve(raw, valid, group, group < 2)
+                    vector.convolve(raw, valid, group, scale if group == 0 else 1.0, group < 2)
                     if group == 0:
                         mem_copy(q_flat[token:token + valid, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:valid, 0:HEAD_DIM])
                     elif group == 1:
@@ -410,15 +433,16 @@ class kda_prolog_kernel:
     def __call__(self, x: Tensor, qkv_weight: Tensor, fa_weight: Tensor, fb_weight: Tensor,
                  beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
                  dt_bias: Tensor, metadata: Tensor, fa: Tensor, history: Tensor,
-                 q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, cache_length: int):
+                 q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, scale: float, chunk_size: int, cache_length: int):
         if (metadata[HEADER_MAGIC] == MAGIC and metadata[HEADER_ABI] == ABI_VERSION
             and metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORES] == get_block_num()
-            and metadata[HEADER_HEADS] == A_log.shape[0] and metadata[HEADER_TOKENS] == x.shape[0]):
+            and metadata[HEADER_HEADS] == A_log.shape[0] and metadata[HEADER_TOKENS] == x.shape[0]
+            and metadata[HEADER_CHUNK_SIZE] == chunk_size):
             run_auxiliary(x, fa_weight, beta_weight, fa, beta, conv, history, metadata, cache_length)
             global_sync_all()
             onchip_rewind(reset_sync_id=True)
             run_main(x, qkv_weight, fb_weight, conv_weight, conv, fa, history,
-                     q, k, v, g, A_log, dt_bias, metadata, lower_bound, cache_length)
+                     q, k, v, g, A_log, dt_bias, metadata, lower_bound, scale, chunk_size, cache_length)
 
 
 class KDAProlog:
@@ -426,31 +450,39 @@ class KDAProlog:
     def run(self, x: Tensor, qkv_weight: Tensor, fa_weight: Tensor, fb_weight: Tensor,
             beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
             dt_bias: Tensor, metadata: Tensor, fa: Tensor, history: Tensor,
-            q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, cache_length: int, cores: int):
+            q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, scale: float, chunk_size: int, cache_length: int, cores: int):
         op = kda_prolog_kernel()
         op[cores](x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv,
-            A_log, dt_bias, metadata, fa, history, q, k, v, g, beta, lower_bound, cache_length)
+            A_log, dt_bias, metadata, fa, history, q, k, v, g, beta, lower_bound, scale, chunk_size, cache_length)
 
 
 @compile_cache
-def _compile_kda_prolog():
+def _compile_kda_prolog(num_heads):
     total = cannbotdsl.Dim("T")
-    hidden = cannbotdsl.Dim("H")
-    heads = cannbotdsl.Dim("N")
+    heads = num_heads
     conv_words = cannbotdsl.Dim("CONV_WORDS")
     history_words = cannbotdsl.Dim("HISTORY_WORDS")
     words = cannbotdsl.Dim("META")
     spec = cannbotdsl.TensorSpec
     low, fp32 = dtypes.bfloat16, dtypes.float32
+    def nz(shape):
+        return spec(shape, low, storage_format="nz")
     qkv = spec((total, heads * HEAD_DIM), low)
     return cannbotdsl.compile(KDAProlog().run,
-        spec((total, hidden), low), spec((3 * heads * HEAD_DIM, hidden), low),
-        spec((LOW_RANK, hidden), low), spec((heads * HEAD_DIM, LOW_RANK), low),
-        spec((heads, hidden), low), spec((4, 3 * heads * HEAD_DIM), low),
-        spec((conv_words,), low), spec((heads,), fp32),
+        spec((total, HIDDEN_SIZE), low), nz((HIDDEN_SIZE, 3 * heads * HEAD_DIM)),
+        nz((HIDDEN_SIZE, LOW_RANK)), nz((LOW_RANK, heads * HEAD_DIM)), nz((HIDDEN_SIZE, heads)),
+        spec((4, 3 * heads * HEAD_DIM), low), spec((conv_words,), low), spec((heads,), fp32),
         spec((heads, HEAD_DIM), fp32), spec((words,), dtypes.int32), spec((total, LOW_RANK), low),
         spec((history_words,), low), qkv, qkv, qkv,
-        spec((total, heads * HEAD_DIM), fp32), spec((total, heads), fp32), fp32, dtypes.int64, dtypes.int64)
+        spec((total, heads * HEAD_DIM), fp32), spec((total, heads), fp32),
+        fp32, fp32, dtypes.int64, dtypes.int64, dtypes.int64)
+
+
+def _require_nz_weights(weights):
+    from torch_npu import get_npu_format
+
+    if any(int(get_npu_format(weight)) != 29 or weight.storage_offset() != 0 for weight in weights):
+        raise ValueError("projection weights must be complete FRACTAL_NZ allocations")
 
 
 def kda_prolog(
@@ -466,31 +498,35 @@ def kda_prolog(
     lower_bound: float,
     metadata: torch.Tensor,
     cu_seqlens: torch.Tensor | None = None,
+    *,
+    scale: float | None = None,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Produce Q/K norm BF16, V BF16, C64 gate prefixes FP32 and beta FP32.
+    """Return scaled normalized Q, normalized K, V, gate prefixes, beta and cache.
 
-    hidden_states is BF16 [B,S,H] or [T,H]. Projection weights are contiguous
-    BF16 [3*N*128,H], [128,H], [N*128,128] and [N,H]. conv1d_weight is
-    BF16 [4,3*N*128]. conv_state is BF16 [pool,L,3*N*128], L>=3, and is
-    updated in place. A_log and dt_bias are FP32 [N] and [N,128]. H must be
-    divisible by 256. Use paired kda_prolog_metadata on the same stream.
-    Packed TH additionally requires the same int32 cu_seqlens [B+1].
-
-    Returns (q,k,v,g_cumsum,beta,conv_state). Q/K/V and g_cumsum follow
-    BSND or TND, beta follows BSN or TN. Gate prefixes reset per 64-token
-    chunk and per sequence; query scale is applied by the KDA consumer.
+    Hidden states are contiguous BF16 [B,S,7168] or packed [T,7168]. The
+    four NZ projection weights have logical shapes [7168,3*N*128],
+    [7168,128], [128,N*128] and [7168,N]. No ND conversion occurs here.
+    Conv weights are BF16 [4,3*N*128]. Conv cache is [pool,L,3*N*128].
+    A_log and dt_bias are FP32 [N] and [N,128]. Gate prefixes reset per
+    sequence and chunk_size (32 by default, or 64). Q uses scale=128**-0.5
+    by default; a downstream ChunkKDA must consume it without scaling again.
     """
-    if (hidden_states.dim() not in (2, 3) or hidden_states.shape[-1] < K_PANEL
-        or hidden_states.shape[-1] % K_PANEL or hidden_states.numel() == 0):
-        raise ValueError("hidden_states must be BSH or TH with H divisible by 256")
+    if hidden_states.dim() not in (2, 3) or hidden_states.shape[-1] != HIDDEN_SIZE or hidden_states.numel() == 0:
+        raise ValueError("hidden_states must be BSH or TH with H=7168")
+    if type(chunk_size) is not int or chunk_size not in (32, 64):
+        raise ValueError("chunk_size must be 32 or 64")
+    scale = HEAD_DIM**-0.5 if scale is None else float(scale)
+    if not math.isfinite(scale):
+        raise ValueError("scale must be finite")
     hidden = hidden_states.shape[-1]
     heads = A_log.numel()
     device = hidden_states.device
     low_inputs = [("hidden_states", hidden_states, hidden_states.shape),
-        ("qkv_projection_weight", qkv_projection_weight, (3 * heads * HEAD_DIM, hidden)),
-        ("decay_projection_a_weight", decay_projection_a_weight, (LOW_RANK, hidden)),
-        ("decay_projection_b_weight", decay_projection_b_weight, (heads * HEAD_DIM, LOW_RANK)),
-        ("beta_projection_weight", beta_projection_weight, (heads, hidden)),
+        ("qkv_projection_weight", qkv_projection_weight, (hidden, 3 * heads * HEAD_DIM)),
+        ("decay_projection_a_weight", decay_projection_a_weight, (hidden, LOW_RANK)),
+        ("decay_projection_b_weight", decay_projection_b_weight, (LOW_RANK, heads * HEAD_DIM)),
+        ("beta_projection_weight", beta_projection_weight, (hidden, heads)),
         ("conv1d_weight", conv1d_weight, (4, 3 * heads * HEAD_DIM))]
     if heads < 1 or heads > HEAD_DIM:
         raise ValueError("KDA Prolog supports 1 through 128 heads")
@@ -510,6 +546,8 @@ def kda_prolog(
         raise ValueError("lower_bound must be finite and in [-5,0]")
     if device.type not in ("npu", "privateuseone"):
         raise ValueError("KDA Prolog requires NPU tensors")
+    _require_nz_weights((qkv_projection_weight, decay_projection_a_weight,
+        decay_projection_b_weight, beta_projection_weight))
     tokens = hidden_states.numel() // hidden
     if hidden_states.dim() == 2:
         if (cu_seqlens is None or cu_seqlens.dtype != torch.int32 or cu_seqlens.dim() != 1
@@ -524,16 +562,18 @@ def kda_prolog(
     beta = torch.empty(shape[:-1], dtype=torch.float32, device=device)
     fa = torch.empty((tokens, LOW_RANK), dtype=torch.bfloat16, device=device)
     history = torch.empty((batch, HALO_ROWS, 3 * heads * HEAD_DIM), dtype=torch.bfloat16, device=device)
-    _compile_kda_prolog()(hidden_states.view(tokens, hidden), qkv_projection_weight, decay_projection_a_weight,
+    compiled = _compile_kda_prolog(heads)
+    compiled(hidden_states.view(tokens, hidden), qkv_projection_weight, decay_projection_a_weight,
         decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state.reshape(-1), A_log, dt_bias, metadata,
         fa, history.reshape(-1), q.view(tokens, heads * HEAD_DIM), k.view(tokens, heads * HEAD_DIM), v.view(tokens, heads * HEAD_DIM),
-        g.view(tokens, heads * HEAD_DIM), beta.view(tokens, heads), float(lower_bound), conv_state.shape[1], device_core_count(hidden_states))
+        g.view(tokens, heads * HEAD_DIM), beta.view(tokens, heads), float(lower_bound), scale, chunk_size, conv_state.shape[1], device_core_count(hidden_states))
     return q, k, v, g, beta, conv_state
 
 
 @aot.export("kda_prolog")
 def export_kda_prolog():
-    _compile_kda_prolog()
+    for heads in (6, 12, 24, 96):
+        _compile_kda_prolog(heads)
 
 
 _GRAPH_LIBRARY = torch.library.Library("cannbotdsl_kda_prolog", "DEF")
@@ -541,13 +581,13 @@ _GRAPH_LIBRARY.define(
     "kda_prolog(Tensor hidden_states, Tensor qkv_projection_weight, Tensor decay_projection_a_weight, "
     "Tensor decay_projection_b_weight, Tensor beta_projection_weight, Tensor conv1d_weight, "
     "Tensor(a!) conv_state, Tensor A_log, Tensor dt_bias, float lower_bound, Tensor metadata, "
-    "Tensor? cu_seqlens=None) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
+    "Tensor? cu_seqlens=None, *, float? scale=None, int chunk_size=32) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
 
 
 @torch.library.impl(_GRAPH_LIBRARY, "kda_prolog", "Meta")
 def _prolog_meta(hidden_states, qkv_projection_weight, decay_projection_a_weight,
                  decay_projection_b_weight, beta_projection_weight, conv1d_weight,
-                 conv_state, A_log, dt_bias, lower_bound, metadata, cu_seqlens=None):
+                 conv_state, A_log, dt_bias, lower_bound, metadata, cu_seqlens=None, *, scale=None, chunk_size=32):
     shape = (*hidden_states.shape[:-1], A_log.numel(), HEAD_DIM)
     q, k, v = (torch.empty(shape, dtype=torch.bfloat16, device="meta") for _ in range(3))
     return q, k, v, torch.empty(shape, dtype=torch.float32, device="meta"), \

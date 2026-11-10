@@ -19,9 +19,11 @@ from cannbotdsl.aicpu import I32, U32, aicpu_kernel, current_raw_stream, gm_in, 
 from cannbotdsl.aicpu.toolchain import compile_aicpu_kernel
 
 MAGIC = 0x4B505231
-ABI_VERSION = 1
+ABI_VERSION = 3
 M_TILE = 128
 HEAD_DIM = 128
+DEFAULT_CHUNK_SIZE = 32
+HIDDEN_SIZE = 7168
 HEADER_WORDS = 16
 TASK_WORDS = 8
 HEADER_MAGIC = 0
@@ -33,6 +35,7 @@ HEADER_MAIN_COUNT = 5
 HEADER_MAIN_BASE = 6
 HEADER_HEADS = 7
 HEADER_TOKENS = 8
+HEADER_CHUNK_SIZE = 9
 STATUS_OK = 0
 STATUS_BAD_LENGTH = 1
 STATUS_BAD_STATE = 2
@@ -68,6 +71,7 @@ class KDAPrologMetadataArgs:
     has_indices: U32
     has_initial: U32
     is_packed: U32
+    chunk_size: U32
 
 
 @aicpu_kernel
@@ -79,6 +83,7 @@ def kda_prolog_metadata_kernel(a: KDAPrologMetadataArgs):
     a.metadata[HEADER_CORES] = a.core_num
     a.metadata[HEADER_HEADS] = a.heads
     a.metadata[HEADER_TOKENS] = a.tokens
+    a.metadata[HEADER_CHUNK_SIZE] = a.chunk_size
     status = STATUS_OK
     aux_count = 0
     head_pairs = (a.heads + 1) // 2
@@ -204,6 +209,8 @@ def kda_prolog_metadata(
     cu_seqlens: torch.Tensor | None = None,
     cache_indices: torch.Tensor | None = None,
     has_initial_state: torch.Tensor | None = None,
+    *,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
 ) -> torch.Tensor:
     """Return reusable int32 metadata on the current stream without host readback.
 
@@ -212,24 +219,26 @@ def kda_prolog_metadata(
     metadata after changing those values, shapes, or the stream's core quota.
     Invalid device values set HEADER_STATUS and guard the compute body.
     """
+    if type(chunk_size) is not int or chunk_size not in (32, 64):
+        raise ValueError("chunk_size must be 32 or 64")
     if hidden_states.dim() not in (2, 3) or hidden_states.dtype != torch.bfloat16:
         raise ValueError("hidden_states must be BF16 BSH or TH")
     if hidden_states.device.type not in ("npu", "privateuseone"):
         raise ValueError("kda_prolog_metadata requires NPU tensors")
     if (qkv_projection_weight.dim() != 2 or qkv_projection_weight.dtype != torch.bfloat16
         or qkv_projection_weight.device != hidden_states.device
-        or qkv_projection_weight.shape[1] != hidden_states.shape[-1]
-        or hidden_states.shape[-1] < 256 or hidden_states.shape[-1] % 256
+        or qkv_projection_weight.shape[0] != hidden_states.shape[-1]
+        or hidden_states.shape[-1] != HIDDEN_SIZE
         or not qkv_projection_weight.is_contiguous() or not hidden_states.is_contiguous()):
-        raise ValueError("QKV weights must be contiguous BF16 [3*N*128,H], with H divisible by 256")
+        raise ValueError("QKV weights must be contiguous BF16 [7168,3*N*128] in NZ storage")
     packed = hidden_states.dim() == 2
     if packed and cu_seqlens is None:
         raise ValueError("TND requires cu_seqlens")
     batch = cu_seqlens.numel() - 1 if packed else hidden_states.shape[0]
     length = hidden_states.shape[-2]
     tokens = length if packed else batch * length
-    heads = qkv_projection_weight.shape[0] // (3 * HEAD_DIM)
-    if batch < 1 or tokens < 1 or not 1 <= heads <= HEAD_DIM or qkv_projection_weight.shape[0] != heads * 3 * HEAD_DIM:
+    heads = qkv_projection_weight.shape[1] // (3 * HEAD_DIM)
+    if batch < 1 or tokens < 1 or not 1 <= heads <= HEAD_DIM or qkv_projection_weight.shape[1] != heads * 3 * HEAD_DIM:
         raise ValueError("positive batch/tokens and complete D128 QKV heads are required")
     if (conv_state.dim() != 3 or conv_state.dtype != torch.bfloat16
         or conv_state.shape[0] < 1 or conv_state.shape[1] < 3 or conv_state.shape[2] != 3 * heads * HEAD_DIM
@@ -259,5 +268,5 @@ def kda_prolog_metadata(
             metadata=metadata.data_ptr(), capacity=capacity, batch=batch, tokens=tokens,
             sequence_length=length, heads=heads, state_slots=conv_state.shape[0], core_num=cores,
             has_cu=int(cu_seqlens is not None), has_indices=int(cache_indices is not None),
-            has_initial=int(has_initial_state is not None), is_packed=int(packed))
+            has_initial=int(has_initial_state is not None), is_packed=int(packed), chunk_size=chunk_size)
     return metadata

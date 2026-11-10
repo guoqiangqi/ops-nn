@@ -19,7 +19,6 @@ from _samples_path import load_sample
 
 TOL = 5e-3
 D = 128
-C = 64
 pytestmark = pytest.mark.npu
 
 
@@ -38,22 +37,29 @@ class Inputs:
     initial: torch.Tensor
     cu: torch.Tensor | None = None
     lower_bound: float = -1.0
+    scale: float | None = None
+    chunk_size: int = 32
 
     def to(self, device):
-        return Inputs(**{field.name: getattr(self, field.name).to(device)
+        result = Inputs(**{field.name: getattr(self, field.name).to(device)
             if isinstance(getattr(self, field.name), torch.Tensor) else getattr(self, field.name)
             for field in dataclasses.fields(self)})
+        if torch.device(device).type in ("npu", "privateuseone"):
+            import torch_npu
+            for name in ('qkv', 'fa', 'fb', 'beta'):
+                setattr(result, name, torch_npu.npu_format_cast(getattr(result, name), 29))
+        return result
 
 
-def make_inputs(batch, sequence, heads, hidden=256, *, lengths=None, seed=20261110, initial=True, cache_length=3):
+def make_inputs(batch, sequence, heads, hidden=7168, *, lengths=None, seed=20261110, initial=True, cache_length=3):
     gen = torch.Generator().manual_seed(seed)
     def rand(shape, scale=1.0, dtype=torch.bfloat16):
         return (torch.randn(shape, generator=gen) * scale).to(dtype)
     x_shape = (batch, sequence, hidden) if lengths is None else (sum(lengths), hidden)
     return Inputs(
-        x=rand(x_shape), qkv=rand((3 * heads * D, hidden), hidden**-0.5),
-        fa=rand((D, hidden), hidden**-0.5), fb=rand((heads * D, D), D**-0.5),
-        beta=rand((heads, hidden), hidden**-0.5), weight=rand((4, 3 * heads * D), .2),
+        x=rand(x_shape), qkv=rand((hidden, 3 * heads * D), hidden**-0.5),
+        fa=rand((hidden, D), hidden**-0.5), fb=rand((D, heads * D), D**-0.5),
+        beta=rand((hidden, heads), hidden**-0.5), weight=rand((4, 3 * heads * D), .2),
         state=rand((batch + 1, cache_length, 3 * heads * D), .1),
         A_log=torch.linspace(-1, .5, heads, dtype=torch.float32),
         bias=rand((heads, D), .2, torch.float32),
@@ -63,14 +69,15 @@ def make_inputs(batch, sequence, heads, hidden=256, *, lengths=None, seed=202611
 
 
 def reference(inputs):
-    """BF16 Linear handoffs, FP32 causal Conv/SiLU, then FlashKDA preprocessing."""
+    """Recipe BF16 GEMM handoffs followed by an independent CPU vector reference."""
     a = inputs.to('cpu')
     heads = a.A_log.numel()
-    x = a.x.reshape(-1, a.x.shape[-1]).float()
-    raw = F.linear(x, a.qkv.float()).to(torch.bfloat16)
-    fa = F.linear(x, a.fa.float()).to(torch.bfloat16)
-    g_raw = F.linear(fa.float(), a.fb.float()).to(torch.bfloat16).view(-1, heads, D)
-    b_raw = F.linear(x, a.beta.float()).to(torch.bfloat16)
+    x = a.x.reshape(-1, a.x.shape[-1]).to('npu')
+    # Preserve the native BF16 projection boundary, including GEMM rounding.
+    raw = torch.matmul(x, a.qkv.to('npu')).cpu()
+    fa = torch.matmul(x, a.fa.to('npu'))
+    g_raw = torch.matmul(fa, a.fb.to('npu')).cpu().view(-1, heads, D)
+    b_raw = torch.matmul(x, a.beta.to('npu')).cpu()
     beta = torch.sigmoid(b_raw.float())
     gate = a.lower_bound * torch.sigmoid(torch.exp(a.A_log)[None, :, None] * (g_raw.float() + a.bias))
     bounds = a.cu.tolist() if a.cu is not None else list(range(0, x.shape[0] + 1, a.x.shape[1]))
@@ -90,11 +97,11 @@ def reference(inputs):
         result[begin:end] = F.silu(accumulator).to(torch.bfloat16)
         saved_rows = min(state.shape[1], padded.shape[0])
         state[slot, -saved_rows:] = padded[-saved_rows:].to(torch.bfloat16)
-        for chunk in range(begin, end, C):
-            stop = min(chunk + C, end)
+        for chunk in range(begin, end, a.chunk_size):
+            stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)
     q, k, v = (part.view(-1, heads, D) for part in result.split(heads * D, dim=-1))
-    q = (q.float() * torch.rsqrt(q.float().square().sum(-1, keepdim=True) + 1e-6)).to(torch.bfloat16)
+    q = (q.float() * torch.rsqrt(q.float().square().sum(-1, keepdim=True) + 1e-6) * (D**-0.5 if a.scale is None else a.scale)).to(torch.bfloat16)
     k = (k.float() * torch.rsqrt(k.float().square().sum(-1, keepdim=True) + 1e-6)).to(torch.bfloat16)
     shape = (*a.x.shape[:-1], heads, D)
     return q.reshape(shape), k.reshape(shape), v.reshape(shape), g.reshape(shape), beta.reshape(shape[:-1]), state
@@ -105,10 +112,31 @@ def call(inputs, metadata=None):
     meta_module = load_sample('kda_prolog/kda_prolog_metadata.py')
     if metadata is None:
         metadata = meta_module.kda_prolog_metadata(inputs.x, inputs.qkv, inputs.state,
-            inputs.cu, inputs.indices, inputs.initial)
+            inputs.cu, inputs.indices, inputs.initial, chunk_size=inputs.chunk_size)
     return module.kda_prolog(inputs.x, inputs.qkv, inputs.fa, inputs.fb, inputs.beta,
         inputs.weight, inputs.state, inputs.A_log, inputs.bias, inputs.lower_bound,
-        metadata, inputs.cu)
+        metadata, inputs.cu, scale=inputs.scale, chunk_size=inputs.chunk_size)
+
+
+@pytest.mark.parametrize('sequence,heads,hidden', [(33, 2, 7168), (129, 3, 7168), (257, 12, 7168)])
+def test_prolog_native_nz_weights(sequence, heads, hidden):
+    torch_npu = pytest.importorskip('torch_npu')
+    cpu = make_inputs(2, sequence, heads, hidden, initial=True, cache_length=11)
+    expected = reference(cpu)
+    inputs = cpu.to('npu')
+    for name in ('qkv', 'fa', 'fb', 'beta'):
+        setattr(inputs, name, torch_npu.npu_format_cast(getattr(inputs, name), 29))
+    addresses = {name: getattr(inputs, name).data_ptr() for name in ('qkv', 'fa', 'fb', 'beta')}
+    torch.empty(1 << 30, dtype=torch.uint8, device='npu').fill_(137)
+    torch.npu.synchronize()
+    actual = call(inputs)
+    torch.npu.synchronize()
+    for observed, golden in zip(actual, expected):
+        assert torch.isfinite(observed).all()
+        torch.testing.assert_close(observed.cpu().float(), golden.float(), atol=TOL, rtol=TOL)
+    for name, address in addresses.items():
+        assert getattr(inputs, name).data_ptr() == address
+        assert torch_npu.get_npu_format(getattr(inputs, name)) == 29
 
 
 @pytest.mark.parametrize('batch,sequence,heads,lengths', [
@@ -116,11 +144,14 @@ def call(inputs, metadata=None):
     (3, 0, 5, (1, 64, 130)), (4, 0, 6, (0, 1, 0, 257)),
 ])
 @pytest.mark.parametrize('initial', [False, True])
-def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, lengths, initial):
+@pytest.mark.parametrize('chunk_size', [32, 64])
+def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, lengths, initial, chunk_size):
     pytest.importorskip('torch_npu')
     if not torch.npu.is_available():
         pytest.skip('Ascend NPU is unavailable')
     cpu = make_inputs(batch, sequence, heads, lengths=lengths, initial=initial)
+    cpu.chunk_size = chunk_size
+    cpu.scale = 0.0625 if chunk_size == 64 else None
     expected = reference(cpu)
     actual = call(cpu.to('npu'))
     torch.npu.synchronize()
@@ -142,7 +173,7 @@ def test_prolog_updates_native_conv_cache_window(sequence, cache_length, initial
         torch.testing.assert_close(observed.cpu().float(), expected.float(), atol=TOL, rtol=TOL)
 
 
-@pytest.mark.parametrize('hidden,heads', [(512, 12), (768, 5), (1024, 24)])
+@pytest.mark.parametrize('hidden,heads', [(7168, 12), (7168, 5), (7168, 24)])
 def test_prolog_multiple_k_panels_and_stream_quota(hidden, heads):
     pytest.importorskip('torch_npu')
     inputs = make_inputs(2, 129, heads, hidden=hidden)
@@ -163,7 +194,7 @@ def test_prolog_multiple_k_panels_and_stream_quota(hidden, heads):
         torch.npu.reset_stream_limit(stream)
 
 
-@pytest.mark.parametrize('invalid', ['length', 'duplicate_cache', 'initial_flag'])
+@pytest.mark.parametrize('invalid', ['length', 'duplicate_cache', 'initial_flag', 'chunk_size'])
 def test_invalid_device_metadata_guards_conv_cache(invalid):
     pytest.importorskip('torch_npu')
     cpu = make_inputs(2, 0, 3, lengths=(63, 65))
@@ -171,13 +202,16 @@ def test_invalid_device_metadata_guards_conv_cache(invalid):
         cpu.cu[1] = 129
     elif invalid == 'duplicate_cache':
         cpu.indices[1] = cpu.indices[0]
-    else:
+    elif invalid == 'initial_flag':
         cpu.initial[0] = 2
     inputs = cpu.to('npu')
     metadata_module = load_sample('kda_prolog/kda_prolog_metadata.py')
     metadata = metadata_module.kda_prolog_metadata(inputs.x, inputs.qkv, inputs.state,
-        inputs.cu, inputs.indices, inputs.initial)
+        inputs.cu, inputs.indices, inputs.initial, chunk_size=inputs.chunk_size)
+    if invalid == 'chunk_size':
+        metadata[metadata_module.HEADER_CHUNK_SIZE] = 128
     call(inputs, metadata)
     torch.npu.synchronize()
-    assert metadata.cpu()[metadata_module.HEADER_STATUS].item() != metadata_module.STATUS_OK
+    if invalid != 'chunk_size':
+        assert metadata.cpu()[metadata_module.HEADER_STATUS].item() != metadata_module.STATUS_OK
     torch.testing.assert_close(inputs.state.cpu(), cpu.state, atol=0, rtol=0)
