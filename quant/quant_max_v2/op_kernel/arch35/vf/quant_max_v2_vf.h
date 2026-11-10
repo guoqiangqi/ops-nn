@@ -48,8 +48,8 @@ __simd_callee__ inline void QuantPackedStaticFull(__ubuf__ bfloat16_t* x, __ubuf
         AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_NORM>(raw, x + i * 128);
         AscendC::Reg::And(absBits, (AscendC::Reg::RegTensor<uint16_t>&)raw, absMask, m16);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(maximum, maximum, absBits, m16);
-        AscendC::Reg::Cast<float, bfloat16_t, Base::CAST_TRAIT_BF16_TO_FP32>(even, raw, m32);
-        AscendC::Reg::Cast<float, bfloat16_t, QUANT_PACKED_BF16_TO_FP32_ONE>(odd, raw, m32);
+        AscendC::Reg::Cast<float, bfloat16_t, Base::CAST_TRAIT_BF16_TO_FP32>(even, raw, m16);
+        AscendC::Reg::Cast<float, bfloat16_t, QUANT_PACKED_BF16_TO_FP32_ONE>(odd, raw, m16);
         AscendC::Reg::Mul(even, even, scale, m32);
         AscendC::Reg::Mul(odd, odd, scale, m32);
         AscendC::Reg::Interleave(ordered0, ordered1, even, odd);
