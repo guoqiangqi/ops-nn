@@ -70,6 +70,7 @@ English | [简体中文](./README.md)
 - The number of tensors in x is the same as that in out, and the shapes of the tensors at corresponding positions are exactly equal.
 - The data types of all tensors in a single tensor list of x or out are the same, and the data types of x and out are the same. All of them must be within the support range declared in the parameter table.
 - The dimensions of a single tensor do not exceed 8.
+- The number of tensors in a single tensor list in x/out cannot exceed 256.
 - Empty tensors (with 0 elements) are supported.
 
 ## Invocation Description

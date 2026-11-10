@@ -67,6 +67,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
+- The number of tensors in a single tensor list in x/y cannot exceed 256.
 - The number of tensors of x and y must be the same.
 - The data types of all tensors in x must be the same.
 - The data type of the tensor at the corresponding position in y is consistent with x.

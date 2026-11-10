@@ -65,6 +65,7 @@
 
 ## 约束说明
 
+- x/y中单个Tensor列表的Tensor数量不能超过256。
 - x与y的Tensor数量必须一致。
 - x中所有Tensor的数据类型必须一致。
 - y中对应位置的Tensor的数据类型：当x为INT16、INT8、UINT8时为FLOAT32，其他情况与x一致。

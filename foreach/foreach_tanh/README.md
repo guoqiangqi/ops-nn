@@ -68,6 +68,7 @@
 - x与out的Tensor数量一致，且对应位置Tensor的shape完全相等。
 - x或out的单个Tensor列表内所有Tensor的数据类型保持一致，且x与out的数据类型一致，均须在参数表声明的支持范围内。
 - 单个Tensor的维度不超过8。
+- x/out中单个Tensor列表的Tensor数量不能超过256。
 - 支持空Tensor（元素数为0）。
 
 ## 调用说明
