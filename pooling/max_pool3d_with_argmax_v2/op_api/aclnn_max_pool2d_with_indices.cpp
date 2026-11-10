@@ -81,12 +81,13 @@ static bool CheckNotNullPtr(const aclTensor* self, const aclIntArray* kernelSize
     return true;
 }
 
-static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion(bool isMask, bool isMask2ND)
+static const inline std::initializer_list<op::DataType> GetDtypeSupportListByNpuArch(bool isMask, bool isMask2ND)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
         case NpuArch::DAV_3510:
         case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
             return MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST;
         case NpuArch::DAV_2201: {
             return (isMask    ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
@@ -109,10 +110,11 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out, const a
                             bool isMask2ND)
 {
     // 检查self的数据类型是否在支持列表内
-    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListBySocVersion(isMask, isMask2ND);
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListByNpuArch(isMask, isMask2ND);
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented", op::ToString(socVersion).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for npu arch %d is not implemented",
+                static_cast<int32_t>(curArch));
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
@@ -482,13 +484,13 @@ static inline const aclTensor* View5Das3D(const aclTensor* input, const op::Form
 static op::DataType GetCastDtypeForMask(const aclTensor* self, bool isMask2ND)
 {
     /*
-    fp32转fp16场景：910soc aclnn自定义mask语义接口通过转fp16方式兼容float32
-    bf16转fp32场景：l0op::MaxPoolWithArgmaxV1不支持bf16，910B或910_93通过转fp32方式支持bf16
+    fp32转fp16场景：910soc(DAV_1001) aclnn自定义mask语义接口通过转fp16方式兼容float32
+    bf16转fp32场景：l0op::MaxPoolWithArgmaxV1不支持bf16，910B或910_93(DAV_2201)通过转fp32方式支持bf16
     其他场景：GetCastDtypeForMask返回为输入原数据类型，调l0op::Cast不会做cast
     */
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto selfType = self->GetDataType();
-    if (socVersion == SocVersion::ASCEND910 && selfType == op::DataType::DT_FLOAT) {
+    if (curArch == NpuArch::DAV_1001 && selfType == op::DataType::DT_FLOAT) {
         return op::DataType::DT_FLOAT16;
     }
     if (selfType == op::DataType::DT_BF16) {
@@ -880,8 +882,8 @@ aclnnStatus aclnnMaxPool2dWithMaskGetWorkspaceSize(const aclTensor* self, const 
     const int64_t kW = (kernelRef.Size() == 1) ? kH : kernelRef[1];
     L2_DFX_PHASE_1(aclnnMaxPool2dWithMask, DFX_IN(self, kernelSize, stride, padding, dilation, ceilMode),
                    DFX_OUT(out, indices));
-    if (!(kH == 1 && kW == 1) && (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                                  GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) {
+    // 910B/910_93(DAV_2201)走reshape3D路径
+    if (!(kH == 1 && kW == 1) && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
         return ExecMaxPool2dWithIndicesReshape3DGetWorkspaceSize(self, kernelSize, stride, padding, dilation, ceilMode,
                                                                  out, indices, false, workspaceSize, executor);
     } else {
