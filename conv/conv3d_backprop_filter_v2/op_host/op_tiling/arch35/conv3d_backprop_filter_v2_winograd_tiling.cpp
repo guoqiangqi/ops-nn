@@ -33,64 +33,6 @@ constexpr uint32_t FP16_BYTES = 2;
 constexpr uint32_t TILE_W_8 = 8;
 constexpr uint32_t TILE_W_16 = 16;
 
-bool CheckWinoDtype(const Conv3dBpFilterV2RunInfo& runInfo, bool isSocVersion960, const char* opName)
-{
-    // float16/bfloat16浮点误差比较严重，禁用，如果有int量化到时可以开下
-    if (runInfo.a_dtype != ge::DataType::DT_FLOAT || runInfo.b_dtype != ge::DataType::DT_FLOAT ||
-        runInfo.c_dtype != ge::DataType::DT_FLOAT) {
-        OP_LOGD(opName, "Winograd tiling only support float");
-        return false;
-    }
-    // hf32仅在A6(960)上放通, 其余平台保持拦截
-    if (!isSocVersion960 && runInfo.hf32Flag == 1) {
-        OP_LOGD(opName, "Winograd tiling not support hf32");
-        return false;
-    }
-    return true;
-}
-
-bool CheckWinoAttrs(const Conv3dBpFilterV2RunInfo& runInfo, bool isSocVersion960, const char* opName)
-{
-    // 3D(kd=3)场景仅在A6(960)上放通, 其余平台仅支持kd=1的2D场景
-    if (runInfo.kd != 1 && !(isSocVersion960 && runInfo.kd == WINO_KERNEL_SIZE_3)) {
-        OP_LOGD(opName, "Winograd tiling only support kd=1 or kd=3 on soc version 960");
-        return false;
-    }
-    if (runInfo.stride_d != 1 || runInfo.dilation_d != 1) {
-        OP_LOGD(opName, "Winograd tiling only support stride_d=1 and dilation_d=1");
-        return false;
-    }
-    if (runInfo.dilation_h != 1 || runInfo.dilation_w != 1 || runInfo.stride_h != 1 || runInfo.stride_w != 1 ||
-        runInfo.groups != 1 || runInfo.pad_u != runInfo.pad_d || runInfo.pad_l != runInfo.pad_r) {
-        OP_LOGD(opName, "Winograd tiling is not support current attrs");
-        return false;
-    }
-
-    // D轴pad精确放通: kd=1(2D)时无D轴pad; kd=3时由卷积关系(dout=di+padF+padB-kd+1, stride_d=1)
-    // 取padF=padB=1。其余pad组合不属于目标场景; pad小于kd也保证每个kdIdx切片均存在合法dout,
-    // kernel侧无需对无效kd切片做特殊处理
-    if (runInfo.kd == 1 && (runInfo.pad_f != 0 || runInfo.pad_b != 0)) {
-        OP_LOGD(opName, "Winograd tiling only support pad_f=pad_b=0 when kd=1");
-        return false;
-    }
-    if (runInfo.kd == WINO_KERNEL_SIZE_3 && (runInfo.pad_f != 1 || runInfo.pad_b != 1)) {
-        OP_LOGD(opName, "Winograd tiling only support pad_f=pad_b=1 when kd=3");
-        return false;
-    }
-
-    if (runInfo.kh != WINO_KERNEL_SIZE_3 || runInfo.kw != WINO_KERNEL_SIZE_3) {
-        OP_LOGD(opName, "Winograd tiling only support 3*3 kernel");
-        return false;
-    }
-
-    if (runInfo.pad_u > Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_PAD_LIMIT ||
-        runInfo.pad_l > Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_PAD_LIMIT) {
-        OP_LOGD(opName, "pad is too large for winograd");
-        return false;
-    }
-    return true;
-}
-
 bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 {
     // kd=3的3D场景放通各空间维不小于6的shape: 6x6x6实测收益明确, 更大shape有效tile占比更优;
@@ -168,6 +110,63 @@ bool GetSingleShapeTileHW(Conv3DBackpropFilterV2WinogradTiling::SingleShapeTile 
 
 } // namespace
 
+bool Conv3DBackpropFilterV2WinogradTiling::CheckWinoDtype()
+{
+    // float16/bfloat16浮点误差比较严重，禁用，如果有int量化到时可以开下
+    if (runInfo_.a_dtype != ge::DataType::DT_FLOAT || runInfo_.b_dtype != ge::DataType::DT_FLOAT ||
+        runInfo_.c_dtype != ge::DataType::DT_FLOAT) {
+        OP_LOGD(opName_, "Winograd tiling only support float");
+        return false;
+    }
+    // hf32仅在A6(960)上放通, 其余平台保持拦截
+    if (!IsSocVersion960() && runInfo_.hf32Flag == 1) {
+        OP_LOGD(opName_, "Winograd tiling not support hf32");
+        return false;
+    }
+    return true;
+}
+
+bool Conv3DBackpropFilterV2WinogradTiling::CheckWinoAttrs()
+{
+    // 3D(kd=3)场景仅在A6(960)上放通, 其余平台仅支持kd=1的2D场景
+    if (runInfo_.kd != 1 && !(IsSocVersion960() && runInfo_.kd == WINO_KERNEL_SIZE_3)) {
+        OP_LOGD(opName_, "Winograd tiling only support kd=1 or kd=3 on soc version 960");
+        return false;
+    }
+    if (runInfo_.stride_d != 1 || runInfo_.dilation_d != 1) {
+        OP_LOGD(opName_, "Winograd tiling only support stride_d=1 and dilation_d=1");
+        return false;
+    }
+    if (runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1 || runInfo_.stride_h != 1 || runInfo_.stride_w != 1 ||
+        runInfo_.groups != 1 || runInfo_.pad_u != runInfo_.pad_d || runInfo_.pad_l != runInfo_.pad_r) {
+        OP_LOGD(opName_, "Winograd tiling is not support current attrs");
+        return false;
+    }
+
+    // D轴pad精确放通: kd=1(2D)时无D轴pad; kd=3时由卷积关系(dout=di+padF+padB-kd+1, stride_d=1)
+    // 取padF=padB=1。其余pad组合不属于目标场景; pad小于kd也保证每个kdIdx切片均存在合法dout,
+    // kernel侧无需对无效kd切片做特殊处理
+    if (runInfo_.kd == 1 && (runInfo_.pad_f != 0 || runInfo_.pad_b != 0)) {
+        OP_LOGD(opName_, "Winograd tiling only support pad_f=pad_b=0 when kd=1");
+        return false;
+    }
+    if (runInfo_.kd == WINO_KERNEL_SIZE_3 && (runInfo_.pad_f != 1 || runInfo_.pad_b != 1)) {
+        OP_LOGD(opName_, "Winograd tiling only support pad_f=pad_b=1 when kd=3");
+        return false;
+    }
+
+    if (runInfo_.kh != WINO_KERNEL_SIZE_3 || runInfo_.kw != WINO_KERNEL_SIZE_3) {
+        OP_LOGD(opName_, "Winograd tiling only support 3*3 kernel");
+        return false;
+    }
+
+    if (runInfo_.pad_u > RECOMMEND_PAD_LIMIT || runInfo_.pad_l > RECOMMEND_PAD_LIMIT) {
+        OP_LOGD(opName_, "pad is too large for winograd");
+        return false;
+    }
+    return true;
+}
+
 bool Conv3DBackpropFilterV2WinogradTiling::IsCapable()
 {
     if (!IsArchAfter35()) {
@@ -179,12 +178,11 @@ bool Conv3DBackpropFilterV2WinogradTiling::IsCapable()
         return false;
     }
 
-    const bool isSocVersion960 = IsSocVersion960();
-    if (!CheckWinoDtype(runInfo_, isSocVersion960, opName_)) {
+    if (!CheckWinoDtype()) {
         return false;
     }
 
-    if (!CheckWinoAttrs(runInfo_, isSocVersion960, opName_)) {
+    if (!CheckWinoAttrs()) {
         return false;
     }
 

@@ -55,6 +55,10 @@ protected:
 private:
     bool CheckFormat();
 
+    bool CheckWinoDtype();
+
+    bool CheckWinoAttrs();
+
     SingleShapeTile singleShapeTile_;
 };
 } // namespace Conv
