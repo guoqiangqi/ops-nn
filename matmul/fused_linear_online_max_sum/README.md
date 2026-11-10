@@ -186,3 +186,4 @@
 | aclnn接口  | [test_aclnn_fused_linear_online_max_sum.cpp](examples/test_aclnn_fused_linear_online_max_sum.cpp) | 通过[aclnnFusedLinearOnlineMaxSum](docs/aclnnFusedLinearOnlineMaxSum.md)接口方式调用FusedLinearOnlineMaxSum算子。 |
 | torch_npu接口 | [test_e2e_fused_linear_online_max_sum.py](examples/test_e2e_fused_linear_online_max_sum.py) | 通过[torch_npu.npu_fused_linear_online_max_sum](https://gitcode.com/ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu/torch_npu-npu_fused_linear_online_max_sum.md)接口方式调用FusedLinearOnlineMaxSum算子。 |
 
+<!-- 同批次文档整改中，对应英文 README 已修复失效相对路径；本文件链接已正确，此处仅作成对同步标注。 -->
