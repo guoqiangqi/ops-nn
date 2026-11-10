@@ -99,8 +99,10 @@ __simd_vf__ inline void NbVfStatsSegAcc(__ubuf__ T* base, __ubuf__ float* sumSlo
         AscendC::Reg::Add(sqAcc, sqReg, sqAcc, allMask);
     }
     AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(tailCnt);
-    for (uint16_t i = fullVec; i < fullVec + tailVec; ++i) { // 尾向量（tailVec∈{0,1}）
-        AscendC::Reg::LoadAlign(xReg, base + static_cast<uint32_t>(i) * NB_VL_F32);
+    // 尾向量（tailVec∈{0,1}）：归纳变量从 0 起 + offset 体内计算——VF 体内动态边界循
+    // 环须可证 trip count 才能生成硬件循环，非 0 起点写法会被 cce 误判 infinity loop
+    for (uint16_t k = 0; k < tailVec; ++k) {
+        AscendC::Reg::LoadAlign(xReg, base + (static_cast<uint32_t>(fullVec) + k) * NB_VL_F32);
         AscendC::Reg::Select(xReg, xReg, zeroReg, tailMask);
         AscendC::Reg::Adds(xReg, xReg, negShift, tailMask);
         AscendC::Reg::Select(xReg, xReg, zeroReg, tailMask);
@@ -151,9 +153,11 @@ __simd_vf__ inline void NbVfStatsRowsAcc(__ubuf__ T* base, __ubuf__ float* sumSl
         }
     }
     AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(tailCnt);
-    for (uint16_t j = fullVec; j < fullVec + tailVec; ++j) {
+    // 尾向量（tailVec∈{0,1}）：归纳变量从 0 起 + offset 体内计算（同 NbVfStatsSegAcc，
+    // 满足 VF 体内硬件循环可证 trip count 约束）
+    for (uint16_t k = 0; k < tailVec; ++k) {
         for (uint16_t r = 0; r < rows; ++r) {
-            AscendC::Reg::LoadAlign(xReg, base + r * rowStrideElems + static_cast<uint32_t>(j) * NB_VL_F32);
+            AscendC::Reg::LoadAlign(xReg, base + r * rowStrideElems + (static_cast<uint32_t>(fullVec) + k) * NB_VL_F32);
             AscendC::Reg::Select(xReg, xReg, zeroReg, tailMask);
             AscendC::Reg::Adds(xReg, xReg, negShift, tailMask);
             AscendC::Reg::Select(xReg, xReg, zeroReg, tailMask);
@@ -189,12 +193,15 @@ __simd_vf__ inline void NbVfNormalize(__ubuf__ T* base, uint16_t fullVec, uint16
         AscendC::Reg::StoreAlign(base + static_cast<uint32_t>(i) * NB_VL_F32, xReg, allMask);
     }
     AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(tailCnt);
-    for (uint16_t i = fullVec; i < fullVec + tailVec; ++i) {
-        AscendC::Reg::LoadAlign(xReg, base + static_cast<uint32_t>(i) * NB_VL_F32);
+    // 尾向量（tailVec∈{0,1}）：归纳变量从 0 起 + offset 体内计算——非 0 起点动态边界 +
+    // 体内 store 的循环 cce 无法生成硬件循环（报 infinity loop/E40021），范式同 bn_training_reduce
+    for (uint16_t k = 0; k < tailVec; ++k) {
+        const uint32_t off = (static_cast<uint32_t>(fullVec) + k) * NB_VL_F32;
+        AscendC::Reg::LoadAlign(xReg, base + off);
         AscendC::Reg::Adds(xReg, xReg, neMeanHi, tailMask);
         AscendC::Reg::Adds(xReg, xReg, neMeanLo, tailMask);
         AscendC::Reg::Muls(xReg, xReg, rstd, tailMask);
-        AscendC::Reg::StoreAlign(base + static_cast<uint32_t>(i) * NB_VL_F32, xReg, tailMask);
+        AscendC::Reg::StoreAlign(base + off, xReg, tailMask);
     }
 }
 
