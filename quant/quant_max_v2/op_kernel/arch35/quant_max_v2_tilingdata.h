@@ -39,5 +39,4 @@ struct QuantMaxV2TilingData {
 };
 
 static_assert(sizeof(QuantMaxV2TilingData) == 144, "保持原 tiling 传输大小");
-
 #endif // QUANT_MAX_V2_TILINGDATA_H
