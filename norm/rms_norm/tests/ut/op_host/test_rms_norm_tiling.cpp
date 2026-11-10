@@ -1504,6 +1504,116 @@ TEST_F(RmsNormTiling, rms_norm_tiling_err_shape_005)
     // dlog_setlevel(0, 3, 0);
 }
 
+// Exercise the registered tiling entry point, including the shared GemmaRmsNorm guard.
+static void CheckRstdOutputShape(gert::StorageShape input_shape, gert::StorageShape gamma_shape,
+                                 gert::StorageShape rstd_shape, ge::graphStatus expected,
+                                 const char* opType = "RmsNorm")
+{
+    gert::StorageShape out_shape = input_shape;
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 40}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    // compile info
+    optiling::Tiling4RmsNormCompileInfo compile_info = {40, 196608, platform_ascendc::SocVersion::ASCEND910B};
+
+    std::string op_type(opType);
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingParseFunc simulate
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape, &gamma_shape})
+                      .OutputShapes({&out_shape, &rstd_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    // workspaces nullptr return failed
+    EXPECT_EQ(tiling_func(tiling_context), expected);
+}
+
+TEST_F(RmsNormTiling, rstd_output_shape_contract)
+{
+    const gert::StorageShape x = {{8, 128}, {8, 128}};
+    const gert::StorageShape gamma = {{128}, {128}};
+    // RmsNorm keeps its historical acceptance: an rstd axis may be 1 or the matching x axis, and past the
+    // rank of x only 1 is accepted. This preserves the contract asserted by master's
+    // NonRegbaseRstdNumelMustEqualRows case while removing the out-of-range x read.
+    CheckRstdOutputShape(x, gamma, {{8, 1}, {8, 1}}, ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape(x, gamma, {{1, 1}, {1, 1}}, ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape(x, gamma, {{8}, {8}}, ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape(x, gamma, {{8, 1, 1}, {8, 1, 1}}, ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape(x, gamma, {{8, 128}, {8, 128}}, ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape(x, gamma, {{1, 8}, {1, 8}}, ge::GRAPH_FAILED);
+    CheckRstdOutputShape(x, gamma, {{8, 0}, {8, 0}}, ge::GRAPH_FAILED);
+    CheckRstdOutputShape({{1, 128}, {1, 128}}, gamma, {{1, 1}, {1, 1}}, ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape(gamma, gamma, {{1}, {1}}, ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape(x, x, {{1, 1}, {1, 1}}, ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape({{2, 3, 4, 8}, {2, 3, 4, 8}}, {{4, 8}, {4, 8}}, {{2, 3, 1, 1}, {2, 3, 1, 1}},
+                         ge::GRAPH_SUCCESS);
+    CheckRstdOutputShape({{2, 3, 4, 8}, {2, 3, 4, 8}}, {{4, 8}, {4, 8}}, {{1, 3, 1, 1}, {1, 3, 1, 1}},
+                         ge::GRAPH_SUCCESS);
+    // GemmaRmsNorm enforces the strict row-statistic contract on the same shared check: equal rank, the
+    // non-normalized axes equal to x, and every normalized trailing axis exactly 1.
+    CheckRstdOutputShape(x, gamma, {{8, 1}, {8, 1}}, ge::GRAPH_SUCCESS, "GemmaRmsNorm");
+    CheckRstdOutputShape(x, gamma, {{1, 1}, {1, 1}}, ge::GRAPH_FAILED, "GemmaRmsNorm");
+    CheckRstdOutputShape(x, gamma, {{8}, {8}}, ge::GRAPH_FAILED, "GemmaRmsNorm");
+    CheckRstdOutputShape(x, gamma, {{8, 1, 1}, {8, 1, 1}}, ge::GRAPH_FAILED, "GemmaRmsNorm");
+    CheckRstdOutputShape(x, gamma, {{8, 128}, {8, 128}}, ge::GRAPH_FAILED, "GemmaRmsNorm");
+    CheckRstdOutputShape(x, gamma, {{1, 8}, {1, 8}}, ge::GRAPH_FAILED, "GemmaRmsNorm");
+}
+
 namespace {
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -2027,3 +2137,24 @@ TEST(RmsNormTemplatesTiling, NonRegbaseRstdNumelMustEqualRows)
     EXPECT_EQ(goodGemma.status, ge::GRAPH_SUCCESS);
 }
 } // namespace
+
+TEST(RmsNormTemplatesTiling, NonEmptyRstdShapeContract)
+{
+    const gert::StorageShape x = {{8, 128}, {8, 128}};
+    const gert::StorageShape gamma = {{128}, {128}};
+    EXPECT_EQ(RunShapeTiling(x, gamma, {{8, 1}, {8, 1}}, ge::DT_FLOAT16, ge::DT_FLOAT16).status, ge::GRAPH_SUCCESS);
+    // GemmaRmsNorm: a nonempty rstd must satisfy the strict contract; the historically accepted but unsafe
+    // shapes are rejected instead of reaching the kernel that indexes rstd by row.
+    for (const auto& rstd : {
+             gert::StorageShape{{1, 1}, {1, 1}},
+             gert::StorageShape{{8}, {8}},
+             gert::StorageShape{{8, 1, 1}, {8, 1, 1}},
+             gert::StorageShape{{8, 128}, {8, 128}},
+             gert::StorageShape{{1, 8}, {1, 8}},
+         }) {
+        EXPECT_EQ(RunShapeTiling(x, gamma, rstd, ge::DT_FLOAT16, ge::DT_FLOAT, 0, "GemmaRmsNorm", 64, 253952,
+                                 "Ascend910B", "2201")
+                      .status,
+                  ge::GRAPH_FAILED);
+    }
+}
