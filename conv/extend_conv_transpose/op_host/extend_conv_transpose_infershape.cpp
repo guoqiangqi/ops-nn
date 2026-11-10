@@ -395,10 +395,6 @@ static ge::graphStatus InferDataTypeForExtendConvTranspose(gert::InferDataTypeCo
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "get null context"), return ge::GRAPH_FAILED);
     const auto x_data_type = context->GetInputDataType(1);
     const auto filter_data_type = context->GetInputDataType(2);
-    const auto y_desc = context->GetOutputDesc(0);
-    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"),
-                return ge::GRAPH_FAILED);
-
     const bool valid_input_type = (x_data_type == ge::DT_FLOAT16 &&
                                    (filter_data_type == ge::DT_FLOAT16 || filter_data_type == ge::DT_INT8)) ||
                                   (x_data_type == ge::DT_INT8 && filter_data_type == ge::DT_INT8);
@@ -407,7 +403,7 @@ static ge::graphStatus InferDataTypeForExtendConvTranspose(gert::InferDataTypeCo
         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Unsupported ExtendConvTranspose input dtype combination."),
         return ge::GRAPH_FAILED);
 
-    auto y_data_type = y_desc->GetDataType();
+    auto y_data_type = context->GetOutputDataType(0);
     if (y_data_type == ge::DT_UNDEFINED) {
         // The shared ConvTranspose helper infers INT32 for INT8 x, which is not registered for this operator.
         y_data_type = x_data_type;
