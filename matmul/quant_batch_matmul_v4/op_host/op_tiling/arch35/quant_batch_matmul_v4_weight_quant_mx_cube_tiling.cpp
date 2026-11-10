@@ -358,7 +358,6 @@ uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::GetTilingKey() const
 void AdaptiveSlidingWindowWeightQuantMxCubeTiling::ResetTilingData()
 {
     AdaptiveSlidingWindowTiling::ResetTilingData();
-    mxTilingData_ = {};
     withoutBatchTilingData_ = {};
 }
 
@@ -489,28 +488,24 @@ uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalcUsedL1Size(const MxL1
 void AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalculateNBufferNum()
 {
     const uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-    const uint64_t currentKL1 = static_cast<uint64_t>(stepK) * mxTilingData_.matmulTiling.baseK;
-    const MxL1EstimateParams params = {currentKL1, mxTilingData_.matmulTiling.scaleKL1,
-                                       mxTilingData_.matmulTiling.baseM, mxTilingData_.matmulTiling.baseN,
-                                       isAFullLoad_};
+    const uint64_t currentKL1 = static_cast<uint64_t>(stepK) * basicTiling_.baseK;
+    const MxL1EstimateParams params = {currentKL1, withoutBatchTilingData_.scaleKL1, basicTiling_.baseM,
+                                       basicTiling_.baseN, isAFullLoad_};
     const uint64_t usedL1Size = CalcUsedL1Size(params, L1_FOUR_BUFFER);
-    mxTilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(currentKL1);
-    mxTilingData_.matmulTiling.kBL1 = mxTilingData_.matmulTiling.kAL1;
-    mxTilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER :
-                                                                                                     L1_TWO_BUFFER);
+    withoutBatchTilingData_.kAL1 = static_cast<uint32_t>(currentKL1);
+    withoutBatchTilingData_.kBL1 = withoutBatchTilingData_.kAL1;
+    withoutBatchTilingData_.nBufferNum = static_cast<uint8_t>(usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER :
+                                                                                                  L1_TWO_BUFFER);
 }
 
-void AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetWithoutBatchTilingData()
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetTilingData()
 {
     withoutBatchTilingData_.m = static_cast<uint32_t>(inputParams_.mSize);
     withoutBatchTilingData_.n = static_cast<uint32_t>(inputParams_.nSize);
     withoutBatchTilingData_.k = static_cast<uint32_t>(inputParams_.kSize);
-    withoutBatchTilingData_.scaleKL1 = mxTilingData_.matmulTiling.scaleKL1;
     withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
     withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
     withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
-    withoutBatchTilingData_.kAL1 = mxTilingData_.matmulTiling.kAL1;
-    withoutBatchTilingData_.kBL1 = mxTilingData_.matmulTiling.kBL1;
     withoutBatchTilingData_.groupSizeM = static_cast<uint16_t>(inputParams_.groupSizeM);
     withoutBatchTilingData_.groupSizeN = static_cast<uint16_t>(inputParams_.groupSizeN);
     withoutBatchTilingData_.groupSizeK = static_cast<uint16_t>(inputParams_.groupSizeK);
@@ -522,47 +517,43 @@ void AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.nTailMain = static_cast<uint16_t>(adaptiveWin_.nTailMain);
     withoutBatchTilingData_.x1QuantMode = static_cast<uint8_t>(GetPergroupQuantMode(inputParams_.perTokenScaleDtype));
     withoutBatchTilingData_.x2QuantMode = static_cast<uint8_t>(GetPergroupQuantMode(inputParams_.scaleDtype));
-    withoutBatchTilingData_.isBias = mxTilingData_.matmulTiling.isBias;
+    withoutBatchTilingData_.isBias = inputParams_.hasBias ? 1U : 0U;
     withoutBatchTilingData_.biasDtype = static_cast<uint8_t>(inputParams_.biasDtype);
-    withoutBatchTilingData_.nBufferNum = mxTilingData_.matmulTiling.nBufferNum;
-    withoutBatchTilingData_.dbL0C = mxTilingData_.matmulTiling.dbL0C;
-    withoutBatchTilingData_.weightMustHitL2 = mxTilingData_.matmulTiling.weightMustHitL2;
-    withoutBatchTilingData_.windowLen = mxTilingData_.adaptiveSlidingWin.windowLen;
-}
-
-void AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetTilingData()
-{
-    QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, mxTilingData_);
-    mxTilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
-        IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
-    mxTilingData_.params.x1QuantMode = static_cast<uint32_t>(GetPergroupQuantMode(inputParams_.perTokenScaleDtype));
-    mxTilingData_.params.x2QuantMode = static_cast<uint32_t>(GetPergroupQuantMode(inputParams_.scaleDtype));
-    mxTilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;
-    mxTilingData_.adaptiveSlidingWin.nTailTile = adaptiveWin_.nTailTile;
-    mxTilingData_.adaptiveSlidingWin.mBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.mBaseTailSplitCnt);
-    mxTilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.nBaseTailSplitCnt);
-    mxTilingData_.adaptiveSlidingWin.mTailMain = static_cast<uint32_t>(adaptiveWin_.mTailMain);
-    mxTilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
-    mxTilingData_.adaptiveSlidingWin.windowLen = static_cast<uint32_t>(
+    withoutBatchTilingData_.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
+    withoutBatchTilingData_.weightMustHitL2 = static_cast<uint8_t>(IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
+    withoutBatchTilingData_.windowLen = static_cast<uint32_t>(
         GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum));
-    SetWithoutBatchTilingData();
 }
 
 ge::graphStatus AdaptiveSlidingWindowWeightQuantMxCubeTiling::DoLibApiTiling()
 {
-    mxTilingData_.matmulTiling.m = inputParams_.mSize;
-    mxTilingData_.matmulTiling.n = inputParams_.nSize;
-    mxTilingData_.matmulTiling.k = inputParams_.kSize;
-    mxTilingData_.matmulTiling.baseM = basicTiling_.baseM;
-    mxTilingData_.matmulTiling.baseN = basicTiling_.baseN;
-    mxTilingData_.matmulTiling.baseK = basicTiling_.baseK;
-    mxTilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
-    mxTilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
-    mxTilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(
+    withoutBatchTilingData_.scaleKL1 = static_cast<uint32_t>(
         DeriveScaleKL1(basicTiling_.scaleFactorA, basicTiling_.stepKa, basicTiling_.scaleFactorB, basicTiling_.stepKb,
                        basicTiling_.baseK));
     CalculateNBufferNum();
-    SetWithoutBatchTilingData();
+    PrintTilingData();
     return ge::GRAPH_SUCCESS;
+}
+
+void AdaptiveSlidingWindowWeightQuantMxCubeTiling::PrintTilingData() const
+{
+    const auto& tiling = withoutBatchTilingData_;
+    OP_LOGD(inputParams_.opName,
+            "tilingData: m=%u, n=%u, k=%u, kAL1=%u, kBL1=%u, scaleKL1=%u, "
+            "baseM=%u, baseN=%u, baseK=%u, groupSizeM=%u, groupSizeN=%u, groupSizeK=%u, "
+            "mTailTile=%u, nTailTile=%u, mBaseTailSplitCnt=%u, nBaseTailSplitCnt=%u, mTailMain=%u, nTailMain=%u, "
+            "x1QuantMode=%u, x2QuantMode=%u, isBias=%u, biasDtype=%u, nBufferNum=%u, dbL0C=%u, "
+            "weightMustHitL2=%u, windowLen=%u",
+            tiling.m, tiling.n, tiling.k, tiling.kAL1, tiling.kBL1, tiling.scaleKL1,
+            static_cast<uint32_t>(tiling.baseM), static_cast<uint32_t>(tiling.baseN),
+            static_cast<uint32_t>(tiling.baseK), static_cast<uint32_t>(tiling.groupSizeM),
+            static_cast<uint32_t>(tiling.groupSizeN), static_cast<uint32_t>(tiling.groupSizeK),
+            static_cast<uint32_t>(tiling.mTailTile), static_cast<uint32_t>(tiling.nTailTile),
+            static_cast<uint32_t>(tiling.mBaseTailSplitCnt), static_cast<uint32_t>(tiling.nBaseTailSplitCnt),
+            static_cast<uint32_t>(tiling.mTailMain), static_cast<uint32_t>(tiling.nTailMain),
+            static_cast<uint32_t>(tiling.x1QuantMode), static_cast<uint32_t>(tiling.x2QuantMode),
+            static_cast<uint32_t>(tiling.isBias), static_cast<uint32_t>(tiling.biasDtype),
+            static_cast<uint32_t>(tiling.nBufferNum), static_cast<uint32_t>(tiling.dbL0C),
+            static_cast<uint32_t>(tiling.weightMustHitL2), tiling.windowLen);
 }
 } // namespace optiling

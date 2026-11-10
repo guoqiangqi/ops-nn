@@ -76,11 +76,10 @@ private:
     uint64_t DeriveScaleKL1(uint32_t scaleFactorA, uint64_t stepKa, uint32_t scaleFactorB, uint64_t stepKb,
                             uint64_t baseK) const;
     void CalculateNBufferNum();
+    void PrintTilingData() const;
     uint64_t CalcUsedL1Size(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     uint64_t CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype, ge::DataType scaleDtype) const;
-    void SetWithoutBatchTilingData();
 
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData mxTilingData_{};
     DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData withoutBatchTilingData_{};
 };
 } // namespace optiling

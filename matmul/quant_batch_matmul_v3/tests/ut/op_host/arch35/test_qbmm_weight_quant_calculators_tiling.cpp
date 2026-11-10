@@ -81,6 +81,7 @@ TEST(QuantBatchMatmulMxA8W4Calculators, MxA8W4Hif4DoesNotDouble9202ComputePower)
     SocSpecifyParams mxA8W4Spec;
     ASSERT_TRUE(mxA8W4.GetSocSpecAdjustBalanceInfo(mxA8W4Spec));
     EXPECT_EQ(mxA8W4Spec.mmadFracN, 16UL);
+    EXPECT_EQ(mxA8W4Spec.mmadFracK, 32UL);
 
     input.aDtype = Ops::NN::DT_HIFLOAT4;
     input.perTokenScaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
@@ -90,7 +91,8 @@ TEST(QuantBatchMatmulMxA8W4Calculators, MxA8W4Hif4DoesNotDouble9202ComputePower)
     SocSpecifyParams sameTypeSpec;
     ASSERT_TRUE(sameType.GetSocSpecAdjustBalanceInfo(sameTypeSpec));
     EXPECT_EQ(sameTypeSpec.mmadFracN, 32UL);
-    EXPECT_DOUBLE_EQ(sameTypeSpec.singleCoreComputePower, 2.0 * mxA8W4Spec.singleCoreComputePower);
+    EXPECT_EQ(sameTypeSpec.mmadFracK, 32UL);
+    EXPECT_DOUBLE_EQ(sameTypeSpec.singleCoreComputePower, 4.0 * mxA8W4Spec.singleCoreComputePower);
 }
 
 TEST(QuantBatchMatmulMxA8W4Calculators, BaseKStays64AlignedAndFitsUnsplitL0)

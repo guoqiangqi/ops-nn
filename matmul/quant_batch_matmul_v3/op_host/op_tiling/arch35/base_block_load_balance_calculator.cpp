@@ -281,7 +281,7 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
         (inputParams_.isHif4PerGroup || (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
         outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
     }
-    outInfo.CalSingleCoreComputePower();
+    outInfo.CalSingleCoreComputePower(inputParams_.aDtype);
     return true;
 }
 
@@ -424,13 +424,9 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return true;
     }
 
-    // Only MxA8W4 inputs use byte-weighted data traffic; retain the existing model for other inputs.
-    double aElementBytes = 1.0;
-    double bElementBytes = 1.0;
-    if (inputParams_.isMxA8W4) {
-        aElementBytes = GetDtypeBytes(inputParams_.aDtype);
-        bElementBytes = GetDtypeBytes(inputParams_.bDtype);
-    }
+    // Use actual A/B element bytes for data traffic; scale traffic is not included.
+    const double aElementBytes = GetDtypeBytes(inputParams_.aDtype);
+    const double bElementBytes = GetDtypeBytes(inputParams_.bDtype);
     double cmRange = (aElementBytes * inputParams_.mSize + bElementBytes * inputParams_.nSize) /
                      (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
     double computePower = socSpecAdjustBalanceInfo.singleCoreComputePower * compileInfo_.aicNum;

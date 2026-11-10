@@ -40,6 +40,7 @@ public:
     using AdaptiveSlidingWindowWeightQuantMxCubeTiling::GetShapeAttrsInfo;
     using AdaptiveSlidingWindowWeightQuantMxCubeTiling::IsCapable;
     using AdaptiveSlidingWindowWeightQuantMxCubeTiling::ResetTilingData;
+    using AdaptiveSlidingWindowWeightQuantMxCubeTiling::SetTilingData;
     const optiling::QuantBatchMatmulInfo& Inputs() const { return inputParams_; }
     const MxTilingData& CompactData() const { return *static_cast<const MxTilingData*>(GetTilingData()); }
     size_t TilingDataSize() const { return tilingDataSize_; }
@@ -60,6 +61,7 @@ public:
         basicTiling_.baseM = 64U;
         basicTiling_.baseN = 128U;
         basicTiling_.baseK = 64U;
+        basicTiling_.dbL0c = 2U;
         basicTiling_.stepKa = 2U;
         basicTiling_.stepKb = 1U;
         basicTiling_.scaleFactorA = 3U;
@@ -292,6 +294,16 @@ TEST(QuantBatchMatmulV4MxBlaze, ConstructorAndResetAlwaysUseCompactData)
     EXPECT_EQ(tiling.CompactData().k, 0U);
     EXPECT_EQ(tiling.CompactData().windowLen, 4U);
     tiling.ConfigureL1Case(true, true, 512UL * 1024UL);
+    tiling.SetTilingData();
+    EXPECT_EQ(tiling.CompactData().m, 64U);
+    EXPECT_EQ(tiling.CompactData().n, 128U);
+    EXPECT_EQ(tiling.CompactData().k, 96U);
+    EXPECT_EQ(tiling.CompactData().baseM, 64U);
+    EXPECT_EQ(tiling.CompactData().baseN, 128U);
+    EXPECT_EQ(tiling.CompactData().baseK, 64U);
+    EXPECT_EQ(tiling.CompactData().isBias, 1U);
+    EXPECT_EQ(tiling.CompactData().biasDtype, static_cast<uint8_t>(ge::DT_FLOAT16));
+    EXPECT_EQ(tiling.CompactData().dbL0C, 2U);
     ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.CompactData().k, 96U);
     EXPECT_EQ(tiling.CompactData().scaleKL1, 128U);
@@ -329,9 +341,15 @@ TEST(QuantBatchMatmulV4MxBlaze, FourBuffersRequireSpareL1AndPreserveSolverWindow
                              << "hif4=" << hif4 << ", fullLoad=" << fullLoad << ", spareBytes=" << spareBytes);
                 MxV4Probe tiling(nullptr);
                 tiling.ConfigureL1Case(hif4, fullLoad, fourBufferBytes + spareBytes);
+                tiling.SetTilingData();
                 ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
                 const auto& data = tiling.CompactData();
                 EXPECT_EQ(data.k, 96U);
+                EXPECT_EQ(data.baseM, 64U);
+                EXPECT_EQ(data.baseN, 128U);
+                EXPECT_EQ(data.baseK, 64U);
+                EXPECT_EQ(data.isBias, 1U);
+                EXPECT_EQ(data.dbL0C, 2U);
                 EXPECT_EQ(data.kAL1, 64U);
                 EXPECT_EQ(data.kBL1, 64U);
                 EXPECT_EQ(data.scaleKL1, 128U);
@@ -430,8 +448,10 @@ TEST(QuantBatchMatmulV4MxBlaze, FinalCompactRefreshPreservesArchitectureWindow)
         ASSERT_TRUE(tiling.IsCapable());
         ASSERT_EQ(tiling.DoOpTiling(), ge::GRAPH_SUCCESS);
         EXPECT_EQ(tiling.CompactData().windowLen, 8U);
+        const auto weightMustHitL2 = tiling.CompactData().weightMustHitL2;
         ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
         EXPECT_EQ(tiling.CompactData().windowLen, 8U);
+        EXPECT_EQ(tiling.CompactData().weightMustHitL2, weightMustHitL2);
         tiling.ResetTilingData();
         EXPECT_EQ(tiling.CompactData().windowLen, 4U);
     }
