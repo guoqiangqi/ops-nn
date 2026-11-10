@@ -17,6 +17,9 @@
  *        bias经C乒乓预初始化承载: operator()在k循环前将CPing填充为bias行广播(无bias清零)、CPong清零,
  *        FmaVf全部k组统一"从UB装载C"路径, VF体内零运行时分支(VF硬约束, 实测分支使编译器对整个
  *        计算体保守化, 破坏MTE2/V流水, 性能显著劣化);
+ *        地址计算AddrReg硬件化: B/A装载走(base, AddrReg)双段寻址, VAG装入步长后由VLOOP硬件
+ *        每迭代自动增量游标, k循环体内26条发射槽全VF指令、零scalar地址算术(实测指针算术写法
+ *        会在k循环体残留SSHLI/SADD/SADDI每步4条, 且8条A广播装载中2条退化为VLDI+scalar地址);
  *        baseN由tiling固定为2倍regbase宽度128(NR=2寄存器分块行宽), B/C的UB行宽即FMA_BLOCK_N, 全掩码, 地址由指针偏移计算
  */
 
@@ -196,7 +199,8 @@ public:
 
     // bias行广播填充CPing执行体: bias行(128宽, 仅列方向与m无关)装载两半到寄存器后逐行写回CPing;
     // 在operator()预填充阶段调用(V管线), 与k循环首组的MTE2搬入并行, 墙钟时间被完全隐藏;
-    // V管程序序保证填充先于FmaVf首组从CPing装载, 无需跨管同步; VF硬约束: 单层uint16_t循环
+    // V管程序序保证填充先于FmaVf首组从CPing装载, 无需跨管同步; VF硬约束: 单层uint16_t循环;
+    // 行递增走AddrReg硬件游标(步长FMA_BLOCK_N), 循环体零scalar地址计算
     static __simd_vf__ inline void BiasFillVf(__ubuf__ float* dstPtr, __ubuf__ float* biasPtr, uint64_t rows)
     {
         AscendC::Reg::RegTensor<float> regTensorB0;
@@ -205,14 +209,18 @@ public:
         AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0, biasPtr);
         AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB1, biasPtr + FMA_VL_FP32);
         for (uint16_t r = 0; r < static_cast<uint16_t>(rows); ++r) {
-            AscendC::Reg::DataCopy<float>(dstPtr + r * FMA_BLOCK_N, regTensorB0, pregAll);
-            AscendC::Reg::DataCopy<float>(dstPtr + r * FMA_BLOCK_N + FMA_VL_FP32, regTensorB1, pregAll);
+            AscendC::Reg::AddrReg rAddr = AscendC::Reg::CreateAddrReg<float>(r, FMA_BLOCK_N);
+            AscendC::Reg::DataCopy<float>(dstPtr, regTensorB0, rAddr, pregAll);
+            AscendC::Reg::DataCopy<float>(dstPtr + FMA_VL_FP32, regTensorB1, rAddr, pregAll);
         }
     }
 
     // C[i][j:j+128] += A[i][k] * B[k][j:j+128], regbase 256B, fp32一次64个数;
     // MR=8行 x NR=2寄存器分块: 每行C占2个寄存器, B行一次加载供8行复用,
     // 每k步2条B行装载 + 8条A广播装载(DIST_BRC_B32) + 16条MulAddDst = 26发射槽;
+    // 地址计算AddrReg硬件化(VAG游标 + VLOOP自动增量, 消化k循环体内全部scalar算术):
+    //   B/A装载走(base, AddrReg)双段式, base为组内循环不变量(m组层预置), k递增由
+    //   VAG装入A游标后VLOOP每迭代硬件自动增量, k循环体26条全VF指令零scalar计算;
     // transA: A tile原生[K, baseM]取向驻留, 广播装载编译期步长交换(addr(m,k) = m*aMStride + k*aKStride,
     //         NN:(aStride,1) / TN:(1,aStride)), 指令数与发射槽和NN逐指令相同(零开销);
     // B恒为[K,N]取向(transB转置已在Process转pass完成), 行装载恒为行连续LoadDist, 全布局统一NN形态;
@@ -299,30 +307,35 @@ public:
                                                                              cubPtr + row7 + 0U * FMA_VL_FP32);
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC15,
                                                                              cubPtr + row7 + 1U * FMA_VL_FP32);
+            // 本组8行的A基址(组内行偏移r*aMStride为循环不变, k递增交由AddrReg硬件游标),
+            // k循环体内地址零scalar计算: B/A装载均走(base, AddrReg)双段式, VLOOP每迭代硬件自动增量
+            __ubuf__ float* aRowBase = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
             for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
+                // B行游标(k步进FMA_BLOCK_N): bubPtr/bubPtr+64两个常量base + 同一游标
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, FMA_BLOCK_N);
+                // A的k向游标(步长aKStride: NN为1列进, TN为aStride行进), 广播装载base为组内行常量
+                AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, aKStride);
                 // 将B[k][j:j+128]前后两半搬到regTensorB0/B1
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0,
-                                                                                 bubPtr + kIdx * FMA_BLOCK_N);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    regTensorB1, bubPtr + kIdx * FMA_BLOCK_N + FMA_VL_FP32);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0, bubPtr, bAddr);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB1, bubPtr + FMA_VL_FP32,
+                                                                                 bAddr);
                 // load将A[i][k]扩充搬进regTensorA, 广播到64个lane, 步长按TRANS_A编译期交换
-                const uint32_t aBase = static_cast<uint32_t>(mIdx) * aMStride + static_cast<uint32_t>(kIdx) * aKStride;
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA0,
-                                                                                    aubPtr + aBase + 0U * aMStride);
+                                                                                    aRowBase + 0U * aMStride, aAddr);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA1,
-                                                                                    aubPtr + aBase + 1U * aMStride);
+                                                                                    aRowBase + 1U * aMStride, aAddr);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA2,
-                                                                                    aubPtr + aBase + 2U * aMStride);
+                                                                                    aRowBase + 2U * aMStride, aAddr);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA3,
-                                                                                    aubPtr + aBase + 3U * aMStride);
+                                                                                    aRowBase + 3U * aMStride, aAddr);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA4,
-                                                                                    aubPtr + aBase + 4U * aMStride);
+                                                                                    aRowBase + 4U * aMStride, aAddr);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA5,
-                                                                                    aubPtr + aBase + 5U * aMStride);
+                                                                                    aRowBase + 5U * aMStride, aAddr);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA6,
-                                                                                    aubPtr + aBase + 6U * aMStride);
+                                                                                    aRowBase + 6U * aMStride, aAddr);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA7,
-                                                                                    aubPtr + aBase + 7U * aMStride);
+                                                                                    aRowBase + 7U * aMStride, aAddr);
                 // regTensorC = regTensorC + regTensorA * regTensorB
                 AscendC::Reg::MulAddDst(regTensorC0, regTensorA0, regTensorB0, pregAll);
                 AscendC::Reg::MulAddDst(regTensorC1, regTensorA0, regTensorB1, pregAll);
@@ -358,19 +371,19 @@ public:
             AscendC::Reg::DataCopy<float>(cubPtr + row7 + 0U * FMA_VL_FP32, regTensorC14, pregAll);
             AscendC::Reg::DataCopy<float>(cubPtr + row7 + 1U * FMA_VL_FP32, regTensorC15, pregAll);
         }
-        // m方向尾部不足8行, 逐行计算(从UB加载C, 所有k组统一路径)
+        // m方向尾部不足8行, 逐行计算(从UB加载C, 所有k组统一路径); k循环体同AddrReg零scalar模式
         for (; mIdx < mNum; ++mIdx) {
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC0, cubPtr + mIdx * FMA_BLOCK_N);
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC1,
                                                                              cubPtr + mIdx * FMA_BLOCK_N + FMA_VL_FP32);
+            __ubuf__ float* aRowBase = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
             for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0,
-                                                                                 bubPtr + kIdx * FMA_BLOCK_N);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    regTensorB1, bubPtr + kIdx * FMA_BLOCK_N + FMA_VL_FP32);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
-                    regTensorA0,
-                    aubPtr + static_cast<uint32_t>(mIdx) * aMStride + static_cast<uint32_t>(kIdx) * aKStride);
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, FMA_BLOCK_N);
+                AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, aKStride);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0, bubPtr, bAddr);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB1, bubPtr + FMA_VL_FP32,
+                                                                                 bAddr);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA0, aRowBase, aAddr);
                 AscendC::Reg::MulAddDst(regTensorC0, regTensorA0, regTensorB0, pregAll);
                 AscendC::Reg::MulAddDst(regTensorC1, regTensorA0, regTensorB1, pregAll);
             }
