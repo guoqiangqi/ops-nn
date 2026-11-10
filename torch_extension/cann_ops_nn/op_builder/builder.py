@@ -118,13 +118,19 @@ class OpBuilder(ABC):
             inc = os.path.join(vendor_dir, "op_api", "include")
             if os.path.isdir(inc):
                 paths.append(inc)
+        # torch_npu's bundled acl headers must take precedence over the installed
+        # CANN ones: its acl_rt.h pairs with the matching acl_base_rt.h (e.g.
+        # aclmdlRITask). When the local CANN acl_base_rt.h is older, mixing the
+        # two leaves symbols undefined and breaks JIT compilation of the csrc.
+        # The bundled set is self-contained, so ordering it first is safe for
+        # matched environments as well.
+        paths.append(os.path.join(self._torch_npu_path, "include/third_party/acl/inc"))
         paths.extend(
             [
                 os.path.join(self._cann_path, "include"),
                 os.path.join(self._cann_path, "include/aclnnop"),
                 os.path.join(self._torch_npu_path, "include"),
                 os.path.join(self._torch_npu_path, "include/third_party/hccl/inc"),
-                os.path.join(self._torch_npu_path, "include/third_party/acl/inc"),
                 os.path.join(self._torch_npu_path, "include/third_party/op-plugin"),
                 os.path.join(self._package_path, "common"),
             ]
