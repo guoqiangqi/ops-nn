@@ -191,6 +191,11 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td rowspan="1">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>输入/输出的维度数（rank）、shape关系不满足约束说明中的要求（如x2Ref与x1Ref的shape不一致、gamma与x1Ref需要归一化的维度不一致、rstdOut的维度数/前缀维/尾维与x1Ref、gamma的关系不成立）、epsilon取值为非有限值/负值，或rstdOut为空Tensor（元素数为0）时，第一段接口在tiling校验阶段报出该内部异常码。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnInplaceAddRmsNorm
@@ -238,6 +243,9 @@ aclnnStatus aclnnInplaceAddRmsNorm(
 
 ## 约束说明
 
+- 空Tensor说明：
+  - 支持`x1Ref`、`x2Ref`、`gamma`、`rstdOut`**同时**为空Tensor（shape中存在0，不等同于空指针或标量）的场景：此时两段接口均返回成功且不执行计算（空转），输出不写入数据。
+  - 不支持仅某一个或几个Tensor为空而其余非空的场景（如仅`x1Ref`为空、仅`rstdOut`为空等）：此时第一段接口在tiling校验阶段拒绝并返回561002。
 - 边界值场景说明：
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
