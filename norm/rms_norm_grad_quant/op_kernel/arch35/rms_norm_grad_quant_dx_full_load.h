@@ -56,6 +56,11 @@ public:
         colsAlign2VL_ = AlignUp(cols_, FLOAT_NUM_2VL);
 
         ubFactor_ = UB_FACTOR_DX_FULL_LOAD;
+        // 实验分支：按 UB 容量缩放单批元素数（host 传 ubScale，950/350 恒为 1）
+        uint64_t ubScale = tiling_->ubScale;
+        if (ubScale > 1) {
+            ubFactor_ = ubFactor_ * ubScale;
+        }
         ubFactorD_ = colsAlign2VL_;
         ubFactorN_ = ubFactor_ / ubFactorD_;
         avgFactor1_ = 1.0f / cols_;

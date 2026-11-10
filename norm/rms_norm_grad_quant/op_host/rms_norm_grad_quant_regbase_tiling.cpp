@@ -50,6 +50,9 @@ constexpr int64_t INT8_BYTE_SIZE = 1;
 constexpr int64_t DOUBLE_VL = 2;
 constexpr int64_t DGAMMA_VL_BUFFER_COUNT = 4; // dy + x + dgamma + dgamma_tmp
 constexpr int64_t DX_UB_FACTOR = 6144;
+// 实验分支：950 基准 UB 容量（npu-arch 白皮书口径 248KB 可用≈245760B，向下取整为
+// 稳妥基准）；DX_UB_FACTOR 即按此容量的标定值。后代平台按 ubScale_ 等比放大阈值。
+constexpr uint64_t DEFAULT_UB_SIZE_950 = 245760;
 constexpr uint32_t REG_BASE_KEY = 7000;
 constexpr uint32_t DX_SPLIT_KEY = 10;
 constexpr uint32_t DG_SPLIT_KEY = 1;
@@ -74,6 +77,9 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetPlatformInfo()
         vecRegSize_ = Ops::Base::GetVRegSize(context_);
     }
     vlFp32_ = vecRegSize_ / sizeof(float);
+    // 实验分支：按 UB 容量比例缩放切列阈值（锚定 950 基准标定值 6144）。
+    // 950/350 上 ubScale_ 恒为 1（原值原路），仅 UB 容量不同的后代平台自适应放大。
+    ubScale_ = static_cast<uint32_t>(ubSize_ / DEFAULT_UB_SIZE_950);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -612,9 +618,19 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetWorkspaceSize()
 
 ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
 {
-    blockFactorDx_ = Ops::Base::CeilDiv(rows_, static_cast<int64_t>(aivCoreNum_));
+    // 实验分支①：多核准入守卫——总数据量/单核下限 = 最多值得启用的核数。
+    // 防核数更多的平台（如 960）上小任务被切得过碎、启动开销倒挂。
+    // 950/350 上该守卫数学上惰性（常规训练形状总元素远超 1024×核数），行为不变。
+    int64_t maxUsefulCores = Ops::Base::CeilDiv(rows_ * cols_, MIN_DATANUM_PER_CORE);
+    int64_t cappedCoreNum = maxUsefulCores < 1 ? 1 : (maxUsefulCores > aivCoreNum_ ? aivCoreNum_ : maxUsefulCores);
+    blockFactorDx_ = Ops::Base::CeilDiv(rows_, cappedCoreNum);
     usedCoreNumDx_ = Ops::Base::CeilDiv(rows_, blockFactorDx_);
-    if (cols_ > DX_UB_FACTOR) {
+    // 实验分支②：切列阈值按 UB 容量等比缩放（950/350 ubScale_==1，阈值不变）
+    int64_t dxUbFactorScaled = DX_UB_FACTOR * static_cast<int64_t>(ubScale_);
+    if (dxUbFactorScaled < 1) {
+        dxUbFactorScaled = DX_UB_FACTOR;
+    }
+    if (cols_ > dxUbFactorScaled) {
         // tilingKey_ += DX_SPLIT_KEY;
         computeModeDx_ = ComputeModeDx::SPLIT_D;
         bodyPart_ = 1; // only for splitD
@@ -745,6 +761,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::DoOpTiling()
     tilingData_.dxTilingData.blockFactorDx = blockFactorDx_;
     tilingData_.dxTilingData.bodyPart = bodyPart_;
     tilingData_.dxTilingData.usedCoreNumDx = usedCoreNumDx_;
+    tilingData_.dxTilingData.ubScale = ubScale_;
 
     tilingData_.blockSize = blockSize_;
     tilingData_.usedCoreNumDG = usedCoreNumDG_;

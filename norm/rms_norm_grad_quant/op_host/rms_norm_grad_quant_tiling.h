@@ -115,6 +115,8 @@ protected:
     uint32_t vlFp32_{0};
     uint32_t aivCoreNum_{0};
     uint32_t usedCoreNumDx_{0};
+    // 960 实验分支：UB 缩放系数（ubSize_ / 950 基准 UB，950/350 上恒为 1）
+    uint32_t ubScale_{1};
     int64_t rows_{0}; // A轴
     int64_t cols_{0}; // R轴
     int64_t blockFactorDx_{0};
