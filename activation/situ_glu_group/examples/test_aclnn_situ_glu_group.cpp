@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstring>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -46,6 +47,24 @@ int Init(const int32_t deviceId, aclrtStream* stream)
     return 0;
 }
 
+bool CheckHardwareSupport()
+{
+    const char* socName = aclrtGetSocName();
+    if (socName == nullptr) {
+        LOG_PRINT("Warning: Cannot get SOC name, skip hardware check\n");
+        return true;
+    }
+
+    LOG_PRINT("Current SOC: %s\n", socName);
+    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
+        return true;
+    }
+
+    LOG_PRINT("Warning: SituGluGroup only supports Ascend950, current SOC '%s' is not supported. Skip test.\n",
+              socName);
+    return false;
+}
+
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     const aclDataType dataType, aclTensor** tensor)
@@ -77,6 +96,14 @@ int main()
     aclrtStream stream;
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+    if (!CheckHardwareSupport()) {
+        LOG_PRINT("\n=== Test SKIPPED (hardware not supported) ===\n");
+        aclrtDestroyStream(stream);
+        aclrtResetDevice(deviceId);
+        aclFinalize();
+        return 0;
+    }
 
     // 2. 构造输入与输出
     std::vector<int64_t> xShape = {2, 32};
