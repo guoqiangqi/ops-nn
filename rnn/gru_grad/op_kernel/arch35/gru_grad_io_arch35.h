@@ -199,7 +199,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::InitFastPathCache()
     this->mergedShapeOk_ = this->hAlign8Ok_;
     const int64_t hAFull = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
     const int64_t vfVL = static_cast<int64_t>(AscendC::GetVecLen() / sizeof(float));
-    this->scatterVOk_ = (hAFull % vfVL) == 0;
+    this->scatterVOk_ = (hAFull % vfVL) == 0; // H 对齐 VL=64 时走 scatter(整拍无尾掩码)
     this->stagingCapRows_ = this->allocLength / (GRU_GATE_SIZE * hAFull); // staging [rows, 3hA] 双面容量
     int64_t mStart = 0, mCnt = 0;
     if (this->GetCoreRows(mStart, mCnt) && mCnt > 0) {

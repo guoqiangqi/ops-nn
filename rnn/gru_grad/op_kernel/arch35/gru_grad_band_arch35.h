@@ -21,7 +21,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     this->dhFromHInHp_ = true;
     const int64_t mStart = this->mStart_, mCnt = this->mCnt_;
     const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
-    const int64_t hAb = this->H / BAND_NUM; // 带宽 = H 二分
+    // H>=128: 二分带(hAb=H/2, 双带 GEMM 并行); H<128: 单带全宽(hAb=H, 仅 Tail 重叠)
+    const bool singleBand = this->H < BAND_H_ALIGN * BAND_NUM;
+    const int64_t hAb = singleBand ? this->H : this->H / BAND_NUM;
     const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
     // 偏置输出恒走 ProcessBiasReduce GM 归约：原 biasInline UB 部分和全宽直写
     // 在多 AIV 有行时构成多写竞争且缺他核行贡献（db=全 (T,B) 行求和），已弃用。
@@ -113,13 +115,13 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
                 static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAb), 0, vfVL);
             SyncVtoM2(); // 带0 VF 的 ubTmp3 读 → 带1 M2 写 WAR（V→M2 定向）
         }
-        ggsync::VecWaitCubeBand1(); // B1——末带 Fixpipe 落地（早于 C2V）
-        if (mCnt > 0) {
+        if (!singleBand) ggsync::VecWaitCubeBand1(); // B1——末带 Fixpipe 落地（早于 C2V）; 单带时无带1
+        if (!singleBand && mCnt > 0) {
             // 带 1 gemmRes M2 预发射：装载延迟藏进 B1→C2V 间隔（band1 关键段缩短）
             CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H + hAb, mCnt, hAb, hAb, this->H - hAb);
         }
         ggsync::VecWaitCube(); // C2V: GEMM(t+1) 全就绪
-        if (mCnt > 0) {
+        if (!singleBand && mCnt > 0) { // 单带时带1 VF 不存在, 带0 已覆盖全宽
             // 带 1: 折叠 VF + 全宽 M3（staging 两带列区均已写齐）
             SyncM2toV();
             asc_vf_call<GateGradsBandVF<float>>(
@@ -140,6 +142,15 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
             }
             SyncM3toV();
         }
+        if (singleBand && mCnt > 0) {
+            // 单带: 带0 VF 已覆盖全宽, 此处仅需全宽 M3 写出
+            SyncVtoM3();
+            if constexpr (sizeof(DTYPE) == FLOAT_BYTES) {
+                DataCopyPad(this->workGm.dGiGm[gmOffGi], this->ubTmp, cpBand);
+                DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cpBand);
+            }
+            SyncM3toV();
+        }
         // bias 累加——从 staging 直积到 UB 累加器(ubGate 尾部别名)。
         // 位于 SyncM3toV(MTE3 已读完 staging)与 V2C(S 管不等 V 管)之间,
         // V 管空闲窗口内零关键路径; 管内序保证 Add 在 scatter 后执行。
@@ -150,7 +161,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     // 尾步 epilogue: 消费 GEMM(0) 的 B0/B1/C2V（flag 平衡）+ dhPrev(0) 物化（现行 Accumulate 复用，
     // 读 ubHPrev 的 dhFromH(0) + dhPrevF32(0) 全量 M2）
     ggsync::VecWaitCubeBand();
-    ggsync::VecWaitCubeBand1();
+    if (!singleBand) ggsync::VecWaitCubeBand1(); // 单带时无带1
     ggsync::VecWaitCube();
     this->AccumulateDhPrev(0);
     this->VecProcessFinalize();

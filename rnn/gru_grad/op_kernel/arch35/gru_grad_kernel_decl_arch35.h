@@ -39,10 +39,12 @@ constexpr int64_t TRANS_GROUP = 16;           // 转置 pass 的 TS 维分组
 constexpr int64_t TRANS_STRIP_COLS = 256;     // 条带 run 源行数（staged [8×256]=2048 elem 单次 Gather）
 constexpr int64_t TRANS_TILE_COLS = 8;    // 转置列 tile 宽（8 列 fp32 = 32B 块，子带/条带分配粒度）
 constexpr int64_t BAND_NUM = 2;           // 带化路径的 N 向等分带数（带宽 hAb=H/2）
-constexpr int64_t BAND_H_ALIGN = 128;     // 带化域 H 对齐门槛：hAb=H/2 须 %VL==0 且 >=VL
+constexpr int64_t BAND_H_ALIGN = 64;      // 带化域 H 对齐门槛：H%64==0 入域(H>=128 二分, H=64 单带)
 constexpr int64_t DBUF_SLOTS = 2;         // L1/L0C 双缓冲（乒乓）槽位数
 constexpr int64_t RESIDENT_MIN_SLOTS = 2; // dgate B 侧驻留最少槽位（scratch 交替需成对）
 constexpr int64_t PIPELINE_MAX_HIDDEN = 256; // 深度-1 流水域门：H 超此值 L1 预算超限（实证承重，勿放开）
+constexpr int64_t DCCI_LINE_BYTES = 64;      // D-cache 行粒度（SINGLE_CACHE_LINE 刷新粒度）
+constexpr int64_t DCCI_PERLINE_MAX_BYTES = 131072; // 按行 DCCI 区域上限（超过走 ENTIRE 整缓存 sweep）
 constexpr int64_t FP16_BYTES = FLOAT_BYTES / 2; // fp16 元素字节数（sizeof 分派判据）
 constexpr int64_t WNZ_STAGE_BUFFS = 4;          // wNz 段预装的 MTE2/MTE3 四级中转缓冲槽数
 // ------------------------------------------------------------------------------------------------
@@ -164,6 +166,8 @@ private:
     __aicore__ inline void ReduceS1();
 
     __aicore__ inline void DcciStepSlices(int64_t tIdx);
+
+    __aicore__ inline void DcciRegionPerLine(const GlobalTensor<DTYPE>& gm, int64_t bytes);
 
     __aicore__ inline void WriteWNzImage();
 

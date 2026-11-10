@@ -270,6 +270,23 @@ __aicore__ inline void GruGradKernel<DTYPE>::ReduceS1()
     DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dp);
 }
 
+// 区域自适应 DCCI：脏区 ≤ 128KB 时按 SINGLE_CACHE_LINE 逐行刷新（代价 ∝ 脏区），
+// 大区域保持 ENTIRE_DATA_CACHE（整缓存 sweep 一次性完成，逐行调用数失控）。
+// 实测（T=100 H=64）：逐步小切片 ENTIRE→按行 = -29.6%；本函数统一两种形态。
+template <typename DTYPE>
+__aicore__ inline void GruGradKernel<DTYPE>::DcciRegionPerLine(const GlobalTensor<DTYPE>& gm, int64_t bytes)
+{
+    if (bytes > DCCI_PERLINE_MAX_BYTES) {
+        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gm);
+        return;
+    }
+    const int64_t lineElems = DCCI_LINE_BYTES / static_cast<int64_t>(sizeof(DTYPE));
+    const int64_t lines = (bytes + DCCI_LINE_BYTES - 1) / DCCI_LINE_BYTES;
+    for (int64_t l = 0; l < lines; ++l) {
+        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::SINGLE_CACHE_LINE>(gm[l * lineElems]);
+    }
+}
+
 template <typename DTYPE>
 __aicore__ inline void GruGradKernel<DTYPE>::DcciStepSlices(int64_t tIdx)
 {
@@ -293,18 +310,18 @@ __aicore__ inline void GruGradKernel<DTYPE>::DcciStepSlices(int64_t tIdx)
         }
         GlobalTensor<DTYPE> gh;
         gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr((compactRow + mStart) * cols3H), mCnt * cols3H);
-        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gh);
+        DcciRegionPerLine(gh, mCnt * cols3H * static_cast<int64_t>(sizeof(DTYPE)));
         // hp DCCI 移入 ProcessVectorTail(GEMM 窗口)
     } else {
         GlobalTensor<DTYPE> gh;
         gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr((gateIdx * this->B + mStart) * cols3H), mCnt * cols3H);
-        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gh);
+        DcciRegionPerLine(gh, mCnt * cols3H * static_cast<int64_t>(sizeof(DTYPE)));
         // hp DCCI 移入 ProcessVectorTail(GEMM 窗口)
     }
     if (!this->DhPrevUbPath()) { // 快路径下 dhFromHGm 无 GM 读者(Accumulate 直取 UB)
         GlobalTensor<DTYPE> dhf;
         dhf.SetGlobalBuffer(this->workGm.dhFromHGm.GetPhyAddr(mStart * this->H), mCnt * this->H);
-        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dhf);
+        DcciRegionPerLine(dhf, mCnt * this->H * static_cast<int64_t>(sizeof(DTYPE)));
     }
 }
 
@@ -438,7 +455,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessFinalize()
     {
         GlobalTensor<DTYPE> gi;
         gi.SetGlobalBuffer(this->workGm.dGiGm.GetPhyAddr(0), this->totalSteps_ * this->H * GRU_GATE_SIZE);
-        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gi);
+        this->DcciRegionPerLine(gi, this->totalSteps_ * this->H * GRU_GATE_SIZE * static_cast<int64_t>(sizeof(DTYPE)));
     }
     ggsync::VecSignalCube(); // V2C#1(FLAG 9): dGi/dGh 全局齐, AIC 先跑 dx(与转置重叠)
     this->TransposeGiGhT();

@@ -62,7 +62,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeOnePlane(GlobalTensor<DTYP
             }
             GlobalTensor<DTYPE> dstView;
             dstView.SetGlobalBuffer(dstGm.GetPhyAddr(colStart * dstPitch), (colEnd - colStart) * dstPitch);
-            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstView);
+            this->DcciRegionPerLine(dstView, (colEnd - colStart) * dstPitch * static_cast<int64_t>(sizeof(DTYPE)));
             return;
         }
         constexpr int64_t TILE_C = TRANS_TILE_COLS; // 8 列 tile（fp32 恰为 32B 块）
@@ -161,7 +161,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeOnePlane(GlobalTensor<DTYP
         if (bandCols > 0) {
             GlobalTensor<DTYPE> dstView;
             dstView.SetGlobalBuffer(dstGm.GetPhyAddr(colStart * rows), bandCols * rows);
-            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstView);
+            this->DcciRegionPerLine(dstView, bandCols * rows * static_cast<int64_t>(sizeof(DTYPE)));
         }
         return;
     }
@@ -178,7 +178,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeOnePlane(GlobalTensor<DTYP
         SyncM3toM2();
         GlobalTensor<DTYPE> dstView;
         dstView.SetGlobalBuffer(dstGm.GetPhyAddr(m * rows + r0), rCnt);
-        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstView);
+        this->DcciRegionPerLine(dstView, rCnt * static_cast<int64_t>(sizeof(DTYPE)));
     }
 }
 

@@ -301,9 +301,10 @@ __aicore__ inline void GruGradKernel<DTYPE>::BuildPlans()
     // 带域强制 N 二分——fp32 定长且 H%128==0 时 dgatePlan 的 baseN/singleCoreN
     // 夹到 H/2（dgTileCnt_=2，per-band Fixpipe 提供 B0 提前信号点）。仅触 dgate 一路。
     // H/2≥64 满足 nStep 下限；H/2%16==0 满足对齐；kChunk 由预算自适应（数值容差内）。
+    // H=64(单带全宽) 不二分: 与 VecProcessBand 的 singleBand 判定保持一致。
     TCubeTiling dgateT = this->tiling->dgateMMParam;
     if constexpr (sizeof(DTYPE) == FLOAT_BYTES) {
-        if (!this->tiling->isSeqLength && (this->H % BAND_H_ALIGN) == 0 && this->H >= BAND_H_ALIGN) {
+        if (!this->tiling->isSeqLength && (this->H % BAND_H_ALIGN) == 0 && this->H >= BAND_H_ALIGN * BAND_NUM) {
             const int64_t halfN = this->H / BAND_NUM; // 带宽 = H 二分
             if (dgateT.baseN > halfN) {
                 dgateT.baseN = halfN;

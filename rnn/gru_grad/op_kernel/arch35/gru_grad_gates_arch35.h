@@ -263,7 +263,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::ProcessVectorTail(int64_t tIdx)
                 hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((gateIdx * this->B + mStart) * this->H),
                                    mCnt * this->H);
             }
-            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hp);
+            this->DcciRegionPerLine(hp, mCnt * this->H * static_cast<int64_t>(sizeof(DTYPE)));
         }
     }
     // 门平面预取: 下一拍(tIdx-1)的 r/z/n/hn/dy 的 MTE2 装载(乒乓目标 = 非别名缓冲)
