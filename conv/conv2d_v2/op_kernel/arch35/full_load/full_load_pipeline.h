@@ -9,12 +9,16 @@
  */
 
 /**
- * FullLoadPipeline: entry point for the fully-L1-resident variant.
+ * FullLoadPipeline: entry point for the fully-L1-resident variant. Wires the
+ * spatial scheme module selected by IsHwMode (M-mode / HW-mode) together with
+ * the full-load L1 strategy.
  */
 #ifndef FULL_LOAD_PIPELINE_H
 #define FULL_LOAD_PIPELINE_H
 
 #include "full_load_processor.h"
+#include "../spatial/m_scheme.h"
+#include "../spatial/hw_scheme.h"
 
 namespace small_conv {
 
@@ -22,17 +26,19 @@ template <typename FmapT, typename WeightT, typename BiasT, typename OutputT, ty
           bool IsNHWCout, ConvFormat WeightFmt, bool IsHwMode, typename TilingData>
 struct FullLoadPipeline {
     using Traits = SmallTraits<FmapT, WeightT, BiasT, OutputT, Output1T>;
-    using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt, IsHwMode>;
+    using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt>;
+    using Scheme = typename SchemeSelect<IsHwMode, HwScheme<BlockCtxT, TilingData>,
+                                         MScheme<BlockCtxT, TilingData>>::Type;
 
     __aicore__ inline void operator()(const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                       const ExtendParams* ep) const
     {
-        BlockScheduler<BlockCtxT, TilingData> scheduler;
-        BlockCtxT bc = scheduler(tiling);
-        if (!bc.active || bc.actualCo == 0)
+        BlockScheduler<BlockCtxT, TilingData, Scheme> scheduler;
+        BlockCtxT blockCtx = scheduler(tiling);
+        if (!blockCtx.active || blockCtx.actualCo == 0)
             return;
-        FullLoadProcessor<BlockCtxT, TilingData> processor;
-        processor(bc, tiling, x, filter, bias, y, ep);
+        FullLoadProcessor<BlockCtxT, TilingData, Scheme> processor;
+        processor(blockCtx, tiling, x, filter, bias, y, ep);
     }
 };
 

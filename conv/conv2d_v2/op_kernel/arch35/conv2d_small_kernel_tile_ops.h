@@ -13,6 +13,10 @@
  * Each struct is an independent functor exposed via operator(); no state is
  * retained between calls.
  *
+ * Mode-agnostic: every M-mode / HW-mode decision (block windows, chunk
+ * geometry, GM->L1 fmap copy shapes, output base offsets) lives in the spatial
+ * schemes (spatial/); these tools only consume scheme-produced values.
+ *
  * Ported from ops-nn conv2d_small_kernel{,_parallelism,_fm_partload}.h, keeping
  * the FULL feature set: NCHW/NHWC in/out, FRACTAL_Z/NCHW weight, groups>1,
  * dual-output, inner-batch, per-channel scale and vector relu.
@@ -22,79 +26,13 @@
 
 #include "conv2d_small_kernel_common.h"
 #include "conv2d_small_kernel_block_ctx.h"
+#include "spatial/spatial_scheme.h"
 
 namespace small_conv {
-
-// fmap load window for a block (M-mode: full-width; HW-mode: H/W window)
-struct FmapRange {
-    uint32_t curHi;
-    int32_t padTop;
-    int32_t padBottom;
-    uint32_t hiStart;
-    uint32_t curWi;
-    int32_t padLeft;
-    int32_t padRight;
-    uint32_t wiStart;
-    uint32_t orgWin;
-};
 
 struct Load3DCtx {
     uint64_t xtBase;
     uint64_t xmTmp;
-};
-
-// ---------------------------------------------------------------- fmap range
-template <typename BlockCtx, typename TilingData>
-struct ResolveFmapRangeTool {
-    __aicore__ inline FmapRange operator()(const BlockCtx& bc, const TilingData& tiling) const
-    {
-        FmapRange r;
-        if constexpr (BlockCtx::isHw) {
-            uint32_t hiStart = bc.hoIdxStart * tiling.strideH;
-            uint32_t hiEnd = hiStart + (bc.actualHo - 1) * tiling.strideH + tiling.dilationH * (tiling.kh - 1);
-            bool topPad = (hiStart < tiling.padTop);
-            bool botPad = (hiEnd >= static_cast<uint32_t>(tiling.hin) + tiling.padTop);
-            r.padTop = topPad ? static_cast<int32_t>(tiling.padTop - hiStart) : 0;
-            r.padBottom = botPad ?
-                              static_cast<int32_t>(hiEnd - (static_cast<uint32_t>(tiling.hin) + tiling.padTop) + 1) :
-                              0;
-            r.hiStart = topPad ? 0 : (hiStart - tiling.padTop);
-            r.curHi = hiEnd - hiStart + 1 - static_cast<uint32_t>(r.padTop) - static_cast<uint32_t>(r.padBottom);
-
-            uint32_t wiStart = bc.woIdxStart * tiling.strideW;
-            uint32_t wiEnd = wiStart + (bc.actualWo - 1) * tiling.strideW + tiling.dilationW * (tiling.kw - 1);
-            bool leftPad = (wiStart < tiling.padLeft);
-            bool rightPad = (wiEnd >= static_cast<uint32_t>(tiling.win) + tiling.padLeft);
-            r.padLeft = leftPad ? static_cast<int32_t>(tiling.padLeft - wiStart) : 0;
-            r.padRight = rightPad ?
-                             static_cast<int32_t>(wiEnd - (static_cast<uint32_t>(tiling.win) + tiling.padLeft) + 1) :
-                             0;
-            r.wiStart = leftPad ? 0 : (wiStart - tiling.padLeft);
-            r.curWi = wiEnd - wiStart + 1 - static_cast<uint32_t>(r.padLeft) - static_cast<uint32_t>(r.padRight);
-            r.orgWin = r.curWi;
-        } else {
-            uint32_t orgWo = static_cast<uint32_t>(tiling.wout);
-            uint32_t hoStart = bc.mIdxStart / orgWo;
-            uint32_t hoEnd = (bc.mIdxStart + bc.actualM - 1) / orgWo;
-            uint32_t hiStart = hoStart * tiling.strideH;
-            uint32_t hiEnd = hoEnd * tiling.strideH + tiling.dilationH * (tiling.kh - 1);
-            bool topPad = (hiStart < tiling.padTop);
-            bool botPad = (hiEnd >= static_cast<uint32_t>(tiling.hin) + tiling.padTop);
-            r.padTop = topPad ? static_cast<int32_t>(tiling.padTop - hiStart) : 0;
-            r.padBottom = botPad ?
-                              static_cast<int32_t>(hiEnd - (static_cast<uint32_t>(tiling.hin) + tiling.padTop) + 1) :
-                              0;
-            r.hiStart = topPad ? 0 : (hiStart - tiling.padTop);
-            r.curHi = hiEnd - hiStart + 1 - static_cast<uint32_t>(r.padTop) - static_cast<uint32_t>(r.padBottom);
-
-            r.orgWin = static_cast<uint32_t>(tiling.win);
-            r.curWi = r.orgWin;
-            r.padLeft = static_cast<int32_t>(tiling.padLeft);
-            r.padRight = static_cast<int32_t>(tiling.padRight);
-            r.wiStart = 0;
-        }
-        return r;
-    }
 };
 
 // ----------------------------------------------------------------- L1 layout
@@ -137,11 +75,14 @@ struct ComputeL1LayoutTool {
 };
 
 // -------------------------------------------------------------- Global setup
+// outBaseOff is the mode-specific output offset within the batch/channel slab
+// (M-mode: mIdxStart; HW-mode: hoIdxStart*wout + woIdxStart), provided by the
+// spatial scheme.
 template <typename BlockCtx, typename TilingData>
 struct SetupGmTool {
     __aicore__ inline void operator()(
-        const BlockCtx& bc, const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-        const ExtendParams* ep, uint32_t groupIter, uint32_t groupCoutOff, uint32_t groupChanOff,
+        const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+        const ExtendParams* ep, uint32_t groupIter, uint32_t groupCoutOff, uint32_t groupChanOff, uint32_t outBaseOff,
         GlobalTensor<typename BlockCtx::FmapT>& fmapGm, GlobalTensor<typename BlockCtx::WeightT>& filterGm,
         GlobalTensor<typename BlockCtx::BiasT>& biasGm, GlobalTensor<typename BlockCtx::OutputT>& outputGm,
         GlobalTensor<typename BlockCtx::Output1T>& output1Gm, GlobalTensor<uint64_t>& scale0Gm,
@@ -163,51 +104,55 @@ struct SetupGmTool {
         } else {
             groupFmapOff = static_cast<uint64_t>(groupChanOff) * hwIn;
         }
-        uint64_t batchFmapOff = static_cast<uint64_t>(bc.batchStart) * tiling.cin * hwIn;
+        uint64_t batchFmapOff = static_cast<uint64_t>(blockCtx.batchStart) * tiling.cin * hwIn;
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupFmapOff, tiling.cin * hwIn);
 
         // weight: FRACTAL_Z uses [k1, n1, GN0, GK0]; NCHW uses nIdx * cin * khkw.
         if constexpr (BlockCtx::weightFmt == ConvFormat::NCHW) {
             uint32_t khkw = tiling.kh * tiling.kw;
-            uint64_t wtOff = static_cast<uint64_t>(groupCoutOff + bc.nIdxStart) * tiling.singleCoreCi * khkw;
+            uint64_t wtOff = static_cast<uint64_t>(groupCoutOff + blockCtx.nIdxStart) * tiling.singleCoreCi * khkw;
             filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter) + wtOff,
                                      tiling.singleCoreCo * tiling.singleCoreCi * khkw);
         } else {
-            uint32_t n1PerGroup = static_cast<uint32_t>(AlignB(bc.groupCoutStep, GN0)) / GN0;
-            uint64_t weightOneIterNz = static_cast<uint64_t>(bc.k1Total) * n1PerGroup * GN0 * BlockCtx::GK0;
-            uint64_t weightOffset = (static_cast<uint64_t>(bc.groupIdx) * bc.groupBlockStride + groupIter) *
+            uint32_t n1PerGroup = static_cast<uint32_t>(AlignB(blockCtx.groupCoutStep, GN0)) / GN0;
+            uint64_t weightOneIterNz = static_cast<uint64_t>(blockCtx.k1Total) * n1PerGroup * GN0 * BlockCtx::GK0;
+            uint64_t weightOffset = (static_cast<uint64_t>(blockCtx.groupIdx) * blockCtx.groupBlockStride + groupIter) *
                                     weightOneIterNz;
             filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter) + weightOffset,
-                                     static_cast<uint64_t>(bc.k1Total) * n1PerGroup * GN0 * BlockCtx::GK0);
+                                     static_cast<uint64_t>(blockCtx.k1Total) * n1PerGroup * GN0 * BlockCtx::GK0);
         }
 
         // bias: nIdx + group cout offset.
         if (tiling.hasBias) {
-            biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(bias) + groupCoutOff + bc.nIdxStart, bc.actualCo);
+            biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(bias) + groupCoutOff + blockCtx.nIdxStart,
+                                   blockCtx.actualCo);
         }
         // scale / relu GM for the fixpipe (scalar quant / relu read from GM).
         if (tiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
-            scale0Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0) + groupCoutOff + bc.nIdxStart,
-                                     bc.actualCo);
+            scale0Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0) + groupCoutOff + blockCtx.nIdxStart,
+                                     blockCtx.actualCo);
         } else if (tiling.quantMode0 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
             scale0Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0));
         }
         if (tiling.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
             reluWeight0Gm.SetGlobalBuffer(
-                reinterpret_cast<__gm__ float*>(ep->reluWeight0) + groupCoutOff + bc.nIdxStart, bc.actualCo);
+                reinterpret_cast<__gm__ float*>(ep->reluWeight0) + groupCoutOff + blockCtx.nIdxStart,
+                blockCtx.actualCo);
         } else if (tiling.reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
             reluWeight0Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight0));
         }
         if (tiling.dualOutput) {
             if (tiling.quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
-                scale1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale1) + groupCoutOff + bc.nIdxStart,
-                                         bc.actualCo);
+                scale1Gm.SetGlobalBuffer(
+                    reinterpret_cast<__gm__ uint64_t*>(ep->scale1) + groupCoutOff + blockCtx.nIdxStart,
+                    blockCtx.actualCo);
             } else if (tiling.quantMode1 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
                 scale1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale1));
             }
             if (tiling.reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
                 reluWeight1Gm.SetGlobalBuffer(
-                    reinterpret_cast<__gm__ float*>(ep->reluWeight1) + groupCoutOff + bc.nIdxStart, bc.actualCo);
+                    reinterpret_cast<__gm__ float*>(ep->reluWeight1) + groupCoutOff + blockCtx.nIdxStart,
+                    blockCtx.actualCo);
             } else if (tiling.reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                 reluWeight1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight1));
             }
@@ -215,113 +160,31 @@ struct SetupGmTool {
 
         // output: batch + nIdx + m/ho/wo.
         uint64_t effectiveCout = (tiling.strideWriteDstStride != 0) ? tiling.total_shape_cout : tiling.cout;
-        uint64_t batchOutOff = static_cast<uint64_t>(bc.curBatchIdx) * hwOut * effectiveCout;
+        uint64_t batchOutOff = static_cast<uint64_t>(blockCtx.curBatchIdx) * hwOut * effectiveCout;
         if constexpr (BlockCtx::isNHWCout) {
-            uint64_t nOutOff = groupCoutOff + bc.nIdxStart;
-            uint64_t outOff = (BlockCtx::isHw ? (bc.hoIdxStart * tiling.wout + bc.woIdxStart) : bc.mIdxStart);
+            uint64_t nOutOff = groupCoutOff + blockCtx.nIdxStart;
+            uint64_t outOff = static_cast<uint64_t>(outBaseOff);
             outputGm.SetGlobalBuffer(
-                reinterpret_cast<__gm__ OutputT*>(y) + batchOutOff + nOutOff + outOff * effectiveCout, bc.actualCo);
+                reinterpret_cast<__gm__ OutputT*>(y) + batchOutOff + nOutOff + outOff * effectiveCout,
+                blockCtx.actualCo);
         } else {
-            uint64_t nOutOff = (groupCoutOff + bc.nIdxStart) * hwOut;
-            uint64_t outOff = (BlockCtx::isHw ? (bc.hoIdxStart * tiling.wout + bc.woIdxStart) : bc.mIdxStart);
+            uint64_t nOutOff = (groupCoutOff + blockCtx.nIdxStart) * hwOut;
+            uint64_t outOff = static_cast<uint64_t>(outBaseOff);
             outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutputT*>(y) + batchOutOff + nOutOff + outOff,
-                                     bc.actualCo * hwOut);
+                                     blockCtx.actualCo * hwOut);
         }
         if (tiling.dualOutput) {
             if constexpr (BlockCtx::isNHWCout) {
-                uint64_t nOutOff = groupCoutOff + bc.nIdxStart;
-                uint64_t outOff = (BlockCtx::isHw ? (bc.hoIdxStart * tiling.wout + bc.woIdxStart) : bc.mIdxStart);
+                uint64_t nOutOff = groupCoutOff + blockCtx.nIdxStart;
+                uint64_t outOff = static_cast<uint64_t>(outBaseOff);
                 output1Gm.SetGlobalBuffer(
                     reinterpret_cast<__gm__ Output1T*>(ep->y1) + batchOutOff + nOutOff + outOff * effectiveCout,
-                    bc.actualCo);
+                    blockCtx.actualCo);
             } else {
-                uint64_t nOutOff = (groupCoutOff + bc.nIdxStart) * hwOut;
-                uint64_t outOff = (BlockCtx::isHw ? (bc.hoIdxStart * tiling.wout + bc.woIdxStart) : bc.mIdxStart);
+                uint64_t nOutOff = (groupCoutOff + blockCtx.nIdxStart) * hwOut;
+                uint64_t outOff = static_cast<uint64_t>(outBaseOff);
                 output1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ Output1T*>(ep->y1) + batchOutOff + nOutOff + outOff,
-                                          bc.actualCo * hwOut);
-            }
-        }
-    }
-};
-
-// -------------------------------------------------------------- fmap L1 load
-template <typename BlockCtx, typename TilingData>
-struct LoadFmapL1Tool {
-    __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling, const FmapRange& r,
-                                      const GlobalTensor<typename BlockCtx::FmapT>& fmapGm,
-                                      LocalTensor<typename BlockCtx::FmapT>& al1) const
-    {
-        using FmapT = typename BlockCtx::FmapT;
-        if constexpr (BlockCtx::isNHWCin) {
-            Nd2NzParams p;
-            if constexpr (BlockCtx::isHw) {
-                if (r.curWi == static_cast<uint32_t>(tiling.win)) {
-                    p.ndNum = 1;
-                    p.nValue = r.curHi * r.orgWin;
-                    p.srcNdMatrixStride = 0;
-                    p.dstNzMatrixStride = 0;
-                } else {
-                    p.ndNum = r.curHi;
-                    p.nValue = r.curWi;
-                    p.srcNdMatrixStride = static_cast<uint32_t>(tiling.win * tiling.cin);
-                    p.dstNzMatrixStride = r.curWi * BlockCtx::GK0;
-                }
-                p.dValue = static_cast<uint32_t>(tiling.cin);
-                p.srcDValue = static_cast<uint32_t>(tiling.cin);
-                p.dstNzC0Stride = r.curHi * r.orgWin;
-                p.dstNzNStride = 1;
-                uint64_t gmOff = static_cast<uint64_t>(r.hiStart) * tiling.win * tiling.cin +
-                                 static_cast<uint64_t>(r.wiStart) * tiling.cin;
-                DataCopy(al1, fmapGm[gmOff], p);
-            } else {
-                // M-mode: per group iteration only this group's channels are
-                // resident in L1 (singleCoreCi == groupCinStep), so dValue must
-                // be the per-group channel count, NOT the full tiling.cin.
-                p.ndNum = 1;
-                p.nValue = r.curHi * r.orgWin;
-                p.dValue = bc.groupCinStep;
-                p.srcDValue = static_cast<uint32_t>(tiling.cin);
-                p.srcNdMatrixStride = 0;
-                p.dstNzC0Stride = r.curHi * r.orgWin;
-                p.dstNzNStride = 1;
-                p.dstNzMatrixStride = 0;
-                uint64_t gmOff = static_cast<uint64_t>(r.hiStart) * r.orgWin * tiling.cin;
-                DataCopy(al1, fmapGm[gmOff], p);
-            }
-        } else {
-            Dn2NzParams p;
-            if constexpr (BlockCtx::isHw) {
-                if (r.curWi == static_cast<uint32_t>(tiling.win)) {
-                    p.dnNum = 1;
-                    p.nValue = r.curHi * r.orgWin;
-                    p.srcDnMatrixStride = 0;
-                    p.dstNzMatrixStride = 0;
-                } else {
-                    p.dnNum = r.curHi;
-                    p.nValue = r.curWi;
-                    p.srcDnMatrixStride = static_cast<uint32_t>(tiling.win);
-                    p.dstNzMatrixStride = r.curWi * BlockCtx::GK0;
-                }
-                p.dValue = static_cast<uint32_t>(tiling.cin);
-                p.srcDValue = static_cast<uint32_t>(tiling.hin * tiling.win);
-                p.dstNzC0Stride = r.curHi * r.orgWin;
-                p.dstNzNStride = 1;
-                uint64_t gmOff = static_cast<uint64_t>(r.hiStart) * tiling.win + r.wiStart;
-                DataCopy(al1, fmapGm[gmOff], p);
-            } else {
-                // M-mode: per group iteration only this group's channels are
-                // resident in L1 (singleCoreCi == groupCinStep), so dValue must
-                // be the per-group channel count, NOT the full tiling.cin.
-                p.dnNum = 1;
-                p.nValue = r.curHi * r.orgWin;
-                p.dValue = bc.groupCinStep;
-                p.srcDnMatrixStride = 0;
-                p.srcDValue = static_cast<uint32_t>(tiling.hin * tiling.win);
-                p.dstNzC0Stride = r.curHi * r.orgWin;
-                p.dstNzNStride = 1;
-                p.dstNzMatrixStride = 0;
-                uint64_t gmOff = static_cast<uint64_t>(r.hiStart) * r.orgWin;
-                DataCopy(al1, fmapGm[gmOff], p);
+                                          blockCtx.actualCo * hwOut);
             }
         }
     }
@@ -330,48 +193,49 @@ struct LoadFmapL1Tool {
 // ------------------------------------------------------------ weight L1 load
 template <typename BlockCtx, typename TilingData>
 struct LoadWeightL1Tool {
-    __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling,
+    __aicore__ inline void operator()(const BlockCtx& blockCtx, const TilingData& tiling,
                                       const GlobalTensor<typename BlockCtx::WeightT>& filterGm,
                                       LocalTensor<typename BlockCtx::WeightT>& bl1) const
     {
         using WeightT = typename BlockCtx::WeightT;
-        uint32_t bl1ElemCount = bc.k1Total * bc.n1PerCore * GN0 * BlockCtx::GK0;
+        uint32_t bl1ElemCount = blockCtx.k1Total * blockCtx.n1PerCore * GN0 * BlockCtx::GK0;
         if constexpr (BlockCtx::weightFmt == ConvFormat::NCHW) {
             uint32_t khkw = tiling.kh * tiling.kw;
             if (khkw == 1) {
-                Nd2NzParams p;
-                p.ndNum = 1;
-                p.nValue = bc.actualCo;
-                p.dValue = tiling.singleCoreCi;
-                p.srcNdMatrixStride = 0;
-                p.srcDValue = tiling.singleCoreCi;
-                p.dstNzC0Stride = bc.n1PerCore * GN0;
-                p.dstNzNStride = 1;
-                p.dstNzMatrixStride = 0;
-                DataCopy(bl1, filterGm[0], p);
+                Nd2NzParams copyParams;
+                copyParams.ndNum = 1;
+                copyParams.nValue = blockCtx.actualCo;
+                copyParams.dValue = tiling.singleCoreCi;
+                copyParams.srcNdMatrixStride = 0;
+                copyParams.srcDValue = tiling.singleCoreCi;
+                copyParams.dstNzC0Stride = blockCtx.n1PerCore * GN0;
+                copyParams.dstNzNStride = 1;
+                copyParams.dstNzMatrixStride = 0;
+                DataCopy(bl1, filterGm[0], copyParams);
             } else {
-                Dn2NzParams p;
-                p.dnNum = bc.actualCo;
-                p.nValue = khkw;
-                p.dValue = tiling.singleCoreCi;
-                p.srcDnMatrixStride = tiling.coutOffsetBlock;
-                p.srcDValue = khkw;
-                p.dstNzC0Stride = khkw * bc.n1PerCore * GN0;
-                p.dstNzNStride = bc.n1PerCore * GN0;
-                p.dstNzMatrixStride = BlockCtx::GK0;
-                DataCopy(bl1, filterGm[0], p);
+                Dn2NzParams copyParams;
+                copyParams.dnNum = blockCtx.actualCo;
+                copyParams.nValue = khkw;
+                copyParams.dValue = tiling.singleCoreCi;
+                copyParams.srcDnMatrixStride = tiling.coutOffsetBlock;
+                copyParams.srcDValue = khkw;
+                copyParams.dstNzC0Stride = khkw * blockCtx.n1PerCore * GN0;
+                copyParams.dstNzNStride = blockCtx.n1PerCore * GN0;
+                copyParams.dstNzMatrixStride = BlockCtx::GK0;
+                DataCopy(bl1, filterGm[0], copyParams);
             }
         } else {
-            if (tiling.nDim == 1 && bc.n1PerCore == static_cast<uint32_t>(AlignB(bc.groupCoutStep, GN0)) / GN0) {
+            if (tiling.nDim == 1 &&
+                blockCtx.n1PerCore == static_cast<uint32_t>(AlignB(blockCtx.groupCoutStep, GN0)) / GN0) {
                 DataCopy(bl1, filterGm[0], static_cast<int32_t>(bl1ElemCount));
             } else {
-                uint32_t n1Start = bc.nIdx * tiling.singleCoreCo / GN0;
+                uint32_t n1Start = blockCtx.nIdx * tiling.singleCoreCo / GN0;
                 uint32_t tileBytes = GN0 * BlockCtx::GK0 * sizeof(WeightT);
                 uint32_t srcGmOff = n1Start * GN0 * BlockCtx::GK0;
-                uint32_t n1PerGroup = static_cast<uint32_t>(AlignB(bc.groupCoutStep, GN0)) / GN0;
-                uint16_t blkLen = static_cast<uint16_t>((bc.n1PerCore * tileBytes) / 32);
-                uint16_t srcGap = static_cast<uint16_t>(((n1PerGroup - bc.n1PerCore) * tileBytes) / 32);
-                DataCopyParams cp(static_cast<uint16_t>(bc.k1Total), blkLen, srcGap, 0);
+                uint32_t n1PerGroup = static_cast<uint32_t>(AlignB(blockCtx.groupCoutStep, GN0)) / GN0;
+                uint16_t blkLen = static_cast<uint16_t>((blockCtx.n1PerCore * tileBytes) / 32);
+                uint16_t srcGap = static_cast<uint16_t>(((n1PerGroup - blockCtx.n1PerCore) * tileBytes) / 32);
+                DataCopyParams cp(static_cast<uint16_t>(blockCtx.k1Total), blkLen, srcGap, 0);
                 DataCopy(bl1, filterGm[srcGmOff], cp);
             }
         }
@@ -381,34 +245,34 @@ struct LoadWeightL1Tool {
 // ------------------------------------------------------- bias/scale L1 load
 template <typename BlockCtx, typename TilingData>
 struct LoadBiasScaleL1Tool {
-    __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling,
+    __aicore__ inline void operator()(const BlockCtx& blockCtx, const TilingData& tiling,
                                       const GlobalTensor<typename BlockCtx::BiasT>& biasGm,
                                       const GlobalTensor<uint64_t>& scale0Gm, const GlobalTensor<uint64_t>& scale1Gm,
                                       const GlobalTensor<float>& reluWeight0Gm,
                                       const GlobalTensor<float>& reluWeight1Gm, const L1Layout& l1) const
     {
         using BiasT = typename BlockCtx::BiasT;
-        if (tiling.hasBias && bc.actualCo > 0) {
+        if (tiling.hasBias && blockCtx.actualCo > 0) {
             LocalTensor<BiasT> biasL1(TPosition::A1, l1.biasL1OffBytes, tiling.singleCoreCo);
-            LoadChannelWiseL1FullLoad<BiasT>(biasL1, biasGm[0], bc.actualCo);
+            LoadChannelWiseL1FullLoad<BiasT>(biasL1, biasGm[0], blockCtx.actualCo);
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
         }
         if (tiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
             LocalTensor<uint64_t> scale0L1(TPosition::A1, l1.scale0L1OffBytes, tiling.singleCoreCo);
-            LoadChannelWiseL1FullLoad<uint64_t>(scale0L1, scale0Gm[0], bc.actualCo);
+            LoadChannelWiseL1FullLoad<uint64_t>(scale0L1, scale0Gm[0], blockCtx.actualCo);
         }
         if (tiling.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
             LocalTensor<float> reluWeight0L1(TPosition::A1, l1.reluWeight0L1OffBytes, tiling.singleCoreCo);
-            LoadChannelWiseL1FullLoad<float>(reluWeight0L1, reluWeight0Gm[0], bc.actualCo);
+            LoadChannelWiseL1FullLoad<float>(reluWeight0L1, reluWeight0Gm[0], blockCtx.actualCo);
         }
         if (tiling.dualOutput) {
             if (tiling.quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 LocalTensor<uint64_t> scale1L1(TPosition::A1, l1.scale1L1OffBytes, tiling.singleCoreCo);
-                LoadChannelWiseL1FullLoad<uint64_t>(scale1L1, scale1Gm[0], bc.actualCo);
+                LoadChannelWiseL1FullLoad<uint64_t>(scale1L1, scale1Gm[0], blockCtx.actualCo);
             }
             if (tiling.reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
                 LocalTensor<float> reluWeight1L1(TPosition::A1, l1.reluWeight1L1OffBytes, tiling.singleCoreCo);
-                LoadChannelWiseL1FullLoad<float>(reluWeight1L1, reluWeight1Gm[0], bc.actualCo);
+                LoadChannelWiseL1FullLoad<float>(reluWeight1L1, reluWeight1Gm[0], blockCtx.actualCo);
             }
         }
     }
@@ -442,14 +306,17 @@ struct LoadBiasToBTTool {
 };
 
 // ------------------------------------------------------------- Load3D setup
+// Block-level Load3D context (full-load keeps the whole block window in L1).
+// posM is the mode-specific block start position (M-mode: mIdxStart % wout;
+// HW-mode: woIdxStart), provided by the spatial scheme; the block window pads
+// already carry the mode-specific values.
 template <typename BlockCtx, typename TilingData>
 struct SetupLoad3DBaseTool {
-    __aicore__ inline Load3DCtx operator()(const BlockCtx& bc, const TilingData& tiling, const FmapRange& r) const
+    __aicore__ inline Load3DCtx operator()(const BlockCtx& blockCtx, const TilingData& tiling, const FmapRange& r,
+                                           uint32_t posM) const
     {
-        uint8_t padList[PAD_LIST_NUM] = {
-            static_cast<uint8_t>(BlockCtx::isHw ? r.padLeft : static_cast<int32_t>(tiling.padLeft)),
-            static_cast<uint8_t>(BlockCtx::isHw ? r.padRight : static_cast<int32_t>(tiling.padRight)),
-            static_cast<uint8_t>(r.padTop), static_cast<uint8_t>(PAD_BOTTOM_VALUE)};
+        uint8_t padList[PAD_LIST_NUM] = {static_cast<uint8_t>(r.padLeft), static_cast<uint8_t>(r.padRight),
+                                         static_cast<uint8_t>(r.padTop), static_cast<uint8_t>(PAD_BOTTOM_VALUE)};
         Load3DSetFMatrixCal(r.curHi, r.orgWin, padList);
         Load3DSetPaddingCal(tiling.offsetx);
 
@@ -462,9 +329,8 @@ struct SetupLoad3DBaseTool {
                    ((static_cast<uint64_t>(tiling.kh) & NINTH_BIT_MASK) << KERNELH_HIGHEST_BIT_OFFSET) |
                    ((static_cast<uint64_t>(tiling.dilationW) & MASK_8) << DILATIONW_OFFSET) |
                    ((static_cast<uint64_t>(tiling.dilationH) & MASK_8) << DILATIONH_OFFSET) |
-                   ((static_cast<uint64_t>(bc.cinAligned) & MASK_16) << CIN_OFFSET);
-        uint32_t posM = BlockCtx::isHw ? bc.woIdxStart : (bc.mIdxStart % static_cast<uint32_t>(tiling.wout));
-        c.xmTmp = ((static_cast<uint64_t>(AlignB(bc.actualM, GM0)) & MASK_16) << MSTEP_OFFSET) |
+                   ((static_cast<uint64_t>(blockCtx.cinAligned) & MASK_16) << CIN_OFFSET);
+        c.xmTmp = ((static_cast<uint64_t>(AlignB(blockCtx.actualM, GM0)) & MASK_16) << MSTEP_OFFSET) |
                   ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
         return c;
     }
@@ -488,7 +354,7 @@ struct LoadAL0Tool {
 
 template <typename BlockCtx>
 struct LoadBL0Tool {
-    __aicore__ inline void operator()(const BlockCtx& bc, LocalTensor<typename BlockCtx::WeightT>& bl0,
+    __aicore__ inline void operator()(const BlockCtx& blockCtx, LocalTensor<typename BlockCtx::WeightT>& bl0,
                                       LocalTensor<typename BlockCtx::WeightT>& bl1, uint32_t kOff, uint32_t curK,
                                       uint32_t nOff, uint32_t curN) const
     {
@@ -501,7 +367,7 @@ struct LoadBL0Tool {
         param.SetKStartPosition(kOff / BlockCtx::GK0);
         param.SetMStep(static_cast<uint16_t>(mStep));
         param.SetKStep(static_cast<uint16_t>(kStep));
-        param.SetSrcStride(static_cast<int32_t>(bc.n1PerCore));
+        param.SetSrcStride(static_cast<int32_t>(blockCtx.n1PerCore));
         param.SetDstStride(static_cast<uint16_t>(mStep));
         param.SetIfTranspose(false);
         LoadData<TPosition::B2, TPosition::B1, WeightT>(bl0, bl1, param);
@@ -510,26 +376,27 @@ struct LoadBL0Tool {
 
 // ------------------------------------------------------------------ Mmad
 // IsFmPartload preserves the legacy per-variant arch guards: the full_load /
-// cin_split kernels set fixShiftVal under __DAV_35_FAMILY__, while the legacy
-// fm_partload kernel did so only under __NPU_ARCH__ == 5102.
+// cin_split kernels set fixShiftVal under __DAV_35_FAMILY__, while fm_partload
+// does so under the build-level CONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT switch
+// (the arch that requires it is selected by the build environment).
 template <typename BlockCtx, typename TilingData, bool IsFmPartload = false>
 struct InitMmadParamsTool {
-    __aicore__ inline void operator()(const TilingData& tiling, MmadParams& mp, uint32_t m, uint32_t n) const
+    __aicore__ inline void operator()(const TilingData& tiling, MmadParams& mmadParams, uint32_t m, uint32_t n) const
     {
 #if defined(__DAV_35_FAMILY__)
         if constexpr (!IsFmPartload && AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
-            mp.fixShiftVal = tiling.fixedShiftValue;
+            mmadParams.fixShiftVal = tiling.fixedShiftValue;
         }
 #endif
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if CONV_SMALL_KERNEL_FM_PARTLOAD_FIX_SHIFT
         if constexpr (IsFmPartload && AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
-            mp.fixShiftVal = tiling.fixedShiftValue;
+            mmadParams.fixShiftVal = tiling.fixedShiftValue;
         }
 #endif
-        mp.m = m;
-        mp.n = n;
-        mp.cmatrixInitVal = !(tiling.hasBias);
-        mp.cmatrixSource = (tiling.hasBias != 0);
+        mmadParams.m = m;
+        mmadParams.n = n;
+        mmadParams.cmatrixInitVal = !(tiling.hasBias);
+        mmadParams.cmatrixSource = (tiling.hasBias != 0);
     }
 };
 
@@ -571,7 +438,7 @@ struct CopyOutTool {
     }
 
     template <typename OutputT, uint64_t FixpipeIdx>
-    __aicore__ inline void DoCopyOut(const BlockCtx& bc, const TilingData& tiling, GM_ADDR yAddr,
+    __aicore__ inline void DoCopyOut(const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR yAddr,
                                      LocalTensor<typename BlockCtx::L0cT>& cl0, const L1Layout& l1, uint32_t outOffset,
                                      uint32_t curM, uint32_t curMAlign, uint32_t actualCo, uint32_t fpDnNum,
                                      uint32_t fpDstDnStride, uint32_t nOff, uint32_t groupCoutOff,
@@ -597,92 +464,93 @@ struct CopyOutTool {
         constexpr CO2Layout Layout = BlockCtx::isNHWCout ? CO2Layout::ROW_MAJOR : CO2Layout::COLUMN_MAJOR;
         uint64_t hwOut = static_cast<uint64_t>(tiling.hout) * tiling.wout;
         uint64_t effectiveCout = (tiling.strideWriteDstStride != 0) ? tiling.total_shape_cout : tiling.cout;
-        uint64_t batchOutOff = static_cast<uint64_t>(bc.curBatchIdx) * hwOut * effectiveCout;
+        uint64_t batchOutOff = static_cast<uint64_t>(blockCtx.curBatchIdx) * hwOut * effectiveCout;
 
         GlobalTensor<OutputT> outputGm;
-        FixpipeParamsArch3510<Layout> fp;
+        FixpipeParamsArch3510<Layout> fixpipeParams;
 #if defined(__DAV_35_FAMILY__)
         if constexpr (AscendC::IsSameType<typename BlockCtx::WeightT, half>::value) {
-            fp.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - tiling.fixedShiftValue;
+            fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - tiling.fixedShiftValue;
         }
 #endif
-        fp.nSize = actualCo;
-        fp.mSize = curM;
-        fp.srcStride = curMAlign;
-        fp.reluEn = reluMode != 0;
+        fixpipeParams.nSize = actualCo;
+        fixpipeParams.mSize = curM;
+        fixpipeParams.srcStride = curMAlign;
+        fixpipeParams.reluEn = reluMode != 0;
         if constexpr (AscendC::IsSameType<L0cT, float>::value) {
-            fp.quantPre = GetQuantPreFp32<OutputT, FixpipeIdx>();
+            fixpipeParams.quantPre = GetQuantPreFp32<OutputT, FixpipeIdx>();
         } else {
-            fp.quantPre = GetQuantPreInt32<OutputT, FixpipeIdx>(tiling);
+            fixpipeParams.quantPre = GetQuantPreInt32<OutputT, FixpipeIdx>(tiling);
         }
-        fp.unitFlag = unitFlag;
+        fixpipeParams.unitFlag = unitFlag;
 
         uint64_t outOff;
         if constexpr (BlockCtx::isNHWCout) {
-            uint64_t nOutOff = groupCoutOff + bc.nIdxStart + nOff;
+            uint64_t nOutOff = groupCoutOff + blockCtx.nIdxStart + nOff;
             outOff = static_cast<uint64_t>(outOffset) * effectiveCout;
             outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutputT*>(yAddr) + batchOutOff + nOutOff);
-            fp.dstStride = static_cast<uint32_t>(effectiveCout);
-            fp.params.ndNum = fpDnNum;
-            fp.params.srcNdStride = (fpDnNum == 1) ? 0 : AlignB(curM, GM0);
-            fp.params.dstNdStride = fpDstDnStride * effectiveCout;
+            fixpipeParams.dstStride = static_cast<uint32_t>(effectiveCout);
+            fixpipeParams.params.ndNum = fpDnNum;
+            fixpipeParams.params.srcNdStride = (fpDnNum == 1) ? 0 : AlignB(curM, GM0);
+            fixpipeParams.params.dstNdStride = fpDstDnStride * effectiveCout;
         } else {
-            uint64_t nOutOff = (groupCoutOff + bc.nIdxStart + nOff) * hwOut;
+            uint64_t nOutOff = (groupCoutOff + blockCtx.nIdxStart + nOff) * hwOut;
             outOff = static_cast<uint64_t>(outOffset);
             outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutputT*>(yAddr) + batchOutOff + nOutOff);
-            fp.dstStride = static_cast<uint32_t>(hwOut);
-            fp.params.dnNum = fpDnNum;
-            fp.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) : AlignB(curM, GM0);
-            fp.params.dstDnMatrixStride = fpDstDnStride;
-            fp.params.srcNzC0Stride = 1;
+            fixpipeParams.dstStride = static_cast<uint32_t>(hwOut);
+            fixpipeParams.params.dnNum = fpDnNum;
+            fixpipeParams.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) :
+                                                                      AlignB(curM, GM0);
+            fixpipeParams.params.dstDnMatrixStride = fpDstDnStride;
+            fixpipeParams.params.srcNzC0Stride = 1;
         }
 
 #if defined(__DAV_35_FAMILY__)
-        fp.preReluMode = static_cast<ReluMode>(reluMode);
+        fixpipeParams.preReluMode = static_cast<ReluMode>(reluMode);
         if (reluMode == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
             float m2 = IsOutput0 ? reluWeight0Gm.GetValue(0) : reluWeight1Gm.GetValue(0);
-            fp.reluScalar = reinterpret_cast<uint64_t&>(m2);
+            fixpipeParams.reluScalar = reinterpret_cast<uint64_t&>(m2);
         } else if (reluMode == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
             LocalTensor<float> reluWeightL1(TPosition::A1, reluWeightL1OffBytes, tiling.singleCoreCo);
-            fp.vectorRelu = reluWeightL1[nOff].GetPhyAddr();
+            fixpipeParams.vectorRelu = reluWeightL1[nOff].GetPhyAddr();
         }
 
         if (quantMode == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
             LocalTensor<uint64_t> scaleL1(TPosition::A1, scaleL1OffBytes, tiling.singleCoreCo);
             if constexpr (Layout == CO2Layout::ROW_MAJOR) {
-                Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR>(outputGm[outOff], cl0, scaleL1[nOff], fp);
+                Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR>(outputGm[outOff], cl0, scaleL1[nOff], fixpipeParams);
             } else {
-                Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR>(outputGm[outOff], cl0, scaleL1[nOff], fp);
+                Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR>(outputGm[outOff], cl0, scaleL1[nOff], fixpipeParams);
             }
         } else if (quantMode == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
-            fp.deqScalar = IsOutput0 ? scale0Gm.GetValue(0) : scale1Gm.GetValue(0);
+            fixpipeParams.deqScalar = IsOutput0 ? scale0Gm.GetValue(0) : scale1Gm.GetValue(0);
             if constexpr (AscendC::IsSameType<typename BlockCtx::WeightT, half>::value) {
                 if constexpr (Layout == CO2Layout::ROW_MAJOR) {
-                    Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR_FIXED_POINT>(outputGm[outOff], cl0, fp);
+                    Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR_FIXED_POINT>(outputGm[outOff], cl0, fixpipeParams);
                 } else {
-                    Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(outputGm[outOff], cl0, fp);
+                    Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(outputGm[outOff], cl0, fixpipeParams);
                 }
             } else {
                 if constexpr (Layout == CO2Layout::ROW_MAJOR) {
-                    Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR>(outputGm[outOff], cl0, fp);
+                    Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR>(outputGm[outOff], cl0, fixpipeParams);
                 } else {
-                    Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR>(outputGm[outOff], cl0, fp);
+                    Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR>(outputGm[outOff], cl0, fixpipeParams);
                 }
             }
         } else {
-            fp.deqScalar = FLOAT_ONE_FIXED_POINT;
+            fixpipeParams.deqScalar = FLOAT_ONE_FIXED_POINT;
             if constexpr (Layout == CO2Layout::ROW_MAJOR) {
-                Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR_FIXED_POINT>(outputGm[outOff], cl0, fp);
+                Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR_FIXED_POINT>(outputGm[outOff], cl0, fixpipeParams);
             } else {
-                Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(outputGm[outOff], cl0, fp);
+                Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR_FIXED_POINT>(outputGm[outOff], cl0, fixpipeParams);
             }
         }
 #else
-        fp.deqScalar = FLOAT_ONE_FIXED_POINT;
+        fixpipeParams.deqScalar = FLOAT_ONE_FIXED_POINT;
         if constexpr (Layout == CO2Layout::ROW_MAJOR) {
-            Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR>(outputGm[outOff], cl0, fp);
+            Fixpipe<OutputT, L0cT, CFG_ROW_MAJOR>(outputGm[outOff], cl0, fixpipeParams);
         } else {
-            Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR>(outputGm[outOff], cl0, fp);
+            Fixpipe<OutputT, L0cT, CFG_COLUMN_MAJOR>(outputGm[outOff], cl0, fixpipeParams);
         }
 #endif
     }
