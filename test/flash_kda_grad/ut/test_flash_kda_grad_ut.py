@@ -8826,12 +8826,15 @@ def test_export_collects_beta_and_chunk_path_variants_without_launch(monkeypatch
     variants = list(integration._backward_variants())
     assert len(variants) == 36
     assert set(variants) == expected_variants
-    assert len(calls) == len(closed) == 72
+    assert len(calls) == len(closed) == 78
     for args, variant in zip(calls[:36], variants):
         specs, scalars = integration.backward_dynamic_compile_request(*variant)
         assert args == (*specs, *scalars)
-    for args, variant in zip(calls[36:], variants):
+    for args, variant in zip(calls[36:72], variants):
         specs, scalars = integration._recompute_dynamic_compile_request(*variant)
+        assert args == (*specs, *scalars)
+    for args, variant in zip(calls[72:], integration._scalar_replay_variants()):
+        specs, scalars = integration._scalar_replay_compile_request(*variant)
         assert args == (*specs, *scalars)
 
 
@@ -8896,10 +8899,13 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
     variants = list(integration._backward_variants())
     expected = [
         (recompute, variant) for recompute in (False, True) for variant in variants
-    ]
+    ] + [("scalar", variant) for variant in integration._scalar_replay_variants()]
     monkeypatch.setattr(integration, "_close_backward_program", lambda entry: None)
     monkeypatch.setattr(
         integration, "_recompute_dynamic_compile_request", lambda *v: (v, ())
+    )
+    monkeypatch.setattr(
+        integration, "_scalar_replay_compile_request", lambda *v: (v, ())
     )
     seen = []
     for shard in range(shards):
@@ -8916,13 +8922,13 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
             integration.cannbotdsl,
             "compile",
             lambda fn, *args: (
-                calls.append((True, args)) or SimpleNamespace(close=lambda: None)
+                calls.append(("scalar" if fn is integration._run_scalar_gradient_replay else True, args)) or SimpleNamespace(close=lambda: None)
             ),
         )
         integration.export_flash_kda_grad()
         assert calls == expected[shard::shards]
         seen.extend(shard + i * shards for i in range(len(calls)))
-    assert sorted(seen) == list(range(72))
+    assert sorted(seen) == list(range(78))
 
 
 @pytest.mark.parametrize("shard", ["bad", "0/0", "-1/8", "8/8", "0/73", "0/1/2"])
@@ -9353,7 +9359,7 @@ def test_missing_metadata_obeys_native_policy(tmp_path, monkeypatch):
 @pytest.mark.whitebox
 @pytest.mark.ascendc_toolchain
 def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
-    """The production parallel build must publish all 72 loadable providers."""
+    """Publish 72 main and 6 parameter-replay providers, all loadable."""
     import subprocess
     import sys
 
@@ -9377,7 +9383,7 @@ def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
     inventory = json.loads(
         (native / "operators/flash_kda_grad/operator.json").read_text()
     )
-    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 72
+    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 78
     for entry in index.values():
         descriptor = json.loads((native / entry["descriptor"]).read_text())
         program = integration.cannbotdsl.load(str(native / descriptor["binary"]))

@@ -48,9 +48,13 @@ $$
 
 主机根据有效序列长度、head 数和设备核数自动选择 persistent 或 staged 调度，两种策略共用同一公开接口。主反向下发一个混合 Cube/Vector 计算 kernel；默认使用前向保存的七项缓存执行反向。显式设置 `disable_recompute=False` 时，在该 kernel 内先重算所需缓存，再执行反向。调度信息由单独的 AICPU metadata 接口生成。
 
+当存储序列长度超过一个 chunk，且 `B * Nv` 与实际 `chunk 数 * Nv` 都不超过设备 Cube 核数时，算子可追加 FP32 Vector 参数梯度重算及合并两个 kernel，降低 BF16 缓存误差抵消放大的影响。开启归一化时仅重算 `dA`，保留主反向的 `dbeta`；关闭归一化时重算 `dA/dbeta`。其余梯度沿用主反向结果。重算直接使用原有接口中的有效 Q/K，开启归一化时使用已有 BF16 归一化缓存，不增加公开输入参数。归一化时结合既有 FP32 逆范数，筛选再次归一化舍入后可重现缓存的 BF16 原输入候选，并取候选均值估计有效 Q/K；没有匹配候选时回退到已有缓存。这能降低量化误差，但不能无损恢复所有原始输入；抵消较强的输入仍可能出现精度超限。较大的批次/head 工作量保持原计算路径。
+
+参数梯度重算从每条序列的首个 FP32 状态缓存开始，以 token 递推计算状态及其对 `A_log` 的导数。归一化路径结合完整递推状态与已有 FP32 chunk 检查点，等权合并两路参数梯度估计，减轻缓存量化与递推累积误差；非归一化路径再逆序计算 beta 梯度。value 维根据 head 数与设备核数分为 8、16 或 32 份，在空闲 Vector 核上并行处理；输入和残差按 64 token 缓存以减少逐 token 数据搬运。部分梯度以 FP32 合并后再转换到公开输出 dtype。它会增加小规模调用的耗时，以及 FP32 token 残差和部分梯度工作区；不会放宽精度门限或改变输出 dtype。Native 导出包括原 72 个主反向变体和 6 个参数重算变体。
+
 重算实现位于反向目录的 [flash_kda_grad_recompute.py](flash_kda_grad_recompute.py)，不调用或导入前向实现。以 STC 的 FP32 参考计算及 `cross_check L2` 为精度标准：原始 g、beta 和已保存的 beta 激活缓存保留输入精度；`W/U` 的乘法输入和 FP32 递推状态使用 BF16 主值、残差两组 Cube 乘积补偿，最终存储的 token 缓存仍为 BF16。复用已保留的 `Akk`、归一化 Q/K 和 beta 激活缓存；padded 布局的无效 token 缓存统一清零。
 
-两种反向调度共用分阶段重建：先按 chunk 分核计算 `qg/kg/g_cumsum/W/U`，全核同步并回收片上资源后，按 value 维分片递推 `chunk_states/v_new`。先读取已舍入的 BF16 U，再用 FP32 减去补偿后的 `W @ H`，将 `v_new` 舍入到 BF16，并以 FP32 乘法、加法更新状态。复用已有 metadata 和 `_staged_chunk_start` 等分核接口；重建结束后全核同步，再进入原有 persistent 或 staged backward。整个过程仍只下发一个计算 kernel。
+两种反向调度共用分阶段重建：先按 chunk 分核计算 `qg/kg/g_cumsum/W/U`，全核同步并回收片上资源后，按 value 维分片递推 `chunk_states/v_new`。先读取已舍入的 BF16 U，再用 FP32 减去补偿后的 `W @ H`，将 `v_new` 舍入到 BF16，并以 FP32 乘法、加法更新状态。复用已有 metadata 和 `_staged_chunk_start` 等分核接口；重建结束后全核同步，再进入原有 persistent 或 staged backward。缓存重建与主反向仍在同一个计算 kernel 内；满足前述条件的小规模调用可追加参数梯度精度 kernel。
 
 带尾块的重算调用使用 staged backward，使重建和反向阶段之间的通道获取、释放路径保持确定；保存缓存模式和无尾块的 persistent 重算调度不受影响。
 
