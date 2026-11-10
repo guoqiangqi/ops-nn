@@ -50,8 +50,7 @@ public:
     // 仅 5HD 路径（960，WeightUbTrans=OPEN）需要显式传 user workspace（公共 InitBufferCommon 设置 5HD 区域基址）。
     __aicore__ inline void RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                              const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& convTilingData,
-                                             const ExtendParams* extendParams = nullptr,
-                                             GM_ADDR workspace = nullptr);
+                                             const ExtendParams* extendParams = nullptr, GM_ADDR workspace = nullptr);
 
 protected:
     __aicore__ inline bool Conv3dV2KernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
@@ -93,6 +92,7 @@ public:
     // Input and output tensor declare
     GlobalTensor<FMAP_T> fmapGm;
     GlobalTensor<WEIGHT_T> filterGm;
+    GlobalTensor<WEIGHT_T> weight5HDRootGm; // 5HD：workspace 转换结果区域（不偏移）
     GlobalTensor<WEIGHT_T> weight5HDGm; // 5HD：workspace 转换结果区域（本块偏移，经 SetWeight5HD 桥接到 Intf ctx）
     GlobalTensor<OUTPUT_T> outputGm;
     GlobalTensor<BIAS_T> biasGm;
@@ -136,9 +136,8 @@ public:
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline void
 Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::RunConv3dV2Kernel(
-    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-    const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& convTilingData, const ExtendParams* extendParams,
-    GM_ADDR workspace)
+    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& convTilingData,
+    const ExtendParams* extendParams, GM_ADDR workspace)
 {
     if (Conv3dV2KernelInit(x, filter, bias, y, workspace, extendParams, convTilingData)) {
         Conv3dV2KernelImpl();
@@ -280,12 +279,12 @@ Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CF
     if constexpr (IS_WEIGHT_5HD) {
         // 桥接 base 的 5HD 区域 GM 到 Intf ctx：weight5HDGM 含本块 n 窗口偏移（AIC 消费）；
         // AIV 满核按全局 n 均分落盘，另桥接 workspace 根基址（SetWeight5HDRoot）
-        conv.SetWeight5HD(weight5HDGm);
+        conv.SetWeight5HD(weight5HDRootGm, weight5HDGm);
         GlobalTensor<WEIGHT_T> root5HD;
         root5HD.SetGlobalBuffer(reinterpret_cast<__gm__ WEIGHT_T*>(
             reinterpret_cast<uintptr_t>(weight5HDGm.GetPhyAddr(0)) -
-            nIdxStart * convTilingData->kernelD * AlignB(static_cast<uint64_t>(convTilingData->cin),
-                                                         32U / sizeof(WEIGHT_T)) *
+            nIdxStart * convTilingData->kernelD *
+                AlignB(static_cast<uint64_t>(convTilingData->cin), 32U / sizeof(WEIGHT_T)) *
                 convTilingData->kernelHxkernelW * sizeof(WEIGHT_T)));
         conv.SetWeight5HDRoot(root5HD);
     }

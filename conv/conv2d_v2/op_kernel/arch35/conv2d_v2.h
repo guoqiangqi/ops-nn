@@ -106,7 +106,8 @@ public:
     // Input and output tensor declare
     GlobalTensor<FMAP_T> fmapGm;
     GlobalTensor<WEIGHT_T> filterGm;
-    GlobalTensor<WEIGHT_T> weight5HDGm; // 5HD：workspace 转换结果区域（本块偏移）
+    GlobalTensor<WEIGHT_T> weight5HDRootGm; // 5HD：workspace 转换结果区域（不偏移）
+    GlobalTensor<WEIGHT_T> weight5HDGm;     // 5HD：workspace 转换结果区域（本块偏移）
     GlobalTensor<OUTPUT_T> outputGm;
     GlobalTensor<OUTPUT1_T> output1Gm; // extend conv2d dual output
     GlobalTensor<BIAS_T> biasGm;
@@ -343,8 +344,7 @@ Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>
 
     conv.SetWeight(filterGm);
     if constexpr (IS_WEIGHT_5HD) {
-        // 桥接 Conv2dBase 的 GM 到 Intf ctx（InitBufferCommon 已完成 SetGlobalBuffer；两 tensor 指向不随 tile 变化）
-        conv.SetWeight5HD(weight5HDGm);
+        conv.SetWeight5HD(weight5HDRootGm, weight5HDGm);
     }
     if (convTilingData->hasBias) {
         conv.SetBias(biasGm);
