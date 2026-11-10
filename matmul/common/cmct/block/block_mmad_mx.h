@@ -467,27 +467,21 @@ public:
         AscendC::LocalTensor<half> al1LocalHalf = al1Local.template ReinterpretCast<half>();
         AscendC::InitConstValueParams<half> initConstValueParams;
         uint64_t offset = 0;
-        if constexpr (!transA) {
+        if (!transA || dn2nzMTE2TransA_) {
             // nd2nz pading to 64 align
             if (!SetInitParamsMTE1NotTransA(tileL1L0Param, initConstValueParams, offset)) {
                 return;
             }
         } else {
-            if (dn2nzMTE2TransA_) {
-                if (!SetInitParamsMTE1NotTransA(tileL1L0Param, initConstValueParams, offset)) {
-                    return;
-                }
-            } else {
-                if (tileL1L0Param.curPadAKL1 == tileL1L0Param.curGmAKL1) {
-                    return;
-                }
-                uint64_t m1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curAlignM, C0_SIZE);
-                offset = tileL1L0Param.curGmAKL1 * AscendC::BLOCK_CUBE;
-                initConstValueParams.repeatTimes = m1;
-                initConstValueParams.blockNum = tileL1L0Param.curPadAKL1 - tileL1L0Param.curGmAKL1;
-                initConstValueParams.dstGap = tileL1L0Param.curGmAKL1;
-                initConstValueParams.initValue = 0;
+            if (tileL1L0Param.curPadAKL1 == tileL1L0Param.curGmAKL1) {
+                return;
             }
+            uint64_t m1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curAlignM, C0_SIZE);
+            offset = tileL1L0Param.curGmAKL1 * AscendC::BLOCK_CUBE;
+            initConstValueParams.repeatTimes = m1;
+            initConstValueParams.blockNum = tileL1L0Param.curPadAKL1 - tileL1L0Param.curGmAKL1;
+            initConstValueParams.dstGap = tileL1L0Param.curGmAKL1;
+            initConstValueParams.initValue = 0;
         }
         AscendC::InitConstValue(al1LocalHalf[offset], initConstValueParams);
     }
@@ -515,35 +509,28 @@ public:
         AscendC::LocalTensor<half> bl1LocalHalf = bl1Local.template ReinterpretCast<half>();
         AscendC::InitConstValueParams<half> initConstValueParams;
         uint64_t offset = 0;
-        if constexpr (transB) {
+        if (transB || dn2nzMTE2TransB_) {
             // nd2nz pading to 64 align
             if (!SetInitParamsMTE1NotTransB(tileL1L0Param, initConstValueParams, offset)) {
                 return;
             }
         } else {
-            if (dn2nzMTE2TransB_) {
-                if (!SetInitParamsMTE1NotTransB(tileL1L0Param, initConstValueParams, offset)) {
+            if constexpr (formatB == CubeFormat::NZ) {
+                if (tileL1L0Param.curPadBKL1 == Cmct::Gemm::CeilAlign(tileL1L0Param.curGmBKL1, AscendC::BLOCK_CUBE)) {
                     return;
                 }
             } else {
-                if constexpr (formatB == CubeFormat::NZ) {
-                    if (tileL1L0Param.curPadBKL1 ==
-                        Cmct::Gemm::CeilAlign(tileL1L0Param.curGmBKL1, AscendC::BLOCK_CUBE)) {
-                        return;
-                    }
-                } else {
-                    if (tileL1L0Param.curPadBKL1 == tileL1L0Param.curGmBKL1) {
-                        return;
-                    }
+                if (tileL1L0Param.curPadBKL1 == tileL1L0Param.curGmBKL1) {
+                    return;
                 }
-                // when format of B is NZ, we reuse code for ND even though we initialize unnecessary extra space
-                uint64_t n1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curAlignN, C0_SIZE);
-                offset = tileL1L0Param.curGmBKL1 * AscendC::BLOCK_CUBE;
-                initConstValueParams.repeatTimes = n1;
-                initConstValueParams.blockNum = tileL1L0Param.curPadBKL1 - tileL1L0Param.curGmBKL1;
-                initConstValueParams.dstGap = tileL1L0Param.curGmBKL1;
-                initConstValueParams.initValue = 0;
             }
+            // when format of B is NZ, we reuse code for ND even though we initialize unnecessary extra space
+            uint64_t n1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curAlignN, C0_SIZE);
+            offset = tileL1L0Param.curGmBKL1 * AscendC::BLOCK_CUBE;
+            initConstValueParams.repeatTimes = n1;
+            initConstValueParams.blockNum = tileL1L0Param.curPadBKL1 - tileL1L0Param.curGmBKL1;
+            initConstValueParams.dstGap = tileL1L0Param.curGmBKL1;
+            initConstValueParams.initValue = 0;
         }
         AscendC::InitConstValue(bl1LocalHalf[offset], initConstValueParams);
     }
@@ -742,15 +729,7 @@ public:
         AscendC::LoadData2DMxParams loadData2DMxParams;
         uint64_t realMStep = Cmct::Gemm::CeilDiv(realMte1M, AscendC::BLOCK_CUBE);
         uint64_t srcStrideA = Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE);
-        if constexpr (!transA) {
-            loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
-            loadDataParams.mStep = realMStep;
-            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
-            loadDataParams.srcStride = srcStrideA;
-            loadDataParams.dstStride = loadDataParams.mStep;
-            loadDataParams.ifTranspose = false;
-        } else if (dn2nzMTE2TransA_) {
+        if (!transA || dn2nzMTE2TransA_) {
             loadDataParams.mStartPosition = 0;
             loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
             loadDataParams.mStep = realMStep;
@@ -820,15 +799,7 @@ public:
         AscendC::LoadData2DMxParams loadData2DMxParams;
         uint64_t realNStep = Cmct::Gemm::CeilDiv(realMte1N, AscendC::BLOCK_CUBE);
         uint64_t srcStrideB = Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE);
-        if constexpr (transB) {
-            loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
-            loadDataParams.mStep = realNStep;
-            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
-            loadDataParams.srcStride = srcStrideB;
-            loadDataParams.dstStride = loadDataParams.mStep;
-            loadDataParams.ifTranspose = false;
-        } else if (dn2nzMTE2TransB_) {
+        if (transB || dn2nzMTE2TransB_) {
             loadDataParams.mStartPosition = 0;
             loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
             loadDataParams.mStep = realNStep;
@@ -929,18 +900,10 @@ public:
 
     __aicore__ inline void GetAlignMN(TileL1L0Param& tileL1L0Param)
     {
-        if constexpr (transA) {
-            tileL1L0Param.curAlignM = Cmct::Gemm::CeilAlign(tileL1L0Param.curM,
-                                                            dn2nzMTE2TransA_ ? BLOCK_CUBE : C0_SIZE);
-        } else {
-            tileL1L0Param.curAlignM = Cmct::Gemm::CeilAlign(tileL1L0Param.curM, BLOCK_CUBE);
-        }
-        if constexpr (!transB) {
-            tileL1L0Param.curAlignN = Cmct::Gemm::CeilAlign(tileL1L0Param.curN,
-                                                            dn2nzMTE2TransB_ ? BLOCK_CUBE : C0_SIZE);
-        } else {
-            tileL1L0Param.curAlignN = Cmct::Gemm::CeilAlign(tileL1L0Param.curN, BLOCK_CUBE);
-        }
+        tileL1L0Param.curAlignM = Cmct::Gemm::CeilAlign(tileL1L0Param.curM,
+                                                        (!transA || dn2nzMTE2TransA_) ? BLOCK_CUBE : C0_SIZE);
+        tileL1L0Param.curAlignN = Cmct::Gemm::CeilAlign(tileL1L0Param.curN,
+                                                        (transB || dn2nzMTE2TransB_) ? BLOCK_CUBE : C0_SIZE);
     }
 
     __aicore__ inline void CopyScalesInL1(AscendC::GlobalTensor<ScaleAType>& scaleAGlobal,
@@ -1084,18 +1047,11 @@ public:
         // MTE1需要拆分M时，MTE1加载 A/B 和scaleA/B的起始地址 相对A和scaleA在L1 上的首地址的offset
         OffsetsForSplitMN result{0, 0};
 
-        if constexpr (isScaleA) {
-            if (!transA || dn2nzMTE2TransA_) {
-                result.offsetABL1 = mnLoopId * C0_SIZE * baseMN0;
-            } else {
-                result.offsetABL1 = mnLoopId * baseMN0 * (kL1Iter != kL1Iter_ - 1 ? kL1_ : (k_ - kL1_ * (kL1Iter)));
-            }
+        const bool nonTransposed = isScaleA ? (!transA || dn2nzMTE2TransA_) : (transB || dn2nzMTE2TransB_);
+        if (nonTransposed) {
+            result.offsetABL1 = mnLoopId * C0_SIZE * baseMN0;
         } else {
-            if (transB || dn2nzMTE2TransB_) {
-                result.offsetABL1 = mnLoopId * C0_SIZE * baseMN0;
-            } else {
-                result.offsetABL1 = mnLoopId * baseMN0 * (kL1Iter != kL1Iter_ - 1 ? kL1_ : (k_ - kL1_ * (kL1Iter)));
-            }
+            result.offsetABL1 = mnLoopId * baseMN0 * (kL1Iter != kL1Iter_ - 1 ? kL1_ : (k_ - kL1_ * (kL1Iter)));
         }
         result.offsetScaleABL1 = BLOCK_CUBE * scaleKl1 * (mnLoopId * baseMN0 / BLOCK_CUBE);
 
