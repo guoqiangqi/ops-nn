@@ -141,10 +141,6 @@ M, N, K = 640, 4096, 128
 x = torch.randn(M, N, dtype=torch.bfloat16, device="npu:0")
 rotation = torch.randn(N // K, K, K, dtype=x.dtype, device=x.device)
 y, scale = cann_ops_nn.rotate_quant(x, rotation, dst_dtype=torch.float8_e4m3fn)
-assert y.dtype == torch.float8_e4m3fn
-assert scale.dtype == torch.float8_e8m0fnu
-assert y.shape == (M, N)
-assert scale.shape == (M, (N + 63) // 64, 2)
 ```
 
 带可选输入：
@@ -166,19 +162,11 @@ for rotation_shape in ((E, K, K), (E, N // K, K, K)):
         x, rotation, alpha=alpha, dst_dtype=torch_npu.float4_e2m1fn_x2,
         scale_alg=2, dst_type_max=6.0, group_list=group_list, group_list_type=1,
     )
-    assert y.dtype == torch.uint8
-    assert scale.dtype == torch.float8_e8m0fnu
-    assert y.shape == (M, N // 2)
-    assert scale.shape == (M, (N + 63) // 64, 2)
 
     # 仅将组表改为 cumsum 表达，保持输入、rotation 和量化参数一致。
     y_cumsum, scale_cumsum = cann_ops_nn.rotate_quant(
         x, rotation, alpha=alpha, dst_dtype=torch_npu.float4_e2m1fn_x2,
         scale_alg=2, dst_type_max=6.0, group_list=group_cumsum, group_list_type=0,
     )
-    assert y_cumsum.dtype == torch.uint8
-    assert scale_cumsum.dtype == torch.float8_e8m0fnu
-    # 直接比较FP4打包字节，scale通过字节视图比较E8M0编码。
-    assert torch.equal(y, y_cumsum)
-    assert torch.equal(scale.view(torch.uint8), scale_cumsum.view(torch.uint8))
+
 ```
