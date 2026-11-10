@@ -53,11 +53,6 @@ constexpr int64_t BYTES_PER_ELEMENT = 16;
 constexpr int64_t UB_RESERVE_RATIO_NUM = 7;
 constexpr int64_t UB_RESERVE_RATIO_DEN = 8;
 
-const set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
-const set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E4M3FN};
-const set<ge::DataType> SCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
-const set<ge::DataType> EXPERT_TOKENS_DTYPE_SET = {ge::DT_INT64};
-
 // ==================== Helper Functions ====================
 template <typename T>
 static string Shape2String(const T& shape)
@@ -171,15 +166,11 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ParseAttrs()
 
 ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
 {
-    auto xDtype = context_->GetInputDesc(0)->GetDataType();
-    OP_CHECK_IF(
-        (INPUT_SUPPORT_DTYPE_SET.find(xDtype) == INPUT_SUPPORT_DTYPE_SET.end()),
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(static_cast<int>(xDtype)),
-                                              ("Input x dtype " + std::to_string(static_cast<int>(xDtype)) +
-                                               " is not supported. Only FLOAT16 and BFLOAT16 are supported.")),
-        return ge::GRAPH_FAILED);
-    inputInfo_.xDtype = xDtype;
-
+    // recipes caliber (TilingForGroupedSituMxQuant input checks, kept verbatim
+    // in semantics): shape non-null, rank >= 1, last dim positive and even.
+    // No empty-tensor rejection: a zero-size leading dim (e.g. [0, 128]) passes
+    // and degenerates to blockDim/validRows of 0, exactly like recipes. No input
+    // dtype check either (dtype legality is enforced by the def registration).
     auto xShape = context_->GetInputShape(0);
     OP_CHECK_IF(xShape == nullptr,
                 OP_LOGE_WITH_INVALID_INPUT(
@@ -189,33 +180,21 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
                 return ge::GRAPH_FAILED);
     int64_t dimNum = static_cast<int64_t>(xShape->GetStorageShape().GetDimNum());
     OP_LOGI(context_->GetNodeName(), "Input x shape = %s", Shape2String(xShape->GetStorageShape()).c_str());
-    int64_t xSize = xShape->GetStorageShape().GetShapeSize();
-    // recipes caliber: rank >= 1 (no upper cap), non-empty
-    OP_CHECK_IF((dimNum < 1 || xSize == 0),
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(dimNum),
-                    ("rank of x must >= 1, but is " + std::to_string(dimNum) + ", and not support empty tensor")),
-                return ge::GRAPH_FAILED);
-
     inputInfo_.dimNum = dimNum;
     inputInfo_.lastDim = xShape->GetStorageShape().GetDim(dimNum - 1);
-    OP_CHECK_IF((inputInfo_.lastDim <= 0 || inputInfo_.lastDim % 2 != 0),
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
-                    ("x last dim must be positive and even, but got " + std::to_string(inputInfo_.lastDim) + ".")),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (dimNum < 1 || inputInfo_.lastDim <= 0 || inputInfo_.lastDim % 2 != 0),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
+            ("x last dimension must be positive and even, but got " + std::to_string(inputInfo_.lastDim) + ".")),
+        return ge::GRAPH_FAILED);
 
-    // expert_tokens: length = expert count (values stay on device, kernel sums them)
+    // expert_tokens: length = expert count (values stay on device, kernel sums
+    // them); recipes only checks the shape pointer, no emptiness check
     auto expertTokensShape = context_->GetInputShape(INDEX_INPUT_EXPERT_TOKENS);
     OP_CHECK_IF(expertTokensShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "expert_tokens"),
                 return ge::GRAPH_FAILED);
     expertTokenCount_ = expertTokensShape->GetStorageShape().GetShapeSize();
-    OP_CHECK_IF((expertTokenCount_ <= 0),
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "expert_tokens",
-                                                          std::to_string(expertTokenCount_),
-                                                          ("expert_tokens must be a non-empty int64 tensor, but got " +
-                                                           std::to_string(expertTokenCount_) + " elements.")),
-                return ge::GRAPH_FAILED);
 
     // Collapse leading dims into totalRows (flattened total rows, may include padding tail)
     int64_t totalRows = 1;
@@ -226,43 +205,11 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateOutput()
-{
-    auto yDtype = context_->GetOutputDesc(0)->GetDataType();
-    OP_CHECK_IF(
-        (Y_SUPPORT_DTYPE_SET.find(yDtype) == Y_SUPPORT_DTYPE_SET.end()),
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y", std::to_string(static_cast<int>(yDtype)),
-                                              ("Output y dtype " + std::to_string(static_cast<int>(yDtype)) +
-                                               " is not supported. Only FLOAT8_E4M3FN is supported.")),
-        return ge::GRAPH_FAILED);
-    outputInfo_.yDtype = yDtype;
-
-    auto mxscaleDtype = context_->GetOutputDesc(1)->GetDataType();
-    OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(mxscaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    context_->GetNodeName(), "mxscale", std::to_string(static_cast<int>(mxscaleDtype)),
-                    ("Output mxscale dtype " + std::to_string(static_cast<int>(mxscaleDtype)) +
-                     " is not supported. Only FLOAT8_E8M0 is supported.")),
-                return ge::GRAPH_FAILED);
-    outputInfo_.mxscaleDtype = mxscaleDtype;
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus GroupedSituMxQuantRegbaseTiling::CalculateTiling()
 {
     epr_ = inputInfo_.lastDim / 2;
     totalElements_ = inputInfo_.totalRows * epr_;
     chunkElements_ = std::min(epr_, MAX_TILE_COLS);
-
-    // The kernel CopyIn moves the whole row (epr*2 elements) into a chunk-sized
-    // buffer, so a larger EPR would overrun UB (onboard-found). recipes callers
-    // stay within the cap (MoE intermediate size <= 3072); fail fast here.
-    OP_CHECK_IF((epr_ > MAX_TILE_COLS),
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
-                    ("EPR (x last dim / 2) must not exceed " + std::to_string(MAX_TILE_COLS) +
-                     " (whole-row chunk cap), but got " + std::to_string(epr_) + ".")),
-                return ge::GRAPH_FAILED);
 
     // e8m0 scales per row: ceil(EPR/32) groups, rounded up to even (interleaved layout)
     int64_t groupCount = (epr_ + QUANT_BLOCK_SIZE - 1) / QUANT_BLOCK_SIZE;
@@ -354,8 +301,6 @@ ge::graphStatus Tiling4GroupedSituMxQuant(gert::TilingContext* context)
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ParseAttrs failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(tiling.ValidateInput() != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ValidateInput failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.ValidateOutput() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ValidateOutput failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(tiling.CalculateTiling() != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CalculateTiling failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(tiling.FillTilingData() != ge::GRAPH_SUCCESS,

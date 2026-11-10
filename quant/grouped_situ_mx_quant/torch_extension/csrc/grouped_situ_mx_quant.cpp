@@ -19,8 +19,6 @@ constexpr int64_t kSplitFactor = 2;
 // MX量化块大小：每32个元素共享一个scale；scale最后一维对齐数=2
 constexpr int64_t kMxBlockSize = 32;
 constexpr int64_t kScaleAlignNum = 2;
-// 整行chunk上限（EPR），tiling/aclnn 双处 fail-fast
-constexpr int64_t kMaxEpr = 3072;
 
 void CheckNpuTensor(const at::Tensor& tensor, const char* name)
 {
@@ -39,12 +37,10 @@ std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x, co
     const int64_t lastDim = x.size(x.dim() - 1);
     const int64_t epr = lastDim / kSplitFactor;
     TORCH_CHECK(lastDim > 0 && lastDim % kSplitFactor == 0, "x last dim must be positive and even, but got ", lastDim);
-    TORCH_CHECK(epr <= kMaxEpr, "EPR (x last dim / 2) must not exceed ", kMaxEpr, ", but got ", epr);
     TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16,
                 "x dtype must be float16 or bfloat16, but got ", x.scalar_type());
     TORCH_CHECK(expert_tokens.scalar_type() == at::kLong, "expert_tokens must be int64, but got ",
                 expert_tokens.scalar_type());
-    TORCH_CHECK(expert_tokens.numel() > 0, "expert_tokens must be non-empty");
     TORCH_CHECK(beta > 0.0, "beta must be greater than 0, but got ", beta);
     TORCH_CHECK(alpha > 0.0, "alpha must be greater than 0, but got ", alpha);
 

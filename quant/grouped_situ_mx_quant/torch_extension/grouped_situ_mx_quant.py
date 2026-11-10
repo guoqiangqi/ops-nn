@@ -22,8 +22,6 @@ SPLIT_FACTOR = 2
 MX_BLOCK_SIZE = 32
 # mxscale最后一维对齐数：每(align_num * block_size)=64个元素共享一组scale
 SCALE_ALIGN_NUM = 2
-# 整行chunk上限（EPR），与 tiling/aclnn 的 fail-fast 约束一致
-MAX_EPR = 3072
 
 
 class GroupedSituMxQuantOpBuilder(OpBuilder):
@@ -76,20 +74,12 @@ class GroupedSituMxQuantOpBuilder(OpBuilder):
             )
             epr = x.shape[-1] // SPLIT_FACTOR
             torch._check(
-                epr <= MAX_EPR,
-                lambda: f"EPR (x last dim / 2) must not exceed {MAX_EPR}, but got {epr}",
-            )
-            torch._check(
                 x.dtype in (torch.float16, torch.bfloat16),
                 lambda: f"x dtype must be float16 or bfloat16, but got {x.dtype}",
             )
             torch._check(
                 expert_tokens.dtype == torch.int64,
                 lambda: f"expert_tokens dtype must be int64, but got {expert_tokens.dtype}",
-            )
-            torch._check(
-                expert_tokens.numel() > 0,
-                lambda: "expert_tokens must be non-empty",
             )
             torch._check(
                 beta > 0.0,
