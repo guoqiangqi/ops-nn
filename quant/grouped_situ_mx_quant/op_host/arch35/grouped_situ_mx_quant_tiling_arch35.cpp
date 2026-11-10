@@ -53,6 +53,9 @@ constexpr int64_t BYTES_PER_ELEMENT = 16;
 constexpr int64_t UB_RESERVE_RATIO_NUM = 7;
 constexpr int64_t UB_RESERVE_RATIO_DEN = 8;
 
+const set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E4M3FN};
+const set<ge::DataType> SCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
+
 // ==================== Helper Functions ====================
 template <typename T>
 static string Shape2String(const T& shape)
@@ -205,6 +208,33 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateOutput()
+{
+    // Output dtypes are fixed (y = e4m3fn, mxscale = e8m0). recipes itself does
+    // not validate outputs in tiling; this is an early-error defense in depth —
+    // the same inputs are rejected by the def combination (graph mode) and the
+    // binary simplifiedKey (eager) anyway, one layer earlier here (owner decision,
+    // same caliber as the sibling ops like grouped_dynamic_mx_quant).
+    auto yDtype = context_->GetOutputDesc(0)->GetDataType();
+    OP_CHECK_IF(
+        (Y_SUPPORT_DTYPE_SET.find(yDtype) == Y_SUPPORT_DTYPE_SET.end()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y", std::to_string(static_cast<int>(yDtype)),
+                                              ("Output y dtype " + std::to_string(static_cast<int>(yDtype)) +
+                                               " is not supported. Only FLOAT8_E4M3FN is supported.")),
+        return ge::GRAPH_FAILED);
+    outputInfo_.yDtype = yDtype;
+
+    auto mxscaleDtype = context_->GetOutputDesc(1)->GetDataType();
+    OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(mxscaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context_->GetNodeName(), "mxscale", std::to_string(static_cast<int>(mxscaleDtype)),
+                    ("Output mxscale dtype " + std::to_string(static_cast<int>(mxscaleDtype)) +
+                     " is not supported. Only FLOAT8_E8M0 is supported.")),
+                return ge::GRAPH_FAILED);
+    outputInfo_.mxscaleDtype = mxscaleDtype;
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus GroupedSituMxQuantRegbaseTiling::CalculateTiling()
 {
     epr_ = inputInfo_.lastDim / 2;
@@ -319,6 +349,8 @@ ge::graphStatus Tiling4GroupedSituMxQuant(gert::TilingContext* context)
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ParseAttrs failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(tiling.ValidateInput() != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ValidateInput failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.ValidateOutput() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ValidateOutput failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(tiling.CalculateTiling() != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CalculateTiling failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(tiling.FillTilingData() != ge::GRAPH_SUCCESS,

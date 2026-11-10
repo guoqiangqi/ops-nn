@@ -47,6 +47,15 @@ struct GroupedSituMxQuantInputInfo {
     int64_t lastDim{0};   // 2*EPR
 };
 
+// ==================== Output Info ====================
+// Output dtypes are fixed by the def registration (y = e4m3fn, mxscale = e8m0);
+// ValidateOutput is an early-error defense in depth (same rejection set as the
+// def combination / simplifiedKey matching, one layer earlier, owner decision).
+struct GroupedSituMxQuantOutputInfo {
+    ge::DataType yDtype{ge::DT_UNDEFINED};
+    ge::DataType mxscaleDtype{ge::DT_UNDEFINED};
+};
+
 // ==================== Attr Params ====================
 struct GroupedSituMxQuantAttrParam {
     float beta{1.0f};
@@ -62,6 +71,7 @@ public:
     ge::graphStatus GetNpuInfo();
     ge::graphStatus ParseAttrs();
     ge::graphStatus ValidateInput();
+    ge::graphStatus ValidateOutput();
     ge::graphStatus CalculateTiling();
     ge::graphStatus FillTilingData();
     void SetTilingKeyAndCore();
@@ -70,6 +80,7 @@ public:
 private:
     GroupedSituMxQuantCompileInfo compileInfo_;
     GroupedSituMxQuantInputInfo inputInfo_;
+    GroupedSituMxQuantOutputInfo outputInfo_;
     GroupedSituMxQuantAttrParam attrParam_;
 
     // tiling results (recipes caliber)
