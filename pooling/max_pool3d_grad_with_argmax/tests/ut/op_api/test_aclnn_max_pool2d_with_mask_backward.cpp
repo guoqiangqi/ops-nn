@@ -630,6 +630,38 @@ TEST_F(l2_max_pool2d_with_mask_backward_test, ascend910B2_abnormal_self_privateF
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+// 异常场景：kernelSize长度非法（不等于1或2），应返回161002而非161001
+TEST_F(l2_max_pool2d_with_mask_backward_test, ascend910B2_abnormal_kernelSize_length)
+{
+    vector<int64_t> self_dims = {1, 1, 4, 4};
+    vector<int64_t> kernel_dims = {2, 2, 2};
+    vector<int64_t> stride_dims = {2, 2};
+    vector<int64_t> padding_dims = {0, 0};
+    vector<int64_t> dilation_dims = {1, 1};
+    vector<int64_t> out_dims = {1, 1, 2, 2};
+    vector<int64_t> indices_dims = {1, 1, 4, 64};
+
+    auto kernel_desc = IntArrayDesc(kernel_dims);
+    auto stride_desc = IntArrayDesc(stride_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+    bool ceilMode = false;
+
+    auto tensor_gradOutput = TensorDesc(out_dims, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto tensor_self = TensorDesc(self_dims, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto indices_tensor_desc = TensorDesc(indices_dims, ACL_INT8, ACL_FORMAT_NCHW);
+    auto gradInput_tensor_desc = TensorDesc(self_dims, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(aclnnMaxPool2dWithMaskBackward,
+                        INPUT(tensor_gradOutput, tensor_self, indices_tensor_desc, kernel_desc, stride_desc,
+                              padding_desc, dilation_desc, ceilMode),
+                        OUTPUT(gradInput_tensor_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
 // 异常场景：kernel的值是0
 TEST_F(l2_max_pool2d_with_mask_backward_test, ascend910B2_abnormal_kernelValue_0)
 {
