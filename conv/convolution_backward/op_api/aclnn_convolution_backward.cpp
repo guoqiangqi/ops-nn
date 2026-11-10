@@ -2768,39 +2768,39 @@ static bool CheckDw1x1TransToMmBase(const ConvolutionBackwardInputTensor& inputT
     return true;
 }
 
-// fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外);
+// fp32输入(降精度/HF32模式除外)时容易性能劣化, 不允许转matmul;
 // Ascend960(DAV_9201/9202)放开该拦截, 后续硬件迭代在此对soc单独判断
-static bool IsDw1x1MmFp32Blocked(const ConvolutionBackwardInputTensor& inputTensor,
+static bool CheckDw1x1MmFp32Input(const ConvolutionBackwardInputTensor& inputTensor,
                                  const ConvolutionBackwardParams& params)
 {
     if (l0op::IsSocVersion960()) {
-        return false;
+        return true;
     }
-    return CalcPromoteType(inputTensor) == DataType::DT_FLOAT && params.cubeMathType != ALLOW_FP32_DOWN_PRECISION &&
-           params.cubeMathType != USE_HF32;
+    return CalcPromoteType(inputTensor) != DataType::DT_FLOAT ||
+           params.cubeMathType == ALLOW_FP32_DOWN_PRECISION || params.cubeMathType == USE_HF32;
 }
 
-// N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径;
+// N*Co*Cin过大时ReduceSum开销显著, 超过阈值不允许转batchN matmul;
 // Ascend960(DAV_9201/9202)上fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值,
 // 后续硬件迭代在此对soc单独判断
-static bool IsDw1x1MmReduceSumBlocked(const ConvolutionBackwardInputTensor& inputTensor, int64_t batchDim,
+static bool CheckDw1x1MmReduceSumSize(const ConvolutionBackwardInputTensor& inputTensor, int64_t batchDim,
                                       int64_t cOutDim, int64_t cInDim)
 {
     int64_t reduceSumThreshold = REDUCE_SUM_THRESHOLD;
     if (l0op::IsSocVersion960() && CalcPromoteType(inputTensor) != DataType::DT_FLOAT16) {
         reduceSumThreshold = REDUCE_SUM_THRESHOLD_RELAXED;
     }
-    return batchDim * cOutDim * cInDim > reduceSumThreshold;
+    return batchDim * cOutDim * cInDim <= reduceSumThreshold;
 }
 
-// Co非16对齐时容易性能劣化，回退到dw计算路径;
+// Co非16对齐时容易性能劣化, 不允许转matmul;
 // Ascend960(DAV_9201/9202)放开该拦截, 后续硬件迭代在此对soc单独判断
-static bool IsDw1x1MmCoAlignBlocked(int64_t cOutDim)
+static bool CheckDw1x1MmCoutAlign(int64_t cOutDim)
 {
     if (l0op::IsSocVersion960()) {
-        return false;
+        return true;
     }
-    return cOutDim % DW1X1_MM_COUT_ALIGN != 0;
+    return cOutDim % DW1X1_MM_COUT_ALIGN == 0;
 }
 
 static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTensor& inputTensor,
@@ -2828,7 +2828,7 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         return Dw1x1TransToMmMode::BATCH_1;
     }
     // fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外); Ascend960放开该拦截
-    if (IsDw1x1MmFp32Blocked(inputTensor, params)) {
+    if (!CheckDw1x1MmFp32Input(inputTensor, params)) {
         OP_LOGD("Dw1x1TransToMm return NONE: not support fp32 input");
         return Dw1x1TransToMmMode::NONE;
     }
@@ -2836,12 +2836,12 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
     // Ascend960上fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值
     int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
     int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
-    if (IsDw1x1MmReduceSumBlocked(inputTensor, batchDim, cOutDim, cInDim)) {
+    if (!CheckDw1x1MmReduceSumSize(inputTensor, batchDim, cOutDim, cInDim)) {
         OP_LOGD("Dw1x1TransToMm return NONE: ReduceSum input size exceeds threshold");
         return Dw1x1TransToMmMode::NONE;
     }
     // Co非16对齐时容易性能劣化，回退到dw计算路径; Ascend960放开该拦截
-    if (IsDw1x1MmCoAlignBlocked(cOutDim)) {
+    if (!CheckDw1x1MmCoutAlign(cOutDim)) {
         OP_LOGD("Dw1x1TransToMm return NONE: only support 16-aligned cOutDim");
         return Dw1x1TransToMmMode::NONE;
     }
