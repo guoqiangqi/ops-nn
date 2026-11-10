@@ -56,6 +56,30 @@ __aicore__ inline void AddFloatPair(
     AscendC::Reg::Sub(lo, error, temp, preg);
 }
 
+__aicore__ inline void AccumulateRowPair(RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& value,
+                                        RegTensor<float>& zeroReg, MaskReg mask)
+{
+    RegTensor<float> sum, back, temp, err;
+    MaskReg pregFinite;
+    AscendC::Reg::Add(sum, hi, value, mask);
+    AscendC::Reg::Sub(back, sum, hi, mask);
+    AscendC::Reg::Sub(temp, sum, back, mask);
+    AscendC::Reg::Sub(temp, hi, temp, mask);
+    AscendC::Reg::Sub(err, value, back, mask);
+    AscendC::Reg::Add(err, temp, err, mask);
+    AscendC::Reg::Add(err, err, lo, mask);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, err, err, mask);
+    AscendC::Reg::Select(err, err, zeroReg, pregFinite);
+    AscendC::Reg::Add(hi, sum, err, mask);
+    AscendC::Reg::Sub(back, hi, sum, mask);
+    AscendC::Reg::Sub(temp, hi, back, mask);
+    AscendC::Reg::Sub(temp, sum, temp, mask);
+    AscendC::Reg::Sub(lo, err, back, mask);
+    AscendC::Reg::Add(lo, temp, lo, mask);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, lo, lo, mask);
+    AscendC::Reg::Select(lo, lo, zeroReg, pregFinite);
+}
+
 template <bool rightLowIsZero = false>
 __aicore__ inline void MultiplyFloatPair(
     RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& ah, RegTensor<float>& al,
@@ -230,38 +254,21 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Exac
         {
             RegTensor<float> hi0;
             RegTensor<float> lo0;
-            RegTensor<float> sR0;
-            RegTensor<float> eR0;
-            RegTensor<float> bR0;
-            RegTensor<float> tR0;
             RegTensor<float> rR0;
             RegTensor<float> vR0;
             RegTensor<float> hi1;
             RegTensor<float> lo1;
-            RegTensor<float> sR1;
-            RegTensor<float> eR1;
-            RegTensor<float> bR1;
-            RegTensor<float> tR1;
             RegTensor<float> rR1;
             RegTensor<float> vR1;
             RegTensor<float> hi2;
             RegTensor<float> lo2;
-            RegTensor<float> sR2;
-            RegTensor<float> eR2;
-            RegTensor<float> bR2;
-            RegTensor<float> tR2;
             RegTensor<float> rR2;
             RegTensor<float> vR2;
             RegTensor<float> hi3;
             RegTensor<float> lo3;
-            RegTensor<float> sR3;
-            RegTensor<float> eR3;
-            RegTensor<float> bR3;
-            RegTensor<float> tR3;
             RegTensor<float> rR3;
             RegTensor<float> vR3;
             RegTensor<float> zeroReg;
-            MaskReg pregFinite;
             MaskReg pregOne = AscendC::Reg::UpdateMask<float>(oneCnt);
             MaskReg pregTail = AscendC::Reg::UpdateMask<float>(tailNum);
             MaskReg pregMain = AscendC::Reg::CreateMask<float, MaskPattern::ALL>();
@@ -288,74 +295,10 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Exac
                     AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rR2, vR2, preg);
                     AscendC::Reg::LoadAlign(vR3, grpSrc3, offF);
                     AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rR3, vR3, preg);
-                    AscendC::Reg::Add(sR0, hi0, rR0, pregMain);
-                    AscendC::Reg::Sub(bR0, sR0, hi0, pregMain);
-                    AscendC::Reg::Sub(tR0, sR0, bR0, pregMain);
-                    AscendC::Reg::Sub(tR0, hi0, tR0, pregMain);
-                    AscendC::Reg::Sub(eR0, rR0, bR0, pregMain);
-                    AscendC::Reg::Add(eR0, tR0, eR0, pregMain);
-                    AscendC::Reg::Add(eR0, eR0, lo0, pregMain);
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, eR0, eR0, pregMain);
-                    AscendC::Reg::Select(eR0, eR0, zeroReg, pregFinite);
-                    AscendC::Reg::Add(hi0, sR0, eR0, pregMain);
-                    AscendC::Reg::Sub(bR0, hi0, sR0, pregMain);
-                    AscendC::Reg::Sub(tR0, hi0, bR0, pregMain);
-                    AscendC::Reg::Sub(tR0, sR0, tR0, pregMain);
-                    AscendC::Reg::Sub(lo0, eR0, bR0, pregMain);
-                    AscendC::Reg::Add(lo0, tR0, lo0, pregMain);
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, lo0, lo0, pregMain);
-                    AscendC::Reg::Select(lo0, lo0, zeroReg, pregFinite);
-                    AscendC::Reg::Add(sR1, hi1, rR1, pregMain);
-                    AscendC::Reg::Sub(bR1, sR1, hi1, pregMain);
-                    AscendC::Reg::Sub(tR1, sR1, bR1, pregMain);
-                    AscendC::Reg::Sub(tR1, hi1, tR1, pregMain);
-                    AscendC::Reg::Sub(eR1, rR1, bR1, pregMain);
-                    AscendC::Reg::Add(eR1, tR1, eR1, pregMain);
-                    AscendC::Reg::Add(eR1, eR1, lo1, pregMain);
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, eR1, eR1, pregMain);
-                    AscendC::Reg::Select(eR1, eR1, zeroReg, pregFinite);
-                    AscendC::Reg::Add(hi1, sR1, eR1, pregMain);
-                    AscendC::Reg::Sub(bR1, hi1, sR1, pregMain);
-                    AscendC::Reg::Sub(tR1, hi1, bR1, pregMain);
-                    AscendC::Reg::Sub(tR1, sR1, tR1, pregMain);
-                    AscendC::Reg::Sub(lo1, eR1, bR1, pregMain);
-                    AscendC::Reg::Add(lo1, tR1, lo1, pregMain);
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, lo1, lo1, pregMain);
-                    AscendC::Reg::Select(lo1, lo1, zeroReg, pregFinite);
-                    AscendC::Reg::Add(sR2, hi2, rR2, pregMain);
-                    AscendC::Reg::Sub(bR2, sR2, hi2, pregMain);
-                    AscendC::Reg::Sub(tR2, sR2, bR2, pregMain);
-                    AscendC::Reg::Sub(tR2, hi2, tR2, pregMain);
-                    AscendC::Reg::Sub(eR2, rR2, bR2, pregMain);
-                    AscendC::Reg::Add(eR2, tR2, eR2, pregMain);
-                    AscendC::Reg::Add(eR2, eR2, lo2, pregMain);
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, eR2, eR2, pregMain);
-                    AscendC::Reg::Select(eR2, eR2, zeroReg, pregFinite);
-                    AscendC::Reg::Add(hi2, sR2, eR2, pregMain);
-                    AscendC::Reg::Sub(bR2, hi2, sR2, pregMain);
-                    AscendC::Reg::Sub(tR2, hi2, bR2, pregMain);
-                    AscendC::Reg::Sub(tR2, sR2, tR2, pregMain);
-                    AscendC::Reg::Sub(lo2, eR2, bR2, pregMain);
-                    AscendC::Reg::Add(lo2, tR2, lo2, pregMain);
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, lo2, lo2, pregMain);
-                    AscendC::Reg::Select(lo2, lo2, zeroReg, pregFinite);
-                    AscendC::Reg::Add(sR3, hi3, rR3, pregMain);
-                    AscendC::Reg::Sub(bR3, sR3, hi3, pregMain);
-                    AscendC::Reg::Sub(tR3, sR3, bR3, pregMain);
-                    AscendC::Reg::Sub(tR3, hi3, tR3, pregMain);
-                    AscendC::Reg::Sub(eR3, rR3, bR3, pregMain);
-                    AscendC::Reg::Add(eR3, tR3, eR3, pregMain);
-                    AscendC::Reg::Add(eR3, eR3, lo3, pregMain);
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, eR3, eR3, pregMain);
-                    AscendC::Reg::Select(eR3, eR3, zeroReg, pregFinite);
-                    AscendC::Reg::Add(hi3, sR3, eR3, pregMain);
-                    AscendC::Reg::Sub(bR3, hi3, sR3, pregMain);
-                    AscendC::Reg::Sub(tR3, hi3, bR3, pregMain);
-                    AscendC::Reg::Sub(tR3, sR3, tR3, pregMain);
-                    AscendC::Reg::Sub(lo3, eR3, bR3, pregMain);
-                    AscendC::Reg::Add(lo3, tR3, lo3, pregMain);
-                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, lo3, lo3, pregMain);
-                    AscendC::Reg::Select(lo3, lo3, zeroReg, pregFinite);
+                    AccumulateRowPair(hi0, lo0, rR0, zeroReg, pregMain);
+                    AccumulateRowPair(hi1, lo1, rR1, zeroReg, pregMain);
+                    AccumulateRowPair(hi2, lo2, rR2, zeroReg, pregMain);
+                    AccumulateRowPair(hi3, lo3, rR3, zeroReg, pregMain);
                 }
                 AscendC::Reg::AddrReg offRow = AscendC::Reg::CreateAddrReg<float>(i, ROW_SLOT_ELEM);
                 AscendC::Reg::StoreAlign(rowHi + 0 * slotSpan, hi0, offRow, pregOne);
