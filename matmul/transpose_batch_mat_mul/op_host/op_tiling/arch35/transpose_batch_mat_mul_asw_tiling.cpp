@@ -119,13 +119,6 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
-    // kbn(permX2=[1,0,2])仅3510系列ND tensor-api注册模板, 其余arch/NZ权重无对应tiling key组合
-    if (permX2_ == TBMMPermX2::PERM_X2_1_0_2 &&
-        (compileInfo_.npuArch != NpuArch::DAV_3510 || args_.bFormat == ge::FORMAT_FRACTAL_NZ)) {
-        CUBE_INNER_ERR_REPORT(args_.opName,
-                              "permX2=[1,0,2] (kbn non-contiguous B) is only supported on DAV_3510 with ND format.");
-        return ge::GRAPH_FAILED;
-    }
     // AB非连续收编场景: x2为批次居中(nbk/kbn)非连续视图, batch作为内轴迭代
     if (transBatchB_ != 0) {
         runInfo_.innerBatch = batchInfo_->batchC;
@@ -167,21 +160,13 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
         batchSplitMode_ = batchSplitFactor_ > 1 ? TBMMBatchSplit::BATCH_SPLIT_TRUE : TBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
-    // bmn输出与batchSplit互斥(aclnn层已拦截), tiling侧防御: 互斥冲突时回退mbn
-    if (permY_ == TBMMPermY::PERM_Y_0_1_2 && batchSplitMode_ == TBMMBatchSplit::BATCH_SPLIT_TRUE) {
-        OP_LOGW(args_.opName, "permY=[0,1,2] is exclusive with batchSplitFactor>1, fallback to permY=[1,0,2].");
-        permY_ = TBMMPermY::PERM_Y_1_0_2;
-    }
-    // 检测x2批次居中非连续视图:
-    // - kbn(permX2=[1,0,2]): perm直接推导, x2为(k,b,n)存储形状(连续), 无需stride检测
-    // - nbk(permX2=[0,2,1]): 换轴视图(b,n,k)stride降序索引{1,0,2}检测;
-    //   InputIsView前置守卫避免无stride信息场景(如TTK kernel模式)触发helper的nullptr报错
-    bool isBTransNonContiguous = context_->InputIsView(1UL) &&
-                                 matmul_v3_advanced::MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL);
+    // kbn 由 perm 确定；nbk 需结合视图 stride，区别于普通转置。
+    transBatchB_ = 0U;
     if (permX2_ == TBMMPermX2::PERM_X2_1_0_2) {
-        transBatchB_ = 2U; // kbn: 存储(k,b,n), n连续, Blaze运行期ND模式布局
-    } else {
-        transBatchB_ = (isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1) ? 1U : 0U; // nbk
+        transBatchB_ = 2U;
+    } else if (permX2_ == TBMMPermX2::PERM_X2_0_2_1 && context_->InputIsView(1UL) &&
+               MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL)) {
+        transBatchB_ = 1U;
     }
 }
 

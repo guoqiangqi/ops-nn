@@ -44,11 +44,11 @@ protected:
     ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
 
 private:
-    void GetTransposeBatchMatMulInfo();
+    void CalcIterBatch();
+    void CalcBaseBlock();
 
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
-    TBMMPermY permY_ = TBMMPermY::PERM_Y_1_0_2;
     uint32_t transBatchB_ = 0; // B批次居中非连续视图: 0=连续 1=nbk存储(n,b,k) 2=kbn存储(k,b,n, permX2=[1,0,2])
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};
