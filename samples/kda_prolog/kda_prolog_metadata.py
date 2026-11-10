@@ -19,8 +19,8 @@ from cannbotdsl.aicpu import I32, U32, aicpu_kernel, current_raw_stream, gm_in, 
 from cannbotdsl.aicpu.toolchain import compile_aicpu_kernel
 
 MAGIC = 0x4B505231
-ABI_VERSION = 3
-M_TILE = 128
+ABI_VERSION = 4
+M_TILE = 256
 HEAD_DIM = 128
 DEFAULT_CHUNK_SIZE = 32
 HIDDEN_SIZE = 7168
@@ -36,12 +36,16 @@ HEADER_MAIN_BASE = 6
 HEADER_HEADS = 7
 HEADER_TOKENS = 8
 HEADER_CHUNK_SIZE = 9
+HEADER_BATCH = 10
+HEADER_SEQUENCE_BASE = 11
 STATUS_OK = 0
 STATUS_BAD_LENGTH = 1
 STATUS_BAD_STATE = 2
 STATUS_BAD_CAPACITY = 3
 
-# Records: sequence, flat token base, length, first/last M tile, head pair, cache slot, initial flag.
+# Main records: sequence, token base, length, first/last M tile, head pair, cache slot, initial flag.
+# Auxiliary word 5 stores the segment span. The sequence table holds each request's
+# first auxiliary record offset, or -1 for an empty request.
 TASK_SEQUENCE = 0
 TASK_TOKEN_BASE = 1
 TASK_LENGTH = 2
@@ -84,6 +88,8 @@ def kda_prolog_metadata_kernel(a: KDAPrologMetadataArgs):
     a.metadata[HEADER_HEADS] = a.heads
     a.metadata[HEADER_TOKENS] = a.tokens
     a.metadata[HEADER_CHUNK_SIZE] = a.chunk_size
+    a.metadata[HEADER_BATCH] = a.batch
+    a.metadata[HEADER_SEQUENCE_BASE] = a.capacity - a.batch
     status = STATUS_OK
     aux_count = 0
     head_pairs = (a.heads + 1) // 2
@@ -122,7 +128,7 @@ def kda_prolog_metadata_kernel(a: KDAPrologMetadataArgs):
         aux_count += (length + M_TILE - 1) // M_TILE
     main_base = HEADER_WORDS + aux_count * TASK_WORDS
     # Main task count is at most one per M tile and head pair.
-    if main_base + aux_count * head_pairs * TASK_WORDS > a.capacity:
+    if main_base + aux_count * head_pairs * TASK_WORDS > a.capacity - a.batch:
         status = STATUS_BAD_CAPACITY
     if status != STATUS_OK:
         a.metadata[HEADER_STATUS] = status
@@ -130,7 +136,7 @@ def kda_prolog_metadata_kernel(a: KDAPrologMetadataArgs):
     aux = HEADER_WORDS
     main = main_base
     main_count = 0
-    desired_segments = (a.core_num * 4 + a.batch * head_pairs - 1) // (a.batch * head_pairs)
+    desired_segments = max(1, a.core_num * 4 // (a.batch * head_pairs))
     for batch in range(a.batch):
         start = batch * a.sequence_length
         length = a.sequence_length
@@ -148,13 +154,17 @@ def kda_prolog_metadata_kernel(a: KDAPrologMetadataArgs):
         if cache == 0:
             initial = 0
         tiles = (length + M_TILE - 1) // M_TILE
+        span = max(1, (tiles + desired_segments - 1) // desired_segments)
+        a.metadata[a.capacity - a.batch + batch] = -1
+        if tiles > 0:
+            a.metadata[a.capacity - a.batch + batch] = aux
         for tile in range(tiles):
             a.metadata[aux] = batch
             a.metadata[aux + 1] = start
             a.metadata[aux + 2] = length
             a.metadata[aux + 3] = tile
             a.metadata[aux + 4] = tile + 1
-            a.metadata[aux + 5] = 0
+            a.metadata[aux + 5] = span
             a.metadata[aux + 6] = cache
             a.metadata[aux + 7] = initial
             aux += TASK_WORDS
@@ -258,7 +268,7 @@ def kda_prolog_metadata(
                                   or not tensor.is_contiguous() or tensor.device != hidden_states.device):
             raise ValueError(f"{name} must be contiguous int32 {shape} on the input device")
     upper_tiles = (tokens + M_TILE - 1) // M_TILE + batch
-    capacity = HEADER_WORDS + upper_tiles * (1 + (heads + 1) // 2) * TASK_WORDS
+    capacity = HEADER_WORDS + upper_tiles * (1 + (heads + 1) // 2) * TASK_WORDS + batch
     if capacity >= 2**31 or tokens >= 2**31:
         raise ValueError("metadata indices must fit int32")
     metadata = torch.empty(capacity, dtype=torch.int32, device=hidden_states.device)
