@@ -88,9 +88,9 @@ public:
         hw_ = cfg.hw;
         alignedHW_ = AlignB(cfg.hw, static_cast<uint64_t>(K0));
         segTileNum_ = CeilDiv(static_cast<uint64_t>(cfg.bUbKStep), static_cast<uint64_t>(K0));
-        ndSlotSize_ = static_cast<uint64_t>(cfg.bUbKStep) * alignedHW_;          // 单 cout 单 cin 段（元素）
-        nzTileElems_ = alignedHW_ * K0;                                          // 单 c1 tile（元素）
-        nzSlotSize_ = segTileNum_ * nzTileElems_ + (IS_FP32 ? nzTileElems_ : 0); // +1 scratch 供 fp32 拆分
+        ndSlotSize_ = static_cast<uint64_t>(cfg.bUbKStep) * alignedHW_; // 单 cout 单 cin 段（元素）
+        nzTileElems_ = alignedHW_ * K0;                                 // 单 c1 tile（元素）
+        nzSlotSize_ = segTileNum_ * nzTileElems_;
 
         aivIdx_ = static_cast<uint64_t>(GetBlockIdx());
         const uint64_t coutTotal = cfg.coutTotal;
@@ -99,9 +99,8 @@ public:
         nOwn_ = (nBegin_ >= coutTotal) ? 0 : (singleN_ < (coutTotal - nBegin_) ? singleN_ : (coutTotal - nBegin_));
 
         // nd 整批驻留：bUbNStep 个 cout 槽位（tiling 保证 bUbNStep*bUbKStep*alignedHW*size <= ubSize/2）
-        // nz 双槽 ping-pong：V 转置下一 cout 与 MTE3 写出当前 cout 重叠
         pipe.InitBuffer(ndUbBuf, static_cast<uint32_t>(cfg.bUbNStep * ndSlotSize_ * sizeof(WeightT)));
-        pipe.InitBuffer(nzUbBuf, static_cast<uint32_t>(2U * nzSlotSize_ * sizeof(WeightT)));
+        pipe.InitBuffer(nzUbBuf, static_cast<uint32_t>(cfg.bUbNStep * nzSlotSize_ * sizeof(WeightT)));
         ndUbBuf_ = &ndUbBuf;
         nzUbBuf_ = &nzUbBuf;
         // hif8 时指令操作数为 uint8_t，GM tensor 以位等价类型重建（宿主仍传 WeightT 版，零改动）
@@ -111,7 +110,7 @@ public:
         evV2M_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
         evM2V_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
         evV2M3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
-        evM3V_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
+        evM32M_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_MTE2));
     }
 
     // AIV 主循环：轮数 = KB，每轮真实转换一个 chunk（空闲核仅参与 barrier 与通知）
@@ -124,12 +123,12 @@ public:
             if (nOwn_ > 0U) {
                 ConvertChunk(c);
             }
+            // 全 AIV barrier：本 chunk 全部 MTE3 写出落盘后才通知配对 AIC
+            CrossCoreSetFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
+            CrossCoreWaitFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
             if (aivIdx_ < cfg_.blockDim) {
-                // 全 AIV barrier：本 chunk 全部 MTE3 写出落盘后才通知配对 AIC
-                CrossCoreSetFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
-                CrossCoreWaitFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
+                CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
             }
-            CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
         }
     }
 
@@ -151,13 +150,13 @@ private:
             const uint64_t curN = (cfg_.bUbNStep < (nOwn_ - nl * cfg_.bUbNStep)) ?
                                       cfg_.bUbNStep :
                                       (nOwn_ - nl * cfg_.bUbNStep); // 尾批 cout（盒内 N 尾块）
-            const uint64_t nCur = nBegin_ + nl * cfg_.bUbNStep;
+            const uint64_t nBase = nBegin_ + nl * cfg_.bUbNStep;
             for (uint64_t ci = 0; ci < ciLoops; ci++) {
                 const uint64_t curCin = (cfg_.bUbKStep < (chunkCin - ci * cfg_.bUbKStep)) ?
                                             cfg_.bUbKStep :
                                             (chunkCin - ci * cfg_.bUbKStep); // 尾段 cin（盒内 cin 尾块）
                 const uint64_t kLocal = (c1Base + ci * (static_cast<uint64_t>(cfg_.bUbKStep) / K0)) * hw_ * K0;
-                ConvertBatch(nCur, curN, kLocal, curCin);
+                ConvertBatch(nBase, curN, kLocal, curCin);
             }
         }
     }
@@ -171,7 +170,7 @@ private:
         // hif8 不被 DataCopyPad/TransDataTo5HD 支持，指令操作数统一用位等价的 uint8_t（其余 dtype 原类型）
         LocalTensor<Weight5HDT> nd = ndUbBuf_->template Get<Weight5HDT>();
         LocalTensor<Weight5HDT> nz = nzUbBuf_->template Get<Weight5HDT>();
-        const uint64_t tileCnt = CeilDiv(cinCnt, static_cast<uint64_t>(K0)); // 本段 c1 tile 数
+        uint64_t tileCnt = CeilDiv(cinCnt, static_cast<uint64_t>(K0)); // 本段 c1 tile 数
 
         // 槽级预刷 0（V 写 nd）；V_MTE2 握手置于刷零之后，保证刷零与上一批 TransTile 均完成后 MTE2 才装载
         Duplicate(nd, static_cast<Weight5HDT>(0), static_cast<int32_t>(cfg_.bUbNStep * ndSlotSize_));
@@ -184,15 +183,13 @@ private:
         copyInParams.dstStride = 0; // UB 行紧密 → 行宽 alignedHW（DB）
         DataCopyPadExtParams<Weight5HDT> padParams{false, 0, 0, 0};
         for (uint64_t i = 0; i < nCnt; i++) {
-            const uint64_t srcBase = (nBase + i) * cfg_.cin * hw_ + kLocal;
+            uint64_t srcBase = (nBase + i) * cfg_.cin * hw_ + kLocal;
             DataCopyPad(nd[i * ndSlotSize_], srcGm_[srcBase], copyInParams, padParams);
         }
 
         // 等 GM->UB 搬完及 UB->GM 搬完才能转换
         SetFlag<HardEvent::MTE2_V>(evM2V_);
         WaitFlag<HardEvent::MTE2_V>(evM2V_);
-        SetFlag<HardEvent::MTE3_V>(evM3V_);
-        WaitFlag<HardEvent::MTE3_V>(evM3V_);
         for (uint64_t i = 0; i < nCnt; i++) {
             TransTile(nd[i * ndSlotSize_], nz[i * nzSlotSize_], tileCnt);
         }
@@ -209,6 +206,8 @@ private:
             const uint64_t dstBase = (nBase + i) * AlignB(cfg_.cin, static_cast<uint64_t>(K0)) * hw_ * K0 + kLocal;
             DataCopyPad(dstGm_[dstBase], nz[i * nzSlotSize_], copyOutParams);
         }
+        SetFlag<HardEvent::MTE3_V>(evM32M_);
+        WaitFlag<HardEvent::MTE3_V>(evM32M_);
     }
 
     /* TransDataTo5HD：nd 槽（[cinCnt 行][alignedHW]）→ nz 槽（[tileCnt=c1 tile 数][alignedHW][k0]）
@@ -302,10 +301,10 @@ private:
     uint64_t nzSlotSize_ = 0;
 
     // 事件
-    event_t evV2M_ = static_cast<event_t>(0);  // V_MTE2：nd 批级复用
-    event_t evM2V_ = static_cast<event_t>(0);  // MTE2_V：MTE2 批完成
-    event_t evV2M3_ = static_cast<event_t>(0); // V_MTE3：nz 槽级
-    event_t evM3V_ = static_cast<event_t>(0);  // MTE3_V：nz 槽释放
+    event_t evV2M_ = static_cast<event_t>(0);  // V_MTE2
+    event_t evM2V_ = static_cast<event_t>(0);  // MTE2_V
+    event_t evV2M3_ = static_cast<event_t>(0); // V_MTE3
+    event_t evM32M_ = static_cast<event_t>(0); // MTE3_MTE2
 };
 
 template <class Intf>
@@ -326,7 +325,7 @@ public:
     {
         // 转换源复用 ctx.bgm（5HD 场景下 filterGm 在 InitBufferCommon 被覆盖为无偏移全量基址，经 SetWeight 桥接）
         core_.Init(MakeCfg(self), self->ctx.pipe, self->ctx.ndUbBuf, self->ctx.nzUbBuf, self->ctx.bgm,
-                   self->ctx.weight5HDGM);
+                   self->ctx.weight5HDRootGM);
     }
 
     // ---------------- [AIV] 主循环：轮数 = KB，每轮真实转换一个 chunk ----------------

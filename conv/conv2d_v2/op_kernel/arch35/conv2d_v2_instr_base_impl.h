@@ -350,9 +350,9 @@ public:
             nd2nzParams.srcDValue = totalDVale;
             nd2nzParams.dstNzMatrixStride = 0;
         } else {
-            nd2nzParams.ndNum = c1 * self_->ctx.convTilingData->orgKh;
-            nd2nzParams.srcNdMatrixStride = self_->ctx.convTilingData->orgKw * Intf::k0;
-            nd2nzParams.srcDValue = self_->ctx.convTilingData->orgKw * Intf::k0;
+            nd2nzParams.ndNum = c1 * self_->ctx.convTilingData->kh;
+            nd2nzParams.srcNdMatrixStride = self_->ctx.convTilingData->kw * Intf::k0;
+            nd2nzParams.srcDValue = self_->ctx.convTilingData->kw * Intf::k0;
             nd2nzParams.dstNzMatrixStride = self_->ctx.convTilingData->nBL1 * Intf::k0;
         }
         DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.weight5HDGM[bL1GmOffset], nd2nzParams);
