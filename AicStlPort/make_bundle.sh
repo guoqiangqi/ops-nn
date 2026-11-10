@@ -59,11 +59,21 @@ echo "[INFO] PLATFORM_CFG  = ${PLATFORM_CFG}"
 
 # ---------- 按 CANN 包架构选择编译器 ----------
 TARGET_ARCH="$(basename "$(dirname "${ARCH_LIB}")")"   # x86_64-linux / aarch64-linux
+HOST_ARCH="$(uname -m)"
 if [ -z "${CXX:-}" ]; then
-    if [ "${TARGET_ARCH}" = "x86_64-linux" ]; then
-        CXX="g++"
+    # 跳板机场景: 主机架构与 CANN 包架构一致(如 aarch64 主机 + aarch64 CANN) -> 原生 g++ 优先
+    if { [ "${TARGET_ARCH}" = "x86_64-linux" ] && [ "${HOST_ARCH}" = "x86_64" ]; } || \
+       { [ "${TARGET_ARCH}" = "aarch64-linux" ] && [ "${HOST_ARCH}" = "aarch64" ]; }; then
+        if command -v g++ >/dev/null 2>&1; then
+            CXX="g++"
+        elif [ -x "${CANN_ROOT}/tools/hcc/bin/aarch64-target-linux-gnu-g++" ]; then
+            CXX="${CANN_ROOT}/tools/hcc/bin/aarch64-target-linux-gnu-g++"
+        else
+            echo "[ERROR] 未找到本机编译器 g++, 请设 CXX=<g++路径>" >&2
+            exit 1
+        fi
     else
-        # aarch64: 依次尝试 系统 aarch64 g++ -> CANN 自带 hcc 交叉工具链
+        # x86_64 主机交叉编译 aarch64: 系统 aarch64 g++ -> CANN 自带 hcc 交叉工具链
         if command -v aarch64-linux-gnu-g++ >/dev/null 2>&1; then
             CXX="aarch64-linux-gnu-g++"
         elif [ -x "${CANN_ROOT}/tools/hcc/bin/aarch64-target-linux-gnu-g++" ]; then
