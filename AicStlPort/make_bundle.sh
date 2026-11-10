@@ -18,15 +18,17 @@
 #
 # 注意:
 #   1. 目标环境 CPU 架构必须与 CANN_ROOT 包架构一致(x86_64-linux / aarch64-linux);
-#      若目标是 aarch64 而 CANN_ROOT 是 x86_64 包, 需换成同版本 aarch64 CANN 包再执行本脚本.
-#   2. 编译器可用 CXX 环境变量覆盖(交叉编译时设为 aarch64-linux-gnu-g++).
+#      若目标是 aarch64: 用同版本 aarch64 CANN 包作 CANN_ROOT, 脚本自动用交叉编译器
+#      (优先 CXX 环境变量, 其次系统 aarch64-linux-gnu-g++, 最后 CANN 自带 tools/hcc).
+#   2. aarch64 CANN 包获取: 下载 Ascend-cann-toolkit_9.3.0_linux-aarch64.run 后
+#      本机免安装解压: ./Ascend-cann-toolkit_*.run --extract=<目录>, 用解压产物作 CANN_ROOT;
+#      或直接 rsync 任一台装有同版本 CANN 的 aarch64 主机的整个 CANN 目录.
 # ============================================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CANN_ROOT="${1:-/workspace/chengziyang/Ascend/cann-9.3.0}"
 OUT_DIR="${2:-${SCRIPT_DIR}/bundle}"
-CXX="${CXX:-g++}"
 
 # ---------- 定位 CANN 的 arch lib / data 目录 ----------
 ARCH_LIB=""
@@ -54,6 +56,28 @@ fi
 echo "[INFO] CANN_ROOT     = ${CANN_ROOT}"
 echo "[INFO] ARCH_LIB      = ${ARCH_LIB}"
 echo "[INFO] PLATFORM_CFG  = ${PLATFORM_CFG}"
+
+# ---------- 按 CANN 包架构选择编译器 ----------
+TARGET_ARCH="$(basename "$(dirname "${ARCH_LIB}")")"   # x86_64-linux / aarch64-linux
+if [ -z "${CXX:-}" ]; then
+    if [ "${TARGET_ARCH}" = "x86_64-linux" ]; then
+        CXX="g++"
+    else
+        # aarch64: 依次尝试 系统 aarch64 g++ -> CANN 自带 hcc 交叉工具链
+        if command -v aarch64-linux-gnu-g++ >/dev/null 2>&1; then
+            CXX="aarch64-linux-gnu-g++"
+        elif [ -x "${CANN_ROOT}/tools/hcc/bin/aarch64-target-linux-gnu-g++" ]; then
+            CXX="${CANN_ROOT}/tools/hcc/bin/aarch64-target-linux-gnu-g++"
+        elif [ -x "/workspace/chengziyang/Ascend/cann-9.3.0/tools/hcc/bin/aarch64-target-linux-gnu-g++" ]; then
+            CXX="/workspace/chengziyang/Ascend/cann-9.3.0/tools/hcc/bin/aarch64-target-linux-gnu-g++"
+        else
+            echo "[ERROR] 未找到 aarch64 编译器, 请设 CXX=<aarch64-g++路径>" >&2
+            exit 1
+        fi
+    fi
+fi
+echo "[INFO] TARGET_ARCH   = ${TARGET_ARCH}"
+echo "[INFO] CXX           = ${CXX}"
 
 # ---------- 前置存在性检查 ----------
 STL_DIR="${CANN_ROOT}/tools/aml/lib64/aicore_stl"
@@ -87,7 +111,17 @@ mkdir -p "${OUT_DIR}/lib" "${OUT_DIR}/tools/aml/lib64" "${OUT_DIR}/data" "${OUT_
 
 echo "[INFO] 拷贝 CANN 运行时库 (${#RUNTIME_LIBS[@]} 个)..."
 for so in "${RUNTIME_LIBS[@]}"; do
-    [ -e "${ARCH_LIB}/${so}" ] || { echo "[ERROR] CANN 包中缺少 ${so}" >&2; exit 1; }
+    if [ ! -e "${ARCH_LIB}/${so}" ]; then
+        # 版本号后缀库(如 libascend_protobuf.so.3.13.0.0)做通配兜底
+        base="${so%%.*}"
+        found="$(compgen -G "${ARCH_LIB}/${base}.so.*" | head -1 || true)"
+        if [ -z "${found}" ]; then
+            echo "[ERROR] CANN 包中缺少 ${so}" >&2
+            exit 1
+        fi
+        echo "[WARN] ${so} 未精确匹配, 使用 ${found##*/}"
+        so="${found##*/}"
+    fi
     cp -L "${ARCH_LIB}/${so}" "${OUT_DIR}/lib/"
 done
 
