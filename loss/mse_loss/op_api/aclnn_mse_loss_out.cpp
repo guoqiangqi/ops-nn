@@ -13,8 +13,6 @@
  * \brief
  */
 
-#include <cmath>
-
 #include "aclnn_mse_loss_out.h"
 #include "mse_loss.h"
 #include "level0/broadcast_to.h"
@@ -34,7 +32,6 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "loss/common/level2_base_loss.h"
-#include "op_api/level2_base_caculation_nn.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -105,18 +102,6 @@ inline static const std::string& GetReductionStr(int64_t reduction)
     }
 }
 
-// 空输入且 reduction!=none 时，out 为 broadcast 后去掉第 0 轴的形状，可能非空（如 {0,3} -> {3}）。
-// 需对 out 整体填充标准值：mean 填 NAN、sum 填 0。
-// 复用公共填充助手，避免重复实现：0 维标量按 {1} 填充（CheckFillScalarLoss），
-// 非 0 维按 out 视图形状整体填充（CheckFillScalarShapeStdAndVar），兼容 0 元素张量。
-inline static aclnnStatus FillEmptyReducedOut(aclTensor* out, float val, aclOpExecutor* executor)
-{
-    if (out->GetViewShape().GetDimNum() == 0) {
-        return CheckFillScalarLoss(out, val, executor);
-    }
-    return CheckFillScalarShapeStdAndVar(out, val, executor);
-}
-
 aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction,
                                             aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
@@ -132,16 +117,8 @@ aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTens
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (self->IsEmpty() || target->IsEmpty()) {
-        // reduction=none 时 out 恒为空（broadcast 含 0 维），无需写入；
-        // reduction=mean/sum 时 out 可能非空，需按语义填充，避免返回成功但输出未初始化。
-        if (reduction == REDUCTION_MEAN_NUM) {
-            ret = FillEmptyReducedOut(out, NAN, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        } else if (reduction == REDUCTION_SUM_NUM) {
-            ret = FillEmptyReducedOut(out, 0, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        }
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        // 根据实际支持情况补充
+        *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

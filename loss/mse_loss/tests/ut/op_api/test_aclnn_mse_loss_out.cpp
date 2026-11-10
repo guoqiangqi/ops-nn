@@ -164,40 +164,6 @@ TEST_F(l2_mse_loss_out_test, aclnnMseLossOut_07_float_nd_empty_tensor_sum)
     ut.TestPrecision();
 }
 
-TEST_F(l2_mse_loss_out_test, aclnnMseLossOut_08_float_nd_empty_tensor_mean_nonempty_out)
-{
-    // 空输入但 reduce 0 轴后 out 非空：{0, 3} -> out {3}，需按 out 形状整体填充 NAN
-    auto selfDesc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto targetDesc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    int64_t reduction = 1;
-
-    auto outDesc = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-    auto ut = OP_API_UT(aclnnMseLossOut, INPUT(selfDesc, targetDesc, reduction), OUTPUT(outDesc));
-
-    // SAMPLE: only test GetWorkspaceSize
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_mse_loss_out_test, aclnnMseLossOut_09_float_nd_empty_tensor_sum_nonempty_out)
-{
-    // 空输入但 reduce 0 轴后 out 非空：{0, 3} -> out {3}，需按 out 形状整体填充 0
-    auto selfDesc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto targetDesc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    int64_t reduction = 2;
-
-    auto outDesc = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-    auto ut = OP_API_UT(aclnnMseLossOut, INPUT(selfDesc, targetDesc, reduction), OUTPUT(outDesc));
-
-    // SAMPLE: only test GetWorkspaceSize
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
 TEST_F(l2_mse_loss_out_test, aclnnMseLossOut_11_float_hwcn_input_not_contiguous)
 {
     auto selfDesc = TensorDesc({5, 4}, ACL_FLOAT, ACL_FORMAT_HWCN, {1, 5}, 0, {4, 5}).ValueRange(-2, 2);
