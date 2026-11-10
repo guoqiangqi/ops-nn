@@ -523,7 +523,7 @@ where `cast_fp8_rint` is the type conversion from FP32 to FP8, using the **RINT 
     <tr>
       <td>x</td>
       <td>Input</td>
-      <td>SwiGLU input. When quantMode is 5, the shape supports only the 2D [T,D]; in other modes, the shape is [...,D] with 2 to 8 dimensions (2 to 7 dimensions when quantMode is 1). When quantMode is 5, D must be greater than or equal to 64 and divisible by 64; in other modes, D of a non-empty input must be greater than or equal to 256 and divisible by 256. When quantMode is 0 or 1, an empty tensor is supported; when quantMode is 2 or 3, an empty tensor is not supported. When quantMode is 0, 1, or 5, only FLOAT16 and BFLOAT16 are supported; when quantMode is 2 or 3, FLOAT, FLOAT16, and BFLOAT16 are supported.</td>
+      <td>SwiGLU input. When quantMode is 5, the shape supports only the 2D [T,D]; in other modes, the shape is [...,D] with 2 to 8 dimensions (2 to 7 dimensions when quantMode is 1). When quantMode is 1 or 5, D of a non-empty input must be at least 64 and divisible by 64; when quantMode is 0, it must be at least 256 and divisible by 256; when quantMode is 2 or 3, D must be a positive even number. When quantMode is 0 or 1, an empty tensor is supported; when quantMode is 2 or 3, an empty tensor is not supported. When quantMode is 0, 1, or 5, only FLOAT16 and BFLOAT16 are supported; when quantMode is 2 or 3, FLOAT, FLOAT16, and BFLOAT16 are supported.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>

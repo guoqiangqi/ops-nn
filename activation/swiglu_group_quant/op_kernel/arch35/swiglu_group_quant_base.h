@@ -283,7 +283,7 @@ __aicore__ inline void VFProcessSwiglu(const LocalTensor<T1>& yLocal, const Loca
 }
 
 template <typename T>
-__simd_vf__ inline void VFComputeMaxExpMXFP4Vf(__ubuf__ T* srcAddr, __ubuf__ uint16_t* maxExpAddr, uint32_t scaleNum,
+__simd_vf__ inline void VFComputeMaxExpMXFP4Vf(__ubuf__ T* srcAddr, __ubuf__ uint16_t* maxExpAddr,
                                                uint32_t onceXNum, uint32_t totalCountInUB, uint16_t loopNum)
 {
     AscendC::Reg::RegTensor<T> vdExp0;
@@ -308,7 +308,11 @@ __simd_vf__ inline void VFComputeMaxExpMXFP4Vf(__ubuf__ T* srcAddr, __ubuf__ uin
         RoundMode::CAST_TRUNC};
 
     for (uint16_t i = 0; i < loopNum; i++) {
-        scaleMask1 = AscendC::Reg::UpdateMask<T>(totalCountInUB);
+        uint32_t remain = totalCountInUB - static_cast<uint32_t>(i) * onceXNum;
+        uint32_t curCount = remain < onceXNum ? remain : onceXNum;
+        uint32_t halfCount = curCount / DIGIT_TWO;
+        scaleMask1 = AscendC::Reg::UpdateMask<T>(halfCount);
+        uint32_t scaleNum = curCount / MX_BLOCK_SIZE_MXFP4;
         AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                 AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr, onceXNum);
 
@@ -344,12 +348,11 @@ __aicore__ inline void VFComputeMaxExpMXFP4(const LocalTensor<T>& srcLocal, cons
     __ubuf__ T* srcAddr = (__ubuf__ T*)srcLocal.GetPhyAddr();
     __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)maxExpLocal.GetPhyAddr();
     uint32_t vlForB16 = REPEAT_SIZE / sizeof(T);
-    uint32_t scaleNum = REPEAT_SIZE / BLOCK_SIZE;
     uint32_t onceXNum = vlForB16 * DIGIT_TWO;
     uint32_t curColNumAlign = RoundUp<T>(curColNum);
     uint32_t totalCountInUB = static_cast<uint32_t>(curRowNum) * curColNumAlign;
     uint16_t loopNum = CeilDiv(totalCountInUB, onceXNum);
-    AscendC::VF_CALL<VFComputeMaxExpMXFP4Vf<T>>(srcAddr, maxExpAddr, scaleNum, onceXNum, totalCountInUB, loopNum);
+    AscendC::VF_CALL<VFComputeMaxExpMXFP4Vf<T>>(srcAddr, maxExpAddr, onceXNum, totalCountInUB, loopNum);
 }
 
 __simd_vf__ inline void VFComputeScaleMXFP4Vf(__ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr,
@@ -421,12 +424,44 @@ __aicore__ inline void VFComputeScaleMXFP4(const LocalTensor<uint16_t>& maxExpLo
     __ubuf__ uint16_t* mxScaleLocalAddr = (__ubuf__ uint16_t*)mxScaleLocal.GetPhyAddr();
     __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)maxExpLocal.GetPhyAddr();
     __ubuf__ uint16_t* halfScaleLocalAddr = (__ubuf__ uint16_t*)halfScaleLocal.GetPhyAddr();
-    uint32_t scaleColAlign = RoundUp<uint16_t>(CeilDiv(curColNum, MX_BLOCK_SIZE_MXFP4));
-    uint32_t totalScaleInUB = curRowNum * scaleColAlign;
+    uint32_t totalScaleInUB = curRowNum * CeilDiv(curColNum, MX_BLOCK_SIZE_MXFP4);
     constexpr uint16_t onceNum = REPEAT_SIZE / sizeof(uint16_t); // 128 scales per loop
     uint16_t loopNumScale = CeilDiv(totalScaleInUB, static_cast<uint32_t>(onceNum));
     AscendC::VF_CALL<VFComputeScaleMXFP4Vf>(maxExpAddr, mxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB,
                                             loopNumScale, f4Emax);
+}
+
+// Expand compact FP4 scale rows in place, working backwards so source rows remain intact.
+// Only the last D chunk needs the unused E8M0 partner when the output has an odd group count.
+__simd_vf__ inline void VFPadMxFp4ScaleVf(__ubuf__ uint8_t* scaleAddr, uint16_t rows, uint32_t cols)
+{
+    RegTensor<uint8_t> data;
+    RegTensor<uint8_t> zero;
+    Duplicate(zero, static_cast<uint8_t>(0));
+    uint16_t chunks = (cols + REPEAT_SIZE - 1) / REPEAT_SIZE;
+    for (uint16_t row = rows; row > 0; --row) {
+        for (uint16_t chunk = chunks; chunk > 0; --chunk) {
+            uint32_t offset = static_cast<uint32_t>(chunk - 1) * REPEAT_SIZE;
+            uint32_t count = cols - offset;
+            count = count < REPEAT_SIZE ? count : REPEAT_SIZE;
+            auto src = scaleAddr + (row - 1) * cols + offset;
+            auto dst = scaleAddr + (row - 1) * (cols + 1) + offset;
+            UnalignRegForLoad loadReg;
+            UnalignRegForStore storeReg;
+            LoadUnAlignPre(loadReg, src);
+            LoadUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(data, loadReg, src, count);
+            StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(dst, data, storeReg, count);
+            if (chunk == chunks) {
+                StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(dst, zero, storeReg, 1);
+            }
+            StoreUnAlignPost(dst, storeReg, 0);
+        }
+    }
+}
+
+__aicore__ inline void VFPadMxFp4Scale(const LocalTensor<uint8_t>& scaleLocal, uint16_t rows, uint32_t cols)
+{
+    AscendC::VF_CALL<VFPadMxFp4ScaleVf>((__ubuf__ uint8_t*)scaleLocal.GetPhyAddr(), rows, cols);
 }
 
 template <typename T, typename U>
@@ -452,7 +487,14 @@ __simd_vf__ inline void VFComputeDataMXFP4Vf(__ubuf__ T* srcAddr, __ubuf__ uint1
         AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_TRUNC};
     for (uint16_t i = 0; i < loopNum; i++) {
-        dataMask1 = AscendC::Reg::UpdateMask<T>(totalCountInUB);
+        uint32_t remain = totalCountInUB - static_cast<uint32_t>(i) * onceXNum;
+        uint32_t curCount = remain < onceXNum ? remain : onceXNum;
+        uint32_t halfCount = curCount / DIGIT_TWO;
+        uint32_t lowCount = curCount < onceXNum / DIGIT_TWO ? curCount : onceXNum / DIGIT_TWO;
+        uint32_t highCount = curCount - lowCount;
+        dataMask1 = AscendC::Reg::UpdateMask<T>(halfCount);
+        auto lowMask = AscendC::Reg::UpdateMask<T>(lowCount);
+        auto highMask = AscendC::Reg::UpdateMask<T>(highCount);
         AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                 AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr, onceXNum);
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
@@ -467,22 +509,24 @@ __simd_vf__ inline void VFComputeDataMXFP4Vf(__ubuf__ T* srcAddr, __ubuf__ uint1
             AscendC::Reg::Mul(vdExp0BF16, vdExp0BF16, (AscendC::Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
             AscendC::Reg::Mul(vdExp1BF16, vdExp1BF16, (AscendC::Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
             AscendC::Reg::Interleave(vdExp0BF16, vdExp1BF16, vdExp0BF16, vdExp1BF16);
-            AscendC::Reg::Cast<U, bfloat16_t, castTrait>(vdExp0FP4, vdExp0BF16, dataMask1);
-            AscendC::Reg::Cast<U, bfloat16_t, castTrait>(vdExp1FP4, vdExp1BF16, dataMask1);
+            AscendC::Reg::Cast<U, bfloat16_t, castTrait>(vdExp0FP4, vdExp0BF16, lowMask);
+            AscendC::Reg::Cast<U, bfloat16_t, castTrait>(vdExp1FP4, vdExp1BF16, highMask);
         } else {
             AscendC::Reg::Mul(vdExp0, vdExp0, (AscendC::Reg::RegTensor<T>&)halfScaleForMul, dataMask1);
             AscendC::Reg::Mul(vdExp1, vdExp1, (AscendC::Reg::RegTensor<T>&)halfScaleForMul, dataMask1);
             AscendC::Reg::Interleave(vdExp0, vdExp1, vdExp0, vdExp1);
-            AscendC::Reg::Cast<U, T, castTrait>(vdExp0FP4, vdExp0, dataMask1);
-            AscendC::Reg::Cast<U, T, castTrait>(vdExp1FP4, vdExp1, dataMask1);
+            AscendC::Reg::Cast<U, T, castTrait>(vdExp0FP4, vdExp0, lowMask);
+            AscendC::Reg::Cast<U, T, castTrait>(vdExp1FP4, vdExp1, highMask);
         }
 
         AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                  AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-            outLocalAddr, (AscendC::Reg::RegTensor<int8_t>&)vdExp0FP4, OUT_ELE_NUM_ONE_BLK_MAXFP4, dataMask1);
-        AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                 AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-            outLocalAddr, (AscendC::Reg::RegTensor<int8_t>&)vdExp1FP4, OUT_ELE_NUM_ONE_BLK_MAXFP4, dataMask1);
+            outLocalAddr, (AscendC::Reg::RegTensor<int8_t>&)vdExp0FP4, OUT_ELE_NUM_ONE_BLK_MAXFP4, lowMask);
+        if (curCount > onceXNum / DIGIT_TWO) {
+            AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                     AscendC::Reg::StoreDist::DIST_PACK4_B32>(
+                outLocalAddr, (AscendC::Reg::RegTensor<int8_t>&)vdExp1FP4, OUT_ELE_NUM_ONE_BLK_MAXFP4, highMask);
+        }
     }
 }
 
@@ -850,7 +894,7 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
                                                        float clampLimit, const uint16_t curRowNum, uint16_t loopCount,
                                                        uint32_t curColNumAlignT, uint32_t curColNumAlignFloat,
                                                        uint32_t invScaleColNumAlign, uint16_t vlLen,
-                                                       uint32_t maxValueInt)
+                                                       uint32_t maxValueInt, uint32_t curColNum)
 {
     RegTensor<float> weight;
     RegTensor<float> one;
@@ -895,11 +939,9 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
     RegTensor<uint8_t> tmp5;
     UnalignRegForStore uReg;
     uint32_t sreg = (REPEAT_SIZE / sizeof(T0)) / 32;
-    uint32_t sreg1 = 4 * (REPEAT_SIZE / sizeof(T0)) / 32;
     MaskReg pregMain0 = CreateMask<float, MaskPattern::ALL>();
     MaskReg pregMain1 = CreateMask<T0, MaskPattern::ALL>();
     MaskReg pregMerge = UpdateMask<float>(sreg);
-    MaskReg pregMerge1 = UpdateMask<float>(sreg1);
     MaskReg compareMask0;
     Duplicate(one, 1.0f, pregMain0);
     Duplicate(zeroUint32, static_cast<uint32_t>(0), pregMain0);
@@ -915,6 +957,15 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(weight, weightLocalAddr + i);
         }
         for (uint16_t j = 0; j < loopCount; j++) {
+            // D is a multiple of 64, so the final SwiGLU chunk can contain 32/64/96 elements.
+            uint32_t colRemain = curColNum - static_cast<uint32_t>(j) * vlLen;
+            uint32_t curCol = colRemain < vlLen ? colRemain : vlLen;
+            uint32_t halfSreg = curCol / 2;
+            uint32_t lowSreg = curCol < VL_FP32 ? curCol : VL_FP32;
+            uint32_t highSreg = curCol > VL_FP32 ? curCol - VL_FP32 : 0;
+            MaskReg pregHalf = UpdateMask<float>(halfSreg);
+            MaskReg pregLow = UpdateMask<float>(lowSreg);
+            MaskReg pregHigh = UpdateMask<float>(highSreg);
             LoadAlign(x0, x0LocalAddr + i * curColNumAlignT + j * vlLen);
             LoadAlign(x1, x1LocalAddr + i * curColNumAlignT + j * vlLen);
             Cast<float, T0, traitB16ToB32Layout0>(x0Layout0, x0, pregMain1);
@@ -934,8 +985,11 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             VFSwiGlu(yLayout1, x0Layout1, x1Layout1, one, tmp, pregMain0);
             if constexpr (hasOutput) {
                 Interleave(y0, y1, yLayout0, yLayout1);
-                StoreOutputData<T0>(yOriginLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignT);
-                StoreOutputData<T0>(yOriginLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignT);
+                StoreOutputData<T0>(yOriginLocalAddr, y0, pregLow, 2 * j * VL_FP32 + i * curColNumAlignT);
+                if (curCol > VL_FP32) {
+                    StoreOutputData<T0>(yOriginLocalAddr, y1, pregHigh,
+                                        (2 * j + 1) * VL_FP32 + i * curColNumAlignT);
+                }
             }
             if constexpr (hasWeight) {
                 Mul(yLayout0, yLayout0, weight, pregMain0);
@@ -945,11 +999,14 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             Add(yLayout1, yLayout1, zero, pregMain0);
             // 合并奇偶位置
             Interleave(y0, y1, yLayout0, yLayout1);
-            StoreOutputData<float>(yLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignFloat);
-            StoreOutputData<float>(yLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignFloat);
+            StoreOutputData<float>(yLocalAddr, y0, pregLow, 2 * j * VL_FP32 + i * curColNumAlignFloat);
+            if (curCol > VL_FP32) {
+                StoreOutputData<float>(yLocalAddr, y1, pregHigh,
+                                      (2 * j + 1) * VL_FP32 + i * curColNumAlignFloat);
+            }
 
-            Abs(yLayout0, yLayout0, pregMain0);
-            Abs(yLayout1, yLayout1, pregMain0);
+            Abs(yLayout0, yLayout0, pregHalf);
+            Abs(yLayout1, yLayout1, pregHalf);
 
             // fp32场景，32个数对应4个Block；先做一次Max，接着ReduceMaxWithBlock
             // 然后DeInterLeave并且Max，得到每4个Block的最大值
@@ -976,14 +1033,22 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             Cast<uint8_t, int32_t, castTraitU32toU8Even>(tmp5, scale5, pregMerge);
             Pack(scale7, (RegTensor<uint32_t>&)tmp5);
             Pack(scale6, scale7);
-            StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(scaleLocalAddr, scale6, uReg, 4);
+            uint32_t curScaleNum = (curCol + PER_MX_FP16 - 1) / PER_MX_FP16;
+            StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(scaleLocalAddr, scale6, uReg, curScaleNum);
 
             Sub(scale5, tmp4, scale4, pregMerge); // 127 - exp_scale
             // ((127 - exp_scale) << 23).view(float32)
             ShiftLefts((RegTensor<int32_t>&)invScale, scale5, static_cast<int16_t>(23), pregMerge);
             Interleave(invScale0, invScale1, invScale, invScale);
             Interleave(invScale1, invScale, invScale0, invScale0);
-            StoreOutputData<float>(invScaleLocalAddr, invScale1, pregMerge1, j * 16 + i * invScaleColNumAlign);
+            uint32_t invSreg = curScaleNum * 4;
+            MaskReg pregInv = UpdateMask<float>(invSreg);
+            StoreOutputData<float>(invScaleLocalAddr, invScale1, pregInv, j * 16 + i * invScaleColNumAlign);
+        }
+        // The E8M0 output stores scales in pairs; initialize the unused partner.
+        if (((curColNum / PER_MX_FP16) & 1) != 0) {
+            StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(
+                scaleLocalAddr, (RegTensor<uint8_t>&)zeroUint32, uReg, 1);
         }
         StoreUnAlignPost(scaleLocalAddr, uReg, 0);
     }
@@ -1016,14 +1081,15 @@ __aicore__ inline void VFProcessSwigluMxFp8InvScale(
     AscendC::VF_CALL<VFProcessSwigluMxFp8InvScaleVf<T0, T1, hasClampLimit, hasOutput, hasWeight>>(
         yOriginLocalAddr, yLocalAddr, scaleLocalAddr, invScaleLocalAddr, x0LocalAddr, x1LocalAddr, weightLocalAddr,
         clampLimit, curRowNum, loopCount, curColNumAlignT, curColNumAlignFloat, invScaleColNumAlign, vlLen,
-        maxValueInt);
+        maxValueInt, curColNum);
 }
 
 template <typename T>
 __simd_vf__ inline void VFProcessSwigluMxFp8QuantVf(__ubuf__ T* yQuantLocalAddr, __ubuf__ float* yLocalAddr,
                                                     __ubuf__ float* scaleLocalAddr, const uint16_t curRowNum,
                                                     uint16_t loopCount, uint32_t curColNumAlign,
-                                                    uint32_t dstCurColNumAlign, uint32_t invScaleColNumAlign)
+                                                    uint32_t dstCurColNumAlign, uint32_t invScaleColNumAlign,
+                                                    uint32_t curColNum)
 {
     RegTensor<float> y;
     RegTensor<float> invScale;
@@ -1034,8 +1100,10 @@ __simd_vf__ inline void VFProcessSwigluMxFp8QuantVf(__ubuf__ T* yQuantLocalAddr,
             LoadInputData<float>(y, yLocalAddr, pregMain, i * curColNumAlign + j * VL_FP32);
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_E2B_B32>(invScale,
                                                                    scaleLocalAddr + j * 8 + i * invScaleColNumAlign);
-            Mul(y, y, invScale, pregMain);
-            StoreOutputData<T>(yQuantLocalAddr, y, pregMain, j * VL_FP32 + i * dstCurColNumAlign);
+            uint32_t colRemain = curColNum - static_cast<uint32_t>(j) * VL_FP32;
+            MaskReg pregLoop = UpdateMask<float>(colRemain);
+            Mul(y, y, invScale, pregLoop);
+            StoreOutputData<T>(yQuantLocalAddr, y, pregLoop, j * VL_FP32 + i * dstCurColNumAlign);
         }
     }
 }
@@ -1054,7 +1122,7 @@ __aicore__ inline void VFProcessSwigluMxFp8Quant(const LocalTensor<T>& yQuantLoc
     uint32_t dstCurColNumAlign = RoundUp<T>(curColNum);
     uint32_t invScaleColNumAlign = RoundUp<float>(CeilDiv(curColNum, 8));
     AscendC::VF_CALL<VFProcessSwigluMxFp8QuantVf<T>>(yQuantLocalAddr, yLocalAddr, scaleLocalAddr, curRowNum, loopCount,
-                                                     curColNumAlign, dstCurColNumAlign, invScaleColNumAlign);
+                                                     curColNumAlign, dstCurColNumAlign, invScaleColNumAlign, curColNum);
 }
 
 template <typename T>

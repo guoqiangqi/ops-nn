@@ -29,8 +29,8 @@ namespace ge {
  * quant_mode 2/3. The rank must be in [2, 8] ([2, 7] for quant_mode 1); quant_mode 5 only supports a
  * two-dimensional [T, 2H] tensor. Empty tensors are supported for quant_mode 0/1 and not supported for
  * quant_mode 2/3/5. The last dimension is split into two equal parts for SwiGLU. For non-empty tensors,
- * quant_mode 5 requires the last dimension to be at least 64 and divisible by 64; legacy modes require it
- * to be at least 256 and divisible by 256.
+ * quant_mode 1/5 require the last dimension to be at least 64 and divisible by 64; quant_mode 0 requires
+ * it to be at least 256 and divisible by 256. quant_mode 2/3 require a positive even last dimension.
  * @li weight: Optional float32 tensor for quant_mode 0/1/2/3 and optional float16, bfloat16 or float32 tensor
  * for quant_mode 5. Per-token weight multiplied into the SwiGLU result before quantization. The rank must be
  * in [1, 8], empty tensors are supported for quant_mode 0/1 and not supported for quant_mode 2/3/5, and the
