@@ -469,16 +469,6 @@ static ge::graphStatus ValidateInputs(gert::TilingContext* context, int64_t& ran
     return GRAPH_SUCCESS;
 }
 
-static bool IsContinuousAxes(const std::vector<int64_t>& axes)
-{
-    for (size_t i = 1; i < axes.size(); ++i) {
-        if (axes[i] != axes[i - 1] + 1) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static int64_t CalcReduceOffset(const CentralizationTilingData* tiling, int64_t reduced, int64_t rank)
 {
     int64_t offset = 0;
@@ -607,56 +597,104 @@ static ge::graphStatus ConfigureIrregularKeepTile(gert::TilingContext* context, 
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert::Shape& shape, int64_t rank,
-                                       const std::vector<int64_t>& axes, CentralizationTilingData* tiling,
-                                       int64_t& totalCount)
+struct LayoutEntry {
+    int64_t dim = 0;
+    int64_t stride = 0;  // 元素为单位（ND 连续模型）
+    bool reduce = false;
+};
+
+// 归一化布局（只用于规划计算与内核索引；输出 shape 仍由原始 shape 决定）：
+//   1) 按归一后的 axes 给每个维度标记 keep / reduce；
+//   2) 长度为 1 的维度坐标恒为 0、不改变偏移空间，直接吸收；
+//   3) ND 连续模型下相邻同类维度物理连续，合并为一个维度；被吸收的 1 维
+//      不产生位移，其两侧同类维度同样视为相邻连续。
+// 效果：[K,R,R,K] -> [K,R,K]；[K,R,K1] -> [K,R]（尾部 1 不再把用例挤进
+// scalar fallback）；[K,R1,K] -> [K]（单元素归约并入 y=0 语义）。
+// 同一种物理访问模式（段序列）复用同一条路径。
+static ge::graphStatus BuildLayoutEntries(gert::TilingContext* context, const gert::Shape& shape, int64_t rank,
+                                          const std::vector<int64_t>& axes, std::vector<LayoutEntry>& entries)
 {
     std::array<bool, kMaxRank> isReduce{};
     for (auto axis : axes) {
         isReduce[static_cast<size_t>(axis)] = true;
     }
+    int64_t strides[kMaxRank] = {};
+    int64_t stride = 1;
+    for (int64_t i = rank - 1; i >= 0; --i) {
+        strides[i] = stride;
+        if (CheckedProductAppend(context, "original stride", shape.GetDim(i), stride) != GRAPH_SUCCESS) {
+            return GRAPH_FAILED;
+        }
+    }
+    for (int64_t i = 0; i < rank; ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim == 1) {
+            continue;  // 长度 1：坐标恒 0，吸收进物理访问模式
+        }
+        if (!entries.empty() && entries.back().reduce == isReduce[static_cast<size_t>(i)]) {
+            int64_t merged = 0;
+            if (CheckedMul(context, "merged layout dim", entries.back().dim, dim, kMaxShapeElements, merged) !=
+                GRAPH_SUCCESS) {
+                return GRAPH_FAILED;
+            }
+            entries.back().dim = merged;
+            entries.back().stride = strides[i];
+        } else {
+            entries.push_back(LayoutEntry{dim, strides[i], isReduce[static_cast<size_t>(i)]});
+        }
+    }
+    return GRAPH_SUCCESS;
+}
+
+static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert::Shape& shape, int64_t rank,
+                                       const std::vector<int64_t>& axes, CentralizationTilingData* tiling,
+                                       int64_t& totalCount, bool& trailing, bool& continuousAxes)
+{
     *tiling = CentralizationTilingData{};
-    tiling->reduceRank = static_cast<int64_t>(axes.size());
     tiling->groupCount = 1;
     tiling->reduceCount = 1;
     totalCount = 1;
 
     bool isEmpty = false;
     for (int64_t i = 0; i < rank; ++i) {
-        tiling->dims[i] = shape.GetDim(i);
-        if (ValidateRuntimeDim(context, tiling->dims[i]) != GRAPH_SUCCESS) {
+        const int64_t dim = shape.GetDim(i);
+        if (ValidateRuntimeDim(context, dim) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
-        isEmpty = isEmpty || tiling->dims[i] == 0;
+        isEmpty = isEmpty || dim == 0;
     }
     if (isEmpty) {
         totalCount = 0;
         tiling->totalCount = 0;
+        trailing = true;  // 空张量走 Empty key，两个模式布尔不参与路径选择
+        continuousAxes = true;
         return GRAPH_SUCCESS;
     }
 
-    int64_t originalStrides[kMaxRank] = {};
-    int64_t stride = 1;
-    for (int64_t i = rank - 1; i >= 0; --i) {
-        originalStrides[i] = stride;
-        if (CheckedProductAppend(context, "original stride", tiling->dims[i], stride) != GRAPH_SUCCESS) {
-            return GRAPH_FAILED;
-        }
+    std::vector<LayoutEntry> entries;
+    if (BuildLayoutEntries(context, shape, rank, axes, entries) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
     }
+    const int64_t normRank = static_cast<int64_t>(entries.size());
     int64_t keepIndex = 0;
     int64_t reduceIndex = 0;
-    for (int64_t i = 0; i < rank; ++i) {
-        if (CheckedProductAppend(context, "total element count", tiling->dims[i], totalCount) != GRAPH_SUCCESS) {
+    int64_t lastReducePos = -1;
+    for (int64_t i = 0; i < normRank; ++i) {
+        const LayoutEntry& entry = entries[static_cast<size_t>(i)];
+        if (CheckedProductAppend(context, "total element count", entry.dim, totalCount) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
-        if (isReduce[static_cast<size_t>(i)]) {
+        tiling->dims[i] = entry.dim;
+        if (entry.reduce) {
+            // 归一化保证同类相邻已合并，每个 reduce 条目自成一个段
             tiling->reduceMask[i] = 1;
-            tiling->reduceDims[reduceIndex] = tiling->dims[i];
-            tiling->reduceStrides[reduceIndex++] = originalStrides[i];
+            tiling->reduceDims[reduceIndex] = entry.dim;
+            tiling->reduceStrides[reduceIndex++] = entry.stride;
+            lastReducePos = i;
         } else {
-            tiling->keepDims[keepIndex] = tiling->dims[i];
-            tiling->keepStrides[keepIndex++] = originalStrides[i];
-            if (CheckedProductAppend(context, "keep element count", tiling->dims[i], tiling->groupCount) !=
+            tiling->keepDims[keepIndex] = entry.dim;
+            tiling->keepStrides[keepIndex++] = entry.stride;
+            if (CheckedProductAppend(context, "keep element count", entry.dim, tiling->groupCount) !=
                 GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
@@ -664,41 +702,45 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
     }
     tiling->totalCount = totalCount;
     tiling->keepRank = keepIndex;
-    for (size_t i = 0; i < axes.size(); ++i) {
+    tiling->reduceRank = reduceIndex;
+    for (int64_t i = 0; i < reduceIndex; ++i) {
         if (CheckedProductAppend(context, "reduce element count", tiling->reduceDims[i], tiling->reduceCount) !=
             GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
     }
-    // 空 axes：reduceRank=0、reduceCount=1，路径选择会走 Fast，按单元素归约得到 y = x - x = 0。
-    if (!axes.empty() && IsContinuousAxes(axes)) {
-        const int64_t reduceStart = axes.front();
-        const int64_t reduceEnd = axes.back();
+    // 空 axes 或全部 reduce 维为长度 1：reduceRank=0、reduceCount=1，
+    // 路径选择走 Fast，按单元素归约得到 y = x - x = 0。
+    // 归一化后的模式判定（替代原始 axes 视角的 IsTrailingAxes / IsContinuousAxes）：
+    //   至多一个 reduce 段 = 连续（contiguous 家族可用）；唯一 reduce 段位于末尾 = 尾轴。
+    continuousAxes = reduceIndex <= 1;
+    trailing = reduceIndex == 0 || lastReducePos == normRank - 1;
+
+    if (reduceIndex == 1) {
         tiling->contiguousOuterCount = 1;
-        for (int64_t i = 0; i < reduceStart; ++i) {
-            if (CheckedProductAppend(context, "contiguous outer count", tiling->dims[i],
+        for (int64_t i = 0; i < lastReducePos; ++i) {
+            if (CheckedProductAppend(context, "contiguous outer count", entries[static_cast<size_t>(i)].dim,
                                      tiling->contiguousOuterCount) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
         tiling->contiguousInnerCount = 1;
-        for (int64_t i = reduceEnd + 1; i < rank; ++i) {
-            if (CheckedProductAppend(context, "contiguous inner count", tiling->dims[i],
+        for (int64_t i = lastReducePos + 1; i < normRank; ++i) {
+            if (CheckedProductAppend(context, "contiguous inner count", entries[static_cast<size_t>(i)].dim,
                                      tiling->contiguousInnerCount) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
     }
-    if (!IsContinuousAxes(axes)) {
-        const int64_t lastReduceAxis = axes.back();
+    if (reduceIndex >= 2) {
+        // 不规则布局描述（在归一化条目上重建，字段语义与内核消费契约一致）
+        const int64_t suffixRank = normRank - 1 - lastReducePos;
         tiling->irregularVectorInnerCount = 1;
-        int64_t suffixRank = 0;
-        for (int64_t i = lastReduceAxis + 1; i < rank; ++i) {
-            if (CheckedProductAppend(context, "irregular vector inner count", tiling->dims[i],
-                                     tiling->irregularVectorInnerCount) != GRAPH_SUCCESS) {
+        for (int64_t i = lastReducePos + 1; i < normRank; ++i) {
+            if (CheckedProductAppend(context, "irregular vector inner count", entries[static_cast<size_t>(i)].dim,
+                                      tiling->irregularVectorInnerCount) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
-            ++suffixRank;
         }
         tiling->irregularKeepOuterRank = keepIndex - suffixRank;
         int64_t keepOuterStride = 1;
@@ -710,9 +752,9 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
             }
         }
         int64_t reduceSuffixRank = 0;
-        for (int64_t axis = rank - 1; axis >= 0 && isReduce[static_cast<size_t>(axis)]; --axis) {
-            if (CheckedProductAppend(context, "irregular reduce suffix elements", tiling->dims[axis],
-                                     tiling->irregularReduceSuffixElements) != GRAPH_SUCCESS) {
+        for (int64_t i = normRank - 1; i >= 0 && entries[static_cast<size_t>(i)].reduce; --i) {
+            if (CheckedProductAppend(context, "irregular reduce suffix elements", entries[static_cast<size_t>(i)].dim,
+                                      tiling->irregularReduceSuffixElements) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
             ++reduceSuffixRank;
@@ -721,7 +763,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
         tiling->irregularReduceOuterCount = 1;
         for (int64_t i = 0; i < tiling->irregularReduceOuterRank; ++i) {
             if (CheckedProductAppend(context, "irregular reduce outer count", tiling->reduceDims[i],
-                                     tiling->irregularReduceOuterCount) != GRAPH_SUCCESS) {
+                                      tiling->irregularReduceOuterCount) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
@@ -729,7 +771,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
         for (int64_t i = tiling->irregularReduceOuterRank - 1; i >= 0; --i) {
             tiling->irregularReduceOuterIndexStrides[i] = reduceOuterStride;
             if (CheckedProductAppend(context, "irregular reduce outer stride", tiling->reduceDims[i],
-                                     reduceOuterStride) != GRAPH_SUCCESS) {
+                                      reduceOuterStride) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
@@ -748,20 +790,10 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
             return GRAPH_FAILED;
         }
     }
-    if (!IsContinuousAxes(axes)) {
+    if (reduceIndex >= 2) {
         ConfigureIrregularOffsetTable(tiling);
     }
     return GRAPH_SUCCESS;
-}
-
-static bool IsTrailingAxes(const std::vector<int64_t>& axes, int64_t rank)
-{
-    for (size_t i = 0; i < axes.size(); ++i) {
-        if (axes[i] != rank - static_cast<int64_t>(axes.size()) + static_cast<int64_t>(i)) {
-            return false;
-        }
-    }
-    return true;
 }
 
 static ge::graphStatus CalcLargeWorkspaceBytes(gert::TilingContext* context, int64_t groupCount,
@@ -1159,8 +1191,10 @@ static ge::graphStatus CentralizationTilingFunc(gert::TilingContext* context)
     CentralizationTilingData* tiling = context->GetTilingData<CentralizationTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     int64_t totalCount = 1;
-    if (BuildTilingData(context, context->GetInputShape(0)->GetStorageShape(), rank, axes, tiling, totalCount) !=
-        GRAPH_SUCCESS) {
+    bool trailing = true;
+    bool continuousAxes = true;
+    if (BuildTilingData(context, context->GetInputShape(0)->GetStorageShape(), rank, axes, tiling, totalCount,
+                       trailing, continuousAxes) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
     uint64_t ubSize = 0;
@@ -1168,8 +1202,7 @@ static ge::graphStatus CentralizationTilingFunc(gert::TilingContext* context)
     if (GetPlatform(context, ubSize, coreNum) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
-    return ConfigurePath(context, tiling, dtype, coreNum, ubSize, IsTrailingAxes(axes, rank), IsContinuousAxes(axes),
-                         totalCount);
+    return ConfigurePath(context, tiling, dtype, coreNum, ubSize, trailing, continuousAxes, totalCount);
 }
 
 static ge::graphStatus CentralizationTilingParse(gert::TilingParseContext* context)
