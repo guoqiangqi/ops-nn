@@ -24,7 +24,47 @@ using namespace AscendC;
 constexpr uint16_t BF16_ABS_MASK = 0x7fff;
 
 // 静态量化和动态第二遍共用的量化计算。
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
+// 紧凑128元素加载仅用于静态Shared；尾部继续使用原始VF逻辑。
+constexpr AscendC::Reg::CastTrait QUANT_PACKED_BF16_TO_FP32_ONE = {
+    AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    RoundMode::UNKNOWN};
+template <uint64_t RoundMode>
+__simd_callee__ inline void QuantPackedStaticFull(__ubuf__ bfloat16_t* x, __ubuf__ hifloat8_t* y,
+                                                  __ubuf__ float* maxAddr, float q, uint32_t count)
+{
+    using Base = QuantMaxV2Base<bfloat16_t, hifloat8_t, RoundMode>;
+    AscendC::Reg::RegTensor<bfloat16_t> raw;
+    AscendC::Reg::RegTensor<uint16_t> absBits, absMask, maximum;
+    AscendC::Reg::RegTensor<float> even, odd, ordered0, ordered1, scale;
+    AscendC::Reg::RegTensor<hifloat8_t> y0, y1;
+    auto m16 = AscendC::Reg::CreateMask<uint16_t>();
+    auto m32 = AscendC::Reg::CreateMask<float>();
+    uint32_t one = 1;
+    auto mOne = AscendC::Reg::UpdateMask<float>(one);
+    AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_BRC_B16>(maximum, (__ubuf__ uint16_t*)maxAddr + 1);
+    AscendC::Reg::Duplicate<uint16_t>(absMask, 0x7fff, m16);
+    AscendC::Reg::Duplicate<float>(scale, q, m32);
+    for (uint16_t i = 0; i < count / 128; ++i) {
+        AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_NORM>(raw, x + i * 128);
+        AscendC::Reg::And(absBits, (AscendC::Reg::RegTensor<uint16_t>&)raw, absMask, m16);
+        AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(maximum, maximum, absBits, m16);
+        AscendC::Reg::Cast<float, bfloat16_t, Base::CAST_TRAIT_BF16_TO_FP32>(even, raw, m32);
+        AscendC::Reg::Cast<float, bfloat16_t, QUANT_PACKED_BF16_TO_FP32_ONE>(odd, raw, m32);
+        AscendC::Reg::Mul(even, even, scale, m32);
+        AscendC::Reg::Mul(odd, odd, scale, m32);
+        AscendC::Reg::Interleave(ordered0, ordered1, even, odd);
+        AscendC::Reg::Cast<hifloat8_t, float, Base::CAST_TRAIT_FP32_TO_HIFP8>(y0, ordered0, m32);
+        AscendC::Reg::Cast<hifloat8_t, float, Base::CAST_TRAIT_FP32_TO_HIFP8>(y1, ordered1, m32);
+        AscendC::Reg::StoreAlign<hifloat8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(y + i * 128, y0, m32);
+        AscendC::Reg::StoreAlign<hifloat8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(y + i * 128 + 64, y1, m32);
+    }
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maximum, maximum, m16);
+    AscendC::Reg::Cast<float, bfloat16_t, Base::CAST_TRAIT_BF16_TO_FP32>(
+        even, (AscendC::Reg::RegTensor<bfloat16_t>&)maximum, mOne);
+    AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr, even, mOne);
+}
+
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool PackedShared = false>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength);
@@ -62,11 +102,26 @@ template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength);
 
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool PackedShared>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength)
 {
+    if constexpr (PackedShared && WriteY && ComputeMax && IsSameType<T, bfloat16_t>::value &&
+                  IsSameType<U, hifloat8_t>::value) {
+        const uint32_t fullCount = (dataCount / 128) * 128;
+        if (fullCount > 0) {
+            QuantPackedStaticFull<RoundMode>(xAddr, outAddr, maxAddr + groupIndex, scaleValue, fullCount);
+            xAddr += fullCount;
+            outAddr += fullCount;
+            dataCount -= fullCount;
+            if (dataCount == 0) {
+                return;
+            }
+            // 完整段写出的amax随后由同一VF尾段读取，显式建立UB存取顺序。
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+        }
+    }
     uint16_t vfLoopNum = (dataCount + vectorLength - 1) / vectorLength;
 
     AscendC::Reg::RegTensor<T> vregX;
