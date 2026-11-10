@@ -52,9 +52,24 @@ cd /workspace/chengziyang/code/ops-nn/AicStlPort
 ./make_bundle.sh [CANN_ROOT]        # 默认 /workspace/chengziyang/Ascend/cann-9.3.0
 ```
 
-**架构必须匹配**：`CANN_ROOT` 的 arch（`x86_64-linux/` 或 `aarch64-linux/`）必须与目标 device 环境 CPU 架构一致。
-- 目标为 aarch64：用**同版本 aarch64 CANN 包**路径重跑脚本；编译器用 `CXX=aarch64-linux-gnu-g++ ./make_bundle.sh <aarch64_cann_root>` 交叉编译。
-- 架构无关件（mx.bin、libcpu_kernels_v1.0.1.so、内嵌 .aicore_binary）两种包内容一致。
+**架构必须匹配**：`CANN_ROOT` 的 arch（`x86_64-linux/` 或 `aarch64-linux/`）必须与目标 device 环境 CPU 架构一致
+（目标环境 `uname -m` 返回 `aarch64` 时，须用 aarch64 CANN 包作 `CANN_ROOT`）。
+
+**aarch64 目标（如 eulerosv2r15.ascend.aarch64）操作流程**：
+
+1. 取同版本 aarch64 CANN 包（本机 cann-9.3.0 为 x86_64，不能直接用）：
+   ```bash
+   # 方式A: 下载 run 包后本机免安装解压(--extract 不执行安装动作, 跨架构可用)
+   ./Ascend-cann-toolkit_9.3.0_linux-aarch64.run --extract=/home/user/aarch64_cann
+   # 方式B: 直接 rsync 任一台装有同版本 CANN 的 aarch64 主机的整个 CANN 目录
+   ```
+2. 组装（编译器自动选择：`CXX` 环境变量 > 系统 `aarch64-linux-gnu-g++` >
+   CANN 自带 `tools/hcc/bin/aarch64-target-linux-gnu-g++`，无需手工指定）：
+   ```bash
+   ./make_bundle.sh /home/user/aarch64_cann/Ascend-cann-toolkit-9.3.0
+   ```
+3. 架构无关件（mx.bin、libcpu_kernels_v1.0.1.so、内嵌 kernel）两种包内容一致，脚本自动处理。
+
 - **版本配套**：bundle 内 CANN 运行时须与目标环境驱动/固件版本兼容（TsdClient 有 client/server 版本校验）。
 
 ### 3.2 打包传输
