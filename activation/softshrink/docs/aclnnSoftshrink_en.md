@@ -232,12 +232,12 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   - aclnnSoftshrink defaults to a deterministic implementation.
 
 - Only the ND data format is supported.
-- self supports 0D to 8D input. A 0D scalar input is processed as a 1D tensor with shape (1,).
+- self supports 0D to 8D input. A 0D scalar is processed with shape (1,) inside tiling; the ACLNN output shape is the same as self.
 - The dtype of out can differ from that of self; the API casts the result to the out dtype. Using the same dtype as self is recommended to avoid precision loss.
 - The ACLNN interface does not explicitly validate the aclScalar dtype of lambd and converts it to FLOAT via ToFloat. The range is [0, +∞): 0, positive values, and +Inf are allowed; negative values and NaN return ACLNN_ERR_PARAM_INVALID(161002).
 - When self is NaN, the output is 0. NaN is not propagated; callers that rely on NaN propagation should note this difference.
 - Empty tensors (with 0 elements) are supported, and an empty output of the same shape is directly returned.
-- Dynamic shapes (including -1 dimensions) are supported: tiling computes the split based on the actual shape at runtime, without recompilation.
+- Dynamic shapes (including -1 dimensions) are supported: dynamic dimensions are concretized by the framework at runtime, and tiling computes the split based on the actual shape without recompilation.
 
 ## Example
 

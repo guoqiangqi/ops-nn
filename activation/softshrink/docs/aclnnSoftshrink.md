@@ -230,12 +230,12 @@ aclnnStatus aclnnSoftshrink(
   - aclnnSoftshrink默认确定性实现。
 
 - 数据格式仅支持ND。
-- self支持0~8维输入；0维标量输入会被视作shape为(1,)的1维tensor处理。
+- self支持0~8维输入；0维标量在Tiling内部按shape (1,)计算，ACLNN输出shape与self一致。
 - out的dtype可以与self不同，接口按out的dtype进行Cast；建议与self一致以避免精度损失。
 - ACLNN接口不显式校验lambd的aclScalar dtype，统一通过ToFloat转换为FLOAT后参与计算；取值范围为[0, +∞)：允许0、正数和+Inf，负数或NaN返回ACLNN_ERR_PARAM_INVALID(161002)。
 - 输入self为NaN时，输出为0，不进行NaN透传；依赖NaN传播的调用方需注意该差异。
 - 支持空Tensor（元素个数为0），直接返回同shape的空输出。
-- 支持动态shape（含-1维度）：tiling在运行期按实际shape计算切分，无需重新编译。
+- 支持动态shape（含-1维度）：动态维度由框架在运行期concretize后，tiling按实际shape计算切分，无需重新编译。
 
 ## 调用示例
 
