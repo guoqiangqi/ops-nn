@@ -42,6 +42,7 @@ diagnose -r aicore_stl_detect -d=N        ← asys.py, 纯 Python 包装(root/�
 | `make_bundle.sh` | **在跳板机执行**：从本机 CANN 包组装最小 bundle 到 `./bundle/` |
 | `bundle/` | 组装产物（~205MB，已 .gitignore），即迁移单位 |
 | `bundle/run.sh` | 目标环境启动脚本（随 bundle 一起拷走） |
+| `demo_addop/` | AscendC Add 对照 demo（最简 SIMD kernel 直调），用于目标机环境断层扫描，详见其 README |
 
 ## 3. 迁移步骤
 
