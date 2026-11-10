@@ -155,7 +155,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offsetOut</td>
       <td>输入</td>
       <td>表示前向传播可变形卷积的输出采样点。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, inC, outH * K_H, outW * K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, inC, outH * K<sub>H</sub>, outW * K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>weight</td>
       <td>输入</td>
       <td>表示前向传播的卷积核权重。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[outC, inC/groups, K<sub>H</sub>, K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
