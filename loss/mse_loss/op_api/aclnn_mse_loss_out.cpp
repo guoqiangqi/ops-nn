@@ -124,7 +124,7 @@ aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTens
             ret = CheckFillScalarLoss(out, 0, uniqueExecutor.get());
         }
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        *workspaceSize = 0;
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
