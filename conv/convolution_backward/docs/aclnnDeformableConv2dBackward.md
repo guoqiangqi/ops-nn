@@ -145,7 +145,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>表示前向传播输出的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, outC, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[N, C<sub>out</sub>, H<sub>out</sub>, W<sub>out</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
