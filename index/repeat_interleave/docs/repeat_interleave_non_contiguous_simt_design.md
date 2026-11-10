@@ -523,7 +523,7 @@ Process()
 
 ### 5.6 主拷贝的寻址公式
 
-`repeat_interleave_simt.h:97` 的 `RepeatInterleaveSimtCopy<T, IdxT, kScalarRepeat>`：
+`repeat_interleave_simt.h:97` 的 `RepeatInterleaveSimtCopy<T, IdxT, kScalarRepeat, kRank>`：
 
 ```cpp
 for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
@@ -578,6 +578,8 @@ for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
 - **其余轴坐标直用**：非 repeat 轴的坐标就是视图坐标，直接乘 `xStrides[k]`。
 - `M == 1` 广播：标量路径 `r0 = R / 1 = R`，`q / R` 恒为 0，不需要额外特判；tensor 路径不可能出现 `M == 1`（见 5.9）。
 
+> **rank 实例化**：`rank` 已提升为 VF 的编译期模板参数 `kRank`，`k+1<kRank` 的循环边界和末维判断均为编译期常量；`axis` 仍是运行时参数。`CopyScalar` / `CopyTable` 通过 `DispatchCopy` 按运行时 `rank_` 选择 rank 1~4 的实例（`repeat_interleave_simt.h:341`）。
+
 ### 5.7 srcRowTab 展开
 
 tensor repeats 需要把“输出行 → 源行”的映射物化成 `srcRowTab`，两种前缀写法对应两个 VF：
@@ -601,12 +603,12 @@ for (i = gid; i < M; i += stride) { ... }
 
 ### 5.8 标量路径
 
-`repeat_interleave_simt.h:322` 的 `CopyScalar`：
+`repeat_interleave_simt.h:362` 的 `CopyScalar`：
 
 - `r0 = tilingData_.repeatsCount`（tiling 用 `R / M` 推得，不需要每核 `DataCopyPad` 搬 `repeats[0]`）；
 - 用 `GetUintDivMagicAndShift` 对 `r0` 预计算魔数；
 - 本核输出范围 `[outBase_, outBase_ + coreOutNum)`，尾核用 `tailCoreOutNum`；
-- 直接调 `RepeatInterleaveSimtCopy<T, IdxT, true>`，源行 `q / r0` 现算；
+- 通过 `DispatchCopy<true>` 按 rank 选择 `RepeatInterleaveSimtCopy<T, IdxT, true, kRank>`，源行 `q / r0` 现算；
 - 不做前缀和、不建表、不调用 `SyncAll`，核间零依赖；`M == 1` 时商恒 0，也不需要特判。
 
 `r0 == 0`（空输出）时 `coreOutNum == 0`，不会进入 VF；魔数占位 0 不会被使用。
@@ -637,13 +639,15 @@ for (i = gid; i < M; i += stride) { ... }
 | GM 表展开 | `op_kernel/arch35/repeat_interleave_simt.h:50` |
 | UB 表展开 | `op_kernel/arch35/repeat_interleave_simt.h:72` |
 | 主拷贝 VF | `op_kernel/arch35/repeat_interleave_simt.h:97` |
-| SimtImpl 类 | `op_kernel/arch35/repeat_interleave_simt.h:136` |
-| SimtImpl Init | `op_kernel/arch35/repeat_interleave_simt.h:176` |
-| UB 前缀扫描 | `op_kernel/arch35/repeat_interleave_simt.h:240` |
-| 表展开调度 | `op_kernel/arch35/repeat_interleave_simt.h:295` |
-| 标量拷贝 | `op_kernel/arch35/repeat_interleave_simt.h:322` |
-| 查表拷贝 | `op_kernel/arch35/repeat_interleave_simt.h:350` |
-| Process | `op_kernel/arch35/repeat_interleave_simt.h:367` |
+| LaunchCopy | `op_kernel/arch35/repeat_interleave_simt.h:330` |
+| DispatchCopy | `op_kernel/arch35/repeat_interleave_simt.h:341` |
+| SimtImpl 类 | `op_kernel/arch35/repeat_interleave_simt.h:137` |
+| SimtImpl Init | `op_kernel/arch35/repeat_interleave_simt.h:183` |
+| UB 前缀扫描 | `op_kernel/arch35/repeat_interleave_simt.h:247` |
+| 表展开调度 | `op_kernel/arch35/repeat_interleave_simt.h:302` |
+| 标量拷贝 | `op_kernel/arch35/repeat_interleave_simt.h:362` |
+| 查表拷贝 | `op_kernel/arch35/repeat_interleave_simt.h:388` |
+| Process | `op_kernel/arch35/repeat_interleave_simt.h:402` |
 
 ---
 

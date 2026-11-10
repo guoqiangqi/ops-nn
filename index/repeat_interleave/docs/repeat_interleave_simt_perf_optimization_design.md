@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 连续轴合并已实现；rank/axis 模板化待实施 |
+| 状态 | 连续轴合并 + rank 实例化已实现；axis 模板化待实施 |
 | 代码基线 | `repeat_interleave_nc_single_commit`，HEAD `e38a1f1de` |
 | 适用范围 | DAV_3510（Ascend950 / Ascend350）Simt 非连续路径，tiling key 301~304 |
 | 关联文档 | `repeat_interleave_non_contiguous_simt_design.md`（现有实现走读） |
@@ -55,7 +55,7 @@ kernel：apt 按 key 301~304 分派
 | workspace | `op_host/arch35/repeat_interleave_tiling_simt.cpp:52` |
 | tiling data 下发 | `op_host/arch35/repeat_interleave_tiling_simt.cpp:301` |
 | 主拷贝 VF | `op_kernel/arch35/repeat_interleave_simt.h:97` |
-| Simt 入口/相位 | `op_kernel/arch35/repeat_interleave_simt.h:136`、`:367` |
+| Simt 入口/相位 | `op_kernel/arch35/repeat_interleave_simt.h:137`、`:402` |
 
 ### 1.2 当前热点
 
@@ -733,6 +733,15 @@ IdxT（int32/int64） × kPrefixInUb（false/true） = 4 个 class
 - 新增 tiling UT 8 例：axis 首/中/尾、size-1 维、删除后合并、不可合并、tensor repeats；
 - 验证结果：ophost UT 37/37 通过；opkernel ascend950 构建 SUCCESS。
 
+**阶段 2 实现记录（rank 实例化）**：
+
+- 选择方案 A：`RepeatInterleaveSimtCopy` 增加 `uint32_t kRank` 模板参数，去掉运行时 `rank` 入参；
+- `k+1<kRank` 循环边界变为编译期常量，并加 `#pragma unroll`；`rank-1` 相关末维判断也变为编译期；
+- `axis` 仍保持运行时参数（本阶段不消除 `k == axis` 判断）；
+- `CopyScalar` / `CopyTable` 通过 `DispatchCopy<kScalarRepeat>` 的 `switch(rank_)` 分发到 rank 1~4 的 VF 实例，switch 每核每 kernel 只执行一次；
+- 只模板化 VF，`SimtImpl` 及 `Init/Process/ScanPrefixUb/ExpandSrcRowTab` 保持运行时 rank，避免类实例膨胀；
+- 验证结果：opkernel ascend950 构建 SUCCESS；tiling UT 37/37 不受影响。
+
 **阶段 1 → 2 的决策依据**：在 Phase 1 实现后，用 Dump 日志/benchmark 统计目标场景的 `mergedRank/axis` 分布：
 
 - 如果合并后大多是 rank 1~2，方案 A/D 的收益有限，优先看是否需要 axis 判断消除（B/C）；
@@ -870,9 +879,11 @@ merged:
 | PostTiling | `op_host/arch35/repeat_interleave_tiling_simt.cpp:301` |
 | TilingData 结构 | `op_host/arch35/repeat_interleave_tiling_simt.h:30` |
 | 主拷贝 VF | `op_kernel/arch35/repeat_interleave_simt.h:97` |
-| SimtImpl Init | `op_kernel/arch35/repeat_interleave_simt.h:176` |
-| CopyScalar / CopyTable | `op_kernel/arch35/repeat_interleave_simt.h:322`、`:350` |
-| Process | `op_kernel/arch35/repeat_interleave_simt.h:367` |
+| LaunchCopy | `op_kernel/arch35/repeat_interleave_simt.h:330` |
+| DispatchCopy | `op_kernel/arch35/repeat_interleave_simt.h:341` |
+| SimtImpl Init | `op_kernel/arch35/repeat_interleave_simt.h:183` |
+| CopyScalar / CopyTable | `op_kernel/arch35/repeat_interleave_simt.h:362`、`:388` |
+| Process | `op_kernel/arch35/repeat_interleave_simt.h:402` |
 
 ### 7.3 术语表
 

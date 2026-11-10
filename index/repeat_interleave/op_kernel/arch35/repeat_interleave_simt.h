@@ -93,18 +93,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
  * \param outMagic/outShift 坐标分解魔数参数表(UB), 由 outStrides[k] 每核标量预计算一次
  * \param r0Magic/r0Shift kScalarRepeat 时 r0 的魔数除法参数(空输出占位 0 不被使用)
  */
-template <typename T, typename IdxT, bool kScalarRepeat>
+template <typename T, typename IdxT, bool kScalarRepeat, uint32_t kRank>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSimtCopy(
     __gm__ T* xGm, __gm__ IdxT* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
     __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis, SimtUDivT<IdxT> r0Magic,
-    SimtUDivT<IdxT> r0Shift)
+    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t axis, SimtUDivT<IdxT> r0Magic, SimtUDivT<IdxT> r0Shift)
 {
+    static_assert(kRank >= 1 && kRank <= SIMT_MAX_DIM_NUM, "invalid simt rank");
     using UDivT = SimtUDivT<IdxT>;
     for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
         UDivT rem = out;
         UDivT srcOffset = 0;
-        for (uint32_t k = 0; k + 1 < rank; k++) {
+#pragma unroll
+        for (uint32_t k = 0; k + 1 < kRank; k++) {
             UDivT dimIdx = Simt::UintDiv(rem, outMagic[k], outShift[k]);
             rem -= dimIdx * outStrides[k];
             if (k == axis) {
@@ -117,14 +118,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
                 srcOffset += dimIdx * xStrides[k];
             }
         }
-        if (rank - 1 == axis) {
+        if (kRank - 1 == axis) {
             if constexpr (kScalarRepeat) {
-                srcOffset += Simt::UintDiv(rem, r0Magic, r0Shift) * xStrides[rank - 1];
+                srcOffset += Simt::UintDiv(rem, r0Magic, r0Shift) * xStrides[kRank - 1];
             } else {
-                srcOffset += static_cast<UDivT>(srcRowTab[rem]) * xStrides[rank - 1];
+                srcOffset += static_cast<UDivT>(srcRowTab[rem]) * xStrides[kRank - 1];
             }
         } else {
-            srcOffset += rem * xStrides[rank - 1];
+            srcOffset += rem * xStrides[kRank - 1];
         }
         yGm[out] = xGm[srcOffset];
     }
@@ -146,6 +147,12 @@ private:
     __aicore__ inline void ExpandSrcRowTab(uint32_t coreIdx, uint32_t coreNum);
     __aicore__ inline void CopyScalar(uint32_t coreIdx, uint32_t coreNum);
     __aicore__ inline void CopyTable(uint32_t coreIdx, uint32_t coreNum);
+    template <bool kScalarRepeat, uint32_t kRank>
+    __aicore__ inline void LaunchCopy(__gm__ IdxT* srcRowTab, SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd,
+                                      SimtUDivT<IdxT> r0Magic, SimtUDivT<IdxT> r0Shift, uint32_t copyThreads);
+    template <bool kScalarRepeat>
+    __aicore__ inline void DispatchCopy(__gm__ IdxT* srcRowTab, SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd,
+                                        SimtUDivT<IdxT> r0Magic, SimtUDivT<IdxT> r0Shift, uint32_t copyThreads);
 
 private:
     TPipe& pipe_;
@@ -319,6 +326,39 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::Expand
 }
 
 template <typename T, typename U, typename IdxT, bool kPrefixInUb>
+template <bool kScalarRepeat, uint32_t kRank>
+__aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::LaunchCopy(
+    __gm__ IdxT* srcRowTab, SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, SimtUDivT<IdxT> r0Magic,
+    SimtUDivT<IdxT> r0Shift, uint32_t copyThreads)
+{
+    asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, kScalarRepeat, kRank>>(
+        dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), srcRowTab, (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_,
+        outMagicUb_, outShiftUb_, xStridesUb_, coreOffset, outEnd, axis_, r0Magic, r0Shift);
+}
+
+template <typename T, typename U, typename IdxT, bool kPrefixInUb>
+template <bool kScalarRepeat>
+__aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::DispatchCopy(
+    __gm__ IdxT* srcRowTab, SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, SimtUDivT<IdxT> r0Magic,
+    SimtUDivT<IdxT> r0Shift, uint32_t copyThreads)
+{
+    switch (rank_) {
+        case 1:
+            LaunchCopy<kScalarRepeat, 1>(srcRowTab, coreOffset, outEnd, r0Magic, r0Shift, copyThreads);
+            break;
+        case 2:
+            LaunchCopy<kScalarRepeat, 2>(srcRowTab, coreOffset, outEnd, r0Magic, r0Shift, copyThreads);
+            break;
+        case 3:
+            LaunchCopy<kScalarRepeat, 3>(srcRowTab, coreOffset, outEnd, r0Magic, r0Shift, copyThreads);
+            break;
+        default:
+            LaunchCopy<kScalarRepeat, 4>(srcRowTab, coreOffset, outEnd, r0Magic, r0Shift, copyThreads);
+            break;
+    }
+}
+
+template <typename T, typename U, typename IdxT, bool kPrefixInUb>
 __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopyScalar(uint32_t coreIdx, uint32_t coreNum)
 {
     // 标量 repeats: 源行 = 输出行 ÷ r0 直算, 免前缀和/免 srcRowTab/免同步, 不区分 M==1(商恒 0)。
@@ -340,10 +380,8 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopySc
     }
     // 主拷贝线程数按本核输出量缩放(封顶 2048)
     uint32_t copyThreads = coreOutNum < SIMT_THREAD_NUM_MAX ? coreOutNum : SIMT_THREAD_NUM_MAX;
-    asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, true>>(
-        dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), nullptr, (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_,
-        outMagicUb_, outShiftUb_, xStridesUb_, static_cast<SimtUDivT<IdxT>>(outBase_),
-        static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), rank_, axis_, r0Magic, r0Shift);
+    DispatchCopy<true>(nullptr, static_cast<SimtUDivT<IdxT>>(outBase_),
+                       static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), r0Magic, r0Shift, copyThreads);
 }
 
 template <typename T, typename U, typename IdxT, bool kPrefixInUb>
@@ -356,11 +394,8 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopyTa
         return;
     }
     uint32_t copyThreads = coreOutNum < SIMT_THREAD_NUM_MAX ? coreOutNum : SIMT_THREAD_NUM_MAX;
-    asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, false>>(
-        dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), reinterpret_cast<__gm__ IdxT*>(srcRowTabAddr_),
-        (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_,
-        static_cast<SimtUDivT<IdxT>>(outBase_), static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), rank_, axis_, 0,
-        0);
+    DispatchCopy<false>(reinterpret_cast<__gm__ IdxT*>(srcRowTabAddr_), static_cast<SimtUDivT<IdxT>>(outBase_),
+                        static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), 0, 0, copyThreads);
 }
 
 template <typename T, typename U, typename IdxT, bool kPrefixInUb>
