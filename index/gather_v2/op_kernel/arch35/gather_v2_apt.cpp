@@ -12,12 +12,12 @@
 #include "gather_v2_simd_two_dim.h"
 #include "gather_v2_simd_last_gather.h"
 #include "gather_v2_ga_all_load.h"
-#include "gather_v2_empty.h"
 #ifdef __CCE_AICORE_SUPPORT_SIMT__
-#include "gather_v2_simt.h"
 #include "gather_v2_after_gather_full_load.h"
 #include "gather_v2_simt_two_dim.h"
+#include "gather_v2_simt.h"
 #endif
+#include "gather_v2_empty.h"
 
 using namespace AscendC;
 using namespace gatherv2;
