@@ -72,7 +72,11 @@ __all__ = [
     for name in (
         "situ_glu",
         "situ_glu_grad",
+<<<<<<< HEAD
         "situ_glu_group",
+=======
+        "situ_glu_group_grad",
+>>>>>>> 8e6885e74 (Add SituGluGroupGrad)
         "swiglu_group",
         "swiglu_group_grad",
         "swiglu_group_backward",
