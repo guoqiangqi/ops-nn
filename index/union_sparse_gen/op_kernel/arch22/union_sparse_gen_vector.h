@@ -9,10 +9,10 @@
  */
 // Included in UnionSparseGen's private class scope. Production eligibility
 // includes full UB budgeting and a conservative request-local cost model.
-static constexpr int32_t kVectorLanes = VectorWidth != 0 ? VectorWidth : 256;
+static constexpr int32_t kVectorLanes = VectorWidth != 0 ? VectorWidth : UnionSparseGenA2Plan::kDefaultVectorLanes;
 static constexpr int32_t kVectorStride = kVectorLanes + 8;
 static constexpr int32_t kVectorBitmapBytes = (kVectorLanes + 255) / 256 * 32;
-static constexpr int32_t kVectorScratchBytes = kVectorLanes * 64 + 1024;
+static constexpr int32_t kVectorScratchBytes = UnionSparseGenA2Plan::VectorScratchBytes(kVectorLanes);
 static constexpr uint32_t kVectorKey = 0x7effffffU;
 
 __aicore__ inline bool CanVectorResident()

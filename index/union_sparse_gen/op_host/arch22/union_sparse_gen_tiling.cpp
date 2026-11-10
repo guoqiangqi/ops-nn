@@ -20,6 +20,7 @@
 #include "../../op_kernel/union_sparse_gen_tiling_data.h"
 #include "../union_sparse_gen_contract.h"
 #include "../../op_kernel/arch22/union_sparse_gen_tiling_key.h"
+#include "../../op_kernel/arch22/union_sparse_gen_membership_plan.h"
 
 namespace optiling {
 namespace {
@@ -312,10 +313,20 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
     // No GM bitset or high-level API scratch is used by the SIMD backend.
     workspaces[0] = 0;
     context->SetBlockDim(static_cast<uint32_t>(usedCore));
-    context->SetTilingKey(static_cast<uint64_t>(
-        !batchedVector ?
-            UNION_SPARSE_GEN_KEY_DIRECT_MERGE :
-            (*blockY == 8 ? UNION_SPARSE_GEN_KEY_ADAPTIVE_VECTOR512 : UNION_SPARSE_GEN_KEY_ADAPTIVE_VECTOR256)));
+    uint64_t key = !batchedVector ?
+                       UNION_SPARSE_GEN_KEY_ORDERED_MERGE :
+                       (*blockY == 8 ? UNION_SPARSE_GEN_KEY_ORDERED_VECTOR512 : UNION_SPARSE_GEN_KEY_ORDERED_VECTOR256);
+    const char* plan = !batchedVector ? "OrderedMerge" : (*blockY == 8 ? "OrderedVector512" : "OrderedVector256");
+    if (extended) {
+        const bool sortFits = UnionSparseGenA2Plan::MembershipSortFits(topK, *unionSize, *residualAttr,
+                                                                       tiling->simdAlgorithmBytes);
+        const bool tableOnly = !sortFits || maxLogicalBlocks <= UnionSparseGenA2Plan::kSmallMembershipDomainBlocks;
+        key = tableOnly ? UNION_SPARSE_GEN_KEY_MEMBERSHIP_TABLE : UNION_SPARSE_GEN_KEY_MEMBERSHIP_ADAPTIVE;
+        plan = tableOnly ? "MembershipTable" : "MembershipAdaptive";
+    }
+    context->SetTilingKey(key);
+    OP_LOGI(kOpName, "A2 plan=%s key=%lu inputWindow=%ld tileBlocks=%ld algorithmBytes=%ld", plan, key,
+            tiling->simdInputWindow, tiling->simdTileBlocks, tiling->simdAlgorithmBytes);
     return ge::GRAPH_SUCCESS;
 }
 

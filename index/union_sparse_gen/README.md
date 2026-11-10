@@ -57,6 +57,6 @@ is_consistent_topk=False, softmax_precision=0`。该下游路径不能作为 A2 
 [构建、安装和调用](docs/build_install_and_call.md) 提供独立包与 wheel 的命令。
 [实现与资源分发](docs/architecture.md) 说明保留的优化手段及边界。
 
-正式命名版本在 A2/A5 各通过 484 项 CPU/Meta/NPU 组合回归、22 个 ATK 精度场景，
-并完成固定输入身份的正反性能窗口、定向安全检查及 A5 GBSA 联调。
+当前 tilingkey 整改版本在 A2/A5 各通过 486 项 CPU/Meta/NPU 组合回归和50个代表规格，
+并完成固定输入身份的正反性能窗口及定向安全检查；旧版22个 ATK 场景的历史记录保留。
 详见[验证结果与限制](docs/validation.md)。A3 仅通过编译，没有实机精度或性能结论。

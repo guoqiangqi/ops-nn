@@ -18,6 +18,7 @@
 #include "platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "../../op_kernel/arch35/union_sparse_gen_tiling_data.h"
+#include "../../op_kernel/arch35/union_sparse_gen_tiling_key.h"
 #include "tiling/sort/sort_tiling_intf.h"
 #include <vector>
 #include "../union_sparse_gen_contract.h"
@@ -225,6 +226,7 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
         OP_LOGE(kOpName, "failed to clear tiling data");
         return ge::GRAPH_FAILED;
     }
+    auto algorithm = UnionSparseGenA5Algorithm::WarpMerge;
     const auto* sortedAttr = attrs->GetAttrPointer<bool>(UnionSparseGenContract::kSorted);
     const auto* residualAttr = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kResidual);
     OP_CHECK_NULL_WITH_CONTEXT(context, sortedAttr);
@@ -268,7 +270,7 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
         payload->compactCapacity = compact;
         payload->tableBlockCapacity = std::min<int64_t>((maxLogicalBlocks + 255) / 256 * 256, domainLimit);
         payload->tableScratchBytes = payload->tableBlockCapacity * (*unionSizePtr + 1) / 8 + compact * 8;
-        payload->algorithm = int64_t(UnionSparseGenA5Algorithm::PackedMembership);
+        algorithm = UnionSparseGenA5Algorithm::PackedMembership;
         const int64_t records = *unionSizePtr * (topK + *residualAttr);
         // This lower bound avoids querying Sort for capacities that cannot fit.
         if (records <= available / 16) {
@@ -284,9 +286,9 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
                 payload->radixScratchBytes = allocated * 16 + temporary;
                 // Prefer the measured packed backend when the whole domain is resident.
                 // For fragmented domains, bounded RadixSort avoids repeated input scans.
-                payload->algorithm = int64_t(maxLogicalBlocks <= payload->tableBlockCapacity ?
-                                                 UnionSparseGenA5Algorithm::PackedMembership :
-                                                 UnionSparseGenA5Algorithm::RadixMembership);
+                algorithm = maxLogicalBlocks <= payload->tableBlockCapacity ?
+                                UnionSparseGenA5Algorithm::PackedMembership :
+                                UnionSparseGenA5Algorithm::RadixMembership;
             }
         }
     }
@@ -294,18 +296,34 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
     if (!*sortedAttr || *residualAttr != 0) {
         // TPipe offsets alone do not reserve SIMT shared memory at launch.
         // Reserve exactly the selected bounded buffers and retain the cache budget.
-        const int64_t scratch = payload->algorithm == int64_t(UnionSparseGenA5Algorithm::RadixMembership) ?
-                                    payload->radixScratchBytes :
-                                    payload->tableScratchBytes;
+        const int64_t scratch = algorithm == UnionSparseGenA5Algorithm::RadixMembership ? payload->radixScratchBytes :
+                                                                                          payload->tableScratchBytes;
         if (context->SetDynUBufSize(uint32_t(scratch + kUnionSparseGenA5StateBytes)) != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
     }
 
+    const char* planName = "ORDERED_WARP_MERGE";
+    uint64_t tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W8;
+    if (algorithm == UnionSparseGenA5Algorithm::WarpMerge) {
+        // Group width changes subgroup scheduling and the compiled SIMT state.
+        if (*unionSizePtr == 16) {
+            tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W16;
+        } else if (*unionSizePtr == 32) {
+            tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W32;
+        }
+    } else if (algorithm == UnionSparseGenA5Algorithm::PackedMembership) {
+        planName = "PACKED_MEMBERSHIP";
+        tilingKey = UNION_SPARSE_GEN_A5_KEY_PACKED_MEMBERSHIP;
+    } else if (algorithm == UnionSparseGenA5Algorithm::RadixMembership) {
+        planName = "RADIX_MEMBERSHIP";
+        tilingKey = UNION_SPARSE_GEN_A5_KEY_RADIX_MEMBERSHIP;
+    }
+    context->SetTilingKey(tilingKey);
     OP_LOGI(kOpName,
-            "A5 plan=%ld UB=%lu radixCapacity=%ld radixTmp=%ld radixBytes=%ld tableBlocks=%ld compact=%ld "
+            "A5 plan=%s key=%lu UB=%lu radixCapacity=%ld radixTmp=%ld radixBytes=%ld tableBlocks=%ld compact=%ld "
             "tableBytes=%ld stateBytes=%ld",
-            payload->algorithm, ubSize, payload->radixCapacity, payload->radixTmpBytes, payload->radixScratchBytes,
+            planName, tilingKey, ubSize, payload->radixCapacity, payload->radixTmpBytes, payload->radixScratchBytes,
             payload->tableBlockCapacity, payload->compactCapacity, payload->tableScratchBytes,
             kUnionSparseGenA5StateBytes);
 

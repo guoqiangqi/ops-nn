@@ -12,10 +12,8 @@
 #include "../union_sparse_gen_tiling_data.h"
 #include <cstddef>
 
-enum class UnionSparseGenA5Algorithm : int64_t { WarpMerge, PackedMembership, RadixMembership };
 struct UnionSparseGenA5TilingData {
     UnionSparseGenTilingData semantic;
-    int64_t algorithm = 0;
     int64_t radixCapacity = 0;
     int64_t radixTmpBytes = 0;
     int64_t radixScratchBytes = 0;

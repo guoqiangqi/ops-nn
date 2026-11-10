@@ -13,6 +13,7 @@
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
 #include "union_sparse_gen_tiling_data.h"
+#include "union_sparse_gen_tiling_key.h"
 #include "lib/sort/sort.h"
 
 namespace UnionSparseGenNs {
@@ -228,6 +229,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
 #include "union_sparse_gen_extended.h"
 static constexpr SortConfig kUnionRadixConfig{SortType::RADIX_SORT, false};
 
+template <UnionSparseGenA5Algorithm Algorithm, int32_t OrderedWidth = 0>
 class UnionSparseGen {
 public:
     __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuSqlenQ, GM_ADDR cuSqlenKv,
@@ -247,8 +249,8 @@ public:
         exactMask_ = reinterpret_cast<__gm__ int32_t*>(exactMask);
         (void)workspace; // The generated entry supplies the library system workspace.
         tiling_ = &tiling;
-        if (!tiling.isInputIdxSorted || tiling.residualBlockMode != 0) {
-            const int64_t scratch = payload.algorithm == int64_t(UnionSparseGenA5Algorithm::RadixMembership) ?
+        if constexpr (Algorithm != UnionSparseGenA5Algorithm::WarpMerge) {
+            const int64_t scratch = Algorithm == UnionSparseGenA5Algorithm::RadixMembership ?
                                         payload.radixScratchBytes :
                                         payload.tableScratchBytes;
             pipe_.InitBuffer(extendedScratchBuffer_, uint32_t(scratch));
@@ -266,14 +268,15 @@ public:
         const int64_t start = core * tiling_->workPerCore + (core < tiling_->workTail ? core : tiling_->workTail);
         const int64_t count = tiling_->workPerCore + extra;
 
-        if (!tiling_->isInputIdxSorted || tiling_->residualBlockMode != 0) {
+        if constexpr (Algorithm != UnionSparseGenA5Algorithm::WarpMerge) {
             if (tiling_->useInt32) {
                 LaunchMembership<int32_t>(start, count);
             } else {
                 LaunchMembership<int64_t>(start, count);
             }
         } else {
-            LaunchWarpMerge(start, count);
+            static_assert(OrderedWidth == 8 || OrderedWidth == 16 || OrderedWidth == 32);
+            LaunchWarpMergeWidth<OrderedWidth>(start, count);
         }
         PipeBarrier<PIPE_ALL>();
     }
@@ -285,7 +288,7 @@ private:
         auto stateTensor = extendedStateBuffer_.Get<uint8_t>();
         auto* state = reinterpret_cast<__ubuf__ UnionSparseGenA5GroupState*>(stateTensor.GetPhyAddr());
         auto scratch = extendedScratchBuffer_.Get<uint32_t>();
-        if (plan_->algorithm == int64_t(UnionSparseGenA5Algorithm::RadixMembership)) {
+        if constexpr (Algorithm == UnionSparseGenA5Algorithm::RadixMembership) {
             const uint32_t n = uint32_t(plan_->radixCapacity);
             auto keys = scratch, bits = scratch[n], sortedKeys = scratch[2 * n], sortedBits = scratch[3 * n];
             keys.SetSize(n);
@@ -337,17 +340,6 @@ private:
                 tiling_->residualBlockMode != 0);
         }
     }
-    __aicore__ inline void LaunchWarpMerge(int64_t start, int64_t count)
-    {
-        if (tiling_->unionSize == 8) {
-            LaunchWarpMergeWidth<8>(start, count);
-        } else if (tiling_->unionSize == 16) {
-            LaunchWarpMergeWidth<16>(start, count);
-        } else {
-            LaunchWarpMergeWidth<32>(start, count);
-        }
-    }
-
     template <int32_t GroupWidth>
     __aicore__ inline void LaunchWarpMergeWidth(int64_t start, int64_t count)
     {

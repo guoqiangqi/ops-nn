@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <torch/extension.h>
+#include <torch/library.h>
 
 #include "aclnnop/aclnn_union_sparse_gen.h"
 #include "aclnn_common.h"
@@ -65,6 +66,13 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
 
 } // namespace index
 } // namespace cann_ops_nn
+
+// Register the backend when the lazily built module is loaded. Subsequent
+// torch.ops calls enter C++ directly, without a Python/pybind round trip.
+TORCH_LIBRARY_IMPL(cann_ops_nn, PrivateUse1, m)
+{
+    m.impl("union_sparse_gen_launch", TORCH_FN(cann_ops_nn::index::union_sparse_gen_launch));
+}
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {

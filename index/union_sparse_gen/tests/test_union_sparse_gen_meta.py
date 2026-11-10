@@ -77,3 +77,16 @@ def test_invalid_meta_attributes(options):
 def test_invalid_meta_tensor_geometry(name, shape, dtype):
     with pytest.raises(RuntimeError):
         call(**{name: torch.empty(shape, dtype=dtype, device="meta")})
+
+
+def test_meta_does_not_load_native_module(monkeypatch):
+    import importlib
+
+    module = importlib.import_module(cann_ops_nn_custom.union_sparse_gen.__module__)
+
+    def unexpected_load(*args, **kwargs):
+        raise AssertionError("Meta inference must not load the native module")
+
+    monkeypatch.setattr(module.union_sparse_gen_builder, "load", unexpected_load)
+    output = call(block_y=4)
+    assert all(t.device.type == "meta" for t in output)

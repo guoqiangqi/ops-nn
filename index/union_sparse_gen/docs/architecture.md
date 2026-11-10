@@ -6,8 +6,13 @@
 ## A2
 
 默认有序 mode 0 复用直接归并、表、驻留/流式向量归并及共用 causal writer。
-三个 tilingkey 标识已编译资源类：DIRECT_MERGE、ADAPTIVE_VECTOR256、
-ADAPTIVE_VECTOR512；实际算法继续根据有效 count、逻辑域和 UB 预算选择。
+五个命名 tilingkey 区分算法族和必要资源布局：ORDERED_MERGE、ORDERED_VECTOR256、
+ORDERED_VECTOR512、MEMBERSHIP_TABLE、MEMBERSHIP_ADAPTIVE。
+前三类保留原有有序资源计划及按实际 count 的内部合并选择；后两类共享扩展语义，
+host 在原有 UB 预算下证明排序是否可驻留。Lmax<=128 或排序不能驻留时使用纯表 key；
+其余使用 adaptive key，在每个请求定位后按实际域长选择表或 Sort32/MrgSort，
+保留同批变长请求中短域走表、长域走排序的行为。输入有序承诺和补尾属性不直接编码为 key。
+各 key 在编译期选择执行族，不在统一入口运行时判断扩展语义。
 
 无序或隐式尾块路径：
 
@@ -28,7 +33,11 @@ Y8/16/128 使用块广播，最后共享 causal token mask 生成与 padding。
 ## A5
 
 有序 mode 0 使用按 W 划分的 WarpMerge；其余语义共享 membership 累积。
-资源计划单独描述 WarpMerge、PackedMembership、RadixMembership，不复用无关字段。
+tilingkey 分离 ORDERED_WARP_MERGE、PACKED_MEMBERSHIP、RADIX_MEMBERSHIP 三个算法族。
+有序归并进一步按 W8/16/32 分离编译版本，隔离不同 subgroup 调度的 SIMT 状态；
+共五个命名 key，不按 Y、K 或模型形状增加分支。
+host 保持原有选择门槛和资源预算，key 是唯一的算法分发依据；tiling data 仅传资源和语义参数。
+各版本只初始化所选算法所需的 scratch，共用定位、membership 语义和 mask writer。
 
 - 逻辑域可驻留时使用 W-bit packed membership 和 presence bitmap，利用并行 prefix
   排名按升序压紧，避免全域单线程扫描。
@@ -46,3 +55,9 @@ UB 预算包含四个排序数组、SDK 查询的最大临时区、压紧/表/bi
 优化按 count、域长、排序承诺、W 和实际资源划分，可复用于一类输入。
 收益和工作量阈值需要实测，不能推出所有 shape 的全局最优。
 模型同规模合成输入不等于真实模型 ID/count dump；A3 没有实机结论。
+
+## Torch 分发
+
+首次 NPU 调用通过 CompositeExplicitAutograd 懒加载 C++ 模块。模块注册 PrivateUse1
+原生实现后，后续 torch.ops 调用直接进入 C++，避免 Python 回调与 pybind 的重复封送。
+Meta 推导独立注册，不触发原生模块加载；C++ 和 host 的输入及容量校验保持完整。

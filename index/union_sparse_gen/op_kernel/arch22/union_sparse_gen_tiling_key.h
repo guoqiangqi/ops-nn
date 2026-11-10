@@ -10,11 +10,12 @@
 #ifndef UNION_SPARSE_GEN_ARCH22_TILING_KEY_H
 #define UNION_SPARSE_GEN_ARCH22_TILING_KEY_H
 
-// Compiled resource layouts shared by host and kernel. Algorithm selection
-// (single row, tree, bounded table, resident/streaming proposals) is per group.
-// CANN extracts preprocessed numeric literals, so use macros instead of enums.
-#define UNION_SPARSE_GEN_KEY_DIRECT_MERGE 0
-#define UNION_SPARSE_GEN_KEY_ADAPTIVE_VECTOR256 8
-#define UNION_SPARSE_GEN_KEY_ADAPTIVE_VECTOR512 108
+// Major algorithm families and the existing ordered vector resource layouts.
+// CANN extracts preprocessed numeric literals; share these names with host.
+#define UNION_SPARSE_GEN_KEY_ORDERED_MERGE 0
+#define UNION_SPARSE_GEN_KEY_ORDERED_VECTOR256 8
+#define UNION_SPARSE_GEN_KEY_ORDERED_VECTOR512 108
+#define UNION_SPARSE_GEN_KEY_MEMBERSHIP_TABLE 1
+#define UNION_SPARSE_GEN_KEY_MEMBERSHIP_ADAPTIVE 2
 
 #endif

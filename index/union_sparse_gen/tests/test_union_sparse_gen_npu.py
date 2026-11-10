@@ -951,3 +951,20 @@ def test_unsorted_large_prefix_crosses_bounded_table_slices(width, top_k, kv_len
         (expected.union_sparse_idx, expected.union_sparse_count, expected.exact_mask),
     ):
         torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0)
+
+
+def test_npu_call_activates_native_dispatch():
+    indices = torch.tensor([[[0]]], dtype=torch.int32).npu()
+    counts = torch.ones((1, 1), dtype=torch.int32).npu()
+    lengths = torch.tensor([0, 1], dtype=torch.int32)
+    actual = cann_ops_nn.union_sparse_gen(indices, counts, lengths, lengths, block_y=4)
+    expected = (
+        torch.tensor([[[0]]], dtype=torch.int32),
+        torch.tensor([[1]], dtype=torch.int32),
+        torch.tensor([[[1, 0, 0, 0]]], dtype=torch.int32),
+    )
+    for got, want in zip(actual, expected):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0)
+    assert torch._C._dispatch_has_kernel_for_dispatch_key(
+        "cann_ops_nn::union_sparse_gen_launch", "PrivateUse1"
+    )

@@ -11,6 +11,7 @@
 #define UNION_SPARSE_GEN_ARCH22_SIMD_H
 #include "kernel_operator.h"
 #include "../union_sparse_gen_tiling_data.h"
+#include "union_sparse_gen_membership_plan.h"
 
 namespace UnionSparseGenArch22 {
 using namespace AscendC;
@@ -20,10 +21,9 @@ constexpr int32_t kMaxRows = 32;
 constexpr int32_t kTableUnroll = 2;
 constexpr int32_t kAdaptiveVectorWidth = 512;
 // Measured work crossover: larger domains prefer sorting when its UB fits.
-constexpr int64_t kSmallMembershipDomainBlocks = 128;
-constexpr int64_t kMaxSort32Records = 32 * 255;
+using UnionSparseGenA2Plan::Execution;
 
-template <int32_t GroupWidth = 0, int32_t VectorWidth = 0>
+template <int32_t GroupWidth = 0, int32_t VectorWidth = 0, Execution Mode = Execution::Ordered>
 class UnionSparseGen {
 public:
     __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuQ, GM_ADDR cuKv, GM_ADDR usedQ,
@@ -53,7 +53,6 @@ public:
         hasQ_ = t.hasSeqUsedQ != 0;
         hasKv_ = t.hasSeqUsedKv != 0;
         hasCuKv_ = t.hasCuSqlenKv != 0;
-        extended_ = !t.isInputIdxSorted || t.residualBlockMode != 0;
         residual_ = t.residualBlockMode != 0;
         window_ = t.simdInputWindow;
         tile_ = t.simdTileBlocks;
@@ -85,14 +84,7 @@ public:
         vectorScratchOffset_ = -1;
     }
 
-    __aicore__ inline void Process()
-    {
-        if (extended_) {
-            ProcessGroups<true>();
-        } else {
-            ProcessGroups<false>();
-        }
-    }
+    __aicore__ inline void Process() { ProcessGroups<Mode != Execution::Ordered>(); }
     template <bool Extended>
     __aicore__ inline void ProcessGroups()
     {
@@ -638,15 +630,12 @@ private:
     }
     __attribute__((noinline)) __aicore__ void MergeMembership()
     {
-        const int64_t stride = (topK_ + (residual_ ? 1 : 0) + 31) / 32 * 32;
-        const int64_t scratchBytes = kVectorScratchBytes + 3 * kVectorLanes * 4;
-        // Bound stride before multiplying: even extreme legal storage strides
-        // must not overflow an unused sort-resource calculation.
-        const bool sortFits = stride <= kMaxSort32Records && Width() * stride <= kMaxSort32Records &&
-                              Width() * stride * 16 + scratchBytes <= algorithmBytes_;
-        if (sortFits && logicalBlocks_ > kSmallMembershipDomainBlocks) {
-            MergeUnsortedBatch(int32_t(stride));
-            return;
+        if constexpr (Mode == Execution::MembershipAdaptive) {
+            // Host proves full sort residency; request-local lengths stay dynamic.
+            if (logicalBlocks_ > UnionSparseGenA2Plan::kSmallMembershipDomainBlocks) {
+                MergeUnsortedBatch(int32_t(UnionSparseGenA2Plan::MembershipSortStride(topK_, residual_)));
+                return;
+            }
         }
         // Membership width follows the group width, not a model shape.
         if (Width() == 8) {
@@ -821,7 +810,7 @@ private:
     int64_t head_, qStart_, q0_, qLen_, kvLen_, logicalBlocks_, causal_, outputBase_, rank_;
     int64_t metaStart_, request_, requestGroup_, algorithmBytes_;
     int32_t rows_, window_, tile_, buffered_, slot_;
-    bool hasQ_, hasKv_, hasCuKv_, extended_, residual_, pending_[2], paddingReady_[2];
+    bool hasQ_, hasKv_, hasCuKv_, residual_, pending_[2], paddingReady_[2];
     int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[2 * kMaxRows];
     bool live_[kMaxRows];
     LocalTensor<uint32_t> stream_;

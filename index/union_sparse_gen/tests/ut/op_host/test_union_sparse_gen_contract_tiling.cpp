@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 #include <limits>
 #include "../../../op_host/union_sparse_gen_contract.h"
+#include "../../../op_kernel/arch22/union_sparse_gen_membership_plan.h"
 
 namespace {
 using namespace UnionSparseGenContract;
@@ -48,5 +49,30 @@ TEST(UnionSparseGenContract, ByteExtentsAreCheckedBeforeMultiplication)
     EXPECT_FALSE(OutputFits(1, maximum / 4 + 1, 1, 1));
     EXPECT_FALSE(OutputFits(1, 1, maximum / 4, 128));
     EXPECT_FALSE(OutputFits(1, -1, 128, 4));
+}
+TEST(UnionSparseGenA2Plan, FullSortBudgetIncludesRoundedRowsAndScratch)
+{
+    using namespace UnionSparseGenA2Plan;
+    // Tail changes K512 from 512 to544 padded records per query.
+    EXPECT_EQ(MembershipSortStride(512, 0), 512);
+    EXPECT_EQ(MembershipSortStride(512, 1), 544);
+    constexpr int64_t exact = 8 * 544 * 16 + kMembershipSortScratchBytes;
+    EXPECT_TRUE(MembershipSortFits(512, 8, 1, exact));
+    EXPECT_FALSE(MembershipSortFits(512, 8, 1, exact - 1));
+    EXPECT_TRUE(MembershipSortFits(513, 8, 0, exact));
+}
+
+TEST(UnionSparseGenA2Plan, SortRepeatLimitIsCheckedBeforeExtremeStrideArithmetic)
+{
+    using namespace UnionSparseGenA2Plan;
+    const int64_t maximum = std::numeric_limits<int64_t>::max();
+    EXPECT_FALSE(MembershipSortFits(maximum, 8, 1, maximum));
+    EXPECT_FALSE(MembershipSortFits(maximum / 8, 8, 0, maximum));
+    EXPECT_FALSE(MembershipSortFits(1024, 8, 1, maximum));
+    EXPECT_FALSE(MembershipSortFits(224, 32, 1, maximum));
+    EXPECT_TRUE(MembershipSortFits(224, 32, 0, maximum));
+    EXPECT_TRUE(MembershipSortFits(480, 16, 0, maximum));
+    EXPECT_FALSE(MembershipSortFits(480, 16, 1, maximum));
+    EXPECT_FALSE(MembershipSortFits(512, 0, 0, maximum));
 }
 } // namespace

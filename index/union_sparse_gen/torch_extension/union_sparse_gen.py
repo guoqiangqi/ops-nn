@@ -134,7 +134,9 @@ union_sparse_gen_builder = UnionSparseGenOpBuilder()
 union_sparse_gen_builder._ensure_initialized()
 
 
-@impl(get_as_library(), union_sparse_gen_builder.name, "PrivateUse1")
+# This loader remains available until the module registers its native backend.
+# The dedicated Meta implementation handles Fake calls without loading C++.
+@impl(get_as_library(), union_sparse_gen_builder.name, "CompositeExplicitAutograd")
 def union_sparse_gen_launch(
     sparse_idx,
     sparse_count,
@@ -154,6 +156,10 @@ def union_sparse_gen_launch(
     num_q_union_groups=0,
     max_logical_blocks=1,
 ):
+    torch._check(
+        sparse_idx.device.type in ("npu", "privateuseone"),
+        lambda: "sparse_idx must be an NPU tensor",
+    )
     return union_sparse_gen_builder.load().union_sparse_gen_launch(
         sparse_idx,
         sparse_count,
