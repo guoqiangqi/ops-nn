@@ -281,8 +281,15 @@ aclnnStatus aclnnGatherV3GetWorkspaceSize(const aclTensor* self, int64_t dim, co
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         // 调用l0算子GatherV2进行计算
-        auto gatherV2Result = l0op::GatherV2WithImplMode(selfContiguous, dim, indexContiguous, mode,
-                                                         uniqueExecutor.get(), batchDims);
+        // DOUBLE uses AICPU on non-Regbase platforms; implMode does not apply.
+        // GatherV2 propagates AICPU task creation failures to the caller.
+        const aclTensor* gatherV2Result = nullptr;
+        if (selfContiguous->GetDataType() == DataType::DT_DOUBLE) {
+            gatherV2Result = l0op::GatherV2(selfContiguous, dim, indexContiguous, uniqueExecutor.get(), batchDims);
+        } else {
+            gatherV2Result = l0op::GatherV2WithImplMode(selfContiguous, dim, indexContiguous, mode,
+                                                        uniqueExecutor.get(), batchDims);
+        }
         CHECK_RET(gatherV2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
