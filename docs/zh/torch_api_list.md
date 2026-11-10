@@ -34,21 +34,25 @@
 |[swiglu_group](../../activation/swiglu_group/docs/torchapi_swiglu_group.md)|SwiGLU分组激活算子，对输入张量按最后一维拆分为两部分，分别进行clamp和sigmoid操作后相乘，支持可选的权重和分组索引。|-|默认支持确定性计算|
 |[cla_gate_quant](../../activation/cla_gate_quant/docs/torchapi_cla_gate_quant.md)|融合CLA两路head-wise gate加权与MX动态块量化，支持FP8/FP4单轴或双轴量化输出。|-|默认支持确定性计算|
 |[cla_gate_backward](../../activation/cla_gate_backward/docs/torchapi_cla_gate_backward.md)|对应cla_gate_quant反向算子，不做梯度量化。|-|默认支持确定性计算|
-|[clipped_swiglu](../../activation/clipped_swiglu/docs/torchapi_clipped_swiglu.md)|带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算，输出SwiGlu的结果。|-|默认支持确定性计算|
+|[clipped_swiglu](../../activation/clipped_swiglu/docs/torchapi_clipped_swiglu.md)|带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。|默认支持确定性计算|默认支持确定性计算|
 |[clipped_swiglu_grad](../../activation/clipped_swiglu_grad/docs/torchapi_clipped_swiglu_grad.md)|ClippedSwiglu的反向梯度算子，根据上游梯度grad_y和前向输入x重算clamp mask与sigmoid，输出grad_x。|-|默认支持确定性计算|
-|[swiglu_group_backward](../../activation/swiglu_group_grad/docs/torchapi_swiglu_group_backward.md)|ClampedSwiglu激活函数的反向梯度算子，从上游梯度grad_output和前向输入x重算clamp mask与sigmoid，输出grad_x与可选grad_weight。|-|-|
+|[swiglu_group_backward](../../activation/swiglu_group_grad/docs/torchapi_swiglu_group_backward.md)|ClampedSwiglu激活函数的反向梯度算子，从上游梯度grad_output和前向输入x重算clamp mask与sigmoid，输出grad_x与可选grad_weight。|-|默认支持确定性计算|
 |[swiglu_group_quant](../../activation/swiglu_group_quant/docs/torchapi_swiglu_group_quant.md)|融合SwiGLU分组激活与量化的算子，在SwiGLU计算基础上支持FP8等多种量化模式输出。|-|默认支持确定性计算|
 |[swiglu_group_quant_with_dual_axis](../../activation/swiglu_group_quant_with_dual_axis/docs/torchapi_swiglu_group_quant_with_dual_axis.md)|融合ClippedSwiGLU与两个方向的MX量化，支持可选分组、权重和激活原值输出。|-|默认支持确定性计算|
 |[rms_norm_dynamic_quant](../../norm/rms_norm_dynamic_quant/docs/torchapi_rms_norm_dynamic_quant.md)|融合RMS Normalization与INT8动态量化，输出量化后的张量及缩放因子。|默认支持确定性计算|-|
 |[swiglu_backward_group_quant_with_dual_axis](../../activation/swiglu_backward_group_quant_with_dual_axis/docs/torchapi_swiglu_backward_group_quant_with_dual_axis.md)|融合带Clamp和weight的SwiGLU反向计算与双轴动态MX量化，支持group场景和FP8 E4M3FN/E5M2输出。|-|默认确定性实现|
 |[grouped_dynamic_mx_quant_with_dual_axis](../../quant/grouped_dynamic_mx_quant_with_dual_axis/docs/torchapi_grouped_dynamic_mx_quant_with_dual_axis.md)|根据`group_index`描述的行分组，对二维输入`x`同时沿最后一维和倒数第二维进行动态MX量化，输出两个方向的FP8量化结果及对应的FLOAT8_E8M0缩放因子。|-|默认确定性实现|
-|[quant_matmul_activation_quant](../../matmul/quant_matmul_activation_quant/docs/torchapi_quant_matmul_activation_quant.md)| 融合量化的矩阵乘、激活以及动态量化计算，weight仅支持NZ格式。 |-|默认支持确定性计算|
+|[quant_matmul_activation_quant](../../matmul/quant_matmul_activation_quant/docs/torchapi_quant_matmul_activation_quant.md)| 融合量化矩阵乘、GELU/SwiGLU/SiLU激活及动态MX量化，weight支持ND和NZ格式。 |-|默认支持确定性计算|
 |[flat_quant](../../matmul/flat_quant/docs/torchapi_flat_quant.md)| 为矩阵x依次进行两次克罗内克积小矩阵乘法，然后针对矩阵乘的结果进行量化处理。 |默认支持确定性计算|默认支持确定性计算|
+|[rotate_quant](../../matmul/rotate_quant/docs/torchapi_rotate_quant.md)| 对输入按最后一维分段进行旋转矩阵乘和量化，Ascend 950 支持按 M 轴分组选择不同的旋转矩阵。 |默认支持确定性计算|默认支持确定性计算|
 |[matmul_emu_split_weight](../../matmul/matmul_emu_split_weight/docs/torchapi_matmul_emu_split_weight.md)| 使用双路BF16 GEMM融合模拟FP32精度矩阵乘法。离线将FP32权重拆分为高位BF16与低位残差BF16，推理阶段执行两次BF16 GEMM并做线性组合，激活值全程保持BF16，两路矩阵乘均运行在Cube上。 |默认支持确定性计算|默认支持确定性计算|
 |[cross_entropy_sum_exp_and_index_logit](../../loss/cross_entropy_sum_exp_and_index_logit/docs/torchapi_cross_entropy_sum_exp_and_index_logit.md)| 面向vocab并行（Tensor Parallel）场景的CrossEntropy本地计算融合算子。|-| 默认确定性实现 |
+|[inplace_cross_entropy_sum_exp_and_index_logit](../../loss/inplace_cross_entropy_sum_exp_and_index_logit/docs/torchapi_inplace_cross_entropy_sum_exp_and_index_logit.md)| 面向vocab并行（Tensor Parallel）场景的CrossEntropy本地计算融合算子（原地更新版）。|-| 默认确定性实现 |
 |[mx_to_block_mx_quant](../../quant/mx_to_block_mx_quant/docs/torchapi_mx_to_block_mx_quant.md)| 将调用 npu_dynamic_mx_quant 量化得到的 FLOAT4 的 Tensor 结合 FLOAT8_E8M0 缩放系数，转换为 FLOAT8 分块量化格式，同时输出 -1 轴和 -2 轴方向的量化尺度。|-| 默认确定性实现 |
 |[dequant_situ_quant](../../quant/dequant_situ_quant/docs/torchapi_dequant_situ_quant.md)|在Situ激活函数前后添加dequant和quant操作，实现x的DequantSituQuant计算。|默认支持确定性计算|-|
 |[situ_mx_quant](../../quant/situ_mx_quant/docs/torchapi_situ_mx_quant.md)|将Situ激活函数与动态MX量化融合，实现x的SituMxQuant计算，支持FP8量化输出。|-|默认支持确定性计算|
 |[fused_matmul](../../matmul/fused_mat_mul/docs/torchapi_fused_matmul.md)|矩阵乘与通用向量计算融合。|-|默认支持确定性计算|
+|[confidence_head_fused](../../matmul/confidence_head_fused/docs/torchapi_confidence_head_fused.md)|将hidden与可选markov_emb逻辑拼接后做矩阵向量乘，融合逐行bias、温度缩放、可选截断与Sigmoid，输出FP32置信度。|-|默认支持确定性计算|
 |[transpose_quant_batch_mat_mul](../../matmul/transpose_quant_batch_mat_mul/docs/torchapi_transpose_quant_batch_mat_mul.md)|完成张量x1与x2的量化矩阵乘计算，支持MX（MXFP8/MXFP4）、FP8（K-C，FLOAT8_E5M2/E4M3FN+float32 scale）与HIFP8（HIFLOAT8+uint64 scale）三种量化模式，输出FLOAT16/BFLOAT16结果。|-|默认支持确定性计算|
+|[transpose_batch_mat_mul](../../matmul/transpose_batch_mat_mul/docs/torchapi_transpose_batch_mat_mul.md)|完成三维张量x1与x2的矩阵乘计算，支持perm转置、batch_split_factor切分以及FLOAT16+scale的INT8量化输出。|默认支持确定性计算|默认支持确定性计算|
 |[gemm_syrk](../../matmul/gemm_syrk/docs/torchapi_gemm_syrk.md)|对称秩k更新：计算α乘以A与A转置的乘积，再与β和input C的乘积求和，原地更新对称矩阵C。|-|默认支持确定性计算|

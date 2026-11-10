@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -62,6 +63,48 @@ protected:
 
     static void TearDownTestCase() { std::cout << "LayerNormGradTiling TearDown" << std::endl; }
 };
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
 
 TEST_F(LayerNormGradTiling, layer_norm_grad_tiling_000)
 {
@@ -1690,3 +1733,5 @@ TEST_F(LayerNormGradTiling, layer_norm_grad_transpose_regbase_gamma_beta_not_cap
         EXPECT_EQ(tiling_buf[i], 0) << "tiling data polluted at byte " << i;
     }
 }
+
+// namespace error_message

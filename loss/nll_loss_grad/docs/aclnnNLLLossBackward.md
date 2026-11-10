@@ -1,7 +1,5 @@
 # aclnnNLLLossBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/nll_loss_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->

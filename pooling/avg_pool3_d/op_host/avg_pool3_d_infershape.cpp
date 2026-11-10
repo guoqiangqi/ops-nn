@@ -18,6 +18,7 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 #include <algorithm>
 
 namespace {
@@ -54,6 +55,8 @@ constexpr size_t kWDimDHWCNIdx = 2;
 constexpr size_t kDDimNCDHWIdx = 2;
 constexpr size_t kHDimNCDHWIdx = 3;
 constexpr size_t kWDimNCDHWIdx = 4;
+
+constexpr int64_t kUnknownDim = -1;
 
 using gert::InferShapeContext;
 } // namespace
@@ -104,7 +107,10 @@ static bool GetConv3DXShape(const InferShapeContext* context, size_t x_idx, Form
                             Conv3DInputShapesForAvgPool3d& shapes)
 {
     const auto x_shape = context->GetInputShape(x_idx);
-    OP_LOGE_IF(x_shape == nullptr, false, context->GetNodeName(), "failed to get x shape.");
+    OP_CHECK_IF(
+        x_shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x", "required input x shape is missing"),
+        return false);
     if (x_shape->GetDimNum() != kConv3dInputSizeLimit) {
         OP_LOGE_FOR_INVALID_SHAPEDIM("AvgPool3D", "X", std::to_string(x_shape->GetDimNum()).c_str(), "5");
         return false;
@@ -154,9 +160,17 @@ static bool GetConv3DPads(const InferShapeContext* context, const Conv3DInputSha
                           size_t pads_idx, size_t padding_idx, Conv3DAttrsForAvgPool3d& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
-    OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
+    OP_CHECK_IF(runtime_attrs == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              "runtime_attrs is null; shape/type inference cannot continue"})),
+                return false);
     const auto pads_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(pads_idx);
-    OP_LOGE_IF(pads_list == nullptr, false, context->GetNodeName(), "failed to get pads attrs");
+    OP_CHECK_IF(
+        pads_list == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "pads", "required parameter pads is missing"),
+        return false);
     if (pads_list->GetSize() != LEN_6 and pads_list->GetSize() != LEN_3 and pads_list->GetSize() != LEN_1) {
         OP_LOGE_FOR_INVALID_LISTSIZE("AvgPool3D", "Size of pads", std::to_string(pads_list->GetSize()).c_str(),
                                      "[6, 3, 1]");
@@ -210,10 +224,18 @@ static bool GetStridesForAvgPool3D(const InferShapeContext* context, ge::Format 
                                    Conv3DAttrsForAvgPool3d& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
-    OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
+    OP_CHECK_IF(runtime_attrs == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              "runtime_attrs is null; shape/type inference cannot continue"})),
+                return false);
 
     const auto strides_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(kAvgPool3DStridesIdx);
-    OP_LOGE_IF(strides_list == nullptr, false, context->GetNodeName(), "failed to get strides attrs");
+    OP_CHECK_IF(strides_list == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "strides",
+                                                         "required parameter strides is missing"),
+                return false);
     const auto strides_list_data = static_cast<const int64_t*>(strides_list->GetData());
 
     if (strides_list->GetSize() == 1) {
@@ -256,10 +278,24 @@ static bool GetStridesForAvgPool3D(const InferShapeContext* context, ge::Format 
 static bool GetKSize(const InferShapeContext* context, ge::Format x_format, Conv3DInputShapesForAvgPool3d& shapes)
 {
     const auto runtime_attrs = context->GetAttrs();
-    OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
+    OP_CHECK_IF(runtime_attrs == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              "runtime_attrs is null; shape/type inference cannot continue"})),
+                return false);
 
     const auto ksize_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(kAvgPool3DKSizeIdx);
-    OP_LOGE_IF(ksize_list == nullptr, false, context->GetNodeName(), "failed to get ksize attrs");
+    OP_CHECK_IF(ksize_list == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "ksize",
+                                                         "required parameter ksize is missing"),
+                return false);
+    if (ksize_list->GetSize() != LEN_1 && ksize_list->GetSize() != kDHWSizeLimit &&
+        ksize_list->GetSize() != kConv3dInputSizeLimit) {
+        OP_LOGE_FOR_INVALID_LISTSIZE("AvgPool3D", "Size of ksize", std::to_string(ksize_list->GetSize()).c_str(),
+                                     "[1, 3, 5]");
+        return false;
+    }
     const auto ksize_list_data = static_cast<const int64_t*>(ksize_list->GetData());
 
     if (ksize_list->GetSize() == 1) {
@@ -288,33 +324,41 @@ static bool GetKSize(const InferShapeContext* context, ge::Format x_format, Conv
         }
     }
 
+    if (shapes.kd == 0 || shapes.kh == 0 || shapes.kw == 0) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            "AvgPool3D", "kd, kh, kw",
+            (std::to_string(shapes.kd) + ", " + std::to_string(shapes.kh) + ", " + std::to_string(shapes.kw)).c_str(),
+            "kd, kh, kw must be > 0, cannot be 0");
+        return false;
+    }
+
     return true;
+}
+
+static int64_t CalcAvgPool3DOutDim(int64_t inDim, int64_t padFront, int64_t padBack, int64_t kernel, int64_t stride,
+                                   bool ceilMode)
+{
+    if (inDim == kUnknownDim) {
+        return kUnknownDim;
+    }
+    int64_t outDim = 0;
+    if (ceilMode) {
+        outDim = (inDim + padFront + padBack - kernel + stride - 1) / stride + 1;
+        if ((outDim - 1) * stride >= inDim + padFront) {
+            outDim--;
+        }
+    } else {
+        outDim = (inDim + padFront + padBack - kernel) / stride + 1;
+    }
+    return outDim;
 }
 
 static bool CalcAvgPool3DOutputShape(const char* op_name, const Conv3DInputShapesForAvgPool3d& shapes,
                                      const Conv3DAttrsForAvgPool3d& attrs, ge::Format y_format, gert::Shape* y_shape)
 {
-    int64_t outd = 0;
-    int64_t outh = 0;
-    int64_t outw = 0;
-    if (attrs.ceil_mode) {
-        outd = (shapes.id + attrs.padf + attrs.padb - shapes.kd + attrs.strd - 1) / attrs.strd + 1;
-        outh = (shapes.ih + attrs.padu + attrs.padd - shapes.kh + attrs.strh - 1) / attrs.strh + 1;
-        outw = (shapes.iw + attrs.padl + attrs.padr - shapes.kw + attrs.strw - 1) / attrs.strw + 1;
-        if ((outd - 1) * attrs.strd >= shapes.id + attrs.padf) {
-            outd--;
-        }
-        if ((outh - 1) * attrs.strh >= shapes.ih + attrs.padu) {
-            outh--;
-        }
-        if ((outw - 1) * attrs.strw >= shapes.iw + attrs.padl) {
-            outw--;
-        }
-    } else {
-        outd = (shapes.id + attrs.padf + attrs.padb - shapes.kd) / attrs.strd + 1;
-        outh = (shapes.ih + attrs.padu + attrs.padd - shapes.kh) / attrs.strh + 1;
-        outw = (shapes.iw + attrs.padl + attrs.padr - shapes.kw) / attrs.strw + 1;
-    }
+    int64_t outd = CalcAvgPool3DOutDim(shapes.id, attrs.padf, attrs.padb, shapes.kd, attrs.strd, attrs.ceil_mode);
+    int64_t outh = CalcAvgPool3DOutDim(shapes.ih, attrs.padu, attrs.padd, shapes.kh, attrs.strh, attrs.ceil_mode);
+    int64_t outw = CalcAvgPool3DOutDim(shapes.iw, attrs.padl, attrs.padr, shapes.kw, attrs.strw, attrs.ceil_mode);
 
     y_shape->SetDimNum(0);
     if (y_format == ge::FORMAT_NCDHW) {
@@ -348,25 +392,54 @@ static bool CalcAvgPool3DOutputShape(const char* op_name, const Conv3DInputShape
 static ge::graphStatus InferShapeForAvgPool3D(InferShapeContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("AvgPool3D", "context is null");
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{"AvgPool3D", "context is null"}));
         return ge::GRAPH_FAILED;
     }
     const auto op_name = context->GetNodeName() == nullptr ? "AvgPool3D" : context->GetNodeName();
 
     const auto runtime_attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, runtime_attrs);
+    OP_CHECK_IF(runtime_attrs == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              "runtime_attrs is null; shape/type inference cannot continue"})),
+                return ge::GRAPH_FAILED);
     const auto ceil_mode = runtime_attrs->GetAttrPointer<bool>(kAvgPool3DCeilModeIdx);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
+    OP_CHECK_IF(ceil_mode == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "ceil_mode",
+                                                         "required parameter ceil_mode is missing"),
+                return ge::GRAPH_FAILED);
 
     const auto x_desc = context->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, x_desc);
+    OP_CHECK_IF(
+        x_desc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x", "required input x descriptor is missing"),
+        return ge::GRAPH_FAILED);
     const auto x_format = x_desc->GetOriginFormat();
 
     const auto y_shape = context->GetOutputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+    OP_CHECK_IF(
+        y_shape == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(),
+                                                            "y_shape is null; shape/type inference cannot continue"})),
+        return ge::GRAPH_FAILED);
+
+    const auto x_shape = context->GetInputShape(0);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    if (Ops::Base::IsUnknownRank(*x_shape)) {
+        Ops::Base::SetUnknownRank(*y_shape);
+        return ge::GRAPH_SUCCESS;
+    }
 
     const auto y_desc = context->GetOutputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, y_desc);
+    OP_CHECK_IF(
+        y_desc == nullptr,
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{context->GetNodeName(), "y_desc is null; shape/type inference cannot continue"})),
+        return ge::GRAPH_FAILED);
     const auto y_format = y_desc->GetOriginFormat();
 
     Conv3DInputShapesForAvgPool3d shapes;
@@ -380,7 +453,7 @@ static ge::graphStatus InferShapeForAvgPool3D(InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_LOGE(op_name, "failed to infer shape for AvgPool3D");
+    OP_LOGE_WITHOUT_REPORT(op_name, "failed to infer shape for AvgPool3D");
     return ge::GRAPH_FAILED;
 }
 

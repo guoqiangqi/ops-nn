@@ -18,6 +18,7 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 using namespace optiling;
@@ -92,7 +93,9 @@ bool CheckBatchDav3510(const MatMulV3Args& args)
 using CheckBatchFunc = bool (*)(const MatMulV3Args&);
 
 const static std::map<NpuArch, CheckBatchFunc> CheckBatchFuncMap = {
-    {NpuArch::DAV_3510, CheckBatchDav3510},
+    {Ops::Base::DAV_3510, CheckBatchDav3510},
+    {NpuArch::DAV_9201, CheckBatchDav3510},
+    {NpuArch::DAV_9202, CheckBatchDav3510},
 };
 } // namespace
 
@@ -100,6 +103,8 @@ namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_3510, BASIC_ASWT_INHERITED_FROM_MMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_9201, BASIC_ASWT_INHERITED_FROM_MMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_9202, BASIC_ASWT_INHERITED_FROM_MMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_RESV, BASIC_ASWT_INHERITED_FROM_MMV3);
 
 bool FusedMatMulAswBasicApiTiling::CheckBatch() const
@@ -122,8 +127,7 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
-    const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
-    if (opType == "add" || opType == "mul" || isGeluOp) {
+    if (opType == "add" || opType == "mul" || IsGeluOpType(opType) || opType == "sigmoid") {
         // AIV epilogue ops require one AIC paired with two AIVs.
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
             OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
@@ -173,7 +177,7 @@ void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling(string opType)
         return;
     }
 
-    // Small-N GELU keeps N in one aligned tile and stretches M to improve AIC utilization.
+    // Keep N in one aligned tile and stretch M to improve AIC utilization.
     runInfo_.baseM = tmpBaseM;
     runInfo_.baseN = tmpBaseN;
     runInfo_.dbL0C = DB_SIZE;
@@ -236,21 +240,24 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
-    if (isGeluOp) {
-        // AIV epilogue ops share ASWT tiling, but use different kernel epilogues.
+    if (IsGeluOpType(opType)) {
         OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),
                         return ge::GRAPH_FAILED);
-        if (isGeluOp) {
-            if (IsSmallNShape(args_, opType)) {
-                // For small-N GELU, increase baseM to reduce data movement bound.
-                AdjustSmallNTiling(opType);
-            }
-            // gelu 暂时只支持Basic模板
-            fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
-            l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+        if (IsSmallNShape(args_, opType)) {
+            AdjustSmallNTiling(opType);
         }
+        fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+        UpdateAswDepth();
+        return ge::GRAPH_SUCCESS;
+    }
+    if (opType == "sigmoid") {
+        OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
+                        CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed for FusedMatMul sigmoid."),
+                        return ge::GRAPH_FAILED);
+        fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+        l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
     }
@@ -264,6 +271,16 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
         AdjustSmallNTiling(opType);
         UpdateBFullLoadDepth();
     }
+    // add/mul融合需AIV参与, OTF模板无AIV流水: 重映射1V2.
+    if (IsAddMulOpType(opType) && fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD &&
+        l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY && !isSplitK_) {
+        // 重映射1V2并统一FP32累加器+splitM双AIV(B16累加器+DUAL_DST_SPLIT_M存在设备侧缺口):
+        // INNER保留attr原值(默认1=高性能): 累加器类型由kernel组装侧按1V2组合强制FP32,
+        // 融合域随用户语义——ip=1时融合前acc先舍回输出dtype, 恢复legacy bf16累加精度
+        // (ip=0显式高精度保持FP32域融合); 仅流水升1V2, 不改变融合精度行为.
+        l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
+        runInfo_.splitM = true;
+    }
     return status;
 }
 uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
@@ -272,21 +289,21 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "gelu_erf" || opType == "gelu_tanh") {
-        // GELU Basic fallback uses no full load and ON_THE_FLY.
-        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-            .SetModel(MatMulV3Model::BASIC)
-            .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
-            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-            .GetTilingKey();
+    const char* opTypePtr = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    std::string opType = opTypePtr == nullptr ? "" : opTypePtr;
+    // relu/empty(主线)与add/mul(本分支)同切TENSOR_LEVEL; add/mul无需平台判断.
+    MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
+    if ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+        apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
+    } else if (IsAddMulOpType(opType) && !isSplitK_) {
+        // splitK的add/mul保持BASIC(remap也排除了splitK; TENSOR侧无splitK处理).
+        apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
         .SetL0C2Out(l0C2Out_)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel)
         .GetTilingKey();
 }
 
@@ -301,11 +318,11 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()
         return ge::GRAPH_SUCCESS;
     }
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((opType == "gelu_erf" || opType == "gelu_tanh") && IsSmallNShape(args_, opType)) {
+    if (IsGeluOpType(opType) && IsSmallNShape(args_, opType)) {
         size_t* workspaces = context_->GetWorkspaceSizes(1);
         OP_TILING_CHECK(workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"),
                         return ge::GRAPH_FAILED);
-        // Kernel indexes the GELU GM workspace with the output matrix offset, so reserve the full output area.
+        // The CMCT GELU kernel indexes GM workspace with the output matrix offset.
         workspaces[0] += static_cast<size_t>(args_.mValue * args_.nValue * DATA_SIZE_FP32);
     }
     return ge::GRAPH_SUCCESS;
