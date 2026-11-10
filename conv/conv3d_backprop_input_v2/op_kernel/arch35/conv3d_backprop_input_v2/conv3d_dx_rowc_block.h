@@ -149,6 +149,12 @@ protected:
         }
     }
 
+    __aicore__ inline void ProcessForUnUsedCore()
+    {
+        CrossCoreWaitVecTrans();
+        this->dedx_.End();
+    }
+
     __aicore__ inline void CalBasicBlockCnt()
     {
         const auto* tiling = this->tiling_;
