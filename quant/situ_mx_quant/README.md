@@ -46,10 +46,12 @@
      $$
 
      $$
-     y = cast\_to\_fp8(situOut / y\_scale)
+     y = cast\_to\_dst\_type(situOut / y\_scale)
      $$
 
 ## 参数说明
+
+下表描述图模式算子合同（dst_type默认40）；aclnn接口仅支持FLOAT8_E4M3FN和FLOAT8_E5M2两种输出类型，其接口文档标注dstType默认36。
 
 <table style="undefined;table-layout: fixed; width: 951px"><colgroup>
   <col style="width: 121px">
@@ -105,7 +107,7 @@
     <tr>
       <td>dst_type</td>
       <td>属性</td>
-      <td>表示输出y的数据类型，对应公式中cast_to_fp8的目标类型：36=FLOAT8_E4M3FN，35=FLOAT8_E5M2。默认36。</td>
+      <td>表示输出y的数据类型：40=FLOAT4_E2M1，41=FLOAT4_E1M2，36=FLOAT8_E4M3FN，35=FLOAT8_E5M2。默认40。</td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -120,7 +122,7 @@
       <td>y</td>
       <td>输出</td>
       <td>量化后的输出，公式中的y。</td>
-      <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -137,8 +139,8 @@
 - x的最后一维需要是2的倍数。
 - x的维数必须大于等于1维。
 - axis当前仅支持-1（尾轴量化）。
-- dst_type支持36（FLOAT8_E4M3FN）或35（FLOAT8_E5M2）。
-- round_mode必须为"rint"。
+- 图模式dst_type支持40（FLOAT4_E2M1）、41（FLOAT4_E1M2）、36（FLOAT8_E4M3FN）或35（FLOAT8_E5M2）；FP8输出的round_mode必须为"rint"，FP4输出支持"rint"、"round"或"floor"。
+- aclnn接口dstType仅支持36（FLOAT8_E4M3FN）或35（FLOAT8_E5M2），roundModeOptional仅支持"rint"。
 - y的数据类型必须与dst_type匹配，y_scale的数据类型必须为FLOAT8_E8M0。
 - y、y_scale的shape需要与推导结果一致（见参数说明）。
 - 关于y_scale的shape约束说明如下：

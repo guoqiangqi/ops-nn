@@ -48,10 +48,12 @@ English | [简体中文](./README.md)
      $$
 
      $$
-     y = cast\_to\_fp8(situOut / y\_scale)
+     y = cast\_to\_dst\_type(situOut / y\_scale)
      $$
 
 ## Parameters
+
+The table below describes the graph-mode operator contract (default dst_type: 40). The aclnn interface supports only FLOAT8_E4M3FN and FLOAT8_E5M2; its API documentation lists a default dstType of 36.
 
 <table style="undefined;table-layout: fixed; width: 951px"><colgroup>
   <col style="width: 121px">
@@ -107,7 +109,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>dst_type</td>
       <td>Attribute</td>
-      <td>Denotes the data type of output y, corresponding to the target type of cast_to_fp8 in the formula: 36=FLOAT8_E4M3FN and 35=FLOAT8_E5M2. The default value is 36.</td>
+      <td>Denotes the data type of output y: 40=FLOAT4_E2M1, 41=FLOAT4_E1M2, 36=FLOAT8_E4M3FN, and 35=FLOAT8_E5M2. The default value is 40.</td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -122,7 +124,7 @@ English | [简体中文](./README.md)
       <td>y</td>
       <td>Output</td>
       <td>Quantized output, corresponding to y in the formula.</td>
-      <td>FLOAT8_E4M3FN, FLOAT8_E5M2</td>
+      <td>FLOAT4_E2M1, FLOAT4_E1M2, FLOAT8_E4M3FN, FLOAT8_E5M2</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -139,8 +141,8 @@ English | [简体中文](./README.md)
 - The last dimension of x must be a multiple of 2.
 - x must have at least 1 dimension.
 - axis currently supports only -1 (tail-axis quantization).
-- dst_type supports 36 (FLOAT8_E4M3FN) or 35 (FLOAT8_E5M2).
-- round_mode must be "rint".
+- In graph mode, dst_type supports 40 (FLOAT4_E2M1), 41 (FLOAT4_E1M2), 36 (FLOAT8_E4M3FN), or 35 (FLOAT8_E5M2); FP4 outputs support round_mode "rint", "round", or "floor", while FP8 outputs support only "rint".
+- The aclnn interface supports only dstType 36 (FLOAT8_E4M3FN) or 35 (FLOAT8_E5M2), and roundModeOptional supports only "rint".
 - The data type of y must match dst_type, and the data type of y_scale must be FLOAT8_E8M0.
 - The shapes of y and y_scale must be consistent with the derived results (see the Parameters section).
 - The shape constraints of y_scale are as follows:
