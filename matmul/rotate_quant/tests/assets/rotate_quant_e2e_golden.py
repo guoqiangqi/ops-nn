@@ -50,7 +50,7 @@ def _unpack_fp4(value):
     """Decode the public uint8 FP4 carrier without numerically converting its bytes."""
     packed = _as_numpy(value)
     if packed.dtype != np.dtype(np.uint8):
-        raise ValueError("Packed FP4 output must have dtype uint8")
+        raise ValueError("Packed FP4 output dtype must equal uint8")
     codes = np.empty(packed.shape[:-1] + (packed.shape[-1] * 2,), dtype=np.uint8)
     codes[..., 0::2] = packed & 0x0F
     codes[..., 1::2] = packed >> 4
