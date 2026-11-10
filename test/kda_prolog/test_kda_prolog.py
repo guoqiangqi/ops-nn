@@ -55,7 +55,8 @@ def make_inputs(batch, sequence, heads, hidden=7168, *, lengths=None, seed=20261
     gen = torch.Generator().manual_seed(seed)
     def rand(shape, scale=1.0, dtype=torch.bfloat16):
         return (torch.randn(shape, generator=gen) * scale).to(dtype)
-    x_shape = (batch, sequence, hidden) if lengths is None else (sum(lengths), hidden)
+    lengths = (sequence,) * batch if lengths is None else lengths
+    x_shape = (sum(lengths), hidden)
     return Inputs(
         x=rand(x_shape), qkv=rand((hidden, 3 * heads * D), hidden**-0.5),
         fa=rand((hidden, D), hidden**-0.5), fb=rand((D, heads * D), D**-0.5),
@@ -65,7 +66,7 @@ def make_inputs(batch, sequence, heads, hidden=7168, *, lengths=None, seed=20261
         bias=rand((heads, D), .2, torch.float32),
         indices=torch.arange(1, batch + 1, dtype=torch.int32),
         initial=torch.full((batch,), int(initial), dtype=torch.int32),
-        cu=None if lengths is None else torch.tensor([0, *torch.tensor(lengths).cumsum(0).tolist()], dtype=torch.int32))
+        cu=torch.tensor([0, *torch.tensor(lengths).cumsum(0).tolist()], dtype=torch.int32))
 
 
 def reference(inputs):
@@ -89,14 +90,14 @@ def reference(inputs):
         if not length:
             continue
         slot = int(a.indices[request])
-        history = a.state[slot, :3] if a.initial[request] else torch.zeros_like(a.state[slot, :3])
+        history = a.state[slot, :3] if slot > 0 and a.initial[request] else torch.zeros_like(a.state[slot, :3])
         padded = torch.cat((history, raw[begin:end])).float()
         accumulator = padded[0:length] * a.weight[0].float()
         for tap in range(1, 4):
             accumulator = accumulator + padded[tap:tap + length] * a.weight[tap].float()
         result[begin:end] = F.silu(accumulator).to(torch.bfloat16)
-        saved_rows = min(state.shape[1], padded.shape[0])
-        state[slot, -saved_rows:] = padded[-saved_rows:].to(torch.bfloat16)
+        if slot > 0:
+            state[slot, :3] = padded[-3:].to(torch.bfloat16)
         for chunk in range(begin, end, a.chunk_size):
             stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)
@@ -107,15 +108,12 @@ def reference(inputs):
     return q.reshape(shape), k.reshape(shape), v.reshape(shape), g.reshape(shape), beta.reshape(shape[:-1]), state
 
 
-def call(inputs, metadata=None):
+def call(inputs, metadata=None, **kwargs):
     module = load_sample('kda_prolog/kda_prolog.py')
-    meta_module = load_sample('kda_prolog/kda_prolog_metadata.py')
-    if metadata is None:
-        metadata = meta_module.kda_prolog_metadata(inputs.x, inputs.qkv, inputs.state,
-            inputs.cu, inputs.indices, inputs.initial, chunk_size=inputs.chunk_size)
-    return module.kda_prolog(inputs.x, inputs.qkv, inputs.fa, inputs.fb, inputs.beta,
-        inputs.weight, inputs.state, inputs.A_log, inputs.bias, inputs.lower_bound,
-        metadata, inputs.cu, scale=inputs.scale, chunk_size=inputs.chunk_size)
+    return module.kda_prolog(inputs.x, inputs.qkv, inputs.weight, inputs.fa, inputs.fb, inputs.beta,
+        inputs.state, inputs.A_log, inputs.bias, inputs.indices, inputs.cu,
+        initial_state_mode=inputs.initial, lower_bound=inputs.lower_bound,
+        metadata=metadata, scale=inputs.scale, chunk_size=inputs.chunk_size, **kwargs)
 
 
 @pytest.mark.parametrize('sequence,heads,hidden', [(33, 2, 7168), (129, 3, 7168), (257, 12, 7168)])
@@ -151,6 +149,8 @@ def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, len
         pytest.skip('Ascend NPU is unavailable')
     cpu = make_inputs(batch, sequence, heads, lengths=lengths, initial=initial)
     cpu.chunk_size = chunk_size
+    if batch == 3:
+        cpu.indices[:2] = 0
     cpu.scale = 0.0625 if chunk_size == 64 else None
     expected = reference(cpu)
     actual = call(cpu.to('npu'))
@@ -163,7 +163,7 @@ def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, len
 
 @pytest.mark.parametrize('sequence,cache_length', [(1, 5), (2, 11), (7, 11), (129, 5)])
 @pytest.mark.parametrize('initial', [False, True])
-def test_prolog_updates_native_conv_cache_window(sequence, cache_length, initial):
+def test_prolog_preserves_reserved_conv_cache_rows(sequence, cache_length, initial):
     pytest.importorskip('torch_npu')
     inputs = make_inputs(1, sequence, 3, initial=initial, cache_length=cache_length)
     golden = reference(inputs)
@@ -171,6 +171,8 @@ def test_prolog_updates_native_conv_cache_window(sequence, cache_length, initial
     torch.npu.synchronize()
     for observed, expected in zip(actual, golden):
         torch.testing.assert_close(observed.cpu().float(), expected.float(), atol=TOL, rtol=TOL)
+    assert torch.equal(actual[-1].cpu()[:, 3:], inputs.state[:, 3:])
+    assert torch.equal(actual[-1].cpu()[0], inputs.state[0])
 
 
 @pytest.mark.parametrize('hidden,heads', [(7168, 12), (7168, 5), (7168, 24)])
@@ -194,7 +196,7 @@ def test_prolog_multiple_k_panels_and_stream_quota(hidden, heads):
         torch.npu.reset_stream_limit(stream)
 
 
-@pytest.mark.parametrize('invalid', ['length', 'duplicate_cache', 'initial_flag', 'chunk_size'])
+@pytest.mark.parametrize('invalid', ['length', 'duplicate_cache', 'initial_flag', 'chunk_size', 'prefix', 'raw_weight', 'rms_eps', 'layout'])
 def test_invalid_device_metadata_guards_conv_cache(invalid):
     pytest.importorskip('torch_npu')
     cpu = make_inputs(2, 0, 3, lengths=(63, 65))
@@ -205,9 +207,23 @@ def test_invalid_device_metadata_guards_conv_cache(invalid):
     elif invalid == 'initial_flag':
         cpu.initial[0] = 2
     inputs = cpu.to('npu')
+    if invalid in ('prefix', 'raw_weight', 'rms_eps', 'layout'):
+        kwargs = {}
+        if invalid == 'prefix':
+            kwargs['conv_prefix_hidden'] = torch.zeros((2, 3, 7168), dtype=torch.bfloat16, device='npu')
+        elif invalid == 'raw_weight':
+            inputs.weight = inputs.weight.T.contiguous().unsqueeze(1)
+        elif invalid == 'rms_eps':
+            kwargs['rms_eps'] = 1e-5
+        else:
+            kwargs['layout'] = 'BSND'
+        with pytest.raises(ValueError if invalid == 'layout' else NotImplementedError):
+            call(inputs, **kwargs)
+        assert torch.equal(inputs.state.cpu(), cpu.state)
+        return
     metadata_module = load_sample('kda_prolog/kda_prolog_metadata.py')
     metadata = metadata_module.kda_prolog_metadata(inputs.x, inputs.qkv, inputs.state,
-        inputs.cu, inputs.indices, inputs.initial, chunk_size=inputs.chunk_size)
+        inputs.indices, inputs.cu, inputs.initial, chunk_size=inputs.chunk_size)
     if invalid == 'chunk_size':
         metadata[metadata_module.HEADER_CHUNK_SIZE] = 128
     call(inputs, metadata)

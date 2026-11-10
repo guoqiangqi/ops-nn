@@ -75,6 +75,7 @@ from .kda_prolog_metadata import (
     STATUS_OK,
     TASK_WORDS,
     device_core_count,
+    kda_prolog_metadata,
 )
 
 N_TILE = 256
@@ -383,15 +384,6 @@ def run_main(x, qkv_weight, fb_weight, conv_weight, conv, fa_gm, history_gm,
         if head < heads:
             mem_copy(vector.bias, dt_bias[head:head + 1, 0:HEAD_DIM].flatten())
             mem_copy(vector.alpha, A_log[head:head + 1,])
-        # Native Prefill fills only the available suffix of a long cache window.
-        if first_tile == 0 and length < cache_length and head < heads:
-            prefix_end = cache_length - length
-            prefix_start = max(0, prefix_end - HALO_ROWS)
-            history_start = HALO_ROWS - (prefix_end - prefix_start)
-            for group in range_constexpr(3):
-                column = (group * heads + head) * HEAD_DIM
-                mem_copy(state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[prefix_start:prefix_end, column:column + HEAD_DIM],
-                    vector.history[group * HALO_ROWS + history_start:(group + 1) * HALO_ROWS, 0:HEAD_DIM])
         for tile in range(first_tile, end_tile):
             valid = min(M_TILE, length - tile * M_TILE)
             token = base + tile * M_TILE
@@ -416,14 +408,10 @@ def run_main(x, qkv_weight, fb_weight, conv_weight, conv, fa_gm, history_gm,
                         mem_copy(k_flat[token:token + valid, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:valid, 0:HEAD_DIM])
                     else:
                         mem_copy(v_flat[token:token + valid, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:valid, 0:HEAD_DIM])
-                    cache_begin = max(0, length - cache_length)
-                    if tile * M_TILE + valid > cache_begin:
-                        first_row = max(0, cache_begin - tile * M_TILE)
-                        cache_row = cache_length - length + tile * M_TILE + first_row
-                        count = valid - first_row
-                        vector.cast_raw(raw, first_row, count)
-                        mem_copy(state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[cache_row:cache_row + count, column:column + HEAD_DIM],
-                            vector.output[0:count, 0:HEAD_DIM])
+                    if tile * M_TILE + valid == length and slot > 0:
+                        mem_copy(state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM],
+                            vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM])
+
 
 
 @kernel(profile=cannbotdsl.ProfileSpec(name="kda_prolog", op_type="KDAProlog",
@@ -485,7 +473,7 @@ def _require_nz_weights(weights):
         raise ValueError("projection weights must be complete FRACTAL_NZ allocations")
 
 
-def kda_prolog(
+def _run_kda_prolog(
     hidden_states: torch.Tensor,
     qkv_projection_weight: torch.Tensor,
     decay_projection_a_weight: torch.Tensor,
@@ -570,6 +558,76 @@ def kda_prolog(
     return q, k, v, g, beta, conv_state
 
 
+def kda_prolog(
+    hidden_states: torch.Tensor,
+    qkv_weight: torch.Tensor,
+    conv_weight: torch.Tensor,
+    f_a_weight: torch.Tensor,
+    f_b_weight: torch.Tensor,
+    b_weight: torch.Tensor,
+    conv_state: torch.Tensor,
+    A_log: torch.Tensor,
+    dt_bias: torch.Tensor,
+    cache_indices: torch.Tensor,
+    cu_seqlens: torch.Tensor,
+    initial_state_mode: torch.Tensor | None = None,
+    conv_prefix_hidden: torch.Tensor | None = None,
+    *,
+    scale: float | None = None,
+    lower_bound: float = -5.0,
+    rms_eps: float = 1e-6,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    layout: str = "TND",
+    metadata: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Run the TND Prefill Prolog using the documented prepared-input contract.
+
+    H=7168, D=128. Four projection weights are complete BF16 NZ allocations
+    with logical [in,out] shapes [H,3*N*D], [H,D], [D,N*D] and [H,N].
+    cache_indices selects Conv slots; slot zero is null. Prefill replaces
+    only the first three cache rows, preserving the next_n capacity exactly.
+    initial_state_mode controls Conv history, independently of KDA state.
+    Q includes scale, K is normalized without scaling. Gate prefixes use
+    chunk_size=32 or 64 relative to each sequence. Return Q/K/V BF16, gate
+    prefixes and beta FP32, plus the original Conv cache allocation.
+
+    The prefix-hidden path, raw [3*P,1,4] Conv weights and nondefault eps
+    are reserved by the interface and currently raise NotImplementedError.
+    Supply the Recipe-prepared Conv weights [4,3*P]. Optional metadata
+    may be generated separately and reused while its scheduling inputs hold.
+    """
+    if layout != "TND" or hidden_states.dim() != 2:
+        raise ValueError("kda_prolog currently requires layout='TND' and hidden_states [T,7168]")
+    if conv_prefix_hidden is not None:
+        raise NotImplementedError("conv_prefix_hidden is reserved; prefix QKV projection is not implemented")
+    if not math.isfinite(float(rms_eps)) or float(rms_eps) <= 0:
+        raise ValueError("rms_eps must be finite and positive")
+    if float(rms_eps) != 1e-6:
+        raise NotImplementedError("only rms_eps=1e-6 is currently implemented")
+    if conv_weight.dim() == 3:
+        raise NotImplementedError("raw Conv weights [3*P,1,4] are reserved; use Recipe-prepared [4,3*P]")
+    _validate_request_tensors(hidden_states, cache_indices, cu_seqlens, initial_state_mode)
+    if metadata is None:
+        metadata = kda_prolog_metadata(hidden_states, qkv_weight, conv_state, cache_indices,
+            cu_seqlens, initial_state_mode, chunk_size=chunk_size, layout=layout)
+    return _run_kda_prolog(hidden_states, qkv_weight, f_a_weight, f_b_weight, b_weight,
+        conv_weight, conv_state, A_log, dt_bias, lower_bound, metadata, cu_seqlens,
+        scale=scale, chunk_size=chunk_size)
+
+
+def _validate_request_tensors(hidden_states, cache_indices, cu_seqlens, initial_state_mode):
+    if cu_seqlens is None or cu_seqlens.dim() != 1 or cu_seqlens.numel() < 2:
+        raise ValueError("TND requires cu_seqlens [B+1]")
+    batch = cu_seqlens.numel() - 1
+    for name, tensor, shape in (("cu_seqlens", cu_seqlens, (batch + 1,)),
+        ("cache_indices", cache_indices, (batch,)), ("initial_state_mode", initial_state_mode, (batch,))):
+        if name == "initial_state_mode" and tensor is None:
+            continue
+        if (tensor is None or tensor.dtype != torch.int32 or tuple(tensor.shape) != shape
+            or tensor.device != hidden_states.device or not tensor.is_contiguous()):
+            raise ValueError(f"{name} must be contiguous int32 {shape} on the input device")
+
+
 @aot.export("kda_prolog")
 def export_kda_prolog():
     for heads in (6, 12, 24, 96):
@@ -578,17 +636,19 @@ def export_kda_prolog():
 
 _GRAPH_LIBRARY = torch.library.Library("cannbotdsl_kda_prolog", "DEF")
 _GRAPH_LIBRARY.define(
-    "kda_prolog(Tensor hidden_states, Tensor qkv_projection_weight, Tensor decay_projection_a_weight, "
-    "Tensor decay_projection_b_weight, Tensor beta_projection_weight, Tensor conv1d_weight, "
-    "Tensor(a!) conv_state, Tensor A_log, Tensor dt_bias, float lower_bound, Tensor metadata, "
-    "Tensor? cu_seqlens=None, *, float? scale=None, int chunk_size=32) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
+    "kda_prolog(Tensor hidden_states, Tensor qkv_weight, Tensor conv_weight, Tensor f_a_weight, "
+    "Tensor f_b_weight, Tensor b_weight, Tensor(a!) conv_state, Tensor A_log, Tensor dt_bias, "
+    "Tensor cache_indices, Tensor cu_seqlens, Tensor? initial_state_mode=None, Tensor? conv_prefix_hidden=None, "
+    "*, float? scale=None, float lower_bound=-5.0, float rms_eps=1e-6, int chunk_size=32, "
+    "str layout='TND', Tensor? metadata=None) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
 
 
 @torch.library.impl(_GRAPH_LIBRARY, "kda_prolog", "Meta")
-def _prolog_meta(hidden_states, qkv_projection_weight, decay_projection_a_weight,
-                 decay_projection_b_weight, beta_projection_weight, conv1d_weight,
-                 conv_state, A_log, dt_bias, lower_bound, metadata, cu_seqlens=None, *, scale=None, chunk_size=32):
-    shape = (*hidden_states.shape[:-1], A_log.numel(), HEAD_DIM)
+def _prolog_meta(hidden_states, qkv_weight, conv_weight, f_a_weight, f_b_weight, b_weight,
+                 conv_state, A_log, dt_bias, cache_indices, cu_seqlens, initial_state_mode=None,
+                 conv_prefix_hidden=None, *, scale=None, lower_bound=-5.0, rms_eps=1e-6,
+                 chunk_size=32, layout="TND", metadata=None):
+    shape = (hidden_states.shape[0], A_log.numel(), HEAD_DIM)
     q, k, v = (torch.empty(shape, dtype=torch.bfloat16, device="meta") for _ in range(3))
     return q, k, v, torch.empty(shape, dtype=torch.float32, device="meta"), \
         torch.empty(shape[:-1], dtype=torch.float32, device="meta"), conv_state
