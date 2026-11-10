@@ -110,19 +110,28 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
 static inline aclnnStatus CheckParams(const aclTensorList* self, const aclTensorList* out)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(self, out), ACLNN_ERR_PARAM_NULLPTR);
+    if (!CheckNotNull(self, out)) {
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
 
     // Check every entry in tensor lists is not null, to avoid null pointer
     // dereference in CheckDtypeValid/CheckShape/CheckFormat.
-    CHECK_RET(CheckTensorListNotNull(self, "self"), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckTensorListNotNull(self, "self") || !CheckTensorListNotNull(out, "out")) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
-    CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckDtypeValid(self, out)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     // 3. 检查shape是否满足约束
-    CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckShape(self, out)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     // 4. 检查Format是否满足约束
-    CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckFormat(self, out)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -135,7 +144,9 @@ static aclnnStatus ExecForeachSignGetWorkspaceSize(const aclTensorList* x, const
 
     // 固定写法，参数检查
     auto ret = CheckParams(x, out);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (ret != ACLNN_SUCCESS) {
+        return ret;
+    }
 
     // 空Tensorlist处理
     if (x->Size() == 0) {
