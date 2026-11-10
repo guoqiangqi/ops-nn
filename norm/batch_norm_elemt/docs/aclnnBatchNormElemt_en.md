@@ -30,20 +30,15 @@
 - Formula:
 
   $$
-  y = \frac{(x-E[x])}{\sqrt{Var(x)+ eps}} * weight + bias
-  $$
-
-  The relationship between standard deviation and variance is as follows:
-
-  $$
-  \frac{1}{S} = \frac{1}{\sqrt{Var(x) + eps}}
+  y = (x-E[x]) * invstd * weight + bias
   $$
 
   Where:
 
   - E[x] denotes the mean of x.
-  - Var(x) denotes the variance of x.
-  - S denotes the standard deviation of x.
+  - invstd denotes the reciprocal of the standard deviation of x, which directly participates in the computation as a multiplier (semantically corresponding to \frac{1}{\sqrt{Var(x)+eps}}).
+
+  **eps is a reserved parameter for compatibility and does not participate in the computation**, aligning with the `torch aten::batch_norm_elemt` semantics. In the historical implementation, eps participated in variance reconstruction and posed numerical risks when eps was a large value, NaN, or ±inf; it no longer participates from this version on.
 
 ## Function Prototype
 
@@ -139,8 +134,8 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>invstd (aclTensor*)</td>
       <td>Input</td>
-      <td>Represents the reciprocal of the standard deviation of the input data, that is, the reciprocal of the square root of `Var(x) + eps` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>Supports the use case where all element values are greater than 0.</li><li>The data type must be the same as that of `input`.</li><li>The shape length must be equal to the length of the channel axis of the input parameter `input`.</li></ul></td>
+      <td>Represents the reciprocal of the standard deviation of the input data, which directly participates in the computation (see the formula).</td>
+      <td><ul><li>Empty tensors are supported.</li><li>Element values can be negative; negative values participate in the computation with sign semantics.</li><li>The absolute value of elements must be less than 1e19; beyond this, the variance intermediate overflows and the output may be ±inf.</li><li>The data type must be the same as that of `input`.</li><li>The shape length must be equal to the length of the channel axis of the input parameter `input`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -149,7 +144,7 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>eps (double)</td>
       <td>Input</td>
-      <td>Value added to the variance to avoid division by zero. Corresponds to `eps` in the formula.</td>
+      <td>Reserved parameter for compatibility; does not participate in the computation (aligning with the `torch aten::batch_norm_elemt` semantics).</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
