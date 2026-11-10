@@ -55,8 +55,8 @@ constexpr int64_t MIN_SORT_ELEMENTS_PER_CORE = 1024;
 constexpr int64_t MIN_INDEX_BYTES_PER_CORE = 1024;
 constexpr int64_t SMALL_SHAPE_SIMT_LANES = 64;
 constexpr int64_t SMALL_SHAPE_MAX_UPDATES = 8192;
-constexpr int16_t SMALL_SHAPE_MAX_RANK = 8;
-constexpr int64_t SMALL_SHAPE_LOW_RANK_MAX_THREADS = 1024;
+constexpr int16_t SMALL_SHAPE_MAX_RANK = 2;
+constexpr int64_t SMALL_SHAPE_MAX_THREADS = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
 constexpr int64_t PHASE_THREAD_NUM = 1024; // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
@@ -576,9 +576,8 @@ void ScatterElementsV2AscTiling::ComputeSmallShapeLaunch()
         coreNum = warpCount;
     }
     coreNum = std::min(coreNum, totalCoreNum_);
-    const int64_t maxThreads = rank_ <= 2 ? SMALL_SHAPE_LOW_RANK_MAX_THREADS : MAX_THREAD_NUM;
     smallShapeThreadNum_ = std::min(
-        maxThreads, Ops::Base::CeilAlign(Ops::Base::CeilDiv(allAxis_, coreNum), SMALL_SHAPE_SIMT_LANES));
+        SMALL_SHAPE_MAX_THREADS, Ops::Base::CeilAlign(Ops::Base::CeilDiv(allAxis_, coreNum), SMALL_SHAPE_SIMT_LANES));
     // Thread alignment can leave whole cores idle, especially at the hardware
     // core limit. Keep only cores that receive at least one update.
     usedCoreNum_ = std::min(coreNum, Ops::Base::CeilDiv(allAxis_, smallShapeThreadNum_));
@@ -865,21 +864,6 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
         fastTiling.set_dataStride(static_cast<uint32_t>(dataStride_[0]));
         fastTiling.set_indicesStride(static_cast<uint32_t>(indicesStride_[0]));
         fastTiling.set_updatesStride(static_cast<uint32_t>(updatesStride_[0]));
-        fastTiling.set_axisStride(dim_ == rank_ - 1 ? 1 : static_cast<uint32_t>(dataStride_[dim_]));
-        uint32_t targetStrides[8] = {};
-        uint32_t indicesStrides[7] = {};
-        uint32_t updatesStrides[7] = {};
-        for (int16_t d = 0; d < rank_; ++d) {
-            const uint32_t stride = d == rank_ - 1 ? 1 : static_cast<uint32_t>(dataStride_[d]);
-            targetStrides[d] = d == dim_ ? 0 : stride;
-            if (d < rank_ - 1) {
-                indicesStrides[d] = static_cast<uint32_t>(indicesStride_[d]);
-                updatesStrides[d] = static_cast<uint32_t>(updatesStride_[d]);
-            }
-        }
-        fastTiling.set_targetStrides(targetStrides);
-        fastTiling.set_indicesStrides(indicesStrides);
-        fastTiling.set_updatesStrides(updatesStrides);
         if (context_->GetRawTilingData()->GetCapacity() < fastTiling.GetDataSize()) {
             return ge::GRAPH_FAILED;
         }
