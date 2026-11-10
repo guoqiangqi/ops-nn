@@ -106,7 +106,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>totalSum（aclTensor*）</td>
       <td>输入</td>
       <td>表示各设备的通道特征和，对应公式中的totalSum。</td>
-      <td>第一维必须大于0。</td>
+      <td><ul><li>支持空Tensor。</li><li>维度支持2维。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2</td>
@@ -116,7 +116,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>totalSquareSum（aclTensor*）</td>
       <td>输入</td>
       <td>表示各设备的通道特征平方，对应公式中的totalSquareSum。</td>
-      <td><ul><li>第一维必须大于0。</li><li>shape和数据类型与totalSum的shape和数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape和数据类型与totalSum的shape和数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2</td>
@@ -126,7 +126,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>sampleCount（aclTensor*）</td>
       <td>输入</td>
       <td>表示各设备的样本计数，对应公式中的sampleCount。</td>
-      <td><ul><li>第一维必须大于0。</li><li>shape与totalSum的第一维一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第一维一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -134,8 +134,8 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </tr>
     <tr>
       <td>mean（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示计算过程中的均值，对应公式中的runningMean。</td>
+      <td>输入/输出</td>
+      <td>表示计算过程中的均值，对应公式中的runningMean，计算完成后原地更新为最新值。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第二维一致。</li><li>数据类型与totalSum的数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
@@ -144,8 +144,8 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </tr>
     <tr>
       <td>variance（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示计算过程中的方差，对应公式中的runningVar。</td>
+      <td>输入/输出</td>
+      <td>表示计算过程中的方差，对应公式中的runningVar，计算完成后原地更新为最新值。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第二维一致。</li><li>数据类型与totalSum的数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>

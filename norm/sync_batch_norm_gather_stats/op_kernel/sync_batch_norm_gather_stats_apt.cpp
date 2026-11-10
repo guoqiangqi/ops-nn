@@ -16,11 +16,13 @@
 #include "kernel_operator.h"
 #include "arch35/sync_batch_norm_gather_stats_n_full_load.h"
 #include "arch35/sync_batch_norm_gather_stats_n_not_full_load.h"
+#include "arch35/sync_batch_norm_gather_stats_n_empty.h"
 
 using namespace SyncBatchNormGatherStats;
 
 #define SYNC_BATCH_NORM_GATHER_STATS_N_FULL_LOAD 10001
 #define SYNC_BATCH_NORM_GATHER_STATS_N_NOT_FULL_LOAD 20001
+#define SYNC_BATCH_NORM_GATHER_STATS_N_EMPTY 30001
 
 extern "C" __global__ __aicore__ void sync_batch_norm_gather_stats(GM_ADDR total_sum, GM_ADDR total_square_sum,
                                                                    GM_ADDR sample_count, GM_ADDR running_mean,
@@ -44,6 +46,13 @@ extern "C" __global__ __aicore__ void sync_batch_norm_gather_stats(GM_ADDR total
         SyncBatchNormGatherStatsNNotFullLoad<DTYPE_TOTAL_SUM> op(tilingData, &pipe);
         op.Init(total_sum, total_square_sum, sample_count, running_mean, running_var, batch_mean, batch_invstd,
                 running_mean_update, running_var_update);
+        op.Process();
+    } else if (TILING_KEY_IS(SYNC_BATCH_NORM_GATHER_STATS_N_EMPTY)) {
+        // N==0：batch_mean 填 0、batch_invstd 填 NaN、running 更新输出=(1-momentum)·输入
+        GET_TILING_DATA_WITH_STRUCT(SyncBatchNormGatherStatsNEmptyTilingData, tiling_data_in, tiling);
+        const SyncBatchNormGatherStatsNEmptyTilingData* __restrict tilingData = &tiling_data_in;
+        SyncBatchNormGatherStatsNEmpty<DTYPE_TOTAL_SUM> op(tilingData, &pipe);
+        op.Init(running_mean, running_var, batch_mean, batch_invstd, running_mean_update, running_var_update);
         op.Process();
     }
 }
