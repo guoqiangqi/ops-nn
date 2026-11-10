@@ -252,6 +252,15 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t
 
     // y 整行同值 = CE * FW
     AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
+    // Diagnostic candidate: recover the rounded high-product residual.
+    AscendC::Muls(redTmp, rowVal, -1.0f, static_cast<int32_t>(rows));
+    AscendC::Muls(ceBuf, fwAcc, 1.0f, static_cast<int32_t>(rows));
+    AscendC::FusedMulAdd(ceBuf, ceAcc, redTmp, static_cast<int32_t>(rows));
+    AscendC::Mul(redTmp, ceLo, fwAcc, static_cast<int32_t>(rows));
+    AscendC::Add(ceBuf, ceBuf, redTmp, static_cast<int32_t>(rows));
+    AscendC::Mul(redTmp, fwLo, ceAcc, static_cast<int32_t>(rows));
+    AscendC::Add(ceBuf, ceBuf, redTmp, static_cast<int32_t>(rows));
+    AscendC::Add(rowVal, rowVal, ceBuf, static_cast<int32_t>(rows));
 
     for (int64_t c = 0; c < chunkNum_; ++c) {
         int64_t colOff = c * colsPerChunk_;
