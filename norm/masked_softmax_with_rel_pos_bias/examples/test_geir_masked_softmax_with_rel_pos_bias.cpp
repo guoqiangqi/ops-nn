@@ -158,6 +158,36 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     return SUCCESS;
 }
 
+// float -> IEEE754 half / bfloat16 位模式（样例数据只用到小整数，仍按通用公式转换）。
+static uint16_t FloatToHalfBits(float v)
+{
+    uint32_t f = 0;
+    memcpy(&f, &v, sizeof(f));
+    uint16_t sign = static_cast<uint16_t>((f >> 16) & 0x8000u);
+    int32_t exp = static_cast<int32_t>((f >> 23) & 0xFFu) - 127 + 15;
+    uint32_t mant = f & 0x7FFFFFu;
+    if (exp <= 0) {
+        if (exp < -10) {
+            return sign;
+        }
+        mant |= 0x800000u;
+        uint32_t shift = static_cast<uint32_t>(14 - exp);
+        return static_cast<uint16_t>(sign | (mant >> shift));
+    }
+    if (exp >= 31) {
+        return static_cast<uint16_t>(sign | 0x7C00u);
+    }
+    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp) << 10) | (mant >> 13));
+}
+
+static uint16_t FloatToBf16Bits(float v)
+{
+    uint32_t f = 0;
+    memcpy(&f, &v, sizeof(f));
+    uint32_t rounded = f + 0x7FFFu + ((f >> 16) & 1u);
+    return static_cast<uint16_t>(rounded >> 16);
+}
+
 int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
                     int value)
 {
@@ -166,12 +196,27 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
+    // 按元素个数申请、按真实 dtype 写入：原实现把字节数当作 int32 元素个数，
+    // 在 FLOAT16/BF16 上只写入了错误的低位位型。
     uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
-    for (uint32_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
+    if (pData == nullptr) {
+        return FAILED;
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    memset(pData, 0, data_len);
+    float fvalue = static_cast<float>(value);
+    for (size_t i = 0; i < size; ++i) {
+        if (data_type == DT_FLOAT) {
+            reinterpret_cast<float*>(pData)[i] = fvalue;
+        } else if (data_type == DT_FLOAT16) {
+            reinterpret_cast<uint16_t*>(pData)[i] = FloatToHalfBits(fvalue);
+        } else if (data_type == DT_BF16) {
+            reinterpret_cast<uint16_t*>(pData)[i] = FloatToBf16Bits(fvalue);
+        } else {
+            reinterpret_cast<int32_t*>(pData)[i] = value;
+        }
+    }
+    input_tensor = Tensor(input_tensor_desc, pData, data_len);
     return SUCCESS;
 }
 

@@ -38,8 +38,8 @@ using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
-void testTiling(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape, gert::StorageShape& bias_shape,
-                gert::StorageShape& y_shape, float scaleValue, bool hasAtten, uint32_t key)
+void testTilingImpl(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape, gert::StorageShape& bias_shape,
+                    gert::StorageShape& y_shape, float scaleValue, bool hasAtten, const uint32_t* keys)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -127,8 +127,24 @@ void testTiling(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shap
 
         ASSERT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(tiling_context), ge::GRAPH_SUCCESS);
         auto tiling_key = tiling_context->GetTilingKey();
-        ASSERT_EQ(tiling_key, key + 10 * i);
+        ASSERT_EQ(tiling_key, keys[i]);
     }
+}
+
+void testTiling(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape, gert::StorageShape& bias_shape,
+                gert::StorageShape& y_shape, float scaleValue, bool hasAtten, uint32_t key)
+{
+    const uint32_t keys[3] = {key, key + 10, key + 20};
+    testTilingImpl(x_shape, atten_mask_shape, bias_shape, y_shape, scaleValue, hasAtten, keys);
+}
+
+// 同一 shape 下不同 dtype 可能落到不同模板（UB 预算差异），按 dtype 给出期望 key。
+void testTilingPerDtype(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape,
+                        gert::StorageShape& bias_shape, gert::StorageShape& y_shape, float scaleValue, bool hasAtten,
+                        const std::vector<uint32_t>& keys)
+{
+    ASSERT_EQ(keys.size(), 3U);
+    testTilingImpl(x_shape, atten_mask_shape, bias_shape, y_shape, scaleValue, hasAtten, keys.data());
 }
 
 void testTilingFailed(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape, gert::StorageShape& bias_shape,
@@ -323,10 +339,14 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_52)
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
-    testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, 5001);
-    testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, 5002);
-    testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, false, 5003);
-    testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, false, 5004);
+    // 该 fixture 模拟 Ascend910B（UB_SIZE=196352）。此 shape 的 B 模板 UB 预算随
+    // dtype 变化：atten+muls 的 fp32/bf16 超限落到 BW，而 fp16 仍走 B；
+    // 无 atten 时 fp32 走 B、fp16/bf16 走 BW。因此按 dtype 给出期望 key
+    // （顺序 fp32/fp16/bf16）。Ascend950（UB=253952）上 fp32 也会走 B。
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, {401, 5011, 5021});
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, {402, 5012, 5022});
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, false, {5003, 5013, 5023});
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, false, {5004, 5014, 5024});
 }
 
 TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_53)

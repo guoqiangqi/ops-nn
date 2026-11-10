@@ -86,16 +86,22 @@ English | [简体中文](./README.md)
     </tr>
   </tbody></table>
 
-- <term>Atlas training products</term>: BFLOAT16 is not supported.
+- <term>Atlas inference products</term>: BFLOAT16 is not supported, and the scenario where S2 of the input is not aligned to 32 bytes is not supported.
 - <term>Kirin X90 processor series products</term> and <term>Kirin 9030 processor series products</term>: The data types of all inputs and outputs do not support BFLOAT16.
 
 ## Constraints
 
-None
+- x supports only FLOAT, FLOAT16, and BFLOAT16; the dtype of attenMaskOptional (when not null), relativePosBias, and out must be the same as that of x.
+- scaleValue must be finite (a float32-representable finite value); NaN/±Inf are rejected. innerPrecisionMode supports only 0.
+- For 4D x (B*W, N, S1, S2) with attenMaskOptional, the W axis of the mask divides the D=B*W axis (D%W==0); this defines the merged-axis decomposition rule when B>1.
+- Empty tensors (any of B/W/N/S1/S2 is 0, typically S1=0 or S2=0) are invalid inputs: the host tiling zero-dimension check rejects them directly (kernel is unreachable), and the aclnn interface returns a non-zero error.
+- The device UB must be able to hold the lower bound given by "minComputeSize" in the operator document.
+- Dynamic Shape/Rank: the OpDef enables DynamicShapeSupportFlag/DynamicRankSupportFlag, but the public document does not promise specific semantics for -1/-2 descriptors; unknown dimensions are handled by tiling with the actual runtime shape and rejected when they cannot be determined.
+- Error codes: the ACLNN entry returns ACLNN_ERR_PARAM_INVALID(161002) for invalid dtype/format/shape, ACLNN_ERR_INNER_TILING_ERROR(561002) for tiling/UB range violations, and ACLNN_ERR_PARAM_NULLPTR(161001) for null required pointers; the Kernel/GEIR entries follow the framework attribute-validation errors and have no separate error-code contract.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn interface  | [test_aclnn_masked_softmax_with_rel_pos_bias](examples/test_aclnn_masked_softmax_with_rel_pos_bias.cpp) | Calls the MaskedSoftmaxWithRelPosBias operator through the [aclnnMaskedSoftmaxWithRelPosBias](docs/aclnnMaskedSoftmaxWithRelPosBias_en.md) interface. |
-| Graph mode | [test_aclnn_masked_softmax_with_rel_pos_bias](examples/test_aclnn_masked_softmax_with_rel_pos_bias.cpp)  | Calls the MaskedSoftmaxWithRelPosBias operator by building a graph through [operator IR](op_graph/masked_softmax_with_rel_pos_bias_proto.h).         |
+| Graph mode | [test_geir_masked_softmax_with_rel_pos_bias](examples/test_geir_masked_softmax_with_rel_pos_bias.cpp)  | Calls the MaskedSoftmaxWithRelPosBias operator by building a graph through [operator IR](op_graph/masked_softmax_with_rel_pos_bias_proto.h).         |

@@ -92,8 +92,8 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     </tr>
     <tr>
       <td>attenMaskOptional</td>
-      <td>Input</td>
-      <td>Input to be computed, corresponding to attenMaskOptional in the formula.</td>
+      <td>Optional input</td>
+      <td>Input to be computed, corresponding to attenMaskOptional in the formula; it is not required and a null pointer is allowed.</td>
       <td>3D (W, S1, S2), 4D (W, 1, S1, S2), or 5D (1, W, 1, S1, S2); passing nullptr is allowed, which is equivalent to computing without a mask</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
@@ -111,19 +111,19 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>scaleValue</td>
       <td>Input</td>
-      <td>Input to be computed, corresponding to scaleValue in the formula.</td>
+      <td>Input to be computed, corresponding to scaleValue in the formula. Default: 1.0; it must be a finite value representable by float32.</td>
       <td>None</td>
       <td>DOUBLE</td>
-      <td>ND</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
       <td>innerPrecisionMode</td>
       <td>Input</td>
-      <td>Precision mode parameter. Reserved field. Currently, only the value 0 is supported.</td>
+      <td>Precision mode parameter. Default: 0. Reserved field; currently only the value 0 is supported.</td>
       <td>None</td>
       <td>INT64</td>
-      <td>ND</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
@@ -133,7 +133,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>Same shape as x.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>√</td>
+      <td>× (must be contiguous)</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -179,17 +179,17 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x, relativePosBias, or out is a null pointer.</td>
+      <td>x, relativePosBias, or out is a null pointer (attenMaskOptional is optional and may be a null pointer).</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>The data type of x, attenMaskOptional (when not null), relativePosBias, or out is not within the supported range, or is inconsistent with the data type of x.</td>
+      <td>The data type or data format of x, attenMaskOptional (when not null), relativePosBias, or out is not within the supported range, or is inconsistent with the data type of x (measured on device: non-ND formats return 161002).</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>The shape of an input or output parameter does not match or is not within the supported dimension range.</td>
+      <td>The shape of an input or output parameter does not match, is not within the supported dimension range, or exceeds the tiling/UB limit (for example, empty tensors, out-of-range ranks, or out-of-range sizes).</td>
     </tr>
   </tbody></table>
 
@@ -244,14 +244,22 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   - x supports only FLOAT, FLOAT16, and BFLOAT16. The data types of attenMaskOptional (when not empty), relativePosBias, and out must be the same as that of x; otherwise, the operator reports an error.
 
 - Data format constraint:
-  - x, attenMaskOptional, relativePosBias, and out support only the ND format.
+  - The operator interprets inputs/outputs as contiguous ND memory. Non-ND formats of x, relativePosBias, and out are rejected by the interface (161002).
+  - attenMaskOptional is currently not separately validated for format in tiling; the behavior for a non-ND format depends on whether the framework has normalized it. Without normalization it is interpreted as ND, which carries a numerical risk.
 
 - Attribute value range constraint:
-  - scaleValue must be a finite value (any DOUBLE value except NaN, +Inf, and -Inf is supported). The operator reports an error if NaN or ±Inf is passed in.
+  - scaleValue must be a finite value. Although passed as DOUBLE, it is stored and computed as float32 internally; finite values outside the float32 range are converted. The operator reports an error if NaN or ±Inf is passed in.
   - innerPrecisionMode is a reserved field. Currently, only the value 0 is supported. The operator reports an error if any other value is passed in.
 
 - Non-contiguous tensor support:
-  - x, attenMaskOptional, relativePosBias, and out support non-contiguous tensors (that is, tensors whose strides do not meet the contiguous storage condition). After being passed in, they are automatically converted to contiguous tensors by the framework before computation.
+  - x, attenMaskOptional, and relativePosBias support non-contiguous tensors (that is, tensors whose strides do not meet the contiguous storage condition). After being passed in, they are automatically converted to contiguous tensors by the framework before computation.
+  - out must be a contiguous tensor; no output write-back path for non-contiguous strides is implemented.
+
+- Empty tensor constraint:
+  - Empty tensors (any of B/W/N/S1/S2 is 0, typically S1=0 or S2=0) are invalid inputs: the host tiling zero-dimension check rejects them directly (the kernel is unreachable), and the aclnn interface returns a non-zero error.
+
+- Dynamic shape/rank:
+  - The OpDef enables DynamicShapeSupportFlag/DynamicRankSupportFlag; -1/-2 descriptors are handled by tiling according to the actual runtime shape and are rejected when they cannot be determined. The public document does not promise specific semantics for unknown-dimension descriptors.
 
 <!-- npu="310p" id8 -->
 - <term>Atlas inference products</term>: The scenario where the last dimension S2 of the input parameter x is not aligned to 32 bytes is not supported.
@@ -292,6 +300,8 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   <!-- npu="A3,910b" id9 -->
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: For the BFLOAT16 type, the formula is consistent with that of the FLOAT16 type.
   <!-- end id9 -->
+
+  - <term>Ascend 950PR&950DT series products</term>: For the BFLOAT16 type, the formula is consistent with that of the FLOAT16 type (minComputeSize is estimated as s2AlignedSize*16 + softMaskMinTmpSize).
 
 ## Example
 
