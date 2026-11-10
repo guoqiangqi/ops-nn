@@ -335,8 +335,13 @@ def flash_kda_compile_schedule(sources: Path, jobs: int) -> list[list[int]]:
         )
     weights = []
     for index, variant in enumerate(variants + variants):
-        _, full, masked, _, staged, _, _ = variant
+        _, full, masked, _, staged, _, cube_causal = variant
         cost = 4 if full and masked else 2 if masked else 1
+        # Mixed Cube-causal lowering is substantially heavier. Without this
+        # distinction, two workers receive opposite halves of each pair and
+        # all expensive Cube-causal variants can accumulate on one worker.
+        if full and masked and cube_causal:
+            cost *= 2
         if index >= 36:
             cost *= 2
         if staged:

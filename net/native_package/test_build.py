@@ -103,7 +103,16 @@ def test_native_schedule_covers_each_export_shard_once(jobs):
     )
     # Start with the more expensive recompute/mixed variants.
     if jobs > 1:
-        assert all(36 <= assigned[0] < 66 for assigned in schedule[: min(jobs, 12)])
+        assert all(36 <= assigned[0] < 66 for assigned in schedule[: min(jobs, 6)])
+
+
+def test_native_two_workers_share_expensive_cube_mixed_recompute_variants():
+    schedule = builder.flash_kda_compile_schedule(
+        builder.OPS_ROOT / "flash_kda_grad", 2
+    )
+    # These six branches dominated the measured small-host cold-build tail.
+    expensive = {40, 45, 50, 55, 60, 65}
+    assert [len(expensive.intersection(shards)) for shards in schedule] == [3, 3]
 
 
 def _fake_kdag_native_part(path, indices):
