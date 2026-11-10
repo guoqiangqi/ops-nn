@@ -262,6 +262,37 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t
     AscendC::Add(ceBuf, ceBuf, redTmp, static_cast<int32_t>(rows));
     AscendC::Add(rowVal, rowVal, ceBuf, static_cast<int32_t>(rows));
 
+    // Preserve IEEE results of the ordinary product when compensation is nonfinite.
+    AscendC::Mul(redTmp, ceAcc, fwAcc, static_cast<int32_t>(rows));
+    __ubuf__ float* outPtr = (__ubuf__ float*)rowVal.GetPhyAddr();
+    __ubuf__ float* basePtr = (__ubuf__ float*)redTmp.GetPhyAddr();
+    __ubuf__ float* ceLowPtr = (__ubuf__ float*)ceLo.GetPhyAddr();
+    __ubuf__ float* fwLowPtr = (__ubuf__ float*)fwLo.GetPhyAddr();
+    uint16_t guardRepeats = static_cast<uint16_t>((rows + VL_FP32 - 1) / VL_FP32);
+    uint32_t guardRemaining = static_cast<uint32_t>(rows);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> resultReg, baseReg, lowReg, absReg;
+        MaskReg finiteMask;
+        for (uint16_t i = 0; i < guardRepeats; ++i) {
+            MaskReg active = AscendC::Reg::UpdateMask<float>(guardRemaining);
+            AscendC::Reg::LoadAlign(resultReg, outPtr + i * VL_FP32);
+            AscendC::Reg::LoadAlign(baseReg, basePtr + i * VL_FP32);
+            AscendC::Reg::Abs(absReg, baseReg, active);
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finiteMask, absReg, 3.4028234663852886e38f, active);
+            AscendC::Reg::Select(resultReg, resultReg, baseReg, finiteMask);
+            AscendC::Reg::LoadAlign(lowReg, ceLowPtr + i * VL_FP32);
+            AscendC::Reg::Abs(absReg, lowReg, active);
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finiteMask, absReg, 3.4028234663852886e38f, active);
+            AscendC::Reg::Select(resultReg, resultReg, baseReg, finiteMask);
+            AscendC::Reg::LoadAlign(lowReg, fwLowPtr + i * VL_FP32);
+            AscendC::Reg::Abs(absReg, lowReg, active);
+            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finiteMask, absReg, 3.4028234663852886e38f, active);
+            AscendC::Reg::Select(resultReg, resultReg, baseReg, finiteMask);
+            AscendC::Reg::StoreAlign(outPtr + i * VL_FP32, resultReg, active);
+        }
+    }
+
     for (int64_t c = 0; c < chunkNum_; ++c) {
         int64_t colOff = c * colsPerChunk_;
         int64_t len = r_ - colOff;
