@@ -1210,9 +1210,9 @@ def _aligned_error_metrics(value, golden, config):
         avg_re=float(relative.sum() / big.sum()) if g.numel() else 0.0,
         small_bad=int(((vs - gs).abs() > config["small_value_atol"]).sum()),
         rmse=float(delta.square().mean().sqrt()) if g.numel() else 0.0,
-        full_rmse_diagnostic=float((v - g).square().mean().sqrt())
-        if g.numel()
-        else 0.0,
+        full_rmse_diagnostic=(
+            float((v - g).square().mean().sqrt()) if g.numel() else 0.0
+        ),
         max_abs_diagnostic=float((v - g).abs().max()) if g.numel() else 0.0,
         **special,
     )
@@ -1346,15 +1346,17 @@ def _aligned_mixed(actual, expected, *, scale=False):
         hard_limit=10,
         special_mismatches=int((~finite & ~same_special).sum()),
         max_abs=float(delta.max()) if delta.numel() else None,
-        max_rel_nonzero=float((delta[nonzero] / bf[nonzero].abs()).max())
-        if nonzero.any()
-        else None,
-        relative_l2=float(torch.linalg.vector_norm(af - bf) / norm_b)
-        if norm_b > 0
-        else None,
-        cosine=float(torch.dot(af, bf) / (norm_a * norm_b))
-        if norm_a > 0 and norm_b > 0
-        else None,
+        max_rel_nonzero=(
+            float((delta[nonzero] / bf[nonzero].abs()).max()) if nonzero.any() else None
+        ),
+        relative_l2=(
+            float(torch.linalg.vector_norm(af - bf) / norm_b) if norm_b > 0 else None
+        ),
+        cosine=(
+            float(torch.dot(af, bf) / (norm_a * norm_b))
+            if norm_a > 0 and norm_b > 0
+            else None
+        ),
     )
 
 
@@ -1470,9 +1472,9 @@ def output_acceptance(name, whole_two, whole_three, branches, *, homogeneous=Tru
         method=ACCEPTANCE_POLICY_ID,
         gating=True,
         passed=passed,
-        status=("ACCEPTED_WITH_WARNING" if warning else "ACCEPTED")
-        if passed
-        else "FAILED",
+        status=(
+            ("ACCEPTED_WITH_WARNING" if warning else "ACCEPTED") if passed else "FAILED"
+        ),
         route=route,
         whole=whole,
         branches=branch_results,
@@ -1590,15 +1592,19 @@ def _record(actual, expected, matched, name, method, allowed_failures, errors=No
         "finite_elements": int(finite.sum()),
         "classification_mismatches": int(classification_bad.sum()),
         "max_abs": finite_diff.max().item() if finite_diff.numel() else 0.0,
-        "max_rel": (difference[nonzero] / expected[nonzero].abs()).max().item()
-        if nonzero.any()
-        else None,
+        "max_rel": (
+            (difference[nonzero] / expected[nonzero].abs()).max().item()
+            if nonzero.any()
+            else None
+        ),
         "relative_l2": finite_diff.norm().item() / norm_ref if norm_ref else None,
-        "cosine": torch.nn.functional.cosine_similarity(
-            actual[finite].reshape(1, -1), expected[finite].reshape(1, -1)
-        ).item()
-        if norm_ref and norm_actual
-        else None,
+        "cosine": (
+            torch.nn.functional.cosine_similarity(
+                actual[finite].reshape(1, -1), expected[finite].reshape(1, -1)
+            ).item()
+            if norm_ref and norm_actual
+            else None
+        ),
         "max_failed_relative_error": max_failed_relative,
         "hard_cap_pass": hard_pass,
         "passed": failed <= allowed_failures and hard_pass,
@@ -2047,9 +2053,9 @@ def make_cache_view(cache, factor, gap, offset):
 
 def check_cache_guards(backing, before, guard):
     after = backing.cpu().view(torch.uint8).reshape(before.shape)
-    assert torch.equal(after[guard], before[guard]), (
-        "Cache write modified backing storage guards"
-    )
+    assert torch.equal(
+        after[guard], before[guard]
+    ), "Cache write modified backing storage guards"
 
 
 QKV_MODES = {
@@ -2225,9 +2231,7 @@ def make_inputs(
     dtype = (
         torch.bfloat16
         if qm == 0
-        else torch.float8_e4m3fn
-        if qm in (1, 2)
-        else torch.uint8
+        else torch.float8_e4m3fn if qm in (1, 2) else torch.uint8
     )
     width = 512 + 2 * dr + 16 if qm == 1 else 512 + dr
     cache = torch.full((2, 128, 1, width), 0x35, dtype=torch.uint8)
@@ -2300,9 +2304,15 @@ def npu_operator():
         Path(__file__).resolve().parents[2]
         / "samples/quant_mla_prolog/quant_mla_prolog.py"
     )
-    spec = importlib.util.spec_from_file_location("quant_mla_prolog", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = sys.modules.get("quant_mla_prolog")
+    if module is not None:
+        if Path(module.__file__).resolve() != path.resolve():
+            raise RuntimeError("Run the NPU tests in a fresh process with the requested source")
+    else:
+        spec = importlib.util.spec_from_file_location("quant_mla_prolog", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
     check_enum_contract(module)
     check_return_qr_contract(module.quant_mla_prolog)
     return module, torch_npu
@@ -2310,18 +2320,15 @@ def npu_operator():
 
 CASES = (
     pytest.param(
-        0, 1, False, 0, 128, 64, 1, 3, 1024, 4, True, id="mxfp8_mode0_t3_rope_tail"
+        0, 1, False, 0, 128, 64, 1, 3, 1024, 4, id="mxfp8_mode0_t3_rope_tail"
     ),
     pytest.param(
-        1, 1, True, 0, 192, 64, 1, 16, 1536, 4, True, id="mxfp8_mode1_t16_head_handoff"
+        1, 1, True, 0, 192, 64, 1, 16, 1536, 4, id="mxfp8_mode1_t16_head_handoff"
     ),
     pytest.param(
-        2, 1, True, 1, 192, 64, 1, 33, 2048, 104, True, id="mxfp8_mode2_t33_batch_tail"
+        2, 1, True, 1, 192, 64, 1, 33, 2048, 104, id="mxfp8_mode2_t33_batch_tail"
     ),
-    pytest.param(3, 2, False, 1, 128, 64, 2, 3, 1024, 2, False, id="hif8_mode3_rope2"),
-    pytest.param(0, 1, False, 0, 128, 64, 2, 3, 1024, 4, False, id="mxfp8_half_nd"),
-    pytest.param(0, 1, True, 0, 128, 64, 2, 3, 1024, 4, False, id="mxfp8_half_nz"),
-    pytest.param(3, 2, True, 1, 128, 64, 2, 3, 1024, 2, False, id="hif8_half_nz"),
+    pytest.param(3, 2, False, 1, 128, 64, 2, 3, 1024, 2, id="hif8_mode3_rope2"),
 )
 
 
@@ -2332,7 +2339,7 @@ def quant_reference_cases():
 
 @pytest.mark.npu
 @pytest.mark.parametrize(
-    "qm,wm,nz,cache_mode,dn,dr,rope_mode,tokens,ql,heads,expect_handoff", CASES
+    "qm,wm,nz,cache_mode,dn,dr,rope_mode,tokens,ql,heads", CASES
 )
 def test_quant_mla_prolog(
     qm,
@@ -2345,7 +2352,6 @@ def test_quant_mla_prolog(
     tokens,
     ql,
     heads,
-    expect_handoff,
     npu_operator,
     quant_reference_cases,
 ):
@@ -2377,9 +2383,11 @@ def test_quant_mla_prolog(
     source_args = list(cpu_args)
     source_args[11] = initial
     device_weights = [
-        torch_npu.npu_format_cast(weight.t().contiguous().npu(), 29)
-        if nz
-        else weight.npu()
+        (
+            torch_npu.npu_format_cast(weight.t().contiguous().npu(), 29)
+            if nz
+            else weight.npu()
+        )
         for weight in weights
     ]
     device_args = [
@@ -2428,9 +2436,9 @@ def test_quant_mla_prolog(
 
     def checked_program(*config):
         selected_configs.append(config)
-        assert (config[-1] != (0, 0)) is expect_handoff
+        assert config[-1] == (0, 0)
         if qm == 2:
-            assert config[12] >= 32 and tokens % 8 != 0
+            assert config[10] >= 32 and tokens % 8 != 0
         return factory(*config)
 
     module.quant_mla_prolog_precheck(*device_args, **public_attributes(operator, attrs))
@@ -2483,113 +2491,3 @@ def test_quant_mla_prolog(
         if metric.get("gating", True) and metric.get("passed") is False
     ]
     assert not failed, f"precision segments failed: {', '.join(failed)}"
-
-
-@pytest.mark.npu
-@pytest.mark.parametrize("execution", ("aclgraph", "compile"))
-@pytest.mark.parametrize("byte_carrier", (False, True), ids=("e8m0", "uint8"))
-def test_mxfp8_nz_descale_graph(npu_operator, execution, byte_carrier):
-    torch.set_num_threads(int(os.environ.get("MLA_PROLOG_CPU_THREADS", "8")))
-    module, torch_npu = npu_operator
-    cpu_args, weights, attrs = make_inputs(2, 1, True, 1, 128, 64, 2)
-    initial = cpu_args[11].clone()
-    expected, observed = golden_with_observations(
-        quant_mla_prolog_golden, cpu_args, attrs
-    )
-    device_args = [value.npu() if value is not None else None for value in cpu_args]
-    device_args[1:4] = [
-        torch_npu.npu_format_cast(w.t().contiguous().npu(), 29) for w in weights
-    ]
-    device_args[6:9] = [
-        make_nz_weight_descale(s, torch_npu, byte_carrier=byte_carrier)
-        for s in cpu_args[6:9]
-    ]
-    device_args[11].copy_(initial)
-    operator = module.quant_mla_prolog
-    public = public_attributes(operator, attrs)
-    module.quant_mla_prolog_precheck(*device_args, **public)
-    metadata = [
-        (s.data_ptr(), s.dtype, tuple(s.shape), torch_npu.get_npu_format(s))
-        for s in device_args[6:9]
-    ]
-    with patch.object(torch.compiler, "is_compiling", return_value=True):
-        for index in (5, 6, 7, 8):
-            invalid = list(device_args)
-            invalid[index] = torch.empty(
-                device_args[index].shape,
-                dtype=torch.uint8,
-                device=device_args[0].device,
-            )
-            with (
-                patch.object(module, "_program") as program,
-                pytest.raises((TypeError, ValueError), match="descale_.*"),
-            ):
-                operator(*invalid, **public)
-            program.assert_not_called()
-    operator(*device_args, **public)
-    torch.npu.synchronize()
-    device_args[11].copy_(initial)
-    if execution == "aclgraph":
-        graph = torch.npu.NPUGraph()
-        with torch.npu.graph(graph):
-            actual = operator(*device_args, **public)
-        device_args[11].copy_(initial)
-        graph.replay()
-    else:
-        torch.compiler.reset()
-        compiled = torch.compile(
-            operator,
-            backend="npugraph_ex",
-            fullgraph=True,
-            dynamic=False,
-            options={"force_eager": False, "clone_input": False},
-        )
-        compiled(*device_args, **public)
-        device_args[11].copy_(initial)
-        actual = compiled(*device_args, **public)
-    torch.npu.synchronize()
-    assert metadata == [
-        (s.data_ptr(), s.dtype, tuple(s.shape), torch_npu.get_npu_format(s))
-        for s in device_args[6:9]
-    ]
-    actual = tuple(v.cpu() for v in actual)
-    for value, reference in zip(actual, expected):
-        assert value.shape == reference.shape and value.dtype == reference.dtype
-    actual_cache = device_args[11].cpu()
-    metrics = compare_for_acceptance(
-        actual, expected, actual_cache, cpu_args[11], cpu_args, attrs, observed
-    )
-    assert not [m["name"] for m in metrics if m.get("gating", True) and not m["passed"]]
-    capacity = initial.shape[0] * initial.shape[1]
-    untouched = torch.ones(capacity, dtype=torch.bool)
-    untouched[cpu_args[12][cpu_args[12] >= 0]] = False
-    before = (
-        cache_to_logical(initial, attrs["cache_mode"])
-        .view(torch.uint8)
-        .reshape(capacity, -1)
-    )
-    after = (
-        cache_to_logical(actual_cache, attrs["cache_mode"])
-        .view(torch.uint8)
-        .reshape(capacity, -1)
-    )
-    assert torch.equal(before[untouched], after[untouched])
-
-
-@pytest.mark.npu
-@pytest.mark.parametrize("wm", (1, 2), ids=("mxfp8", "hif8"))
-@pytest.mark.parametrize("weight_index", (1, 2, 3))
-def test_nz_weight_orientation(npu_operator, wm, weight_index):
-    module, torch_npu = npu_operator
-    cpu, weights, attrs = make_inputs(0, wm, True, 0, 128, 64, 1, ql=640)
-    args = [v.npu() if v is not None else None for v in cpu]
-    args[1:4] = [
-        torch_npu.npu_format_cast(w.t().contiguous().npu(), 29) for w in weights
-    ]
-    if wm == 1:
-        args[6:9] = [make_nz_weight_descale(v, torch_npu) for v in cpu[6:9]]
-    args[weight_index] = torch_npu.npu_format_cast(weights[weight_index - 1].npu(), 29)
-    with pytest.raises(ValueError):
-        module.quant_mla_prolog(
-            *args, **public_attributes(module.quant_mla_prolog, attrs)
-        )

@@ -142,6 +142,19 @@ HiF8的uint8仅承载编码，不表示UINT8数值量化。
 - 元信息和属性错误在调用层报错；`cache_index` 仍检查 `(T,)`、INT64、ND及设备一致性。Eager仅额外回读 `quant_scale_kv`，检查有限且非负；图捕获与replay不做值回读，调用方必须在图外保证合法性。
 - 不通过Cache clone、copy-back、TensorMove或隐式Format转换修复不合法输入；公开输出不支持自动求导。
 
+## 临时内存
+
+输出和临时 arena 由算子内部按当前输入分配，无需传入 workspace 或建立预分配池。
+公开输出独立持有存储；临时区域按阶段复用。仍存在必要的 `torch.empty` 分配，
+缓存只保存 Program 和尺寸、偏移元数据，不持有跨调用 workspace。
+
+单块输入保留原调度；大输入按每行暂存需求选择 128～1024 token 的分块，
+32 MiB 是容量选择目标。尾块按有效行处理，整个非空调用仍为一次 MIX 启动。
+返回 QR 时直接复用该输出，减少内部副本。
+
+mode 3 使用全 T、全 head 的同一个 Q scale。分块能降低存储时，第一遍累计全局 amax，
+第二遍从 QR 重算并量化 Q；Cache 仅写入一次。QR 或 Q 的保留空间仍可能随 T 增长。
+
 ## 计算公式
 
 算子完成MLA前处理：计算Query的非位置编码部分与位置编码部分，生成KV/KR并原地更新Cache，
@@ -307,6 +320,7 @@ H8(v)=\operatorname{Cast}^{\mathrm{RNA}}_{\mathrm{HiF8}}(\operatorname{clip}_{32
 $$
 
 Cast舍入到目标浮点格式的可表示值，不是先取整为整数；RNA表示中点远离零。
+HiF8 在 Q、KV 和 KR 的最终编码点将 NaN 转成 `0x00`，将 ±Inf 和越界值饱和至 ±32768；descale 仍按量化公式输出。
 
 **mode 0：Q与Cache均非量化。**
 
@@ -534,12 +548,10 @@ build(
 ```
 
 构建输出目录须为新的目标目录；`_native` 编译产物不提交到源码仓库。
-将 `mla_prolog_v4.py` 与同级 `_native/` 一起部署。源码导入时自动注册同级 Native 资源，
-在新进程导入前设置：
+将 `mla_prolog_v4.py` 与同级 `_native/` 一起部署。在新进程导入前设置：
 
 ```bash
 export CANNBOTDSL_NATIVE_BINARY_MODE=require
-export CANNBOTDSL_NATIVE_BINARY_REPORT=/absolute/results/native-report.json
 export PYTHONPATH="/absolute/deployment-directory${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
@@ -550,13 +562,19 @@ q, descale_q, qr = mla_prolog_v2(**inputs, **attrs)
 torch.npu.synchronize()
 ```
 
-`require` 只控制预编译加载，不关闭 Eager 校验，也不改变调用函数。
-构建清单不是任意 Shape 的全规格包；必须包含线上需要的 T 分桶、mode、RoPE、QR、
-WQB 列分块和 NZ 静态 Shape。可在构建前设置
-`MLA_PROLOG_NATIVE_NZ_PROFILES='[[1024,640,2,128,64]]'` 指定 NZ 的
-`[dim,q_lora,N,Dn,Dr]` 列表；ND 导出与该列表独立。
-未命中时 `require` 必须报错，不得把 JIT 回退误认为 Native 命中。
-ACLGraph 和 NPUGraph-EX 复用后续示例，仍须图外预检。
+导出入口将编译键与二进制映射写入 DSL 生成的 `operator.json`。运行时直接加载匹配的
+Native，并按键缓存 Program，不重建 IR。映射不匹配时使用 SDK 原加载或编译路径；
+`require` 要求命中预编译产物，缺少变体时报错。公开调用与输入校验保持一致。
+
+编译键包含权重格式、QKV 算法模式及 NZ 的 `(dim,q_lora)` 物理跨度。
+T、head 数、Dn/Dr、核配额、RoPE、Cache 和 QR 选项在运行时处理。
+其他编译条件相同时，小 T 与大 T 共用 Native；8191、8192、8193 不产生不同变体。
+ND 有 4 个潜在逻辑键；全范围 NZ 有 464 个，合计 468 个，不等同于某个包的二进制数量。
+
+构建清单须覆盖部署所用的 NZ `(dim,q_lora)`。可设置
+`MLA_PROLOG_NATIVE_NZ_PROFILES='[[1024,640,2,128,64]]'`；列表格式为
+`[dim,q_lora,N,Dn,Dr]`，导出按前两维去重。默认三组 NZ 跨度加 ND 共 16 个逻辑请求。
+更新算子后重新构建配套 Native，图执行仍须图外预检。
 
 ### ACLGraph 捕获和回放
 
@@ -604,6 +622,15 @@ torch.npu.synchronize()
 只保证本节固定 Shape、固定地址、无梯度推理契约，不宣称动态 Shape 或任意后端兼容。
 后端不可用、图编译失败应报错，不回退为 Eager 或普通 ACLGraph 的“EX 成功”。
 
+## 测试
+
+```bash
+python -m pytest -v test/mla_prolog_v4/test_mla_prolog_v4.py
+```
+
+保留 mode 0～3 四个核心用例，覆盖 ND/NZ 权重与两种 Cache 布局，检查输出元信息、
+Cache 原地更新和精度。这四例为代表性回归，不代表全量 Shape 或性能验收。
+
 ### Cache 首轴跨度
 
 `kv_cache` 支持第 0 轴非连续及非零 storage offset；内侧各轴必须紧密连续。
@@ -617,13 +644,13 @@ PA_BSND、PA_NZ 与所有 QKV 量化模式均按实际首轴跨度原地写入�
 从仓库根目录，在已激活 CANN / CANNBotDSL 的环境下执行：
 
 ```bash
-python net/native_package/build.py --operator mla_prolog_v4 --target dav-3510
+python packaging/native/build.py --operator mla_prolog_v4 --target dav-3510
 ```
 
 打包器复用上述 AOT 导出入口，将源码与 `_native` 一同放入 `ops` 包，
-产物位于 `net/native_package/output/operators/mla_prolog_v4/wheels/`。
+产物位于 `packaging/native/output/operators/mla_prolog_v4/wheels/`。
 安装后从 `ops.mla_prolog_v4` 导入。同一环境同时使用两个算子时，
 用 `--operators mla_prolog_v4 quant_mla_prolog` 联合构建；两个单算子 wheel
-沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../net/native_package/README.md)。
+沿用同一分发名，不应依次安装来合并。详见[官方打包说明](../../../packaging/native/README.md)。
 
 HiF8 两方比较将设备输出与普通 Golden 的 HiF8 编码分别解码为 FP32，再按 ULP 规则比较；不再使用普通 Golden 量化前中间值。ULP 公式、门限、特殊值处理及三方比较规则不变。

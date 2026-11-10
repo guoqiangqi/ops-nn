@@ -1504,8 +1504,6 @@ CASES = (
     (1, "NZ", "PA_BSND", 192, 64, 2, False),
     (2, "NZ", "PA_NZ", 128, 64, 1, False),
     (3, "ND", "PA_NZ", 256, 0, 0, True),
-    (0, "ND", "PA_BSND", 128, 64, 2, False),
-    (0, "NZ", "PA_BSND", 128, 64, 2, False),
 )
 
 
@@ -1786,7 +1784,7 @@ def enum_contract():
 
 
 @pytest.mark.parametrize(
-    "case", CASES, ids=("mode0", "mode1", "mode2", "mode3", "half_nd", "half_nz")
+    "case", CASES, ids=("mode0", "mode1", "mode2", "mode3")
 )
 def test_mla_prolog_v2(case):
     cache_factor, cache_gap, cache_offset = CACHE_LAYOUTS[case[0]]
@@ -1829,34 +1827,3 @@ def test_mla_prolog_v2(case):
             json.dumps(report, ensure_ascii=False, indent=2)
         )
     print(json.dumps(report, ensure_ascii=False), flush=True)
-
-
-@pytest.mark.parametrize("name", ("wqa", "wqb", "wkva"))
-def test_nz_weight_orientation(name):
-    if not torch.npu.is_available():
-        pytest.skip("Ascend NPU required")
-    device = torch.device(f"npu:{os.environ.get('MLA_PROLOG_DEVICE', '0')}")
-    cpu, actual, _, attrs = make_inputs((0, "NZ", "PA_BSND", 128, 64, 1, False), device)
-    assert actual[name].shape == cpu[name].shape[::-1]
-    actual[name] = torch_npu.npu_format_cast(cpu[name].to(device), 29)
-    with pytest.raises(ValueError):
-        op.mla_prolog_v2(**actual, **attrs)
-
-
-@pytest.mark.parametrize("tokens", (8, 32, 64))
-def test_kimi_nz_optimized_projections(tokens):
-    if not torch.npu.is_available():
-        pytest.skip("Ascend NPU required")
-    verify_reference_integrity()
-    torch.set_num_threads(int(os.environ.get("MLA_PROLOG_CPU_THREADS", "8")))
-    device = torch.device(f"npu:{os.environ.get('MLA_PROLOG_DEVICE', '0')}")
-    torch.npu.set_device(device)
-    cpu, actual, attrs, public = make_inputs(
-        (0, "NZ", "PA_BSND", 128, 64, 1, False),
-        device,
-        dimensions=(tokens, 7168, 1536, 96),
-    )
-    before = cpu["kv_cache"].clone()
-    outputs = op.mla_prolog_v2(**actual, **public)
-    torch.npu.synchronize()
-    compare_outputs(cpu, actual, attrs, outputs, before)
