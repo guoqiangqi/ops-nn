@@ -1,4 +1,4 @@
-# ActsUlq
+# ActsULQ
 
 ## 产品支持情况
 
@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：ActsUlq（Activations Universal Linear Quantization）实现均匀线性量化模拟（Fake Quantization），用于量化感知训练（QAT）场景。该算子模拟INT8量化过程的前向传播，输出量化后的近似值以及量化损失信息，使模型在训练阶段学习适应量化误差。
+- 算子功能：ActsULQ（Activations Universal Linear Quantization）实现均匀线性量化模拟（Fake Quantization），用于量化感知训练（QAT）场景。该算子模拟INT8量化过程的前向传播，输出量化后的近似值以及量化损失信息，使模型在训练阶段学习适应量化误差。
 
 - 计算公式：
 
@@ -113,20 +113,41 @@
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 |--------|---------------|------|----------|----------|
-| x | 输入 | 表示输入数据张量，对应公式中x；支持空Tensor；shape维度支持0-8维。 | FLOAT、FLOAT16 | ND |
-| clamp_min | 输入 | 表示量化下界张量，对应公式中clampMin；数据类型必须与x一致；shape必须为1。 | FLOAT、FLOAT16 | ND |
-| clamp_max | 输入 | 表示量化上界张量，对应公式中clampMax；数据类型必须与x一致；shape必须为1。 | FLOAT、FLOAT16 | ND |
+| x | 输入 | 表示输入数据张量，对应公式中x；支持空Tensor；shape维度支持0-8维；非连续Tensor输入由框架自动转换为连续Tensor后执行。 | FLOAT、FLOAT16 | ND |
+| clamp_min | 输入 | 表示量化下界张量，对应公式中clampMin；数据类型必须与x一致；元素个数必须为1（标量）。 | FLOAT、FLOAT16 | ND |
+| clamp_max | 输入 | 表示量化上界张量，对应公式中clampMax；数据类型必须与x一致；元素个数必须为1（标量）。 | FLOAT、FLOAT16 | ND |
+| y | 输出 | 量化输出张量，对应公式中y；支持空Tensor；数据类型必须与x一致；shape与x一致；非连续Tensor输出由框架自动转换为连续Tensor后执行。 | FLOAT、FLOAT16 | ND |
+| clamp_min_mask | 输出 | 下界掩码张量，值为1.0（x >= clip_min）或0.0；shape必须与y一致；数据类型为x的数据类型或BOOL（BOOL时值为1（真）或0（假））。 | FLOAT、FLOAT16、BOOL | ND |
+| clamp_max_mask | 输出 | 上界掩码张量，值为1.0（x <= clip_max）或0.0；shape必须与y一致；数据类型为x的数据类型或BOOL（BOOL时值为1（真）或0（假））。 | FLOAT、FLOAT16、BOOL | ND |
+| x_clamped_loss | 输出 | 量化损失张量，对应公式中xClampedLoss；shape必须与y一致。 | FLOAT、FLOAT16 | ND |
 | fixed_min | 可选属性 | 是否固定下界为0；true时ori_clip_min=0，false时ori_clip_min=min(clampMin, 0)；缺省值为false。 | BOOL | - |
 | num_bits | 可选属性 | 量化位宽；当前仅支持8；缺省值为8。 | INT | - |
-| y | 输出 | 量化输出张量，对应公式中y；支持空Tensor；数据类型必须与x一致；shape与x一致。 | FLOAT、FLOAT16 | ND |
-| clamp_min_mask | 输出 | 下界掩码张量，值为1.0（x >= clip_min）或0.0；shape必须与y一致。 | FLOAT、FLOAT16 | ND |
-| clamp_max_mask | 输出 | 上界掩码张量，值为1.0（x <= clip_max）或0.0；shape必须与y一致。 | FLOAT、FLOAT16 | ND |
-| x_clamped_loss | 输出 | 量化损失张量，对应公式中xClampedLoss；shape必须与y一致。 | FLOAT、FLOAT16 | ND |
 
 ## 约束说明
 
 - x、clamp_min、clamp_max的数据类型必须一致，仅支持FLOAT和FLOAT16。
-- clamp_min、clamp_max的shape必须为1（标量），x的shape维度支持0-8维。
+- clamp_min、clamp_max的元素个数必须为1（标量，rank-0、(1,)、(1,1)等任意rank的单元素形态均合法）；x的shape维度支持0-8维。
+- y与x_clamped_loss的数据类型必须与x一致；clamp_min_mask与clamp_max_mask的数据类型为x的数据类型或BOOL，且二者数据类型一致。
+- x支持动态shape（-1）与动态rank（-2）输入；clamp_min、clamp_max的shape支持携带动态shape标记（-1/-2），图构建阶段放行，具体化后仍须满足元素个数为1。
+- 输入支持±Inf/NaN，按IEEE 754语义逐元素传播，无饱和钳制。
+- 计算公式中的round（offset、round_x、round_m）均为向偶舍入（round-half-to-even），即输入恰为半值（如0.5、1.5）时舍入到最近的偶数。
+- FLOAT16输入在内部提升至FLOAT32精度计算，结果单次向偶舍入后舍回FLOAT16输出。
+
+## 拒绝条件与错误码
+
+非法输入在图编译阶段（shape/dtype推导或tiling校验）被拒绝，图执行不启动：
+
+| 拒绝条件 | 拒绝阶段 | 错误码 |
+|---------|---------|--------|
+| 必选输入或输出缺失 | 图编译参数检查 | E80001 |
+| x的维度数大于8 | 图编译shape检查/tiling校验 | E80012/OPTILING_FAILURE |
+| clamp_min/clamp_max元素个数不为1（具体化后） | shape推导/tiling校验 | OPTILING_FAILURE |
+| x、clamp_min、clamp_max数据类型不一致 | dtype推导/tiling校验 | OPTILING_FAILURE |
+| num_bits不为8 | tiling校验 | OPTILING_FAILURE |
+| 任一输出shape与x不一致 | tiling校验 | OPTILING_FAILURE |
+
+- E80001/E80012为框架编译链错误码；OPTILING_FAILURE为tiling校验拒绝的运行时呈现。
+- 各拒绝分支均输出带算子名前缀的诊断日志（含非法参数与实际取值），本算子无独立命名错误码，错误语义以日志信息为准。
 
 ## 调用说明
 

@@ -144,20 +144,28 @@ template <typename T>
 __simd_vf__ inline void OutputVF(__ubuf__ T* dstAddr, __ubuf__ T* roundXAddr, __ubuf__ T* scaleAddr, uint32_t count,
                                  uint32_t oneRepeatSize, uint16_t repeatTimes);
 
+// bool mask: fp32 1.0/0.0 → int8 1/0（经 int16/half 中转链，arch35 Reg::Cast 支持面内）
+template <typename T>
+__simd_vf__ inline void MaskToBoolVF(__ubuf__ int8_t* dstAddr, __ubuf__ T* srcAddr, uint32_t count,
+                                     uint32_t oneRepeatSize, uint16_t repeatTimes);
+
 // ============================================================
 // Kernel 类
 // ============================================================
 
-template <typename T, int64_t RANK>
+template <typename T, typename MaskT, int64_t RANK>
 class ActsUlqKernel {
     static constexpr int64_t ND = (RANK <= 5) ? RANK : 5;
     static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(float);
     static constexpr int64_t kNumBufs = std::is_same_v<T, half> ? (kPhysNodes + kCastBufs) : kPhysNodes;
+    // DT_BOOL 在 kernel 侧映射为 1 字节 bool 类型，按位宽判别（bool/int8/uint8 同为 1 字节）
+    static constexpr bool kMaskIsBool = (sizeof(MaskT) == 1);
 
     AscendC::TPipe pipe_;
     const ActsUlqTilingData<RANK>* td_;
     AscendC::GlobalTensor<T> gmIn_[kMaxInputSlots];
     AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];
+    AscendC::GlobalTensor<int8_t> gmMaskOut_[kMaxOutputSlots];
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kNumBufs];
     AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
     int64_t nddmaOuterIters_[kMaxInputSlots];
@@ -172,6 +180,10 @@ public:
             gmIn_[i].SetGlobalBuffer((__gm__ T*)inputs[i]);
         for (int i = 0; i < kMaxOutputSlots; i++)
             gmOut_[i].SetGlobalBuffer((__gm__ T*)outputs[i]);
+        if constexpr (kMaskIsBool) {
+            for (int i = 0; i < kMaxOutputSlots; i++)
+                gmMaskOut_[i].SetGlobalBuffer((__gm__ int8_t*)outputs[i]);
+        }
         for (int i = 0; i < kNumBufs; i++)
             pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
 
@@ -223,7 +235,7 @@ public:
         int64_t start, end;
         GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
 
-        // Buffer 角色分配（来自 DESIGN.md §3.5 P trace）
+        // Buffer 角色分配（各 Buffer 在流水段间的复用职责见下方逐行注释）
         constexpr int B0 = 0, B1 = 1, B2 = 2, B3 = 3, B4 = 4, B5 = 5;
         constexpr int BC = kPhysNodes; // Cast 临时 buffer（仅 fp16 路径使用）
         // B0: data → round_x → output
@@ -286,6 +298,9 @@ public:
 
             // CopyIn clamp_max → B1（fp16: 先到 BC，再 Cast 到 B1）
             if constexpr (std::is_same_v<T, half>) {
+                // WAR(BC): V 侧 Cast(B0←BC) 读完成 → MTE2 才可覆写 BC
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
                 CopyInBrc(coord, IN_CLAMP_MAX, BC, a_i_seg);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -383,6 +398,17 @@ public:
                                          (__ubuf__ float*)buf_[B2].template Get<float>().GetPhyAddr(), count, VL,
                                          repeatTimes);
 
+            // bool mask 输出：fp32 mask（B3/B4）转 int8 0/1 暂存 B1/B2
+            // （loss_m/scale 此时已消费完毕，B1/B2 为自由缓冲；int8 数据量 count 字节 ≤ per_buf_bytes）
+            if constexpr (kMaskIsBool) {
+                asc_vf_call<MaskToBoolVF<float>>((__ubuf__ int8_t*)buf_[B1].template Get<int8_t>().GetPhyAddr(),
+                                                 (__ubuf__ float*)buf_[B3].template Get<float>().GetPhyAddr(), count,
+                                                 VL, repeatTimes);
+                asc_vf_call<MaskToBoolVF<float>>((__ubuf__ int8_t*)buf_[B2].template Get<int8_t>().GetPhyAddr(),
+                                                 (__ubuf__ float*)buf_[B4].template Get<float>().GetPhyAddr(), count,
+                                                 VL, repeatTimes);
+            }
+
             // === CopyOut: 4 个输出 ===
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
@@ -393,10 +419,12 @@ public:
                 // 尝试：所有 Cast 一次性完成，然后统一同步，再 CopyOut
                 AscendC::Cast<half, float>(buf_[BC].template Get<half>(), buf_[B0].template Get<float>(),
                                            AscendC::RoundMode::CAST_RINT, (uint32_t)count);
-                AscendC::Cast<half, float>(buf_[B1].template Get<half>(), buf_[B3].template Get<float>(),
-                                           AscendC::RoundMode::CAST_RINT, (uint32_t)count);
-                AscendC::Cast<half, float>(buf_[B2].template Get<half>(), buf_[B4].template Get<float>(),
-                                           AscendC::RoundMode::CAST_RINT, (uint32_t)count);
+                if constexpr (!kMaskIsBool) {
+                    AscendC::Cast<half, float>(buf_[B1].template Get<half>(), buf_[B3].template Get<float>(),
+                                               AscendC::RoundMode::CAST_RINT, (uint32_t)count);
+                    AscendC::Cast<half, float>(buf_[B2].template Get<half>(), buf_[B4].template Get<float>(),
+                                               AscendC::RoundMode::CAST_RINT, (uint32_t)count);
+                }
                 AscendC::Cast<half, float>(buf_[B3].template Get<half>(), buf_[B5].template Get<float>(),
                                            AscendC::RoundMode::CAST_RINT, (uint32_t)count);
                 // 统一同步：所有 V 操作（Cast）完成
@@ -404,13 +432,23 @@ public:
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evCast0);
                 // CopyOut from separate fp16 locations
                 CopyOutCast(coord, OUT_OUTPUT, BC, a_i_seg);
-                CopyOutCast(coord, OUT_MIN_MASK, B1, a_i_seg);
-                CopyOutCast(coord, OUT_MAX_MASK, B2, a_i_seg);
+                if constexpr (kMaskIsBool) {
+                    CopyOutMaskBool(coord, OUT_MIN_MASK, B1, a_i_seg);
+                    CopyOutMaskBool(coord, OUT_MAX_MASK, B2, a_i_seg);
+                } else {
+                    CopyOutCast(coord, OUT_MIN_MASK, B1, a_i_seg);
+                    CopyOutCast(coord, OUT_MAX_MASK, B2, a_i_seg);
+                }
                 CopyOutCast(coord, OUT_LOSS, B3, a_i_seg);
             } else {
                 CopyOutOne(coord, OUT_OUTPUT, B0, a_i_seg);
-                CopyOutOne(coord, OUT_MIN_MASK, B3, a_i_seg);
-                CopyOutOne(coord, OUT_MAX_MASK, B4, a_i_seg);
+                if constexpr (kMaskIsBool) {
+                    CopyOutMaskBool(coord, OUT_MIN_MASK, B1, a_i_seg);
+                    CopyOutMaskBool(coord, OUT_MAX_MASK, B2, a_i_seg);
+                } else {
+                    CopyOutOne(coord, OUT_MIN_MASK, B3, a_i_seg);
+                    CopyOutOne(coord, OUT_MAX_MASK, B4, a_i_seg);
+                }
                 CopyOutOne(coord, OUT_LOSS, B5, a_i_seg);
             }
 
@@ -479,6 +517,19 @@ private:
         extParams.srcStride = 0;
         extParams.dstStride = 0;
         AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].template Get<half>(), extParams);
+    }
+
+    // bool mask 路径专用：从 int8 暂存 buffer CopyOut 到 GM（1 字节元素，bool 视图）
+    __aicore__ inline void CopyOutMaskBool(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
+    {
+        int64_t off = CalcOutputOffset(coord, td_->output_strides[outputIdx], RANK);
+        int64_t cnt = CalcOutputTransferCount(td_->output_shapes[outputIdx], RANK, td_->split.axis, a_i_seg);
+        AscendC::DataCopyExtParams extParams;
+        extParams.blockCount = 1;
+        extParams.blockLen = cnt * sizeof(int8_t);
+        extParams.srcStride = 0;
+        extParams.dstStride = 0;
+        AscendC::DataCopyPad(gmMaskOut_[outputIdx][off], buf_[slot].template Get<int8_t>(), extParams);
     }
 };
 
@@ -549,6 +600,10 @@ __simd_vf__ inline void ClipBoundsVF(__ubuf__ T* clipMinAddr, __ubuf__ T* clipMa
                                      __ubuf__ T* scaleAddr, T step, uint32_t count, uint32_t oneRepeatSize,
                                      uint16_t repeatTimes)
 {
+    // 除法使用 0-ULP 精度模式（误差补偿式正确舍入）：raw_m/raw_x 的半整数平局值
+    // 对默认 vdiv 的 1-2ulp 误差敏感，rint 方向会被翻转
+    static constexpr AscendC::Reg::DivSpecificMode kDivPreciseMode = {AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                                      AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
     AscendC::Reg::RegTensor<T> minReg, scaleReg, divReg, roundReg, cmReg, cxReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::AddrReg aReg;
@@ -558,7 +613,7 @@ __simd_vf__ inline void ClipBoundsVF(__ubuf__ T* clipMinAddr, __ubuf__ T* clipMa
         AscendC::Reg::LoadAlign(minReg, oriClipMinAddr, aReg);
         AscendC::Reg::LoadAlign(scaleReg, scaleAddr, aReg);
         // S4: offset = round(ori_clip_min / scale)
-        AscendC::Reg::Div<T>(divReg, minReg, scaleReg, mask);
+        AscendC::Reg::Div<float, &kDivPreciseMode>(divReg, minReg, scaleReg, mask);
         AscendC::Reg::Truncate<float, AscendC::RoundMode::CAST_RINT>(roundReg, divReg, mask);
         // S5: clip_min = scale * offset
         AscendC::Reg::Mul<T>(cmReg, scaleReg, roundReg, mask);
@@ -575,6 +630,8 @@ template <typename T>
 __simd_vf__ inline void LossMVF(__ubuf__ T* dstAddr, __ubuf__ T* oriClipMinAddr, __ubuf__ T* scaleAddr, T invStep,
                                 uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
+    static constexpr AscendC::Reg::DivSpecificMode kDivPreciseMode = {AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                                      AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
     AscendC::Reg::RegTensor<T> minReg, scaleReg, divReg, roundReg, diffReg, dstReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::AddrReg aReg;
@@ -584,7 +641,7 @@ __simd_vf__ inline void LossMVF(__ubuf__ T* dstAddr, __ubuf__ T* oriClipMinAddr,
         AscendC::Reg::LoadAlign(minReg, oriClipMinAddr, aReg);
         AscendC::Reg::LoadAlign(scaleReg, scaleAddr, aReg);
         // S12b: raw_m = ori_clip_min / scale
-        AscendC::Reg::Div<T>(divReg, minReg, scaleReg, mask);
+        AscendC::Reg::Div<float, &kDivPreciseMode>(divReg, minReg, scaleReg, mask);
         // S12c: round_m = round(raw_m)
         AscendC::Reg::Truncate<float, AscendC::RoundMode::CAST_RINT>(roundReg, divReg, mask);
         // S12d: loss_m = (round_m - raw_m) / step = (round_m - raw_m) * inv_step
@@ -665,6 +722,8 @@ __simd_vf__ inline void QuantVF(__ubuf__ T* roundXAddr, __ubuf__ T* clampedLossA
                                 __ubuf__ T* scaleAddr, T invStep, uint32_t count, uint32_t oneRepeatSize,
                                 uint16_t repeatTimes)
 {
+    static constexpr AscendC::Reg::DivSpecificMode kDivPreciseMode = {AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                                      AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
     AscendC::Reg::RegTensor<T> cxReg, scaleReg, rawReg, roundReg, diffReg, lossReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::AddrReg aReg;
@@ -674,7 +733,7 @@ __simd_vf__ inline void QuantVF(__ubuf__ T* roundXAddr, __ubuf__ T* clampedLossA
         AscendC::Reg::LoadAlign(cxReg, clampedXAddr, aReg);
         AscendC::Reg::LoadAlign(scaleReg, scaleAddr, aReg);
         // S10: raw_x = clamped_x / scale
-        AscendC::Reg::Div<T>(rawReg, cxReg, scaleReg, mask);
+        AscendC::Reg::Div<float, &kDivPreciseMode>(rawReg, cxReg, scaleReg, mask);
         // S11: round_x = round(raw_x)
         AscendC::Reg::Truncate<float, AscendC::RoundMode::CAST_RINT>(roundReg, rawReg, mask);
         // Store round_x
@@ -731,6 +790,39 @@ __simd_vf__ inline void OutputVF(__ubuf__ T* dstAddr, __ubuf__ T* roundXAddr, __
         AscendC::Reg::LoadAlign(scaleReg, scaleAddr, aReg);
         AscendC::Reg::Mul<T>(dstReg, rxReg, scaleReg, mask);
         AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);
+    }
+}
+
+// bool mask: fp32 1.0/0.0 → int8 1/0，经 int16/half 中转三步链（arch35 vconv 支持面），
+// StoreAlign PACK4_B32 将 32bit lane 中的 4 个 int8 压缩为连续字节
+template <typename T>
+__simd_vf__ inline void MaskToBoolVF(__ubuf__ int8_t* dstAddr, __ubuf__ T* srcAddr, uint32_t count,
+                                     uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    static constexpr AscendC::Reg::CastTrait kFp32ToInt16 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
+    static constexpr AscendC::Reg::CastTrait kInt16ToHalf = {
+        AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
+    static constexpr AscendC::Reg::CastTrait kHalfToInt8 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
+    AscendC::Reg::RegTensor<T> srcReg;
+    AscendC::Reg::RegTensor<int16_t> int16Reg;
+    AscendC::Reg::RegTensor<half> halfReg;
+    AscendC::Reg::RegTensor<int8_t> dstReg;
+    AscendC::Reg::MaskReg mask;
+    AscendC::Reg::AddrReg aReg;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
+        mask = AscendC::Reg::UpdateMask<T>(count);
+        AscendC::Reg::LoadAlign(srcReg, srcAddr, aReg);
+        AscendC::Reg::Cast<int16_t, T, kFp32ToInt16>(int16Reg, srcReg, mask);
+        AscendC::Reg::Cast<half, int16_t, kInt16ToHalf>(halfReg, int16Reg, mask);
+        AscendC::Reg::Cast<int8_t, half, kHalfToInt8>(dstReg, halfReg, mask);
+        AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(dstAddr + i * oneRepeatSize, dstReg,
+                                                                                  mask);
     }
 }
 

@@ -16,6 +16,7 @@
 #include "acts_ulq_tiling_arch35.h"
 #include "../../op_kernel/arch35/acts_ulq_struct.h"
 #include <algorithm>
+#include <cstdint>
 #include <sstream>
 #include <graph/utils/type_utils.h>
 #include "register/op_impl_registry.h"
@@ -35,16 +36,19 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
         int64_t x_dim = padded_in[x_idx][d];
         for (size_t i = 1; i < padded_in.size(); i++) {
             int64_t clamp_dim = padded_in[i][d];
-            if (clamp_dim != 1 && clamp_dim != x_dim) {
-                OP_LOGE("CheckBroadcastShape", "dim %d: clamp input %zu shape %ld cannot broadcast to x shape %ld",
-                        (int)d, i, clamp_dim, x_dim);
+            // clamp 输入仅支持标量：每一维大小必须为 1，不与 x 的维度做对齐广播
+            if (clamp_dim != 1) {
+                OP_LOGE("CheckBroadcastShape",
+                        "dim %d: clamp input %zu shape %ld must be 1, only scalar clamp is "
+                        "supported",
+                        (int)d, i, clamp_dim);
                 return false;
             }
         }
         for (size_t i = 0; i < padded_out.size(); i++) {
             int64_t out_dim = padded_out[i][d];
-            if (out_dim != 1 && out_dim != x_dim) {
-                OP_LOGE("CheckBroadcastShape", "dim %d: output %zu shape %ld cannot broadcast to x shape %ld", (int)d,
+            if (out_dim != x_dim) {
+                OP_LOGE("CheckBroadcastShape", "dim %d: output %zu shape %ld must be the same as x shape %ld", (int)d,
                         i, out_dim, x_dim);
                 return false;
             }
@@ -115,10 +119,15 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
 bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t ub_per_core, int64_t phys_nodes, SplitResult& out)
 {
     int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~31LL;
-    int64_t per_buf_elems = per_buf_bytes / sizeof(float);
+    // 切分预算按向量寄存器宽度(256B)向下取整：尾 repeat 的整寄存器载入物理区间
+    // 不越出单缓冲分配（LoadAlign 无掩码形态，载入宽度恒为整 256B）
+    int64_t per_buf_elems = (per_buf_bytes & ~255LL) / sizeof(float);
     int64_t rank = (int64_t)max_bro_shape.size();
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
+        if (max_bro_shape[k] != 0 && inner > INT64_MAX / max_bro_shape[k]) {
+            return false;
+        }
         if (max_bro_shape[k] * inner > per_buf_elems) {
             out.a_i = per_buf_elems / inner;
             out.a_o = (max_bro_shape[k] + out.a_i - 1) / out.a_i;
@@ -143,8 +152,12 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult
                     MultiCoreResult& out)
 {
     int64_t k = ub_split.axis, outer_prod = 1;
-    for (int64_t j = 0; j < k; j++)
+    for (int64_t j = 0; j < k; j++) {
+        if (max_bro_shape[j] != 0 && outer_prod > INT64_MAX / max_bro_shape[j]) {
+            return false;
+        }
         outer_prod *= max_bro_shape[j];
+    }
     out.total_tiles = outer_prod * ub_split.a_o;
     out.num_cores = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
     out.tiles_main = out.total_tiles / out.num_cores;
@@ -237,10 +250,17 @@ ge::graphStatus ActsUlqTiling::GetShapeInfo()
         raw_output_shapes_.push_back(dims);
     }
 
+    constexpr int64_t kMaxSupportedRank = 8;
+    // x 的秩约束按压缩前的原始形状判定：PadAndSqueeze 会移除全 1 轴，
+    // 全 1 维的越界秩输入压缩后的秩不反映原始维度数
+    OP_CHECK_IF((int64_t)raw_input_shapes_[0].size() > kMaxSupportedRank,
+                OP_LOGE(ctx_->GetNodeName(), "ActsULQ: rank of x must be <= 8, but got %zu",
+                        static_cast<size_t>(raw_input_shapes_[0].size())),
+                return ge::GRAPH_FAILED);
+
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
     rank_ = (int64_t)max_bro_shape_.size();
 
-    constexpr int64_t kMaxSupportedRank = 8;
     OP_CHECK_IF(rank_ > kMaxSupportedRank,
                 OP_LOGE(ctx_->GetNodeName(), "ActsULQ: rank of x must be <= 8, but got %ld", rank_),
                 return ge::GRAPH_FAILED);
@@ -250,6 +270,10 @@ ge::graphStatus ActsUlqTiling::GetShapeInfo()
 
     int64_t x_elems = 1;
     for (auto dim : raw_input_shapes_[0]) {
+        if (dim != 0 && x_elems > INT64_MAX / dim) {
+            OP_LOGE(ctx_->GetNodeName(), "ActsULQ: element count of x overflows int64");
+            return ge::GRAPH_FAILED;
+        }
         x_elems *= dim;
     }
     is_empty_ = (x_elems == 0);
@@ -266,8 +290,23 @@ ge::graphStatus ActsUlqTiling::DoTilingAndSet()
     auto* compileInfo = static_cast<const ActsUlqCompileInfo*>(ctx_->GetCompileInfo());
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
 
-    const gert::Tensor* inputTensor = ctx_->GetInputTensor(0);
-    bool is_fp16 = (inputTensor != nullptr && inputTensor->GetDataType() == ge::DataType::DT_FLOAT16);
+    // dtype 取编译期 TensorDesc 元数据（GetInputTensor 未声明数据依赖时返回空，不可作为依据）
+    const gert::CompileTimeTensorDesc* inputDesc = ctx_->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
+    const ge::DataType xDtype = inputDesc->GetDataType();
+    // clamp_min/clamp_max 的 dtype 须与 x 一致：kernel 按 x 的 dtype 解释 clamp 缓冲数据
+    const gert::CompileTimeTensorDesc* clampMinDesc = ctx_->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, clampMinDesc);
+    const gert::CompileTimeTensorDesc* clampMaxDesc = ctx_->GetInputDesc(2);
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, clampMaxDesc);
+    OP_CHECK_IF(clampMinDesc->GetDataType() != xDtype || clampMaxDesc->GetDataType() != xDtype,
+                OP_LOGE(ctx_->GetNodeName(),
+                        "ActsULQ: dtype of clamp_min/clamp_max must be the same as x, but got "
+                        "x[%d], clamp_min[%d], clamp_max[%d]",
+                        static_cast<int32_t>(xDtype), static_cast<int32_t>(clampMinDesc->GetDataType()),
+                        static_cast<int32_t>(clampMaxDesc->GetDataType())),
+                return ge::GRAPH_FAILED);
+    bool is_fp16 = (xDtype == ge::DataType::DT_FLOAT16);
     int64_t phys_nodes = is_fp16 ? kTotalBufsFp16 : kPhysNodes;
 
     int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~31LL;
@@ -282,8 +321,11 @@ ge::graphStatus ActsUlqTiling::DoTilingAndSet()
         tiling->multicore.tiles_main = 0;
         tiling->multicore.cores_tail = 0;
     } else {
-        FindSplitAxis(max_bro_shape_, ub_per_core, phys_nodes, tiling->split);
-        MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
+        OP_CHECK_IF(!FindSplitAxis(max_bro_shape_, ub_per_core, phys_nodes, tiling->split),
+                    OP_LOGE(ctx_->GetNodeName(), "ActsULQ: broadcast shape element count overflows int64"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore),
+                    OP_LOGE(ctx_->GetNodeName(), "ActsULQ: tile count overflows int64"), return ge::GRAPH_FAILED);
     }
     tiling->per_buf_bytes = per_buf_bytes;
     tiling->per_buf_elems = per_buf_bytes / sizeof(float);
@@ -351,6 +393,9 @@ ge::graphStatus ActsUlqTiling::DoTilingAndSet()
         tiling->fixed_min = 0;
         tiling->num_bits = 8;
     }
+    OP_CHECK_IF(tiling->num_bits != 8,
+                OP_LOGE(ctx_->GetNodeName(), "ActsULQ: num_bits only supports 8, but got %ld", tiling->num_bits),
+                return ge::GRAPH_FAILED);
 
     ctx_->SetBlockDim(is_empty_ ? 1 : tiling->multicore.num_cores);
     LogTilingData<R>(ctx_->GetNodeName(), tiling);
@@ -382,7 +427,9 @@ static ge::graphStatus TilingFuncActsUlq(gert::TilingContext* context)
     auto ret = tiling.RunTiling();
     if (ret != GRAPH_SUCCESS)
         return ret;
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
@@ -399,6 +446,11 @@ ge::graphStatus TilingPrepareForActsUlq(gert::TilingParseContext* context)
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
+    OP_CHECK_IF(compileInfo->coreNum <= 0,
+                OP_LOGE(context->GetNodeName(), "ActsULQ: invalid AIV core number %ld", (int64_t)compileInfo->coreNum),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo->ubSize == 0, OP_LOGE(context->GetNodeName(), "ActsULQ: invalid UB size 0"),
+                return ge::GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
 

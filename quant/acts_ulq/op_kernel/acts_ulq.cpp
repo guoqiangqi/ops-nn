@@ -32,12 +32,12 @@ __global__ __aicore__ void acts_ulq(GM_ADDR x, GM_ADDR clamp_min, GM_ADDR clamp_
 
     if constexpr (RANK == 4) {
         GET_TILING_DATA_WITH_STRUCT(TilingData4, td, tiling);
-        ActsUlqKernel<DTYPE_X, 4> kernel;
+        ActsUlqKernel<DTYPE_X, DTYPE_CLAMP_MIN_MASK, 4> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     } else {
         GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
-        ActsUlqKernel<DTYPE_X, 8> kernel;
+        ActsUlqKernel<DTYPE_X, DTYPE_CLAMP_MIN_MASK, 8> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     }

@@ -10,8 +10,11 @@
 
 #include "../../../../op_host/arch35/acts_ulq_tiling_arch35.h"
 #include <gtest/gtest.h>
+#include <map>
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
+#include "test_cube_util.h"
+#include "platform/platform_infos_def.h"
 
 using namespace std;
 using namespace ge;
@@ -58,15 +61,15 @@ TEST_F(ActsUlqTilingTest, case2_fp16_2d_fixedFalse)
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 0, expect, {{16777216}});
 }
 
-// case3: FP32 3D broadcast [2,4,8]+[1,1,8]+[1,1,8], fixed_min=true
-TEST_F(ActsUlqTilingTest, case3_fp32_3d_broadcast)
+// case3: FP32 3D [2,4,8] + scalar clamp (1,), fixed_min=true
+TEST_F(ActsUlqTilingTest, case3_fp32_3d_scalar_clamp)
 {
     optiling::ActsUlqCompileInfo ci = {64, 262144};
     gert::TilingContextPara ctx(
         "ActsULQ",
         {{{{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
-          {{{1, 1, 8}, {1, 1, 8}}, DT_FLOAT, FORMAT_ND},
-          {{{1, 1, 8}, {1, 1, 8}}, DT_FLOAT, FORMAT_ND}}},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND}}},
         {{{{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
           {{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
           {{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
@@ -74,20 +77,20 @@ TEST_F(ActsUlqTilingTest, case3_fp32_3d_broadcast)
         {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
          gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
         &ci);
-    string expect = "1 2 1 2 1 1 1 0 3 43680 10920 1 2 4 8 3 4 1 2 4 8 1 1 1 8 1 1 1 8 0 32 8 1 0 0 0 1 0 0 0 1 1 2 4 "
+    string expect = "1 2 1 2 1 1 1 0 3 43680 10920 1 2 4 8 3 4 1 2 4 8 1 1 1 1 1 1 1 1 0 32 8 1 0 0 0 0 0 0 0 0 1 2 4 "
                     "8 1 2 4 8 1 2 4 8 1 2 4 8 0 32 8 1 0 32 8 1 0 32 8 1 0 32 8 1 1 8 ";
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 0, expect, {{16777216}});
 }
 
-// case4: FP16 4D [2,3,4,8], fixed_min=false
+// case4: FP16 4D [2,3,4,8] + scalar clamp (1,), fixed_min=false
 TEST_F(ActsUlqTilingTest, case4_fp16_4d)
 {
     optiling::ActsUlqCompileInfo ci = {64, 262144};
     gert::TilingContextPara ctx(
         "ActsULQ",
         {{{{{2, 3, 4, 8}, {2, 3, 4, 8}}, DT_FLOAT16, FORMAT_ND},
-          {{{2, 3, 4, 8}, {2, 3, 4, 8}}, DT_FLOAT16, FORMAT_ND},
-          {{{2, 3, 4, 8}, {2, 3, 4, 8}}, DT_FLOAT16, FORMAT_ND}}},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
         {{{{{2, 3, 4, 8}, {2, 3, 4, 8}}, DT_FLOAT16, FORMAT_ND},
           {{{2, 3, 4, 8}, {2, 3, 4, 8}}, DT_FLOAT16, FORMAT_ND},
           {{{2, 3, 4, 8}, {2, 3, 4, 8}}, DT_FLOAT16, FORMAT_ND},
@@ -95,7 +98,7 @@ TEST_F(ActsUlqTilingTest, case4_fp16_4d)
         {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(false)),
          gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
         &ci);
-    string expect = "0 2 1 2 1 1 1 0 4 37440 9360 2 3 4 8 3 4 2 3 4 8 2 3 4 8 2 3 4 8 96 32 8 1 96 32 8 1 96 32 8 1 2 "
+    string expect = "0 2 1 2 1 1 1 0 4 37440 9360 2 3 4 8 3 4 2 3 4 8 1 1 1 1 1 1 1 1 96 32 8 1 0 0 0 0 0 0 0 0 2 "
                     "3 4 8 2 3 4 8 2 3 4 8 2 3 4 8 96 32 8 1 96 32 8 1 96 32 8 1 96 32 8 1 0 8 ";
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 0, expect, {{16777216}});
 }
@@ -141,15 +144,15 @@ TEST_F(ActsUlqTilingTest, case6_fp32_large_shape)
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 0, expect, {{16777216}});
 }
 
-// case7: FP16 5D [2,2,3,4,2], fixed_min=true → kRank=8
+// case7: FP16 5D [2,2,3,4,2] + scalar clamp (1,), fixed_min=true → kRank=8
 TEST_F(ActsUlqTilingTest, case7_fp16_5d)
 {
     optiling::ActsUlqCompileInfo ci = {64, 262144};
     gert::TilingContextPara ctx(
         "ActsULQ",
         {{{{{2, 2, 3, 4, 2}, {2, 2, 3, 4, 2}}, DT_FLOAT16, FORMAT_ND},
-          {{{2, 2, 3, 4, 2}, {2, 2, 3, 4, 2}}, DT_FLOAT16, FORMAT_ND},
-          {{{2, 2, 3, 4, 2}, {2, 2, 3, 4, 2}}, DT_FLOAT16, FORMAT_ND}}},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
         {{{{{2, 2, 3, 4, 2}, {2, 2, 3, 4, 2}}, DT_FLOAT16, FORMAT_ND},
           {{{2, 2, 3, 4, 2}, {2, 2, 3, 4, 2}}, DT_FLOAT16, FORMAT_ND},
           {{{2, 2, 3, 4, 2}, {2, 2, 3, 4, 2}}, DT_FLOAT16, FORMAT_ND},
@@ -157,21 +160,21 @@ TEST_F(ActsUlqTilingTest, case7_fp16_5d)
         {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
          gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
         &ci);
-    string expect = "3 2 1 2 1 1 1 0 5 37440 9360 1 1 1 2 2 3 4 2 3 4 1 1 1 2 2 3 4 2 1 1 1 2 2 3 4 2 1 1 1 2 2 3 4 2 "
-                    "0 0 0 48 24 8 2 1 0 0 0 48 24 8 2 1 0 0 0 48 24 8 2 1 1 1 1 2 2 3 4 2 1 1 1 2 2 3 4 2 1 1 1 2 2 3 "
+    string expect = "3 2 1 2 1 1 1 0 5 37440 9360 1 1 1 2 2 3 4 2 3 4 1 1 1 2 2 3 4 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 "
+                    "1 0 0 0 48 24 8 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 3 4 2 1 1 1 2 2 3 4 2 1 1 1 2 2 3 "
                     "4 2 1 1 1 2 2 3 4 2 0 0 0 48 24 8 2 1 0 0 0 48 24 8 2 1 0 0 0 48 24 8 2 1 0 0 0 48 24 8 2 1 1 8 ";
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 1, expect, {{16777216}});
 }
 
-// case8: FP32 8D [2,2,2,2,2,2,2,2], fixed_min=false → kRank=8
+// case8: FP32 8D [2,2,2,2,2,2,2,2] + scalar clamp (1,), fixed_min=false → kRank=8
 TEST_F(ActsUlqTilingTest, case8_fp32_8d)
 {
     optiling::ActsUlqCompileInfo ci = {64, 262144};
     gert::TilingContextPara ctx(
         "ActsULQ",
         {{{{{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}}, DT_FLOAT, FORMAT_ND},
-          {{{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}}, DT_FLOAT, FORMAT_ND},
-          {{{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}}, DT_FLOAT, FORMAT_ND}}},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND}}},
         {{{{{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}}, DT_FLOAT, FORMAT_ND},
           {{{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}}, DT_FLOAT, FORMAT_ND},
           {{{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}}, DT_FLOAT, FORMAT_ND},
@@ -179,22 +182,22 @@ TEST_F(ActsUlqTilingTest, case8_fp32_8d)
         {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(false)),
          gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
         &ci);
-    string expect = "0 2 1 2 1 1 1 0 8 43680 10920 2 2 2 2 2 2 2 2 3 4 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 "
-                    "128 64 32 16 8 4 2 1 128 64 32 16 8 4 2 1 128 64 32 16 8 4 2 1 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 "
-                    "2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 128 64 32 16 8 4 2 1 128 64 32 16 8 4 2 1 128 64 32 16 8 4 2 1 128 "
+    string expect = "0 2 1 2 1 1 1 0 8 43680 10920 2 2 2 2 2 2 2 2 3 4 2 2 2 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 "
+                    "1 128 64 32 16 8 4 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 "
+                    "2 2 2 2 2 2 2 2 2 2 2 2 128 64 32 16 8 4 2 1 128 64 32 16 8 4 2 1 128 64 32 16 8 4 2 1 128 "
                     "64 32 16 8 4 2 1 0 8 ";
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 1, expect, {{16777216}});
 }
 
-// case9: FP32 broadcast multi [2,4,8]+[4,1]+[1,8], fixed_min=true
-TEST_F(ActsUlqTilingTest, case9_fp32_broadcast_multi)
+// case9: FP32 [2,4,8] + rank-varied scalar clamp ((1,1) rank-2 + () rank-0), fixed_min=true
+TEST_F(ActsUlqTilingTest, case9_fp32_scalar_clamp_rank_var)
 {
     optiling::ActsUlqCompileInfo ci = {64, 262144};
     gert::TilingContextPara ctx(
         "ActsULQ",
         {{{{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
-          {{{4, 1}, {4, 1}}, DT_FLOAT, FORMAT_ND},
-          {{{1, 8}, {1, 8}}, DT_FLOAT, FORMAT_ND}}},
+          {{{1, 1}, {1, 1}}, DT_FLOAT, FORMAT_ND},
+          {{{}, {}}, DT_FLOAT, FORMAT_ND}}},
         {{{{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
           {{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
           {{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
@@ -202,20 +205,20 @@ TEST_F(ActsUlqTilingTest, case9_fp32_broadcast_multi)
         {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
          gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
         &ci);
-    string expect = "1 2 1 2 1 1 1 0 3 43680 10920 1 2 4 8 3 4 1 2 4 8 1 1 4 1 1 1 1 8 0 32 8 1 0 0 1 0 0 0 0 1 1 2 4 "
+    string expect = "1 2 1 2 1 1 1 0 3 43680 10920 1 2 4 8 3 4 1 2 4 8 1 1 1 1 1 1 1 1 0 32 8 1 0 0 0 0 0 0 0 0 1 2 4 "
                     "8 1 2 4 8 1 2 4 8 1 2 4 8 0 32 8 1 0 32 8 1 0 32 8 1 0 32 8 1 1 8 ";
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 0, expect, {{16777216}});
 }
 
-// case10: FP16 6D [2,2,2,3,2,2], fixed_min=false → kRank=8
+// case10: FP16 6D [2,2,2,3,2,2] + scalar clamp (1,), fixed_min=false → kRank=8
 TEST_F(ActsUlqTilingTest, case10_fp16_6d)
 {
     optiling::ActsUlqCompileInfo ci = {64, 262144};
     gert::TilingContextPara ctx(
         "ActsULQ",
         {{{{{2, 2, 2, 3, 2, 2}, {2, 2, 2, 3, 2, 2}}, DT_FLOAT16, FORMAT_ND},
-          {{{2, 2, 2, 3, 2, 2}, {2, 2, 2, 3, 2, 2}}, DT_FLOAT16, FORMAT_ND},
-          {{{2, 2, 2, 3, 2, 2}, {2, 2, 2, 3, 2, 2}}, DT_FLOAT16, FORMAT_ND}}},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
         {{{{{2, 2, 2, 3, 2, 2}, {2, 2, 2, 3, 2, 2}}, DT_FLOAT16, FORMAT_ND},
           {{{2, 2, 2, 3, 2, 2}, {2, 2, 2, 3, 2, 2}}, DT_FLOAT16, FORMAT_ND},
           {{{2, 2, 2, 3, 2, 2}, {2, 2, 2, 3, 2, 2}}, DT_FLOAT16, FORMAT_ND},
@@ -224,8 +227,8 @@ TEST_F(ActsUlqTilingTest, case10_fp16_6d)
          gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
         &ci);
     string
-        expect = "2 2 1 2 1 1 1 0 6 37440 9360 1 1 2 2 2 3 2 2 3 4 1 1 2 2 2 3 2 2 1 1 2 2 2 3 2 2 1 1 2 2 2 3 2 2 0 0 "
-                 "48 24 12 4 2 1 0 0 48 24 12 4 2 1 0 0 48 24 12 4 2 1 1 1 2 2 2 3 2 2 1 1 2 2 2 3 2 2 1 1 2 2 2 3 2 2 "
+        expect = "2 2 1 2 1 1 1 0 6 37440 9360 1 1 2 2 2 3 2 2 3 4 1 1 2 2 2 3 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 "
+                 "48 24 12 4 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 2 2 2 3 2 2 1 1 2 2 2 3 2 2 1 1 2 2 2 3 2 2 "
                  "1 1 2 2 2 3 2 2 0 0 48 24 12 4 2 1 0 0 48 24 12 4 2 1 0 0 48 24 12 4 2 1 0 0 48 24 12 4 2 1 0 8 ";
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 1, expect, {{16777216}});
 }
@@ -247,4 +250,305 @@ TEST_F(ActsUlqTilingTest, case11_fp32_empty_tensor)
     string expect = "3 0 0 0 1 0 0 0 1 43680 10920 1 1 1 1 3 4 1 1 1 0 1 1 1 1 1 1 1 1 0 0 0 1 0 0 0 0 0 0 0 0 1 1 1 0 "
                     "1 1 1 0 1 1 1 0 1 1 1 0 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 1 8 ";
     ExecuteTestCase(ctx, GRAPH_SUCCESS, 0, expect, {{16777216}});
+}
+
+// case12: rank-9 all-ones x — PadAndSqueeze would compress it to rank-1, but x only
+// supports 0-8 dims, so the raw rank must be rejected before compression
+TEST_F(ActsUlqTilingTest, case12_rank9_allones_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
+        {{{{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}}, DT_FLOAT16, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// case13: clamp_min dtype (fp32) differs from x dtype (fp16) — kernel reads the clamp
+// buffer with x's dtype, mismatched dtype must be rejected
+TEST_F(ActsUlqTilingTest, case13_mixed_dtype_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// case14: clamp_min (10,) matches the last dim of x (5,4,8,4,13,5,10) — clamp only
+// supports scalars, non-scalar clamp must be rejected
+TEST_F(ActsUlqTilingTest, case14_clamp_eq_xdim_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{5, 4, 8, 4, 13, 5, 10}, {5, 4, 8, 4, 13, 5, 10}}, DT_FLOAT16, FORMAT_ND},
+          {{{10}, {10}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
+        {{{{{5, 4, 8, 4, 13, 5, 10}, {5, 4, 8, 4, 13, 5, 10}}, DT_FLOAT16, FORMAT_ND},
+          {{{5, 4, 8, 4, 13, 5, 10}, {5, 4, 8, 4, 13, 5, 10}}, DT_FLOAT16, FORMAT_ND},
+          {{{5, 4, 8, 4, 13, 5, 10}, {5, 4, 8, 4, 13, 5, 10}}, DT_FLOAT16, FORMAT_ND},
+          {{{5, 4, 8, 4, 13, 5, 10}, {5, 4, 8, 4, 13, 5, 10}}, DT_FLOAT16, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// case15: clamp_min (1,1,8) broadcasts against x (2,4,8) on the last dim — clamp only
+// supports scalars, the broadcast form must be rejected
+TEST_F(ActsUlqTilingTest, case15_clamp_broadcast_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{1, 1, 8}, {1, 1, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND}}},
+        {{{{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{2, 4, 8}, {2, 4, 8}}, DT_FLOAT, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// case16: num_bits=4 — quantization bit-width only supports 8, other values must be rejected
+TEST_F(ActsUlqTilingTest, case16_num_bits4_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(4))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// case17: output y=(1,4) differs from x=(3,4) — every output shape must be identical to x
+TEST_F(ActsUlqTilingTest, case17_out_shape_mismatch_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{3, 4}, {3, 4}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND}}},
+        {{{{{1, 4}, {1, 4}}, DT_FLOAT, FORMAT_ND},
+          {{{3, 4}, {3, 4}}, DT_FLOAT, FORMAT_ND},
+          {{{3, 4}, {3, 4}}, DT_FLOAT, FORMAT_ND},
+          {{{3, 4}, {3, 4}}, DT_FLOAT, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// case18: x=(2^32,2^32) — element count overflows int64 and must be rejected before tiling
+TEST_F(ActsUlqTilingTest, case18_x_elems_overflow_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{4294967296LL, 4294967296LL}, {4294967296LL, 4294967296LL}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND}}},
+        {{{{{4294967296LL, 4294967296LL}, {4294967296LL, 4294967296LL}}, DT_FLOAT, FORMAT_ND},
+          {{{4294967296LL, 4294967296LL}, {4294967296LL, 4294967296LL}}, DT_FLOAT, FORMAT_ND},
+          {{{4294967296LL, 4294967296LL}, {4294967296LL, 4294967296LL}}, DT_FLOAT, FORMAT_ND},
+          {{{4294967296LL, 4294967296LL}, {4294967296LL, 4294967296LL}}, DT_FLOAT, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// case19: clamp_max dtype (fp16) differs from x dtype (fp32) — clamp buffers are read with
+// x's dtype, mismatched dtype must be rejected
+TEST_F(ActsUlqTilingTest, case19_clampmax_dtype_mismatch_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(false)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// TilingParse: platform parameters are validated before being stored in the compile info.
+// A valid Ascend950 platform must pass and fill coreNum/ubSize.
+static void RunTilingParseTest(const string& compileInfoStr, map<string, string> socVersion, ge::graphStatus expect)
+{
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    optiling::ActsUlqCompileInfo compileInfo = {};
+    string opType("ActsULQ");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr);
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+
+    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    auto* parsePlatform = kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
+    parsePlatform->SetPlatformRes("version", socVersion);
+    parsePlatform->SetPlatformRes("SoCInfo", socInfos);
+    parsePlatform->SetPlatformRes("AICoreSpec", aicoreSpec);
+    parsePlatform->SetCoreNumByCoreType("AICore");
+    parsePlatform->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), expect);
+    if (expect == ge::GRAPH_SUCCESS) {
+        EXPECT_GT(compileInfo.coreNum, 0);
+        EXPECT_GT(compileInfo.ubSize, 0);
+    }
+}
+
+// case20: valid Ascend950 platform (AIV core num + UB size) passes TilingParse
+TEST_F(ActsUlqTilingTest, case20_parse_platform_success)
+{
+    string compileInfoStr = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+    })";
+    map<string, string> socVersion = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+    RunTilingParseTest(compileInfoStr, socVersion, ge::GRAPH_SUCCESS);
+}
+
+// case21: UB size 0 is an invalid platform parameter and must be rejected
+TEST_F(ActsUlqTilingTest, case21_parse_ub_zero_rejected)
+{
+    string compileInfoStr = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 0, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+    })";
+    map<string, string> socVersion = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+    RunTilingParseTest(compileInfoStr, socVersion, ge::GRAPH_FAILED);
+}
+
+// case22: AIV core number 0 is an invalid platform parameter and must be rejected
+TEST_F(ActsUlqTilingTest, case22_parse_corenum_zero_rejected)
+{
+    string compileInfoStr = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 0, "socVersion": "Ascend950"}
+    })";
+    map<string, string> socVersion = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+    RunTilingParseTest(compileInfoStr, socVersion, ge::GRAPH_FAILED);
+}
+
+// case23: bool clamp_min_mask/clamp_max_mask output request — tiling is dtype-blind on outputs,
+// the result must equal the fp-typed form for the same inputs (case1)
+TEST_F(ActsUlqTilingTest, case23_fp32_1d_bool_mask_output_success)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{128}, {128}}, DT_FLOAT, FORMAT_ND}, {{{1}, {1}}, DT_FLOAT, FORMAT_ND}, {{{1}, {1}}, DT_FLOAT, FORMAT_ND}}},
+        {{{{{128}, {128}}, DT_FLOAT, FORMAT_ND},
+          {{{128}, {128}}, DT_BOOL, FORMAT_ND},
+          {{{128}, {128}}, DT_BOOL, FORMAT_ND},
+          {{{128}, {128}}, DT_FLOAT, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    string expect = "3 128 1 128 1 1 1 0 1 43680 10920 1 1 1 128 3 4 1 1 1 128 1 1 1 1 1 1 1 1 0 0 0 1 0 0 0 0 0 0 0 0 "
+                    "1 1 1 128 1 1 1 128 1 1 1 128 1 1 1 128 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 1 8 ";
+    ExecuteTestCase(ctx, GRAPH_SUCCESS, 0, expect, {{16777216}});
+}
+
+// case24: clamp_min is an empty tensor (0,) — clamp must hold exactly one element,
+// the empty form (numel=0, first dim 0 != 1) must be rejected
+TEST_F(ActsUlqTilingTest, case24_empty_clamp_min_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{0}, {0}}, DT_FLOAT16, FORMAT_ND},
+          {{{1}, {1}}, DT_FLOAT16, FORMAT_ND}}},
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(false)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
+}
+
+// case25: clamp_max is an empty tensor (0,) — same single-element constraint as clamp_min,
+// the empty form must be rejected (scalar-shaped clamp_min alone does not make the inputs valid)
+TEST_F(ActsUlqTilingTest, case25_empty_clamp_max_rejected)
+{
+    optiling::ActsUlqCompileInfo ci = {64, 262144};
+    gert::TilingContextPara ctx(
+        "ActsULQ",
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}}, DT_FLOAT16, FORMAT_ND},
+          {{{0}, {0}}, DT_FLOAT16, FORMAT_ND}}},
+        {{{{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND},
+          {{{4, 8}, {4, 8}}, DT_FLOAT16, FORMAT_ND}}},
+        {gert::TilingContextPara::OpAttr("fixed_min", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+         gert::TilingContextPara::OpAttr("num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(8))},
+        &ci);
+    ExecuteTestCase(ctx, ge::GRAPH_FAILED);
 }
