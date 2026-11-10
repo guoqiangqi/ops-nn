@@ -16,6 +16,7 @@
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 #include "gemm_v3_tiling_key.h"
 #include "../../mat_mul_v3/arch35/mat_mul_asw_kernel.h"
+#include "../../mat_mul_v3/arch35/mat_mul_pingpong_basic.h"
 
 #else
 #include "../../mat_mul_v3/mat_mul_base_kernel.h"
@@ -71,8 +72,18 @@ __global__ __aicore__ void gemm_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADD
     GET_TILING_DATA_WITH_STRUCT(MatMulV3TilingData, tilingData, tilingGM);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
     // GemmV3复用matmulV3 kernel和tilingKey，暂只支持aswt模板
-    if constexpr (API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+    if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
                   L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        // A5/A6 Blaze(TENSOR_LEVEL)：C 与 Y 原地累加，靠 INPLACE_ADD 的 fixpipe atomic add 实现 y = C + A@B
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, basicTilingData, tilingGM);
+        using layoutA = AscendC::Std::conditional_t<aTran, asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn>;
+        using layoutB = AscendC::Std::conditional_t<bTran, asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn>;
+        using layoutC = asc::te::nd_ext_layout_ptn;
+        MatmulV3Advanced::MatMulBasicKernel<DTYPE_A, DTYPE_B, DTYPE_C, DTYPE_BIAS, layoutA, layoutB, layoutC, 0, 0, 0,
+                                            Blaze::Gemm::MatmulOutputMode::INPLACE_ADD>(aGM, bGM, nullptr, yGM, nullptr,
+                                                                                        basicTilingData);
+    } else if constexpr (API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+                         MODEL == MAT_MUL_BASIC && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
         MMV3_IMPL_CLASS_TRANS(aTran, bTran, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
                               MM_CFG_NO_PRELOAD);
     }
