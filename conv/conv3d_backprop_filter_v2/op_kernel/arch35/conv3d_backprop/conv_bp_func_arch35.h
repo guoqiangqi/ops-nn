@@ -116,9 +116,8 @@ struct Compute {
     {
         self->ctx.baseUseM_ = (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ :
                                                                              self->ctx.tiling_->baseM;
-        // 由于N循环可能包含cinhkwk循环和dk循环，因此，self->ctx.baseUseN_的判断条件需改变
-        self->ctx.baseUseN_ = ((self->ctx.curNIdx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ :
-                                                                                         self->ctx.tiling_->baseN;
+        self->ctx.baseUseN_ = (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ :
+                                                                             self->ctx.tiling_->baseN;
         if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
             ComputeNormal<Intf>(self, out2L1Params);
         } else {
@@ -185,8 +184,7 @@ struct SetSingleShape {
                                                                    self->ctx.tiling_->channelSize) *
                                         self->ctx.tiling_->channelSize;
         } else {
-            // self->ctx.singleShapeCin_包含singleShapeCin和singleShapeDk
-            self->ctx.singleShapeDk_ = Ceil(self->ctx.singleShapeCin_, singleShapeCin);
+            // dk为分核维度，singleShapeN仅由cin*hkwk构成，不含dk
             self->ctx.singleShapeCin_ = singleShapeCin;
         }
 
