@@ -253,6 +253,58 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8)
     ExecuteTilingCase(tc);
 }
 
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_64_aligned_tail)
+{
+    for (const auto dtype : {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,
+                             ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2}) {
+        for (const int64_t d : {64, 128, 192, 256, 320, 448, 512, 576, 49216}) {
+            for (const int64_t groupListType : {1, 2}) {
+                SCOPED_TRACE(::testing::Message() << "dtype=" << dtype << ", D=" << d
+                                                 << ", groupListType=" << groupListType);
+                TilingCase tc;
+                const int64_t h = d / 2;
+                tc.xDtype = ge::DT_BF16;
+                tc.yOriginDtype = ge::DT_BF16;
+                tc.xShape = {{192, d}, {192, d}};
+                tc.weightShape = {{192}, {192}};
+                tc.yShape = {{192, h}, {192, h}};
+                tc.yOriginShape = tc.yShape;
+                tc.scaleShape = {{192, (h + 63) / 64, 2}, {192, (h + 63) / 64, 2}};
+                tc.yDtype = dtype;
+                tc.dstType = dtype;
+                tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+                tc.quantMode = 1;
+                tc.roundScale = true;
+                tc.outputOrigin = true;
+                tc.hasWeight = true;
+                tc.hasGroupIndex = true;
+                tc.groupListType = groupListType;
+                tc.groupIndexShape = groupListType == 1 ? gert::StorageShape({{2}, {2}}) :
+                                                         gert::StorageShape({{2, 2}, {2, 2}});
+                tc.tilingKey = dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2 ? 2100 : 3100;
+                ExecuteTilingCase(tc);
+            }
+        }
+    }
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_rejects_tail_not_64_aligned)
+{
+    for (const int64_t d : {32, 96, 160, 224}) {
+        TilingCase tc;
+        const int64_t h = d / 2;
+        tc.xShape = {{3, d}, {3, d}};
+        tc.yShape = {{3, h}, {3, h}};
+        tc.yOriginShape = tc.yShape;
+        tc.scaleShape = {{3, (h + 63) / 64, 2}, {3, (h + 63) / 64, 2}};
+        tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+        tc.quantMode = 1;
+        tc.roundScale = true;
+        tc.status = ge::GRAPH_FAILED;
+        ExecuteTilingCase(tc);
+    }
+}
+
 TEST_F(SwigluGroupQuantTilingTest, tiling_hif4_fp16)
 {
     TilingCase tc;

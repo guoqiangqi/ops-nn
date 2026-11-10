@@ -31,7 +31,7 @@
 
 - **groupListType=1**：一维INT64 count列表`[G]`，每个元素表示对应组的token数。
 - **groupListType=2**：INT64二元组列表`[E, 2]`，每行为`[group_id, count]`，仅第二列count参与计算；支持非连续输入，由ACLNN自动转为连续布局。
-- **groupListType=0及其他值不支持**。类型2必须提供`groupIndexOptional`，group_id不参与求和、索引或token重排。
+- **groupListType=其他值不支持**。类型2的group_id不参与求和、索引或token重排。
 
 V3保留各量化模式的计算和参数约束。`quantMode=0/1`支持有效token前缀截断，
 `quantMode=2/3`支持按组HiFloat8量化；`quantMode=5`仍不支持`groupIndexOptional`和`scaleOptional`。
@@ -243,7 +243,7 @@ aclnnStatus aclnnSwigluGroupQuantV3(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>SwiGLU输入。</td>
-      <td><ul><li>shape为[..., D]，T为前导维度的乘积。</li><li>quantMode=5时必须为二维[T, D]，D &gt;= 64且D % 64 == 0。</li><li>其他模式的非空输入D &gt;= 256且D % 256 == 0；mode 1/4为2-7维，其余为2-8维。</li><li>mode 0/1/4/5支持FLOAT16、BFLOAT16；mode 2/3还支持FLOAT32。</li></ul></td>
+      <td><ul><li>shape为[..., D]，T为前导维度的乘积。</li><li>quantMode=5时必须为二维[T, D]。</li><li>非空输入：mode 1/5要求D &gt;= 64且D % 64 == 0；mode 0/4要求D &gt;= 256且D % 256 == 0；mode 2/3要求D为正偶数。</li><li>mode 1/4为2-7维，其余为2-8维（mode 5仅支持二维）。</li><li>mode 0/1/4/5支持FLOAT16、BFLOAT16；mode 2/3还支持FLOAT32。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>2-8（见使用说明）</td>
@@ -517,7 +517,7 @@ aclnnStatus aclnnSwigluGroupQuantV3(
 - **count约束**：count非负，提供的groupIndexOptional不得为空Tensor。类型2中group_id不参与计算。Block/MX/HiFloat4的pair归约使用int32，要求各count及其总和不超过$2^{31}-1$。
 - **分组语义**：mode 0/1/4仅按count总和截断有效token前缀；mode 2/3按列表顺序划分组区间，count总和不得超过$T$，scale按组序号而非group_id对应。
 - **mode 5**：groupListType必须为1，groupIndexOptional和scaleOptional必须为nullptr；输入为二维`[T,D]`，非空输入的`D >= 64`且`D % 64 == 0`；blockSize为0或32，roundScale为true。
-- **mode 0/1/4**：非空输入的`D >= 256`且`D % 256 == 0`。mode 1/4的输入维度为2-7维；mode 0为2-8维。支持空输入Tensor，传入的groupIndexOptional本身仍须非空。
+- **mode 0/1/4**：mode 1非空输入的`D >= 64`且`D % 64 == 0`；mode 0/4非空输入的`D >= 256`且`D % 256 == 0`。mode 1/4的输入维度为2-7维；mode 0为2-8维。支持空输入Tensor，传入的groupIndexOptional本身仍须非空。
 - **mode 2/3**：输入支持FLOAT32、FLOAT16、BFLOAT16，weight为FLOAT32，不支持空输入Tensor。mode 2必须提供FLOAT32 invScale；mode 3自行计算并输出FLOAT32 scale。
 - **mode 4**：HiFloat4仅在目标平台、CANN版本和编译配置均支持时可用，具体规格以对应实现及算子包为准。
 - **alpha/bias**：mode 5要求alpha为有限正数、bias为有限数；mode 0/1/4使用alpha=1.0、bias=0.0；mode 2/3不使用这两个参数。
