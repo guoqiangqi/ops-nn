@@ -230,6 +230,10 @@ protected:
                             L0TilingParams& l0Params);
     void ResetSingleCoreDin();
     uint64_t GetL2Size() const;
+    // O-9：L2 PERSISTENT 运行期开关（默认关）。l2PersistentOverride_ < 0 时跟随环境变量，
+    // >=0 时直接生效（0=强制关，>0=强制开），供 UT/调测做单元级注入。
+    bool IsL2PersistentSwitchOn() const;
+    uint8_t ResolveL2PersistentEnable() const;
     std::shared_ptr<tuningtiling::TuningTilingDef> GetKnowledgeTiling();
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
     void TranslateRunInfoData();
@@ -273,6 +277,8 @@ protected:
     bool balanceMode_ = false;
     double lptMaxAvgRatio_ = 1.0;
     uint32_t coreBegin_[LPT_CORE_BEGIN_CAP] = {0};
+    // O-9：L2 PERSISTENT 运行期开关注入位（-1 = 未指定，跟随环境变量；0 = 强制关；1 = 强制开）
+    int8_t l2PersistentOverride_ = -1;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
