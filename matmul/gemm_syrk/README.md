@@ -90,8 +90,8 @@
   <tr>
     <td>torch调用</td>
     <td><a href="./docs/torchapi_gemm_syrk.md">torchapi_gemm_syrk</a></td>
-    <td>`cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mode="full", cube_math_type=None)`，
-    原地更新 c 并返回 c。</td>
+    <td>`cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mode="full")`，
+    原地更新 c 并返回 c。float32 的 Cube 计算精度跟随全局 hf32 配置，不提供逐算子参数。</td>
   </tr>
   <tr>
     <td>图模式调用</td>

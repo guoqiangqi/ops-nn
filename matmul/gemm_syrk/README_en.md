@@ -92,9 +92,9 @@ English | [简体中文](./README.md)
   <tr>
     <td>torch invocation</td>
     <td><a href="./docs/torchapi_gemm_syrk.md">torchapi_gemm_syrk</a></td>
-    <td>`cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mode="full",
-    cube_math_type=None)`,
-    which updates c in place and returns c.</td>
+    <td>`cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mode="full")`,
+    which updates c in place and returns c. float32 cube precision follows the global hf32
+    configuration and is not exposed as a per-operator parameter.</td>
   </tr>
   <tr>
     <td>Graph-mode invocation</td>
