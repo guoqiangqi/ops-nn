@@ -33,9 +33,11 @@ namespace optiling {
 // ==================== CompileInfo ====================
 // Cached platform info, so tiling still works when the SuperKernel JIT /
 // tiling-sink path calls TilingFor* with a null runtime PlatformInfo.
+// Field set mirrors recipes GroupedSituMxQuantCompileInfo (incl. socVersion).
 struct GroupedSituMxQuantCompileInfo {
     int64_t totalCoreNum{0};
     int64_t ubSize{0};
+    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND950;
 };
 
 // ==================== Input Info ====================
