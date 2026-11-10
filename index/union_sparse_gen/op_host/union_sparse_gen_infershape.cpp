@@ -10,6 +10,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "union_sparse_gen_contract.h"
+#include "union_sparse_gen_dfx.h"
 #include <limits>
 
 using namespace ge;
@@ -31,7 +32,8 @@ graphStatus CheckInputShape(const gert::InferShapeContext* context, size_t index
     const gert::Shape* shape = context->GetInputShape(index);
     OP_CHECK_NULL_WITH_CONTEXT(context, shape);
     if (shape->GetDimNum() != rank) {
-        OP_LOGE(kOpName, "input %zu must be rank %zu, got %zu", index, rank, shape->GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(kOpName, UnionSparseGenDfx::kInputNames[index], std::to_string(shape->GetDimNum()),
+                                     std::to_string(rank));
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;
@@ -58,6 +60,10 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
     if ((*blockY != 4 && *blockY != 8 && *blockY != 16 && *blockY != 128) || *capacity <= 0 || *numGroups < 0 ||
         *capacity > std::numeric_limits<int64_t>::max() / *blockY) {
+        UnionSparseGenDfx::InvalidArgument("blockY,capacity,numQUnionGroups",
+                                           "actual=" + std::to_string(*blockY) + "," + std::to_string(*capacity) + "," +
+                                               std::to_string(*numGroups) +
+                                               "; expected Y in {4,8,16,128}, U>0, G>=0 and U*Y <= INT64_MAX");
         return GRAPH_FAILED;
     }
     const auto* logical = attrs->GetAttrPointer<int64_t>(6);
@@ -71,6 +77,17 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
         !UnionSparseGenContract::Capacity(context->GetInputShape(kSparseIdx)->GetDim(2), *unionSize, *logical,
                                           *residual, expectedCapacity) ||
         *capacity != expectedCapacity) {
+        UnionSparseGenDfx::InvalidArgument(
+            "length/layout/capacity contract",
+            "maxQSeqlen=" + (maxQ ? std::to_string(*maxQ) : "absent") +
+                ", maxKvSeqlen=" + (maxKv ? std::to_string(*maxKv) : "absent") +
+                ", layoutSparsePattern=" + (layout ? std::to_string(*layout) : "absent") +
+                ", residualBlockMode=" + (residual ? std::to_string(*residual) : "absent") + ", maxLogicalBlocks=" +
+                (logical ? std::to_string(*logical) : "absent") + ", W=" + std::to_string(*unionSize) +
+                ", K=" + std::to_string(context->GetInputShape(kSparseIdx)->GetDim(2)) +
+                ", capacity=" + std::to_string(*capacity) +
+                "; expected max attributes >=-1, layout=4, residual in {0,1}, W in {8,16,32}, K>0, 1<=Lmax<=INT32_MAX, "
+                "U=min(W*(K+residual),Lmax)");
         return GRAPH_FAILED;
     }
 
@@ -78,6 +95,11 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
     const int64_t heads = sparseShape->GetDim(0);
     if (!UnionSparseGenContract::InputFits(heads, sparseShape->GetDim(1), sparseShape->GetDim(2)) ||
         !UnionSparseGenContract::OutputFits(heads, *numGroups, *capacity, *blockY)) {
+        UnionSparseGenDfx::InvalidArgument(
+            "geometry", "sparseIdx=" + UnionSparseGenDfx::ShapeText(*sparseShape) +
+                            ", G=" + std::to_string(*numGroups) + ", U=" + std::to_string(*capacity) +
+                            ", Y=" + std::to_string(*blockY) +
+                            "; dimensions must be nonnegative and int32 byte extents must fit int64");
         return GRAPH_FAILED;
     }
     gert::Shape* unionShape = context->GetOutputShape(0);

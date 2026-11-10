@@ -15,7 +15,11 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
     buffered_ = 0;
     slot_ = 0;
     BeginTile();
-    Read(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
+    SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+    WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+    CopyInput(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
+    SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
     const int32_t allocated = int32_t(Width()) * stride;
     bool resident = rows_ > 0 && topK_ % 8 == 0 && topK_ <= InputRows() * window_ / rows_;
     for (int32_t row = 0; row < rows_ && resident; ++row) {
@@ -24,8 +28,13 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
     if (resident) {
         // Only complete count prefixes are contiguous here. Reuse input UB;
         // algorithm/sort scratch and their budget remain unchanged.
-        Fence<HardEvent::V_MTE2>();
-        Read(rowData_, input_[(head_ * totalQ_ + qStart_) * topK_], uint32_t(rows_ * topK_));
+        SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
+        SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        CopyInput(rowData_, input_[(head_ * totalQ_ + qStart_) * topK_], uint32_t(rows_ * topK_));
+        // This event stays outstanding while independent sort scratch is initialized.
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID5);
     }
     auto words = algorithmBuf_.Get<uint32_t>();
     auto temporary = words[allocated * 2];
@@ -41,9 +50,13 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
             }
         }
     }
-    Fence<HardEvent::S_V>();
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Duplicate(words, uint32_t(0), uint32_t(allocated * 2));
     PipeBarrier<PIPE_V>();
+    if (resident) {
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID5);
+    }
     for (int32_t row = 0; row < rows_; ++row) {
         const int64_t visible = causal_ + row + 1;
         const int64_t upper = residual_ ? (visible > 0 ? visible / by_ : 0) : logicalBlocks_;
@@ -62,7 +75,8 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
                            GatherMaskParams{1, 1, 8, 8}, extracted);
                 GatherMask(words[allocated + row * stride + at], temporary, uint8_t(2), true, uint32_t(capacity * 2),
                            GatherMaskParams{1, 1, 8, 8}, extracted);
-                Fence<HardEvent::V_S>();
+                SetFlag<HardEvent::V_S>(EVENT_ID0);
+                WaitFlag<HardEvent::V_S>(EVENT_ID0);
             }
         }
         if (residual_ && visible > 0 && visible % by_ != 0) {
@@ -70,7 +84,8 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
             words.SetValue(allocated + row * stride + int32_t(topK_), 1U << uint32_t(row));
         }
     }
-    Fence<HardEvent::S_V>();
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Sort32(temporary.ReinterpretCast<float>(), words.ReinterpretCast<float>(), words[allocated],
            uint8_t(allocated / 32));
     PipeBarrier<PIPE_V>();
@@ -129,8 +144,11 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
     WaitSlot(0);
     WaitSlot(1);
     cnt_.SetValue(0, int32_t(result));
-    Fence<HardEvent::S_MTE3>();
+    SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+    WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
     Write(outCounts_[outputBase_ / capacity_], cnt_, 1);
-    Fence<HardEvent::MTE3_MTE2>();
-    Fence<HardEvent::MTE3_S>();
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+    SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
 }

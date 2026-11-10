@@ -44,7 +44,9 @@ aclnnStatus aclnnUnionSparseGen(
 ## Constraints
 
 - Source support: Ascend910B and Ascend950PR; see the validation status in the input contract.
-- All tensors are `int32`, ND, and contiguous.
+- All tensors are `int32` with a dense logical layout. Public storage formats
+  such as ND/NCL are accepted; private formats are rejected. Noncontiguous views
+  are materialized by the ACLNN frontend before kernel launch.
 - `blockX=1`, `blockY` in `{4,8,16,128}` (default 8), `isCausal=true`.
 - `unionSize` is 8, 16, or 32.
 - `numQUnionGroups` and `maxLogicalBlocks` are internal shape hints derived by
@@ -53,6 +55,35 @@ aclnnStatus aclnnUnionSparseGen(
 - `layoutSparsePattern=4`; sorted defaults to true and residual mode to 0.
 - Max sequence attributes default to -1; positive values are effective-length upper bounds.
 - Invalid static attributes and shapes return `ACLNN_ERR_PARAM_INVALID`.
+
+## Error reporting
+
+| Condition | Return code | Diagnostic |
+|---|---|---|
+| Required tensor, workspace-size pointer or executor pointer is null | `ACLNN_ERR_PARAM_NULLPTR` (161001) | Missing parameter name |
+| Both KV length inputs are absent | `ACLNN_ERR_PARAM_INVALID` (161002) | Names of the missing input combination |
+| Invalid dtype, rank, private format, shape, attribute or byte extent | `ACLNN_ERR_PARAM_INVALID` (161002) | Parameter, actual value/shape and expected constraint |
+| Executor creation or internal allocation fails | Corresponding ACLNN internal error | Failed allocation/creation operation |
+| Backend launcher or execution fails | Backend status propagated to the caller | Original failure plus launcher context |
+
+Parameter diagnostics use the opbase structured reporting macros. Negative
+tests check both the status and the parameter name in `aclGetRecentErrMsg()`;
+see `tests/ut/op_api/test_union_sparse_gen_dfx.cpp`. Device length contents and
+the caller-provided geometry hints remain subject to the input contract; the
+frontend does not add a device-to-host metadata synchronization.
+
+Build the focused negative test from the repository root after installing the
+operator (replace `USG_VENDOR` and select an idle, healthy visible device):
+
+```bash
+USG_VENDOR=/path/to/install/vendors/custom_nn_nn
+g++ -std=c++17 -O2 index/union_sparse_gen/tests/ut/op_api/test_union_sparse_gen_dfx.cpp \
+  -I "$USG_VENDOR/op_api/include" -I "$ASCEND_HOME_PATH/include" \
+  -I "$ASCEND_HOME_PATH/include/aclnnop" -L "$USG_VENDOR/op_api/lib" \
+  -L "$ASCEND_HOME_PATH/lib64" -Wl,-rpath,"$USG_VENDOR/op_api/lib" \
+  -lcust_opapi -lopapi -lnnopbase -lascendcl -o /tmp/test_union_sparse_gen_dfx
+/tmp/test_union_sparse_gen_dfx 0
+```
 
 ## Outputs
 

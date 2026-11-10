@@ -121,19 +121,10 @@ public:
 private:
     __aicore__ inline int64_t Width() const { return GroupWidth == 0 ? width_ : int64_t(GroupWidth); }
     __aicore__ inline int64_t InputRows() const { return VectorWidth == 0 ? kMaxRows : Width(); }
-    template <HardEvent E>
-    __aicore__ inline void Fence()
-    {
-        SetFlag<E>(EVENT_ID0);
-        WaitFlag<E>(EVENT_ID0);
-    }
-
-    __aicore__ inline void Read(LocalTensor<int32_t> dst, GlobalTensor<int32_t> src, uint32_t n)
+    __aicore__ inline void CopyInput(LocalTensor<int32_t> dst, GlobalTensor<int32_t> src, uint32_t n)
     {
         // All UB destinations are 32-byte aligned. GM addresses need only element alignment.
-        Fence<HardEvent::S_MTE2>();
         DataCopyPad(dst, src, DataCopyExtParams{1, n * 4U, 0, 0, 0}, DataCopyPadExtParams<int32_t>{false, 0, 0, 0});
-        Fence<HardEvent::MTE2_S>();
     }
     __aicore__ inline void Write(GlobalTensor<int32_t> dst, LocalTensor<int32_t> src, uint32_t n)
     {
@@ -167,17 +158,22 @@ private:
             return;
         }
         const int32_t n = batch_ - start < kMetaWindow ? batch_ - start : kMetaWindow;
-        Read(meta_, cuQ_[start], n + 1);
+        // All four windows are disjoint; release old scalar reads once.
+        SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        CopyInput(meta_, cuQ_[start], n + 1);
         if (hasCuKv_) {
-            Read(meta_[kMetaStride], cuKv_[start], n + 1);
+            CopyInput(meta_[kMetaStride], cuKv_[start], n + 1);
         }
         if (hasQ_) {
-            Read(meta_[kMetaStride * 2], usedQ_[start], n);
+            CopyInput(meta_[kMetaStride * 2], usedQ_[start], n);
         }
         if (hasKv_) {
-            Read(meta_[kMetaStride * 3], usedKv_[start], n);
+            CopyInput(meta_[kMetaStride * 3], usedKv_[start], n);
         }
+        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
         metaStart_ = start;
+        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
     }
     __aicore__ inline bool Locate(int64_t target)
     {
@@ -214,7 +210,11 @@ private:
             if (s == 0) {
                 const int32_t remain = limit_[row] - pos_[row];
                 const int32_t n = remain < window_ ? remain : window_;
-                Read(rowData_[row * window_], input_[(head_ * totalQ_ + qStart_ + row) * topK_ + pos_[row]], n);
+                SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+                WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+                CopyInput(rowData_[row * window_], input_[(head_ * totalQ_ + qStart_ + row) * topK_ + pos_[row]], n);
+                SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
             }
             const int32_t value = rowData_.GetValue(row * window_ + s);
             ++pos_[row];
@@ -264,7 +264,8 @@ private:
             // A fully padded slot is immutable across subsequent padding DMA
             // reads, including the next group. Valid writes invalidate it.
             if (!paddingReady_[slot_]) {
-                Fence<HardEvent::S_V>();
+                SetFlag<HardEvent::S_V>(EVENT_ID0);
+                WaitFlag<HardEvent::S_V>(EVENT_ID0);
                 Duplicate(pairIdx_, int32_t(-1), uint32_t(n));
                 Duplicate(out_, uint32_t(0), uint32_t(n * by_));
                 paddingReady_[slot_] = n == tile_;
@@ -287,7 +288,8 @@ private:
             for (int32_t i = n; i < aligned; ++i) {
                 pairMask_.SetValue(i, 0U);
             }
-            Fence<HardEvent::S_V>();
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
             if (zeroAligned < aligned) {
                 Duplicate(pairMask_[zeroAligned], uint32_t(0), uint32_t(aligned - zeroAligned));
                 PipeBarrier<PIPE_V>();
@@ -302,7 +304,8 @@ private:
                 }
             }
             if (boundary) {
-                Fence<HardEvent::V_S>();
+                SetFlag<HardEvent::V_S>(EVENT_ID0);
+                WaitFlag<HardEvent::V_S>(EVENT_ID0);
                 for (int32_t i = boundaryFirst; i < boundaryEnd; ++i) {
                     const int64_t p = int64_t(pairIdx_.GetValue(i)) * by_;
                     if (p + by_ - 1 <= causal_ && p + by_ - 1 < kvLen_) {
@@ -323,8 +326,10 @@ private:
                 }
             }
         }
-        Fence<HardEvent::S_MTE3>();
-        Fence<HardEvent::V_MTE3>();
+        SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         Write(indices_[outputBase_ + rank_], pairIdx_, n);
         Write(mask_[(outputBase_ + rank_) * by_], out_.ReinterpretCast<int32_t>(), n * by_);
         const event_t event = slot_ == 0 ? EVENT_ID1 : EVENT_ID2;
@@ -401,7 +406,11 @@ private:
                 const int32_t available = limit - start;
                 const int32_t n = available < windowSize ? available : windowSize;
                 if (window != loaded) {
-                    Read(row, input_[inputBase + start], n);
+                    SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+                    WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+                    CopyInput(row, input_[inputBase + start], n);
+                    SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                    WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
                     loaded = window;
                 }
                 int32_t i = at - start;
@@ -426,7 +435,8 @@ private:
         auto table = algorithmBuf_.Get<uint32_t>();
         // Bitmap reads can round beyond the logical domain; initialize the guard too.
         Duplicate(table, uint32_t(0), uint32_t((logicalBlocks_ + 63) / 64 * 64 + 64));
-        Fence<HardEvent::V_S>();
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
         TableFast(table);
         CompactTable(table);
     }
@@ -448,7 +458,8 @@ private:
         const int32_t chunk = tile_ < InputRows() * window_ ? tile_ : InputRows() * window_;
         for (int32_t start = 0; start < length; start += chunk) {
             const int32_t n = length - start < chunk ? length - start : chunk;
-            Fence<HardEvent::S_V>();
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
             LocalTensor<uint32_t> values = table[start].template ReinterpretCast<uint32_t>();
             if constexpr (sizeof(TableT) == 1) {
                 // W8 membership is exactly representable in half; expand only
@@ -476,7 +487,8 @@ private:
             PipeBarrier<PIPE_V>();
             GatherMask(pairMask_, values, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
                        GatherMaskParams{1, 1, 8, 8}, membershipCount);
-            Fence<HardEvent::V_S>();
+            SetFlag<HardEvent::V_S>(EVENT_ID0);
+            WaitFlag<HardEvent::V_S>(EVENT_ID0);
             ResetMask();
             // Identical bitmaps and lengths imply identical retained counts.
             if (indicesCount != 0) {
@@ -497,7 +509,8 @@ private:
         auto dst = src[total * 2];
         auto words = src.ReinterpretCast<uint32_t>();
         Duplicate(words, uint32_t(0), total * 2);
-        Fence<HardEvent::V_S>();
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
         for (int32_t r = 0; r < Width(); ++r) {
             int32_t j = 0;
             while (live_[r]) {
@@ -511,7 +524,8 @@ private:
                 } while (live_[r] && value_[r] == id);
             }
         }
-        Fence<HardEvent::S_V>();
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
         int32_t runs = Width(), run = runLength;
         while (runs > 1) {
             const int32_t nextRuns = (runs + 3) / 4;
@@ -534,7 +548,8 @@ private:
             runs = nextRuns;
             run *= 4;
         }
-        Fence<HardEvent::V_S>();
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
         words = src.ReinterpretCast<uint32_t>();
         int32_t at = 0;
         while (at < total && words.GetValue(at * 2) != 0) {
@@ -651,18 +666,24 @@ private:
         buffered_ = 0;
         slot_ = 0;
         BeginTile();
-        Read(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
+        SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        CopyInput(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
+        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
         const int64_t chunkCapacity = ((algorithmBytes_ - 1024) / sizeof(TableT) / 64) * 64;
         auto table = algorithmBuf_.Get<TableT>();
         for (int64_t base = 0; base < logicalBlocks_; base += chunkCapacity) {
             const int32_t length = int32_t(logicalBlocks_ - base < chunkCapacity ? logicalBlocks_ - base :
                                                                                    chunkCapacity);
             const int32_t aligned = (length + 63) / 64 * 64 + 64;
-            Fence<HardEvent::S_V>();
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
             // Table, rounded read guard and compaction bitmap are all initialized.
             Duplicate(table.template ReinterpretCast<uint32_t>(), uint32_t(0),
                       uint32_t((aligned * sizeof(TableT) + 512 + 31) / 32 * 8));
-            Fence<HardEvent::V_S>();
+            SetFlag<HardEvent::V_S>(EVENT_ID0);
+            WaitFlag<HardEvent::V_S>(EVENT_ID0);
             auto* address = reinterpret_cast<__ubuf__ TableT*>(table.GetPhyAddr());
             for (int32_t row = 0; row < rows_; ++row) {
                 const int64_t visible = causal_ + row + 1;
@@ -674,7 +695,11 @@ private:
                 const int32_t readWindow = int32_t(InputRows()) * window_;
                 for (int64_t at = 0; at < limit; at += readWindow) {
                     const int32_t n = int32_t(limit - at < readWindow ? limit - at : readWindow);
-                    Read(rowData_, input_[inputBase + at], n);
+                    SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+                    WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+                    CopyInput(rowData_, input_[inputBase + at], n);
+                    SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                    WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
                     auto* values = reinterpret_cast<__ubuf__ int32_t*>(rowData_.GetPhyAddr());
                     UpdateMembership(values, n, address, uint32_t(base), uint32_t(length), uint32_t(bound), bit);
                 }
@@ -695,10 +720,13 @@ private:
         WaitSlot(0);
         WaitSlot(1);
         cnt_.SetValue(0, int32_t(count));
-        Fence<HardEvent::S_MTE3>();
+        SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
         Write(outCounts_[outputBase_ / capacity_], cnt_, 1);
-        Fence<HardEvent::MTE3_MTE2>();
-        Fence<HardEvent::MTE3_S>();
+        SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
     }
 
     __aicore__ inline void Merge()
@@ -707,7 +735,11 @@ private:
         buffered_ = 0;
         slot_ = 0;
         BeginTile();
-        Read(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
+        SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        CopyInput(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
+        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
         int32_t active = 0, single = -1, countActive = 0;
         int64_t entries = 0, inputRuns = 0, packedProposals = 0;
         for (int32_t r = 0; r < Width(); ++r) {
@@ -795,10 +827,13 @@ private:
         WaitSlot(0);
         WaitSlot(1);
         cnt_.SetValue(0, int32_t(count));
-        Fence<HardEvent::S_MTE3>();
+        SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
         Write(outCounts_[outputBase_ / capacity_], cnt_, 1);
-        Fence<HardEvent::MTE3_MTE2>();
-        Fence<HardEvent::MTE3_S>();
+        SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
     }
 
     TPipe pipe_;

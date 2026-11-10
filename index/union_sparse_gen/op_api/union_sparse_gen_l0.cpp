@@ -24,8 +24,9 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseIdx, const aclTensor
                                      bool isCausal, int64_t maxUnionSparseCount, int64_t numQUnionGroups,
                                      int64_t maxLogicalBlocks, int64_t maxQSeqlen, int64_t maxKvSeqlen,
                                      int64_t layoutSparsePattern, bool isInputIdxSorted, int64_t residualBlockMode,
-                                     aclOpExecutor* executor)
+                                     aclOpExecutor* executor, aclnnStatus& status)
 {
+    status = ACLNN_SUCCESS;
     L0_DFX(UnionSparseGen, sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockX, blockY, unionSize,
            isCausal, maxUnionSparseCount, numQUnionGroups, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen,
            layoutSparsePattern, isInputIdxSorted, residualBlockMode);
@@ -37,7 +38,8 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseIdx, const aclTensor
     const aclTensor* unionCount = executor->AllocTensor(countShape, DataType::DT_INT32, Format::FORMAT_ND);
     const aclTensor* exactMask = executor->AllocTensor(maskShape, DataType::DT_INT32, Format::FORMAT_ND);
     if (unionIdx == nullptr || unionCount == nullptr || exactMask == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "UnionSparseGen alloc output failed.");
+        status = ACLNN_ERR_INNER_NULLPTR;
+        OP_LOGE(status, "UnionSparseGen output allocation failed.");
         return UnionSparseGenOutputs{nullptr, nullptr, nullptr};
     }
     const auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
@@ -46,7 +48,10 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseIdx, const aclTensor
         OP_ATTR(blockX, blockY, unionSize, isCausal, maxUnionSparseCount, numQUnionGroups, maxLogicalBlocks, maxQSeqlen,
                 maxKvSeqlen, layoutSparsePattern, isInputIdxSorted, residualBlockMode));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "UnionSparseGen ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        status = ret;
+        // The launcher already reports its cause. Add log context without
+        // replacing that structured diagnostic with a generic internal error.
+        OP_LOGE_WITHOUT_REPORT(status, "UnionSparseGen ADD_TO_LAUNCHER_LIST_AICORE failed, status=%d.", status);
         return UnionSparseGenOutputs{nullptr, nullptr, nullptr};
     }
     return {unionIdx, unionCount, exactMask};

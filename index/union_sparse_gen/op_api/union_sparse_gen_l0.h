@@ -23,7 +23,7 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseIdx, const aclTensor
                                      bool isCausal, int64_t maxUnionSparseCount, int64_t numQUnionGroups,
                                      int64_t maxLogicalBlocks, int64_t maxQSeqlen, int64_t maxKvSeqlen,
                                      int64_t layoutSparsePattern, bool isInputIdxSorted, int64_t residualBlockMode,
-                                     aclOpExecutor* executor);
+                                     aclOpExecutor* executor, aclnnStatus& status);
 } // namespace l0op
 
 #endif

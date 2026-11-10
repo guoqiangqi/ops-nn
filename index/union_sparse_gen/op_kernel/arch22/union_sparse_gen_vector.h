@@ -57,7 +57,8 @@ __aicore__ inline void QueueVectorInput(int32_t slot, int64_t offset, int32_t n)
 {
     // The previous Pack finishes V->S before this slot is reused. The other
     // input slot is disjoint and can arrive while current vector work runs.
-    Fence<HardEvent::S_MTE2>();
+    SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+    WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
     DataCopyPad(rowData_[slot * kVectorLanes], input_[offset], DataCopyExtParams{1, uint32_t(n * 4), 0, 0, 0},
                 DataCopyPadExtParams<int32_t>{false, 0, 0, 0});
     SetFlag<HardEvent::MTE2_V>(slot == 0 ? EVENT_ID3 : EVENT_ID4);
@@ -91,10 +92,16 @@ __aicore__ inline int32_t PackVectorWindow(LocalTensor<uint32_t> packed, LocalTe
             ids = rowData_[inputSlot * kVectorLanes];
             WaitFlag<HardEvent::MTE2_V>(inputSlot == 0 ? EVENT_ID3 : EVENT_ID4);
         } else {
-            Fence<HardEvent::V_MTE2>();
-            Read(ids, input_[inputOffset], n);
+            SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
+            WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
+            SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+            WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+            CopyInput(ids, input_[inputOffset], n);
+            SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
         }
-        Fence<HardEvent::S_V>();
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
         Duplicate(encoded.ReinterpretCast<int32_t>(), int32_t(kVectorKey), kVectorStride);
         PipeBarrier<PIPE_V>();
         // Vector int32 subtraction preserves all key bits, including
@@ -116,10 +123,12 @@ __aicore__ inline int32_t PackVectorWindow(LocalTensor<uint32_t> packed, LocalTe
         And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(),
             valid.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
         Gather(shiftedKeys, encoded, shifts[kVectorLanes], 0, kVectorLanes);
-        Fence<HardEvent::V_S>();
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
         shiftedKeys.SetValue(0, previous);
         previous = encoded.GetValue(n - 1);
-        Fence<HardEvent::S_V>();
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
         Compare(different, encoded.ReinterpretCast<int32_t>(), shiftedKeys.ReinterpretCast<int32_t>(), CMPMODE::EQ,
                 compared);
         PipeBarrier<PIPE_V>();
@@ -135,7 +144,8 @@ __aicore__ inline int32_t PackVectorWindow(LocalTensor<uint32_t> packed, LocalTe
     PipeBarrier<PIPE_V>();
     Gather(packed, keys, packing, 0, uint32_t(capacity * 2));
     PipeBarrier<PIPE_V>();
-    Fence<HardEvent::V_S>();
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
     return int32_t(kept);
 }
 // Append compacted pairs in aligned vector batches. At most seven old tail
@@ -148,19 +158,23 @@ __aicore__ inline void AppendVectorPairs(LocalTensor<uint32_t> idx, LocalTensor<
         Flush(buffered_);
     }
     const int32_t prefix = buffered_ % 8, aligned = buffered_ - prefix;
-    Fence<HardEvent::V_S>();
+    // ReduceVectorPart completed V->S before this sole call site. If Flush
+    // ran above, buffered_ (and therefore prefix) is zero: no scalar prefix
+    // read can depend on the vector work issued by Flush.
     for (int32_t j = 0; j < prefix; ++j) {
         idx.SetValue(8 - prefix + j, uint32_t(pairIdx_.GetValue(aligned + j)));
         bits.SetValue(8 - prefix + j, pairMask_.GetValue(aligned + j));
     }
-    Fence<HardEvent::S_V>();
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
     for (int32_t i = 0; i < prefix + count; i += kVectorLanes) {
         const int32_t n = prefix + count - i < kVectorLanes ? prefix + count - i : kVectorLanes;
         Gather(pairIdx_[aligned + i].ReinterpretCast<uint32_t>(), idx, linear, uint32_t((8 - prefix + i) * 4),
                uint32_t(n));
         Gather(pairMask_[aligned + i], bits, linear, uint32_t((8 - prefix + i) * 4), uint32_t(n));
     }
-    Fence<HardEvent::V_S>();
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
     buffered_ += count;
     if (buffered_ == tile_) {
         Flush(buffered_);
@@ -189,7 +203,8 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
     PipeBarrier<PIPE_V>();
     GatherMask(keys, packed, uint8_t(1), true, uint32_t(n * 2), GatherMaskParams{1, 1, 8, 8}, extracted);
     GatherMask(members, packed, uint8_t(2), true, uint32_t(n * 2), GatherMaskParams{1, 1, 8, 8}, extracted);
-    Fence<HardEvent::V_S>();
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
     if (keys.GetValue(0) == 0) {
         return false;
     }
@@ -200,7 +215,8 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
             Emit(int32_t(kVectorKey - pendingKey), pendingBits);
         }
     }
-    Fence<HardEvent::S_V>();
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Duplicate(shiftedKeys, uint32_t(0), kVectorStride);
     PipeBarrier<PIPE_V>();
     uint32_t lastKey = 0;
@@ -230,7 +246,8 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
                 PipeBarrier<PIPE_V>();
                 And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(),
                     valid.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
-                Fence<HardEvent::V_S>();
+                SetFlag<HardEvent::V_S>(EVENT_ID0);
+                WaitFlag<HardEvent::V_S>(EVENT_ID0);
                 auto flags = selected.ReinterpretCast<uint32_t>();
                 uint32_t spanning = 0;
                 for (int32_t word = 0; word < (n + 31) / 32; ++word) {
@@ -241,7 +258,8 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
                 if (spanning == 0) {
                     break;
                 }
-                Fence<HardEvent::S_V>();
+                SetFlag<HardEvent::S_V>(EVENT_ID0);
+                WaitFlag<HardEvent::S_V>(EVENT_ID0);
             }
         }
         Or(combined.ReinterpretCast<uint16_t>(), members.ReinterpretCast<uint16_t>(),
@@ -261,7 +279,8 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
     PipeBarrier<PIPE_V>();
     And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(),
         kVectorLanes / 16);
-    Fence<HardEvent::V_S>();
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
     if constexpr (Unsorted) {
         pendingKey = lastKey;
     } else {
@@ -271,7 +290,8 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
     auto flags = selected.ReinterpretCast<uint32_t>();
     const int32_t word = (n - 1) / 32;
     flags.SetValue(word, flags.GetValue(word) & ~(1U << uint32_t((n - 1) % 32)));
-    Fence<HardEvent::S_V>();
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Duplicate(encoded.ReinterpretCast<int32_t>(), int32_t(kVectorKey), kVectorLanes);
     PipeBarrier<PIPE_V>();
     Sub(encoded.ReinterpretCast<int32_t>(), encoded.ReinterpretCast<int32_t>(), keys.ReinterpretCast<int32_t>(),
@@ -287,7 +307,8 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
                selected.ReinterpretCast<uint32_t>(), true, uint32_t(n), GatherMaskParams{1, 1, 8, 8}, kept);
     GatherMask(shiftedBits[8], members, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
                GatherMaskParams{1, 1, 8, 8}, keptBits);
-    Fence<HardEvent::V_S>();
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
     if (kept != 0) {
         AppendVectorPairs(shiftedKeys, shiftedBits, shifts[7 * kVectorLanes], int32_t(kept));
     }
@@ -302,7 +323,8 @@ __aicore__ inline void VectorResident()
     auto destination = source[allocated * 2];
     auto scratch = source[allocated * 4];
     InitVectorOffsets(scratch, int64_t(allocated) * 4);
-    Fence<HardEvent::S_V>();
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
     int32_t lengths[128], runs = 0, proposals = 0;
     const bool prefetch = Width() * window_ >= 2 * kVectorLanes;
     int32_t inputSlot = 0;
@@ -475,7 +497,8 @@ __aicore__ inline void MergeVectorStreams(int32_t node, int32_t first, int32_t c
     PipeBarrier<PIPE_V>();
     uint16_t consumed[4] = {};
     GetMrgSortResult(consumed[0], consumed[1], consumed[2], consumed[3]);
-    Fence<HardEvent::V_S>();
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
     int32_t n = 0;
     for (int32_t i = 0; i < active; ++i) {
         streamLength_[sources[i]] -= consumed[i];
@@ -490,7 +513,8 @@ __aicore__ inline void VectorStream()
     const int32_t words = int32_t(Width()) * streamLeaf_ * 2 * (Width() <= 16 ? 3 : 4);
     stream_ = algorithmBuf_.Get<uint32_t>();
     InitVectorOffsets(algorithmBuf_.Get<uint32_t>()[words], words);
-    Fence<HardEvent::S_V>();
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Duplicate(stream_, uint32_t(0), uint32_t(words));
     PipeBarrier<PIPE_V>();
     for (int32_t i = 0; i < 43; ++i) {

@@ -315,8 +315,10 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
                 if (!retainAll) {
                     WriteExtendedPairs(s, compactKeys, compactBits, idx, mask, kept, rankBase, y);
                 }
+                // The barrier above protects prefix reads and compaction.
+                // Streaming writes have their own completion barrier in the writer.
+                // Only thread-private rankBase changes before the next iteration.
                 rankBase += kept;
-                asc_syncthreads();
             }
         }
         if (tid == 0) {

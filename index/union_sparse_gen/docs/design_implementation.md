@@ -416,12 +416,14 @@ Y4通过预初始化Gather偏移展开4列；Y8/16/128使用Brcb广播，不能�
 
 | 同步资源 | 范围与方向 | 初始状态与复用条件 |
 |---|---|---|
-| EVENT_ID0 | 单核S/MTE2/V/MTE3之间的即时Fence，按HardEvent方向区分 | 每次Set后立即Wait，调用结束无悬挂 |
+| EVENT_ID0 | 单核S/MTE2/V/MTE3依赖，按HardEvent方向区分 | 在调用点显式Set/Wait；metadata先发起全部非重叠DMA，再统一等待MTE2→S |
 | EVENT_ID1/2 | 输出slot0/1，MTE3→S及MTE3→V | pending初始false；提交DMA后Set，覆盖该slot前Wait |
 | EVENT_ID3/4 | 有序向量输入slot0/1，MTE2→V | 仅实际排队读入时通知，对应Pack消费前等待 |
+| EVENT_ID5 | membership排序的驻留输入，MTE2→V | DMA后Set；独立初始化排序scratch后、首次消费输入前Wait；即使没有有效块也成对消费 |
 | PIPE_V barrier | 同核向量生产者→下一向量消费者 | 防止Gather/Compare/OR等读到未完成结果 |
 
-实际使用编号0～4，没有新增跨核事件。不同HardEvent方向有独立的通知/等待配对。
+实际使用编号0～5，没有跨核事件。同一HardEvent方向和编号的事件在Wait消费前不得再次Set。
+EVENT_ID5与有序输入的3/4分开，避免驻留输入完成通知与已有预取槽的生命周期混淆。
 
 输出复用伪代码：
 
@@ -432,7 +434,8 @@ BeginTile(s):
     绑定该slot的pair和mask视图
 Flush(s,n):
     生成有效mask或padding
-    Fence(S_MTE3,0); Fence(V_MTE3,0)
+    Set(S_MTE3,0); Wait(S_MTE3,0)
+    Set(V_MTE3,0); Wait(V_MTE3,0)
     DMA idx[n]与mask[n*Y]
     Set(MTE3_S,s); Set(MTE3_V,s); pending[s]=true
     s ^= 1
@@ -442,8 +445,12 @@ kernel结束：等待两个slot；恢复向量mask状态
 ```
 
 只有已提交DMA的slot才等待，首组、尾组、空组和slot回绕不需要虚构初始通知。
-Read使用S_MTE2与MTE2_S配对；V写入或读取MTE/标量共享数据时使用对应跨管道Fence，
-不能用PIPE_V barrier代替MTE→V的数据到达保证。
+CopyInput仅发起DMA；调用点分别负责旧buffer的复用保护和新数据首次消费前的等待，
+没有封装绑定Set/Wait的通用Fence。普通标量读取保留S→MTE2及MTE2→S依赖，
+驻留向量输入另保留V→MTE2复用保护，并用MTE2→V通知数据到达。PIPE_V不能代替数据到达事件。
+ReduceVectorPart在调用AppendVectorPairs前完成V→S；Append不重复等待。若其入口触发Flush，
+prefix变为0而不会发生标量前缀读取，后续向量写入仍由输出slot的Wait保护。
+组末的输出与count等待保留：countBuf下一组会同时作为DMA目的地和标量写入区，不能单独删除等待。
 
 <a id="a5-ordered"></a>
 
@@ -590,6 +597,11 @@ barrier完成后，count=不同key的段数，writer再生成exactMask。
 | compact写入后barrier | 全CTA → writer | ID与membership完整，禁止提前覆盖 |
 | Radix间PIPE_ALL与V_S | VF/V → 标量/Sort/VF | count可读、Sort输入完成、排序结果可读 |
 | work末尾barrier/PIPE_ALL | 当前work → 下一work | scratch/state和压紧区可安全复用 |
+
+PackedMembership每个slab的压紧后barrier保护共享prefix读完及compact写完；
+流式输出时writer末尾barrier保护compact读取完成。之后只有线程私有rankBase更新，
+不再叠加一次barrier。retainAll分支使用互不重叠的compact区间，下一slab可直接进入prefix计算；
+下一分片清表前，所有旧table读取已经经过压紧后barrier。
 
 A5共用writer先清满输出idx=-1、mask=0，再写有效ID和mask；没有未写padding。
 Y是4的倍数，mask块起点字节偏移4×Y×(work×U+rank)为16的倍数，
