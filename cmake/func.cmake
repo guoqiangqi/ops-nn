@@ -686,11 +686,12 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
     return()
   endif()
 
-  if("${tiling_dir}" STREQUAL "")
-    file(GLOB OPTILING_SRCS ${source_dir}/*_tiling*.cpp)
-  else()
-    file(GLOB OPTILING_SRCS ${source_dir}/*_tiling*.cpp ${source_dir}/${tiling_dir}/*_tiling*.cpp)
-  endif()
+  set(tiling_patterns "${source_dir}/*_tiling*.cpp")
+  foreach(directory IN LISTS tiling_dir)
+    list(APPEND tiling_patterns "${source_dir}/${directory}/*_tiling*.cpp")
+  endforeach()
+  file(GLOB OPTILING_SRCS ${tiling_patterns})
+  list(REMOVE_DUPLICATES OPTILING_SRCS)
   file(GLOB_RECURSE SUB_OPTILING_SRC ${source_dir}/op_tiling/*.cpp)
 
   if (OPTILING_SRCS OR SUB_OPTILING_SRC)
@@ -709,6 +710,7 @@ endfunction()
 # COMPUTE_UNIT 设置支持芯片版本号（soc列表），按SoC精确匹配；单独使用时与TILING_DIR一一对应
 # COMPUTE_UNIT_TILING_DIR 同时配置NPU_ARCH和COMPUTE_UNIT时，与COMPUTE_UNIT一一对应的tiling目录
 # TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与NPU_ARCH（或COMPUTE_UNIT）一一对应，示例：arch22 arch35
+# 同时配置两类平台时，合并所有命中的tiling目录并去重，不设置覆盖优先级
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # ALLOW_HF32 配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution，
 #            配置后记录OPTYPE对应的算子并按OPTYPE去重，用于生成ops_allow_hf32_nn.ini
@@ -784,23 +786,26 @@ function(add_modules_sources)
     target_sources(${OPHOST_NAME}_infer_obj PRIVATE ${OPINFER_SRCS})
   endif()
 
-  # NPU_ARCH与TILING_DIR配对；COMPUTE_UNIT保留精确SoC匹配，混合配置时使用独立的目录列表。
+  # 两类配置分别匹配，保留所有命中的目录；相同目录只收集一次。
+  set(tiling_dirs "")
   if(MODULE_NPU_ARCH)
     get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_key)
-    find_value_by_key("${MODULE_NPU_ARCH}" "${MODULE_TILING_DIR}" "${_cur_key}" tiling_dir)
-    if(MODULE_COMPUTE_UNIT)
-      find_value_by_key("${MODULE_COMPUTE_UNIT}" "${MODULE_COMPUTE_UNIT_TILING_DIR}"
-                        "${ASCEND_COMPUTE_UNIT}" soc_tiling_dir)
-      if(soc_tiling_dir)
-        set(tiling_dir "${soc_tiling_dir}")
-      endif()
-    endif()
-  else()
-    find_value_by_key("${MODULE_COMPUTE_UNIT}" "${MODULE_TILING_DIR}"
-                      "${ASCEND_COMPUTE_UNIT}" tiling_dir)
+    find_value_by_key("${MODULE_NPU_ARCH}" "${MODULE_TILING_DIR}" "${_cur_key}" arch_tiling_dir)
+    list(APPEND tiling_dirs ${arch_tiling_dir})
   endif()
+  if(MODULE_COMPUTE_UNIT OR NOT MODULE_NPU_ARCH)
+    if(MODULE_NPU_ARCH)
+      set(soc_tiling_dirs "${MODULE_COMPUTE_UNIT_TILING_DIR}")
+    else()
+      set(soc_tiling_dirs "${MODULE_TILING_DIR}")
+    endif()
+    find_value_by_key("${MODULE_COMPUTE_UNIT}" "${soc_tiling_dirs}"
+                      "${ASCEND_COMPUTE_UNIT}" soc_tiling_dir)
+    list(APPEND tiling_dirs ${soc_tiling_dir})
+  endif()
+  list(REMOVE_DUPLICATES tiling_dirs)
 
-  add_tiling_sources("${SOURCE_DIR}" "${tiling_dir}" "${MODULE_DISABLE_IN_OPP}")
+  add_tiling_sources("${SOURCE_DIR}" "${tiling_dirs}" "${MODULE_DISABLE_IN_OPP}")
 
   file(GLOB AICPU_SRCS ${SOURCE_DIR}/*_aicpu.cpp)
   if(AICPU_SRCS)
@@ -1600,12 +1605,13 @@ endmacro()
 # [DEPENDENCIES dep_op...]      依赖的算子名称列表，缺省为空
 # [COMPUTE_UNIT ascendxx...]    支持的芯片版本号，必须与TILING_DIR一一对应，缺省为配置所有的soc
 # [NPU_ARCH dav_2201 dav_3510]          设置支持的npuArch列表，必须与TILING_DIR一一对应，缺省为配置所有的npuArch
-# [TILING_DIR archxx...]        每种芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，缺省为空
+# [TILING_DIR archxx...]        与NPU_ARCH配对；仅配置COMPUTE_UNIT时与其配对，缺省为空
+# [COMPUTE_UNIT_TILING_DIR ...] 同时配置两类平台时，与COMPUTE_UNIT配对的目录，所有命中目录合并去重
 # [DISABLE_IN_OPP TRUE/FALSE]   是否在opp包中编译tiling文件，缺省为FALSE
 # [ALLOW_HF32 xxx]              配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution
 macro(add_all_modules_sources)
   set(oneValueArgs DISABLE_IN_OPP HOSTCPU ALLOW_HF32)
-  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT NPU_ARCH TILING_DIR)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT NPU_ARCH TILING_DIR COMPUTE_UNIT_TILING_DIR)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -1626,6 +1632,7 @@ macro(add_all_modules_sources)
   add_modules_sources(DIR ${_HOST_DIR} OPTYPE ${MODULE_OPTYPE} ACLNNTYPE ${MODULE_ACLNNTYPE}
       DEPENDENCIES ${MODULE_DEPENDENCIES} COMPUTE_UNIT ${MODULE_COMPUTE_UNIT} NPU_ARCH ${MODULE_NPU_ARCH}
       TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP}
+      COMPUTE_UNIT_TILING_DIR ${MODULE_COMPUTE_UNIT_TILING_DIR}
       HOSTCPU ${MODULE_HOSTCPU}
       ALLOW_HF32 ${MODULE_ALLOW_HF32})
 
