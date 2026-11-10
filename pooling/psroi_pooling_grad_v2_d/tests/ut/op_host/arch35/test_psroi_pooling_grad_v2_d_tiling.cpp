@@ -61,8 +61,8 @@ protected:
                                   {c.batch, channels, c.height, c.width + c.outputWidthDelta}};
         fe::PlatFormInfos platform;
         ASSERT_TRUE(platform.Init());
-        std::map<std::string, std::string> socInfo{{"ai_core_cnt", "64"}, {"vector_core_cnt", "64"},
-                                                  {"core_type_list", "AICore"}};
+        std::map<std::string, std::string> socInfo{
+            {"ai_core_cnt", "64"}, {"vector_core_cnt", "64"}, {"core_type_list", "AICore"}};
         std::map<std::string, std::string> coreSpec{{"ub_size", "262144"}};
         std::map<std::string, std::string> version{{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
         platform.SetPlatformRes("SoCInfo", socInfo);
@@ -72,7 +72,8 @@ protected:
         platform_ascendc::PlatformAscendC ascendPlatform(&platform);
         systemWorkspaceBytes = ascendPlatform.GetLibApiWorkSpaceSize();
 
-        struct CompileInfo {} compileInfo;
+        struct CompileInfo {
+        } compileInfo;
         auto tilingBuffer = gert::TilingData::CreateCap(sizeof(PSROIPoolingGradV2DTilingData));
         auto workspaceBuffer = gert::ContinuousVector::Create<size_t>(1);
         ASSERT_NE(tilingBuffer, nullptr);
@@ -89,8 +90,8 @@ protected:
                           .NodeAttrs({{"spatial_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0F)},
                                       {"output_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(c.outputDim)},
                                       {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(c.group)},
-                                      {"input_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                                         {c.height, c.width})}})
+                                      {"input_size",
+                                       Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({c.height, c.width})}})
                           .CompileInfo(&compileInfo)
                           .PlatformInfo(&platform)
                           .TilingData(tilingBuffer.get())

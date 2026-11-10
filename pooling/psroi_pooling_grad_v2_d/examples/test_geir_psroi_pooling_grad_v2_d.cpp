@@ -114,23 +114,29 @@ std::vector<float> Reference(const SmokeCase& test, const std::vector<float>& x,
             const int64_t base = batch * 5 * test.rois + roi;
             const int64_t targetBatch = static_cast<int64_t>(rois[base]);
             volatile float startW = static_cast<float>(RoundNearestEven(rois[base + test.rois])) * test.spatialScale;
-            volatile float startH = static_cast<float>(RoundNearestEven(rois[base + 2 * test.rois])) * test.spatialScale;
-            volatile float endW = static_cast<float>(RoundNearestEven(rois[base + 3 * test.rois]) + 1) * test.spatialScale;
-            volatile float endH = static_cast<float>(RoundNearestEven(rois[base + 4 * test.rois]) + 1) * test.spatialScale;
+            volatile float startH = static_cast<float>(RoundNearestEven(rois[base + 2 * test.rois])) *
+                                    test.spatialScale;
+            volatile float endW = static_cast<float>(RoundNearestEven(rois[base + 3 * test.rois]) + 1) *
+                                  test.spatialScale;
+            volatile float endH = static_cast<float>(RoundNearestEven(rois[base + 4 * test.rois]) + 1) *
+                                  test.spatialScale;
             volatile float roiW = std::max(endW - startW, 0.1f);
             volatile float roiH = std::max(endH - startH, 0.1f);
             volatile float binW = roiW / static_cast<float>(test.group);
             volatile float binH = roiH / static_cast<float>(test.group);
             for (int64_t ph = 0; ph < test.group; ++ph) {
-                const auto hs = std::max(int64_t{0}, std::min(test.height,
-                    static_cast<int64_t>(std::floor(BinBoundary(ph, binH, startH)))));
-                const auto he = std::max(int64_t{0}, std::min(test.height,
-                    static_cast<int64_t>(std::ceil(BinBoundary(ph + 1, binH, startH)))));
+                const auto hs = std::max(
+                    int64_t{0}, std::min(test.height, static_cast<int64_t>(std::floor(BinBoundary(ph, binH, startH)))));
+                const auto he = std::max(
+                    int64_t{0},
+                    std::min(test.height, static_cast<int64_t>(std::ceil(BinBoundary(ph + 1, binH, startH)))));
                 for (int64_t pw = 0; pw < test.group; ++pw) {
-                    const auto ws = std::max(int64_t{0}, std::min(test.width,
-                        static_cast<int64_t>(std::floor(BinBoundary(pw, binW, startW)))));
-                    const auto we = std::max(int64_t{0}, std::min(test.width,
-                        static_cast<int64_t>(std::ceil(BinBoundary(pw + 1, binW, startW)))));
+                    const auto ws = std::max(
+                        int64_t{0},
+                        std::min(test.width, static_cast<int64_t>(std::floor(BinBoundary(pw, binW, startW)))));
+                    const auto we = std::max(
+                        int64_t{0},
+                        std::min(test.width, static_cast<int64_t>(std::ceil(BinBoundary(pw + 1, binW, startW)))));
                     const int64_t area = (he - hs) * (we - ws);
                     if (area <= 0) {
                         continue;
@@ -142,7 +148,8 @@ std::vector<float> Reference(const SmokeCase& test, const std::vector<float>& x,
                         volatile float value = x[q * channels + c] * invArea;
                         for (int64_t h = hs; h < he; ++h) {
                             for (int64_t w = ws; w < we; ++w) {
-                                const int64_t offset = ((targetBatch * channels + c) * test.height + h) * test.width + w;
+                                const int64_t offset = ((targetBatch * channels + c) * test.height + h) * test.width +
+                                                       w;
                                 volatile float sum = expected[offset] + value;
                                 expected[offset] = sum;
                             }
@@ -276,10 +283,8 @@ std::vector<SmokeCase> MakeCases()
         {"minimal", 1, 1, 1, 1, 1, 1, 1.0f, {}, {}},
         {"multi_roi", 1, 2, 2, 2, 4, 4, 1.0f, {}, {}},
         // [B,5,R] planes: batch_id, x1, y1, x2, y2. Half integers must round to even.
-        {"nearest_even", 1, 2, 1, 1, 4, 4, 1.0f,
-         {0, 0, 0.5f, 2.5f, 0.5f, 2.5f, 0.5f, 2.5f, 0.5f, 2.5f}, {1.0f, 2.0f}},
-        {"cross_batch", 2, 2, 2, 2, 4, 4, 1.0f,
-         {1, 0, 1, 0, 1, 0, 3, 2, 3, 2, 0, 1, 0, 1, 0, 1, 2, 3, 2, 3}, {}},
+        {"nearest_even", 1, 2, 1, 1, 4, 4, 1.0f, {0, 0, 0.5f, 2.5f, 0.5f, 2.5f, 0.5f, 2.5f, 0.5f, 2.5f}, {1.0f, 2.0f}},
+        {"cross_batch", 2, 2, 2, 2, 4, 4, 1.0f, {1, 0, 1, 0, 1, 0, 3, 2, 3, 2, 0, 1, 0, 1, 0, 1, 2, 3, 2, 3}, {}},
         // SE's non-negative FMA boundary case: only y[0,960,1,1] may be nonzero, and it must equal 1.
         {"fma_boundary", 1, 1, 1, 31, 2, 2, 31.0f / 61.0f, {0, 1, 1, 1, 1}, std::vector<float>(31 * 31, 0.0f)}};
     cases.back().xValues.back() = 1.0f;

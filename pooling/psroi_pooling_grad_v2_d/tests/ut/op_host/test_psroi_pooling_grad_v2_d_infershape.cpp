@@ -116,8 +116,7 @@ TEST_F(PSROIPoolingGradV2DInfershape, EmptyBatchAndEmptyRois)
 TEST_F(PSROIPoolingGradV2DInfershape, GroupSizeEndpoints)
 {
     ExecuteInferShapeCase({1, 1, 1, 1}, {1, 5, 1}, ge::GRAPH_SUCCESS, {1, 1, 1, 1}, {1.0F, 1, 1, {1, 1}});
-    ExecuteInferShapeCase({1, 1, 127, 127}, {1, 5, 1}, ge::GRAPH_SUCCESS, {1, 16129, 1, 1},
-                          {1.0F, 1, 127, {1, 1}});
+    ExecuteInferShapeCase({1, 1, 127, 127}, {1, 5, 1}, ge::GRAPH_SUCCESS, {1, 16129, 1, 1}, {1.0F, 1, 127, {1, 1}});
     for (const int64_t group : {0, 128}) {
         ExecuteInferShapeCase({-2}, {-2}, ge::GRAPH_FAILED, {}, {1.0F, 1, group, {1, 1}});
     }
@@ -125,8 +124,8 @@ TEST_F(PSROIPoolingGradV2DInfershape, GroupSizeEndpoints)
 
 TEST_F(PSROIPoolingGradV2DInfershape, RejectsInvalidScales)
 {
-    for (const float scale : {0.0F, -1.0F, std::numeric_limits<float>::infinity(),
-                              std::numeric_limits<float>::quiet_NaN()}) {
+    for (const float scale :
+         {0.0F, -1.0F, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
         ExecuteInferShapeCase({6, 2, 3, 3}, {2, 5, 3}, ge::GRAPH_FAILED, {}, {scale, 2, 3, {8, 9}});
     }
     ExecuteInferShapeCase({6, 2, 3, 3}, {2, 5, 3}, ge::GRAPH_SUCCESS, {2, 18, 8, 9}, {0.5F, 2, 3, {8, 9}});
