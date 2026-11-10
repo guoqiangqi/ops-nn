@@ -35,8 +35,7 @@ constexpr bool X2_IS_FRACTAL_NZ = true;
 constexpr bool X2_IS_FRACTAL_NZ = false;
 #endif
 
-template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL, int8_t TBMODEL, int8_t PERM_Y,
-          int8_t ITER_MODEL>
+template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL, int8_t TBMODEL, int8_t PERM_Y>
 __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM,
                                                    GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
@@ -61,16 +60,14 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
-    if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC &&
-                  ITER_MODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_MODEL_ITER_BATCH &&
+    if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && TBMODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_BATCH &&
                   BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                   PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2 && !IS_INT_8_OUTPUT) {
         TransposeBatchMatMulAdvanced::TBMMIterBatchTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
                                                                 layoutB, layoutC, PERM_X1>(aGM, bGM, biasGM, cGM,
                                                                                            nullptr, tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
-                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC &&
-                         ITER_MODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_MODEL_FOR_BATCH) {
+                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC) {
         TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
                                                        layoutC, PERM_X1, PERM_Y>(aGM, bGM, biasGM, scalesGM, cGM,
                                                                                  nullptr, tilingData);

@@ -25,7 +25,7 @@
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
 namespace strategy {
-constexpr int32_t ITER_BATCH = 5; // 等batch iterbatch模板(Blaze L1/L0 batch流水), 参照batch_matmul_v3优先级
+constexpr int32_t ITER_BATCH = 0; // 优先尝试等batch的Blaze L1/L0 batch流水模板
 constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> TransposeBatchMatMulPrioritiesMap = {

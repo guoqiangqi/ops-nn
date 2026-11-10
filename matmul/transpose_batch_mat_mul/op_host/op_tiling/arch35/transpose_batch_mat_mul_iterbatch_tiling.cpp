@@ -229,7 +229,7 @@ uint64_t TransposeBatchMatMulIterBatchTiling::GetTilingKey() const
                              .SetPermX2(permX2_)
                              .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
                              .SetPermY(TBMMPermY::PERM_Y_0_1_2)
-                             .SetIterModel(TBMMIterModel::ITER_BATCH)
+                             .SetModel(TBMMModel::TBMM_ITER_BATCH)
                              .GetTilingKey();
     return tilingKey;
 }

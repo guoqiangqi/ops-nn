@@ -1212,7 +1212,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, ContiguousBmnAdmitted)
                                .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
                                .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
                                .SetPermY(TBMMPermY::PERM_Y_0_1_2)
-                               .SetIterModel(TBMMIterModel::ITER_BATCH)
+                               .SetModel(TBMMModel::TBMM_ITER_BATCH)
                                .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
     auto* td = GetTbmmTilingData(c.ctx);
@@ -1241,7 +1241,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, MbkABmnAdmitted)
                                .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
                                .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
                                .SetPermY(TBMMPermY::PERM_Y_0_1_2)
-                               .SetIterModel(TBMMIterModel::ITER_BATCH)
+                               .SetModel(TBMMModel::TBMM_ITER_BATCH)
                                .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
 }
@@ -1260,7 +1260,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, MbnOutputFallsBackToBase)
                            .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
                            .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
                            .SetPermY(TBMMPermY::PERM_Y_1_0_2)
-                           .SetIterModel(TBMMIterModel::FOR_BATCH)
+                           .SetModel(TBMMModel::TBMM_BASIC)
                            .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), baseKey);
 }
@@ -1279,7 +1279,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, SmallBatchFallsBackToBase)
                            .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
                            .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
                            .SetPermY(TBMMPermY::PERM_Y_0_1_2)
-                           .SetIterModel(TBMMIterModel::FOR_BATCH)
+                           .SetModel(TBMMModel::TBMM_BASIC)
                            .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), baseKey);
 }
@@ -1299,7 +1299,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, KbnBBmnIterbatchAdmitted)
                                .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
                                .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
                                .SetPermY(TBMMPermY::PERM_Y_0_1_2)
-                               .SetIterModel(TBMMIterModel::ITER_BATCH)
+                               .SetModel(TBMMModel::TBMM_ITER_BATCH)
                                .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
     auto* td = GetTbmmTilingData(c.ctx);
@@ -1326,7 +1326,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, KbnBMbnFallsBackToBase)
                            .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
                            .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
                            .SetPermY(TBMMPermY::PERM_Y_1_0_2)
-                           .SetIterModel(TBMMIterModel::FOR_BATCH)
+                           .SetModel(TBMMModel::TBMM_BASIC)
                            .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), baseKey);
     auto* td = GetTbmmTilingData(c.ctx);

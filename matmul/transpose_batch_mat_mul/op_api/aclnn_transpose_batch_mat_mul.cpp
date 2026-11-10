@@ -267,6 +267,29 @@ static inline bool CheckNzStorageShape(const aclTensor* x2)
     return true;
 }
 
+static bool CheckBias(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclIntArray* perm_x2)
+{
+    if (bias == nullptr) {
+        return true;
+    }
+    const auto& shape = bias->GetViewShape();
+    const int64_t n = x2->GetViewShape().GetDim((*perm_x2)[2]);
+    if (!((shape.GetDimNum() == 1 && shape.GetDim(0) == n) ||
+          (shape.GetDimNum() == 2 && shape.GetDim(0) == 1 && shape.GetDim(1) == n))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias shape must be (N,) or (1,N).");
+        return false;
+    }
+    if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must use ND format.");
+        return false;
+    }
+    if (bias->GetDataType() != x1->GetDataType() && bias->GetDataType() != DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias dtype must match x1 or be float32.");
+        return false;
+    }
+    return true;
+}
+
 inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
                                       const aclTensor* scale, aclTensor* out, const aclIntArray* perm_x1,
                                       const aclIntArray* perm_x2, const aclIntArray* perm_y, int8_t cubeMathType,
@@ -348,23 +371,7 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
         CHECK_RET(CheckNzStorageShape(x2), ACLNN_ERR_PARAM_INVALID);
     }
 
-    if (bias != nullptr) {
-        const auto& shape = bias->GetViewShape();
-        const int64_t n = x2->GetViewShape().GetDim((*perm_x2)[2]);
-        if (!((shape.GetDimNum() == 1 && shape.GetDim(0) == n) ||
-              (shape.GetDimNum() == 2 && shape.GetDim(0) == 1 && shape.GetDim(1) == n))) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias shape must be (N,) or (1,N).");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must use ND format.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (bias->GetDataType() != x1->GetDataType() && bias->GetDataType() != DataType::DT_FLOAT) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias dtype must match x1 or be float32.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
+    CHECK_RET(CheckBias(x1, x2, bias, perm_x2), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
