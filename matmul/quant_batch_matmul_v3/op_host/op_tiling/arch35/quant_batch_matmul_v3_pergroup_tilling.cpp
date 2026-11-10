@@ -74,6 +74,8 @@ ge::graphStatus X2PerGroupTiling::GetShapeAttrsInfo()
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
     const ge::graphStatus status = QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    // UINT64 keeps FixPipe VDEQF16; FLOAT switches to the AIV-side dequant kernel variants.
+    isScaleFp32_ = inputParams_.scaleDtype == ge::DT_FLOAT;
     if (status != ge::GRAPH_SUCCESS || !inputParams_.isX2PerGroup || inputParams_.transA || inputParams_.isPertoken ||
         inputParams_.batchB != 1UL || inputParams_.aFormat != ge::FORMAT_ND ||
         inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ) {
@@ -209,17 +211,27 @@ bool X2PerGroupTiling::CalcBaseBlock()
     // A scale row must fit FixPipeParameter even when L0C is double buffered.
     const uint64_t baseN = std::min(res.baseN, X2Config::MAX_BASE_N);
     const uint64_t asyncOutputFactor = sizeof(uint16_t);
-    // Two FP16 group slots + FP32 accumulator + FP32 cast temporary.
-    const uint64_t ubFactor = X2Config::UB_BYTES_PER_ELEMENT + asyncOutputFactor;
+    // FIXPIPE route: two FP16 group slots + FP32 accumulator + FP32 cast temporary.
+    // UBDEQUANT route: INT32 group slots (two, or four when pair reduction is possible) plus the
+    // same FP32 accumulator/cast temporary and FP16 output.
+    const uint64_t ubFactor = isScaleFp32_ ? (inputParams_.kSize > inputParams_.groupSizeK ?
+                                                  X2Config::UB_BYTES_PER_ELEMENT_UBDEQUANT_PAIR :
+                                                  X2Config::UB_BYTES_PER_ELEMENT_UBDEQUANT) +
+                                                 asyncOutputFactor :
+                                             X2Config::UB_BYTES_PER_ELEMENT + asyncOutputFactor;
     const uint64_t biasUbSize = inputParams_.hasBias ? baseN * BIAS_UB_BYTES_PER_ELEMENT : 0UL;
-    // Both types: 14 * baseM * baseN + optional FP32/FP16 bias buffers.
-    // L0C must hold at least one complete compute tile before considering DB.
-    while (baseM > mAlign && (ubFactor * baseM * baseN + biasUbSize > aicoreParams_.ubSize ||
+    // The AIV stages two FP32 scale rows (one per pair-reduction group slot).
+    const uint64_t scaleUbSize = isScaleFp32_ ? X2Config::SCALE_FP32_UB_ROWS * baseN * sizeof(float) : 0UL;
+    const uint64_t columnUbSize = biasUbSize + scaleUbSize;
+    // INT32 slots: 14 * baseM * baseN (FIXPIPE) or 18/26 * baseM * baseN (UBDEQUANT) per tile,
+    // plus the optional bias buffers and FP32 scale rows. L0C must hold at least one complete
+    // compute tile before considering DB.
+    while (baseM > mAlign && (ubFactor * baseM * baseN + columnUbSize > aicoreParams_.ubSize ||
                               baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
         // Keep the largest 16-aligned M tile that fits UB/L0C.
         baseM -= mAlign;
     }
-    const uint64_t usedUbSize = ubFactor * baseM * baseN + biasUbSize;
+    const uint64_t usedUbSize = ubFactor * baseM * baseN + columnUbSize;
     const uint64_t l0cBlockSize = baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
     OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize || l0cBlockSize > aicoreParams_.l0cSize,
                     CUBE_INNER_ERR_REPORT(
@@ -569,13 +581,15 @@ uint64_t X2PerGroupTiling::GetBatchMode() const
 
 uint64_t X2PerGroupTiling::GetKernelType() const
 {
+    // The FP32-scale variants share the load-mode layout of the UINT64 route; +1 = A-full, +2 = B-full.
+    const uint64_t base = isScaleFp32_ ? TPL_VEC_EPILOGUE_X2_PERGROUP_SCALE_FP32 : TPL_VEC_EPILOGUE_X2_PERGROUP;
     if (bFullLoad_) {
-        return TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL;
+        return base + 2UL;
     }
     if (aFullLoad_) {
-        return TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL;
+        return base + 1UL;
     }
-    return TPL_VEC_EPILOGUE_X2_PERGROUP;
+    return base;
 }
 
 uint64_t X2PerGroupTiling::GetApiLevel() const { return TPL_API_LEVEL_BASIC; }
