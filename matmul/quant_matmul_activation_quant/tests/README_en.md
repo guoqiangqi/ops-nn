@@ -2,7 +2,7 @@
 
 English | [简体中文](./README.md)
 
-Covers MXFP8 and MXFP4 computation for GELU (tanh/erf), and MXFP8 computation for SwiGLU and SiLU. For operator specifications, see the [README](../README_en.md).
+Covers MXFP8 and MXFP4 computation for GELU (tanh/erf), and MXFP8 computation for SwiGLU, SiLU and sigmoid multiplied by a content input. For operator specifications, see the [README](../README_en.md).
 
 | Directory | Test coverage |
 | --- | --- |
@@ -18,6 +18,8 @@ Covers MXFP8 and MXFP4 computation for GELU (tanh/erf), and MXFP8 computation fo
 - TTK requires `ml-dtypes` and `en-dtypes>=0.0.4`. ACLNN, E2E, and NPU Golden require `torch` and `torch_npu`; E2E also requires `cann_ops_nn`.
 - For NZ or FP4 tests, TTK must support passing the complete NZ storage and using a custom NPU Golden for FP4.
 
+Sigmoid + mul requires 2D logical x1, x2, x3 and y, with x3 matching y. Batch dimensions (including size-1 dimensions) and broadcasting are rejected. API/Tiling CSVs cover these rejection paths; other activations retain their batch coverage when x3 is absent.
+
 ## Kernel UT
 
 Run the following command in the root directory of ops-nn:
@@ -27,6 +29,10 @@ bash build.sh -u --opkernel --ops=quant_matmul_activation_quant --soc=ascend950
 ```
 
 The cases are driven by [CSV](ut/op_kernel/test_quant_matmul_activation_quant.csv). When you modify inputs or computation parameters, update `expectedY` and `expectedYScale` at the same time.
+
+The CSV covers A/B transposes, FP8/FP4 ND and NZ inputs, `scaleAlg`, `roundMode` and `dstTypeMax`. FP4 `expectedY` contains one unpacked 4-bit code per logical element; the driver packs GM inputs and unpacks outputs.
+
+Sigmoid cases use `x3Pattern=signed_coordinate`: the BF16 content input cycles through `{-2, -0.5, 0, 0.5, 1, 2}` using `(3 * row + col) % 6`, exercising signs, zeros and row/column offsets. `expectedY` and `expectedYScale` contain every output row. Other activations use `x3Pattern=none`.
 
 ## TTK ST
 
