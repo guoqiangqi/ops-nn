@@ -18,6 +18,7 @@
 #include "arch35/in_training_reduce_v2_common.h"
 #include "arch35/in_training_reduce_v2_ar_full_reduce.h"
 #include "arch35/in_training_reduce_v2_ara_reduce.h"
+#include "arch35/in_training_reduce_v2_split_r.h"
 
 using namespace AscendC;
 using namespace INTrainingReduceV2Ops;
@@ -39,9 +40,15 @@ extern "C" __global__ __aicore__ void in_training_reduce_v2(GM_ADDR x, GM_ADDR s
                                   INTrainingReduceV2ARAReduceTilingData);
     if (TILING_KEY_IS(TILINGKEY_AR_FULL_REDUCE)) {
         GET_TILING_DATA_WITH_STRUCT(INTrainingReduceV2ARFullReduceTilingData, tilingData, tiling);
-        INTrainingReduceV2ARFullReduce<DTYPE_X> op(&tilingData);
-        op.Init(x, sum, square_sum);
-        op.Process();
+        if (tilingData.isSubRTiling == IN_TRAINING_REDUCE_V2_SPLIT_R_MODE) {
+            INTrainingReduceV2SplitR<DTYPE_X> op;
+            op.Init(x, sum, square_sum, workspace, &tilingData);
+            op.Process();
+        } else {
+            INTrainingReduceV2ARFullReduce<DTYPE_X> op(&tilingData);
+            op.Init(x, sum, square_sum);
+            op.Process();
+        }
     } else if (TILING_KEY_IS(TILINGKEY_ARA_REDUCE)) {
         GET_TILING_DATA_WITH_STRUCT(INTrainingReduceV2ARAReduceTilingData, tilingData, tiling);
         INTrainingReduceV2ARAReduce<DTYPE_X> op(&tilingData);
