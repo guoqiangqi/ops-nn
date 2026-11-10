@@ -11,6 +11,9 @@
 /* !
  * \file block_epilogue_qbmm_pergroup.h
  * \brief Direct-UB group consumption, FP32 reduction and FP16 bias/output for X2 per-group.
+ * UbDequant=true is the FP32-scale route: group slots hold raw INT32 results, each group's scale
+ * row is copied GM->UB on the AIV, and dequantization is Cast(INT32->FP32) + row-broadcast Mul
+ * before the FP32 group accumulation. The default route consumes FixPipe-dequantized FP16 slots.
  */
 #pragma once
 
@@ -20,12 +23,29 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <class GroupResultParams>
+// Selects the UB group-result element type of the two per-group dequant routes.
+template <bool UbDequant>
+struct X2PerGroupResultType;
+template <>
+struct X2PerGroupResultType<false> {
+    using Type = half;
+};
+template <>
+struct X2PerGroupResultType<true> {
+    using Type = int32_t;
+};
+
+template <class GroupResultParams, bool UbDequant = false>
 class BlockEpilogueX2PerGroup {
 public:
+    using ResultDType = typename X2PerGroupResultType<UbDequant>::Type;
+
     struct Params {
         GM_ADDR outGmAddr{nullptr};
         GM_ADDR biasGmAddr{nullptr};
+        // UbDequant only: FP32 scale [batch, ceilDiv(K, groupSizeK), N] read directly from GM.
+        GM_ADDR scaleGmAddr{nullptr};
+        uint64_t groupCount{0};
         uint64_t m{0}, n{0};
         uint32_t baseM{0}, baseN{0};
         bool pairReduction{false};
@@ -43,45 +63,61 @@ public:
         outputInFlight_ = false;
     }
 
-    __aicore__ inline AscendC::LocalTensor<half> GetGroupResultTensor(uint64_t group)
+    __aicore__ inline AscendC::LocalTensor<ResultDType> GetGroupResultTensor(uint64_t group)
     {
         return groupResult_[GetResultSlot(group)];
     }
 
-    __aicore__ inline void ProcessGroupResults(uint64_t firstGroup, bool hasSecond, uint32_t actualM, uint32_t actualN)
+    template <class TileParams>
+    __aicore__ inline void ProcessGroupResults(uint64_t firstGroup, bool hasSecond, const TileParams& tile)
     {
-        if (!pairReduction_) {
-            const uint8_t slot = GetResultSlot(firstGroup);
+        if constexpr (!UbDequant) {
+            if (!pairReduction_) {
+                const uint8_t slot = GetResultSlot(firstGroup);
+                WaitGroupResult(firstGroup);
+                WaitPendingAccumulation();
+                const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
+                if (firstGroup == 0UL) {
+                    AscendC::Cast(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+                } else {
+                    AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+                }
+                ReleaseGroupResult(firstGroup);
+                if (firstGroup != 0UL) {
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Add(accumulation_, accumulation_, castTmp_, count);
+                }
+                accumulationPending_ = true;
+                return;
+            }
             WaitGroupResult(firstGroup);
             WaitPendingAccumulation();
-            const uint32_t count = actualM * GetUbRowStride(actualN);
+            const uint8_t firstSlot = GetResultSlot(firstGroup);
+            const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
             if (firstGroup == 0UL) {
-                AscendC::Cast(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+                if (hasSecond) {
+                    AccumulateGroups<true, true>(firstSlot, count);
+                } else {
+                    AccumulateGroups<true, false>(firstSlot, count);
+                }
+            } else if (hasSecond) {
+                AccumulateGroups<false, true>(firstSlot, count);
             } else {
-                AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+                AccumulateGroups<false, false>(firstSlot, count);
             }
             ReleaseGroupResult(firstGroup);
-            if (firstGroup != 0UL) {
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Add(accumulation_, accumulation_, castTmp_, count);
-            }
             accumulationPending_ = true;
             return;
         }
+        // UbDequant: issue the GM->UB scale copy before waiting on FIX so MTE2 overlaps FixPipe.
+        const uint32_t scaleRows = pairReduction_ ? (hasSecond ? 2U : 1U) : 1U;
+        CopyGroupScales(firstGroup, scaleRows, tile);
         WaitGroupResult(firstGroup);
         WaitPendingAccumulation();
         const uint8_t firstSlot = GetResultSlot(firstGroup);
-        const uint32_t count = actualM * GetUbRowStride(actualN);
-        if (firstGroup == 0UL) {
-            if (hasSecond) {
-                AccumulateGroups<true, true>(firstSlot, count);
-            } else {
-                AccumulateGroups<true, false>(firstSlot, count);
-            }
-        } else if (hasSecond) {
-            AccumulateGroups<false, true>(firstSlot, count);
-        } else {
-            AccumulateGroups<false, false>(firstSlot, count);
+        DequantAccumulateGroup(firstSlot, 0U, firstGroup == 0UL, tile);
+        if (pairReduction_ && hasSecond) {
+            DequantAccumulateGroup(static_cast<uint8_t>(firstSlot + 1U), 1U, false, tile);
         }
         ReleaseGroupResult(firstGroup);
         accumulationPending_ = true;
@@ -143,6 +179,81 @@ private:
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+    }
+
+    __aicore__ inline void WaitScaleBufferAvailable()
+    {
+        // Wait for Vector before reusing the FP32 scale rows.
+        const auto scaleReadDone = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(scaleReadDone);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(scaleReadDone);
+    }
+
+    // Copies the scale rows of the groups starting at firstGroup into scaleU_; consecutive groups
+    // occupy consecutive GM rows, so one padded DMA covers a reduction pair.
+    template <class TileParams>
+    __aicore__ inline void CopyGroupScales(uint64_t firstGroup, uint32_t rows, const TileParams& tile)
+    {
+        const auto& mm = *params_;
+        WaitScaleBufferAvailable();
+        const uint64_t gmOffset = (tile.batchB * params_->groupCount + firstGroup) * mm.n + tile.nOffset;
+        constexpr uint64_t floatPerBlock = DATA_BLOCK_BYTES / sizeof(float);
+        const uint64_t paddedN = Cmct::Gemm::Align(tile.actualN, floatPerBlock);
+        AscendC::DataCopyExtParams params{};
+        params.blockCount = static_cast<uint16_t>(rows);
+        params.blockLen = static_cast<uint32_t>(tile.actualN * sizeof(float));
+        if (rows > 1U) {
+            params.srcStride = static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(float));
+            params.dstStride = static_cast<uint32_t>((mm.baseN - paddedN) * sizeof(float) / DATA_BLOCK_BYTES);
+        }
+        AscendC::DataCopyPadExtParams<float> padParams{true, 0, static_cast<uint8_t>(paddedN - tile.actualN), 0UL};
+        AscendC::DataCopyPad(scaleU_, scaleGlobal_[gmOffset], params, padParams);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
+    }
+
+    // One UbDequant group: Cast(INT32->FP32), multiply the per-column FP32 scale, then accumulate.
+    template <class TileParams>
+    __aicore__ inline void DequantAccumulateGroup(uint8_t slot, uint64_t scaleRow, bool firstOfTile,
+                                                  const TileParams& tile)
+    {
+        const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
+        if (firstOfTile) {
+            AscendC::Cast<float, ResultDType>(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            MulByScaleRow(accumulation_, scaleRow, tile);
+            return;
+        }
+        AscendC::Cast<float, ResultDType>(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        MulByScaleRow(castTmp_, scaleRow, tile);
+        AscendC::Add(accumulation_, accumulation_, castTmp_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    // In-place row-broadcast multiply: every M row of dst is scaled by the same scaleU_ row.
+    template <class TileParams>
+    __aicore__ inline void MulByScaleRow(const AscendC::LocalTensor<float>& dst, uint64_t scaleRow,
+                                         const TileParams& tile)
+    {
+        constexpr uint32_t elemsPerRepeat = 256U / sizeof(float);
+        // Split Vector repeats because a tile can have 256 rows but the repeat field is uint8.
+        constexpr uint32_t maxRepeat = 255U;
+        const uint32_t ubRowStride = GetUbRowStride(tile.actualN);
+        const uint8_t rowStride = static_cast<uint8_t>(ubRowStride * sizeof(float) / 32U);
+        const uint64_t scaleBase = scaleRow * static_cast<uint64_t>(params_->baseN);
+        for (uint32_t row = 0; row < tile.actualM; row += maxRepeat) {
+            const uint8_t repeats = static_cast<uint8_t>(Cmct::Gemm::Min<uint64_t>(tile.actualM - row, maxRepeat));
+            const uint64_t rowOffset = static_cast<uint64_t>(row) * ubRowStride;
+            for (uint32_t col = 0; col < tile.actualN; col += elemsPerRepeat) {
+                const uint32_t width = static_cast<uint32_t>(
+                    Cmct::Gemm::Min<uint64_t>(tile.actualN - col, elemsPerRepeat));
+                AscendC::Mul<float>(dst[rowOffset + col], dst[rowOffset + col], scaleU_[scaleBase + col],
+                                    static_cast<uint64_t>(width), repeats,
+                                    AscendC::BinaryRepeatParams(1, 1, 1, rowStride, rowStride, 0));
+            }
+        }
+        AscendC::PipeBarrier<PIPE_V>();
     }
 
     template <bool isFirstPair, bool hasSecond>
@@ -208,6 +319,9 @@ private:
         if (hasBias_) {
             biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(params.biasGmAddr));
         }
+        if constexpr (UbDequant) {
+            scaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(params.scaleGmAddr));
+        }
     }
 
     __aicore__ inline void InitUbBuffer()
@@ -217,6 +331,31 @@ private:
         const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
         const uint8_t resultSlots = pairReduction_ ? GroupResultParams::PAIR_RESULT_SLOTS :
                                                      GroupResultParams::UB_RING_DEPTH;
+        if constexpr (UbDequant) {
+            // INT32 group slots + FP32 accumulator/cast temporary + FP16 output, then the
+            // FP32/FP16 bias columns and two staged FP32 scale rows.
+            const uint64_t resultBytes = ringSlotElements_ * sizeof(ResultDType);
+            const uint64_t groupBytes = resultBytes * resultSlots;
+            for (uint8_t slot = 0; slot < resultSlots; ++slot) {
+                groupResult_[slot] = AscendC::LocalTensor<ResultDType>(AscendC::TPosition::VECCALC, slot * resultBytes,
+                                                                       ringSlotElements_);
+            }
+            accumulation_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
+            castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes + floatBytes,
+                                                   ringSlotElements_);
+            uint64_t outputOffset = groupBytes + 2UL * floatBytes;
+            output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, outputOffset, ringSlotElements_);
+            uint64_t tailOffset = outputOffset + halfBytes;
+            if (hasBias_) {
+                biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, tailOffset, mm.baseN);
+                biasHalf_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
+                                                       tailOffset + static_cast<uint64_t>(mm.baseN) * sizeof(float),
+                                                       mm.baseN);
+                tailOffset += static_cast<uint64_t>(mm.baseN) * (sizeof(float) + sizeof(half));
+            }
+            scaleU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, tailOffset, X2_SCALE_UB_ROWS * mm.baseN);
+            return;
+        }
         const uint64_t groupBytes = halfBytes * resultSlots;
         for (uint8_t slot = 0; slot < resultSlots; ++slot) {
             groupResult_[slot] = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, slot * halfBytes,
@@ -318,16 +457,23 @@ private:
     }
 
 private:
+    // GM->UB MTE2 granularity, in bytes; padded scale rows keep 32-byte alignment.
+    static constexpr uint64_t DATA_BLOCK_BYTES = 32UL;
+    // Two staged rows cover one pair-reduction batch (groups g and g+1).
+    static constexpr uint32_t X2_SCALE_UB_ROWS = 2U;
+
     const Params* params_{nullptr};
     AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<half> yGlobal_;
     AscendC::GlobalTensor<half> biasGlobal_;
-    AscendC::LocalTensor<half> groupResult_[GroupResultParams::PAIR_RESULT_SLOTS];
+    AscendC::GlobalTensor<float> scaleGlobal_;
+    AscendC::LocalTensor<ResultDType> groupResult_[GroupResultParams::PAIR_RESULT_SLOTS];
     AscendC::LocalTensor<half> output_;
     AscendC::LocalTensor<half> biasHalf_;
     AscendC::LocalTensor<float> accumulation_;
     AscendC::LocalTensor<float> castTmp_;
     AscendC::LocalTensor<float> biasU_;
+    AscendC::LocalTensor<float> scaleU_;
     bool hasBias_{false};
     bool pairReduction_{false};
     bool outputInFlight_{false};
