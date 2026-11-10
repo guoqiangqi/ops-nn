@@ -1,6 +1,6 @@
 # QuantMatmulActivationQuant 测试
 
-覆盖GELU（tanh/erf）的MXFP8、MXFP4计算，以及SwiGLU、SiLU的MXFP8计算。算子规格见[README](../README.md)。
+覆盖GELU（tanh/erf）的MXFP8、MXFP4计算，以及SwiGLU、SiLU和sigmoid乘内容分支的MXFP8计算。算子规格见[README](../README.md)。
 
 | 目录 | 测试内容 |
 | --- | --- |
@@ -26,6 +26,10 @@ bash build.sh -u --opkernel --ops=quant_matmul_activation_quant --soc=ascend950
 
 用例见[Kernel UT CSV](ut/op_kernel/test_quant_matmul_activation_quant.csv)。修改输入或计算参数时，须同步更新期望值`expectedY`和`expectedYScale`。
 
+CSV覆盖A/B转置、FP8/FP4的ND与NZ输入、`scaleAlg`、`roundMode`和`dstTypeMax`。FP4的`expectedY`按逻辑元素保存未打包的4位编码，驱动负责GM输入打包和输出解包。
+
+sigmoid用例使用`x3Pattern=signed_coordinate`：BF16内容分支按`(3 * row + col) % 6`循环取`{-2, -0.5, 0, 0.5, 1, 2}`，覆盖符号、零值和行列偏移；`expectedY`及`expectedYScale`保存每一行的期望值。其他激活使用`x3Pattern=none`。
+
 ## TTK ST
 
 | 测试入口 | 子命令 | 用例文件 | 融合算子的设备耗时列 |
@@ -47,6 +51,12 @@ python3 -m ttk aclnn \
 
 其他入口替换子命令和CSV即可。默认使用CPU Golden进行精度检查，结果CSV的`precision_status`应为`PASS`。
 
+Kernel CSV 中的 sigmoid 用例覆盖完整 tile、多 tile 尾块、单行，以及 E4M3FN/BLAS、E5M2/OCP，
+用于回归内容 B 的 UB 复用和带 mask 的尾块计算。
+sigmoid + mul 仅支持 x1、x2、x3、y 的逻辑shape均为二维，x3与y同shape；不支持batch（包括batch维为1）或广播。
+API/Tiling CSV 覆盖两侧或单侧输入带batch、batch维为1、额外x3维度，以及非sigmoid激活传入x3时的拒绝路径。
+ST正向用例均使用无batch的sigmoid + mul；x3为空的其他激活继续覆盖原有batch场景。
+
 本算子的E2E交付和验收范围为PyTorch eager，仅验证单算子调用：
 
 ```bash
@@ -62,7 +72,8 @@ python3 -m ttk e2e \
 
 - Kernel NZ：`input_shapes`填写物理形状，`input_ori_shapes`填写逻辑形状，`input_ori_formats`填写`ND`。
 - ACLNN NZ：`tensor_view_shapes`填写逻辑形状，`tensor_storage_shapes`填写完整物理形状。例如FP8权重的逻辑形状为`(batch,R,C)`时，物理形状为`(batch,ceil(C/32),ceil(R/16),16,32)`。
-- E2E：CSV中的API名称为`cann_ops_nn.ops.quant_matmul_activation_quant`，Tensor顺序为`x1,x2,x2_scale,x1_scale,bias`；矩阵的逻辑视图为`(...,M,K)`、`(...,K,N)`。
+- E2E：CSV中的API名称为`cann_ops_nn.ops.quant_matmul_activation_quant`，Tensor列按`x1,x2,x2_scale,x1_scale,bias,x3`排列，标量参数放入`attributes`按名称绑定。Torch接口中`x3`位于`dst_type_max`之后，CSV的Tensor列不需要为标量参数补占位；矩阵的逻辑视图为`(...,M,K)`、`(...,K,N)`。
+- E2E旧激活用例省略末尾`x3`，使用前5个Tensor槽位；`silu_nz_optional_defaults_e5m2_e4m3`保留第6槽为`None`，覆盖显式空值。sigmoid用例使用第6槽传入BF16 `x3`。
 - 输出类型在Kernel CSV中使用`y_dtype`，ACLNN CSV中使用`yDtype`，E2E CSV中使用`output_dtype`。这些是测试配置字段；ACLNN接口本身通过输出Tensor描述数据类型。枚举值按对应CSV填写。
 - E2E FP4使用uint8打包，并设置`x1_dtype=x2_dtype=output_dtype=296`，布局见[PyTorch接口文档](../docs/torchapi_quant_matmul_activation_quant.md#布局与存储)。
 
@@ -73,6 +84,7 @@ python3 -m ttk e2e \
 | 激活 | 量化类型 | 参考组合 |
 | --- | --- | --- |
 | SiLU | MXFP8 | QBMM(FP32) → SiLU(FP32) → Cast(BF16) → DynamicMxQuant |
+| sigmoid + mul | MXFP8 | QBMM(BF16) → sigmoid(BF16) → mul(BF16内容分支，BF16输出) → DynamicMxQuant |
 | SwiGLU | MXFP8 | QBMM(BF16) → SwigluMxQuant（沿尾轴等分，激活左半部分，mode=0） |
 | GELU（tanh/erf） | MXFP8、MXFP4 | QBMM(FP32) → GELU(FP32) → Cast(BF16) → DynamicMxQuant |
 
@@ -96,6 +108,6 @@ python3 -m ttk aclnn \
 
 ## 精度判定
 
-精度验收使用默认的`--golden-mode Enable`，由CPU Golden计算期望值。NPU模式以独立算子的组合输出为参考；其中SwiGLU在激活前舍入为BF16，与融合算子的舍入位置不同，因此该模式用于性能对比。
+精度验收使用默认的`--golden-mode Enable`，由CPU Golden计算期望值。NPU模式以独立算子的组合输出为参考；其中SwiGLU在激活前舍入为BF16，sigmoid组合在MatMul、sigmoid和mul后保留BF16输出。融合sigmoid分支在FP32中完成sigmoid及乘法，仅在量化前转BF16，因此NPU模式用于性能对比。
 
 ST分别检查`y`和`y_scale`：形状和dtype一致，至少99.9%的元素误差不超过1 ULP，NaN位置及Inf符号匹配，正负零视为相等。FP4按解包后的元素比较。Kernel UT使用固定输入并严格比较期望结果。
