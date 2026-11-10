@@ -2861,6 +2861,7 @@ TEST_F(AddRmsNormTiling, inplace_add_rms_norm_empty_rstd_rejected)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("InplaceAddRmsNorm")
                       .NodeIoNum(3, 3)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&input_shape_x1, &input_shape_x2, &gamma_shape})
