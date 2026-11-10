@@ -21,7 +21,7 @@
 #include "vf/quant_max_v2_vf.h"
 #include "../inc/platform.h"
 
-namespace NsQuantMaxV2 {
+namespace QuantMaxV2 {
 using namespace AscendC;
 
 // QuantMode、HasGroup 在编译期选择特化，避免运行时分支和无用资源分配。
@@ -2041,5 +2041,5 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     outQueueAmax_.FreeTensor(amaxLocal);
 }
 
-} // namespace NsQuantMaxV2
+} // namespace QuantMaxV2
 #endif // QUANT_MAX_V2_KERNEL_H

@@ -18,7 +18,7 @@
 #include "op_kernel/platform_util.h"
 #include "quant_max_v2_tiling_key.h"
 
-namespace NsQuantMaxV2 {
+namespace QuantMaxV2 {
 using namespace AscendC;
 using namespace Ops::Base;
 
@@ -90,5 +90,5 @@ public:
     }();
 };
 
-} // namespace NsQuantMaxV2
+} // namespace QuantMaxV2
 #endif

@@ -15,7 +15,7 @@
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace AscendC;
-using namespace NsQuantMaxV2;
+using namespace QuantMaxV2;
 
 // 通过 QuantMode 和 HasGroup 在编译期选择量化场景，所有场景都输出 amax。
 template <uint64_t RoundMode, uint64_t QuantMode, uint64_t HasGroup>

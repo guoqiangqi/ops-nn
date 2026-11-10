@@ -17,7 +17,7 @@
 #include "kernel_operator.h"
 #include "../quant_max_v2_common.h"
 
-namespace NsQuantMaxV2 {
+namespace QuantMaxV2 {
 using namespace AscendC;
 
 // 清除 BF16/FP16 符号位，非负绝对值可以按 uint16 比较。
@@ -586,5 +586,5 @@ __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubu
     }
 }
 
-} // namespace NsQuantMaxV2
+} // namespace QuantMaxV2
 #endif // QUANT_MAX_V2_VF_H
