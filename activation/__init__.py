@@ -1,4 +1,4 @@
-# -----------------------------------------------------------------------------------------------------------
+                # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -66,10 +66,12 @@ _load_op_module("cla_gate_quant")
 _load_op_module("swiglu_group_quant")
 
 __all__ = [
+<<<<<<< HEAD
     name
     for name in (
         "situ_glu",
         "situ_glu_grad",
+        "situ_glu_group_grad",
         "swiglu_group",
         "swiglu_group_grad",
         "swiglu_group_backward",
