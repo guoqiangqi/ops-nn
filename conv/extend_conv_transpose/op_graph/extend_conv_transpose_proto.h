@@ -25,8 +25,7 @@ namespace ge {
 *@par Inputs:
  * @li input_size: A tensor of type int32 or int64. An integer vector
  * representing the shape of input.
- * @li x: A tensor of the following types, DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8. Only support DT_FLOAT16 and DT_INT8
-right now.
+ * @li x: A tensor of type DT_INT8.
  * The format is NCDHW.
  * @li filter: A 5D tensor.
  * The format is NCDHW，and NDHWC.
@@ -83,11 +82,11 @@ right now.
 */
 REG_OP(ExtendConvTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
-    .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
+    .INPUT(x, TensorType({DT_INT8}))
+    .INPUT(filter, TensorType({DT_INT8}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT32}))
     .OPTIONAL_INPUT(scale, TensorType({DT_UINT64}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_INT8}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(pads, ListInt)
     .ATTR(dilations, ListInt, {1, 1, 1, 1, 1})
