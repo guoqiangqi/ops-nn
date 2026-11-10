@@ -8,83 +8,62 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * NOTE: Portions of this code were AI-generated and have been
- * technically reviewed for functional accuracy and security
- */
-
+// ActsULQ InferShape
+// 四路输出 shape 恒等 x.shape（未知维原样继承）；静态 shape 下校验 clamp_min/clamp_max size=1，
+// 动态 shape（含 -1/-2）跳过该校验；x 为未知 rank 时四路输出同为未知 rank。
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
-#include "util/shape_util.h"
-#include <algorithm>
+#include "op_common/op_host/util/shape_util.h"
 
 using namespace ge;
 
 namespace ops {
-
-static bool IsUnknownShape(const gert::Shape& s)
-{
-    for (int64_t d = 0; d < s.GetDimNum(); d++) {
-        if (s.GetDim(d) == -1 || s.GetDim(d) == -2)
-            return true;
-    }
-    return false;
-}
-
-static int64_t GetShapeSize(const gert::Shape& s)
-{
-    int64_t size = 1;
-    for (int64_t d = 0; d < s.GetDimNum(); d++) {
-        int64_t dim = s.GetDim(d);
-        if (dim < 0)
-            return -1;
-        size *= dim;
-    }
-    return size;
-}
+namespace {
+constexpr size_t kInputX = 0;
+constexpr size_t kInputClampMin = 1;
+constexpr size_t kInputClampMax = 2;
+constexpr size_t kOutputNum = 4;
+} // namespace
 
 static ge::graphStatus InferShape4ActsULQ(gert::InferShapeContext* context)
 {
-    const gert::Shape* data_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, data_shape);
-    const gert::Shape* cmin_shape = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, cmin_shape);
-    const gert::Shape* cmax_shape = context->GetInputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, cmax_shape);
+    const gert::Shape* xShape = context->GetInputShape(kInputX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
-    OP_CHECK_IF(
-        data_shape->GetDimNum() > 8,
-        OP_LOGE(context, "ActsULQ: rank of x must be <= 8, but got %zu", static_cast<size_t>(data_shape->GetDimNum())),
-        return ge::GRAPH_FAILED);
-
-    bool is_dynamic_min = IsUnknownShape(*cmin_shape);
-    OP_CHECK_IF(GetShapeSize(*cmin_shape) != 1 && !is_dynamic_min, OP_LOGE(context, "The size of clamp_min must be 1!"),
-                return ge::GRAPH_FAILED);
-
-    bool is_dynamic_max = IsUnknownShape(*cmax_shape);
-    OP_CHECK_IF(GetShapeSize(*cmax_shape) != 1 && !is_dynamic_max, OP_LOGE(context, "The size of clamp_max must be 1!"),
-                return ge::GRAPH_FAILED);
-
-    for (int i = 0; i < 4; i++) {
-        gert::Shape* output_shape = context->GetOutputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
-        *output_shape = *data_shape;
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        for (size_t i = 0; i < kOutputNum; i++) {
+            gert::Shape* outputShape = context->GetOutputShape(i);
+            OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+            Ops::Base::SetUnknownRank(*outputShape);
+        }
+        OP_LOGD(context->GetNodeName(), "ActsULQ: input x is unknown rank, outputs set to unknown rank.");
+        return ge::GRAPH_SUCCESS;
     }
-    OP_LOGI(context->GetNodeName(), "ActsULQ output shape: %s.", Ops::Base::ToString(*data_shape).c_str());
 
+    const bool xDynamic = Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownShape(*xShape);
+    const gert::Shape* clampShapes[2] = {context->GetInputShape(kInputClampMin),
+                                         context->GetInputShape(kInputClampMax)};
+    const char* clampNames[2] = {"clamp_min", "clamp_max"};
+    for (size_t i = 0; i < 2; i++) {
+        OP_CHECK_NULL_WITH_CONTEXT(context, clampShapes[i]);
+        // 动态 shape 口径跳过 clamp 标量 size 校验
+        if (xDynamic || Ops::Base::IsUnknownRank(*clampShapes[i]) || Ops::Base::IsUnknownShape(*clampShapes[i])) {
+            continue;
+        }
+        OP_CHECK_IF(clampShapes[i]->GetShapeSize() != 1, OP_LOGE(context, "The size of %s must be 1!", clampNames[i]),
+                    return ge::GRAPH_FAILED);
+    }
+
+    for (size_t i = 0; i < kOutputNum; i++) {
+        gert::Shape* outputShape = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+        *outputShape = *xShape; // 恒等推导：四路输出 shape = x.shape（未知维原样继承）
+    }
+    OP_LOGD(context->GetNodeName(), "ActsULQ output shape: rank=%zu.", static_cast<size_t>(xShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4ActsUlq(gert::InferDataTypeContext* context)
-{
-    const ge::DataType x_data_type = context->GetInputDataType(0);
-    for (int i = 0; i < 4; i++) {
-        context->SetOutputDataType(i, x_data_type);
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ActsULQ).InferShape(InferShape4ActsULQ).InferDataType(InferDataType4ActsUlq);
+IMPL_OP_INFERSHAPE(ActsULQ).InferShape(InferShape4ActsULQ);
 
 } // namespace ops
