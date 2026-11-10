@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <map>
 #include <numeric>
+#include <limits>
 #include <log/log.h>
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
@@ -188,6 +189,16 @@ constexpr int32_t LOCAL_W_G1_WIDE_MIN_W = 2 * 1024;
 constexpr uint32_t LOCAL_W_BASE_N_CAP = 128;
 constexpr uint64_t AIV_AIC_RATIO_1 = 1;
 constexpr uint64_t AIV_AIC_RATIO_2 = 2;
+
+// L0C ping-pong 代价模型常数，均为待上板标定的占位值
+constexpr double P01_MAC_PER_CYCLE = 4096.0;      // Cube 每 cycle 的 MAC 数
+constexpr double P01_FIXP_BW = 64.0;              // Fixpipe 每 cycle 写出字节
+constexpr double P01_MTE1_BW = 128.0;             // L1->L0 每 cycle 搬运字节
+constexpr double P01_MTE2_BW = 763.0;             // GM->L1 每 cycle 搬运字节（1.4TB/s @1.8GHz）
+constexpr double P01_SCALAR_OVERHEAD = 40.0;      // 每次基本块 k 迭代的标量/同步 cycle
+constexpr double P01_COST_DEAD_ZONE = 0.99;       // 采纳候选的死区，避免抖动
+constexpr double P01_MTE1_RATIO_LIMIT = 1.6;      // 候选 MTE1 搬运量相对基线的上限
+constexpr uint32_t P01_MIN_BASE_MN = 64;          // 基本块小于该值时 MMAD 面积过小，不参与候选
 } // namespace
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
@@ -199,6 +210,7 @@ void Conv3DDXV2InnerProductTiling::Reset()
     isGetTilingFromRepo = false;
     enableLocalWSplit_ = false;
     localWSplitTileW_ = 0;
+    p01CandId_ = 0;
 
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
@@ -1349,6 +1361,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
     std::fill_n(dxt.get_reserved(), RESERVED_SIZE, uint8_t{0});
+    dxt.get_reserved()[3] = p01CandId_;
     dxt.set_polyphaseMode(0);
     dxt.set_polyphaseStrategy(0);
     dxt.set_polyphaseDense(0);
@@ -1633,34 +1646,42 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     // 更新并设置L0基本块
     L0TilingParams l0Params;
     InitBaseMNK(l0Params);
+    const L0TilingParams refL0Params = l0Params;
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    if (!InitL1Params(l1Params, l0Params)) {
-        return ge::GRAPH_FAILED;
-    }
-
-    // 设置MN和循环轴的核间切分策略，只允许调小baseMN
     CoreTilingParams coreParams;
-    SetSingleCoreInfo(coreParams, l0Params);
-
-    // 更新并设置K方向的L1载入策略
-    CalStepK(l1Params, l0Params);
-
-    if (!IsL1ParamsValid(l1Params, l0Params)) {
-        LegalProtection(l1Params, l0Params); // L1合法性兜底, 兜底也不行就报错
-        if (IsL1ParamsValid(l1Params, l0Params)) {
-            SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
-        } else {
-            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
-            return ge::GRAPH_FAILED;
-        }
+    if (RunL0CorePipeline(l0Params, l1Params, coreParams, true) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
 
-    SetTilingCondition(coreParams, l1Params, l0Params);
-    if (!CheckVectorCoreNum()) {
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
-        return ge::GRAPH_FAILED;
+    // L0C ping-pong 候选：baseK 逐位相同且不改变向量化转置路径时才替换基线，否则保留基线
+    const bool refVecTransFlag = tilingRunInfo_.enableVecTransFlag;
+    L0TilingParams candL0Params = refL0Params;
+    if (TrySelectBaseBlockForPingPong(refL0Params, candL0Params)) {
+        L1TilingParams candL1Params;
+        CoreTilingParams candCoreParams;
+        const bool candKept = RunL0CorePipeline(candL0Params, candL1Params, candCoreParams, false) ==
+                                  ge::GRAPH_SUCCESS &&
+                              candL0Params.baseK == refL0Params.baseK &&
+                              tilingRunInfo_.enableVecTransFlag == refVecTransFlag;
+        if (candKept) {
+            l0Params = candL0Params;
+            l1Params = candL1Params;
+            coreParams = candCoreParams;
+        } else {
+            OP_LOGW(context_->GetNodeName(),
+                    "Reject L0C ping-pong candidate %u: fall back to baseM=%u, baseN=%u, baseK=%u, cl0Pbuffer=%u",
+                    static_cast<uint32_t>(p01CandId_), refL0Params.baseM, refL0Params.baseN, refL0Params.baseK,
+                    static_cast<uint32_t>(refL0Params.cl0Pbuffer));
+            p01CandId_ = 0;
+            l0Params = refL0Params;
+            l1Params = L1TilingParams();
+            coreParams = CoreTilingParams();
+            if (RunL0CorePipeline(l0Params, l1Params, coreParams, true) != ge::GRAPH_SUCCESS) {
+                return ge::GRAPH_FAILED;
+            }
+        }
     }
 
     ApplyBalancedMSplit(coreParams, l0Params);
@@ -2506,6 +2527,178 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
     return best;
 }
 
+double Conv3DDXV2InnerProductTiling::EstBlockCost(uint32_t baseM, uint32_t baseN, uint32_t baseK) const
+{
+    if (baseM == 0 || baseN == 0 || baseK == 0) {
+        return std::numeric_limits<double>::max();
+    }
+    // 101 路径 singleCoreDin 恒为 1，din 全部计入并行任务数
+    const double parallelWork = static_cast<double>(runInfo_.batch_n) * static_cast<double>(runInfo_.real_g) *
+                                static_cast<double>(runInfo_.dedx_d);
+    const uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w);
+    const uint64_t cinG = static_cast<uint64_t>(runInfo_.dedx_cin_g);
+    const uint64_t kValue = tilingRunInfo_.kValue;
+    const uint64_t dByteA = dtypeByteL0a_;
+    const uint64_t dByteB = dtypeByteL0b_;
+    const uint64_t dByteC = static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_FLOAT)); // L0C 按 fp32 累加
+    const uint64_t mCnt = Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(baseM));
+    const uint64_t nCnt = Ops::Base::CeilDiv(cinG, static_cast<uint64_t>(baseN));
+    const double nBlk = parallelWork * static_cast<double>(mCnt) * static_cast<double>(nCnt);
+
+    const double tMmad = parallelWork * static_cast<double>(hwI) * static_cast<double>(cinG) *
+                         static_cast<double>(kValue) / P01_MAC_PER_CYCLE;
+    const double tFixpBlk = static_cast<double>(baseM) * static_cast<double>(baseN) *
+                            static_cast<double>(dByteC) / P01_FIXP_BW;
+    const double tFixp = nBlk * tFixpBlk;
+    const double tMte1 = parallelWork * static_cast<double>(mCnt * nCnt) * static_cast<double>(kValue) *
+                         static_cast<double>(dByteA) *
+                         (1.0 / static_cast<double>(baseM) + 1.0 / static_cast<double>(baseN)) / P01_MTE1_BW;
+    const double a1Bytes = static_cast<double>(dByteA) * static_cast<double>(CalFmapH(static_cast<int32_t>(baseM))) *
+                           static_cast<double>(runInfo_.dedy_w) * static_cast<double>(runInfo_.stride_w) *
+                           static_cast<double>(blockSize_);
+    const double tMte2A = parallelWork * static_cast<double>(nCnt) * a1Bytes / P01_MTE2_BW;
+    const double tMte2B = parallelWork * static_cast<double>(mCnt * nCnt) * static_cast<double>(baseN) *
+                          static_cast<double>(kValue) * static_cast<double>(dByteB) / P01_MTE2_BW;
+    const double tScalar = nBlk * static_cast<double>(Ops::Base::CeilDiv(kValue, static_cast<uint64_t>(baseK))) *
+                           P01_SCALAR_OVERHEAD;
+
+    // 单缓冲时整段出数无法与 MMAD 重叠；双缓冲时只有首块出数暴露
+    const uint64_t l0cByte = static_cast<uint64_t>(baseM) * static_cast<uint64_t>(baseN) * dByteC;
+    const double exposure = (l0cByte * DB_ON <= platformInfo_.l0_c_size) ?
+                                std::max(0.0, tFixp - tMmad) + tFixpBlk :
+                                tFixp;
+    return std::max(std::max(tMmad, tMte1), tMte2A + tMte2B) + exposure + tScalar;
+}
+
+bool Conv3DDXV2InnerProductTiling::TrySelectBaseBlockForPingPong(const L0TilingParams& refL0Params,
+                                                                 L0TilingParams& l0Params)
+{
+    p01CandId_ = 0;
+    // 仅 101 主路径生效：KB 命中、kernel 拆分与耦合架构（scalar bound，ping-pong 无收益）都不参与
+    if (isGetTilingFromRepo || kernelSplitMode_ != NO_SPLIT_KERNEL || IsSocVersionFuse(context_)) {
+        return false;
+    }
+    if (refL0Params.baseM == 0 || refL0Params.baseN == 0 || refL0Params.baseK == 0) {
+        return false;
+    }
+
+    const uint64_t dByteC = static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_FLOAT));
+    const uint64_t refL0cByte = static_cast<uint64_t>(refL0Params.baseM) * static_cast<uint64_t>(refL0Params.baseN) *
+                                dByteC;
+    if (refL0cByte * DB_ON <= platformInfo_.l0_c_size) {
+        return false; // 基线已是双缓冲，无收益
+    }
+
+    const BaseBlockCand refCand = {refL0Params.baseM, refL0Params.baseN, 0,
+                                   EstBlockCost(refL0Params.baseM, refL0Params.baseN, refL0Params.baseK)};
+    BaseBlockCand cands[2] = {{refL0Params.baseM / 2, refL0Params.baseN, 1, 0.0},
+                              {refL0Params.baseM, refL0Params.baseN / 2, 2, 0.0}};
+
+    const uint64_t cinG = static_cast<uint64_t>(runInfo_.dedx_cin_g);
+    const uint64_t refCinBlk = Ops::Base::CeilDiv(cinG, static_cast<uint64_t>(refL0Params.baseN));
+    const double refMte1 = 1.0 / static_cast<double>(refL0Params.baseM) + 1.0 / static_cast<double>(refL0Params.baseN);
+    const uint64_t l0aCap = platformInfo_.l0_ab_size / refL0Params.al0Pbuffer / dtypeByteL0a_;
+    const uint64_t l0bCap = platformInfo_.l0_ab_size / refL0Params.bl0Pbuffer / dtypeByteL0b_;
+
+    double bestCost = refCand.cost;
+    uint32_t bestM = refCand.baseM;
+    uint32_t bestN = refCand.baseN;
+    uint8_t bestId = 0;
+    for (auto& cand : cands) {
+        if (cand.baseM % tilingRunInfo_.m0 != 0U || cand.baseN % tilingRunInfo_.n0 != 0U) {
+            continue;
+        }
+        if (cand.baseM < P01_MIN_BASE_MN || cand.baseN < P01_MIN_BASE_MN) {
+            continue;
+        }
+        if (static_cast<uint64_t>(cand.baseM) * cand.baseN * dByteC * DB_ON > platformInfo_.l0_c_size) {
+            continue;
+        }
+        // baseK 与基线逐位相同，仅校验 L0A/L0B 容量
+        if (static_cast<uint64_t>(cand.baseM) * refL0Params.baseK > l0aCap ||
+            static_cast<uint64_t>(cand.baseN) * refL0Params.baseK > l0bCap) {
+            continue;
+        }
+        if (Ops::Base::CeilDiv(cinG, static_cast<uint64_t>(cand.baseN)) > refCinBlk) {
+            continue; // A 侧 GM 流量不允许增加
+        }
+        const double candMte1 = 1.0 / static_cast<double>(cand.baseM) + 1.0 / static_cast<double>(cand.baseN);
+        if (candMte1 > refMte1 * P01_MTE1_RATIO_LIMIT) {
+            continue;
+        }
+        cand.cost = EstBlockCost(cand.baseM, cand.baseN, refL0Params.baseK);
+        if (cand.cost < bestCost * P01_COST_DEAD_ZONE) {
+            bestCost = cand.cost;
+            bestId = cand.candId;
+            bestM = cand.baseM;
+            bestN = cand.baseN;
+        }
+    }
+
+    if (bestId == 0) {
+        return false;
+    }
+    l0Params.baseM = bestM;
+    l0Params.baseN = bestN;
+    l0Params.baseK = refL0Params.baseK;
+    l0Params.cl0Pbuffer = DB_ON;
+    p01CandId_ = bestId;
+    OP_LOGD(context_->GetNodeName(),
+            "Enable L0C ping-pong candidate %u: baseM=%u, baseN=%u, baseK=%u, cost=%f, refCost=%f, refBaseM=%u, "
+            "refBaseN=%u, refBaseK=%u",
+            static_cast<uint32_t>(bestId), bestM, bestN, refL0Params.baseK, bestCost, refCand.cost, refCand.baseM,
+            refCand.baseN, refL0Params.baseK);
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::RecomputeCl0AfterCoreInfo(L0TilingParams& l0Params)
+{
+    if (p01CandId_ == 0) {
+        return true; // 基线保持既有 cl0 判定，不影响非候选 shape
+    }
+    const uint64_t l0cByte = static_cast<uint64_t>(l0Params.baseM) * static_cast<uint64_t>(l0Params.baseN) *
+                             static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_FLOAT));
+    if (l0cByte * DB_ON > platformInfo_.l0_c_size) {
+        return false; // 核间切分收缩了 baseM/baseN 但双缓冲已不可用
+    }
+    UpdateL0CBufferMode(l0Params);
+    return l0Params.cl0Pbuffer == DB_ON;
+}
+
+ge::graphStatus Conv3DDXV2InnerProductTiling::RunL0CorePipeline(L0TilingParams& l0Params, L1TilingParams& l1Params,
+                                                                CoreTilingParams& coreParams, bool reportError)
+{
+    if (!InitL1Params(l1Params, l0Params)) {
+        return ge::GRAPH_FAILED;
+    }
+    SetSingleCoreInfo(coreParams, l0Params);
+    CalStepK(l1Params, l0Params);
+
+    if (!IsL1ParamsValid(l1Params, l0Params)) {
+        LegalProtection(l1Params, l0Params); // L1合法性兜底, 兜底也不行就报错
+        if (IsL1ParamsValid(l1Params, l0Params)) {
+            SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
+        } else {
+            if (reportError) {
+                CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
+            }
+            return ge::GRAPH_FAILED;
+        }
+    }
+    if (!RecomputeCl0AfterCoreInfo(l0Params)) {
+        return ge::GRAPH_FAILED;
+    }
+
+    SetTilingCondition(coreParams, l1Params, l0Params);
+    if (!CheckVectorCoreNum()) {
+        if (reportError) {
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
+        }
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 void Conv3DDXV2InnerProductTiling::AdjustBaseMNCommon(L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo,
                                                       uint32_t& baseM, uint32_t& baseN, uint32_t& baseK)
 {
@@ -3267,7 +3460,7 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
        << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()
-       << " kValueSegment: " << tiling.get_kValueSegment();
+       << " kValueSegment: " << tiling.get_kValueSegment() << " p01CandId: " << static_cast<uint32_t>(p01CandId_);
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
