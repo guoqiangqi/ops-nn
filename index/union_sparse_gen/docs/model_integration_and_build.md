@@ -301,7 +301,39 @@ PR持续更新时，不能只记录“用了最新PR”。这里不声称该固�
 本轮模型联调覆盖Y4/Y8、W8。Union独立支持W16/32与Y16/128，不自动构成下游对应规格已验收的证据。
 A2当前完成Union前处理独立验证，没有本轮Union GBSA端到端验收结论。
 
-### 7.1 参数转换
+### 7.1 绑定两个算子的实际安装包
+
+Union与下游GBSA分别安装时，配置两个vendor及两个wheel路径。下列变量填实际安装结果，
+GBSA的vendor/module名由其构建配置决定，不固定为某个测试包名称：
+
+```bash
+export USG_GBSA_VENDOR=/absolute/path/to/gbsa/install/vendors/actual_vendor
+export USG_GBSA_PY=/absolute/path/to/gbsa/python
+export USG_GBSA_PYTHON_MODULE=actual_gbsa_export_module
+export ASCEND_CUSTOM_OPP_PATH="$USG_VENDOR:$USG_GBSA_VENDOR"
+export LD_LIBRARY_PATH="$USG_VENDOR/op_api/lib:$USG_GBSA_VENDOR/op_api/lib:${LD_LIBRARY_PATH:-}"
+export PYTHONPATH="$USG_PY:$USG_GBSA_PY:$USG_REPO/index/union_sparse_gen/tests:${PYTHONPATH:-}"
+export TORCH_EXTENSIONS_DIR="$USG_WORK/jit_joint"
+```
+
+在导入torch_npu后、导入两个自定义模块前恢复这两个vendor的路径；
+下面的gbsa别名供本节对接片段使用：
+
+```python
+import os
+import importlib
+import torch_npu
+os.environ["ASCEND_CUSTOM_OPP_PATH"] = (
+    os.environ["USG_VENDOR"] + ":" + os.environ["USG_GBSA_VENDOR"]
+)
+import cann_ops_nn_custom as ops
+gbsa = importlib.import_module(os.environ["USG_GBSA_PYTHON_MODULE"])
+```
+
+核对两个包分别导出的API头文件、host/kernel和实际动态库，不把系统内置GBSA或旧JIT模块
+误当作固定PR版本。普通单算子smoke仍可使用第3节只绑定Union的环境。
+
+### 7.2 参数转换
 
 | 位置 | sorted / residual | 解释 |
 |---|---|---|
@@ -315,7 +347,7 @@ Metadata和Attention必须使用同一份union_idx/count，exact_mask作为atten
 PA场景提供实际seqUsedKv、真实block_table和与KV缓存匹配的页大小；
 Union的block ID仍是逻辑稀疏块号，不能预先改成PA物理页号。
 
-### 7.2 接入片段
+### 7.3 接入片段
 
 以下是已经准备好Q/K/V与PA页表时的对接片段，变量由模型提供。
 `gbsa` 为所安装下游wheel导出的模块；本轮测试包使用独立vendor/module命名，
@@ -353,7 +385,7 @@ GBSA中的容量属性与Union中的有效长度上界不是同一用途，分�
 不要只因名称相似，就把Union maxKvSeqlen当作PA缓存容量传给Metadata。
 本轮测试PA页大小为128，并用非恒等物理页表验证逻辑块和物理页映射。
 
-### 7.3 接入验收
+### 7.4 接入验收
 
 1. 对相同输入，将三个Union输出与独立CPU标杆逐位比较，包含padding和bit31。
 2. 用实际Union输出和CPU参考输出分别生成GBSA Metadata，二者逐位比较。
