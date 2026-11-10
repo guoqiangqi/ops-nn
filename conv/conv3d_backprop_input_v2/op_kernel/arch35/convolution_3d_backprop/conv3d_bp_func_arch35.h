@@ -1149,11 +1149,8 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                 return;
             }
         }
-        // 单K窗口(kIter==1): K总量<=baseK, "下一块头"即下一块全部A1/B1, 数据量被K卡死,
-        // 头拷贝自身不足1us, 块边界无可隐藏的MTE2延迟; 而武装的ctx换入+参数Calc(含软件
-        // 除法)+快照恢复每块数百条标量照付, 净收益为负。跳过武装, 下一块走自身装载路径。
-        if (unlikely(self->ctx.kIter_ == 1 || self->ctx.enableSplitK_ || self->ctx.curEnableFullLoad_ ||
-                     self->ctx.tiling_->al1Pbuffer <= 1 || self->ctx.tiling_->bl1Pbuffer <= 1)) {
+        if (unlikely(self->ctx.enableSplitK_ || self->ctx.curEnableFullLoad_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
+                     self->ctx.tiling_->bl1Pbuffer <= 1)) {
             return;
         }
         if ASCEND_IS_AIC_SCALAR {
