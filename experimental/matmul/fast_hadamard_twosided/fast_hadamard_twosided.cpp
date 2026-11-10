@@ -95,7 +95,7 @@ FAST_HADAMARD_TWOSIDED_CASES(FAST_HADAMARD_TWOSIDED_TABLE_ASSERT)
 
 #undef FAST_HADAMARD_TWOSIDED_TABLE_ASSERT
 
-#if defined(__CHECK_FEATURE_AT_PRECOMPILE) || (__CCE_AICORE__ == 220 && defined(__DAV_C220_CUBE__))
+#if defined(__CHECK_FEATURE_AT_PRECOMPILE) || defined(__DAV_CUBE__)
 
 namespace {
 
@@ -1015,7 +1015,7 @@ __global__ __aicore__ void FastHadamardTwosidedKernel(__gm__ uint8_t* x, __gm__ 
                                                       __gm__ uint8_t* y, uint32_t batch, uint32_t n)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-#if defined(__CHECK_FEATURE_AT_PRECOMPILE) || (__CCE_AICORE__ == 220 && defined(__DAV_C220_CUBE__))
+#if defined(__CHECK_FEATURE_AT_PRECOMPILE) || defined(__DAV_CUBE__)
     DispatchTwosided((__gm__ half*)x, (__gm__ half*)hLeft, (__gm__ half*)hRight, (__gm__ half*)y, batch, n);
 #endif
 }

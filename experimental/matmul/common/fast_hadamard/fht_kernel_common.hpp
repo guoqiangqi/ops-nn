@@ -17,6 +17,22 @@ namespace ascend_ops {
 namespace FastHadamardCommon {
 using namespace pto;
 
+inline uint32_t QueryVectorCoreNum(uint32_t deviceId)
+{
+    constexpr uint32_t DEFAULT_VECTOR_CORE_NUM = 40; // Atlas A2 / A3
+    int64_t cores = 0;
+    if (aclrtGetDeviceInfo(deviceId, ACL_DEV_ATTR_VECTOR_CORE_NUM, &cores) == ACL_SUCCESS && cores > 0) {
+        return static_cast<uint32_t>(cores);
+    }
+    return DEFAULT_VECTOR_CORE_NUM;
+}
+
+inline uint32_t VectorCoreNum(const at::Device& device)
+{
+    static const uint32_t cores = QueryVectorCoreNum(device.has_index() ? static_cast<uint32_t>(device.index()) : 0U);
+    return cores;
+}
+
 struct TileWork {
     uint32_t gm_offset, sample_count, elements;
 };
@@ -25,6 +41,14 @@ PTO_INTERNAL void InitVectorMask()
 {
     set_mask_norm();
     set_vector_mask(-1, -1);
+}
+
+// A2/A3 need the explicit barrier. A5 issues same-pipe vector operations in order.
+PTO_INTERNAL void VectorPipeBarrier()
+{
+#if !defined(PTO_NPU_ARCH_A5)
+    pipe_barrier(PIPE_V);
+#endif
 }
 
 PTO_INTERNAL void InitPipeEvents()
@@ -92,7 +116,7 @@ AICORE void RunBatchedHadamardInPlace(unsigned x_base, uint32_t sample_count)
     for (uint32_t iter_m = 0; iter_m < kLog2N; ++iter_m) {
         TGATHER<HalfTile, FullTile, MaskPattern::P0101>(evenTile, xBulkTile);
         TGATHER<HalfTile, FullTile, MaskPattern::P1010>(oddTile, xBulkTile);
-        pipe_barrier(PIPE_V);
+        VectorPipeBarrier();
         for (uint32_t s = 0; s < sample_count; ++s) {
             const unsigned row_base = x_base + s * kN * sizeof(InputT);
             RowHalfTile evenRow;
@@ -106,7 +130,7 @@ AICORE void RunBatchedHadamardInPlace(unsigned x_base, uint32_t sample_count)
             TADD(xFirstHalf, evenRow, oddRow);
             TSUB(xSecondHalf, evenRow, oddRow);
         }
-        pipe_barrier(PIPE_V);
+        VectorPipeBarrier();
     }
 }
 
@@ -172,10 +196,10 @@ AICORE void RunSingleHadamardRow(unsigned row_base, uint32_t n, uint32_t log2_n)
     for (uint32_t iter_m = 0; iter_m < log2_n; ++iter_m) {
         TGATHER<HalfTile, FullTile, MaskPattern::P0101>(evenTile, xRowTile);
         TGATHER<HalfTile, FullTile, MaskPattern::P1010>(oddTile, xRowTile);
-        pipe_barrier(PIPE_V);
+        VectorPipeBarrier();
         TADD(xFirstHalf, evenTile, oddTile);
         TSUB(xSecondHalf, evenTile, oddTile);
-        pipe_barrier(PIPE_V);
+        VectorPipeBarrier();
     }
 }
 

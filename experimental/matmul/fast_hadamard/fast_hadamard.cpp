@@ -140,7 +140,6 @@ void FastHadamardKernelLaunch(uint32_t blockDim, void* stream, uint8_t* x, uint8
 
 // ---- Torch op: validates, derives (batch, n, logN), launches on the current stream ----
 constexpr int64_t MAX_HADAMARD_N = 16384; // matches FAST_HADAMARD_BATCHED_CASES
-constexpr uint32_t AIV_NUM = 40;          // vector cores on Atlas A2 (Ascend910B)
 
 int64_t FastHadamardNpu(torch::Tensor& x, torch::Tensor& y)
 {
@@ -163,7 +162,8 @@ int64_t FastHadamardNpu(torch::Tensor& x, torch::Tensor& y)
         ++logN;
     }
     const uint32_t batch = static_cast<uint32_t>(totalElems / n);
-    uint32_t blockDim = (batch < AIV_NUM) ? batch : AIV_NUM;
+    const uint32_t vectorCores = Common::VectorCoreNum(x.device());
+    uint32_t blockDim = (batch < vectorCores) ? batch : vectorCores;
     if (blockDim == 0) {
         blockDim = 1;
     }

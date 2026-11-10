@@ -88,7 +88,7 @@ FAST_HADAMARD_ONESIDED_CASES(FAST_HADAMARD_ONESIDED_TABLE_ASSERT)
 
 #undef FAST_HADAMARD_ONESIDED_TABLE_ASSERT
 
-#if defined(__CHECK_FEATURE_AT_PRECOMPILE) || (__CCE_AICORE__ == 220 && defined(__DAV_C220_CUBE__))
+#if defined(__CHECK_FEATURE_AT_PRECOMPILE) || defined(__DAV_CUBE__)
 
 namespace {
 
@@ -550,7 +550,7 @@ __global__ __aicore__ void FastHadamardOnesidedKernel(__gm__ uint8_t* x, __gm__ 
                                                       uint32_t batch, uint32_t n)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-#if defined(__CHECK_FEATURE_AT_PRECOMPILE) || (__CCE_AICORE__ == 220 && defined(__DAV_C220_CUBE__))
+#if defined(__CHECK_FEATURE_AT_PRECOMPILE) || defined(__DAV_CUBE__)
     DispatchOnesided((__gm__ half*)x, (__gm__ half*)h, (__gm__ half*)y, batch, n);
 #endif
 }
