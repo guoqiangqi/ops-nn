@@ -74,6 +74,8 @@ std::tuple<at::Tensor, at::Tensor> rotate_quant(const at::Tensor& x, const at::T
             out_scalar_type = at::kInt;
             break;
         case ACL_FLOAT4_E2M1:
+            TORCH_CHECK(dst_dtype_value == static_cast<int64_t>(ACL_FLOAT4_E2M1) + g_toAclOffset,
+                        "FP4 output must be requested with dst_dtype=torch_npu.float4_e2m1fn_x2");
             out_scalar_type = at::kByte;
             break;
         case ACL_FLOAT8_E5M2:

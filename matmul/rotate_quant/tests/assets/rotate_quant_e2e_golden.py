@@ -29,7 +29,6 @@ from rotate_quant_kernel_golden import (
 
 _DST_TO_MX = {
     296: "float4_e2m1",
-    45: "float4_e2m1",
     23: "float8_e5m2",
     24: "float8_e4m3fn",
     291: "float8_e5m2",
@@ -42,8 +41,6 @@ def _mx_dtype(dst_dtype):
     name = str(dst_dtype).split(".")[-1]
     if name in ("float8_e5m2", "float8_e4m3fn"):
         return name
-    if name == "float4_e2m1fn_x2":
-        return "float4_e2m1"
     if dst_dtype not in _DST_TO_MX:
         raise ValueError("Ascend 950 E2E golden requires an explicit MX dst_dtype")
     return _DST_TO_MX[dst_dtype]
