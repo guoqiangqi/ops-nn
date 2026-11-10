@@ -52,10 +52,15 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     // 定义scheduler类型
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
                                                                          isNDFormat>;
-    // 定义MMAD类型
+    // bmn 使用 MatMul basic；mbn、batch 拆分和 scale 沿用 TBMM 专用入口。
+    using KernelSchedule = AscendC::Std::conditional_t<PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2,
+                                                       Blaze::Gemm::KernelMmadMultiBlockBasic,
+                                                       Blaze::Gemm::KernelMmadMultiBlockTBMM>;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
-        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockTBMM,
-        (PERM_X1 == 1 ? static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) : 0)>;
+        FULL_LOAD_MODE, FUSED_OP_TYPE, KernelSchedule,
+        (PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
+             static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
+             0)>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -85,7 +90,6 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
          static_cast<uint32_t>(tilingData.matMulTilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
          tilingData.innerBatch}};
     params.schParams.transBatchB = static_cast<uint8_t>(tilingData.transBatchB);
-    params.schParams.transBatchC = static_cast<uint8_t>(PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2);
     MatmulKernel mm;
     mm(params);
 }
