@@ -70,6 +70,7 @@ __all__ = [
     for name in (
         "situ_glu",
         "situ_glu_grad",
+        "situ_glu_group_grad",
         "swiglu_group",
         "swiglu_group_grad",
         "swiglu_group_backward",
