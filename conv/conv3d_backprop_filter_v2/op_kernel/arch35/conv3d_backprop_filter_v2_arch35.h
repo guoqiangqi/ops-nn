@@ -78,7 +78,7 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
     opInitOutput.Process();
     opInitOutput.Destroy();
 
-    if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
+    if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE) {
         // 小shape模板：核间不切K、每核单轮搬入/计算/搬出、核内无GM累加，无workspace
         Conv3dDwBasicBlockSmallShape<DTYPE_X> op;
         op.Init(x, out_backprop, y, &tilingData);

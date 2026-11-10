@@ -48,7 +48,7 @@ public:
         config_.baseM = dw.baseM;
         config_.baseK = dw.baseK;
         config_.baseN = dw.baseN;
-        config_.usedCoreNum = dw.usedCoreNum;
+        config_.coreNum = dw.coreNum;
         // 缓冲开关直传：L1集/L0半区乒乓与L0C视图分半按tiling pbuffer联动
         config_.al1Pbuffer = dw.al1Pbuffer;
         config_.bl1Pbuffer = dw.bl1Pbuffer;

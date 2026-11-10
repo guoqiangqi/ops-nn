@@ -48,7 +48,7 @@ struct SmallShapeConfig {
     uint32_t baseM;
     uint32_t baseK;
     uint32_t baseN;
-    uint32_t usedCoreNum; // = totalCnt = blockDim，每核恰好一个基本块
+    uint32_t coreNum; // = totalCnt = blockDim，每核恰好一个基本块
     // 缓冲开关（直传dwTiling，取值DB_OFF=1/DB_ON=2）：
     //   al1Pbuffer/bl1Pbuffer驱动L1缓冲集乒乓、al0Pbuffer/bl0Pbuffer驱动L0A/L0B半区乒乓、
     //   cl0Pbuffer驱动L0C视图分半（本模板单子块全量累加+块尾单次搬出，无乒乓对象）
