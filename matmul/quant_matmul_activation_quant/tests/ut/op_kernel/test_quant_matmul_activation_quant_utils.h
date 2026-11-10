@@ -464,7 +464,7 @@ private:
         return data;
     }
 
-    using Entry = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR);
+    using Entry = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR);
 
     template <int BATCHMODE>
     static Entry GetKernelEntry(const QuantMatmulActivationQuantKernelTestParam& item)
@@ -652,7 +652,7 @@ public:
                                            GetKernelEntry<TPL_WITH_BATCH>(item);
         uint8_t* biasAddress = item.biasMode == 0 ? nullptr : bias.Data();
         ASSERT_TRUE(KERNEL_RUN_KF(entry, item.blocks, x1.Data(), x2.Data(), biasAddress, x1Scale.Data(), x2Scale.Data(),
-                                  y.Data(), yScale.Data(), workspace.Data(), tiling.Data()))
+                                  nullptr, y.Data(), yScale.Data(), workspace.Data(), tiling.Data()))
             << "Kernel CPU simulator failed: " << item.caseName;
         for (uint32_t batch = 0; batch < batchC; ++batch) {
             for (uint32_t row = 0; row < item.m; ++row) {
