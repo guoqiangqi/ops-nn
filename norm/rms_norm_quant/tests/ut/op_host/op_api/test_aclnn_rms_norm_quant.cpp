@@ -194,7 +194,7 @@ TEST_F(l2_rms_norm_quant_test, ascend950_null_gamma_and_beta_remain_param_nullpt
     EXPECT_EQ(nullBetaUt.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_rms_norm_quant_test, legacy_norm_preprocessing_behavior_is_unchanged)
+TEST_F(l2_rms_norm_quant_test, gamma_beta_2d_first_dim_validation)
 {
     for (auto socVersion : {op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93}) {
         op::SocVersionManager versionManager(socVersion);
@@ -202,16 +202,19 @@ TEST_F(l2_rms_norm_quant_test, legacy_norm_preprocessing_behavior_is_unchanged)
         TensorCase testCase;
         testCase.dtypes[3] = ACL_FLOAT16;
         testCase.dtypes[4] = ACL_INT8;
+        // gamma/beta = [1, H]：合法形态，第一段返回成功。
         testCase.shapes[1] = {1, 16};
         testCase.shapes[2] = {1, 16};
         EXPECT_EQ(RunTensorCase(testCase), ACLNN_SUCCESS);
 
-        // The new early shape check is RegBase-only; legacy reshape failures keep their previous status.
+        // gamma/beta 2维且首维≠1：资料声明该形态 shape 关系非法，非 regbase 路径
+        // 已在 PreDealData 前按契约拒绝（#7399），返回 161002，
+        // 不再走 PreDealData 的 Reshape 内部失败（561103）。
         testCase.shapes[1] = {2, 16};
-        EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_INNER_NULLPTR);
+        EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
         testCase.shapes[1] = {1, 16};
         testCase.shapes[2] = {2, 16};
-        EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_INNER_NULLPTR);
+        EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
     }
 }
 
