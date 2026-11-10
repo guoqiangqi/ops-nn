@@ -18,6 +18,7 @@
 #include "op_common/log/log.h"
 #include "util/shape_util.h"
 #include <algorithm>
+#include <cstdint>
 
 using namespace ge;
 
@@ -39,6 +40,8 @@ static int64_t GetShapeSize(const gert::Shape& s)
         int64_t dim = s.GetDim(d);
         if (dim < 0)
             return -1;
+        if (dim != 0 && size > INT64_MAX / dim)
+            return -1;
         size *= dim;
     }
     return size;
@@ -52,11 +55,6 @@ static ge::graphStatus InferShape4ActsULQ(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, cmin_shape);
     const gert::Shape* cmax_shape = context->GetInputShape(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, cmax_shape);
-
-    OP_CHECK_IF(
-        data_shape->GetDimNum() > 8,
-        OP_LOGE(context, "ActsULQ: rank of x must be <= 8, but got %zu", static_cast<size_t>(data_shape->GetDimNum())),
-        return ge::GRAPH_FAILED);
 
     bool is_dynamic_min = IsUnknownShape(*cmin_shape);
     OP_CHECK_IF(GetShapeSize(*cmin_shape) != 1 && !is_dynamic_min, OP_LOGE(context, "The size of clamp_min must be 1!"),
@@ -76,15 +74,6 @@ static ge::graphStatus InferShape4ActsULQ(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4ActsUlq(gert::InferDataTypeContext* context)
-{
-    const ge::DataType x_data_type = context->GetInputDataType(0);
-    for (int i = 0; i < 4; i++) {
-        context->SetOutputDataType(i, x_data_type);
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ActsULQ).InferShape(InferShape4ActsULQ).InferDataType(InferDataType4ActsUlq);
+IMPL_OP_INFERSHAPE(ActsULQ).InferShape(InferShape4ActsULQ);
 
 } // namespace ops
