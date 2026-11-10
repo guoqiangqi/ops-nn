@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "arch35/quant_max_v2_regbase.h"
+#include "arch35/quant_max_v2_kernel.h"
 #include "arch35/quant_max_v2_tilingdata.h"
 #include "arch35/quant_max_v2_tiling_key.h"
 
@@ -29,19 +29,8 @@ __global__ __aicore__ void quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupL
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     static_assert(QuantMode == TPL_QUANT_MODE_STATIC || QuantMode == TPL_QUANT_MODE_DYNAMIC, "不支持的量化模式");
     static_assert(HasGroup == TPL_GROUP_MODE_TENSOR || HasGroup == TPL_GROUP_MODE_GROUP, "不支持的分组模式");
-    QuantMaxV2Regbase<DTYPE_X, DTYPE_Y, RoundMode, QuantMode, HasGroup> op(&tilingData);
+    QuantMaxV2Kernel<DTYPE_X, DTYPE_Y, RoundMode, QuantMode, HasGroup> op(&tilingData);
     op.Init(x, scale, groupList, y, amax, yScale, usrWorkspace);
-    if constexpr (QuantMode == TPL_QUANT_MODE_DYNAMIC) {
-        op.template Process<false>();
-        SyncAll();
-        op.MergeScale();
-        op.template Process<true>();
-        op.MergeAmax();
-        op.EmitYScale();
-    } else {
-        op.Process();
-        SyncAll();
-        op.MergeAmax();
-    }
+    op.Process();
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 }

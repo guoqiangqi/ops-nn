@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef QUANT_MAX_V2_REGBASE_H
-#define QUANT_MAX_V2_REGBASE_H
+#ifndef QUANT_MAX_V2_KERNEL_H
+#define QUANT_MAX_V2_KERNEL_H
 
 #ifndef FLOAT_OVERFLOW_MODE_CTRL
 #define FLOAT_OVERFLOW_MODE_CTRL 60
@@ -26,18 +26,30 @@ using namespace AscendC;
 
 // QuantMode、HasGroup 在编译期选择特化，避免运行时分支和无用资源分配。
 template <typename T, typename U, uint64_t RoundMode, uint64_t QuantMode, uint64_t HasGroup>
-class QuantMaxV2Regbase;
+class QuantMaxV2Kernel;
 
 // 动态分组：仅实例化该场景需要的缓冲和排程。
 template <typename T, typename U, uint64_t RoundMode>
-class QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>
+class QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>
     : public QuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline explicit QuantMaxV2Regbase(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
+    __aicore__ inline explicit QuantMaxV2Kernel(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
+    // 动态完整流水：首遍求max、跨核归并、第二遍量化及结果输出。
+    __aicore__ inline void Process()
+    {
+        ProcessTiles<false>();
+        SyncAll();
+        MergeScale();
+        ProcessTiles<true>();
+        MergeAmax();
+        EmitYScale();
+    }
+
+private:
     template <bool Reverse>
-    __aicore__ inline void Process();
+    __aicore__ inline void ProcessTiles();
     __aicore__ inline void MergeScale();
     template <int64_t ChunkTiles, bool Reverse>
     __aicore__ inline void ProcessCyclic();
@@ -108,7 +120,7 @@ private:
 };
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::Init(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::Init(
     GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale, GM_ADDR workspace)
 {
     (void)scale;
@@ -183,7 +195,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::Process()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::ProcessTiles()
 {
     // 保留两种分核；轮转路径未在网络规格上稳定获益前，默认使用连续分核。
     if constexpr (IsSameType<T, bfloat16_t>::value && USE_CYCLIC_SCHEDULE) {
@@ -374,7 +386,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
 template <typename T, typename U, uint64_t RoundMode>
 template <int64_t ChunkTiles, bool Reverse>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::ProcessCyclic()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::ProcessCyclic()
 {
     static_assert(ChunkTiles > 0, "A cyclic chunk must contain at least one tile");
     if (coreIdx_ >= actualCoreNum_) {
@@ -503,7 +515,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::Compute(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::Compute(
     int64_t dataCount, int64_t groupIndex)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
@@ -530,8 +542,8 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
-                                         TPL_GROUP_MODE_GROUP>::FinalizeDynamicBf16GroupMax(int64_t groupIndex)
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
+                                        TPL_GROUP_MODE_GROUP>::FinalizeDynamicBf16GroupMax(int64_t groupIndex)
 {
     uint32_t count = static_cast<uint32_t>(tileMaxCount_);
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -544,8 +556,8 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
-                                         TPL_GROUP_MODE_GROUP>::ComputeDynamicBf16Max(int64_t dataCount)
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
+                                        TPL_GROUP_MODE_GROUP>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -559,7 +571,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::CopyInX(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::CopyInX(
     int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
@@ -576,7 +588,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::CopyOutY(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
@@ -590,7 +602,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::MergeScale()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) {
         return;
@@ -655,7 +667,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::MergeAmax()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::MergeAmax()
 {
     if (coreIdx_ >= 1) {
         return;
@@ -678,7 +690,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::EmitYScale()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::EmitYScale()
 {
     // 核 1 写 y_scale，与核 0 转换并写 amax 并行；所有活跃核已在 MergeScale 得到完整逐组最大值。
     if (coreIdx_ != (actualCoreNum_ > 1 ? 1 : 0)) {
@@ -707,14 +719,26 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
 // 动态不分组：仅实例化该场景需要的缓冲和排程。
 template <typename T, typename U, uint64_t RoundMode>
-class QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>
+class QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>
     : public QuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline explicit QuantMaxV2Regbase(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
+    __aicore__ inline explicit QuantMaxV2Kernel(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
+    // 动态完整流水：首遍求max、跨核归并、第二遍量化及结果输出。
+    __aicore__ inline void Process()
+    {
+        ProcessTiles<false>();
+        SyncAll();
+        MergeScale();
+        ProcessTiles<true>();
+        MergeAmax();
+        EmitYScale();
+    }
+
+private:
     template <bool Reverse>
-    __aicore__ inline void Process();
+    __aicore__ inline void ProcessTiles();
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
     __aicore__ inline void EmitYScale();
@@ -782,7 +806,7 @@ private:
 };
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::Init(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::Init(
     GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale, GM_ADDR workspace)
 {
     (void)scale;
@@ -841,7 +865,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::Process()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::ProcessTiles()
 {
     if (coreIdx_ >= actualCoreNum_) {
         return;
@@ -950,7 +974,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::Compute(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::Compute(
     int64_t dataCount)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
@@ -987,7 +1011,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void
-QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::FinalizeDynamicBf16GroupMax()
+QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::FinalizeDynamicBf16GroupMax()
 {
     uint32_t count = static_cast<uint32_t>(tileMaxCount_);
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -1000,8 +1024,8 @@ QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
-                                         TPL_GROUP_MODE_TENSOR>::ComputeDynamicBf16Max(int64_t dataCount)
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
+                                        TPL_GROUP_MODE_TENSOR>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -1019,7 +1043,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::CopyInX(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::CopyInX(
     int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
@@ -1039,7 +1063,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::CopyOutY(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
@@ -1053,7 +1077,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::MergeScale()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) {
         return;
@@ -1099,7 +1123,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::MergeAmax()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::MergeAmax()
 {
     if (coreIdx_ >= 1) {
         return;
@@ -1122,7 +1146,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::EmitYScale()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::EmitYScale()
 {
     // 核 1 写 y_scale，与核 0 转换和写 amax 并行。
     if (coreIdx_ != (actualCoreNum_ > 1 ? 1 : 0)) {
@@ -1150,14 +1174,23 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
 
 // 静态分组：仅实例化该场景需要的缓冲和排程。
 template <typename T, typename U, uint64_t RoundMode>
-class QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>
+class QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>
     : public QuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline explicit QuantMaxV2Regbase(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
+    __aicore__ inline explicit QuantMaxV2Kernel(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
     // 静态模式量化时同步计算 amax。
-    __aicore__ inline void Process();
+    // 静态完整流水：量化并求max，同步后归并输出。
+    __aicore__ inline void Process()
+    {
+        ProcessTiles();
+        SyncAll();
+        MergeAmax();
+    }
+
+private:
+    __aicore__ inline void ProcessTiles();
     template <int64_t ChunkTiles>
     __aicore__ inline void ProcessCyclic();
     __aicore__ inline void MergeAmax();
@@ -1226,7 +1259,7 @@ private:
 };
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::Init(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::Init(
     GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale, GM_ADDR workspace)
 {
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -1295,7 +1328,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::Process()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::ProcessTiles()
 {
     // 默认保留原分核；轮转分块作为独立实验保留，便于后续调优。
     if constexpr (IsSameType<T, bfloat16_t>::value && USE_CYCLIC_SCHEDULE) {
@@ -1418,7 +1451,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 
 template <typename T, typename U, uint64_t RoundMode>
 template <int64_t ChunkTiles>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::ProcessCyclic()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::ProcessCyclic()
 {
     static_assert(ChunkTiles > 0, "A cyclic chunk must contain at least one tile");
     if (coreIdx_ >= actualCoreNum_) {
@@ -1512,7 +1545,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::CopyInX(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::CopyInX(
     int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
@@ -1529,7 +1562,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::Compute(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::Compute(
     int64_t dataCount, int64_t groupIndex)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
@@ -1544,7 +1577,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::CopyOutY(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
@@ -1558,7 +1591,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::MergeAmaxSlab()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::MergeAmaxSlab()
 {
     // 前 MERGE_SLAB_COUNT 个核分别归约核间矩阵连续片段，将逐组局部最大值写入 GM。
     if (coreIdx_ >= MERGE_SLAB_COUNT || coreIdx_ >= actualCoreNum_) {
@@ -1615,7 +1648,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::MergeAmax()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::MergeAmax()
 {
     // 组数至少 64 时启用 8 片分层归并，避免小组数引入额外开销。
     const bool useHierarchical = numGroups_ >= MERGE_SLAB_MIN_GROUPS && actualCoreNum_ > MERGE_SLAB_COUNT;
@@ -1723,14 +1756,23 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 
 // 静态不分组：仅实例化该场景需要的缓冲和排程。
 template <typename T, typename U, uint64_t RoundMode>
-class QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>
+class QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>
     : public QuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline explicit QuantMaxV2Regbase(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
+    __aicore__ inline explicit QuantMaxV2Kernel(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
     // 静态模式量化时同步计算 amax。
-    __aicore__ inline void Process();
+    // 静态完整流水：量化并求max，同步后归并输出。
+    __aicore__ inline void Process()
+    {
+        ProcessTiles();
+        SyncAll();
+        MergeAmax();
+    }
+
+private:
+    __aicore__ inline void ProcessTiles();
     __aicore__ inline void MergeAmax();
 
 private:
@@ -1781,7 +1823,7 @@ private:
 };
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::Init(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::Init(
     GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale, GM_ADDR workspace)
 {
     (void)groupList;
@@ -1832,7 +1874,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::Process()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::ProcessTiles()
 {
     if (coreIdx_ >= actualCoreNum_) {
         return;
@@ -1904,7 +1946,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::CopyInX(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::CopyInX(
     int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
@@ -1924,7 +1966,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::Compute(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::Compute(
     int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
@@ -1939,7 +1981,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::CopyOutY(
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
@@ -1953,7 +1995,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::MergeAmax()
+__aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::MergeAmax()
 {
     // 固定 G=1，归并各核的单组最大值。
     if (coreIdx_ >= 1) {
@@ -2000,4 +2042,4 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
 }
 
 } // namespace NsQuantMaxV2
-#endif // QUANT_MAX_V2_REGBASE_H
+#endif // QUANT_MAX_V2_KERNEL_H
