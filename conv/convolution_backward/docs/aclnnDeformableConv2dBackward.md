@@ -175,7 +175,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offset</td>
       <td>输入</td>
       <td>表示前向传播的x-y坐标偏移和掩码。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, outH, outW]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -265,7 +265,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradWeight</td>
       <td>输出</td>
       <td>表示卷积核权重的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>shape为[outC, inC/groups, K<sub>H</sub>, K<sub>W</sub>]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -275,7 +275,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradOffset</td>
       <td>输出</td>
       <td>表示偏移量的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]；当modulated为False时，shape为[N, 2 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与input保持一致。</li><li>当modulated为True时，shape为[N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, outH, outW]；当modulated为False时，shape为[N, 2 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, outH, outW]。</li></ul></td>
       <td>与input保持一致</td>
       <td>NCHW</td>
       <td>4</td>
@@ -350,7 +350,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>kernelSize、stride、padding、dilation的size与参数说明中不一致。</td>
     </tr>
     <tr>
-      <td>K_H*K_W超过2048，或者K_H*K_W*inC/groups超过65535。</td>
+      <td>K<sub>H</sub>*K<sub>W</sub>超过2048，或者K<sub>H</sub>*K<sub>W</sub>*inC/groups超过65535。</td>
     </tr>
     <tr>
       <td>groups或deformableGroups参数不满足约束条件。</td>
