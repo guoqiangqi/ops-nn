@@ -541,9 +541,8 @@ TEST(QbmmMixNdCapability, OnlyNewMixRoutesUseCommonBaseBlockForLongK)
     for (auto aicNum : {28U, 32U}) {
         compileInfo.aicNum = aicNum;
         for (const auto& test : cases) {
-            SCOPED_TRACE(::testing::Message() << "aicNum=" << aicNum << ", weight format=" << test.format
-                                             << ", transA=" << test.transA << ", output=" << test.output
-                                             << ", bias=" << test.bias);
+            SCOPED_TRACE(::testing::Message() << "aicNum=" << aicNum << ", weight format=" << test.format << ", transA="
+                                              << test.transA << ", output=" << test.output << ", bias=" << test.bias);
             info.bFormat = test.format;
             info.transA = test.transA;
             info.cDtype = test.output;
