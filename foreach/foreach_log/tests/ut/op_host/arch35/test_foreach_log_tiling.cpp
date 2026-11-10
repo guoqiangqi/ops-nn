@@ -18,15 +18,14 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "ut_op_util.h"
-#include "../../../../op_kernel/arch35/foreach_log_tiling_data.h"
-#include "../../../../op_kernel/arch35/foreach_log_tiling_key.h"
+#include "../../../../../foreach_utils/op_kernel/arch35/foreach_flat_tiling_data.h"
 
 using namespace ut_util;
 
-class ForeachLogTilingTest : public testing::Test {
+class ForeachLogTilingArch35 : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachLogTilingTest SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachLogTilingTest TearDown" << std::endl; }
+    static void SetUpTestCase() { std::cout << "ForeachLogTilingArch35 SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ForeachLogTilingArch35 TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
@@ -59,7 +58,7 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
 
     gert::StorageShape xS = {xShape, xShape};
     gert::StorageShape yS = {xShape, xShape};
-    auto param = gert::TilingData::CreateCap(4096);
+    auto param = gert::TilingData::CreateCap(8192);
     auto wsh = gert::ContinuousVector::Create<size_t>(4096);
     auto th = gert::TilingContextFaker()
                   .NodeIoNum(1, 1)
@@ -80,19 +79,15 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
     EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    auto* tilingData = ctx->GetTilingData<ForeachFlatTilingData>();
+    EXPECT_GT(tilingData->tileElems, 0U);
+    EXPECT_EQ(tilingData->tensorDataCountList[0], 16);
+    EXPECT_EQ(tilingData->tensorStartList[0], 0);
+    EXPECT_EQ(tilingData->tensorEndList[0], 0);
 }
 
-TEST_F(ForeachLogTilingTest, foreach_log_float32)
-{
-    DoCase({4, 4}, ge::DT_FLOAT, GET_TPL_TILING_KEY(FOREACH_LOG_TPL_SCH_MODE_FLOAT));
-}
+TEST_F(ForeachLogTilingArch35, foreach_log_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
 
-TEST_F(ForeachLogTilingTest, foreach_log_float16)
-{
-    DoCase({4, 4}, ge::DT_FLOAT16, GET_TPL_TILING_KEY(FOREACH_LOG_TPL_SCH_MODE_FLOAT16));
-}
+TEST_F(ForeachLogTilingArch35, foreach_log_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
 
-TEST_F(ForeachLogTilingTest, foreach_log_bfloat16)
-{
-    DoCase({4, 4}, ge::DT_BF16, GET_TPL_TILING_KEY(FOREACH_LOG_TPL_SCH_MODE_BF16));
-}
+TEST_F(ForeachLogTilingArch35, foreach_log_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }
