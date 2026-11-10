@@ -17,7 +17,8 @@ if(NOT ENABLE_ASCEND_WEIGHT_QUANT_OP_DEF)
     return()
 endif()
 
-# 设置算子定义时支持的芯片类型（仅 ascend950，其余 soc 仍由 canndev ini 提供）
-set(SUPPORT_COMPUTE_UNIT "ascend950")
+# 设置算子定义时支持的芯片类型：950 迁移承接（canndev ini 条目删除后接管）；
+# 960dt/960pr 为增量覆盖（canndev 无 960 ops-info 源，开启本选项即生效）
+set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend960dt" "ascend960pr")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
                     OPTYPE ascend_weight_quant ACLNNTYPE aclnn_exclude)
