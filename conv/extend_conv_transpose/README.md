@@ -76,4 +76,4 @@
 * 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [Link](https://www.hiascend.com/support)获取技术支持。
 
 ## 调用说明
-该算子无对应的aclnn接口。Host 注册支持 INT8/INT8、FP16/INT8 和 FP16/FP16 三种 x/filter 类型组合；前两种中，FP16/INT8 仅支持 FP16 输出，INT8/INT8 支持 FP16 或 INT8 输出，FP16/FP16 仅支持 FP16 输出。图模式下，INT8 Conv2DTranspose 会转换为 ExtendConvTranspose 进行量化实现。
+该算子无对应的aclnn接口。Host 注册支持 INT8/INT8、FP16/INT8 和 FP16/FP16 三种 x/filter 类型组合：ascend950/350 上 INT8/INT8 支持 FP16 或 INT8 输出，FP16/INT8 仅支持 FP16 输出；ascend5162 上 FP16/FP16 和 INT8/INT8 均支持 FP16 或 INT8 输出。图模式下，INT8 Conv2DTranspose 会转换为 ExtendConvTranspose 进行量化实现。

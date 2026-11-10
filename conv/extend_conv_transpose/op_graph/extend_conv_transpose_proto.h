@@ -61,11 +61,12 @@ namespace ge {
  * |--------------|---------|--------------|----------|---------------|------------|----------|
  * | ascend950/350| INT8    | INT8         | NCDHW    | NCDHW         | INT32      | FP16/INT8|
  * | ascend950/350| FP16    | INT8         | NCDHW    | NCDHW         | INT32      | FP16     |
- * | ascend5162   | FP16    | FP16         | NCDHW    | NDHWC         | FP16       | FP16     |
+ * | ascend5162   | FP16    | FP16         | NCDHW    | NDHWC         | FP16       | FP16/INT8|
  * | ascend5162   | INT8    | INT8         | NCDHW    | NDHWC         | INT32      | FP16/INT8|
  * \n
  * The bias is optional. For INT8 x and INT8 filter, y may be DT_FLOAT16 or DT_INT8.
- * For DT_FLOAT16 x, y must be DT_FLOAT16.
+ * For DT_FLOAT16 x and DT_INT8 filter, y must be DT_FLOAT16. For DT_FLOAT16 x and DT_FLOAT16 filter on ascend5162,
+ * y may be DT_FLOAT16 or DT_INT8.
  * @li data_format:  An optional string. The value must be one of ["NDHWC", "NCDHW"]. Defaults to "NDHWC".
  * The correspondence is as follows: batch(N), depth(D), height(H), width(W), channels(C).
  * Specify the data format of the x and y.
@@ -77,7 +78,8 @@ namespace ge {
 * @li y_quant_mode: Optional. Defaults to 0. Reserved. \n
 
 *@par Outputs:
- * y: For DT_FLOAT16 x, a DT_FLOAT16 tensor; for DT_INT8 x, a DT_FLOAT16 or DT_INT8 tensor. Its format is NCDHW.
+ * y: For DT_FLOAT16 x and DT_INT8 filter, a DT_FLOAT16 tensor; for DT_FLOAT16 x and DT_FLOAT16 filter on ascend5162,
+ * or DT_INT8 x and DT_INT8 filter, a DT_FLOAT16 or DT_INT8 tensor. Its format is NCDHW.
 */
 REG_OP(ExtendConvTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))

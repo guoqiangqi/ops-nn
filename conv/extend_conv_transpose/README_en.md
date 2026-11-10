@@ -79,4 +79,4 @@ English | [简体中文](./README.md)
 
 ## Invocation Description
 
-This operator has no corresponding aclnn interface. Host registrations support INT8/INT8, FP16/INT8, and FP16/FP16 x/filter dtype combinations. FP16/INT8 supports only FP16 output; INT8/INT8 supports FP16 or INT8 output; FP16/FP16 supports only FP16 output. In graph mode, INT8 Conv2DTranspose is converted to ExtendConvTranspose for quantization.
+This operator has no corresponding aclnn interface. Host registrations support INT8/INT8, FP16/INT8, and FP16/FP16 x/filter dtype combinations. On ascend950/350, INT8/INT8 supports FP16 or INT8 output and FP16/INT8 supports only FP16 output. On ascend5162, both FP16/FP16 and INT8/INT8 support FP16 or INT8 output. In graph mode, INT8 Conv2DTranspose is converted to ExtendConvTranspose for quantization.

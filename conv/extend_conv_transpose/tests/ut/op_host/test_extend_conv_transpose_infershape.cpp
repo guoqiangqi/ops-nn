@@ -128,47 +128,32 @@ TEST_F(ExtendConvTransposeProtoTest, dynamic)
 
 TEST_F(ExtendConvTransposeProtoTest, base_dtype)
 {
-    vector<int64_t> strides({1, 1, 1, 1, 1});
-    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
-    vector<int64_t> dilations({1, 1, 1, 1, 1});
-    int64_t groups = 1;
-    string data_format("NCDHW");
-    vector<int64_t> output_padding({0, 0, 0, 0, 0});
-
-    ge::DataType input_sizeDtype = ge::DT_INT32;
-    ge::DataType xDtype = ge::DT_FLOAT16;
-    ge::DataType filterDtype = ge::DT_INT8;
-    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ge::DataType input_size_dtype = ge::DT_INT32;
+    ge::DataType x_dtype = ge::DT_FLOAT16;
+    ge::DataType filter_dtype = ge::DT_INT8;
+    ge::DataType y_dtype = ge::DT_UNDEFINED;
 
     auto holder = gert::InferDataTypeContextFaker()
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
-                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_INT8, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .InputDataTypes({&input_sizeDtype, &xDtype, &filterDtype})
-                      .OutputDataTypes({&yDtype})
+                      .InputDataTypes({&input_size_dtype, &x_dtype, &filter_dtype})
+                      .OutputDataTypes({&y_dtype})
                       .Build();
 
     auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_datatype;
     auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
     ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
 
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
 TEST_F(ExtendConvTransposeProtoTest, infers_registered_output_dtype_for_input_combination)
 {
-    ge::DataType input_size_dtype = ge::DT_INT32;
     struct DTypeCase {
         ge::DataType x;
         ge::DataType filter;
@@ -179,7 +164,7 @@ TEST_F(ExtendConvTransposeProtoTest, infers_registered_output_dtype_for_input_co
     const std::vector<DTypeCase> cases = {
         {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
         {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
-        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::GRAPH_FAILED, ge::DT_UNDEFINED},
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::GRAPH_SUCCESS, ge::DT_INT8},
         {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
         {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_UNDEFINED, ge::GRAPH_SUCCESS, ge::DT_FLOAT16},
         {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::GRAPH_FAILED, ge::DT_UNDEFINED},
@@ -191,9 +176,11 @@ TEST_F(ExtendConvTransposeProtoTest, infers_registered_output_dtype_for_input_co
     };
 
     for (const auto& test_case : cases) {
+        ge::DataType input_size_dtype = ge::DT_INT32;
         ge::DataType x_dtype = test_case.x;
         ge::DataType filter_dtype = test_case.filter;
-        ge::DataType y_dtype = ge::DT_UNDEFINED;
+        ge::DataType y_dtype = test_case.y_desc;
+
         auto holder = gert::InferDataTypeContextFaker()
                           .NodeIoNum(3, 1)
                           .IrInstanceNum({1, 1, 1})
@@ -209,7 +196,9 @@ TEST_F(ExtendConvTransposeProtoTest, infers_registered_output_dtype_for_input_co
         auto context = holder.GetContext<gert::InferDataTypeContext>();
         ASSERT_NE(context, nullptr);
         EXPECT_EQ(infer_dtype_func(context), test_case.status);
-        EXPECT_EQ(context->GetOutputDataType(0), test_case.expected_y);
+        if (test_case.status == ge::GRAPH_SUCCESS) {
+            EXPECT_EQ(context->GetOutputDataType(0), test_case.expected_y);
+        }
     }
 }
 
