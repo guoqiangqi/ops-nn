@@ -196,7 +196,7 @@ protected:
         this->totalCnt_ = static_cast<uint64_t>(tiling->batch) * static_cast<uint64_t>(tiling->group) * this->dinCnt_ *
                           this->mCnt_ * this->nCnt_;
 
-        uint64_t blockNum = tiling->coreNum;
+        uint64_t blockNum = GetBlockNum();
         if (this->totalCnt_ < blockNum) {
             this->usedCoreNum_ = this->totalCnt_;
         } else {
