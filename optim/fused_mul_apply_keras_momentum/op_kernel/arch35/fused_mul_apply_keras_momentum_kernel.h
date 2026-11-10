@@ -181,7 +181,6 @@ public:
             // 预广播 momentum 到 B_T2，供 FP32 FMA 使用。
             AscendC::Duplicate(buf_[5].template Get<T>(), static_cast<T>(mom_),
                                static_cast<int32_t>(td_->per_buf_bytes / static_cast<int64_t>(sizeof(T))));
-            AscendC::PipeBarrier<PIPE_V>();
         }
     }
 
