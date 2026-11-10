@@ -134,7 +134,9 @@ TEST_F(celu_v2_test, test_case_fp16_alpha1)
 template <typename T>
 static void CheckPartialBlockGuard(size_t dataNum, size_t blockElements)
 {
-    const size_t allocatedNum = blockElements * 2;
+    const size_t tileNum = (dataNum + blockElements - 1) / blockElements;
+    const size_t scheduledNum = tileNum * blockElements;
+    const size_t allocatedNum = scheduledNum + blockElements;
     auto* x = reinterpret_cast<T*>(AscendC::GmAlloc(allocatedNum * sizeof(T)));
     auto* y = reinterpret_cast<T*>(AscendC::GmAlloc(allocatedNum * sizeof(T)));
     auto* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(16 * 1024 * 1024));
@@ -144,13 +146,13 @@ static void CheckPartialBlockGuard(size_t dataNum, size_t blockElements)
         y[i] = static_cast<T>(-123.0f);
     }
     tiling->totalDataNum = dataNum;
-    tiling->smallCoreDataNum = blockElements;
-    tiling->bigCoreDataNum = blockElements;
+    tiling->smallCoreDataNum = scheduledNum;
+    tiling->bigCoreDataNum = scheduledNum;
     tiling->tileDataNum = blockElements;
     tiling->smallTailDataNum = blockElements;
     tiling->bigTailDataNum = blockElements;
-    tiling->finalSmallTileNum = 1;
-    tiling->finalBigTileNum = 1;
+    tiling->finalSmallTileNum = tileNum;
+    tiling->finalBigTileNum = tileNum;
     tiling->tailBlockNum = 0;
     tiling->alpha = 1.0f;
     tiling->invAlpha = 1.0f;
@@ -163,7 +165,9 @@ static void CheckPartialBlockGuard(size_t dataNum, size_t blockElements)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelCeluV2, 1, reinterpret_cast<uint8_t*>(x), reinterpret_cast<uint8_t*>(y), workspace,
                 reinterpret_cast<uint8_t*>(tiling));
-    EXPECT_FLOAT_EQ(static_cast<float>(y[0]), 1.0f);
+    for (size_t i = 0; i < dataNum; ++i) {
+        EXPECT_FLOAT_EQ(static_cast<float>(y[i]), 1.0f);
+    }
     for (size_t i = dataNum; i < allocatedNum; ++i) {
         EXPECT_FLOAT_EQ(static_cast<float>(y[i]), -123.0f);
     }
@@ -176,5 +180,7 @@ static void CheckPartialBlockGuard(size_t dataNum, size_t blockElements)
 TEST_F(celu_v2_test, test_case_partial_block_does_not_write_guard)
 {
     CheckPartialBlockGuard<float>(1, 8);
+    CheckPartialBlockGuard<float>(9, 8);
     CheckPartialBlockGuard<half>(3, 16);
+    CheckPartialBlockGuard<half>(17, 16);
 }
