@@ -395,12 +395,12 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
           roundMode暂不支持，传入空指针nullptr。
      </td>
    </tr>
-   <tr>
-     <th scope="row">output</th>
-     <td>
-          -
-     </td>
-   </tr>
+    <tr>
+      <th scope="row">output</th>
+      <td>
+           output数据格式支持NCDHW；input为INT8且scale为FLOAT的quant conv3d场景，在Ascend950/Ascend960系列上还支持NDHWC（与Conv3DV2内核原生输出布局一致，免去内部转置）。
+      </td>
+    </tr>
    <tr>
      <th scope="row">其他约束</th>
      <td>
