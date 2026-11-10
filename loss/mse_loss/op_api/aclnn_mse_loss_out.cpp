@@ -117,7 +117,13 @@ aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTens
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (self->IsEmpty() || target->IsEmpty()) {
-        // 根据实际支持情况补充
+        // reduction为mean时结果为NaN，为sum时结果为0，为none时不写out
+        if (reduction == REDUCTION_MEAN_NUM) {
+            ret = CheckFillScalarLoss(out, NAN, uniqueExecutor.get());
+        } else if (reduction == REDUCTION_SUM_NUM) {
+            ret = CheckFillScalarLoss(out, 0, uniqueExecutor.get());
+        }
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
