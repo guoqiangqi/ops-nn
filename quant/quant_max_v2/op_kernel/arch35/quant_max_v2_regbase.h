@@ -826,12 +826,17 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC
     pipe_.InitBuffer(outQueueY_, OUTPUT_BUFFER_NUM, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, sizeof(float));
     pipe_.InitBuffer(maxBuf_, groupStride_ * sizeof(float));
-    pipe_.InitBuffer(yScaleBuf_, groupStride_ * sizeof(float));
+    if (coreIdx_ == (actualCoreNum_ > 1 ? 1 : 0)) {
+        pipe_.InitBuffer(yScaleBuf_, groupStride_ * sizeof(float));
+    }
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         pipe_.InitBuffer(bf16TileMaxBuf_, tilingData_->tensorBf16TileMaxBufferSize);
     }
     pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
-    pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE, groupStride_ * sizeof(T));
+    // amax仅核0输出，其余核不初始化未使用的收尾队列。
+    if (coreIdx_ == 0) {
+        pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE, groupStride_ * sizeof(T));
+    }
 
     scaleLocal_ = scaleBuf_.Get<float>();
     maxLocal_ = maxBuf_.Get<float>();
@@ -1811,8 +1816,13 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode, TPL_QUANT_MODE_STATIC,
     pipe_.InitBuffer(outQueueY_, Y_BUFFER_NUM, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, sizeof(float));
     pipe_.InitBuffer(maxBuf_, groupStride_ * sizeof(float));
-    pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
-    pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE, groupStride_ * sizeof(T));
+    if (coreIdx_ == 0) {
+        pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
+    }
+    // amax仅核0输出，其余核不初始化未使用的收尾队列。
+    if (coreIdx_ == 0) {
+        pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE, groupStride_ * sizeof(T));
+    }
 
     scaleLocal_ = scaleBuf_.Get<float>();
     maxLocal_ = maxBuf_.Get<float>();
