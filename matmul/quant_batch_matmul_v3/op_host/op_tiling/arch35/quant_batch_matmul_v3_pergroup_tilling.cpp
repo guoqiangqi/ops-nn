@@ -207,7 +207,7 @@ bool X2PerGroupTiling::CalcBaseBlock()
     }
     const optiling::BaseBlockRes& res = calculator.GetOutput();
     const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK;
-    const uint64_t baseMUpper = ops::CeilAlign(std::min(res.baseM, X2Config::MAX_BASE_M), mAlign);
+    uint64_t baseM = ops::CeilAlign(std::min(res.baseM, X2Config::MAX_BASE_M), mAlign);
     // A scale row must fit FixPipeParameter even when L0C is double buffered.
     const uint64_t baseN = std::min(res.baseN, X2Config::MAX_BASE_N);
     const uint64_t asyncOutputFactor = sizeof(uint16_t);
@@ -217,43 +217,21 @@ bool X2PerGroupTiling::CalcBaseBlock()
                                                     (baseN + X2Config::SCALE_FP32_UB_LANE_PAD) * sizeof(float) :
                                                 0UL;
     const uint64_t columnUbSize = biasUbSize + scaleUbSize;
-    const auto fitsBudget = [this, baseN, columnUbSize](uint64_t factor, uint64_t bm) {
-        return factor * bm * baseN + columnUbSize <= aicoreParams_.ubSize &&
-               bm * baseN * qmmv3_tiling_const::DATA_SIZE_L0C <= aicoreParams_.l0cSize;
-    };
     // FIXPIPE route: two FP16 group slots + FP32 accumulator + FP32 cast temporary (14 B/elem).
-    // UBDEQUANT route: two INT32 group slots + FP32 accumulator. Pair reduction aliases the
-    // consumed first slot as the cast temporary (same 14 B/elem); non-pair batches need a
-    // dedicated FP32 temporary (18 B/elem). Try the pair layout first so pair-capable shapes
-    // keep the larger M tile, mirroring the kernel's CanUsePairAccumulation gate.
-    uint64_t baseM = baseMUpper;
-    uint64_t ubFactor = X2Config::UB_BYTES_PER_ELEMENT + asyncOutputFactor;
-    if (isScaleFp32_) {
-        const uint64_t pairFactor = X2Config::UB_BYTES_PER_ELEMENT_UBDEQUANT + asyncOutputFactor;
-        const uint64_t soloFactor = pairFactor + sizeof(float);
-        uint64_t pairM = baseMUpper;
-        while (pairM > mAlign && !fitsBudget(pairFactor, pairM)) {
-            pairM -= mAlign;
-        }
-        const bool pairCapable = inputParams_.kSize > inputParams_.groupSizeK &&
-                                 2UL * pairM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C < aicoreParams_.l0cSize;
-        if (fitsBudget(pairFactor, pairM) && pairCapable) {
-            baseM = pairM;
-            ubFactor = pairFactor;
-        } else {
-            while (baseM > mAlign && !fitsBudget(soloFactor, baseM)) {
-                baseM -= mAlign;
-            }
-            ubFactor = soloFactor;
-        }
-    } else {
-        while (baseM > mAlign && !fitsBudget(ubFactor, baseM)) {
-            baseM -= mAlign;
-        }
+    // UBDEQUANT route: two INT32 group slots + FP32 accumulator + a dedicated FP32 cast
+    // temporary (18 B/elem) — no slot alias is safe for the Cast destination.
+    const uint64_t ubFactor = (isScaleFp32_ ? X2Config::UB_BYTES_PER_ELEMENT_UBDEQUANT + sizeof(float) :
+                                              X2Config::UB_BYTES_PER_ELEMENT) +
+                              asyncOutputFactor;
+    // L0C must hold at least one complete compute tile before considering DB.
+    while (baseM > mAlign && (ubFactor * baseM * baseN + columnUbSize > aicoreParams_.ubSize ||
+                              baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
+        // Keep the largest 16-aligned M tile that fits UB/L0C.
+        baseM -= mAlign;
     }
     const uint64_t usedUbSize = ubFactor * baseM * baseN + columnUbSize;
     const uint64_t l0cBlockSize = baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
-    OP_TILING_CHECK(!fitsBudget(ubFactor, baseM),
+    OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize || l0cBlockSize > aicoreParams_.l0cSize,
                     CUBE_INNER_ERR_REPORT(
                         inputParams_.opName, "X2PerGroup tile exceeds UB/L0C: UB %lu/%lu, L0C %lu/%lu, M %lu N %lu.",
                         usedUbSize, aicoreParams_.ubSize, l0cBlockSize, aicoreParams_.l0cSize, baseM, baseN),
