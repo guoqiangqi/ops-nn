@@ -16,7 +16,6 @@
 
 #include "kernel_operator.h"
 #include "../quant_max_v2_common.h"
-#include "../../inc/platform.h"
 
 namespace QuantMaxV2 {
 using namespace AscendC;
@@ -361,11 +360,8 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
 }
 
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
-                                                  uint32_t dataCount, uint32_t tileMaxCount,
-                                                  uint32_t unusedVectorLengthB16)
+                                                  uint32_t dataCount, uint32_t tileMaxCount, uint32_t vectorLengthB16)
 {
-    // 首遍max独立消融：只将16位向量长度固定为架构寄存器容量。
-    constexpr uint32_t vectorLengthB16 = platform::GetVRegSize() / sizeof(uint16_t);
     const uint16_t loopNum = (dataCount + vectorLengthB16 - 1) / vectorLengthB16;
 
     AscendC::Reg::RegTensor<uint16_t> vregInput;
