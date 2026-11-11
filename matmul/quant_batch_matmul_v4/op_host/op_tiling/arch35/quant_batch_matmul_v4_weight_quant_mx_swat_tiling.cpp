@@ -159,18 +159,16 @@ void QuantBatchMatmulV4WeightQuantMxSwatTiling::DumpSwatTilingDataToLog(bool deb
     ss << "m/n/k: " << tilingData_.m << "/" << tilingData_.n << "/" << tilingData_.k
        << " baseM/baseN/baseK: " << tilingData_.baseM << "/" << tilingData_.baseN << "/" << tilingData_.baseK
        << " mL1/nL1/kL1: " << tilingData_.mL1 << "/" << tilingData_.nL1 << "/" << tilingData_.kL1
-       << " tileShapeScaleKL1: " << tilingData_.tileShapeScaleKL1
-       << " usedCoreNum: " << tilingData_.usedCoreNum << " cubeNumBlocksM/N: " << tilingData_.cubeNumBlocksM << "/"
-       << tilingData_.cubeNumBlocksN << " mTailTile/nTailTile: " << tilingData_.mTailTile << "/"
-       << tilingData_.nTailTile << " mBaseTailSplitCnt/nBaseTailSplitCnt: " << tilingData_.mBaseTailSplitCnt << "/"
+       << " tileShapeScaleKL1: " << tilingData_.tileShapeScaleKL1 << " usedCoreNum: " << tilingData_.usedCoreNum
+       << " cubeNumBlocksM/N: " << tilingData_.cubeNumBlocksM << "/" << tilingData_.cubeNumBlocksN
+       << " mTailTile/nTailTile: " << tilingData_.mTailTile << "/" << tilingData_.nTailTile
+       << " mBaseTailSplitCnt/nBaseTailSplitCnt: " << tilingData_.mBaseTailSplitCnt << "/"
        << tilingData_.nBaseTailSplitCnt << " mTailMain/nTailMain: " << tilingData_.mTailMain << "/"
        << tilingData_.nTailMain << " nBubSize/kBubSize: " << tilingData_.nBubSize << "/" << tilingData_.kBubSize
        << " groupSize: " << tilingData_.groupSize << " weightNz: " << tilingData_.weightNz
        << " hasBias: " << tilingData_.hasBias << " l1BufferNum: " << tilingData_.l1BufferNum
-       << " ubBufferNum: " << tilingData_.ubBufferNum
-       << " scaleBufferNum: " << tilingData_.scaleBufferNum
-       << " ubRowChunkSize: " << tilingData_.ubRowChunkSize
-       << " disableWeightL2: " << tilingData_.disableWeightL2;
+       << " ubBufferNum: " << tilingData_.ubBufferNum << " scaleBufferNum: " << tilingData_.scaleBufferNum
+       << " ubRowChunkSize: " << tilingData_.ubRowChunkSize << " disableWeightL2: " << tilingData_.disableWeightL2;
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "SWAT tiling data: %s", ss.str().c_str());
     } else {
