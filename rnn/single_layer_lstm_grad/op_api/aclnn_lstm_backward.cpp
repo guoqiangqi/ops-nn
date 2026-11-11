@@ -1761,8 +1761,9 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
     auto ret = CheckParams(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, dxOut, dhPrevOut, dcPrevOut,
                            dparamsOut, hasBias, numLayers, bidirectional, batchFirst, batchSizesOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && batchSizesOptional == nullptr) {
-        const int64_t hiddenSize = (*hx)[0]->GetViewShape().GetDim(2);
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        const auto stateShape = (*hx)[0]->GetViewShape();
+        const int64_t hiddenSize = stateShape.GetDim(HIDDEN_DIM);
         if (hiddenSize == 0) {
             // With no hidden features every H-dependent gradient is empty. The
             // only non-empty public result can be dx, and dy/dh/dc contribute
@@ -1772,7 +1773,7 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
             uniqueExecutor.ReleaseTo(executor);
             return ACLNN_SUCCESS;
         }
-        if (input->GetViewShape().GetDim(batchFirst ? 0 : 1) == 0) {
+        if (stateShape.GetDim(BATCH_DIM) == 0) {
             // State/input gradients are empty, but parameter gradients are not.
             for (uint64_t index = 0; index < dparamsOut->Size(); ++index) {
                 CHECK_RET(FillPublicOutputWithZero((*dparamsOut)[index], uniqueExecutor.get()) == ACLNN_SUCCESS,
