@@ -177,6 +177,23 @@ void ConvBasicBlock::EnableInnerBatch(int64_t availableL1Size)
                         params_.convOpsConstParams.m0,
                     bbInfo_.mTile),
         innerBatch);
+    // Capacity-max packing may collapse the packed block count and leave most cores idle. Keep at
+    // least aicoreNum * 2 / 5 basic blocks by shrinking innerBatch to the largest batch group that fits.
+    uint64_t targetCores = max(static_cast<uint64_t>(CONST_VALUE_1),
+                               static_cast<uint64_t>(params_.aicoreNum) * CONST_VALUE_2 / CONST_VALUE_5);
+    if (fCut * nCut < targetCores) {
+        innerBatch = static_cast<uint32_t>(
+            min(static_cast<uint64_t>(innerBatch), params_.shapeInfo.batch / targetCores));
+        if (innerBatch <= CONST_VALUE_1) {
+            return;
+        }
+        fCut = ConvCeilDiv(
+            ConvCeilDiv(params_.shapeInfo.batch *
+                            ConvCeilDiv(params_.shapeInfo.ho * params_.shapeInfo.wo, params_.convOpsConstParams.m0) *
+                            params_.convOpsConstParams.m0,
+                        bbInfo_.mTile),
+            innerBatch);
+    }
     if (fCut * nCut <= params_.aicoreNum && ConvCeilDiv(params_.shapeInfo.batch, params_.aicoreNum) == CONST_VALUE_1) {
         return;
     }

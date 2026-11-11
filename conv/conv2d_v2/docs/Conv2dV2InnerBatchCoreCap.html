@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方案：BB 路径 innerBatch 核利用率感知上限（Core-Utilization-Aware Cap）</title>
+<style>
+    :root {
+        --primary: #0d4fb8;
+        --upstream: #57606a;
+        --inner: #b45309;
+        --kernel: #1a7f37;
+        --danger: #cf222e;
+        --border: #d8dee9;
+        --bg-code: #f5f7fa;
+        --bg-table-head: #eef2f8;
+        --text: #24292f;
+        --text-light: #57606a;
+    }
+    body {
+        font-family: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+        color: var(--text); max-width: 1100px; margin: 0 auto;
+        padding: 32px 40px 64px; line-height: 1.7; font-size: 15px;
+    }
+    h1 { font-size: 25px; border-bottom: 3px solid var(--primary); padding-bottom: 12px; color: var(--primary); }
+    h2 { font-size: 20px; margin-top: 44px; padding-left: 10px; border-left: 5px solid var(--primary); color: #1a1a1a; }
+    h3 { font-size: 17px; margin-top: 28px; color: #333; }
+    p { margin: 10px 0; }
+    ul, ol { padding-left: 28px; }
+    li { margin: 4px 0; }
+    code { font-family: "SFMono-Regular", Consolas, Menlo, monospace; background: var(--bg-code); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: 13.5px; }
+    pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 14px 18px; overflow-x: auto; font-size: 13px; }
+    pre code { background: none; border: none; padding: 0; }
+    table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 14px; }
+    th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+    th { background: var(--bg-table-head); color: var(--primary); white-space: nowrap; }
+    tr:nth-child(even) td { background: #fbfcfe; }
+    .toc { background: var(--bg-code); border: 1px solid var(--border); border-radius: 8px; padding: 16px 24px; margin: 24px 0; }
+    .toc-title { font-weight: bold; font-size: 16px; margin-bottom: 8px; }
+    .toc ol { margin: 0; padding-left: 22px; }
+    .toc a { color: var(--primary); text-decoration: none; }
+    .file-ref { font-family: Consolas, Menlo, monospace; font-size: 12.5px; color: var(--text-light); background: var(--bg-code); border-radius: 4px; padding: 1px 5px; }
+    .note { background: #fffbe8; border: 1px solid #eee0a0; border-left: 5px solid #e5a700; border-radius: 6px; padding: 10px 16px; margin: 14px 0; }
+    .conclusion { background: #f0f7f0; border: 1px solid #c8e6c9; border-left: 5px solid var(--kernel); border-radius: 6px; padding: 10px 16px; margin: 14px 0; }
+    .danger { background: #fff5f5; border: 1px solid #f0c6c6; border-left: 5px solid var(--danger); border-radius: 6px; padding: 10px 16px; margin: 14px 0; }
+    .caption { text-align: center; color: var(--text-light); font-size: 13px; margin: 8px 0 4px; }
+    .diagram { background: #fafbfd; border: 1px solid var(--border); border-radius: 8px; padding: 20px 16px 12px; margin: 18px 0; overflow-x: auto; }
+    .fnode { display: inline-block; border: 2px solid var(--upstream); border-radius: 10px; background: #fff; padding: 8px 14px; font-size: 13.5px; text-align: center; min-width: 110px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .fnode small { display: block; color: var(--text-light); font-size: 11.5px; margin-top: 2px; }
+    .fnode.n-inner { border-color: var(--inner); background: #fdf6ef; }
+    .fnode.n-kern { border-color: var(--kernel); background: #f2faf2; }
+    .fnode.n-bad { border-color: var(--danger); background: #fff5f5; }
+    .fnode.hl { border-width: 3.5px; }
+    .var-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 6px 0; align-items: center; }
+    .arrow-down { width: 0; height: 0; margin: 2px auto; border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 11px solid var(--border); }
+    .coregrid { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
+    .corecell { width: 34px; height: 30px; border: 1.5px solid #c3ccd6; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--text-light); background: #fff; }
+    .corecell.on { border-color: var(--primary); background: #dbe7ff; color: var(--primary); font-weight: bold; }
+    .corecell.on2 { border-color: var(--kernel); background: #d4efd4; color: var(--kernel); font-weight: bold; }
+    .trace { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+    .trace-step { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    .tno { width: 26px; height: 26px; border-radius: 50%; background: var(--inner); color: #fff; font-size: 13px; font-weight: bold; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .diff-add { background: #e6ffec; border: 1px solid #84d693; border-radius: 6px; padding: 10px 14px; margin: 10px 0; font-family: Consolas, Menlo, monospace; font-size: 12.5px; white-space: pre; overflow-x: auto; }
+    .diff-add .plus { color: var(--kernel); font-weight: bold; }
+    footer { margin-top: 56px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--text-light); font-size: 12.5px; }
+</style>
+</head>
+<body>
+
+<h1>方案：BB 路径 innerBatch 核利用率感知上限</h1>
+
+<div class="toc">
+    <div class="toc-title">目录</div>
+    <ol>
+        <li><a href="#sec1">背景与问题</a></li>
+        <li><a href="#sec2">根因分析</a></li>
+        <li><a href="#sec3">方案对比与选型</a></li>
+        <li><a href="#sec4">采用方案详解（含代码改动）</a></li>
+        <li><a href="#sec5">Case 端到端验证</a></li>
+        <li><a href="#sec6">targetCores 取值依据与校准计划</a></li>
+        <li><a href="#sec7">影响面分析</a></li>
+        <li><a href="#sec8">工程注意事项与验证清单</a></li>
+    </ol>
+</div>
+
+<h2 id="sec1">1. 背景与问题</h2>
+<p>Case：<code>x=32×256×5×5</code>（NCHW）、<code>filter=128×256×1×1</code>、groups=1、910B 类 20 核平台。BB 路径推演结果（修改前）：</p>
+<ul>
+    <li>innerBatch=16（容量贪心最大）→ 32 个 batch 打包成 2 个基本块 → fCut=2 → FW/BatchMDim 全部被卡死 → <strong>batchDim=2、BlockDim=2</strong>；</li>
+    <li><strong>实测 8 核（batchDim=8、innerBatch=4）性能最优</strong>——当前算法无法到达该组合。</li>
+</ul>
+<div class="diagram">
+    <div class="var-row"><div class="fnode n-bad hl">现状：BlockDim=2<br><small>innerBatch=16、每核 M=400</small></div></div>
+    <div class="coregrid">
+        <span class="corecell on">核0</span><span class="corecell on">核1</span>
+        <span class="corecell">2</span><span class="corecell">3</span><span class="corecell">4</span><span class="corecell">5</span><span class="corecell">6</span><span class="corecell">7</span>
+        <span class="corecell">8</span><span class="corecell">9</span><span class="corecell">10</span><span class="corecell">11</span><span class="corecell">12</span><span class="corecell">13</span><span class="corecell">14</span>
+        <span class="corecell">15</span><span class="corecell">16</span><span class="corecell">17</span><span class="corecell">18</span><span class="corecell">19</span>
+    </div>
+    <div class="var-row" style="margin-top:12px"><div class="fnode n-kern hl">实测最优：BlockDim=8<br><small>innerBatch=4、每核 M=128</small></div></div>
+    <div class="coregrid">
+        <span class="corecell on2">核0</span><span class="corecell on2">核1</span><span class="corecell on2">核2</span><span class="corecell on2">核3</span><span class="corecell on2">核4</span><span class="corecell on2">核5</span><span class="corecell on2">核6</span><span class="corecell on2">核7</span>
+        <span class="corecell">8</span><span class="corecell">9</span><span class="corecell">10</span><span class="corecell">11</span><span class="corecell">12</span><span class="corecell">13</span><span class="corecell">14</span>
+        <span class="corecell">15</span><span class="corecell">16</span><span class="corecell">17</span><span class="corecell">18</span><span class="corecell">19</span>
+    </div>
+    <div class="caption">图 1：20 核平台上的核占用对比——贪心打包把任务空间塌缩到 2 块，18 个核空转</div>
+</div>
+
+<h2 id="sec2">2. 根因分析</h2>
+<p><code>EnableInnerBatch</code>（<span class="file-ref">conv_basic_block.cpp:141</span>）的取值只受<strong>内存容量</strong>约束：</p>
+<ol>
+    <li>innerBatchTemp：L1 装得下几份 fmap（本 case 163 ≥ 32，不构成瓶颈）；</li>
+    <li>basicBlockM 回退：L0C 一次能算多少行 M（512/32=16）——<strong>唯一的收缩机制</strong>；</li>
+    <li>核数充足检查：<code>fCut×nCut ≤ aicoreNum && CeilDiv(batch, aicoreNum)==1 → 整体禁用</code>。</li>
+</ol>
+<div class="danger">
+    结构性缺陷在第 3 条：<strong>核数检查是二值的（0 或最大值）</strong>——只有"每核本来就能分到 ≤1 个 batch"才整体关闭 innerBatch，<strong>永远调不出中间值</strong>。而 innerBatch 每变大 1，任务空间（batchCut = CeilDiv(batch, innerBatch)）就缩小一档，下游 FW/BatchMDim 的候选与利用率全部被压扁。容量最优 ≠ 性能最优：容量视角只看见"L1 装得下 16 份"，看不见"核只剩 2 个在干活"。
+</div>
+
+<h2 id="sec3">3. 方案对比与选型</h2>
+<table>
+    <tr><th>方案</th><th>思路</th><th>评估</th><th>结论</th></tr>
+    <tr>
+        <td>方案 1：分核后判断 + 重算</td>
+        <td>保留原流程；分核完成后若 innerBatch 场景且用核 &lt; 阈值，重算分核 + innerBatch</td>
+        <td>方向正确，但事后重算代价高（FW/BatchMDim/L1 策略/iterateMNOrder/AL0 乒乓全消费 innerBatch，需整体重跑 phase2）；阈值"8 核"是魔数</td>
+        <td>不采用（但其意图被方案 3 在 phase 1 一步实现）</td>
+    </tr>
+    <tr>
+        <td>方案 2：先分核后 innerBatch（对齐公式化）</td>
+        <td>把 BB 改成公式化的顺序</td>
+        <td>fCut/FW 候选/batchCut 全以 innerBatch 为粒度构造，等于重写；且对本 case 结果<strong>更差</strong>：分核会切到 batchDim≈20 → innerBatch 被 singleCoreBatch=2 封顶 → 每核 M=64 小块 + 权重 stream 20 次——从"核饥饿"变成"过度切分"，同样错过 (8,4) 最优点</td>
+        <td>不采用</td>
+    </tr>
+    <tr>
+        <td><strong>方案 3：利用率感知的 innerBatch 上限</strong></td>
+        <td>在 EnableInnerBatch 内、fCut 计算后加一个 cap：打包后任务数不足目标核数时，按目标核数收缩 innerBatch</td>
+        <td>batchCut 可在 phase 1 预知（无需跑分核），一步算出；不动架构、无重算循环、无收敛问题；packed 块数充足的场景完全不触发（零回归面）</td>
+        <td><strong>采用</strong></td>
+    </tr>
+</table>
+<div class="note">关键洞察：用户方案 1 想要的"重算"，本质只是"<strong>把 innerBatch 调小到让 batchCut 够分</strong>"。而 batchCut = CeilDiv(batch, innerBatch) 在 phase 1 就能算——不需要先分核再回看。把二值禁用检查升级为连续上限即可。</div>
+
+<h2 id="sec4">4. 采用方案详解（含代码改动）</h2>
+<h3>4.1 决策逻辑</h3>
+<div class="diagram">
+    <div class="trace">
+        <div class="trace-step"><span class="tno">1</span><div class="fnode n-inner">容量最大 innerBatch<br><small>现有步骤①-④（L1 反推 + basicBlockM 回退）</small></div></div>
+        <div class="arrow-down"></div>
+        <div class="trace-step"><span class="tno">2</span><div class="fnode n-inner">fCut × nCut（打包后基本块总数）</div></div>
+        <div class="arrow-down"></div>
+        <div class="trace-step"><span class="tno">3</span><div class="fnode n-kern hl">新增 cap：fCut × nCut &lt; targetCores ？</div></div>
+        <div class="trace-step"><span class="tno">4</span><div class="fnode n-kern">是 → innerBatch = min(innerBatch, batch / targetCores)<br><small>保证 batchCut = CeilDiv(batch, innerBatch) ≥ targetCores</small></div></div>
+        <div class="arrow-down"></div>
+        <div class="trace-step"><span class="tno">5</span><div class="fnode n-kern">收缩后 == 1 → 关闭；否则用新 innerBatch 重算 fCut<br><small>原有二值禁用检查保留（处理 batch ≤ 核数的退化场景）</small></div></div>
+    </div>
+    <div class="caption">图 2：cap 决策流程——插在容量回退之后、二值检查之前</div>
+</div>
+<h3>4.2 代码改动</h3>
+<p>位置：<span class="file-ref">conv/common/op_host/op_tiling/arch35/conv_basic_block.cpp</span> <code>ConvBasicBlock::EnableInnerBatch</code>，插入在 fCut 计算与原有二值检查之间：</p>
+<div class="diff-add"><span class="plus">+</span>    // Capacity-max packing may collapse the packed block count and leave most cores idle. Keep at
+<span class="plus">+</span>    // least aicoreNum * 2 / 5 basic blocks by shrinking innerBatch to the largest batch group that fits.
+<span class="plus">+</span>    uint64_t targetCores = max(static_cast&lt;uint64_t&gt;(CONST_VALUE_1),
+<span class="plus">+</span>                               static_cast&lt;uint64_t&gt;(params_.aicoreNum) * CONST_VALUE_2 / CONST_VALUE_5);
+<span class="plus">+</span>    if (fCut * nCut &lt; targetCores) {
+<span class="plus">+</span>        innerBatch = static_cast&lt;uint32_t&gt;(
+<span class="plus">+</span>            min(static_cast&lt;uint64_t&gt;(innerBatch), params_.shapeInfo.batch / targetCores));
+<span class="plus">+</span>        if (innerBatch &lt;= CONST_VALUE_1) {
+<span class="plus">+</span>            return;
+<span class="plus">+</span>        }
+<span class="plus">+</span>        fCut = ConvCeilDiv(  …  与上方相同的 fCut 表达式，用新 innerBatch 重算  …  );
+<span class="plus">+</span>    }</div>
+<h3>4.3 公式要点</h3>
+<ul>
+    <li><strong>触发条件</strong>：<code>fCut × nCut &lt; targetCores</code>——M/N 维已经提供足够块数（mCut/nCut 大）时不触发，打包保持最大值（保护存量受益场景）；</li>
+    <li><strong>收缩公式</strong>：<code>innerBatch = min(innerBatch, batch / targetCores)</code>（整除向下取整）。数学保证：<code>CeilDiv(batch, floor(batch/T)) ≥ T</code>，即收缩后 batchCut 必然 ≥ targetCores；</li>
+    <li><strong>targetCores = max(1, aicoreNum × 2/5)</strong>：见第 6 章；</li>
+    <li><strong>原有二值检查保留</strong>：处理 batch ≤ aicoreNum 的退化场景（每核本可分到 ≤1 个 batch → 不打包直接铺核）。</li>
+</ul>
+
+<h2 id="sec5">5. Case 端到端验证</h2>
+<table>
+    <tr><th>步骤</th><th>修改前</th><th>修改后</th></tr>
+    <tr><td>容量最大 innerBatch</td><td>16</td><td>16（cap 前）</td></tr>
+    <tr><td>fCut × nCut</td><td>2 × 1 = 2</td><td>2 × 1 = 2 &lt; targetCores=8 → 触发 cap</td></tr>
+    <tr><td>cap 后 innerBatch</td><td>—</td><td>min(16, 32/8) = <b>4</b></td></tr>
+    <tr><td>batchCut</td><td>2</td><td><b>8</b></td></tr>
+    <tr><td>FW 决策</td><td>(fDim=2, nDim=1)（全候选 util=0.1 卡死，fwDimDiff 最小者胜）</td><td>候选 {(4,1),(8,1),(20,1),…}：fActive=max 8 → util 0.4 并列 → fwDimDiff 最小 → <b>(fDim=8, nDim=1)</b></td></tr>
+    <tr><td>BatchMDim 决策</td><td>唯一候选 (1,2)</td><td>唯一候选 <b>(mDim=1, batchDim=8)</b>，cost = 1×1 + 1/8 = 1.125</td></tr>
+    <tr><td>最终结果</td><td>batchDim=2、BlockDim=2、每核 M=400</td><td><b>batchDim=8、BlockDim=8、innerBatch=4、每核 M=128</b>——正好命中实测最优点</td></tr>
+</table>
+<div class="conclusion">cap 一步收缩 innerBatch 16→4 后，下游 FW/BatchMDim 的候选空间自然打开，无需任何额外改动即落到 (8核, innerBatch=4)。整个链路的其余环节（BB 七步、L1 策略、kernel 侧 1x1 拼接 M=4×25=100→112 对齐）自动适配。</div>
+
+<h2 id="sec6">6. targetCores 取值依据与校准计划</h2>
+<table>
+    <tr><th>取法</th><th>公式</th><th>本 case 代入</th><th>依据 / 适用性</th></tr>
+    <tr><td><b>利用率比例（已实现）</b></td><td><code>aicoreNum × 2/5</code></td><td>20×0.4 = <b>8</b></td><td>锚定实测最优点（8/20=0.4）；随平台核数线性缩放（40 核 → 16）</td></tr>
+    <tr><td>每核 M 下限（备选）</td><td><code>innerBatch × AlignB(ho·wo, m0) ≥ M_floor</code>（M_floor≈128=8×m0）</td><td>4×32=128 → innerBatch ≥ 4，与上法在本 case 重合</td><td>按形状缩放而非平台；128 行 M 是 m0 对齐浪费（单 batch 22% → ×4 后 10.7%）与 prologue/fixpipe 尾部开销的经验界</td></tr>
+</table>
+<div class="note"><strong>校准计划</strong>：当前 0.4 是单点实测数据。上线前建议跑 (batchDim × innerBatch) 扫描矩阵——batch ∈ {8, 16, 32, 64, 128} × ho·wo ∈ {小(≤64), 大} × co ∈ {64, 128, 256}，每格取最优组合，验证 0.4 与 M_floor=128 哪个假设更稳，必要时把常量改为按 shape 自适应（如两种取法取 max）。</div>
+
+<h2 id="sec7">7. 影响面分析</h2>
+<table>
+    <tr><th>场景</th><th>是否受影响</th><th>说明</th></tr>
+    <tr><td>M/N 维块数充足（mCut×nCut×batchCut ≥ targetCores）</td><td style="color:var(--kernel)">否（零改动）</td><td>cap 条件不触发，innerBatch 保持容量最大值——存量受益场景（大 HW / 大 co 的 case）行为完全不变</td></tr>
+    <tr><td>batch ≤ aicoreNum（每核可分 ≤1 batch）</td><td style="color:var(--kernel)">否（等价）</td><td>cap 收缩后 innerBatch 大概率为 1 → 提前 return；或二值检查兜底——与原逻辑同样关闭 innerBatch</td></tr>
+    <tr><td>batch 大 + M/N 块数不足（本 case 类型）</td><td style="color:var(--danger)">是（目标场景）</td><td>innerBatch 从容量最大值收缩到 batch/targetCores，BlockDim 从 2 提升到 8</td></tr>
+    <tr><td>公式化路径</td><td style="color:var(--kernel)">否</td><td>仅改 BB 路径的 EnableInnerBatch；CalFormulaicInnerBatch 不变</td></tr>
+    <tr><td>conv3d（BB 策略）</td><td style="color:var(--danger)">是（需回归）</td><td>ConvBasicBlock::EnableInnerBatch 是公共代码——conv3d 策略 SupportsInnerBatch 返回 false，直接 return，<strong>实际不受影响</strong>；但 conv2d 的 quant/extend 变体走同一函数，需回归</td></tr>
+    <tr><td>ASWT 联动</td><td style="color:var(--danger)">是（需回归）</td><td>5102 ASWT 支持与 innerBatch 组合（mBlocks=1、batch 折叠进 M）——innerBatch 16→4 会改变 batchBlocks=CeilDiv(batch,innerBatch)=8 与 mWindows 计算，方向是利用率更好；9201 路径要求 innerBatch ≤ 1，不受影响</td></tr>
+    <tr><td>tiling 单测</td><td style="color:var(--kernel)">初步排查无破坏</td><td>conv2d_v2 / quant_conv2d / extend_conv2d 的 UT 对 batchDim 仅断言通用约束（≥1、乘积 ≤ 核数），无固定预期值</td></tr>
+</table>
+
+<h2 id="sec8">8. 工程注意事项与验证清单</h2>
+<ul>
+    <li><strong>tiling cache</strong>：conv2d 的 tiling cache 按 shape 命中，决策变了但旧缓存会掩盖新逻辑——上线时需 bump 缓存版本或将算法版本纳入 cache key，否则同 shape 第二次执行仍取旧 tiling；</li>
+    <li><strong>灰度</strong>：建议先挂 tiling 调试开关/环境变量（或按 NpuArch 白名单）灰度，确认存量 case（innerBatch 大值受益的场景）不回退后再默认打开；</li>
+    <li><strong>验证清单</strong>：
+        <ol>
+            <li>目标 case（32×256×5×5 / 128×256×1×1）：确认 tiling 日志输出 innerBatch=4、batchDim=8、BlockDim=8，性能对齐实测最优；</li>
+            <li>回归：conv2d_v2 / quant_conv2d / extend_conv2d UT 全量 + ST 精度全过；</li>
+            <li>性能守护：挑历史上 innerBatch 大值胜出的 shape（大 HW、大 co、batch 适中的 1x1/小核场景）做 A/B，确认 cap 未触发或触发后不劣化；</li>
+            <li>扫描矩阵（第 6 章）校准 0.4 常量。</li>
+        </ol>
+    </li>
+</ul>
+
+<footer>方案与实现基于 ops-nn 仓库 arch35 BB 路径（conv/common/op_host/op_tiling/arch35/conv_basic_block.cpp） · 生成日期：2026-11-10</footer>
+
+</body>
+</html>
