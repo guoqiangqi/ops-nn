@@ -96,29 +96,6 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
         AscendC::Reg::ShiftRights(vregBitsMax, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32,
                                   static_cast<int16_t>(16), maskAll);
         AscendC::Reg::Duplicate<uint32_t>(vregBitsMask, 0x7fff, maskAll);
-        // 先紧凑读取128个BF16位模式求max，再使用原布局完成量化。
-        constexpr uint32_t compactVl = AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t);
-        AscendC::Reg::RegTensor<uint16_t> compactInput;
-        AscendC::Reg::RegTensor<uint16_t> compactAbs;
-        AscendC::Reg::RegTensor<uint16_t> compactMask;
-        AscendC::Reg::RegTensor<uint16_t> compactMax;
-        AscendC::Reg::RegTensor<uint32_t> compactMax32;
-        auto compactAll = AscendC::Reg::CreateMask<uint16_t>();
-        AscendC::Reg::Duplicate<uint16_t>(compactMax, 0, compactAll);
-        AscendC::Reg::Duplicate<uint16_t>(compactMask, 0x7fff, compactAll);
-        const uint16_t compactLoops = dataCount / compactVl;
-        for (uint16_t i = 0; i < compactLoops; ++i) {
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(
-                compactInput, (__ubuf__ uint16_t*)xAddr + i * compactVl);
-            AscendC::Reg::And(compactAbs, compactInput, compactMask, compactAll);
-            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(compactMax, compactMax, compactAbs,
-                                                                              compactAll);
-        }
-        AscendC::Reg::Reduce<Reg::ReduceType::MAX>(compactMax, compactMax, compactAll);
-        AscendC::Reg::UnPack(compactMax32, compactMax);
-        // Reduce仅使用首元素结果，避免其它通道参与跨tile续接。
-        AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, compactMax32,
-                                                                          maskOne);
     }
     if constexpr (WriteY) {
         AscendC::Reg::Duplicate<float>(vregS, scaleValue, mask);
@@ -232,7 +209,12 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                                              maskFull);
                 }
                 if constexpr (StaticBf16Bits) {
-                    // 成对整向量的最大值已由紧凑循环计算，剩余整向量和尾块保持原处理。
+                    AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
+                    AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax,
+                                                                                      vregBitsAbs, maskFull);
+                    AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX1, vregBitsMask, maskFull);
+                    AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax1, vregBitsMax1,
+                                                                                      vregBitsAbs, maskFull);
                 } else {
                     AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
                     AscendC::Reg::Abs<float>(vregFloatAbs1, vregFloatX1, maskFull);
