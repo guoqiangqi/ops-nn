@@ -30,6 +30,7 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                                               uint32_t vectorLength);
 
 // 动态 BF16 首遍：位级求 tile 绝对值最大值，写入 16 位暂存区。
+template <bool FullTile = false>
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
                                                   uint32_t dataCount, uint32_t tileMaxCount, uint32_t vectorLengthB16);
 
@@ -359,9 +360,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     }
 }
 
+template <bool FullTile>
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
-                                                  uint32_t dataCount, uint32_t tileMaxCount, uint32_t vectorLengthB16)
+                                                  uint32_t runtimeDataCount, uint32_t tileMaxCount,
+                                                  uint32_t runtimeVectorLengthB16)
 {
+    // 仅调用方确认的8K整块使用固定64轮，其它长度和尾块仍走通用路径。
+    const uint32_t dataCount = FullTile ? 8192U : runtimeDataCount;
+    const uint32_t vectorLengthB16 = FullTile ? AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t) : runtimeVectorLengthB16;
     const uint16_t loopNum = (dataCount + vectorLengthB16 - 1) / vectorLengthB16;
 
     AscendC::Reg::RegTensor<uint16_t> vregInput;

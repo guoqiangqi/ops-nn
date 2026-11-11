@@ -562,7 +562,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
 
-    asc_vf_call<GroupedQuantBf16TileMaxVf>(
+    asc_vf_call<GroupedQuantBf16TileMaxVf<>>(
         (__ubuf__ uint16_t*)xLocal.GetPhyAddr(), (__ubuf__ uint16_t*)bf16TileMaxBuf_.Get<uint16_t>().GetPhyAddr(),
         static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vlB16);
 
@@ -1030,9 +1030,15 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
 
-    asc_vf_call<GroupedQuantBf16TileMaxVf>(
-        (__ubuf__ uint16_t*)xLocal.GetPhyAddr(), (__ubuf__ uint16_t*)bf16TileMaxBuf_.Get<uint16_t>().GetPhyAddr(),
-        static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vlB16);
+    if (ubFactor_ == 8192 && dataCount == 8192) {
+        asc_vf_call<GroupedQuantBf16TileMaxVf<true>>(
+            (__ubuf__ uint16_t*)xLocal.GetPhyAddr(), (__ubuf__ uint16_t*)bf16TileMaxBuf_.Get<uint16_t>().GetPhyAddr(),
+            static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vlB16);
+    } else {
+        asc_vf_call<GroupedQuantBf16TileMaxVf<>>(
+            (__ubuf__ uint16_t*)xLocal.GetPhyAddr(), (__ubuf__ uint16_t*)bf16TileMaxBuf_.Get<uint16_t>().GetPhyAddr(),
+            static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vlB16);
+    }
 
     ++tileMaxCount_;
     if (tileMaxCount_ + 3 > tileCount_) {
