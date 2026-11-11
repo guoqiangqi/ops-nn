@@ -164,8 +164,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::CalcAndValidateTiling(L0TilingParams
 
 void Conv3DDXV2SmallShapeTiling::EvalBaseMNCandidate(uint64_t i, uint64_t j, uint64_t hwI, uint64_t batchDepth,
                                                      uint64_t kernelHW, uint64_t& maxTotalCnt, uint64_t& minTotalCnt,
-                                                     uint64_t& minL1LoadSize, L0TilingParams& l0Params,
-                                                     uint64_t& singleCoreM)
+                                                     uint64_t& minL1LoadSize, L0TilingParams& l0Params)
 {
     uint64_t tmpBaseM = Ops::Base::CeilAlign(Ops::Base::CeilDiv(hwI, i), static_cast<uint64_t>(tilingRunInfo_.m0));
     uint64_t tmpSingleCoreM = tmpBaseM;
@@ -209,7 +208,6 @@ void Conv3DDXV2SmallShapeTiling::EvalBaseMNCandidate(uint64_t i, uint64_t j, uin
         minL1LoadSize = tmpL1LoadSize;
         l0Params.baseM = tmpBaseM;
         l0Params.baseN = tmpBaseN;
-        singleCoreM = tmpSingleCoreM;
     }
 }
 
@@ -234,7 +232,6 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
 {
     // 内积模板不切K，stepM和stepN固定为1
     coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout_g);
-    coreParams.singleCoreM = l0Params.baseM;
     uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
@@ -265,8 +262,7 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     uint64_t maxNCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
     for (uint64_t i = minMCnt; i <= maxMCnt; ++i) {
         for (uint64_t j = minNCnt; j <= maxNCnt; ++j) {
-            EvalBaseMNCandidate(i, j, hwI, batchDepth, kernelHW, maxTotalCnt, minTotalCnt, minL1LoadSize, l0Params,
-                                coreParams.singleCoreM);
+            EvalBaseMNCandidate(i, j, hwI, batchDepth, kernelHW, maxTotalCnt, minTotalCnt, minL1LoadSize, l0Params);
         }
     }
     AdjustBaseMNK(l0Params, tilingRunInfo_);

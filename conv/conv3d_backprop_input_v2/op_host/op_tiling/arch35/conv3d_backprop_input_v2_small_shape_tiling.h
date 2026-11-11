@@ -54,7 +54,7 @@ private:
     static constexpr uint64_t FULLLOAD_MIN_KVALUE = 64U;
     void EvalBaseMNCandidate(uint64_t i, uint64_t j, uint64_t hwI, uint64_t batchDepth, uint64_t kernelHW,
                              uint64_t& maxTotalCnt, uint64_t& minTotalCnt, uint64_t& minL1LoadSize,
-                             L0TilingParams& l0Params, uint64_t& singleCoreM);
+                             L0TilingParams& l0Params);
 };
 
 } // namespace Conv

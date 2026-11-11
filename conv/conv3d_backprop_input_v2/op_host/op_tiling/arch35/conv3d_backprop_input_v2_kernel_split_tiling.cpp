@@ -361,9 +361,9 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
     }
 
     // MTE2(GM->L1) 每周期有效搬运字节数: 多核并发及跳读/跳写场景下无法达到规格带宽, 取保守值
-    constexpr uint64_t MTE2_BYTES_PER_CYCLE = 48;
-    constexpr uint64_t L0_LOAD_BYTES_PER_CYCLE = 128;                  // L1->L0 片内装载每周期字节数
-    constexpr uint64_t OUTPUT_PASSES_HW = 3;                           // HW 输出链路串行搬运趟数
+    constexpr uint64_t mte2BytesPerCycle = 48;
+    constexpr uint64_t l0LoadBytesPerCycle = 128;                      // L1->L0 片内装载每周期字节数
+    constexpr uint64_t outputPassesHw = 3;                             // HW 输出链路串行搬运趟数
     const uint64_t amplify = static_cast<uint64_t>(runInfo_.kernel_w); // H 的 K 轴 tap 放大倍数
     // cube 每周期 16*16*16 个 16bit MAC, 按 B 数据类型位宽折算 MAC 吞吐
     const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
@@ -375,11 +375,11 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
     const uint64_t splitHiWiHW = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) *
                                  Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
     const uint64_t aGmCycles = batchDepth * splitHiWiHW * runInfo_.dedy_cout_g * runInfo_.kernel_d * dtypeByteL0a_ /
-                               MTE2_BYTES_PER_CYCLE;
+                               mte2BytesPerCycle;
     const uint64_t aL0Cycles = outVolElems * runInfo_.dedy_cout_g * runInfo_.kernel_d * dtypeByteL0a_ /
-                               (nValue * L0_LOAD_BYTES_PER_CYCLE);
-    const uint64_t outCyclesHW = OUTPUT_PASSES_HW * outVolElems * dtypeByteL0c_ / MTE2_BYTES_PER_CYCLE;
-    const uint64_t outCyclesH = outVolElems * dtypeByteL0c_ / MTE2_BYTES_PER_CYCLE;
+                               (nValue * l0LoadBytesPerCycle);
+    const uint64_t outCyclesHW = outputPassesHw * outVolElems * dtypeByteL0c_ / mte2BytesPerCycle;
+    const uint64_t outCyclesH = outVolElems * dtypeByteL0c_ / mte2BytesPerCycle;
     const uint64_t hwDur = std::max({macCycles, aGmCycles, aL0Cycles, outCyclesHW});
     const uint64_t hDur = std::max({macCycles * amplify, aGmCycles * amplify, aL0Cycles * amplify, outCyclesH});
     if (hDur >= hwDur) {
@@ -388,7 +388,7 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
 
     // 收益下限: 输出搬运量须超过每核一个标准基本块(256*256), 否则固定开销占比过高不翻转
     const uint64_t minSavedCycles = static_cast<uint64_t>(coreNum_) * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 *
-                                    dtypeByteL0c_ / MTE2_BYTES_PER_CYCLE;
+                                    dtypeByteL0c_ / mte2BytesPerCycle;
     return outCyclesHW - outCyclesH > minSavedCycles;
 }
 

@@ -62,6 +62,7 @@ constexpr uint32_t RESERVED_SIZE = 4;
 constexpr uint64_t SMALL_BLOCK_SIZE_LIMIT = static_cast<int64_t>(256 * 256); // 最优基本块限制
 constexpr uint64_t BIG_BLOCK_SIZE_LIMIT = static_cast<int64_t>(2 * 256 * 256);
 constexpr uint8_t KERNEL_SPLIT_HW = 1;
+constexpr uint8_t KERNEL_SPLIT_H = 2;
 struct MSplitChoice {
     bool enabled = false;
     uint64_t tileW = 0;
@@ -1277,8 +1278,8 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2ConditionByFormatAndKernel(const
     }
 }
 
-// 预判 B2 是否走转置逆序路径: 与 GetLoadB2Condition 的 case 常量分支一致, 供搜索装载代价估算。
-// enableVecTransFlag 由 SetTilingCondition 在搜索之后才最终确定, 此处取搜索时点的当前值;
+// 预判 B2 是否走转置逆序路径：与 GetLoadB2Condition 的 case 常量分支一致，供搜索装载代价估算。
+// enableVecTransFlag 由 SetTilingCondition 在搜索之后才最终确定，此处取搜索时点的当前值；
 // NDHWC 分支的 baseN 条件按搜索下界(64)近似。
 bool Conv3DDXV2InnerProductTiling::PredictB2TransposePath() const
 {
@@ -2093,11 +2094,9 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
                              Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
         ctx.hwI = splitHiWi;
         ctx.iterScale = static_cast<uint64_t>(runInfo_.stride_h) * runInfo_.stride_w;
-    } else if (kernelSplitMode_ == 2) { // 2 = KERNEL_SPLIT_H
-        // KERNEL_SPLIT_H: hwI 为 H 切分后的虚拟视图(仅按 stride_h 切, W 不切),
-        // iterScale = stride_h 对应 H 拆分循环次数(kSCnt), 使搜索任务数与实际一致
+    } else if (kernelSplitMode_ == KERNEL_SPLIT_H) {
+        // KERNEL_SPLIT_H: hwI 为 H 切分后的虚拟视图(仅按 stride_h 切, W 不切)
         ctx.hwI = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) * runInfo_.dedx_w;
-        ctx.iterScale = static_cast<uint64_t>(runInfo_.stride_h);
     }
     uint64_t initTotalIter = CalcSearchTotalIter(ctx, baseM, baseN);
     uint64_t initTasksPerCore = (initTotalIter + coreNum_ - 1) / coreNum_;
@@ -2268,20 +2267,20 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     uint64_t candCost = candWorkload;
     uint64_t bestCost = bestWorkload;
     if (kernelSplitMode_ == 0) {
-        constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64; // MTE2 每周期搬运字节数(规格)
+        constexpr uint64_t mte2BytesPerCycle = 64; // MTE2 每周期搬运字节数(规格)
         // DN2NZ 格式转换每 fractal 固定周期(与字节量无关)
-        constexpr uint64_t TRANSPOSE_CYCLES_PER_FRACTAL = 57;
+        constexpr uint64_t transposeCyclesPerFractal = 57;
         const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
         const uint64_t candACycles = Ops::Base::CeilDiv(static_cast<uint64_t>(cand.schemeM),
                                                         static_cast<uint64_t>(runInfo_.dedy_w)) *
-                                     runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_ / MTE2_BYTES_PER_CYCLE;
+                                     runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_ / mte2BytesPerCycle;
         const uint64_t bestACycles = Ops::Base::CeilDiv(static_cast<uint64_t>(best.schemeM),
                                                         static_cast<uint64_t>(runInfo_.dedy_w)) *
-                                     runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_ / MTE2_BYTES_PER_CYCLE;
+                                     runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_ / mte2BytesPerCycle;
         uint64_t candBCycles = static_cast<uint64_t>(cand.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_ /
-                               MTE2_BYTES_PER_CYCLE;
+                               mte2BytesPerCycle;
         uint64_t bestBCycles = static_cast<uint64_t>(best.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_ /
-                               MTE2_BYTES_PER_CYCLE;
+                               mte2BytesPerCycle;
         if (ctx.b2TransposePath) {
             // B1 单片 K 跨度需为 lenHkWkC0 的倍数(hkwk 对齐, 全量装载除外), 最小跨度 = lcm(baseK, lenHkWkC0);
             // B1 超出 L1 时, CalStepK 之后的 L1 合法性兜底会缩减 baseK, 此处按缩减后的
@@ -2303,10 +2302,10 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
             };
             candBCycles = static_cast<uint64_t>(cand.schemeN) / tilingRunInfo_.n0 *
                           Ops::Base::CeilDiv(tilingRunInfo_.kValue, effectiveBaseK(candBaseK, cand.schemeN)) *
-                          TRANSPOSE_CYCLES_PER_FRACTAL;
+                          transposeCyclesPerFractal;
             bestBCycles = static_cast<uint64_t>(best.schemeN) / tilingRunInfo_.n0 *
                           Ops::Base::CeilDiv(tilingRunInfo_.kValue, effectiveBaseK(bestBaseK, best.schemeN)) *
-                          TRANSPOSE_CYCLES_PER_FRACTAL;
+                          transposeCyclesPerFractal;
         }
         const uint64_t candMte2Cycles = cand.schemeTotalIter * (candACycles + candBCycles) / coreNum_;
         const uint64_t bestMte2Cycles = best.schemeTotalIter * (bestACycles + bestBCycles) / coreNum_;
@@ -2332,7 +2331,8 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
         }
         // 极小块过滤：baseM*baseN*baseK ≤ 1024*64*k0 时受 scalar bound 限制，
         // 若仅一方极小则选另一方，都极小或都不极小则继续比较
-        uint64_t tinyThreshold = 1024UL * 64UL * static_cast<uint64_t>(tilingRunInfo_.k0);
+        constexpr uint64_t tinyBlockVolLimit = 1024UL * 64UL;
+        uint64_t tinyThreshold = tinyBlockVolLimit * static_cast<uint64_t>(tilingRunInfo_.k0);
         uint64_t candBlockVol = static_cast<uint64_t>(cand.schemeM) * cand.schemeN * candBaseK;
         uint64_t bestBlockVol = static_cast<uint64_t>(best.schemeM) * best.schemeN * bestBaseK;
         bool candTiny = (candBlockVol <= tinyThreshold);
@@ -2355,10 +2355,10 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
             if (isFp32NoHf32) {
                 return cand.schemeM > best.schemeM;
             }
-            constexpr uint32_t THRESHOLD_LARGE = BASIC_BLOCK_SIZE_512;
-            constexpr uint32_t THRESHOLD_SMALL = BASIC_BLOCK_SIZE_256;
-            uint32_t threshold = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1) ? THRESHOLD_LARGE :
-                                                                                                   THRESHOLD_SMALL;
+            constexpr uint32_t thresholdLarge = BASIC_BLOCK_SIZE_512;
+            constexpr uint32_t thresholdSmall = BASIC_BLOCK_SIZE_256;
+            uint32_t threshold = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1) ? thresholdLarge :
+                                                                                                   thresholdSmall;
             bool candWithin = cand.schemeM <= threshold;
             bool bestWithin = best.schemeM <= threshold;
             if (candWithin != bestWithin) {
@@ -2396,21 +2396,22 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
     const SearchMNContext& ctx, uint32_t baseM, uint32_t baseN, uint64_t blockLimit, const L0TilingParams& l0Params,
     uint64_t maxTasksPerCore) const
 {
-    constexpr uint32_t SEARCH_MIN_BLOCK = 64;
+    constexpr uint32_t searchMinBlock = 64;
     uint32_t m0 = tilingRunInfo_.m0;
     uint32_t n0 = tilingRunInfo_.n0;
-    uint32_t minBaseM = (ctx.hwI < SEARCH_MIN_BLOCK) ?
+    uint32_t minBaseM = (ctx.hwI < searchMinBlock) ?
                             static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.hwI, static_cast<uint64_t>(m0))) :
-                            SEARCH_MIN_BLOCK;
-    uint32_t minBaseN = (ctx.nVal < SEARCH_MIN_BLOCK) ?
+                            searchMinBlock;
+    uint32_t minBaseN = (ctx.nVal < searchMinBlock) ?
                             static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.nVal, static_cast<uint64_t>(n0))) :
-                            SEARCH_MIN_BLOCK;
+                            searchMinBlock;
     // baseM/baseN 搜索范围上界，按 m0/n0 对齐
     uint32_t maxBaseM = static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.hwI, static_cast<uint64_t>(m0)));
     uint32_t maxBaseN = static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.nVal, static_cast<uint64_t>(n0)));
-    // DAV_9201 且 cin>64 时限制搜索上界 baseM<=512，避免 baseM 过大导致 baseK 被压低
+    // DAV_9201 且 cin 超过门限值时限制搜索上界 baseM<=512，避免 baseM 过大导致 baseK 被压低
+    constexpr uint32_t largeCinLimit = 64;
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 &&
-        runInfo_.dedx_cin > 64) {
+        runInfo_.dedx_cin > largeCinLimit) {
         maxBaseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_512);
     }
 
@@ -2460,7 +2461,10 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
         // baseM 按 m0 步长从大到小搜索
         for (uint32_t candBaseM = innerMaxBaseM; candBaseM >= minBaseM; candBaseM -= m0) {
             // 除非用例M太小，否则不允许切出来BaseN比BaseM大1.5倍以上的基本块
-            if (ctx.preferLargeM && candBaseM * 3 < candBaseN * 2 && ctx.hwI >= BASIC_BLOCK_SIZE_128) {
+            constexpr uint32_t aspectRatioNum = 3;
+            constexpr uint32_t aspectRatioDen = 2;
+            if (ctx.preferLargeM && candBaseM * aspectRatioNum < candBaseN * aspectRatioDen &&
+                ctx.hwI >= BASIC_BLOCK_SIZE_128) {
                 continue;
             }
             // 跳过 baseM 或 baseN < 64 的候选，除非 mValue 或 nValue < 64
@@ -2497,8 +2501,10 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
         uint32_t searchBaseK = std::max(CalcMaxBaseK(best.schemeM, best.schemeN, l0Params), tilingRunInfo_.k0);
         uint32_t initBaseK = std::max(CalcMaxBaseK(initScheme.schemeM, initScheme.schemeN, l0Params),
                                       tilingRunInfo_.k0);
-        if (static_cast<uint64_t>(best.schemeN) * searchBaseK * 10 <
-            static_cast<uint64_t>(initScheme.schemeN) * initBaseK * 7) {
+        constexpr uint32_t retreatRatioNum = 10;
+        constexpr uint32_t retreatRatioDen = 7;
+        if (static_cast<uint64_t>(best.schemeN) * searchBaseK * retreatRatioNum <
+            static_cast<uint64_t>(initScheme.schemeN) * initBaseK * retreatRatioDen) {
             best = initScheme;
         }
     }
@@ -2751,10 +2757,10 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
     // 优选基本块个数多的，载入一次尽可能多算
     // 当 L1A/L1B 均开乒乓且 EqualL1 方案 stepKa/stepKb 严重不对称时, A1/B1 流水失衡会导致性能下降,
     // 此时改选 Ladder 方案(stepKa==stepKb, 天然平衡); 单 buffer 无乒乓流水, 保留原逻辑
-    constexpr uint32_t STEP_K_RATIO_LIMIT = 3;
+    constexpr uint32_t stepKRatioLimit = 3;
     bool isDoubleBuffer = (params1.al1Pbuffer == DB_ON) && (params1.bl1Pbuffer == DB_ON);
     bool isParams1Balanced = !isDoubleBuffer || std::max(params1.stepKa, params1.stepKb) <=
-                                                    STEP_K_RATIO_LIMIT * std::min(params1.stepKa, params1.stepKb);
+                                                    stepKRatioLimit * std::min(params1.stepKa, params1.stepKb);
     bool preferParams1;
     if (IsSocVersion960() && !isParams1Balanced) {
         // 960 族 B 主导(memory bound)场景的流量加权决策: 4:1 均衡门超限且 B 流量占比高(>75%)时,
@@ -2766,14 +2772,17 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
         // A 主导(compute bound)时均衡方案的流水收益大于传输差异, 维持原 4:1 均衡门
         const uint64_t bTraffic = tilingRunInfo_.mValue * l0Params.baseN / l0Params.baseM;
         const uint64_t aTraffic = tilingRunInfo_.nValue * l0Params.baseM / l0Params.baseN;
-        const bool isBDominant = bTraffic > 3 * aTraffic;
+        constexpr uint64_t bDominantRatio = 3;
+        const bool isBDominant = bTraffic > bDominantRatio * aTraffic;
         if (isBDominant) {
             const uint64_t kTaskCnt = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(l0Params.baseK));
-            auto reloadCost = [&kTaskCnt, &bTraffic, &aTraffic](const L1TilingParams& p) -> uint64_t {
-                uint64_t aReload = (p.stepKa == 0) ? kTaskCnt :
-                                                     Ops::Base::CeilDiv(kTaskCnt, static_cast<uint64_t>(p.stepKa));
-                uint64_t bReload = (p.stepKb == 0) ? kTaskCnt :
-                                                     Ops::Base::CeilDiv(kTaskCnt, static_cast<uint64_t>(p.stepKb));
+            auto reloadCost = [&kTaskCnt, &bTraffic, &aTraffic](const L1TilingParams& candidateParams) -> uint64_t {
+                uint64_t aReload = (candidateParams.stepKa == 0) ?
+                                       kTaskCnt :
+                                       Ops::Base::CeilDiv(kTaskCnt, static_cast<uint64_t>(candidateParams.stepKa));
+                uint64_t bReload = (candidateParams.stepKb == 0) ?
+                                       kTaskCnt :
+                                       Ops::Base::CeilDiv(kTaskCnt, static_cast<uint64_t>(candidateParams.stepKb));
                 return bTraffic * bReload + aTraffic * aReload;
             };
             const uint64_t cost1 = reloadCost(params1);
