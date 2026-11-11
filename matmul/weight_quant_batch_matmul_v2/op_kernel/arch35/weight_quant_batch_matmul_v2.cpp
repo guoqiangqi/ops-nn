@@ -209,7 +209,6 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK) {
 #if defined(A16) && (defined(WQBMMV2_S4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)) || defined(WEIGHT_F8_INPUT) || \
                      defined(MICROSCALING))
-        AscendC::TPipe tPipe;
         InvokeKernel<TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32,
                      IS_WEIGHT_NZ>(KERNEL_PARAMS);
 #endif
