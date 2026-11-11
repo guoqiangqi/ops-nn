@@ -5,11 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>   |     ×    |
-|  <term>Atlas A2系列产品</term>     |     ×    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
 |  <term>Atlas推理系列产品</term>    |     ×    |
-|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -94,30 +94,11 @@
 - 当前仅接受ND格式；动态Shape/Rank下仍使用ND格式。
 - 支持动态Shape和动态Rank；支持rank=0标量输入。空输入归约输出标量0。
 - 非空输入的元素总数乘以输入元素字节数不得超出int64表示范围。
-- FP16输入的中间计算和归约使用FP32，输出再转换为FP16；FP32输入使用FP32高低位误差补偿完成加法、乘法及归约，跨核保留高低位部分和，最终舍入为一个FP32标量；复用现有缓存，未增加UB分配。
+- FP16输入的中间计算和归约使用FP32，输出再转换为FP16；FP32输入使用FP32高低位误差补偿完成加法、乘法及归约，跨核保留高低位部分和，最终舍入为一个FP32标量。
 - NaN/Inf按浮点运算传播，0乘Inf可能产生NaN；不能无条件要求零梯度输入的输出为0。
-- 采用910B动态版公式，与旧静态版的`1-mask-loss`语义不同。
-- 源码注册和构建目标为Ascend950、Ascend350；上表不表示其他产品可使用本实现。
 
 ## 调用说明
 
 | 调用方式   | 样例代码            | 说明                          |
 |-----------|--------------------|----------------------------------------------|
 | GE图模式 | [test_geir_act_ulq_clamp_min_grad](examples/test_geir_act_ulq_clamp_min_grad.cpp) | 通过[算子IR](op_graph/act_ulq_clamp_min_grad_proto.h)构图方式调用ActULQClampMinGrad算子。 |
-
-## 示例构建与运行
-
-准备CANN开发环境并加载其`set_env.sh`。示例使用FP32输入，通过GEIR编译和执行，随后按上述动态公式计算CPU期望值并检查输出。
-
-```bash
-c++ -std=c++17 -D_GLIBCXX_USE_CXX11_ABI=0 \
-  examples/test_geir_act_ulq_clamp_min_grad.cpp \
-  -I"${ASCEND_HOME_PATH}/include" -I"${ASCEND_HOME_PATH}/include/graph" \
-  -I"${ASCEND_HOME_PATH}/include/ge" -I"${ASCEND_HOME_PATH}/include/external" \
-  -I"${ASCEND_OPP_PATH}/built-in/op_proto/inc" \
-  -L"${ASCEND_HOME_PATH}/lib64" -lgraph -lge_runner -lgraph_base -lge_compiler \
-  -o test_geir_act_ulq_clamp_min_grad
-./test_geir_act_ulq_clamp_min_grad
-```
-
-使用自定义算子包时先加载该包环境。`examples/arch35/`保留相同示例的兼容入口，直接复用主示例，二者择一构建即可。

@@ -7,11 +7,11 @@ English | [简体中文](./README.md)
 |Product             |  Support  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT products</term>   |     √    |
-|  <term>Atlas A3 products</term>   |     ×    |
-|  <term>Atlas A2 products</term>     |     ×    |
-|  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
+|  <term>Atlas A3 products</term>   |     √    |
+|  <term>Atlas A2 products</term>     |     √    |
+|  <term>Atlas 200I/500 A2 inference products</term>    |     √    |
 |  <term>Atlas inference products</term>    |     ×    |
-|  <term>Atlas training products</term>    |     ×    |
+|  <term>Atlas training products</term>    |     √    |
 
 ## Function
 
@@ -96,30 +96,11 @@ English | [简体中文](./README.md)
 - Only ND format is accepted, including dynamic shape/rank graphs.
 - Dynamic shape, dynamic rank and rank-zero scalar inputs are supported. Empty inputs reduce to scalar zero.
 - Nonempty input storage bytes must fit in int64.
-- FP16 inputs use FP32 intermediate arithmetic and reduction before conversion to FP16. FP32 uses high/low error compensation for addition, multiplication and reduction, retaining both components across cores before the final FP32 rounding. Existing cache storage is reused without adding UB allocations.
+- FP16 inputs use FP32 intermediate arithmetic and reduction before conversion to FP16. FP32 uses high/low error compensation for addition, multiplication and reduction, retaining both components across cores before the final FP32 rounding.
 - NaN/Inf propagate through floating-point arithmetic; zero multiplied by infinity may produce NaN.
-- The formula follows the 910B dynamic implementation; the old static formula was `1-mask-loss`.
-- This source registers Ascend950 and Ascend350 targets; support for other products is not implied.
 
 ## Invocation Description
 
 | Invocation method   | Invocation sample            | Description                          |
 |-----------|--------------------|----------------------------------------------|
 | GE graph mode | [test_geir_act_ulq_clamp_min_grad](examples/test_geir_act_ulq_clamp_min_grad.cpp) | Invokes the ActULQClampMinGrad operator by building a graph through the [operator IR](op_graph/act_ulq_clamp_min_grad_proto.h). |
-
-## Build and run the example
-
-Load the CANN `set_env.sh` and the custom operator package environment first. The example constructs a GEIR graph, executes FP32 inputs and checks the scalar against an independent CPU result.
-
-```bash
-c++ -std=c++17 -D_GLIBCXX_USE_CXX11_ABI=0 \
-  examples/test_geir_act_ulq_clamp_min_grad.cpp \
-  -I"${ASCEND_HOME_PATH}/include" -I"${ASCEND_HOME_PATH}/include/graph" \
-  -I"${ASCEND_HOME_PATH}/include/ge" -I"${ASCEND_HOME_PATH}/include/external" \
-  -I"${ASCEND_OPP_PATH}/built-in/op_proto/inc" \
-  -L"${ASCEND_HOME_PATH}/lib64" -lgraph -lge_runner -lgraph_base -lge_compiler \
-  -o test_geir_act_ulq_clamp_min_grad
-./test_geir_act_ulq_clamp_min_grad
-```
-
-The `examples/arch35/` wrapper reuses the same example; build either entry point.
