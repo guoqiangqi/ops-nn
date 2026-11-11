@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "../../../op_host/layer_norm_grad_tiling.h"
 
 using namespace ut_util;
 using namespace std;
@@ -62,6 +63,30 @@ protected:
 
     static void TearDownTestCase() { std::cout << "LayerNormGradTiling TearDown" << std::endl; }
 };
+
+class LayerNormGradStatsDtypeCheck : public optiling::LayerNormGradTilingBase {
+public:
+    using optiling::LayerNormGradTilingBase::LayerNormGradTilingBase;
+
+    ge::graphStatus Check(ge::DataType varianceDtype, ge::DataType meanDtype)
+    {
+        return InputDtypeCheck(ge::DT_FLOAT16, ge::DT_FLOAT16, varianceDtype, meanDtype, ge::DT_FLOAT16);
+    }
+};
+
+TEST_F(LayerNormGradTiling, layer_norm_grad_stats_dtype_only_float)
+{
+    auto holder = gert::TilingContextFaker().SetOpType("LayerNormGrad").NodeIoNum(5, 3).Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    LayerNormGradStatsDtypeCheck dtypeCheck(context);
+
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_FLOAT16, ge::DT_FLOAT), ge::GRAPH_FAILED);
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_BF16, ge::DT_FLOAT), ge::GRAPH_FAILED);
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_FLOAT, ge::DT_FLOAT16), ge::GRAPH_FAILED);
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_FLOAT, ge::DT_BF16), ge::GRAPH_FAILED);
+}
 
 TEST_F(LayerNormGradTiling, layer_norm_grad_tiling_000)
 {

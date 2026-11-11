@@ -45,12 +45,12 @@ namespace ge {
 * The shape is equal to the shape of dy, that is, [A1, ...,Ai,R1, ...,Rj].
 * Has the same type and format as dy.
 * @li variance: A tensor. Third output of forward propagation, indicating the variance value of input.
-* Must be one of the following types: float16, float32, bfloat16. The format must be ND.
+* Must be of type float32. The format must be ND.
 * Has the same shape as mean, which is [A1,...,Ai,1,...,1], where there are j 1s after Ai,
 * and j is the length of the axis that requires normalization.
 * Has the same type and format as mean.
 * @li mean: A tensor. Second output of forward propagation, indicating the mean value of input.
-* Must be one of the following types: float16, float32, bfloat16. The format must be ND.
+* Must be of type float32. The format must be ND.
 * Has the same shape as variance, which is [A1,...,Ai,1,...,1], where there are j 1s after Ai,
 * and j is the length of the axis that requires normalization.
 * Has the same type and format as variance.
@@ -77,8 +77,8 @@ derivative.
 REG_OP(LayerNormGrad)
     .INPUT(dy, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(variance, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(mean, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(variance, TensorType({DT_FLOAT}))
+    .INPUT(mean, TensorType({DT_FLOAT}))
     .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(pd_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(pd_gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))

@@ -68,8 +68,8 @@ Ascend IR定义所在头文件路径：[layer_norm_grad_proto.h](../op_graph/lay
 REG_OP(LayerNormGrad)
     .INPUT(dy, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(variance, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(mean, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(variance, TensorType({DT_FLOAT}))
+    .INPUT(mean, TensorType({DT_FLOAT}))
     .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(pd_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(pd_gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
@@ -83,8 +83,8 @@ REG_OP(LayerNormGrad)
 | --- | --- | --- | --- | --- | --- | --- |
 | dy (Tensor) | 必选输入 | 正向输出的梯度，对应公式中的`gradOut`。 | 支持空Tensor；至少为1维。 | float32、float16、bfloat16 | ND | 至少1维，形状为[A1,...,Ai,R1,...,Rj] |
 | x (Tensor) | 必选输入 | 正向层归一化的输入，对应公式中的`input`。 | 支持空Tensor；数据类型和shape必须与`dy`一致。 | float32、float16、bfloat16 | ND | 与`dy`一致 |
-| variance (Tensor) | 必选输入 | 正向计算得到的方差，对应公式中的`variance`。 | 支持空Tensor；shape必须与`mean`一致。 | float32、float16、bfloat16 | ND | 与`x`同维，形状为[A1,...,Ai,1,...,1] |
-| mean (Tensor) | 必选输入 | 正向计算得到的均值，对应公式中的`mean`。 | 支持空Tensor；shape必须与`variance`一致。 | float32、float16、bfloat16 | ND | 与`variance`一致 |
+| variance (Tensor) | 必选输入 | 正向计算得到的方差，对应公式中的`variance`。 | 支持空Tensor；数据类型为float32；shape必须与`mean`一致。 | float32 | ND | 与`x`同维，形状为[A1,...,Ai,1,...,1] |
+| mean (Tensor) | 必选输入 | 正向计算得到的均值，对应公式中的`mean`。 | 支持空Tensor；数据类型为float32；shape必须与`variance`一致。 | float32 | ND | 与`variance`一致 |
 | gamma (Tensor) | 必选输入 | 正向计算使用的缩放权重，对应公式中的`weight`。 | 支持空Tensor；至少为1维，shape必须与`dy`的末尾若干维一致。 | float32、float16、bfloat16 | ND | 至少1维，形状为[R1,...,Rj] |
 | pd_x (Tensor) | 必选输出 | 输入`x`的梯度，对应公式中的`gradInputOut`。 | 支持空Tensor；数据类型和shape必须与`x`、`dy`一致。 | float32、float16、bfloat16 | ND | 与`dy`一致 |
 | pd_gamma (Tensor) | 必选输出 | 缩放权重`gamma`的梯度，对应公式中的`gradWeightOut`。 | 支持空Tensor；shape与`gamma`一致；数据类型与`gamma`相同。 | float32、float16、bfloat16 | ND | 与`gamma`一致 |
