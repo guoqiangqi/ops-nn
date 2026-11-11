@@ -1,7 +1,0 @@
-dtype=bfloat16
-dims=1,256
-tokens=1
-validRows=1
-epr=128
-scaleColNum=4
-padTouched=0
