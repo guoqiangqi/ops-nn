@@ -1260,6 +1260,10 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* hc, 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hx list length should be %d, actual %lu.", HC_TENSOR_COUNT, hc->Size());
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (numLayers <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers should be positive, actual %ld.", numLayers);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     const uint64_t gateLength = bidirectional ? numLayers * BI_DIRECTION : numLayers;
     CHECK_RET(CheckGateListLengths(gateLength, i, j, f, o, h, c, tanhc), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckParamsListLength(params, dparams, hasBias, bidirectional, numLayers), ACLNN_ERR_PARAM_INVALID);
@@ -1782,8 +1786,9 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
     ret = PrepareLSTMBackwardNoneInputs(input, hx, dh, dc, dy, bidirectional, uniqueExecutor.get(), dhInput, dcInput,
                                         dyInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    const auto inputViewShape = input->GetViewShape();
     const bool recurrentOnly = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
-                               input->GetViewShape().GetDim(2) == 0;
+                               inputViewShape.GetDim(inputViewShape.GetDimNum() - 1) == 0;
     if (!recurrentOnly && !EmptyCheck(input, hx, params, dyInput, dhInput, dcInput, i, g, f, o, h, c, tanhc)) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
