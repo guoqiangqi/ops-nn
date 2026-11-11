@@ -1,0 +1,22 @@
+{
+  "a2_determinism_final.json": "0f405568a6086911d9730abb183b903cbe7cb43be8673257f8536e6ae571c969",
+  "a2_evidence_summary.json": "0c50d4ca6cde55c1297bda7b365cff6b6c4fa2d3d27bfde5b616dd2108559f0b",
+  "a2_guard_ownership.json": "833b529beae52a0e8758932af8d6c85e43cc7f6677fd881242f47e3f7da63f56",
+  "a2_memory.json": "68466071dba7f0924b3b144325cf4e0a4b1842416818956c4df3d465e499dbe7",
+  "a2_performance.csv": "2bd4b0aab84991d3b475d019fe6c8d38ad4bf1419483565917ab1347eca501df",
+  "a2_performance.json": "814c82522aba072e9fab724138616a24eedca7a04573295581175ba570213bc5",
+  "a2_reference_retry.json": "7789ff033343b78baa0632995376360be329bda7ba95f720c6f93bff8d87d4a3",
+  "a2_regression_guard.json": "4dcb78b5307184caebd434369b6d094cb3563f575a1069e78fb58d1a14679581",
+  "a5_determinism_keys.json": "5d9e47631780c1c7284e009ff395e9e784a02daa68695e67b84115122be087eb",
+  "a5_evidence_summary.json": "f7493b7998c41e1c987fca989140dbfdffb2ba67beab8424de5980be57bcc02e",
+  "a5_guard_ownership.json": "5c0a428688c42968a54265eba9783e5b38494ac5f1eef085bf64af3f7278bf02",
+  "a5_memory_keys.json": "87f41f76bde6756ff195ce65e09db5e02535da9f2fc822b78494a88a8a3ccc60",
+  "a5_performance.csv": "9f35d8f601d09404691714cad6323cf8734a418533f9e66aecd0576cfcb6b52f",
+  "a5_performance.json": "759ebb39231d049fd8181960957e39bf47c5f82db0df5c8e3bee54803f5d3ade",
+  "a5_reference_retry.json": "7789ff033343b78baa0632995376360be329bda7ba95f720c6f93bff8d87d4a3",
+  "a5_regression_guard.json": "b73630b23046501e74a7bb892a33e9c6a6d5b38129f4c8d581607b6e369e6df1",
+  "a5_resource_guard.json": "f55bb3484297416d2b516960d06817e2a78a140f6ba4fd2f2595a143e788d76f",
+  "a5_resource_ownership.json": "d8e115d173c033e67763ec78b505e7d0702464dce387f27a29107734d3ec78c8",
+  "STATIC_AUDIT.json": "af4288690481cc082303dbdb7209802da351703ca88f7513ddfb1aa4047b8d7b",
+  "SUMMARY.json": "a66b27339bc5e39c491c8386365134c8c93abf942f783ed10fb39691f048a63b"
+}

@@ -68,11 +68,11 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND});
 
         this->Attr("block_x").AttrType(OPTIONAL).Int(1);
-        this->Attr("block_y").AttrType(OPTIONAL).Int(8);
+        this->Attr("block_y").AttrType(OPTIONAL).Int(128);
         this->Attr("union_size").AttrType(OPTIONAL).Int(8);
         this->Attr("mask_type").AttrType(OPTIONAL).Int(1);
         this->Attr("max_union_sparse_count").AttrType(REQUIRED).Int();
-        this->Attr("num_q_union_groups").AttrType(REQUIRED).Int();
+        this->Attr("totalq_union_num").AttrType(REQUIRED).Int();
         this->Attr("max_logical_blocks").AttrType(REQUIRED).Int();
 
         this->Attr("max_q_seqlen").AttrType(OPTIONAL).Int(-1);

@@ -107,7 +107,7 @@ inputs:
       values: [int]
     ranges:
       valid:
-        values: [4, 8, 16, 128]
+        values: [128]
       invalid:
         values: []
   - name: union_size
@@ -117,7 +117,7 @@ inputs:
       values: [int]
     ranges:
       valid:
-        values: [8, 16, 32]
+        values: [8]
       invalid:
         values: []
   - name: mask_type
@@ -137,7 +137,7 @@ inputs:
       values: [bool]
     ranges:
       valid:
-        values: [true, false]
+        values: [true]
       invalid:
         values: []
   - name: residual_block_mode
@@ -147,7 +147,7 @@ inputs:
       values: [int]
     ranges:
       valid:
-        values: [0, 1]
+        values: [0]
       invalid:
         values: []
   - name: case_id

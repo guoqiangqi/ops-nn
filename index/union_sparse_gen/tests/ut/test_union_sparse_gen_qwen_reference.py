@@ -24,9 +24,9 @@ def same(a, b):
         assert torch.equal(getattr(a, key), getattr(b, key)), key
 
 
-@pytest.mark.parametrize("y", [4, 8, 16, 128])
-@pytest.mark.parametrize("w", [8, 16, 32])
-@pytest.mark.parametrize("residual", [0, 1])
+@pytest.mark.parametrize("y", [128])
+@pytest.mark.parametrize("w", [8])
+@pytest.mark.parametrize("residual", [0])
 def test_composite_contract(y, w, residual):
     rng = torch.Generator().manual_seed(20261109)
     idx = torch.randint(-2, 10, (2, 45, 17), generator=rng, dtype=torch.int32)
@@ -40,9 +40,13 @@ def test_composite_contract(y, w, residual):
         seq_used_kv=uk,
         block_y=y,
         union_size=w,
-        is_input_idx_sorted=False,
+        is_input_idx_sorted=True,
         residual_block_mode=residual,
     )
+    for h in range(2):
+        for row in range(45):
+            n = max(0, min(17, int(count[h, row])))
+            idx[h, row, :n] = idx[h, row, :n].sort().values
     a = scalar(idx, count, q, kv, **opts)
     same(a, fast(idx, count, q, kv, **opts))
     same(a, fast(idx, count, q, None, **opts))
@@ -55,47 +59,16 @@ def test_composite_contract(y, w, residual):
     same(a, scalar(ordered, count, q, kv, **opts))
 
 
-def test_tail_and_complete_block_boundary():
-    idx = torch.full((1, 2, 1), -1, dtype=torch.int32)
-    count = torch.zeros((1, 2), dtype=torch.int32)
-    a = scalar(
-        idx,
-        count,
-        torch.tensor([0, 2]),
-        None,
-        seq_used_kv=torch.tensor([12]),
-        block_y=4,
-        residual_block_mode=1,
-    )
-    assert a.union_sparse_count.tolist() == [[1]]
-    assert a.union_sparse_idx[0, 0, 0].item() == 2
-    assert a.exact_mask[0, 0, :4].tolist() == [1, 1, 1, 0]
-
-
-def test_bit31_and_nonadjacent_duplicates():
-    idx = torch.tensor([[[1, 0, 1]]] * 32, dtype=torch.int32).transpose(0, 1)
-    a = scalar(
-        idx,
-        torch.full((1, 32), 3),
-        torch.tensor([0, 32]),
-        torch.tensor([0, 128]),
-        union_size=32,
-        block_y=4,
-        is_input_idx_sorted=False,
-    )
-    same(
-        a,
-        fast(
-            idx,
-            torch.full((1, 32), 3),
-            torch.tensor([0, 32]),
-            torch.tensor([0, 128]),
-            union_size=32,
-            block_y=4,
-            is_input_idx_sorted=False,
-        ),
-    )
-    assert a.exact_mask[0, 0, 0].item() == -1
+@pytest.mark.parametrize("opts", [
+    *[{"block_y": y} for y in (4,8,16)],
+    {"union_size":16}, {"union_size":32}, {"is_input_idx_sorted":False},
+    {"residual_block_mode":1}, {"mask_type":0}, {"mask_type":2}, {"layout_sparse_pattern":0}])
+def test_unsupported_delivery_spec(opts):
+    args = (torch.zeros((1,1,1),dtype=torch.int32), torch.ones((1,1),dtype=torch.int32),
+            torch.tensor([0,1]),torch.tensor([0,128]))
+    for fn in (scalar,fast):
+        with pytest.raises(ValueError):
+            fn(*args, **opts)
 
 
 def test_missing_kv_and_maximum_bound():
@@ -118,13 +91,13 @@ def test_old_default_contract():
     sys.modules[spec.name] = old
     spec.loader.exec_module(old)
     rng = torch.Generator().manual_seed(711)
-    for y in [8, 16, 128]:
+    for y in [128]:
         idx = torch.sort(
             torch.randint(0, 9, (2, 35, 17), generator=rng, dtype=torch.int32)
         ).values
         count = torch.randint(0, 18, (2, 35), generator=rng, dtype=torch.int32)
         args = (idx, count, torch.tensor([0, 32, 35]), torch.tensor([0, 47, 52]))
-        for w in [8, 16, 32]:
+        for w in [8]:
             same(
                 old.build_union_sparse_meta(*args, block_y=y, union_size=w),
                 scalar(*args, block_y=y, union_size=w),

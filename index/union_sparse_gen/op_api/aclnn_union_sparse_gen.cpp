@@ -61,7 +61,7 @@ aclnnStatus CheckParams(const aclTensor* sparseIdx, const aclTensor* sparseCount
                         const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ, const aclTensor* seqUsedKv,
                         int64_t blockX, int64_t blockY, int64_t unionSize, int64_t maskType, int64_t maxQSeqlen,
                         int64_t maxKvSeqlen, int64_t layout, int64_t residual, int64_t groups, int64_t logical,
-                        int64_t& capacity, aclTensor* unionIdx, aclTensor* unionCount, aclTensor* mask)
+                        bool sorted, int64_t& capacity, aclTensor* unionIdx, aclTensor* unionCount, aclTensor* mask)
 {
     const aclTensor* inputs[] = {sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv};
     constexpr size_t ranks[] = {3, 2, 1, 1, 1, 1};
@@ -105,20 +105,21 @@ aclnnStatus CheckParams(const aclTensor* sparseIdx, const aclTensor* sparseCount
         }
     }
     const bool valid[] = {blockX == 1,
-                          blockY == 4 || blockY == 8 || blockY == 16 || blockY == 128,
-                          unionSize == 8 || unionSize == 16 || unionSize == 32,
+                          blockY == 128,
+                          unionSize == 8,
                           UnionSparseGenContract::SupportsMask(maskType),
                           layout == 4,
-                          residual == 0 || residual == 1,
+                          residual == 0,
+                          sorted,
                           groups >= 0 && (batch != 0 || groups == 0),
                           logical > 0 && logical <= std::numeric_limits<int32_t>::max(),
                           sd.GetDim(2) > 0};
     const char* names[] = {
-        "blockX",          "blockY",           "unionSize", "maskType", "layoutSparsePattern", "residualBlockMode",
-        "numQUnionGroups", "maxLogicalBlocks", "K"};
-    const int64_t values[] = {blockX, blockY, unionSize, maskType, layout, residual, groups, logical, sd.GetDim(2)};
-    const char* expected[] = {"1",     "{4,8,16,128}", "{8,16,32}",     "1 (causal)", "4",
-                              "{0,1}", ">= 0",         "[1,INT32_MAX]", "> 0"};
+        "blockX",          "blockY",           "unionSize", "maskType", "layoutSparsePattern", "residualBlockMode", "isInputIdxSorted",
+        "totalqUnionNum", "maxLogicalBlocks", "K"};
+    const int64_t values[] = {blockX, blockY, unionSize, maskType, layout, residual, sorted, groups, logical, sd.GetDim(2)};
+    const char* expected[] = {"1",     "128", "8",     "1 (causal)", "4",
+                              "0", "true", ">= 0",         "[1,INT32_MAX]", "> 0"};
     for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
         if (!valid[i]) {
             InvalidValue(names[i], values[i], expected[i]);
@@ -163,7 +164,7 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
     const aclTensor* sparseIdx, const aclTensor* sparseCount, const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv,
     const aclTensor* seqUsedQ, const aclTensor* seqUsedKv, int64_t blockX, int64_t blockY, int64_t unionSize,
     int64_t maskType, int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern, bool isInputIdxSorted,
-    int64_t residualBlockMode, int64_t numQUnionGroups, int64_t maxLogicalBlocks, aclTensor* unionSparseIdx,
+    int64_t residualBlockMode, int64_t totalqUnionNum, int64_t maxLogicalBlocks, aclTensor* unionSparseIdx,
     aclTensor* unionSparseCount, aclTensor* exactMask, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     if (workspaceSize == nullptr || executor == nullptr) {
@@ -174,18 +175,18 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
     L2_DFX_PHASE_1(aclnnUnionSparseGen,
                    DFX_IN(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockX, blockY, unionSize,
                           maskType, maxQSeqlen, maxKvSeqlen, layoutSparsePattern, isInputIdxSorted, residualBlockMode,
-                          numQUnionGroups, maxLogicalBlocks),
+                          totalqUnionNum, maxLogicalBlocks),
                    DFX_OUT(unionSparseIdx, unionSparseCount, exactMask));
     const auto ret = CheckParams(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockX, blockY,
                                  unionSize, maskType, maxQSeqlen, maxKvSeqlen, layoutSparsePattern, residualBlockMode,
-                                 numQUnionGroups, maxLogicalBlocks, maxUnionSparseCount, unionSparseIdx,
+                                 totalqUnionNum, maxLogicalBlocks, isInputIdxSorted, maxUnionSparseCount, unionSparseIdx,
                                  unionSparseCount, exactMask);
     if (ret != ACLNN_SUCCESS) {
         return ret;
     }
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    if (numQUnionGroups == 0) {
+    if (totalqUnionNum == 0) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -215,7 +216,7 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
     aclnnStatus launchStatus = ACLNN_SUCCESS;
     const auto outputs = l0op::UnionSparseGen(
         sparseIdxContiguous, sparseCountContiguous, cuQContiguous, cuKvContiguous, seqQContiguous, seqKvContiguous,
-        blockX, blockY, unionSize, maskType, maxUnionSparseCount, numQUnionGroups, maxLogicalBlocks, maxQSeqlen,
+        blockX, blockY, unionSize, maskType, maxUnionSparseCount, totalqUnionNum, maxLogicalBlocks, maxQSeqlen,
         maxKvSeqlen, layoutSparsePattern, isInputIdxSorted, residualBlockMode, uniqueExecutor.get(), launchStatus);
     if (launchStatus != ACLNN_SUCCESS) {
         return launchStatus;

@@ -21,19 +21,19 @@ OP_TYPE_REGISTER(UnionSparseGen);
 UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseIdx, const aclTensor* sparseCount,
                                      const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ,
                                      const aclTensor* seqUsedKv, int64_t blockX, int64_t blockY, int64_t unionSize,
-                                     int64_t maskType, int64_t maxUnionSparseCount, int64_t numQUnionGroups,
+                                     int64_t maskType, int64_t maxUnionSparseCount, int64_t totalqUnionNum,
                                      int64_t maxLogicalBlocks, int64_t maxQSeqlen, int64_t maxKvSeqlen,
                                      int64_t layoutSparsePattern, bool isInputIdxSorted, int64_t residualBlockMode,
                                      aclOpExecutor* executor, aclnnStatus& status)
 {
     status = ACLNN_SUCCESS;
     L0_DFX(UnionSparseGen, sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockX, blockY, unionSize,
-           maskType, maxUnionSparseCount, numQUnionGroups, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen,
+           maskType, maxUnionSparseCount, totalqUnionNum, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen,
            layoutSparsePattern, isInputIdxSorted, residualBlockMode);
     const auto heads = sparseIdx->GetViewShape().GetDim(0);
-    Shape unionShape({heads, numQUnionGroups, maxUnionSparseCount});
-    Shape countShape({heads, numQUnionGroups});
-    Shape maskShape({heads, numQUnionGroups, maxUnionSparseCount * blockY});
+    Shape unionShape({heads, totalqUnionNum, maxUnionSparseCount});
+    Shape countShape({heads, totalqUnionNum});
+    Shape maskShape({heads, totalqUnionNum, maxUnionSparseCount * blockY});
     const aclTensor* unionIdx = executor->AllocTensor(unionShape, DataType::DT_INT32, Format::FORMAT_ND);
     const aclTensor* unionCount = executor->AllocTensor(countShape, DataType::DT_INT32, Format::FORMAT_ND);
     const aclTensor* exactMask = executor->AllocTensor(maskShape, DataType::DT_INT32, Format::FORMAT_ND);
@@ -45,7 +45,7 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseIdx, const aclTensor
     const auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         UnionSparseGen, OP_INPUT(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv),
         OP_OUTPUT(unionIdx, unionCount, exactMask),
-        OP_ATTR(blockX, blockY, unionSize, maskType, maxUnionSparseCount, numQUnionGroups, maxLogicalBlocks, maxQSeqlen,
+        OP_ATTR(blockX, blockY, unionSize, maskType, maxUnionSparseCount, totalqUnionNum, maxLogicalBlocks, maxQSeqlen,
                 maxKvSeqlen, layoutSparsePattern, isInputIdxSorted, residualBlockMode));
     if (ret != ACLNN_SUCCESS) {
         status = ret;

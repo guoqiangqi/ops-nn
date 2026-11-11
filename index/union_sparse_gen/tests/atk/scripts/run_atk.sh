@@ -18,7 +18,7 @@ unset ASCEND_RT_VISIBLE_DEVICES
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-4} MKL_NUM_THREADS=${MKL_NUM_THREADS:-4} OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-4}
 run_atk() { python3 -m atk "$@" 2>&1 | tee "$out/task.log"; }
 case "$scope" in
- gen) run_atk case -f union_sparse_gen.yaml -p gen_atk_union_sparse_gen.py -dt 200 -en 0 -s 20261111;;
+ gen) run_atk case -f union_sparse_gen.yaml -p gen_atk_union_sparse_gen.py -dt 200 -en 0 -s 20261112;;
  accuracy) run_atk node --name npu_dut --backend npu --devices "$card" --output_path "$out" node --name cpu_golden --backend cpu --output_path "$out" task -c atk_union_sparse_gen.json --task accuracy --bm_device cpu -p executor_union_sparse_gen.py --save_report_json;;
  determinism) run_atk node --name npu_dut --backend npu --devices "$card" --output_path "$out" task -c "atk_union_sparse_gen_mss_${arch}.json" --task accuracy_dc --dc_loop_nums 50 -p executor_union_sparse_gen.py --save_report_json;;
  memory) touch "$out/memcheck.log";mssanitizer --tool memcheck --log-file "$out/memcheck.log" -- python3 -m atk node --name npu_dut --backend npu --devices "$card" --output_path "$out" task -c "atk_union_sparse_gen_mss_${arch}.json" --task run -p executor_union_sparse_gen.py --mssanitizer -msl "$out/memcheck.log" 2>&1 | tee "$out/task.log";;

@@ -245,6 +245,7 @@ def main():
         "cann_ops_nn_custom.ops.index.union_sparse_gen.union_sparse_gen"
     )
     native = module.union_sparse_gen_builder.load().union_sparse_gen_launch
+    selected = [s for s in selected if s["by"] == 128 and s["u"] == 8]
     payload = dict(
         device=torch.npu.get_device_name(0),
         timestamp=time.strftime("%Y-%m-%dT%H:%M:%S%z"),

@@ -20,16 +20,16 @@ def call(**overrides):
         sparse_count=torch.empty((2, 45), dtype=torch.int32, device="meta"),
         cu_sqlen_q=torch.empty((4,), dtype=torch.int32, device="meta"),
         cu_sqlen_kv=torch.empty((4,), dtype=torch.int32, device="meta"),
-        num_q_union_groups=6,
+        totalq_union_num=6,
         max_logical_blocks=33,
     )
     options.update(overrides)
     return torch.ops.cann_ops_nn.union_sparse_gen_launch(**options)
 
 
-@pytest.mark.parametrize("y", [4, 8, 16, 128])
-@pytest.mark.parametrize("width", [8, 16, 32])
-@pytest.mark.parametrize("residual", [0, 1])
+@pytest.mark.parametrize("y", [128])
+@pytest.mark.parametrize("width", [8])
+@pytest.mark.parametrize("residual", [0])
 def test_automatic_meta_geometry(y, width, residual):
     capacity = min(width * (17 + residual), 33)
     output = call(block_y=y, union_size=width, residual_block_mode=residual)
@@ -46,6 +46,9 @@ def test_automatic_meta_geometry(y, width, residual):
     [
         {"block_x": 2},
         {"block_y": 2},
+        *[{"block_y": y} for y in (4,8,16)],
+        {"union_size": 16}, {"union_size": 32},
+        {"is_input_idx_sorted": False}, {"residual_block_mode": 1},
         {"union_size": 4},
         {"mask_type": 0},
         {"mask_type": 2},
@@ -54,9 +57,9 @@ def test_automatic_meta_geometry(y, width, residual):
         {"layout_sparse_pattern": 0},
         {"residual_block_mode": 2},
         {"cu_sqlen_kv": None},
-        {"num_q_union_groups": -1},
+        {"totalq_union_num": -1},
         {"max_logical_blocks": 0},
-        {"num_q_union_groups": 1 << 62},
+        {"totalq_union_num": 1 << 62},
     ],
 )
 def test_invalid_meta_attributes(options):
@@ -90,7 +93,7 @@ def test_meta_does_not_load_native_module(monkeypatch):
         raise AssertionError("Meta inference must not load the native module")
 
     monkeypatch.setattr(module.union_sparse_gen_builder, "load", unexpected_load)
-    output = call(block_y=4)
+    output = call(block_y=128)
     assert all(t.device.type == "meta" for t in output)
 
 
@@ -120,3 +123,8 @@ def test_fixed_slots_fake_and_missing_lengths():
 def test_old_boolean_keyword_is_not_an_alias():
     with pytest.raises((RuntimeError, TypeError), match="is_causal"):
         call(is_causal=True)
+
+
+def test_old_group_keyword_is_not_an_alias():
+    with pytest.raises((RuntimeError, TypeError), match="num_q_union_groups"):
+        call(num_q_union_groups=6)

@@ -9,7 +9,8 @@
 
 import argparse, hashlib, json, os, statistics, time
 from pathlib import Path
-import numpy as np
+import subprocess
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -26,7 +27,7 @@ p.add_argument("--output", type=Path, required=True)
 p.add_argument("--mode", choices=["screen", "full", "model"], default="full")
 p.add_argument("--case-ids", default=None)
 a = p.parse_args()
-torch.set_num_threads(4)
+torch.set_num_threads(1)
 vendor = Path(os.environ["USM_EXPECTED_VENDOR"])
 files = (
     list(vendor.glob("op_impl/ai_core/tbe/kernel/*/union_sparse_gen/*.o"))
@@ -80,63 +81,13 @@ def compare(got, expected):
 ids = (
     [0, 1, 2, 3, 4, 5, 6, 7, 20, 40, 80, 100, 140, 166, 180, 199]
     if a.mode == "screen"
-    else (list(range(200, 210)) if a.mode == "model" else list(range(200)))
+    else ([198, 199] if a.mode == "model" else list(range(200)))
 )
 if a.case_ids is not None:
     ids = [int(v) for v in a.case_ids.split(",")]
 for i in ids:
     s = spec_at(i)
-    if a.mode == "model":
-        j = i - 200
-        y = 128
-        w = 8
-        k = 16 if j < 4 or j >= 8 else 512
-        q = 16384 if j < 4 or j >= 8 else 2048
-        kv = 16384 if j < 4 or j >= 8 else 262144
-        s.update(
-            heads=1,
-            block_y=y,
-            union_size=w,
-            top_k=k,
-            q_storage_lengths=[q],
-            kv_storage_lengths=[kv],
-            is_input_idx_sorted=j >= 8,
-            residual_block_mode=(j // 2) % 2,
-            pattern="random" if j % 2 == 0 else "overlap",
-        )
-        for n in ("seq_used_q", "seq_used_kv", "omit_cu_kv"):
-            s.pop(n, None)
     cpu = build_inputs(s)
-    if a.mode == "model":
-        # Model-scale samples contain only causally visible selected blocks.
-        rng = np.random.default_rng(s["seed"])
-        q = s["q_storage_lengths"][0]
-        kv = s["kv_storage_lengths"][0]
-        iy = cpu["sparse_idx"].numpy()
-        ic = cpu["sparse_count"].numpy()
-        shared = None
-        for row in range(q):
-            visible = max(0, kv - q + row + 1)
-            bound = (
-                visible // s["block_y"]
-                if s["residual_block_mode"]
-                else (visible + s["block_y"] - 1) // s["block_y"]
-            )
-            count = min(s["top_k"], bound)
-            if s["pattern"] == "overlap":
-                if row % s["union_size"] == 0:
-                    shared = rng.choice(bound, count, replace=False).astype(np.int32)
-                values = shared.copy()
-            else:
-                values = rng.choice(bound, count, replace=False).astype(np.int32)
-            rng.shuffle(values)
-            if s["is_input_idx_sorted"]:
-                values.sort()
-            ic[0, row] = len(values)
-            iy[0, row, : len(values)] = values
-        s["model_input_generation"] = (
-            "distinct_visible_topk_shared_from_group_first_row"
-        )
     expected = reference(s, cpu)
     # Independent scalar oracle, not copied from the NPU pipeline.
     scalar_checked = a.mode == "full" and expected[2].numel() <= 65536
@@ -163,7 +114,20 @@ for i in ids:
             continue
         compare(runner(), expected)
         runners[alg] = runner
+    def check_ownership(label):
+        card = os.environ.get("USM_DEVICE")
+        if card is None:
+            raise RuntimeError("USM_DEVICE physical id is required for performance ownership checks")
+        proc = subprocess.check_output(["npu-smi","info","-t","proc-mem","-i",card],text=True)
+        pids = set(map(int,re.findall(r"Process id:\s*(\d+)",proc)))
+        foreign = pids - {os.getpid()}
+        rec.setdefault("ownership",[]).append(dict(label=label,pids=sorted(pids),foreign=sorted(foreign),time_ns=time.time_ns()))
+        if foreign:
+            data.setdefault("invalid_windows",[]).append(rec)
+            a.output.write_text(json.dumps(data,indent=2))
+            raise RuntimeError(("FOREIGN_WINDOW_INVALID",i,label,sorted(foreign)))
     for window in ("forward", "reverse"):
+        check_ownership(window+"_before")
         names = list(runners)
         if window == "reverse":
             names.reverse()
@@ -171,6 +135,7 @@ for i in ids:
             rec["results"].append(
                 dict(window=window, pipeline=name, **measure(runners[name]))
             )
+        check_ownership(window+"_after")
     data["records"].append(rec)
     a.output.write_text(json.dumps(data, indent=2))
     print("PASS", i, flush=True)

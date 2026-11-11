@@ -28,19 +28,21 @@ TEST(UnionSparseGenContract, PrefixAndFixedBatchGeometry)
     EXPECT_TRUE(SupportsMask(1));
     EXPECT_FALSE(SupportsMask(0));
     EXPECT_FALSE(SupportsMask(2));
+    EXPECT_TRUE(SupportsSpec(1,128,8,1,4,true,0));
+    EXPECT_FALSE(SupportsSpec(1,8,8,1,4,true,0));
+    EXPECT_FALSE(SupportsSpec(1,128,8,1,4,false,0));
     EXPECT_TRUE(Attributes(4));
     EXPECT_FALSE(Attributes(0));
 }
 
 
-TEST(UnionSparseGenContract, CapacityIncludesVirtualTailWithoutEviction)
+TEST(UnionSparseGenContract, DeliveryCapacityRejectsVirtualTail)
 {
     int64_t capacity = 0;
     ASSERT_TRUE(Capacity(16, 8, 1024, 0, capacity));
     EXPECT_EQ(capacity, 128);
-    ASSERT_TRUE(Capacity(16, 8, 1024, 1, capacity));
-    EXPECT_EQ(capacity, 136);
-    ASSERT_TRUE(Capacity(512, 8, 33, 1, capacity));
+    EXPECT_FALSE(Capacity(16, 8, 1024, 1, capacity));
+    ASSERT_TRUE(Capacity(512, 8, 33, 0, capacity));
     EXPECT_EQ(capacity, 33);
 }
 
@@ -50,7 +52,8 @@ TEST(UnionSparseGenContract, CapacityRejectsInvalidAndOverflowingBounds)
     const int64_t maximum = std::numeric_limits<int64_t>::max();
     EXPECT_FALSE(Capacity(maximum, 8, 128, 1, capacity));
     EXPECT_FALSE(Capacity(maximum / 8, 8, 128, 1, capacity));
-    EXPECT_TRUE(Capacity(maximum / 8 - 1, 8, 128, 1, capacity));
+    EXPECT_TRUE(Capacity(maximum / 8, 8, 128, 0, capacity));
+    EXPECT_FALSE(Capacity(maximum / 8 + 1, 8, 128, 0, capacity));
     EXPECT_FALSE(Capacity(16, 8, int64_t(std::numeric_limits<int32_t>::max()) + 1, 0, capacity));
     EXPECT_FALSE(Capacity(0, 8, 128, 0, capacity));
     EXPECT_FALSE(Capacity(16, 4, 128, 0, capacity));

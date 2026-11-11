@@ -19,14 +19,10 @@ A5 SIMT 后端。算子不按模型名称或完整模型 shape 分发。
 `exact_mask` 的 bit i 表示组内第 i 个 query 对该 KV token 可见；bit31 是合法位，
 因此 int32 mask 可以为负数。
 
-- `block_x=1`，`block_y` 支持 4、8、16、128，`union_size` 支持 8、16、32。
-- 本轮仅支持 `mask_type=1`、`layout_sparse_pattern=4`。
-- `cu_sqlen_q`条件必传：前缀模式必传；省略时须有`seq_used_q/kv`，按T/B固定请求槽位寻址。seqUsed只决定有效长度。
-- `cu_sqlen_kv` 可省略，此时必须提供 `seq_used_kv`，供 PA 场景使用。
-- `max_q_seqlen/max_kv_seqlen` 在有实际长度tensor时数值被忽略，不能代替实际长度。
-- `is_input_idx_sorted=True` 表示有效前缀已排序；False 时由算子处理无序输入。
-- `residual_block_mode=0` 使用显式选择列表；1 为每个有效 query 自动补入缺失的
-  causal 不完整尾块，不挤掉已选块。完整块是否出现仍由选择列表决定。
+- 本期仅支持`block_x=1, block_y=128, union_size=8, mask_type=1, layout_sparse_pattern=4, is_input_idx_sorted=True, residual_block_mode=0`，默认值即该集合，其他组合拒绝。
+- cuQ有传时用于前缀存储定位；省略时seqUsedQ/KV均必传，按B个等容量槽位寻址。实际长度优先seqUsed，max数值忽略，不能代替缺失的实际长度。
+- 低层G字段统一为`totalqUnionNum / totalq_union_num`，不保留旧关键字别名；属性序号和分组公式不变。
+- 公开接口无手动容量参数；输入有效前缀需非降序，padding不参与。
 
 输出容量自动推导，不提供手动容量参数：
 
@@ -37,20 +33,16 @@ U = min(union_size * (K + residual_block_mode), Lmax)
 ```
 
 右下对齐 causal 边界为 `V = effectiveKvLen - effectiveQLen + qLocal + 1`。
-mode 1 仅在 `V>0` 且 `V%block_y!=0` 时补入块 `V//block_y`。
+本期不自动补尾；显式选择的末块仍受KV有效长度与causal共同屏蔽。
 
 完整契约见 [输入契约](docs/qwen_input_contract.md)，接口见
 [ACLNN](docs/aclnnUnionSparseGen.md) 和 [PyTorch](docs/torchapi_union_sparse_gen.md)。
 
 ## 接入
 
-Step 保留调用方追加当前区域的行为，传 `sorted=True, residual=0`。
-Qwen 传完整块 ID 部分及准确 count，使用 `block_y=4, sorted=False, residual=1`；
-compact buffer 中尾部 token ID 不能当作块 ID 传入，分组使用原始请求边界。
-
-A5 Union GBSA 使用同一份 union idx/count 生成 Metadata，并将 exact mask 作为
-`attn_mask`，参数为 `mask_mode=3, residual_block_mode=0,
-is_consistent_topk=False, softmax_precision=0`。该下游路径不能作为 A2 端到端验收。
+适配层须按模型的选择语义准备有序显式列表；不在Union中增加Step/Qwen分支。
+原始Qwen Y4无序TopK及隐式尾部不属于本期子集，不能直接接入。下游GBSA的mask_mode=3
+与本算子mask_type=1职责不同；本轮只验证前处理，不新增attention端到端结论。
 
 ## 构建与验证
 
@@ -63,6 +55,6 @@ Python/ACLNN调用、A5 GBSA对接及自检。
 
 本轮长度与接口整改见[逐项实施清单](docs/review/M01_M05_implementation_checklist.md)及
 [M01～M05验证报告](docs/interface_contract_m01_m05_validation.md)。cuQ条件可选、max忽略及整数mask_type
-已贯通A2/A5；调用方及安装包须同步重编译。M06规格收口、默认值和G更名暂缓。
+已贯通A2/A5；M06规格收口、默认值和G更名见[本轮清单与验证](docs/m06_validation.md)。调用方及安装包须同步重编译。
 此前486项组合回归、50规格和200项ATK属于旧接口历史证据，
 不能替代本轮新接口验收，详见[历史验证结果与限制](docs/validation.md)。A3没有新增实机结论。

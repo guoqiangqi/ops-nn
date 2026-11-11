@@ -31,7 +31,7 @@ A3 的 `ascend910_93` 构建不代表 A3 实机验证。
 
 ```text
 blockX, blockY, unionSize, maskType, maxQSeqlen, maxKvSeqlen,
-layoutSparsePattern, isInputIdxSorted, residualBlockMode, G, Lmax
+layoutSparsePattern, isInputIdxSorted, residualBlockMode, totalqUnionNum, maxLogicalBlocks
 ```
 
 公共 Python 入口从 CPU 可见的长度元数据推导 G/Lmax/U，再传递长度 tensor。
@@ -54,21 +54,13 @@ python3 -m pytest -q index/union_sparse_gen/tests/test_union_sparse_gen_meta.py 
   index/union_sparse_gen/tests/test_union_sparse_gen_blocky.py \
   index/union_sparse_gen/tests/test_union_sparse_gen_generalization.py
 python3 index/union_sparse_gen/tests/bench_block_y.py --help
-python3 index/union_sparse_gen/tests/bench_qwen_pipeline.py \
-  --q 16384 --kv 16384 --top-k 512 --pattern random \
-  --sort-dtype float32 --out qwen_pipeline_forward.json
 ```
 
-流水线脚本比较完整的外部过滤/补尾部/排序和融合调用。A2 使用精确 FP32 排序参照，
-A5 将 `--sort-dtype` 改为 `int32`。每个规格另跑 `--reverse` 窗口，保持输入 SHA 一致。
-两条流水线均逐位比较三个完整输出；计时不包含 CPU 标杆计算。
+整数idx/count/mask比较三个完整输出及padding。本期W8，不开放bit31规格。
+性能对照统一使用下面的全NPU小算子基线，旧Y4外部排序穿刺脚本由Git历史追溯，不作为本期可执行入口。
 
-整数 idx/count/mask 比较三个完整输出，含 padding 和 bit31。
-性能比较固定 seed、输入 SHA 和二进制身份，warmup5/repeat50/3组，完整正反窗口；
-外部过滤、补尾部、排序等拼接成本均计入，窗口内有外部设备作业时整窗作废。
-
-ATK 交付件包含 YAML、注册 generator、executor 和冻结 JSON：200 个精度规格（166 个 Y128），
-每架构每个 tilingkey 各一个确定性/内存用例。精度使用 `equal`，三个完整 int32 输出逐位一致。
+ATK 交付件包含 YAML、注册 generator、executor 和冻结 JSON：200个Y128/W8、有序/mode0精度规格，
+每架构每个本期可达tilingkey各一个确定性/内存用例。精度使用 `equal`，三个完整 int32 输出逐位一致。
 完整说明和全 NPU 小算子性能基线见 [ATK 交付说明](../tests/atk/README.md)。
 
 ```bash

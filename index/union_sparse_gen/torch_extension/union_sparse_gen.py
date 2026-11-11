@@ -14,8 +14,8 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 def _capacity(k, width, logical, residual):
     torch._check(
-        width in (8, 16, 32)
-        and residual in (0, 1)
+        width == 8
+        and residual == 0
         and 0 < k <= 9223372036854775807 // width - residual
         and 0 < logical <= 2147483647,
         lambda: "invalid width, residual mode, input capacity, or logical block bound",
@@ -34,10 +34,10 @@ class UnionSparseGenOpBuilder(OpBuilder):
         return (
             "union_sparse_gen_launch(Tensor sparse_idx, Tensor sparse_count, Tensor? cu_sqlen_q=None, "
             "Tensor? cu_sqlen_kv=None, Tensor? seq_used_q=None, Tensor? seq_used_kv=None, "
-            "int block_x=1, int block_y=8, int union_size=8, int mask_type=1, "
+            "int block_x=1, int block_y=128, int union_size=8, int mask_type=1, "
             "int max_q_seqlen=-1, int max_kv_seqlen=-1, int layout_sparse_pattern=4, "
             "bool is_input_idx_sorted=True, int residual_block_mode=0, "
-            "int num_q_union_groups=0, int max_logical_blocks=1) -> (Tensor, Tensor, Tensor)"
+            "int totalq_union_num=0, int max_logical_blocks=1) -> (Tensor, Tensor, Tensor)"
         )
 
     def register_meta(self):
@@ -50,7 +50,7 @@ class UnionSparseGenOpBuilder(OpBuilder):
             seq_used_q=None,
             seq_used_kv=None,
             block_x=1,
-            block_y=8,
+            block_y=128,
             union_size=8,
             mask_type=1,
             max_q_seqlen=-1,
@@ -58,11 +58,12 @@ class UnionSparseGenOpBuilder(OpBuilder):
             layout_sparse_pattern=4,
             is_input_idx_sorted=True,
             residual_block_mode=0,
-            num_q_union_groups=0,
+            totalq_union_num=0,
             max_logical_blocks=1,
         ):
             torch._check(
-                block_x == 1 and block_y in (4, 8, 16, 128) and mask_type == 1,
+                block_x == 1 and block_y == 128 and union_size == 8 and mask_type == 1
+                and is_input_idx_sorted and residual_block_mode == 0,
                 lambda: "unsupported block/mask_type attributes",
             )
             torch._check(
@@ -74,7 +75,7 @@ class UnionSparseGenOpBuilder(OpBuilder):
                 lambda: "KV lengths required",
             )
             torch._check(
-                sparse_idx.dim() == 3 and num_q_union_groups >= 0,
+                sparse_idx.dim() == 3 and totalq_union_num >= 0,
                 lambda: "invalid input/groups",
             )
             torch._check(
@@ -125,24 +126,24 @@ class UnionSparseGenOpBuilder(OpBuilder):
                         lambda: "length tensors must have matching int32 batch geometry",
                     )
             torch._check(
-                batch != 0 or num_q_union_groups == 0, lambda: "B=0 requires G=0"
+                batch != 0 or totalq_union_num == 0, lambda: "B=0 requires G=0"
             )
             capacity = _capacity(
                 sparse_idx.shape[2], union_size, max_logical_blocks, residual_block_mode
             )
             torch._check(
-                sparse_idx.shape[0] * num_q_union_groups * capacity * block_y
+                sparse_idx.shape[0] * totalq_union_num * capacity * block_y
                 <= 9223372036854775807 // 4,
                 lambda: "output byte size overflow",
             )
             options = dict(dtype=torch.int32, device="meta")
             return (
                 torch.empty(
-                    (sparse_idx.shape[0], num_q_union_groups, capacity), **options
+                    (sparse_idx.shape[0], totalq_union_num, capacity), **options
                 ),
-                torch.empty((sparse_idx.shape[0], num_q_union_groups), **options),
+                torch.empty((sparse_idx.shape[0], totalq_union_num), **options),
                 torch.empty(
-                    (sparse_idx.shape[0], num_q_union_groups, capacity * block_y),
+                    (sparse_idx.shape[0], totalq_union_num, capacity * block_y),
                     **options,
                 ),
             )
@@ -163,7 +164,7 @@ def union_sparse_gen_launch(
     seq_used_q=None,
     seq_used_kv=None,
     block_x=1,
-    block_y=8,
+    block_y=128,
     union_size=8,
     mask_type=1,
     max_q_seqlen=-1,
@@ -171,13 +172,16 @@ def union_sparse_gen_launch(
     layout_sparse_pattern=4,
     is_input_idx_sorted=True,
     residual_block_mode=0,
-    num_q_union_groups=0,
+    totalq_union_num=0,
     max_logical_blocks=1,
 ):
     torch._check(
         sparse_idx.device.type in ("npu", "privateuseone"),
         lambda: "sparse_idx must be an NPU tensor",
     )
+    torch._check(block_x == 1 and block_y == 128 and union_size == 8 and mask_type == 1
+                 and layout_sparse_pattern == 4 and is_input_idx_sorted and residual_block_mode == 0,
+                 lambda: "supported spec: X1/Y128/W8/mask1/layout4/sorted=true/residual0")
     return union_sparse_gen_builder.load().union_sparse_gen_launch(
         sparse_idx,
         sparse_count,
@@ -194,7 +198,7 @@ def union_sparse_gen_launch(
         layout_sparse_pattern,
         is_input_idx_sorted,
         residual_block_mode,
-        num_q_union_groups,
+        totalq_union_num,
         max_logical_blocks,
     )
 
@@ -296,7 +300,7 @@ def union_sparse_gen(
     seq_used_kv: Optional[torch.Tensor] = None,
     *,
     block_x: int = 1,
-    block_y: int = 8,
+    block_y: int = 128,
     union_size: int = 8,
     mask_type: int = 1,
     max_q_seqlen: int = -1,
@@ -331,11 +335,12 @@ def union_sparse_gen(
     # eager-call overhead for short kernels. Fake/host validation stays independent.
     torch._check(
         block_x == 1
-        and block_y in (4, 8, 16, 128)
-        and union_size in (8, 16, 32)
+        and block_y == 128
+        and union_size == 8
         and mask_type == 1
+        and is_input_idx_sorted
         and layout_sparse_pattern == 4
-        and residual_block_mode in (0, 1),
+        and residual_block_mode == 0,
         lambda: (
             f"unsupported attributes: block_x={block_x}, block_y={block_y}, union_size={union_size}, "
             f"mask_type={mask_type}, layout_sparse_pattern={layout_sparse_pattern}, "

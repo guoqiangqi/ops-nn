@@ -2,9 +2,9 @@
 
 （暂时只对内。按用户模板，内部实现说明及附录不作为正式对外API文档发布；本次要求在PR中提供评审入口，采用独立内部附属材料，正式上库/公开发布前按仓库规范清理。）
 
-> 本稿日期：2026-11-11。关联PR：[ops-nn !14010](https://gitcode.com/cann/ops-nn/merge_requests/14010)。本说明覆盖M01～M05：有长度tensor时忽略max；cuQ条件必传；isCausal改为maskType。A2/A5普通包、插桩包及接口回归已完成；具体数量、性能范围和未验证项见[本轮验证报告](../interface_contract_m01_m05_validation.md)。计算图解释实际HostAPI链路，不代替设备验收证据。
+> 本稿日期：2026-11-11。关联PR：[ops-nn !14010](https://gitcode.com/cann/ops-nn/merge_requests/14010)。本说明覆盖M01～M06：有长度tensor时忽略max；cuQ条件必传；isCausal改为maskType。A2/A5普通包、插桩包及接口回归已完成；具体数量、性能范围和未验证项见[本轮验证报告](../interface_contract_m01_m05_validation.md)。计算图解释实际HostAPI链路，不代替设备验收证据。
 
-本说明对应M01～M05。M06暂缓：保留现有Y4/8/16/128、W8/16/32、有序/无序、显式/补尾路径，blockY默认8；本轮maskType仍仅接受1。G字段仍使用numQUnionGroups，不收缩现有ATK规格。以下计算图以Y128/W8为示例，不是全局规格限制。
+本期固定X1/Y128/W8/mask1/layout4/sorted=true/residual0；默认Y128，G名为totalqUnionNum / totalq_union_num。其他属性组合在所有正式入口拒绝。内部保留的宽规格算法不表示本期开放。
 
 ## 计算图一
 
@@ -86,7 +86,7 @@ cann_ops_nn::union_sparse_gen_launch(
     Tensor? seq_used_q=None,
     Tensor? seq_used_kv=None,
     int block_x=1,
-    int block_y=8,
+    int block_y=128,
     int union_size=8,
     int mask_type=1,
     int max_q_seqlen=-1,
@@ -94,7 +94,7 @@ cann_ops_nn::union_sparse_gen_launch(
     int layout_sparse_pattern=4,
     bool is_input_idx_sorted=True,
     int residual_block_mode=0,
-    int num_q_union_groups=0,
+    int totalq_union_num=0,
     int max_logical_blocks=1
 ) -> (Tensor, Tensor, Tensor)
 ```
@@ -120,7 +120,7 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
     int64_t layoutSparsePattern,
     bool isInputIdxSorted,
     int64_t residualBlockMode,
-    int64_t numQUnionGroups,
+    int64_t totalqUnionNum,
     int64_t maxLogicalBlocks,
     aclTensor* unionSparseIdx,
     aclTensor* unionSparseCount,
@@ -148,15 +148,15 @@ aclnnStatus aclnnUnionSparseGen(
 | 可选输入 | seq_used_q | INT32，`[B]`，有效Q长度；固定槽位模式必传 | 同上 | 同上 |
 | 可选输入 | seq_used_kv | INT32，`[B]`，有效KV长度；无cuKV或固定槽位模式必传 | 同上 | 同上 |
 | 属性 | block_x | int，仅1 | 不适用 | 不适用 |
-| 属性 | block_y | int，4/8/16/128，默认8 | 不适用 | 不适用 |
-| 属性 | union_size | int，8/16/32，默认8 | 不适用 | 不适用 |
+| 属性 | block_y | int，仅128，默认128 | 不适用 | 不适用 |
+| 属性 | union_size | int，仅8，默认8 | 不适用 | 不适用 |
 | 属性 | mask_type | int，当前仅1=causal，默认1 | 不适用 | 不适用 |
 | 属性 | max_q_seqlen | int，默认-1；有规定的Q长度tensor时忽略 | 不适用 | 不适用 |
 | 属性 | max_kv_seqlen | int，默认-1；有规定的KV长度tensor时忽略 | 不适用 | 不适用 |
 | 属性 | layout_sparse_pattern | int，当前仅4 | 不适用 | 不适用 |
-| 属性 | is_input_idx_sorted | bool，true/false；true表示有效前缀的排序承诺 | 不适用 | 不适用 |
-| 属性 | residual_block_mode | int，0/1，默认0 | 不适用 | 不适用 |
-| 属性 | num_q_union_groups | int，G，低层接口需与有效长度分组一致 | 不适用 | 不适用 |
+| 属性 | is_input_idx_sorted | bool，仅true；有效前缀非降序的排序承诺 | 不适用 | 不适用 |
+| 属性 | residual_block_mode | int，仅0，默认0 | 不适用 | 不适用 |
+| 属性 | totalq_union_num | int，G，低层接口需与有效长度分组一致 | 不适用 | 不适用 |
 | 属性 | max_logical_blocks | int，Lmax，低层资源和容量几何提示 | 不适用 | 不适用 |
 | 输出 | union_sparse_idx | INT32，`[H,G,U]`，升序去重；padding=-1 | 不适用 | 不适用 |
 | 输出 | union_sparse_count | INT32，`[H,G]` | 不适用 | 不适用 |
@@ -170,9 +170,9 @@ aclnnStatus aclnnUnionSparseGen(
 | 数据格式 | kernel使用ND；Host接受的公共格式以CheckTensor与Contiguous实际行为为准，私有格式拒绝 | 不承诺私有分形格式 |
 | 空Tensor | 当前G=0时校验后返回空执行计划；M02新增B=0等组合需专项验证 | 不支持以空指针代替必需的输出tensor |
 | 非连续Tensor | 当前Host通过Contiguous处理输入、三路ViewCopy写出，设计允许非连续；最终能力以定向测试为准 | 不承诺任何未验证的特殊view或非法重叠存储 |
-| 长度组合 | 当前前缀模式；目标另支持M02固定槽位省略cuQ | 不支持缺少实际长度输入，仅靠max属性替代 |
+| 长度组合 | 当前前缀模式；支持固定槽位省略cuQ | 不支持缺少实际长度输入，仅靠max属性替代 |
 | mask类型 | maskType=1，保持右下对齐 | maskType=0及其他类型本轮不实现 |
-| 排序/尾部 | 保留已有有序/无序及residual=0/1融合路径 | 不把外部排序流水线作为内部实现 |
+| 排序/尾部 | 仅有序输入、residual=0；无序和补尾模式拒绝 | 不把外部排序流水线作为内部实现 |
 
 低性能场景：
 
@@ -190,9 +190,9 @@ aclnnStatus aclnnUnionSparseGen(
 边界值场景说明：
 
 - 所有数据和输出是整数，不涉及NaN/Inf约定；不能照抄浮点算子边界说明。
-- 精度要求是三个完整INT32输出逐位一致，包括padding。W32的bit31位模式保留；本轮不因M06未实施而改变已有规格。
+- 精度要求是三个完整INT32输出逐位一致，包括padding。本期W8使用第0～7位，不将W32/bit31列为本期正向验收。
 - 保留旧负causal边界行为；合法列表中causal后mask全零的块在mode0下仍保留，并集不因此缩短。
-- residual=0不隐式追加尾部；residual=1保留已有虚拟尾部规则。显式选择末块仍应用KV末端与causal屏蔽。
+- residual=0不隐式追加尾部；residual=1明确拒绝。显式选择末块仍应用KV末端与causal屏蔽。
 - 输出容量`U=min(W*(K+residual),Lmax)`；乘法、字节数和地址范围先检查溢出，不允许静默截断。
 - max属性的数值不参与上述计算，也不能掩盖非法的实际长度或输出shape。
 
@@ -204,7 +204,7 @@ aclnnStatus aclnnUnionSparseGen(
 - 对应模式所需的长度输入缺失：前缀存储要求cuQ；固定槽位无cuQ时要求seqUsedQ/KV；KV既无cuKV也无seqUsedKV。
 - tensor dtype、rank或格式不符合接口；长度描述符的batch维度不一致。
 - 固定槽位模式T不能被非零B整除；B=0但T不为0；非法的负shape或字节/地址范围溢出。
-- blockX不等于1、blockY不在{4,8,16,128}、unionSize不在{8,16,32}、layoutSparsePattern不等于4、residualBlockMode不在{0,1}，或maskType不等于1。
+- blockX不等于1、blockY不等于128、unionSize不等于8、layoutSparsePattern不等于4、isInputIdxSorted不为true、residualBlockMode不等于0，或maskType不等于1。
 - G/Lmax不在允许范围、U计算溢出、三个输出shape或dtype与计算几何不匹配。
 - 执行器创建、Contiguous、内部输出描述符分配、launcher或ViewCopy失败；保留已有下层错误原因，不统一覆盖为泛化参数错误。
 
@@ -216,7 +216,7 @@ aclnnStatus aclnnUnionSparseGen(
 
 - 功能兼容性：保持旧Step数学并集、有效长度、causal、padding及bit31语义；新固定槽位输入与其等价前缀输入逐位一致后验收。不宣称与不存在的PyTorch原生aten接口完全兼容。
 - 平台兼容性：目标覆盖现有A2/A5实现；A3按既有产品支持说明标注，不把它等同于新增实机验证。各平台状态由本轮报告明确。
-- 接口兼容性：`isCausal: bool`改为`maskType: int64_t`，Python关键字改为mask_type，cuQ由必选变为条件可选；G字段名和blockY默认值8保持不变；所有相关调用方和安装包须同步迁移并重编译，不能假定旧二进制ABI兼容。
+- 接口兼容性：`isCausal: bool`改为`maskType: int64_t`，Python关键字改为mask_type，cuQ由必选变为条件可选；G字段名改为totalqUnionNum / totalq_union_num，blockY默认值改为128；所有相关调用方和安装包须同步迁移并重编译，不能假定旧二进制ABI兼容。
 - 行为兼容性：旧合法默认causal调用的输出不变；正数max从上界改为被忽略，-2等旧数值负例改为合法忽略，属于明确的校验放宽；缺少实际长度仍报错。
 - 性能兼容性：不修改主要算法偏好、UB配额、writer和tilingkey划分；是否无新增回退由本轮同输入A/B报告判定，不预先承诺加速。
 - 资源兼容性：输出公式与低层G/Lmax责任保持；新增固定槽位只调整定位。若tiling data变化，Host/kernel必须使用同一构建，不混装旧包。
@@ -238,11 +238,11 @@ REG_OP(UnionSparseGen)
     .OUTPUT(union_sparse_count, TensorType({DT_INT32}))
     .OUTPUT(exact_mask, TensorType({DT_INT32}))
     .ATTR(block_x, Int, 1)
-    .ATTR(block_y, Int, 8)
+    .ATTR(block_y, Int, 128)
     .ATTR(union_size, Int, 8)
     .ATTR(mask_type, Int, 1)
     .REQUIRED_ATTR(max_union_sparse_count, Int)
-    .REQUIRED_ATTR(num_q_union_groups, Int)
+    .REQUIRED_ATTR(totalq_union_num, Int)
     .REQUIRED_ATTR(max_logical_blocks, Int)
     .ATTR(max_q_seqlen, Int, -1)
     .ATTR(max_kv_seqlen, Int, -1)

@@ -94,19 +94,22 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, unionSize);
     OP_CHECK_NULL_WITH_CONTEXT(context, capacity);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
-    if ((*blockY != 4 && *blockY != 8 && *blockY != 16 && *blockY != 128) || *capacity <= 0 || *numGroups < 0 ||
+    if (*blockY != 128 || *capacity <= 0 || *numGroups < 0 ||
         (batch == 0 && *numGroups != 0) || *capacity > std::numeric_limits<int64_t>::max() / *blockY) {
-        UnionSparseGenDfx::InvalidArgument("blockY,capacity,numQUnionGroups",
+        UnionSparseGenDfx::InvalidArgument("blockY,capacity,totalqUnionNum",
                                            "actual=" + std::to_string(*blockY) + "," + std::to_string(*capacity) + "," +
                                                std::to_string(*numGroups) +
-                                               "; expected Y in {4,8,16,128}, U>0, G>=0 and U*Y <= INT64_MAX");
+                                               "; expected Y=128, U>0, G>=0 and U*Y <= INT64_MAX");
         return GRAPH_FAILED;
     }
     const auto* logical = attrs->GetAttrPointer<int64_t>(6);
     const auto* layout = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kLayout);
     const auto* residual = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kResidual);
+    const auto* x = attrs->GetAttrPointer<int64_t>(0);
+    const auto* sorted = attrs->GetAttrPointer<bool>(UnionSparseGenContract::kSorted);
     int64_t expectedCapacity = 0;
-    if (!logical || !layout || !residual || !UnionSparseGenContract::Attributes(*layout) ||
+    if (!logical || !layout || !residual || !x || !sorted ||
+        !UnionSparseGenContract::SupportsSpec(*x, *blockY, *unionSize, *maskType, *layout, *sorted, *residual) ||
         !UnionSparseGenContract::Capacity(context->GetInputShape(kSparseIdx)->GetDim(2), *unionSize, *logical,
                                           *residual, expectedCapacity) ||
         *capacity != expectedCapacity) {
@@ -117,7 +120,7 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
                 (logical ? std::to_string(*logical) : "absent") + ", W=" + std::to_string(*unionSize) +
                 ", K=" + std::to_string(context->GetInputShape(kSparseIdx)->GetDim(2)) +
                 ", capacity=" + std::to_string(*capacity) +
-                "; expected layout=4, residual in {0,1}, W in {8,16,32}, K>0, 1<=Lmax<=INT32_MAX, "
+                "; expected X=1, Y=128, W=8, layout=4, sorted=true, residual=0, K>0, 1<=Lmax<=INT32_MAX, "
                 "U=min(W*(K+residual),Lmax)");
         return GRAPH_FAILED;
     }

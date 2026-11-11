@@ -1,5 +1,10 @@
 # UnionSparseGen 实现核对附录
 
+> 当前正式交付限定X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128，G字段为totalqUnionNum / totalq_union_num。
+> 本文保留的Y4、W16/32、membership、无序及补尾算法说明属于内部完整实现/后续能力，本期正式入口拒绝这些组合。
+> 当前接口与可执行示例以[ACLNN](aclnnUnionSparseGen.md)、[Torch](torchapi_union_sparse_gen.md)和[M06验证报告](m06_validation.md)为准。
+
+
 > 实现基线：`cdc55d88d`，包含2026-11-11 A5大输出调度与membership写回修复；验收状态见测试报告。
 > 方案的数据流、算法选择及推导先看 [设计主文](design.md)。本附录保留实现评审所需的公式、
 > 精确条件、地址范围、资源预算和同步闭环，按问题查阅即可。

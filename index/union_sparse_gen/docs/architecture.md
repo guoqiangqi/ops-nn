@@ -1,5 +1,10 @@
 # UnionSparseGen 实现与资源分发
 
+> 当前正式交付限定X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128，G字段为totalqUnionNum / totalq_union_num。
+> 本文保留的Y4、W16/32、membership、无序及补尾算法说明属于内部完整实现/后续能力，本期正式入口拒绝这些组合。
+> 当前接口与可执行示例以[ACLNN](aclnnUnionSparseGen.md)、[Torch](torchapi_union_sparse_gen.md)和[M06验证报告](m06_validation.md)为准。
+
+
 本文为结构摘要；整体方案与贯穿示例见 [设计主文](design.md)，
 精确条件、资源布局和同步依赖见 [实现核对附录](design_implementation.md)。
 

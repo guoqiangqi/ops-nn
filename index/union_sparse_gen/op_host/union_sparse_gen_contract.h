@@ -20,6 +20,11 @@ namespace UnionSparseGenContract {
 constexpr size_t kMaskType = 3, kMaxQ = 7, kMaxKv = 8, kLayout = 9, kSorted = 10, kResidual = 11;
 enum class MaskType : int64_t { Causal = 1 };
 inline bool SupportsMask(int64_t type) { return type == static_cast<int64_t>(MaskType::Causal); }
+inline bool SupportsSpec(int64_t x, int64_t y, int64_t w, int64_t mask, int64_t layout,
+                         bool sorted, int64_t residual)
+{
+    return x == 1 && y == 128 && w == 8 && SupportsMask(mask) && layout == 4 && sorted && residual == 0;
+}
 inline bool Attributes(int64_t layout) { return layout == 4; }
 // A negative descriptor size denotes an absent optional input. Values stay on Device.
 inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t& batch)
@@ -42,8 +47,8 @@ inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_
 }
 inline bool Capacity(int64_t k, int64_t width, int64_t logical, int64_t residual, int64_t& capacity)
 {
-    if (k <= 0 || (width != 8 && width != 16 && width != 32) || logical <= 0 ||
-        logical > std::numeric_limits<int32_t>::max() || (residual != 0 && residual != 1) ||
+    if (k <= 0 || width != 8 || logical <= 0 ||
+        logical > std::numeric_limits<int32_t>::max() || residual != 0 ||
         k > std::numeric_limits<int64_t>::max() / width - residual) {
         return false;
     }

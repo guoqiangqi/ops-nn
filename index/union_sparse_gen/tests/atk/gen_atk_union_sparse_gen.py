@@ -15,76 +15,88 @@ from pathlib import Path
 OP_NAME = "union_sparse_gen"
 
 
+FAMILY_COUNTS = {"basic": 40, "prefix": 32, "fixed": 32, "count": 48,
+                 "duplicates": 16, "empty": 16, "resource": 16}
+MSS_CASES = {"a2": [72, 1], "a5": [72, 125]}
+REJECTED_SPECS = [*[{"block_y": y} for y in (4, 8, 16)],
+                  {"union_size": 16}, {"union_size": 32},
+                  {"is_input_idx_sorted": False}, {"residual_block_mode": 1},
+                  {"mask_type": 0}, {"mask_type": 2}, {"layout_sparse_pattern": 0}]
+
+
 def spec_at(index):
-    # First seven cases provide one representative of each architecture key.
-    key_profiles = [
-        (128, 8, 16, 128, True, 0),
-        (128, 8, 129, 1024, True, 0),
-        (8, 8, 513, 2048, True, 0),
-        (128, 8, 16, 64, False, 1),
-        (128, 8, 513, 1048576, False, 1),
-        (128, 16, 17, 129, True, 0),
-        (128, 32, 17, 129, True, 0),
-    ]
-    if index < len(key_profiles):
-        y, w, k, l, ordered, res = key_profiles[index]
-        qs, ks, extra = [w + 3], [l * y - 1], {}
-    else:
-        i = index - 7
-        y = 128 if index < 167 else (4, 8, 16)[i % 3]
-        w = (8, 8, 8, 16, 32)[i % 5]
-        k = (
-            1,
-            2,
-            7,
-            16,
-            17,
-            31,
-            32,
-            33,
-            63,
-            64,
-            65,
-            127,
-            128,
-            129,
-            255,
-            256,
-            257,
-            511,
-            512,
-            513,
-            1024,
-        )[i % 21]
-        l = (1, 2, 16, 63, 64, 127, 128, 129, 511, 512, 513, 2048, 65536)[(i // 4) % 13]
-        ordered = bool((i // 2) % 2)
-        res = i % 2
-        qs = [w + 1] if i % 3 else [0, 1, w - 1, w, w + 3]
-        ks = [max(0, l * y - 1 - j * y) for j in range(len(qs))]
-        extra = {}
-        if i % 4 == 0:
-            extra["seq_used_q"] = [max(0, n - (j % 3)) for j, n in enumerate(qs)]
-        if i % 4 in (0, 1):
-            extra["seq_used_kv"] = [max(0, n - j - 1) for j, n in enumerate(ks)]
-        if i % 8 == 0:
+    if not 0 <= index < 200:
+        raise ValueError("delivery case_id must be in [0,200)")
+    j = index
+    for family, size in FAMILY_COUNTS.items():
+        if j < size:
+            break
+        j -= size
+    k_values = [1, 2, 7, 16, 17, 31, 32, 33, 127, 128, 129, 255, 256, 257, 511, 512, 513, 1024]
+    k = k_values[j % len(k_values)]
+    q = [1, 7, 8, 9, 16, 31, 64, 129][j % 8]
+    logical = [1, 2, 16, 64, 128, 129, 512, 2048][(j // 3) % 8]
+    qs, ks = [q], [max(q, logical * 128 - j % 127)]
+    extra = {}
+    pattern = ["random", "overlap", "duplicates", "boundary"][j % 4]
+    heads = 1 + int(j % 5 == 0)
+    seed_id = index
+    if family == "basic" and j in (0, 1):
+        k, qs, ks, heads = (16 if j == 0 else 129), [11], [16383 if j == 0 else 131071], 1
+    elif family == "prefix":
+        qs = [j % 3, 9 + j, 0, 17 + j % 11]
+        ks = [max(n, (logical + b) * 128 - b) for b, n in enumerate(qs)]
+        extra = {"seq_used_q": [max(0,n-b) for b,n in enumerate(qs)],
+                 "seq_used_kv": [max(0,n-3*b) for b,n in enumerate(ks)]}
+        if j % 3 == 0:
             extra["omit_cu_kv"] = True
-    return dict(
-        name=f"case_{index:03d}_y{y}_w{w}_k{k}",
-        heads=1 + int(index % 7 == 0),
-        q_storage_lengths=qs,
-        kv_storage_lengths=ks,
-        top_k=k,
-        union_size=w,
-        block_y=y,
-        mask_type=1,
-        is_input_idx_sorted=ordered,
-        residual_block_mode=res,
-        pattern="random"
-        if index == 4
-        else ("random", "overlap", "duplicates", "boundary", "zero")[index % 5],
-        seed=20261111 + index * 7919,
-        **extra,
-    )
+    elif family == "fixed":
+        # 16 exact pairs; the second half supplies the equivalent prefix.
+        pair = j % 16
+        seed_id = 72 + pair
+        k = k_values[pair % len(k_values)]
+        heads = 1 + pair % 2
+        slot = [16, 32, 64, 128][pair % 4]
+        qs = [slot] * (2 + pair % 3)
+        ks = [max(slot, (128 + pair * 7 + b) * 128 - 1) for b in range(len(qs))]
+        extra = {"seq_used_q": [max(0,slot-1-b*3) for b in range(len(qs))],
+                 "seq_used_kv": [n-b for b,n in enumerate(ks)],
+                 "omit_cu_q": j < 16, "omit_cu_kv": True, "pair_id": pair}
+        pattern = ["random","overlap","duplicates","boundary"][pair%4]
+        if pair == 0:
+            k, heads, ks = 16, 1, [16384] * len(qs)
+            extra["seq_used_kv"] = ks.copy()
+    elif family == "count":
+        k = [16,17,32,33,128,129,256,257,512,513,1024,1][j % 12]
+        qs, ks, pattern = [17 + j % 9], [max(128, logical*128-1)], "boundary"
+    elif family == "duplicates":
+        k = [16,129,513,1024][j%4]
+        qs, ks, pattern = [33+j], [(128+j)*128-1], "overlap" if j<8 else "duplicates"
+    elif family == "empty":
+        qs = [0, j%8, 0, 1+j%9]
+        ks = [0,128+j,0,257+j]
+        if j == 0:
+            qs, ks = [], []
+        elif j == 1:
+            qs, ks = [0,0], [0,0]
+        elif j == 2:
+            qs, ks = [16,16], [0,0]
+            extra = {"omit_cu_q":True,"omit_cu_kv":True,"seq_used_q":[0,0],"seq_used_kv":[0,0]}
+        elif j == 3:
+            qs, ks = [8,8], [0,0]
+        pattern = "zero" if j%2 else "boundary"
+    elif family == "resource":
+        k = [16,63,64,65,128,129,512,513][j%8]
+        qs = [11 if j<8 else 65]
+        ks = [[128,129,512,2048,65536][j%5]*128-1]
+        if j in (14,15):
+            qs, ks, k, heads = [16384 if j==14 else 2048], [16384 if j==14 else 262144], 16 if j==14 else 512, 1
+        pattern = "random" if j%2==0 else "overlap"
+    return dict(name=f"{family}_{j:02d}_y128_w8_k{k}", family=family,
+                heads=heads, q_storage_lengths=qs, kv_storage_lengths=ks,
+                top_k=k, union_size=8, block_y=128, mask_type=1,
+                is_input_idx_sorted=True, residual_block_mode=0, pattern=pattern,
+                seed=20261112+seed_id*7919, **extra)
 
 
 def case_config(index):
@@ -172,8 +184,8 @@ def main():
     suites = {
         "": range(200),
         "_perf": range(200),
-        "_mss_a2": [0, 1, 2, 3, 4],
-        "_mss_a5": [0, 3, 4, 5, 6],
+        "_mss_a2": MSS_CASES["a2"],
+        "_mss_a5": MSS_CASES["a5"],
     }
     for suffix, ids in suites.items():
         (out / f"atk_union_sparse_gen{suffix}.json").write_text(
@@ -186,7 +198,10 @@ def main():
         encoding="utf8",
         newline="\n",
     )
-    print("accuracy=200, Y128=166, performance=200, MSS=5/architecture")
+    (out / "rejected_specs.json").write_text(
+        json.dumps(REJECTED_SPECS, indent=2) + "\n", encoding="utf8", newline="\n"
+    )
+    print("accuracy=200, Y128/W8/sorted/mode0=200, performance=200, MSS=2/A2 2/A5")
 
 
 if __name__ == "__main__":

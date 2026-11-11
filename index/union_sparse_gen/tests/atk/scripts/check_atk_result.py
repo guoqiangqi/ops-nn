@@ -15,7 +15,7 @@ scope, arch, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 log = (root / "task.log").read_text(errors="replace")
 ansi = re.compile(r"\x1b\[[0-9;]*m")
 log = ansi.sub("", log)
-count = 200 if scope == "accuracy" else 5
+count = 200 if scope == "accuracy" else 2
 assert f"Total Task: {count}, success {count}, failed 0" in log, (
     "ATK case counts failed or incomplete"
 )
@@ -37,6 +37,6 @@ if scope == "memory":
             ),
         )
     )
-    expected = {0, 8, 108, 1, 2} if arch == "a2" else {0, 1, 2, 16, 32}
+    expected = {0, 8} if arch == "a2" else {0, 1}
     assert expected <= keys, (expected, keys)
 print("VERIFIED", scope, arch, count)

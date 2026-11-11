@@ -71,7 +71,16 @@ class SmallOps:
         s, x = self.s, self.x
         w, y, k = self.w, self.y, self.k
         g, l, u, h = self.g, self.l, self.u, self.h
+        if g == 0:
+            d = x["sparse_idx"].device
+            return (torch.empty((h,0,u),dtype=torch.int32,device=d),
+                    torch.empty((h,0),dtype=torch.int32,device=d),
+                    torch.empty((h,0,u*y),dtype=torch.int32,device=d))
         cq = x["cu_sqlen_q"]
+        if cq is None:
+            batch = x["seq_used_q"].numel()
+            cq = torch.arange(batch + 1, dtype=torch.int32, device=x["sparse_idx"].device) * (
+                x["sparse_idx"].shape[1] // batch if batch else 0)
         ck = x["cu_sqlen_kv"]
         eq = x["seq_used_q"] if x["seq_used_q"] is not None else cq[1:] - cq[:-1]
         ek = x["seq_used_kv"] if x["seq_used_kv"] is not None else ck[1:] - ck[:-1]

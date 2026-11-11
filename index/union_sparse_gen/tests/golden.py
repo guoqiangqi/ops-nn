@@ -98,7 +98,7 @@ def build_union_sparse_gen(
     *,
     seq_used_q: torch.Tensor | None = None,
     seq_used_kv: torch.Tensor | None = None,
-    block_y: int = 8,
+    block_y: int = 128,
     union_size: int = 8,
     mask_type: int = 1,
     max_q_seqlen: int = -1,
@@ -110,12 +110,12 @@ def build_union_sparse_gen(
     if sparse_idx.dim() != 3 or sparse_count.shape != sparse_idx.shape[:2]:
         raise ValueError("sparse_idx must be [H,T,K] and sparse_count [H,T]")
     if (
-        block_y not in (4, 8, 16, 128)
-        or union_size not in (8, 16, 32)
+        block_y != 128
+        or union_size != 8
         or mask_type != 1
     ):
         raise ValueError("unsupported block/union/mask_type attributes")
-    if layout_sparse_pattern != 4 or residual_block_mode not in (0, 1):
+    if layout_sparse_pattern != 4 or residual_block_mode != 0 or not is_input_idx_sorted:
         raise ValueError("unsupported sparse layout or residual mode")
     if sparse_idx.shape[2] <= 0:
         raise ValueError("invalid input capacity")
@@ -189,7 +189,7 @@ def build_union_sparse_gen_fast(
     *,
     seq_used_q: torch.Tensor | None = None,
     seq_used_kv: torch.Tensor | None = None,
-    block_y: int = 8,
+    block_y: int = 128,
     union_size: int = 8,
     mask_type: int = 1,
     max_q_seqlen: int = -1,
@@ -207,12 +207,12 @@ def build_union_sparse_gen_fast(
     if sparse_idx.dim() != 3 or sparse_count.shape != sparse_idx.shape[:2]:
         raise ValueError("sparse_idx must be [H,T,K] and sparse_count [H,T]")
     if (
-        block_y not in (4, 8, 16, 128)
-        or union_size not in (8, 16, 32)
+        block_y != 128
+        or union_size != 8
         or mask_type != 1
     ):
         raise ValueError("unsupported block/union/mask_type attributes")
-    if layout_sparse_pattern != 4 or residual_block_mode not in (0, 1):
+    if layout_sparse_pattern != 4 or residual_block_mode != 0 or not is_input_idx_sorted:
         raise ValueError("unsupported sparse layout or residual mode")
     if sparse_idx.shape[2] <= 0:
         raise ValueError("invalid input capacity")

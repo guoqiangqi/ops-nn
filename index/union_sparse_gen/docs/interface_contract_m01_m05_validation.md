@@ -1,5 +1,8 @@
 # M01～M05接口整改与验证
 
+> 本页记录7057d588d的M01～M05历史验收；M06现已接续实施，当前范围/名称以[M06报告](m06_validation.md)为准。
+
+
 基线：`dbb58307b96dadd6d975571d1eb2cecff0677e41`。本轮只实施前五项；[逐项实施清单](review/M01_M05_implementation_checklist.md)逐项给出意图、文件、边界和验收。
 
 ## 实际交付行为

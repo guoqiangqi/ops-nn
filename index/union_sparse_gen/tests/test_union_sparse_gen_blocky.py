@@ -38,8 +38,8 @@ def check(idx, count, cq, ck, *, block_y, union_size, sq=None, sk=None):
     return actual
 
 
-@pytest.mark.parametrize("block_y", [4, 8, 16, 128])
-@pytest.mark.parametrize("union_size", [8, 16, 32])
+@pytest.mark.parametrize("block_y", [128])
+@pytest.mark.parametrize("union_size", [8])
 @pytest.mark.parametrize("optional", ["none", "q", "kv", "both"])
 def test_mixed_effective_lengths(block_y, union_size, optional):
     caps = [union_size + 3, 0, union_size + 1, 5]
@@ -73,8 +73,8 @@ def test_mixed_effective_lengths(block_y, union_size, optional):
     )
 
 
-@pytest.mark.parametrize("block_y", [4, 8, 16, 128])
-@pytest.mark.parametrize("union_size", [8, 16, 32])
+@pytest.mark.parametrize("block_y", [128])
+@pytest.mark.parametrize("union_size", [8])
 @pytest.mark.parametrize("mode", ["full", "partial", "masked", "kv_tail"])
 def test_all_token_lanes_and_causal(block_y, union_size, mode):
     q = union_size
@@ -92,7 +92,7 @@ def test_all_token_lanes_and_causal(block_y, union_size, mode):
     )
 
 
-@pytest.mark.parametrize("block_y", [4, 8, 16, 128])
+@pytest.mark.parametrize("block_y", [128])
 def test_large_kv_int64_offsets(block_y):
     kv = 2147483647
     block = (kv + block_y - 1) // block_y - 1
@@ -102,11 +102,11 @@ def test_large_kv_int64_offsets(block_y):
         torch.tensor([0, 3], dtype=torch.int32),
         torch.tensor([0, kv], dtype=torch.int32),
         block_y=block_y,
-        union_size=32,
+        union_size=8,
     )
 
 
-@pytest.mark.parametrize("block_y", [4, 8, 16, 128])
+@pytest.mark.parametrize("block_y", [128])
 def test_meta_shape(block_y):
     out = torch.ops.cann_ops_nn.union_sparse_gen_launch(
         torch.empty((2, 17, 4), device="meta", dtype=torch.int32),
@@ -117,7 +117,7 @@ def test_meta_shape(block_y):
         None,
         1,
         block_y,
-        16,
+        8,
         1,
         -1,
         -1,
@@ -130,7 +130,7 @@ def test_meta_shape(block_y):
     assert [tuple(x.shape) for x in out] == [(2, 2, 7), (2, 2), (2, 2, 7 * block_y)]
 
 
-@pytest.mark.parametrize("block_y", [0, 1, 32, 64, 127, 256])
+@pytest.mark.parametrize("block_y", [0, 1, 4, 8, 16, 32, 64, 127, 256])
 def test_reject_unsupported_block_y(block_y):
     with pytest.raises(RuntimeError, match="block_y"):
         ops.union_sparse_gen(
@@ -159,5 +159,5 @@ def test_meta_rejects_output_byte_overflow():
             torch.empty((2, 1), device="meta", dtype=torch.int32),
             torch.empty((2,), device="meta", dtype=torch.int32),
             torch.empty((2,), device="meta", dtype=torch.int32),
-            num_q_union_groups=1 << 60,
+            totalq_union_num=1 << 60,
         )

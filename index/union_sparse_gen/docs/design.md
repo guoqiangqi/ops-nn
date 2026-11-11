@@ -1,5 +1,10 @@
 # UnionSparseGen A2/A5 设计
 
+> 当前正式交付限定X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128，G字段为totalqUnionNum / totalq_union_num。
+> 本文保留的Y4、W16/32、membership、无序及补尾算法说明属于内部完整实现/后续能力，本期正式入口拒绝这些组合。
+> 当前接口与可执行示例以[ACLNN](aclnnUnionSparseGen.md)、[Torch](torchapi_union_sparse_gen.md)和[M06验证报告](m06_validation.md)为准。
+
+
 > 文档版本：V2，2026-11-10。对应实现：`29602ee5f1555ee38756362232f01a6206ba7677`。
 > PR：[ops-nn !14010](https://gitcode.com/cann/ops-nn/merge_requests/14010)。
 

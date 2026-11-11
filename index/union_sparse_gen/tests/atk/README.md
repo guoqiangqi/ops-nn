@@ -1,59 +1,87 @@
-# UnionSparseGen ATK 交付件
+# UnionSparseGen 本期ATK交付
 
-本工程以 CPU 独立集合标杆检查三个完整 int32 输出，精度标准为 `equal`：逐元素完全一致，包含 idx 的 -1 padding、mask 的 0 padding 和有符号 bit31。不是浮点容差标准。
+固定交付X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128；G名为totalq_union_num。
+其他属性组合拒绝。旧全量Y/W、无序和补尾结果仅是历史背景，不计入本轮200项通过数。
+精度采用equal：三个完整INT32输出逐位一致，包含idx=-1、mask=0 padding，不用浮点容差。
 
-最新修复结果见 [A5 Y128修复报告](a5_y128_fix_report.md)；两端完整小算子拼接基线见 [Y128重点验证报告](validation_report.md)。
+## 交付文件
 
-当前M01～M03接口使用可选cuQ及整数mask_type=1，见[逐项整改记录](../../docs/review/M01_M05_implementation_checklist.md)。本轮仅迁移接口字段，保留原200项几何/seed和Y/W/排序/尾部组合；M06的规格收口及新200项集合暂缓。历史报告不是本轮新ABI的完整200项设备验收。
-
-## 文件和入口
-
-| 文件 | 用途 |
+|文件|用途|
 |---|---|
-| `union_sparse_gen.yaml` | ATK 输入 schema，注册 generator；输入为真实六路张量及属性，不使用 marker |
-| `gen_atk_union_sparse_gen.py` | 注册 `generator_union_sparse_gen`；冻结前200项，继续增大 `-dt` 时扩展种子/几何 |
-| `atk_union_sparse_gen.json` | 200项精度矩阵，166项 Y128 |
-| `atk_union_sparse_gen_perf.json` | 同一200项性能矩阵 |
-| `atk_union_sparse_gen_mss_a2.json`、`_mss_a5.json` | 每架构每个实际 tilingkey 恰好一项，共5项；确定性和内存共用 |
-| `atk_union_sparse_gen_specs.json` | 人可读的存储/有效长度、模式、seed 清单，由 generator 同源生成 |
-| `executor_union_sparse_gen.py` | CPU 独立 golden、正式 NPU launcher、全 NPU 小算子角色 |
-| `union_sparse_gen_data.py` | 固定 seed 构造输入；所有生成和 H2D 都在计时外 |
-| `npu_small_ops.py` | 全 NPU 等价小算子实现，无 Union 调用、`.cpu()`、`.item()` 或同步 |
-| `scripts/benchmark_union_sparse_gen.py` | 完整链路正反窗 A/B，保存所有组样本、输入输出 SHA、二进制 SHA |
-| `scripts/run_atk.sh` | 生成、精度、确定性、内存、性能入口 |
-| `test_case_design_report.md` | 场景设计、覆盖和性能口径 |
+|union_sparse_gen.yaml|本期输入和属性schema，注册generator_union_sparse_gen|
+|gen_atk_union_sparse_gen.py|稳定200项的唯一配置源；case_id范围[0,200)，不隐式扩展全量属性|
+|atk_union_sparse_gen.json / _perf.json|同一200项精度/性能配置|
+|atk_union_sparse_gen_specs.json|七类shape、实际长度、存储模式和seed清单|
+|atk_union_sparse_gen_mss_a2.json / _mss_a5.json|每个本期可达key一个代表例，均两项|
+|rejected_specs.json|10组拒绝属性，CPU/Fake/ACLNN专项另验，不计入200正例|
+|union_sparse_gen_data.py|输入构造和G/Lmax/U推导；实际非降序前缀、count在[0,K]、padding=-1|
+|executor_union_sparse_gen.py|ATK CPU集合参考、正式融合DUT及NPU小算子角色；case_id稳定绑定|
+|npu_small_ops.py|完整NPU排序压紧和有界dense occupancy两方案；不调用Union或CPU参考|
+|scripts/run_atk.sh|gen/accuracy/determinism/memory/performance入口|
+|scripts/benchmark_union_sparse_gen.py|warmup5/repeat50/3组、正反窗、完整输出与SHA、占用检查|
+|test_case_design_report.md|七类覆盖及内存/性能口径|
 
-ATK可能重排生成的JSON并重编号；`case_id`属性是稳定的矩阵编号，executor按它选择输入构造并校验实际配置的shape/属性一致，不能使用报告行号替代它。
+CPU独立参考位于../golden.py。ATK可重排报告行号，executor以case_id属性选择固定配置，并检查实际shape/属性，
+不能用报告行号代替矩阵编号。generator、executor、数据构造沿用原交付体系，没有第二套同名执行框架。
 
-CPU 标杆位于上一级 `golden.py`，随该算子的 tests 目录一起交付。先加载匹配硬件的 CANN 环境、torch/torch_npu、ATK 及本算子 Torch 扩展和 OPP 包；不依赖 FLA 的框架或 ABI。
+## 200项组成
+
+|类别|数量|矩阵ID|
+|---|---:|---|
+|单请求基础|40|0–39|
+|多请求前缀|32|40–71|
+|固定槽位及等价前缀|32|72–103，16组严格成对|
+|K/count边界|48|104–151|
+|重叠与重复ID|16|152–167|
+|空请求/partial group|16|168–183|
+|资源/长逻辑域|16|184–199|
+
+不通过改变被忽略的max凑数。K覆盖1～1024，count覆盖0及16/32/128/129/256/512附近。
+mode0仍可选择不完整KV末块，causal后全零块仍保留。固定槽位padding不参与，cu存储位置与seqUsed有效长度分开。
+
+## 构建、运行
+
+先按[构建指南](../../docs/model_integration_and_build.md)加载匹配设备的CANN、torch/torch_npu、ATK与新OPP/Torch包，
+设置USM_EXPECTED_VENDOR、ASCEND_CUSTOM_OPP_PATH、LD_LIBRARY_PATH、PYTHONPATH与独立TORCH_EXTENSIONS_DIR。
+普通与SAN包不可混装。无需FLA的框架或ABI。
 
 ```bash
-export PYTHONPATH=/path/to/torch_install:$PYTHONPATH
-export USM_EXPECTED_VENDOR=/path/to/install/vendors/custom_nn_nn
-export ASCEND_CUSTOM_OPP_PATH=$USM_EXPECTED_VENDOR
-export LD_LIBRARY_PATH=$USM_EXPECTED_VENDOR/op_api/lib:$LD_LIBRARY_PATH
-# 参数1 a2/a5，参数2物理卡号。测试前检查卡健康、无其他作业。
-bash scripts/run_atk.sh a2 7 gen
-bash scripts/run_atk.sh a2 7 accuracy
-bash scripts/run_atk.sh a2 7 determinism
-bash scripts/run_atk.sh a2 7 performance
-bash scripts/run_atk.sh a2 7 model
-# 内存检查必须改用同一源码构建的 sanitizer 插桩包及其 Torch 路径/JIT目录。
-bash scripts/run_atk.sh a2 7 memory
+# 参数2为健康空闲物理卡号；以下5仅为示例。
+cd index/union_sparse_gen/tests/atk
+bash scripts/run_atk.sh a2 5 gen
+bash scripts/run_atk.sh a2 5 accuracy
+bash scripts/run_atk.sh a2 5 determinism
+# 同源码SAN包：
+bash scripts/run_atk.sh a2 5 memory
+# 正常包、稳定空卡：
+export USM_DEVICE=5
+bash scripts/run_atk.sh a2 5 performance
 ```
 
-A5 将第一个参数改为 `a5` 并指定健康空卡。确定性默认50次；内存为 memcheck。返回码为0不能单独证明测试通过，须审阅 ATK 汇总、case 结果及 sanitizer 的实际 kernel 检查条目。通过主机 info 日志中的 `plan/key` 或 profiler 的 tilingkey 核实覆盖。
+A5改为a5。gen按YAML注册机制生成200项，冻结交付JSON也可用
+`python gen_atk_union_sparse_gen.py --output-dir /tmp/usg_cases`独立再生并核对。
+退出码0不能单独证明通过，脚本检查ATK总数/精度及实际sanitizer kernel条目；完整身份与结果见[本轮报告](../../docs/m06_validation.md)。
 
-## 性能对照的边界
+## 每key确定性与内存
 
-被测融合路径使用正式 native launcher，metadata 已在 NPU，G/Lmax 由入口既有 CPU 元数据计算。小算子路径的过滤、可见性判断、补尾、去重、并集、membership 和 exactMask 全部在 NPU 上执行，绝不调用 Union。两者只共享输入和输出契约。
+A2：case72固定槽位命中OrderedMerge/key0，case1前缀命中OrderedVector256/key8。
+A5：case72命中WarpMerge/key0，case125命中PackedMembership/key1。
+A5有序输入也可在工作组不足且输出较大时走保留的cooperative Packed路径，不能只凭sorted=true推断key0。
+本期A2的108及membership keys、A5的W16/W32及Radix key不可达，不为命中它们开放范围。
+确定性默认50次，三个完整输出逐次比对；memcheck以同源码SAN包运行，覆盖前缀与空cuQ定位。
 
-分别测排序压紧与有界稠密 occupancy 两种小算子方案（定轴 index_select 取代通用高级索引）；报告按两窗合并中位数选较快的完整链路，并保留两方案原始计时。稠密工作区超过16MiB时不运行稠密方案。A2 使用范围已证明可精确表示的 FP32 编码键排序，A5 使用 int32 排序；范围超限明确报错，不做静默近似。
+## 性能对照边界
 
-常量索引和位掩码查找表在计时外创建；基于实际长度的运行逻辑全部计时。B=1 利用存储形状确定 query 位置，B>1 使用 NPU 前缀和及 searchsorted 定位请求，不读取设备长度回 CPU。SDK 不支持的张量左移已替换为 NPU 常量表索引，禁止接受含 CPU fallback 的计时。
+正式融合与小算子使用相同NPU输入。过滤、实际长度定位、去重、并集、membership及causal mask都由NPU小算子完成，
+不调用Union，不在计时内执行.cpu()/item()/CPU参考。固定槽位的请求起点也在NPU表达式中计算。
+数据生成、H2D、常量表与CPU正确性参考不计时；所有基于实际长度的运行逻辑、中间/输出分配和调度均计时。
 
-每窗 warmup5、repeat50、3组，先融合→小算子，再反向小算子→融合。计时包含中间张量和输出分配、所有小算子调度与执行；数据构造、H2D、CPU 标杆及输出校验不计时。NPU Event 测的是整条调用区间，包含 host 发射空隙；同时保存 wall time，不把它称作单 kernel 时间。正式验收需配套记录设备占用和 PID 身份；共享服务器被外部作业插入的窗口作废保留。
+排序压紧与有界dense occupancy均先比对三个输出。dense超过16MiB时跳过该方案；不执行无关大内存压力。
+A2编码键仅在精确FP32整数范围内排序，A5使用原生int32排序；范围超限拒绝近似。
+按两窗合并样本的中位数选更快的完整小算子链路，不逐窗挑方案或挑快样本；保留两方案所有原始组。
 
-输入为合成数据，不是模型 dump，也不代表 attention 端到端性能；额外 `model` 集合提供10个 Y128 同规模合成用例。
+每窗warmup5/repeat50/3组，先融合→小算子，再反向。保存NPU事件与wall time，事件区间包括Host发射间隙，
+不能称作纯kernel时间。每窗前后检查物理卡PID；发现外部进程立即保留无效窗口并退出，换健康空卡确认。
+输入是合成数据，不是模型dump，不等于attention端到端或整网性能。
 
-最新A5 Y128慢例修复及最终回归结果见 [修复报告](a5_y128_fix_report.md)；历史200项完整拼接基线见 [原验证报告](validation_report.md)。
+历史完整范围的[ATK报告](validation_report.md)与[A5修复](a5_y128_fix_report.md)仅供追溯；当前以M06报告为准。

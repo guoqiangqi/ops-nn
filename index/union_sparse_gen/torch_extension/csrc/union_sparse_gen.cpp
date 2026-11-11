@@ -23,7 +23,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
     const c10::optional<at::Tensor>& cuSqlenKv, const c10::optional<at::Tensor>& seqUsedQ,
     const c10::optional<at::Tensor>& seqUsedKv, int64_t blockX, int64_t blockY, int64_t unionSize, int64_t maskType,
     int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern, bool isInputIdxSorted,
-    int64_t residualBlockMode, int64_t numQUnionGroups, int64_t maxLogicalBlocks)
+    int64_t residualBlockMode, int64_t totalqUnionNum, int64_t maxLogicalBlocks)
 {
     TORCH_CHECK(sparseIdx.device().type() == at::kPrivateUse1, "sparse_idx must be an NPU tensor");
     TORCH_CHECK(sparseCount.device() == sparseIdx.device(), "sparse_count device mismatch");
@@ -37,6 +37,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
     TORCH_CHECK(sparseCount.is_contiguous(), "sparse_count must be contiguous");
     TORCH_CHECK((!cuSqlenQ.has_value() || cuSqlenQ->is_contiguous()), "cu_sqlen_q must be contiguous");
     TORCH_CHECK((!cuSqlenKv.has_value() || cuSqlenKv->is_contiguous()), "cu_sqlen_kv must be contiguous");
+    TORCH_CHECK(blockX == 1 && blockY == 128 && unionSize == 8 && maskType == 1 &&
+                    layoutSparsePattern == 4 && isInputIdxSorted && residualBlockMode == 0,
+                "supported spec: X1/Y128/W8/mask1/layout4/sorted=true/residual0");
     TORCH_CHECK(sparseIdx.dim() == 3 && (unionSize == 8 || unionSize == 16 || unionSize == 32) &&
                     (residualBlockMode == 0 || residualBlockMode == 1) && sparseIdx.size(2) > 0 &&
                     sparseIdx.size(2) <= std::numeric_limits<int64_t>::max() / unionSize - residualBlockMode,
@@ -46,22 +49,22 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
     TORCH_CHECK(blockY > 0 && maxUnionSparseCount <= std::numeric_limits<int64_t>::max() / blockY,
                 "mask shape overflow");
     TORCH_CHECK(
-        sparseIdx.size(0) >= 0 && numQUnionGroups >= 0 &&
-            (sparseIdx.size(0) == 0 || numQUnionGroups <= std::numeric_limits<int64_t>::max() / sparseIdx.size(0) / 4 /
+        sparseIdx.size(0) >= 0 && totalqUnionNum >= 0 &&
+            (sparseIdx.size(0) == 0 || totalqUnionNum <= std::numeric_limits<int64_t>::max() / sparseIdx.size(0) / 4 /
                                                               blockY / std::max<int64_t>(1, maxUnionSparseCount)),
         "output byte size overflow");
-    TORCH_CHECK(numQUnionGroups >= 0 && maxLogicalBlocks > 0 && maxUnionSparseCount > 0,
+    TORCH_CHECK(totalqUnionNum >= 0 && maxLogicalBlocks > 0 && maxUnionSparseCount > 0,
                 "invalid UnionSparseGen scalar attributes");
 
     TORCH_CHECK(maskType == 1, "mask_type supports only 1 (causal)");
     const auto heads = sparseIdx.size(0);
     at::TensorOptions options = at::TensorOptions().dtype(at::kInt).device(sparseIdx.device());
-    at::Tensor unionIdx = at::empty({heads, numQUnionGroups, maxUnionSparseCount}, options);
-    at::Tensor unionCount = at::empty({heads, numQUnionGroups}, options);
-    at::Tensor exactMask = at::empty({heads, numQUnionGroups, maxUnionSparseCount * blockY}, options);
+    at::Tensor unionIdx = at::empty({heads, totalqUnionNum, maxUnionSparseCount}, options);
+    at::Tensor unionCount = at::empty({heads, totalqUnionNum}, options);
+    at::Tensor exactMask = at::empty({heads, totalqUnionNum, maxUnionSparseCount * blockY}, options);
     ACLNN_CMD(aclnnUnionSparseGen, sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockX, blockY,
               unionSize, maskType, maxQSeqlen, maxKvSeqlen, layoutSparsePattern, isInputIdxSorted, residualBlockMode,
-              numQUnionGroups, maxLogicalBlocks, unionIdx, unionCount, exactMask);
+              totalqUnionNum, maxLogicalBlocks, unionIdx, unionCount, exactMask);
     return {unionIdx, unionCount, exactMask};
 }
 

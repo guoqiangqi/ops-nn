@@ -22,7 +22,7 @@
 
 struct Arguments {
     std::array<aclTensor*, 9> tensors{};
-    int64_t x = 1, y = 4, w = 8, maxq = -1, maxkv = -1, layout = 4, residual = 0, groups = 1, logical = 256;
+    int64_t x = 1, y = 128, w = 8, maxq = -1, maxkv = -1, layout = 4, residual = 0, groups = 1, logical = 256;
     int64_t mask = 1;
     bool sorted = true;
     uint64_t bytes = 0;
@@ -30,7 +30,7 @@ struct Arguments {
 };
 
 static const std::array<std::vector<int64_t>, 9> kShapes = {
-    std::vector<int64_t>{1, 8, 16}, {1, 8}, {2}, {2}, {1}, {1}, {1, 1, 128}, {1, 1}, {1, 1, 512}};
+    std::vector<int64_t>{1, 8, 16}, {1, 8}, {2}, {2}, {1}, {1}, {1, 1, 128}, {1, 1}, {1, 1, 16384}};
 
 static aclTensor* Tensor(std::vector<int64_t> dims, aclDataType dtype = ACL_INT32, aclFormat format = ACL_FORMAT_ND)
 {
@@ -113,6 +113,12 @@ int main(int argc, char** argv)
             "format", names[i], ACLNN_ERR_PARAM_INVALID,
             [=](Arguments& a) { a.tensors[i] = Tensor(kShapes[i], ACL_INT32, ACL_FORMAT_FRACTAL_NZ); }, 0, "EZ0017");
     }
+    for (int64_t y : {4, 8, 16})
+        run("unsupportedY", "blockY", ACLNN_ERR_PARAM_INVALID, [=](Arguments& a) { a.y = y; });
+    for (int64_t w : {16, 32})
+        run("unsupportedW", "unionSize", ACLNN_ERR_PARAM_INVALID, [=](Arguments& a) { a.w = w; });
+    run("unsorted", "isInputIdxSorted", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.sorted = false; });
+    run("tailMode", "residualBlockMode", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.residual = 1; });
     run("blockX", "blockX", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.x = 2; });
     run("blockY", "blockY", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.y = 3; });
     run("unionSize", "unionSize", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.w = 4; });
@@ -127,7 +133,7 @@ int main(int argc, char** argv)
     });
     run("layoutSparsePattern", "layoutSparsePattern", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.layout = 0; });
     run("residualBlockMode", "residualBlockMode", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.residual = 2; });
-    run("numQUnionGroups", "numQUnionGroups", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.groups = -1; });
+    run("totalqUnionNum", "totalqUnionNum", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.groups = -1; });
     run("maxLogicalBlocks", "maxLogicalBlocks", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.logical = 0; });
     run("K", "K", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.tensors[0] = Tensor({1, 8, 0}); });
     run("prefixEmpty", "cuSqlenQ", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.tensors[2] = Tensor({0}); });

@@ -1,15 +1,13 @@
 # torch_extension.union_sparse_gen 接口评审
 
-> 接口核对基线：`cdc55d88daee8296612d0e552bfb7ee37052fe0d`。本次升级可选cuQ、max忽略契约及mask_type整数枚举，调用方须同步重编译。
+> 本期接口：M01～M06，X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128，G名为totalq_union_num；调用方须同步重编译。
 
 ## 背景
 
 块稀疏 attention 的前处理需要把相邻 query 选中的 KV 块合并，供后续 attention 共享块级计算；
 同时保留每个 query 的精确选择关系，避免并集把其他 query 选中的 token 错误地开放给本行。
 
-Step 接入已在外部追加当前区域，并提供有序索引；Qwen 接入提供无序的完整块 ID，
-不完整 causal 尾部需要按 query 补入。两者共享“块并集＋逐 token query 位掩码”输出，
-通过输入属性描述差异，不增加模型专用接口。
+本期处理有序显式列表，生成块并集和逐token query位掩码。Step/Qwen均须由适配层按实际语义准备完整的有序显式选择列表；无序与隐式补尾不是本期能力，不可直接传入Qwen原始TopK。
 
 现有实现提供两段式 ACLNN 接口。Torch 扩展负责校验、输出分配及调用
 aclnnUnionSparseGen，使 Python 模型和测试工具能够使用同一实现。
@@ -21,8 +19,8 @@ aclnnUnionSparseGen，使 Python 模型和测试工具能够使用同一实现�
 ## 价值
 
 - 模型可直接得到升序去重的 union_sparse_idx、union_sparse_count 和 exact_mask，
-  无需在 Python 中自行组合过滤、排序、补尾、去重和 mask 生成。
-- 同一个接口通过排序承诺和尾部规则支持 Step／Qwen 输入契约，保持三个输出语义一致。
+  无需在 Python 中自行组合过滤、去重、并集和 mask 生成。
+- 接口使用有序显式列表契约，保持三个输出语义一致。
 - 提供 CPU 长度元数据可用时的公共入口，以及长度已经在 Device 上时的低层入口；
   低层入口不为输出分配引入 Device→Host 长度回读。
 - 便于 ATK 和模型适配代码调用正式 ACLNN 实现，整数输出采用逐位一致的精度标准。
@@ -90,7 +88,7 @@ ops.union_sparse_gen(
     seq_used_kv: Optional[torch.Tensor] = None,
     *,
     block_x: int = 1,
-    block_y: int = 8,
+    block_y: int = 128,
     union_size: int = 8,
     mask_type: int = 1,
     max_q_seqlen: int = -1,
@@ -115,14 +113,14 @@ query 原始块大小为 1，因此输入第二维逐 query token 排列。
 | seq_used_q | CPU Tensor／None | int32/int64 [B]；固定模式必传，值须在[0,T/B]内；前缀模式可覆盖cuQ差分 |
 | seq_used_kv | CPU Tensor／None | int32/int64 [B]；固定模式或无cuKV时必传；只在前缀模式有cuKV时按该容量校验 |
 | block_x | int／1 | 仅支持 1 |
-| block_y | int／8 | 支持 4、8、16、128 |
-| union_size | int／8 | 支持 8、16、32，组不跨请求 |
+| block_y | int／128 | 仅支持128 |
+| union_size | int／8 | 仅支持8，组不跨请求 |
 | mask_type | int／1 | 当前仅1=causal，右下对齐；0和其他值拒绝 |
 | max_q_seqlen | int／-1 | 有Q长度tensor时数值完全忽略，包括-2/0/1；不能替代长度 |
 | max_kv_seqlen | int／-1 | 有KV长度tensor时数值完全忽略，包括-2/0/1；不能替代长度 |
 | layout_sparse_pattern | int／4 | 本轮仅支持 4，即 [KV head,紧密拼接 query,选择槽] |
-| is_input_idx_sorted | bool／True | True 承诺每行有效前缀非降序；False 允许无序；输出始终升序 |
-| residual_block_mode | int／0 | 0 为显式列表，1 为完整可见块列表并按 query 补不完整尾块 |
+| is_input_idx_sorted | bool／True | 仅True；承诺有效前缀非降序，输出升序，False拒绝 |
+| residual_block_mode | int／0 | 仅0显式列表；1拒绝 |
 
 CPU 长度元数据的每个值须在 [0,INT32_MAX] 内，包装层将其转为同设备连续 int32。
 公共入口不接受 NPU 长度来推导输出形状；已有 NPU 长度的调用方使用下面的低层入口。
@@ -167,9 +165,9 @@ U 自动推导，接口没有 max_union_sparse_count 参数。
 | 模式 | 行为 |
 | :--- | :--- |
 | residual=0 | 仅显式选择；有效 KV 逻辑域内的块即使 causal mask 全零也保留 |
-| residual=1 | 显式列表只采用完整可见块；V>0 且 V%Y!=0 时加入块 V//Y，携带该 query 的 membership |
+| 其他属性组合 | 明确拒绝，留到后续交付 |
 
-补尾不覆盖已选块。count=0 仍可能补尾；恰好完整的末块不会自动补入。
+本期不自动补尾；count=0的query不选择任何块。末块只有显式列表选中时才参与并集。
 负 ID／超逻辑域 ID 被忽略，重复项合并；有效前缀外内容不参与计算。
 实现兼容 count<0 按 0、count>K 按 K，正常调用仍应提供准确的 [0,K] 长度。
 完整数学定义见[ACLNN 功能说明](aclnnUnionSparseGen.md)。
@@ -183,16 +181,16 @@ U 自动推导，接口没有 max_union_sparse_count 参数。
 torch.ops.cann_ops_nn.union_sparse_gen_launch(
     sparse_idx, sparse_count, cu_sqlen_q=None,
     cu_sqlen_kv=None, seq_used_q=None, seq_used_kv=None,
-    block_x=1, block_y=8, union_size=8, mask_type=1,
+    block_x=1, block_y=128, union_size=8, mask_type=1,
     max_q_seqlen=-1, max_kv_seqlen=-1, layout_sparse_pattern=4,
     is_input_idx_sorted=True, residual_block_mode=0,
-    num_q_union_groups=0, max_logical_blocks=1,
+    totalq_union_num=0, max_logical_blocks=1,
 ) -> (Tensor, Tensor, Tensor)
 ```
 
 - 六个非空 tensor 均须为同一 NPU 上的 int32。sparse_idx、sparse_count、
   cu_sqlen_q/cu_sqlen_kv 要求连续；长度输入统一准备为连续 tensor 可减少额外搬运。
-- num_q_union_groups 必须传实际 G，max_logical_blocks 必须传实际 Lmax；
+- totalq_union_num 必须传实际 G，max_logical_blocks 必须传实际 Lmax；
   schema 的默认 0/1 不是非空输入的自动推导方式。
 - G/Lmax 从调用方已有 CPU 元数据生成；不通过 .cpu()/.item() 回读 NPU 长度。
   低层不会验证 Device 长度内容与提示完全一致，责任由调用方承担。
@@ -207,70 +205,30 @@ torch.ops.cann_ops_nn.union_sparse_gen_launch(
 
 ## 调用示例
 
-### 无序输入、Y4、自动补尾
-
-Qb=3、KVb=11，三行显式选择为 [1,0]、[0]、[1,0]。
-块 0 属于三行，块 1 属于 query0/query2；块 2 是三行各自的不完整 causal 尾块。
-G=1、Lmax=3、U=3。
+### 前缀存储、有序显式列表
 
 ```python
 import torch
 import torch_npu
 import cann_ops_nn_custom as ops
-
-device = "npu:0"
-idx = torch.tensor(
-    [[[1, 0], [0, -1], [1, 0]]], dtype=torch.int32, device=device
-)
-count = torch.tensor([[2, 1, 2]], dtype=torch.int32, device=device)
-cu_q = torch.tensor([0, 3], dtype=torch.int32)       # CPU
-used_kv = torch.tensor([11], dtype=torch.int32)     # CPU
-
-union_idx, union_count, mask = ops.union_sparse_gen(
-    idx, count, cu_q, seq_used_kv=used_kv,
-    block_y=4, is_input_idx_sorted=False, residual_block_mode=1,
-)
-assert union_idx.cpu().tolist() == [[[0, 1, 2]]]
-assert union_count.cpu().tolist() == [[3]]
-assert mask.cpu().tolist() == [[[
-    7, 7, 7, 7,     # 块 0：query0/1/2
-    5, 5, 5, 5,     # 块 1：query0/2
-    7, 6, 4, 0,     # 块 2：token8/9/10/11 的 causal 可见位
-]]]
-```
-
-示例中的 .cpu() 仅用于验证结果，不属于性能计时。
-完整安装时将 import 改为 `import cann_ops_nn as ops`。
-
-### 已有 NPU 长度的低层调用
-
-复用上例 idx/count；调用方已知 Qb=3、KVb=11，所以 G=1、Lmax=3：
-
-```python
-cu_q_npu = cu_q.to(device=device, dtype=torch.int32).contiguous()
-used_kv_npu = used_kv.to(device=device, dtype=torch.int32).contiguous()
-
-low_idx, low_count, low_mask = torch.ops.cann_ops_nn.union_sparse_gen_launch(
-    idx, count, cu_q_npu, None, None, used_kv_npu,
-    1, 4, 8, 1, -1, -1, 4, False, 1,
-    1, 3,  # G, Lmax
-)
-assert torch.equal(low_idx, union_idx)
-assert torch.equal(low_count, union_count)
-assert torch.equal(low_mask, mask)
+idx = torch.tensor([[[0,2],[0,-1],[1,2]]],dtype=torch.int32,device="npu:0")
+count = torch.tensor([[2,1,2]],dtype=torch.int32,device="npu:0")
+cuq = torch.tensor([0,3],dtype=torch.int32)
+cukv = torch.tensor([0,259],dtype=torch.int32)
+union_idx, union_count, exact_mask = ops.union_sparse_gen(idx,count,cuq,cukv)
+# G1/Lmax3/U3；idx=[0,1,2]，count=3。
+# mask块0全3，块1全4，块2为[5,4,4,0,...,0]。
 ```
 
 ## 模型接入和迁移
 
 | 接入 | 输入准备 | Union 参数 |
 | :--- | :--- | :--- |
-| Step | 保留外部追加当前区域；确认追加后的有效前缀有序 | is_input_idx_sorted=True，residual_block_mode=0 |
-| Qwen | 只提取完整块 ID，提供真实逐行 count；不能混入 compact buffer 后部 token ID | block_y=4，is_input_idx_sorted=False，residual_block_mode=1 |
+| 有序显式列表 | 提供完整有效前缀与实际长度；组不跨请求 | 默认属性即本期集合 |
+| 原始Qwen Y4/无序/隐式尾部 | 不可直接接入，本期明确拒绝 | 后续规格交付后再联调 |
 
-使用原始请求边界分组，不能把每个 query 伪装成独立请求。
-向下游 Union 版 GBSA 传递同一组 idx/count/exact_mask；尾部已由 Union 处理，下游 residual=0。
-A5 固定消费者版本和 mask_mode=3 等参数，详情见[模型接入指南](model_integration_and_build.md)。
-A2 前处理验证不等于 A2 下游 attention 联调通过。
+使用原始请求边界，不将每个query伪装成独立请求。A2前处理不等于下游attention验收，
+本轮未新增GBSA端到端结论。低层G改为totalq_union_num，旧关键字不保留别名。
 
 旧 ACLNN／Torch 调用方须同步重新编译、改签名，移除手动容量参数；
 不保留旧符号别名，不将旧位置参数直接传给新接口。
@@ -281,7 +239,7 @@ A2 前处理验证不等于 A2 下游 attention 联调通过。
 先安装匹配设备的算子包，再构建／安装 Torch wheel，避免不同 Torch ABI 或 SoC 共用产物。
 
 本轮文档补充只描述现有实现，不新增接口和 kernel 改动。评审需重点确认：
-长度优先级、右下对齐 causal、mode1 完整块筛选与按 query 补尾、位掩码极性、G/Lmax 的调用方责任。
+长度优先级、右下对齐causal、显式列表规则、位掩码极性及G/Lmax的调用方责任。
 
 文档格式参考用户提供的 GBSA Torch 接口评审结构及
 [GBSA Torch 文档链接](https://gitcode.com/Anthony0331/ops-transformer/blob/personal%2Fwjc%2Fgeneric_block_sparse_attention_torch_extension/torch_extension/cann_ops_transformer/docs/zh/generic_block_sparse_attention.md)。
@@ -304,5 +262,5 @@ fixed = ops.union_sparse_gen(
 # 三个输出应与cuQ=[0,16,32]、同一组seqUsed的调用逐位一致；G=1+2=3。
 ```
 
-本轮未实施M06的规格收口：保留Y4/8/16/128、W8/16/32及既有排序/尾部模式，block_y默认8，G仍名为num_q_union_groups。
+M06已收口为X1/Y128/W8/mask1/layout4/有序/mode0；默认block_y=128，低层G名为totalq_union_num，公式不变。
 评审附件：[接口表Excel](review/UnionSparseGen_算子接口评审表.xlsx)、[ACLNN内部实现说明](review/aclnnUnionSparseGen_implementation_internal.md)。内部材料独立于对外API文档，合入/正式发布前按仓库规范清理。
