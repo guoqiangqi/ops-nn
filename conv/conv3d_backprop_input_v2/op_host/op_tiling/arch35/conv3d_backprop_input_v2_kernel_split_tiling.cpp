@@ -32,6 +32,24 @@ namespace {
 constexpr uint32_t KERNEL_SPLIT_HW = 1;
 constexpr uint32_t KERNEL_SPLIT_H = 2;
 constexpr uint32_t CV_FUSE_COUT1_LIMIT = 2;
+
+uint32_t GcdU32(uint32_t a, uint32_t b)
+{
+    while (b != 0U) {
+        uint32_t t = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
+uint32_t LcmU32(uint32_t a, uint32_t b)
+{
+    if (a == 0U || b == 0U) {
+        return 0U;
+    }
+    return a / GcdU32(a, b) * b;
+}
 } // namespace
 
 namespace Ops {
@@ -866,6 +884,47 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         uint64_t mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
         uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
         uint64_t totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+
+        // KernelSplit(SPLIT_HW) 下 cube 侧总块数不足核数时, 核间并行度不足导致 cube 利用率≈块数/核数较低。
+        // 通过细分 M/N 基本块提升并行度: M方向按 splitWi 与 m0 的公倍数(LCM)缩小保证子窗输出重排完整,
+        // N方向按 n0 缩小。仅命中 totalCnt<coreNum 的用例, 分核充分的场景不进入, 不改变其它用例行为。
+        // 仅当cube侧是真正瓶颈(核间并行度不足)时才扩核。1x1 kernel无vector transpose必然安全;
+        // kernel>1且cout较大(如1280)时走vector/workspace路径,扩核收益被AIV掩盖且会扰动tiling, 不处理。
+        if (kernelSplitMode_ == KERNEL_SPLIT_HW && totalCnt < static_cast<uint64_t>(coreNum_) &&
+            runInfo_.dedx_w > 0 && runInfo_.stride_w > 0 &&
+            (kernelSplitPara_.maxSplitKw == 1U || runInfo_.dedy_cout_g <= BASIC_BLOCK_SIZE_512)) {
+            const uint32_t splitWi = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_w),
+                                                        static_cast<uint32_t>(runInfo_.stride_w));
+            const uint64_t targetMNCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(coreNum_), batchDepth * groupCnt);
+            const uint32_t m0 = static_cast<uint32_t>(tilingRunInfo_.m0);
+            const uint32_t n0 = static_cast<uint32_t>(tilingRunInfo_.n0);
+            // M方向: 保证 baseM 同时是 splitWi 与 m0 的倍数, 以 LCM 为步进递减(仅当 baseM 有下调空间, 绝不增大 baseM)
+            const uint32_t stepM = std::max(LcmU32(splitWi, m0), m0);
+            if (l0Params.baseM > stepM) {
+                uint32_t alignedBaseM = static_cast<uint32_t>((l0Params.baseM / stepM) * stepM);
+                alignedBaseM = std::max(alignedBaseM, stepM);
+                l0Params.baseM = alignedBaseM;
+                mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
+                totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+                while (mCnt * nCnt < targetMNCnt && l0Params.baseM > stepM) {
+                    l0Params.baseM -= stepM;
+                    mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi,
+                                              static_cast<uint64_t>(l0Params.baseM));
+                    totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+                }
+            }
+            // N方向: 按 n0 步进缩小, 提高 nCnt
+            uint32_t alignedBaseN = static_cast<uint32_t>((l0Params.baseN / n0) * n0);
+            alignedBaseN = std::max(alignedBaseN, n0);
+            l0Params.baseN = alignedBaseN;
+            nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
+            totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+            while (mCnt * nCnt < targetMNCnt && l0Params.baseN > n0) {
+                l0Params.baseN -= n0;
+                nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
+                totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+            }
+        }
 
         if ((totalCnt <= static_cast<uint64_t>(coreNum_)) || nCnt % coreNum_ == 0U || coreNum_ % nCnt == 0U ||
             (kernelDHW == 1 && l0Params.baseN > BASIC_BLOCK_SIZE_256) ||
