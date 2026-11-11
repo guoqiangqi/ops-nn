@@ -82,6 +82,7 @@
 - gradients与outputs的shape必须完全一致（不支持广播），shape不一致时返回错误。
 - Ascend 950系列产品的GEIR通路支持0-8维，0维表示标量；支持含零长度维度的空Tensor。
 - ACLNN通路支持1-8维，数据类型支持FLOAT、FLOAT16、BFLOAT16、INT32、INT8，具体产品范围参见接口文档。
+- Ascend 950系列产品上，BFLOAT16的outputs为负非正规数时，分支判断按零处理，与TensorFlow保持一致；负最小正规数仍走负分支。
 - 确定性计算：SeluGrad默认确定性实现。
 
 ## 调用说明

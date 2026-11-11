@@ -75,7 +75,7 @@ __aicore__ inline void SeluGradSelectFp32(const LocalTensor<float>& yFp32, const
     Select(yFp32, selMask, branchB, branchA, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 }
 
-// TensorFlow 对 half/bfloat16 直接在输入 dtype 上计算，并以 outputs < 0 选择负分支。
+// TensorFlow 对 half/bfloat16 直接在输入 dtype 上计算。
 template <typename T>
 __aicore__ inline void SeluGradSelectTfNative(const LocalTensor<T>& y, const LocalTensor<T>& grad,
                                               const LocalTensor<T>& out, const LocalTensor<T>& branchA,
@@ -84,7 +84,13 @@ __aicore__ inline void SeluGradSelectTfNative(const LocalTensor<T>& y, const Loc
 {
     const T scale = static_cast<T>(SCALE_F);
     const T scaleAlphaProduct = static_cast<T>(SCALE_ALPHA_PRODUCT_F);
-    CompareScalar(selMask, out, static_cast<T>(0.0f), CMPMODE::LT, n);
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        // Match TensorFlow's zero-side selection for BF16 negative subnormals.
+        const T negativeMinNormal = static_cast<T>(-0x1p-126f);
+        CompareScalar(selMask, out, negativeMinNormal, CMPMODE::LE, n);
+    } else {
+        CompareScalar(selMask, out, static_cast<T>(0.0f), CMPMODE::LT, n);
+    }
     Muls(branchA, grad, scale, n);
     Adds(tmp, out, scaleAlphaProduct, n);
     Mul(branchB, grad, tmp, n);
