@@ -161,12 +161,15 @@ aclnnStatus aclnnIndex(
       <td>传入的self是空指针。</td>
       </tr>
       <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>self和out的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
       <td>self和out的数据类型不一致。</td>
+      </tr>
+      <tr>
+      <td>self和out均非空，且indices列表为空或其中所有tensor均为空。</td>
       </tr>
     </tbody>
     </table>
@@ -220,6 +223,7 @@ aclnnStatus aclnnIndex(
   - aclnnIndex默认确定性实现。
 - self非0维Tensor时，indices中tensor的个数需要小于等于self的维度数，self为0维Tensor时，indices中只能有1个tensor。
 - indices中的各个tensor中的值不能超过self中对应维度的大小，否则会产生不可预知行为，如地址越界。
+- 当self和out均非空时，indices中必须至少包含一个非空tensor；否则第一段接口返回ACLNN_ERR_PARAM_INVALID。
 <!-- npu="950" id9 -->
 - <term>Ascend 950PR&950DT系列产品</term>：indices各tensor之间shape需相同或满足broadcast关系。
 <!-- end id9 -->

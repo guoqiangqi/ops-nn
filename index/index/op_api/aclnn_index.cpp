@@ -161,6 +161,17 @@ static bool CheckFormat(const aclTensor* self, const aclTensorList* indices, con
     return true;
 }
 
+static bool CheckIndicesNotAllEmpty(const aclTensorList* indices)
+{
+    for (size_t i = 0; i < indices->Size(); i++) {
+        if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
+            return true;
+        }
+    }
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices must contain a non-empty tensor when self and out are non-empty.");
+    return false;
+}
+
 static void CheckShape(const aclTensor* self, const aclTensorList* indices)
 {
     // 索引个数不能大于self维度数量
@@ -547,6 +558,8 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor* self, const aclTensorLis
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
+
+    CHECK_RET(CheckIndicesNotAllEmpty(indices), ACLNN_ERR_PARAM_INVALID);
 
     auto b4curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (b4curArch == NpuArch::DAV_2201) {
