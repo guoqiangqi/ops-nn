@@ -573,7 +573,7 @@ TEST_F(l2_add_rms_norm_quant_test, ascend910B_gamma_shape_mismatch)
     auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({32}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto tensor_desc_s1 = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tensor_desc_s1 = TensorDesc({32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -594,7 +594,7 @@ TEST_F(l2_add_rms_norm_quant_test, ascend910B_gamma_rank_exceeds_x1)
     auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({2, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto tensor_desc_s1 = TensorDesc({128}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tensor_desc_s1 = TensorDesc({2, 64}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
     auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -683,8 +683,8 @@ TEST_F(l2_add_rms_norm_quant_test, ascend910B_zero_points1_shape_mismatch)
     auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnAddRmsNormQuant,
-                        INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1,
-                              (aclTensor*)nullptr, tensor_desc_zp1, (aclTensor*)nullptr, -1, 1e-5, true),
+                        INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1, (aclTensor*)nullptr,
+                              tensor_desc_zp1, (aclTensor*)nullptr, -1, 1e-5, true),
                         OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x));
 
     uint64_t workspace_size = 0;

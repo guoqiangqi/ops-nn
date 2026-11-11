@@ -270,8 +270,8 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
     //    非法 shape 会静默放行或触发 561000/561103；RegBase（A5）由 arch35 tiling
     //    的 CheckMainInputShapes/CheckShapeBC 校验，保持原行为不变）
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        CHECK_RET(CheckShapeRelation(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
-                                     zeroPoints2Optional, y1Out, y2Out, xOut),
+        CHECK_RET(CheckShapeRelation(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
+                                     y1Out, y2Out, xOut),
                   ACLNN_ERR_PARAM_INVALID);
     }
 
