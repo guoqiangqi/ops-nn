@@ -23,13 +23,60 @@
 namespace ops {
 
 static constexpr int64_t IDX_0 = 0;
+static constexpr size_t MAX_DIM_NUM = 8; // README 约束:张量最高支持 8 维
+
+// bias 与 x 左补前导 1 维对齐后逐维相等(与 Tiling 门 ShapesEqualAfterLeadingOneAlign 同语义)。
+// 动态描述符兼容: -1(ge::UNKNOWN_DIM,未知维)为非具体维,任一侧为负值的维跳过逐维比较,
+// 防误拒动态 shape 合法用例;未知 rank({-2})时维数不可静态得知,关系校验交由 Tiling 门在具体
+// shape 上执行。
+static bool BiasShapeAlignsWithX(const gert::Shape& xShape, const gert::Shape& biasShape)
+{
+    if (Ops::Base::IsUnknownRank(xShape) || Ops::Base::IsUnknownRank(biasShape)) {
+        return true;
+    }
+    const size_t xDimNum = xShape.GetDimNum();
+    const size_t biasDimNum = biasShape.GetDimNum();
+    const size_t maxDimNum = (xDimNum > biasDimNum) ? xDimNum : biasDimNum;
+    for (size_t i = 0; i < maxDimNum; ++i) {
+        const int64_t xDim = (i + xDimNum < maxDimNum) ? 1 : xShape.GetDim(i - (maxDimNum - xDimNum));
+        const int64_t biasDim = (i + biasDimNum < maxDimNum) ? 1 : biasShape.GetDim(i - (maxDimNum - biasDimNum));
+        if ((xDim < 0) || (biasDim < 0)) {
+            continue; // 非具体维(-1): 该维不参与静态比较
+        }
+        if (xDim != biasDim) {
+            return false;
+        }
+    }
+    return true;
+}
 
 static ge::graphStatus InferShape4FusedBiasLeakyRelu(gert::InferShapeContext* context)
 {
     const gert::Shape* inputShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    const gert::Shape* biasShape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, biasShape);
     gert::Shape* outputShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+
+    OP_CHECK_IF(inputShape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(inputShape->GetDimNum()).c_str(),
+                    ("The dim num of x must be less than or equal to " + std::to_string(MAX_DIM_NUM)).c_str()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(biasShape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "bias", std::to_string(biasShape->GetDimNum()).c_str(),
+                    ("The dim num of bias must be less than or equal to " + std::to_string(MAX_DIM_NUM)).c_str()),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(!BiasShapeAlignsWithX(*inputShape, *biasShape),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "x and bias",
+                    (Ops::Base::ToString(*inputShape) + " and " + Ops::Base::ToString(*biasShape)).c_str(),
+                    "bias shape must be identical to x shape after left-padding leading 1 dims"),
+                return ge::GRAPH_FAILED);
+
     *outputShape = *inputShape;
     OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*outputShape).c_str());
     return ge::GRAPH_SUCCESS;

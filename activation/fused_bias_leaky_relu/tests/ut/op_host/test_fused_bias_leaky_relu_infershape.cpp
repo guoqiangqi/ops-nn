@@ -163,3 +163,172 @@ TEST_F(FusedBiasLeakyReluInferShapeTest, ascend950_test)
     op.UpdateInputDesc("bias", tensor_bias);
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 }
+
+// FR-001: x 维数超上限(9 维 > 8),Host 推理门应拒绝(README 约束第 5 条)
+TEST_F(FusedBiasLeakyReluInferShapeTest, infershape_x_dim_num_exceed_max_rejected)
+{
+    ge::op::FusedBiasLeakyRelu op;
+    ge::TensorDesc tensor_x;
+    ge::Shape shape({1, 1, 1, 1, 1, 1, 1, 1, 1});
+    tensor_x.SetDataType(ge::DT_FLOAT);
+    tensor_x.SetShape(shape);
+    tensor_x.SetOriginShape(shape);
+
+    ge::TensorDesc tensor_bias;
+    tensor_bias.SetDataType(ge::DT_FLOAT);
+    tensor_bias.SetShape(shape);
+    tensor_bias.SetOriginShape(shape);
+
+    op.UpdateInputDesc("x", tensor_x);
+    op.UpdateInputDesc("bias", tensor_bias);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+// FR-001: bias 维数超上限(9 维 > 8),Host 推理门应拒绝
+TEST_F(FusedBiasLeakyReluInferShapeTest, infershape_bias_dim_num_exceed_max_rejected)
+{
+    ge::op::FusedBiasLeakyRelu op;
+    ge::TensorDesc tensor_x;
+    ge::Shape shapeX({2, 3});
+    tensor_x.SetDataType(ge::DT_FLOAT);
+    tensor_x.SetShape(shapeX);
+    tensor_x.SetOriginShape(shapeX);
+
+    ge::TensorDesc tensor_bias;
+    ge::Shape shapeBias({1, 1, 1, 1, 1, 1, 1, 2, 3});
+    tensor_bias.SetDataType(ge::DT_FLOAT);
+    tensor_bias.SetShape(shapeBias);
+    tensor_bias.SetOriginShape(shapeBias);
+
+    op.UpdateInputDesc("x", tensor_x);
+    op.UpdateInputDesc("bias", tensor_bias);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+// FR-002: bias 与 x 左补前导 1 维对齐后逐维不等(x=[2,3]/bias=[2,1]),应拒绝
+TEST_F(FusedBiasLeakyReluInferShapeTest, infershape_bias_shape_mismatch_rejected)
+{
+    ge::op::FusedBiasLeakyRelu op;
+    ge::TensorDesc tensor_x;
+    ge::Shape shapeX({2, 3});
+    tensor_x.SetDataType(ge::DT_FLOAT);
+    tensor_x.SetShape(shapeX);
+    tensor_x.SetOriginShape(shapeX);
+
+    ge::TensorDesc tensor_bias;
+    ge::Shape shapeBias({2, 1});
+    tensor_bias.SetDataType(ge::DT_FLOAT);
+    tensor_bias.SetShape(shapeBias);
+    tensor_bias.SetOriginShape(shapeBias);
+
+    op.UpdateInputDesc("x", tensor_x);
+    op.UpdateInputDesc("bias", tensor_bias);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+// FR-002(前导 1 维合法面): x=[4,5]/bias=[1,4,5],对齐后逐维相等,应放行
+TEST_F(FusedBiasLeakyReluInferShapeTest, infershape_bias_leading_one_padded_accepted)
+{
+    ge::op::FusedBiasLeakyRelu op;
+    ge::TensorDesc tensor_x;
+    ge::Shape shapeX({4, 5});
+    tensor_x.SetDataType(ge::DT_FLOAT);
+    tensor_x.SetShape(shapeX);
+    tensor_x.SetOriginShape(shapeX);
+
+    ge::TensorDesc tensor_bias;
+    ge::Shape shapeBias({1, 4, 5});
+    tensor_bias.SetDataType(ge::DT_FLOAT);
+    tensor_bias.SetShape(shapeBias);
+    tensor_bias.SetOriginShape(shapeBias);
+
+    op.UpdateInputDesc("x", tensor_x);
+    op.UpdateInputDesc("bias", tensor_bias);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    auto output_y_desc = op.GetOutputDesc(0);
+    std::vector<int64_t> expected_y_shape = {4, 5};
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
+}
+
+// FR-002 动态描述符兼容(README 第 7 条): x/bias 均为 [-1,-1](未知维),应放行
+TEST_F(FusedBiasLeakyReluInferShapeTest, infershape_dynamic_unknown_dim_accepted)
+{
+    ge::op::FusedBiasLeakyRelu op;
+    ge::TensorDesc tensor_x;
+    ge::Shape shape({-1, -1});
+    tensor_x.SetDataType(ge::DT_FLOAT);
+    tensor_x.SetShape(shape);
+    tensor_x.SetOriginShape(shape);
+
+    ge::TensorDesc tensor_bias;
+    tensor_bias.SetDataType(ge::DT_FLOAT);
+    tensor_bias.SetShape(shape);
+    tensor_bias.SetOriginShape(shape);
+
+    op.UpdateInputDesc("x", tensor_x);
+    op.UpdateInputDesc("bias", tensor_bias);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
+
+// FR-002 动态描述符兼容(README 第 7 条): x/bias 均为 [-2](未知 rank),应放行
+TEST_F(FusedBiasLeakyReluInferShapeTest, infershape_dynamic_unknown_rank_accepted)
+{
+    ge::op::FusedBiasLeakyRelu op;
+    ge::TensorDesc tensor_x;
+    ge::Shape shape({-2});
+    tensor_x.SetDataType(ge::DT_FLOAT);
+    tensor_x.SetShape(shape);
+    tensor_x.SetOriginShape(shape);
+
+    ge::TensorDesc tensor_bias;
+    tensor_bias.SetDataType(ge::DT_FLOAT);
+    tensor_bias.SetShape(shape);
+    tensor_bias.SetOriginShape(shape);
+
+    op.UpdateInputDesc("x", tensor_x);
+    op.UpdateInputDesc("bias", tensor_bias);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
+
+// FR-002 动态 rank 与具体 shape 混布: x=[-2](rank 未知)/bias=[2,3],不可静态
+// 判非法,应放行(具体校验由 Tiling 门在运行期具体 shape 上执行)
+TEST_F(FusedBiasLeakyReluInferShapeTest, infershape_unknown_rank_with_concrete_bias_accepted)
+{
+    ge::op::FusedBiasLeakyRelu op;
+    ge::TensorDesc tensor_x;
+    ge::Shape shapeX({-2});
+    tensor_x.SetDataType(ge::DT_FLOAT);
+    tensor_x.SetShape(shapeX);
+    tensor_x.SetOriginShape(shapeX);
+
+    ge::TensorDesc tensor_bias;
+    ge::Shape shapeBias({2, 3});
+    tensor_bias.SetDataType(ge::DT_FLOAT);
+    tensor_bias.SetShape(shapeBias);
+    tensor_bias.SetOriginShape(shapeBias);
+
+    op.UpdateInputDesc("x", tensor_x);
+    op.UpdateInputDesc("bias", tensor_bias);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
+
+// FR-002 部分动态: x=[2,-1]/bias=[2,-1],具体维相等+动态维跳过,应放行
+TEST_F(FusedBiasLeakyReluInferShapeTest, infershape_partial_dynamic_dim_accepted)
+{
+    ge::op::FusedBiasLeakyRelu op;
+    ge::TensorDesc tensor_x;
+    ge::Shape shape({2, -1});
+    tensor_x.SetDataType(ge::DT_FLOAT);
+    tensor_x.SetShape(shape);
+    tensor_x.SetOriginShape(shape);
+
+    ge::TensorDesc tensor_bias;
+    tensor_bias.SetDataType(ge::DT_FLOAT);
+    tensor_bias.SetShape(shape);
+    tensor_bias.SetOriginShape(shape);
+
+    op.UpdateInputDesc("x", tensor_x);
+    op.UpdateInputDesc("bias", tensor_bias);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
