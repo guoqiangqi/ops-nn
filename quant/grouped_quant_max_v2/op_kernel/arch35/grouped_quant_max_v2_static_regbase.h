@@ -86,6 +86,11 @@ private:
     int64_t groupStride_ = 0;
     int64_t dim1_ = 0;
     uint16_t VL_ = 0;
+    // S-3: hoisted per-tile invariants — the tiling flag is read once instead
+    // of per tile, and full-tile copies reuse prebuilt descriptor params.
+    bool hasGroupList_ = false;
+    DataCopyExtParams fullInParams_;
+    DataCopyExtParams fullOutParams_;
     int64_t totalCoreNum_;
     int64_t ubFactor_;
     int64_t actualCoreNum_;
@@ -107,6 +112,8 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Init(GM_
     dim1_ = tilingData_->dim1;
     totalCoreNum_ = tilingData_->totalCoreNum;
     ubFactor_ = tilingData_->ubFactor;
+    fullInParams_ = DataCopyExtParams{1, static_cast<uint32_t>(ubFactor_ * sizeof(T)), 0, 0, 0};
+    fullOutParams_ = DataCopyExtParams{1, static_cast<uint32_t>(ubFactor_ * sizeof(U)), 0, 0, 0};
     actualCoreNum_ = tilingData_->actualCoreNum;
     blockTailCoreNum_ = tilingData_->blockTailCoreNum;
     blockFactor_ = tilingData_->blockFactor;
@@ -115,7 +122,8 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Init(GM_
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
     scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale));
-    if (tilingData_->hasGroupList) {
+    hasGroupList_ = tilingData_->hasGroupList;
+    if (hasGroupList_) {
         groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList));
     }
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
@@ -142,7 +150,7 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Init(GM_
     DataCopyPad(scaleLocal, scaleGm_[0], scaleCopyParams, {false, 0, 0, 0});
 
     DataCopyExtParams groupListCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(int64_t)), 0, 0, 0};
-    if (tilingData_->hasGroupList) {
+    if (hasGroupList_) {
         DataCopyPad(groupListLocal, groupListGm_[0], groupListCopyParams, {false, 0, 0, 0});
     } else {
         groupListLocal.SetValue(0, tilingData_->dim1 == 0 ? 0 :
@@ -207,13 +215,16 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Process(
         }
         lastGroup = (low == numGroups_) ? -1 : low;
     }
+    // T-4: group boundaries are cumulative, so the next group's start is this
+    // group's end — carry it instead of a second scalar GetValue per group.
+    int64_t groupStart = (firstGroup == 0) ? 0 : groupListLocal.GetValue(firstGroup - 1) * dim1_;
     for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
         int64_t g = groupStep;
-        int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
         int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
         int64_t segStart = (coreStart > groupStart) ? coreStart : groupStart;
         int64_t segEnd = (coreEnd < groupEnd) ? coreEnd : groupEnd;
         int64_t segLen = segEnd - segStart;
+        groupStart = groupEnd;
 
         if (segLen <= 0) {
             continue;
@@ -271,8 +282,11 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::CopyInX(
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
-    if (!tilingData_->hasGroupList && xLen % alignElements == 0 && xInOffset % alignElements == 0) {
+    if (!hasGroupList_ && xLen % alignElements == 0 && xInOffset % alignElements == 0) {
         DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
+    } else if (xLen == ubFactor_) {
+        DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+        DataCopyPad<T>(xLocal, xGm_[xInOffset], fullInParams_, padParams);
     } else {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(xLen * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
@@ -300,8 +314,12 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen, int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(yLen * sizeof(U)), 0, 0, 0};
-    DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
+    if (yLen == ubFactor_) {
+        DataCopyPad(yGm_[yOutOffset], outLocal, fullOutParams_);
+    } else {
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(yLen * sizeof(U)), 0, 0, 0};
+        DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
+    }
     outQueueY_.FreeTensor(outLocal);
 }
 
@@ -313,9 +331,10 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::MergeAma
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-    DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
-                                 static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
-    DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
+    // D-2: coreGroupMaxGm_ is a dense [core][group] matrix, so one contiguous
+    // copy replaces actualCoreNum_ descriptors (the descriptor count, not the
+    // byte count, was the cost). groupStride_ is 8-float aligned.
+    DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
