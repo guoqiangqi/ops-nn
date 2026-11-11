@@ -10,5 +10,5 @@ For the interface descriptions, see [aclnnBatchNormBackward](docs/aclnnBatchNorm
 
 | Invocation Method | Sample Code | Description |
 | --- | --- | --- |
-| aclnn invocation | [test_aclnn_batch_norm_backward.cpp](./examples/test_aclnn_batch_norm_backward.cpp) | Invokes the batch_norm_grad_v3 operator through the [aclnnBatchNormBackward](./docs/aclnnBatchNormBackward_en.md) APIs |
-| aclnn invocation | [test_aclnn_fast_batch_norm_backward.cpp](./examples/arch22/test_aclnn_fast_batch_norm_backward.cpp) | Invokes the batch_norm_grad_v3 operator through the [aclnnFastBatchNormBackward](./docs/aclnnFastBatchNormBackward_en.md) APIs |
+| aclnn invocation | [test\_aclnn\_batch\_norm\_backward](./examples/test_aclnn_batch_norm_backward.cpp) | Invokes the batch_norm_grad_v3 operator through the [aclnnBatchNormBackward](./docs/aclnnBatchNormBackward_en.md) APIs |
+| aclnn invocation | [test\_aclnn\_fast\_batch\_norm\_backward](./examples/arch22/test_aclnn_fast_batch_norm_backward.cpp) | Invokes the batch_norm_grad_v3 operator through the [aclnnFastBatchNormBackward](./docs/aclnnFastBatchNormBackward_en.md) APIs |

@@ -9,4 +9,4 @@ This directory contains only the aclnn interface corresponding to the Logsoftmax
 
 | Invocation Method | Sample Code | Description |
 | --- | --- | --- |
-| aclnn invocation | [test_aclnn_log_softmax_grad.cpp](./examples/test_aclnn_log_softmax_grad.cpp) | Invokes the log_softmax_grad operator through the [aclnnLogSoftmaxBackward](./docs/aclnnLogSoftmaxBackward_en.md) APIs |
+| aclnn invocation | [test\_aclnn\_log\_softmax\_grad](./examples/test_aclnn_log_softmax_grad.cpp) | Invokes the log_softmax_grad operator through the [aclnnLogSoftmaxBackward](./docs/aclnnLogSoftmaxBackward_en.md) APIs |
