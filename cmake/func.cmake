@@ -814,32 +814,28 @@ function(add_modules_sources)
     target_sources(${OPHOST_NAME}_infer_obj PRIVATE ${OPINFER_SRCS})
   endif()
 
-  # 添加tiling文件：NPU_ARCH 与 TILING_DIR 按位置一一配对；兼容旧 COMPUTE_UNIT 参数，
-  # 逐项转换为 npuArch（字符串拼接保留空元素位置，避免 list(APPEND) 丢弃空元素导致错位），
-  # 当前构建芯片同样转换为 npuArch 后统一按 arch 匹配
-  # 同一芯片型号允许出现多次，此时会收集所有配对的 tiling 目录（一个芯片型号可配置多个目录）
+  # 添加tiling文件：NPU_ARCH 与 TILING_DIR 按位置一一配对；COMPUTE_UNIT 参数支持 soc（ascend950 等）
+  # 与 npuArch（dav_3510 等）混配，逐项将 soc 转换为 npuArch 后统一按 arch 匹配，
+  # 当前构建芯片同样转换为 npuArch 后参与匹配；同 arch 的 soc 共享 tiling 目录（取首个命中位置）
   if(MODULE_NPU_ARCH)
     get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_key)
     set(_cur_keys "${MODULE_NPU_ARCH}")
   else()
-    set(_cur_key "${ASCEND_COMPUTE_UNIT}")
-    set(_cur_keys "${MODULE_COMPUTE_UNIT}")
+    set(_arch_keys "")
+    foreach(_unit IN LISTS MODULE_COMPUTE_UNIT)
+      get_npu_arch_by_soc_version("${_unit}" _unit_arch)
+      if(_unit_arch)
+        list(APPEND _arch_keys "${_unit_arch}")
+      else()
+        string(TOLOWER "${_unit}" _unit_lower)
+        list(APPEND _arch_keys "${_unit_lower}")
+      endif()
+    endforeach()
+    get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_key)
+    set(_cur_keys "${_arch_keys}")
   endif()
 
-  find_values_by_key("${_cur_keys}" "${MODULE_TILING_DIR}" "${_cur_key}" tiling_dir)
-  # 同一芯片重复配对同一 tiling 目录属于算子配置错误，configure 阶段显式报错，避免链接期 multiple definition
-  if(tiling_dir)
-    set(_tiling_dir_dedup "${tiling_dir}")
-    list(LENGTH tiling_dir _tiling_dir_count)
-    list(REMOVE_DUPLICATES _tiling_dir_dedup)
-    list(LENGTH _tiling_dir_dedup _tiling_dir_dedup_count)
-    if(NOT _tiling_dir_count EQUAL _tiling_dir_dedup_count)
-      message(FATAL_ERROR
-          "add_modules_sources ${MODULE_OPTYPE}: 当前芯片 ${_cur_key} 重复配对了相同的 tiling 目录 [${tiling_dir}]，"
-          "请检查 NPU_ARCH/COMPUTE_UNIT 与 TILING_DIR 的配对配置")
-    endif()
-    unset(_tiling_dir_dedup)
-  endif()
+  find_value_by_key("${_cur_keys}" "${MODULE_TILING_DIR}" "${_cur_key}" tiling_dir)
   add_tiling_sources("${SOURCE_DIR}" "${tiling_dir}" "${MODULE_DISABLE_IN_OPP}")
 
   file(GLOB AICPU_SRCS ${SOURCE_DIR}/*_aicpu.cpp)
@@ -1033,8 +1029,10 @@ endfunction()
 # 2.调用asc_opc工具 算子名.py 中auto_sync与compile_option中的配置项。
 # 格式如下所示：
 # [KERNEL_SRC op_name.cpp]          算子入口文件，缺省为算子名.cpp
-# [COMPUTE_UNITS ascendxx]          soc版本，支持配置多个unit，缺省为配置所有的soc（兼容参数，
-#                                    内部逐项转换为npuArch后统一按arch匹配；与NPU_ARCH互斥）
+# [COMPUTE_UNITS ascendxx/dav_xxxx] 支持的芯片，支持soc版本（ascend950等）与npuArch版本（dav_3510等）混配，
+#                                    可配置多个，缺省为配置所有的soc。soc条目按精确soc匹配（不波及同arch的
+#                                    其他soc）；npuArch条目按arch匹配，覆盖该arch下全部soc。同一算子同一arch
+#                                    的声明形式必须统一，两种形式混用即配置冲突，编译期报错
 # [NPU_ARCH dav_2201]                   npuArch版本，支持配置多个，缺省为全部支持
 # [SIMPLIFIED_KEY 0/None]           缺省为0，最终的编译参数则是--simplified_key_mode=0，若设置为None，则不会携带该参数
 # [AUTO_SYNC false]                 同步选项，缺省为true
@@ -1058,9 +1056,10 @@ function(add_kernel_sources)
   get_filename_component(OP_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(op_name ${OP_DIR} NAME)
 
-  # 支持芯片过滤：优先 NPU_ARCH（npuArch 列表），兼容旧 COMPUTE_UNITS（soc 列表，逐项转换为
-  # npuArch）；当前构建芯片同样转换为 npuArch 后统一按 arch 匹配，未配置时视为全部支持。
-  # 注意 arch 化后同 arch 的 soc 共享过滤结果（如 ascend950 与 ascend350 同为 dav_3510）
+  # 支持芯片过滤：优先 NPU_ARCH（npuArch 列表）；COMPUTE_UNITS 支持 soc（ascend950 等）与
+  # npuArch（dav_3510 等）混配：soc 条目精确匹配当前芯片，npuArch 条目按 arch 匹配覆盖该 arch 下
+  # 全部 soc，未配置时视为全部支持。同一算子同一 arch 的声明形式须统一（逐个声明其下 soc 或仅声明
+  # npuArch），两种形式混用即配置冲突，编译期报错
   set(_arch_list "")
   if(MODULE_NPU_ARCH)
     set(_arch_list "${MODULE_NPU_ARCH}")
@@ -1069,7 +1068,33 @@ function(add_kernel_sources)
       return()
     endif()
   elseif(MODULE_COMPUTE_UNITS)
-     if(NOT "${ASCEND_COMPUTE_UNIT}" IN_LIST MODULE_COMPUTE_UNITS)
+    set(_arch_explicit "")
+    set(_decl "${_aks_decl_${op_name}}")
+    foreach(_unit IN LISTS MODULE_COMPUTE_UNITS)
+      get_npu_arch_by_soc_version("${_unit}" _seg_arch)
+      if(_seg_arch)
+        set(_mine "soc:${_seg_arch}")
+        set(_foe "arch:${_seg_arch}")
+      else()
+        string(TOLOWER "${_unit}" _seg_arch)
+        set(_mine "arch:${_seg_arch}")
+        set(_foe "soc:${_seg_arch}")
+        list(APPEND _arch_explicit "${_seg_arch}")
+      endif()
+      if("${_foe}" IN_LIST _decl)
+        message(FATAL_ERROR
+                "add_kernel_sources: op ${op_name} COMPUTE_UNITS declaration conflict: npuArch entry "
+                "and soc entry \"${_unit}\" are both declared for arch \"${_seg_arch}\"; the "
+                "declaration form must be consistent per arch, either list all its soc versions "
+                "or only the npuArch")
+      elseif(NOT "${_mine}" IN_LIST _decl)
+        list(APPEND _decl "${_mine}")
+      endif()
+    endforeach()
+    set(_aks_decl_${op_name} "${_decl}" PARENT_SCOPE)
+    get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_arch)
+    if(NOT ("${ASCEND_COMPUTE_UNIT}" IN_LIST MODULE_COMPUTE_UNITS
+            OR "${_cur_arch}" IN_LIST _arch_explicit))
       return()
     endif()
   else()
@@ -1137,7 +1162,16 @@ function(add_kernel_sources)
     set(target_compute_units "${ASCEND_COMPUTE_UNIT}")
   endif()
 
-  list(APPEND kernel_src_list "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
+  set(_kernel_src_entry "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
+  if("${_kernel_src_entry}" IN_LIST kernel_src_list)
+    message(FATAL_ERROR
+            "add_kernel_sources: op ${op_name} KERNEL_SRC \"${MODULE_KERNEL_SRC}\" registered "
+            "duplicated on \"${ASCEND_COMPUTE_UNIT}\"; the same KERNEL_SRC is not allowed to be hit "
+            "by multiple segments on the same soc, please merge the duplicated segments or fix "
+            "their COMPUTE_UNITS")
+  endif()
+
+  list(APPEND kernel_src_list "${_kernel_src_entry}")
   list(APPEND simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
   list(APPEND impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
   set(kernel_src_list ${kernel_src_list} CACHE INTERNAL "kernel_src")
