@@ -115,10 +115,8 @@ __aicore__ inline void QbmmMxL0CPingpongWithoutBatchTensorApiKernel(GM_ADDR aGM,
                 quantBmmTilingData.nBaseTailSplitCnt, quantBmmTilingData.mTailMain, quantBmmTilingData.nTailMain},
                {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.baseK, quantBmmTilingData.isBias,
                 quantBmmTilingData.dbL0C, quantBmmTilingData.weightMustHitL2}};
-    if (quantBmmTilingData.madM != 0) {
-        MatmulKernel{}.RunWithL0Plan(params, Blaze::Gemm::L0TileParams{
-            quantBmmTilingData.madM, quantBmmTilingData.madN, quantBmmTilingData.madK});
-    } else {
-        MatmulKernel{}(params);
-    }
+    params.mmadParams.mL0 = quantBmmTilingData.madM;
+    params.mmadParams.nL0 = quantBmmTilingData.madN;
+    params.mmadParams.kL0 = quantBmmTilingData.madK;
+    MatmulKernel{}(params);
 }
