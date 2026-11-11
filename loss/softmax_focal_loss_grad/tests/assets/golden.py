@@ -135,6 +135,14 @@ def _compute(pred, target, dout, weight=None, **kwargs):
     return [res.contiguous()]
 
 
+def _tp_widen(a):
+    """三方腿按 NPU 的加宽行为同步 cast：**仅窄类型**抬 fp32（本算子内核 U=fp32），
+    fp32 原样返回: 对计算类型与输入类型相同的档加 cast 是多余的,
+    还会让竞品凭空变准、比值变大 → 假红。
+    """
+    return a.float() if a.dtype in (torch.float16, torch.bfloat16) else a
+
+
 class _Compose:
     """竞品标杆(A100 上执行): 用 torch 高层表达式拼等价语义。
 
@@ -143,33 +151,68 @@ class _Compose:
     会让竞品凭空更准约 2 倍, cross_check 假红。
     """
 
-    def __init__(self, gamma=2.0, alpha=0.25, reduction="mean", **kwargs):
-        self.gamma = float(gamma)
-        self.alpha = float(alpha)
-        self.reduction = str(reduction).lower()  # 同上: 大小写不敏感
+    def __init__(self, **kwargs):
+        self.gamma = float(_attr(kwargs, "gamma", 2.0))
+        self.alpha = float(_attr(kwargs, "alpha", 0.25))
+        self.reduction = str(_attr(kwargs, "reduction", "mean"))
 
     def __call__(self, pred, target, dout, weight=None, **kwargs):
+        gamma = float(_attr(kwargs, "gamma", self.gamma))
+        alpha = float(_attr(kwargs, "alpha", self.alpha))
+        reduction = str(_attr(kwargs, "reduction", self.reduction)).lower()
         out_dtype = pred.dtype
-        p = pred.float()
-        t = target.float()
-        d = dout.float()
-        w = weight.float() if weight is not None else torch.ones_like(p)
+        narrow = pred.dtype in (torch.float16, torch.bfloat16)
+        p = _tp_widen(pred)
+        t = _tp_widen(target)
+        d = _tp_widen(dout)
+        w = _tp_widen(weight) if weight is not None else torch.ones_like(p)
 
         log_1sub_p = torch.log(1.0 - p)
-        wf = self.alpha * torch.exp(self.gamma * log_1sub_p) * t
-        wb = self.alpha * torch.exp((self.gamma - 1.0) * log_1sub_p) * t
+        wf = alpha * torch.exp(gamma * log_1sub_p) * t
+        wb = alpha * torch.exp((gamma - 1.0) * log_1sub_p) * t
         wf_sum = wf.sum(dim=-1, keepdim=True)
         wb_sum = wb.sum(dim=-1, keepdim=True)
         ce_sum = (-torch.log(p) * t * w).sum(dim=-1, keepdim=True)
         wt_sum = (w * t).sum(dim=-1, keepdim=True)
 
         d_ce = p * wt_sum - t * w
-        d_wf = -self.gamma * ((wf_sum - wb_sum) + wb) * p
-        grad = (d_ce * wf_sum + d_wf * ce_sum) * d
-        if self.reduction == "mean" and p.numel() > 0:
-            grad = grad * (1.0 / float(p.numel()))
+        d_wf = -gamma * ((wf_sum - wb_sum) + wb) * p
+        grad = d_ce * wf_sum + d_wf * ce_sum
+        if reduction == "mean" and p.numel() > 0:
+            coef = 1.0 / float(p.numel())
+            normalize_first = d.abs() > 1.0
+            scaled_dout = torch.where(normalize_first, d * coef, d)
+            grad = grad * scaled_dout
+            grad = torch.where(normalize_first, grad, grad * coef)
+        else:
+            grad = grad * d
         # 浮点输出必须 cast 回 NPU 输出 dtype, 否则竞品天然更准, ratio 失真
-        return [grad.contiguous().to(out_dtype)]
+        return [grad.contiguous().to(out_dtype) if narrow else grad.contiguous()]
+
+
+def _inject_nonfinite(pred, testcase_name=""):
+    """错误场景档 nonfinite 的定点注入: 只对用例名含 `_nonfinite` 的用例生效。
+
+    为什么不能靠 CSV 的 `input_data_ranges` 写 inf/nan: TTK 的 RandomData 会把值域里的
+    inf/nan **钳到 dtype 极值**(`ttk/utilities/data.py` 的 `_digitize_inf_nan`), 写了也
+    造不出非有限数据 —— 那一档会变成"名字叫 nonfinite、数据却全是普通数"的空跑。
+
+    只注入 pred(浮点数据面), **不动 target**(int32 one-hot 标签, 往里写非有限会变成
+    非法标签, 测的是"非法标签"而不是"非有限值传播", 两码事)。
+    资料依据(01_requirement.md §6): 「未校验 pred 值域…非法输入按 IEEE 语义传播, 不报错」
+    与「p→1 时 log(1-p)→-inf」—— 本档就是验这两条声明。
+    位置固定不随机(随机会让复现依赖 seed, 小 shape 时还可能一个都注不进去):
+    首元素 +inf、第 2 个 -inf、第 3 个 nan、第 4 个 1.0(命中 log(1-p)→-inf 的端点)。
+    元素数 < 5 不注入。
+    """
+    if "_nonfinite" not in (testcase_name or ""):
+        return pred
+    a = np.array(pred, copy=True)
+    if a.size < 5:
+        return pred
+    f = a.reshape(-1)
+    f[0], f[1], f[2], f[3] = np.inf, -np.inf, np.nan, 1.0
+    return a
 
 
 class SoftmaxFocalLossGradKernelSpec:
@@ -180,16 +223,26 @@ class SoftmaxFocalLossGradKernelSpec:
 
     def golden(*inputs, **kwargs):
         t = [
-            None if a is None else torch.from_numpy(np.ascontiguousarray(a))
+            None
+            if a is None
+            else torch.from_numpy(np.ascontiguousarray(a)).to(torch.float64)
+            if np.issubdtype(a.dtype, np.floating)
+            else torch.from_numpy(np.ascontiguousarray(a))
             for a in inputs
         ]
         outs = _compute(*t, **kwargs)
-        od = kwargs.get("output_dtypes") or []
-        od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
-        return [
-            o.numpy().astype(od[i]) if i < len(od) else o.numpy()
-            for i, o in enumerate(outs)
-        ]
+        # Preserve the FP64 reference through the overflow check. Casting to
+        # promoted FP32 here moves values on either side of the FP16 limit to
+        # the same tie value and creates false NaN/Inf mismatches.
+        return [o.numpy() for o in outs]
+
+    def customize_inputs(pred, target, dout, weight=None, **kwargs):
+        return (
+            _inject_nonfinite(pred, kwargs.get("testcase_name", "")),
+            target,
+            dout,
+            weight,
+        )
 
     third_party = {"torch": _Compose}
     tolerance = _TOL

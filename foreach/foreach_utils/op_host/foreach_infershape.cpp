@@ -18,7 +18,11 @@
 #include "register/op_impl_registry.h"
 #include "runtime/infer_shape_context.h"
 #include "runtime/storage_shape.h"
+#include "util/shape_util.h"
 #include "common_dtype.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace ge;
 namespace ops {
@@ -32,8 +36,21 @@ static ge::graphStatus InferShape4ForeachCommon(gert::InferShapeContext* context
 
     std::string errMsg = optiling::ConcatString("num of dynamic input0 ", inputInfoInferShape->GetInstanceNum(),
                                                 " is not equal to num of dynamic output0 ", outputNumInferShape);
-    OP_CHECK_IF(inputInfoInferShape->GetInstanceNum() != outputNumInferShape,
-                OP_LOGE(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputInfoInferShape->GetInstanceNum() != outputNumInferShape, ([&]() {
+                    const std::string e9Op = (context == nullptr || context->GetNodeName() == nullptr ?
+                                                  "Foreach" :
+                                                  context->GetNodeName());
+                    const std::string e9Parameter = "x";
+                    const std::string e9Size = std::to_string(inputInfoInferShape->GetInstanceNum());
+                    const std::string e9Reason = (std::string(errMsg.c_str()));
+                    OP_LOGE_WITHOUT_REPORT(e9Op.c_str(), "Parameter %s has invalid list size %s: %s.",
+                                           e9Parameter.c_str(), e9Size.c_str(), e9Reason.c_str());
+                    const std::vector<const char*> e9Keys = {"param_name", "op_name", "incorrect_size", "reason"};
+                    const std::vector<const char*> e9Values = {e9Parameter.c_str(), e9Op.c_str(), e9Size.c_str(),
+                                                               e9Reason.c_str()};
+                    REPORT_PREDEFINED_ERR_MSG("EZ0038", e9Keys, e9Values);
+                }()),
+                return ge::GRAPH_FAILED);
 
     for (uint32_t i = 0; i < inputInfoInferShape->GetInstanceNum(); i++) {
         auto xShape = context->GetDynamicInputShape(0, i);
@@ -56,8 +73,21 @@ static ge::graphStatus InferDataType4ForeachCommon(gert::InferDataTypeContext* c
 
     std::string errMsg = optiling::ConcatString("num of dynamic input0 ", inputInfoDataType->GetInstanceNum(),
                                                 " is not equal to num of dynamic output0 ", outputNumDataType);
-    OP_CHECK_IF(inputInfoDataType->GetInstanceNum() != outputNumDataType,
-                OP_LOGE(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputInfoDataType->GetInstanceNum() != outputNumDataType, ([&]() {
+                    const std::string e9Op = (context == nullptr || context->GetNodeName() == nullptr ?
+                                                  "Foreach" :
+                                                  context->GetNodeName());
+                    const std::string e9Parameter = "x";
+                    const std::string e9Size = std::to_string(inputInfoDataType->GetInstanceNum());
+                    const std::string e9Reason = (std::string(errMsg.c_str()));
+                    OP_LOGE_WITHOUT_REPORT(e9Op.c_str(), "Parameter %s has invalid list size %s: %s.",
+                                           e9Parameter.c_str(), e9Size.c_str(), e9Reason.c_str());
+                    const std::vector<const char*> e9Keys = {"param_name", "op_name", "incorrect_size", "reason"};
+                    const std::vector<const char*> e9Values = {e9Parameter.c_str(), e9Op.c_str(), e9Size.c_str(),
+                                                               e9Reason.c_str()};
+                    REPORT_PREDEFINED_ERR_MSG("EZ0038", e9Keys, e9Values);
+                }()),
+                return ge::GRAPH_FAILED);
 
     for (uint32_t i = 0; i < inputInfoDataType->GetInstanceNum(); i++) {
         auto xDtype = context->GetDynamicInputDataType(0, i);
@@ -102,6 +132,58 @@ static ge::graphStatus InferDataType4ForeachInplace(gert::InferDataTypeContext* 
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
+}
+
+constexpr size_t FOREACH_ZERO_INPLACE_MAX_RANK = 8;
+
+bool IsForeachZeroInplaceRankSupported(const gert::Shape& shape)
+{
+    return Ops::Base::IsUnknownRank(shape) || shape.GetDimNum() <= FOREACH_ZERO_INPLACE_MAX_RANK;
+}
+
+bool IsForeachZeroInplaceDtypeMatched(ge::DataType expected, ge::DataType actual) { return expected == actual; }
+
+static bool IsForeachZeroInplaceDtypeSupported(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_BF16 || dtype == ge::DT_INT16 ||
+           dtype == ge::DT_INT32;
+}
+
+static ge::graphStatus InferShape4ForeachZeroInplace(gert::InferShapeContext* context)
+{
+    const auto inputInfo = context->GetIrInputInstanceInfo(0);
+    OP_CHECK_IF(inputInfo == nullptr || inputInfo->GetInstanceNum() == 0,
+                OP_LOGE(context->GetNodeName(), "ForeachZeroInplace requires at least one input tensor"),
+                return ge::GRAPH_FAILED);
+
+    for (uint32_t i = 0; i < inputInfo->GetInstanceNum(); ++i) {
+        const auto xShape = context->GetDynamicInputShape(0, i);
+        OP_CHECK_IF(xShape == nullptr, OP_LOGE(context->GetNodeName(), "x[%u] shape is null", i),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsForeachZeroInplaceRankSupported(*xShape),
+                    OP_LOGE(context->GetNodeName(), "x[%u] rank must not exceed %zu", i, FOREACH_ZERO_INPLACE_MAX_RANK),
+                    return ge::GRAPH_FAILED);
+    }
+    return InferShape4ForeachCommon(context);
+}
+
+static ge::graphStatus InferDataType4ForeachZeroInplace(gert::InferDataTypeContext* context)
+{
+    const auto inputInfo = context->GetIrInputInstanceInfo(0);
+    OP_CHECK_IF(inputInfo == nullptr || inputInfo->GetInstanceNum() == 0,
+                OP_LOGE(context->GetNodeName(), "ForeachZeroInplace requires at least one input tensor"),
+                return ge::GRAPH_FAILED);
+
+    const ge::DataType dtype = context->GetDynamicInputDataType(0, 0);
+    OP_CHECK_IF(
+        !IsForeachZeroInplaceDtypeSupported(dtype),
+        OP_LOGE(context->GetNodeName(), "ForeachZeroInplace does not support dtype %d", static_cast<int32_t>(dtype)),
+        return ge::GRAPH_FAILED);
+    for (uint32_t i = 1; i < inputInfo->GetInstanceNum(); ++i) {
+        OP_CHECK_IF(!IsForeachZeroInplaceDtypeMatched(dtype, context->GetDynamicInputDataType(0, i)),
+                    OP_LOGE(context->GetNodeName(), "x tensor dtypes must match"), return ge::GRAPH_FAILED);
+    }
+    return InferDataType4ForeachCommon(context);
 }
 
 // In-place foreach ops whose in-place parameter is mirrored by an IR output of the same name (ref
@@ -274,8 +356,8 @@ IMPL_OP_INFERSHAPE(ForeachTanh)
     .InferDataType(ops::InferDataType4ForeachCommon);
 
 IMPL_OP_INFERSHAPE(ForeachZeroInplace)
-    .InferShape(ops::InferShape4ForeachInplace)
-    .InferDataType(ops::InferDataType4ForeachInplace);
+    .InferShape(ops::InferShape4ForeachZeroInplace)
+    .InferDataType(ops::InferDataType4ForeachZeroInplace);
 
 IMPL_OP_INFERSHAPE(ForeachMulScalarInplace)
     .InferShape(ops::InferShape4ForeachInplaceRef)

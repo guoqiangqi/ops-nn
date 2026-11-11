@@ -481,6 +481,10 @@ macro(add_category_subdirectory)
 
   if("${ASCEND_OP_NAME}" STREQUAL "add_example" OR "${ASCEND_OP_NAME}" STREQUAL "add_example_aicpu"
      OR "${ASCEND_OP_NAME}" STREQUAL "add_example_pypto")
+    # examples 在算子循环外单独加载，此时 OP_DIR/OP_NAME 仍残留循环最后一次的算子目录，
+    # 会导致 examples 下 AddOpTestCase 误用该目录并在 --ops 过滤时提前 return（UT 用例不注册）。
+    unset(OP_DIR)
+    unset(OP_NAME)
     add_subdirectory(examples)
   endif()
 endmacro()
@@ -943,11 +947,23 @@ function(get_op_type_from_op_name OP_NAME OP_TYPE)
   if(NOT op_type)
     set(op_type "")
   else()
-    string(REGEX REPLACE "[\t ]*OP_ADD\\([\t ]*" "" op_type ${op_type})
-    string(REGEX REPLACE "[\t ]*\\).*$" "" op_type ${op_type})
+    # def文件头部说明的注释中也可能出现OP_ADD字样，先剥离行内注释，再提取注册行，
+    # 并以引号引用变量——否则多行结果会被当作list展开拼接出脏op_type（如"//   -XxxYyy"）
+    string(REGEX REPLACE "//[^\r\n]*" "" op_type "${op_type}")
+    string(REGEX REPLACE "[\t ]*OP_ADD\\([\t ]*" "" op_type "${op_type}")
+    string(REGEX REPLACE "[\t ]*\\)[^\r\n]*" "" op_type "${op_type}")
+    string(REGEX REPLACE "[\r\n]+" ";" op_type "${op_type}")
+    set(_op_type_first "")
+    foreach(_op_line ${op_type})
+      if(NOT "${_op_line}" STREQUAL "")
+        set(_op_type_first "${_op_line}")
+        break()
+      endif()
+    endforeach()
+    set(op_type "${_op_type_first}")
   endif()
   set(${OP_TYPE}
-      ${op_type}
+      "${op_type}"
       PARENT_SCOPE
     )
 endfunction()
@@ -1194,8 +1210,8 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa" "ascend960dt" "ascend960pr")
-  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35" "arch35" "arch35")
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa" "ascend960dt" "ascend960pr" "ascend5162")
+  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35" "arch35" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
         list(GET target_dir_values ${index} mapped_value)

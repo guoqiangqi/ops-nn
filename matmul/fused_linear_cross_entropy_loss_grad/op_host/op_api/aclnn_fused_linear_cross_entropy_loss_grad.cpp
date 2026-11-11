@@ -15,6 +15,7 @@
 #include "aclnn_fused_linear_cross_entropy_loss_grad.h"
 #include "fused_linear_cross_entropy_loss_grad.h"
 #include "aclnn_kernels/contiguous.h"
+#include "level0/zero_op.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -27,6 +28,8 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_errno.h"
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -220,7 +223,10 @@ inline static bool CheckPlatformSupported()
         socVersion == SocVersion::ASCEND950) {
         return true;
     }
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");
+    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");
+    const std::vector<const char*> msgKey = {"message"};
+    const std::vector<const char*> msgValue = {"Current platform is not supported"};
+    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
     return false;
 }
 
@@ -271,7 +277,9 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
                    DFX_OUT(inputGradOut, weightGradOut));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     FusedLinearCrossEntropyLossGradInputs inputs = {grad,
                                                     input,
@@ -288,9 +296,20 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     auto ret = CheckParam(inputs, outputs);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空tensor处理
+    // 空tensor处理：仅对非空输出置零，兼容非连续输出视图。
     if (input->IsEmpty() || weight->IsEmpty()) {
-        *workspaceSize = 0;
+        for (auto out : {inputGradOut, weightGradOut}) {
+            if (out->IsEmpty()) {
+                continue;
+            }
+            auto output = uniqueExecutor->AllocTensor(out->GetViewShape(), out->GetDataType());
+            OP_CHECK_NULL(output, return ACLNN_ERR_PARAM_NULLPTR);
+            auto zeroOut = l0op::ZerosLike(output, uniqueExecutor.get());
+            CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
+            CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

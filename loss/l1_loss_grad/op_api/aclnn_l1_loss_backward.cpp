@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -67,7 +67,8 @@ static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, 
     // 检查promoteType的数据类型是否在支持列表内
     const bool supportBf16 = (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
                               GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
-                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
+                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 ||
+                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201;
     const std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST = supportBf16 ? ASCEND910B_DTYPE_SUPPORT_LIST :
                                                                                          ASCEND910_DTYPE_SUPPORT_LIST;
     if (!CheckType(promoteType2, CURRENT_DTYPE_SUPPORT_LIST)) {
@@ -131,7 +132,7 @@ static void CheckFormat(const aclTensor* x)
     }
 }
 
-inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
+static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
                                int64_t reduction, const aclTensor* gradInput)
 {
     // 1. 检查参数是否为空指针
