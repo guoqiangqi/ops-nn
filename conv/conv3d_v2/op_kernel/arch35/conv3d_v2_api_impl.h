@@ -146,7 +146,7 @@ public:
 
         // Used in weight 5HD 模式（NCDHW weight：AIV 转 5HD 到 GM workspace，AIC Nd2Nz 到 L1）
         // GM 基址：AIC 消费 weight5HDGM（SetWeight5HD 桥接，含本块 n 窗口偏移）；AIV 落盘消费
-        // weight5hdRootGM（SetWeight5HDRoot 桥接，workspace 根基址——满核全局 n 均分，与本块窗口无关）；
+        // weight5hdRootGM（SetWeight5HD 双参桥接，workspace 根基址——满核全局 n 均分，与本块窗口无关）；
         // 转换源复用 bgm（SetWeight 桥接，InitBufferCommon 已覆盖为无偏移原始基址）
         Conv3dFunc::Weight5HDProcessTools<Intf> weight5HDProcessTools;
         GlobalTensor<typename Intf::WeightT> weight5hdRootGM;   // AIV 落盘根基址（全局 n 寻址）
