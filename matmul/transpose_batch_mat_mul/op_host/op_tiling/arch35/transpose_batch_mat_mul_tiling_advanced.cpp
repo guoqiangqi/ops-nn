@@ -23,6 +23,7 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_cfg.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/log_format_util.h"
 
 namespace {
@@ -275,12 +276,20 @@ static ge::graphStatus TBMMCheckLayout(gert::TilingContext* context, const char*
     const auto* attrs = context->GetAttrs();
     const bool isNzWeight = ge::GetPrimaryFormat(context->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ;
     const auto* permX2 = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetData());
-    if (permX2[BATCH_IDX] == 1L && permX2[KB_IDX] == 0L && permX2[N_IDX] == 2L && (!isDav3510 || isNzWeight)) {
+    const bool isKbnX2 = permX2[BATCH_IDX] == 1L && permX2[KB_IDX] == 0L && permX2[N_IDX] == 2L;
+    if (isKbnX2 && (!isDav3510 || isNzWeight)) {
         OP_LOGE(opName, "permX2=[1,0,2] (kbn non-contiguous B) is only supported on DAV_3510 with ND format.");
         return ge::GRAPH_FAILED;
     }
     const auto* permY = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetData());
     const bool isBatchFirstY = permY[BATCH_IDX] == 0L && permY[M_IDX] == 1L && permY[N_IDX] == 2L;
+    // 新增 B 非连续只由 BMN 的 MatMul kernel 承接。
+    if (!isBatchFirstY &&
+        (isKbnX2 || (permX2[KB_IDX] == N_IDX && permX2[N_IDX] == KB_IDX && context->InputIsView(1UL) &&
+                     MatMulV3TilingHelper::IsTransposeNonContiguous(context, 1UL)))) {
+        OP_LOGE(opName, "Non-contiguous B requires permY=[0,1,2] bmn output.");
+        return ge::GRAPH_FAILED;
+    }
     if (isBatchFirstY && (context->GetOptionalInputShape(SCALE_IDX) != nullptr ||
                           (attrs->GetAttrNum() >= ATTR_NUM && *attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1) != 1))) {
         OP_LOGE(opName, "permY=[0,1,2] is exclusive with scale or batchSplitFactor.");

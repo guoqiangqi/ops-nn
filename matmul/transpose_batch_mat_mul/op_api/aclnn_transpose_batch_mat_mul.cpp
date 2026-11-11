@@ -329,9 +329,9 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y [0, 1, 2] is exclusive with scale or batchSplitFactor.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    // kbn(perm_x2=[1,0,2])仅ND布局支持, NZ权重场景保持perm_x2=[0,1,2]/[0,2,1]
-    if (isKbnX2 && x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 [1, 0, 2] is exclusive with FRACTAL_NZ format of x2.");
+    // KBN 输入只接入 ND/BMN 的 MatMul kernel。
+    if (isKbnX2 && (!isBatchFirstY || x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 [1, 0, 2] requires ND format and bmn output.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (is3510Series && cubeMathType == -1) {
