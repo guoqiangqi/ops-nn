@@ -20,24 +20,31 @@ English | [简体中文](./README.md)
 - Operator function: An operation that combines quantization, addition, and layer normalization. It performs the following operations in sequence:
   - Addition: Adds the two input tensors.
   - Layer normalization: Performs layer normalization on the tensor after addition.
-  - Quantization: Quantizes the input tensor from floating point to low-precision integer or floating point.
+  - Quantization: Quantizes the input tensor from floating point to INT8.
 
-- Formula:
-
-  $$
-  x = x1 + x2 + bias
-  $$
+- Formula (the mathematical semantics; see the constraints for implementation data type conversions):
 
   $$
-  rstd = {{1}\over\sqrt {Var(x)+eps}}
+  r_{i,j}=(x1_{i,j}+x2_{i,j})+bias_j
   $$
 
   $$
-  norm_out = (x-\bar{x}) * rstd * gamma + beta
+  \mu_i={1\over H}\sum_{j=0}^{H-1}r_{i,j},\qquad
+  \sigma_i^2={1\over H}\sum_{j=0}^{H-1}(r_{i,j}-\mu_i)^2
   $$
 
   $$
-  out = round((norm_out/scales)+zero_points)
+  \hat r_{i,j}={r_{i,j}-\mu_i\over\sqrt{\sigma_i^2+\epsilon}},\qquad
+  a_{i,j}=\hat r_{i,j}\gamma_j+\beta_j
+  $$
+
+  $$
+  q_{i,j}={a_{i,j}\over scales_j}+z_j,\qquad
+  z_j=\begin{cases}zero\_points_j,&zero\_points\text{ exists}\\0,&\text{otherwise}\end{cases}
+  $$
+
+  $$
+  y_{i,j}=\operatorname{round}_{\mathrm{ties\text{-}to\text{-even}}}(q_{i,j})
   $$
 
 ## Parameters
@@ -75,7 +82,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>gamma</td>
       <td>Input</td>
-      <td>Used to scale the normalized output, corresponding to `gamma` in the formula. The shape is the same as the last dimension of the shape of `x1`.</td>
+      <td>Used to scale the normalized output, corresponding to `gamma` in the formula. It must be a 1D tensor whose length equals the last dimension of `x1`.</td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -101,45 +108,45 @@ English | [简体中文](./README.md)
       <td>ND</td>
     </tr>
     <tr>
-      <td>zero_points1</td>
+      <td>zero_points</td>
       <td>Optional input</td>
-      <td>Offset tensor for obtaining y during quantization, corresponding to `zero_points1` in the formula. The shape is the same as the shape of `gamma`.</td>
+      <td>Offset tensor for obtaining y during quantization, corresponding to `zero_points` in the formula. The shape is the same as the shape of `gamma`.</td>
       <td>FLOAT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>dtype</td>
-      <td>Required attribute</td>
+      <td>Attribute</td>
       <td>
-      <ul><li>Specifies the data type of the quantized output tensor y.</li><li>No default value.</li></ul></td>
+      <ul><li>Required attribute. Specifies the data type of the quantized output tensor y. Currently only `DT_INT8` (enum value 2) is supported.</li><li>No default value.</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>axis</td>
       <td>Optional attribute</td>
-      <td><ul><li>Element-wise axis to quantize; other axes are broadcast. The specified axis cannot exceed the number of dimensions of input x. Currently only -1 is supported, and other values do not take effect.</li><li>Default value: -1.</li></ul></td>
+      <td><ul><li>Element-wise axis to quantize. The public interface currently supports only -1.</li><li>Default value: -1. Values 65535 and -65535 are reserved for internal graph fusion and are not public interface values.</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>Optional attribute</td>
-      <td><ul><li>Value added to the denominator to ensure numerical stability, corresponding to `eps` in the formula.</li><li>Default value: 1e-5.</li></ul></td>
+      <td><ul><li>Value added to the denominator to ensure numerical stability, corresponding to `eps` in the formula. It must be finite and positive.</li><li>Default value: 1e-5.</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>additional_output</td>
       <td>Optional attribute</td>
-      <td><ul><li>Whether to enable the output of x.</li><li>Default value: false.</li></ul></td>
+      <td><ul><li>Whether to enable the output of x. If false, the x output slot is not written and must not be read.</li><li>Default value: false.</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Final output result of QuantizeAddLayerNorm, corresponding to `out` in the formula.</td>
+      <td>Final output result of QuantizeAddLayerNorm, corresponding to `out` in the formula. Its shape is the same as that of `x1`.</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
@@ -156,7 +163,12 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- On <term>Ascend 950PR&950DT products</term>, `x1` must have at least one dimension and `gamma` must be 1D. Neither supports zero-length dimensions or empty tensors.
+- On <term>Ascend 950PR&950DT products</term>, `x1`, `x2`, `gamma`, `beta`, and `bias` must have the same data type.
+- On <term>Ascend 950PR&950DT products</term>, `scales` and `zero_points` must either have the same data type as `x1` or be FLOAT32, while also satisfying the data type ranges in the parameter table.
+- If `zero_points` is present, its data type must be the same as that of `scales`.
+- Public-interface inputs must be finite, divisors in `scales` must be non-zero, and rounded quantization results must be in the INT8 range `[-128, 127]`. Semantics for NaN, Inf, positive or negative zero divisors, and out-of-range INT8 conversions are not guaranteed.
+- TilingKey is an internal versioned contract between Host and Kernel. Host, Kernel, and binary metadata must be atomically installed from the same operator package. Do not reuse an old Kernel cache or mix Host and Kernel artifacts from different versions after an upgrade.
 
 ## Invocation Description
 
