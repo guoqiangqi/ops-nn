@@ -252,8 +252,7 @@ static uint32_t CalcBlockTiling(InplaceApplyFtrlV2TilingData* tiling, int64_t to
         calcCoreNum = 1;
     }
 
-    tiling->blockFactor = CeilAlign(CeilDiv(totalElements, calcCoreNum),
-                                    static_cast<int64_t>(ELEM_ALIGN_FACTOR));
+    tiling->blockFactor = CeilAlign(CeilDiv(totalElements, calcCoreNum), static_cast<int64_t>(ELEM_ALIGN_FACTOR));
     if (tiling->blockFactor > tiling->ubFactor) {
         tiling->blockFactor = (tiling->ubFactor / static_cast<int64_t>(ELEM_ALIGN_FACTOR)) *
                               static_cast<int64_t>(ELEM_ALIGN_FACTOR);
@@ -310,11 +309,9 @@ static ge::graphStatus InplaceApplyFtrlV2TilingFunc(gert::TilingContext* context
         return ge::GRAPH_FAILED;
     }
     // 分核算术使用 int64 乘法；先确认 totalElements * minDtypeBits + (MIN_TILING_BITS - 1) 不会溢出。
-    const int64_t maxTilingNumerator =
-        std::numeric_limits<int64_t>::max() - static_cast<int64_t>(MIN_TILING_BITS - 1);
+    const int64_t maxTilingNumerator = std::numeric_limits<int64_t>::max() - static_cast<int64_t>(MIN_TILING_BITS - 1);
     if (totalElements > maxTilingNumerator / static_cast<int64_t>(minDtypeBits)) {
-        OP_LOGE(context, "InplaceApplyFtrlV2: totalElements %ld is too large for tiling arithmetic",
-                totalElements);
+        OP_LOGE(context, "InplaceApplyFtrlV2: totalElements %ld is too large for tiling arithmetic", totalElements);
         return ge::GRAPH_FAILED;
     }
 
