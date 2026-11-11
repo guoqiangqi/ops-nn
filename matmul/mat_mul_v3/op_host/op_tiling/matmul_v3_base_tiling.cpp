@@ -14,7 +14,9 @@
  */
 
 #include <cinttypes>
+#include <cstdlib>
 #include "matmul_v3_base_tiling.h"
+#include "../../../../experimental/mip_selector/matmul_v3_mip_online.h"
 #include "matmul_v3_sc_splitk_al1_fullload_tiling.h"
 #include "../../op_kernel/mat_mul_v3_tiling_key.h"
 
@@ -756,6 +758,51 @@ ge::graphStatus MatmulV3BaseTiling::DoOpTiling()
                     return ge::GRAPH_FAILED);
     DoBasicTiling();
     OptimizeBasicKernelStepK();
+
+    // Experimentally carry the selected BASE K tile into the source tiler.
+    // Keep the source's spatial geometry and launch count: its head ND2NZ
+    // conversion may use more blocks than the one occupied Cube output tile.
+    // Other families need source-specific completion of their K steps and
+    // workspace before their model decisions can be emitted safely.
+    const char* onlineTile = std::getenv("MMV3_ONLINE_TILE");
+    // Only the FP16/BF16 K-tile injection has been validated. FP32 online
+    // selection currently chooses the family and leaves source tiling intact.
+    if (onlineTile != nullptr && onlineTile[0] == '1' && mipMode_ == 0 &&
+        (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16)) {
+        const char* dtype = args_.aType == ge::DT_FLOAT16 ? "fp16" : "bf16";
+        const auto choice = LookupOnlineMipMode(args_.mValue, args_.nValue,
+                                                args_.kValue, dtype);
+        const auto& tile = choice.tile;
+        const mmopt::CoreMemory memory;
+        const bool sameSpatialTile = choice.has_tile && choice.mode == 0 &&
+            tile.single_core_m == runInfo_.singleCoreM &&
+            tile.single_core_n == runInfo_.singleCoreN &&
+            tile.single_core_k == runInfo_.singleCoreK &&
+            tile.base_m == runInfo_.baseM && tile.base_n == runInfo_.baseN;
+        const bool fitsBuffers = sameSpatialTile && tile.base_k >= BASIC_ALIGN_16 &&
+            tile.base_k <= args_.kValue &&
+            tile.base_k <= memory.l0a_bytes / (4 * tile.base_m) &&
+            tile.base_k <= memory.l0b_bytes / (4 * tile.base_n) &&
+            tile.base_k <= memory.l1_bytes / (4 * (tile.base_m + tile.base_n));
+        if (fitsBuffers) {
+            const auto original = runInfo_;
+            runInfo_.baseK = tile.base_k;
+            CalL1Tiling();
+            if (runInfo_.stepKa == 0 || runInfo_.stepKb == 0 ||
+                CheckMMTilingDataIsVaild()) {
+                runInfo_ = original;
+                OP_LOGI(args_.opName, "Online BASE tile rejected by source tiling checks");
+            } else {
+                OP_LOGI(args_.opName,
+                    "Online BASE tile applied: baseM=%lu baseN=%lu baseK=%lu stepKa=%lu stepKb=%lu",
+                    runInfo_.baseM, runInfo_.baseN, runInfo_.baseK,
+                    runInfo_.stepKa, runInfo_.stepKb);
+            }
+        } else {
+            OP_LOGI(args_.opName, "Online BASE tile does not match source geometry or buffer limits");
+        }
+    }
+
     SetNd2NzInfo();
     return ge::GRAPH_SUCCESS;
 }
@@ -1404,6 +1451,91 @@ void MatmulV3BaseTiling::DoSmallShapeTiling()
 
 void MatmulV3BaseTiling::DoSelectTiling()
 {
+    // Opt-in online comparison of the calibrated reduced objectives. The
+    // selected family/path is applied here; source tiling computes the actual
+    // block and buffer dimensions. Unsupported inputs keep source selection.
+    const char* online = std::getenv("MMV3_ONLINE_SELECTOR");
+    if (online != nullptr && online[0] == '1' &&
+        tilingSelect_ == TilingCalcSelect::ALL && compileInfo_.aicNum == 20 &&
+        compileInfo_.supportL0c2out && !compileInfo_.supportL12BtBf16 &&
+        !args_.isATrans && !args_.isBTrans && !args_.hasBias &&
+        args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
+        args_.outFormat == ge::FORMAT_ND &&
+        args_.aType == args_.bType && args_.bType == args_.cType &&
+        (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 ||
+         args_.aType == ge::DT_FLOAT)) {
+        const char* dtype = args_.aType == ge::DT_FLOAT16 ? "fp16" :
+            args_.aType == ge::DT_BF16 ? "bf16" : "fp32";
+        mmopt::PlanDecision sourceBase;
+        const bool sourceBaseReady = (args_.aType == ge::DT_BF16 ||
+            args_.aType == ge::DT_FLOAT) &&
+            runInfo_.singleCoreM != 0 && runInfo_.singleCoreN != 0;
+        if (sourceBaseReady) {
+            // CalL1Tiling has prepared the source plain-BASE tile at this
+            // point. Score these emitted block/buffer dimensions rather
+            // than the reduced solver's unconstrained BASE geometry.
+            sourceBase.family = mmopt::KernelFamily::Base;
+            sourceBase.single_core_m = runInfo_.singleCoreM;
+            sourceBase.single_core_n = runInfo_.singleCoreN;
+            sourceBase.single_core_k = args_.kValue;
+            sourceBase.base_m = runInfo_.baseM;
+            sourceBase.base_n = runInfo_.baseN;
+            sourceBase.base_k = runInfo_.baseK;
+            const auto mTiles = ops::CeilDiv(args_.mValue, runInfo_.singleCoreM);
+            const auto nTiles = ops::CeilDiv(args_.nValue, runInfo_.singleCoreN);
+            sourceBase.used_cores = std::min(compileInfo_.aicNum, mTiles * nTiles);
+        }
+        mmopt::PlanDecision sourceMode2;
+        bool sourceMode2Ready = false;
+        if (args_.aType == ge::DT_FLOAT) {
+            // The online choice changes only the family. Preview the same
+            // source mode-2 tiler that will run after selection so its score
+            // uses an emittable tile rather than a solver-only geometry.
+            const auto originalRunInfo = runInfo_;
+            const auto originalTilingEnable = tilingEnable_;
+            const int originalMipMode = mipMode_;
+            mipMode_ = 2;
+            sourceMode2Ready = DoSingleCoreSplitKTiling() &&
+                tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K;
+            if (sourceMode2Ready) {
+                sourceMode2.family = mmopt::KernelFamily::SingleCoreSplitKMode2;
+                sourceMode2.used_cores = runInfo_.usedCoreNum;
+                sourceMode2.single_core_m = runInfo_.singleCoreM;
+                sourceMode2.single_core_n = runInfo_.singleCoreN;
+                sourceMode2.single_core_k = runInfo_.singleCoreK;
+                sourceMode2.base_m = runInfo_.baseM;
+                sourceMode2.base_n = runInfo_.baseN;
+                sourceMode2.base_k = runInfo_.baseK;
+                sourceMode2.step_m = runInfo_.stepM;
+                sourceMode2.step_n = runInfo_.stepN;
+                sourceMode2.step_k = runInfo_.stepKa;
+            }
+            runInfo_ = originalRunInfo;
+            tilingEnable_ = originalTilingEnable;
+            mipMode_ = originalMipMode;
+        }
+        const auto choice = LookupOnlineMipMode(args_.mValue, args_.nValue,
+                                                args_.kValue, dtype,
+                                                sourceBaseReady ? &sourceBase : nullptr,
+                                                sourceMode2Ready ? &sourceMode2 : nullptr);
+        const int mode = choice.mode;
+        // The FP32 source mode-5 route has its own experimental host gate;
+        // mode 6 is not a source FP32 path. Keep those source decisions when
+        // the requested model family cannot be emitted by this host.
+        const bool fp32UnsupportedMode = args_.aType == ge::DT_FLOAT &&
+            (mode == 6 || (mode == 5 &&
+             std::getenv("MMV3_FP32_MODE5_EXPERIMENT") == nullptr));
+        if (!fp32UnsupportedMode &&
+            (mode == 0 || mode == 2 || mode == 3 || mode == 5 || mode == 6)) {
+            mipMode_ = mode;
+            tilingSelect_ = mode == 0 ? TilingCalcSelect::BASE :
+                mode == 3 ? TilingCalcSelect::DETERMINISTIC_SPLIT_K :
+                            TilingCalcSelect::SINGLE_CORE_SPLIT_K;
+            OP_LOGI(args_.opName, "Online MIP decision: mode=%d, estimated_us=%f, shape=%lu x %lu x %lu",
+                    mode, choice.objective_us, args_.mValue, args_.nValue, args_.kValue);
+        }
+    }
+
     switch (tilingSelect_) {
         case TilingCalcSelect::ALL:
             DO_CALC_TILING_ENABLE(DoBL1FullloadWithFixpipeTiling())
@@ -2112,7 +2244,11 @@ bool MatmulV3BaseTiling::DoL2CacheTiling()
     mTile = MathUtil::CeilDivision(args_.mValue, mTileBlock * runInfo_.baseM);
     nTile = MathUtil::CeilDivision(args_.nValue, nTileBlock * runInfo_.baseN);
 
-    if (tilingSelect_ == TilingCalcSelect::ALL && !enableCache_ && compileInfo_.supportL0c2out) {
+    // Online mode-0 keeps the source ALL path's fallback L2 block grouping.
+    // The BASE kernel key and Cube tile alone do not encode this schedule.
+    const bool sourceBaseL2Fallback = tilingSelect_ == TilingCalcSelect::ALL ||
+        (tilingSelect_ == TilingCalcSelect::BASE && mipMode_ == 0);
+    if (sourceBaseL2Fallback && !enableCache_ && compileInfo_.supportL0c2out) {  
         constexpr uint64_t mTileBlockBase = 4UL;
         mTileBlock = std::min(mTileBlockBase, MathUtil::CeilDivision(args_.mValue, runInfo_.baseM));
         nTileBlock = compileInfo_.aicNum / mTileBlockBase;
@@ -2298,12 +2434,16 @@ MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
 
 bool MatmulV3BaseTiling::IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const
 {
-    // 条件0： A,B 矩阵数据支持 bf16/fp16/fp32, 矩阵格式支持 (ND,ND),(ND,NZ)
-    bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND &&
-                                (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 ||
-                                 args_.aType == ge::DT_FLOAT) &&
-                                (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16 ||
-                                 args_.bType == ge::DT_FLOAT);
+    // Opt-in FP32 small-K NKM experiment. Keep the branch's established
+    // FP16/BF16 default selection while its FP32 selector gate is closed.
+    const bool fp32Mode5Experiment = args_.aType == ge::DT_FLOAT &&
+        std::getenv("MMV3_FP32_MODE5_EXPERIMENT") != nullptr;
+    const bool fp16Bf16Path =
+        (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+        (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16);
+    const bool fp32Path = fp32Mode5Experiment &&
+        args_.bType == ge::DT_FLOAT && args_.cType == ge::DT_FLOAT;
+    bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND && (fp16Bf16Path || fp32Path);
     // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
     bool isSmallKwithLargeMN = (args_.kValue == SINGLE_CORE_SPLIT_SMALL_K) &&
                                (args_.mValue % ALIGN_128 == 0 && args_.nValue % ALIGN_128 == 0);
@@ -2407,7 +2547,7 @@ bool MatmulV3BaseTiling::CheckSingleTilingOk(MatmulV3RunInfo& tmpRunInfo)
     bool isMKNsmallK = IsSupportSingleCoreSplitSmallK(args_.nValue, args_.mValue);
     bool isNKMsmallK = IsSupportSingleCoreSplitSmallK(args_.mValue, args_.nValue);
     // MKN模板下，需要规避的case
-    if (CheckSingleCoreSplitKEdgeCases(tmpRunInfo, isNKM, isMKNsmallK, isNKMsmallK)) {
+    if (mipMode_ < 0 && CheckSingleCoreSplitKEdgeCases(tmpRunInfo, isNKM, isMKNsmallK, isNKMsmallK)) {
         return false;
     }
     // singleM切分在256到384之间，使用33算法，但若时fp32的输出非对齐场景，singleK小容易fixpipe_bound
@@ -2422,7 +2562,7 @@ bool MatmulV3BaseTiling::CheckSingleTilingOk(MatmulV3RunInfo& tmpRunInfo)
     tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_SPLIT_K;
     if ((isNKM || isNKMsmallK) && (!args_.nd2nzA && !args_.nd2nzB)) { // 走51：NKM模板
         tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K;
-    } else if (args_.aType != ge::DT_FLOAT && args_.nValue % ALIGN_128 == 0 && !isMKNsmallK) {
+    } else if (mipMode_ != 2 && args_.aType != ge::DT_FLOAT && args_.nValue % ALIGN_128 == 0 && !isMKNsmallK) {
         IsGmToL1ByShape(); // 走61：GM_to_L1分核模板;当前 isMKNsmallK 用例走21模板性能优于61
     }
     tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BASE;
@@ -2667,7 +2807,7 @@ void MatmulV3BaseTiling::OptCoreNumsDeterministicMultiCoreSplitK()
 
 bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
 {
-    if (compileInfo_.supportL12BtBf16 || !SupportMultiSplitK()) {
+    if (compileInfo_.supportL12BtBf16 || (mipMode_ != 3 && !SupportMultiSplitK())) {
         return false;
     }
     tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::DETERMINISTIC_SPLIT_K;

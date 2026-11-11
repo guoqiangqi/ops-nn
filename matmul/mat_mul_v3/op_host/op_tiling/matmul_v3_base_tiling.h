@@ -173,6 +173,9 @@ protected:
     uint32_t l2CacheFlag_{0};
     bool compileInfoInit_{false};
     TilingCalcSelect tilingSelect_ = TilingCalcSelect::ALL;
+
+    // Opt-in online model choice. -1 leaves the source selector unchanged.
+    int mipMode_ = -1;
 };
 } // namespace matmul_v3
 } // namespace optiling
