@@ -199,10 +199,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                         vregX, xAddr + i * vectorLength);
                     AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                         vregX1, xAddr + (i + 1) * vectorLength);
-                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                        vregFloatX, vregX, maskFull);
-                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                        vregFloatX1, vregX1, maskFull);
+                    // UNPACK_B16 每个32位槽承载一个BF16；左移16位直接构造FP32位模式。
+                    // 仅改变静态双路输入展开，乘法和输出Cast仍使用原FP32路径。
+                    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
+                                             (AscendC::Reg::RegTensor<uint32_t>&)vregX, static_cast<int16_t>(16),
+                                             maskFull);
+                    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX1,
+                                             (AscendC::Reg::RegTensor<uint32_t>&)vregX1, static_cast<int16_t>(16),
+                                             maskFull);
                 }
                 if constexpr (StaticBf16Bits) {
                     AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
