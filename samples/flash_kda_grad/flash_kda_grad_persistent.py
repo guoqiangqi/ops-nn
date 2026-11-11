@@ -1887,8 +1887,18 @@ def _finish_full_track_chunk(
     gm_d_qg = _full_token_tile(d_qg_source, compact_row_start, KEY_DIM)
     gm_d_kg = _full_token_tile(d_kg_source, compact_row_start, KEY_DIM)
     gm_d_Aqk = _full_token_tile(d_Aqk_source, 0, CHUNK_SIZE)
-    # Consumer loads mask the invalid rows of these original-stride views.
-    gm_inverse = _full_token_tile(inverse_source, inverse_row_start, CHUNK_SIZE)
+    # Inverse GEMMs must not consume undefined rows or columns of a tail cache.
+    # Reuse the existing per-core GM inverse workspace; no public cache writes.
+    inverse_half_start = get_subblock_id() * (CHUNK_SIZE // 2)
+    vector.load_full_chunk_rows(
+        inverse_source,
+        inverse_row_start + inverse_half_start,
+        gm_inverse,
+        inverse_half_start,
+        CHUNK_SIZE,
+        valid_rows=max(0, min(CHUNK_SIZE // 2, valid_rows - inverse_half_start)),
+        column_limit=valid_rows,
+    )
     gm_qg = _full_token_tile(qg_source, raw_row_start, KEY_DIM)
     gm_kg = _full_token_tile(kg_source, raw_row_start, KEY_DIM)
     gm_d_value = _full_token_tile(value_destination, raw_row_start, VALUE_DIM)

@@ -10201,6 +10201,143 @@ def test_restored_cube_causal_small_npu(monkeypatch, length):
     assert launches
 
 
+@pytest.mark.npu
+@pytest.mark.parametrize("layout", ("TND", "BSND", "BNSD"))
+@pytest.mark.parametrize("grouped", (False, True), ids=("persistent", "gqa-staged"))
+def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped):
+    """Undefined inverse rows/columns must not affect valid public gradients."""
+    pytest.importorskip("torch_npu")
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU is unavailable")
+    heads = 4 if grouped else integration._device_block_num()
+    query_heads = 1 if grouped else heads
+    lengths = (17, 64, 65)
+    tokens, batch, storage = sum(lengths), len(lengths), max(lengths)
+    generator = torch.Generator().manual_seed(20261111)
+
+    def random(*shape):
+        return torch.randn(shape, generator=generator)
+
+    q, k = ((random(tokens, query_heads, 128) * 0.03).bfloat16() for _ in range(2))
+    v = (random(tokens, heads, 128) * 0.04).bfloat16()
+    g = (random(tokens, heads, 128) * 0.4).bfloat16()
+    beta = random(tokens, heads).bfloat16()
+    h0 = random(batch, heads, 128, 128) * 0.01
+    a_log = torch.linspace(0.2, 2.76, heads)
+    bias = random(heads, 128) * 0.1
+    offsets = torch.tensor(
+        [0, *torch.tensor(lengths).cumsum(0).tolist()], dtype=torch.int32
+    )
+    attrs = dict(
+        scale=128**-0.5,
+        lower_bound=-5.0,
+        use_qk_l2norm_in_kernel=True,
+        use_gate_in_kernel=True,
+        use_beta_sigmoid_in_kernel=True,
+        allow_neg_eigval=False,
+    )
+    cache = flash_kda_fwd(
+        q,
+        k,
+        v,
+        g,
+        beta,
+        h0,
+        a_log,
+        bias,
+        cu_seqlens=offsets,
+        layout="TND",
+        **attrs,
+    )
+
+    def physical(tensor):
+        if layout == "TND":
+            return tensor
+        padded = tensor.new_zeros((batch, storage, *tensor.shape[1:]))
+        start = 0
+        for sequence, length in enumerate(lengths):
+            padded[sequence, :length] = tensor[start : start + length]
+            start += length
+        return padded.transpose(1, 2).contiguous() if layout == "BNSD" else padded
+
+    values = dict(
+        q=physical(cache.q_norm),
+        k=physical(cache.k_norm),
+        v=physical(v),
+        g=physical(g),
+        beta=physical(beta),
+        do=physical((random(tokens, heads, 128) * 2e-5).bfloat16()),
+        dht=random(*h0.shape) * 1e-5,
+    )
+    values.update(
+        {
+            name: getattr(cache, "q_rstd" if name == "q_rtsd" else name)
+            for name in _PROFILE_INPUT_NAMES[7:]
+        }
+    )
+    values = _reference_forward_arguments(dict(values, layout=layout), lengths)
+    values.pop("layout")
+    clean_inverse = values["Akk"]
+    device_values = {name: tensor.npu() for name, tensor in values.items()}
+    metadata = flash_kda_grad_metadata(
+        **_metadata_arguments(
+            device_values["q"], device_values["v"], layout, offsets.npu()
+        )
+    )
+    expected_strategy = "staged" if grouped else "persistent"
+    assert (
+        integration._select_backward_template(
+            device_values["q"],
+            device_values["v"],
+            layout,
+            metadata,
+            integration._device_block_num(device_values["q"]),
+        )
+        == expected_strategy
+    )
+    kwargs = dict(
+        metadata=metadata,
+        A_log=a_log.npu(),
+        dt_bias=bias.npu(),
+        disable_recompute=True,
+        layout=layout,
+        **attrs,
+    )
+    expected = tuple(
+        _precision_to_cpu(tensor)
+        for tensor in flash_kda_grad_npu(**device_values, **kwargs)
+    )
+    for poison in (float("nan"), float("inf")):
+        poisoned = torch.full_like(clean_inverse, poison)
+        start = 0
+        for sequence, length in enumerate(lengths):
+            for chunk in range((length + 63) // 64):
+                live = min(64, length - chunk * 64)
+                if layout == "TND":
+                    slot = start // 64 + sequence + chunk
+                    poisoned[slot, :, :live, :live] = clean_inverse[
+                        slot, :, :live, :live
+                    ]
+                else:
+                    poisoned[sequence, :, chunk, :live, :live] = clean_inverse[
+                        sequence, :, chunk, :live, :live
+                    ]
+            start += length
+        device_values["Akk"] = poisoned.npu()
+        actual = flash_kda_grad_npu(**device_values, **kwargs)
+        for index, (name, got, want) in enumerate(
+            zip(_BIN_OUTPUT_NAMES, actual, expected)
+        ):
+            got = _precision_to_cpu(got)
+            if layout != "TND" and index in (0, 1, 2, 4, 5):
+                if layout == "BNSD":
+                    got, want = got.transpose(1, 2), want.transpose(1, 2)
+                got = torch.cat([got[b, :n] for b, n in enumerate(lengths)])
+                want = torch.cat([want[b, :n] for b, n in enumerate(lengths)])
+            assert torch.isfinite(got).all(), name
+            _assert_precision(name, got, want)
+
+
 def _equal_head_token_reference(
     q, k, v, g, beta, h0, a_log, bias, lower_bound=-0.06, beta_factor=2.0
 ):

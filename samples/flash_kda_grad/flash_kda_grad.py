@@ -3325,6 +3325,7 @@ class StageOneVector:
         wy_residual: Constexpr[int] = -1,
         valid_rows: dtypes.int64 = CHUNK_SIZE // 2,
         resident=None,
+        column_limit: dtypes.int64 = CHUNK_SIZE,
     ):
         """Copy up to 32 live rows per AIV, preserving strides and zeroing the tail."""
         rows = CHUNK_SIZE // 2
@@ -3336,6 +3337,32 @@ class StageOneVector:
             read = reinterpret(
                 self.value_output.next_read(), layout=make_layout((rows, width))
             )
+            if const_expr(width == CHUNK_SIZE):
+                if column_limit < CHUNK_SIZE:
+                    # Invalid inverse columns are not public cache values.
+                    with vf(mode="simd"):
+                        full = create_mask(pattern="all")
+                        live, _ = update_mask(column_limit, elem_bits=32)
+                        zero = vdups(0.0, dtypes.float32, mask=full)
+                        for row in range(rows):
+                            value = vcast(
+                                vload_unpack(
+                                    read,
+                                    row * width,
+                                    unpack_mode=UnpackMode.B16_TO_B32,
+                                ),
+                                dtypes.float32,
+                                mask=full,
+                            )
+                            value = vselect(value, zero, cond_mask=live)
+                            vstore_pack(
+                                read,
+                                row * width,
+                                vcast(value, dtypes.bfloat16, mask=full),
+                                full,
+                                pack_mode=PackMode.B32_TO_B16,
+                            )
+                        vmem_bar("vst_vld")
             mem_copy(
                 tile_slice(gm_destination, (rows, width), (destination_row // rows, 0)),
                 read,
@@ -11050,6 +11077,7 @@ def _finish_masked_track_chunk(
                 destination_row,
                 CHUNK_SIZE,
                 valid_rows=max(0, min(CHUNK_SIZE // 2, valid_rows - half_start)),
+                column_limit=valid_rows,
             )
             vector.load_full_chunk_rows(
                 qg_source,
