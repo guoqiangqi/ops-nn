@@ -13,7 +13,6 @@
  * \brief
  */
 #include "conv2d_v2_base_tiling.h"
-#include "conv2d_v2_base_tiling_aswt.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
