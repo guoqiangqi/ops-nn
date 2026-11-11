@@ -31,7 +31,9 @@ protected:
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
 {
     fe::PlatFormInfos pf;
-    std::map<std::string, std::string> soc, ai, intr;
+    std::map<std::string, std::string> soc;
+    std::map<std::string, std::string> ai;
+    std::map<std::string, std::string> intr;
     GetPlatFormInfos(R"({"hardware_info":{"UB_SIZE":253952,"CORE_NUM":64}})", soc, ai, intr);
     pf.Init();
 
@@ -107,4 +109,43 @@ TEST_F(ForeachLogTilingArch35, foreach_log_float32_large_flow)
 {
     DoCase({524288}, ge::DT_FLOAT, 0);
     // 64 cores, elementsPerBlock=1024: 512 blocks / 64 cores = 8 blocks/core.
+}
+
+// A single tensor whose element count exceeds the int32 offset limit must be
+// rejected before any narrowing write into the tiling fields.
+TEST_F(ForeachLogTilingArch35, foreach_log_float32_int32_overflow_rejected)
+{
+    fe::PlatFormInfos pf;
+    std::map<std::string, std::string> soc;
+    std::map<std::string, std::string> ai;
+    std::map<std::string, std::string> intr;
+    GetPlatFormInfos(R"({"hardware_info":{"UB_SIZE":253952,"CORE_NUM":64}})", soc, ai, intr);
+    pf.Init();
+
+    struct ForeachLogCompileInfo {
+    } ci;
+    auto tilingFn = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLog")->tiling;
+
+    gert::StorageShape xS = {{2147483648LL}, {2147483648LL}};
+    gert::StorageShape yS = {{2147483648LL}, {2147483648LL}};
+    auto param = gert::TilingData::CreateCap(8192);
+    auto wsh = gert::ContinuousVector::Create<size_t>(4096);
+    auto th = gert::TilingContextFaker()
+                  .NodeIoNum(1, 1)
+                  .IrInstanceNum({1})
+                  .InputShapes({&xS})
+                  .OutputShapes({&yS})
+                  .CompileInfo(&ci)
+                  .PlatformInfo(reinterpret_cast<char*>(&pf))
+                  .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .TilingData(param.get())
+                  .Workspace(reinterpret_cast<gert::ContinuousVector*>(wsh.get()))
+                  .Build();
+    auto* ctx = th.GetContext<gert::TilingContext>();
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+    EXPECT_NE(tilingFn(ctx), ge::GRAPH_SUCCESS);
 }

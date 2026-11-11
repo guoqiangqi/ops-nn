@@ -19,6 +19,7 @@
  */
 
 #include <algorithm>
+#include <limits>
 #include "register/op_impl_registry.h"
 #include "util/platform_util.h"
 #include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
@@ -90,6 +91,14 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     int64_t totalDataCount = 0;
     for (int32_t tensorIndex = 0; tensorIndex < tensorCount; ++tensorIndex) {
         int64_t dataCount = context->GetDynamicInputShape(0, tensorIndex)->GetStorageShape().GetShapeSize();
+        // The in-tensor offsets and per-core range fields below are int32 to
+        // keep the tiling struct under the ~4KB launch budget; a tensor whose
+        // element count cannot be represented there would overflow the fields
+        // the kernel consumes as GM cursors.
+        OP_CHECK_IF(dataCount > std::numeric_limits<int32_t>::max(),
+                    OP_LOGE(context, "tensor %d has %lld elements, exceeding the int32 offset limit", tensorIndex,
+                            static_cast<long long>(dataCount)),
+                    return ge::GRAPH_FAILED);
         tilingData->tensorDataCountList[tensorIndex] = dataCount;
         totalDataCount += dataCount;
     }
@@ -126,11 +135,6 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
             tilingData->tensorStartOffsetList[coreIndex] = 0;
             tilingData->tensorEndOffsetList[coreIndex] = static_cast<int32_t>(
                 tilingData->tensorDataCountList[endTensor] - 1);
-            int64_t rangeTotal = 0;
-            for (int32_t i = startTensor; i <= endTensor; ++i) {
-                rangeTotal += tilingData->tensorDataCountList[i];
-            }
-            tilingData->tensorRangeTotalList[coreIndex] = static_cast<int32_t>(rangeTotal);
             tensorCursor = endTensor + 1;
         }
         context->SetBlockDim(static_cast<uint32_t>(coreCount));
@@ -154,11 +158,16 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
             LocateFlatOffset(flatCursor, tensorCount, tilingData->tensorDataCountList, startTensor, startOffset);
             LocateFlatOffset(flatCursor + currentCount - 1, tensorCount, tilingData->tensorDataCountList, endTensor,
                              endOffset);
+            OP_CHECK_IF(startOffset > std::numeric_limits<int32_t>::max() ||
+                            endOffset > std::numeric_limits<int32_t>::max() ||
+                            currentCount > std::numeric_limits<int32_t>::max(),
+                        OP_LOGE(context, "core %lld flat range exceeds the int32 offset limit",
+                                static_cast<long long>(coreIndex)),
+                        return ge::GRAPH_FAILED);
             tilingData->tensorStartList[coreIndex] = startTensor;
             tilingData->tensorEndList[coreIndex] = endTensor;
             tilingData->tensorStartOffsetList[coreIndex] = static_cast<int32_t>(startOffset);
             tilingData->tensorEndOffsetList[coreIndex] = static_cast<int32_t>(endOffset);
-            tilingData->tensorRangeTotalList[coreIndex] = static_cast<int32_t>(currentCount);
             flatCursor += currentCount;
         }
         context->SetBlockDim(static_cast<uint32_t>(coreCount));

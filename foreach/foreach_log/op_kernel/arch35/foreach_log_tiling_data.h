@@ -10,12 +10,13 @@
 
 /*!
  * \file foreach_log_tiling_data.h
- * \brief Tiling schema for the ForeachLog arch35 hybrid transport.
+ * \brief Tiling schema for the ForeachLog arch35 dual-split transport.
  *        Field names of the flat-range part match ForeachFlatTilingData so the
  *        shared TensorListUnaryDispatcher/TypedUnaryMover templates keep working.
  *        The whole struct must stay below the ~4KB kernel dynamic-shared-memory
  *        launch limit (ForeachFlatTilingData at 3652B runs; 4.3KB fails to
- *        launch), hence the 32-bit offsets and range totals.
+ *        launch), hence the 32-bit offsets — the tiling rejects tensors whose
+ *        element count or a core's flat range would not fit those fields.
  */
 
 #ifndef FOREACH_LOG_TILING_DATA_H
@@ -35,10 +36,6 @@ struct ForeachLogTilingData {
     uint16_t tensorEndList[FOREACH_LOG_MAX_CORE_COUNT] = {0};
     int32_t tensorStartOffsetList[FOREACH_LOG_MAX_CORE_COUNT] = {0};
     int32_t tensorEndOffsetList[FOREACH_LOG_MAX_CORE_COUNT] = {0};
-    // Per-core element count of the core's flat range, precomputed on host so
-    // the kernel decides the transport with one GM read instead of summing
-    // tensorDataCountList on the (latency-bound) scalar side.
-    int32_t tensorRangeTotalList[FOREACH_LOG_MAX_CORE_COUNT] = {0};
 };
 
 #endif // FOREACH_LOG_TILING_DATA_H
