@@ -119,10 +119,11 @@ void CheckResources(const PerGroupCase& param, const DequantBmm::QuantBatchMatmu
     const uint64_t pack = param.weightType == ge::DT_INT4 ? 2UL : 1UL;
     const uint64_t c0 = 32UL * pack;
     const uint64_t tileElements = static_cast<uint64_t>(mm.baseM) * mm.baseN;
-    // FIXPIPE route: 2 FP16 slots + FP32 accumulator + FP32 temporary + FP16 output = 14 B/elem.
-    // UBDEQUANT route: INT32 slots (2, or 4 when pair reduction is possible) + the same tail.
-    const uint64_t ubFactor = fp32Scale ? (param.k > param.groupK ? 26UL : 18UL) : 14UL;
-    const uint64_t columnUbSize = (param.bias ? 6UL * mm.baseN : 0UL) + (fp32Scale ? 8UL * mm.baseN : 0UL);
+    // Both routes budget 14 B/elem: 2 group slots (FP16 or INT32) + FP32 accumulator (+ FP32
+    // temporary on the FIXPIPE route; the register-fused UBDEQUANT route needs none) + FP16 output.
+    const uint64_t ubFactor = 14UL;
+    const uint64_t columnUbSize = (param.bias ? 6UL * mm.baseN : 0UL) +
+                                  (fp32Scale ? 2UL * (mm.baseN + 64UL) * sizeof(float) : 0UL);
     EXPECT_LE(ubFactor * tileElements + columnUbSize, UB_BYTES);
     EXPECT_LE(static_cast<uint64_t>(mm.baseM) * mm.baseK * 2UL, L0AB_BYTES);
     EXPECT_LE(static_cast<uint64_t>(mm.baseN) * mm.baseK / pack * 2UL, L0AB_BYTES);
