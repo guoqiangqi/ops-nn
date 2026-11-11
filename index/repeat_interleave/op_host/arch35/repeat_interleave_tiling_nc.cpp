@@ -24,6 +24,16 @@ static constexpr uint32_t INDEX_REPEATS_INPUT = 1;
 static constexpr int64_t AXIS_DEFAULT_VALUE = 1000;
 static constexpr int64_t NC_UB_ALIGN = 32;
 static constexpr int64_t NC_CACHELINE_SIZE = 128;
+// UB 预留: TPipe/对齐余量, 不参与三块缓冲的分配
+static constexpr int64_t NC_UB_RESERVED_BYTES = 2 * 1024;
+// repeats 分块加载的字节上限: 太小会频繁 MTE2->S 同步, 太大会挤占 xOut
+static constexpr int64_t NC_REPEAT_CHUNK_BYTES = 16 * 1024;
+// 单次 VF 展开的份数上限(uint16)
+static constexpr int64_t NC_MAX_COPIES_PER_LOOP = 65535;
+// 列块元素数下限(约 512B): 切得太碎时单次 DMA 太小, 反而变慢
+static constexpr int64_t NC_MIN_TILE_BYTES = 512;
+// 行跨度过小时不切列(多开核没有收益): 行内元素最大跨度达到该值才考虑切列
+static constexpr int64_t NC_MIN_ROW_SPAN_BYTES = 128 * 1024;
 // NDDMA src stride 位域上限(元素单位)
 static constexpr int64_t NC_STRIDE_LIMIT = (1LL << 40);
 
@@ -116,8 +126,9 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
         OP_LOGE(context_->GetNodeName(), "nc: non-contiguous input is only supported on dav-3510/5102.");
         return ge::GRAPH_FAILED;
     }
-    if (axis_ != 0) {
-        OP_LOGE(context_->GetNodeName(), "nc: only dim == 0 is supported for non-contiguous input, got %ld", axis_);
+    // repeat 轴可为任意维; CheckShape 已保证 axis 在 [0, rank) 内
+    if (axis_ < 0 || axis_ >= viewDimNum_) {
+        OP_LOGE(context_->GetNodeName(), "nc: axis %ld is out of [0, %ld)", axis_, viewDimNum_);
         return ge::GRAPH_FAILED;
     }
     if (inputDtype_ == ge::DT_BOOL) {
@@ -129,34 +140,29 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
         return ge::GRAPH_FAILED;
     }
 
-    rowCount_ = viewShape_[0];
-    rowElemCount_ = viewShape_[1] * viewShape_[2] * viewShape_[3];
-    if (rowCount_ <= 0 || rowElemCount_ <= 0) {
-        OP_LOGE(context_->GetNodeName(), "nc: invalid shape, D=%ld rowElemCount=%ld", rowCount_, rowElemCount_);
+    if (outerCount_ <= 0 || axisLen_ <= 0 || rowElemCount_ <= 0) {
+        OP_LOGE(context_->GetNodeName(), "nc: invalid shape, outerCount=%ld axisLen=%ld inner=%ld", outerCount_,
+                axisLen_, rowElemCount_);
         return ge::GRAPH_FAILED;
     }
 
-    // stride: 非负; dim0 在 D>1 时为正; 参与寻址的尾轴 stride 非 0(不做 broadcast)
+    // stride: 非负且 < 2^40; 参与寻址的维 stride 非 0(不做 broadcast)
     for (int64_t i = 0; i < NC_DIM_NUM; ++i) {
         if (viewStride_[i] < 0 || viewStride_[i] >= NC_STRIDE_LIMIT) {
             OP_LOGE(context_->GetNodeName(), "nc: stride[%ld]=%ld is out of [0, 2^40)", i, viewStride_[i]);
             return ge::GRAPH_FAILED;
         }
     }
-    if (rowCount_ > 1 && viewStride_[0] == 0) {
-        OP_LOGE(context_->GetNodeName(), "nc: zero stride on dim0 (broadcast) is not supported.");
-        return ge::GRAPH_FAILED;
-    }
-    for (int64_t i = 1; i < NC_DIM_NUM; ++i) {
+    for (int64_t i = 0; i < NC_DIM_NUM; ++i) {
         if (viewShape_[i] > 1 && viewStride_[i] == 0) {
             OP_LOGE(context_->GetNodeName(), "nc: broadcast stride on dim %ld is not supported.", i);
             return ge::GRAPH_FAILED;
         }
     }
 
-    // 越界校验
-    int64_t maxAddr = (rowCount_ - 1) * viewStride_[0];
-    for (int64_t i = 1; i < NC_DIM_NUM; ++i) {
+    // 越界校验: view 范围内可访问到的最大地址
+    int64_t maxAddr = 0;
+    for (int64_t i = 0; i < NC_DIM_NUM; ++i) {
         maxAddr += (viewShape_[i] - 1) * viewStride_[i];
     }
     if (viewOffset_ + maxAddr > storageSize_ - 1) {
@@ -165,50 +171,114 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
         return ge::GRAPH_FAILED;
     }
 
-    totalOutRows_ = yShape_.GetDim(0);
+    // repeats 只按 repeat 轴坐标索引, 长度必须为 1(标量) 或 axisLen
+    totalOutAxis_ = yShape_.GetDim(axis_);
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
-        // scalar repeats: 标量值可由输出长度反推
-        if (totalOutRows_ % rowCount_ != 0) {
-            OP_LOGE(context_->GetNodeName(), "nc: output rows %ld is not divisible by D %ld", totalOutRows_, rowCount_);
+        // scalar repeats: 标量值可由输出轴长度反推
+        if (totalOutAxis_ % axisLen_ != 0) {
+            OP_LOGE(context_->GetNodeName(), "nc: output axis %ld is not divisible by K %ld", totalOutAxis_, axisLen_);
             return ge::GRAPH_FAILED;
         }
-        repeatScalarValue_ = totalOutRows_ / rowCount_;
+        repeatScalarValue_ = totalOutAxis_ / axisLen_;
     } else {
         repeatScalarValue_ = -1;
-        if (repeatShape_.GetDim(0) != rowCount_) {
-            OP_LOGE(context_->GetNodeName(), "nc: repeats length %ld mismatch D %ld", repeatShape_.GetDim(0),
-                    rowCount_);
+        if (repeatShape_.GetDim(0) != axisLen_) {
+            OP_LOGE(context_->GetNodeName(), "nc: repeats length %ld mismatch K %ld", repeatShape_.GetDim(0), axisLen_);
             return ge::GRAPH_FAILED;
         }
     }
     return ge::GRAPH_SUCCESS;
 }
 
-void RepeatInterleaveTilingKernelNc::ComputeTailDims()
+void RepeatInterleaveTilingKernelNc::ComputeRowDims()
 {
-    // 剔除 size==1 的尾轴, 只保留参与寻址的维(顺序保持外 -> 内)
+    // 以 repeat 轴切分视图: 轴左侧为 outer, 轴右侧为 inner(tail).
+    // size==1 的维不参与寻址, 只保留 size>1 的维(顺序保持外 -> 内).
+    outerCount_ = 1;
+    outerDimNum_ = 0;
+    for (int64_t i = 0; i < axis_; ++i) {
+        outerCount_ *= viewShape_[i];
+        if (viewShape_[i] > 1) {
+            outerDimSize_[outerDimNum_] = viewShape_[i];
+            outerDimStride_[outerDimNum_] = viewStride_[i];
+            outerDimNum_++;
+        }
+    }
+    axisLen_ = viewShape_[axis_];
+    axisStride_ = viewStride_[axis_];
+    rowElemCount_ = 1;
     tailDimNum_ = 0;
-    for (int64_t i = 1; i < NC_DIM_NUM; ++i) {
+    for (int64_t i = axis_ + 1; i < viewDimNum_; ++i) {
+        rowElemCount_ *= viewShape_[i];
         if (viewShape_[i] > 1) {
             tailDimSize_[tailDimNum_] = viewShape_[i];
             tailDimStride_[tailDimNum_] = viewStride_[i];
             tailDimNum_++;
         }
     }
-    innermostDimSize_ = tailDimNum_ > 0 ? tailDimSize_[tailDimNum_ - 1] : 1;
+    rowCount_ = outerCount_ * axisLen_;
+}
+
+void RepeatInterleaveTilingKernelNc::ComputeRowGroup()
+{
+    // 行切: 每个核负责 rowsPerCore 个连续行; 回算后 rowGroupNum 可能小于 D
+    rowGroupNum_ = std::min(rowCount_, totalCoreNum_);
+    rowsPerCore_ = CeilDivNc(rowCount_, rowGroupNum_);
+    rowGroupNum_ = CeilDivNc(rowCount_, rowsPerCore_);
+    tailCoreRows_ = rowCount_ - rowsPerCore_ * (rowGroupNum_ - 1);
+}
+
+bool RepeatInterleaveTilingKernelNc::RowIsWideEnoughToSplit(int64_t elemBytes) const
+{
+    // 行内元素在 GM 上的最大跨度; 跨度太小说明是稠密小算子, 多开核没有收益
+    if (tailDimNum_ <= 0) {
+        return false;
+    }
+    int64_t rowSpanElements = 1;
+    for (int64_t i = 0; i < tailDimNum_; ++i) {
+        rowSpanElements += (tailDimSize_[i] - 1) * tailDimStride_[i];
+    }
+    return rowSpanElements * elemBytes >= NC_MIN_ROW_SPAN_BYTES;
 }
 
 void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
 {
-    // UB 预算: xIn(双缓冲) + xOut(双缓冲) + repeats 单缓冲
     int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
     int64_t repeatElemBytes = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
-    int64_t ubFactor = ubSize_ / 2 / (2 * elemBytes + repeatElemBytes);
-    ubFactor = ubFactor / NC_UB_ALIGN * NC_UB_ALIGN;
-    if (ubFactor < NC_UB_ALIGN) {
-        ubFactor = NC_UB_ALIGN;
+    int64_t ubBytes = ubSize_ - NC_UB_RESERVED_BYTES;
+
+    // 先按可用核数决定"希望把每行切成几块", 再反推目标列块大小.
+    // 这样整行放得进 UB 时也能切列, 不会退化成"一行一核".
+    int64_t minTileElems = std::max<int64_t>(NC_UB_ALIGN, NC_MIN_TILE_BYTES / elemBytes);
+    int64_t maxColTileNum = std::max<int64_t>(1, rowElemCount_ / minTileElems);
+    int64_t availableCoreNum = std::max<int64_t>(1, totalCoreNum_ / rowGroupNum_);
+    desiredColTileNum_ = std::min(availableCoreNum, maxColTileNum);
+    if (!RowIsWideEnoughToSplit(elemBytes)) {
+        desiredColTileNum_ = 1;
     }
-    ubFactor_ = ubFactor;
+    int64_t targetTileSize = CeilDivNc(rowElemCount_, desiredColTileNum_);
+
+    // repeats 缓冲按需分配: 标量只需一个最小块; tensor 按固定字节预算分块
+    if (repeatScalarValue_ > -1) {
+        repeatCapacity_ = NC_UB_ALIGN;
+    } else {
+        int64_t repeatChunkElems = std::max<int64_t>(NC_UB_ALIGN, NC_REPEAT_CHUNK_BYTES / repeatElemBytes);
+        repeatCapacity_ = std::min(axisLen_, repeatChunkElems);
+        repeatCapacity_ = CeilDivNc(repeatCapacity_, NC_UB_ALIGN) * NC_UB_ALIGN;
+    }
+    int64_t repeatBytes = repeatCapacity_ * repeatElemBytes;
+
+    // xIn/xOut 双缓冲, 且 xOut 至少要能放下一份完整填充: 4 * maxFill * sizeof(T)
+    int64_t availableBytes = ubBytes - repeatBytes;
+    int64_t minFillBytes = 4 * elemBytes * NC_UB_ALIGN;
+    if (availableBytes < minFillBytes) {
+        availableBytes = minFillBytes;
+    }
+    maxFillElems_ = availableBytes / (4 * elemBytes);
+    maxFillElems_ = maxFillElems_ / NC_UB_ALIGN * NC_UB_ALIGN;
+    if (maxFillElems_ < NC_UB_ALIGN) {
+        maxFillElems_ = NC_UB_ALIGN;
+    }
 
     if (tailDimNum_ == 0) {
         // 每行仅 1 个元素
@@ -218,79 +288,104 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
         return;
     }
 
-    // 后缀积: innerDimProd[i] = 第 i 维之后所有维的乘积(该维走一步在行内跨越的元素数)
-    int64_t innerDimProd[NC_TAIL_DIM_NUM] = {0, 0, 0};
-    innerDimProd[tailDimNum_ - 1] = tailDimSize_[tailDimNum_ - 1];
+    // 后缀块: suffixProd[i] = 第 i 维及其内层所有尾轴的元素数(该维走一步在行内跨越的元素数)
+    int64_t suffixProd[NC_TAIL_DIM_NUM] = {0, 0, 0};
+    suffixProd[tailDimNum_ - 1] = tailDimSize_[tailDimNum_ - 1];
     for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
-        innerDimProd[i] = innerDimProd[i + 1] * tailDimSize_[i];
+        suffixProd[i] = suffixProd[i + 1] * tailDimSize_[i];
     }
 
-    if (innerDimProd[tailDimNum_ - 1] > ubFactor_) {
-        // 最内层维都放不下: 逐最内层行切块, 单层 NDDMA
-        alignUnitSize_ = innerDimProd[tailDimNum_ - 1];
-        copyBlockSize_ = ubFactor_;
+    // 对齐粒度同时受 UB 和目标列块约束: 不能比目标列块还大, 否则 tile 无法对齐
+    int64_t alignCap = std::min(maxFillElems_, targetTileSize);
+    if (suffixProd[tailDimNum_ - 1] > alignCap) {
+        // 最内层维都超过目标列块: 按最内层行内切分, 单层 NDDMA(kernel 按最内层边界截断填充)
+        alignUnitSize_ = 1;
         dmaLevel_ = 1;
-        return;
-    }
-
-    // 取不超过 ubFactor 的最粗后缀作为对齐粒度: 让每次填充覆盖尽量多的完整内层块
-    alignUnitSize_ = innerDimProd[tailDimNum_ - 1];
-    int64_t coveredTailDimNum = 1;
-    for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
-        if (innerDimProd[i] <= ubFactor_) {
-            alignUnitSize_ = innerDimProd[i];
-            coveredTailDimNum = tailDimNum_ - i;
+    } else {
+        // 取不超过 alignCap 的最粗后缀作为对齐粒度: 让每次填充覆盖尽量多的完整内层块
+        alignUnitSize_ = suffixProd[tailDimNum_ - 1];
+        int64_t coveredTailDimNum = 1;
+        for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
+            if (suffixProd[i] <= alignCap) {
+                alignUnitSize_ = suffixProd[i];
+                coveredTailDimNum = tailDimNum_ - i;
+            }
         }
+        // dmaLevel = 满维数 + 1(部分维); 填满整行时等于 tailDimNum
+        dmaLevel_ = std::min(coveredTailDimNum + 1, tailDimNum_);
     }
-    // dmaLevel = 满维数 + 1(部分维); 填满整行时等于 tailDimNum
-    dmaLevel_ = std::min(coveredTailDimNum + 1, tailDimNum_);
-    // 块长取 alignUnitSize 的整数倍(保证窗口对齐), 且不超过一行
-    copyBlockSize_ = (ubFactor_ / alignUnitSize_) * alignUnitSize_;
+    // 块长取 alignUnitSize 的整数倍(保证窗口对齐), 且不超过一行;
+    // 实际填充还会被 tile 边界和部分维边界截断(kernel 侧统一处理)
+    copyBlockSize_ = (maxFillElems_ / alignUnitSize_) * alignUnitSize_;
     if (copyBlockSize_ > rowElemCount_) {
         copyBlockSize_ = rowElemCount_;
     }
 }
 
+void RepeatInterleaveTilingKernelNc::ComputeBufferSizes()
+{
+    int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
+    int64_t repeatElemBytes = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
+    int64_t ubBytes = ubSize_ - NC_UB_RESERVED_BYTES;
+
+    // 一次填充不会超过一个列块; 用实际填充长度给 xIn 定容
+    if (copyBlockSize_ > colTileElemCount_) {
+        copyBlockSize_ = colTileElemCount_;
+    }
+    if (copyBlockSize_ < 1) {
+        copyBlockSize_ = 1;
+    }
+    xInCapacity_ = CeilDivNc(copyBlockSize_, NC_UB_ALIGN) * NC_UB_ALIGN;
+    if (xInCapacity_ > maxFillElems_) {
+        xInCapacity_ = maxFillElems_;
+    }
+
+    // xOut 拿剩余空间, 但不超过单次展开份数上限所能用到的容量
+    int64_t remainBytes = ubBytes - 2 * xInCapacity_ * elemBytes - repeatCapacity_ * repeatElemBytes;
+    if (remainBytes < 2 * xInCapacity_ * elemBytes) {
+        remainBytes = 2 * xInCapacity_ * elemBytes;
+    }
+    int64_t xOutCapacity = remainBytes / (2 * elemBytes) / NC_UB_ALIGN * NC_UB_ALIGN;
+    int64_t maxUseful = NC_MAX_COPIES_PER_LOOP * copyBlockSize_ / NC_UB_ALIGN * NC_UB_ALIGN;
+    if (xOutCapacity > maxUseful) {
+        xOutCapacity = maxUseful;
+    }
+    if (xOutCapacity < xInCapacity_) {
+        xOutCapacity = xInCapacity_;
+    }
+    xOutCapacity_ = std::max<int64_t>(xOutCapacity, NC_UB_ALIGN);
+}
+
 void RepeatInterleaveTilingKernelNc::ComputeCoreSplit()
 {
-    // 行切: 每个核负责 rowsPerCore 个连续行; 回算后 rowGroupNum 可能小于 D
-    int64_t rowGroupNum = std::min(rowCount_, totalCoreNum_);
-    rowsPerCore_ = CeilDivNc(rowCount_, rowGroupNum);
-    rowGroupNum = CeilDivNc(rowCount_, rowsPerCore_);
-    tailCoreRows_ = rowCount_ - rowsPerCore_ * (rowGroupNum - 1);
-
-    // 列切: 行数不足以占满核时, 把每行再切成多个 tile
-    int64_t fillAlignSize = alignUnitSize_ <= ubFactor_ ? copyBlockSize_ : innermostDimSize_;
-    // 每个 tile 至少容纳 2 个 fill, 避免切得过碎
-    int64_t maxColTileNum = rowElemCount_ / (2 * fillAlignSize);
-    if (maxColTileNum < 1) {
-        maxColTileNum = 1;
-    }
-    // 可用核数 = 总核数 / 行组数; 与"别切太碎"的上限取小
-    colTileNum_ = std::min(totalCoreNum_ / rowGroupNum, maxColTileNum);
-    if (colTileNum_ < 1) {
+    // 列切: 行数不足以占满核时, 把每行再切成多个 tile; tile 边界必须是 alignUnitSize 的整数倍
+    if (desiredColTileNum_ <= 1) {
         colTileNum_ = 1;
-    }
-    // tile 尺寸先均分, 再向上对齐到 fill 粒度(tile 边界必须与 fill 边界重合)
-    colTileElemCount_ = CeilDivNc(CeilDivNc(rowElemCount_, colTileNum_), fillAlignSize) * fillAlignSize;
-    if (colTileElemCount_ > rowElemCount_) {
         colTileElemCount_ = rowElemCount_;
+    } else {
+        colTileElemCount_ = CeilDivNc(CeilDivNc(rowElemCount_, desiredColTileNum_), alignUnitSize_) * alignUnitSize_;
+        if (colTileElemCount_ > rowElemCount_) {
+            colTileElemCount_ = rowElemCount_;
+        }
+        // 向上对齐后回算实际 tile 数; 最后一个 tile 由 rowElemCount 截断
+        colTileNum_ = std::max<int64_t>(1, CeilDivNc(rowElemCount_, colTileElemCount_));
     }
-    // 对齐后回算实际 tile 数; 最后一个 tile 由 rowElemCount 截断
-    colTileNum_ = std::max<int64_t>(1, CeilDivNc(rowElemCount_, colTileElemCount_));
-    usedCoreNum_ = rowGroupNum * colTileNum_;
+    usedCoreNum_ = rowGroupNum_ * colTileNum_;
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
 {
+    // 形状归一(outer/K/inner 三段) -> 校验 -> 行组划分 -> 填充计划(对齐粒度/层数/块长)
+    // -> 二维分核 -> UB 缓冲按需定容
+    ComputeRowDims();
     auto ret = ValidateNcParams();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    // 形状归一 -> 填充计划(对齐粒度/层数/块长) -> 二维分核
-    ComputeTailDims();
+    ComputeRowGroup();
     ComputeFillPlan();
     ComputeCoreSplit();
+    ComputeBufferSizes();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -300,22 +395,28 @@ void RepeatInterleaveTilingKernelNc::SaveTilingData()
 {
     tilingData_.set_rowCount(rowCount_);
     tilingData_.set_rowElemCount(rowElemCount_);
-    tilingData_.set_rowStride(viewStride_[0]);
+    tilingData_.set_axisLen(axisLen_);
+    tilingData_.set_axisStride(axisStride_);
+    tilingData_.set_outerCount(outerCount_);
+    tilingData_.set_outerDimNum(outerDimNum_);
+    tilingData_.set_outerDimSize(outerDimSize_);
+    tilingData_.set_outerDimStride(outerDimStride_);
+    tilingData_.set_totalOutAxis(totalOutAxis_);
     tilingData_.set_tailDimNum(tailDimNum_);
     tilingData_.set_tailDimSize(tailDimSize_);
     tilingData_.set_tailDimStride(tailDimStride_);
     tilingData_.set_dmaLevel(dmaLevel_);
     tilingData_.set_alignUnitSize(alignUnitSize_);
     tilingData_.set_copyBlockSize(copyBlockSize_);
-    tilingData_.set_innermostDimSize(innermostDimSize_);
-    tilingData_.set_ubFactor(ubFactor_);
+    tilingData_.set_xInCapacity(xInCapacity_);
+    tilingData_.set_xOutCapacity(xOutCapacity_);
+    tilingData_.set_repeatCapacity(repeatCapacity_);
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_rowsPerCore(rowsPerCore_);
     tilingData_.set_tailCoreRows(tailCoreRows_);
     tilingData_.set_colTileNum(colTileNum_);
     tilingData_.set_colTileElemCount(colTileElemCount_);
     tilingData_.set_repeatScalarValue(repeatScalarValue_);
-    tilingData_.set_totalOutRows(totalOutRows_);
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNc::PostTiling()
@@ -346,12 +447,16 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::GetWorkspaceSize()
 void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
 {
     std::ostringstream info;
-    info << "nc: rowCount=" << rowCount_ << ", rowElemCount=" << rowElemCount_ << ", rowStride=" << viewStride_[0]
-         << ", tailDimNum=" << tailDimNum_ << ", dmaLevel=" << dmaLevel_ << ", alignUnitSize=" << alignUnitSize_
-         << ", copyBlockSize=" << copyBlockSize_ << ", ubFactor=" << ubFactor_ << ", usedCoreNum=" << usedCoreNum_
+    info << "nc: axis=" << axis_ << ", outerCount=" << outerCount_ << ", outerDimNum=" << outerDimNum_
+         << ", axisLen=" << axisLen_ << ", axisStride=" << axisStride_ << ", rowCount=" << rowCount_
+         << ", rowElemCount=" << rowElemCount_ << ", tailDimNum=" << tailDimNum_ << ", dmaLevel=" << dmaLevel_
+         << ", alignUnitSize=" << alignUnitSize_ << ", copyBlockSize=" << copyBlockSize_
+         << ", maxFillElems=" << maxFillElems_ << ", xInCapacity=" << xInCapacity_ << ", xOutCapacity=" << xOutCapacity_
+         << ", repeatCapacity=" << repeatCapacity_ << ", rowGroupNum=" << rowGroupNum_
+         << ", desiredColTileNum=" << desiredColTileNum_ << ", usedCoreNum=" << usedCoreNum_
          << ", rowsPerCore=" << rowsPerCore_ << ", colTileNum=" << colTileNum_
          << ", colTileElemCount=" << colTileElemCount_ << ", repeatScalarValue=" << repeatScalarValue_
-         << ", totalOutRows=" << totalOutRows_;
+         << ", totalOutAxis=" << totalOutAxis_;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
