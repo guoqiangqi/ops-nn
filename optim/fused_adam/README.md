@@ -118,14 +118,14 @@ $$
   <tr>
     <td>gradScaleOptional（aclTensor*）</td>
     <td>输入</td>
-    <td>可选输入，梯度缩放因数s。当gradScaleOptional非空时，会据此更新并输出梯度（覆盖原有梯度）。</td>
-    <td>FLOAT</td>
+    <td>可选输入，梯度缩放因数s。当gradScaleOptional非空时，会据此更新并输出梯度（覆盖原有梯度）。原始数据类型支持FLOAT、FLOAT16，内部转换为FLOAT；shape为单元素张量，支持0维标量或一维[1]。</td>
+    <td>FLOAT、FLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>foundInfOptional（aclTensor*）</td>
     <td>输入</td>
-    <td>可选输入，标识是否出现Inf/NaN。当foundInfOptional等于1时停止更新。</td>
+    <td>可选输入，标识是否出现Inf/NaN。当foundInfOptional等于1时停止更新。数据类型为FLOAT；shape为单元素张量，支持0维标量或一维[1]。</td>
     <td>FLOAT</td>
     <td>ND</td>
   </tr>
