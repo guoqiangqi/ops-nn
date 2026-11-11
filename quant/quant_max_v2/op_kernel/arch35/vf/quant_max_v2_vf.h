@@ -266,8 +266,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             } else {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
                                                                                              xAddr + i * vectorLength);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, maskFull);
+                if constexpr (WriteY && !ComputeMax) {
+                    // 动态第二遍：BF16 位模式左移，精确展开为 FP32。
+                    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
+                                             (AscendC::Reg::RegTensor<uint32_t>&)vregX, int16_t(16), maskFull);
+                } else {
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatX, vregX, maskFull);
+                }
             }
             if constexpr (StaticBf16Bits) {
                 AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
@@ -311,8 +317,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             } else {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vregX, xAddr + fullLoops * vectorLength);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, mask);
+                if constexpr (WriteY && !ComputeMax) {
+                    // 尾块使用有效元素掩码，保持与整块相同的精确展开。
+                    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
+                                             (AscendC::Reg::RegTensor<uint32_t>&)vregX, int16_t(16), mask);
+                } else {
+                    AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                        vregFloatX, vregX, mask);
+                }
             }
             if constexpr (StaticBf16Bits) {
                 AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, mask);
