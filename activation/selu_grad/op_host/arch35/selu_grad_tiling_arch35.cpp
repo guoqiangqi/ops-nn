@@ -53,11 +53,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     *coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "Platform AIV core count must be positive, coreNum=%ld", *coreNum),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
-    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "Platform UB size must be positive, ubSize=%lu", *ubSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -198,30 +196,24 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
     // 1. 获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
-    if (GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. 获取 shape、属性信息
     int64_t totalElements;
     ge::DataType dataType;
-    if (GetShapeAttrsInfo(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3. 获取 WorkspaceSize
-    if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     // 4. 设置 TilingData
     SeluGradTilingData* tiling = context->GetTilingData<SeluGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    const auto memsetRet = memset_s(tiling, sizeof(SeluGradTilingData), 0, sizeof(SeluGradTilingData));
-    OP_CHECK_IF(memsetRet != EOK,
-                OP_LOGE(context, "Failed to initialize SeluGradTilingData, memset_s returned %d, size=%zu", memsetRet,
-                        sizeof(SeluGradTilingData)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tiling, sizeof(SeluGradTilingData), 0, sizeof(SeluGradTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
 
