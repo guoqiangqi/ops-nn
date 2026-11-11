@@ -71,7 +71,7 @@
     <tr>
       <td>dst_type</td>
       <td>可选属性</td>
-      <td><ul><li>指定输出的数据类型，支持取值2，29，分别表示INT8，INT4。</li><li>默认值为DT_INT8。</li></ul></td>
+      <td><ul><li>指定输出的数据类型，支持取值2，3，29，分别表示INT8，INT32，INT4。</li><li>默认值为DT_INT8。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -79,7 +79,7 @@
       <td>y</td>
       <td>输出</td>
       <td>表示分组量化后的输出`y`。输出类型为INT32时，shape最后一维为`x`最后一维的1/8，其余维度与`x`一致；其他输出类型的shape与`x`一致。</td>
-      <td>INT4、INT8</td>
+      <td>INT4、INT8、INT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
