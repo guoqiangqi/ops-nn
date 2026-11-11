@@ -10,7 +10,10 @@
 
 #include <iostream>
 #include <limits>
+#include <map>
+#include <string>
 #include <gtest/gtest.h>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
@@ -40,16 +43,25 @@ struct TilingCase {
     ge::Format inputFormat = ge::FORMAT_ND;
     ge::Format outputFormat = ge::FORMAT_ND;
     ge::Format scalarFormat = ge::FORMAT_ND;
+    ge::Format inputOriginFormat = ge::FORMAT_ND;
+    ge::Format outputOriginFormat = ge::FORMAT_ND;
+    ge::Format scalarOriginFormat = ge::FORMAT_ND;
     uint32_t tensorCount = 1;
     uint32_t outputCount = 1;
     uint32_t scalarCount = 1;
+    uint64_t ubSize = 253952;
+    uint32_t coreCount = 64;
 };
 
-static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t expectKey = 0)
+static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
+                    const char* expectedError = nullptr, const char* expectedParam = nullptr,
+                    const std::map<std::string, std::string>& expectedArgs = {})
 {
     fe::PlatFormInfos pf;
     std::map<std::string, std::string> soc, ai, intr;
     GetPlatFormInfos(R"({"hardware_info":{"UB_SIZE":253952,"CORE_NUM":64}})", soc, ai, intr);
+    ai["ub_size"] = std::to_string(test.ubSize);
+    soc["ai_core_cnt"] = std::to_string(test.coreCount);
     pf.Init();
 
     struct ForeachMaximumScalarCompileInfo {
@@ -87,14 +99,14 @@ static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t ex
         .OutputShapes(outputShapes)
         .CompileInfo(&ci)
         .PlatformInfo(reinterpret_cast<char*>(&pf))
-        .NodeInputTd(0, test.inputDt, test.inputFormat, test.inputFormat)
+        .NodeInputTd(0, test.inputDt, test.inputOriginFormat, test.inputFormat)
         .TilingData(param.get())
         .Workspace(reinterpret_cast<gert::ContinuousVector*>(wsh.get()));
     if (test.scalarCount != 0) {
-        faker.NodeInputTd(1, test.scalarDt, test.scalarFormat, test.scalarFormat);
+        faker.NodeInputTd(1, test.scalarDt, test.scalarOriginFormat, test.scalarFormat);
     }
     for (uint32_t i = 0; i < test.outputCount; ++i) {
-        faker.NodeOutputTd(i, test.outputDt, test.outputFormat, test.outputFormat);
+        faker.NodeOutputTd(i, test.outputDt, test.outputOriginFormat, test.outputFormat);
     }
     auto th = faker.Build();
     auto* ctx = th.GetContext<gert::TilingContext>();
@@ -102,8 +114,26 @@ static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t ex
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
     ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+    auto& errorManager = ErrorManager::GetInstance();
+    errorManager.GenWorkStreamIdDefault();
+    (void)errorManager.GetRawErrorMessages();
     ASSERT_EQ(tilingFn(ctx), expectedStatus);
+    const auto errors = errorManager.GetRawErrorMessages();
+    if (expectedError != nullptr) {
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, expectedError);
+        if (expectedParam != nullptr) {
+            const char* paramKey = errors[0].args_map.count("param_name") != 0 ? "param_name" : "param_names";
+            ASSERT_NE(errors[0].args_map.count(paramKey), 0U);
+            EXPECT_EQ(errors[0].args_map.at(paramKey), expectedParam);
+        }
+        for (const auto& [key, value] : expectedArgs) {
+            ASSERT_NE(errors[0].args_map.count(key), 0U) << key;
+            EXPECT_EQ(errors[0].args_map.at(key), value) << key;
+        }
+    }
     if (expectedStatus == ge::GRAPH_SUCCESS) {
+        EXPECT_TRUE(errors.empty());
         EXPECT_EQ(ctx->GetTilingKey(), expectKey);
         EXPECT_GT(ctx->GetBlockDim(), 0U);
         auto* tiling = ctx->GetTilingData<ForeachMaximumScalarTilingData>();
@@ -149,7 +179,8 @@ TEST_F(ForeachMaximumScalarTilingTest, rejects_scalar_without_one_element)
     for (int64_t count : {0, 2}) {
         TilingCase test;
         test.scalarShape = {{count}, {count}};
-        RunCase(test, ge::GRAPH_FAILED);
+        RunCase(test, ge::GRAPH_FAILED, 0, "EZ0014", "scalar",
+                {{"incorrect_size", std::to_string(count)}, {"correct_size", "1"}});
     }
 }
 
@@ -157,55 +188,55 @@ TEST_F(ForeachMaximumScalarTilingTest, rejects_missing_scalar)
 {
     TilingCase test;
     test.scalarCount = 0;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0023", "scalar", {{"incorrect_nums", "0"}});
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_mismatched_output_count)
 {
     TilingCase test;
     test.tensorCount = 2;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0023", "x, y", {{"incorrect_nums", "2, 1"}});
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_missing_output)
 {
     TilingCase test;
     test.outputCount = 0;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0023", "x, y", {{"incorrect_nums", "1, 0"}});
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_wrong_scalar_dtype)
 {
     TilingCase test;
     test.scalarDt = ge::DT_FLOAT16;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0019", "scalar");
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_wrong_output_dtype)
 {
     TilingCase test;
     test.outputDt = ge::DT_INT32;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0019", "y[0]");
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_non_nd_formats)
 {
     TilingCase test;
     test.inputFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "x[0].storage_format");
     test = TilingCase{};
     test.scalarFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "scalar.storage_format");
     test = TilingCase{};
     test.outputFormat = ge::FORMAT_NCHW;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "y[0].storage_format");
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_small_output)
 {
     TilingCase test;
     test.yShape = {{1}, {1}};
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0014", "y[0]", {{"incorrect_size", "1"}, {"correct_size", ">= 16"}});
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_shape_size_overflow)
@@ -213,7 +244,7 @@ TEST_F(ForeachMaximumScalarTilingTest, rejects_shape_size_overflow)
     TilingCase test;
     test.xShape = {{std::numeric_limits<int64_t>::max(), 2}, {std::numeric_limits<int64_t>::max(), 2}};
     test.yShape = test.xShape;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0009", "x[0]");
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_total_elements_overflow)
@@ -222,14 +253,14 @@ TEST_F(ForeachMaximumScalarTilingTest, rejects_total_elements_overflow)
     test.tensorCount = test.outputCount = 2;
     test.xShape = {{int64_t{1} << 62}, {int64_t{1} << 62}};
     test.yShape = test.xShape;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0016");
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, rejects_negative_dimension)
 {
     TilingCase test;
     test.xShape = {{-1}, {-1}};
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0009", "x[0]");
 }
 
 TEST_F(ForeachMaximumScalarTilingTest, accepts_rank_zero_scalar_and_empty_members)
@@ -247,5 +278,53 @@ TEST_F(ForeachMaximumScalarTilingTest, checks_tensorlist_limit)
     test.tensorCount = test.outputCount = 256;
     RunCase(test, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_MAXIMUM_SCALAR_TPL_SCH_MODE_FLOAT));
     test.tensorCount = test.outputCount = 257;
-    RunCase(test, ge::GRAPH_FAILED);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0023", "x");
+}
+
+TEST_F(ForeachMaximumScalarTilingTest, rejects_non_nd_origin_formats)
+{
+    TilingCase test;
+    test.inputOriginFormat = ge::FORMAT_NCHW;
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "x[0].origin_format");
+    test = TilingCase{};
+    test.scalarOriginFormat = ge::FORMAT_NCHW;
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "scalar.origin_format");
+    test = TilingCase{};
+    test.outputOriginFormat = ge::FORMAT_NCHW;
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0017", "y[0].origin_format");
+}
+
+TEST_F(ForeachMaximumScalarTilingTest, rejects_excessive_rank)
+{
+    TilingCase test;
+    test.xShape = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0011", "x[0]", {{"incorrect_dim", "9"}, {"correct_dim", "[0, 8]"}});
+}
+
+TEST_F(ForeachMaximumScalarTilingTest, rejects_unsupported_input_dtype)
+{
+    TilingCase test;
+    test.inputDt = test.outputDt = test.scalarDt = ge::DT_DOUBLE;
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0019", "x[0]");
+}
+
+TEST_F(ForeachMaximumScalarTilingTest, rejects_empty_tensorlist)
+{
+    TilingCase test;
+    test.tensorCount = test.outputCount = 0;
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0023", "x");
+}
+
+TEST_F(ForeachMaximumScalarTilingTest, reports_invalid_platform_resources)
+{
+    TilingCase test;
+    test.coreCount = 0;
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ1008", nullptr, {{"reason", "Available AIV core count is 0"}});
+    test = TilingCase{};
+    for (uint64_t ubSize : {uint64_t{0}, uint64_t{128 * 1024}, uint64_t{1} << 33}) {
+        test.ubSize = ubSize;
+        RunCase(test, ge::GRAPH_FAILED, 0, "EZ1008", nullptr,
+                {{"reason", "Invalid UB size " + std::to_string(ubSize) +
+                                ": must exceed reserved size 131072 and leave at most UINT32_MAX bytes available"}});
+    }
 }

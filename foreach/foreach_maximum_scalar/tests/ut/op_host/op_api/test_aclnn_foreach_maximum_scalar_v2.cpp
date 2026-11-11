@@ -9,6 +9,9 @@
  */
 
 #include <vector>
+#include <map>
+#include <string>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <array>
 #include <float.h>
 #include "gtest/gtest.h"
@@ -25,6 +28,30 @@ using namespace std;
 
 class l2_foreach_maximum_scalar_v2_test : public testing::Test {
 protected:
+    void SetUp() override
+    {
+        auto& errorManager = ErrorManager::GetInstance();
+        errorManager.GenWorkStreamIdDefault();
+        (void)errorManager.GetRawErrorMessages();
+    }
+
+    static void ExpectError(const char* code, const std::map<std::string, std::string>& expectedArgs)
+    {
+        // The host executor can also emit EE runtime context diagnostics without an NPU.
+        std::vector<ErrorManager::ErrorItem> errors;
+        for (const auto& error : ErrorManager::GetInstance().GetRawErrorMessages()) {
+            if (error.error_id.compare(0, 2, "EZ") == 0) {
+                errors.push_back(error);
+            }
+        }
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, code);
+        for (const auto& [key, value] : expectedArgs) {
+            ASSERT_NE(errors[0].args_map.count(key), 0U) << key;
+            EXPECT_EQ(errors[0].args_map.at(key), value) << key;
+        }
+    }
+
     static void SetUpTestCase() { cout << "foreach_maximum_scalar_test SetUp" << endl; }
 
     static void TearDownTestCase() { cout << "foreach_maximum_scalar_test TearDown" << endl; }
@@ -171,6 +198,8 @@ TEST_F(l2_foreach_maximum_scalar_v2_test, rejects_short_output_list)
                         OUTPUT(TensorListDesc({x})));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    ExpectError("EZ0023",
+                {{"param_names", "x, out"}, {"incorrect_nums", "2, 1"}, {"op_name", "aclnnForeachMaximumScalarV2"}});
 }
 
 TEST_F(l2_foreach_maximum_scalar_v2_test, rejects_empty_output_list)
@@ -184,6 +213,8 @@ TEST_F(l2_foreach_maximum_scalar_v2_test, rejects_empty_output_list)
     aclOpExecutor* executor = nullptr;
     EXPECT_EQ(aclnnForeachMaximumScalarV2GetWorkspaceSize(xList.get(), scalar.get(), out, &workspaceSize, &executor),
               ACLNN_ERR_PARAM_INVALID);
+    ExpectError("EZ0023",
+                {{"param_names", "x, out"}, {"incorrect_nums", "1, 0"}, {"op_name", "aclnnForeachMaximumScalarV2"}});
     aclDestroyTensorList(out);
 }
 
@@ -195,6 +226,8 @@ TEST_F(l2_foreach_maximum_scalar_v2_test, rejects_long_output_list)
                         OUTPUT(TensorListDesc({x, x})));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    ExpectError("EZ0023",
+                {{"param_names", "x, out"}, {"incorrect_nums", "1, 2"}, {"op_name", "aclnnForeachMaximumScalarV2"}});
 }
 
 TEST_F(l2_foreach_maximum_scalar_v2_test, accepts_contiguous_output_view_with_offset)

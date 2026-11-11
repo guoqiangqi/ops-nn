@@ -155,7 +155,12 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclScalar
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, scalar, out), ACLNN_ERR_PARAM_NULLPTR);
     if (self->Size() != out->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x and out must have the same number of tensors.");
+        const auto counts = std::to_string(self->Size()) + ", " + std::to_string(out->Size());
+        const char* reason = "x and out must have the same number of tensors";
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s, but got %s.", reason, counts.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0023", (std::vector<const char*>{"param_names", "op_name", "incorrect_nums", "reason"}),
+            (std::vector<const char*>{"x, out", "aclnnForeachMaximumScalarV2", counts.c_str(), reason}));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
