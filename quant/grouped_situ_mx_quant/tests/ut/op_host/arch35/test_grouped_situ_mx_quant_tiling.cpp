@@ -35,7 +35,7 @@ protected:
 static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataType mxscaleDtype,
                             gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape mxscaleShape,
                             gert::StorageShape tokensShape, float beta, float alpha, bool highPrecision,
-                            ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            ge::graphStatus status = ge::GRAPH_SUCCESS, bool tokensAbsent = false)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -84,24 +84,26 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(2, 2)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&xShape, &tokensShape})
-                      .OutputShapes({&yShape, &mxscaleShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, mxscaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(beta)},
-                                  {"alpha", Ops::NN::AnyValue::CreateFrom<float>(alpha)},
-                                  {"high_precision", Ops::NN::AnyValue::CreateFrom<bool>(highPrecision)}})
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
+    gert::TilingContextFaker holderBuilder;
+    holderBuilder.SetOpType(op_type)
+        .NodeIoNum(2, 2)
+        .IrInstanceNum(tokensAbsent ? std::vector<uint32_t>{1, 0} : std::vector<uint32_t>{1, 1})
+        .InputShapes(tokensAbsent ? std::vector<void*>{&xShape} : std::vector<void*>{&xShape, &tokensShape})
+        .OutputShapes({&yShape, &mxscaleShape})
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, mxscaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(beta)},
+                    {"alpha", Ops::NN::AnyValue::CreateFrom<float>(alpha)},
+                    {"high_precision", Ops::NN::AnyValue::CreateFrom<bool>(highPrecision)}})
+        .TilingData(param.get())
+        .Workspace(ws_size);
+    if (!tokensAbsent) {
+        holderBuilder.NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = holderBuilder.Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context, nullptr);
@@ -231,4 +233,28 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_wrong_y_dtype)
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_FAILED);
+}
+
+// Optional expert_tokens NOT instantiated ({1, 0}): whole-tensor mode, tiling
+// succeeds with fullRowsMode=1 (all rows valid, no tokens validation)
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_optional_absent_full_mode)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape mxscaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape;
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS, true);
+}
+
+// Optional expert_tokens instantiated: behaves identically to the (formerly
+// required) grouped semantics
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_optional_present_same_as_grouped)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape mxscaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS, false);
 }

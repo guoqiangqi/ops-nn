@@ -20,7 +20,7 @@
           "index": 1,
           "dtype": "int64",
           "format": "ND",
-          "paramType": "required",
+          "paramType": "optional",
           "shape": [
             -2
           ],
@@ -88,7 +88,7 @@
           "index": 1,
           "dtype": "int64",
           "format": "ND",
-          "paramType": "required",
+          "paramType": "optional",
           "shape": [
             -2
           ],

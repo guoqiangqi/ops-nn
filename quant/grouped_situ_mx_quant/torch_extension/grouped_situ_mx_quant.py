@@ -46,7 +46,7 @@ class GroupedSituMxQuantOpBuilder(OpBuilder):
         return (
             "grouped_situ_mx_quant("
             "Tensor x, "
-            "Tensor expert_tokens, "
+            "Tensor? expert_tokens=None, "
             "*, "
             "float beta=1.0, "
             "float alpha=1.0, "
@@ -58,7 +58,7 @@ class GroupedSituMxQuantOpBuilder(OpBuilder):
         @impl(get_as_library(), self.name, "Meta")
         def grouped_situ_mx_quant_meta(
             x: torch.Tensor,
-            expert_tokens: torch.Tensor,
+            expert_tokens: torch.Tensor = None,
             *,
             beta: float = 1.0,
             alpha: float = 1.0,
@@ -77,10 +77,11 @@ class GroupedSituMxQuantOpBuilder(OpBuilder):
                 x.dtype in (torch.float16, torch.bfloat16),
                 lambda: f"x dtype must be float16 or bfloat16, but got {x.dtype}",
             )
-            torch._check(
-                expert_tokens.dtype == torch.int64,
-                lambda: f"expert_tokens dtype must be int64, but got {expert_tokens.dtype}",
-            )
+            if expert_tokens is not None:
+                torch._check(
+                    expert_tokens.dtype == torch.int64,
+                    lambda: f"expert_tokens dtype must be int64, but got {expert_tokens.dtype}",
+                )
             torch._check(
                 beta > 0.0,
                 lambda: f"beta must be greater than 0, but got {beta}",
@@ -110,7 +111,7 @@ builder._ensure_initialized()
 @impl(get_as_library(), builder.name, "PrivateUse1")
 def grouped_situ_mx_quant(
     x: torch.Tensor,
-    expert_tokens: torch.Tensor,
+    expert_tokens: torch.Tensor = None,
     *,
     beta: float = 1.0,
     alpha: float = 1.0,

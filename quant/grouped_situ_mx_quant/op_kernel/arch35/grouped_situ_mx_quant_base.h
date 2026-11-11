@@ -148,7 +148,11 @@ public:
         scaleColNum_ = tiling_->scaleColNum;
 
         xGm_.SetGlobalBuffer((__gm__ T*)x);
-        expertTokensGm_.SetGlobalBuffer((__gm__ int64_t*)expertTokens);
+        // expert_tokens is optional: bind only when instantiated (nullptr is left
+        // unbound; fullRowsMode guards all accesses, so it is never dereferenced)
+        if (expertTokens != nullptr) {
+            expertTokensGm_.SetGlobalBuffer((__gm__ int64_t*)expertTokens);
+        }
         yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
         scaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxscale);
 
@@ -171,7 +175,10 @@ public:
     __aicore__ inline void Process()
     {
         const int64_t totalRows = tiling_->totalElements / epr_;
-        const int64_t validRows = LoadValidRows(totalRows);
+        // Optional expert_tokens (owner decision): absent -> whole-tensor mode,
+        // ALL rows are processed (the tokens buffer is never touched);
+        // present -> recipes grouped semantics (sum + clamp, padding skipped).
+        const int64_t validRows = (tiling_->fullRowsMode != 0) ? totalRows : LoadValidRows(totalRows);
         const int64_t block = GetBlockIdx();
         const int64_t blockCount = GetBlockNum();
         for (int64_t row = block; row < validRows; row += blockCount) {
