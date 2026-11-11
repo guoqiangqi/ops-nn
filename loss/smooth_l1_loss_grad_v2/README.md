@@ -44,8 +44,8 @@
 | label     | 输入           | 公式中的y，真实标签。                                         | BFLOAT16、FLOAT16、FLOAT32 | ND       |
 | dout      | 输入           | 梯度反向输入。                                                | BFLOAT16、FLOAT16、FLOAT32 | ND       |
 | gradient  | 输出           | 计算输出的梯度，shape为predict、label、dout做broadcast后的结果。 | BFLOAT16、FLOAT16、FLOAT32 | ND       |
-| sigma     | 属性           | L1与L2损失的分界阈值，默认值为1.0，必须是非负的。              | FLOAT32                  | -        |
-| reduction | 属性           | 指定要应用的缩减方式，默认值为"mean"，取值为"none"、"mean"、"sum"。 | STRING                   | -        |
+| sigma     | 可选属性       | L1与L2损失的分界阈值，默认值为1.0，必须是非负的。              | FLOAT32                  | -        |
+| reduction | 可选属性       | 指定要应用的缩减方式，默认值为"mean"，取值为"none"、"mean"、"sum"。 | STRING                   | -        |
 
 ## 约束说明
 
@@ -62,3 +62,4 @@
 | :-------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
 | aclnn API | [test_aclnn_smooth_l1_loss_backward.cpp](examples/arch35/test_aclnn_smooth_l1_loss_backward.cpp) | 通过[aclnnSmoothL1LossBackward](docs/aclnnSmoothL1LossBackward.md)接口方式调用SmoothL1LossGradV2算子。 |
 | GE图模式  | -                                                            | 通过[算子IR](op_graph/smooth_l1_loss_grad_v2_proto.h)（REG_OP(SmoothL1LossGradV2)）构图方式调用SmoothL1LossGradV2算子。 |
+
