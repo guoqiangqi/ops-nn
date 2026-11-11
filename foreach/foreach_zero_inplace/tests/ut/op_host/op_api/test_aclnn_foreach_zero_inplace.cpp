@@ -226,8 +226,7 @@ TEST_P(L2ForeachZeroInplaceArchTest, arch_dtypes_follow_soc_mapping)
 // NpuArch 与 SocVersion 的对应关系（真源：CANN platform_config/*.ini 的 NpuArch 字段）：
 // DAV_2201 -> Ascend910B/Ascend910_93, DAV_3510 -> Ascend950, DAV_3003 -> KirinX90, DAV_3113 -> Kirin9030。
 INSTANTIATE_TEST_SUITE_P(SocArchMapping, L2ForeachZeroInplaceArchTest,
-                         testing::Values(NpuArch::DAV_2201, NpuArch::DAV_3510, NpuArch::DAV_3003,
-                                         NpuArch::DAV_3113));
+                         testing::Values(NpuArch::DAV_2201, NpuArch::DAV_3510, NpuArch::DAV_3003, NpuArch::DAV_3113));
 
 TEST(L2ForeachZeroInplaceArchTest, unsupported_arch_is_rejected)
 {
