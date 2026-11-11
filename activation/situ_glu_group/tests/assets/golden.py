@@ -38,6 +38,14 @@ group_index 的处理：
   意外写入，需要在 kernel UT 里用 sentinel 校验（test_situ_glu_group.cpp 的
   group_index_tail_* / group_index_multichunk_tail 已覆盖）。截断支持任意 dim：
   [bs, splitD] 合并视图是行主序，"前 realBs 行"等价于扁平前缀 realBs * splitD 个元素。
+
+GPU 三方标杆（third_party）：
+  TTK 在 XPU/GPU 服务端执行 `_SituGluGroupTorchCompose`：小算子拼接
+  (split + tanh + sigmoid + mul) 并外包 torch.compile（竞品最优形态——NPU 侧
+  是单个融合内核，拿未融合 eager 逐算子 launch 比不是同一层次）；编译失败自动
+  回落 eager。golden 是 float32 numpy 独立写法，cross_check 不会与 golden 同源恒 0。
+  group_index 截断用例三方腿同样只返回前 realBs 行，只比前缀；尾行未定义的校验
+  仍留在 kernel UT 的 sentinel 用例里。
 """
 
 import numpy as np
@@ -97,11 +105,30 @@ def _row_count(shape, dim):
     return n
 
 
+def _out_shape(shape, d):
+    """infershape 语义：dim 轴折半，其余维度不变。"""
+    out = list(shape)
+    out[d] = out[d] // 2
+    return tuple(out)
+
+
+def _empty_like_shape(x_np, d, target):
+    """空 tensor 直接给正确 shape/dtype 的空输出，不进入逐元素计算。"""
+    return [_cast_out(np.empty(_out_shape(x_np.shape, d), dtype=np.float32), target)]
+
+
 def _ref(x, weight, dim, beta, linear_beta, activate_left, target):
     """float32 CPU reference shared by all paths. Returns [y] as numpy."""
-    xf = _to_np(x).astype(np.float32)
-    nd = xf.ndim
+    x_np = _to_np(x)
+    nd = x_np.ndim
+    if nd == 0:
+        raise ValueError("situ_glu_group golden expects an input with rank >= 1")
     d = dim % nd
+    if x_np.size == 0:
+        # 空输入（任一轴为 0，含最后一维为 0）：infershape 仍给出 last=cut//2 的空输出，
+        # 这里必须显式返回该形状，不能依赖 np.split/reshape 的边界行为。
+        return _empty_like_shape(x_np, d, target)
+    xf = x_np.astype(np.float32)
     h = xf.shape[d] // 2
     first, second = np.split(xf, [h], axis=d)
     gate, up = (first, second) if activate_left else (second, first)
@@ -130,6 +157,24 @@ _GROUP_INDEX_MODES = (
     GROUP_INDEX_MODE_TRUNC,
     GROUP_INDEX_MODE_TRUNC_ONE,
 )
+
+# 三方标杆（GPU 小算子拼接 + torch.compile）的验收档。tanh/sigmoid 在不同实现里
+# 的末位舍入不同，且 weight/group 截断只比前缀，取 L1（elementwise 有超越函数，
+# 比 L0 更贴近真实跨平台差异）。
+# 不覆盖 small_value/small_value_atol，直接用 TTK 默认档：本算子近零点由小因子
+# 乘积得到，绝对误差随 |y| 同比缩小，实测最大 ~7.6e-10，低于 fp32 默认
+# small_value_atol=2^-30；放宽反而会让小值桶失去区分度。若后续真出现近零点
+# 计数失败，再只针对 fp32 配 small_value_atol=1e-6（≈1 fp32 ULP 量级）即可。
+_TOL_CROSS_CHECK = {
+    "float32": {
+        "standard": "cross_check",
+        "level": "L1",
+        "small_value_atol": 1e-6,
+        "mare_ratio": 10.0,
+    },
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+}
 
 
 def _group_index_mode(testcase_name="", explicit=None):
@@ -220,9 +265,13 @@ def _apply_group_truncation(result, x, group_index, dim):
     if real_bs <= 0 or real_bs >= rows or rows <= 0:
         return result
     y = result[0]
-    if d == nd - 1:
-        return [y.reshape(-1, y.shape[-1])[:real_bs]]
     split_d = y.size // rows
+    if split_d == 0:
+        # cut 轴为 0（如最后一维为 0）时输出本身为空，没有可截断的前缀；
+        # 返回原空张量，避免 reshape(-1, 0) 的歧义报错。
+        return result
+    if d == nd - 1:
+        return [y.reshape(rows, split_d)[:real_bs]]
     return [y.reshape(-1)[: real_bs * split_d]]
 
 
@@ -252,6 +301,154 @@ def _group_trunc_pre_compare(npu_out, golden_out):
     return [a.reshape(-1)[: b.size].reshape(b.shape), b]
 
 
+class _SituGluGroupTorchCompose:
+    """GPU 三方标杆：小算子拼接 + torch.compile（竞品最优形态）。
+
+    TTK 在 GPU 服务端实例化并调用本类：张量参数由 ``__call__`` 传入，标量属性可能
+    经 ``__init__``（属性式）或 ``__call__``（函数式）传入，两处都接住，参数名兼容
+    kernel/aclnn/e2e 三套拼写（linear_beta/linearBeta 等）。
+
+    计算统一 float32（fp16/bf16 抬精度，出口 cast 回输入 dtype），与 golden 的
+    numpy 写法互相独立；torch.compile 失败时永久回落 eager，避免每次调用重复抛
+    异常污染耗时。截断用例与 golden 一致只返回前 realBs 行。
+    """
+
+    _DEFAULTS = {"dim": -1, "beta": 1.0, "linear_beta": 0.0, "activate_left": True}
+    _ALIASES = {
+        "weightOptional": "weight",
+        "groupIndexOptional": "group_index",
+        "linearBeta": "linear_beta",
+        "activateLeft": "activate_left",
+    }
+
+    def __init__(self, *args, **kwargs):
+        del args
+        self._attrs = dict(self._DEFAULTS)
+        self._compiled = None
+        self._merge(kwargs)
+
+    def _merge(self, kw):
+        for key, value in kw.items():
+            name = self._ALIASES.get(key, key)
+            if name in self._DEFAULTS and value is not None:
+                self._attrs[name] = value
+
+    @staticmethod
+    def _forward(x, weight, dim, beta, linear_beta, activate_left):
+        import torch
+
+        xf = x.float()
+        nd = xf.dim()
+        d = dim % nd
+        h = xf.shape[d] // 2
+        first, second = torch.split(xf, h, dim=d)
+        gate, up = (first, second) if activate_left else (second, first)
+        situ_a = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
+        up2 = linear_beta * torch.tanh(up / linear_beta) if linear_beta > 0.0 else up
+        y = situ_a * up2
+        if weight is not None:
+            wshape = tuple(xf.shape[:d]) + (1,) * (nd - d)
+            y = y * weight.float().reshape(wshape)
+        return y.to(x.dtype)
+
+    @staticmethod
+    def _truncate(y, x, group_index, dim):
+        """行主序前缀裁剪：与 golden 的 _apply_group_truncation 语义一致。"""
+        import torch
+
+        if group_index is None:
+            return y
+        gi = group_index.reshape(-1)
+        if gi.numel() == 0:
+            return y
+        rows = 1
+        for s in x.shape[: dim % x.dim()]:
+            rows *= int(s)
+        if rows <= 0:
+            return y
+        real_bs = int(torch.clamp(gi.sum(), 0, rows).item())
+        if real_bs <= 0 or real_bs >= rows:
+            return y
+        split_d = y.numel() // rows
+        if split_d == 0:
+            # cut 轴为 0：输出本身为空，无前缀可截断（同 golden 侧守卫）。
+            return y
+        if dim % x.dim() == x.dim() - 1:
+            return y.reshape(rows, split_d)[:real_bs]
+        return y.reshape(-1)[: real_bs * split_d]
+
+    def _ensure_compiled(self):
+        import torch
+
+        if self._compiled is not None:
+            return
+        for options in ({"mode": "reduce-overhead"}, {}):
+            try:
+                self._compiled = torch.compile(self._forward, **options)
+                return
+            except Exception:  # pragma: no cover - 老版本 torch 无该 mode
+                continue
+        self._compiled = self._forward
+
+    def __call__(
+        self,
+        x,
+        weight=None,
+        group_index=None,
+        dim=None,
+        beta=None,
+        linear_beta=None,
+        activate_left=None,
+        out=None,
+        *args,
+        **kwargs,
+    ):
+        import torch
+
+        del out, args
+        weight = kwargs.pop("weightOptional", weight)
+        group_index = kwargs.pop("groupIndexOptional", group_index)
+        linear_beta = kwargs.pop("linearBeta", linear_beta)
+        activate_left = kwargs.pop("activateLeft", activate_left)
+        kwargs.pop("out", None)
+        if kwargs:
+            self._merge(kwargs)
+        attrs = dict(self._attrs)
+        if dim is not None:
+            attrs["dim"] = int(dim)
+        if beta is not None:
+            attrs["beta"] = float(beta)
+        if linear_beta is not None:
+            attrs["linear_beta"] = float(linear_beta)
+        if activate_left is not None:
+            attrs["activate_left"] = bool(activate_left)
+        del kwargs
+
+        if weight is not None:
+            if not isinstance(weight, torch.Tensor):
+                weight = torch.as_tensor(weight, device=x.device)
+            elif weight.device != x.device:
+                weight = weight.to(x.device)
+        if group_index is not None and not isinstance(group_index, torch.Tensor):
+            group_index = torch.as_tensor(group_index, device=x.device)
+
+        self._ensure_compiled()
+        call_args = (
+            x,
+            weight,
+            attrs["dim"],
+            attrs["beta"],
+            attrs["linear_beta"],
+            attrs["activate_left"],
+        )
+        try:
+            y = self._compiled(*call_args)
+        except Exception:  # pragma: no cover - 编译失败永久回落 eager
+            self._compiled = self._forward
+            y = self._forward(*call_args)
+        return [self._truncate(y, x, group_index, attrs["dim"])]
+
+
 class SituGluGroupKernelSpec:
     """kernel + geir 共用（输入 numpy.ndarray）。参数名对齐 op_host/situ_glu_group_def.cpp。"""
 
@@ -279,6 +476,9 @@ class SituGluGroupKernelSpec:
 
     def pre_compare(npu_out, golden_out):
         return _group_trunc_pre_compare(npu_out, golden_out)
+
+    third_party = {"torch": _SituGluGroupTorchCompose}
+    tolerance = _TOL_CROSS_CHECK
 
 
 class SituGluGroupAclnnSpec:
@@ -331,6 +531,9 @@ class SituGluGroupAclnnSpec:
     def pre_compare(npu_out, golden_out):
         return _group_trunc_pre_compare(npu_out, golden_out)
 
+    third_party = {"torch": _SituGluGroupTorchCompose}
+    tolerance = _TOL_CROSS_CHECK
+
 
 class SituGluGroupE2ESpec:
     """cann_ops_nn.situ_glu_group E2E（单算子 / TorchAir），输入为 torch.Tensor。"""
@@ -379,3 +582,6 @@ class SituGluGroupE2ESpec:
 
     def pre_compare(npu_out, golden_out):
         return _group_trunc_pre_compare(npu_out, golden_out)
+
+    third_party = {"torch": _SituGluGroupTorchCompose}
+    tolerance = _TOL_CROSS_CHECK

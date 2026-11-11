@@ -70,6 +70,31 @@ __aicore__ inline int64_t RoundUp(int64_t num)
 constexpr int32_t VL_FP32 = 64;
 constexpr float TANH_CLAMP = 8.8f;
 constexpr float TANH_TWO = 2.0f;
+// Stable tanh: the naive (exp(2x) - 1) / (exp(2x) + 1) loses all precision near
+// zero (e.g. x = 1e-8 makes fp32 exp(2e-8) round to 1.0f, so exp(2x) - 1 becomes
+// 0 and a later multiply by a large beta turns an expected ~1 into 0). For
+// |x| < TANH_LINEAR_THRESHOLD, tanh(x) is replaced by x; the truncation error is
+// |tanh(x) - x| <= x^3 / 3, i.e. <= 4.2e-8 at the 5e-3 boundary (relative
+// <= 8.3e-6). The naive form is kept for the remaining range, where it has no
+// cancellation and its relative error stays around 1.3e-5 at the boundary.
+constexpr float TANH_LINEAR_THRESHOLD = 5e-3f;
+constexpr float FLOAT_MAX = 3.402823466e+38F;
+
+// 1/beta or 1/linear_beta can overflow to +-inf when beta/linear_beta is a
+// subnormal (e.g. 1e-45). A later 0 * inf would turn a legal zero input into
+// NaN, so clamp the reciprocal to the largest finite float; the tanh clamp then
+// saturates exactly as the unclamped formula would.
+__aicore__ inline float SafeReciprocal(float value)
+{
+    const float inv = 1.0f / value;
+    if (inv > FLOAT_MAX) {
+        return FLOAT_MAX;
+    }
+    if (inv < -FLOAT_MAX) {
+        return -FLOAT_MAX;
+    }
+    return inv;
+}
 
 constexpr AscendC::Reg::CastTrait castTraitB162B32Even = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
                                                           AscendC::Reg::MaskMergeMode::ZEROING,
@@ -103,16 +128,29 @@ __simd_callee__ inline void StoreOutputData(__ubuf__ T* dst, RegTensor<float>& s
     }
 }
 
-// tanh(x) = (exp(2x) - 1) / (exp(2x) + 1); clamp to [-8.8, 8.8] keeps exp finite.
-__simd_callee__ inline void VFTanhVf(RegTensor<float>& dst, RegTensor<float>& src, RegTensor<float>& tmp, MaskReg preg)
+// tanh(x) = (exp(2x) - 1) / (exp(2x) + 1), with a linear near-zero branch
+// tanh(x) ~= x for |x| < TANH_LINEAR_THRESHOLD. Both the gate and the
+// linear_beta up path call this helper; the linear branch prevents the naive
+// exp form's catastrophic cancellation from being amplified by beta/linear_beta.
+// NOTE: inOut is read as the input x and then overwritten with the naive tanh
+// intermediate, so callers must not rely on its value after the call.
+__simd_callee__ inline void VFTanhVf(RegTensor<float>& dst, RegTensor<float>& inOut, RegTensor<float>& tmp,
+                                     MaskReg preg)
 {
-    AscendC::Reg::Mins(dst, src, TANH_CLAMP, preg);
+    AscendC::Reg::Mins(dst, inOut, TANH_CLAMP, preg);
     AscendC::Reg::Maxs(dst, dst, -TANH_CLAMP, preg);
+    // tmp = exp(2x)
     AscendC::Reg::Muls(tmp, dst, TANH_TWO, preg);
-    AscendC::Reg::Exp(dst, tmp, preg);
-    AscendC::Reg::Adds(tmp, dst, -1.0f, preg);
-    AscendC::Reg::Adds(dst, dst, 1.0f, preg);
-    AscendC::Reg::Div(dst, tmp, dst, preg);
+    AscendC::Reg::Exp(tmp, tmp, preg);
+    // inOut = naive tanh = (exp(2x) - 1) / (exp(2x) + 1)
+    AscendC::Reg::Adds(inOut, tmp, -1.0f, preg);
+    AscendC::Reg::Adds(tmp, tmp, 1.0f, preg);
+    AscendC::Reg::Div(inOut, inOut, tmp, preg);
+    // select tanh(x) ~= x for |x| < threshold
+    AscendC::Reg::Abs(tmp, dst, preg);
+    MaskReg cmpMask;
+    AscendC::Reg::Compares<float, AscendC::CMPMODE::LT>(cmpMask, tmp, TANH_LINEAR_THRESHOLD, preg);
+    AscendC::Reg::Select<float>(dst, dst, inOut, cmpMask);
 }
 
 // sigmoid(x) = 1 / (1 + exp(-x))
@@ -211,8 +249,8 @@ __aicore__ inline void VFSitu(const LocalTensor<T>& yLocal, const LocalTensor<T>
     uint16_t loopCount = static_cast<uint16_t>(CeilDiv(curColNum, VL_FP32));
     uint32_t sregNum = curColNum;
     uint32_t curColAlign = static_cast<uint32_t>(RoundUp<T>(static_cast<int64_t>(curColNum)));
-    float invBeta = 1.0f / beta;
-    float invLinearBeta = hasLinearBeta ? (1.0f / linearBeta) : 0.0f;
+    float invBeta = SafeReciprocal(beta);
+    float invLinearBeta = hasLinearBeta ? SafeReciprocal(linearBeta) : 0.0f;
     if (loopCount == 1) {
         AscendC::VF_CALL<VFSituVf<T, hasWeight, hasLinearBeta, true>>(yAddr, gateAddr, upAddr, weightAddr, loopCount,
                                                                       sregNum, curColAlign, curRowNum, beta, invBeta,
@@ -355,36 +393,21 @@ __aicore__ inline void CopyIn(const GlobalTensor<T>& inputGm, const LocalTensor<
     DataCopyPad(inputTensor, inputGm, dataCopyExtParams, dataCopyPadExtParams);
 }
 
-__aicore__ inline void SetDefaultBlockTiling(const SituGluGroupTilingData* tilingData, int64_t& usedCoreNums,
-                                             int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
-                                             int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
-                                             int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
+// Row tiling derived from the real row count and the block count actually launched (GetBlockNum()),
+// not tilingData->coreNum: the runtime may enable fewer blocks than the host blockDim (core limiting /
+// fused scheduling), and rows assigned to blocks that do not exist would be silently skipped. Both the
+// no-group path (realBs = bs) and the group_index path (realBs = min(sum, bs)) go through here so the
+// two paths partition rows identically.
+__aicore__ inline void ComputeBlockTiling(const SituGluGroupTilingData* tilingData, int64_t realBs, int64_t blockNum,
+                                          int64_t& usedCoreNums, int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
+                                          int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
+                                          int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
 {
-    rowOfFormerBlock = tilingData->rowOfFormerBlock;
-    rowOfTailBlock = tilingData->rowOfTailBlock;
-    rowLoopOfFormerBlock = tilingData->rowLoopOfFormerBlock;
-    rowLoopOfTailBlock = tilingData->rowLoopOfTailBlock;
-    tailRowFactorOfFormerBlock = tilingData->tailRowFactorOfFormerBlock;
-    tailRowFactorOfTailBlock = tilingData->tailRowFactorOfTailBlock;
-    usedCoreNums = GetBlockNum();
-}
-
-__aicore__ inline void SetGroupIndexBlockTiling(const SituGluGroupTilingData* tilingData, int64_t realBs,
-                                                int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
-                                                int64_t& rowOfTailBlock, int64_t& rowLoopOfFormerBlock,
-                                                int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
-                                                int64_t& tailRowFactorOfTailBlock)
-{
-    if (realBs <= 0) {
+    if (realBs <= 0 || blockNum <= 0) {
         usedCoreNums = 0;
         return;
     }
 
-    // Split over the block count actually launched (GetBlockNum()), not tilingData->coreNum.
-    // Host sets blockDim = coreNum, but the runtime may enable fewer blocks (core limiting /
-    // fused scheduling); rows assigned to blocks that do not exist would be silently skipped.
-    // This also keeps the core-count source identical to SetDefaultBlockTiling.
-    const int64_t blockNum = static_cast<int64_t>(GetBlockNum());
     rowOfFormerBlock = CeilDiv(realBs, blockNum);
     int64_t blocksNeeded = CeilDiv(realBs, rowOfFormerBlock);
     usedCoreNums = blocksNeeded < blockNum ? blocksNeeded : blockNum;
@@ -397,6 +420,29 @@ __aicore__ inline void SetGroupIndexBlockTiling(const SituGluGroupTilingData* ti
                                      rowOfFormerBlock % tilingData->rowFactor;
     tailRowFactorOfTailBlock = rowOfTailBlock % tilingData->rowFactor == 0 ? tilingData->rowFactor :
                                                                              rowOfTailBlock % tilingData->rowFactor;
+}
+
+__aicore__ inline void SetDefaultBlockTiling(const SituGluGroupTilingData* tilingData, int64_t& usedCoreNums,
+                                             int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
+                                             int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
+                                             int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
+{
+    // realBs == bs here; recompute against the launched block count instead of trusting the
+    // host-computed rowOfFormerBlock, which assumes blockDim == usedCoreNums.
+    ComputeBlockTiling(tilingData, tilingData->bs, static_cast<int64_t>(GetBlockNum()), usedCoreNums, rowOfFormerBlock,
+                       rowOfTailBlock, rowLoopOfFormerBlock, rowLoopOfTailBlock, tailRowFactorOfFormerBlock,
+                       tailRowFactorOfTailBlock);
+}
+
+__aicore__ inline void SetGroupIndexBlockTiling(const SituGluGroupTilingData* tilingData, int64_t realBs,
+                                                int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
+                                                int64_t& rowOfTailBlock, int64_t& rowLoopOfFormerBlock,
+                                                int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
+                                                int64_t& tailRowFactorOfTailBlock)
+{
+    ComputeBlockTiling(tilingData, realBs, static_cast<int64_t>(GetBlockNum()), usedCoreNums, rowOfFormerBlock,
+                       rowOfTailBlock, rowLoopOfFormerBlock, rowLoopOfTailBlock, tailRowFactorOfFormerBlock,
+                       tailRowFactorOfTailBlock);
 }
 
 template <typename TBufPoolType>
@@ -431,9 +477,6 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
                         RoundUp<int64_t>(tilingData->groupIndexFactor) * sizeof(int64_t));
     tBufPool.InitBuffer(groupIndexSumBuf, BLOCK_SIZE);
     groupSumLocal = groupIndexSumBuf.Get<int64_t>();
-    // Ascend950 provides Mutex; use it for the V->S edge instead of SetFlag/WaitFlag<V_S>.
-    MutexID mutexId = AscendC::AllocMutexID();
-    AscendC::Mutex::Lock<PIPE_V>(mutexId);
     for (int64_t idx = 0; idx < tilingData->groupIndexLoop; idx++) {
         int64_t curGroupIndexFactor = (idx == tilingData->groupIndexLoop - 1) ? tilingData->tailGroupIndexFactor :
                                                                                 tilingData->groupIndexFactor;
@@ -448,11 +491,13 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
         }
         groupIndexQue.template FreeTensor(groupIndexLocal);
     }
-    AscendC::Mutex::Unlock<PIPE_V>(mutexId);
-    AscendC::Mutex::Lock<PIPE_S>(mutexId);
+    // V->S edge: the VF reduce writes groupSumLocal on the V pipe, and the scalar GetValue below must
+    // observe it. Use the standard V_S event (same as swiglu_group_base.h) rather than a cross-pipe
+    // Mutex, so the ordering matches the established scalar-read-of-UB idiom.
+    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventId);
+    WaitFlag<HardEvent::V_S>(eventId);
     int64_t groupSum = groupSumLocal.GetValue(0);
-    AscendC::Mutex::Unlock<PIPE_S>(mutexId);
-    AscendC::ReleaseMutexID(mutexId);
     int64_t realBs = groupSum > tilingData->bs ? tilingData->bs : groupSum;
     SetGroupIndexBlockTiling(tilingData, realBs, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
                              rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
