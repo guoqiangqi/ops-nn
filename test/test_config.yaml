@@ -489,3 +489,27 @@ dynamic_mx_quant_sr:
     - test/dynamic_mx_quant_sr
   options:
     - dynamic_mx_quant_sr
+
+grouped_matmul_situ_glu:
+  module: true
+  src:
+    - samples/matmul/grouped_matmul_situ_glu
+    - test/matmul/grouped_matmul_situ_glu
+  options:
+    - grouped_matmul_situ_glu
+
+grouped_matmul_situ_glu_grad:
+  module: true
+  src:
+    - samples/matmul/grouped_matmul_situ_glu_grad
+    - test/matmul/grouped_matmul_situ_glu_grad
+  options:
+    - grouped_matmul_situ_glu_grad
+
+matmul_situ_glu:
+  module: true
+  src:
+    - samples/matmul/matmul_situ_glu
+    - test/matmul/matmul_situ_glu
+  options:
+    - matmul_situ_glu

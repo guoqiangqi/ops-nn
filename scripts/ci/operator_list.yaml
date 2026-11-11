@@ -61,3 +61,6 @@ operators:
   - sparse_flash_mla_metadata
   - kv_quant_sparse_flash_attention
   - dynamic_mx_quant_sr
+  - grouped_matmul_situ_glu
+  - grouped_matmul_situ_glu_grad
+  - matmul_situ_glu
