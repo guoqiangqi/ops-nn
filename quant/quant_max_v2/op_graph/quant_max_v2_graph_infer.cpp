@@ -8,13 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file quant_max_v2_graph_infer.cpp
- * \brief QuantMaxV2 graph-side dtype inference
- *
- * HOST-1: InferDataType lives in op_graph and registers via IMPL_OP so the
- * op_host file keeps only the (legal) InferShape chain registration.
- */
+// QuantMaxV2 图侧类型推导；通过 IMPL_OP 注册，op_host 仅注册形状推导。
 
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -49,8 +43,7 @@ static ge::DataType GetOutputYDtype(int64_t dstType)
     }
 }
 
-// Check that input/output dtypes are in the supported range and that y's dtype
-// matches dst_type.
+// 校验输入输出类型范围，以及 y 的类型与 dst_type 是否匹配。
 static ge::graphStatus InferDataType4QuantMaxV2(gert::InferDataTypeContext* context)
 {
     const ge::DataType inputXDtype = context->GetInputDataType(INPUT_X_INDEX);

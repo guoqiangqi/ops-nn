@@ -18,8 +18,7 @@ namespace optiling {
 
 using namespace Ops::NN::Optiling;
 
-// Platform parameters are intentionally NOT cached here: Tiling reads them
-// from the TilingContext on every invocation (HOST-4).
+// 不缓存平台参数，每次 tiling 都从 TilingContext 获取。
 struct QuantMaxV2CompileInfo {};
 
 enum class RoundMode {

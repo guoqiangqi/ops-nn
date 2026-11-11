@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef __QUANT_MAX_V2_STRUCT_H__
-#define __QUANT_MAX_V2_STRUCT_H__
+#ifndef QUANT_MAX_V2_STRUCT_H
+#define QUANT_MAX_V2_STRUCT_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -38,4 +38,4 @@ ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
     ASCENDC_TPL_UINT_SEL(hasGroup, ASCENDC_TPL_UI_LIST, TPL_GROUP_MODE_TENSOR, TPL_GROUP_MODE_GROUP)));
 } // namespace QuantMaxV2Op
 
-#endif // _QUANT_MAX_V2_STRUCT_H_
+#endif // QUANT_MAX_V2_STRUCT_H

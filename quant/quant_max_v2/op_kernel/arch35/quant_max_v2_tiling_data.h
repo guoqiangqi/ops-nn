@@ -8,17 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * @file quant_max_v2_tiling_data.h
- * @brief QuantMaxV2 TilingData structure definition
- */
+// QuantMaxV2 的 Host 与 Kernel 共用 tiling 数据结构。
 
-#ifndef _QUANT_MAX_V2_TILING_DATA_H_
-#define _QUANT_MAX_V2_TILING_DATA_H_
+#ifndef QUANT_MAX_V2_TILING_DATA_H
+#define QUANT_MAX_V2_TILING_DATA_H
 #include <cstdint>
 
-class QuantMaxV2TilingData {
-public:
+struct QuantMaxV2TilingData {
     int64_t totalCoreNum;
     int64_t actualCoreNum;
     int64_t blockTailCoreNum;
@@ -27,9 +23,11 @@ public:
     int64_t ubFactor;
     int64_t dim1;
     int64_t numGroups;
-    int64_t hasGroupList;
+    // 分组模式已由模板参数确定，复用原有 8 字节存储两个整数定点倒数，不增加传输大小。
+    uint32_t coreDivReciprocal;
+    uint32_t tileDivReciprocal;
     float dstTypeMax;
-    // Shape-only dynamic per-tensor schedule. Group paths do not consume these.
+    // 仅动态不分组使用的形状排程，分组模板不读取这些字段。
     int64_t tensorBlockLoopNum;
     int64_t tensorBlockLoopTail;
     int64_t tensorBlockTileCount;
@@ -40,4 +38,5 @@ public:
     int64_t tensorBf16TileMaxBufferSize;
 };
 
-#endif // _QUANT_MAX_V2_TILING_DATA_H_
+static_assert(sizeof(QuantMaxV2TilingData) == 144, "保持原 tiling 传输大小");
+#endif // QUANT_MAX_V2_TILING_DATA_H

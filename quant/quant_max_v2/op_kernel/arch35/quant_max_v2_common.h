@@ -8,10 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file quant_max_v2_common.h
- * \brief QuantMaxV2 kernel base
- */
+// QuantMaxV2 公共定义及类型转换配置。
 
 #ifndef QUANT_MAX_V2_COMMON_H
 #define QUANT_MAX_V2_COMMON_H
@@ -21,38 +18,35 @@
 #include "op_kernel/platform_util.h"
 #include "quant_max_v2_struct.h"
 
-// ---------------------------------------------------------------------------
-// B1 experiment arm switches (diagnostic builds; production = all 0).
-//   QMV2_ARM_DG1_4_OFF: dynamic tensor falls back to computing loop/tail/tile
-//                       counts in-kernel instead of consuming the 8 host
-//                       schedule fields (DG1-4 on/off attribution arm).
-//   QMV2_ARM_EPI_FRONT : move MergeAmax/EmitYScale ahead of Process<true> so
-//                       the epilogue lands inside the pass2 seed window
-//                       (EPI arm).
-//   QMV2_ARM_NO_TAIL   : skip MergeAmax/EmitYScale entirely (de-tail arm;
-//                       measures the drain shadow directly as DeltaS).
-// ---------------------------------------------------------------------------
-#ifndef QMV2_ARM_DG1_4_OFF
-#define QMV2_ARM_DG1_4_OFF 0
-#endif
-#ifndef QMV2_ARM_EPI_FRONT
-#define QMV2_ARM_EPI_FRONT 0
-#endif
-#ifndef QMV2_ARM_NO_TAIL
-#define QMV2_ARM_NO_TAIL 0
-#endif
-// ---------------------------------------------------------------------------
-// B2 E1 scalar-injection diagnostic (dose in FADD iterations; 0 = off).
-// Injects a serially-dependent scalar chain into dynamic pass2 to measure
-// dWall/dScal (M1 vs M2 verdict). Tiles/bytes unchanged.
-// ---------------------------------------------------------------------------
-#ifndef QMV2_INJECT_ITERS
-#define QMV2_INJECT_ITERS 0
-#endif
-
-namespace NsQuantMaxV2 {
+namespace QuantMaxV2 {
 using namespace AscendC;
+
+// 动态第二遍启用双链的最大每核 tile 数：更大规模（HBM 级）shape 配对加载会打断 DMA 流水。
+constexpr int64_t DUAL_CHAIN_MAX_TILES_PER_CORE = 64;
+// 第二遍首遍尾部保留的 tile 数（tensor 路反向复用 L2 热数据）。
+constexpr int64_t RETAINED_TAIL_NUM = 3;
 using namespace Ops::Base;
+
+// 倒数除法开关：开启后用 Host 预计算的倒数做乘法高位求商，并以余数修正，保持整数除法精确。
+constexpr bool QUANT_MAX_V2_USE_RECIPROCAL_DIVISION = false;
+
+// Host 预计算 floor(2^32 / divisor)。对非负 32 位分子，乘法高位得到的商最多少 1；通过余数修正，保持 tile 和 offset
+// 精确。
+__aicore__ inline int64_t QuantMaxExactDivide(int64_t numerator, int64_t divisor, uint32_t reciprocal)
+{
+    if constexpr (!QUANT_MAX_V2_USE_RECIPROCAL_DIVISION) {
+        return numerator / divisor;
+    }
+    if (divisor == 1) {
+        return numerator;
+    }
+    if (static_cast<uint64_t>(numerator) > 0xffffffffULL || reciprocal == 0) {
+        return numerator / divisor;
+    }
+    const uint64_t quotient = (static_cast<uint64_t>(numerator) * reciprocal) >> 32;
+    const uint64_t remainder = static_cast<uint64_t>(numerator) - quotient * divisor;
+    return static_cast<int64_t>(quotient + (remainder >= static_cast<uint64_t>(divisor)));
+}
 
 template <typename T, typename U, uint64_t RoundMode>
 class QuantMaxV2Base {
@@ -60,8 +54,7 @@ public:
     __aicore__ inline QuantMaxV2Base(){};
 
 protected:
-    // Cast traits are consumed by the free __simd_vf__ functions, which cannot
-    // reach protected members, so they must stay public.
+    // 独立 VF 函数需要访问类型转换配置，因此这些常量保持公开。
 public:
     constexpr static AscendC::Reg::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
@@ -102,5 +95,5 @@ public:
     }();
 };
 
-} // namespace NsQuantMaxV2
+} // namespace QuantMaxV2
 #endif
