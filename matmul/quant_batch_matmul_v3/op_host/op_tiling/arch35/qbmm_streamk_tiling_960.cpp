@@ -66,8 +66,10 @@ QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context,
 
 bool QBMMV3StreamKTiling960::IsCapable()
 {
-    // 量化场景分流：9201/9202 可走 SK 的量化场景一致（MX per-group + 非MX per-tensor + HIF4 per-group），均走 Blaze。
-    bool isQuantCapable = inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup || IsPertensorStreamKInput();
+    // 量化场景分流：MX per-group + 非MX per-tensor 在 9201/9202 均走 SK Blaze；
+    // HIF4 仅 9201 走 SK Blaze，9202 HIF4 保留给 ASW CMCT。
+    const bool isHif4SkCapable = inputParams_.isHif4PerGroup && compileInfo_.npuArch == NpuArch::DAV_9201;
+    bool isQuantCapable = inputParams_.isMxPerGroup || isHif4SkCapable || IsPertensorStreamKInput();
     if (compileInfo_.aicNum != compileInfo_.aivNum || !isQuantCapable || inputParams_.batchC > 1) {
         return false;
     }

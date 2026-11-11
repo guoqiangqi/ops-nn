@@ -788,6 +788,22 @@ TEST_F(QuantBatchMatmulV3StreamK960, CapabilityRequiresMatchingCoresAndSingleBat
     EXPECT_FALSE(tiling->IsCapable());
 }
 
+TEST_F(QuantBatchMatmulV3StreamK960, Hif4CapabilityIsRestrictedTo9201)
+{
+    auto& input = tiling->inputParams_;
+    input.aDtype = input.bDtype = Ops::NN::DT_HIFLOAT4;
+    input.scaleDtype = input.perTokenScaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    input.isPerTensor = false;
+    input.isPertoken = false;
+    input.isHif4PerGroup = true;
+
+    tiling->compileInfo_.npuArch = NpuArch::DAV_9201;
+    EXPECT_EQ(tiling->IsCapable(), IsTensorapiCapable());
+
+    tiling->compileInfo_.npuArch = NpuArch::DAV_9202;
+    EXPECT_FALSE(tiling->IsCapable());
+}
+
 TEST_F(QuantBatchMatmulV3StreamK960, FloatingBiasMustMatchScaleAndAccumulationDomain)
 {
     auto& input = tiling->inputParams_;

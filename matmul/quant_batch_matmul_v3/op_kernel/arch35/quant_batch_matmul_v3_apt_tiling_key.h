@@ -184,8 +184,14 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
     (SUPPORT_MX_WITHOUT_BATCH_TILING_KEY || SUPPORT_CUBE_WITHOUT_BATCH_TILING_KEY)
 
 // Kernel type 11 is shared by the MX StreamK path, the non-MX per-tensor StreamK path and the HIF4 StreamK path.
+// HIF4 StreamK is Blaze-only on 9201; 9202 HIF4 stays on the CMCT basic key, so its StreamK key is not instantiated.
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
+#define SUPPORT_HIF4_STREAMK_TILING_KEY false
+#else
+#define SUPPORT_HIF4_STREAMK_TILING_KEY (IS_BLAZE && QBMMV3_IS_HIF4_DTYPE_TPL)
+#endif
 #define SUPPORT_STREAMK_TILING_KEY \
-    (SUPPORT_MX_WITHOUT_BATCH_TILING_KEY || SUPPORT_NON_MX_STREAMK_TILING_KEY || (IS_BLAZE && QBMMV3_IS_HIF4_DTYPE_TPL))
+    (SUPPORT_MX_WITHOUT_BATCH_TILING_KEY || SUPPORT_NON_MX_STREAMK_TILING_KEY || SUPPORT_HIF4_STREAMK_TILING_KEY)
 
 // Batch Mode
 #define TPL_WITH_BATCH 0
@@ -266,7 +272,8 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
-// 合并的StreamK实例化块：kernelType{11}无batch，9201/9202（含HIF4）均走TPL_API_LEVEL_BLAZE
+// 合并的StreamK实例化块：kernelType{11}无batch，MX/非MX的9201/9202与HIF4 9201走TPL_API_LEVEL_BLAZE；
+// 9202 HIF4不注册StreamK key，统一走ASW CMCT（WITH_BATCH + BASIC）
 #if ((!defined(__CCE_AICORE__)) || (SUPPORT_STREAMK_TILING_KEY))
     ASCENDC_TPL_ARGS_SEL( // kernel type {11}: AIC split-K workspace + AIV scale/bias epilogue
         ASCENDC_TPL_KERNEL_TYPE_SEL(QBMMV3_MIX_AIC_RATION), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
