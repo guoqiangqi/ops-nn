@@ -284,23 +284,29 @@ aclnnStatus aclnnDequantSwigluQuant(
     <td>x, yOut, or scaleOut is a null pointer.</td>
   </tr>
   <tr>
-    <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-    <td rowspan="4">161002</td>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
     <td>The data type of the input or output is not in the supported range.</td>
   </tr>
   <tr>
-    <td>The number of dimensions of the input or output is not in the supported range.</td>
-  </tr>
-  <tr>
-    <td>The shape of the input or output does not meet the constraint requirements.</td>
-  </tr>
-  <tr>
-    <td>The input values do not meet the requirements.</td>
-  </tr>
-  <tr>
-    <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-    <td>561002</td>
+    <td rowspan="6">ACLNN_ERR_INNER_TILING_ERROR</td>
+    <td rowspan="6">561002</td>
     <td>The tensor memory size of the input exceeds the upper limit.</td>
+  </tr>
+  <tr>
+    <td>The number of dimensions of the input or output is not in the supported range (for example, x has fewer than 2 dimensions).</td>
+  </tr>
+  <tr>
+    <td>The shape of the input or output does not meet the constraint requirements (for example, the last dimension of x is not a multiple of 2, or the shapes of yOut and scaleOut are inconsistent with the result derived from x).</td>
+  </tr>
+  <tr>
+    <td>The input values do not meet the requirements (for example, the shapes of quantScaleOptional and quantOffsetOptional do not meet the constraints with respect to x).</td>
+  </tr>
+  <tr>
+    <td>When the data type of x is int32, weightScaleOptional is a null pointer.</td>
+  </tr>
+  <tr>
+    <td>When groupIndexOptional is not a null pointer and quantModeOptional is static, quantScaleOptional is a null pointer.</td>
   </tr>
   </tbody>
   </table>
