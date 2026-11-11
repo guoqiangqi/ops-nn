@@ -419,7 +419,6 @@ public:
         if (self->ctx.weight5hdLoadCount < self->ctx.weight5hdChunkNum) {
             CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(
                 WEIGHT_5HD_SYNC_ID_BASE + (self->ctx.weight5hdLoadCount & 1U));
-            }
         }
     }
 
