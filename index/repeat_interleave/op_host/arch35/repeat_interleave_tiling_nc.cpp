@@ -45,6 +45,14 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::GetShapeAttrsInfo()
         // 非视图输入由存量模板处理
         return RepeatInterleaveBaseTiling::GetShapeAttrsInfo();
     }
+    // 视图标记存在但 stride 元数据缺失/维度不符(如 op_api 物化后框架的标记残留):
+    // 交还存量模板处理, 避免 ParseViewInfo 硬失败导致整体 tiling 中止
+    auto inputStride = context_->GetInputStride(INDEX_X_INPUT);
+    auto shapePtr = context_->GetRequiredInputShape(INDEX_X_INPUT);
+    if (inputStride == nullptr || shapePtr == nullptr ||
+        static_cast<int64_t>(inputStride->GetDimNum()) != static_cast<int64_t>(shapePtr->GetShape().GetDimNum())) {
+        return RepeatInterleaveBaseTiling::GetShapeAttrsInfo();
+    }
     return ParseViewInfo();
 }
 
