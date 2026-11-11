@@ -165,7 +165,12 @@ def run_case(case, dst_type):
         result["y_scale_abs_pass"] = (y_scale_fused.dtype == torch.float32 and
                                       result["y_scale_fused_vs_cpu"]["max_abs"] <= 1e-5)
     else:
-        result["y_scale_pass"] = y_scale_fused is None
+        # Design contract: static quantization returns a shape-[0] fp32
+        # placeholder for y_scale (aclnn passes nullptr; no values produced).
+        result["y_scale_pass"] = (
+            y_scale_fused is None
+            or (y_scale_fused.dtype == torch.float32 and y_scale_fused.numel() == 0)
+        )
 
     if out_dtype is not None:
         y_small, amax_small, y_scale_small = npu_small_ops(x_npu, scale_npu, boundaries, effective_dst_type_max, out_dtype)

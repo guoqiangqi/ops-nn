@@ -42,8 +42,6 @@ constexpr int64_t VREG_BYTES = 256;
 constexpr int64_t FLOAT_ALIGN_ELEM = 8; // groupStride float alignment
 constexpr int64_t MAX_GROUP_NUM = 384;
 constexpr float DST_TYPE_MAX_LIMIT = 32768.0f;
-constexpr int64_t BF16_DYNAMIC_X_BUFFER_NUM = 4;
-constexpr int64_t BF16_DYNAMIC_Y_BUFFER_NUM = 3;
 constexpr size_t FIRST_DIM = 0;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
@@ -216,11 +214,14 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckAttrs()
                                                std::to_string(dstTypeMax_).c_str(),
                                                "dst_type_max must be finite and in [0.0, 32768.0]"),
         return ge::GRAPH_FAILED);
-    // Align with the native (npu_dynamic_quant) behaviour verified against the
-    // authoritative golden: for FP8 output types dst_type_max is overridden to
-    // the type's own maximum finite value, because the spec upper bound
-    // (32768) cannot reach E5M2's max (57344) and callers habitually pass the
-    // HiF8 default (15.0) for every dtype.
+    // Authoritative-golden semantics (group_quant_golden.py, ReadMe pitfall 8):
+    // the passed dst_type_max takes effect only for HiF8; for the FP8 types it
+    // is ignored and the type's own maximum finite value is used — the spec
+    // upper bound (32768) cannot even reach E5M2's max (57344), and callers
+    // habitually pass the HiF8 default (15.0) for every dtype. The override is
+    // unconditional here; in static mode dstTypeMax_ is not consumed by the
+    // kernel (scale comes from xScale), matching the golden's dynamic-only
+    // override exactly.
     if (dstType_ == ge::DT_FLOAT8_E5M2) {
         dstTypeMax_ = 57344.0f; // 1.75 * 2^15
     } else if (dstType_ == ge::DT_FLOAT8_E4M3FN) {
@@ -375,13 +376,12 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((numGroupsLocal * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
-    // The dynamic BF16 kernel uses a 4-deep MTE2 prefetch; the static base runs
-    // the generic 2-buffer pipeline for every dtype.
-    // All paths use 4/3 deep MTE2 prefetch (static and dynamic, all dtypes).
-    // Must match kernel-side constants (static X/Y_BUFFER_NUM, dynamic
-    // BUFFER_NUM/OUTPUT_BUFFER_NUM).
+    // Kernel-side reality (arch35 *_regbase.h): the dynamic bases run 4/3
+    // buffers (BUFFER_NUM/OUTPUT_BUFFER_NUM), the static bases run X=4/Y=2
+    // with a 1-tile delayed write. Budget per template so static shapes stop
+    // paying for a third output buffer the kernel never allocates (X-A).
     const int64_t xBufferNum = 4;
-    const int64_t yBufferNum = 3;
+    const int64_t yBufferNum = hasScale_ ? 2 : 3;
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
@@ -394,6 +394,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     bf16TileMaxBufferSize_ = 0;
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
         // Bound each MTE2 transfer so the four input buffers can hide copy latency.
+        // One host formula covers both dynamic bases: maxGroupSegments degenerates
+        // to +1 for the per-tensor base (G=1), matching its kernel-side
+        // "ceil + 1 tail tile" scratch sizing exactly.
         constexpr int64_t BF16_DYNAMIC_TILE_CAP = 8192;
         ubFactor_ = std::min(ubFactor_, BF16_DYNAMIC_TILE_CAP);
         const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);

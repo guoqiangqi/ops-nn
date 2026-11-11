@@ -219,21 +219,23 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
 
     const auto groups = groupList == nullptr ? 1 : groupList->GetViewShape().GetDim(0);
     if (yScaleOutOptional == nullptr) {
-        // Static quantization does not emit yScale (nullptr); dynamic must
+        // Static quantization passes nullptr by convention; dynamic must pass a
+        // real tensor.
         if (isDynamic) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale", "nullptr",
                                                   "dynamic quantization must output yScale");
             return ACLNN_ERR_PARAM_INVALID;
         }
-    } else {
-        if (!isDynamic || yScaleOutOptional->GetDataType() != DataType::DT_FLOAT ||
-            yScaleOutOptional->GetViewShape().GetDimNum() != 1 ||
-            yScaleOutOptional->GetViewShape().GetDim(0) != groups) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale",
-                                                  op::ToString(yScaleOutOptional->GetViewShape()).GetString(),
-                                                  "yScale must be FLOAT [num_groups] and only output in dynamic mode");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+    } else if (yScaleOutOptional->GetDataType() != DataType::DT_FLOAT ||
+               yScaleOutOptional->GetViewShape().GetDimNum() != 1 ||
+               yScaleOutOptional->GetViewShape().GetDim(0) != groups) {
+        // A non-null yScale in static mode is tolerated (the caller convention
+        // is nullptr; the tensor is simply not written) — only dtype/shape of
+        // a passed tensor are checked.
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale",
+                                              op::ToString(yScaleOutOptional->GetViewShape()).GetString(),
+                                              "yScale must be FLOAT [num_groups]");
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     // amax dtype check: must match x
