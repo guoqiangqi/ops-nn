@@ -1,4 +1,4 @@
-"""PyTorch binding for aclnnGroupedQuantMaxV2."""
+"""PyTorch binding for aclnnGroupedQuantMaxV2, exposed as quant_max."""
 
 import torch
 from torch.library import impl
@@ -22,43 +22,39 @@ class GroupedQuantMaxV2OpBuilder(OpBuilder):
 
     def schema(self):
         return (
-            "grouped_quant_max_v2(Tensor x, Tensor? scale=None, "
-            "Tensor? group_list=None, *, bool? output_amax=None, "
-            'str round_mode="round", int dst_type=34, '
-            "float dst_type_max=15.0) -> (Tensor, Tensor?, Tensor?)"
+            "quant_max(Tensor x, Tensor? scale=None, "
+            "Tensor? group_list=None, *, "
+            "str round_mode, int dst_type, "
+            "float dst_type_max=15.0) -> (Tensor y, Tensor? y_scale, Tensor amax)"
         )
 
     def register_meta(self):
-        @impl(get_as_library(), self.name, "Meta")
-        def meta(x, scale=None, group_list=None, *, output_amax=None,
-                 round_mode="round", dst_type=34, dst_type_max=15.0):
-            emit_amax = (scale is None) if output_amax is None else output_amax
+        @impl(get_as_library(), "quant_max", "Meta")
+        def meta(x, scale=None, group_list=None, *, round_mode, dst_type, dst_type_max=15.0):
             torch._check(x.dim() >= 2 and x.dim() <= 8, lambda: "x rank must be 2..8")
             torch._check(dst_type in _OUTPUT_DTYPES, lambda: "unsupported dst_type")
-            torch._check(scale is not None or emit_amax,
-                         lambda: "dynamic quantization requires output_amax=True")
             groups = 1 if group_list is None else group_list.numel()
             return (torch.empty_like(x, dtype=_OUTPUT_DTYPES[dst_type]),
                     x.new_empty((groups,), dtype=torch.float32) if scale is None else None,
-                    x.new_empty((groups,)) if emit_amax else None)
+                    x.new_empty((groups,)))
 
 
 _builder = GroupedQuantMaxV2OpBuilder()
 _builder._ensure_initialized()
 
 
-@impl(get_as_library(), _builder.name, "PrivateUse1")
-def grouped_quant_max_v2(x, scale=None, group_list=None, *, output_amax=None,
-                         round_mode="round", dst_type=34, dst_type_max=15.0):
+@impl(get_as_library(), "quant_max", "PrivateUse1")
+def quant_max(x, scale=None, group_list=None, *, round_mode, dst_type, dst_type_max=15.0):
     """Quantize per tensor or per group; None scale selects dynamic mode.
 
     scale is the multiplicative inverse of the conventional quantization scale.
-    Returns (y, y_scale, amax); y_scale is present only in dynamic mode.
-
-    output_amax defaults to True in dynamic mode and False in static mode.
-    For dst_type=34, y is torch.uint8 containing HIFLOAT8 bit patterns.
+    Returns (y, y_scale, amax); amax is always emitted, y_scale only in dynamic
+    mode. For dst_type=34, y is torch.uint8 containing HIFLOAT8 bit patterns.
     """
-    emit_amax = (scale is None) if output_amax is None else output_amax
     module = _builder.load()
-    return module.grouped_quant_max_v2(x, scale, group_list, emit_amax,
-                                       round_mode, dst_type, dst_type_max)
+    return module.quant_max(x, scale, group_list, round_mode, dst_type, dst_type_max)
+
+
+# Entry-point compatibility: setup.py derives the distribution entry point and
+# staged module name from the operator directory name.
+grouped_quant_max_v2 = quant_max

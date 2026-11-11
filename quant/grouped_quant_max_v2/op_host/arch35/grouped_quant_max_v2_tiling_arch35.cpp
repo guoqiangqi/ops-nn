@@ -30,8 +30,7 @@ constexpr size_t INPUT_SCALE_INDEX = 1;
 constexpr size_t INPUT_GROUP_LIST_INDEX = 2;
 constexpr size_t ATTR_ROUND_MODE_INDEX = 0;
 constexpr size_t ATTR_DST_TYPE_INDEX = 1;
-constexpr size_t ATTR_OUTPUT_AMAX_INDEX = 2;
-constexpr size_t ATTR_DST_TYPE_MAX_INDEX = 3;
+constexpr size_t ATTR_DST_TYPE_MAX_INDEX = 2;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_AMAX_INDEX = 1;
 constexpr size_t OUTPUT_Y_SCALE_INDEX = 2;
@@ -128,9 +127,11 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckDtype()
         return ge::GRAPH_FAILED);
 
     auto yScaleOutputDesc = context_->GetOutputDesc(OUTPUT_Y_SCALE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleOutputDesc);
-    OP_CHECK_IF(yScaleOutputDesc->GetDataType() != ge::DT_FLOAT,
-                OP_LOGE(context_->GetNodeName(), "y_scale must be FLOAT"), return ge::GRAPH_FAILED);
+    // y_scale is optional: absent for static quantization, FLOAT when present.
+    if (yScaleOutputDesc != nullptr) {
+        OP_CHECK_IF(yScaleOutputDesc->GetDataType() != ge::DT_FLOAT,
+                    OP_LOGE(context_->GetNodeName(), "y_scale must be FLOAT"), return ge::GRAPH_FAILED);
+    }
 
     dtypeSizeX_ = ge::GetSizeByDataType(xDtype_);
     dtypeSizeY_ = ge::GetSizeByDataType(yDtype_);
@@ -183,15 +184,12 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckAttrs()
         return ge::GRAPH_FAILED;
     }
 
-    const bool* outputAmax = attrs->GetAttrPointer<bool>(ATTR_OUTPUT_AMAX_INDEX);
     const float* dstTypeMax = attrs->GetAttrPointer<float>(ATTR_DST_TYPE_MAX_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputAmax);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dstTypeMax);
-    outputAmax_ = *outputAmax;
     dstTypeMax_ = *dstTypeMax;
     OP_CHECK_IF(
-        dstTypeMax_ < 0.0f || dstTypeMax_ > 32768.0f || !std::isfinite(dstTypeMax_) || (!hasScale_ && !outputAmax_),
-        OP_LOGE(context_->GetNodeName(), "Invalid dst_type_max or dynamic output_amax=false."),
+        dstTypeMax_ < 0.0f || dstTypeMax_ > 32768.0f || !std::isfinite(dstTypeMax_),
+        OP_LOGE(context_->GetNodeName(), "Invalid dst_type_max."),
         return ge::GRAPH_FAILED);
     std::string roundModeStr = roundMode;
     roundMode_ = GetRoundMode(roundModeStr);
@@ -205,7 +203,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckAttrs()
 
 ge::graphStatus GroupedQuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
                                                      const gert::Shape* groupListShape, const gert::Shape& yShape,
-                                                     const gert::Shape& amaxShape, const gert::Shape& yScaleShape) const
+                                                     const gert::Shape& amaxShape, const gert::Shape* yScaleShape) const
 {
     OP_CHECK_IF(xShape.GetDimNum() < 2 || xShape.GetDimNum() > 8 || xShape != yShape,
                 OP_LOGE(context_->GetNodeName(), "Invalid x/y shape."), return ge::GRAPH_FAILED);
@@ -214,8 +212,12 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, 
     const int64_t groups = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
     OP_CHECK_IF(groups < 1 || groups > 384 ||
                     (scaleShape != nullptr && (scaleShape->GetDimNum() != 1 || scaleShape->GetDim(0) != groups)) ||
-                    amaxShape.GetDimNum() != 1 || amaxShape.GetDim(0) != (outputAmax_ ? groups : 0) ||
-                    yScaleShape.GetDimNum() != 1 || yScaleShape.GetDim(0) != (hasScale_ ? 0 : groups),
+                    amaxShape.GetDimNum() != 1 || amaxShape.GetDim(0) != groups,
+                OP_LOGE(context_->GetNodeName(), "Invalid group/scale/amax/y_scale shape."), return ge::GRAPH_FAILED);
+    // y_scale is optional (absent for static quantization) but mandatory in
+    // dynamic mode: reject a missing y_scale when no x scale is provided.
+    OP_CHECK_IF(yScaleShape == nullptr ? !hasScale_ : (yScaleShape->GetDimNum() != 1 ||
+                    yScaleShape->GetDim(0) != (hasScale_ ? 0 : groups)),
                 OP_LOGE(context_->GetNodeName(), "Invalid group/scale/amax/y_scale shape."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -259,8 +261,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::GetOpParam()
     OP_CHECK_NULL_WITH_CONTEXT(context_, amaxOutput);
     const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetStorageShape());
     auto yScaleOutput = context_->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleOutput);
-    const gert::Shape& yScaleOutputShape = Ops::Base::EnsureNotScalar(yScaleOutput->GetStorageShape());
+    const gert::Shape* yScaleOutputShape = yScaleOutput == nullptr ?
+        nullptr : &Ops::Base::EnsureNotScalar(yScaleOutput->GetStorageShape());
 
     int64_t xSizeNum = xInputShape.GetShapeSize();
     if (xSizeNum == 0ULL) {
@@ -299,7 +301,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
-    const int64_t xBufferNum = (xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
+    // The dynamic BF16 kernel uses a 4-deep MTE2 prefetch; the static base runs
+    // the generic 2-buffer pipeline for every dtype.
+    const int64_t xBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
     const int64_t yBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 3 : BUFF_NUM;
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
@@ -392,10 +396,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     OP_LOGD(context_->GetNodeName(), "coreNum:%ld, tilingKey:%lu", coreNum_, tilingKey_);
     context_->SetBlockDim(coreNum_);
     context_->SetScheduleMode(1);
-    const bool needsReduction = !hasScale_ || outputAmax_;
-    context_->GetWorkspaceSizes(
-        1)[0] = sysWorkspaceSize_ +
-                (needsReduction ? SYNC_RESERVE_BYTES + coreNum_ * ((numGroups_ + 7) / 8 * 8) * sizeof(float) : 0);
+    // amax is mandatory, so the cross-core merge workspace is always required.
+    context_->GetWorkspaceSizes(1)[0] = sysWorkspaceSize_ + SYNC_RESERVE_BYTES +
+                                        coreNum_ * ((numGroups_ + 7) / 8 * 8) * sizeof(float);
 
     GroupedQuantMaxV2TilingData* tilingData_ = context_->GetTilingData<GroupedQuantMaxV2TilingData>();
     tilingData_->roundMode = static_cast<int64_t>(roundMode_);
@@ -414,7 +417,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     tilingData_->numGroups = numGroups_;
     tilingData_->isDynamic = !hasScale_;
     tilingData_->hasGroupList = hasGroupList_;
-    tilingData_->outputAmax = outputAmax_;
     tilingData_->dstTypeMax = dstTypeMax_;
 
     return ge::GRAPH_SUCCESS;

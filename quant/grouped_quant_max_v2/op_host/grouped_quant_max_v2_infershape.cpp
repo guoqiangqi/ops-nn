@@ -74,11 +74,9 @@ static ge::graphStatus InferShape4GroupedQuantMaxV2(gert::InferShapeContext* con
     }
     *outputYShape = *inputXShape;
 
+    // amax is a mandatory output: always [numGroups] ([1] for per-tensor).
     gert::Shape* outputAmaxShape = context->GetOutputShape(OUTPUT_AMAX_INDEX);
-    const auto* attrs = context->GetAttrs();
-    const bool* outputAmax = attrs == nullptr ? nullptr : attrs->GetAttrPointer<bool>(2);
-    const bool emitAmax = outputAmax == nullptr ? true : *outputAmax;
-    auto num_groups = emitAmax ? (groupListShape == nullptr ? 1 : groupListShape->GetDim(0)) : 0;
+    auto num_groups = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
     if (outputAmaxShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -86,10 +84,13 @@ static ge::graphStatus InferShape4GroupedQuantMaxV2(gert::InferShapeContext* con
     outputAmaxShape->SetDim(0, num_groups);
 
     gert::Shape* outputYScaleShape = context->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
-    if (outputYScaleShape == nullptr) { return ge::GRAPH_FAILED; }
-    outputYScaleShape->SetDimNum(1);
-    outputYScaleShape->SetDim(0, context->GetOptionalInputShape(INPUT_SCALE_INDEX) == nullptr
-                                     ? (groupListShape == nullptr ? 1 : groupListShape->GetDim(0)) : 0);
+    // y_scale is optional: static quantization leaves it unconnected, so the
+    // shape pointer may be null and only the dynamic path materializes it.
+    if (outputYScaleShape != nullptr) {
+        outputYScaleShape->SetDimNum(1);
+        outputYScaleShape->SetDim(0, context->GetOptionalInputShape(INPUT_SCALE_INDEX) == nullptr
+                                         ? (groupListShape == nullptr ? 1 : groupListShape->GetDim(0)) : 0);
+    }
 
     return ge::GRAPH_SUCCESS;
 }

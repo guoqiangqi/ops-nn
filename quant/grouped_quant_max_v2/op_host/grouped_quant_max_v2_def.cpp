@@ -70,14 +70,13 @@ public:
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
         this->Output("y_scale")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType(INPUT_SCALE_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Attr("round_mode").AttrType(OPTIONAL).String("round");
-        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_HIFLOAT8);
-        this->Attr("output_amax").AttrType(OPTIONAL).Bool(true);
+        this->Attr("round_mode").AttrType(REQUIRED).String();
+        this->Attr("dst_type").AttrType(REQUIRED).Int();
         this->Attr("dst_type_max").AttrType(OPTIONAL).Float(15.0f);
 
         OpAICoreConfig aicoreConfig950;

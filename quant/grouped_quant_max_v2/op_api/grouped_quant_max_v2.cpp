@@ -21,25 +21,26 @@ namespace l0op {
 OP_TYPE_REGISTER(GroupedQuantMaxV2);
 
 const std::array<aclTensor*, GROUPED_QUANT_MAX_V2_OUT_NUM> GroupedQuantMaxV2AiCore(
-    const aclTensor* x, const aclTensor* scale, const aclTensor* groupList, bool outputAmax,
+    const aclTensor* x, const aclTensor* scale, const aclTensor* groupList,
     const char* roundMode, int64_t dstType, float dstTypeMax,
-    const aclTensor* y, const aclTensor* amax, const aclTensor* yScale, aclOpExecutor* executor)
+    const aclTensor* y, const aclTensor* amax, const aclTensor* yScaleOutOptional, aclOpExecutor* executor)
 {
-    L0_DFX(GroupedQuantMaxV2AiCore, x, scale, groupList, outputAmax, roundMode, dstType, dstTypeMax, y, amax, yScale);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(GroupedQuantMaxV2, OP_INPUT(x, scale, groupList), OP_OUTPUT(y, amax, yScale),
-                                           OP_ATTR(roundMode, dstType, outputAmax, dstTypeMax));
+    L0_DFX(GroupedQuantMaxV2AiCore, x, scale, groupList, roundMode, dstType, dstTypeMax, y, amax, yScaleOutOptional);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(GroupedQuantMaxV2, OP_INPUT(x, scale, groupList), OP_OUTPUT(y, amax, yScaleOutOptional),
+                                           OP_ATTR(roundMode, dstType, dstTypeMax));
     OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "GroupedQuantMaxV2AiCore failed."),
              return (std::array<aclTensor*, GROUPED_QUANT_MAX_V2_OUT_NUM>{nullptr, nullptr, nullptr}));
-    return std::array<aclTensor*, GROUPED_QUANT_MAX_V2_OUT_NUM>{const_cast<aclTensor*>(y), const_cast<aclTensor*>(amax), const_cast<aclTensor*>(yScale)};
+    return std::array<aclTensor*, GROUPED_QUANT_MAX_V2_OUT_NUM>{const_cast<aclTensor*>(y), const_cast<aclTensor*>(amax), const_cast<aclTensor*>(yScaleOutOptional)};
 }
 
 const std::array<aclTensor*, GROUPED_QUANT_MAX_V2_OUT_NUM> GroupedQuantMaxV2(const aclTensor* x, const aclTensor* scale,
                                                                         const aclTensor* groupList,
-                                                                        bool outputAmax, const char* roundMode, int64_t dstType, float dstTypeMax,
-                                                                        const aclTensor* y, const aclTensor* amax, const aclTensor* yScale,
+                                                                        const char* roundMode, int64_t dstType, float dstTypeMax,
+                                                                        const aclTensor* y, const aclTensor* amax,
+                                                                        const aclTensor* yScaleOutOptional,
                                                                         aclOpExecutor* executor)
 {
-    return GroupedQuantMaxV2AiCore(x, scale, groupList, outputAmax, roundMode, dstType, dstTypeMax, y, amax, yScale, executor);
+    return GroupedQuantMaxV2AiCore(x, scale, groupList, roundMode, dstType, dstTypeMax, y, amax, yScaleOutOptional, executor);
 }
 
 } // namespace l0op
