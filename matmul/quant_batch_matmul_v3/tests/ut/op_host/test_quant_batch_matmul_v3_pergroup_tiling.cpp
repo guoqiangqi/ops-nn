@@ -119,10 +119,9 @@ void CheckResources(const PerGroupCase& param, const DequantBmm::QuantBatchMatmu
     const uint64_t pack = param.weightType == ge::DT_INT4 ? 2UL : 1UL;
     const uint64_t c0 = 32UL * pack;
     const uint64_t tileElements = static_cast<uint64_t>(mm.baseM) * mm.baseN;
-    // FIXPIPE route: 14 B/elem. UBDEQUANT route: 14 B/elem with pair reduction (the cast
-    // temporary aliases the consumed first slot) or 18 B/elem without it (dedicated buffer).
-    const bool pairCapable = mm.dbL0C == 2U && param.k > param.groupK;
-    const uint64_t ubFactor = fp32Scale ? (pairCapable ? 14UL : 18UL) : 14UL;
+    // FIXPIPE route: 14 B/elem. UBDEQUANT route: two INT32 group slots + FP32 accumulator +
+    // dedicated FP32 cast temporary = 18 B/elem (no slot alias is Cast-safe).
+    const uint64_t ubFactor = fp32Scale ? 18UL : 14UL;
     const uint64_t columnUbSize = (param.bias ? 6UL * mm.baseN : 0UL) +
                                   (fp32Scale ? 2UL * (mm.baseN + 64UL) * sizeof(float) : 0UL);
     EXPECT_LE(ubFactor * tileElements + columnUbSize, UB_BYTES);

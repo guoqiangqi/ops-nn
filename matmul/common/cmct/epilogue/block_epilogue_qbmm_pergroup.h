@@ -121,14 +121,12 @@ public:
             WaitGroupResult(firstGroup);
             WaitPendingAccumulation();
             const uint8_t firstSlot = GetResultSlot(firstGroup);
-            // Pair batches alias the consumed first slot as the FP32 cast temporary: its INT32
-            // data has been read, the second group writes a different slot, and the next FIX on
-            // this slot only runs after the batch credit is released. Non-pair mode keeps the
-            // dedicated buffer: its single group would otherwise Cast in-place on its own slot.
-            auto castTmp = pairReduction_ ? groupResult_[firstSlot].template ReinterpretCast<float>() : castTmp_;
-            DequantGroup(firstSlot, 0U, firstGroup == 0UL, castTmp, tile);
+            // Dedicated FP32 cast temporary: every slot alias is unsafe — the non-pair single
+            // group and the pair batches' first group would Cast in-place on their own slot,
+            // and the pair second slot still holds unread data when the first group runs.
+            DequantGroup(firstSlot, 0U, firstGroup == 0UL, castTmp_, tile);
             if (pairReduction_ && hasSecond) {
-                DequantGroup(static_cast<uint8_t>(firstSlot + 1U), 1U, false, castTmp, tile);
+                DequantGroup(static_cast<uint8_t>(firstSlot + 1U), 1U, false, castTmp_, tile);
             }
             ReleaseGroupResult(firstGroup);
             accumulationPending_ = true;
@@ -355,13 +353,11 @@ private:
                                                                        ringSlotElements_);
             }
             accumulation_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
-            uint64_t outputOffset = groupBytes + floatBytes;
-            if (!pairReduction_) {
-                // Dedicated FP32 cast temporary: non-pair batches have a single slot whose
-                // in-place Cast (slot aliased as its own destination) must be avoided.
-                castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, outputOffset, ringSlotElements_);
-                outputOffset += floatBytes;
-            }
+            // Dedicated FP32 cast temporary: no slot alias is safe (in-place Cast on the batch's
+            // own slot, or overwriting the pair's unread second slot).
+            castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes + floatBytes,
+                                                   ringSlotElements_);
+            uint64_t outputOffset = groupBytes + 2UL * floatBytes;
             output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, outputOffset, ringSlotElements_);
             uint64_t tailOffset = outputOffset + halfBytes;
             if (hasBias_) {
