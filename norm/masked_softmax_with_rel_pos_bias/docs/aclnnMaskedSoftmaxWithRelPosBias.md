@@ -187,7 +187,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>输入或输出的shape不匹配、不在支持的维度范围内，或超出tiling/UB支持范围（如空tensor、rank越界、尺寸越界）。</td>
+      <td>输入或输出的shape不匹配、不在支持的维度范围内，或超出tiling/UB支持范围（如rank越界、尺寸越界）。空tensor在host tiling阶段被拒绝（kernel侧为OPTILING_FAILURE，aclnn返回非0错误码）。</td>
     </tr>
   </tbody></table>
 

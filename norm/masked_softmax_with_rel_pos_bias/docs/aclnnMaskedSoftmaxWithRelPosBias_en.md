@@ -189,7 +189,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>The shape of an input or output parameter does not match, is not within the supported dimension range, or exceeds the tiling/UB limit (for example, empty tensors, out-of-range ranks, or out-of-range sizes).</td>
+      <td>The shape of an input or output parameter does not match, is not within the supported dimension range, or exceeds the tiling/UB limit (for example, out-of-range ranks or sizes). Empty tensors are rejected during host tiling (kernel: OPTILING_FAILURE; aclnn: non-zero status).</td>
     </tr>
   </tbody></table>
 
