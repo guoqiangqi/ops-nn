@@ -69,12 +69,12 @@ def matmul_situ_glu(
 @export("matmul_situ_glu")
 def _export_matmul_situ_glu():
     """Compile the fused SiTU epilogue for the shared-expert shapes."""
-    with torch.npu.device("npu:0"):
-        stream = torch.npu.current_stream()
-        for m, _k, n in ((8192, 7168, 33792), (128, 256, 128)):
-            for beta, linear_beta in ((1.0, 0.0), (1.3, 0.7)):
-                tiling = SituGluTiling.build(m, n, beta, linear_beta, stream)
-                _compile_situ_glu(tiling)
+    # Build hosts (ARM packaging) have no NPU, so the export path only uses
+    # platform info and never enters an npu device context.
+    for m, _k, n in ((8192, 7168, 33792), (128, 256, 128)):
+        for beta, linear_beta in ((1.0, 0.0), (1.3, 0.7)):
+            tiling = SituGluTiling.build(m, n, beta, linear_beta, None)
+            _compile_situ_glu(tiling)
 
 
 _GRAPH_LIBRARY = torch.library.Library("cannbotdsl_matmul_situ_glu", "DEF")
