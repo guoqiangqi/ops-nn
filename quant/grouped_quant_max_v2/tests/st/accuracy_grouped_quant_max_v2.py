@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""CPU FP64 golden vs NPU small ops vs fused GroupedQuantMaxV2.
+
+Run after installing the operator and its torch extension. Results are JSON so
+that failed and passing cases remain inspectable after a remote run.
+"""
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+import torch_npu  # noqa: F401 - registers the NPU backend
+from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import grouped_quant_max_v2
+
+
+CASES = [
+    ("dynamic_tensor_bf16", (128, 256), torch.bfloat16, None, None, True),
+    ("static_tensor_fp16", (128, 256), torch.float16, [0.125], None, False),
+    ("dynamic_group_bf16", (12, 256), torch.bfloat16, None, [0, 3, 3, 12], True),
+    ("dynamic_group_zero_bf16", (12, 256), torch.bfloat16, None, [0, 1, 1, 12], True),
+    ("static_group_fp32", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], True),
+    ("static_group_no_amax", (12, 256), torch.float16, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], False),
+    ("dynamic_tensor_e5m2", (128, 256), torch.bfloat16, None, None, True),
+    ("static_group_e5m2", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], True),
+    ("dynamic_tensor_hifloat8", (128, 256), torch.bfloat16, None, None, True),
+    ("dynamic_group_hifloat8", (12, 256), torch.bfloat16, None, [0, 3, 3, 12], True),
+]
+
+
+def segments(rows, boundaries):
+    ends = [rows] if boundaries is None else boundaries
+    start = 0
+    for end in ends:
+        yield start, end
+        start = end
+
+
+def cpu_golden(x, scale_inv, boundaries, dst_type_max):
+    """Compute reduction and multiplication on CPU in FP64 before output cast."""
+    x64 = x.to(torch.float64)
+    prequant = torch.empty_like(x64)
+    amax = []
+    for g, (start, end) in enumerate(segments(x.shape[0], boundaries)):
+        segment = x64[start:end]
+        maximum = segment.abs().max().item() if segment.numel() else 0.0
+        amax.append(maximum)
+        q = scale_inv[g] if scale_inv is not None else (dst_type_max / maximum if maximum else 0.0)
+        prequant[start:end] = segment * q
+    return prequant, torch.tensor(amax, dtype=x.dtype)
+
+
+def npu_small_ops(x, scale_inv, boundaries, dst_type_max, out_dtype):
+    """Same operation using PyTorch small ops on NPU, starting from CPU inputs .npu()."""
+    parts = []
+    maxima = []
+    for g, (start, end) in enumerate(segments(x.shape[0], boundaries)):
+        segment = x[start:end].float()
+        maximum = segment.abs().amax() if segment.numel() else torch.zeros((), device=x.device)
+        maxima.append(maximum)
+        q = scale_inv[g] if scale_inv is not None else torch.where(
+            maximum > 0, dst_type_max / torch.clamp_min(maximum, 1e-30), torch.zeros_like(maximum)
+        )
+        if segment.numel():
+            product = segment * q
+            parts.append(product if out_dtype is None else product.to(out_dtype))
+    y = torch.cat(parts, dim=0) if parts else torch.empty(
+        x.shape, device=x.device, dtype=out_dtype or torch.float32)
+    return y, torch.stack(maxima).to(x.dtype)
+
+
+def errors(actual, expected):
+    actual = actual.float().cpu()
+    expected = expected.float().cpu()
+    delta = (actual - expected).abs()
+    return {
+        "max_abs": float(delta.max()) if delta.numel() else 0.0,
+        "mean_abs": float(delta.mean()) if delta.numel() else 0.0,
+        "rmse": float(delta.square().mean().sqrt()) if delta.numel() else 0.0,
+    }
+
+
+def run_case(case, dst_type):
+    name, shape, dtype, scales, boundaries, emit_amax = case
+    generator = torch.Generator().manual_seed(20261015)
+    x_cpu = (torch.randn(shape, generator=generator) * 2).to(dtype)
+    x_cpu[0] = 0
+    x_npu = x_cpu.npu()
+    scale_npu = None if scales is None else torch.tensor(scales, dtype=torch.float32).npu()
+    group_npu = None if boundaries is None else torch.tensor(boundaries, dtype=torch.int64).npu()
+    dst_type_max = 15.0
+    round_mode = "round" if dst_type == 34 else "rint"
+    out_dtype = {35: torch.float8_e5m2, 36: torch.float8_e4m3fn}.get(dst_type)
+
+    prequant_cpu, amax_cpu = cpu_golden(x_cpu, scales, boundaries, dst_type_max)
+    y_fused, amax_fused = grouped_quant_max_v2(
+        x_npu, scale_npu, group_npu, output_amax=emit_amax,
+        round_mode=round_mode, dst_type=dst_type, dst_type_max=dst_type_max,
+    )
+    torch.npu.synchronize()
+    result = {"case": name, "dst_type": dst_type, "shape": list(shape),
+              "dtype": str(dtype), "output_amax": emit_amax}
+    if emit_amax:
+        result["amax_fused_vs_cpu"] = errors(amax_fused, amax_cpu)
+        result["amax_pass"] = result["amax_fused_vs_cpu"]["max_abs"] <= (
+            0.03125 if dtype == torch.bfloat16 else 0.001 if dtype == torch.float16 else 1e-6
+        )
+    else:
+        result["amax_pass"] = amax_fused.numel() == 0
+
+    if out_dtype is not None:
+        y_small, amax_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, out_dtype)
+        cpu_cast = prequant_cpu.to(out_dtype)
+        result["y_fused_vs_cpu"] = errors(y_fused, cpu_cast)
+        result["y_small_vs_cpu"] = errors(y_small, cpu_cast)
+        result["y_fused_vs_small"] = errors(y_fused, y_small)
+        result["amax_small_vs_cpu"] = errors(amax_small, amax_cpu)
+        # Quantization tie behavior can differ; retain raw errors for review.
+        result["y_pass"] = result["y_fused_vs_cpu"]["rmse"] <= (
+            result["y_small_vs_cpu"]["rmse"] + 0.15
+        )
+    else:
+        prequant_small, amax_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, None)
+        result["amax_small_vs_cpu"] = errors(amax_small, amax_cpu)
+        result["_hifloat8_buffers"] = (y_fused.cpu(), prequant_cpu, prequant_small.cpu())
+    return result
+
+
+def finalize_hifloat8(result):
+    import numpy as np
+    from en_dtypes import hifloat8
+
+    # All NPU calls finish before importing NumPy or en_dtypes.
+    fused_cpu, prequant_cpu, small_cpu = result.pop("_hifloat8_buffers")
+    golden_bits = prequant_cpu.numpy().astype(np.float32).astype(hifloat8).view(np.uint8)
+    fused_bits = fused_cpu.numpy()
+    small_bits = small_cpu.numpy().astype(hifloat8).view(np.uint8)
+
+    def decode(bits):
+        return torch.from_numpy(bits.view(hifloat8).astype(np.float32))
+
+    result["y_fused_vs_cpu"] = errors(decode(fused_bits), decode(golden_bits))
+    result["y_small_vs_cpu"] = errors(decode(small_bits), decode(golden_bits))
+    result["y_fused_vs_small"] = errors(decode(fused_bits), decode(small_bits))
+    result["y_fused_vs_cpu_bit_equal_rate"] = float(np.mean(fused_bits == golden_bits))
+    result["y_small_vs_cpu_bit_equal_rate"] = float(np.mean(small_bits == golden_bits))
+    result["y_pass"] = result["y_fused_vs_cpu"]["rmse"] <= (
+        result["y_small_vs_cpu"]["rmse"] + 0.15
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    results = []
+    for case in CASES:
+        dst_type = 34 if case[0].endswith("hifloat8") else 35 if case[0].endswith("e5m2") else 36
+        result = run_case(case, dst_type)
+        results.append(result)
+    for result in results:
+        if "_hifloat8_buffers" in result:
+            finalize_hifloat8(result)
+        print(json.dumps(result, ensure_ascii=False), flush=True)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    if any(not r["amax_pass"] or not r["y_pass"] for r in results):
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
