@@ -800,8 +800,8 @@ private:
     int64_t tileMaxCount_ = 0;
     // 记录 MergeScale 中已预取的第二遍倒序块数。
     int64_t kIssued_ = 0;
-    // 保留首遍最后一块原始X，第二遍倒序直接消费，避免一次GM重读。
-    LocalTensor<T> retainedTail_[3];
+    // 保留首遍末尾四块原始X，第二遍倒序直接消费，减少GM重读。
+    LocalTensor<T> retainedTail_[BUFFER_NUM];
     int64_t retainedTailCount_ = 0;
 };
 
@@ -900,11 +900,19 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
             }
             for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
                 const int64_t i = lastTile - revStep;
-                if (i >= prefetchDepth) {
-                    CopyInX(ubFactor, segStart + (i - prefetchDepth) * ubFactor);
+                if constexpr (!IsSameType<T, bfloat16_t>::value) {
+                    if (i >= prefetchDepth) {
+                        CopyInX(ubFactor, segStart + (i - prefetchDepth) * ubFactor);
+                    }
                 }
                 const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
                 Compute<true, false>(tileLen);
+                if constexpr (IsSameType<T, bfloat16_t>::value) {
+                    // 先消费并释放原始X槽，再补充四块之后需要的数据。
+                    if (i >= BUFFER_NUM) {
+                        CopyInX(ubFactor, segStart + (i - BUFFER_NUM) * ubFactor);
+                    }
+                }
                 if (revStep >= outputDelay) {
                     const int64_t previous = i + outputDelay;
                     const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor;
@@ -1035,7 +1043,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vlB16);
 
     ++tileMaxCount_;
-    if (tileMaxCount_ + 3 > tileCount_) {
+    if (tileMaxCount_ + BUFFER_NUM > tileCount_) {
         retainedTail_[retainedTailCount_++] = xLocal;
     } else {
         inQueueX_.FreeTensor(xLocal);
