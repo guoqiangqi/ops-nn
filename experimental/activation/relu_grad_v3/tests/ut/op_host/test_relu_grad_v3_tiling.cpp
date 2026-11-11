@@ -182,6 +182,13 @@ TEST_F(ReluGradV3Tiling, relu_grad_v3_float32_4d_broadcast_success)
     EXPECT_EQ(tiling->yStrides[3], 1);
 }
 
+TEST_F(ReluGradV3Tiling, relu_grad_v3_incompatible_broadcast_failure)
+{
+    TilingInfo tilingInfo;
+    auto para = MakeTilingPara(ge::DT_FLOAT, {{2, 3}, {2, 3}}, {{4, 3}, {4, 3}}, {{4, 3}, {4, 3}});
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo));
+}
+
 TEST_F(ReluGradV3Tiling, relu_grad_v3_float32_empty_x_broadcast_success)
 {
     TilingInfo tilingInfo;
