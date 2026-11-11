@@ -716,12 +716,14 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
         }
         context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     } else {
-        if (context_->GetRawTilingData()->GetCapacity() < tilingData_.GetDataSize()) {
-            OP_LOGE(paramInfo_.nodeType.c_str(), "Tiling buffer capacity %zu is smaller than tiling data size %zu.",
-                    context_->GetRawTilingData()->GetCapacity(), tilingData_.GetDataSize());
+        void* tilingBuf = context_->GetRawTilingData()->GetData();
+        size_t tilingBufCap = context_->GetRawTilingData()->GetCapacity();
+        if (tilingBuf == nullptr || tilingBufCap < tilingData_.GetDataSize()) {
+            OP_LOGE(paramInfo_.nodeType.c_str(), "Tiling buffer null or capacity too small, cap=%zu need=%zu.",
+                    tilingBufCap, tilingData_.GetDataSize());
             return ge::GRAPH_FAILED;
         }
-        tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+        tilingData_.SaveToBuffer(tilingBuf, tilingBufCap);
         context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     }
     if (flagInfo_.isASWT) {
