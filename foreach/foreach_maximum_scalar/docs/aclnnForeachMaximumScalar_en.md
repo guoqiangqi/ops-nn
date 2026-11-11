@@ -5,7 +5,7 @@
 ## Applicable Products
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT products</term>: Not supported
+- <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 products</term>: Supported
@@ -42,16 +42,16 @@
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). Call the "aclnnForeachMaximumScalarGetWorkspaceSize" API first to obtain the workspace size required for computation and the executor containing the computation process. Then, call the "aclnnForeachMaximumScalar" API to execute the computation.
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachMaximumScalarGetWorkspaceSize(
   const aclTensorList *x,
   const aclTensor     *scalar,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachMaximumScalar(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -63,7 +63,7 @@ aclnnStatus aclnnForeachMaximumScalar(
 
 - **Parameters**
 
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <table style="table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
     <col style="width: 120px">
     <col style="width: 271px">
@@ -86,9 +86,9 @@ aclnnStatus aclnnForeachMaximumScalar(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x (aclTensorList*)</td>
+      <td>x (const aclTensorList*)</td>
       <td>Input</td>
-      <td>Tensor list input for the maximum operation, corresponding to `x` in the formula.</td>
+      <td>Tensor list input for the maximum operation, corresponding to <code>x</code> in the formula.</td>
       <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
@@ -96,10 +96,10 @@ aclnnStatus aclnnForeachMaximumScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>scalar (aclTensor*)</td>
+      <td>scalar (const aclTensor*)</td>
       <td>Input</td>
-      <td>Input tensor for the maximum operation, corresponding to `scalar` in the formula.</td>
-      <td><ul><li>Empty tensors are not supported.</li><li>The number of elements is 1.</li><li>The data type has a specific correspondence with the data type of input `x`:<ul><li>If the data type of `x` is FLOAT32, FLOAT16, or INT32, the data type is the same as that of `x`.</li><li>If the data type of `x` is BFLOAT16, the supported data type is FLOAT32.</li></ul></li></ul></td>
+      <td>Input tensor for the maximum operation, corresponding to <code>scalar</code> in the formula.</td>
+      <td><ul><li>Empty tensors are not supported.</li><li>The number of elements is 1.</li><li>The data type has a specific correspondence with the data type of input <code>x</code>:<ul><li>If the data type of <code>x</code> is FLOAT32, FLOAT16, or INT32, the data type is the same as that of <code>x</code>.</li><li>If the data type of <code>x</code> is BFLOAT16, the supported data type is FLOAT32.</li></ul></li></ul></td>
       <td>FLOAT32, FLOAT16, INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -108,8 +108,8 @@ aclnnStatus aclnnForeachMaximumScalar(
     <tr>
       <td>out (aclTensorList*)</td>
       <td>Output</td>
-      <td>Output tensor of the maximum operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The data types of all tensors in this parameter are the same.</li><li>The list has the same number of tensors as `x`. Each output has the same data type, data format and complete shape as the corresponding input.</li></ul></td>
+      <td>Output tensor of the maximum operation, corresponding to <code>y</code> in the formula.</td>
+      <td><ul><li>Empty tensors are supported.</li><li>The data types of all tensors in this parameter are the same.</li><li>The list has the same number of tensors as <code>x</code>. Each output has the same data type, data format and view shape as the corresponding input.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -144,53 +144,62 @@ aclnnStatus aclnnForeachMaximumScalar(
 
   The first-phase API performs input parameter validation and returns an error in the following scenarios:
 
-  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
-  <col style="width: 268px">
-  <col style="width: 140px">
-  <col style="width: 762px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Error Code</th>
-      <th>error code</th>
-      <th>description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>x, scalar, or out is a null pointer.</td>
-    </tr>
-    <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
-      <td>The data types of x, scalar, and out are not within the supported range.</td>
-    </tr>
-    <tr>
-      <td>The data types of x and out are inconsistent.</td>
-    </tr>
-    <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
-      <td>The shapes of x and out do not meet the constraints.</td>
-    </tr>
-    <tr>
-      <td>The data types of tensors in x or out are inconsistent.</td>
-    </tr>
-    <tr>
-      <td>The dimensions of tensors in x or out exceed 8.</td>
-    </tr>
-    <tr>
-      <td>The number of elements in scalar is not 1.</td>
-    </tr>
-  </tbody></table>
+  <table style="table-layout: fixed; width: 1170px">
+    <colgroup>
+      <col style="width: 268px">
+      <col style="width: 140px">
+      <col style="width: 762px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>Return Code</th>
+        <th>Code Value</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td>One of <code>x</code>, <code>scalar</code>, or <code>out</code> is a null pointer.</td>
+      </tr>
+      <tr>
+        <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="9">161002</td>
+        <td>The data type of <code>x</code>, <code>scalar</code>, or <code>out</code> is not supported.</td>
+      </tr>
+      <tr>
+        <td>The data types of tensors in <code>x</code> or <code>out</code> are inconsistent, or the data type of <code>scalar</code> does not match the required mapping from <code>x</code>.</td>
+      </tr>
+      <tr>
+        <td>The view shape of an output tensor differs from that of the corresponding input tensor.</td>
+      </tr>
+      <tr>
+        <td>A tensor in <code>x</code> has more than 8 dimensions.</td>
+      </tr>
+      <tr>
+        <td><code>x</code> and <code>out</code> contain different numbers of tensors.</td>
+      </tr>
+      <tr>
+        <td>A tensor pointer in <code>x</code> or <code>out</code> is null.</td>
+      </tr>
+      <tr>
+        <td>The number of elements in a tensor in <code>x</code> or <code>out</code> is outside the representable range.</td>
+      </tr>
+      <tr>
+        <td>A tensor in <code>x</code> or <code>out</code> uses a private format.</td>
+      </tr>
+      <tr>
+        <td>The view shape of <code>scalar</code> does not contain exactly one element.</td>
+      </tr>
+    </tbody>
+  </table>
 
 ## aclnnForeachMaximumScalar
 
 - **Parameters**
 
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <table style="table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">
   <col style="width: 668px">
@@ -231,16 +240,18 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
-- On Ascend 950PR&950DT products, the input tensor list contains at most 256 tensors.
+- Non-contiguous input tensors in `x` and output tensors in `out` are supported.
 
-- deterministic computation:
+- The input tensor list `x` contains at most 256 tensors.
+
+- Deterministic computation:
   - aclnnForeachMaximumScalar defaults to a deterministic implementation.
 
 ## Example
 
 The following sample code is for reference only. For details about the compilation and execution process, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -269,7 +280,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 
 int Init(int32_t deviceId, aclrtStream* stream)
 {
-    // 固定写法，资源初始化
+    // Initialize the ACL resources.
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
@@ -293,20 +304,20 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
                     aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
-    // 调用aclrtMalloc申请device侧内存
+    // Call aclrtMalloc to allocate device memory.
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-    // 调用aclrtMemcpy将host侧数据复制到device侧内存上
+    // Call aclrtMemcpy to copy host data to device memory.
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-    // 计算连续tensor的strides
+    // Compute the strides of the contiguous tensor.
     std::vector<int64_t> strides(shape.size(), 1);
     for (int64_t i = shape.size() - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    // 调用aclCreateTensor接口创建aclTensor
+    // Call aclCreateTensor to create an aclTensor.
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               shape.data(), shape.size(), *deviceAddr);
     CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return 1);
@@ -315,14 +326,14 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
-    // 根据自己的实际device填写deviceId
+    // 1. Initialize the device and stream. For details, see the ACL API reference.
+    // Set deviceId to the actual device ID.
     int32_t deviceId = 0;
     aclrtStream stream = nullptr;
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    // 2. Construct the inputs and outputs according to the API.
     std::vector<int64_t> selfShape1 = {2, 3};
     std::vector<int64_t> selfShape2 = {1, 3};
     std::vector<int64_t> outShape1 = {2, 3};
@@ -348,19 +359,19 @@ int main()
     void* workspaceAddr = nullptr;
     aclOpExecutor* executor = nullptr;
     auto run = [&]() -> int {
-        // 创建input1 aclTensor
+        // Create the input1 aclTensor.
         ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
         CHECK_RET(ret == ACL_SUCCESS, return ret);
-        // 创建input2 aclTensor
+        // Create the input2 aclTensor.
         ret = CreateAclTensor(input2HostData, selfShape2, &input2DeviceAddr, aclDataType::ACL_FLOAT, &input2);
         CHECK_RET(ret == ACL_SUCCESS, return ret);
-        // 创建alpha aclTensor
+        // Create the alpha aclTensor.
         ret = CreateAclTensor(alphaValueHostData, alphaShape, &alphaDeviceAddr, aclDataType::ACL_FLOAT, &alpha);
         CHECK_RET(ret == ACL_SUCCESS, return ret);
-        // 创建out1 aclTensor
+        // Create the out1 aclTensor.
         ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
         CHECK_RET(ret == ACL_SUCCESS, return ret);
-        // 创建out2 aclTensor
+        // Create the out2 aclTensor.
         ret = CreateAclTensor(out2HostData, outShape2, &out2DeviceAddr, aclDataType::ACL_FLOAT, &out2);
         CHECK_RET(ret == ACL_SUCCESS, return ret);
         std::vector<aclTensor*> tempInput{input1, input2};
@@ -370,28 +381,28 @@ int main()
         tensorListOutput = aclCreateTensorList(tempOutput.data(), tempOutput.size());
         CHECK_RET(tensorListOutput != nullptr, LOG_PRINT("aclCreateTensorList output failed.\n"); return 1);
 
-        // 3. 调用CANN算子库API，需要修改为具体的API名称
+        // 3. Call the CANN operator library API.
         uint64_t workspaceSize = 0;
-        // 调用aclnnForeachMaximumScalar第一段接口
+        // Call the first-phase API aclnnForeachMaximumScalarGetWorkspaceSize.
         ret = aclnnForeachMaximumScalarGetWorkspaceSize(tensorListInput, alpha, tensorListOutput, &workspaceSize,
                                                         &executor);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachMaximumScalarGetWorkspaceSize failed. ERROR: %d\n", ret);
                   return ret);
-        // 根据第一段接口计算出的workspaceSize申请device内存
+        // Allocate device memory using the workspaceSize returned by the first-phase API.
         if (workspaceSize > 0) {
             ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
             CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
         }
-        // 调用aclnnForeachMaximumScalar第二段接口
+        // Call the second-phase API aclnnForeachMaximumScalar.
         ret = aclnnForeachMaximumScalar(workspaceAddr, workspaceSize, executor, stream);
         executor = nullptr; // The second-stage call consumes the executor.
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachMaximumScalar failed. ERROR: %d\n", ret); return ret);
 
-        // 4. （固定写法）同步等待任务执行结束
+        // 4. Wait for task execution to complete.
         ret = aclrtSynchronizeStream(stream);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-        // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
+        // 5. Copy the outputs from device memory to host memory.
         auto size = GetShapeSize(outShape1);
         std::vector<float> out1Data(size, 0);
         ret = aclrtMemcpy(out1Data.data(), out1Data.size() * sizeof(out1Data[0]), out1DeviceAddr,

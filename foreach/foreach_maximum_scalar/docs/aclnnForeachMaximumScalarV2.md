@@ -39,7 +39,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnForeachMaximumScalarV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachMaximumScalarV2”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachMaximumScalarV2GetWorkspaceSize(
   const aclTensorList *x,
   const aclScalar     *scalar,
@@ -48,7 +48,7 @@ aclnnStatus aclnnForeachMaximumScalarV2GetWorkspaceSize(
   aclOpExecutor      **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachMaximumScalarV2(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -59,7 +59,8 @@ aclnnStatus aclnnForeachMaximumScalarV2(
 ## aclnnForeachMaximumScalarV2GetWorkspaceSize
 
 - **参数说明**
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+
+  <table style="table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
     <col style="width: 120px">
     <col style="width: 271px">
@@ -82,9 +83,9 @@ aclnnStatus aclnnForeachMaximumScalarV2(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x（aclTensorList*）</td>
+      <td>x（const aclTensorList*）</td>
       <td>输入</td>
-      <td>表示取最大值运算的输入张量列表。对应公式中的`x`。</td>
+      <td>表示取最大值运算的输入张量列表。对应公式中的<code>x</code>。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
@@ -92,13 +93,13 @@ aclnnStatus aclnnForeachMaximumScalarV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>scalar（aclScalar*）</td>
+      <td>scalar（const aclScalar*）</td>
       <td>输入</td>
-      <td>表示取最大值运算的输入标量，对应公式中的`scalar`。</td>
-      <td>与入参`x`的数据类型具有一定对应关系，且数值不超过入参`x`对应数据类型的数值范围：
-      <ul><li>当`x`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li>
-      <li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。</li>
-      <li>当`x`的数据类型为INT32时，数据类型支持INT32、INT64。</li></ul></td>
+      <td>表示取最大值运算的输入标量，对应公式中的<code>scalar</code>。</td>
+      <td>数据类型与入参<code>x</code>满足下述映射关系。有限值不超出<code>x</code>对应数据类型的数值范围。当<code>x</code>为浮点类型时，允许NaN和Inf。
+      <ul><li>当<code>x</code>的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li>
+      <li>当<code>x</code>的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。</li>
+      <li>当<code>x</code>的数据类型为INT32时，数据类型支持INT32、INT64。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、DOUBLE、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -107,8 +108,8 @@ aclnnStatus aclnnForeachMaximumScalarV2(
     <tr>
       <td>out（aclTensorList*）</td>
       <td>输出</td>
-      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>成员数量与`x`一致。</li><li>对应成员的数据类型、数据格式和完整shape与`x`一致。</li></ul></td>
+      <td>表示取最大值运算的输出张量列表，对应公式中的<code>y</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>成员数量与<code>x</code>一致。</li><li>对应成员的数据类型、数据格式和view shape与<code>x</code>一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -143,42 +144,62 @@ aclnnStatus aclnnForeachMaximumScalarV2(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
-  <col style="width: 268px">
-  <col style="width: 140px">
-  <col style="width: 762px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>返回码</th>
-      <th>错误码</th>
-      <th>描述</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>传入的x、scalar、out中存在空指针。</td>
-    </tr>
-    <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
-      <td>x、scalar和out的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>x和out的数据类型不一致。</td></tr>
-    <tr><td>x与out的shape不满足约束。</td></tr>
-    <tr><td>x或out中的Tensor的数据类型不一致。</td></tr>
-    <tr><td>x或out中的Tensor维度超过8维。</td>
-    </tr>
-  </tbody></table>
+  <table style="table-layout: fixed; width: 1170px">
+    <colgroup>
+      <col style="width: 268px">
+      <col style="width: 140px">
+      <col style="width: 762px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>返回码</th>
+        <th>码值</th>
+        <th>描述</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td>传入的<code>x</code>、<code>scalar</code>、<code>out</code>中存在空指针。</td>
+      </tr>
+      <tr>
+        <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="9">161002</td>
+        <td><code>x</code>、<code>scalar</code>或<code>out</code>的数据类型不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td><code>x</code>或<code>out</code>中的Tensor数据类型不一致，或<code>scalar</code>的数据类型不满足与<code>x</code>的映射关系。</td>
+      </tr>
+      <tr>
+        <td><code>out</code>中Tensor的view shape与<code>x</code>中对应Tensor的view shape不一致。</td>
+      </tr>
+      <tr>
+        <td><code>x</code>中的Tensor维度超过8维。</td>
+      </tr>
+      <tr>
+        <td><code>x</code>与<code>out</code>的Tensor数量不一致。</td>
+      </tr>
+      <tr>
+        <td><code>x</code>或<code>out</code>中的Tensor指针为空。</td>
+      </tr>
+      <tr>
+        <td><code>x</code>或<code>out</code>中的Tensor元素个数超出可表示范围。</td>
+      </tr>
+      <tr>
+        <td><code>x</code>或<code>out</code>中的Tensor使用了私有格式。</td>
+      </tr>
+      <tr>
+        <td><code>scalar</code>的有限值超出<code>x</code>对应数据类型的数值范围。</td>
+      </tr>
+    </tbody>
+  </table>
 
 ## aclnnForeachMaximumScalarV2
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <table style="table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">
   <col style="width: 668px">
@@ -219,7 +240,9 @@ aclnnStatus aclnnForeachMaximumScalarV2(
 
 ## 约束说明
 
-- <term>Ascend 950PR&950DT系列产品</term>的输入张量列表最多包含256个Tensor。
+- 支持非连续输入`x`和非连续输出`out`。
+
+- 输入张量列表`x`中Tensor的数量不超过256。
 
 - 确定性计算：
   - aclnnForeachMaximumScalarV2默认确定性实现。
@@ -228,7 +251,7 @@ aclnnStatus aclnnForeachMaximumScalarV2(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
