@@ -27,11 +27,10 @@ namespace optiling {
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
 // TBuf 所需容量 = VEC_DUP_SIZE * sizeof(half) = 38400 * 2 = 75KB。
-// VEC_DUP_SIZE 定义于 op_kernel/arch35/npu_clear_float_status_tiling_data.h，
+// VEC_DUP_SIZE/VEC_DUP_SIZE_BYTES 定义于 op_kernel/arch35/npu_clear_float_status_tiling_data.h，
 // Host 与 Kernel 引用同一常量（单一来源），避免两侧各自维护独立常量。
 constexpr uint32_t TBUF_REQUIRED_SIZE = VEC_DUP_SIZE_BYTES;
-static_assert(VEC_DUP_SIZE_BYTES == VEC_DUP_SIZE * sizeof(uint16_t),
-              "VEC_DUP_SIZE_BYTES must equal VEC_DUP_SIZE * sizeof(half)");
+static_assert(VEC_DUP_SIZE_BYTES == VEC_DUP_SIZE * 2, "VEC_DUP_SIZE_BYTES must equal VEC_DUP_SIZE * sizeof(half)");
 
 struct NPUClearFloatStatusCompileInfo {};
 

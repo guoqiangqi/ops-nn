@@ -26,7 +26,6 @@ using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 128;
 constexpr int32_t OUTPUT_SIZE = 8; // 输出元素数（固定 8 个 float32）
-// VEC_DUP_SIZE 由 npu_clear_float_status_tiling_data.h 提供（Host/Kernel 共享单一来源）
 
 // SIMT VF: 写 totalElements 个零值到输出 GM (Grid-Stride 循环)
 // 由于 totalElements=8 远小于 blockDim*gridDim，实际仅 core 0 前 8 线程
