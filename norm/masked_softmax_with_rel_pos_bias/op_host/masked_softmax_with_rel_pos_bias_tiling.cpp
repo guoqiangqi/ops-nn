@@ -440,9 +440,8 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetTensorDims()
     const uint64_t s2DtypeSize_64 = static_cast<uint64_t>(s2_) * dtypeSize;
     const uint64_t maxUint32 = static_cast<uint64_t>(UINT32_MAX);
     if (wns1s2_64 > maxUint32 || wns1_64 > maxUint32 || ws1s2_64 > maxUint32 || ns1s2_64 > maxUint32 ||
-        ws1_64 > maxUint32 || ns1_64 > maxUint32 || s1s2_64 > maxUint32 ||
-        wns1s2Aligned_64 > maxUint32 || s1s2Aligned_64 > maxUint32 || ns1s2Aligned_64 > maxUint32 ||
-        s2DtypeSize_64 > maxUint32) {
+        ws1_64 > maxUint32 || ns1_64 > maxUint32 || s1s2_64 > maxUint32 || wns1s2Aligned_64 > maxUint32 ||
+        s1s2Aligned_64 > maxUint32 || ns1s2Aligned_64 > maxUint32 || s2DtypeSize_64 > maxUint32) {
         OP_LOGE(context_,
                 "Do tiling failed, shape products exceed uint32 limit: b[%u] w[%u] n[%u] s1[%u] s2[%u] "
                 "s2Aligned[%u], total elements[%llu].",
@@ -1202,8 +1201,8 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasS1BiasTiling::DoOpTiling()
     auto inQueueLen = padRowUnit * xSize;
     tilingData.set_inQueueLen(inQueueLen);
     tilingData.set_maskQueueLen(padRowUnit * static_cast<uint32_t>(biasSize));
-    tilingData.set_castTempSize(
-        padRowUnit * (static_cast<uint32_t>(bf16XCastTempSize + bf16ABiasCastTempSize + bf16YCastTempSize)));
+    tilingData.set_castTempSize(padRowUnit *
+                                (static_cast<uint32_t>(bf16XCastTempSize + bf16ABiasCastTempSize + bf16YCastTempSize)));
 
     tilingData.set_stackNum(stackNum);
     tilingData.set_loopNum(loopNum);
@@ -1539,8 +1538,7 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWNS1Tiling::DoOpTiling()
     // 预算（半精度 CastBuff 随行数线性增长），必要时缩小 stackNum。
     const uint32_t mAlign = SoftMaxMMinRows(s2AlignedSize);
     uint32_t padStackNum = RoundUpRows(stackNum, mAlign);
-    while (stackNum > 0 &&
-           static_cast<uint64_t>(padStackNum) * minUsedSize > aicoreParams_.ubSize) {
+    while (stackNum > 0 && static_cast<uint64_t>(padStackNum) * minUsedSize > aicoreParams_.ubSize) {
         --stackNum;
         padStackNum = (stackNum == 0) ? 0 : RoundUpRows(stackNum, mAlign);
     }
