@@ -57,7 +57,8 @@ using SwatTilingData = qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingD
 
 WeightQuantMxSwatTilingSolver::WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, uint64_t targetUbBufferNum,
                                                              bool allowConservativeFallback)
-    : targetL1BufferNum_(targetL1BufferNum), targetUbBufferNum_(targetUbBufferNum),
+    : targetL1BufferNum_(targetL1BufferNum),
+      targetUbBufferNum_(targetUbBufferNum),
       allowConservativeFallback_(allowConservativeFallback)
 {}
 
