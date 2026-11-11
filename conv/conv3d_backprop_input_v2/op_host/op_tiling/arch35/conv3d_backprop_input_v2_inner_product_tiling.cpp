@@ -2243,12 +2243,8 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     uint32_t candBaseK = CalcMaxBaseK(cand.schemeM, cand.schemeN, l0Params);
     uint32_t bestBaseK = CalcMaxBaseK(best.schemeM, best.schemeN, l0Params);
     // K 轴任务数 = ceilDiv(kValue, baseK)
-    uint64_t candKTaskCnt = (candBaseK == 0) ?
-                                1ULL :
-                                Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(candBaseK));
-    uint64_t bestKTaskCnt = (bestBaseK == 0) ?
-                                1ULL :
-                                Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(bestBaseK));
+    uint64_t candKTaskCnt = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(candBaseK));
+    uint64_t bestKTaskCnt = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(bestBaseK));
     // workload = tasksPerCore × blockCompute × kAxisCompute, kAxisCompute = min(kTaskCnt×baseK, kValue)
     uint64_t candKAxisCompute = std::min(candKTaskCnt * candBaseK, tilingRunInfo_.kValue);
     uint64_t bestKAxisCompute = std::min(bestKTaskCnt * bestBaseK, tilingRunInfo_.kValue);
@@ -2498,9 +2494,8 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
     // KERNEL_SPLIT_HW 不生效：搜索在 splitWi 虚拟视图上运行，(M,N) 语义与真实 M 轴不同，乘积判据
     // 不可靠；split 用例的搜索结果多为轮次/均衡的真实改善，盲回退会丢失收益
     if (initSchemeValid && best.schemeM != 0 && best.schemeN != 0 && kernelSplitMode_ != KERNEL_SPLIT_HW) {
-        uint32_t searchBaseK = std::max(CalcMaxBaseK(best.schemeM, best.schemeN, l0Params), tilingRunInfo_.k0);
-        uint32_t initBaseK = std::max(CalcMaxBaseK(initScheme.schemeM, initScheme.schemeN, l0Params),
-                                      tilingRunInfo_.k0);
+        uint32_t searchBaseK = CalcMaxBaseK(best.schemeM, best.schemeN, l0Params);
+        uint32_t initBaseK = CalcMaxBaseK(initScheme.schemeM, initScheme.schemeN, l0Params);
         constexpr uint32_t retreatRatioNum = 10;
         constexpr uint32_t retreatRatioDen = 7;
         if (static_cast<uint64_t>(best.schemeN) * searchBaseK * retreatRatioNum <
