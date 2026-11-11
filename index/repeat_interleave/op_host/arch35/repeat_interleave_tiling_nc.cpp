@@ -416,7 +416,7 @@ void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
          << ", copyBlockSize=" << copyBlockSize_ << ", ubFactor=" << ubFactor_ << ", usedCoreNum=" << usedCoreNum_
          << ", rowsPerCore=" << rowsPerCore_ << ", colTileNum=" << colTileNum_
          << ", colTileElemCount=" << colTileElemCount_ << ", repeatScalarValue=" << repeatScalarValue_
-         << ", totalOutRows=" << totalOutRows_ << ", totalCoreNum=" << totalCoreNum_;
+         << ", totalOutRows=" << totalOutRows_;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
