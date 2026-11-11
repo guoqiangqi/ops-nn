@@ -1,61 +1,65 @@
-# K3 出包后的 TP8/B8 片段测试
+# TP8 ReplaySSM 通信片段测试
 
-本脚本从用户提供的 `probe_kda_tp8_replayssm.py` 派生，测试 PR24 合入的恢复版 MC2，源码 SHA256 为 `fabeec4d9ee870c4c6d2a8b9be150356e7ce15fb16a1fd464ed9a52129063f0a`。
+安装匹配 Python／ARM 架构的算子 wheel，并准备好 CANN 与 DSL 0.8 环境。以下独立 MC2 入口支持仅包含 MC2 的包，普通 Python 自动启动本机八个 worker；共享机器通过外层调度器预约设备。
 
-## 出包与安装
-
-从包含本次 K3 group 修正的仓库执行，使用匹配的 DSL 0.8.0 与个人 CANN Toolkit：
+## 独立算子
 
 ```bash
-export CANN_ENV=/home/c00947090/Ascend/ascend-toolkit/set_env.sh
-export MC2_CANN_ROOT=/home/c00947090/Ascend/ascend-toolkit/latest
-export CANNBOTDSL_WHEEL=/实际路径/cannbotdsl-0.8.0-匹配Python和ARM的wheel.whl
-bash net/native_package/run-build.sh --group k3 --target dav-3510
-# 在测试使用的 Python 环境安装刚生成的 K3 wheel：
-python3 -m pip install --no-deps --force-reinstall net/native_package/output/groups/k3/wheels/*.whl
+python test/mega_recurrent_kda_replayssm_mc2/probe_mc2_only.py
 ```
 
-上述 Toolkit 与 DSL 路径必须对应实际安装位置。构建仍须使用本项目已有的 CPU 编译隔离环境；此处没有执行远端编译或改变系统组件。K3 包已选择 Commit、原版 ReplaySSM 与 MC2；构建器还会装入 `_mc2` CCU/tuner 与完整性资源。只安装旧 `tp8_mc2` 小包会缺 Commit，测试在启动前报错。不要混装两个提供 `ops` 的分发。
+固定 TP8、每 rank B8、总 B64、S8，32 AIC/64 AIV、28 路。控制和统计走 CPU Gloo，只有一个 HCCL 业务组，默认通信 buffer 配置 16 MiB。脚本选择已安装算子包配套的 tuner，并打印实际路径；如果仍显示 `WHOLE_MS_log_marker`，应更新包，清理环境变量无法改变包内的旧库。
 
-## 在 10239 顺序运行
+先检查 eager 重复性、poisoned-output 图回放、Conv/replay 状态对齐及 checkpoint 只读，再采集完整 Mega 计算加 RS 的 msprof Task 跨度。该一致性检查不构成独立数学 golden 验收。
 
-只需一个 `probe_k3_tp8_mc2.py` 文件也可运行。在已安装新 K3 wheel 的 Python 环境执行：
+默认一次图执行包含十次逻辑调用，每次使用独立可变 Conv/replay 状态，共享只读 checkpoint 和权重；全部状态在图外恢复。相比单调用图增加约106 MiB/rank可变状态，不增加通信组或CCU计划。采样按五块、每块十次预热和十次计时，各rank求十次均值后取八卡最大，再取五块中位数，保留首调用。Commit和AG不在计时范围；不显式驱逐L2。
+
+日志打印主指标 `primary_complete_compute_RS_Task_us` 和单独标注的旧口径诊断。完整任务跨度、Event和活跃CCU时间含义不同，不能相互替代，也不承诺复现某个历史绝对耗时。
+
+## 已有数据重新解析
 
 ```bash
-python3 /脚本路径/probe_k3_tp8_mc2.py --launch --repo /data/c00947090/实际仓库 --mode eager
-# 前一项退出后再运行图模式：
-python3 /脚本路径/probe_k3_tp8_mc2.py --launch --repo /data/c00947090/实际仓库 --mode npugraph_ex
+python test/mega_recurrent_kda_replayssm_mc2/reparse_mc2_tasks.py path/to/task_run_ID
 ```
 
-该 `.py` 内置环境、资源与 qrun-next 门禁，无需另带 `.sh`；`--repo` 指向实际仓库根目录，以保留它的 `install` 路径。
+只读已有八rank profile，不导入Torch或访问NPU。按明细表结构及原始JSON的Task身份、数量、开始时间、持续时间核对所有候选CSV；匹配同一批Task的重复导出只统计一次，不按文件新旧或有利数值挑选。缺失任务、时间不符或归属歧义仍拒绝生成验收值。新分析写入独立子目录，保留400次调用、首调用及各候选表的核对记录。
+
+## 独立数学与八卡通信精度
 
 ```bash
-# 先检查安装内容；只用标准库，不导入 torch、不访问 NPU。
-python3 test/mega_recurrent_kda_replayssm_mc2/probe_k3_tp8_mc2.py --check-package
-
-# 首次先 eager，等待退出后再运行下一条。
-python3 test/mega_recurrent_kda_replayssm_mc2/probe_k3_tp8_mc2.py --mode eager
-
-# eager 通过后，验证与测量 fullgraph npugraph_ex。
-python3 test/mega_recurrent_kda_replayssm_mc2/probe_k3_tp8_mc2.py --mode npugraph_ex
+python test/mega_recurrent_kda_replayssm_mc2/probe_mc2_accuracy.py
+# 不访问NPU的解析解/负对照自检：
+python test/mega_recurrent_kda_replayssm_mc2/probe_mc2_accuracy.py --cpu-self-test
 ```
 
-用已安装 K3 wheel 的解释器运行该文件。脚本在同一 shell 准备 Toolkit、repo/install PYTHONPATH 与 autoload=0，先检查当前可用内存/磁盘各至少 16 GiB、自己的 active jobs 为空，再以 qrun-next FIFO 前台申请八卡、300 秒。保留调度器注入的可见卡；预约内逐 rank 核对 ACL 映射、32 AIC/64 AIV 与初始化前 12 GiB 卡内空闲。不会自动重试、取消或释放预约。每次创建独立结果目录并保留 qrun.log、每 rank 结果与 Native 命中报告。
+同一固定shape，每rank使用不同的投影权重与状态。独立FP32 CPU数学参考保留公开BF16/FP16边界，检查本rank完整投影输出、Conv、replay_u/k/decay；八份CPU参考输出经原生HCCL ReduceScatter形成最终分片的对照，不使用MC2的eager输出生成golden。额外检查checkpoint、未使用Conv槽位、输入及索引不变。
 
-`--check-package` 不导入 Torch 或访问 NPU，输出实际 Python、`ops` 根目录和分发名称。若缺少通信清单，会给出选中的安装位置和重新编包、核对 wheel、安装的步骤，不创建替代 JSON。出包前会逐字节核对实际 wheel 中的 staging 资源；启动前还会核验 CCU 二进制及 tuner 源码、头文件和二进制哈希。
+默认包含两组输入：完整接受数，以及0～S混合接受数；同地址更新hidden/counts，分别检查eager与三次poison图回放。阈值为 `abs(error) <= 0.005 + 0.005 * abs(reference)`，不允许非有限值。CPU解析解自检不代替真实八卡执行；该入口也不声称覆盖所有shape或完整模型。
 
-脚本要求 **AG 后总 B64，即每卡 B8**，固定 S8/N12/D128/H7168。原文件默认的总 B8（每卡 B1）不受合入版支持，传 `--batch-size 8` 会明确拒绝。`--batch-size` 仍表示 AG 后总数。
+## 含Commit与AG的片段
 
-## 对片段的适配
+此入口需要包含纯ReplaySSM和Commit的完整K3 wheel：
 
-- Commit 与 AG 保持原先事件依赖，在不同流重叠；等待 Commit 后再进入 Verify。
-- AG 直接写入预分配 `[64,8,7168]`，每次传同一 hidden 存储；`dt_bias` 已是 `[12,128]`，直接复用该对象。
-- MC2 保留原 21 参数，增加 `group=rs_group`。结果已完成 RS，展平为原片段的 `[64,7168]`；不再调用第二次 RS。
-- 两条路径都使用 CCU-MS 的 RS group=5。参考为原版 KDA＋完整原生 CCU RS；这不是原文件 group=3 的 AIV 对照。启动 HCCL 前从已安装包的 receipt 设置并校验严格 tuner。
-- 相同种子独立构造两份权重/状态。先 eager 准备 Native/CCU，再捕获图；只在计时外清零和 prime。计时期间 Commit/Conv/replay 连续演进，不插入 reset、clone 或每 call 同步。
+```bash
+python test/mega_recurrent_kda_replayssm_mc2/probe_tp8_replayssm_direct.py
+# 不捕获图时：
+python test/mega_recurrent_kda_replayssm_mc2/probe_tp8_replayssm_direct.py --mode eager
+```
 
-默认检查四轮演进：原生参考输出与 Conv/replay/checkpoint 对比（rtol=.005/atol=.005）、CPU Commit 参考与 Verify 后 checkpoint（1e-6）、保留 Conv 0 行、三次输出 NaN 重放。图模式另检查一次相同演进，并拒绝计时阶段 Dynamo 新捕获和 Native 后端重新编译。计时后检查所有状态有限且输出/checkpoint 非零。
+默认启动本机八个 torchrun worker，运行 `npugraph_ex` 完整图。测试文件没有账号、服务器、历史源码 SHA 或调度器检查；共享机器的预约由外层启动环境负责。
 
-输出同时报告 native 与 mc2 的完整片段 event/wall 时间。每个样本是一段连续调用的均值，先 max-rank 再取样本中位数；包含 Commit＋AG＋KDA＋RS 及提交间隙。**不能与 265.675 μs 的 compute＋RS 硬件 Task 数据直接比较。** 这里没有独立 KDA CPU golden、物理 NZ 读回或实际 Task/CCU 引擎日志审计，不替代完整硬件验收。
+范围为 TP8、每 rank B8、S8；AG 后总 batch 为 64，输入为 `[64,8,7168]`。脚本保留 Commit 与 AG 的重叠，对照原版 ReplaySSM 加完整 RS 与内部完成 RS 的 MC2。两条路径复用同一个业务 CCU-MS 通信组；默认 WORLD 仅作控制／统计，配置为 AICPU_TS，避免额外创建 MS 通信域。MC2 输出不得再次 RS。
 
-本次只做本地静态/编包选择检查；新脚本、新 K3 整包未在远端构建或上板运行。失败应保留现场并按具体错误处理，不放宽容差或自动回退。
+运行前检查 eager 输出、Conv/replay/checkpoint 状态、CPU Commit 和输出重写，图捕获后再检查四轮状态演进。独立 KDA CPU golden 验收另行执行。
+
+测量次数统一使用 5 个测量块，每块独立预热 10 次，再计时 10 次。先计算每个 rank 的单次平均耗时，每块取八卡中的最大值，最后取 5 块的中位数。脚本默认参数即此配置；结果中的 `measurement_protocol_matches` 表示次数配置是否符合要求。预热和块间同步不计入计时，状态在各块间连续演进。
+
+本脚本的 NPU Event 耗时包含完整的 Commit、AG、KDA、RS 和图提交间隔，wall time 单独保留。这两项用于片段诊断，不能代替算子性能验收。算子主性能应通过 msprof 统计每次 Mega 计算与完整 RS 的设备 Task 跨度，并按上述 5 块口径汇总；不计入 Commit、AG，也不把计算与通信的独立中位数相加。
+
+如需只检查已安装包的资源完整性，可使用标准库审计入口：
+
+```bash
+python test/mega_recurrent_kda_replayssm_mc2/probe_k3_tp8_mc2.py --check-package
+```
+
+该审计比较包内 receipt 与资源，不锁定历史源码版本，也不访问 NPU。

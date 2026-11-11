@@ -9071,41 +9071,143 @@ def acquire_mesh(comm, group, memory, tag):
 PACKAGE = Path(__file__).resolve().parent
 _BOUND = {}
 _NEXT = 1
-_READONLY = (1,2,3,4,5,6,7,8,14,15,16,17)
-_SCHEMA = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu', 'DEF')
-_SCHEMA.define('run(Tensor hidden, Tensor(a!) conv, Tensor checkpoint, Tensor(b!) replay_u, Tensor(c!) replay_k, Tensor(d!) replay_decay, Tensor(e!) packed, Tensor(f!) output, Tensor(g!) flags, Tensor(h!) done, int plan_id) -> ()')
+_READONLY = (1,2,3,4,5,6,7,8,16,17)
+_SCHEMA = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu_v2', 'DEF')
+_SCHEMA.define('run(Tensor hidden, Tensor(a!) conv, Tensor checkpoint, Tensor(b!) replay_u, Tensor(c!) replay_k, Tensor(d!) replay_decay, Tensor conv_indices, Tensor conv_accepted, int plan_id) -> Tensor')
 
-def _dispatch(hidden,conv,checkpoint,replay_u,replay_k,replay_decay,packed,output,flags,done,plan_id):
+def _dispatch(hidden,conv,checkpoint,replay_u,replay_k,replay_decay,conv_indices,conv_accepted,plan_id):
     binding=_BOUND[plan_id]
     values=list(binding.arguments)
-    if (hidden.data_ptr(),checkpoint.data_ptr())!=binding._static_input_roots:
-        raise ValueError('Bound hidden/checkpoint storage changed')
     if tuple(values[i].data_ptr() for i in _READONLY)!=binding._readonly_roots:
         raise ValueError('Bound readonly storage changed')
-    if tuple(t.data_ptr() for t in (packed,output,flags,done))!=binding._buffer_roots:
+    if tuple(t.data_ptr() for t in (binding.packed_full,binding.flags,binding.done))!=binding._buffer_roots:
         raise ValueError('Bound CCU buffer storage changed')
     values[0]=hidden
-    for i,value in zip((9,10,11,12,13),(conv,checkpoint,replay_u,replay_k,replay_decay)):
+    for i,value in zip((9,10,11,12,13,14,15),(conv,checkpoint,replay_u,replay_k,replay_decay,conv_indices,conv_accepted)):
         values[i]=value
+    output = torch.empty((binding.mb * 8, 7168), dtype=torch.bfloat16, device=hidden.device)
     binding._execute(tuple(values),output)
+    binding.output = output
+    binding.reduced_columns = output
+    return output
 
-_IMPL = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu','IMPL','PrivateUse1')
+_IMPL = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu_v2','IMPL','PrivateUse1')
 _IMPL.impl('run',_dispatch)
-_META = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu','IMPL','Meta')
-_META.impl('run',lambda *args:None)
+_META = torch.library.Library('megakda_replayssm_pr6_b4b8_ccu_v2','IMPL','Meta')
+_META.impl('run',lambda hidden,*args:hidden.new_empty((hidden.shape[0],7168)))
 
 def _sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-def _require_reservation():
-    if not os.environ.get('ASCEND_RT_VISIBLE_DEVICES'):
-        raise RuntimeError('Build and execute NPU code only through qrun-next')
 
 def _checked_file(root, name, expected):
     path = root / name
     if not path.is_file() or _sha(path) != expected:
         raise RuntimeError(f'Artifact is absent or its hash changed: {path}')
     return path
+
+def _register_tuner_scope(comm, packaged_tuner):
+    """Limit the optional package tuner to this caller-owned MC2 RS group."""
+    selected = os.environ.get('HCCL_TUNER_PLUGIN')
+    if not selected or Path(selected).resolve() != packaged_tuner:
+        return None
+    library = ctypes.CDLL(str(packaged_tuner))
+    library.mc2_tuner_require_comm.argtypes = [ctypes.c_void_p]
+    library.mc2_tuner_require_comm.restype = ctypes.c_int
+    library.mc2_tuner_release_comm.argtypes = [ctypes.c_void_p]
+    library.mc2_tuner_release_comm.restype = ctypes.c_int
+    if library.mc2_tuner_require_comm(comm):
+        raise RuntimeError('Could not register the MC2 ReduceScatter tuner scope')
+    return library
+
+
+class _SharedCommunication:
+    def __init__(self, binding, library, path, tuner_library):
+        self.group = binding.group
+        group = self.group
+        self.device, self.rank, self.tp, self.mb = binding.device, binding.rank, binding.tp, binding.mb
+        self.batch, self.spec = binding.batch, dict(binding.spec)
+        self.users = set()
+        self.failure = None
+        self.ready = False
+        self.plan = None
+        self._tuner_scope = None
+        self.flags = torch.zeros((64, 16), dtype=torch.int32, device=self.device)
+        self.done = torch.zeros(16, dtype=torch.int32, device=self.device)
+        self.done[4] = self.rank
+        self.packed_full = torch.empty((self.batch * 8, 7168), dtype=torch.bfloat16, device=self.device)
+        self.output = torch.empty((self.mb * 8, 7168), dtype=torch.bfloat16, device=self.device)
+        self.reduced_columns = self.output
+        self.comm_stream = torch.npu.Stream()
+        self.data_stream = torch.npu.Stream()
+        comm_name = group._get_backend(torch.device('npu')).get_hccl_comm_name(self.device.index)
+        self.comm = _hccl.get_comm_handle(comm_name)
+        self.memory_tag = f'MegaKDA_TP{self.tp}_MB{self.mb}_COMM{_NEXT}'
+        self.memory = _hccl.register_mem(self.comm, self.memory_tag, self.packed_full.data_ptr(), self.packed_full.numel() * 2)
+        self.channels, die, self.topology = acquire_mesh(self.comm, group, self.memory, self.memory_tag)
+        self.CCU_binary_sha256 = library['binary_sha256']
+        self.CCU_source_sha256 = library['source_sha256']
+        self.lib = ctypes.CDLL(str(path))
+        self.lib.mc2_column_error.restype = ctypes.c_char_p
+        self.lib.mc2_column_prepare.argtypes = [ctypes.c_void_p] + [ctypes.c_uint32] * 7 + [ctypes.POINTER(ctypes.c_uint64)] + [ctypes.c_uint64] * 4
+        self.lib.mc2_column_prepare.restype = ctypes.c_void_p
+        self.lib.mc2_column_set_target.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
+        self.lib.mc2_column_set_target.restype = ctypes.c_int
+        for name in ('mc2_column_launch_ready', 'mc2_column_launch_data', 'mc2_column_launch_finish'):
+            function = getattr(self.lib, name)
+            function.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            function.restype = ctypes.c_int
+        channel_array = (ctypes.c_uint64 * len(self.channels))(*self.channels)
+        self.lib.mc2_column_resources.argtypes = [ctypes.c_void_p]
+        self.lib.mc2_column_resources.restype = ctypes.c_char_p
+        self.plan = self.lib.mc2_column_prepare(self.comm, self.rank, self.tp, self.mb, self.spec['publish_rows'], self.spec['chunks'], self.tp, die, channel_array, self.packed_full.data_ptr(), self.output.data_ptr(), self.flags.data_ptr(), self.done.data_ptr())
+        if not self.plan:
+            raise RuntimeError(self.lib.mc2_column_error().decode())
+        self._tuner_scope = _register_tuner_scope(self.comm, tuner_library)
+        self.ready = True
+        self.resource_report = json.loads(self.lib.mc2_column_resources(self.plan).decode())
+        for tensor in (self.flags, self.done, self.packed_full, self.output):
+            tensor.record_stream(self.comm_stream)
+            tensor.record_stream(self.data_stream)
+
+    def close(self):
+        if self.plan:
+            self.lib.mc2_column_free.argtypes = [ctypes.c_void_p]
+            self.lib.mc2_column_free(self.plan)
+            self.plan = None
+        if self._tuner_scope is not None:
+            self._tuner_scope.mc2_tuner_release_comm(self.comm)
+            self._tuner_scope = None
+
+
+_COMMUNICATION_BINDINGS = {}
+_COMMUNICATION_FIELDS = ('flags', 'done', 'packed_full', 'output', 'reduced_columns',
+    'comm_stream', 'data_stream', 'comm', 'memory_tag', 'memory', 'channels', 'topology',
+    'CCU_binary_sha256', 'CCU_source_sha256', 'lib', 'plan', 'resource_report')
+
+def _communication_binding(binding, library, path, tuner_library):
+    communication_key = (binding.group.group_name, binding.device, tuple(binding.arguments[0].shape))
+    shared = _COMMUNICATION_BINDINGS.get(communication_key)
+    if shared is None:
+        # Retain partial allocations after failure until explicit group cleanup;
+        # retrying initialization must not consume another set of HCCL resources.
+        shared = _SharedCommunication.__new__(_SharedCommunication)
+        shared.group, shared.failure, shared.ready = binding.group, None, False
+        shared.plan, shared._tuner_scope = None, None
+        _COMMUNICATION_BINDINGS[communication_key] = shared
+        try:
+            shared.__init__(binding, library, path, tuner_library)
+        except Exception as exc:
+            shared.failure = str(exc)
+            raise
+    elif shared.group is not binding.group:
+        raise RuntimeError('Retire and clear the old communication group before reusing its name')
+    if shared.failure is not None:
+        raise RuntimeError('MC2 communication initialization previously failed; clear bindings and destroy the group before retrying: ' + shared.failure)
+    if not shared.ready:
+        raise RuntimeError('Serialize the first eager communication warmup on this group')
+    if shared.CCU_binary_sha256 != library['binary_sha256']:
+        raise RuntimeError('Use one communication library per group; retire graphs and clear the group before changing it')
+    return shared
 
 class MegaKDAReplaySSM_Single_mc2:
     """One registered op, one MIX kernel, internal CCU data/control tasks.
@@ -9124,7 +9226,6 @@ class MegaKDAReplaySSM_Single_mc2:
 
     def __init__(self, arguments, group, *, native_dir=None, fanout=None):
         global _NEXT
-        _require_reservation()
         from importlib.metadata import version
         if version('cannbot-dsl').split('+')[0] != DSL_VERSION:
             raise RuntimeError('This source distribution requires cannbot-dsl ' + DSL_VERSION)
@@ -9160,10 +9261,6 @@ class MegaKDAReplaySSM_Single_mc2:
         _checked_file(PACKAGE, tuner['source'], tuner['source_sha256'])
         _checked_file(PACKAGE, tuner['header'], tuner['header_sha256'])
         tuner_library = _checked_file(native_dir, tuner['binary'], tuner['binary_sha256'])
-        if Path(os.environ.get('HCCL_TUNER_PLUGIN', '')).resolve() != tuner_library:
-            raise RuntimeError('Set the supplied strict CCU-MS tuner before HCCL initialization')
-        if os.environ.get('HCCL_OP_EXPANSION_MODE') != 'CCU_MS' or os.environ.get('HCCL_USE_NEW_SELECTOR') != '1':
-            raise RuntimeError('CCU_MS expansion and the new selector must be set before HCCL initialization')
         artifact = next((row for row in receipt['kernels'] if row['variant'] == self.spec['module']))
         source = _checked_file(PACKAGE, artifact['source'], artifact['source_sha256'])
         self.spec['single_op_source_sha256'] = artifact['source_sha256']
@@ -9183,59 +9280,35 @@ class MegaKDAReplaySSM_Single_mc2:
             self.module.compiled_cache['megakda_replayssm_unified_dynamic_logical_m', self.device] = self.native
         self.module._mc2_BINARY_LOADING_MODE = mode
         self.spec['native_loading_mode'] = mode
-        self.flags = torch.zeros((64, 16), dtype=torch.int32, device=self.device)
-        self.done = torch.zeros(16, dtype=torch.int32, device=self.device)
-        self.done[4] = self.rank
-        self.packed_full = torch.empty((self.batch * 8, 7168), dtype=torch.bfloat16, device=self.device)
-        self.output = torch.empty((self.mb * 8, 7168), dtype=torch.bfloat16, device=self.device)
-        self.reduced_columns = self.output
+        library = next(row for row in receipt['CCU_libraries'] if row['fanout'] == 28
+                       and row['layout'] == self.spec['layout'] and row['local_chunk'] == self.local_chunk)
+        _checked_file(PACKAGE, library['source'], library['source_sha256'])
+        path = _checked_file(native_dir, library['binary'], library['binary_sha256'])
+        shared = _communication_binding(self, library, path, tuner_library)
+        self._communication = shared
+        for name in _COMMUNICATION_FIELDS:
+            setattr(self, name, getattr(shared, name))
         self.call = self._call(self.arguments)
         shape, self.scalars = self.module._validate_replay_call(self.call)
         self._validated_roots = self._signature(self.arguments)
         self.launch = self.module._prepare_mega_launch(self.arguments[0], *shape[:2], shape[3])
         selected = self.module.plan(self.mb, self.tp, 32)
         self.geometry = (selected['main_m'], selected['main_n'], selected.get('weight_policy', 4))
-        self.comm_stream = torch.npu.Stream()
-        self.data_stream = torch.npu.Stream()
-        comm_name = group._get_backend(torch.device('npu')).get_hccl_comm_name(self.device.index)
-        self.comm = _hccl.get_comm_handle(comm_name)
-        self.memory_tag = f'MegaKDA_TP{self.tp}_MB{self.mb}_P{_NEXT}'
-        self.memory = _hccl.register_mem(self.comm, self.memory_tag, self.packed_full.data_ptr(), self.packed_full.numel() * 2)
-        self.channels, die, self.topology = acquire_mesh(self.comm, group, self.memory, self.memory_tag)
-        library = next((row for row in receipt['CCU_libraries'] if row['fanout'] == self.fanout and row['layout'] == self.spec['layout'] and (row['local_chunk'] == self.local_chunk or row['local_chunk'] == 0)))
-        _checked_file(PACKAGE, library['source'], library['source_sha256'])
-        path = _checked_file(native_dir, library['binary'], library['binary_sha256'])
-        self.CCU_binary_sha256 = library['binary_sha256']
-        self.CCU_source_sha256 = library['source_sha256']
-        self.lib = ctypes.CDLL(str(path))
-        self.lib.mc2_column_error.restype = ctypes.c_char_p
-        self.lib.mc2_column_prepare.argtypes = [ctypes.c_void_p] + [ctypes.c_uint32] * 7 + [ctypes.POINTER(ctypes.c_uint64)] + [ctypes.c_uint64] * 4
-        self.lib.mc2_column_prepare.restype = ctypes.c_void_p
-        for name in ('mc2_column_launch_ready', 'mc2_column_launch_data', 'mc2_column_launch_finish'):
-            function = getattr(self.lib, name)
-            function.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-            function.restype = ctypes.c_int
-        channel_array = (ctypes.c_uint64 * len(self.channels))(*self.channels)
-        self.plan = self.lib.mc2_column_prepare(self.comm, self.rank, self.tp, self.mb, self.spec['publish_rows'], self.spec['chunks'], self.tp, die, channel_array, self.packed_full.data_ptr(), self.output.data_ptr(), self.flags.data_ptr(), self.done.data_ptr())
-        if not self.plan:
-            raise RuntimeError(self.lib.mc2_column_error().decode())
         self.plan_id = _NEXT
         _NEXT += 1
-        self._static_input_roots = (self.arguments[0].data_ptr(), self.arguments[10].data_ptr())
         self._readonly_roots = tuple(self.arguments[i].data_ptr() for i in _READONLY)
-        self._buffer_roots = tuple(t.data_ptr() for t in (self.packed_full,self.output,self.flags,self.done))
-        for i in (0,10):
-            torch._dynamo.mark_static_address(self.arguments[i])
+        self._buffer_roots = tuple(t.data_ptr() for t in (self.packed_full,self.flags,self.done))
         _BOUND[self.plan_id] = self
+        shared.users.add(self.plan_id)
         for tensor in (self.flags, self.done, self.packed_full, self.output):
             tensor.record_stream(self.comm_stream)
             tensor.record_stream(self.data_stream)
         torch.npu.synchronize()
 
-    def _call(self, arguments):
+    def _call(self, arguments, output=None):
         if self.spec['layout'] == 'natural-rank-major':
             return self.module._ReplayCall(*arguments, comm_flags=self.flags, comm_done=self.done)
-        return self.module._ReplayCall(*arguments, comm_world=self.tp, pack_world=self.tp, pack_rows=self.local_chunk * 8, comm_flags=self.flags, final_output=self.output, comm_done=self.done)
+        return self.module._ReplayCall(*arguments, comm_world=self.tp, pack_world=self.tp, pack_rows=self.local_chunk * 8, comm_flags=self.flags, final_output=self.output if output is None else output, comm_done=self.done)
 
     @staticmethod
     def _signature(arguments):
@@ -9255,14 +9328,20 @@ class MegaKDAReplaySSM_Single_mc2:
     def _execute(self, arguments, output):
         self._check_hidden(arguments[0])
         self._check_conv(arguments)
-        if output.data_ptr() != self.output.data_ptr():
-            raise ValueError('The output must be the bound CCU destination')
-        call = self._call(arguments)
+        if (tuple(output.shape) != (self.mb * 8, 7168) or output.dtype != torch.bfloat16
+                or output.device != self.device or not output.is_contiguous()):
+            raise ValueError('Output must be a contiguous local BF16 shard on the bound device')
+        call = self._call(arguments, output)
         roots = self._signature(arguments)
         if roots != self._validated_roots:
             _, self.scalars = self.module._validate_replay_call(call)
             self._validated_roots = roots
         current = torch.npu.current_stream(self.device)
+        for index in (0, 9, 10, 11, 12, 13, 14, 15):
+            arguments[index].record_stream(current)
+        output.record_stream(self.data_stream)
+        if self.lib.mc2_column_set_target(self.plan, output.data_ptr()):
+            raise RuntimeError(self.lib.mc2_column_error().decode())
         self.comm_stream.wait_stream(current)
         self.data_stream.wait_stream(current)
         for function, stream in ((self.lib.mc2_column_launch_ready, self.comm_stream), (self.lib.mc2_column_launch_data, self.data_stream)):
@@ -9282,8 +9361,10 @@ class MegaKDAReplaySSM_Single_mc2:
     def run(self, arguments):
         """Use another layer's 18 tensors and explicit scalars, same TP/MB shape.
 
-        Keep input allocations alive for every graph that captures them. Calls
-        share workspace and an output buffer and therefore must be serialized.
+        Hidden, checkpoint, indices and accepted counts may be graph-produced
+        tensors; each dispatch validates and uses the tensors it receives. Keep
+        input allocations alive for every graph that captures them. Calls
+        share private workspace and therefore must be serialized.
         """
         if self.plan_id not in _BOUND:
             raise RuntimeError('This binding is closed')
@@ -9292,8 +9373,8 @@ class MegaKDAReplaySSM_Single_mc2:
             raise ValueError('Pass 18 tensors and three explicit scalars')
         if arguments[18:] != self.arguments[18:] or any(arguments[i] is not self.arguments[i] for i in _READONLY):
             raise ValueError('Use a separate layer binding for other readonly inputs or scalars')
-        torch.ops.megakda_replayssm_pr6_b4b8_ccu.run(arguments[0],arguments[9],arguments[10],arguments[11],arguments[12],arguments[13],self.packed_full,self.output,self.flags,self.done,self.plan_id)
-        return self.output.view(self.mb, 8, 7168)
+        output = torch.ops.megakda_replayssm_pr6_b4b8_ccu_v2.run(arguments[0],arguments[9],arguments[10],arguments[11],arguments[12],arguments[13],arguments[14],arguments[15],self.plan_id)
+        return output.view(self.mb, 8, 7168)
 
     def natural_full_output(self):
         """Validation helper; excluded from the operator and timed windows."""
@@ -9305,8 +9386,7 @@ class MegaKDAReplaySSM_Single_mc2:
         if self.plan_id in _BOUND:
             torch.npu.synchronize()
             _BOUND.pop(self.plan_id)
-            self.lib.mc2_column_free.argtypes = [ctypes.c_void_p]
-            self.lib.mc2_column_free(self.plan)
+            self._communication.users.discard(self.plan_id)
             self.plan = None
 _GROUP_BINDINGS = {}
 
@@ -9333,21 +9413,27 @@ def clear_mega_recurrent_kda_replayssm_mc2_cache(group):
     """
     if torch.compiler.is_compiling() or torch.npu.is_current_stream_capturing():
         raise RuntimeError('Retire graphs before clearing MC2 group resources')
-    keys = [key for key, binding in _GROUP_BINDINGS.items() if binding.group is group]
-    for key in keys:
-        _GROUP_BINDINGS[key].close()
-        del _GROUP_BINDINGS[key]
+    for binding in list(_BOUND.values()):
+        if binding.group is group:
+            binding.close()
+    for key, binding in list(_GROUP_BINDINGS.items()):
+        if binding.group is group:
+            del _GROUP_BINDINGS[key]
+    for key, shared in list(_COMMUNICATION_BINDINGS.items()):
+        if shared.group is group:
+            shared.close()
+            del _COMMUNICATION_BINDINGS[key]
 
 def mega_recurrent_kda_replayssm_mc2(hidden_states, qkv_projection_weight, decay_projection_a_weight, decay_projection_b_weight, beta_projection_weight, output_gate_projection_weight, output_norm_weight, output_projection_weight, conv1d_weight, conv_state, recurrent_state, replay_u, replay_k, replay_decay, conv_state_indices, conv_num_accepted_tokens, A_log, dt_bias, scale, lower_bound, rms_norm_eps=1e-05, *, group):
     """Run ReplaySSM and a complete CCU-MS ReduceScatter in one MIX operation.
 
     The 21 mathematical arguments follow mega_recurrent_kda_replayssm. Pass the
     existing ``group`` used for the fragment's ReduceScatter. Eager warmup on all
-    ranks prepares private CCU resources once per group/device/batch/QKV root;
+    ranks prepares private CCU resources once per group/device/batch; layer weights have separate mathematical bindings;
     graph calls reuse them. Input is [TP*MB,8,7168]; output is [MB,8,7168].
     Conv/replay buffers are written, checkpoint is read-only. Commit and AG
     remain in the caller; do not apply another RS to the returned shard.
-    The output buffer is reused by subsequent calls to the same cache entry.
+    Each call returns a fresh graph-managed output tensor.
     Serialize calls and retain input roots until their graphs have retired.
     """
     arguments = (hidden_states, qkv_projection_weight, decay_projection_a_weight, decay_projection_b_weight, beta_projection_weight, output_gate_projection_weight, output_norm_weight, output_projection_weight, conv1d_weight, conv_state, recurrent_state, replay_u, replay_k, replay_decay, conv_state_indices, conv_num_accepted_tokens, A_log, dt_bias, scale, lower_bound, rms_norm_eps)

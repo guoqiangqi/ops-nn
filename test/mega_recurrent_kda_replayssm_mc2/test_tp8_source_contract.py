@@ -22,6 +22,11 @@ class TP8SourceContract(unittest.TestCase):
         self.assertEqual(recurrence(tree('mega_recurrent_kda_replayssm')),
                          recurrence(tree('mega_recurrent_kda_replayssm_mc2')))
 
+    def test_runtime_has_no_scheduler_dependency(self):
+        source = (SAMPLES / 'mega_recurrent_kda_replayssm_mc2/mega_recurrent_kda_replayssm_mc2.py').read_text()
+        self.assertNotIn('qrun-next', source)
+        self.assertNotIn('_require_reservation', source)
+
     def test_supported_shapes_and_complete_rs_bytes(self):
         module = tree('mega_recurrent_kda_replayssm_mc2')
         function = next(n for n in module.body if isinstance(n, ast.FunctionDef)

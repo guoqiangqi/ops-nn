@@ -12,7 +12,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cannbot-arena-net"
-version = "0.3.0"
+version = "0.3.0.post5"
 description = "Selected CANNBotDSL operators and compiled Native resources"
 requires-python = ">=3.10"
 dependencies = ["cannbot-dsl>=0.8.0", "torch", "pytest"]

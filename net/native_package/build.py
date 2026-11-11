@@ -434,7 +434,7 @@ def _stage_mc2_communication(source, staged_ops):
         binary = destination / (original.stem + f'_c{chunk}_f{fanout}.so')
         command = ['g++', '-std=c++17', '-O2', '-shared', '-fPIC', f'-DMC2_FANOUT={fanout}', f'-DMC2_CHUNK_ROWS={chunk}', str(original)]
         command += [f'-I{path}' for path in includes if path.is_dir()]
-        command += [f"-L{toolkit / 'lib64'}", '-Wl,--no-as-needed', '-lhccl', '-lhcomm', '-lascendcl', f"-Wl,-rpath,{toolkit / 'lib64'}", '-o', str(binary)]
+        command += [f"-L{toolkit / 'lib64'}", '-Wl,--no-as-needed', '-lhccl', '-lhcomm', '-lascendcl', '-ldl', f"-Wl,-rpath,{toolkit / 'lib64'}", '-o', str(binary)]
         subprocess.run(command, check=True)
         receipt['CCU_libraries'].append(dict(source=copied.relative_to(staged_ops).as_posix(), source_sha256=_mc2_sha(copied), binary=binary.name, binary_sha256=_mc2_sha(binary), fanout=fanout, local_chunk=chunk, layout=layout))
     tuner = source / 'tuner/mc2_ccu_ms_tuner.cpp'
@@ -443,7 +443,7 @@ def _stage_mc2_communication(source, staged_ops):
     for path in (tuner, header):
         shutil.copy2(path, resources / 'tuner' / path.name)
     binary = destination / 'libmc2_ccu_ms_tuner.so'
-    subprocess.run(['g++', '-std=c++17', '-O2', '-shared', '-fPIC', f'-I{tuner.parent}', f"-I{toolkit / 'include'}", str(tuner), '-o', str(binary)], check=True)
+    subprocess.run(['g++', '-std=c++17', '-O2', '-shared', '-fPIC', '-pthread', f'-I{tuner.parent}', f"-I{toolkit / 'include'}", str(tuner), '-o', str(binary)], check=True)
     receipt['tuner'] = dict(source='_mc2_sources/tuner/' + tuner.name, source_sha256=_mc2_sha(tuner), header='_mc2_sources/tuner/' + header.name, header_sha256=_mc2_sha(header), binary=binary.name, binary_sha256=_mc2_sha(binary))
     (destination / 'communication_receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
     print('MC2_STANDARD_NATIVE_COMMUNICATION_PACKAGE_STAGED', installed, flush=True)

@@ -79,7 +79,6 @@ def parse_args():
 
 
 
-EXPECTED_MC2_SHA = "fabeec4d9ee870c4c6d2a8b9be150356e7ce15fb16a1fd464ed9a52129063f0a"
 
 
 def configure_package():
@@ -117,8 +116,8 @@ def configure_package():
     if not receipt_path.is_file():
         fail(f"The selected ops package lacks its MC2 communication receipt: {receipt_path}")
     source = root / "mega_recurrent_kda_replayssm_mc2.py"
-    if not source.is_file() or digest(source) != EXPECTED_MC2_SHA:
-        fail("K3 wheel must contain the PR24 restored fabeec MC2 source")
+    if not source.is_file():
+        fail("The selected K3 package is missing the MC2 source")
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     if receipt["dsl_version"].split("+")[0] != "0.8.0":
         raise RuntimeError("MC2 requires DSL 0.8.0")
@@ -300,13 +299,13 @@ def main(args):
         raise RuntimeError("failed to select 32 AIC / 64 AIV main stream")
     torch.set_num_threads(2)
     options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
-    options.hccl_config = {"hccl_buffer_size": 200, "hccl_op_expansion_mode": 5}
+    options.hccl_config = {"hccl_buffer_size": 200, "hccl_op_expansion_mode": 2}
     dist.init_process_group("hccl", timeout=timedelta(minutes=8), pg_options=options)
     rank = dist.get_rank()
     batch = args.batch_size
     projection = HEADS * DIM
 
-    # Real, distinct communicators. Same rank order / expansion modes as source.
+    # One business MS domain; WORLD is the AICPU control/statistics domain.
     def make_group(expansion_mode):
         options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
         options.hccl_config = {
@@ -316,7 +315,7 @@ def main(args):
         return dist.new_group(list(range(TP)), pg_options=options)
 
     ag_group = make_group(5)
-    rs_group = make_group(5)  # strict CCU-MS for both reference and MC2
+    rs_group = ag_group  # one shared strict CCU-MS business group
 
     class KDAProbe(torch.nn.Module):
         def __init__(self, fused):
@@ -579,7 +578,8 @@ def main(args):
         torch.npu.synchronize()
         from ops.mega_recurrent_kda_replayssm_mc2 import clear_mega_recurrent_kda_replayssm_mc2_cache
         clear_mega_recurrent_kda_replayssm_mc2_cache(rs_group)
-    dist.destroy_process_group(rs_group)
+    if rs_group is not ag_group:
+        dist.destroy_process_group(rs_group)
     dist.destroy_process_group(ag_group)
     dist.destroy_process_group()
 
