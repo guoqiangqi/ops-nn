@@ -61,7 +61,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_scale_add_mixed_scalar_dtype)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, dav3510_test_scale_add_bf16_keep_dtype_invalid)
+TEST_F(l2_fusedmatmul_test, dav3510_test_scale_add_bf16_keep_dtype_valid)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({2, 3, 10}, ACL_BF16, ACL_FORMAT_ND);
@@ -76,7 +76,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_scale_add_bf16_keep_dtype_invalid)
         INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x3_desc, alpha_desc, beta_desc, "add", cubeMathType),
         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_scale_add_fp16_fp32_add_invalid)

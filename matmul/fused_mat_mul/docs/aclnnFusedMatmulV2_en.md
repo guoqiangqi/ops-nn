@@ -251,6 +251,7 @@ aclnnStatus aclnnFusedMatmulV2(
 
   <!-- npu="950" id7 -->
   - <term>Ascend 950PR&950DT products</term>:
+    - cubeMathType=0 (KEEP_DTYPE): supported for FLOAT16 and BFLOAT16; not supported for FLOAT32, which requires 3 (USE_HF32);
     - cubeMathType=1: This option is not supported when the input data type is FLOAT32; no processing is performed when the input is of other data types;
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
     - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option is not supported when the input is of other data types.
@@ -258,7 +259,10 @@ aclnnStatus aclnnFusedMatmulV2(
       - fusedOpType is "add" or "mul";
       - x1 and x2 must have the same number of dimensions, both 2D or both 3D;
       - x1, x2, and x3 must have the same data type, all BFLOAT16 or all FLOAT16.
-    - When alphaOptional or betaOptional is not 1 (scale_add scenario), cubeMathType 0 (KEEP_DTYPE) and 4 (USE_FP32_ADD) are not supported; only 1, 2, and 3 are supported.
+    - When alphaOptional or betaOptional is not 1 (scale_add scenario):
+      - cubeMathType=4 (USE_FP32_ADD) is not supported;
+      - cubeMathType=0 (KEEP_DTYPE) is supported only for FLOAT16 and BFLOAT16; it is not supported when the output is FLOAT32, which requires 3 (USE_HF32);
+      - cubeMathType 1, 2, and 3 remain subject to the dtype restrictions above.
 
   <!-- end id7 -->
 

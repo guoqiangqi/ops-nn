@@ -255,6 +255,7 @@ aclnnStatus aclnnFusedMatmulV2(
 
   <!-- npu="950" id7 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
+    - cubeMathType=0（KEEP_DTYPE），FLOAT16、BFLOAT16支持；FLOAT32不支持，需使用3（USE_HF32）；
     - cubeMathType=1，当输入数据类型为FLOAT32时不支持该选项；当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
@@ -262,7 +263,10 @@ aclnnStatus aclnnFusedMatmulV2(
       - fusedOpType取值为"add"或"mul"；
       - x1和x2的维度数必须相同，且同时为2维或同时为3维；
       - x1、x2、x3三者的数据类型完全一致，且同为BFLOAT16或同为FLOAT16。
-    - 当alphaOptional或betaOptional不为1（scale_add场景）时，cubeMathType不支持0（KEEP_DTYPE）和4（USE_FP32_ADD），仅支持1、2、3。
+    - 当alphaOptional或betaOptional不为1（scale_add场景）时：
+      - cubeMathType=4（USE_FP32_ADD）不支持；
+      - cubeMathType=0（KEEP_DTYPE）仅支持FLOAT16、BFLOAT16；输出为FLOAT32时不支持，需使用3（USE_HF32）；
+      - cubeMathType=1、2、3仍受上述数据类型限制。
 
   <!-- end id7 -->
 

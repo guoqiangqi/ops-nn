@@ -426,9 +426,8 @@ static bool CheckFmmWithScaleAddScenario(const aclTensor* x1, const aclTensor* x
                                          const aclTensor* x3, const char* fusedOpType, int8_t cubeMathType,
                                          const aclTensor* y)
 {
-    if (cubeMathType == KEEP_DTYPE || cubeMathType == USE_FP32_ADD) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The scale_add scenario does not support cubeMathType 0 (KEEP_DTYPE) or 4 (USE_FP32_ADD).");
+    if (cubeMathType == USE_FP32_ADD) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The scale_add scenario does not support cubeMathType 4 (USE_FP32_ADD).");
         return false;
     }
     if (std::strcmp(fusedOpType, "add") != 0) {
@@ -448,6 +447,12 @@ static bool CheckFmmWithScaleAddScenario(const aclTensor* x1, const aclTensor* x
         return false;
     }
     auto dataType = x1->GetDataType();
+    if (cubeMathType == KEEP_DTYPE && y->GetDataType() == DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The scale_add scenario does not support cubeMathType 0 (KEEP_DTYPE) for FLOAT32 output; use 3 "
+                "(USE_HF32).");
+        return false;
+    }
     if ((dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16 && dataType != DataType::DT_FLOAT) ||
         x2->GetDataType() != dataType || x3->GetDataType() != dataType || y->GetDataType() != dataType) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
