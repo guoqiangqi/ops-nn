@@ -25,6 +25,7 @@ struct GroupedSituMxQuantTilingData {
     int64_t totalElements;        // total activation elements = totalRows * EPR
     int64_t outputElementsPerRow; // EPR = x_last / 2
     int64_t expertTokenCount;     // number of experts (expert_tokens length)
+    int64_t fullRowsMode;         // 1 = expert_tokens absent: all rows valid; 0 = grouped
     int64_t chunkElements;        // min(EPR, MAX_TILE_COLS) = whole-row chunk
     float beta;
     float alpha;

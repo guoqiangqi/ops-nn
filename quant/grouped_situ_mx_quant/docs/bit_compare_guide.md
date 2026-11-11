@@ -65,6 +65,10 @@ g++ -O2 bench_grouped_situ_mx_quant.cpp \
     -o bench_opsnn -Wl,-rpath=<OPSNN_PKG>/op_api/lib
 ```
 
+g++ -O2 bench_grouped_situ_mx_quant.cpp -I /workspace/w00664964/verify/new/vendors/custom_nn/op_api/include/ -I /workspace/w00664964/verify/new/vendors/custom_nn/op_api/include/aclnnop/ -I /home/developer/Ascend/cann-9.0.0-beta.2/include -I /home/developer/Ascend/cann-9.0.0-beta.2/x86_64-linux/include/ -I /home/developer/Ascend/cann-9.0.0-beta.2/x86_64-linux/include/aclnnop/ -L /workspace/w00664964/verify/new/vendors/custom_nn/op_api/lib -L /home/developer/Ascend/cann-9.0.0-beta.2/lib64 -L /home/developer/Ascend/cann-9.0.0-beta.2/x86_64-linux/lib64/ -lcust_opapi -lascendcl -lnnopbase -o bench_opsnn -Wl,-rpath=/workspace/w00664964/verify/new/vendors/custom_nn/op_api/lib
+
+
+
 - `<CANN_HOME>` 如 `/usr/local/Ascend/ascend-toolkit/latest`；`<arch>-linux` 如 `x86_64-linux` 或 `aarch64-linux`
 - 若链接报 `libascendcl` 缺失，改用 `-lacl_rt`（不同 CANN 版本库名有差异）
 - 每跑一个 case 前先冒烟 1 例确认能出结果，再全量跑

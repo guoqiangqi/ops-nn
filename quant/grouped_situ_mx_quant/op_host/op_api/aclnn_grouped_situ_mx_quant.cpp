@@ -48,8 +48,8 @@ static const std::initializer_list<op::DataType> MXSCALE_DTYPE_SUPPORT_LIST = {o
 static bool CheckNotNull(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* yOut,
                          const aclTensor* mxscaleOut)
 {
+    // expertTokens is OPTIONAL: nullptr = whole-tensor mode (all rows processed)
     OP_CHECK_NULL(x, return false);
-    OP_CHECK_NULL(expertTokens, return false);
     OP_CHECK_NULL(yOut, return false);
     OP_CHECK_NULL(mxscaleOut, return false);
     return true;
@@ -82,7 +82,9 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* expertTokens, c
                             const aclTensor* mxscaleOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(x, X_DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(expertTokens, EXPERT_TOKENS_DTYPE_SUPPORT_LIST, return false);
+    if (expertTokens != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(expertTokens, EXPERT_TOKENS_DTYPE_SUPPORT_LIST, return false);
+    }
     // y is always e4m3fn and mxscale is always e8m0 (fixed dtypes)
     OP_CHECK_DTYPE_NOT_SUPPORT(yOut, Y_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mxscaleOut, MXSCALE_DTYPE_SUPPORT_LIST, return false);
@@ -98,24 +100,27 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* expertTokens, const
         return format == op::Format::FORMAT_ND || format == op::Format::FORMAT_NCL ||
                format == op::Format::FORMAT_NCHW || format == op::Format::FORMAT_NCDHW;
     };
-    if (!isLinearFormat(x->GetStorageFormat()) || !isLinearFormat(expertTokens->GetStorageFormat()) ||
-        !isLinearFormat(yOut->GetStorageFormat()) || !isLinearFormat(mxscaleOut->GetStorageFormat())) {
+    if (!isLinearFormat(x->GetStorageFormat()) || !isLinearFormat(yOut->GetStorageFormat()) ||
+        !isLinearFormat(mxscaleOut->GetStorageFormat()) ||
+        (expertTokens != nullptr && !isLinearFormat(expertTokens->GetStorageFormat()))) {
         const std::string reason = ((
             "x, expertTokens, yOut and mxscaleOut only support linear formats (ND/NCL/NCHW/NCDHW), but got x: " +
             std::string(op::ToString(x->GetStorageFormat()).GetString()) +
-            ", expertTokens: " + std::string(op::ToString(expertTokens->GetStorageFormat()).GetString()) +
             ", yOut: " + std::string(op::ToString(yOut->GetStorageFormat()).GetString()) +
             ", mxscaleOut: " + std::string(op::ToString(mxscaleOut->GetStorageFormat()).GetString()) + "."));
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG(
             "EZ0018", (std::vector<const char*>{"param_names", "op_name", "incorrect_formats", "reason"}),
-            (std::vector<const char*>{"x,expertTokens,yOut,mxscaleOut", "aclnnGroupedSituMxQuant",
-                                      (std::string(op::ToString(x->GetStorageFormat()).GetString()) + "," +
-                                       op::ToString(expertTokens->GetStorageFormat()).GetString() + "," +
-                                       op::ToString(yOut->GetStorageFormat()).GetString() + "," +
-                                       op::ToString(mxscaleOut->GetStorageFormat()).GetString())
-                                          .c_str(),
-                                      reason.c_str()}));
+            (std::vector<const char*>{
+                "x,yOut,mxscaleOut,expertTokens", "aclnnGroupedSituMxQuant",
+                ((std::string(op::ToString(x->GetStorageFormat()).GetString()) + "," +
+                  op::ToString(yOut->GetStorageFormat()).GetString() + "," +
+                  op::ToString(mxscaleOut->GetStorageFormat()).GetString()) +
+                 (expertTokens != nullptr ?
+                      "," + std::string(op::ToString(expertTokens->GetStorageFormat()).GetString()) :
+                      ""))
+                    .c_str(),
+                reason.c_str()}));
         return false;
     }
     return true;

@@ -96,6 +96,9 @@ bf16/fp16 × EPR 128/256/512/1024/3072 × 多核/rank1-3 × hp 两态 × 非默�
 # 1. 环境准备（两个 source 缺一不可：CANN runtime + 算子 custom opp 包）
 source <CANN_HOME>/bin/set_env.sh                       # 如 /workspace/crl/Ascend_1009/cann-9.3.0
 source <OPP_PKG>/vendors/custom_nn/bin/set_env.bash     # 算子包安装目录（build.sh --pkg 产物安装后）
+source /workspace/crl/Ascend_1009/cann-9.3.0/bin/setenv.bash
+source /tmp/bench/opsnn930_pkg/vendors/custom_nn/bin/set_env.bash
+
 
 # 2. 跑 TTK（在 ops-test-kit 仓根目录）
 cd <ops-test-kit>

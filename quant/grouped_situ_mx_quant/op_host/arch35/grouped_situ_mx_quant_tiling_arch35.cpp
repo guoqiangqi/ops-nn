@@ -192,12 +192,18 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
             ("x last dimension must be positive and even, but got " + std::to_string(inputInfo_.lastDim) + ".")),
         return ge::GRAPH_FAILED);
 
-    // expert_tokens: length = expert count (values stay on device, kernel sums
-    // them); recipes only checks the shape pointer, no emptiness check
-    auto expertTokensShape = context_->GetInputShape(INDEX_INPUT_EXPERT_TOKENS);
-    OP_CHECK_IF(expertTokensShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "expert_tokens"),
-                return ge::GRAPH_FAILED);
-    expertTokenCount_ = expertTokensShape->GetStorageShape().GetShapeSize();
+    // expert_tokens is OPTIONAL (owner decision): absent -> whole-tensor mode
+    // (fullRowsMode = 1, all rows processed); present -> recipes grouped semantics.
+    // Emptiness of a PRESENT tensor is not rejected (recipes caliber).
+    auto expertTokensShape = context_->GetOptionalInputShape(INDEX_INPUT_EXPERT_TOKENS);
+    if (expertTokensShape != nullptr) {
+        expertTokenCount_ = expertTokensShape->GetStorageShape().GetShapeSize();
+        fullRowsMode_ = 0;
+    } else {
+        // optional input not instantiated: whole-tensor mode, all rows valid
+        expertTokenCount_ = 0;
+        fullRowsMode_ = 1;
+    }
 
     // Collapse leading dims into totalRows (flattened total rows, may include padding tail)
     int64_t totalRows = 1;
@@ -277,9 +283,9 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::CalculateTiling()
     }
     OP_LOGI(context_->GetNodeName(),
             "Tiling: totalRows=%ld, EPR=%ld, chunk=%ld, scaleColNum=%ld, expertTokenCount=%ld, "
-            "blockDim=%ld, highPrecision=%d",
+            "blockDim=%ld, highPrecision=%d, fullRowsMode=%d",
             inputInfo_.totalRows, epr_, chunkElements_, scaleColNum_, expertTokenCount_, blockDim_,
-            static_cast<int>(attrParam_.highPrecision));
+            static_cast<int>(attrParam_.highPrecision), static_cast<int>(fullRowsMode_));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -309,6 +315,7 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::FillTilingData()
     tilingData_->totalElements = totalElements_;
     tilingData_->outputElementsPerRow = epr_;
     tilingData_->expertTokenCount = expertTokenCount_;
+    tilingData_->fullRowsMode = fullRowsMode_;
     tilingData_->chunkElements = chunkElements_;
     tilingData_->beta = attrParam_.beta;
     tilingData_->alpha = attrParam_.alpha;
@@ -331,10 +338,10 @@ void GroupedSituMxQuantRegbaseTiling::PrintTilingData() const
 {
     OP_LOGI(context_->GetNodeName(),
             "TilingData: totalElements=%ld, outputElementsPerRow=%ld, expertTokenCount=%ld, chunkElements=%ld, "
-            "beta=%f, alpha=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld",
+            "beta=%f, alpha=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d",
             tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->expertTokenCount,
             tilingData_->chunkElements, tilingData_->beta, tilingData_->alpha, tilingData_->highPrecision,
-            tilingData_->blockSize, tilingData_->scaleColNum);
+            tilingData_->blockSize, tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode));
 }
 
 // ==================== Entry Functions ====================

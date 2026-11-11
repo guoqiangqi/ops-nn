@@ -82,6 +82,62 @@ ReuseBinary = [
 ]
 
 
+def _optional_input_variant_keys(item, support_info):
+    """F3 fix: emit 'optional input instantiated' simplifiedKey variants.
+
+    opc emits keys WITHOUT the optional inputs' dtype segments (the
+    not-instantiated form). At runtime an instantiated optional input builds a
+    key WITH its segment, which then fails binary_info_config matching
+    (161001). For every non-empty subset of the optional inputs, insert the
+    corresponding "<dtype>,2" segments at their declared input positions and
+    return the complementary keys (empty subset = the opc-native keys, skipped).
+    """
+    inputs = item.get("inputs") or []
+    if not any(ent.get("paramType") == "optional" for ent in inputs):
+        return []
+    ordered = sorted(inputs, key=lambda e: e.get("index", 0))
+    opt_entries = [
+        (pos, ent)
+        for pos, ent in enumerate(ordered)
+        if ent.get("paramType") == "optional"
+    ]
+    keys = support_info.get("simplifiedKey") or []
+    variants = []
+    from itertools import combinations
+
+    n = len(opt_entries)
+    for r in range(1, n + 1):
+        for combo in combinations(range(n), r):
+            active = set(combo)
+            segs_to_add = {}
+            ok = True
+            for k, (pos, ent) in enumerate(opt_entries):
+                if k not in active:
+                    continue
+                dtype_num = DATA_TYPE_DICT.get(str(ent.get("dtype")).lower())
+                if dtype_num is None:
+                    ok = False
+                    break
+                # format ND = 2 (the only layout custom op binaries match on)
+                segs_to_add[pos] = "{},2".format(dtype_num)
+            if not ok:
+                continue
+            for key in keys:
+                head, _, tail = key.partition("/")
+                parts = tail.split("/")
+                for pos, seg in sorted(segs_to_add.items()):
+                    # position among the emitted segments = number of REQUIRED
+                    # inputs declared before this optional input
+                    req_before = sum(
+                        1
+                        for j in range(pos)
+                        if ordered[j].get("paramType") != "optional"
+                    )
+                    parts.insert(req_before, seg)
+                variants.append(head + "/" + "/".join(parts))
+    return variants
+
+
 def generate_operator_json_content(input_json, kernel_output, json_content):
     """
     gen output json by input_json and opc json file
@@ -126,6 +182,13 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             json_file_path = opc_json_file_path.split("/bin/")[-1]
             one_binary_case_info = opc_info_json.get("supportInfo")
             one_binary_case_info["binInfo"] = {"jsonFilePath": json_file_path}
+            # F3 fix: append the optional-input-instantiated key variants so a
+            # runtime call that binds the optional inputs matches the binary
+            opt_variants = _optional_input_variant_keys(item, one_binary_case_info)
+            if opt_variants:
+                one_binary_case_info.setdefault("simplifiedKey", []).extend(
+                    opt_variants
+                )
             json_content.get("binList").append(one_binary_case_info)
             platform_name = json_file_path.split("/")[0]
             if (
