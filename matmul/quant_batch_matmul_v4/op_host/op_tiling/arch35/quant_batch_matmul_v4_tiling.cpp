@@ -180,8 +180,8 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!AnalyzeScaleBNzFormat(), OP_LOGE(inputParams_.opName, "Failed to analyze ScaleB NZ format"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!AnalyzeInputs() || !AnalyzeDtype(),
-                    OP_LOGE(inputParams_.opName, "Failed to analyze context info"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!AnalyzeInputs() || !AnalyzeDtype(), OP_LOGE(inputParams_.opName, "Failed to analyze context info"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(CheckInputParams() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid input parameters"),
                     return ge::GRAPH_FAILED);
     auto transA_str = inputParams_.transA ? "true" : "false";
@@ -352,11 +352,10 @@ bool QuantBatchMatmulV4TilingBase::CheckCoreNum() const
 uint64_t QuantBatchMatmulV4TilingBase::GetTilingKey() const
 {
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
-    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType),
-                              static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
-                              static_cast<uint64_t>(inputParams_.weightNz),
-                              static_cast<uint64_t>(inputParams_.scaleBNz),
-                              static_cast<uint64_t>(KernelTemplateType::BASIS));
+    return GET_TPL_TILING_KEY(
+        trans, static_cast<uint64_t>(inputParams_.antiQuantType),
+        static_cast<uint64_t>(inputParams_.hasAntiQuantOffset), static_cast<uint64_t>(inputParams_.weightNz),
+        static_cast<uint64_t>(inputParams_.scaleBNz), static_cast<uint64_t>(KernelTemplateType::BASIS));
 }
 
 ge::graphStatus QuantBatchMatmulV4TilingBase::CheckInputParams() const
@@ -615,13 +614,12 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeScaleBNzFormat()
 
     auto x2ScaleDesc = context_->GetOptionalInputDesc(X2_SCALE_INDEX);
     auto x2ScaleInputShape = context_->GetOptionalInputShape(X2_SCALE_INDEX);
-    const bool hasScaleBNzStorage =
-        x2ScaleInputShape != nullptr &&
-        x2ScaleInputShape->GetStorageShape().GetDimNum() == VALID_WEIGHT_NZ_DIM_NUM &&
-        x2ScaleInputShape->GetStorageShape().GetDim(2) == MX_SCALE_NZ_ALIGN &&
-        x2ScaleInputShape->GetStorageShape().GetDim(3) == VALID_MX_SCALE_LAST_DIM;
-    inputParams_.scaleBNz =
-        (x2ScaleDesc != nullptr && IsScaleNzFormat(x2ScaleDesc->GetStorageFormat())) || hasScaleBNzStorage;
+    const bool hasScaleBNzStorage = x2ScaleInputShape != nullptr &&
+                                    x2ScaleInputShape->GetStorageShape().GetDimNum() == VALID_WEIGHT_NZ_DIM_NUM &&
+                                    x2ScaleInputShape->GetStorageShape().GetDim(2) == MX_SCALE_NZ_ALIGN &&
+                                    x2ScaleInputShape->GetStorageShape().GetDim(3) == VALID_MX_SCALE_LAST_DIM;
+    inputParams_.scaleBNz = (x2ScaleDesc != nullptr && IsScaleNzFormat(x2ScaleDesc->GetStorageFormat())) ||
+                            hasScaleBNzStorage;
     OP_TILING_CHECK(inputParams_.scaleBNz && (!inputParams_.weightNz || !inputParams_.transB),
                     OP_LOGE(inputParams_.opName,
                             "ScaleB NZ requires FRACTAL_NZ weight and transposeX2=true, weightNz=%d, transposeX2=%d",
@@ -841,8 +839,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerGroupShape(const gert::Stora
 
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleMxPerGroupShape(const gert::StorageShape* x2ScaleShape)
 {
-    auto x2ScaleLogicalShape = inputParams_.scaleBNz ? x2ScaleShape->GetOriginShape() :
-                                                      x2ScaleShape->GetStorageShape();
+    auto x2ScaleLogicalShape = inputParams_.scaleBNz ? x2ScaleShape->GetOriginShape() : x2ScaleShape->GetStorageShape();
     auto x2ScaleShapeDimNum = static_cast<uint64_t>(x2ScaleLogicalShape.GetDimNum());
     if (inputParams_.scaleBNz && x2ScaleShapeDimNum == VALID_WEIGHT_NZ_DIM_NUM) {
         auto x2ScalePrivateShape = x2ScaleShape->GetStorageShape();
@@ -868,18 +865,15 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleMxPerGroupShape(const gert::Sto
     if (inputParams_.scaleBNz) {
         auto x2ScalePrivateShape = x2ScaleShape->GetStorageShape();
         const int64_t groupCount = ops::CeilDiv<int64_t>(inputParams_.kSize, (GROUP_ALIGN_SIZE * 2));
-        const bool isSrsLogicalShape =
-            x2ScaleLogicalShape.GetDim(0) == groupCount &&
-            x2ScaleLogicalShape.GetDim(1) == static_cast<int64_t>(inputParams_.nSize);
-        const bool isLegacyTransposedShape =
-            x2ScaleLogicalShape.GetDim(0) == static_cast<int64_t>(inputParams_.nSize) &&
-            x2ScaleLogicalShape.GetDim(1) == groupCount;
+        const bool isSrsLogicalShape = x2ScaleLogicalShape.GetDim(0) == groupCount &&
+                                       x2ScaleLogicalShape.GetDim(1) == static_cast<int64_t>(inputParams_.nSize);
+        const bool isLegacyTransposedShape = x2ScaleLogicalShape.GetDim(0) ==
+                                                 static_cast<int64_t>(inputParams_.nSize) &&
+                                             x2ScaleLogicalShape.GetDim(1) == groupCount;
         OP_TILING_CHECK(x2ScalePrivateShape.GetDimNum() != VALID_WEIGHT_NZ_DIM_NUM ||
                             x2ScalePrivateShape.GetDim(0) != ops::CeilDiv<int64_t>(inputParams_.nSize, 16) ||
-                            x2ScalePrivateShape.GetDim(1) != groupCount ||
-                            x2ScalePrivateShape.GetDim(2) != 16 ||
-                            x2ScalePrivateShape.GetDim(3) != 2 ||
-                            !(isSrsLogicalShape || isLegacyTransposedShape),
+                            x2ScalePrivateShape.GetDim(1) != groupCount || x2ScalePrivateShape.GetDim(2) != 16 ||
+                            x2ScalePrivateShape.GetDim(3) != 2 || !(isSrsLogicalShape || isLegacyTransposedShape),
                         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                             inputParams_.opName, "x2Scale", Ops::Base::ToString(x2ScalePrivateShape).c_str(),
                             "ScaleNZ requires logical [Kg,N,2], private storage [ceil(N/16),Kg,16,2]"),

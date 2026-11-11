@@ -1515,8 +1515,7 @@ bool QuantMatmulChecker::CheckFormat() const
             return false;
         }
         CHECK_RET(npuArch_ == NpuArch::DAV_3510 && (fp8Inputs || fp8Weight4Inputs || fp4Inputs) &&
-                      x1Scale_ != nullptr &&
-                      x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+                      x1Scale_ != nullptr && x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
                       x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0,
                   false);
         if (!QuantBatchMatmul::CheckMxScaleNzShape(x2Scale_->GetViewShape(), x2Scale_->GetStorageShape(), x2NDim_,
