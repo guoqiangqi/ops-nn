@@ -90,7 +90,7 @@ inline bool Product(const Shape& shape, uint64_t& elements)
 }
 inline uint64_t CeilDiv(uint64_t value, uint64_t divisor) { return value / divisor + (value % divisor != 0); }
 
-// One layout rule for API materialization and normalized host validation.
+// Normalized values layout for host-side contract validation.
 inline Status BuildValueShape(const Shape& self, const Shape& mask, const Shape& indexShape, Shape& expected,
                               Shape* sliceValueAxes = nullptr, size_t* indexInsertion = nullptr,
                               const char** reason = nullptr)
