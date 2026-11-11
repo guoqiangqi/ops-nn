@@ -33,6 +33,8 @@ static constexpr int64_t FP4_NUMS_IN_UINT8 = 2;
 static constexpr int64_t NUM_FLOAT32 = 0;
 static constexpr int64_t NUM_FLOAT16 = 1;
 static constexpr int64_t NUM_BFLOAT16 = 27;
+static constexpr int64_t MX_BLOCK_SIZE = 32;
+static constexpr int64_t MXSCALE_TAIL_DIM = 2;
 
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT4_E1M2, op::DataType::DT_FLOAT8_E5M2,
@@ -78,6 +80,12 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
         return false;
     }
 
+    if (xShape != yShape) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape of y should be same with shape of x. x:%s, y:%s.",
+                op::ToString(xShape).GetString(), op::ToString(yShape).GetString());
+        return false;
+    }
+
     // x dim num check
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
 
@@ -99,6 +107,21 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     int64_t axisChange = axis >= 0 ? axis : axis + static_cast<int64_t>(xDimNum);
     if (axisChange < 0 || axisChange >= static_cast<int64_t>(xDimNum)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "axis is out of range. axis:%ld, x dim num:%zu.", axis, xDimNum);
+        return false;
+    }
+
+    // Construct expected mxscale shape:
+    // mxscale.shape[axis] = (ceil(x.shape[axis] / blocksize) + 2 - 1) / 2
+    // mxscale.shape[-1] = 2
+    // mxscale rank = x rank + 1
+    auto expectedMxscaleShape = xShape;
+    int64_t axisScaledSize = (xShape.GetDim(axisChange) + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
+    axisScaledSize = (axisScaledSize + 1) / MXSCALE_TAIL_DIM;
+    expectedMxscaleShape.SetDim(axisChange, axisScaledSize);
+    expectedMxscaleShape.AppendDim(MXSCALE_TAIL_DIM);
+    if (mxscaleShape != expectedMxscaleShape) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape of mxscale is illegal. mxscale:%s, expected:%s.",
+                op::ToString(mxscaleShape).GetString(), op::ToString(expectedMxscaleShape).GetString());
         return false;
     }
 
