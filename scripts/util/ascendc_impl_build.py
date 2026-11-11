@@ -399,10 +399,18 @@ class AdpBuilder(opdesc_parser.OpDesc):
                     impl_path, self.op_file, self.kernel_src + kernel_ext
                 )
             if not os.path.exists(src_file):
-                print(
-                    f"[WARNING]: operator: {self.op_file} source file: {src_file} does not found, please check."
+                # staged 目录名与 opFile 不一致时（如 repo 目录 batch_mat_mul vs opFile batch_matmul）：
+                # 按 kernel_src 文件名在各算子 staging 目录中回退查找
+                fallback = glob.glob(
+                    os.path.join(impl_path, "*", self.kernel_src + kernel_ext)
                 )
-                return
+                if fallback:
+                    src_file = fallback[0]
+                else:
+                    print(
+                        f"[WARNING]: operator: {self.op_file} source file: {src_file} does not found, please check."
+                    )
+                    return
         out_path = os.path.abspath(path)
         if self.dynamic_shape and not out_path.endswith("dynamic"):
             out_path = os.path.join(path, "dynamic")
