@@ -14,5 +14,6 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 set(MMV3_SELECTOR_MODEL ${CMAKE_SOURCE_DIR}/experimental/mip_selector/model)
 target_sources(${OPHOST_NAME}_tiling_obj PRIVATE
     ${MMV3_SELECTOR_MODEL}/mip_solver.cpp
-    ${MMV3_SELECTOR_MODEL}/plan_finalizer.cpp)
+    ${MMV3_SELECTOR_MODEL}/plan_finalizer.cpp
+    ${CMAKE_SOURCE_DIR}/matmul/common/op_host/op_tiling/debug_tiling.cpp)
 target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${MMV3_SELECTOR_MODEL})
