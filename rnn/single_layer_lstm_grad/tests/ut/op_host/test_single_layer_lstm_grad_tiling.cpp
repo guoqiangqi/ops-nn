@@ -15,6 +15,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <limits>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -26,6 +27,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "../../../op_host/single_layer_lstm_grad_tiling.h"
 
 using namespace ut_util;
 using namespace std;
@@ -47,7 +49,10 @@ protected:
 };
 
 void TestSingleLayerLstmGradTiling(int64_t batch, int64_t timeStep, int64_t inputSize, int64_t hiddenSize,
-                                   ge::DataType dataType, uint64_t expectTilingKey)
+                                   ge::DataType dataType, uint64_t expectTilingKey,
+                                   const std::string& direction = "UNIDIRECTIONAL",
+                                   const std::string& gateOrder = "ijfo",
+                                   ge::graphStatus expectStatus = ge::GRAPH_SUCCESS)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{timeStep, batch, inputSize}, {timeStep, batch, inputSize}};
@@ -112,8 +117,8 @@ void TestSingleLayerLstmGradTiling(int64_t batch, int64_t timeStep, int64_t inpu
                       .NodeOutputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"direction", Ops::NN::AnyValue::CreateFrom<string>("UNIDIRECTIONAL")},
-                                  {"gate_order", Ops::NN::AnyValue::CreateFrom<string>("ijfo")}})
+                      .NodeAttrs({{"direction", Ops::NN::AnyValue::CreateFrom<string>(direction)},
+                                  {"gate_order", Ops::NN::AnyValue::CreateFrom<string>(gateOrder)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -126,7 +131,11 @@ void TestSingleLayerLstmGradTiling(int64_t batch, int64_t timeStep, int64_t inpu
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    const ge::graphStatus status = tilingFunc(tilingContext);
+    EXPECT_EQ(status, expectStatus);
+    if (status != ge::GRAPH_SUCCESS) {
+        return;
+    }
 
     auto realTilingKey = tilingContext->GetTilingKey();
     ASSERT_EQ(realTilingKey, expectTilingKey);
@@ -234,6 +243,37 @@ TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_tilingkey_seq_0)
     std::cout << "run case: "
               << "single_layer_lstm_grad_tilingkey_0" << std::endl;
     TestSingleLayerLstmGradDataTiling(8, 40, 8, 16, ge::DT_FLOAT, 0);
+}
+
+TEST_F(SingleLayerLstmGradTiling, rejects_invalid_direction)
+{
+    TestSingleLayerLstmGradTiling(8, 40, 8, 16, ge::DT_FLOAT, 0, "BIDIRECTIONAL", "ijfo", ge::GRAPH_FAILED);
+}
+
+TEST_F(SingleLayerLstmGradTiling, rejects_invalid_gate_order)
+{
+    TestSingleLayerLstmGradTiling(8, 40, 8, 16, ge::DT_FLOAT, 0, "UNIDIRECTIONAL", "bad", ge::GRAPH_FAILED);
+}
+
+TEST_F(SingleLayerLstmGradTiling, rejects_overflowing_generic_workspace_shapes)
+{
+    optiling::SingleLayerLstmGradPlanRequest request;
+    request.timeStep = std::numeric_limits<int64_t>::max();
+    request.batch = 2;
+    request.inputSize = 1;
+    request.hiddenSize = 1;
+    request.elemBytes = 4;
+    request.aicCoreNum = 8;
+    request.ubSizePlatForm = 248 * 1024;
+    alignas(8) uint8_t data[4096]{};
+    optiling::SingleLayerLstmGradPlanResult result;
+    EXPECT_NE(optiling::PlanSingleLayerLstmGrad(request, data, sizeof(data), result), ge::GRAPH_SUCCESS);
+
+    request.timeStep = 1;
+    request.batch = 1;
+    request.inputSize = std::numeric_limits<int64_t>::max();
+    request.hiddenSize = std::numeric_limits<int64_t>::max();
+    EXPECT_NE(optiling::PlanSingleLayerLstmGrad(request, data, sizeof(data), result), ge::GRAPH_SUCCESS);
 }
 
 // Ascend950 (regbase): small shapes go to the AIV-only zero-workspace path (key 20000);
