@@ -9,6 +9,7 @@
  */
 #include <iostream>
 #include <fstream>
+#include <map>
 #include <vector>
 #include <gtest/gtest.h>
 #include "experiment/metadef/common/util/error_manager/error_manager.h"
@@ -23,19 +24,6 @@
 
 namespace {
 
-thread_local NpuArch g_npuArch_mock = NpuArch::DAV_3510;
-
-class NpuArchManagerMock {
-public:
-    explicit NpuArchManagerMock(NpuArch newArch) : originalArch_(g_npuArch_mock) { g_npuArch_mock = newArch; }
-    ~NpuArchManagerMock() { g_npuArch_mock = originalArch_; }
-
-private:
-    NpuArch originalArch_;
-    NpuArchManagerMock(const NpuArchManagerMock&) = delete;
-    NpuArchManagerMock& operator=(const NpuArchManagerMock&) = delete;
-};
-
 void SetPlatform(const std::string& soc)
 {
     fe::PlatformInfo platformInfo;
@@ -45,6 +33,20 @@ void SetPlatform(const std::string& soc)
     optiCompilationInfo.soc_version = soc;
     fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    fe::PlatFormInfos infos;
+    (void)infos.Init();
+    const std::map<std::string, std::string> archs = {{"Ascend950", "3510"},   {"Ascend350", "3510"},
+                                                      {"Ascend960DT", "9201"}, {"Ascend960PR", "9202"},
+                                                      {"Ascend910B", "2201"}};
+    const auto arch = archs.find(soc);
+    std::map<std::string, std::string> version = {{"NpuArch", arch == archs.end() ? "" : arch->second}};
+    infos.SetPlatformRes("version", version);
+    fe::OptionalInfos options;
+    (void)options.Init();
+    options.SetSocVersion(soc);
+    fe::PlatformInfoManager::Instance().platform_infos_map_[soc] = infos;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(options);
 }
 
 bool CheckNonZeroNode(const std::shared_ptr<Graph>& graph)
@@ -105,7 +107,6 @@ protected:
 
 TEST_F(WhereFusionPassTest, where_fusion_float_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -116,7 +117,6 @@ TEST_F(WhereFusionPassTest, where_fusion_float_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_float16_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_FLOAT16, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -127,7 +127,6 @@ TEST_F(WhereFusionPassTest, where_fusion_float16_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_bf16_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_BF16, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -138,7 +137,6 @@ TEST_F(WhereFusionPassTest, where_fusion_bf16_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_int8_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_INT8, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -149,7 +147,6 @@ TEST_F(WhereFusionPassTest, where_fusion_int8_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_int16_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_INT16, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -160,7 +157,6 @@ TEST_F(WhereFusionPassTest, where_fusion_int16_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_int32_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_INT32, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -171,7 +167,6 @@ TEST_F(WhereFusionPassTest, where_fusion_int32_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_int64_fail)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_INT64, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -182,7 +177,6 @@ TEST_F(WhereFusionPassTest, where_fusion_int64_fail)
 
 TEST_F(WhereFusionPassTest, where_fusion_uint8_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_UINT8, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -193,7 +187,6 @@ TEST_F(WhereFusionPassTest, where_fusion_uint8_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_uint16_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_UINT16, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -204,7 +197,6 @@ TEST_F(WhereFusionPassTest, where_fusion_uint16_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_uint32_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_UINT32, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -215,7 +207,6 @@ TEST_F(WhereFusionPassTest, where_fusion_uint32_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_uint64_fail)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_UINT64, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -226,7 +217,6 @@ TEST_F(WhereFusionPassTest, where_fusion_uint64_fail)
 
 TEST_F(WhereFusionPassTest, where_fusion_bool_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_BOOL, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -237,8 +227,51 @@ TEST_F(WhereFusionPassTest, where_fusion_bool_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_950_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     SetPlatform("Ascend950");
+    auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4});
+    CustomPassContext pass_context;
+    ops::WhereFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CheckNonZeroNode(graph), true);
+}
+
+TEST_F(WhereFusionPassTest, where_fusion_350_success)
+{
+    SetPlatform("Ascend350");
+    auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4});
+    CustomPassContext pass_context;
+    ops::WhereFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CheckNonZeroNode(graph), true);
+}
+
+TEST_F(WhereFusionPassTest, where_fusion_960dt_success)
+{
+    SetPlatform("Ascend960DT");
+    auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4});
+    CustomPassContext pass_context;
+    ops::WhereFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CheckNonZeroNode(graph), true);
+}
+
+TEST_F(WhereFusionPassTest, where_fusion_960pr_success)
+{
+    SetPlatform("Ascend960PR");
+    auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4});
+    CustomPassContext pass_context;
+    ops::WhereFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CheckNonZeroNode(graph), true);
+}
+
+TEST_F(WhereFusionPassTest, where_fusion_mc62_5102_success)
+{
+    SetPlatform("MC62CM12A");
     auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -249,7 +282,6 @@ TEST_F(WhereFusionPassTest, where_fusion_950_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_unsupported_dtype_fail)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_DOUBLE, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -260,7 +292,6 @@ TEST_F(WhereFusionPassTest, where_fusion_unsupported_dtype_fail)
 
 TEST_F(WhereFusionPassTest, where_fusion_complex64_fail)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_COMPLEX64, {2, 3, 4});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -271,7 +302,6 @@ TEST_F(WhereFusionPassTest, where_fusion_complex64_fail)
 
 TEST_F(WhereFusionPassTest, where_fusion_unsupported_platform_fail)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_2201);
     SetPlatform("Ascend910B");
     auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4});
     CustomPassContext pass_context;
@@ -290,7 +320,6 @@ TEST_F(WhereFusionPassTest, where_fusion_pattern_test)
 
 TEST_F(WhereFusionPassTest, where_fusion_scalar_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_FLOAT, {});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -301,7 +330,6 @@ TEST_F(WhereFusionPassTest, where_fusion_scalar_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_1d_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_FLOAT, {8});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -312,7 +340,6 @@ TEST_F(WhereFusionPassTest, where_fusion_1d_success)
 
 TEST_F(WhereFusionPassTest, where_fusion_high_dim_success)
 {
-    NpuArchManagerMock archMgr(NpuArch::DAV_3510);
     auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4, 5, 6});
     CustomPassContext pass_context;
     ops::WhereFusionPass pass;
@@ -325,7 +352,9 @@ TEST_F(WhereFusionPassTest, missing_platform_skips_without_operator_error)
 {
     auto& manager = fe::PlatformInfoManager::Instance();
     const auto savedPlatforms = manager.platform_info_map_;
+    const auto savedPlatformInfos = manager.platform_infos_map_;
     manager.platform_info_map_.clear();
+    manager.platform_infos_map_.clear();
     fe::OptionalInfo optionalInfo;
     optionalInfo.soc_version = "MissingSocForErrorCodeTest";
     manager.SetOptionalCompilationInfo(optionalInfo);
@@ -335,6 +364,7 @@ TEST_F(WhereFusionPassTest, missing_platform_skips_without_operator_error)
     const bool matched = pass.MeetRequirements(matchResult);
     const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
     manager.platform_info_map_ = savedPlatforms;
+    manager.platform_infos_map_ = savedPlatformInfos;
     SetPlatform("Ascend950");
     EXPECT_FALSE(matched);
     EXPECT_TRUE(errors.empty());
