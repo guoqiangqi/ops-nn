@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "../../../op_host/layer_norm_grad_tiling.h"
 #include "base/err_mgr.h"
 
 using namespace ut_util;
@@ -104,6 +105,63 @@ static int GetEZCodeCount()
 {
     LoadEZCodes();
     return static_cast<int>(g_ezCodes.size());
+}
+
+class LayerNormGradStatsDtypeCheck : public optiling::LayerNormGradTilingBase {
+public:
+    using optiling::LayerNormGradTilingBase::LayerNormGradTilingBase;
+
+    ge::graphStatus Check(ge::DataType varianceDtype, ge::DataType meanDtype)
+    {
+        return InputDtypeCheck(ge::DT_FLOAT16, ge::DT_FLOAT16, varianceDtype, meanDtype, ge::DT_FLOAT16);
+    }
+};
+
+TEST_F(LayerNormGradTiling, layer_norm_grad_stats_dtype_only_float)
+{
+    gert::StorageShape dy_shape = {{48, 4096}, {48, 4096}};
+    gert::StorageShape x_shape = {{48, 4096}, {48, 4096}};
+    gert::StorageShape variance_shape = {{48, 1}, {48, 1}};
+    gert::StorageShape mean_shape = {{48, 1}, {48, 1}};
+    gert::StorageShape gamma_shape = {{4096}, {4096}};
+    gert::StorageShape pd_x_shape = {{48, 4096}, {48, 4096}};
+    gert::StorageShape pd_gamma_shape = {{4096}, {4096}};
+    gert::StorageShape pd_beta_shape = {{4096}, {4096}};
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    LayerNormGradCompileInfo compile_info;
+    auto tiling_data = gert::TilingData::CreateCap(4096);
+    auto workspace_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspace_holder.get());
+    ASSERT_NE(tiling_data, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("LayerNormGrad")
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1})
+                      .InputShapes({&dy_shape, &x_shape, &variance_shape, &mean_shape, &gamma_shape})
+                      .OutputShapes({&pd_x_shape, &pd_gamma_shape, &pd_beta_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(tiling_data.get())
+                      .Workspace(workspace)
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    LayerNormGradStatsDtypeCheck dtypeCheck(context);
+
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_FLOAT16, ge::DT_FLOAT), ge::GRAPH_FAILED);
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_BF16, ge::DT_FLOAT), ge::GRAPH_FAILED);
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_FLOAT, ge::DT_FLOAT16), ge::GRAPH_FAILED);
+    EXPECT_EQ(dtypeCheck.Check(ge::DT_FLOAT, ge::DT_BF16), ge::GRAPH_FAILED);
 }
 
 TEST_F(LayerNormGradTiling, layer_norm_grad_tiling_000)
