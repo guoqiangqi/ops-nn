@@ -1751,21 +1751,11 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        if (numLayers <= 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
     auto ret = CheckParams(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, dxOut, dhPrevOut, dcPrevOut,
                            dparamsOut, hasBias, numLayers, bidirectional, batchFirst, batchSizesOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && batchSizesOptional == nullptr) {
         const int64_t hiddenSize = (*hx)[0]->GetViewShape().GetDim(2);
-        OP_CHECK(input->GetViewShape().GetDim(2) >= 0 && hiddenSize >= 0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "ascend950 LSTM backward requires nonnegative input_size and hidden_size."),
-                 return ACLNN_ERR_PARAM_INVALID);
         if (hiddenSize == 0) {
             // With no hidden features every H-dependent gradient is empty. The
             // only non-empty public result can be dx, and dy/dh/dc contribute
