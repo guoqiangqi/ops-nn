@@ -111,6 +111,7 @@ public:
             .ExtendCfgInfo("opFile.value", "bn3d_training_update_grad")
             .ExtendCfgInfo("opInterface.value", "bn3d_training_update_grad");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
+        this->AICore().AddConfig("ascend350", aiCoreConfig);
     }
 };
 OP_ADD(BN3DTrainingUpdateGrad);

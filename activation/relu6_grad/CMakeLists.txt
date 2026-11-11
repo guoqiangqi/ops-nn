@@ -9,9 +9,9 @@
 # ----------------------------------------------------------------------------
 
 # Supported compute unit for Relu6Grad
-set(SUPPORT_COMPUTE_UNIT "ascend950")
+set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350")
 # Tiling directory selected from op_host/<TILING_DIR>/
-set(SUPPORT_TILING_DIR "arch35")
+set(SUPPORT_TILING_DIR "arch35" "arch35")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE relu6_grad

@@ -96,6 +96,7 @@ public:
         // Bind AICore config to the ascend950 compute unit. (Tiling is registered
         // separately via IMPL_OP_OPTILING in op_host/arch35/.)
         this->AICore().AddConfig("ascend950", aiCoreConfig);
+        this->AICore().AddConfig("ascend350", aiCoreConfig);
     }
 };
 
