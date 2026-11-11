@@ -19,10 +19,21 @@ __aicore__ inline void ZeroIrregularVectorSums(LocalTensor<float>& sum, int64_t 
     }
 }
 
+// 向量模式行批：末条目 R_last 的 stride == innerCount（归一化布局恒成立），
+// 固定外层坐标 + keepLocal 后，R_last 段 × inner 列是 GM 连续块。
+// 行 = R_last 段（GM 行步进 innerCount），列 = inner tile（validElements）。
+// 累加顺序与旧逐段实现一致（外层坐标升序、段内 c_last 升序），结果逐位相同。
 __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t keepStride, int64_t innerOffset,
-                                                     int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
-                                                     int64_t validElements, LocalTensor<float>& sum)
+                                                      int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
+                                                      int64_t validElements, LocalTensor<float>& sum)
 {
+    const int64_t innerCount = tiling_->irregularVectorInnerCount;
+    const int64_t lastDim = tiling_->reduceDims[tiling_->reduceRank - 1];
+    const int64_t rowStride = AlignToVector(validElements);
+    const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
+    constexpr int64_t kMaxAbiRows = 65535;
+    const int64_t rowBudget = bufferElements / rowStride > 0 ? bufferElements / rowStride : 1;
+    const int64_t rowsPerBatch = Min(rowBudget, kMaxAbiRows);
     int64_t reduceCoords[8] = {};
     int64_t currentReduceOffset = 0;
     for (int64_t r = 0; r < tiling_->reduceSegmentCount; ++r) {
@@ -32,14 +43,25 @@ __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t k
             const int64_t sumOffset = keepLocal * sumStride;
             const int64_t corrOffset = corrBase + keepLocal * sumStride;
             const int64_t offset = keepBase + keepLocal * keepStride + reduceOffset + innerOffset;
-            CopyInContiguous(offset, validElements);
-            LocalTensor<T> input = inQueue_.DeQue<T>();
-            AccumulateContiguousNeumaierAt(input, sum, sumOffset, corrOffset, validElements);
-            PipeBarrier<PIPE_V>();
-            inQueue_.FreeTensor(input);
+            for (int64_t rowOff = 0; rowOff < lastDim; rowOff += rowsPerBatch) {
+                const int64_t rows = Min(rowsPerBatch, lastDim - rowOff);
+                CopyInRowsPadded(offset + rowOff * innerCount, rows, validElements, rowStride, innerCount);
+                LocalTensor<T> input = inQueue_.DeQue<T>();
+                if (validElements <= V_LENGTH) {
+                    AccumulateRowsSmallInnerKahan(input, sum, sumOffset, corrOffset, rows, validElements, rowStride);
+                    PipeBarrier<PIPE_V>();
+                } else {
+                    for (int64_t row = 0; row < rows; ++row) {
+                        AccumulateContiguousNeumaierAt(input, sum, sumOffset, corrOffset, validElements,
+                                                       row * rowStride);
+                        PipeBarrier<PIPE_V>();
+                    }
+                }
+                inQueue_.FreeTensor(input);
+            }
         }
         if (tiling_->useReduceOffsetTable == 0) {
-            AdvanceReduceOffset(currentReduceOffset, reduceCoords, tiling_->reduceRank);
+            AdvanceReduceOffset(currentReduceOffset, reduceCoords, tiling_->reduceRank - 1);
         }
     }
 }
@@ -54,9 +76,16 @@ __aicore__ inline void FinalizeIrregularVectorSums(LocalTensor<float>& sum, int6
 }
 
 __aicore__ inline void WriteIrregularVectorTile(int64_t keepBase, int64_t keepStride, int64_t innerOffset,
-                                                int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
-                                                int64_t validElements, LocalTensor<float>& sum)
+                                                 int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
+                                                 int64_t validElements, LocalTensor<float>& sum)
 {
+    const int64_t innerCount = tiling_->irregularVectorInnerCount;
+    const int64_t lastDim = tiling_->reduceDims[tiling_->reduceRank - 1];
+    const int64_t rowStride = AlignToVector(validElements);
+    const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
+    constexpr int64_t kMaxAbiRows = 65535;
+    const int64_t rowBudget = bufferElements / rowStride > 0 ? bufferElements / rowStride : 1;
+    const int64_t rowsPerBatch = Min(rowBudget, kMaxAbiRows);
     int64_t reduceCoordsSecond[8] = {};
     int64_t currentReduceOffset = 0;
     for (int64_t r = 0; r < tiling_->reduceSegmentCount; ++r) {
@@ -64,19 +93,30 @@ __aicore__ inline void WriteIrregularVectorTile(int64_t keepBase, int64_t keepSt
                                                                           currentReduceOffset;
         for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
             const int64_t meanOffset = keepLocal * sumStride;
-            const int64_t meanLowOffset = corrBase + meanOffset;
+            const int64_t meanLowOffset = corrBase + keepLocal * sumStride;
             const int64_t offset = keepBase + keepLocal * keepStride + reduceOffset + innerOffset;
-            CopyInContiguous(offset, validElements);
-            LocalTensor<T> input = inQueue_.DeQue<T>();
-            LocalTensor<T> output = outQueue_.AllocTensor<T>();
-            CentralizeContiguousHiLoAt(input, output, sum, meanOffset, meanLowOffset, validElements);
-            PipeBarrier<PIPE_V>();
-            outQueue_.EnQue(output);
-            inQueue_.FreeTensor(input);
-            CopyOutContiguous(offset, validElements);
+            for (int64_t rowOff = 0; rowOff < lastDim; rowOff += rowsPerBatch) {
+                const int64_t rows = Min(rowsPerBatch, lastDim - rowOff);
+                CopyInRowsPadded(offset + rowOff * innerCount, rows, validElements, rowStride, innerCount);
+                LocalTensor<T> input = inQueue_.DeQue<T>();
+                LocalTensor<T> output = outQueue_.AllocTensor<T>();
+                if (validElements <= V_LENGTH) {
+                    CentralizeRowsSmallInnerHiLo(input, output, sum, meanOffset, meanLowOffset, rows, validElements,
+                                                 rowStride);
+                } else {
+                    for (int64_t row = 0; row < rows; ++row) {
+                        CentralizeContiguousHiLoAt(input, output, sum, meanOffset, meanLowOffset, validElements,
+                                                   row * rowStride, row * rowStride);
+                    }
+                }
+                PipeBarrier<PIPE_V>();
+                outQueue_.EnQue(output);
+                inQueue_.FreeTensor(input);
+                CopyOutRowsPadded(offset + rowOff * innerCount, rows, validElements, rowStride, innerCount);
+            }
         }
         if (tiling_->useReduceOffsetTable == 0) {
-            AdvanceReduceOffset(currentReduceOffset, reduceCoordsSecond, tiling_->reduceRank);
+            AdvanceReduceOffset(currentReduceOffset, reduceCoordsSecond, tiling_->reduceRank - 1);
         }
     }
 }

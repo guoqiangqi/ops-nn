@@ -508,15 +508,20 @@ static ge::graphStatus CalcIrregularKeepOuterCount(gert::TilingContext* context,
 static void ConfigureIrregularOffsetTable(CentralizationTilingData* tiling)
 {
     const bool reduceSuffixMode = tiling->irregularVectorInnerCount <= 1 && tiling->irregularReduceSuffixElements > 1;
-    const int64_t segmentCount = reduceSuffixMode ? tiling->irregularReduceOuterCount : tiling->reduceCount;
+    // 向量模式（inner > 1）：表收窄为外层 reduce 坐标偏移——归一化布局末条目 R_last 的
+    // stride == innerCount，固定外层坐标后 R_last×inner GM 连续，kernel 按行批处理，
+    // 表只需覆盖外层坐标（覆盖面从 reduceCount 提升为 reduceCount/R_last）。
+    const int64_t lastDim = tiling->reduceDims[tiling->reduceRank - 1];
+    const int64_t segmentCount = reduceSuffixMode ? tiling->irregularReduceOuterCount : tiling->reduceCount / lastDim;
     tiling->reduceSegmentCount = segmentCount;
     tiling->useReduceOffsetTable = segmentCount <= kMaxReduceSegmentOffsets ? 1 : 0;
     if (tiling->useReduceOffsetTable == 0) {
         return;
     }
     for (int64_t i = 0; i < segmentCount; ++i) {
+        // 外层坐标 i（c_last=0 的 reduce 扁平索引 = i*lastDim）的元素偏移
         tiling->reduceSegmentOffsets[i] = reduceSuffixMode ? CalcReduceOuterOffset(tiling, i) :
-                                                             CalcReduceOffset(tiling, i, tiling->reduceRank);
+                                                             CalcReduceOffset(tiling, i * lastDim, tiling->reduceRank);
     }
 }
 
