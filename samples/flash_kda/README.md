@@ -24,15 +24,12 @@ $$
 
 `flash_kda_metadata(q, v, initial_state, layout_qkv, cu_seqlens=None)` 根据形状、布局、有效长度和当前 stream 的设备核数生成一维 int32 调度张量。它不读取 Q/V/state 的数值，也不计算 attention 输出。调度配置相同时，可在层间复用 metadata；`flash_kda` 只消费该张量，不启动 AICPU。
 
-metadata 生成异步提交，须在生成它的同一 NPU stream 上消费。跨 stream 复用时，应先显式建立 stream 依赖；配置相同并不替代同步。
-
-实现按调度方式分为三个模板，公开入口和 metadata 接口保持一致：
+实现按调度方式分为两个模板，公开入口和 metadata 接口保持一致：
 
 - [`flash_kda_staged.py`](flash_kda_staged.py)：以 chunk group 为单位分阶段计算，阶段间通过 workspace 交换数据。
 - [`flash_kda_persistent.py`](flash_kda_persistent.py)：一个核连续处理同一序列头的 chunk，使递推状态驻留。
-- [flash_kda_warped.py](flash_kda_warped.py)：固定 producer/consumer 核分工，使 Stage1 供数与 Stage2 消费按 chunk group 重叠。
 
-metadata 的 template="auto" 自动选择模板；template="staged"、template="persistent" 和 template="warped" 可分别请求对应模板。未传 cu_seqlens 时，warped 面向等长 BNSD/BSND；传入 cu_seqlens 时，只有 B=1 且有效长度等于存储长度才可能使用 warped。不可规划时回退 staged，实际路径以 decode_metadata 的结果为准。metadata 必须由同版本的配套模块生成；输入布局、形状、有效长度或设备有效核数改变时应重新生成。
+metadata 的 `template="auto"` 自动选择模板；`template="staged"` 和 `template="persistent"` 可分别固定使用对应模板。metadata 必须由同版本的配套模块生成；输入布局、形状、有效长度或设备有效核数改变时应重新生成。
 
 ## 快速开始
 
@@ -113,30 +110,16 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m pytest -q test/flash_kda/test_flas
 
 默认容差为 `atol=rtol=5e-3`。
 
-## 文件组织与验证
+## 性能测试
 
-- flash_kda.py：统一公开入口、AUTO 分派及同文件内的通用、Row32、Pipeline1 和尾块入口。
-- flash_kda_metadata.py：三个模板共用的调度与 workspace 规划。
-- flash_kda_persistent.py、flash_kda_staged.py、flash_kda_warped.py：三个独立设备模板，尾块处理保留在各自实现中。
+测量环境：Ascend 950 PR，cannbotdsl 0.8.0、PyTorch 2.10.0、CANN 9.2.0，32 个 AIC / 64 个 AIV。
 
-标准 AOT 出口保留 flash_kda、staged_flash_kda、persistent_flash_kda；Row32、Pipeline1 与尾块另有同名后缀出口，均保留在对应模板或统一入口文件中。
+`B=1`、`Nqk=Nv=96`、`S=16384`、`Dk=Dv=128`，BF16 输入、FP32 状态，`template="auto"`。
 
-本目录从当前 master 的 flash_kda_dev 统一整理，计算、精度检查点、buffer、同步和模板选择规则保持原样。相对该实现仅归一文件导入、Torch 注册和 profiler 名称。研究中的候选不包含在本目录。
+预热 5 次、采样 20 次，下表为设备 kernel Task Duration 的中位数。每次预热和计时前使用 1 GiB 数据进行 L2 软件驱逐并同步；清 L2、metadata 生成、编译和 host 分配时间不计入延迟。
 
-本版本已完成 AUTO、persistent、staged、warped 的原 184 条验收：108 条动态条件和 4 条独立 Row32 条件通过原双参考 0.005 检查，72 条弱边界无新增失败。整理前后 184 条条件的有效逻辑输出和完整 state 均逐位相同；另有 7 个典型场景的 28 次 workspace 毒化补核通过。实际二进制与栈诊断对象匹配，所有 VF 均在原 6144 B 限制内。
-
-### 32 核性能
-
-2026-11-11，CANNBot-DSL 0.8.0、32 AIC / 64 AIV。比较对象为 master 原正式目录实现与本目录实现。以下为内核 TaskDuration 的中位数：每版 5 次 warmup、7 对随机成对计时，每次目标调用前执行 1 GiB L2 清理，清理耗时不计入内核耗时。Host 分配及 metadata 时间另计。
-
-| B | Nqk=Nv | S | 实际模板 | 原正式版本 (μs) | 本版本 (μs) | 降时 |
-|---:|---:|---:|:---|---:|---:|---:|
-| 1 | 12 | 64 | AUTO / persistent | 14.370 | 14.115 | +1.77% |
-| 1 | 12 | 8192 | staged | 355.621 | 334.094 | +6.05% |
-| 1 | 6 | 16384 | warped | 390.703 | 375.845 | +3.80% |
-| 1 | 12 | 32768 | AUTO / warped | 1120.978 | 994.130 | +11.32% |
-| 1 | 12 | 32769 | AUTO / warped | 1130.453 | 1015.463 | +10.17% |
-| 1 | 96 | 2048 | AUTO / persistent | 323.235 | 314.442 | +2.72% |
-| 1 | 32 | 2048 | AUTO / persistent | 125.818 | 128.139 | -1.84% |
-
-无 BN 的 B1/N32/S2048 场景存在已确认回归：独立 21 对确认的中位数为 126.567 → 128.747 μs（慢 1.72%），三组各 7 对均偏慢。以上结果只对应所列形状；不能据此声称所有场景均加速。
+| 布局 | Q/K/V shape | 延迟（μs） |
+|:---|:---|---:|
+| BNSD | `[1, 96, 16384, 128]` | 2204.437 |
+| BSND | `[1, 16384, 96, 128]` | 2267.176 |
+| TND | `[16384, 96, 128]` | 2253.628 |
