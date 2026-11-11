@@ -8,6 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import hashlib
+
 import numpy as np
 import tensorflow as tf
 
@@ -15,6 +17,13 @@ __spec__ = {
     "sparse_apply_rms_prop": "SparseApplyRMSPropTestSpec",
     "tf.raw_ops.ResourceSparseApplyRMSProp": "TfResourceSparseApplyRMSPropSpec",
 }
+
+
+def _stable_seed(name):
+    """Deterministic 64-bit seed derived from the testcase name (0 when absent)."""
+    text = str(name) if name is not None else ""
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return int(digest[:16], 16)
 
 
 def sparse_apply_rms_prop_golden(
@@ -146,9 +155,10 @@ class SparseApplyRMSPropTestSpec:
             valid_mask = (indices >= 0) & (indices < N)
             valid_count = int(np.sum(valid_mask))
             if valid_count > 0 and valid_count <= N:
-                unique_valid = np.random.choice(
-                    N, size=valid_count, replace=False
-                ).astype(indices.dtype)
+                rng = np.random.default_rng(_stable_seed(kwargs.get("testcase_name")))
+                unique_valid = rng.choice(N, size=valid_count, replace=False).astype(
+                    indices.dtype
+                )
                 indices = indices.copy()
                 indices[valid_mask] = unique_valid
         return [var, ms, mom, lr, rho, momentum, epsilon, grad, indices]
@@ -218,6 +228,9 @@ class SparseApplyRMSPropTfGatherScatter:
 
     FP16/BF16 输入统一提升为 FP32 计算，完成更新后再转回输入 dtype 回写，
     与 kernel/README 的“内部 FP32 计算、末尾回写”约定一致。
+
+    注意：use_locking 仅透传存储，本实现是单次 gather/scatter 更新、不提供互斥锁，
+    该属性在本参考中被忽略（与算子契约“indices 唯一”一致，无并发重复行场景）。
     """
 
     def __init__(
@@ -235,8 +248,22 @@ class SparseApplyRMSPropTfGatherScatter:
         use_locking=False,
         **kwargs,
     ):
-        dtype = tf.convert_to_tensor(var).dtype
-        self.compute_dtype = tf.float32 if dtype in (tf.float16, tf.bfloat16) else dtype
+        # Unify input container types to tf tensors first: the GEIR/Kernel
+        # third_party leg receives torch.Tensor, whose .dtype / comparisons /
+        # tf ops would otherwise fail (e.g. torch.int32 fed to tf.cast).
+        var = tf.convert_to_tensor(var)
+        ms = tf.convert_to_tensor(ms)
+        mom = tf.convert_to_tensor(mom)
+        grad = tf.convert_to_tensor(grad)
+        indices = tf.convert_to_tensor(indices)
+        lr = tf.convert_to_tensor(lr)
+        rho = tf.convert_to_tensor(rho)
+        momentum = tf.convert_to_tensor(momentum)
+        epsilon = tf.convert_to_tensor(epsilon)
+
+        self.compute_dtype = (
+            tf.float32 if var.dtype in (tf.float16, tf.bfloat16) else var.dtype
+        )
 
         n_var = tf.cast(tf.shape(var)[0], indices.dtype)
         valid = (indices >= 0) & (indices < n_var)
@@ -324,6 +351,13 @@ class TfResourceSparseApplyRMSPropSpec:
             )
             grad_tensor = tf.cast(tf.convert_to_tensor(grad), compute_dtype)
             indices_tensor = tf.convert_to_tensor(indices)
+            # Filter out-of-bound indices: tf.raw_ops.ResourceSparseApplyRMSProp
+            # raises InvalidArgument on them, while the kernel and the other
+            # reference paths skip OOB rows and leave them unchanged.
+            n_var = tf.cast(tf.shape(var_tensor)[0], indices_tensor.dtype)
+            valid = (indices_tensor >= 0) & (indices_tensor < n_var)
+            indices_tensor = tf.boolean_mask(indices_tensor, valid)
+            grad_tensor = tf.boolean_mask(grad_tensor, valid)
 
             def scalar(value):
                 return tf.cast(
@@ -378,45 +412,8 @@ class TfResourceSparseApplyRMSPropSpec:
             "/CPU:0",
         )
 
-    class ThirdPartyImpl:
-        def __init__(
-            self,
-            var,
-            ms,
-            mom,
-            lr,
-            rho,
-            momentum,
-            epsilon,
-            grad,
-            indices,
-            use_locking=False,
-            name=None,
-            device=None,
-            **kwargs,
-        ):
-            del name, kwargs
-            self.inputs = (
-                var,
-                ms,
-                mom,
-                lr,
-                rho,
-                momentum,
-                epsilon,
-                grad,
-                indices,
-            )
-            self.use_locking = bool(use_locking)
-            self.device = device or "/GPU:0"
-
-        def __call__(self):
-            return TfResourceSparseApplyRMSPropSpec._run(
-                *self.inputs, self.use_locking, self.device
-            )
-
     # TensorFlow 未提供 ResourceSparseApplyRMSProp 的 GPU kernel；三方侧复用
-    # 上方由 TensorFlow gather/scatter/math 小算子组成的 GPU 实现。
+    # 上方由 TensorFlow gather/scatter/math 小算子组成的实现。
     third_party = {"tf": SparseApplyRMSPropTfGatherScatter}
     tolerance = {
         "float32": {"standard": "cross_check", "level": "L1"},
