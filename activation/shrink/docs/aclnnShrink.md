@@ -249,6 +249,7 @@ aclnnStatus aclnnShrink(
 
 ```Cpp
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -368,7 +369,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv) try {
   // 1. （固定写法）device/stream初始化，参考acl API手册
   // deviceId 可由命令行参数指定（如 ./test_aclnn_shrink 6），缺省为 0；
   // 亦可用环境变量 ASCEND_RT_VISIBLE_DEVICES 把逻辑设备映射到物理设备
@@ -446,5 +447,8 @@ int main(int argc, char** argv) {
 
   // 6. resources 在正常返回、提前返回或异常退出时自动释放资源
   return 0;
+} catch (const std::exception& error) {
+  LOG_PRINT("Shrink sample failed: %s\n", error.what());
+  return 1;
 }
 ```

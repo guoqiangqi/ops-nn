@@ -239,6 +239,7 @@ The following sample code is for reference only. For details about compilation a
 
 ```Cpp
 #include <iostream>
+#include <exception>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_shrink.h"
@@ -357,7 +358,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
-int main() {
+int main() try {
   // 1. (boilerplate) Initialize device/stream. For details, see the ACL API reference.
   // Set deviceId based on the actual device.
   int32_t deviceId = 0;
@@ -425,5 +426,8 @@ int main() {
 
   // 6. resources releases owned resources on normal return, early return, or exception.
   return 0;
+} catch (const std::exception& error) {
+  LOG_PRINT("Shrink sample failed: %s\n", error.what());
+  return 1;
 }
 ```
