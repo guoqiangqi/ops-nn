@@ -1,0 +1,477 @@
+# 定向与异常用例配置，与 ATK 随机候选空间分开管理。
+directed:
+  dtypes:
+  - fp16
+  - bf16
+  shapes:
+  - - 1
+    - 1
+    - 1
+  - - 1
+    - 1
+    - 2
+  - - 1
+    - 1
+    - 3073
+  - - 1
+    - 65536
+    - 2
+  - - 2
+    - 2
+    - 16
+  - - 2
+    - 65520
+    - 17
+  - - 2
+    - 65535
+    - 17
+  - - 2
+    - 65536
+    - 2
+  - - 2
+    - 65536
+    - 17
+  - - 2
+    - 65537
+    - 17
+  - - 2
+    - 65552
+    - 17
+  - - 2
+    - 131072
+    - 17
+  - - 3
+    - 16
+    - 24
+  - - 3
+    - 17
+    - 19
+  - - 3
+    - 4095
+    - 17
+  - - 3
+    - 4096
+    - 17
+  - - 3
+    - 4097
+    - 17
+  - - 3
+    - 32767
+    - 17
+  - - 3
+    - 65520
+    - 17
+  - - 3
+    - 65535
+    - 17
+  - - 3
+    - 65536
+    - 17
+  - - 3
+    - 65536
+    - 129
+  - - 3
+    - 65537
+    - 17
+  - - 3
+    - 65552
+    - 17
+  - - 3
+    - 131072
+    - 17
+  - - 4
+    - 32
+    - 32
+  - - 5
+    - 7
+    - 8193
+  - - 5
+    - 17
+    - 4097
+  - - 5
+    - 32
+    - 32
+  - - 7
+    - 13
+    - 9
+  - - 7
+    - 33
+    - 15
+  - - 7
+    - 33
+    - 16
+  - - 7
+    - 33
+    - 17
+  - - 31
+    - 16
+    - 127
+  - - 32
+    - 32
+    - 128
+  - - 33
+    - 17
+    - 129
+  - - 33
+    - 32767
+    - 17
+  - - 33
+    - 32767
+    - 457
+  - - 63
+    - 64
+    - 64
+  - - 63
+    - 64
+    - 127
+  - - 64
+    - 64
+    - 128
+  - - 64
+    - 128
+    - 256
+  - - 65
+    - 17
+    - 129
+  - - 65
+    - 65
+    - 129
+  - - 65
+    - 65536
+    - 17
+  - - 127
+    - 8
+    - 257
+  - - 127
+    - 128
+    - 1024
+  - - 128
+    - 16
+    - 17
+  - - 128
+    - 128
+    - 1024
+  - - 128
+    - 128
+    - 1025
+  - - 128
+    - 256
+    - 4096
+  - - 128
+    - 8192
+    - 1024
+  - - 129
+    - 17
+    - 257
+  - - 129
+    - 33
+    - 257
+  - - 129
+    - 128
+    - 1024
+  - - 129
+    - 129
+    - 1024
+  - - 129
+    - 129
+    - 1025
+  - - 129
+    - 129
+    - 4096
+  - - 129
+    - 129
+    - 4097
+  - - 129
+    - 129
+    - 4098
+  - - 129
+    - 129
+    - 8193
+  - - 129
+    - 129
+    - 16385
+  - - 129
+    - 144
+    - 1025
+  - - 129
+    - 256
+    - 1025
+  - - 255
+    - 256
+    - 1153
+  - - 256
+    - 256
+    - 4096
+  - - 256
+    - 512
+    - 4096
+  - - 257
+    - 3
+    - 7
+  - - 257
+    - 17
+    - 129
+  - - 257
+    - 257
+    - 1089
+  - - 257
+    - 257
+    - 4098
+  - - 257
+    - 257
+    - 8194
+  - - 257
+    - 271
+    - 4098
+  - - 257
+    - 272
+    - 4098
+  - - 257
+    - 273
+    - 4098
+  - - 257
+    - 511
+    - 4098
+  - - 257
+    - 512
+    - 4098
+  - - 284
+    - 2048
+    - 4097
+  - - 284
+    - 2049
+    - 1025
+  - - 284
+    - 2049
+    - 16386
+  - - 384
+    - 256
+    - 2048
+  - - 384
+    - 256
+    - 4096
+  - - 511
+    - 512
+    - 4098
+  - - 511
+    - 513
+    - 16386
+  - - 512
+    - 128
+    - 1024
+  - - 512
+    - 128
+    - 8192
+  - - 512
+    - 512
+    - 16384
+  - - 512
+    - 513
+    - 16384
+  - - 512
+    - 513
+    - 16386
+  - - 512
+    - 2048
+    - 4096
+  - - 513
+    - 33
+    - 129
+  - - 513
+    - 128
+    - 1024
+  - - 513
+    - 129
+    - 1025
+  - - 513
+    - 257
+    - 1153
+  - - 513
+    - 257
+    - 16385
+  - - 1025
+    - 8
+    - 17
+  - - 1025
+    - 8
+    - 257
+  - - 1025
+    - 129
+    - 16385
+  attributes:
+    shape:
+    - 7
+    - 13
+    - 9
+    alpha:
+    - 256.0
+    - 2.0
+    - 1.0
+    - 0.07692307692307693
+    - 1.5266243282852955e-05
+    - 1.52587890625e-05
+    - 5.877471754111438e-39
+    grad_output:
+    - -2.0
+    - 0.0
+    - 0.75
+    - 1.0
+    ignore_index:
+    - -100
+    - -1
+    - 0
+    - 1099511627777
+    - -9223372036854775808
+  label_patterns:
+  - endpoints
+  - mixed_ignore
+  - all_ignore
+  data_patterns:
+  - negative
+  - mixed_subnormal
+  input_values:
+  - hidden: 0.0
+  - weight: 0.0
+  - hidden: 1.0
+    weight: 1.0
+  special_cases:
+  - shape:
+    - 1
+    - 1
+    - 1
+    alpha: 7.174648137343064e-43
+    input_values:
+      hidden: 1
+      weight: 0
+      labels: 0
+    labels: keep
+  - shape:
+    - 1
+    - 1
+    - 1
+    alpha: 3.4028234663852886e+38
+    input_values:
+      hidden: 1
+      weight: 0
+      labels: 0
+    labels: keep
+  - shape:
+    - 1
+    - 1
+    - 2
+    alpha: 1.0
+    input_values:
+      hidden: 1
+      weight:
+      - - 0
+      - - -90
+      labels: 0
+    labels: keep
+  - shape:
+    - 1
+    - 1
+    - 2
+    alpha: 16777216.0
+    grad: 1.0
+    input_values:
+      hidden: 9.5367431640625e-07
+      weight: 0
+      labels: 0
+    labels: keep
+    fp32_gradient_reference: true
+  - shape:
+    - 1
+    - 1
+    - 2
+    dtype: fp16
+    alpha: 9.5367431640625e-07
+    grad: 1.0
+    input_values:
+      hidden: 16384.0
+      weight: 0
+      labels: 0
+    labels: keep
+    fp32_gradient_reference: true
+  - shape:
+    - 1
+    - 1
+    - 2
+    dtype: bf16
+    alpha: 5.877471754111438e-39
+    grad: 1.0
+    input_values:
+      hidden: 1.329227995784916e+36
+      weight: 0
+      labels: 0
+    labels: keep
+    fp32_gradient_reference: true
+  input_views:
+    shapes: [[129, 17, 257], [128, 128, 1024]]
+    kinds: [transpose, step, gap, expand]
+  output_views:
+    shapes: [[129, 17, 257], [128, 128, 1024]]
+    kinds: [transpose, step, gap]
+  # BF16 倒数提升优化的边界回归，保留原 ST 的诊断输入。
+  cache_cases:
+  - dtype: bf16
+    cache_sum: 0.5
+    cache_shift: 0.0
+  - dtype: bf16
+    cache_sum: 8192.0
+    cache_shift: 0.0
+  - dtype: bf16
+    cache_sum: 1.0e-39
+    cache_shift: 90.0
+  - dtype: bf16
+    cache_sum: 1.0e+37
+    cache_shift: 0.0
+negative:
+  alpha:
+  - 0.0
+  - -1.0
+  - .nan
+  - .inf
+  - -.inf
+  - 1.0e-100
+  - 1.0e+100
+  metadata:
+  - name: hidden
+    field: shape
+    value:
+    - 7
+    - 13
+    - 1
+  - name: hidden
+    field: shape
+    value:
+    - 0
+    - 13
+  - name: hidden
+    field: dtype
+    value: fp32
+  - name: weight
+    field: dtype
+    value: bf16
+  - name: weight
+    field: shape
+    value:
+    - 9
+    - 12
+  - name: labels
+    field: dtype
+    value: int32
+  - name: labels
+    field: shape
+    value:
+    - 8
+  - name: softmaxMax
+    field: shape
+    value:
+    - 8
+  - name: softmaxSum
+    field: dtype
+    value: fp16
+  - name: gradOutput
+    field: shape
+    value:
+    - 2

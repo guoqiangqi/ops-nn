@@ -1,0 +1,231 @@
+# alpha 为正向归一化常数的倒数。
+name: chunk_loss_grad
+aclnn_name: ChunkLossBackward
+version: v1
+api: pytorch
+api_type: ascend_function_aclnn_chunk_loss_backward
+aclnn_api_type: function_aclnn_chunk_loss_backward_pyaclnn
+generate: generate_aclnn_chunk_loss_backward
+standard:
+  acc: cv_fused_double_benchmark
+  perf: not_key
+shape_distributions:
+- - 0
+  - 1.0
+inputs:
+- name: hidden
+  type: tensor
+  required: true
+  backward: false
+  dtypes:
+    values:
+    - fp16
+    - bf16
+  ranges:
+    valid:
+      values:
+      - - -0.125
+        - 0.125
+      random_types:
+      - name: nd
+        mean:
+        - 0.0
+        - 0.0
+        std:
+        - 0.125
+        - 0.125
+  shapes:
+    dim_numbers:
+      values:
+      - 2
+    dim_values:
+      values: &id001
+      - 1
+      - 3
+      - 7
+      - 16
+      - 17
+      - 31
+      - 32
+      - 33
+      - 63
+      - 64
+      - 65
+      - 127
+      - 128
+      - 129
+    max_length: 1048576
+  boundary:
+    has_empty: false
+    has_infnan: false
+    has_scalar: false
+    has_upper_border: false
+    has_lower_border: true
+- name: weight
+  type: tensor
+  required: true
+  backward: false
+  dtypes:
+    values:
+    - fp16
+  ranges:
+    valid:
+      values:
+      - - -0.125
+        - 0.125
+      random_types:
+      - name: nd
+        mean:
+        - 0.0
+        - 0.0
+        std:
+        - 0.125
+        - 0.125
+  shapes:
+    dim_numbers:
+      values:
+      - 2
+    dim_values:
+      values: *id001
+    max_length: 1048576
+  boundary:
+    has_empty: false
+    has_infnan: false
+    has_scalar: false
+    has_upper_border: false
+    has_lower_border: true
+- name: labels
+  type: tensor
+  required: true
+  backward: false
+  dtypes:
+    values:
+    - int64
+  ranges:
+    valid:
+      values:
+      - - 0
+        - 0
+  shapes:
+    dim_numbers:
+      values:
+      - 1
+    dim_values:
+      values:
+      - 1
+    max_length: 1048576
+  boundary:
+    has_empty: false
+    has_infnan: false
+    has_scalar: false
+    has_upper_border: false
+    has_lower_border: false
+- name: alpha
+  type: attr
+  dtypes:
+    values:
+    - float
+  ranges:
+    valid:
+      values:
+      - 2.0
+      - 1.0
+      - 0.07692307692307693
+      - 1.52587890625e-05
+- name: softmaxMax
+  type: tensor
+  required: true
+  backward: false
+  dtypes:
+    values:
+    - fp32
+  ranges:
+    valid:
+      values:
+      - - 0
+        - 0
+  shapes:
+    dim_numbers:
+      values:
+      - 1
+    dim_values:
+      values:
+      - 1
+    max_length: 1048576
+  boundary:
+    has_empty: false
+    has_infnan: false
+    has_scalar: false
+    has_upper_border: false
+    has_lower_border: false
+- name: softmaxSum
+  type: tensor
+  required: true
+  backward: false
+  dtypes:
+    values:
+    - fp32
+  ranges:
+    valid:
+      values:
+      - - 1
+        - 1
+  shapes:
+    dim_numbers:
+      values:
+      - 1
+    dim_values:
+      values:
+      - 1
+    max_length: 1048576
+  boundary:
+    has_empty: false
+    has_infnan: false
+    has_scalar: false
+    has_upper_border: false
+    has_lower_border: false
+- name: gradOutput
+  type: tensor
+  required: true
+  backward: false
+  dtypes:
+    values:
+    - fp32
+  ranges:
+    valid:
+      values:
+      - - -2.0
+        - -2.0
+      - - 0.0
+        - 0.0
+      - - 0.75
+        - 0.75
+      - - 1.0
+        - 1.0
+  shapes:
+    dim_numbers:
+      values:
+      - 1
+    dim_values:
+      values:
+      - 1
+    max_length: 1048576
+  boundary:
+    has_empty: false
+    has_infnan: false
+    has_scalar: false
+    has_upper_border: false
+    has_lower_border: false
+- name: ignoreIndex
+  type: attr
+  dtypes:
+    values:
+    - int
+  ranges:
+    valid:
+      values:
+      - -100
+      - -1
+      - 0
+dtype_numbers: 128
+extra_numbers: 2
