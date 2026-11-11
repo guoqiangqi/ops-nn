@@ -303,7 +303,7 @@ aclnnStatus aclnnCtcLoss(
   若不满足前三条值域约束，CPU/GPU可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
 
 - **半精度规模限制：**
-  - `logProbs`数据类型为FLOAT16或BFLOAT16时，批次数N需小于等于8180，类别数C需小于等于200000，`targetlengths`的最大值需小于等于1000，超出任一限制时接口返回`ACLNN_ERR_PARAM_INVALID`。
+  - `logProbs`数据类型为FLOAT16或BFLOAT16时，批次数N需小于等于8180，类别数C需小于等于200000，`targetlengths`的最大值需小于等于999（实现上由`logAlphaOut`尾维按8对齐后反算校验，实际生效边界为999），超出任一限制时接口返回`ACLNN_ERR_PARAM_INVALID`。
   - `logProbs`数据类型为FLOAT或DOUBLE时，不受上述规模限制。
 
 - 确定性计算：

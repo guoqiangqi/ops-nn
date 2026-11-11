@@ -46,6 +46,8 @@ constexpr size_t LOG_PROBS_2D_DIM_C = 1;
 constexpr int64_t MAX_SYMBOL_SET_LEN_V3 = 200000;
 constexpr int64_t MAX_LABEL_LEN = 1000;
 constexpr int64_t MAX_BATCH = 8180;
+constexpr int64_t DOUBLE = 2;
+constexpr int64_t SDIM = 2;
 
 // 根据API定义,需要列出log_prob&out参数所能支持的dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LOGPROB_LIST = {op::DataType::DT_FLOAT,
@@ -74,7 +76,7 @@ static bool CheckNotNull(const aclTensor* logProbs, const aclTensor* targets, co
 }
 
 static bool CheckDtypeValid(const aclTensor* logProbs, const aclTensor* targets, const aclTensor* negLogLikelihoodOut,
-                            const aclTensor* logAlphaOut, int64_t maxTargetLengths)
+                            const aclTensor* logAlphaOut)
 {
     // 检查logProbs的数据类型是否在算子的支持列表内
     bool is910bSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
@@ -87,7 +89,8 @@ static bool CheckDtypeValid(const aclTensor* logProbs, const aclTensor* targets,
         inputN = logProbs->GetViewShape().GetDim(LOG_PROBS_3D_DIM_N);
         inputC = logProbs->GetViewShape().GetDim(LOG_PROBS_3D_DIM_C);
     }
-    bool shapeCheck = inputC > MAX_SYMBOL_SET_LEN_V3 || inputN > MAX_BATCH || maxTargetLengths > MAX_LABEL_LEN;
+    int64_t inputS = (logAlphaOut->GetViewShape().GetDim(SDIM) - 1) / DOUBLE;
+    bool shapeCheck = inputC > MAX_SYMBOL_SET_LEN_V3 || inputN > MAX_BATCH || inputS > MAX_LABEL_LEN;
     bool dtypeCheck = logProbs->GetDataType() == op::DataType::DT_BF16 ||
                       logProbs->GetDataType() == op::DataType::DT_FLOAT16;
 
@@ -247,8 +250,7 @@ static aclnnStatus CheckParams(const aclTensor* logProbs, const aclTensor* targe
               ACLNN_ERR_PARAM_INVALID);
 
     // 2.检查输入的数据类型是否在API支持的数据类型范围之内,需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(logProbs, targets, negLogLikelihoodOut, logAlphaOut, maxTargetLengths),
-              ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(logProbs, targets, negLogLikelihoodOut, logAlphaOut), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 

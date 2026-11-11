@@ -389,7 +389,8 @@ TEST_F(l2_ctc_loss_test, test_ctc_loss_logprobs_2dim_fp16_large_classnum)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// fp16场景max(targetLengths)=1000放行，与999行为一致
+// fp16场景max(targetLengths)=1000拒绝：inputS由logAlphaOut尾维对齐反算((2*1000+1+7)/8*8-1)/2=1003，超出上限1000，
+// 实际生效边界为999，与内核IsV3AiCoreSupport的对齐反算约束一致
 TEST_F(l2_ctc_loss_test, test_ctc_loss_fp16_targetlengths_1000)
 {
     int64_t localT = 1000;
@@ -410,7 +411,7 @@ TEST_F(l2_ctc_loss_test, test_ctc_loss_fp16_targetlengths_1000)
 
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // fp16场景max(targetLengths)=1001超出上限拒绝
