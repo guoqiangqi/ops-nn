@@ -1152,22 +1152,18 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     if (coreIdx_ != (actualCoreNum_ > 1 ? 1 : 0)) {
         return;
     }
-    int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
-    SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
-    WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
+    // 保持原核1和原尾部时点；MergeScale已完成V_S同步，第二遍不修改最大值。
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> yScale = yScaleBuf_.Get<float>();
-    // VF 生成 y_scale；amax 非负，dstTypeMax <= 0 时输出全零。
+    const float amax = merged.GetValue(0);
+    float outputScale = 0.0f;
     if (tilingData_->dstTypeMax > 0.0f) {
-        asc_vf_call<GroupedQuantEmitYScaleVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
-                                                               (__ubuf__ float*)yScale.GetPhyAddr(), 1,
-                                                               1.0f / tilingData_->dstTypeMax, vectorLength_);
-    } else {
-        Duplicate<float>(yScale, 0.0f, 1);
+        outputScale = (amax > 0.0f ? amax : 0.0f) * (1.0f / tilingData_->dstTypeMax);
     }
-    int32_t vectorToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
-    SetFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
-    WaitFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
+    yScale.SetValue(0, outputScale);
+    int32_t scalarToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
+    SetFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+    WaitFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
     DataCopyPad(yScaleGm_, yScale, copyParams);
 }
