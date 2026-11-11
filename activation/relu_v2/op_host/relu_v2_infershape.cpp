@@ -9,16 +9,33 @@
  */
 
 #include "platform/platform_info.h"
+#include "op_common/op_host/util/op_const_def.h"
+#include "acl/acl_platform.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include <list>
 #include <algorithm>
+#include <cstdlib>
+#include <list>
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
 
 using namespace ge;
 namespace ops {
+// NpuArch 3510/9201 对应 Ascend950/350/960dt(不支持NC1HWC0, mask随x)
+static constexpr bool IsArch35Family(int32_t arch)
+{
+    return arch == static_cast<int32_t>(Ops::Base::DAV_3510) || arch == static_cast<int32_t>(Ops::Base::DAV_9201);
+}
+// mask 为 uint1 的 NpuArch: 2201(910B/910_93)/3510(950/350)/9201(960DT)/3505(031)/3002(310B)
+static constexpr bool IsUint1MaskFamily(int32_t arch)
+{
+    return arch == static_cast<int32_t>(Ops::Base::DAV_2201) || arch == static_cast<int32_t>(Ops::Base::DAV_3510) ||
+           arch == static_cast<int32_t>(Ops::Base::DAV_9201) || arch == static_cast<int32_t>(Ops::Base::DAV_3505) ||
+           arch == static_cast<int32_t>(Ops::Base::DAV_3002);
+}
+// AS31XM1 无 NpuArch 映射，保留 soc 名兼容
+constexpr char kUint1MaskSocFallback[] = "AS31XM1";
 constexpr size_t SHAPE_4D_SIZE = 4;
 constexpr int64_t LAST_DIM_EIGHT = 8;
 constexpr int64_t NUM_ZERO = 0;
@@ -175,24 +192,13 @@ static ge::graphStatus InferShape4ReluV2(gert::InferShapeContext* context)
                                                          "the operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-        ge::GRAPH_SUCCESS) {
-        const std::string msgOpName = (context == nullptr || context->GetNodeName() == nullptr ?
-                                           "relu_v2" :
-                                           context->GetNodeName());
-        const std::string msgReason = (std::string(__func__) + ": " + "Cannot get platform info!");
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
-        return ge::GRAPH_FAILED;
-        ;
-    };
-    if (platformInfo.str_info.short_soc_version == "Ascend950" ||
-        platformInfo.str_info.short_soc_version == "Ascend350" ||
-        platformInfo.str_info.short_soc_version == "Ascend960DT") {
-        // 950/350/960DT不支持NC1HWC0
+    char archBuf[64] = {0};
+    aclError archRet = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, archBuf, sizeof(archBuf));
+    if (archRet != ACL_SUCCESS) {
+        OP_LOGD(context->GetNodeName(), "Failed to get npu arch, fallback to NC1HWC0 mask branch.");
+    }
+    if (archRet == ACL_SUCCESS && IsArch35Family(std::atoi(archBuf))) {
+        // 950/350/960dt不支持NC1HWC0
         *mask_shape = *x_shape;
         return GRAPH_SUCCESS;
     }
@@ -215,8 +221,15 @@ static ge::graphStatus InferShape4ReluV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static std::list<std::string> gUint1List = {"Ascend910B",  "Ascend910_93", "Ascend950", "Ascend350",
-                                            "Ascend960DT", "AS31XM1",      "Ascend031", "Ascend310B"};
+static bool IsUint1MaskArch(const fe::PlatformInfo& platformInfo)
+{
+    char archBuf[64] = {0};
+    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, archBuf, sizeof(archBuf)) != ACL_SUCCESS) {
+        // NpuArch 获取失败时仍可判 soc 兜底(AS31XM1 无 NpuArch 映射)
+        return platformInfo.str_info.short_soc_version == kUint1MaskSocFallback;
+    }
+    return IsUint1MaskFamily(std::atoi(archBuf)) || platformInfo.str_info.short_soc_version == kUint1MaskSocFallback;
+}
 
 static ge::graphStatus InferDataType4ReluV2(gert::InferDataTypeContext* context)
 {
@@ -233,11 +246,10 @@ static ge::graphStatus InferDataType4ReluV2(gert::InferDataTypeContext* context)
         REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
                                   (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
         return ge::GRAPH_FAILED;
-        ;
-    };
+    }
     auto inputDtype = context->GetInputDataType(0);
     context->SetOutputDataType(0, inputDtype);
-    if (std::find(gUint1List.begin(), gUint1List.end(), platformInfo.str_info.short_soc_version) != gUint1List.end()) {
+    if (IsUint1MaskArch(platformInfo)) {
         OP_LOGD(context->GetNodeName(), "set mask dtype uint1");
         context->SetOutputDataType(1, ge::DT_UINT1);
     } else {
