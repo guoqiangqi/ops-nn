@@ -3038,15 +3038,34 @@ bool Conv3DDXV2InnerProductTiling::RecomputeCl0AfterCoreInfo(L0TilingParams& l0P
     return l0Params.cl0Pbuffer == DB_ON;
 }
 
+bool Conv3DDXV2InnerProductTiling::CanB1ResideInL1(const L0TilingParams& l0Params) const
+{
+    // P1-2 硬前置：B 跨 din 驻留要求「一个 (m,n) 任务所需的整条 filter 切片」能被单个 L1 buffer 完整
+    // 容纳。B 切片按 baseN × kValue 计（kValue 为整条 K 轴，已含 hk*wk*cout1*k0）。若 B 切片超过 L1
+    // 容量，则 B1 根本无法驻留，强制单缓冲只会丢掉 B 双缓冲预取重叠而无任何复用收益（S1 实测 +63.9%）。
+    const uint64_t bSliceBytes = static_cast<uint64_t>(l0Params.baseN) *
+                                 static_cast<uint64_t>(tilingRunInfo_.kValue) * dtypeByteL0b_;
+    return bSliceBytes <= static_cast<uint64_t>(platformInfo_.l1_size);
+}
+
 bool Conv3DDXV2InnerProductTiling::TryForceBl1SingleBuffer(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     // §4.3.1 步骤 0：主动把 B1 降为单缓冲，换取 B 跨 din 驻留。条件不满足时不改动。
+    p12Bl1Toggled_ = false;
     if (isGetTilingFromRepo || tilingRunInfo_.enableSplitK || tilingRunInfo_.enableC04Flag ||
         tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.dedx_d <= 1) {
         return false;
     }
+    // P1-2 硬前置：B 切片必须可完整驻留单个 L1 buffer，否则直接保持基线 DB_ON（不付单缓冲代价）。
+    if (!CanB1ResideInL1(l0Params)) {
+        OP_LOGD(context_->GetNodeName(),
+                "P1-2 disabled: B slice (%lu B) exceeds L1 (%lu B), keep bl1Pbuffer=DB_ON (baseN=%u, kValue=%lu)",
+                static_cast<uint64_t>(l0Params.baseN) * static_cast<uint64_t>(tilingRunInfo_.kValue) * dtypeByteL0b_,
+                static_cast<uint64_t>(platformInfo_.l1_size), l0Params.baseN, tilingRunInfo_.kValue);
+        return false;
+    }
     if (l1Params.bl1Pbuffer == DB_OFF) {
-        return true; // 已经是单缓冲（LegalProtection 等既有路径降过）
+        return true; // 已经是单缓冲（LegalProtection 等既有路径降过），非本次切换
     }
     l1Params.bl1Pbuffer = DB_OFF;
     if (!IsL1ParamsValid(l1Params, l0Params)) {
@@ -3056,6 +3075,7 @@ bool Conv3DDXV2InnerProductTiling::TryForceBl1SingleBuffer(L1TilingParams& l1Par
                 l0Params.baseM, l0Params.baseN, l0Params.baseK);
         return false;
     }
+    p12Bl1Toggled_ = true;
     return true;
 }
 
@@ -3159,9 +3179,20 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::RunL0CorePipeline(L0TilingParams& 
         }
     }
     // P1-2a：在 L1 合法且 B1 单缓冲确定后选择 singleCoreDin（仅 101 主路径）
-    p12Bl1Forced_ = p12ForceBl1;
+    p12Bl1Forced_ = false;
     if (p12ForceBl1) {
         ApplySingleCoreDin(coreParams, l1Params, l0Params);
+        if (p12SingleCoreDin_ <= ONE_U32 && p12Bl1Toggled_) {
+            // 代价模型判定「合并 din 无收益」：恢复基线 B1 双缓冲，未启用优化的路径不付单缓冲代价。
+            // 仅本次主动降过缓冲才恢复；LegalProtection 等既有单缓冲路径保持原状。
+            l1Params.bl1Pbuffer = DB_ON;
+            p12Bl1Toggled_ = false;
+            OP_LOGD(context_->GetNodeName(),
+                    "P1-2 not beneficial (singleCoreDin=1): restore bl1Pbuffer=DB_ON (baseM=%u, baseN=%u, "
+                    "baseK=%u, kValue=%lu)",
+                    l0Params.baseM, l0Params.baseN, l0Params.baseK, tilingRunInfo_.kValue);
+        }
+        p12Bl1Forced_ = (p12SingleCoreDin_ > ONE_U32);
     } else {
         p12SingleCoreDin_ = ONE_U32;
     }

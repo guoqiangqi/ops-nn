@@ -222,6 +222,8 @@ protected:
     // P1-3c：LPT + 二分生成 coreBegin[] 连续分段；成功返回 true 并写 coreBegin_。
     bool BuildLptCoreBegin(uint64_t totalCnt, uint64_t usedCoreNum, uint64_t mCnt, uint64_t nCnt, uint64_t dinCnt,
                            uint64_t singleCoreM, uint64_t singleCoreCin, uint64_t singleCoreDin, uint32_t baseK);
+    // P1-2 硬前置：B 切片（baseN × kValue）是否能完整驻留单个 L1 buffer。
+    bool CanB1ResideInL1(const L0TilingParams& l0Params) const;
     // P1-2：主动把 B1 降为单缓冲（失败回退），并据此选择 singleCoreDin。
     bool TryForceBl1SingleBuffer(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     uint32_t SelectSingleCoreDin(const L1TilingParams& l1Params, const L0TilingParams& l0Params,
@@ -270,6 +272,8 @@ protected:
     uint8_t p01CandId_ = 0;
     // P1-2：B1 单缓冲强制是否生效、以及选定后的 singleCoreDin
     bool p12Bl1Forced_ = false;
+    // 本次 TryForceBl1SingleBuffer 是否真的把 DB_ON 改成了 DB_OFF（用于 sDin=1 时恢复基线）
+    bool p12Bl1Toggled_ = false;
     uint32_t p12SingleCoreDin_ = 1;
     // P1-2c：LOOP_NMD 任务序开关（0=auto，1=强制 NMD，2=legacy 四分支），写入 reserved[1]
     uint8_t loopDirectOverride_ = 0;
