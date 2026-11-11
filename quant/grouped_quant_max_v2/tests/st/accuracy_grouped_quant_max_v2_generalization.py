@@ -77,12 +77,12 @@ def main():
         name, shape, dtype, scales, boundaries, output_amax = case
         try:
             result = run_case(case, dst_type)
-            result.update(scenario=scenario, scale_inv=scales, group_list=boundaries)
+            result.update(scenario=scenario, scale=scales, group_list=boundaries)
         except Exception as exc:
             result = {"case": name, "scenario": scenario, "dst_type": dst_type,
                       "shape": list(shape), "dtype": str(dtype),
                       "output_amax": output_amax, "error": repr(exc),
-                      "amax_pass": False, "y_pass": False}
+                      "amax_pass": False, "y_scale_pass": False, "y_pass": False}
         results.append(result)
 
     for result in results:
@@ -96,10 +96,10 @@ def main():
 
     summary = {
         "case_count": len(results),
-        "passed": sum(bool(r["amax_pass"] and r["y_pass"]) for r in results),
+        "passed": sum(bool(r["amax_pass"] and r["y_scale_pass"] and r["y_pass"]) for r in results),
         "scenarios": {
             name: {"total": sum(r["scenario"] == name for r in results),
-                   "passed": sum(r["scenario"] == name and r["amax_pass"] and r["y_pass"]
+                   "passed": sum(r["scenario"] == name and r["amax_pass"] and r["y_scale_pass"] and r["y_pass"]
                                  for r in results)}
             for name, _, _, _ in SCENARIOS
         },

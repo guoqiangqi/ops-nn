@@ -14,6 +14,13 @@ import torch_npu  # noqa: F401 - registers the NPU backend
 from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import grouped_quant_max_v2
 
 
+MIN_ERR = 1e-7
+ERR_THRESHOLD = 2 ** (-8)
+CV_MAX_RE = 2.0
+CV_AVER_RE = 1.2
+CV_RMSE = 1.2
+
+
 CASES = [
     ("dynamic_tensor_bf16", (128, 256), torch.bfloat16, None, None, True),
     ("static_tensor_fp16", (128, 256), torch.float16, [0.125], None, False),
@@ -36,37 +43,44 @@ def segments(rows, boundaries):
         start = end
 
 
-def cpu_golden(x, scale_inv, boundaries, dst_type_max):
+def cpu_golden(x, scale, boundaries, dst_type_max):
     """Compute reduction and multiplication on CPU in FP64 before output cast."""
     x64 = x.to(torch.float64)
     prequant = torch.empty_like(x64)
     amax = []
+    y_scale = []
     for g, (start, end) in enumerate(segments(x.shape[0], boundaries)):
         segment = x64[start:end]
         maximum = segment.abs().max().item() if segment.numel() else 0.0
         amax.append(maximum)
-        q = scale_inv[g] if scale_inv is not None else (dst_type_max / maximum if maximum else 0.0)
+        q = scale[g] if scale is not None else (dst_type_max / maximum if maximum else 0.0)
+        if scale is None:
+            y_scale.append(maximum / dst_type_max if maximum and dst_type_max else 0.0)
         prequant[start:end] = segment * q
-    return prequant, torch.tensor(amax, dtype=x.dtype)
+    return prequant, torch.tensor(amax, dtype=x.dtype), (
+        torch.tensor(y_scale, dtype=torch.float32) if scale is None else None)
 
 
-def npu_small_ops(x, scale_inv, boundaries, dst_type_max, out_dtype):
+def npu_small_ops(x, scale, boundaries, dst_type_max, out_dtype):
     """Same operation using PyTorch small ops on NPU, starting from CPU inputs .npu()."""
     parts = []
     maxima = []
+    y_scales = []
     for g, (start, end) in enumerate(segments(x.shape[0], boundaries)):
         segment = x[start:end].float()
         maximum = segment.abs().amax() if segment.numel() else torch.zeros((), device=x.device)
         maxima.append(maximum)
-        q = scale_inv[g] if scale_inv is not None else torch.where(
+        q = scale[g] if scale is not None else torch.where(
             maximum > 0, dst_type_max / torch.clamp_min(maximum, 1e-30), torch.zeros_like(maximum)
         )
+        if scale is None:
+            y_scales.append(torch.where(maximum > 0, maximum / dst_type_max, torch.zeros_like(maximum)))
         if segment.numel():
             product = segment * q
             parts.append(product if out_dtype is None else product.to(out_dtype))
     y = torch.cat(parts, dim=0) if parts else torch.empty(
         x.shape, device=x.device, dtype=out_dtype or torch.float32)
-    return y, torch.stack(maxima).to(x.dtype)
+    return y, torch.stack(maxima).to(x.dtype), (torch.stack(y_scales) if scale is None else None)
 
 
 def errors(actual, expected):
@@ -78,6 +92,34 @@ def errors(actual, expected):
         "mean_abs": float(delta.mean()) if delta.numel() else 0.0,
         "rmse": float(delta.square().mean().sqrt()) if delta.numel() else 0.0,
     }
+
+
+def compare_cv(golden, reference, actual):
+    """Compare fused error with the NPU small-op error against CPU golden."""
+    golden = golden.detach().to(torch.float64).cpu()
+    reference = reference.detach().to(torch.float32).cpu()
+    actual = actual.detach().to(torch.float32).cpu()
+
+    def measures(value):
+        absolute = torch.abs(value - golden)
+        relative = absolute / (torch.abs(golden) + MIN_ERR)
+        return {
+            "max_relative": float(relative.max()) if relative.numel() else 0.0,
+            "mean_relative": float(relative.mean()) if relative.numel() else 0.0,
+            "rmse": float(torch.sqrt(torch.mean(absolute.square()))) if absolute.numel() else 0.0,
+        }
+
+    small = measures(reference)
+    fused = measures(actual)
+    rates = {
+        "max_relative": fused["max_relative"] / max(small["max_relative"], ERR_THRESHOLD),
+        "mean_relative": fused["mean_relative"] / max(small["mean_relative"], ERR_THRESHOLD),
+        "rmse": fused["rmse"] / max(small["rmse"], ERR_THRESHOLD),
+    }
+    passed = (rates["max_relative"] < CV_MAX_RE and
+              rates["mean_relative"] < CV_AVER_RE and
+              rates["rmse"] < CV_RMSE)
+    return {"pass": passed, "small": small, "fused": fused, "rates": rates}
 
 
 def run_case(case, dst_type):
@@ -92,8 +134,8 @@ def run_case(case, dst_type):
     round_mode = "round" if dst_type == 34 else "rint"
     out_dtype = {35: torch.float8_e5m2, 36: torch.float8_e4m3fn}.get(dst_type)
 
-    prequant_cpu, amax_cpu = cpu_golden(x_cpu, scales, boundaries, dst_type_max)
-    y_fused, amax_fused = grouped_quant_max_v2(
+    prequant_cpu, amax_cpu, y_scale_cpu = cpu_golden(x_cpu, scales, boundaries, dst_type_max)
+    y_fused, y_scale_fused, amax_fused = grouped_quant_max_v2(
         x_npu, scale_npu, group_npu, output_amax=emit_amax,
         round_mode=round_mode, dst_type=dst_type, dst_type_max=dst_type_max,
     )
@@ -102,27 +144,45 @@ def run_case(case, dst_type):
               "dtype": str(dtype), "output_amax": emit_amax}
     if emit_amax:
         result["amax_fused_vs_cpu"] = errors(amax_fused, amax_cpu)
-        result["amax_pass"] = result["amax_fused_vs_cpu"]["max_abs"] <= (
+        result["amax_abs_pass"] = result["amax_fused_vs_cpu"]["max_abs"] <= (
             0.03125 if dtype == torch.bfloat16 else 0.001 if dtype == torch.float16 else 1e-6
         )
     else:
-        result["amax_pass"] = amax_fused.numel() == 0
+        result["amax_pass"] = amax_fused is None
+
+    if scales is None:
+        result["y_scale_fused_vs_cpu"] = errors(y_scale_fused, y_scale_cpu)
+        result["y_scale_abs_pass"] = (y_scale_fused.dtype == torch.float32 and
+                                      result["y_scale_fused_vs_cpu"]["max_abs"] <= 1e-5)
+    else:
+        result["y_scale_pass"] = y_scale_fused is None
 
     if out_dtype is not None:
-        y_small, amax_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, out_dtype)
+        y_small, amax_small, y_scale_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, out_dtype)
+        if scales is None:
+            result["y_scale_small_vs_cpu"] = errors(y_scale_small, y_scale_cpu)
         cpu_cast = prequant_cpu.to(out_dtype)
         result["y_fused_vs_cpu"] = errors(y_fused, cpu_cast)
         result["y_small_vs_cpu"] = errors(y_small, cpu_cast)
         result["y_fused_vs_small"] = errors(y_fused, y_small)
         result["amax_small_vs_cpu"] = errors(amax_small, amax_cpu)
-        # Quantization tie behavior can differ; retain raw errors for review.
-        result["y_pass"] = result["y_fused_vs_cpu"]["rmse"] <= (
+        result["y_cv"] = compare_cv(prequant_cpu, y_small, y_fused)
+        result["y_legacy_rmse_pass"] = result["y_fused_vs_cpu"]["rmse"] <= (
             result["y_small_vs_cpu"]["rmse"] + 0.15
         )
+        result["y_pass"] = result["y_cv"]["pass"]
     else:
-        prequant_small, amax_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, None)
+        prequant_small, amax_small, y_scale_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, None)
+        if scales is None:
+            result["y_scale_small_vs_cpu"] = errors(y_scale_small, y_scale_cpu)
         result["amax_small_vs_cpu"] = errors(amax_small, amax_cpu)
         result["_hifloat8_buffers"] = (y_fused.cpu(), prequant_cpu, prequant_small.cpu())
+    if emit_amax:
+        result["amax_cv"] = compare_cv(amax_cpu, amax_small, amax_fused)
+        result["amax_pass"] = result["amax_abs_pass"] and result["amax_cv"]["pass"]
+    if scales is None:
+        result["y_scale_cv"] = compare_cv(y_scale_cpu, y_scale_small, y_scale_fused)
+        result["y_scale_pass"] = result["y_scale_abs_pass"] and result["y_scale_cv"]["pass"]
     return result
 
 
@@ -144,9 +204,11 @@ def finalize_hifloat8(result):
     result["y_fused_vs_small"] = errors(decode(fused_bits), decode(small_bits))
     result["y_fused_vs_cpu_bit_equal_rate"] = float(np.mean(fused_bits == golden_bits))
     result["y_small_vs_cpu_bit_equal_rate"] = float(np.mean(small_bits == golden_bits))
-    result["y_pass"] = result["y_fused_vs_cpu"]["rmse"] <= (
+    result["y_cv"] = compare_cv(prequant_cpu, decode(small_bits), decode(fused_bits))
+    result["y_legacy_rmse_pass"] = result["y_fused_vs_cpu"]["rmse"] <= (
         result["y_small_vs_cpu"]["rmse"] + 0.15
     )
+    result["y_pass"] = result["y_cv"]["pass"]
 
 
 def main():
@@ -164,7 +226,7 @@ def main():
         print(json.dumps(result, ensure_ascii=False), flush=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
-    if any(not r["amax_pass"] or not r["y_pass"] for r in results):
+    if any(not r["amax_pass"] or not r["y_scale_pass"] or not r["y_pass"] for r in results):
         raise SystemExit(1)
 
 
