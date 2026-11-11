@@ -44,13 +44,13 @@ bool CheckOutput(const ge::Tensor& tensor, const std::vector<int64_t>& shape, ui
     const auto& desc = tensor.GetTensorDesc();
     if (desc.GetShape().GetDims() != shape || desc.GetDataType() != ge::DT_INT8 || tensor.GetData() == nullptr ||
         tensor.GetSize() != static_cast<size_t>(desc.GetShape().GetShapeSize())) {
-        std::LOG_PRINT("Unexpected output shape, type or data size\n");
+        LOG_PRINT("Unexpected output shape, type or data size\n");
         return false;
     }
     for (size_t index = 0; index < tensor.GetSize(); ++index) {
         if (tensor.GetData()[index] != expected) {
-            std::LOG_PRINT("Output mismatch at %zu: got %u, expected %u\n", index,
-                        static_cast<unsigned int>(tensor.GetData()[index]), static_cast<unsigned int>(expected));
+            LOG_PRINT("Output mismatch at %zu: got %u, expected %u\n", index,
+                      static_cast<unsigned int>(tensor.GetData()[index]), static_cast<unsigned int>(expected));
             return false;
         }
     }
@@ -72,7 +72,7 @@ int32_t RunExample()
         const auto& desc = inputs[index].GetTensorDesc();
         if (data.update_input_desc_x(desc) != ge::GRAPH_SUCCESS ||
             data.update_output_desc_y(desc) != ge::GRAPH_SUCCESS || graph.AddOp(data) != ge::GRAPH_SUCCESS) {
-            std::LOG_PRINT("Failed to create input %s\n", inputNames[index]);
+            LOG_PRINT("Failed to create input %s\n", inputNames[index]);
             return FAILED_CODE;
         }
         dataNodes.push_back(data);
@@ -90,7 +90,7 @@ int32_t RunExample()
     const ge::TensorDesc outputDesc(ge::Shape(xShape), ge::FORMAT_ND, ge::DT_INT8);
     if (quant.update_output_desc_y1(outputDesc) != ge::GRAPH_SUCCESS ||
         quant.update_output_desc_y2(outputDesc) != ge::GRAPH_SUCCESS || graph.AddOp(quant) != ge::GRAPH_SUCCESS) {
-        std::LOG_PRINT("Failed to create RmsNormQuantV2 node\n");
+        LOG_PRINT("Failed to create RmsNormQuantV2 node\n");
         return FAILED_CODE;
     }
     graph.SetInputs(dataNodes).SetOutputs(std::vector<std::pair<ge::Operator, std::vector<size_t>>>{{quant, {0, 1}}});
@@ -98,19 +98,19 @@ int32_t RunExample()
     const std::map<ge::AscendString, ge::AscendString> sessionOptions;
     ge::Session session(sessionOptions);
     if (session.AddGraph(0, graph) != ge::SUCCESS) {
-        std::LOG_PRINT("AddGraph failed\n");
+        LOG_PRINT("AddGraph failed\n");
         return FAILED_CODE;
     }
     std::vector<ge::Tensor> outputs;
     if (session.RunGraph(0, inputs, outputs) != ge::SUCCESS) {
-        std::LOG_PRINT("RunGraph failed\n");
+        LOG_PRINT("RunGraph failed\n");
         return FAILED_CODE;
     }
     if (outputs.size() != 2 || !CheckOutput(outputs[0], xShape, 2) || !CheckOutput(outputs[1], xShape, 4)) {
-        std::LOG_PRINT("RmsNormQuantV2 output verification failed\n");
+        LOG_PRINT("RmsNormQuantV2 output verification failed\n");
         return FAILED_CODE;
     }
-    std::LOG_PRINT("RmsNormQuantV2 PASS: y1=[2,...], y2=[4,...], both shapes=[2,16]\n");
+    LOG_PRINT("RmsNormQuantV2 PASS: y1=[2,...], y2=[4,...], both shapes=[2,16]\n");
     return SUCCESS_CODE;
 }
 } // namespace
@@ -119,13 +119,13 @@ int main()
 {
     const std::map<ge::AscendString, ge::AscendString> options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     if (ge::GEInitialize(options) != ge::SUCCESS) {
-        std::LOG_PRINT("GEInitialize failed\n");
+        LOG_PRINT("GEInitialize failed\n");
         return FAILED_CODE;
     }
     const int32_t result = RunExample();
     // RunExample destroys the session before the global GE resources are released.
     if (ge::GEFinalize() != ge::SUCCESS) {
-        std::LOG_PRINT("GEFinalize failed\n");
+        LOG_PRINT("GEFinalize failed\n");
         return FAILED_CODE;
     }
     return result;

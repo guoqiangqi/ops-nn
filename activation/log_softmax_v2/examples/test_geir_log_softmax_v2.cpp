@@ -171,7 +171,8 @@ int main(int argc, char* argv[])
     std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [XIR]: Initialize ge using ge global options failed.ret = %d\n", GetTime().c_str(), ret);
+        LOG_PRINT("%s - ERROR - [XIR]: Initialize ge using ge global options failed.ret = %d\n", GetTime().c_str(),
+                  ret);
         return FAILED;
     }
     LOG_PRINT("%s - INFO - [XIR]: Initialize ge using ge global options success\n", GetTime().c_str());
@@ -180,7 +181,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> outputs{};
 
     if (argc > 1) {
-        LOG_PRINT("%s\n", ([&]{ std::ostringstream _oss; _oss << argv[1]; return _oss.str(); })().c_str());
+        LOG_PRINT("%s\n", argv[1]);
     }
 
     DataType input_dtype = DT_DOUBLE;
@@ -238,7 +239,7 @@ int main(int argc, char* argv[])
         int64_t output_shape_size = output[0].GetTensorDesc().GetShape().GetShapeSize();
         DataType output_dtype = output[0].GetTensorDesc().GetDataType();
         LOG_PRINT("%s - INFO - [XIR]: Output dtype: %s, shape size: %ld\n", GetTime().c_str(),
-               DataTypeToString(output_dtype), output_shape_size);
+                  DataTypeToString(output_dtype), output_shape_size);
         double* result = reinterpret_cast<double*>(output_data);
         for (int64_t i = 0; i < output_shape_size; ++i) {
             LOG_PRINT("result[%ld] = %lf\n", i, result[i]);

@@ -211,7 +211,8 @@ int main()
     // biasOptional参数直接传入nullptr即可
     ret = aclnnAddLayerNormGetWorkspaceSize(x1, x2, gamma, beta, nullptr, eps, additionalOutput, outputY, outputMean,
                                             outputRstd, outputX, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormGetWorkspaceSize failed. ERROR: %d\n", ret);
+              goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -228,7 +229,8 @@ int main()
     ret = aclnnAddLayerNormGetWorkspaceSize(x1, x2, gamma, beta, biasOptional, eps, additionalOutput,
                                             outputYbiasOptional, outputMeanbiasOptional, outputRstdbiasOptional,
                                             outputXbiasOptional, &workspaceSizebiasOptional, &executorbiasOptional);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormGetWorkspaceSize failed. ERROR: %d\n", ret);
+              goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (workspaceSizebiasOptional > 0) {
         ret = aclrtMalloc(&workspaceAddrbiasOptional, workspaceSizebiasOptional, ACL_MEM_MALLOC_HUGE_FIRST);
