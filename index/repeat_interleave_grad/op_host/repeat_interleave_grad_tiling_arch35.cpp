@@ -123,7 +123,7 @@ private:
     uint32_t templateNum_ = 0;
     gert::TilingContext* context_;
     size_t workspaceSizeExt_ = 0; // 额外的workspace，用于block切Repeat时使用
-};                                // class RIGDavidTilingImpl
+}; // class RIGDavidTilingImpl
 
 ge::graphStatus RIGDavidTilingImpl::Init(const RepeatInterleaveGradCompileInfo* compileInfo)
 {
@@ -156,6 +156,12 @@ ge::graphStatus RIGDavidTilingImpl::Init(const RepeatInterleaveGradCompileInfo* 
     OP_CHECK_IF(repeatShapeSize == 0L,
                 OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "repeats",
                                               std::to_string(repeatShapeSize).c_str(), "> 0"),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(repeatShape.GetDimNum() > 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "repeats",
+                                                          (std::to_string(repeatShape.GetDimNum()) + "D").c_str(),
+                                                          "repeats must be 0D or 1D tensor"),
                 return ge::GRAPH_FAILED);
 
     // 获取axis 如果axis为null，处理逻辑不同

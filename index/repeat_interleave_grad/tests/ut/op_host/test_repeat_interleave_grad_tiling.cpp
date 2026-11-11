@@ -292,6 +292,15 @@ TEST_F(RepeatInterleaveGradTiling, int_repeat_invalid_axis_chained) // OP_LOGE("
     RunTilingTestInternal(in, rpt, out, ge::DT_FLOAT16, ge::DT_INT32, 100, true, kSoc950, ge::GRAPH_FAILED);
 }
 
+TEST_F(RepeatInterleaveGradTiling,
+       int_repeat_repeats_dim_exceeds_1) // OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON("repeats")
+{
+    gert::StorageShape in = {{2, 32, 16}, {2, 32, 16}};
+    gert::StorageShape rpt = {{2, 4, 33}, {2, 4, 33}};
+    gert::StorageShape out = {{2, 16, 16}, {2, 16, 16}};
+    RunTilingTestInternal(in, rpt, out, ge::DT_FLOAT16, ge::DT_INT32, 1, true, kSoc950, ge::GRAPH_FAILED);
+}
+
 // BLOCK_SPLIT_MN: lenM*lenN >= coreNum, lenM <= coreNum/2, alignN*lenRepeat > ubSize
 TEST_F(RepeatInterleaveGradTiling, repeat_interleave_grad_tiling_block_split_mn)
 {
