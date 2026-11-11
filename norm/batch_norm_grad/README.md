@@ -6,7 +6,7 @@
 | :--- | :---: |
 | <term>Ascend 950PR&950DT系列产品</term> | √ |
 
-本算子的 AICore 配置为 `ascend950`、`ascend350`、`ascend960dt`。其中 `ascend350`、`ascend960dt` 在《产品与AI处理器映射关系》中没有对应产品名，未在上表列出。
+上表依据本机安装的 CANN 包：`ascend950` 的 `ops_nn` 目录下有 BatchNormGrad 的 kernel 配置。`ascend350`、`ascend960dt` 在本机包中不可观测，其支持情况不以仓内 config 目录有无推断。
 
 ## 功能说明
 
@@ -29,7 +29,7 @@
 | reserve_space_4 | 输出 | 反向保留的中间结果。 | FLOAT | ND |
 | reserve_space_5 | 输出 | 反向保留的中间结果。 | FLOAT | ND |
 | epsilon | 属性 | 数值稳定性参数，默认 1e-4。 | FLOAT | - |
-| data_format | 属性 | 数据排布，可选 NHWC 与 NCHW，默认 NHWC。 | STRING | - |
+| data_format | 属性 | 数据排布，支持 NCDHW、NCHW、NHWC、NDHWC，默认 NHWC。 | STRING | - |
 | is_training | 属性 | 是否为训练模式，默认 true。 | BOOL | - |
 | output_mask | 属性 | 输出掩码，默认 {true, false, false}。 | LIST_BOOL | - |
 
@@ -37,12 +37,13 @@
 
 - 输入 y_backprop、x 支持 NCDHW、NCHW、NHWC、NDHWC 四种格式，其余输入与输出为 ND。
 - reserve_space_3 为可选输入。
-- 属性 data_format 取值为 NHWC 或 NCHW。
+- 属性 data_format 取值为 NCHW、NHWC、NCDHW、NDHWC，默认 NHWC；传入其他格式时报错。
 
 ## 调用说明
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
 | GE图模式 | - | 通过[算子IR](./op_graph/batch_norm_grad_proto.h)构图方式调用BatchNormGrad算子 |
+| TensorFlow | - | 通过 FusedBatchNormGradV3 接口调用BatchNormGrad算子 |
 
 本算子暂无 examples 样例目录；接口与约束见 op_graph/batch_norm_grad_proto.h。
