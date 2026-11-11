@@ -62,8 +62,8 @@ _DTYPE_TO_CANN_ENUM = {
 }
 
 # ============================================================================
-# Import V3 kernel golden (loaded under a distinct module name so it does not
-# clash with the ttk spec loader / other goldens in the same process)
+# Import V3 kernel golden from the single-file v3 assets (loaded under a
+# distinct module name so it does not clash with other goldens in-process)
 # ============================================================================
 
 _v3_assets_path = os.path.normpath(
@@ -72,7 +72,7 @@ _v3_assets_path = os.path.normpath(
         "../../../quant_batch_matmul_v3/tests/assets",
     )
 )
-_v3_kernel_golden_path = os.path.join(_v3_assets_path, "qbmmv3_kernel_golden.py")
+_v3_kernel_golden_path = os.path.join(_v3_assets_path, "spec.py")
 
 _v3_spec = importlib.util.spec_from_file_location(
     "v3_kernel_golden", _v3_kernel_golden_path

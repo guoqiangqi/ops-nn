@@ -9,26 +9,38 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""
-quant_batch_matmul_v3 kernel golden 实现。
+"""quant_batch_matmul_v3 golden 实现。
 
-本模块包含 V3 kernel 的 TestSpec 类和入口函数 qbmmv3_kernel_compute。
+本模块按调用层次组织：
+- kernel 路径：QuantBatchMatmulV3TestSpec，直接调用 qbmmv3_kernel_compute 做核心计算。
+- aclnn 路径：AclnnQuantMatmulV3/V4/WeightNz TestSpec，统一经 _kernel_qbmm 调用
+  qbmmv3_kernel_compute。
+- e2e 路径：TorchNpuQuantMatmulTestSpec（torch_npu.npu_quant_matmul），委托
+  _kernel_qbmm 计算。
+- ScaleNZ 布局辅助：is_nz / scale_nz_to_nd / storage_view / full_storage /
+  aclnn_mx_nz_to_nd，负责 WeightNz 与 MX scale 的 NZ→ND 转换。
+
+三条路径共享 qbmmv3_kernel_compute。
 """
 
 import os
 import sys
-import numpy as np
 
-# Import common utilities
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "../../../common/tests/st/arch35"
-    ),
-)
+import numpy as np
+import torch
+
+
+# ============================================================================
+# matmul common test utilities
+# ============================================================================
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../common/tests/st/arch35"))
 import matmul_golden_util as _util
-import qbmmv3_scalenz_util as _scalenz
+
+
+# ============================================================================
+# V3 quantization input dtype constants
+# ============================================================================
 
 
 # PerBlock 模式支持的输入 dtype（FP8/HIF8，不含 FP4）
@@ -39,6 +51,78 @@ MX_INPUT_DTYPE = ("float4_e2m1", "float4_e1m2", "float8_e4m3fn", "float8_e5m2")
 INT_QUANT_INPUT_DTYPE = ("int8", "int4")
 # 触发 epilogue 后加的浮点 bias dtype
 FLOAT_BIAS_DTYPE = ("float32", "bfloat16", "float16")
+
+
+# ============================================================================
+# ScaleNZ layout helpers
+# ============================================================================
+
+
+def is_nz(formats, index):
+    return bool(
+        formats and len(formats) > index and formats[index] in ("NZ", "FRACTAL_NZ")
+    )
+
+
+def scale_nz_to_nd(data, logical_shape):
+    """Decode (..., N1, Kg, 16, 2), preserving the canonical Kg/N order."""
+    shape = tuple(logical_shape)
+    if len(shape) < 3 or shape[-1] != 2:
+        raise ValueError(f"ScaleNZ logical shape must end in (Kg, N, 2): {shape}")
+    kg, n, _ = shape[-3:]
+    storage_shape = shape[:-3] + ((n + 15) // 16, kg, 16, 2)
+    if data.shape != storage_shape:
+        raise ValueError(
+            f"ScaleNZ storage shape {data.shape}, expected {storage_shape}"
+        )
+    values = data.swapaxes(-4, -3).reshape(shape[:-3] + (kg, storage_shape[-4] * 16, 2))
+    return np.ascontiguousarray(values[..., :n, :])
+
+
+def storage_view(tensor):
+    """Return a writable flat view of the backing storage, on its original device."""
+    if isinstance(tensor, torch.Tensor):
+        count = tensor.untyped_storage().nbytes() // tensor.element_size()
+        return torch.empty(0, dtype=tensor.dtype, device=tensor.device).set_(
+            tensor.untyped_storage(), 0, (count,), (1,)
+        )
+    base = tensor
+    while getattr(base, "base", None) is not None:
+        base = base.base
+    array = np.asarray(base)
+    flat = array.ravel(order="K")
+    if array.size and not np.shares_memory(flat, tensor):
+        raise ValueError(
+            "NZ storage must have a writable contiguous backing allocation"
+        )
+    return flat
+
+
+def full_storage(tensor):
+    """Read the full storage on CPU; the returned array may be a copy."""
+    return _util.to_numpy(storage_view(tensor))[0]
+
+
+def aclnn_mx_nz_to_nd(tensor, *, scale=False):
+    """Decode only MX WeightNZ/ScaleNZ; other quantization modes keep their path."""
+    shape = tuple(tensor.shape)
+    dtype = _util.dtype_to_str(tensor.dtype)
+    if scale:
+        if dtype != "float8_e8m0":
+            raise ValueError(f"MX ScaleNZ requires E8M0, got {dtype}")
+        physical = shape[:-3] + ((shape[-2] + 15) // 16, shape[-3], 16, 2)
+        return scale_nz_to_nd(full_storage(tensor).reshape(physical), shape)
+    c0_by_dtype = {
+        "float4_e2m1": 64,
+        "float4_e1m2": 64,
+        "float8_e4m3fn": 32,
+        "float8_e5m2": 32,
+    }
+    if dtype not in c0_by_dtype:
+        raise ValueError(f"MX WeightNZ helper does not support {dtype}")
+    c0 = c0_by_dtype[dtype]
+    physical = shape[:-2] + ((shape[-1] + c0 - 1) // c0, (shape[-2] + 15) // 16, 16, c0)
+    return _util.nz_to_nd(full_storage(tensor).reshape(physical), shape)
 
 
 # ============================================================================
@@ -497,6 +581,11 @@ def compute_int32(matmul_out, bias, bias_dtype):
     return out.astype(np.int32)
 
 
+# ============================================================================
+# V3 kernel compute entry
+# ============================================================================
+
+
 def qbmmv3_kernel_compute(
     x1,
     x2,
@@ -692,6 +781,103 @@ def qbmmv3_kernel_compute(
     return [y]
 
 
+# ============================================================================
+# shared helpers
+# ============================================================================
+
+
+def _out_shape(out):
+    """从 out tensor 获取 output shape（用于 determine_quant_mode 推断 M/N）。"""
+    if out is None:
+        return ()
+    (out_np,) = _util.to_numpy(out)
+    if out_np is not None:
+        return (out_np.shape,)
+    return ()
+
+
+def _kernel_qbmm(
+    x1_np,
+    x2_np,
+    scale_np,
+    offset_np,
+    bias_np,
+    pertoken_np,
+    *,
+    transpose_x1,
+    transpose_x2,
+    group_size,
+    out_dtype,
+    out_shapes,
+    **kwargs,
+):
+    """调 kernel golden 做核心计算，返回 numpy 结果。"""
+    temp_kwargs = dict(kwargs)
+    if out_dtype:
+        temp_kwargs["output_dtypes"] = [out_dtype]
+    if scale_np is not None:
+        temp_kwargs["scale_dtype"] = _util.dtype_to_str(scale_np.dtype)
+    if out_shapes:
+        temp_kwargs["output_shapes"] = out_shapes
+        temp_kwargs["output_ori_shapes"] = out_shapes
+    return qbmmv3_kernel_compute(
+        x1_np,
+        x2_np,
+        scale_np,
+        offset_np,
+        bias_np,
+        pertoken_np,
+        dtype=0,
+        transpose_x1=transpose_x1,
+        transpose_x2=transpose_x2,
+        group_size=group_size,
+        **temp_kwargs,
+    )[0]
+
+
+# ============================================================================
+# customize_inputs helpers
+# ============================================================================
+
+
+def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale, **kwargs):
+    """ACLNN 模式的 customize_inputs 核心逻辑（in-place 修改）。
+
+    与 kernel 模式的 customize_inputs 逻辑一致：
+    1. E8M0 NaN 清洗
+    2. UINT64 scale 合理化重新生成
+
+    ACLNN 模式不捕获返回值，需要用 write_back in-place 修改。
+    """
+    testcase_name = kwargs.get("testcase_name", "unknown")
+
+    # 1. E8M0 NaN 清洗（in-place write_back）
+    for tensor in [x1, x2, scale, pertoken_scale]:
+        if tensor is None:
+            continue
+        cleaned = _util.sanitize_e8m0_scale(tensor, testcase_name)
+        if cleaned is not tensor:
+            _util.write_back(tensor, cleaned)
+
+    # 2. UINT64 scale 合理化重新生成（in-place write_back）
+    if scale is not None:
+        if isinstance(scale, np.ndarray):
+            scale_dt = _util.dtype_to_str(scale.dtype)
+        else:
+            scale_dt = str(scale.dtype).replace("torch.", "")
+        if scale_dt in ("uint64", "int64"):
+            scale_shape = tuple(scale.shape)
+            new_scale = _util.generate_u64_scale(scale_shape)
+            if scale_dt == "int64":
+                new_scale = new_scale.astype(np.int64)
+            _util.write_back(scale, new_scale)
+
+
+# ============================================================================
+# TestSpec classes
+# ============================================================================
+
+
 class QuantBatchMatmulV3TestSpec:
     """quant_batch_matmul_v3 算子的 TestSpec 类。"""
 
@@ -739,7 +925,7 @@ class QuantBatchMatmulV3TestSpec:
         ):
             ori_shape = input_ori_shapes[2] if len(input_ori_shapes) > 2 else None
             if _util.dtype_to_str(deq_scale.dtype) == "float8_e8m0":
-                deq_scale = _scalenz.scale_nz_to_nd(deq_scale, ori_shape)
+                deq_scale = scale_nz_to_nd(deq_scale, ori_shape)
                 # compute_mx consumes the old ND contract when transpose_x2 is true.
                 if transpose_x2:
                     deq_scale = np.swapaxes(deq_scale, -3, -2)
@@ -829,6 +1015,475 @@ class QuantBatchMatmulV3TestSpec:
         return x1, x2, scale, offset, bias, pertoken_scale
 
 
+class AclnnQuantMatmulV3TestSpec:
+    """aclnnQuantMatmulV3: (x1, x2, scale, offset, bias, transposeX1, transposeX2, out)
+
+    无 pertoken_scale，group_size=0。
+    """
+
+    @staticmethod
+    def golden(
+        x1,
+        x2,
+        scale,
+        offset=None,
+        bias=None,
+        transposeX1=False,
+        transposeX2=False,
+        out=None,
+        **kwargs,
+    ):
+        # 1) torch → numpy
+        x1_np, x2_np, scale_np, offset_np, bias_np = _util.to_numpy(
+            x1, x2, scale, offset, bias
+        )
+
+        # 2) UINT64 解码
+        deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
+        if u64_offset is not None and offset_np is None:
+            offset_np = u64_offset
+
+        # 4) dtype + output shape 推断
+        out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
+        out_shapes = _out_shape(out)
+
+        # 5) 调 kernel golden
+        return _kernel_qbmm(
+            x1_np,
+            x2_np,
+            deq_scale,
+            offset_np,
+            bias_np,
+            None,
+            transpose_x1=transposeX1,
+            transpose_x2=transposeX2,
+            group_size=0,
+            out_dtype=out_dtype,
+            out_shapes=out_shapes,
+            **kwargs,
+        )
+
+    @staticmethod
+    def customize_inputs(
+        x1,
+        x2,
+        scale,
+        offset=None,
+        bias=None,
+        transposeX1=False,
+        transposeX2=False,
+        out=None,
+        **kwargs,
+    ):
+        _customize_inputs_impl(x1, x2, scale, offset, bias, None, **kwargs)
+
+
+class AclnnQuantMatmulV4TestSpec:
+    """aclnnQuantMatmulV4: (x1, x2, scale, offset, pertokenScaleOptional, bias, transposeX1, transposeX2, out)
+
+    比 V3 多 pertokenScaleOptional，group_size=0。
+    """
+
+    @staticmethod
+    def golden(
+        x1,
+        x2,
+        scale,
+        offset=None,
+        pertokenScaleOptional=None,
+        bias=None,
+        transposeX1=False,
+        transposeX2=False,
+        out=None,
+        **kwargs,
+    ):
+        x1_np, x2_np, scale_np, offset_np, pertoken_np, bias_np = _util.to_numpy(
+            x1, x2, scale, offset, pertokenScaleOptional, bias
+        )
+
+        deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
+        if u64_offset is not None and offset_np is None:
+            offset_np = u64_offset
+
+        out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
+        out_shapes = _out_shape(out)
+
+        return _kernel_qbmm(
+            x1_np,
+            x2_np,
+            deq_scale,
+            offset_np,
+            bias_np,
+            pertoken_np,
+            transpose_x1=transposeX1,
+            transpose_x2=transposeX2,
+            group_size=0,
+            out_dtype=out_dtype,
+            out_shapes=out_shapes,
+            **kwargs,
+        )
+
+    @staticmethod
+    def customize_inputs(
+        x1,
+        x2,
+        scale,
+        offset=None,
+        pertokenScaleOptional=None,
+        bias=None,
+        transposeX1=False,
+        transposeX2=False,
+        out=None,
+        **kwargs,
+    ):
+        _customize_inputs_impl(
+            x1, x2, scale, offset, bias, pertokenScaleOptional, **kwargs
+        )
+
+
+class AclnnQuantMatmulWeightNzTestSpec:
+    """aclnnQuantMatmulWeightNz: (x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, transposeX1, transposeX2, groupSize, out)
+
+    参数映射: x2Scale→scale, x1Scale→pertoken_scale, x2Offset→offset
+    yScale/x1Offset/yOffset 为保留参数，当前不支持。
+    """
+
+    @staticmethod
+    def golden(
+        x1,
+        x2,
+        x1Scale,
+        x2Scale,
+        yScale=None,
+        x1Offset=None,
+        x2Offset=None,
+        yOffset=None,
+        bias=None,
+        transposeX1=False,
+        transposeX2=False,
+        groupSize=0,
+        out=None,
+        **kwargs,
+    ):
+        x1_np, x2_np, x2Scale_np, x2Offset_np, bias_np, x1Scale_np = _util.to_numpy(
+            x1, x2, x2Scale, x2Offset, bias, x1Scale
+        )
+
+        formats = kwargs.get("tensor_formats", ())
+        is_mx = (
+            x2Scale is not None and _util.dtype_to_str(x2Scale.dtype) == "float8_e8m0"
+        )
+        if is_mx and is_nz(formats, 1):
+            x2_np = aclnn_mx_nz_to_nd(x2)
+        if is_mx and is_nz(formats, 3):
+            x2Scale_np = aclnn_mx_nz_to_nd(x2Scale, scale=True)
+            if transposeX2:
+                x2Scale_np = np.swapaxes(x2Scale_np, -3, -2)
+
+        deq_scale, u64_offset = _util.decode_u64_scale(x2Scale_np)
+        if u64_offset is not None and x2Offset_np is None:
+            x2Offset_np = u64_offset
+
+        out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
+        out_shapes = _out_shape(out)
+
+        return _kernel_qbmm(
+            x1_np,
+            x2_np,
+            deq_scale,
+            x2Offset_np,
+            bias_np,
+            x1Scale_np,
+            transpose_x1=transposeX1,
+            transpose_x2=transposeX2,
+            group_size=groupSize,
+            out_dtype=out_dtype,
+            out_shapes=out_shapes,
+            **kwargs,
+        )
+
+    @staticmethod
+    def customize_inputs(
+        x1,
+        x2,
+        x1Scale,
+        x2Scale,
+        yScale=None,
+        x1Offset=None,
+        x2Offset=None,
+        yOffset=None,
+        bias=None,
+        transposeX1=False,
+        transposeX2=False,
+        groupSize=0,
+        out=None,
+        **kwargs,
+    ):
+        # 对 x2Scale 和 x1Scale 做 E8M0 清洗 + UINT64 生成
+        _customize_inputs_impl(x1, x2, x2Scale, x2Offset, bias, x1Scale, **kwargs)
+        if (
+            x2Scale is not None
+            and _util.dtype_to_str(x2Scale.dtype) == "float8_e8m0"
+            and is_nz(kwargs.get("tensor_formats", ()), 3)
+        ):
+            storage = storage_view(x2Scale)
+            cleaned = _util.sanitize_e8m0_scale(
+                storage, kwargs.get("testcase_name", "unknown")
+            )
+            if cleaned is not storage:
+                _util.write_back(storage, cleaned)
+
+
+# ============================================================================
+# e2e helpers
+# ============================================================================
+
+
+# torch ScalarType enum → dtype 字符串
+# npu_quant_matmul 的 output_dtype 参数使用 torch ScalarType int（不是 CANN dtype int）
+_SCALAR_TYPE_TO_STR = {
+    1: "int8",
+    3: "int32",
+    5: "float16",
+    6: "float32",
+    15: "bfloat16",
+}
+
+
+def _output_dtype_to_str(output_dtype):
+    """将 output_dtype 参数（int 或 torch.dtype）转换为 dtype 字符串。
+
+    int 值使用 torch ScalarType enum（不是 CANN dtype enum）。
+    """
+    if output_dtype is None:
+        return None
+    if isinstance(output_dtype, int):
+        return _SCALAR_TYPE_TO_STR.get(output_dtype, str(output_dtype))
+    # torch.dtype
+    return _util.dtype_to_str(output_dtype)
+
+
+# ACL_FLOAT4_E2M1：x1_dtype/x2_dtype 属性声明值（1 字节载体，2 个 fp4/字节）
+_ACL_FLOAT4_E2M1 = 296
+_FP4_LUT = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0], dtype=np.float32)
+
+
+def _decode_fp4_nibble(code):
+    val = _FP4_LUT[code & 0x7]
+    return np.where(code & 0x8, -val, val).astype(np.float32)
+
+
+def _decode_fp4_carrier(arr, dtype_code, axis, expect_dim):
+    """uint8 载体 fp4 解码为 float32（x1_dtype/x2_dtype 属性=296 时生效）。
+
+    两种载体约定（按 scale 逻辑维自动判定）：
+      - 压缩 2 元素/字节（奇数打包维用例的 [L] 路线）：axis 维长 x2 == expect_dim，
+        低半字节为前一个元素；
+      - 1 元素/字节（无法压缩的奇数逻辑维）：直接按字节低半字节解码。
+    """
+    if arr is None or dtype_code != _ACL_FLOAT4_E2M1 or arr.dtype != np.uint8:
+        return arr
+    ax = axis % arr.ndim
+    if expect_dim is not None and arr.shape[ax] * 2 == expect_dim:
+        lo = _decode_fp4_nibble(arr & 0x0F)
+        hi = _decode_fp4_nibble((arr >> 4) & 0x0F)
+        stacked = np.stack([lo, hi], axis=ax + 1)
+        new_shape = arr.shape[:ax] + (arr.shape[ax] * 2,) + arr.shape[ax + 1 :]
+        return stacked.reshape(new_shape)
+    if expect_dim == arr.shape[ax]:
+        return _decode_fp4_nibble(arr & 0x0F)
+    raise ValueError(
+        f"FP4 carrier axis {arr.shape[ax]} cannot represent {expect_dim} elements"
+    )
+
+
+def _fp4_axes_and_k(x1, x2, a, b, a_dtype, b_dtype, pertoken, scale):
+    """Resolve packed/unpacked K from both operands and MX group counts.
+
+    For small K where both encodings fit the same scale group, the public
+    two-elements-per-byte API convention takes precedence.
+    """
+    a_byte = a_dtype == _ACL_FLOAT4_E2M1 and a.dtype == np.uint8
+    b_byte = b_dtype == _ACL_FLOAT4_E2M1 and b.dtype == np.uint8
+    if not (a_byte or b_byte):
+        return None
+    if min(a.ndim, b.ndim) < 2:
+        raise ValueError("FP4 matmul inputs must have at least two dimensions")
+
+    def axis(tensor):
+        strides = (
+            tensor.stride()
+            if hasattr(tensor, "stride")
+            else tuple(s // tensor.itemsize for s in tensor.strides)
+        )
+        return -2 if strides[-2] == 1 and strides[-1] != 1 else -1
+
+    aa, ba = axis(x1), axis(x2)
+    a_k, b_k = a.shape[-1], b.shape[-2]
+    candidates = ({a_k, 2 * a_k} if a_byte and aa == -1 else {a_k}) & (
+        {b_k, 2 * b_k} if b_byte and ba == -2 else {b_k}
+    )
+    for tensor, kg_axis in ((pertoken, -2), (scale, -3)):
+        if tensor is not None and tensor.ndim >= 3 and tensor.shape[-1] == 2:
+            kg = tensor.shape[kg_axis]
+            candidates = {k for k in candidates if (k + 63) // 64 == kg}
+    if not candidates:
+        raise ValueError("FP4 carrier K axes do not match the MX scale group counts")
+    return aa, ba, max(candidates)
+
+
+# ============================================================================
+# TestSpec class
+# ============================================================================
+
+
+class TorchNpuQuantMatmulTestSpec:
+    """torch_npu.npu_quant_matmul E2E golden。
+
+    参数签名对齐 torch_npu.npu_quant_matmul schema:
+      (x1, x2, scale, *, offset, pertoken_scale, bias,
+       output_dtype, x1_dtype, x2_dtype, pertoken_scale_dtype,
+       scale_dtype, group_sizes, y_scale) -> Tensor
+
+    Golden 按逻辑视图计算；stride 仅用于确定 FP4 字节载体的打包轴。
+    output_dtype 使用 torch ScalarType；x1_dtype/x2_dtype 声明 FP4 载体语义。
+    """
+
+    @staticmethod
+    def golden(
+        x1,
+        x2,
+        scale,
+        *,
+        offset=None,
+        pertoken_scale=None,
+        bias=None,
+        output_dtype=None,
+        x1_dtype=None,
+        x2_dtype=None,
+        pertoken_scale_dtype=None,
+        scale_dtype=None,
+        group_sizes=None,
+        y_scale=None,
+        **kwargs,
+    ):
+        # 1. 方向契约：e2e 通路交付的是逻辑视图值（转置语义已体现在视图数值排布中，
+        #    strides 仅供框架在设备侧做派发）；而 kernel compute 采用「原始数组 +
+        #    transpose 标志」约定，若此处再按 strides 推断标志传入会形成双重转置
+        #    （K 维错位/广播失败）。故计算侧固定按非转置处理，M/N 从逻辑视图形状取。
+        transpose_x1 = False
+        transpose_x2 = False
+
+        # 2. output_dtype → dtype 字符串
+        out_dtype = _output_dtype_to_str(output_dtype)
+
+        # 3. group_sizes → group_size int
+        group_size = _util.pack_group_sizes(group_sizes)
+
+        # 4. 委托 ACLNN _kernel_qbmm（绕过 golden() 的 _out_dtype fallback）
+        # E2E 模式无 out tensor，output dtype 从 output_dtype 参数获取
+        x1_np, x2_np, scale_np, offset_np, pertoken_np, bias_np = _util.to_numpy(
+            x1, x2, scale, offset, pertoken_scale, bias
+        )
+
+        # fp4 uint8 载体解码（x1_dtype/x2_dtype=296），逻辑 M/N 从 scale 获取。
+        # pertoken 约定 (M,G,2)：M 在 -3；scale 约定 (G,N,2)：N 在 -2（低维约定取不到时为 None）
+        if pertoken_np is None or pertoken_np.ndim < 2:
+            m_expect = None
+        elif pertoken_np.ndim >= 3:
+            m_expect = pertoken_np.shape[-3]
+        else:
+            m_expect = pertoken_np.shape[-2]
+        if scale_np is None or scale_np.ndim < 2:
+            n_expect = None
+        elif scale_np.ndim >= 3:
+            n_expect = scale_np.shape[-2]
+        else:
+            n_expect = scale_np.shape[-1]
+
+        packed = _fp4_axes_and_k(
+            x1, x2, x1_np, x2_np, x1_dtype, x2_dtype, pertoken_np, scale_np
+        )
+        if packed is not None:
+            a_axis, b_axis, logical_k = packed
+            x1_np = _decode_fp4_carrier(
+                x1_np, x1_dtype, a_axis, m_expect if a_axis == -2 else logical_k
+            )
+            x2_np = _decode_fp4_carrier(
+                x2_np, x2_dtype, b_axis, n_expect if b_axis == -1 else logical_k
+            )
+
+        deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
+        if u64_offset is not None and offset_np is None:
+            offset_np = u64_offset
+
+        # 从 x1/x2 shape 推断 output shape（用于 determine_quant_mode 的 M/N）
+        if transpose_x1:
+            m = x1_np.shape[-1]
+        else:
+            m = x1_np.shape[-2]
+        if transpose_x2:
+            n = x2_np.shape[-2]
+        else:
+            n = x2_np.shape[-1]
+        out_shapes = ((m, n),) if x1_np.ndim >= 2 else ()
+
+        return _kernel_qbmm(
+            x1_np,
+            x2_np,
+            deq_scale,
+            offset_np,
+            bias_np,
+            pertoken_np,
+            transpose_x1=transpose_x1,
+            transpose_x2=transpose_x2,
+            group_size=group_size,
+            out_dtype=out_dtype,
+            out_shapes=out_shapes,
+            **kwargs,
+        )
+
+    @staticmethod
+    def customize_inputs(
+        x1,
+        x2,
+        scale,
+        *,
+        offset=None,
+        pertoken_scale=None,
+        bias=None,
+        output_dtype=None,
+        x1_dtype=None,
+        x2_dtype=None,
+        pertoken_scale_dtype=None,
+        scale_dtype=None,
+        group_sizes=None,
+        y_scale=None,
+        **kwargs,
+    ):
+        """E2E 模式的 customize_inputs（in-place 修改）。
+
+        与 ACLNN customize_inputs 逻辑一致：
+        1. E8M0 NaN 清洗
+        2. UINT64 scale 合理化重新生成
+
+        注：e2e 路径设备侧由 ttk 依 view 逻辑值做 format cast（NZ 排布由框架生成），
+        无需改写 storage，golden 直接消费 view 值即可。
+        """
+        _customize_inputs_impl(
+            x1, x2, scale, offset, bias, pertoken_scale, **kwargs
+        )
+
+
+# ============================================================================
+# TTK spec registry
+# ============================================================================
+
+
 __spec__ = {
     "quant_batch_matmul_v3": "QuantBatchMatmulV3TestSpec",
+    "aclnnQuantMatmulV3": "AclnnQuantMatmulV3TestSpec",
+    "aclnnQuantMatmulV4": "AclnnQuantMatmulV4TestSpec",
+    "aclnnQuantMatmulWeightNz": "AclnnQuantMatmulWeightNzTestSpec",
+    "torch_npu.npu_quant_matmul": "TorchNpuQuantMatmulTestSpec",
 }
