@@ -16,7 +16,6 @@
 CPU Golden preserves the dtype supplied by TTK Promote (FP32 cases use FP64).
 Native FP16 inputs use FP32 intermediates.
 """
-import numpy as np
 
 __spec__ = {"act_ulq_clamp_min_grad": "ActUlqClampMinGradTestSpec"}
 
@@ -27,12 +26,16 @@ _L0 = {
 
 
 def _compute(y_grad, clamp_min_mask, x_clamped_loss):
-    calc_dtype = np.float32 if y_grad.dtype == np.float16 else y_grad.dtype
-    y = y_grad.astype(calc_dtype, copy=False)
-    mask = clamp_min_mask.astype(calc_dtype, copy=False)
-    loss = x_clamped_loss.astype(calc_dtype, copy=False)
-    value = np.sum(y * (loss + np.abs(mask)), dtype=calc_dtype)
-    return [np.asarray(value, dtype=y_grad.dtype).reshape(1)]
+    import torch
+
+    y = torch.from_numpy(y_grad)
+    out_dtype = y.dtype
+    calc_dtype = torch.float32 if out_dtype == torch.float16 else out_dtype
+    y = y.to(calc_dtype)
+    mask = torch.from_numpy(clamp_min_mask).to(calc_dtype)
+    loss = torch.from_numpy(x_clamped_loss).to(calc_dtype)
+    value = torch.sum(torch.mul(y, torch.add(loss, torch.abs(mask))))
+    return [value.to(out_dtype).numpy().reshape(1)]
 
 
 def act_ulq_clamp_min_grad_golden(y_grad, clamp_min_mask, x_clamped_loss, **kwargs):
