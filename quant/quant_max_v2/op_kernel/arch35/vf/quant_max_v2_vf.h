@@ -16,6 +16,7 @@
 
 #include "kernel_operator.h"
 #include "../quant_max_v2_common.h"
+#include "../../inc/platform.h"
 
 namespace QuantMaxV2 {
 using namespace AscendC;
