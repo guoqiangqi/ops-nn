@@ -73,6 +73,10 @@ static constexpr int64_t kTmpBufCopies = 2; // tmpBuf 主+尾 2 份 fp32
 //   (UB access address overflow)。rUbFactorAlign 仅 blockSize(32B) 对齐不足以覆盖此越界。
 static constexpr int64_t kVlBytes = 256; // VL = 256B（= 64 fp32 lane）
 
+// 跨核 workspace 中每个部分和占用的 FP32 分量数
+static constexpr size_t kFp32PartialFloatCount = 2;
+static constexpr size_t kFp16PartialFloatCount = 1;
+
 // 空 tensor 分类：本算子输出恒 0 维标量 → 仅 EMPTY_R（∃ 轴 size==0）；NORMAL 其余
 enum class EmptyKind { NORMAL = 0, EMPTY_R };
 
@@ -755,7 +759,8 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const Ctx&
             }
         }
         // FP32 carries a high/low pair across cores; FP16 retains one FP32 partial.
-        const size_t partialFloats = ctx.dtype == ge::DT_FLOAT ? 2 : 1;
+        const size_t partialFloats =
+            ctx.dtype == ge::DT_FLOAT ? kFp32PartialFloatCount : kFp16PartialFloatCount;
         usrSize = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float) * partialFloats;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
