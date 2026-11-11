@@ -11,8 +11,10 @@
 # 设置算子定义时支持的芯片架构（ascend950/ascend350 同属 dav_3510，ascend960dt 属 dav_9201，ascend960pr 属 dav_9202）
 set(SUPPORT_NPU_ARCH "dav_3510" "dav_9201" "dav_9202")
 set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35")
+# op_api 复用 index/unique 提供的 UniqueCommon::CanUseUniqueWithCountsAndSortingAicore，
+# 必须显式声明依赖，否则单算子/增量编译时 libcust_opapi.so 会缺失该符号。
 add_all_modules_sources(OPTYPE unique_with_counts_and_sorting ACLNNTYPE aclnn_exclude
-    DEPENDENCIES kth_value unique_consecutive
+    DEPENDENCIES kth_value unique_consecutive unique
     NPU_ARCH ${SUPPORT_NPU_ARCH}
     TILING_DIR ${SUPPORT_TILING_DIR}
     DISABLE_IN_OPP TRUE)
