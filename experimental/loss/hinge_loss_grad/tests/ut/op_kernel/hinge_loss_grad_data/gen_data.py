@@ -22,7 +22,7 @@ import numpy as np
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list)
 
@@ -60,25 +60,36 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     tmp_target = np.random.choice(val_pool, size=size).reshape(shape)
     tmp_grad_output = np.random.choice(val_pool, size=size).reshape(shape)
 
+    # issue 6730: float32 注入紧邻阈值的 margin 边界样本（正/零/负各一个），
+    # target*predict = 1-2^-24 / 1 / 1+2^-23，对应 margin = +2^-24 / 0 / -2^-23，
+    # 用于暴露小正 margin 下门函数的精度衰减
+    if d_type == "float32" and size >= 3:
+        one = np.float32(1.0)
+        edge_predict = [
+            np.nextafter(one, np.float32(0.0)),
+            one,
+            np.nextafter(one, np.float32(2.0)),
+        ]
+        tmp_predict = tmp_predict.astype(np.float32)
+        tmp_target = tmp_target.astype(np.float32)
+        tmp_grad_output = tmp_grad_output.astype(np.float32)
+        tmp_predict.flat[:3] = edge_predict
+        tmp_target.flat[:3] = np.float32(1.0)
+        tmp_grad_output.flat[:3] = np.float32(1.0)
+
     if d_type == "bfloat16":
         # golden 在 float32 下计算
         golden = hinge_loss_grad_golden(
             tmp_predict.astype(np.float32),
             tmp_target.astype(np.float32),
-            tmp_grad_output.astype(np.float32)
+            tmp_grad_output.astype(np.float32),
         )
-        pack_as_bf16(tmp_predict).tofile(
-            "bfloat16_predict_t_hinge_loss_grad.bin"
-        )
-        pack_as_bf16(tmp_target).tofile(
-            "bfloat16_target_t_hinge_loss_grad.bin"
-        )
+        pack_as_bf16(tmp_predict).tofile("bfloat16_predict_t_hinge_loss_grad.bin")
+        pack_as_bf16(tmp_target).tofile("bfloat16_target_t_hinge_loss_grad.bin")
         pack_as_bf16(tmp_grad_output).tofile(
             "bfloat16_grad_output_t_hinge_loss_grad.bin"
         )
-        pack_as_bf16(golden).tofile(
-            "bfloat16_golden_grad_input_t_hinge_loss_grad.bin"
-        )
+        pack_as_bf16(golden).tofile("bfloat16_golden_grad_input_t_hinge_loss_grad.bin")
     else:
         tmp_predict = tmp_predict.astype(np_type)
         tmp_target = tmp_target.astype(np_type)
@@ -86,13 +97,15 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         golden = hinge_loss_grad_golden(
             tmp_predict.astype(np.float32),
             tmp_target.astype(np.float32),
-            tmp_grad_output.astype(np.float32)
+            tmp_grad_output.astype(np.float32),
         )
 
         tmp_predict.tofile(f"{d_type}_predict_t_hinge_loss_grad.bin")
         tmp_target.tofile(f"{d_type}_target_t_hinge_loss_grad.bin")
         tmp_grad_output.tofile(f"{d_type}_grad_output_t_hinge_loss_grad.bin")
-        golden.astype(np_type).tofile(f"{d_type}_golden_grad_input_t_hinge_loss_grad.bin")
+        golden.astype(np_type).tofile(
+            f"{d_type}_golden_grad_input_t_hinge_loss_grad.bin"
+        )
 
 
 if __name__ == "__main__":
