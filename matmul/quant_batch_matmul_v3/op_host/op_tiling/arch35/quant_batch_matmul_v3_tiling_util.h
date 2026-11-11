@@ -87,13 +87,14 @@ public:
     static constexpr uint64_t MAX_GROUP_SIZE = 0xFFFFUL;
     static constexpr uint64_t ACC_BYTES = sizeof(float);
     static constexpr uint64_t UB_BYTES_PER_ELEMENT = 2UL * sizeof(uint16_t) + 2UL * sizeof(float);
-    // FP32-scale route: INT32 group slots replace the FP16 ones; the pair layout stages four slots.
-    static constexpr uint64_t UB_BYTES_PER_ELEMENT_UBDEQUANT = 2UL * sizeof(uint32_t) + 2UL * sizeof(float) +
-                                                               sizeof(uint16_t);
-    static constexpr uint64_t UB_BYTES_PER_ELEMENT_UBDEQUANT_PAIR = 4UL * sizeof(uint32_t) + 2UL * sizeof(float) +
-                                                                    sizeof(uint16_t);
+    // FP32-scale route: two INT32 group slots + FP32 accumulator; the register-fused AIV dequant
+    // keeps the same 14 B/elem total (with the FP16 output) as the FIXPIPE route.
+    static constexpr uint64_t UB_BYTES_PER_ELEMENT_UBDEQUANT = 2UL * sizeof(uint32_t) + sizeof(float);
     // Two staged FP32 scale rows on the AIV (one per pair-reduction group slot).
     static constexpr uint64_t SCALE_FP32_UB_ROWS = 2UL;
+    // Register lane block in FP32 elements (GetVecLen is 256B); each staged scale row is padded
+    // to a full lane block so full-lane tail loads stay in-bounds.
+    static constexpr uint64_t SCALE_FP32_UB_LANE_PAD = 64UL;
     static constexpr uint64_t W4_STREAM_SCALE_ROWS = 2UL;
     static constexpr uint64_t W8_STREAM_SCALE_ROWS = 4UL;
     static constexpr uint64_t MAX_BASE_M = 256UL; // Retained tile-search bound.
