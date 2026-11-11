@@ -47,12 +47,12 @@
 
 | 参数名     | 输入/输出/属性 | 描述                                                         | 数据类型                 | 数据格式 |
 | :--------- | :------------- | :----------------------------------------------------------- | :----------------------- | :------- |
-| grad       | 输入           | 反向传播的梯度输入，对应公式中的grad。                         | FLOAT32、FLOAT16、BF16    | ND       |
-| input      | 输入           | 输入张量，计算梯度的目标，对应公式中的input。                  | FLOAT32、FLOAT16、BF16    | ND       |
-| target     | 输入           | 真实的标签，对应公式中的target。                               | FLOAT32、FLOAT16、BF16    | ND       |
-| y          | 输出           | 计算输出的梯度，对应公式中的y，shape与input相同。              | FLOAT32、FLOAT16、BF16    | ND       |
-| reduction  | 属性           | 指定要应用到输出的缩减方式，默认值为"mean"，支持"none"、"mean"、"sum"、"batchmean"。 | STRING                   | -        |
-| log_target | 属性           | 指定是否对target进行log空间转换，默认值为false。               | BOOL                     | -        |
+| grad       | 输入           | 反向传播的梯度输入，对应公式中的grad。                         | BFLOAT16、FLOAT16、FLOAT32    | ND       |
+| input      | 输入           | 输入张量，计算梯度的目标，对应公式中的input。                  | BFLOAT16、FLOAT16、FLOAT32    | ND       |
+| target     | 输入           | 真实的标签，对应公式中的target。                               | BFLOAT16、FLOAT16、FLOAT32    | ND       |
+| y          | 输出           | 计算输出的梯度，对应公式中的y，shape与input相同。              | BFLOAT16、FLOAT16、FLOAT32    | ND       |
+| reduction  | 可选属性       | 指定要应用到输出的缩减方式，默认值为"mean"，支持"none"、"mean"、"sum"、"batchmean"。 | STRING                   | -        |
+| log_target | 可选属性       | 指定是否对target进行log空间转换，默认值为false。               | BOOL                     | -        |
 
 ## 约束说明
 
@@ -68,3 +68,4 @@
 | :-------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
 | aclnn API | [test_aclnn_kl_div_loss_grad.cpp](examples/test_aclnn_kl_div_loss_grad.cpp) | 通过[aclnnKlDivBackward](docs/aclnnKlDivBackward.md)接口方式调用KlDivLossGrad算子。 |
 | GE图模式  | -                                                            | 通过[算子IR](op_graph/kl_div_loss_grad_proto.h)构图方式调用KlDivLossGrad算子。 |
+

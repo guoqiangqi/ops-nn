@@ -47,12 +47,12 @@
 
 | Parameter  | Input/Output/Attribute | Description                                                  | Data Type                | Format |
 | :--------- | :--------------------- | :----------------------------------------------------------- | :----------------------- | :----- |
-| grad       | Input                  | Gradient input of the backward propagation, corresponding to `grad` in the formula. | FLOAT32, FLOAT16, BF16   | ND     |
-| input      | Input                  | Input tensor, the target for which the gradient is computed, corresponding to `input` in the formula. | FLOAT32, FLOAT16, BF16   | ND     |
-| target     | Input                  | Ground-truth label, corresponding to `target` in the formula. | FLOAT32, FLOAT16, BF16   | ND     |
-| y          | Output                 | Computed output gradient, corresponding to `y` in the formula. Its shape is the same as that of `input`. | FLOAT32, FLOAT16, BF16   | ND     |
-| reduction  | Attribute              | Specifies the reduction to be applied to the output. The default value is "mean". Supports "none", "mean", "sum", and "batchmean". | STRING                   | -      |
-| log_target | Attribute              | Specifies whether to convert `target` to log space. The default value is false. | BOOL                     | -      |
+| grad       | Input                  | Gradient input of the backward propagation, corresponding to `grad` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| input      | Input                  | Input tensor, the target for which the gradient is computed, corresponding to `input` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| target     | Input                  | Ground-truth label, corresponding to `target` in the formula. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| y          | Output                 | Computed output gradient, corresponding to `y` in the formula. Its shape is the same as that of `input`. | BFLOAT16, FLOAT16, FLOAT32   | ND     |
+| reduction  | Optional attribute     | Specifies the reduction to be applied to the output. The default value is "mean". Supports "none", "mean", "sum", and "batchmean". | STRING                   | -      |
+| log_target | Optional attribute     | Specifies whether to convert `target` to log space. The default value is false. | BOOL                     | -      |
 
 ## Constraints
 
@@ -68,3 +68,4 @@
 | :------------- | :---------------------------------------------------------- | :----------------------------------------------------------- |
 | aclnn API      | [test_aclnn_kl_div_loss_grad.cpp](examples/test_aclnn_kl_div_loss_grad.cpp) | Calls the KlDivLossGrad operator through the [aclnnKlDivBackward](docs/aclnnKlDivBackward.md) interface. |
 | GE graph mode  | -                                                           | Calls the KlDivLossGrad operator by composing the graph through the [operator IR](op_graph/kl_div_loss_grad_proto.h). |
+
