@@ -504,8 +504,12 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeGroups()
     auto platformInfo = context_->GetPlatformInfo();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     const auto& platform = platform_ascendc::PlatformAscendC(platformInfo);
-    OP_TILING_CHECK(platform.GetSocVersion() != platform_ascendc::SocVersion::ASCEND950,
-                    OP_LOGE(inputParams_.opName, "Grouped RotateQuant is only supported on Ascend950."),
+    OP_TILING_CHECK(
+        platform.GetSocVersion() != platform_ascendc::SocVersion::ASCEND950 && !IsDav920Series(compileInfo_.npuArch),
+        OP_LOGE(inputParams_.opName, "Grouped RotateQuant is only supported on Ascend950, DAV_9201 and DAV_9202."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(inputParams_.yDtype == Ops::NN::DT_HIFLOAT4,
+                    OP_LOGE(inputParams_.opName, "Grouped RotateQuant requires MX FP4/FP8 output."),
                     return ge::GRAPH_FAILED);
     auto groups = context_->GetOptionalInputShape(GROUP_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, groups);

@@ -1088,7 +1088,7 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     map<string, string> intrinsics;
     map<string, string> soc_version;
     GetPlatFormInfosDavAware(test_params.compile_info, soc_infos, aicore_spec, intrinsics, soc_version);
-    // Use the real core ratio and architecture so rejection reaches the group guard.
+    // Match each platform's architecture and MIX core ratio.
     soc_version["NpuArch"] = isDav920Series ? (socVersion == "Ascend960DT" ? "9201" : "9202") : "3510";
     soc_version["Short_SoC_version"] = socVersion;
 
@@ -1179,7 +1179,7 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         ASSERT_NE(workspaceSizes, nullptr);
         EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES);
         EXPECT_EQ(data->ubStageCount, expectedUbStages);
-        EXPECT_EQ(data->aivNumRatio, 2);
+        EXPECT_EQ(data->aivNumRatio, isDav920Series ? 1 : 2);
         EXPECT_EQ(data->groupNum, groupNum);
         EXPECT_EQ(data->groupListType, groupType);
         EXPECT_EQ(data->B, rotSlices != 0 ? ratio : 1);
@@ -1245,35 +1245,37 @@ TEST(RotateQuantGroupedTiling, TensorApiWorkspaceAndResourceBoundaries)
         bool succeeds;
         uint32_t stages;
     };
-    for (int64_t k : {32, 64, 128, 256}) {
-        for (bool multiRot : {false, true}) {
-            const int64_t slices = multiRot ? 3 : 0;
-            const ResourceBoundary ubBoundaries[] = {
-                {"UB_SIZE", 53248, true, 1},
-                {"UB_SIZE", 53247, false, 0},
-                {"UB_SIZE", 106496, true, 2},
-                {"UB_SIZE", 106495, true, 1},
-            };
-            for (const auto& boundary : ubBoundaries) {
-                CheckGroupedTiling(7, 7, 1, ge::DT_INT64, boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED,
-                                   false, "Ascend950", k, slices, 3, {{boundary.name, boundary.bytes}}, 29,
-                                   boundary.stages, 16);
-            }
-            // Large groups keep the capacity-limited tile and launch all Cube cores.
-            CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", k, slices, 3, {}, 32769, 2,
-                               16384 / k);
-            if (k != 128) {
-                continue;
-            }
-            const ResourceBoundary cubeBoundaries[] = {
-                {"L1_SIZE", 73728, true, 2},  {"L1_SIZE", 73727, false, 0},  {"L0A_SIZE", 8192, true, 2},
-                {"L0A_SIZE", 8191, false, 0}, {"L0B_SIZE", 8192, true, 2},   {"L0B_SIZE", 8191, false, 0},
-                {"L0C_SIZE", 16384, true, 2}, {"L0C_SIZE", 16383, false, 0},
-            };
-            for (const auto& boundary : cubeBoundaries) {
-                CheckGroupedTiling(7, 7, 1, ge::DT_INT64, boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED,
-                                   false, "Ascend950", k, slices, 3, {{boundary.name, boundary.bytes}}, 29,
-                                   boundary.stages, 16);
+    for (const char* soc : {"Ascend950", "Ascend960DT", "Ascend960PR"}) {
+        for (int64_t k : {32, 64, 128, 256}) {
+            for (bool multiRot : {false, true}) {
+                const int64_t slices = multiRot ? 3 : 0;
+                const ResourceBoundary ubBoundaries[] = {
+                    {"UB_SIZE", 53248, true, 1},
+                    {"UB_SIZE", 53247, false, 0},
+                    {"UB_SIZE", 106496, true, 2},
+                    {"UB_SIZE", 106495, true, 1},
+                };
+                for (const auto& boundary : ubBoundaries) {
+                    CheckGroupedTiling(7, 7, 1, ge::DT_INT64, boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED,
+                                       false, soc, k, slices, 3, {{boundary.name, boundary.bytes}}, 29, boundary.stages,
+                                       16);
+                }
+                // Large groups keep the capacity-limited tile and launch all Cube cores.
+                CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, soc, k, slices, 3, {}, 32769, 2,
+                                   16384 / k);
+                if (k != 128) {
+                    continue;
+                }
+                const ResourceBoundary cubeBoundaries[] = {
+                    {"L1_SIZE", 73728, true, 2},  {"L1_SIZE", 73727, false, 0},  {"L0A_SIZE", 8192, true, 2},
+                    {"L0A_SIZE", 8191, false, 0}, {"L0B_SIZE", 8192, true, 2},   {"L0B_SIZE", 8191, false, 0},
+                    {"L0C_SIZE", 16384, true, 2}, {"L0C_SIZE", 16383, false, 0},
+                };
+                for (const auto& boundary : cubeBoundaries) {
+                    CheckGroupedTiling(7, 7, 1, ge::DT_INT64, boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED,
+                                       false, soc, k, slices, 3, {{boundary.name, boundary.bytes}}, 29, boundary.stages,
+                                       16);
+                }
             }
         }
     }
@@ -1282,7 +1284,9 @@ TEST(RotateQuantGroupedTiling, TensorApiWorkspaceAndResourceBoundaries)
 TEST(RotateQuantGroupedTiling, StageCapacityDoesNotRequireExactGroupTaskCount)
 {
     // Even this one-row case keeps the capacity-selected pipeline and full-core launch.
-    CheckGroupedTiling(1, 1, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", 32, 0, 1, {}, 1, 2, 16);
+    for (const char* soc : {"Ascend950", "Ascend960DT", "Ascend960PR"}) {
+        CheckGroupedTiling(1, 1, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, soc, 32, 0, 1, {}, 1, 2, 16);
+    }
 }
 
 TEST(RotateQuantGroupedTiling, HostShapeBoundsKeepDeviceOffsetsWithinInt64)
@@ -1307,11 +1311,20 @@ TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
     CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350");
 }
 
-TEST(RotateQuantGroupedTiling, RejectDav920SeriesWithMatchingCoreRatio)
+TEST(RotateQuantGroupedTiling, Dav920SeriesUsesSingleAiv)
 {
     for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
-        CheckGroupedTiling(7, 7, 0, ge::DT_INT64, ge::GRAPH_FAILED, false, soc);
-        CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, soc, 64, 3);
+        for (int64_t k : {32, 64, 128, 256}) {
+            for (int64_t type : {0, 1}) {
+                CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, true, soc, k);
+                CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, false, soc, k, 3);
+                CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, false, soc, k, 1, 1);
+            }
+        }
+        CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, soc);
+        CheckGroupedTiling(7, 3, 0, ge::DT_INT64, ge::GRAPH_FAILED, false, soc);
+        CheckGroupedTiling(7, 7, 2, ge::DT_INT64, ge::GRAPH_FAILED, false, soc);
+        CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, soc, 512);
     }
 }
 
