@@ -156,7 +156,9 @@ aclnnStatus aclnnFatreluMul(
     </tr>
   </tbody>
   </table>
-
+<!-- npu="A3,910b" id7 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：最后一维值不大于1024，其他维度的乘积不大于200000。
+<!-- end id7 -->
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
