@@ -94,3 +94,39 @@ TEST_F(EmbeddingBagProtoTest, infer_dtype_test)
         EXPECT_EQ(context->GetOutputDataType(0), outputRef1);
     }
 }
+
+TEST_F(EmbeddingBagProtoTest, optional_offsets_for_2d_indices)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optionalInfo.soc_version = "Ascend950PR_9589";
+    fe::PlatformInfoManager::Instance().platform_info_map_[optionalInfo.soc_version] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+    auto inferShape = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingBag")->infer_shape;
+    for (const auto& mode : {"sum", "mean", "max"}) {
+        for (bool includeLastOffset : {false, true}) {
+            gert::Shape weight = {10, 4};
+            gert::Shape indices = {2, 3};
+            gert::Shape sampleWeights = {2, 3};
+            auto holder = gert::InferShapeContextFaker()
+                              .NodeIoNum(3, 4)
+                              .IrInstanceNum({1, 1, 0, 1}, {1, 1, 1, 1})
+                              .InputShapes({&weight, &indices, &sampleWeights})
+                              .NodeAttrs(
+                                  {{"mode", Ops::NN::AnyValue::CreateFrom<std::string>(mode)},
+                                   {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                   {"sparse", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                   {"include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(includeLastOffset)},
+                                   {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
+                              .Build();
+            auto context = holder.GetContext<gert::InferShapeContext>();
+            ASSERT_EQ(context->GetOptionalInputShape(2), nullptr);
+            ASSERT_EQ(inferShape(context), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({2, 4}));
+            EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({6}));
+            EXPECT_EQ(*context->GetOutputShape(2), gert::Shape({2}));
+            EXPECT_EQ(*context->GetOutputShape(3), std::string(mode) == "max" ? gert::Shape({2, 4}) : gert::Shape({0}));
+        }
+    }
+}
