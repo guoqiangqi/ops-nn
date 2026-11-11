@@ -19,11 +19,11 @@
 #include "error_util.h"
 #include "tiling/platform/platform_ascendc.h"
 
-namespace optiling {
-
 using AscendC::BLOCK_CUBE;
 using AscendC::ONE_BLK_SIZE;
 using matmul_tiling::MatrixTraverse;
+
+namespace optiling {
 
 constexpr uint64_t BASIC_BLOCK = 512UL;
 
