@@ -93,15 +93,14 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
 // Dense ND axes can share one DMA loop when every tensor has the same
 // broadcast role on both axes. This also flattens every no-broadcast shape.
 static void CoalesceDimensions(std::vector<int64_t>& shape, std::vector<std::vector<int64_t>>& inputs,
-                                std::vector<std::vector<int64_t>>& outputs)
+                               std::vector<std::vector<int64_t>>& outputs)
 {
     if (shape.size() < 2) {
         return;
     }
     auto sameBroadcastRole = [](const std::vector<std::vector<int64_t>>& tensors, size_t left, size_t right) {
-        return std::all_of(tensors.begin(), tensors.end(), [=](const auto& tensor) {
-            return (tensor[left] == 1) == (tensor[right] == 1);
-        });
+        return std::all_of(tensors.begin(), tensors.end(),
+                           [=](const auto& tensor) { return (tensor[left] == 1) == (tensor[right] == 1); });
     };
     size_t last = 0;
     for (size_t axis = 1; axis < shape.size(); ++axis) {

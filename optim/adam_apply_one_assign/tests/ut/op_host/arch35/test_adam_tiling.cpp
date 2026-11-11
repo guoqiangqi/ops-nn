@@ -215,9 +215,8 @@ TEST_F(AdamTilingTest, case10_through) {
 */
 
 namespace {
-void CheckNormalizedShape(const std::vector<std::vector<int64_t>>& inputDims,
-                          const std::vector<int64_t>& expectedShape, ge::DataType dtype,
-                          const std::vector<std::vector<int64_t>>& expectedInputs = {})
+void CheckNormalizedShape(const std::vector<std::vector<int64_t>>& inputDims, const std::vector<int64_t>& expectedShape,
+                          ge::DataType dtype, const std::vector<std::vector<int64_t>>& expectedInputs = {})
 {
     auto implementation = gert::OpImplRegistry::GetInstance().GetOpImpl("AdamApplyOneAssign");
     ASSERT_NE(implementation, nullptr);
@@ -422,6 +421,6 @@ TEST_F(AdamTilingTest, alternating_broadcast_roles_preserve_rank_eight)
 TEST_F(AdamTilingTest, singleton_axes_and_full_issue59_shape_coalesce)
 {
     CheckNormalizedShape(std::vector<std::vector<int64_t>>(10, {1, 2, 1, 3, 1, 5, 1, 7}), {210}, ge::DT_FLOAT);
-    CheckNormalizedShape(std::vector<std::vector<int64_t>>(10, {2, 2, 351971, 2, 2, 2, 2, 2}),
-                         {45052288}, ge::DT_FLOAT16);
+    CheckNormalizedShape(std::vector<std::vector<int64_t>>(10, {2, 2, 351971, 2, 2, 2, 2, 2}), {45052288},
+                         ge::DT_FLOAT16);
 }
