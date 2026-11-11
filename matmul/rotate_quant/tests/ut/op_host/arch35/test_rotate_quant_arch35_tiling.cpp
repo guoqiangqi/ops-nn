@@ -48,6 +48,8 @@ static void GetPlatFormInfosDavAware(const string& compileInfo, map<string, stri
         socVersion["NpuArch"] = "9202";
     }
 }
+constexpr size_t ROTATE_QUANT_SYS_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
+constexpr size_t ROTATE_QUANT_HIF4_WORKSPACE_BYTES = 75008;
 
 struct RotateQuantArch35Data {
     string case_name;
@@ -72,6 +74,8 @@ struct RotateQuantArch35Data {
     uint32_t expectedAivRatio{2};
     uint32_t expectedML1{0};
     uint32_t expectedTailML1{0};
+    uint32_t expectedUbStageCount{0};
+    uint32_t expectedBlockDim{32};
 };
 
 class TilingRotateQuantArch35 : public ::testing::TestWithParam<RotateQuantArch35Data> {
@@ -168,13 +172,27 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
         if (test_params.expectedML1 != 0) {
             EXPECT_EQ(data->mL1, test_params.expectedML1);
             EXPECT_EQ(data->tailML1, test_params.expectedTailML1);
-            EXPECT_EQ(tiling_context->GetBlockDim(), 32);
+            EXPECT_EQ(tiling_context->GetBlockDim(), test_params.expectedBlockDim);
         }
-        if (data->aivNumRatio == 2) {
-            EXPECT_LE(data->mL1 * data->K, 16384);
+        if (test_params.expectedUbStageCount != 0) {
+            EXPECT_EQ(data->ubStageCount, test_params.expectedUbStageCount) << test_params.case_name;
         }
-        const uint32_t l0Buffers = data->aivNumRatio == 1 ? 1 : 2;
-        EXPECT_LE(data->baseK * data->baseN * 2, 65536 / l0Buffers);
+        const bool hif4 = test_params.yDataType == Ops::NN::DT_HIFLOAT4;
+        auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
+        ASSERT_NE(workspaceSizes, nullptr);
+        EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES);
+        EXPECT_LE(data->mL1 * data->K, 16384);
+        const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
+        const uint64_t rotationBytes = static_cast<uint64_t>(data->K) * data->K * 2;
+        EXPECT_LE(2 * (alignedM * data->K * 2 + rotationBytes), stoull(aicore_spec.at("l1_size")));
+        EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
+        EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
+        EXPECT_GE(data->ubStageCount, 1);
+        EXPECT_LE(data->ubStageCount, 2);
+        const uint64_t ubWorkspace = hif4 ? ROTATE_QUANT_HIF4_WORKSPACE_BYTES :
+                                            52736UL + static_cast<uint64_t>(data->mL1) * 32;
+        EXPECT_LE(data->ubStageCount * ubWorkspace, stoull(aicore_spec.at("ub_size")));
+        EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2, stoull(aicore_spec.at("l0_b_size")) / 2);
         if (data->K == 256) {
             EXPECT_EQ(data->baseK, 64);
             EXPECT_LE(data->mL1, 64);
@@ -210,7 +228,7 @@ static const string COMPILE_INFO_DAV_3510_BAD_RATIO = R"({
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";
 
-// Exercise the retained 1:1 CMCT route alongside the Ascend950 Blaze cases.
+// Exercise the common 1:1 Tensor API route for MX and HiFloat4 outputs.
 static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, bool multiRot,
                                                   uint32_t vectorCores = 32)
 {
@@ -763,7 +781,7 @@ static vector<RotateQuantArch35Data> MakeEffectiveMOverflowCases()
             data.scale_shape = {{boundary.m, scalePairs, 2}, {boundary.m, scalePairs, 2}};
             data.expect_status = boundary.status;
             if (boundary.status == ge::GRAPH_SUCCESS) {
-                data.expectedML1 = isDav920Series ? 1024 : 512;
+                data.expectedML1 = 512;
                 data.expectedTailML1 = data.expectedML1 - boundary.tailOffset;
             }
             cases.push_back(data);
@@ -806,6 +824,11 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
                                                         gert::StorageShape{{k, k}, {k, k}};
                             const int64_t scaleLastDim = hif4 ? 1 : 2;
                             data.scale_shape = {{m, (n + 63) / 64, scaleLastDim}, {m, (n + 63) / 64, scaleLastDim}};
+                            if (hif4 && m == 32769) {
+                                data.expectedML1 = 16384 / k;
+                                data.expectedTailML1 = 3;
+                                data.expectedUbStageCount = 2;
+                            }
                             cases.push_back(data);
                         }
                     }
@@ -847,9 +870,185 @@ static const auto dav920SeriesRegressionCases = MakeDav920SeriesRegressionCases(
 INSTANTIATE_TEST_SUITE_P(RotateQuantDav920SeriesRegressionCases, TilingRotateQuantArch35,
                          testing::ValuesIn(dav920SeriesRegressionCases));
 
+static vector<RotateQuantArch35Data> MakeMxResourceBoundaryCases()
+{
+    struct ResourceBoundary {
+        const char* resource;
+        uint64_t bytes;
+        bool succeeds;
+        bool minimumRows;
+    };
+    const ResourceBoundary boundaries[] = {
+        {"UB_SIZE", 53248, true, true},    {"UB_SIZE", 53247, false, false}, {"L1_SIZE", 73728, true, true},
+        {"L1_SIZE", 73727, false, false},  {"L0A_SIZE", 8192, true, true},   {"L0A_SIZE", 8191, false, false},
+        {"L0B_SIZE", 8192, true, false},   {"L0B_SIZE", 8191, false, false}, {"L0C_SIZE", 16384, true, true},
+        {"L0C_SIZE", 16383, false, false},
+    };
+    vector<RotateQuantArch35Data> cases;
+    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        for (const auto& boundary : boundaries) {
+            auto data = MakeDav920SeriesCase(soc, false, false);
+            data.case_name += "_" + string(boundary.resource) + "_" + to_string(boundary.bytes);
+            const string key = "\"" + string(boundary.resource) + "\": ";
+            const size_t begin = data.compile_info.find(key) + key.size();
+            const size_t end = data.compile_info.find_first_of(",}", begin);
+            data.compile_info.replace(begin, end - begin, to_string(boundary.bytes));
+            data.expect_status = boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+            if (boundary.minimumRows) {
+                data.expectedML1 = 16;
+                data.expectedTailML1 = 3;
+            }
+            if (string(boundary.resource) == "UB_SIZE" && boundary.succeeds) {
+                data.expectedUbStageCount = 1;
+            }
+            cases.push_back(data);
+        }
+    }
+    return cases;
+}
+
+static const auto mxResourceBoundaryCases = MakeMxResourceBoundaryCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantMxResourceBoundaryCases, TilingRotateQuantArch35,
+                         testing::ValuesIn(mxResourceBoundaryCases));
+
+static vector<RotateQuantArch35Data> MakeMxWorkspacePipelineCases()
+{
+    vector<RotateQuantArch35Data> cases;
+    for (const char* soc : {"Ascend950", "Ascend960DT", "Ascend960PR"}) {
+        for (int64_t k : {32, 64, 128, 256}) {
+            const uint32_t rows = 16384 / k;
+            for (bool multiRot : {false, true}) {
+                auto data = MakeDav920SeriesCase(soc, false, multiRot);
+                if (string(soc) == "Ascend950") {
+                    data.compile_info = COMPILE_INFO_950;
+                    data.expectedAivRatio = 2;
+                }
+                data.case_name = string(soc) + (multiRot ? "_mx_multi_pipeline" : "_mx_shared_pipeline") + "_k" +
+                                 to_string(k);
+                // Shared: 33 tiles. Independent rotations: 11 M tiles * 3 rotations, not ceil(3*M/rows).
+                const int64_t m = (multiRot ? 10 : 32) * rows + 1;
+                const int64_t n = (multiRot ? 3 : 1) * k;
+                data.x_shape = {{m, n}, {m, n}};
+                data.y_shape = data.x_shape;
+                data.rot_shape = multiRot ? gert::StorageShape{{3, k, k}, {3, k, k}} :
+                                            gert::StorageShape{{k, k}, {k, k}};
+                data.scale_shape = {{m, (n + 63) / 64, 2}, {m, (n + 63) / 64, 2}};
+                data.expectedML1 = rows;
+                data.expectedTailML1 = 1;
+                data.expectedUbStageCount = 2;
+                cases.push_back(data);
+
+                if (k != 32) {
+                    continue;
+                }
+                const uint64_t twoWorkspaces = 2 * (52736UL + rows * 32UL);
+                for (uint64_t ubBytes : {twoWorkspaces, twoWorkspaces - 1}) {
+                    auto boundary = data;
+                    boundary.case_name += "_ub" + to_string(ubBytes);
+                    const string key = "\"UB_SIZE\": ";
+                    const size_t begin = boundary.compile_info.find(key) + key.size();
+                    const size_t end = boundary.compile_info.find_first_of(",}", begin);
+                    boundary.compile_info.replace(begin, end - begin, to_string(ubBytes));
+                    boundary.expectedUbStageCount = ubBytes == twoWorkspaces ? 2 : 1;
+                    // One byte below the double-workspace boundary must keep the same 512-row tile.
+                    cases.push_back(boundary);
+                }
+
+                auto oneWave = data;
+                oneWave.case_name += "_one_wave";
+                oneWave.x_shape = {{m - 1, n}, {m - 1, n}};
+                oneWave.y_shape = oneWave.x_shape;
+                oneWave.scale_shape = {{m - 1, (n + 63) / 64, 2}, {m - 1, (n + 63) / 64, 2}};
+                oneWave.expectedTailML1 = rows;
+                oneWave.expectedUbStageCount = 1;
+                oneWave.expectedBlockDim = multiRot ? 30 : 32;
+                cases.push_back(oneWave);
+            }
+        }
+    }
+    return cases;
+}
+
+static const auto mxWorkspacePipelineCases = MakeMxWorkspacePipelineCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantMxWorkspacePipelineCases, TilingRotateQuantArch35,
+                         testing::ValuesIn(mxWorkspacePipelineCases));
+
+static vector<RotateQuantArch35Data> MakeHif4TensorApiResourceCases()
+{
+    struct ResourceBoundary {
+        const char* resource;
+        uint64_t bytes;
+        bool succeeds;
+        bool minimumRows;
+        uint32_t stages;
+    };
+    vector<RotateQuantArch35Data> cases;
+    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        for (int64_t k : {64, 128}) {
+            const uint32_t rows = 16384 / k;
+            auto data = MakeDav920SeriesCase(soc, true, false);
+            data.case_name = string(soc) + "_hif4_tensor_api_k" + to_string(k);
+            const int64_t m = 32 * rows + 1;
+            data.x_shape = {{m, k}, {m, k}};
+            data.y_shape = data.x_shape;
+            data.rot_shape = {{k, k}, {k, k}};
+            data.scale_shape = {{m, k / 64, 1}, {m, k / 64, 1}};
+            data.expectedML1 = rows;
+            data.expectedTailML1 = 1;
+            data.expectedUbStageCount = 2;
+            cases.push_back(data);
+
+            const ResourceBoundary boundaries[] = {
+                {"UB_SIZE", ROTATE_QUANT_HIF4_WORKSPACE_BYTES, true, false, 1},
+                {"UB_SIZE", ROTATE_QUANT_HIF4_WORKSPACE_BYTES - 1, false, false, 0},
+                {"UB_SIZE", 2 * ROTATE_QUANT_HIF4_WORKSPACE_BYTES, true, false, 2},
+                {"UB_SIZE", 2 * ROTATE_QUANT_HIF4_WORKSPACE_BYTES - 1, true, false, 1},
+                {"L1_SIZE", static_cast<uint64_t>(4 * k * k + 4 * 16 * k), true, true, 2},
+                {"L1_SIZE", static_cast<uint64_t>(4 * k * k + 4 * 16 * k - 1), false, false, 0},
+                {"L0A_SIZE", static_cast<uint64_t>(4 * 16 * k), true, true, 2},
+                {"L0A_SIZE", static_cast<uint64_t>(4 * 16 * k - 1), false, false, 0},
+                {"L0B_SIZE", static_cast<uint64_t>(4 * 16 * k), true, false, 2},
+                {"L0B_SIZE", static_cast<uint64_t>(4 * 16 * k - 1), false, false, 0},
+                {"L0C_SIZE", static_cast<uint64_t>(8 * 16 * k), true, true, 2},
+                {"L0C_SIZE", static_cast<uint64_t>(8 * 16 * k - 1), false, false, 0},
+            };
+            for (const auto& resource : boundaries) {
+                auto boundary = data;
+                boundary.case_name += "_" + string(resource.resource) + "_" + to_string(resource.bytes);
+                const string key = "\"" + string(resource.resource) + "\": ";
+                const size_t begin = boundary.compile_info.find(key) + key.size();
+                const size_t end = boundary.compile_info.find_first_of(",}", begin);
+                boundary.compile_info.replace(begin, end - begin, to_string(resource.bytes));
+                boundary.expect_status = resource.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+                boundary.expectedUbStageCount = resource.stages;
+                if (resource.minimumRows) {
+                    boundary.expectedML1 = 16;
+                }
+                cases.push_back(boundary);
+            }
+
+            auto oneWave = data;
+            oneWave.case_name += "_one_wave";
+            oneWave.x_shape = {{m - 1, k}, {m - 1, k}};
+            oneWave.y_shape = oneWave.x_shape;
+            oneWave.scale_shape = {{m - 1, k / 64, 1}, {m - 1, k / 64, 1}};
+            oneWave.expectedTailML1 = rows;
+            oneWave.expectedUbStageCount = 1;
+            cases.push_back(oneWave);
+        }
+    }
+    return cases;
+}
+
+static const auto hif4TensorApiResourceCases = MakeHif4TensorApiResourceCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantHif4TensorApiResourceCases, TilingRotateQuantArch35,
+                         testing::ValuesIn(hif4TensorApiResourceCases));
+
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType, ge::DataType groupDtype,
                                ge::graphStatus expected, bool hasAlpha = true, const string& socVersion = "Ascend950",
-                               int64_t k = 32, int64_t rotSlices = 0, int64_t ratio = 3)
+                               int64_t k = 32, int64_t rotSlices = 0, int64_t ratio = 3,
+                               const map<string, uint64_t>& resources = map<string, uint64_t>(), int64_t m = 29,
+                               uint32_t expectedUbStages = 2, uint32_t expectedML1 = 0)
 {
     RotateQuantArch35Data test_params;
     test_params.compile_info = COMPILE_INFO_DAV_3510;
@@ -866,14 +1065,20 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         test_params.compile_info.replace(test_params.compile_info.find(oldCores), oldCores.size(),
                                          "\"vector_core_cnt\": 32");
     }
+    for (const auto& resource : resources) {
+        const string key = "\"" + resource.first + "\": ";
+        const size_t begin = test_params.compile_info.find(key) + key.size();
+        const size_t end = test_params.compile_info.find_first_of(",}", begin);
+        test_params.compile_info.replace(begin, end - begin, to_string(resource.second));
+    }
     const int64_t n = ratio * k;
-    test_params.x_shape = gert::StorageShape({29, n}, {29, n});
+    test_params.x_shape = gert::StorageShape({m, n}, {m, n});
     test_params.rot_shape = gert::StorageShape({rotNum, k, k}, {rotNum, k, k});
     if (rotSlices != 0) {
         test_params.rot_shape = gert::StorageShape({rotNum, rotSlices, k, k}, {rotNum, rotSlices, k, k});
     }
-    test_params.y_shape = gert::StorageShape({29, n}, {29, n});
-    test_params.scale_shape = gert::StorageShape({29, (n + 63) / 64, 2}, {29, (n + 63) / 64, 2});
+    test_params.y_shape = gert::StorageShape({m, n}, {m, n});
+    test_params.scale_shape = gert::StorageShape({m, (n + 63) / 64, 2}, {m, (n + 63) / 64, 2});
     test_params.expect_status = expected;
     gert::StorageShape alpha_shape = {{1}, {1}};
     gert::StorageShape group_shape = {{groupNum}, {groupNum}};
@@ -970,16 +1175,41 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         auto data = reinterpret_cast<const RotateQuantAptOpt::RotateQuantAptTilingData*>(
             tiling_context->GetRawTilingData()->GetData());
         EXPECT_EQ(data->groupMode, 1);
+        auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
+        ASSERT_NE(workspaceSizes, nullptr);
+        EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES);
+        EXPECT_EQ(data->ubStageCount, expectedUbStages);
+        EXPECT_EQ(data->aivNumRatio, 2);
         EXPECT_EQ(data->groupNum, groupNum);
         EXPECT_EQ(data->groupListType, groupType);
         EXPECT_EQ(data->B, rotSlices != 0 ? ratio : 1);
         EXPECT_EQ(data->hasAlpha, hasAlpha);
         EXPECT_EQ(data->nKRatio, ratio);
         EXPECT_GT(data->mL1, 0);
+        if (expectedML1 != 0) {
+            EXPECT_EQ(data->mL1, expectedML1);
+        }
         EXPECT_LE(data->mL1 * data->K, 16384);
-        EXPECT_LE(data->baseK * data->baseN * 2, 65536 / 2);
+        EXPECT_LE(data->mL1, data->baseM);
+        EXPECT_EQ(data->nL1, data->K);
+        EXPECT_EQ(data->kL1, data->K);
+        EXPECT_EQ(data->baseN, data->K);
+        EXPECT_GT(data->baseK, 0);
+        EXPECT_LE(data->baseK, data->K);
+        EXPECT_EQ(data->baseK % 16, 0);
+        const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
+        const uint64_t alignedBaseM = (data->baseM + 15UL) / 16 * 16;
+        EXPECT_LE(2 * (alignedM * data->K * 2 + static_cast<uint64_t>(data->K) * data->K * 2),
+                  stoull(aicore_spec.at("l1_size")));
+        EXPECT_LE(2 * alignedBaseM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
+        EXPECT_LE(2 * alignedBaseM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
+        EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2, stoull(aicore_spec.at("l0_b_size")) / 2);
+        EXPECT_LE(data->ubStageCount * (52736UL + static_cast<uint64_t>(data->mL1) * 32),
+                  stoull(aicore_spec.at("ub_size")));
         if (k == 256) {
-            EXPECT_EQ(data->baseK, 64);
+            if (resources.count("L0B_SIZE") == 0) {
+                EXPECT_EQ(data->baseK, 64);
+            }
             EXPECT_LE(data->mL1, 64);
         }
         EXPECT_EQ(tiling_context->GetBlockDim(), 32);
@@ -1003,6 +1233,71 @@ TEST(RotateQuantGroupedTiling, MissingAlphaDoesNotAliasGroupList)
     for (int64_t groupNum : {1, 7, 1024}) {
         for (int64_t groupType : {0, 1}) {
             CheckGroupedTiling(groupNum, groupNum, groupType, ge::DT_INT64, ge::GRAPH_SUCCESS, false);
+        }
+    }
+}
+
+TEST(RotateQuantGroupedTiling, TensorApiWorkspaceAndResourceBoundaries)
+{
+    struct ResourceBoundary {
+        const char* name;
+        uint64_t bytes;
+        bool succeeds;
+        uint32_t stages;
+    };
+    for (int64_t k : {32, 64, 128, 256}) {
+        for (bool multiRot : {false, true}) {
+            const int64_t slices = multiRot ? 3 : 0;
+            const ResourceBoundary ubBoundaries[] = {
+                {"UB_SIZE", 53248, true, 1},
+                {"UB_SIZE", 53247, false, 0},
+                {"UB_SIZE", 106496, true, 2},
+                {"UB_SIZE", 106495, true, 1},
+            };
+            for (const auto& boundary : ubBoundaries) {
+                CheckGroupedTiling(7, 7, 1, ge::DT_INT64, boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED,
+                                   false, "Ascend950", k, slices, 3, {{boundary.name, boundary.bytes}}, 29,
+                                   boundary.stages, 16);
+            }
+            // Large groups keep the capacity-limited tile and launch all Cube cores.
+            CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", k, slices, 3, {}, 32769, 2,
+                               16384 / k);
+            if (k != 128) {
+                continue;
+            }
+            const ResourceBoundary cubeBoundaries[] = {
+                {"L1_SIZE", 73728, true, 2},  {"L1_SIZE", 73727, false, 0},  {"L0A_SIZE", 8192, true, 2},
+                {"L0A_SIZE", 8191, false, 0}, {"L0B_SIZE", 8192, true, 2},   {"L0B_SIZE", 8191, false, 0},
+                {"L0C_SIZE", 16384, true, 2}, {"L0C_SIZE", 16383, false, 0},
+            };
+            for (const auto& boundary : cubeBoundaries) {
+                CheckGroupedTiling(7, 7, 1, ge::DT_INT64, boundary.succeeds ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED,
+                                   false, "Ascend950", k, slices, 3, {{boundary.name, boundary.bytes}}, 29,
+                                   boundary.stages, 16);
+            }
+        }
+    }
+}
+
+TEST(RotateQuantGroupedTiling, StageCapacityDoesNotRequireExactGroupTaskCount)
+{
+    // Even this one-row case keeps the capacity-selected pipeline and full-core launch.
+    CheckGroupedTiling(1, 1, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", 32, 0, 1, {}, 1, 2, 16);
+}
+
+TEST(RotateQuantGroupedTiling, HostShapeBoundsKeepDeviceOffsetsWithinInt64)
+{
+    constexpr int64_t maxDim = (int64_t{1} << 31) - 1;
+    // Shape metadata only: no allocation of these large input/output tensors.
+    for (int64_t k : {32, 256}) {
+        const int64_t ratio = maxDim / k;
+        for (bool segmented : {false, true}) {
+            CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", k,
+                               segmented ? ratio : 0, ratio, {}, maxDim);
+            CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend950", k,
+                               segmented ? ratio : 0, ratio, {}, maxDim + 1);
+            CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend950", k,
+                               segmented ? ratio + 1 : 0, ratio + 1, {}, maxDim);
         }
     }
 }
