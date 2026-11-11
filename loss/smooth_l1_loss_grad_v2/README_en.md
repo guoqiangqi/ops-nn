@@ -1,119 +1,66 @@
-# SmoothL1LossBackward
+# SmoothL1LossGradV2
 
 English | [简体中文](./README.md)
 
 ## Applicable Products
 
-|Product             |  Support  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT products</term>   |     √    |
-|  <term>Atlas A3 products</term>  |     √    |
-|  <term>Atlas A2 products</term>     |     √    |
-|  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
-|  <term>Atlas inference products</term>     |     √    |
-|  <term>Atlas training products</term>    |     √    |
+| Product                                                      | Support |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR&950DT products</term>                     |    √     |
+| <term>Atlas A3 products</term>                               |    √     |
+| <term>Atlas A2 products</term>                               |    √     |
+| <term>Atlas 200I/500 A2 inference products</term>            |    ×     |
+| <term>Atlas inference products</term>                        |    √     |
+| <term>Atlas training products</term>                         |    √     |
 
 ## Function
 
-- Operator function: computes the backpropagation of the [aclnnSmoothL1Loss](../smooth_l1_loss_v2/docs/aclnnSmoothL1Loss_en.md) API.
+- Operator function: Computes the gradient of the Smooth L1 loss with respect to the input predict.
+
 - Formula:
 
-  The backpropagation of SmoothL1Loss can be computed by differentiation. For the first case of SmoothL1Loss, that is, |x-y|<beta, the derivative is:
+  The backpropagation of the Smooth L1 loss can be computed by differentiation. For the case of |x-y|<sigma, the derivative is:
   $$
-  \frac{\partial SmoothL1Loss(x,y)}{\partial x} = \frac{x-y}{beta}
+  \frac{\partial SmoothL1Loss(x,y)}{\partial x} = \frac{x-y}{sigma}
   $$
 
-  For the second case of SmoothL1Loss, that is, |x-y|≥beta, the derivative is:
+  For the case of |x-y|≥sigma, the derivative is:
   $$
   \frac{\partial SmoothL1Loss(x,y)}{\partial x} = sign(x - y)
   $$
 
-  where x is self, y is target; beta is the threshold that switches between the L1 and L2 losses (corresponding to the operator attribute sigma), and it must be non-negative. sign(x) denotes the sign function of x, that is:
+  where x is predict and y is label; sigma is the threshold that switches between the L1 and L2 losses, and it must be non-negative. sign(x) denotes the sign function of x:
   $$
   sign(x) =\begin{cases}
-  1,& if　x>0 \\
-  0,& if　x=0 \\
-  -1,& if　x<0
+  1,& x>0 \\
+  0,& x=0 \\
+  -1,& x<0
   \end{cases}
   $$
 
 ## Parameters
 
-<table style="table-layout: auto; width: 100%">
-  <thead>
-    <tr>
-      <th style="white-space: nowrap">Parameter</th>
-      <th style="white-space: nowrap">Input/Output/Attribute</th>
-      <th style="white-space: nowrap">Description</th>
-      <th style="white-space: nowrap">Data Type</th>
-      <th style="white-space: nowrap">Format</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>gradOut</td>
-      <td>Input</td>
-      <td>Incoming gradient, the `SmoothL1Loss` in the formula, an aclTensor on the Device side. The shape must satisfy the <a href="../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with self and target; the data type must satisfy the data type deduction rules with the data types of self and target (see <a href="../../docs/en/context/deduction_relationship.md">mutual deduction relationship</a>); <a href="../../docs/en/context/non_contiguous_tensor.md">non-contiguous tensors</a> are supported.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>self</td>
-      <td>Input</td>
-      <td>The `x` in the formula, an aclTensor on the Device side. The shape must satisfy the <a href="../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with gradOut and target; the data type must satisfy the data type deduction rules with the data types of gradOut and target (see <a href="../../docs/en/context/deduction_relationship.md">mutual deduction relationship</a>); <a href="../../docs/en/context/non_contiguous_tensor.md">non-contiguous tensors</a> are supported.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>target</td>
-      <td>Input</td>
-      <td>The `y` in the formula, an aclTensor on the Device side. The shape must satisfy the <a href="../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with gradOut and self; the data type must satisfy the data type deduction rules with the data types of gradOut and self (see <a href="../../docs/en/context/deduction_relationship.md">mutual deduction relationship</a>); <a href="../../docs/en/context/non_contiguous_tensor.md">non-contiguous tensors</a> are supported.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>reduction</td>
-      <td>Input</td>
-      <td>Computation attribute that specifies the reduction applied to the output, an integer on the Host side. Supported values: 0('none') | 1('mean') | 2('sum'). 'none' means no reduction is applied, 'mean' means the sum of the output is divided by the number of elements in the output, and 'sum' means the output is summed.</td>
-      <td>INT64</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>beta</td>
-      <td>Input</td>
-      <td>Computation attribute that specifies the value at which the loss changes between L1 and L2, i.e., the threshold beta in the formula (corresponding to the operator attribute sigma). The value must be non-negative.</td>
-      <td>FLOAT32</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>gradInput</td>
-      <td>Output</td>
-      <td>Computation output. The shape is the <a href="../../docs/en/context/broadcast_relationship.md">broadcast result</a> of gradOut, self, and target (the backward output of this operator is not reduced by reduction); <a href="../../docs/en/context/non_contiguous_tensor.md">non-contiguous tensors</a> are supported.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
-    </tr>
-  </tbody></table>
-
-- <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, <term>Ascend 950PR&950DT products</term>: BFLOAT16, FLOAT16, and FLOAT32 are supported.
+| Parameter  | Input/Output/Attribute | Description                                                  | Data Type                | Format |
+| :--------- | :--------------------- | :----------------------------------------------------------- | :----------------------- | :----- |
+| predict    | Input                  | The x in the formula, the predicted value.                   | BFLOAT16, FLOAT16, FLOAT32 | ND     |
+| label      | Input                  | The y in the formula, the ground-truth label.                | BFLOAT16, FLOAT16, FLOAT32 | ND     |
+| dout       | Input                  | Backward gradient input.                                     | BFLOAT16, FLOAT16, FLOAT32 | ND     |
+| gradient   | Output                 | Computed output gradient, whose shape is the broadcast result of predict, label and dout. | BFLOAT16, FLOAT16, FLOAT32 | ND     |
+| sigma      | Attribute              | The threshold that switches between the L1 and L2 losses. The default value is 1.0 and it must be non-negative. | FLOAT32                  | -      |
+| reduction  | Attribute              | Specifies the reduction to be applied. The default value is "mean". The supported values are "none", "mean" and "sum". | STRING                   | -      |
 
 ## Constraints
 
-- Empty tensor:
-    - aclnn API path: when any input (gradOut, self, or target) is an empty tensor, aclnnSmoothL1LossBackwardGetWorkspaceSize returns success directly with workspaceSize being 0, and no computation is performed.
-    - When reduction is 'mean' and predict (self) is an empty tensor, the operator reports an invalid-input error internally.
-    - GEIR/kernel direct-invocation path: zero-length inputs are rejected at the tiling stage (with an error message like "The 0 input's dim index(0) must be a positive number"), which is a layered behavior difference from the aclnn API path.
-- Dynamic shape and dynamic rank:
-    - The operator definition enables dynamic compilation, dynamic rank, and dynamic shape capabilities; the host inference stage accepts unknown-dimension markers (-1/-2).
-    - The tiling stage requires every dimension to be a positive number; inputs whose dimensions are less than or equal to 0 after concretization are rejected.
-- Rank upper bound: the rank of each input/output tensor is at most 8; rank-0 scalar inputs are normalized as {1}.
-- Data format: only ND is supported.
-- Precision and special values:
-    - FLOAT16 and BFLOAT16 inputs are promoted to FLOAT32 for computation inside the operator and written back as the output data type.
-    - When the input contains NaN/Inf, the output propagates according to floating-point semantics.
-    - When beta (sigma) is 0, the current implementation outputs NaN in the |x-y| < beta segment. This is a known defect (to be fixed separately) and is recorded here as-is; it is not a usage commitment.
+- The data types of the inputs predict, label and dout must be the same as that of the output gradient.
+- The shapes of the inputs predict, label and dout must satisfy the broadcast relationship, and the shape of the output gradient is the broadcast result of the three.
+- The rank upper limit of each input/output Tensor is 8; a rank-0 scalar input is normalized to {1}.
+- Only the ND data format is supported.
+- FLOAT16 and BFLOAT16 inputs are promoted to FLOAT32 inside the operator for computation and then written back as the output data type.
+- When the input contains NaN/Inf, the output is propagated following the floating-point semantics.
 
 ## Invocation Description
 
-| Invocation method   | Sample code           | Description                                         |
-| ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn API  | [test_aclnn_smooth_l1_loss_backward.cpp](examples/arch35/test_aclnn_smooth_l1_loss_backward.cpp) | Invokes the SmoothL1LossBackward operator through the [aclnnSmoothL1LossBackward](docs/aclnnSmoothL1LossBackward_en.md) API. |
+| Invocation method | Sample code                                                 | Description                                                  |
+| :---------------- | :---------------------------------------------------------- | :----------------------------------------------------------- |
+| aclnn API         | [test_aclnn_smooth_l1_loss_backward.cpp](examples/arch35/test_aclnn_smooth_l1_loss_backward.cpp) | Invokes the SmoothL1LossGradV2 operator through the [aclnnSmoothL1LossBackward](docs/aclnnSmoothL1LossBackward.md) interface. |
+| GE graph mode     | -                                                           | Invokes the SmoothL1LossGradV2 operator by constructing a graph through the [operator IR](op_graph/smooth_l1_loss_grad_v2_proto.h) (REG_OP(SmoothL1LossGradV2)). |

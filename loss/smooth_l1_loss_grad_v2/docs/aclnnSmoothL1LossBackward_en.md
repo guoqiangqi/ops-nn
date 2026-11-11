@@ -271,8 +271,6 @@ aclnnStatus aclnnSmoothL1LossBackward(
     - aclnnSmoothL1LossBackward defaults to a deterministic implementation.
 - Empty tensor:
     - aclnn API path: when any input (gradOut, self, or target) is an empty tensor, aclnnSmoothL1LossBackwardGetWorkspaceSize returns success directly with workspaceSize being 0, and no computation is performed.
-    - When reduction is 'mean' and predict (self) is an empty tensor, the operator reports an invalid-input error internally.
-    - GEIR/kernel direct-invocation path: zero-length inputs are rejected at the tiling stage (with an error message like "The 0 input's dim index(0) must be a positive number"), which is a layered behavior difference from the aclnn API path.
 - Dynamic shape and dynamic rank:
     - The operator definition enables dynamic compilation, dynamic rank, and dynamic shape capabilities; the host inference stage accepts unknown-dimension markers (-1/-2).
     - The tiling stage requires every dimension to be a positive number; inputs whose dimensions are less than or equal to 0 after concretization are rejected.

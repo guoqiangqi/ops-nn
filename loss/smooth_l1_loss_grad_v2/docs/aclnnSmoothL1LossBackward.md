@@ -269,8 +269,6 @@ aclnnStatus aclnnSmoothL1LossBackward(
     - aclnnSmoothL1LossBackward默认确定性实现。
 - 空 Tensor：
     - aclnn API 通路：任一输入（gradOut、self、target）为空 Tensor 时，aclnnSmoothL1LossBackwardGetWorkspaceSize直接返回成功，workspaceSize为0，不执行计算。
-    - reduction取值为'mean'且predict（self）为空 Tensor 时，算子内部按非法输入报错。
-    - GEIR/kernel直调通路：零长度输入在tiling阶段被拒绝（报错信息形如"The 0 input's dim index(0) must be a positive number"），与aclnn API通路行为存在分层差异。
 - 动态 Shape 与动态 Rank：
     - 算子定义开启动态编译、动态 Rank 与动态 Shape 能力，Host推导阶段接受未知维（-1/-2）标记。
     - tiling阶段要求各维度为正数，具体化后维度小于等于0的输入会被拒绝。
