@@ -59,7 +59,7 @@ English | [简体中文](./README.md)
     <td>Upstream gradient of backward propagation.</td>
     <td>FLOAT, FLOAT16, BFLOAT16, INT32, INT8, UINT8</td>
     <td>ND</td>
-    <td>0-8 (GEIR)</td>
+    <td>0-8</td>
   </tr>
   <tr>
     <td>outputs</td>
@@ -67,7 +67,7 @@ English | [简体中文](./README.md)
     <td>SELU forward output. Its shape must be exactly the same as gradients (broadcasting is not supported).</td>
     <td>FLOAT, FLOAT16, BFLOAT16, INT32, INT8, UINT8</td>
     <td>ND</td>
-    <td>0-8 (GEIR)</td>
+    <td>0-8</td>
   </tr>
   <tr>
     <td>y</td>
@@ -75,14 +75,14 @@ English | [简体中文](./README.md)
     <td>Backward gradient result, with a shape exactly the same as gradients/outputs.</td>
     <td>FLOAT, FLOAT16, BFLOAT16, INT32, INT8, UINT8</td>
     <td>ND</td>
-    <td>0-8 (GEIR)</td>
+    <td>0-8</td>
   </tr>
 </tbody></table>
 
 ## Constraints
 
 - The shapes of gradients and outputs must be exactly the same (broadcasting is not supported). An error is returned when the shapes are inconsistent.
-- On Ascend 950 products, GEIR supports ranks 0-8, including rank-0 scalars and empty tensors with zero-length dimensions.
+- On Ascend 950 products, ranks 0-8 are supported, including rank-0 scalars and empty tensors with zero-length dimensions.
 - ACLNN supports ranks 1-8 and the FLOAT, FLOAT16, BFLOAT16, INT32, and INT8 data types. See the API document for product-specific support.
 - On Ascend 950 products, negative subnormal BFLOAT16 outputs select the zero-side branch, matching TensorFlow. The negative minimum normal value still selects the negative branch.
 - Deterministic computation: SeluGrad is a default deterministic implementation.
