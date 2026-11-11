@@ -76,7 +76,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- Non-contiguous output tensors are supported when invoked through the aclnn API (made contiguous internally and copied back); other invocation methods support only contiguous output tensors.
 
 ## Invocation Description
 
