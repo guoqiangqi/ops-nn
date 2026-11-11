@@ -1588,7 +1588,7 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::TransComputeOut2(int32_t
             ComputeOutIdsTrans24(dst0, dst1, srcReg, qmulReg, preg, shape0, k0, subReg);
 
             Interleave(dst0, srcReg, dst1, subReg);
-            AscendC::Reg::AddrReg dstOffset = AscendC::Reg::CreateAddrReg<uint32_t>(j, 128);
+            AscendC::Reg::AddrReg dstOffset = AscendC::Reg::CreateAddrReg<uint32_t>(j, vfLenInt32 * 2);
             AscendC::Reg::StoreAlign(dstInt32Ptr, dst0, dstOffset, preg);
             AscendC::Reg::StoreAlign(dstInt32Ptr2, srcReg, dstOffset, preg);
         }
@@ -1596,12 +1596,12 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::TransComputeOut2(int32_t
             preg1 = UpdateMask<uint32_t>(sreg1);
             preg2 = UpdateMask<uint32_t>(sreg2);
             preg3 = UpdateMask<uint32_t>(sreg3);
-            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr + repeatTimes1 * 64);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr + repeatTimes1 * vfLenInt32);
             ComputeOutIdsTrans24(dst0, dst1, srcReg, qmulReg, preg1, shape0, k0, subReg);
 
             Interleave(dst0, srcReg, dst1, subReg);
-            AscendC::Reg::StoreAlign(dstInt32Ptr + 128 * repeatTimes1, dst0, preg2);
-            AscendC::Reg::StoreAlign(dstInt32Ptr + 128 * repeatTimes1 + vfLenInt32, srcReg, preg3);
+            AscendC::Reg::StoreAlign(dstInt32Ptr + vfLenInt32 * 2 * repeatTimes1, dst0, preg2);
+            AscendC::Reg::StoreAlign(dstInt32Ptr + vfLenInt32 * 2 * repeatTimes1 + vfLenInt32, srcReg, preg3);
         }
         if constexpr (IsSameType<T2, int64_t>::value) {
             mem_bar(VST_VLD);
