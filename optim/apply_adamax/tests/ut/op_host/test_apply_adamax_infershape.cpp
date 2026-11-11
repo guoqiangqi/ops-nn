@@ -206,3 +206,81 @@ TEST_F(ApplyAdaMax, ApplyAdaMax_infershape_rejects_state_shape_mismatch)
 
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
+
+TEST_F(ApplyAdaMax, ApplyAdaMax_infershape_rejects_v_shape_mismatch)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdaMax"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdaMax")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{8}, {8}};
+    gert::StorageShape mShape = {{8}, {8}};
+    gert::StorageShape vShape = {{4}, {4}};
+    gert::StorageShape beta1PowerShape = {{1}, {1}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape beta1Shape = {{1}, {1}};
+    gert::StorageShape beta2Shape = {{1}, {1}};
+    gert::StorageShape epsilonShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{8}, {8}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(9, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mShape, &vShape, &beta1PowerShape, &lrShape, &beta1Shape, &beta2Shape,
+                                    &epsilonShape, &gradShape})
+                      .OutputShapes({&varShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyAdaMax, ApplyAdaMax_infershape_rejects_grad_shape_mismatch)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdaMax"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdaMax")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{8}, {8}};
+    gert::StorageShape mShape = {{8}, {8}};
+    gert::StorageShape vShape = {{8}, {8}};
+    gert::StorageShape beta1PowerShape = {{1}, {1}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape beta1Shape = {{1}, {1}};
+    gert::StorageShape beta2Shape = {{1}, {1}};
+    gert::StorageShape epsilonShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{4}, {4}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(9, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mShape, &vShape, &beta1PowerShape, &lrShape, &beta1Shape, &beta2Shape,
+                                    &epsilonShape, &gradShape})
+                      .OutputShapes({&varShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyAdaMax, ApplyAdaMax_infershape_accepts_unknown_rank_and_dimensions)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdaMax"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdaMax")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape varShape = {{8, 16}, {8, 16}};
+    gert::StorageShape mShape = {{-2}, {-2}};
+    gert::StorageShape vShape = {{-1, 16}, {-1, 16}};
+    gert::StorageShape beta1PowerShape = {{1}, {1}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape beta1Shape = {{1}, {1}};
+    gert::StorageShape beta2Shape = {{1}, {1}};
+    gert::StorageShape epsilonShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{8, -1}, {8, -1}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(9, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mShape, &vShape, &beta1PowerShape, &lrShape, &beta1Shape, &beta2Shape,
+                                    &epsilonShape, &gradShape})
+                      .OutputShapes({&varShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}

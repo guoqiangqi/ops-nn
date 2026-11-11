@@ -34,14 +34,26 @@ static constexpr size_t IDX_VAR = 0;
 static constexpr size_t IDX_M = 1;
 static constexpr size_t IDX_V = 2;
 static constexpr size_t IDX_GRAD = 8;
+static constexpr int64_t UNKNOWN_RANK_DIM = -2;
+static constexpr int64_t UNKNOWN_DIM = -1;
+
+static bool IsUnknownRank(const gert::Shape& shape)
+{
+    return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKNOWN_RANK_DIM;
+}
 
 static bool ShapeEqual(const gert::Shape& lhs, const gert::Shape& rhs)
 {
+    // Dynamic-rank inputs cannot be compared with a statically known rank.
+    if (IsUnknownRank(lhs) || IsUnknownRank(rhs)) {
+        return true;
+    }
     if (lhs.GetDimNum() != rhs.GetDimNum()) {
         return false;
     }
     for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
-        if (lhs.GetDim(i) != rhs.GetDim(i)) {
+        // A dynamic dimension is compatible with any concrete dimension.
+        if (lhs.GetDim(i) != rhs.GetDim(i) && lhs.GetDim(i) != UNKNOWN_DIM && rhs.GetDim(i) != UNKNOWN_DIM) {
             return false;
         }
     }
