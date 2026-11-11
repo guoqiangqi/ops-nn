@@ -10,6 +10,8 @@
 #include "convolution_backward_checker.h"
 #include "matmul/common/op_host/log_format_util.h"
 
+#include <algorithm>
+
 using namespace op;
 using namespace l0op;
 using namespace Ops::NN;
@@ -515,15 +517,16 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                          "the shape dim of [stride], [dilation] and [outputPadding] must be 2 less than the shape dim "
                          "of input"),
                      return false);
-            for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
-                OP_CHECK((*params.outputPadding)[i] < (*params.stride)[i] ||
-                             (*params.outputPadding)[i] < (*params.dilation)[i],
-                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                             ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
-                             AclarrayToString(params.outputPadding).c_str(),
-                             "when transposed=true, the value of outputPadding must be less than stride or dilation"),
-                         return false);
-            }
+        }
+        const uint64_t checkDim = std::min(
+            {params.outputPadding->Size(), params.stride->Size(), params.dilation->Size()});
+        for (uint64_t i = 0; i < checkDim; ++i) {
+            OP_CHECK(
+                (*params.outputPadding)[i] < (*params.stride)[i] || (*params.outputPadding)[i] < (*params.dilation)[i],
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding", AclarrayToString(params.outputPadding).c_str(),
+                    "when transposed=true, the value of outputPadding must be less than stride or dilation"),
+                return false);
         }
     } else if (params.outputPadding != nullptr) { // !transposed, outputPadding value is unneeded
         for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
