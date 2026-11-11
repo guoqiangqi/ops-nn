@@ -9,7 +9,8 @@
 - 输入 `x`（FP16/BF16）最后一维为拼接的 gate/up 两半（2*EPR）；
 - 激活结果驻留片上，随后量化为 `y`(fp8_e4m3fn) + `mxscale`(e8m0)；
 - 与 `npu_situ_and_mul_sparse -> npu_dynamic_mx_quant(dst=e4m3fn)` 串联逐位一致（有效行内）；
-- `expert_tokens`（INT64）逐元素累加得到有效行数，padding 行不写出。
+- `expert_tokens`（INT64，可选）：不传 = 全行模式（所有行参与计算）；传 = 分组稀疏语义
+  （逐元素累加得到有效行数并钳制，padding 行不写出）。
 
 ## 约束
 

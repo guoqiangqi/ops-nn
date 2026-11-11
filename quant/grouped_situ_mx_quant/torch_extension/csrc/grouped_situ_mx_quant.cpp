@@ -25,22 +25,29 @@ void CheckNpuTensor(const at::Tensor& tensor, const char* name)
     TORCH_CHECK(tensor.defined(), name, " must be defined");
     TORCH_CHECK(torch_npu::utils::is_npu(tensor), name, " must be on NPU device");
 }
+
+bool TensorAbsent(const c10::optional<at::Tensor>& tensor) { return !tensor.has_value() || !tensor->defined(); }
 } // namespace
 
-std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x, const at::Tensor& expert_tokens,
-                                                         double beta, double alpha, bool high_precision)
+std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x,
+                                                         const c10::optional<at::Tensor>& expert_tokens, double beta,
+                                                         double alpha, bool high_precision)
 {
     // 入参校验：设备/维度/数据类型/取值范围；更全的约束由 aclnn 壳防呆拦截。
+    // expert_tokens 可选（owner 决策）：不传 = 全行模式（所有行参与计算，由
+    // kernel fullRowsMode 处理）；传 = recipes 分组稀疏语义（sum 钳制 + padding 跳行）。
+    const bool isGrouped = !TensorAbsent(expert_tokens);
     CheckNpuTensor(x, "x");
-    CheckNpuTensor(expert_tokens, "expert_tokens");
     TORCH_CHECK(x.dim() >= 1, "x must be at least 1-dimensional, but got ", x.dim());
     const int64_t lastDim = x.size(x.dim() - 1);
     const int64_t epr = lastDim / kSplitFactor;
     TORCH_CHECK(lastDim > 0 && lastDim % kSplitFactor == 0, "x last dim must be positive and even, but got ", lastDim);
     TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16,
                 "x dtype must be float16 or bfloat16, but got ", x.scalar_type());
-    TORCH_CHECK(expert_tokens.scalar_type() == at::kLong, "expert_tokens must be int64, but got ",
-                expert_tokens.scalar_type());
+    if (isGrouped) {
+        TORCH_CHECK(expert_tokens->scalar_type() == at::kLong, "expert_tokens must be int64, but got ",
+                    expert_tokens->scalar_type());
+    }
     TORCH_CHECK(beta > 0.0, "beta must be greater than 0, but got ", beta);
     TORCH_CHECK(alpha > 0.0, "alpha must be greater than 0, but got ", alpha);
 

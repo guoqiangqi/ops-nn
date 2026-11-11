@@ -30,7 +30,7 @@ if _TORCHAIR_AVAILABLE:
 
     def GroupedSituMxQuant(
         x: Tensor,
-        expert_tokens: Tensor,
+        expert_tokens: Tensor = None,
         *,
         beta: float = 1.0,
         alpha: float = 1.0,
@@ -42,7 +42,7 @@ if _TORCHAIR_AVAILABLE:
 
         REG_OP(GroupedSituMxQuant)
             .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
-            .INPUT(expert_tokens, TensorType({DT_INT64}))
+            .OPTIONAL_INPUT(expert_tokens, TensorType({DT_INT64}))
             .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN}))
             .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
             .ATTR(beta, Float, 1.0f)
@@ -50,9 +50,12 @@ if _TORCHAIR_AVAILABLE:
             .ATTR(high_precision, Bool, false)
             .OP_END_FACTORY_REG(GroupedSituMxQuant)
         """
+        inputs = {"x": x}
+        if expert_tokens is not None:
+            inputs["expert_tokens"] = expert_tokens
         return ge_op(
             op_type="GroupedSituMxQuant",
-            inputs={"x": x, "expert_tokens": expert_tokens},
+            inputs=inputs,
             attrs={
                 "beta": attr.Float(beta),
                 "alpha": attr.Float(alpha),
@@ -72,7 +75,7 @@ if _TORCHAIR_AVAILABLE:
     @register_fx_node_ge_converter(torch.ops.cann_ops_nn.grouped_situ_mx_quant.default)
     def convert_grouped_situ_mx_quant(
         x: Tensor,
-        expert_tokens: Tensor,
+        expert_tokens: Tensor = None,
         *,
         beta: float = 1.0,
         alpha: float = 1.0,

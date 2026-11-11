@@ -151,12 +151,12 @@ int RunCase(const std::string& caseDir, const std::string& outDir, aclrtStream s
     const int64_t epr = lastDim / 2;
     const int64_t groupCount = (epr + 31) / 32;
     const int64_t scaleColNum = (groupCount + 1) / 2 * 2;
-    std::vector<int64_t> leadDims = meta.dims;
+    std::vector<int64_t> leadDims = meta.dims; // (8, 256)
     leadDims.pop_back();
-    std::vector<int64_t> yShape = leadDims;
-    yShape.push_back(epr);
-    std::vector<int64_t> mxShape = leadDims;
-    mxShape.push_back(scaleColNum / 2);
+    std::vector<int64_t> yShape = leadDims;  // 【8】
+    yShape.push_back(epr);                   // 8, 128
+    std::vector<int64_t> mxShape = leadDims; // 【8】
+    mxShape.push_back(scaleColNum / 2);      // 【8， 】
     mxShape.push_back(2);
 
     const aclDataType xDtype = (meta.dtype == "float16") ? ACL_FLOAT16 : ACL_BF16;
