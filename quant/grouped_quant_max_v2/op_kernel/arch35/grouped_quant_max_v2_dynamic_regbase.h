@@ -56,10 +56,12 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    // BF16 pass 1 runs a 4-deep MTE2 prefetch with a 3-deep delayed output in
-    // pass 2; other dtypes use the generic two-buffer pipeline.
-    constexpr static int32_t BUFFER_NUM = IsSameType<T, bfloat16_t>::value ? 4 : 2;
-    constexpr static int32_t OUTPUT_BUFFER_NUM = IsSameType<T, bfloat16_t>::value ? 3 : 2;
+    // Deep MTE2 prefetch for all dtypes: bf16 has a dedicated bit-level path;
+    // the generic path now also uses 4/3 buffers so fp16/fp32 pass2 gets
+    // depth-3 reverse prefetch (the forward loop structure stays depth-1
+    // but the reverse loop automatically scales with BUFFER_NUM).
+    constexpr static int32_t BUFFER_NUM = 4;
+    constexpr static int32_t OUTPUT_BUFFER_NUM = 3;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;

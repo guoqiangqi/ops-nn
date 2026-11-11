@@ -377,8 +377,11 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
 
     // The dynamic BF16 kernel uses a 4-deep MTE2 prefetch; the static base runs
     // the generic 2-buffer pipeline for every dtype.
-    const int64_t xBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
-    const int64_t yBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 3 : BUFF_NUM;
+    // All paths use 4/3 deep MTE2 prefetch (static and dynamic, all dtypes).
+    // Must match kernel-side constants (static X/Y_BUFFER_NUM, dynamic
+    // BUFFER_NUM/OUTPUT_BUFFER_NUM).
+    const int64_t xBufferNum = 4;
+    const int64_t yBufferNum = 3;
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
