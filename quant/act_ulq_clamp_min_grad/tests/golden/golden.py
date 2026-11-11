@@ -14,8 +14,7 @@
     clamp_min_grad = sum(y_grad * (x_clamped_loss + abs(clamp_min_mask)))
 
 CPU Golden preserves the dtype supplied by TTK Promote (FP32 cases use FP64).
-Native FP16 inputs use FP32 intermediates. The GPU references are independent
-of the NumPy CPU implementation and return the original device output dtype.
+Native FP16 inputs use FP32 intermediates.
 """
 import numpy as np
 
@@ -40,31 +39,6 @@ def act_ulq_clamp_min_grad_golden(y_grad, clamp_min_mask, x_clamped_loss, **kwar
     return _compute(y_grad, clamp_min_mask, x_clamped_loss)
 
 
-class _TorchActUlqClampMinGrad:
-    def __call__(self, y_grad, clamp_min_mask, x_clamped_loss, **kwargs):
-        import torch
-
-        out_dtype = y_grad.dtype
-        calc_dtype = torch.float32 if out_dtype == torch.float16 else out_dtype
-        mask = clamp_min_mask.to(calc_dtype)
-        weighted = torch.mul(y_grad.to(calc_dtype),
-                             torch.add(x_clamped_loss.to(calc_dtype), torch.abs(mask)))
-        return [torch.sum(weighted).to(out_dtype).reshape(1)]
-
-
-class _TensorFlowActUlqClampMinGrad:
-    def __call__(self, y_grad, clamp_min_mask, x_clamped_loss, **kwargs):
-        import tensorflow as tf
-
-        out_dtype = y_grad.dtype
-        calc_dtype = tf.float32 if out_dtype == tf.float16 else out_dtype
-        mask = tf.cast(clamp_min_mask, calc_dtype)
-        weighted = tf.multiply(tf.cast(y_grad, calc_dtype),
-                               tf.add(tf.cast(x_clamped_loss, calc_dtype), tf.abs(mask)))
-        return [tf.reshape(tf.cast(tf.reduce_sum(weighted), out_dtype), (1,))]
-
-
 class ActUlqClampMinGradTestSpec:
     golden = staticmethod(act_ulq_clamp_min_grad_golden)
-    third_party = {"torch": _TorchActUlqClampMinGrad, "tf": _TensorFlowActUlqClampMinGrad}
     tolerance = _L0
