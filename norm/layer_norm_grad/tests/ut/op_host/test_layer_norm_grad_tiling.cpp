@@ -119,10 +119,20 @@ public:
 
 TEST_F(LayerNormGradTiling, layer_norm_grad_stats_dtype_only_float)
 {
+    gert::StorageShape dy_shape = {{48, 4096}, {48, 4096}};
+    gert::StorageShape x_shape = {{48, 4096}, {48, 4096}};
+    gert::StorageShape variance_shape = {{48, 1}, {48, 1}};
+    gert::StorageShape mean_shape = {{48, 1}, {48, 1}};
+    gert::StorageShape gamma_shape = {{4096}, {4096}};
+    gert::StorageShape pd_x_shape = {{48, 4096}, {48, 4096}};
+    gert::StorageShape pd_gamma_shape = {{4096}, {4096}};
+    gert::StorageShape pd_beta_shape = {{4096}, {4096}};
     auto holder = gert::TilingContextFaker()
                       .SetOpType("LayerNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1})
+                      .InputShapes({&dy_shape, &x_shape, &variance_shape, &mean_shape, &gamma_shape})
+                      .OutputShapes({&pd_x_shape, &pd_gamma_shape, &pd_beta_shape})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
