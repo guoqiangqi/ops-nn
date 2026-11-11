@@ -370,6 +370,10 @@ protected:
 #endif
             }
         }
+         // 整核所有迭代被kSTail跳过时从未AllocTensor，无条件FreeTensor会触发AIC 271
+        if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_ && firstloadbias)) {
+            this->dedx_.FreeBiasTensor();
+        }
     }
 
     __aicore__ inline void CalBasicBlock()
