@@ -104,8 +104,8 @@ static inline bool CheckScalars(const aclTensorList* x1, const aclTensor* scalar
     return true;
 }
 
-static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
-                              const aclTensorList* out)
+static inline bool CheckTensorListSize(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                                       const aclTensorList* out)
 {
     if (x1->Size() != x2->Size() || x1->Size() != x3->Size() || x1->Size() != out->Size()) {
         const std::string reason = (("Tensor lists must have the same number of tensors; x1=" +
@@ -118,7 +118,12 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
                                                             (std::to_string(x1->Size())).c_str(), reason.c_str()}));
         return false;
     }
+    return true;
+}
 
+static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                              const aclTensorList* out)
+{
     for (uint64_t i = 0; i < x1->Size(); i++) {
         OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*x2)[i], return false);
         OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*x3)[i], return false);
@@ -131,6 +136,10 @@ static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorLi
                                       const aclTensor* scalars, const aclTensorList* out)
 {
     CHECK_RET(CheckNotNull(x1, x2, x3, scalars, out), ACLNN_ERR_PARAM_NULLPTR);
+
+    // 4 个 TensorList 的长度一致性必须先于任何按下标解引用（aclTensorList::operator[] 无边界检查），
+    // 否则 x2/x3/out 比 x1 短时 CheckDtypeValid 会越界读。
+    CHECK_RET(CheckTensorListSize(x1, x2, x3, out), ACLNN_ERR_PARAM_INVALID);
 
     // Check every entry in tensor lists is not null, to avoid null pointer
     // dereference in CheckDtypeValid/CheckShape.
