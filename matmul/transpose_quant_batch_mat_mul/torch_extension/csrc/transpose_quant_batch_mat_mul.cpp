@@ -88,6 +88,11 @@ at::Tensor transpose_quant_batch_mat_mul(
     if (is_hifp4) {
         TORCH_CHECK(x1_acl == ACL_HIFLOAT4_NUM && x2_acl == ACL_HIFLOAT4_NUM,
                     "x1 and x2 must both be hifloat4 for HIFP4 input");
+        TORCH_CHECK(x1_scale_real.defined() && x2_scale_real.defined(),
+                    "x1_scale/x2_scale are required for HIFP4 input");
+        TORCH_CHECK(x1_scale_real.element_size() == 4 && x2_scale_real.element_size() == 4,
+                    "x1_scale/x2_scale must use 4-byte storage (e.g. float32) for HIFP4 input, got ",
+                    x1_scale_real.element_size(), " and ", x2_scale_real.element_size(), " bytes");
         TORCH_CHECK(x1_scale_acl == ACL_HIFLOAT4_SCALE_NUM && x2_scale_acl == ACL_HIFLOAT4_SCALE_NUM,
                     "x1_scale/x2_scale must be hifloat4_scale for HIFP4 input, got aclDataType ", x1_scale_acl, " and ",
                     x2_scale_acl);
@@ -126,6 +131,8 @@ at::Tensor transpose_quant_batch_mat_mul(
                                                                                   at::IntArrayRef(default_group_sizes));
     int32_t batch_split_factor_value = static_cast<int32_t>(batch_split_factor.value_or(1));
 
+    // Is4BitDtype() covers ACL_HIFLOAT4_NUM (see aclnn_common.h), so HIFP4
+    // uses the same packed-axis logical-length doubling as MXFP4.
     const bool x1_is_fp4 = Is4BitDtype(x1_acl);
     const bool x2_is_fp4 = Is4BitDtype(x2_acl);
     const int64_t x1_last_dim = static_cast<int64_t>(x1.sizes().size()) - 1;

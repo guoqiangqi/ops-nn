@@ -77,6 +77,15 @@ def _is_hifp4_acl(dtype_code):
     return _normalize_acl_dtype(dtype_code) == _HIFLOAT4_ACL
 
 
+def _check_hifp4_scale_storage(scale, name):
+    """HIFP4 scale is 4 bytes/element; reject narrower torch storage."""
+    if scale is not None and scale.element_size() != 4:
+        raise NotImplementedError(
+            "%s must use a 4-byte storage dtype (e.g. float32) for hifp4 input, "
+            "got %s" % (name, scale.dtype)
+        )
+
+
 def _normalize_quant_overrides(
     x1_dtype, x2_dtype, x1_scale, x2_scale, x1_scale_dtype, x2_scale_dtype
 ):
@@ -98,7 +107,20 @@ def _normalize_quant_overrides(
     is_hifp4_x2 = _is_hifp4_acl(x2_dtype)
     if is_hifp4_x1 != is_hifp4_x2:
         raise NotImplementedError("x1 and x2 must both be hifp4 or both not hifp4")
+    for name, scale, scale_dtype in (
+        ("x1_scale", x1_scale, x1_scale_dtype),
+        ("x2_scale", x2_scale, x2_scale_dtype),
+    ):
+        if (
+            scale_dtype is not None
+            and _normalize_acl_dtype(scale_dtype) == _HIFLOAT4_SCALE_ACL
+        ):
+            _check_hifp4_scale_storage(scale, name)
     if is_hifp4_x1:
+        if x1_scale is not None:
+            _check_hifp4_scale_storage(x1_scale, "x1_scale")
+        if x2_scale is not None:
+            _check_hifp4_scale_storage(x2_scale, "x2_scale")
         if x1_scale is not None and x1_scale_dtype is None:
             x1_scale_dtype = _HIFLOAT4_SCALE_ACL
         if x2_scale is not None and x2_scale_dtype is None:
