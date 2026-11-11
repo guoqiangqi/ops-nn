@@ -72,6 +72,7 @@ const static int64_t SIMD_VECTOR_REG = 256;
 const static int32_t MIN_INDICES_UB_SIZE = 1024;
 const static uint32_t WARP_THREAD_NUM = 32;
 const static int32_t GATHER_ENABLE_SIZE = 512;
+const static int32_t DMA_ALIGN_SIZE = 512U;
 
 bool GatherNdSimtTiling::IsCapable() { return true; }
 
@@ -169,7 +170,7 @@ void GatherNdSimtTiling::CalcSimdDmaTiling()
     // 先按indices分核
     uint64_t blockFactor = indicesNum_ / coreNum_;
     uint64_t preBlockFactor = indicesNum_ - blockFactor * coreNum_;
-    uint64_t ubBlockSize = static_cast<uint64_t>(GetUbBlockSize(context_));
+    uint64_t ubBlockSize = DMA_ALIGN_SIZE;
     uint64_t needCoreNum = preBlockFactor;
     if (blockFactor > static_cast<uint64_t>(0)) {
         needCoreNum = coreNum_;
