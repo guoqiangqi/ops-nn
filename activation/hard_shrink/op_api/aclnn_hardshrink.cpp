@@ -23,6 +23,7 @@
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -37,8 +38,8 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910 ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == Ops::Base::DAV_1001 || curArch == Ops::Base::DAV_2002) {
         return ASCEND910_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
