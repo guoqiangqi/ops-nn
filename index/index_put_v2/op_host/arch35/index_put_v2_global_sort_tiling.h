@@ -10,8 +10,52 @@
 
 #ifndef INDEX_PUT_V2_GLOBAL_SORT_TILING_H
 #define INDEX_PUT_V2_GLOBAL_SORT_TILING_H
-#include "register/op_impl_registry.h"
+#include "../../../index/op_host/arch35/index_tiling.h"
+#include "../../../sort_lib/op_host/arch35/sort_lib_tiling.h"
+#include "../../common/index_put_v2_global_sort_plan.h"
+
 namespace optiling {
+class IndexPutV2GlobalSortTiling : public IndexTilingCommon {
+public:
+    explicit IndexPutV2GlobalSortTiling(gert::TilingContext* context) : IndexTilingCommon(context) {}
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+    void DumpTilingInfo() override;
+
+    using Status = IndexPutV2::GlobalSortPlan::Status;
+    using Shape = IndexPutV2::GlobalSortPlan::Shape;
+    static Shape ReadShape(const gert::StorageShape* shape);
+    static bool IsContinuous(const Shape& shape, const gert::Stride* strides);
+    ge::graphStatus ReportFailure(Status status, const char* reason) const;
+    Status PlanResources();
+    virtual SortLib::SortTilingResult ComputeSortPlan();
+    Status SelectPlan(uint64_t usableUbBytes, uint64_t workspaceLimit);
+    Status PlanWorkspace(uint64_t workspaceLimit);
+    static uint64_t Phase3UbBytes(uint32_t indicesTile, uint32_t columnTile, uint32_t keyBytes, uint32_t permBytes,
+                                  uint32_t valueBytes);
+
+    Shape selfShape_;
+    Shape valueShape_;
+    Shape axisMask_;
+    std::vector<Shape> indexShapes_;
+    bool accumulate_{false};
+    uint32_t valueBytes_{0};
+    uint32_t blockDim_{1};
+    uint64_t localMemoryBytes_{0};
+    uint64_t systemWorkspaceBytes_{0};
+    SortLib::SortTilingResult sortResult_{};
+    IndexPutV2::IndexPutV2GlobalSortTilingData tilingData_{};
+    const char* failureReason_{""};
+};
+
 bool IsIndexPutV2GlobalSort(gert::TilingContext* context);
 ge::graphStatus TilingIndexPutV2GlobalSort(gert::TilingContext* context);
 } // namespace optiling

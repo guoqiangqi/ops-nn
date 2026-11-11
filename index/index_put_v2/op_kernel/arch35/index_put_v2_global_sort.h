@@ -16,6 +16,7 @@
 #include "simt_api/asc_simt.h"
 #include "../../sort_lib/arch35/sort_lib.h"
 #include "index_put_v2_tiling_data.h"
+#include "index_put_v2_global_sort_simt.h"
 namespace IndexPutV2 {
 using namespace AscendC;
 constexpr uint32_t GLOBAL_SORT_THREADS = 1024;
@@ -178,7 +179,7 @@ public:
                         Accumulate(begin, end, key, c, n, left, right);
                     } else if (!left) {
                         const int64_t p = perm_.GetValue(begin); // Stable FIRST winner.
-                        Load(values_, p * td_.indexedValueStride, c, n, td_.sliceValueStride);
+                        Load(values_, p * td_.indexedValueStride, c, n);
                         Store(key, c, n);
                     }
                 }
@@ -249,21 +250,6 @@ private:
         DataCopyExtParams copy{1, uint32_t(n * sizeof(V)), 0, 0, 0};
         DataCopyPad(dst, src, copy);
     }
-    __aicore__ inline int64_t Offset(int64_t c, const int64_t* strides)
-    {
-        int64_t offset = 0;
-        for (uint32_t i = td_.sliceDims; i-- > 0;) {
-            offset += c % td_.sliceSize[i] * strides[i];
-            c /= td_.sliceSize[i];
-        }
-        return offset;
-    }
-    __aicore__ inline bool Contiguous(int64_t c, uint32_t n, const int64_t* strides)
-    {
-        // F/G preserve the order of non-indexed ND axes, so every adjacent offset increases by >= 1.
-        // An endpoint distance of n-1 therefore proves every lane is contiguous.
-        return Offset(c + n - 1, strides) - Offset(c, strides) == n - 1;
-    }
     __aicore__ inline int64_t Key(int64_t pos)
     {
         if (pos < keyBegin_ || pos >= keyEnd_) {
@@ -291,56 +277,24 @@ private:
             valueDmaPending_ = false;
         }
     }
-    __aicore__ inline void Load(GlobalTensor<T> src, int64_t base, int64_t c, uint32_t n, const int64_t* strides)
+    __aicore__ inline void Load(GlobalTensor<T> src, int64_t base, int64_t column, uint32_t count)
     {
-        if (Contiguous(c, n, strides)) {
-            valueFromScalar_ = false;
-            PrepareValueDma();
-            CopyIn(valueLocal_, src[base + Offset(c, strides)], n);
-            if constexpr (ACCUMULATE)
-                GlobalSortEvent<HardEvent::MTE2_V>();
-        } else {
-            valueFromScalar_ = true;
-            if (valueVectorPending_) {
-                GlobalSortEvent<HardEvent::V_S>();
-                valueVectorPending_ = false;
-            }
-            if (valueDmaPending_) {
-                GlobalSortEvent<HardEvent::MTE3_S>();
-                valueDmaPending_ = false;
-            }
-            for (uint32_t i = 0; i < n; ++i)
-                valueLocal_.SetValue(i, src.GetValue(base + Offset(c + i, strides)));
-            if constexpr (ACCUMULATE)
-                GlobalSortEvent<HardEvent::S_V>();
+        // Host SIMD admission proves F(column) == G-slice(column) == column.
+        PrepareValueDma();
+        CopyIn(valueLocal_, src[base + column], count);
+        if constexpr (ACCUMULATE) {
+            GlobalSortEvent<HardEvent::MTE2_V>();
         }
     }
-    __aicore__ inline void Store(int64_t key, int64_t c, uint32_t n)
+    __aicore__ inline void Store(int64_t key, int64_t column, uint32_t count)
     {
-        if (Contiguous(c, n, td_.sliceSelfStride)) {
-            if constexpr (ACCUMULATE)
-                GlobalSortEvent<HardEvent::V_MTE3>();
-            else if (valueFromScalar_)
-                GlobalSortEvent<HardEvent::S_MTE3>();
-            else
-                GlobalSortEvent<HardEvent::MTE2_MTE3>();
-            CopyOut(output_[key + Offset(c, td_.sliceSelfStride)], valueLocal_, n);
-            valueDmaPending_ = true;
+        if constexpr (ACCUMULATE) {
+            GlobalSortEvent<HardEvent::V_MTE3>();
         } else {
-            // Typed, exact-byte DMA avoids cache-line RMW races between different narrow-element owners.
-            // Position tile is dead here and supplies one aligned scalar DMA staging slot.
-            if constexpr (ACCUMULATE)
-                GlobalSortEvent<HardEvent::V_S>();
-            else if (!valueFromScalar_)
-                GlobalSortEvent<HardEvent::MTE2_S>();
-            auto scalar = permLocal_.template ReinterpretCast<T>();
-            for (uint32_t i = 0; i < n; ++i) {
-                scalar.SetValue(0, valueLocal_.GetValue(i));
-                GlobalSortEvent<HardEvent::S_MTE3>();
-                CopyOut(output_[key + Offset(c + i, td_.sliceSelfStride)], scalar, 1);
-                GlobalSortEvent<HardEvent::MTE3_S>();
-            }
+            GlobalSortEvent<HardEvent::MTE2_MTE3>();
         }
+        CopyOut(output_[key + column], valueLocal_, count);
+        valueDmaPending_ = true;
     }
     __aicore__ inline void Zero(uint32_t n)
     {
@@ -352,7 +306,7 @@ private:
     }
     __aicore__ inline void FinishSum(int64_t key, int64_t c, uint32_t n)
     {
-        Load(output_, key, c, n, td_.sliceSelfStride);
+        Load(output_, key, c, n);
         GlobalSortAdd(sumLocal_, valueLocal_, n); // Add old self exactly once.
         GlobalSortConvert(valueLocal_, sumLocal_, n);
         valueVectorPending_ = false;
@@ -368,7 +322,7 @@ private:
             GlobalSortEvent<HardEvent::MTE2_S>();
             for (uint32_t i = 0; i < len; ++i) {
                 const int64_t p = permLocal_.GetValue(i);
-                Load(values_, p * td_.indexedValueStride, c, n, td_.sliceValueStride);
+                Load(values_, p * td_.indexedValueStride, c, n);
                 GlobalSortAdd(sumLocal_, valueLocal_, n);
                 valueVectorPending_ = true;
             }
@@ -397,7 +351,6 @@ private:
     int64_t rowBegin_, rowEnd_, colBegin_, colEnd_;
     int64_t keyBegin_ = -1, keyEnd_ = -1;
     bool valueVectorPending_ = false, valueDmaPending_ = false, sumDmaPending_ = false;
-    bool valueFromScalar_ = false;
 };
 
 // Only the compatibility path with disjoint output needs initialization. The normal in-place path skips it.
@@ -478,6 +431,10 @@ __aicore__ inline void GlobalSortProcess(GM_ADDR input, GM_ADDR values, GM_ADDR 
             reinterpret_cast<__gm__ PermT*>(workspace + td.wsPerm), reinterpret_cast<__gm__ char*>(workspace), sort);
     SyncAll();
     pipe.Reset();
+    if (td.phase3Mode == GLOBAL_SORT_PHASE3_SIMT) {
+        GlobalSortSimtProcess<T, KeyT, PermT, ACCUMULATE>(pipe, values, output, workspace, td);
+        return;
+    }
     GlobalSortSimd<T, KeyT, PermT, ACCUMULATE> op(pipe, values, output, workspace, td);
     op.LocalRuns();
     if constexpr (ACCUMULATE) {

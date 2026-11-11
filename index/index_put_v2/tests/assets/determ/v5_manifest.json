@@ -1,0 +1,894 @@
+[
+  {
+    "name": "ipdetv5_000_all_axes_float32_first",
+    "shape": [
+      7,
+      11,
+      257
+    ],
+    "axes": [
+      0,
+      1,
+      2
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_001_all_axes_float32_add",
+    "shape": [
+      7,
+      11,
+      257
+    ],
+    "axes": [
+      0,
+      1,
+      2
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_002_prefix_float32_first",
+    "shape": [
+      7,
+      11,
+      257
+    ],
+    "axes": [
+      0,
+      1
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_003_prefix_float32_add",
+    "shape": [
+      7,
+      11,
+      257
+    ],
+    "axes": [
+      0,
+      1
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_004_suffix_float32_first",
+    "shape": [
+      257,
+      7,
+      11
+    ],
+    "axes": [
+      1,
+      2
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      257,
+      97
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_005_suffix_float32_add",
+    "shape": [
+      257,
+      7,
+      11
+    ],
+    "axes": [
+      1,
+      2
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      257,
+      97
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_006_middle_float32_first",
+    "shape": [
+      2,
+      7,
+      257
+    ],
+    "axes": [
+      1
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      2,
+      97,
+      257
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_007_middle_float32_add",
+    "shape": [
+      2,
+      7,
+      257
+    ],
+    "axes": [
+      1
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      2,
+      97,
+      257
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_008_degenerate_float32_first",
+    "shape": [
+      1,
+      7,
+      257
+    ],
+    "axes": [
+      1
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      1,
+      97,
+      257
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_009_degenerate_float32_add",
+    "shape": [
+      1,
+      7,
+      257
+    ],
+    "axes": [
+      1
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      1,
+      97,
+      257
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_010_separated_float32_first",
+    "shape": [
+      7,
+      257,
+      11
+    ],
+    "axes": [
+      0,
+      2
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_011_separated_float32_add",
+    "shape": [
+      7,
+      257,
+      11
+    ],
+    "axes": [
+      0,
+      2
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_012_single_index_float32_first",
+    "shape": [
+      13,
+      4097
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      1
+    ],
+    "value_shape": [
+      1,
+      4097
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_013_single_index_float32_add",
+    "shape": [
+      13,
+      4097
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      1
+    ],
+    "value_shape": [
+      1,
+      4097
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_014_scalar_index_float32_first",
+    "shape": [
+      13,
+      65
+    ],
+    "axes": [
+      0
+    ],
+    "b": [],
+    "value_shape": [
+      65
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_015_scalar_index_float32_add",
+    "shape": [
+      13,
+      65
+    ],
+    "axes": [
+      0
+    ],
+    "b": [],
+    "value_shape": [
+      65
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_016_threshold_float16_first",
+    "shape": [
+      13,
+      128
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      128
+    ],
+    "dtype": "float16",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_017_threshold_float16_add",
+    "shape": [
+      13,
+      128
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      128
+    ],
+    "dtype": "float16",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_018_threshold_float16_first",
+    "shape": [
+      13,
+      129
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      129
+    ],
+    "dtype": "float16",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_019_threshold_float16_add",
+    "shape": [
+      13,
+      129
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      129
+    ],
+    "dtype": "float16",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_020_threshold_bfloat16_first",
+    "shape": [
+      13,
+      128
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      128
+    ],
+    "dtype": "bfloat16",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_021_threshold_bfloat16_add",
+    "shape": [
+      13,
+      128
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      128
+    ],
+    "dtype": "bfloat16",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_022_threshold_bfloat16_first",
+    "shape": [
+      13,
+      129
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      129
+    ],
+    "dtype": "bfloat16",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_023_threshold_bfloat16_add",
+    "shape": [
+      13,
+      129
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      129
+    ],
+    "dtype": "bfloat16",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_024_threshold_float32_first",
+    "shape": [
+      13,
+      64
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      64
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_025_threshold_float32_add",
+    "shape": [
+      13,
+      64
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      64
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_026_threshold_float32_first",
+    "shape": [
+      13,
+      65
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      65
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_027_threshold_float32_add",
+    "shape": [
+      13,
+      65
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      65
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "negative",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_028_typed_first_int64_first",
+    "shape": [
+      13,
+      1
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      1
+    ],
+    "dtype": "int64",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_029_typed_first_int64_first",
+    "shape": [
+      13,
+      257
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "int64",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_030_typed_first_int32_first",
+    "shape": [
+      13,
+      1
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      1
+    ],
+    "dtype": "int32",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_031_typed_first_int32_first",
+    "shape": [
+      13,
+      257
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "int32",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_032_typed_first_int8_first",
+    "shape": [
+      13,
+      1
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      1
+    ],
+    "dtype": "int8",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_033_typed_first_int8_first",
+    "shape": [
+      13,
+      257
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "int8",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_034_typed_first_uint8_first",
+    "shape": [
+      13,
+      1
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      1
+    ],
+    "dtype": "uint8",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_035_typed_first_uint8_first",
+    "shape": [
+      13,
+      257
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "uint8",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_036_typed_first_bool_first",
+    "shape": [
+      13,
+      1
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      1
+    ],
+    "dtype": "bool",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdetv5_037_typed_first_bool_first",
+    "shape": [
+      13,
+      257
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      97
+    ],
+    "value_shape": [
+      97,
+      257
+    ],
+    "dtype": "bool",
+    "index_dtype": "int64",
+    "pattern": "hotspot",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  }
+]

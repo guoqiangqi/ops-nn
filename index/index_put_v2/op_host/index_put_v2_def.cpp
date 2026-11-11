@@ -40,7 +40,7 @@ public:
         this->Input("value").ParamType(REQUIRED).DataType(valueType).Format(format).UnknownShapeFormat(format);
         this->Input("indexed_sizes")
             .ParamType(REQUIRED)
-            .ValueDepend(REQUIRED)
+            .ValueDepend(OPTIONAL)
             .DataType(constType)
             .Format(format)
             .UnknownShapeFormat(format);
