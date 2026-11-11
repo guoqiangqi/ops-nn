@@ -17,39 +17,13 @@ E2E 路径：入参为 torch.Tensor（CPU），返回 torch.Tensor 列表。
 
 import torch
 
-# 精度规则：
-# 1. golden：FP16/BF16 浮点输入在计算前全部升精度到 FP32（matmul 前完成），
-#    后续 max/sub/exp/sum 全程 FP32；output[5] 仅在产出时降回输入 dtype。
-# 2. e2e 属性为 snake_case，output_logits 取 vocab_parallel_logits_out_flag 或
-#    return_logits 之或；optional 输出未请求时 golden 返回 None 占位
-#    -> 框架比对按 SUPPRESSED 放行。
-# 3. third_party：已声明 GPU 竞品腿（下方 FusedLinearOnlineMaxSumTorchThirdParty，
-#    远端 XPU server 同步本模块并执行——e2e 被测 API 为 torch_npu 专有，不声明
-#    则三方腿按 API 名直派发必失败）——`--compare cross_check` 按需启用三方
-#    交叉校验（NPU/golden/GPU 三比值 mare/mere/rmse + 小值域错误数比 + nan/inf
-#    交叉一致，level 缺省 L1 = 5/1.5/1.5）；cross_check 恒走 golden_mode=Promote，
-#    比对器 fold_to_output_dtype 处理窄档特殊位判定。无三方输出则 GOLDEN_FAILURE
-#    （fail-closed）；离线回放：CSV manual_xpu_binaries 列指定三方输出文件
-#    （与 manual_input_binaries / manual_golden_binaries 成套）。
-# 4. Spec.tolerance 按 dtype 路由：浮点输出 -> stat_rel_err（未带 CLI 时的
-#    兜底标准）；--compare close 走 isclose（atol+rtol 混合容差，rtol 按 dtype
-#    内置 fp32=1e-4、fp16/bf16=1e-3，atol=1e-8，允许 0.1% 元素超差）；
-#    int/uint -> binary_equal（cross_check 仅支持 fp16/bf16/fp32，整型恒按位比对）。
-
-
 __spec__ = {
     "torch_npu.npu_fused_linear_online_max_sum": "E2EFusedLinearOnlineMaxSumSpec"
 }
 
 
 class FusedLinearOnlineMaxSumTorchThirdParty:
-    """GPU 三方参考（Spec.third_party 声明，远端 XPU server 执行）。
-
-    分解式 torch 实现：matmul 按声明 dtype 原生计算（fp32 累加、单次舍入），
-    归约升 fp32，与 NPU 实现精度路径对齐，保证 cross_check 比值判定公平。
-    契约：__call__ 参数（除 **kwargs）⊆ inputs ∪ attrs（e2e API 形参名），
-    device 由服务端注入；return_logits=False 时第 6 槽返回 None（SUPPRESSED）。
-    """
+    """GPU 侧分解式 torch 参考实现（cross_check 三方腿，远端 XPU server 执行）。"""
 
     def __call__(
         self,
@@ -120,7 +94,6 @@ class E2EFusedLinearOnlineMaxSumSpec:
         **kwargs,
     ):
         output_logits = vocab_parallel_logits_out_flag or return_logits
-        # matmul 在 float32 下计算，避免 fp16 精度损失
         vpl = torch.matmul(input.to(torch.float32), weight.t().to(torch.float32))
         logits_max_local = torch.max(vpl, dim=-1)[0]
         logits_sub = vpl - logits_max_local.unsqueeze(dim=-1)
@@ -130,7 +103,6 @@ class E2EFusedLinearOnlineMaxSumSpec:
         masked_target = target.clone() - vocab_start_index
         masked_target[target_mask] = 0
 
-        # pad target 到 8 的倍数，便于 packbits
         bt = target.shape[0]
         pad_num = (bt + 7) // 8 * 8 - bt
         if pad_num > 0:
@@ -148,7 +120,6 @@ class E2EFusedLinearOnlineMaxSumSpec:
         )
         target_mask_out = (tm * weights).sum(dim=1).to(torch.uint8)
 
-        # gather predicted logits
         vocab_width = vpl.shape[-1]
         logits_2d = logits_sub.view(-1, vocab_width)
         gather_index = masked_target.reshape(-1).to(torch.int64).unsqueeze(1)
