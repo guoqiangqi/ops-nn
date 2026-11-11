@@ -19,13 +19,17 @@ English | [简体中文](./README.md)
 
 ## Parameters
 
+The data type column for `input_data` lists the types registered in the [AI CPU operator definition](./op_kernel_aicpu/assert_aicpu_def.cpp).
+
 | Parameter name             | Input/Output/Attribute | Description                                                         | Data type                                                                             | Data format |
 |-----------------|----------|------------------------------------------------------------|----------------------------------------------------------------------------------|------|
 | input_condition | Input       | Input tensor, the condition to check.                                           | BOOL                                                                             | ND   |
-| input_data      | Input       | Dynamic input tensors (variable count), representing the set of tensors to print when the condition is false.             | FLOAT, FLOAT16, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, BOOL, DOUBLE, STRING | ND   |
+| input_data      | Input       | Dynamic input tensors (variable count), representing the set of tensors to print when the condition is false.             | INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, BOOL | ND   |
 | summarize       | Optional attribute     | • Optional integer that specifies printing the first summarize elements of each tensor.<br>• The default value is 3. | INT                                                                              | -    |
 
 ## Constraints
+
+- The graph-mode [operator IR](./op_graph/assert_proto.h) additionally declares FLOAT, FLOAT16, DOUBLE, and STRING, which are not registered in the AI CPU operator definition above. Their actual availability in graph mode and handling by GE remain to be verified.
 
 - `input_condition` must be a scalar (rank 0, with shape `[]`); a one-dimensional single-element tensor with shape `[1]` does not meet the requirement.
 
