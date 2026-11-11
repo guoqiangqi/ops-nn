@@ -54,11 +54,6 @@ constexpr int64_t DIM_THREE = 3;
 
 // LSTM特定常量
 constexpr int64_t GATE_COUNT = 4; // i, j, f, o 四个门
-constexpr double DROPOUT_ZERO_TOLERANCE = 1e-6;
-inline bool IsDropoutZero(double dropout)
-{
-    return dropout >= -DROPOUT_ZERO_TOLERANCE && dropout <= DROPOUT_ZERO_TOLERANCE;
-}
 constexpr int64_t SINGLE_DIRECTION = 1;
 constexpr int64_t BI_DIRECTION = 2;
 constexpr int64_t HC_TENSOR_COUNT = 2; // h和c两个张量
@@ -1756,39 +1751,11 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        if (batchSizesOptional != nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizesOptional must be null on ascend950.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (bidirectional) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bidirectional must be false on ascend950.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (numLayers <= 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (!IsDropoutZero(dropout)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dropout must be zero on ascend950.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (!train) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "train must be true on ascend950.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
     auto ret = CheckParams(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, dxOut, dhPrevOut, dcPrevOut,
                            dparamsOut, hasBias, numLayers, bidirectional, batchFirst, batchSizesOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        // Do not fall through to legacy packed/dropout/empty success paths:
-        // those do not implement this candidate's forward/backward contract.
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && batchSizesOptional == nullptr) {
         const int64_t hiddenSize = (*hx)[0]->GetViewShape().GetDim(2);
-        OP_CHECK(input->GetViewShape().GetDim(2) >= 0 && hiddenSize >= 0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "ascend950 LSTM backward requires nonnegative input_size and hidden_size."),
-                 return ACLNN_ERR_PARAM_INVALID);
         if (hiddenSize == 0) {
             // With no hidden features every H-dependent gradient is empty. The
             // only non-empty public result can be dx, and dy/dh/dc contribute
