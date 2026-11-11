@@ -34,6 +34,7 @@
 #include <vector>
 #include <set>
 #include <cstring>
+#include <limits>
 
 #include "act_ulq_clamp_min_grad_tiling_arch35.h"
 
@@ -253,6 +254,17 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
         return ge::GRAPH_FAILED);
 
     ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.dtype));
+    // Validate before FuseAxis/stride multiplication; empty tensors have no input storage.
+    if (std::find(ctx.inShape.begin(), ctx.inShape.end(), 0) == ctx.inShape.end()) {
+        const int64_t maxElements = std::numeric_limits<int64_t>::max() / ctx.dtypeSize;
+        int64_t elements = 1;
+        for (int64_t dim : ctx.inShape) {
+            OP_CHECK_IF(elements > maxElements / dim,
+                        OP_LOGE(context, "ActULQClampMinGrad: input storage size exceeds int64 range"),
+                        return ge::GRAPH_FAILED);
+            elements *= dim;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -656,7 +668,7 @@ static void ComputeFusedALoopSplit(Ctx& ctx)
         outerAProd *= ctx.axisShape[static_cast<size_t>(i)];
     }
     const int64_t aSplitAxisSize = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
-    ctx.aSplitChunkCnt = (aSplitAxisSize + ctx.aUbFactor - 1) / ctx.aUbFactor;
+    ctx.aSplitChunkCnt = aSplitAxisSize / ctx.aUbFactor + (aSplitAxisSize % ctx.aUbFactor != 0);
     ctx.aLoopCntTotal = outerAProd * ctx.aSplitChunkCnt;
 
     ctx.aSmallCoreLoopCnt = ctx.aLoopCntTotal / ctx.coreNum;
@@ -674,7 +686,8 @@ static void ComputeRLoopCnt(Ctx& ctx)
             outerR *= ctx.axisShape[static_cast<size_t>(i)];
         }
     }
-    const int64_t rChunks = (ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)] + ctx.rUbFactor - 1) / ctx.rUbFactor;
+    const int64_t rChunks = ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)] / ctx.rUbFactor +
+                            (ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)] % ctx.rUbFactor != 0);
     ctx.rLoopCntTotal = outerR * rChunks;
 }
 
@@ -741,7 +754,9 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const Ctx&
                 aTotal *= ctx.axisShape[static_cast<size_t>(i)];
             }
         }
-        usrSize = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
+        // FP32 carries a high/low pair across cores; FP16 retains one FP32 partial.
+        const size_t partialFloats = ctx.dtype == ge::DT_FLOAT ? 2 : 1;
+        usrSize = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float) * partialFloats;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
