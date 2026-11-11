@@ -114,7 +114,7 @@ constexpr size_t MATRIX_COLUMN_DIM_INDEX = 2UL;
 
 inline bool IsDav3510Series(NpuArch arch)
 {
-    return arch == Ops::Base::DAV_3510 || arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202;
+    return arch == Ops::Base::DAV_3510 || arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
 }
 
 } // namespace

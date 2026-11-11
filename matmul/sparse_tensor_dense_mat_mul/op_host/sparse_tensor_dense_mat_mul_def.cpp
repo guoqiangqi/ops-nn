@@ -77,8 +77,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(true);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config);
-        this->AICore().AddConfig("ascend960dt", config);
-        this->AICore().AddConfig("ascend350", config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, config);
     }
 };
 
