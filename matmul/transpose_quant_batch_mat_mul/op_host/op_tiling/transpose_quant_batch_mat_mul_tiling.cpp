@@ -20,6 +20,7 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "transpose_quant_batch_mat_mul_simplifiedkey.h"
+#include "transpose_batch_mat_mul_w8a8_tiling.h"
 #include "op_cache_tiling.h"
 #include "error_util.h"
 
@@ -29,6 +30,9 @@ namespace optiling {
 
 static ge::graphStatus TransposeQuantBatchMatMulTilingFunc(gert::TilingContext* context)
 {
+    if (transpose_batch_mat_mul::IsW8A8Mode(context)) {
+        return transpose_batch_mat_mul::TransposeBatchMatMulW8A8DoTiling(context);
+    }
     return transpose_quant_batch_mat_mul_advanced::TransposeQuantBatchMatMulTiling(context).DoTiling();
 }
 

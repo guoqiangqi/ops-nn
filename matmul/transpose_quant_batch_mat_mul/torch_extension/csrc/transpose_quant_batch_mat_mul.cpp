@@ -60,9 +60,9 @@ at::Tensor transpose_quant_batch_mat_mul(
     const aclDataType x2_acl = x2_dtype.has_value() ? GetAclDataType(x2_dtype.value()) :
                                                       ConvertToAclDataType(x2.scalar_type());
     const bool x1_supported = (x1_acl == ACL_FLOAT4_E2M1) || (x1_acl == ACL_FLOAT8_E4M3FN) ||
-                              (x1_acl == ACL_FLOAT8_E5M2) || (x1_acl == ACL_HIFLOAT8);
+                              (x1_acl == ACL_FLOAT8_E5M2) || (x1_acl == ACL_HIFLOAT8) || (x1_acl == ACL_INT8);
     const bool x2_supported = (x2_acl == ACL_FLOAT4_E2M1) || (x2_acl == ACL_FLOAT8_E4M3FN) ||
-                              (x2_acl == ACL_FLOAT8_E5M2) || (x2_acl == ACL_HIFLOAT8);
+                              (x2_acl == ACL_FLOAT8_E5M2) || (x2_acl == ACL_HIFLOAT8) || (x2_acl == ACL_INT8);
     TORCH_CHECK(x1_supported,
                 "x1 must be float4_e2m1, float8_e4m3fn, or hifloat8 in the torch interface, got aclDataType ", x1_acl);
     TORCH_CHECK(x2_supported,
