@@ -24,7 +24,7 @@ using namespace AscendC;
 constexpr uint16_t BF16_ABS_MASK = 0x7fff;
 
 // 静态量化和动态第二遍共用的量化计算。
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool FullTile = false>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength);
@@ -62,14 +62,11 @@ template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength);
 
-template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool FullTile>
+template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
-                                              float scaleValue, uint32_t runtimeDataCount, int64_t groupIndex,
-                                              uint32_t runtimeVectorLength)
+                                              float scaleValue, uint32_t dataCount, int64_t groupIndex,
+                                              uint32_t vectorLength)
 {
-    // 整块分支由调用方的实际tile和有效长度共同保证；其它调用仍使用原通用VF。
-    const uint32_t dataCount = FullTile ? 8192U : runtimeDataCount;
-    const uint32_t vectorLength = FullTile ? AscendC::VECTOR_REG_WIDTH / sizeof(float) : runtimeVectorLength;
     uint16_t vfLoopNum = (dataCount + vectorLength - 1) / vectorLength;
 
     AscendC::Reg::RegTensor<T> vregX;

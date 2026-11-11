@@ -999,21 +999,9 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         outAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
     }
 
-    if constexpr (WriteY && !ComputeMax && IsSameType<T, bfloat16_t>::value) {
-        if (ubFactor_ == 8192 && dataCount == 8192) {
-            asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax, true>>(
-                (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
-                static_cast<uint32_t>(dataCount), 0, vectorLength_);
-        } else {
-            asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
-                (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
-                static_cast<uint32_t>(dataCount), 0, vectorLength_);
-        }
-    } else {
-        asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
-            (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
-            static_cast<uint32_t>(dataCount), 0, vectorLength_);
-    }
+    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
+        (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
+        static_cast<uint32_t>(dataCount), 0, vectorLength_);
 
     inQueueX_.FreeTensor(xLocal);
     if constexpr (WriteY) {
