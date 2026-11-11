@@ -209,7 +209,9 @@ bool X2PerGroupTiling::CalcBaseBlock()
     const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK;
     uint64_t baseM = ops::CeilAlign(std::min(res.baseM, X2Config::MAX_BASE_M), mAlign);
     // A scale row must fit FixPipeParameter even when L0C is double buffered.
-    const uint64_t baseN = std::min(res.baseN, X2Config::MAX_BASE_N);
+    // The FP32-scale route copies INT32 verbatim through NoQuant, whose single ND width is
+    // capped at one UB bank row (128) — cap baseN so one Fixpipe call always suffices.
+    const uint64_t baseN = std::min(res.baseN, isScaleFp32_ ? X2Config::MAX_BASE_N_UBDEQUANT : X2Config::MAX_BASE_N);
     const uint64_t asyncOutputFactor = sizeof(uint16_t);
     const uint64_t biasUbSize = inputParams_.hasBias ? baseN * BIAS_UB_BYTES_PER_ELEMENT : 0UL;
     // The AIV stages two lane-block-padded FP32 scale rows (one per pair-reduction group slot).
@@ -218,11 +220,9 @@ bool X2PerGroupTiling::CalcBaseBlock()
                                                 0UL;
     const uint64_t columnUbSize = biasUbSize + scaleUbSize;
     // FIXPIPE route: two FP16 group slots + FP32 accumulator + FP32 cast temporary (14 B/elem).
-    // UBDEQUANT route: two INT32 group slots + FP32 accumulator + a dedicated FP32 cast
-    // temporary (18 B/elem) — no slot alias is safe for the Cast destination.
-    const uint64_t ubFactor = (isScaleFp32_ ? X2Config::UB_BYTES_PER_ELEMENT_UBDEQUANT + sizeof(float) :
-                                              X2Config::UB_BYTES_PER_ELEMENT) +
-                              asyncOutputFactor;
+    // UBDEQUANT route: the two group slots widen to INT32 (+2 B each) -> 18 B/elem.
+    const uint64_t ubFactor = X2Config::UB_BYTES_PER_ELEMENT + asyncOutputFactor +
+                              (isScaleFp32_ ? 2UL * (sizeof(int32_t) - sizeof(uint16_t)) : 0UL);
     // L0C must hold at least one complete compute tile before considering DB.
     while (baseM > mAlign && (ubFactor * baseM * baseN + columnUbSize > aicoreParams_.ubSize ||
                               baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
