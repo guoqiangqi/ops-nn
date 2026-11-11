@@ -103,7 +103,6 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
         totalDataCount += dataCount;
     }
     tilingData->tensorCount = tensorCount;
-    tilingData->totalElements = totalDataCount;
 
     ge::DataType dataType = context->GetDynamicInputDesc(0, 0)->GetDataType();
     uint32_t storageBytes = (dataType == ge::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);

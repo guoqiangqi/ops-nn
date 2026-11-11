@@ -88,7 +88,6 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     for (const int64_t dim : xShape) {
         shapeSize *= dim;
     }
-    EXPECT_EQ(tilingData->totalElements, shapeSize);
     EXPECT_EQ(tilingData->tensorDataCountList[0], shapeSize);
     EXPECT_EQ(tilingData->tensorStartList[0], 0);
     EXPECT_EQ(tilingData->tensorStartOffsetList[0], 0);

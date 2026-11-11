@@ -29,7 +29,6 @@ constexpr uint16_t FOREACH_LOG_MAX_CORE_COUNT = 80;
 
 struct ForeachLogTilingData {
     int32_t tensorCount = 0;
-    int64_t totalElements = 0;
     uint32_t tileElems = 0;
     int64_t tensorDataCountList[FOREACH_LOG_MAX_TENSOR_COUNT] = {0};
     uint16_t tensorStartList[FOREACH_LOG_MAX_CORE_COUNT] = {0};
