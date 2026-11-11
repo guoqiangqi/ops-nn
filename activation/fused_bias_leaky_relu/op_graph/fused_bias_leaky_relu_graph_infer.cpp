@@ -23,11 +23,13 @@ using namespace ge;
 
 static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferDataTypeFusedBiasLeakyRelu(gert::InferDataTypeContext* context)
+// 非 static: op_graph UT 经 extern 声明直调(仓内先例 lp_loss/mse_loss 同形态;
+// static 时归档成员因无符号引用不被链入,注册器初始化器不执行)
+ge::graphStatus InferDataTypeFusedBiasLeakyRelu(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeFusedBiasLeakyRelu");
 
-    ge::DataType inputDataType = context->GetInputDataType(IDX_0);
+    const ge::DataType inputDataType = context->GetInputDataType(IDX_0);
     context->SetOutputDataType(IDX_0, inputDataType);
 
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeFusedBiasLeakyRelu");
