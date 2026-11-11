@@ -14,6 +14,7 @@
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 namespace ops {
@@ -44,12 +45,20 @@ static ge::graphStatus InferShape4GatherNd(gert::InferShapeContext* context)
     auto out_shape = context->GetOutputShape(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
     out_shape->SetDimNum(0);
+    if (Ops::Base::IsUnknownRank(*x_shape) || Ops::Base::IsUnknownRank(*indies_shape)) {
+        Ops::Base::SetUnknownRank(*out_shape);
+        return ge::GRAPH_SUCCESS;
+    }
     if (rank_indices < 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", std::to_string(rank_indices) + "D",
                                                  "The shape dim of indices must be greater than 0");
         return GRAPH_FAILED;
     }
     int64_t indices_last_element = indies_shape->GetDim(rank_indices - 1);
+    if (indices_last_element == ge::UNKNOWN_DIM) {
+        Ops::Base::SetUnknownRank(*out_shape);
+        return ge::GRAPH_SUCCESS;
+    }
     if (!CheckGatherNdParamsSize(context, indices_last_element, x_real_dim_cnt)) {
         return ge::GRAPH_FAILED;
     }
