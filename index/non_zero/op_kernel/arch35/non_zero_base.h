@@ -1554,7 +1554,7 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::TransComputeOut2(int32_t
     uint16_t tail = arNum % vfLenInt32;
     uint32_t sreg1 = tail;
     uint32_t sreg = (int32_t)arNum;
-    uint32_t sreg2 = tail <= ONE_BLOCK ? tail * DIM2 : vfLenInt32;
+    uint32_t sreg2 = tail <= (vfLenInt32 / DIM2) ? tail * DIM2 : vfLenInt32;
     int32_t kk = tail * DIM2 - vfLenInt32;
     uint32_t sreg3 = kk <= 0 ? 0 : (uint32_t)kk;
     auto dstInt64Ptr = (__ubuf__ uint32_t*)dstUbInt32[tilingData_->offsetInt32Trans].GetPhyAddr();
@@ -1641,12 +1641,12 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::TransComputeOut4(int32_t
     int16_t k2 = tilingData_->quickDivRKList[0];
     int16_t k1 = tilingData_->quickDivRKList[1];
     int16_t k0 = tilingData_->quickDivRKList[2];
-    if (tail <= (ONE_BLOCK / DIM2)) {
+    if (tail <= (vfLenInt32 / DIM4)) {
         sreg2 = (uint32_t)tail * DIM4;
-    } else if (tail <= ONE_BLOCK) {
+    } else if (tail <= (vfLenInt32 / DIM2)) {
         sreg2 = (uint32_t)vfLenInt32;
         sreg3 = (uint32_t)tail * DIM4 - vfLenInt32;
-    } else if (tail <= (ONE_BLOCK + ONE_BLOCK / DIM2)) {
+    } else if (tail <= (vfLenInt32 * DIM3 / DIM4)) {
         sreg2 = (uint32_t)vfLenInt32;
         sreg3 = (uint32_t)vfLenInt32;
         sreg4 = (uint32_t)tail * DIM4 - vfLenInt32 * DIM2;
