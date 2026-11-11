@@ -47,6 +47,12 @@ bash build.sh --pkg         --ops=grouped_situ_mx_quant --soc=ascend950   # 出�
 bash build.sh --run_example grouped_situ_mx_quant eager cust --soc=ascend950  # 上板 example（aclnn eager）
 bash build.sh --run_example grouped_situ_mx_quant graph --soc=ascend950       # 图模式 example（C++ GE API）
 bash build.sh --torch_extension --ops=grouped_situ_mx_quant                   # torch 扩展 whl
+
+# TTK golden 测试（在 ops-test-kit 仓目录，需先 source CANN 与算子 opp 包环境）：
+python3 -m ttk aclnn \
+    -i <本仓>/quant/grouped_situ_mx_quant/tests/assets/grouped_situ_mx_quant_aclnn.csv \
+    --plugin <本仓>/quant/grouped_situ_mx_quant/tests/assets/golden.py \
+    --compare mixed --pc=1 --seed=42 -o result.csv
 ```
 
 eager（6 功能 + 8 负向探针）、graph（2 用例）、torch.ops（6 功能 + 6 负例）均已在
