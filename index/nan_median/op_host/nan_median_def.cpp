@@ -50,8 +50,9 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "nan_median")
             .ExtendCfgInfo("opInterface.value", "nan_median");
-        // ascend950 / ascend350 同属 DAV_3510，按架构统一注册
+        // ascend950 / ascend350 同属 DAV_3510，优先按架构注册；ascend350 保留显式注册作为兜底
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config);
+        this->AICore().AddConfig("ascend350", config);
         this->AICore().AddConfig("ascend960dt", config);
         this->AICore().AddConfig("ascend960pr", config);
     }
