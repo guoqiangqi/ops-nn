@@ -28,8 +28,8 @@ namespace ge {
  *
  * @par Inputs:
  * Two inputs:
- * gradients: A Tensor. Supports scalars and 1D ~ 8D tensors on Ascend 950.
- * Supported data types: float16, float, bfloat16, int32, int8, uint8. format:ND.
+ * gradients: A Tensor. Support 1D ~ 8D. Must be one of the following types: float16, float,
+ * bfloat16, int32, int8, uint8. format:ND.
  * outputs: A Tensor. Has the same type, shape and format as "gradients".
  *
  * @par Outputs:
