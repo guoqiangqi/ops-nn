@@ -47,7 +47,7 @@ English | [简体中文](./README.md)
 | dout       | Input                  | Backward gradient input.                                     | BFLOAT16, FLOAT16, FLOAT32 | ND     |
 | gradient   | Output                 | Computed output gradient, whose shape is the broadcast result of predict, label and dout. | BFLOAT16, FLOAT16, FLOAT32 | ND     |
 | sigma      | Optional attribute     | The threshold that switches between the L1 and L2 losses. The default value is 1.0 and it must be non-negative. | FLOAT32                  | -      |
-| reduction  | Optional attribute     | Specifies the reduction to be applied. The default value is "mean". The supported values are "none", "mean" and "sum". | STRING                   | -      |
+| reduction  | Optional attribute     | Specifies the reduction to be applied. The default value is "mean". The supported values are "none", "mean" and "sum". For the backward gradient: 'mean' divides each gradient element by the total number of elements; 'none' and 'sum' perform no extra scaling. | STRING                   | -      |
 
 ## Constraints
 
@@ -64,4 +64,5 @@ English | [简体中文](./README.md)
 | :---------------- | :---------------------------------------------------------- | :----------------------------------------------------------- |
 | aclnn API         | [test_aclnn_smooth_l1_loss_backward.cpp](examples/arch35/test_aclnn_smooth_l1_loss_backward.cpp) | Invokes the SmoothL1LossGradV2 operator through the [aclnnSmoothL1LossBackward](docs/aclnnSmoothL1LossBackward.md) interface. |
 | GE graph mode     | -                                                           | Invokes the SmoothL1LossGradV2 operator by constructing a graph through the [operator IR](op_graph/smooth_l1_loss_grad_v2_proto.h) (REG_OP(SmoothL1LossGradV2)). |
+
 
