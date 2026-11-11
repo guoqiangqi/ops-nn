@@ -60,10 +60,10 @@ static const aclTensor* GetBaseTensor(const aclTensor* gradHyOptional, const acl
 }
 
 // 可选梯度缺省时按零梯度参与计算（与上游Tensor?语义一致）
-static const aclTensor* MakeZeroGradTensor(const aclTensor* baseTensor, aclOpExecutor* executor)
+// 入参shape/rank已由CheckShapeValid校验为[batch, hidden_size]且秩为2，直接沿用其viewShape，不做维度索引
+static const aclTensor* MakeZeroGradTensor(const aclTensor* refTensor, aclOpExecutor* executor)
 {
-    op::Shape gradShape = {baseTensor->GetViewShape().GetDim(BATCH_DIM), baseTensor->GetViewShape().GetDim(HIDDEN_DIM)};
-    auto gradTmp = executor->AllocTensor(gradShape, baseTensor->GetDataType(), op::Format::FORMAT_ND);
+    auto gradTmp = executor->AllocTensor(refTensor->GetViewShape(), refTensor->GetDataType(), op::Format::FORMAT_ND);
     CHECK_RET(gradTmp != nullptr, nullptr);
     auto zeroGrad = l0op::ZerosLike(gradTmp, executor);
     CHECK_RET(zeroGrad != nullptr, nullptr);
@@ -307,13 +307,13 @@ aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(const aclTensor* grad
     CHECK_RET(storageContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 可选梯度缺省时补零，底层算子dhy/dc为必选输入
-    const aclTensor* baseTensor = GetBaseTensor(gradHyOptional, gradCOptional, cx);
+    // 零梯度与cx同shape同dtype（CheckShapeValid/CheckDtypeValid已保证一致），直接以cx为基准
     if (gradHyOptionalContiguous == nullptr) {
-        gradHyOptionalContiguous = MakeZeroGradTensor(baseTensor, uniqueExecutor.get());
+        gradHyOptionalContiguous = MakeZeroGradTensor(cxContiguous, uniqueExecutor.get());
         CHECK_RET(gradHyOptionalContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if (gradCOptionalContiguous == nullptr) {
-        gradCOptionalContiguous = MakeZeroGradTensor(baseTensor, uniqueExecutor.get());
+        gradCOptionalContiguous = MakeZeroGradTensor(cxContiguous, uniqueExecutor.get());
         CHECK_RET(gradCOptionalContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
