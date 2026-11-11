@@ -265,7 +265,6 @@ aclnnStatus aclnnL1LossBackward(
 
 - 空Tensor：
     - 当gradOutput、self、target中任一输入为空Tensor（包含长度为0的轴）时，aclnnL1LossBackwardGetWorkspaceSize返回ACLNN_SUCCESS且workspaceSize为0，不对gradInput写入任何数据，gradInput保持调用前的内存内容。调用者需自行保证该场景下不使用gradInput的内容。
-    - 该行为是aclnn接口的行为。L1LossGrad算子经图模式（REG_OP）或kernel直调方式使用时，对空Tensor输入的处置与aclnn接口不同。
 
 - inf/nan输入：
     - 输入包含inf或nan时的输出行为未定义，本接口不做保证。
@@ -277,8 +276,7 @@ aclnnStatus aclnnL1LossBackward(
     - 数据格式仅声明支持ND。传入非ND的存储格式（如FRACTAL_NZ、NCHW）时，本接口不做拦截，仅在FRACTAL_NZ场景打印告警日志，计算结果的精度不做保证。
 
 - 非连续Tensor：
-    - 本接口（aclnn通路）支持非连续的Tensor：内部对gradOutput、self、target各做一次连续化转换，输出经ViewCopy写回，故gradInput也可为非连续Tensor。
-    - L1LossGrad算子经图模式（REG_OP）或kernel直调方式使用时，公开契约未声明非连续Tensor支持。
+    - 本接口支持非连续的Tensor：内部对gradOutput、self、target各做一次连续化转换，输出经ViewCopy写回，故gradInput也可为非连续Tensor。
 
 - 确定性计算：
     - aclnnL1LossBackward默认确定性实现。
