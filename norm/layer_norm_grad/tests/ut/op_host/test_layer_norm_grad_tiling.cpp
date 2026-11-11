@@ -119,7 +119,11 @@ public:
 
 TEST_F(LayerNormGradTiling, layer_norm_grad_stats_dtype_only_float)
 {
-    auto holder = gert::TilingContextFaker().SetOpType("LayerNormGrad").NodeIoNum(5, 3).Build();
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("LayerNormGrad")
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1})
+                      .Build();
     auto* context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(context, nullptr);
     LayerNormGradStatsDtypeCheck dtypeCheck(context);
