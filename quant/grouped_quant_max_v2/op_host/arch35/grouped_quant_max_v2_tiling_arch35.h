@@ -18,10 +18,9 @@ namespace optiling {
 
 using namespace Ops::NN::Optiling;
 
-struct GroupedQuantMaxV2CompileInfo {
-    uint64_t ubSize = 0;
-    int32_t vectorCoreNum = 0;
-};
+// Platform parameters are intentionally NOT cached here: Tiling reads them
+// from the TilingContext on every invocation (HOST-4).
+struct GroupedQuantMaxV2CompileInfo {};
 
 enum class RoundMode {
     MODE_RINT = 0,
@@ -64,7 +63,7 @@ private:
     ge::DataType yDtype_{ge::DT_UNDEFINED};
     ge::DataType amaxDtype_{ge::DT_UNDEFINED};
     RoundMode roundMode_ = RoundMode::MODE_UNDEFINED;
-    int32_t dstType_ = 0;
+    int64_t dstType_ = 0;
     int64_t actualCoreNum_{0};
     int64_t blockTailCoreNum_{0};
     int64_t blockFactor_{-1};

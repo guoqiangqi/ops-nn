@@ -16,7 +16,7 @@
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace AscendC;
-using namespace GroupedQuantMaxV2;
+using namespace NsGroupedQuantMaxV2;
 
 template <uint64_t RoundMode, uint64_t QuantMode>
 __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,

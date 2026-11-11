@@ -13,7 +13,7 @@
 
 #include "grouped_quant_max_v2_dynamic_regbase.h"
 
-namespace GroupedQuantMaxV2 {
+namespace NsGroupedQuantMaxV2 {
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void RunDynamicKernel(const GroupedQuantMaxV2TilingData* tilingData, GM_ADDR x, GM_ADDR scale,
@@ -30,6 +30,6 @@ __aicore__ inline void RunDynamicKernel(const GroupedQuantMaxV2TilingData* tilin
     op.EmitYScale();
 }
 
-} // namespace GroupedQuantMaxV2
+} // namespace NsGroupedQuantMaxV2
 
 #endif // GROUPED_QUANT_MAX_V2_DYNAMIC_KERNEL_H

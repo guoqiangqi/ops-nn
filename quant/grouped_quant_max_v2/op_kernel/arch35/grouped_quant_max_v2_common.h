@@ -21,7 +21,7 @@
 #include "op_kernel/platform_util.h"
 #include "grouped_quant_max_v2_struct.h"
 
-namespace GroupedQuantMaxV2 {
+namespace NsGroupedQuantMaxV2 {
 using namespace AscendC;
 using namespace Ops::Base;
 
@@ -31,7 +31,6 @@ public:
     __aicore__ inline GroupedQuantMaxV2Base(){};
 
 protected:
-    constexpr static int32_t BLOCK_SIZE = GetUbBlockSize();
 
     // Cast traits are consumed by the free __simd_vf__ functions, which cannot
     // reach protected members, so they must stay public.
@@ -75,5 +74,5 @@ public:
     }();
 };
 
-} // namespace GroupedQuantMaxV2
+} // namespace NsGroupedQuantMaxV2
 #endif

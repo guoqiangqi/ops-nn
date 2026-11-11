@@ -13,7 +13,7 @@
 
 #include "grouped_quant_max_v2_static_regbase.h"
 
-namespace GroupedQuantMaxV2 {
+namespace NsGroupedQuantMaxV2 {
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void RunStaticKernel(const GroupedQuantMaxV2TilingData* tilingData, GM_ADDR x, GM_ADDR scale,
@@ -27,6 +27,6 @@ __aicore__ inline void RunStaticKernel(const GroupedQuantMaxV2TilingData* tiling
     op.MergeAmax();
 }
 
-} // namespace GroupedQuantMaxV2
+} // namespace NsGroupedQuantMaxV2
 
 #endif // GROUPED_QUANT_MAX_V2_STATIC_KERNEL_H

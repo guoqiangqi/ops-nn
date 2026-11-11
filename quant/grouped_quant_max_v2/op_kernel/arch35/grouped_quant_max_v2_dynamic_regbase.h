@@ -31,13 +31,13 @@
 #include "vf/grouped_quant_max_v2_vf.h"
 #include "../inc/platform.h"
 
-namespace GroupedQuantMaxV2 {
+namespace NsGroupedQuantMaxV2 {
 using namespace AscendC;
 
 template <typename T, typename U, uint64_t RoundMode>
 class GroupedQuantMaxV2DynamicRegbase : public GroupedQuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline GroupedQuantMaxV2DynamicRegbase(const GroupedQuantMaxV2TilingData* tilingData)
+    __aicore__ inline explicit GroupedQuantMaxV2DynamicRegbase(const GroupedQuantMaxV2TilingData* tilingData)
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                 GM_ADDR yScale, GM_ADDR workspace);
@@ -58,24 +58,24 @@ private:
 private:
     // BF16 pass 1 runs a 4-deep MTE2 prefetch with a 3-deep delayed output in
     // pass 2; other dtypes use the generic two-buffer pipeline.
-    constexpr static int32_t bufferNum_ = IsSameType<T, bfloat16_t>::value ? 4 : 2;
-    constexpr static int32_t outputBufferNum_ = IsSameType<T, bfloat16_t>::value ? 3 : 2;
-    constexpr static int32_t Num_1 = 1;
+    constexpr static int32_t BUFFER_NUM = IsSameType<T, bfloat16_t>::value ? 4 : 2;
+    constexpr static int32_t OUTPUT_BUFFER_NUM = IsSameType<T, bfloat16_t>::value ? 3 : 2;
+    constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
     constexpr static int64_t VF_BYTES = platform::GetVRegSize();
     constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float); // 8
 
     TPipe pipe_;
-    TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
-    TQue<QuePosition::VECOUT, outputBufferNum_> outQueueY_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX_;
+    TQue<QuePosition::VECOUT, OUTPUT_BUFFER_NUM> outQueueY_;
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> groupListBuf_;
     TBuf<TPosition::VECCALC> maxBuf_;
     TBuf<TPosition::VECCALC> yScaleBuf_;
     TBuf<TPosition::VECCALC> bf16TileMaxBuf_;
-    TQue<QuePosition::VECIN, Num_1> inQueueGroupMax_;
-    TQue<QuePosition::VECOUT, Num_1> outQueueAmax_;
+    TQue<QuePosition::VECIN, NUM_ONE_QUEUE> inQueueGroupMax_;
+    TQue<QuePosition::VECOUT, NUM_ONE_QUEUE> outQueueAmax_;
 
     GlobalTensor<T> xGm_;
     GlobalTensor<int64_t> groupListGm_;
@@ -83,9 +83,9 @@ private:
     GlobalTensor<T> amaxGm_;
     GlobalTensor<float> yScaleGm_;
     GlobalTensor<float> coreGroupMaxGm_;
-    LocalTensor<float> scaleLocal;
-    LocalTensor<int64_t> groupListLocal;
-    LocalTensor<float> maxLocal;
+    LocalTensor<float> scaleLocal_;
+    LocalTensor<int64_t> groupListLocal_;
+    LocalTensor<float> maxLocal_;
 
     const GroupedQuantMaxV2TilingData* tilingData_;
     int32_t coreIdx_ = 0;
@@ -94,7 +94,7 @@ private:
     int64_t numGroups_ = 0;
     int64_t groupStride_ = 0;
     int64_t dim1_ = 0;
-    uint16_t VL_ = 0;
+    uint16_t vectorLength_ = 0;
     // S-3: hoisted per-tile invariants — the tiling flag is read once instead
     // of per tile, and full-tile copies reuse prebuilt descriptor params.
     bool hasGroupList_ = false;
@@ -130,7 +130,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Init(GM
     blockTailCoreNum_ = tilingData_->blockTailCoreNum;
     blockFactor_ = tilingData_->blockFactor;
     blockTailFactor_ = tilingData_->blockTailFactor;
-    VL_ = VF_BYTES / sizeof(float);
+    vectorLength_ = VF_BYTES / sizeof(float);
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
     hasGroupList_ = tilingData_->hasGroupList;
@@ -144,8 +144,8 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Init(GM
     coreGroupMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE),
                                     groupStride_ * totalCoreNum_);
 
-    pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(outQueueY_, outputBufferNum_, ubFactor_ * sizeof(U));
+    pipe_.InitBuffer(inQueueX_, BUFFER_NUM, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(outQueueY_, OUTPUT_BUFFER_NUM, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_,
@@ -164,29 +164,34 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Init(GM
         }
         pipe_.InitBuffer(bf16TileMaxBuf_, tileCapacity * sizeof(uint16_t));
     }
-    pipe_.InitBuffer(inQueueGroupMax_, Num_1, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
-    pipe_.InitBuffer(outQueueAmax_, Num_1,
+    pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
+    pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE,
                      ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(T));
 
-    scaleLocal = scaleBuf_.Get<float>();
-    groupListLocal = groupListBuf_.Get<int64_t>();
-    maxLocal = maxBuf_.Get<float>();
+    scaleLocal_ = scaleBuf_.Get<float>();
+    groupListLocal_ = groupListBuf_.Get<int64_t>();
+    maxLocal_ = maxBuf_.Get<float>();
 
     DataCopyExtParams groupListCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(int64_t)), 0, 0, 0};
     if (hasGroupList_) {
-        DataCopyPad(groupListLocal, groupListGm_[0], groupListCopyParams, {false, 0, 0, 0});
+        DataCopyPad(groupListLocal_, groupListGm_[0], groupListCopyParams, {false, 0, 0, 0});
     } else {
-        groupListLocal.SetValue(0, tilingData_->dim1 == 0 ? 0 :
+        groupListLocal_.SetValue(0, tilingData_->dim1 == 0 ? 0 :
                                                             (tilingData_->blockFactor * tilingData_->actualCoreNum -
                                                              tilingData_->blockTailCoreNum) /
                                                                 tilingData_->dim1);
     }
 
-    Duplicate<float>(maxLocal, 0.0f, groupStride_);
+    Duplicate<float>(maxLocal_, 0.0f, groupStride_);
 
+    // groupList is consumed by scalar GetValue in Process; MTE2_V alone does
+    // not order the copy against the scalar pipe (RED-7).
     int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
     SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    int32_t eventIDMTE2ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -197,8 +202,8 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
         return;
     }
 
-    groupListLocal = groupListBuf_.Get<int64_t>();
-    scaleLocal = scaleBuf_.Get<float>();
+    groupListLocal_ = groupListBuf_.Get<int64_t>();
+    scaleLocal_ = scaleBuf_.Get<float>();
 
     int64_t coreStart = 0;
     if (coreIdx_ < actualCoreNum_ - blockTailCoreNum_) {
@@ -219,7 +224,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
         int64_t high = numGroups_;
         while (low < high) {
             int64_t mid = low + (high - low) / 2;
-            if (groupListLocal.GetValue(mid) * dim1_ <= coreStart) {
+            if (groupListLocal_.GetValue(mid) * dim1_ <= coreStart) {
                 low = mid + 1;
             } else {
                 high = mid;
@@ -231,7 +236,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
         high = numGroups_;
         while (low < high) {
             int64_t mid = low + (high - low) / 2;
-            if (groupListLocal.GetValue(mid) * dim1_ < coreEnd) {
+            if (groupListLocal_.GetValue(mid) * dim1_ < coreEnd) {
                 low = mid + 1;
             } else {
                 high = mid;
@@ -244,19 +249,19 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
     // T-4: cumulative boundaries — the forward walk carries each group's end
     // as the next start; the reverse walk carries each group's start as the
     // next (lower) end. Exactly one scalar GetValue per group remains.
-    int64_t groupStart = (firstGroup == 0) ? 0 : groupListLocal.GetValue(firstGroup - 1) * dim1_;
-    int64_t groupEndReverse = (lastGroup >= 0) ? groupListLocal.GetValue(lastGroup) * dim1_ : 0;
+    int64_t groupStart = (firstGroup == 0) ? 0 : groupListLocal_.GetValue(firstGroup - 1) * dim1_;
+    int64_t groupEndReverse = (lastGroup >= 0) ? groupListLocal_.GetValue(lastGroup) * dim1_ : 0;
     for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
         int64_t g = Reverse ? firstGroup + lastGroup - groupStep : groupStep;
         int64_t groupEnd = 0;
         if constexpr (Reverse) {
             groupEnd = groupEndReverse; // carried: this group ends where the previous (higher) one started
         } else {
-            groupEnd = groupListLocal.GetValue(g) * dim1_;
+            groupEnd = groupListLocal_.GetValue(g) * dim1_;
         }
         int64_t groupStartCur = 0;
         if constexpr (Reverse) {
-            groupStartCur = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
+            groupStartCur = (g == 0) ? 0 : groupListLocal_.GetValue(g - 1) * dim1_;
             groupEndReverse = groupStartCur; // next lower group ends where this one starts
         } else {
             groupStartCur = groupStart;
@@ -275,7 +280,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
         }
 
         if constexpr (Reverse) {
-            scaleValue_ = scaleLocal.GetValue(g);
+            scaleValue_ = scaleLocal_.GetValue(g);
         }
         int64_t ubFactor = ubFactor_;
         int64_t loopNum = segLen / ubFactor;
@@ -285,9 +290,9 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
             // Prefetch depth must track the input queue depth: with 2 buffers a
             // third in-flight AllocTensor blocks until a Compute that has not
             // been reached yet, deadlocking fp16/fp32 dynamic quantization
-            // (P0-1). bf16 keeps depth 3 / delay 2 exactly as before.
-            constexpr int64_t prefetchDepth = bufferNum_ - 1;
-            constexpr int64_t outputDelay = outputBufferNum_ - 1;
+            // deadlock hazard. bf16 keeps depth 3 / delay 2 exactly as before.
+            constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
+            constexpr int64_t outputDelay = OUTPUT_BUFFER_NUM - 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
@@ -316,7 +321,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
                 }
             }
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-            constexpr int64_t prefetchDepth = bufferNum_ - 1;
+            constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
             for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
                 const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
@@ -371,6 +376,17 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
 
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+
+    // Drain the copy-out before SyncAll: MergeScale/MergeAmax overwrite
+    // maxBuf_ on the vector (and the G<8 scalar) pipe right after the
+    // barrier, and SyncAll does not flush this core's MTE3 reads (KERNEL-10
+    // WAR hazard).
+    int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+    SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -392,8 +408,8 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Compute
     }
 
     asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
-        (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal.GetPhyAddr(), scaleValue_,
-        static_cast<uint32_t>(dataCount), groupIndex, VL_);
+        (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
+        static_cast<uint32_t>(dataCount), groupIndex, vectorLength_);
 
     inQueueX_.FreeTensor(xLocal);
     if constexpr (WriteY) {
@@ -414,7 +430,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Finaliz
     // directly.
     asc_vf_call<GroupedQuantBf16GroupMaxVf<T, U, RoundMode>>(
         (__ubuf__ uint16_t*)bf16TileMaxBuf_.Get<uint16_t>().GetPhyAddr(),
-        (__ubuf__ float*)maxLocal.GetPhyAddr() + groupIndex, count, vlB16);
+        (__ubuf__ float*)maxLocal_.GetPhyAddr() + groupIndex, count, vlB16);
     tileMaxCount_ = 0;
 }
 
@@ -483,7 +499,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeSc
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-    LocalTensor<float> q = scaleBuf_.Get<float>();
+    LocalTensor<float> quantScale = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
     if (numGroups_ == 1) {
         // The padded lanes of every core's single-group maximum are zero.
@@ -491,22 +507,22 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeSc
         // strided value per core with scalar GetValue.
         asc_vf_call<GroupedQuantMergeSingleGroupVf>(
             (__ubuf__ float*)groupMax.GetPhyAddr(), (__ubuf__ float*)merged.GetPhyAddr(),
-            static_cast<uint32_t>(actualCoreNum_ * groupStride_), VL_);
+            static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
         int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
         SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         const float amax = merged.GetValue(0);
-        q.SetValue(0, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+        quantScale.SetValue(0, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
     } else if (numGroups_ >= FLOAT_ALIGN_ELEM) {
         asc_vf_call<GroupedQuantMergeScaleVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
                                               (__ubuf__ float*)merged.GetPhyAddr(), numGroups_,
-                                              static_cast<uint16_t>(actualCoreNum_), groupStride_, VL_);
+                                              static_cast<uint16_t>(actualCoreNum_), groupStride_, vectorLength_);
         int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
         SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         for (int64_t g = firstGroupForCore_; g <= lastGroupForCore_; ++g) {
             const float amax = merged.GetValue(g);
-            q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+            quantScale.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
         }
     } else {
         for (int64_t g = 0; g < numGroups_; ++g) {
@@ -516,7 +532,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeSc
                 amax = part > amax ? part : amax;
             }
             merged.SetValue(g, amax);
-            q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+            quantScale.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
         }
     }
     inQueueGroupMax_.FreeTensor(groupMax);
@@ -528,7 +544,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeAm
     if (coreIdx_ >= 1) {
         return;
     }
-    // MergeScale already left the complete per-group maxima in maxLocal.
+    // MergeScale already left the complete per-group maxima in maxLocal_.
     LocalTensor<float> merged = maxBuf_.Get<float>();
 
     int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
@@ -537,7 +553,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeAm
 
     LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
     asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
-                                                         (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_, VL_);
+                                                         (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_, vectorLength_);
     outQueueAmax_.EnQue(amaxLocal);
     amaxLocal = outQueueAmax_.DeQue<T>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(T)), 0, 0, 0};
@@ -553,6 +569,12 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::EmitYSc
     if (coreIdx_ != (actualCoreNum_ > 1 ? 1 : 0)) {
         return;
     }
+    // Scalar-to-vector ordering: for 2 <= numGroups <= 7 MergeScale writes
+    // merged on the scalar pipe and this VF reads it — MergeAmax's S_V pair
+    // only runs on core 0, so this path needs its own (RED-7 / KERNEL-10).
+    int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
+    SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
+    WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> yScale = yScaleBuf_.Get<float>();
     // T-2: the per-group scalar GetValue/SetValue loop became one named VF.
@@ -561,7 +583,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::EmitYSc
     if (tilingData_->dstTypeMax > 0.0f) {
         asc_vf_call<GroupedQuantEmitYScaleVf<T, U, RoundMode>>(
             (__ubuf__ float*)merged.GetPhyAddr(), (__ubuf__ float*)yScale.GetPhyAddr(),
-            static_cast<uint32_t>(numGroups_), 1.0f / tilingData_->dstTypeMax, VL_);
+            static_cast<uint32_t>(numGroups_), 1.0f / tilingData_->dstTypeMax, vectorLength_);
     } else {
         Duplicate<float>(yScale, 0.0f, static_cast<int32_t>(numGroups_));
     }
@@ -572,5 +594,5 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::EmitYSc
     DataCopyPad(yScaleGm_, yScale, copyParams);
 }
 
-} // namespace GroupedQuantMaxV2
+} // namespace NsGroupedQuantMaxV2
 #endif // GROUPED_QUANT_MAX_V2_DYNAMIC_REGBASE_H
