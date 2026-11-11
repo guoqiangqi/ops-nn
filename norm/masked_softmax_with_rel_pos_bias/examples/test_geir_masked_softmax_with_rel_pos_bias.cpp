@@ -285,8 +285,10 @@ static int RunSingleScenario(uint32_t scenarioIdx)
         return FAILED;
     }
 
-    // 内层作用域：Graph/Session/Tensor 等 GE 对象须在 GEFinalize 之前全部析构，
-    // 否则栈对象在 GEFinalize 之后析构会触发 double free
+    // 内层作用域：Graph/Session/Tensor 等 GE 对象必须在 GEFinalize 之前析构。
+    // 失败时只记录状态并退出作用域，统一在作用域外 GEFinalize，避免先 finalize
+    // 再析构导致的 double free。
+    Status runRet = SUCCESS;
     {
         Graph graph("tc_ge_irrun_test");
         std::vector<ge::Tensor> input;
@@ -295,53 +297,56 @@ static int RunSingleScenario(uint32_t scenarioIdx)
         ret = CreateOppInGraph(inDtype, useRank4, hasMask, input, inputs, outputs, graph);
         if (ret != SUCCESS) {
             printf("%s - ERROR - [XIR]: scenario %u create graph failed\n", GetTime().c_str(), scenarioIdx);
-            GEFinalize();
-            return FAILED;
+            runRet = FAILED;
         }
-        if (!inputs.empty() && !outputs.empty()) {
-            graph.SetInputs(inputs).SetOutputs(outputs);
-        }
-        if (scenarioIdx == 0) {
-            printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
-            std::string file_path = "./dump";
-            aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
-        }
+        if (runRet == SUCCESS) {
+            if (!inputs.empty() && !outputs.empty()) {
+                graph.SetInputs(inputs).SetOutputs(outputs);
+            }
+            if (scenarioIdx == 0) {
+                printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
+                std::string file_path = "./dump";
+                aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
+            }
 
-        std::map<AscendString, AscendString> build_options = {};
-        ge::Session* session = new Session(build_options);
-        if (session == nullptr) {
-            printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
-            GEFinalize();
-            return FAILED;
-        }
-        std::map<AscendString, AscendString> graph_options = {};
-        uint32_t graph_id = 0;
-        ret = session->AddGraph(graph_id, graph, graph_options);
-        if (ret != SUCCESS) {
-            printf("%s - ERROR - [XIR]: scenario %u add graph failed\n", GetTime().c_str(), scenarioIdx);
+            std::map<AscendString, AscendString> build_options = {};
+            ge::Session* session = new Session(build_options);
+            if (session == nullptr) {
+                printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
+                runRet = FAILED;
+            }
+            if (runRet == SUCCESS) {
+                std::map<AscendString, AscendString> graph_options = {};
+                uint32_t graph_id = 0;
+                ret = session->AddGraph(graph_id, graph, graph_options);
+                if (ret != SUCCESS) {
+                    printf("%s - ERROR - [XIR]: scenario %u add graph failed\n", GetTime().c_str(), scenarioIdx);
+                    runRet = FAILED;
+                }
+                if (runRet == SUCCESS) {
+                    printf("%s - INFO - [XIR]: Start to run ir compute graph\n", GetTime().c_str());
+                    std::vector<ge::Tensor> output;
+                    ret = session->RunGraph(graph_id, input, output);
+                    if (ret != SUCCESS) {
+                        printf("%s - ERROR - [XIR]: scenario %u run graph failed\n", GetTime().c_str(), scenarioIdx);
+                        runRet = FAILED;
+                    } else {
+                        printf("%s - INFO - [XIR]: scenario %u run success, output size=%ld\n", GetTime().c_str(),
+                               scenarioIdx, output.empty() ? 0 : output[0].GetTensorDesc().GetShape().GetShapeSize());
+                    }
+                }
+            }
             delete session;
-            GEFinalize();
-            return FAILED;
         }
-
-        printf("%s - INFO - [XIR]: Start to run ir compute graph\n", GetTime().c_str());
-        std::vector<ge::Tensor> output;
-        ret = session->RunGraph(graph_id, input, output);
-        if (ret != SUCCESS) {
-            printf("%s - ERROR - [XIR]: scenario %u run graph failed\n", GetTime().c_str(), scenarioIdx);
-            delete session;
-            GEFinalize();
-            return FAILED;
-        }
-        printf("%s - INFO - [XIR]: scenario %u run success, output size=%ld\n", GetTime().c_str(), scenarioIdx,
-               output.empty() ? 0 : output[0].GetTensorDesc().GetShape().GetShapeSize());
-
-        delete session;
     }
+
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
+        return FAILED;
+    }
+    if (runRet != SUCCESS) {
         return FAILED;
     }
     printf("%s - INFO - [XIR]: scenario %u finalize success\n", GetTime().c_str(), scenarioIdx);

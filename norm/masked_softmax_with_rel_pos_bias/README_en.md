@@ -91,6 +91,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
+> In the parameter table, `attenMaskOptional`, `relativePosBias`, `scaleValue`, and `innerPrecisionMode` are ACLNN C-header parameter names; the corresponding IR/OpDef names are `atten_mask`, `relative_pos_bias`, `scale_value`, and `inner_precision_mode`.
+
 - x supports only FLOAT, FLOAT16, and BFLOAT16; the dtype of attenMaskOptional (when not null), relativePosBias, and out must be the same as that of x.
 - scaleValue must be finite (a float32-representable finite value); NaN/±Inf are rejected. innerPrecisionMode supports only 0.
 - For 4D x (B*W, N, S1, S2) with attenMaskOptional, the W axis of the mask divides the D=B*W axis (D%W==0); this defines the merged-axis decomposition rule when B>1.

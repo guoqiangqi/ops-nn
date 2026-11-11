@@ -89,6 +89,8 @@
 
 ## 约束说明
 
+> 参数表中的 `attenMaskOptional`、`relativePosBias`、`scaleValue`、`innerPrecisionMode` 为 ACLNN C 头参数名；对应 IR/OpDef 名为 `atten_mask`、`relative_pos_bias`、`scale_value`、`inner_precision_mode`。
+
 - x 仅支持 FLOAT、FLOAT16、BFLOAT16；attenMaskOptional（非空时）、relativePosBias、out 的 dtype 必须与 x 一致。
 - scaleValue 必须为有限值（float32 可表示的有限范围），NaN/±Inf 报错；innerPrecisionMode 仅支持 0。
 - x 为 4 维 (B*W, N, S1, S2) 且提供 attenMaskOptional 时，按 mask 的 W 轴对 D=B*W 做整除分解（要求 D%W==0）；B>1 时该合并轴分解规则由本约束定义。
