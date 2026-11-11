@@ -44,12 +44,48 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     if (CheckInputShape(context, kSparseIdx, 3) != GRAPH_SUCCESS ||
-        CheckInputShape(context, kSparseCount, 2) != GRAPH_SUCCESS ||
-        CheckInputShape(context, kCuSqlenQ, 1) != GRAPH_SUCCESS) {
+        CheckInputShape(context, kSparseCount, 2) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
+    }
+    const auto* qShape = context->GetOptionalInputShape(kCuSqlenQ);
+    const auto* kvShape = context->GetOptionalInputShape(kCuSqlenKv);
+    const auto* usedQShape = context->GetOptionalInputShape(4);
+    const auto* usedKvShape = context->GetOptionalInputShape(5);
+    for (size_t i = 2; i < 6; ++i) {
+        const auto* shape = context->GetOptionalInputShape(i);
+        if (shape != nullptr && shape->GetDimNum() != 1) {
+            UnionSparseGenDfx::InvalidShape(UnionSparseGenDfx::kInputNames[i], *shape, "rank-1 length tensor");
+            return GRAPH_FAILED;
+        }
+    }
+    if ((qShape == nullptr && (usedQShape == nullptr || usedKvShape == nullptr)) ||
+        (kvShape == nullptr && usedKvShape == nullptr)) {
+        UnionSparseGenDfx::InvalidArgument("length inputs",
+                                           "fixed slots require seqUsedQ/Kv; KV needs a real length input");
+        return GRAPH_FAILED;
+    }
+    int64_t batch = 0;
+    if (!UnionSparseGenContract::BatchSize(context->GetInputShape(kSparseIdx)->GetDim(1),
+                                           qShape ? qShape->GetDim(0) : -1, usedQShape ? usedQShape->GetDim(0) : -1,
+                                           batch)) {
+        UnionSparseGenDfx::InvalidArgument("cuSqlenQ,seqUsedQ,T", "invalid prefix/fixed-slot batch geometry");
+        return GRAPH_FAILED;
+    }
+    for (size_t i = 2; i < 6; ++i) {
+        const auto* shape = context->GetOptionalInputShape(i);
+        if (shape != nullptr && shape->GetDim(0) != batch + (i < 4 ? 1 : 0)) {
+            UnionSparseGenDfx::InvalidShape(UnionSparseGenDfx::kInputNames[i], *shape, "matching batch length");
+            return GRAPH_FAILED;
+        }
     }
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* maskType = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaskType);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maskType);
+    if (!UnionSparseGenContract::SupportsMask(*maskType)) {
+        UnionSparseGenDfx::InvalidValue("maskType", *maskType, "1 (causal)");
+        return GRAPH_FAILED;
+    }
     const int64_t* blockY = attrs->GetAttrPointer<int64_t>(kBlockYAttr);
     const int64_t* unionSize = attrs->GetAttrPointer<int64_t>(kUnionSizeAttr);
     const int64_t* capacity = attrs->GetAttrPointer<int64_t>(kCapacityAttr);
@@ -59,7 +95,7 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, capacity);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
     if ((*blockY != 4 && *blockY != 8 && *blockY != 16 && *blockY != 128) || *capacity <= 0 || *numGroups < 0 ||
-        *capacity > std::numeric_limits<int64_t>::max() / *blockY) {
+        (batch == 0 && *numGroups != 0) || *capacity > std::numeric_limits<int64_t>::max() / *blockY) {
         UnionSparseGenDfx::InvalidArgument("blockY,capacity,numQUnionGroups",
                                            "actual=" + std::to_string(*blockY) + "," + std::to_string(*capacity) + "," +
                                                std::to_string(*numGroups) +
@@ -67,26 +103,21 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
     const auto* logical = attrs->GetAttrPointer<int64_t>(6);
-    const auto* maxQ = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxQ);
-    const auto* maxKv = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxKv);
     const auto* layout = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kLayout);
     const auto* residual = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kResidual);
     int64_t expectedCapacity = 0;
-    if (!logical || !maxQ || !maxKv || !layout || !residual ||
-        !UnionSparseGenContract::Attributes(*maxQ, *maxKv, *layout) ||
+    if (!logical || !layout || !residual || !UnionSparseGenContract::Attributes(*layout) ||
         !UnionSparseGenContract::Capacity(context->GetInputShape(kSparseIdx)->GetDim(2), *unionSize, *logical,
                                           *residual, expectedCapacity) ||
         *capacity != expectedCapacity) {
         UnionSparseGenDfx::InvalidArgument(
             "length/layout/capacity contract",
-            "maxQSeqlen=" + (maxQ ? std::to_string(*maxQ) : "absent") +
-                ", maxKvSeqlen=" + (maxKv ? std::to_string(*maxKv) : "absent") +
-                ", layoutSparsePattern=" + (layout ? std::to_string(*layout) : "absent") +
+            "layoutSparsePattern=" + (layout ? std::to_string(*layout) : "absent") +
                 ", residualBlockMode=" + (residual ? std::to_string(*residual) : "absent") + ", maxLogicalBlocks=" +
                 (logical ? std::to_string(*logical) : "absent") + ", W=" + std::to_string(*unionSize) +
                 ", K=" + std::to_string(context->GetInputShape(kSparseIdx)->GetDim(2)) +
                 ", capacity=" + std::to_string(*capacity) +
-                "; expected max attributes >=-1, layout=4, residual in {0,1}, W in {8,16,32}, K>0, 1<=Lmax<=INT32_MAX, "
+                "; expected layout=4, residual in {0,1}, W in {8,16,32}, K>0, 1<=Lmax<=INT32_MAX, "
                 "U=min(W*(K+residual),Lmax)");
         return GRAPH_FAILED;
     }

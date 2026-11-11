@@ -118,7 +118,7 @@ def test_meta_shape(block_y):
         1,
         block_y,
         16,
-        True,
+        1,
         -1,
         -1,
         4,

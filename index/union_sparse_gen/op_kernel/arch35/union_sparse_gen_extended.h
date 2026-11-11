@@ -25,7 +25,7 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
         s->outputBase = work * capacity;
         int64_t group = work % groups;
         for (int64_t b = 0; b < batch; ++b) {
-            const int64_t start = cuQ[b];
+            const int64_t start = cuQ != nullptr ? cuQ[b] : b * (totalQ / batch);
             const int64_t length = usedQ != nullptr ? usedQ[b] : int64_t(cuQ[b + 1]) - start;
             const int64_t n = (length + width - 1) / width;
             if (group >= n) {

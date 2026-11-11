@@ -4,6 +4,8 @@
 
 最新修复结果见 [A5 Y128修复报告](a5_y128_fix_report.md)；两端完整小算子拼接基线见 [Y128重点验证报告](validation_report.md)。
 
+当前M01～M03接口使用可选cuQ及整数mask_type=1，见[逐项整改记录](../../docs/review/M01_M05_implementation_checklist.md)。本轮仅迁移接口字段，保留原200项几何/seed和Y/W/排序/尾部组合；M06的规格收口及新200项集合暂缓。历史报告不是本轮新ABI的完整200项设备验收。
+
 ## 文件和入口
 
 | 文件 | 用途 |

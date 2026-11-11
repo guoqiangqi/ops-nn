@@ -20,7 +20,7 @@ using UnionSparseGenOutputs = std::array<const aclTensor*, 3>;
 UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseIdx, const aclTensor* sparseCount,
                                      const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ,
                                      const aclTensor* seqUsedKv, int64_t blockX, int64_t blockY, int64_t unionSize,
-                                     bool isCausal, int64_t maxUnionSparseCount, int64_t numQUnionGroups,
+                                     int64_t maskType, int64_t maxUnionSparseCount, int64_t numQUnionGroups,
                                      int64_t maxLogicalBlocks, int64_t maxQSeqlen, int64_t maxKvSeqlen,
                                      int64_t layoutSparsePattern, bool isInputIdxSorted, int64_t residualBlockMode,
                                      aclOpExecutor* executor, aclnnStatus& status);

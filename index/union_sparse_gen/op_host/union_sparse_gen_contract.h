@@ -17,8 +17,29 @@
 
 namespace UnionSparseGenContract {
 // The first seven GE attrs are internal geometry and the original block attrs.
-constexpr size_t kMaxQ = 7, kMaxKv = 8, kLayout = 9, kSorted = 10, kResidual = 11;
-inline bool Attributes(int64_t maxQ, int64_t maxKv, int64_t layout) { return maxQ >= -1 && maxKv >= -1 && layout == 4; }
+constexpr size_t kMaskType = 3, kMaxQ = 7, kMaxKv = 8, kLayout = 9, kSorted = 10, kResidual = 11;
+enum class MaskType : int64_t { Causal = 1 };
+inline bool SupportsMask(int64_t type) { return type == static_cast<int64_t>(MaskType::Causal); }
+inline bool Attributes(int64_t layout) { return layout == 4; }
+// A negative descriptor size denotes an absent optional input. Values stay on Device.
+inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t& batch)
+{
+    if (totalQ < 0) {
+        return false;
+    }
+    if (cuQSize >= 0) {
+        if (cuQSize < 1 || cuQSize > std::numeric_limits<int64_t>::max() / 4) {
+            return false;
+        }
+        batch = cuQSize - 1;
+        return true;
+    }
+    if (usedQSize < 0 || usedQSize > std::numeric_limits<int64_t>::max() / 4 - 1) {
+        return false;
+    }
+    batch = usedQSize;
+    return batch == 0 ? totalQ == 0 : totalQ % batch == 0;
+}
 inline bool Capacity(int64_t k, int64_t width, int64_t logical, int64_t residual, int64_t& capacity)
 {
     if (k <= 0 || (width != 8 && width != 16 && width != 32) || logical <= 0 ||

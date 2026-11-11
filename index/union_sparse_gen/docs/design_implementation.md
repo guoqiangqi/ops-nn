@@ -21,9 +21,9 @@
 | H | 稀疏模式 head 数，即 sparseIdx 第0维；不自动等于 attention 的 Q head 数 |
 | T | sparseIdx 的 query 存储行数，第1维是各请求存储区间拼接 |
 | K | 每行 block ID 存储容量，第2维，必须为正 |
-| B | 请求数，等于 cuSqlenQ 长度减1 |
+| B | 前缀模式为cuSqlenQ长度减1；固定槽位模式为seqUsedQ长度 |
 | Y / W | blockY / unionSize，分别为 KV 块 token 数、query 合并行数 |
-| qStart[b] | cuSqlenQ[b]，请求的存储起点 |
+| qStart[b] | 前缀模式cuSqlenQ[b]；固定槽位模式b*(T/B)，不是有效长度前缀和 |
 | Q[b] / KV[b] | 请求有效 Q/KV 长度，优先 seqUsed，否则前缀差分 |
 | G[b] / G | ceil(Q[b]/W) / 所有请求的组数之和 |
 | L[b] / Lmax | ceil(KV[b]/Y) / max(1,max_b L[b]) |
@@ -34,7 +34,7 @@
 `cuSqlenQ` 描述存储边界，`seqUsedQ` 描述有效长度；后者不会改变请求存储起点。
 `cuSqlenKv` 省略时必须提供 `seqUsedKv`，适用于 PA 接入。
 两类 seqUsed 可独立提供；提供对应前缀时，有效长度必须处于存储容量内。
-maxQSeqlen/maxKvSeqlen 的正值只作为有效长度上界，-1或0不施加正数上界，不能替代长度 tensor。
+maxQSeqlen/maxKvSeqlen保留默认值-1；有对应长度tensor时完全忽略数值（包括-2、0和小于实际长度的正值），不能替代长度tensor。
 
 所有模式 tensor 均为连续 int32 ND：
 
@@ -134,7 +134,7 @@ C <= min(R*(K+residualMode), L[b]) <= U
 
 | 位置 | 检查 |
 |---|---|
-| 公共 Python 入口 | CPU 可见前缀、有效长度、容量、max上界和输出字节数 |
+| 公共 Python 入口 | CPU可见前缀或固定槽位、有效长度、容量和输出字节数；max数值忽略 |
 | Meta / C++ bridge / ACLNN / GE host | 属性、dtype/shape、几何范围、乘法及输出字节数溢出 |
 | Kernel | count钳制、实际请求定位、合法ID过滤、有效query和causal边界 |
 

@@ -12,11 +12,16 @@ Inputs remain int32 ND: `sparse_idx[H,T,K]`, `sparse_count[H,T]`,
 row's valid prefix; padding is not sorted into that prefix. Negative counts
 are treated as zero and counts above K are bounded by K, as in the old kernel.
 
-Query storage starts always come from cuQ. Effective lengths use seqUsed when
-present, otherwise the corresponding prefix difference. An absent cuKV requires
-seqUsedKv. With both present, effective lengths must fit their storage segment.
-`max_q_seqlen` and `max_kv_seqlen` default to -1; positive values bound effective
-lengths and never replace missing length tensors. Zero does not impose a bound.
+When cuQ is present it determines storage offsets; seqUsed, if present, gives
+effective lengths within those segments. An absent cuKV requires seqUsedKv.
+When cuQ is absent, both seqUsed tensors are required: B comes from seqUsedQ's
+shape, T must be divisible by B, and request b starts at b*(T/B). Effective Q
+length must fit its fixed slot; effective KV length is independent. For B=0,
+T and G must be zero. A compatibility cuKV in fixed mode is checked only by
+descriptor and its contents are ignored. Packed TND callers must keep cuQ.
+`max_q_seqlen` and `max_kv_seqlen` default to -1; their numeric values are
+ignored with valid length inputs, including -2, 0 and smaller positive values.
+They never replace missing length tensors.
 The public wrapper accepts CPU-visible metadata; the formal entry keeps metadata
 on device and receives G/Lmax geometry hints from the caller's CPU metadata.
 It does not copy device lengths back to determine output allocation.
@@ -24,7 +29,7 @@ It does not copy device lengths back to determine output allocation.
 ## Attributes and output
 
 Supported values are blockX=1, blockY in {4,8,16,128}, unionSize in {8,16,32},
-causal=true and layoutSparsePattern=4. Defaults are Y8/W8,
+maskType=1 (causal) and layoutSparsePattern=4. Other mask types are rejected. Defaults are Y8/W8,
 `is_input_idx_sorted=True` and `residual_block_mode=0`.
 
 - Sorted=true promises a nondecreasing valid prefix. Duplicates are deduplicated.
@@ -60,7 +65,7 @@ Y4, sorted=false/residual=1. The compact Qwen buffer's trailing token-ID slots
 must not be interpreted as block IDs. Preserve original request boundaries.
 
 The formal Torch/ACLNN scalar order after the six tensors is:
-`blockX, blockY, unionSize, isCausal, maxQSeqlen, maxKvSeqlen,
+`blockX, blockY, unionSize, maskType, maxQSeqlen, maxKvSeqlen,
 layoutSparsePattern, isInputIdxSorted, residualBlockMode, G, Lmax`.
 
 The A5 Union GBSA consumer uses mask_mode=3, residual_block_mode=0,

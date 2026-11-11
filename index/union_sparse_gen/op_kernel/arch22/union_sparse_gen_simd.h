@@ -52,7 +52,8 @@ public:
         workTail_ = t.workTail;
         hasQ_ = t.hasSeqUsedQ != 0;
         hasKv_ = t.hasSeqUsedKv != 0;
-        hasCuKv_ = t.hasCuSqlenKv != 0;
+        hasCuQ_ = cuQ != nullptr;
+        hasCuKv_ = hasCuQ_ && t.hasCuSqlenKv != 0;
         residual_ = t.residualBlockMode != 0;
         window_ = t.simdInputWindow;
         tile_ = t.simdTileBlocks;
@@ -161,7 +162,9 @@ private:
         // All four windows are disjoint; release old scalar reads once.
         SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
         WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
-        CopyInput(meta_, cuQ_[start], n + 1);
+        if (hasCuQ_) {
+            CopyInput(meta_, cuQ_[start], n + 1);
+        }
         if (hasCuKv_) {
             CopyInput(meta_[kMetaStride], cuKv_[start], n + 1);
         }
@@ -184,7 +187,7 @@ private:
         while (request_ < batch_) {
             LoadMeta(request_);
             const int32_t r = request_ - metaStart_;
-            const int64_t qBase = meta_.GetValue(r);
+            const int64_t qBase = hasCuQ_ ? meta_.GetValue(r) : request_ * (totalQ_ / batch_);
             qLen_ = hasQ_ ? meta_.GetValue(2 * kMetaStride + r) : int64_t(meta_.GetValue(r + 1)) - qBase;
             kvLen_ = hasKv_ ? meta_.GetValue(3 * kMetaStride + r) :
                               int64_t(meta_.GetValue(kMetaStride + r + 1)) - meta_.GetValue(kMetaStride + r);
@@ -845,7 +848,7 @@ private:
     int64_t head_, qStart_, q0_, qLen_, kvLen_, logicalBlocks_, causal_, outputBase_, rank_;
     int64_t metaStart_, request_, requestGroup_, algorithmBytes_;
     int32_t rows_, window_, tile_, buffered_, slot_;
-    bool hasQ_, hasKv_, hasCuKv_, residual_, pending_[2], paddingReady_[2];
+    bool hasQ_, hasKv_, hasCuQ_, hasCuKv_, residual_, pending_[2], paddingReady_[2];
     int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[2 * kMaxRows];
     bool live_[kMaxRows];
     LocalTensor<uint32_t> stream_;

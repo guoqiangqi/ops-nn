@@ -119,7 +119,7 @@ used_kv_cpu = torch.tensor([19], dtype=torch.int32)
 
 idx = idx_cpu.npu()
 count = count_cpu.npu()
-attrs = dict(block_x=1, block_y=4, union_size=8, is_causal=True,
+attrs = dict(block_x=1, block_y=4, union_size=8, mask_type=1,
              layout_sparse_pattern=4, is_input_idx_sorted=False,
              residual_block_mode=1)
 actual = ops.union_sparse_gen(
@@ -167,7 +167,7 @@ CPU标杆只用于验证，不放入模型计时区间。比较三个完整int32
 3. count之外的padding不参与排序或并集；不把非负padding计入有效前缀。
 4. cuQ提供拼接存储边界，其末值与T一致；有效Q长度可由seqUsedQ缩短，不移动存储起点。
 5. seqUsedQ/seqUsedKv可独立提供。PA接入可省cuKV，但必须有seqUsedKv。
-6. maxQSeqlen/maxKvSeqlen的正值仅为有效长度上界，不能补齐缺失的实际长度。
+6. maxQSeqlen/maxKvSeqlen有对应长度tensor时数值完全忽略，不能补齐缺失的实际长度。
 7. H按生产方稀疏pattern的head语义设置。GQA的Q heads与KV heads不相同，
    不应无依据地将一份pattern复制到所有Q head。
 
@@ -181,7 +181,7 @@ CPU标杆只用于验证，不放入模型计时区间。比较三个完整int32
 union_idx, union_count, exact_mask = ops.union_sparse_gen(
     step_idx, step_count, cu_q_cpu, cu_kv_cpu,
     seq_used_q=used_q_cpu, seq_used_kv=used_kv_cpu,
-    block_x=1, block_y=8, union_size=8, is_causal=True,
+    block_x=1, block_y=8, union_size=8, mask_type=1,
     layout_sparse_pattern=4,
     is_input_idx_sorted=True, residual_block_mode=0,
 )
@@ -205,7 +205,7 @@ assert block_count.shape == block_idx.shape[:2]
 union_idx, union_count, exact_mask = ops.union_sparse_gen(
     block_idx, block_count, cu_q_cpu,
     seq_used_q=used_q_cpu, seq_used_kv=used_kv_cpu,
-    block_x=1, block_y=4, union_size=8, is_causal=True,
+    block_x=1, block_y=4, union_size=8, mask_type=1,
     layout_sparse_pattern=4,
     is_input_idx_sorted=False, residual_block_mode=1,
 )
@@ -233,7 +233,7 @@ G = 1
 Lmax = 5
 formal = torch.ops.cann_ops_nn.union_sparse_gen_launch(
     idx, count, cu_q_npu, None, None, used_kv_npu,
-    block_x=1, block_y=4, union_size=8, is_causal=True,
+    block_x=1, block_y=4, union_size=8, mask_type=1,
     max_q_seqlen=-1, max_kv_seqlen=-1, layout_sparse_pattern=4,
     is_input_idx_sorted=False, residual_block_mode=1,
     num_q_union_groups=G, max_logical_blocks=Lmax,
@@ -381,7 +381,7 @@ output, lse = gbsa.generic_block_sparse_attention(
 )
 ```
 
-GBSA中的容量属性与Union中的有效长度上界不是同一用途，分别按各自API准备。
+GBSA中的容量属性不能套用于Union：Union的max属性在有合法长度tensor时数值被忽略，分别按各自API准备。
 不要只因名称相似，就把Union maxKvSeqlen当作PA缓存容量传给Metadata。
 本轮测试PA页大小为128，并用非恒等物理页表验证逻辑块和物理页映射。
 

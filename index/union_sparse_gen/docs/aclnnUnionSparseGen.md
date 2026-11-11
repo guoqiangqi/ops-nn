@@ -21,6 +21,8 @@
   以下计算对每个KV头、每个请求分别进行。Qb和KVb分别表示第b个请求的有效query长度和有效KV长度：
   传入seqUsed时使用对应值，否则使用cuSqlen的相邻差分。K是sparseIdx最后一维的存储容量。
 
+  cuQ非空时按真实前缀定位。cuQ为空时B取seqUsedQ.shape[0]，须同时提供seqUsedKv且T可被B整除；Sq=T/B，qBase[b]=b*Sq，有效Q来自seqUsedQ而非其前缀和。B=0时要求T=G=0；不以max补齐长度或存储偏移。固定模式可兼容传入cuKV，但只检查描述符、不读取其内容。
+
   **分组与块并集。**将一个请求内相邻的unionSize行query分为一组，最后一组可以不足unionSize行，组不跨请求。
   每行只读取sparseCount指定的有效前缀，按residualBlockMode处理选中块后，对组内各行的块ID求并集并升序去重。
   结果写入unionSparseIdx，实际块数写入unionSparseCount。块ID是请求内的逻辑编号，块d对应的KVtoken范围为
@@ -92,7 +94,7 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
   int64_t          blockX,
   int64_t          blockY,
   int64_t          unionSize,
-  bool             isCausal,
+  int64_t          maskType,
   int64_t          maxQSeqlen,
   int64_t          maxKvSeqlen,
   int64_t          layoutSparsePattern,
@@ -165,9 +167,9 @@ aclnnStatus aclnnUnionSparseGen(
     </tr>
     <tr>
       <td style="white-space: nowrap">cuSqlenQ（aclTensor*）</td>
-      <td>输入</td>
-      <td>各请求query存储长度的前缀和。</td>
-      <td>不支持空Tensor。首元素为0，元素非降序，末元素为T。未传入seqUsedQ时，相邻元素之差为对应请求的有效query长度。</td>
+      <td>可选输入</td>
+      <td>各请求query存储长度的前缀和；前缀模式条件必传。</td>
+      <td>非空时为[B+1]，首元素为0，非降序且末元素为T；seqUsedQ优先给出有效长度。可传空指针，此时seqUsedQ和seqUsedKv必传，按固定请求槽位qBase=b*(T/B)寻址。B=0要求T=G=0。</td>
       <td>INT32</td>
       <td>ND等公有格式</td>
       <td>[B+1]</td>
@@ -177,7 +179,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td style="white-space: nowrap">cuSqlenKv（aclTensor*）</td>
       <td>可选输入</td>
       <td>各请求KV存储长度的前缀和。</td>
-      <td>不支持空Tensor。首元素为0，元素非降序。未传入seqUsedKv时，相邻元素之差为有效KV长度。可传空指针，此时必须传入seqUsedKv。</td>
+      <td>前缀模式非空时首元素为0且非降序；未传seqUsedKv时取差分。省略时须有seqUsedKv。固定槽位模式推荐传空；若传入，仅校验dtype/rank/batch，忽略内容。</td>
       <td>INT32</td>
       <td>ND等公有格式</td>
       <td>[B+1]</td>
@@ -187,7 +189,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td style="white-space: nowrap">seqUsedQ（aclTensor*）</td>
       <td>可选输入</td>
       <td>各请求的有效query长度。</td>
-      <td>支持B=0的空Tensor。可传空指针。传入时优先于cuSqlenQ差分，取值为[0,对应query存储长度]。</td>
+      <td>支持B=0的空Tensor。前缀模式可省略，传入时优先于cuQ差分；固定槽位模式必传，0≤seqUsedQ[b]≤T/B，实际长度可各不相同。</td>
       <td>INT32</td>
       <td>ND等公有格式</td>
       <td>[B]</td>
@@ -197,7 +199,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td style="white-space: nowrap">seqUsedKv（aclTensor*）</td>
       <td>可选输入</td>
       <td>各请求的有效KV长度。</td>
-      <td>支持B=0的空Tensor。cuSqlenKv非空时可传空指针；传入时优先于cuSqlenKv差分。取值非负，且存在cuSqlenKv时不超过对应KV存储长度。</td>
+      <td>支持B=0的空Tensor。前缀模式有cuKv时可省略；固定槽位模式或无cuKv时必传。取值非负；仅前缀模式有cuKv时校验不超过相应存储容量，不能用Q槽位限制KV长度。</td>
       <td>INT32</td>
       <td>ND等公有格式</td>
       <td>[B]</td>
@@ -234,10 +236,10 @@ aclnnStatus aclnnUnionSparseGen(
       <td>-</td>
     </tr>
     <tr>
-      <td style="white-space: nowrap">isCausal（bool）</td>
+      <td style="white-space: nowrap">maskType（int64_t）</td>
       <td>输入</td>
-      <td>是否叠加因果掩码。</td>
-      <td>仅支持true，采用右下对齐，query的可见KV长度为V(q)。</td>
+      <td>掩码规则整数枚举。</td>
+      <td>当前仅支持1=causal，采用右下对齐；0及其他值拒绝。query可见KV长度为V(q)。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -246,8 +248,8 @@ aclnnStatus aclnnUnionSparseGen(
     <tr>
       <td style="white-space: nowrap">maxQSeqlen（int64_t）</td>
       <td>输入</td>
-      <td>所有请求有效query长度的上界。</td>
-      <td>取值不小于-1。正数表示上界，0或-1表示不限制；不能代替实际长度输入。</td>
+      <td>保留的Q最大长度属性；有实际长度tensor时忽略数值。</td>
+      <td>默认-1；任意合法INT64数值均不参与校验、截断、几何或计算，包括-2、0、1。不能代替缺失的实际长度tensor。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -256,8 +258,8 @@ aclnnStatus aclnnUnionSparseGen(
     <tr>
       <td style="white-space: nowrap">maxKvSeqlen（int64_t）</td>
       <td>输入</td>
-      <td>所有请求有效KV长度的上界。</td>
-      <td>取值不小于-1。正数表示上界，0或-1表示不限制；不能代替实际长度输入。</td>
+      <td>保留的KV最大长度属性；有实际长度tensor时忽略数值。</td>
+      <td>默认-1；任意合法INT64数值均不参与校验、截断、几何或计算，包括-2、0、1。不能代替缺失的实际长度tensor。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -389,12 +391,12 @@ aclnnStatus aclnnUnionSparseGen(
     <tr>
       <td style="white-space: nowrap">ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>sparseIdx、sparseCount、cuSqlenQ、unionSparseIdx、unionSparseCount、exactMask、workspaceSize或executor存在空指针。</td>
+      <td>sparseIdx、sparseCount、unionSparseIdx、unionSparseCount、exactMask、workspaceSize或executor存在空指针。</td>
     </tr>
     <tr>
       <td style="white-space: nowrap">ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入或输出的数据类型、数据格式、shape不满足要求；输入参数取值不在支持范围内；cuSqlenKv与seqUsedKv同时为空；输出shape不满足推导公式；输入或输出字节范围超出INT64表示范围。</td>
+      <td>输入或输出的数据类型、数据格式、shape不满足要求；输入参数取值不在支持范围内；前缀模式cuSqlenKv与seqUsedKv同时为空，或固定模式缺seqUsedQ/Kv；固定模式T不可被B整除（B=0时T/G须为0）；maskType不为1；输出shape不满足推导公式；输入或输出字节范围超出INT64表示范围。</td>
     </tr>
   </tbody>
   </table>
@@ -449,7 +451,7 @@ aclnnStatus aclnnUnionSparseGen(
 - 默认确定性实现。
 - 所有输入、输出tensor须位于同一Device，不支持私有数据格式。
 - 输入、输出tensor的维度乘积及INT32数据的字节范围须能由INT64表示。
-- 调用方须保证Device侧长度数据、numQUnionGroups、maxLogicalBlocks和正数maxQSeqlen/maxKvSeqlen一致；接口不将Device侧长度回读到Host进行校验。
+- 调用方须保证Device侧实际长度数据与numQUnionGroups、maxLogicalBlocks一致；max属性数值被忽略；接口不将Device侧长度回读到Host进行校验。
 
 ## 调用示例
 
@@ -571,7 +573,7 @@ int main() {
   aclOpExecutor* executor = nullptr;
   ret = aclnnUnionSparseGenGetWorkspaceSize(
       sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, nullptr, nullptr,
-      1, 4, 8, true, -1, -1, 4, true, 0, 1, 1,
+      1, 4, 8, int64_t{1}, -1, -1, 4, true, 0, 1, 1,
       unionSparseIdx, unionSparseCount, exactMask, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS,
             LOG_PRINT("aclnnUnionSparseGenGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -623,5 +625,23 @@ int main() {
   aclrtResetDevice(deviceId);
   aclFinalize();
   return 0;
+}
+```
+
+固定槽位对等调用：输入为sparseIdx[H,32,2]、sparseCount[H,32]，两个请求各存16行；
+Device长度seqUsedQ=[3,9]、seqUsedKv=[257,1024]，输出描述符分别为[H,3,8]、[H,3]、[H,3,1024]。
+下面只列执行计划的差异，后续workspace分配及aclnnUnionSparseGen执行与上例相同。
+其结果应与cuQ=[0,16,32]、cuKV=[0,257,1281]及相同seqUsed的前缀调用逐位一致。
+
+```cpp
+aclnnStatus BuildFixedSlotPlan(const aclTensor* sparseIdx, const aclTensor* sparseCount,
+                              const aclTensor* seqUsedQ, const aclTensor* seqUsedKv,
+                              aclTensor* unionSparseIdx, aclTensor* unionSparseCount,
+                              aclTensor* exactMask, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+  return aclnnUnionSparseGenGetWorkspaceSize(
+      sparseIdx, sparseCount, nullptr, nullptr, seqUsedQ, seqUsedKv,
+      1, 128, 8, int64_t{1}, -2, 1, 4, true, 0, 3, 8,
+      unionSparseIdx, unionSparseCount, exactMask, workspaceSize, executor);
 }
 ```

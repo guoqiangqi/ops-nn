@@ -47,10 +47,12 @@ def test_automatic_meta_geometry(y, width, residual):
         {"block_x": 2},
         {"block_y": 2},
         {"union_size": 4},
-        {"is_causal": False},
+        {"mask_type": 0},
+        {"mask_type": 2},
+        {"mask_type": -1},
+        {"mask_type": 3},
         {"layout_sparse_pattern": 0},
         {"residual_block_mode": 2},
-        {"max_q_seqlen": -2},
         {"cu_sqlen_kv": None},
         {"num_q_union_groups": -1},
         {"max_logical_blocks": 0},
@@ -90,3 +92,31 @@ def test_meta_does_not_load_native_module(monkeypatch):
     monkeypatch.setattr(module.union_sparse_gen_builder, "load", unexpected_load)
     output = call(block_y=4)
     assert all(t.device.type == "meta" for t in output)
+
+
+@pytest.mark.parametrize("maximum", [-2, -1, 0, 1, 100000])
+def test_ignored_max_in_fake(maximum):
+    assert [t.shape for t in call(max_q_seqlen=maximum, max_kv_seqlen=maximum)] == [
+        t.shape for t in call()
+    ]
+
+
+def test_fixed_slots_fake_and_missing_lengths():
+    inputs = dict(
+        cu_sqlen_q=None,
+        cu_sqlen_kv=None,
+        seq_used_q=torch.empty(3, device="meta", dtype=torch.int32),
+        seq_used_kv=torch.empty(3, device="meta", dtype=torch.int32),
+    )
+    assert [t.shape for t in call(**inputs)] == [t.shape for t in call()]
+    with pytest.raises(RuntimeError, match="fixed slots"):
+        call(cu_sqlen_q=None)
+    with pytest.raises(RuntimeError, match="divisible"):
+        call(
+            **{**inputs, "seq_used_q": torch.empty(2, device="meta", dtype=torch.int32)}
+        )
+
+
+def test_old_boolean_keyword_is_not_an_alias():
+    with pytest.raises((RuntimeError, TypeError), match="is_causal"):
+        call(is_causal=True)

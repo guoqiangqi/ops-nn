@@ -30,7 +30,7 @@ A3 的 `ascend910_93` 构建不代表 A3 实机验证。
 `cann_ops_nn`。六个 tensor 后的正式 Torch/ACLNN 标量顺序为：
 
 ```text
-blockX, blockY, unionSize, isCausal, maxQSeqlen, maxKvSeqlen,
+blockX, blockY, unionSize, maskType, maxQSeqlen, maxKvSeqlen,
 layoutSparsePattern, isInputIdxSorted, residualBlockMode, G, Lmax
 ```
 

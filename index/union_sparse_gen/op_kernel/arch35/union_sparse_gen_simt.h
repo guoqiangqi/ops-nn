@@ -74,8 +74,9 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
         OffsetT qLen = 0;
         OffsetT localGroup = 0;
         for (OffsetT batch = 0; batch < batchSize; ++batch) {
-            qStart = static_cast<OffsetT>(cuSqlenQ[batch]);
-            const OffsetT qCapacity = static_cast<OffsetT>(cuSqlenQ[batch + 1]) - qStart;
+            qStart = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch]) : batch * (totalQ / batchSize);
+            const OffsetT qCapacity = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch + 1]) - qStart :
+                                                            totalQ / batchSize;
             if constexpr (HasAnySeqUsed) {
                 qLen = hasSeqUsedQ ? static_cast<OffsetT>(seqUsedQ[batch]) : qCapacity;
             } else {

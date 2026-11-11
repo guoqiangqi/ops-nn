@@ -42,7 +42,7 @@ inputs:
         values: [1]
   - name: cu_sqlen_q
     type: tensor
-    required: true
+    required: false
     dtypes:
       values: [int32]
     ranges:
@@ -118,6 +118,16 @@ inputs:
     ranges:
       valid:
         values: [8, 16, 32]
+      invalid:
+        values: []
+  - name: mask_type
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [1]
       invalid:
         values: []
   - name: is_input_idx_sorted

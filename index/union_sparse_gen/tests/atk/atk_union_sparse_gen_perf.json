@@ -117,6 +117,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -258,6 +266,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -405,6 +421,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -546,6 +570,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -693,6 +725,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -834,6 +874,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -981,6 +1029,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -1122,6 +1178,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -1269,6 +1333,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -1410,6 +1482,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -1557,6 +1637,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -1698,6 +1786,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -1845,6 +1941,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -1986,6 +2090,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -2133,6 +2245,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -2274,6 +2394,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -2421,6 +2549,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -2562,6 +2698,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -2709,6 +2853,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -2850,6 +3002,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -2997,6 +3157,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -3138,6 +3306,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -3285,6 +3461,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -3426,6 +3610,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -3573,6 +3765,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -3714,6 +3914,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -3861,6 +4069,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -4002,6 +4218,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -4149,6 +4373,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -4290,6 +4522,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -4437,6 +4677,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -4578,6 +4826,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -4725,6 +4981,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -4866,6 +5130,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -5013,6 +5285,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -5154,6 +5434,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -5301,6 +5589,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -5442,6 +5738,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -5589,6 +5893,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -5730,6 +6042,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -5877,6 +6197,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -6018,6 +6346,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -6165,6 +6501,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -6306,6 +6650,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -6453,6 +6805,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -6594,6 +6954,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -6741,6 +7109,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -6882,6 +7258,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -7029,6 +7413,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -7170,6 +7562,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -7317,6 +7717,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -7458,6 +7866,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -7605,6 +8021,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -7746,6 +8170,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -7893,6 +8325,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -8034,6 +8474,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -8181,6 +8629,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -8322,6 +8778,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -8469,6 +8933,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -8610,6 +9082,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -8757,6 +9237,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -8898,6 +9386,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -9045,6 +9541,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -9186,6 +9690,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -9333,6 +9845,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -9474,6 +9994,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -9621,6 +10149,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -9762,6 +10298,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -9909,6 +10453,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -10050,6 +10602,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -10197,6 +10757,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -10338,6 +10906,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -10485,6 +11061,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -10626,6 +11210,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -10773,6 +11365,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -10914,6 +11514,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -11061,6 +11669,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -11202,6 +11818,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -11349,6 +11973,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -11490,6 +12122,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -11637,6 +12277,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -11778,6 +12426,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -11925,6 +12581,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -12066,6 +12730,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -12213,6 +12885,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -12354,6 +13034,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -12501,6 +13189,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -12642,6 +13338,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -12789,6 +13493,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -12930,6 +13642,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -13077,6 +13797,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -13218,6 +13946,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -13365,6 +14101,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -13506,6 +14250,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -13653,6 +14405,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -13794,6 +14554,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -13941,6 +14709,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -14082,6 +14858,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -14229,6 +15013,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -14370,6 +15162,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -14517,6 +15317,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -14658,6 +15466,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -14805,6 +15621,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -14946,6 +15770,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -15093,6 +15925,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -15234,6 +16074,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -15381,6 +16229,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -15522,6 +16378,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -15669,6 +16533,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -15810,6 +16682,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -15957,6 +16837,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -16098,6 +16986,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -16245,6 +17141,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -16386,6 +17290,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -16533,6 +17445,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -16674,6 +17594,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -16821,6 +17749,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -16962,6 +17898,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -17109,6 +18053,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -17250,6 +18202,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -17397,6 +18357,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -17538,6 +18506,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -17685,6 +18661,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -17826,6 +18810,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -17973,6 +18965,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -18114,6 +19114,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -18261,6 +19269,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -18402,6 +19418,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -18549,6 +19573,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -18690,6 +19722,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -18837,6 +19877,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -18978,6 +20026,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -19125,6 +20181,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -19266,6 +20330,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -19413,6 +20485,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -19554,6 +20634,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -19701,6 +20789,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -19842,6 +20938,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -19989,6 +21093,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -20130,6 +21242,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -20277,6 +21397,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -20418,6 +21546,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -20565,6 +21701,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -20706,6 +21850,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -20853,6 +22005,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -20994,6 +22154,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -21141,6 +22309,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -21282,6 +22458,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -21429,6 +22613,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -21570,6 +22762,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -21717,6 +22917,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -21858,6 +23066,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -22005,6 +23221,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -22146,6 +23370,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -22293,6 +23525,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -22434,6 +23674,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -22581,6 +23829,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -22722,6 +23978,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -22869,6 +24133,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -23010,6 +24282,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -23157,6 +24437,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -23298,6 +24586,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -23445,6 +24741,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -23586,6 +24890,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -23733,6 +25045,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -23874,6 +25194,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -24021,6 +25349,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -24162,6 +25498,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -24309,6 +25653,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -24450,6 +25802,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -24597,6 +25957,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -24738,6 +26106,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -24885,6 +26261,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -25026,6 +26410,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -25173,6 +26565,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -25314,6 +26714,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -25461,6 +26869,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -25602,6 +27018,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -25749,6 +27173,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -25890,6 +27322,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -26037,6 +27477,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -26178,6 +27626,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -26325,6 +27781,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -26466,6 +27930,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -26613,6 +28085,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -26754,6 +28234,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -26901,6 +28389,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -27042,6 +28538,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -27189,6 +28693,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -27330,6 +28842,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -27477,6 +28997,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -27618,6 +29146,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 32,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -27765,6 +29301,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -27906,6 +29450,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -28053,6 +29605,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -28194,6 +29754,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 16,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -28341,6 +29909,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -28482,6 +30058,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {
@@ -28629,6 +30213,14 @@
         "backward": false
       },
       {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
+        "backward": false
+      },
+      {
         "name": "is_input_idx_sorted",
         "type": "attr",
         "required": true,
@@ -28770,6 +30362,14 @@
         "required": true,
         "dtype": "int",
         "range_values": 8,
+        "backward": false
+      },
+      {
+        "name": "mask_type",
+        "type": "attr",
+        "required": true,
+        "dtype": "int",
+        "range_values": 1,
         "backward": false
       },
       {

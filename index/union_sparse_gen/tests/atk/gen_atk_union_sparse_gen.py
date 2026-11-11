@@ -76,6 +76,7 @@ def spec_at(index):
         top_k=k,
         union_size=w,
         block_y=y,
+        mask_type=1,
         is_input_idx_sorted=ordered,
         residual_block_mode=res,
         pattern="random"
@@ -116,6 +117,7 @@ def case_config(index):
     for n, v in [
         ("block_y", s["block_y"]),
         ("union_size", s["union_size"]),
+        ("mask_type", s["mask_type"]),
         ("is_input_idx_sorted", s["is_input_idx_sorted"]),
         ("residual_block_mode", s["residual_block_mode"]),
         ("case_id", index),

@@ -103,8 +103,10 @@ def test_missing_kv_and_maximum_bound():
     count = torch.ones((1, 1), dtype=torch.int32)
     with pytest.raises(ValueError, match="required"):
         scalar(idx, count, torch.tensor([0, 1]), max_kv_seqlen=16)
-    with pytest.raises(ValueError, match="maximum"):
-        fast(idx, count, torch.tensor([0, 1]), torch.tensor([0, 16]), max_kv_seqlen=8)
+    same(
+        fast(idx, count, torch.tensor([0, 1]), torch.tensor([0, 16]), max_kv_seqlen=8),
+        scalar(idx, count, torch.tensor([0, 1]), torch.tensor([0, 16])),
+    )
 
 
 def test_old_default_contract():

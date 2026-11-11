@@ -20,10 +20,10 @@ A5 SIMT 后端。算子不按模型名称或完整模型 shape 分发。
 因此 int32 mask 可以为负数。
 
 - `block_x=1`，`block_y` 支持 4、8、16、128，`union_size` 支持 8、16、32。
-- 本轮仅支持 `is_causal=True`、`layout_sparse_pattern=4`。
-- `cu_sqlen_q` 必传；`seq_used_q/kv` 独立覆盖对应前缀差分得到的有效长度。
+- 本轮仅支持 `mask_type=1`、`layout_sparse_pattern=4`。
+- `cu_sqlen_q`条件必传：前缀模式必传；省略时须有`seq_used_q/kv`，按T/B固定请求槽位寻址。seqUsed只决定有效长度。
 - `cu_sqlen_kv` 可省略，此时必须提供 `seq_used_kv`，供 PA 场景使用。
-- `max_q_seqlen/max_kv_seqlen` 是可选有效长度上界，不能代替实际长度。
+- `max_q_seqlen/max_kv_seqlen` 在有实际长度tensor时数值被忽略，不能代替实际长度。
 - `is_input_idx_sorted=True` 表示有效前缀已排序；False 时由算子处理无序输入。
 - `residual_block_mode=0` 使用显式选择列表；1 为每个有效 query 自动补入缺失的
   causal 不完整尾块，不挤掉已选块。完整块是否出现仍由选择列表决定。
@@ -61,6 +61,8 @@ Python/ACLNN调用、A5 GBSA对接及自检。
 [构建、安装和调用](docs/build_install_and_call.md) 提供独立包与 wheel 的命令。
 [实现与资源分发](docs/architecture.md) 说明保留的优化手段及边界。
 
-当前 tilingkey 整改版本在 A2/A5 各通过 486 项 CPU/Meta/NPU 组合回归和50个代表规格，
-并完成固定输入身份的正反性能窗口及定向安全检查；旧版22个 ATK 场景的历史记录保留。
-详见[验证结果与限制](docs/validation.md)。A3 仅通过编译，没有实机精度或性能结论。
+本轮长度与接口整改见[逐项实施清单](docs/review/M01_M05_implementation_checklist.md)及
+[M01～M05验证报告](docs/interface_contract_m01_m05_validation.md)。cuQ条件可选、max忽略及整数mask_type
+已贯通A2/A5；调用方及安装包须同步重编译。M06规格收口、默认值和G更名暂缓。
+此前486项组合回归、50规格和200项ATK属于旧接口历史证据，
+不能替代本轮新接口验收，详见[历史验证结果与限制](docs/validation.md)。A3没有新增实机结论。

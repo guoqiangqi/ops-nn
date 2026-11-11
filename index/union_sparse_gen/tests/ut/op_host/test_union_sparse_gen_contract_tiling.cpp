@@ -14,6 +14,24 @@
 
 namespace {
 using namespace UnionSparseGenContract;
+TEST(UnionSparseGenContract, PrefixAndFixedBatchGeometry)
+{
+    int64_t batch = -1;
+    EXPECT_TRUE(BatchSize(32, 3, -1, batch));
+    EXPECT_EQ(batch, 2);
+    EXPECT_TRUE(BatchSize(32, -1, 2, batch));
+    EXPECT_EQ(batch, 2);
+    EXPECT_TRUE(BatchSize(0, -1, 0, batch));
+    EXPECT_FALSE(BatchSize(32, -1, 0, batch));
+    EXPECT_FALSE(BatchSize(31, -1, 2, batch));
+    EXPECT_FALSE(BatchSize(32, -1, -1, batch));
+    EXPECT_TRUE(SupportsMask(1));
+    EXPECT_FALSE(SupportsMask(0));
+    EXPECT_FALSE(SupportsMask(2));
+    EXPECT_TRUE(Attributes(4));
+    EXPECT_FALSE(Attributes(0));
+}
+
 
 TEST(UnionSparseGenContract, CapacityIncludesVirtualTailWithoutEviction)
 {

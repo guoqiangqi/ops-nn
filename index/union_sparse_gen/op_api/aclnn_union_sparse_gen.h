@@ -17,10 +17,12 @@
 extern "C" {
 #endif
 
+// cuSqlenQ may be null only for equal-capacity request slots; then seqUsedQ/Kv are required.
+// maxQSeqlen/maxKvSeqlen numeric values are ignored with valid length inputs.
 ACLNN_API aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
     const aclTensor* sparseIdx, const aclTensor* sparseCount, const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv,
     const aclTensor* seqUsedQ, const aclTensor* seqUsedKv, int64_t blockX, int64_t blockY, int64_t unionSize,
-    bool isCausal, int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern, bool isInputIdxSorted,
+    int64_t maskType, int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern, bool isInputIdxSorted,
     int64_t residualBlockMode, int64_t numQUnionGroups, int64_t maxLogicalBlocks, aclTensor* unionSparseIdx,
     aclTensor* unionSparseCount, aclTensor* exactMask, uint64_t* workspaceSize, aclOpExecutor** executor);
 

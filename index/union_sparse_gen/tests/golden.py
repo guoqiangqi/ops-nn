@@ -31,17 +31,76 @@ def _lengths(name: str, value: torch.Tensor) -> list[int]:
     return [int(v) for v in value.tolist()]
 
 
+def _reference_lengths(total_q, cu_q, cu_kv, used_q, used_kv):
+    if cu_q is None:
+        if used_q is None or used_kv is None:
+            raise ValueError("fixed slots require seq_used_q and seq_used_kv")
+        q_lens = _lengths("seq_used_q", used_q)
+        kv_lens = _lengths("seq_used_kv", used_kv)
+        batch = len(q_lens)
+        if (
+            len(kv_lens) != batch
+            or (batch == 0 and total_q != 0)
+            or (batch and total_q % batch)
+        ):
+            raise ValueError("fixed slots require matching batch and T divisible by B")
+        slot = total_q // batch if batch else 0
+        if any(n < 0 or n > slot for n in q_lens) or any(n < 0 for n in kv_lens):
+            raise ValueError(
+                "seq_used lengths exceed fixed slot capacity or are negative"
+            )
+        if cu_kv is not None:
+            # Compatibility input: validate its descriptor, never read contents.
+            if (
+                cu_kv.device.type != "cpu"
+                or cu_kv.dtype not in (torch.int32, torch.int64)
+                or cu_kv.dim() != 1
+                or cu_kv.numel() != batch + 1
+            ):
+                raise ValueError("cu_sqlen_kv must have matching batch geometry")
+        return [b * slot for b in range(batch + 1)], q_lens, kv_lens
+    q_offsets = _lengths("cu_sqlen_q", cu_q)
+    if not q_offsets or q_offsets[0] != 0 or q_offsets[-1] != total_q:
+        raise ValueError("cu_sqlen_q must start at 0 and cover T")
+    q_capacity = [b - a for a, b in zip(q_offsets, q_offsets[1:])]
+    if any(n < 0 for n in q_capacity):
+        raise ValueError("Q prefix must be nondecreasing")
+    batch = len(q_capacity)
+    q_lens = q_capacity if used_q is None else _lengths("seq_used_q", used_q)
+    if len(q_lens) != batch or any(n < 0 or n > c for n, c in zip(q_lens, q_capacity)):
+        raise ValueError("seq_used_q must be within cu_sqlen_q capacity")
+    if cu_kv is None:
+        if used_kv is None:
+            raise ValueError("cu_sqlen_kv or seq_used_kv is required")
+        kv_lens = _lengths("seq_used_kv", used_kv)
+        if len(kv_lens) != batch or any(n < 0 for n in kv_lens):
+            raise ValueError("seq_used_kv must match batch with nonnegative lengths")
+    else:
+        kv_offsets = _lengths("cu_sqlen_kv", cu_kv)
+        if len(kv_offsets) != batch + 1 or kv_offsets[0] != 0:
+            raise ValueError("cu length vectors must start at 0 and have equal length")
+        capacity = [b - a for a, b in zip(kv_offsets, kv_offsets[1:])]
+        if any(n < 0 for n in capacity):
+            raise ValueError("KV prefix must be nondecreasing")
+        kv_lens = capacity if used_kv is None else _lengths("seq_used_kv", used_kv)
+        if len(kv_lens) != batch or any(
+            n < 0 or n > c for n, c in zip(kv_lens, capacity)
+        ):
+            raise ValueError("seq_used_kv must be within cu_sqlen_kv capacity")
+    return q_offsets, q_lens, kv_lens
+
+
 def build_union_sparse_gen(
     sparse_idx: torch.Tensor,
     sparse_count: torch.Tensor,
-    cu_sqlen_q: torch.Tensor,
+    cu_sqlen_q: torch.Tensor | None = None,
     cu_sqlen_kv: torch.Tensor | None = None,
     *,
     seq_used_q: torch.Tensor | None = None,
     seq_used_kv: torch.Tensor | None = None,
     block_y: int = 8,
     union_size: int = 8,
-    is_causal: bool = True,
+    mask_type: int = 1,
     max_q_seqlen: int = -1,
     max_kv_seqlen: int = -1,
     layout_sparse_pattern: int = 4,
@@ -50,55 +109,20 @@ def build_union_sparse_gen(
 ) -> UnionSparseGenReference:
     if sparse_idx.dim() != 3 or sparse_count.shape != sparse_idx.shape[:2]:
         raise ValueError("sparse_idx must be [H,T,K] and sparse_count [H,T]")
-    if block_y not in (4, 8, 16, 128) or union_size not in (8, 16, 32) or not is_causal:
-        raise ValueError("unsupported block/union/causal attributes")
+    if (
+        block_y not in (4, 8, 16, 128)
+        or union_size not in (8, 16, 32)
+        or mask_type != 1
+    ):
+        raise ValueError("unsupported block/union/mask_type attributes")
     if layout_sparse_pattern != 4 or residual_block_mode not in (0, 1):
         raise ValueError("unsupported sparse layout or residual mode")
-    if max_q_seqlen < -1 or max_kv_seqlen < -1 or sparse_idx.shape[2] <= 0:
-        raise ValueError("invalid maximum length or input capacity")
+    if sparse_idx.shape[2] <= 0:
+        raise ValueError("invalid input capacity")
     heads, total_q, top_k = (int(v) for v in sparse_idx.shape)
-    q_offsets = _lengths("cu_sqlen_q", cu_sqlen_q)
-    if cu_sqlen_kv is None:
-        if seq_used_kv is None:
-            raise ValueError("cu_sqlen_kv or seq_used_kv is required")
-        # Only construct storage bounds for validation; no KV data is addressed.
-        kv_offsets = [0]
-        for length in _lengths("seq_used_kv", seq_used_kv):
-            kv_offsets.append(kv_offsets[-1] + length)
-    else:
-        kv_offsets = _lengths("cu_sqlen_kv", cu_sqlen_kv)
-    if (
-        len(q_offsets) != len(kv_offsets)
-        or not q_offsets
-        or q_offsets[0] != 0
-        or kv_offsets[0] != 0
-    ):
-        raise ValueError("cu length vectors must be 0-based and have equal length")
-    if q_offsets[-1] != total_q:
-        raise ValueError("cu_sqlen_q must cover T")
-    q_capacity = [b - a for a, b in zip(q_offsets, q_offsets[1:])]
-    kv_capacity = [b - a for a, b in zip(kv_offsets, kv_offsets[1:])]
-    if any(v < 0 for v in q_capacity + kv_capacity):
-        raise ValueError("lengths must be nonnegative")
-    q_lens = q_capacity if seq_used_q is None else _lengths("seq_used_q", seq_used_q)
-    kv_lens = (
-        kv_capacity if seq_used_kv is None else _lengths("seq_used_kv", seq_used_kv)
+    q_offsets, q_lens, kv_lens = _reference_lengths(
+        total_q, cu_sqlen_q, cu_sqlen_kv, seq_used_q, seq_used_kv
     )
-    if len(q_lens) != len(q_capacity) or len(kv_lens) != len(kv_capacity):
-        raise ValueError("seqUsed tensors must contain one length per batch")
-    if any(
-        length < 0 or length > capacity for length, capacity in zip(q_lens, q_capacity)
-    ):
-        raise ValueError("seq_used_q must be within cu_sqlen_q capacity")
-    if any(
-        length < 0 or length > capacity
-        for length, capacity in zip(kv_lens, kv_capacity)
-    ):
-        raise ValueError("seq_used_kv must be within cu_sqlen_kv capacity")
-    if (max_q_seqlen > 0 and max(q_lens, default=0) > max_q_seqlen) or (
-        max_kv_seqlen > 0 and max(kv_lens, default=0) > max_kv_seqlen
-    ):
-        raise ValueError("effective length exceeds maximum")
     groups = sum((q_len + union_size - 1) // union_size for q_len in q_lens)
     max_logical = max(
         1,
@@ -160,14 +184,14 @@ def build_union_sparse_gen(
 def build_union_sparse_gen_fast(
     sparse_idx: torch.Tensor,
     sparse_count: torch.Tensor,
-    cu_sqlen_q: torch.Tensor,
+    cu_sqlen_q: torch.Tensor | None = None,
     cu_sqlen_kv: torch.Tensor | None = None,
     *,
     seq_used_q: torch.Tensor | None = None,
     seq_used_kv: torch.Tensor | None = None,
     block_y: int = 8,
     union_size: int = 8,
-    is_causal: bool = True,
+    mask_type: int = 1,
     max_q_seqlen: int = -1,
     max_kv_seqlen: int = -1,
     layout_sparse_pattern: int = 4,
@@ -182,55 +206,20 @@ def build_union_sparse_gen_fast(
     """
     if sparse_idx.dim() != 3 or sparse_count.shape != sparse_idx.shape[:2]:
         raise ValueError("sparse_idx must be [H,T,K] and sparse_count [H,T]")
-    if block_y not in (4, 8, 16, 128) or union_size not in (8, 16, 32) or not is_causal:
-        raise ValueError("unsupported block/union/causal attributes")
+    if (
+        block_y not in (4, 8, 16, 128)
+        or union_size not in (8, 16, 32)
+        or mask_type != 1
+    ):
+        raise ValueError("unsupported block/union/mask_type attributes")
     if layout_sparse_pattern != 4 or residual_block_mode not in (0, 1):
         raise ValueError("unsupported sparse layout or residual mode")
-    if max_q_seqlen < -1 or max_kv_seqlen < -1 or sparse_idx.shape[2] <= 0:
-        raise ValueError("invalid maximum length or input capacity")
+    if sparse_idx.shape[2] <= 0:
+        raise ValueError("invalid input capacity")
     heads, total_q, top_k = (int(v) for v in sparse_idx.shape)
-    q_offsets = _lengths("cu_sqlen_q", cu_sqlen_q)
-    if cu_sqlen_kv is None:
-        if seq_used_kv is None:
-            raise ValueError("cu_sqlen_kv or seq_used_kv is required")
-        # Only construct storage bounds for validation; no KV data is addressed.
-        kv_offsets = [0]
-        for length in _lengths("seq_used_kv", seq_used_kv):
-            kv_offsets.append(kv_offsets[-1] + length)
-    else:
-        kv_offsets = _lengths("cu_sqlen_kv", cu_sqlen_kv)
-    if (
-        len(q_offsets) != len(kv_offsets)
-        or not q_offsets
-        or q_offsets[0] != 0
-        or kv_offsets[0] != 0
-    ):
-        raise ValueError("cu length vectors must be 0-based and have equal length")
-    if q_offsets[-1] != total_q:
-        raise ValueError("cu_sqlen_q must cover T")
-    q_capacity = [b - a for a, b in zip(q_offsets, q_offsets[1:])]
-    kv_capacity = [b - a for a, b in zip(kv_offsets, kv_offsets[1:])]
-    if any(v < 0 for v in q_capacity + kv_capacity):
-        raise ValueError("lengths must be nonnegative")
-    q_lens = q_capacity if seq_used_q is None else _lengths("seq_used_q", seq_used_q)
-    kv_lens = (
-        kv_capacity if seq_used_kv is None else _lengths("seq_used_kv", seq_used_kv)
+    q_offsets, q_lens, kv_lens = _reference_lengths(
+        total_q, cu_sqlen_q, cu_sqlen_kv, seq_used_q, seq_used_kv
     )
-    if len(q_lens) != len(q_capacity) or len(kv_lens) != len(kv_capacity):
-        raise ValueError("seqUsed tensors must contain one length per batch")
-    if any(
-        length < 0 or length > capacity for length, capacity in zip(q_lens, q_capacity)
-    ):
-        raise ValueError("seq_used_q must be within cu_sqlen_q capacity")
-    if any(
-        length < 0 or length > capacity
-        for length, capacity in zip(kv_lens, kv_capacity)
-    ):
-        raise ValueError("seq_used_kv must be within cu_sqlen_kv capacity")
-    if (max_q_seqlen > 0 and max(q_lens, default=0) > max_q_seqlen) or (
-        max_kv_seqlen > 0 and max(kv_lens, default=0) > max_kv_seqlen
-    ):
-        raise ValueError("effective length exceeds maximum")
     groups = sum((q_len + union_size - 1) // union_size for q_len in q_lens)
     max_logical = max(
         1,
@@ -294,7 +283,7 @@ def build_union_sparse_gen_fast(
                     )
                     causal_limit = kv_len - q_len + local_start + slot
                     allowed = kv_position < kv_len
-                    if is_causal:
+                    if mask_type == 1:
                         allowed &= kv_position <= causal_limit
                     slot_mask = present[:, None] & allowed
                     bit = torch.tensor(1 << slot, dtype=torch.int64)

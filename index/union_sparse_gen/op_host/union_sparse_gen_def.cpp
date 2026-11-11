@@ -27,7 +27,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
         this->Input("cu_sqlen_q")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType({ge::DT_INT32})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
@@ -70,7 +70,7 @@ public:
         this->Attr("block_x").AttrType(OPTIONAL).Int(1);
         this->Attr("block_y").AttrType(OPTIONAL).Int(8);
         this->Attr("union_size").AttrType(OPTIONAL).Int(8);
-        this->Attr("is_causal").AttrType(OPTIONAL).Bool(true);
+        this->Attr("mask_type").AttrType(OPTIONAL).Int(1);
         this->Attr("max_union_sparse_count").AttrType(REQUIRED).Int();
         this->Attr("num_q_union_groups").AttrType(REQUIRED).Int();
         this->Attr("max_logical_blocks").AttrType(REQUIRED).Int();

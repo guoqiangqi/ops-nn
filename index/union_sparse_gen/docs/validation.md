@@ -1,5 +1,9 @@
 # UnionSparseGen 验证记录
 
+**本页以下是M01～M05接口整改之前的历史记录。** 新整数maskType及固定槽位接口的构建、精度、
+确定性、内存和性能结果以[M01～M05验证报告](interface_contract_m01_m05_validation.md)为准；
+不将旧接口的486项或200项ATK计入本轮通过数量。
+
 2026-11-11 的200项ATK泛化、每key确定性/内存及完整NPU小算子基线见 [Y128验证报告](../tests/atk/validation_report.md)。该基线使用cdc55；后续A5大输出修复及最终回归见 [A5修复报告](../tests/atk/a5_y128_fix_report.md)。
 
 ## 2026-11-10 错误码与同步整改

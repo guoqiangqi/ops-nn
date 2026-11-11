@@ -40,6 +40,7 @@ def reference(s, x, fast=True):
         seq_used_q=x["seq_used_q"],
         seq_used_kv=x["seq_used_kv"],
         block_y=s["block_y"],
+        mask_type=s.get("mask_type", 1),
         union_size=s["union_size"],
         is_input_idx_sorted=s["is_input_idx_sorted"],
         residual_block_mode=s["residual_block_mode"],
@@ -59,7 +60,7 @@ def fused(s, x):
         1,
         s["block_y"],
         s["union_size"],
-        True,
+        s.get("mask_type", 1),
         -1,
         -1,
         4,
@@ -100,6 +101,7 @@ class FunctionApi(BaseApi):
         for name in (
             "block_y",
             "union_size",
+            "mask_type",
             "is_input_idx_sorted",
             "residual_block_mode",
         ):
