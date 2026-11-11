@@ -1,0 +1,287 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or
+ * modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS
+ * SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT
+ * NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of
+ * the software repository for the full text of the License.
+ */
+
+#pragma once
+#include "kernel_operator.h"
+
+namespace ChunkLossGradArch35 {
+namespace Reg = AscendC::MicroAPI;
+constexpr uint32_t FLOAT_LANES = 64;
+constexpr Reg::CastTrait LOW_CAST = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                     AscendC::RoundMode::CAST_RINT};
+constexpr Reg::ExpSpecificMode PRECISE_EXP = {Reg::MaskMergeMode::ZEROING, AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
+constexpr Reg::DivSpecificMode PRECISE_DIV = {Reg::MaskMergeMode::ZEROING, false,
+                                              AscendC::DivAlgo::PRECISION_1ULP_FTZ_FALSE};
+
+// GM/UB ownership belongs to the outer queues. This VF only touches UB/registers.
+template <class T, bool precise>
+__simd_vf__ inline void MakeGradientVF(__ubuf__ T* dst, __ubuf__ float* src, uint32_t count, uint32_t pitch,
+                                       float maximum, float sum, float alpha, int32_t target)
+{
+    Reg::RegTensor<float> value, corrected, denominator;
+    Reg::RegTensor<int32_t> indices;
+    Reg::RegTensor<T> low;
+    Reg::MaskReg targetMask;
+    uint32_t remaining = count;
+    uint32_t paddingRemaining = pitch;
+    const uint16_t repeats = (pitch + FLOAT_LANES - 1) / FLOAT_LANES;
+    const float inverseSum = 1.0f / sum;
+    // Avoid producing an infinite reciprocal on the precise path.
+    float inverseAlpha = 1.0f;
+    if constexpr (!precise) {
+        inverseAlpha = 1.0f / alpha;
+    }
+    auto full = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    for (uint16_t i = 0; i < repeats; ++i) {
+        auto valid = Reg::UpdateMask<float>(remaining);
+        auto write = Reg::UpdateMask<float>(paddingRemaining);
+        Reg::LoadAlign(value, src + i * FLOAT_LANES);
+        Reg::Adds(value, value, -maximum, valid);
+        if constexpr (precise) {
+            // The software Exp path rereads its source after writing dst.
+            Reg::Exp<float, &PRECISE_EXP>(corrected, value, valid);
+            Reg::Move(value, corrected);
+            Reg::Duplicate(denominator, sum, full);
+            Reg::Div<float, &PRECISE_DIV>(corrected, value, denominator, valid);
+            Reg::Move(value, corrected);
+        } else {
+            Reg::Exp(value, value, valid);
+            Reg::Muls(value, value, inverseSum, valid);
+        }
+        Reg::Arange<int32_t>(indices, int32_t(i * FLOAT_LANES));
+        Reg::Compares<int32_t, AscendC::CMPMODE::EQ>(targetMask, indices, target, valid);
+        Reg::Adds(corrected, value, -1.0f, valid);
+        Reg::Select(value, corrected, value, targetMask);
+        if constexpr (precise) {
+            Reg::Duplicate(denominator, alpha, full);
+            Reg::Div<float, &PRECISE_DIV>(corrected, value, denominator, valid);
+            Reg::Move(value, corrected);
+        } else {
+            Reg::Muls(value, value, inverseAlpha, valid);
+        }
+        // ZEROING casts clear the padded lanes; pitch is a multiple of 16 elements.
+        Reg::Cast<T, float, LOW_CAST>(low, value, full);
+        Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dst + i * FLOAT_LANES, low, write);
+    }
+}
+
+template <class T, bool addOld, bool final, bool divideAlpha = false>
+__simd_vf__ inline void AccumulateVF(__ubuf__ float* partial, __ubuf__ float* old, __ubuf__ T* dst, uint32_t count,
+                                     float scale, float deferredAlpha)
+{
+    Reg::RegTensor<float> value, previous, denominator, normalized;
+    Reg::RegTensor<T> low;
+    const uint16_t repeats = (count + FLOAT_LANES - 1) / FLOAT_LANES;
+    uint32_t remaining = count;
+    for (uint16_t i = 0; i < repeats; ++i) {
+        auto mask = Reg::UpdateMask<float>(remaining);
+        Reg::LoadAlign(value, partial + i * FLOAT_LANES);
+        if constexpr (addOld) {
+            Reg::LoadAlign(previous, old + i * FLOAT_LANES);
+            Reg::Add(value, value, previous, mask);
+        }
+        if constexpr (final) {
+            Reg::Muls(value, value, scale, mask);
+            if constexpr (divideAlpha) {
+                Reg::Duplicate(denominator, deferredAlpha, mask);
+                Reg::Div<float, &PRECISE_DIV>(normalized, value, denominator, mask);
+                Reg::Move(value, normalized);
+            }
+            Reg::Cast<T, float, LOW_CAST>(low, value, mask);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dst + i * FLOAT_LANES, low, mask);
+        } else {
+            Reg::StoreAlign(partial + i * FLOAT_LANES, value, mask);
+        }
+    }
+}
+
+// Batch the old N-by-V layout without changing either Cube operation. Caches
+// are loaded once by the caller; each row stays inside this one VF invocation.
+template <class T, bool precise>
+__simd_vf__ inline void MakeGradientRowsVF(__ubuf__ T* dst, __ubuf__ float* src, __ubuf__ float* maxima,
+                                           __ubuf__ float* sums, __ubuf__ int64_t* labels, uint32_t rows,
+                                           uint32_t count, uint32_t inPitch, uint32_t outPitch, float alpha,
+                                           int32_t vocabStart)
+{
+    Reg::RegTensor<float> value, corrected, maximum, denominator, inverse;
+    Reg::RegTensor<int32_t> indices, target;
+    Reg::RegTensor<T> low;
+    Reg::MaskReg targetMask;
+    auto full = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    float inverseAlpha = 1.0f;
+    if constexpr (!precise) {
+        inverseAlpha = 1.0f / alpha;
+    }
+    for (uint16_t row = 0; row < rows; ++row) {
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(maximum, maxima + row);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(denominator, sums + row);
+        // Ascend950 is little endian. Legal labels are nonnegative INT32 values,
+        // so broadcasting the low word of the INT64 cache is an exact narrowing.
+        Reg::LoadAlign<int32_t, Reg::LoadDist::DIST_BRC_B32>(target,
+                                                             reinterpret_cast<__ubuf__ int32_t*>(labels) + 2 * row);
+        Reg::Adds(target, target, -vocabStart, full);
+        uint32_t remaining = count;
+        uint32_t padding = outPitch;
+        for (uint16_t i = 0; i < (outPitch + FLOAT_LANES - 1) / FLOAT_LANES; ++i) {
+            auto valid = Reg::UpdateMask<float>(remaining);
+            auto write = Reg::UpdateMask<float>(padding);
+            Reg::LoadAlign(value, src + row * inPitch + i * FLOAT_LANES);
+            Reg::Sub(value, value, maximum, valid);
+            if constexpr (precise) {
+                Reg::Exp<float, &PRECISE_EXP>(corrected, value, valid);
+                Reg::Move(value, corrected);
+                Reg::Div<float, &PRECISE_DIV>(corrected, value, denominator, valid);
+                Reg::Move(value, corrected);
+            } else {
+                Reg::Exp(value, value, valid);
+                Reg::Duplicate(inverse, 1.0f, full);
+                Reg::Div(inverse, inverse, denominator, valid);
+                Reg::Mul(value, value, inverse, valid);
+            }
+            Reg::Arange<int32_t>(indices, int32_t(i * FLOAT_LANES));
+            Reg::Compare<int32_t, AscendC::CMPMODE::EQ>(targetMask, indices, target, valid);
+            Reg::Adds(corrected, value, -1.0f, valid);
+            Reg::Select(value, corrected, value, targetMask);
+            if constexpr (precise) {
+                Reg::RegTensor<float> alphaReg;
+                Reg::Duplicate(alphaReg, alpha, full);
+                Reg::Div<float, &PRECISE_DIV>(corrected, value, alphaReg, valid);
+                Reg::Move(value, corrected);
+            } else {
+                Reg::Muls(value, value, inverseAlpha, valid);
+            }
+            Reg::Cast<T, float, LOW_CAST>(low, value, valid);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dst + row * outPitch + i * FLOAT_LANES, low, write);
+        }
+    }
+}
+} // namespace ChunkLossGradArch35
+
+namespace ChunkLossGradOpt {
+namespace Reg = AscendC::MicroAPI;
+using ChunkLossGradArch35::LOW_CAST;
+using ChunkLossGradArch35::PRECISE_DIV;
+using ChunkLossGradArch35::PRECISE_EXP;
+constexpr Reg::CastTrait LABEL_CAST = {Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING,
+                                       AscendC::RoundMode::UNKNOWN};
+
+__simd_vf__ inline void NarrowLabels(__ubuf__ int32_t* dst, __ubuf__ int64_t* src, uint32_t count)
+{
+    Reg::RegTensor<int64_t> wide;
+    Reg::RegTensor<int32_t> narrow;
+    uint32_t remaining64 = count;
+    for (uint16_t i = 0; i < (count + 31) / 32; ++i) {
+        auto valid64 = Reg::UpdateMask<int64_t>(remaining64);
+        Reg::LoadAlign(wide, src + i * 32);
+        Reg::Cast<int32_t, int64_t, LABEL_CAST>(narrow, wide, valid64);
+        Reg::Pack((Reg::RegTensor<uint32_t>&)narrow, (Reg::RegTensor<uint64_t>&)narrow);
+        uint32_t count32 = count - i * 32 < 32 ? count - i * 32 : 32;
+        auto valid32 = Reg::UpdateMask<int32_t>(count32);
+        Reg::StoreAlign(dst + i * 32, narrow, valid32);
+    }
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+}
+
+template <class T, bool precise>
+__simd_vf__ inline void MakeGradientBlock(__ubuf__ T* dst, __ubuf__ float* src, __ubuf__ float* maxima,
+                                          __ubuf__ float* sums, __ubuf__ int32_t* labels, uint32_t rows, uint32_t count,
+                                          uint32_t inputPitch, uint32_t outputPitch, float alpha, int32_t vocabStart)
+{
+    Reg::RegTensor<float> value, corrected, maximum, denominator, alphaReg, one, inverse, zero;
+    Reg::RegTensor<int32_t> target;
+    Reg::RegTensor<T> low, lowZero;
+    Reg::MaskReg targetMask;
+    auto full = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    Reg::Duplicate(alphaReg, alpha, full);
+    Reg::Duplicate(one, 1.0f, full);
+    Reg::Duplicate(zero, 0.0f, full);
+    Reg::Cast<T, float, LOW_CAST>(lowZero, zero, full);
+    float inverseAlpha = 1.0f;
+    if constexpr (!precise) {
+        inverseAlpha = 1.0f / alpha;
+    }
+    for (uint16_t row = 0; row < rows; ++row) {
+        uint32_t remaining = count, padded = outputPitch;
+        const uint16_t activeBlocks = (count + 63) / 64;
+        for (uint16_t i = 0; i < activeBlocks; ++i) {
+            auto valid = Reg::UpdateMask<float>(remaining);
+            auto write = Reg::UpdateMask<float>(padded);
+            Reg::LoadAlign(value, src + row * inputPitch + i * 64);
+            Reg::LoadAlign(maximum, maxima + i * 64);
+            Reg::LoadAlign(denominator, sums + i * 64);
+            Reg::LoadAlign(target, labels + i * 64);
+            Reg::Sub(value, value, maximum, valid);
+            if constexpr (precise) {
+                Reg::Exp<float, &PRECISE_EXP>(corrected, value, valid);
+                Reg::Move(value, corrected);
+                Reg::Div<float, &PRECISE_DIV>(corrected, value, denominator, valid);
+                Reg::Move(value, corrected);
+            } else {
+                Reg::Exp(value, value, valid);
+                Reg::Div(inverse, one, denominator, valid);
+                Reg::Mul(value, value, inverse, valid);
+            }
+            Reg::Compares<int32_t, AscendC::CMPMODE::EQ>(targetMask, target, vocabStart + row, valid);
+            Reg::Adds(corrected, value, -1.0f, valid);
+            Reg::Select(value, corrected, value, targetMask);
+            if constexpr (precise) {
+                Reg::Div<float, &PRECISE_DIV>(corrected, value, alphaReg, valid);
+                Reg::Move(value, corrected);
+            } else {
+                Reg::Muls(value, value, inverseAlpha, valid);
+            }
+            Reg::Cast<T, float, LOW_CAST>(low, value, valid);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dst + row * outputPitch + i * 64, low, write);
+        }
+        // Clear the fixed physical pitch without evaluating Exp/Div on empty
+        // blocks when a short N tail follows a full window.
+        for (uint16_t i = activeBlocks; i < (outputPitch + 63) / 64; ++i) {
+            auto write = Reg::UpdateMask<float>(padded);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dst + row * outputPitch + i * 64, lowZero, write);
+        }
+    }
+}
+
+template <class T, bool addOld, bool final, bool divideAlpha>
+__simd_vf__ inline void AccumulateBlock(__ubuf__ float* partial, __ubuf__ float* accumulator, __ubuf__ T* dst,
+                                        uint32_t count, float scale, float alpha)
+{
+    Reg::RegTensor<float> value, previous, denominator, normalized;
+    Reg::RegTensor<T> low;
+    uint32_t remaining = count;
+    auto full = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    Reg::Duplicate(denominator, alpha, full);
+    for (uint16_t i = 0; i < (count + 63) / 64; ++i) {
+        auto mask = Reg::UpdateMask<float>(remaining);
+        Reg::LoadAlign(value, partial + i * 64);
+        if constexpr (addOld) {
+            Reg::LoadAlign(previous, accumulator + i * 64);
+            Reg::Add(value, value, previous, mask);
+        }
+        if constexpr (final) {
+            Reg::Muls(value, value, scale, mask);
+            if constexpr (divideAlpha) {
+                Reg::Div<float, &PRECISE_DIV>(normalized, value, denominator, mask);
+                Reg::Move(value, normalized);
+            }
+            Reg::Cast<T, float, LOW_CAST>(low, value, mask);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dst + i * 64, low, mask);
+        } else {
+            Reg::StoreAlign(accumulator + i * 64, value, mask);
+        }
+    }
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+}
+} // namespace ChunkLossGradOpt
