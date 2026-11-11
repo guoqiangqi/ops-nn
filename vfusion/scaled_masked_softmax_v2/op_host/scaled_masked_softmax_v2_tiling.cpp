@@ -47,7 +47,6 @@ constexpr uint64_t MAX_DIM_NUM = 4096;
 constexpr uint64_t MAX_DIM_NUM_D = 8192;
 constexpr uint64_t SELECT_BUF_SIZE = 16 * 1024;
 constexpr uint64_t SOFTMAX_BUF_SIZE = 32 * 1024;
-constexpr uint64_t SOFTMAX_BUF_SIZE_D = 64 * 1024;
 } // namespace
 
 namespace optiling {
@@ -86,6 +85,7 @@ private:
     uint64_t maskChannel;
     uint64_t xDtypeSize;
     uint64_t totalCoreNum;
+    uint64_t softmaxTmpSize = 0;
 
     float scale;
 };
@@ -160,7 +160,8 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputShape()
     if (IsRegbaseSocVersion(context)) {
         maxDimLimit = MAX_DIM_NUM_D;
     }
-    OP_CHECK_IF(width > maxDimLimit || width <= 0, OP_LOGE(context, "x dim 3 should in (0, 4096]."), return false);
+    OP_CHECK_IF(width > maxDimLimit || width <= 0, OP_LOGE(context, "x dim 3 should in (0, %lu].", maxDimLimit),
+                return false);
 
     maskBatch = maskShapeVal.GetDim(DIM_0);
     maskChannel = maskShapeVal.GetDim(DIM_1);
@@ -241,16 +242,31 @@ bool ScaledMaskedSoftmaxV2Tiling::SetUbSplitInfo()
     uint64_t padedWidth = tiling.get_padLineNum();
     uint64_t maskPaddedWidth = tiling.get_alignedMaskWidth();
     uint64_t maxByteLine = padedWidth * XY_PARAMS * xDtypeSize + padedWidth * FP32_SIZE + maskPaddedWidth * BOOL_SIZE;
-    // 高阶api使用tmpBuf复用
-    uint64_t softmaxBuffSize = SOFTMAX_BUF_SIZE;
-    if (IsRegbaseSocVersion(context)) {
-        softmaxBuffSize = SOFTMAX_BUF_SIZE_D;
+    const bool regbase = IsRegbaseSocVersion(context);
+    const uint64_t availableByte = static_cast<uint64_t>(availableUbSize);
+    // 真实 tmp 需求 + 自洽反解行数：rows 为每轮处理行数，tmpSize 为高阶 SoftMax 复用空间字节数
+    uint64_t rows = maxByteLine == 0 ? 0 : availableByte / maxByteLine;
+    uint64_t tmpSize = 0;
+    for (; rows >= 1; --rows) {
+        // regbase 高阶 SoftMax 一次处理全部 rows 行；membase 的 API 内部按 splitM 分趟，固定预留 SOFTMAX_BUF_SIZE
+        tmpSize = regbase ? static_cast<uint64_t>(AscendC::GetSoftMaxMinTmpSize(
+                                ge::Shape({static_cast<int64_t>(rows), static_cast<int64_t>(padedWidth)}), FP32_SIZE,
+                                false)) :
+                            SOFTMAX_BUF_SIZE;
+        if (rows * maxByteLine + tmpSize <= availableByte) {
+            break;
+        }
     }
-    uint64_t availableLinePerIter = (availableUbSize - softmaxBuffSize) / maxByteLine;
+    if (rows == 0) {
+        return false;
+    }
+    softmaxTmpSize = tmpSize;
+    tiling.set_softmaxTmpSize(softmaxTmpSize);
+    uint64_t availableLinePerIter = rows;
 
     uint64_t coreNum = tiling.get_coreNum();
     uint64_t totalLine = batch * channel * height;
-    if (coreNum == 0 || availableLinePerIter == 0) {
+    if (coreNum == 0) {
         return false;
     }
 
@@ -283,11 +299,7 @@ void ScaledMaskedSoftmaxV2Tiling::SetSoftmaxTiling()
 {
     auto shape = ge::Shape(
         {static_cast<int64_t>(tiling.get_lineHeadIter()), static_cast<int64_t>(tiling.get_padLineNum())});
-    auto size = AscendC::GetSoftMaxMaxTmpSize(shape, FP32_SIZE, false);
-    if (size > SOFTMAX_BUF_SIZE) {
-        size = SOFTMAX_BUF_SIZE;
-    }
-    AscendC::SoftMaxTilingFunc(shape, FP32_SIZE, size, tiling.softmaxTilingData);
+    AscendC::SoftMaxTilingFunc(shape, FP32_SIZE, static_cast<uint32_t>(softmaxTmpSize), tiling.softmaxTilingData);
 }
 
 void ScaledMaskedSoftmaxV2Tiling::SetTilingKey() const
@@ -370,6 +382,7 @@ void ScaledMaskedSoftmaxV2Tiling::TilingDataPrint()
     OP_LOGD(context, ">>> iterTailCore:                    %lu", tiling.get_iterTailCore());
     OP_LOGD(context, ">>> lineTailIter:                    %lu", tiling.get_lineTailIter());
     OP_LOGD(context, ">>> lineLastTailIter:                %lu", tiling.get_lineLastTailIter());
+    OP_LOGD(context, ">>> softmaxTmpSize:                  %lu", tiling.get_softmaxTmpSize());
     OP_LOGD(context, ">>>>>>>>>>>>>>> Print ScaledMaskedSoftmaxV2 tiling data end <<<<<<<<<<<<<<<<");
 }
 
