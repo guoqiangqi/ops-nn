@@ -358,6 +358,20 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
     }
 
     if constexpr (Reverse) {
+#if QMV2_INJECT_ITERS > 0
+        // B2 E1 scalar injection: serially-dependent scalar FADD chain in
+        // pass2; the guard is never true at runtime but cannot be proven so,
+        // keeping the chain alive. Tiles and bytes are unchanged.
+        {
+            float injectAcc = 0.0f;
+            for (int32_t inj = 0; inj < QMV2_INJECT_ITERS; ++inj) {
+                injectAcc += 1.0f;
+            }
+            if (injectAcc == -12345.0f) {
+                yScaleGm_.SetValue(0, injectAcc);
+            }
+        }
+#endif
         return;
     }
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
@@ -397,9 +411,22 @@ __aicore__ inline void QuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Compute(i
         outAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
     }
 
-    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
-        (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
-        static_cast<uint32_t>(dataCount), groupIndex, vectorLength_);
+    // B2 P1-A runtime gate: dual chain only where measured to help — small
+    // L2-resident shapes (tileCount <= 64). HBM-scale shapes (XL, 128
+    // tiles/core) regress dur +3.8us with paired loads breaking the DMA
+    // streaming pattern, so they stay single-chain. The two variants are
+    // SEPARATE template instantiations so the single-chain code never pays
+    // the paired-loop register pressure.
+    const uint32_t dualChain = (WriteY && !ComputeMax && IsSameType<T, bfloat16_t>::value && blockFactor_ / ubFactor_ <= 64) ? 1u : 0u;
+    if (dualChain != 0) {
+        asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax, true>>(
+            (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
+            static_cast<uint32_t>(dataCount), groupIndex, vectorLength_);
+    } else {
+        asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax, false>>(
+            (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
+            static_cast<uint32_t>(dataCount), groupIndex, vectorLength_);
+    }
 
     inQueueX_.FreeTensor(xLocal);
     if constexpr (WriteY) {
