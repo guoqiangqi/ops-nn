@@ -195,9 +195,10 @@ static bool CheckShapeDim(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTe
 
 static bool CheckAttr(double epsilon)
 {
-    // 用 !std::isfinite(epsilon) || epsilon < 0 而非 epsilon >= 0.0：NaN 比较恒假会漏拦，
-    // 且 +Inf >= 0.0 为真也会漏拦（issue #7397），非有限值必须全部拒绝。
-    OP_CHECK(!std::isfinite(epsilon) || epsilon < 0.0,
+    // OP_CHECK 为断言式宏（条件为合法条件，不成立即失败，同本文件 137 行用法），
+    // 与 OP_CHECK_IF（条件为真即失败）语义相反；此处须写合法性条件：
+    // std::isfinite(epsilon) && epsilon >= 0.0，NaN/±Inf/负值全部拒绝（issue #7397）。
+    OP_CHECK(std::isfinite(epsilon) && epsilon >= 0.0,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "The epsilon value must be a finite number greater than or equal to 0, but got %lf.", epsilon),
              return false);
