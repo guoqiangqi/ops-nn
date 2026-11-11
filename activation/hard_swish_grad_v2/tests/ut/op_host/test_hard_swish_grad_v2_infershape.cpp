@@ -36,3 +36,20 @@ TEST_F(HardSwishGradV2, HardSwishGradV2_infershape_case_0)
     std::vector<int64_t> expected_output_shape = {2, 4};
     EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_shape);
 }
+TEST_F(HardSwishGradV2, HardSwishGradV2_inferdatatype_same_dtype)
+{
+    ge::op::HardSwishGradV2 op;
+    op.UpdateInputDesc("gradOutput", create_desc({2, 4}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("self", create_desc({2, 4}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(HardSwishGradV2, HardSwishGradV2_inferdatatype_rejects_mismatch)
+{
+    ge::op::HardSwishGradV2 op;
+    op.UpdateInputDesc("gradOutput", create_desc({2, 4}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("self", create_desc({2, 4}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_FAILED);
+}
