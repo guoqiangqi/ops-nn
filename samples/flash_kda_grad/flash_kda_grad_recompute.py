@@ -562,13 +562,14 @@ class _Matmul:
     @jit
     def load_inverse(self, inverse, rows):
         # The retained triangular inverse is BF16. Clear invalid tail rows
-        # before a full 64x64 Cube load; never read beyond the valid source.
+        # and columns before a full 64x64 Cube load. Neither invalid axis
+        # is part of the cache contract, even when its storage contains Inf/NaN.
         if rows < C:
             self.zero_fp16_l1(self.resident_inv_l1)
             # Finish the fill before DMA writes the retained inverse into L1.
             cube_sync_pipe(PIPE.MTE2)
         source = tile_slice(inverse, (C, C), (0, 0))
-        mem_copy(self.resident_inv_l1[:rows, None], source[:rows, None])
+        mem_copy(self.resident_inv_l1[:rows, :rows], source[:rows, :rows])
 
     @jit
     def correct_values(self, state):

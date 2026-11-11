@@ -501,36 +501,68 @@ class _FlashKDATrain(torch.autograd.Function):
         metadata = flash_kda_grad_metadata(
             **_metadata_arguments(q, v, ctx.layout, offsets)
         )
-        dq, dk, dv, dh0, dg, dbeta, dA, dBias = _reference_backward(
-            _reference_qk_to_input_layout(saved.q_norm, q, metadata, ctx.layout)
-            if ctx.use_qk_l2norm_in_kernel
-            else q,
-            _reference_qk_to_input_layout(saved.k_norm, k, metadata, ctx.layout)
-            if ctx.use_qk_l2norm_in_kernel
-            else k,
+        lengths = [
+            item[1] for item in metadata_module.metadata_host_info(metadata).sequences
+        ]
+        packed = _reference_forward_arguments(
+            dict(
+                q=q,
+                v=v,
+                layout=ctx.layout,
+                q_norm=saved.q_norm,
+                k_norm=saved.k_norm,
+                q_rtsd=saved.q_rstd,
+                k_rstd=saved.k_rstd,
+                beta_sigmoid=saved.beta_sigmoid,
+                Aqk=saved.Aqk,
+                Akk=saved.Akk,
+                w=saved.w,
+                u=saved.u,
+                qg=saved.qg,
+                kg=saved.kg,
+                v_new=saved.v_new,
+                g_cumsum=saved.g_cumsum,
+                chunk_states=saved.chunk_states,
+            ),
+            lengths,
+        )
+        forward_outputs = (
+            saved.out,
+            saved.final_state,
+            *(
+                packed[name]
+                for name in (
+                    "q_norm",
+                    "k_norm",
+                    "q_rtsd",
+                    "k_rstd",
+                    "beta_sigmoid",
+                    "Aqk",
+                    "Akk",
+                    "w",
+                    "u",
+                    "qg",
+                    "kg",
+                    "v_new",
+                    "g_cumsum",
+                    "chunk_states",
+                )
+            ),
+        )
+        dq, dk, dv, dh0, dg, dbeta, dA, dBias = integration.flash_kda_grad_from_forward(
+            q,
+            k,
             v,
             g,
             beta,
             do,
             dht,
-            saved.Aqk,
-            saved.Akk,
+            forward_outputs,
+            A_log,
+            dt_bias,
             metadata,
-            None,  # initial_state is unused with saved caches
-            saved.chunk_states,
-            saved.w,
-            saved.u,
-            saved.v_new,
-            saved.qg,
-            saved.kg,
-            saved.g_cumsum,
-            disable_recompute=True,
-            q_rtsd=saved.q_rstd,
-            k_rstd=saved.k_rstd,
-            beta_sigmoid=saved.beta_sigmoid,
-            A_log=A_log,
-            dt_bias=dt_bias,
             scale=ctx.scale,
+            disable_recompute=True,
             use_qk_l2norm_in_kernel=ctx.use_qk_l2norm_in_kernel,
             use_gate_in_kernel=ctx.use_gate_in_kernel,
             use_beta_sigmoid_in_kernel=ctx.use_beta_sigmoid_in_kernel,
@@ -4840,6 +4872,33 @@ def test_full_train_backward_npu(
             min_atol=5e-3 if name == "dq" and not norm else 4e-3,
         )
     if not norm:
+        # The default FP32 schedule is checked against token autograd above.
+        # Compare the Cube schedule separately to its BF16-cache model.
+        with pytest.MonkeyPatch.context() as cube_scope:
+            cube_scope.setattr(
+                integration, "_use_precision_token_replay", lambda *args: False
+            )
+            cube_out, cube_final = flash_kda_train(
+                *physical_npu,
+                h0_npu,
+                a_npu,
+                bias_npu,
+                cu_seqlens=offsets,
+                scale=scale,
+                layout=layout,
+                chunk_size=64,
+                use_qk_l2norm_in_kernel=norm,
+                use_gate_in_kernel=fused_gate,
+                use_beta_sigmoid_in_kernel=fused_beta,
+                allow_neg_eigval=beta_factor == 2.0,
+                lower_bound=lower_bound,
+            )
+            cube_objective = 0
+            if seed_out is not None:
+                cube_objective = cube_objective + (cube_out * seed_out.npu()).sum()
+            if seed_final is not None:
+                cube_objective = cube_objective + (cube_final * seed_final.npu()).sum()
+            cube_actual = torch.autograd.grad(cube_objective, npu_inputs)
         staged_cache = flash_kda_fwd(
             *physical_cpu,
             h0_cpu,
@@ -4886,13 +4945,13 @@ def test_full_train_backward_npu(
         )
         _assert_precision(
             "dq versus quantized cache",
-            actual[0],
+            cube_actual[0],
             staged_gradients[0],
             max_relative_l2=0.01,
         )
         staged_beta = staged_gradients[5].float()
         beta_relative = (
-            (actual[4].cpu().float() - staged_beta).norm() / staged_beta.norm()
+            (cube_actual[4].cpu().float() - staged_beta).norm() / staged_beta.norm()
         ).item()
         assert beta_relative < 0.02, (
             f"dbeta versus quantized cache: rel_l2={beta_relative:.6g}"
@@ -5220,6 +5279,7 @@ def test_zero_upstream_gradients_return_zero(layout):
 
 @pytest.mark.whitebox
 @pytest.mark.npu
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_public_backward_dispatches_one_compute_kernel(monkeypatch):
     pytest.importorskip("torch_npu")
     torch.manual_seed(928)
@@ -5689,6 +5749,7 @@ def test_padded_ragged_backward_matches_token_autograd(layout, length_source):
 @pytest.mark.whitebox
 @pytest.mark.npu
 @pytest.mark.parametrize("layout,core_num", [("BNSD", 4), ("BSND", 32)])
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_fused_stage_one_workspace_reuse_matches_saved_cache_golden(
     monkeypatch, layout, core_num
 ):
@@ -7748,6 +7809,7 @@ def test_recompute_compiles_to_ascendc(monkeypatch, beta_fp32, gate_fp32):
 )
 @pytest.mark.parametrize("fused_beta", (False, True))
 @pytest.mark.parametrize("head_mode", ("grouped", "balanced"))
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_recompute_backward_matches_saved_cache_on_npu(
     layout, bound, g_dtype, beta_dtype, fused_beta, head_mode, monkeypatch
 ):
@@ -7983,6 +8045,7 @@ def test_recompute_backward_matches_saved_cache_on_npu(
 @pytest.mark.parametrize(
     "head_mode", ("staged_bn16", "staged_bn16_zero", "staged_unsplit")
 )
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_staged_recompute_value_shards_match_forward_npu(
     monkeypatch, layout, head_mode
 ):
@@ -7997,6 +8060,7 @@ def test_staged_recompute_value_shards_match_forward_npu(
 @pytest.mark.parametrize(
     "kind,bound", (("full", -0.7), ("mixed", -0.7), ("mixed", None))
 )
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_rebalanced_persistent_saved_recompute_and_modulo_npu(
     monkeypatch, layout, grouped, kind, bound
 ):
@@ -9847,6 +9911,7 @@ def test_bounded_gate_runtime_span_matches_token_autograd(lower_bound, has_bias)
         ("BNSD", [65, 65], True, -0.06),
     ],
 )
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_mixed_full_chunk_epilogue_matches_token_autograd(
     monkeypatch, layout, lengths, has_bias, lower_bound
 ):
@@ -9884,6 +9949,7 @@ def test_mixed_full_chunk_epilogue_matches_token_autograd(
 @pytest.mark.parametrize("layout", ["TND", "BNSD", "BSND"])
 @pytest.mark.parametrize("tail", [1, 2, 8, 9, 31, 32, 33, 63])
 @pytest.mark.parametrize("norm", [True, False])
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_mixed_tail_half_boundary_matches_token_autograd(
     monkeypatch, layout, tail, norm
 ):
@@ -10126,6 +10192,7 @@ def test_causal_factorization_matches_autograd_with_zero_beta():
 
 @pytest.mark.npu
 @pytest.mark.parametrize("length", [65, 64], ids=["full-and-tail", "aligned"])
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_restored_cube_causal_small_npu(monkeypatch, length):
     """Use enough equal heads to select persistent Cube, then check all gradients."""
     heads = integration._device_block_num()
@@ -10205,8 +10272,15 @@ def test_restored_cube_causal_small_npu(monkeypatch, length):
 @pytest.mark.parametrize("layout", ("TND", "BSND", "BNSD"))
 @pytest.mark.parametrize("grouped", (False, True), ids=("persistent", "gqa-staged"))
 @pytest.mark.parametrize("fused_beta", (False, True))
-def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped, fused_beta):
-    """Undefined inverse rows/columns must not affect valid public gradients."""
+@pytest.mark.parametrize("matrix", ("Akk", "Aqk", "both"))
+@pytest.mark.parametrize("saved", (True, False), ids=("saved", "recompute"))
+def test_backward_ignores_poisoned_akk_padding_npu(
+    monkeypatch, layout, grouped, fused_beta, matrix, saved
+):
+    """Every Cube cache consumer must ignore both undefined matrix axes."""
+    # Exercise the Cube consumers even when these small shapes would normally
+    # use the independent FP32 precision path.
+    monkeypatch.setattr(integration, "_use_precision_token_replay", lambda *args: False)
     pytest.importorskip("torch_npu")
     if not torch.npu.is_available():
         pytest.skip("Ascend NPU is unavailable")
@@ -10280,11 +10354,15 @@ def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped, fused_beta):
     )
     values = _reference_forward_arguments(dict(values, layout=layout), lengths)
     values.pop("layout")
-    clean_inverse = values["Akk"]
+    clean_matrices = {name: values[name] for name in ("Aqk", "Akk")}
     device_values = {
         name: None if tensor is None else tensor.npu()
         for name, tensor in values.items()
     }
+    device_values["initial_state"] = None if saved else h0.npu()
+    if not saved:
+        for name in (*_RECOMPUTE_CACHE_NAMES, "chunk_states"):
+            device_values[name] = None
     metadata = flash_kda_grad_metadata(
         **_metadata_arguments(
             device_values["q"], device_values["v"], layout, offsets.npu()
@@ -10305,7 +10383,7 @@ def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped, fused_beta):
         metadata=metadata,
         A_log=a_log.npu(),
         dt_bias=bias.npu(),
-        disable_recompute=True,
+        disable_recompute=saved,
         layout=layout,
         **attrs,
     )
@@ -10314,22 +10392,24 @@ def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped, fused_beta):
         for tensor in flash_kda_grad_npu(**device_values, **kwargs)
     )
     for poison in (float("nan"), float("inf")):
-        poisoned = torch.full_like(clean_inverse, poison)
-        start = 0
-        for sequence, length in enumerate(lengths):
-            for chunk in range((length + 63) // 64):
-                live = min(64, length - chunk * 64)
-                if layout == "TND":
-                    slot = start // 64 + sequence + chunk
-                    poisoned[slot, :, :live, :live] = clean_inverse[
-                        slot, :, :live, :live
-                    ]
-                else:
-                    poisoned[sequence, :, chunk, :live, :live] = clean_inverse[
-                        sequence, :, chunk, :live, :live
-                    ]
-            start += length
-        device_values["Akk"] = poisoned.npu()
+        for name, clean in clean_matrices.items():
+            if matrix not in (name, "both"):
+                device_values[name] = clean.npu()
+                continue
+            poisoned = torch.full_like(clean, poison)
+            start = 0
+            for sequence, length in enumerate(lengths):
+                for chunk in range((length + 63) // 64):
+                    live = min(64, length - chunk * 64)
+                    if layout == "TND":
+                        slot = start // 64 + sequence + chunk
+                        poisoned[slot, :, :live, :live] = clean[slot, :, :live, :live]
+                    else:
+                        poisoned[sequence, :, chunk, :live, :live] = clean[
+                            sequence, :, chunk, :live, :live
+                        ]
+                start += length
+            device_values[name] = poisoned.npu()
         actual = flash_kda_grad_npu(**device_values, **kwargs)
         for index, (name, got, want) in enumerate(
             zip(_BIN_OUTPUT_NAMES, actual, expected)
@@ -10534,6 +10614,10 @@ def host_sequence_metadata(monkeypatch, metadata_x86):
     monkeypatch.setattr(module, "_launch_metadata", metadata_x86)
     monkeypatch.setattr(module, "wait_metadata_ready", lambda metadata: None)
     monkeypatch.setattr(integration, "wait_metadata_ready", lambda metadata: None)
+    # These CPU fixtures inspect Cube host preparation; FP32 replay has
+    # separate real-device numerical coverage and cannot allocate on this
+    # deliberately emulated NPU device.
+    monkeypatch.setattr(integration, "_use_precision_token_replay", lambda *args: False)
     return module
 
 
@@ -11867,3 +11951,212 @@ if __name__ == "__main__":
     if "--compare-bin" in sys.argv:
         raise SystemExit(_bin_compare_main())
     _profile_main()
+
+
+@pytest.mark.parametrize(
+    "heads,chunks,negative,cores,expected",
+    [
+        (96, 1, False, 32, False),
+        (4, 128, False, 32, True),
+        (4, 129, False, 32, False),
+        (4, 129, True, 32, True),
+        (32, 16, False, 32, True),
+        (32, 17, False, 32, False),
+        (32, 1, True, 8, False),
+    ],
+)
+def test_precision_replay_selection_uses_dimensions_and_flags(
+    monkeypatch, heads, chunks, negative, cores, expected
+):
+    q = torch.empty(1, heads, 128)
+    monkeypatch.setattr(
+        torch.Tensor, "device", property(lambda tensor: SimpleNamespace(type="npu"))
+    )
+    monkeypatch.setattr(
+        integration._metadata,
+        "metadata_host_info",
+        lambda metadata: SimpleNamespace(
+            header={integration.HEADER_CHUNK_COUNT: chunks}
+        ),
+    )
+    assert (
+        integration._use_precision_token_replay(q, q, object(), "TND", negative, cores)
+        is expected
+    )
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("kind", ("near-unit-eigenvalue", "softplus-negative-tail"))
+def test_precision_replay_preserves_tiny_gradients_and_ignores_bad_tracks_npu(kind):
+    """Use FP64 to resolve cancellation and saturated sigmoid derivatives."""
+    pytest.importorskip("torch_npu")
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU is unavailable")
+    if ttk_golden is None:
+        pytest.skip("token reference is unavailable")
+    generator = torch.Generator().manual_seed(202611112)
+    length, heads = 129, 2
+    offsets = torch.tensor([0, 128, 129], dtype=torch.int32)
+    q, k = (
+        torch.randn(length, heads, 128, generator=generator).bfloat16()
+        for _ in range(2)
+    )
+    repeated = kind == "near-unit-eigenvalue"
+    if repeated:
+        q.zero_()
+        q[..., :112] = 1
+        k.copy_(q)
+    v = torch.full((length, heads, 128), 0.04, dtype=torch.bfloat16)
+    g = torch.full_like(v, -8.0 if repeated else -20.0)
+    beta = torch.full((length, heads), 20.0 if repeated else 0.0, dtype=torch.float32)
+    h0 = torch.zeros(2, heads, 128, 128)
+    a_log = torch.full((heads,), 2.765625 if repeated else 8.0)
+    bias = torch.zeros(heads, 128)
+    do = (torch.randn(v.shape, generator=generator) * 0.01).bfloat16()
+    dht = torch.zeros_like(h0)
+    attrs = dict(
+        scale=128**-0.5,
+        lower_bound=-5.0 if repeated else None,
+        use_qk_l2norm_in_kernel=True,
+        use_gate_in_kernel=True,
+        use_beta_sigmoid_in_kernel=True,
+        allow_neg_eigval=repeated,
+    )
+    cache = flash_kda_fwd(
+        q, k, v, g, beta, h0, a_log, bias, cu_seqlens=offsets, layout="TND", **attrs
+    )
+    values = dict(q=cache.q_norm, k=cache.k_norm, v=v, g=g, beta=beta, do=do, dht=dht)
+    values.update(
+        {
+            name: getattr(cache, "q_rstd" if name == "q_rtsd" else name)
+            for name in _PROFILE_INPUT_NAMES[7:]
+        }
+    )
+    values = _reference_forward_arguments(dict(values, layout="TND"), [128, 1])
+    values.pop("layout")
+    for name in (
+        "Aqk",
+        "Akk",
+        "w",
+        "u",
+        "v_new",
+        "qg",
+        "kg",
+        "g_cumsum",
+        "chunk_states",
+    ):
+        values[name] = torch.full_like(values[name], float("nan"))
+    for sequence, start in enumerate((0, 128)):
+        values["chunk_states"][start // 64 + sequence] = h0[sequence]
+    device_values = {name: value.npu() for name, value in values.items()}
+    metadata = flash_kda_grad_metadata(
+        **_metadata_arguments(
+            device_values["q"], device_values["v"], "TND", offsets.npu()
+        )
+    )
+    actual = flash_kda_grad_npu(
+        **device_values,
+        metadata=metadata,
+        A_log=a_log.npu(),
+        dt_bias=bias.npu(),
+        layout="TND",
+        **attrs,
+    )
+    expected = ttk_golden.token_golden_backward(
+        q,
+        k,
+        v,
+        g,
+        beta,
+        a_log,
+        bias,
+        h0,
+        do,
+        dht,
+        cu_seqlens=offsets,
+        layout="TND",
+        dtype=torch.float64,
+        gate_mode="bounded" if repeated else "softplus",
+        **attrs,
+    )
+    for name, got, want in zip(_BIN_OUTPUT_NAMES, actual, expected):
+        assert torch.isfinite(got).all(), name
+        _assert_precision(name, got, want)
+
+
+@pytest.fixture
+def cube_backward_schedule(monkeypatch):
+    """Keep tests of Cube launch counts/workspaces on the Cube schedule.
+
+    Public default-dispatch precision is covered by full training tests and
+    the FP64 replay regressions; this fixture preserves every existing Cube
+    assertion instead of weakening it when another schedule is selected.
+    """
+    monkeypatch.setattr(integration, "_use_precision_token_replay", lambda *args: False)
+
+
+@pytest.mark.parametrize("enabled", (False, True))
+@pytest.mark.parametrize("fails", (False, True))
+def test_from_forward_original_inputs_are_private_and_call_scoped(
+    monkeypatch, enabled, fails
+):
+    q = torch.zeros(2, 1, 128, dtype=torch.bfloat16)
+    k = torch.ones_like(q)
+    qn, kn = q.clone(), k.clone()
+    outputs = (None, None, qn, kn, *(None for _ in range(12)))
+    metadata = object()
+    monkeypatch.setattr(
+        integration, "_resolve_backward_metadata", lambda *args: metadata
+    )
+    observed = []
+
+    def low_level(*args, **kwargs):
+        observed.append(integration._PRECISION_ORIGINAL_QK.get())
+        assert args[0] is (qn if enabled else q)
+        assert args[1] is (kn if enabled else k)
+        if fails:
+            raise RuntimeError("scoped test exception")
+        return "result"
+
+    monkeypatch.setattr(integration, "flash_kda_grad_npu", low_level)
+    outer = object()
+    token = integration._PRECISION_ORIGINAL_QK.set(outer)
+    try:
+        if fails:
+            with pytest.raises(RuntimeError, match="scoped test exception"):
+                integration.flash_kda_grad_from_forward(
+                    q,
+                    k,
+                    q,
+                    q,
+                    q[..., 0],
+                    q,
+                    torch.empty(1, 1, 128, 128),
+                    outputs,
+                    None,
+                    None,
+                    metadata,
+                    use_qk_l2norm_in_kernel=enabled,
+                )
+        else:
+            assert (
+                integration.flash_kda_grad_from_forward(
+                    q,
+                    k,
+                    q,
+                    q,
+                    q[..., 0],
+                    q,
+                    torch.empty(1, 1, 128, 128),
+                    outputs,
+                    None,
+                    None,
+                    metadata,
+                    use_qk_l2norm_in_kernel=enabled,
+                )
+                == "result"
+            )
+        assert observed[0] == ((q, k) if enabled else None)
+        assert integration._PRECISION_ORIGINAL_QK.get() is outer
+    finally:
+        integration._PRECISION_ORIGINAL_QK.reset(token)

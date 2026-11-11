@@ -92,6 +92,7 @@ from cannbotdsl.ops.reg import (
     vstore_pack,
     vstore_strided,
     vsub,
+    vsqrt,
 )
 from cannbotdsl.ops.arch import (
     get_block_idx,
@@ -16000,48 +16001,88 @@ def _export_recompute_programs(shard=(0, 1)):
         program.close()
 
 
+_PRECISION_ORIGINAL_QK = ContextVar("kdag_precision_original_qk", default=None)
+
 SCALAR_REPLAY_PARTS = 8
 SCALAR_REPLAY_ROWS = VALUE_DIM // SCALAR_REPLAY_PARTS
 
 
-class ScalarGradientReplay:
-    """FP32 token replay for parameter gradients of underoccupied workloads.
+class TokenReplayBuffers:
+    """Chunked BF16 input staging and FP32 token-state arithmetic.
 
-    One Vector block owns 4, 8, or 16 value channels of a head. Forward
-    replay carries dS/dA_log alongside S; reverse replay needs only the FP32
-    prediction residuals to recover every beta derivative. Existing inverse
-    norms constrain BF16 input candidates, whose midpoint refines normalized
-    Q/K without extra public inputs. Normalized dA averages sensitivities from
-    full replay and saved chunk checkpoints; ambiguous inputs remain estimates.
+    Existing inverse norms constrain candidate BF16 inputs. The candidate
+    midpoint and its total energy refine normalized operands without changing
+    the public input contract or assuming that lost bits can be recovered.
     """
 
     def __init__(self, gate_dtype, beta_dtype, output_dtype):
-        self.state = Buffer(MemLoc.UB, dtypes.float32, make_layout((2 * SCALAR_REPLAY_ROWS, 128)))
-        self.tangent = Buffer(MemLoc.UB, dtypes.float32, make_layout((SCALAR_REPLAY_ROWS, 128)))
+        self.state = Buffer(
+            MemLoc.UB, dtypes.float32, make_layout((SCALAR_REPLAY_ROWS, 128))
+        )
+        self.tangent = Buffer(
+            MemLoc.UB, dtypes.float32, make_layout((SCALAR_REPLAY_ROWS, 128))
+        )
         self.values = Buffer(MemLoc.UB, dtypes.float32, make_layout((2, 128)))
         self.prepared = Buffer(MemLoc.UB, dtypes.float32, make_layout((4, 128)))
-        self.q = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1).next_write()
-        self.k = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1).next_write()
-        self.v = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1).next_write()
-        self.do = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1).next_write()
-        self.g = RingBuffer(MemLoc.UB, gate_dtype, make_layout((64, 128)), depth=1).next_write()
+        self.q = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1
+        ).next_write()
+        self.k = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1
+        ).next_write()
+        self.v = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1
+        ).next_write()
+        self.do = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1
+        ).next_write()
+        self.g = RingBuffer(
+            MemLoc.UB, gate_dtype, make_layout((64, 128)), depth=1
+        ).next_write()
         # Unpacked BF16 loads span 64 elements even when only lane zero is used.
-        self.beta = RingBuffer(MemLoc.UB, beta_dtype, make_layout((64, 1)), depth=1).next_write()
+        self.beta = RingBuffer(
+            MemLoc.UB, beta_dtype, make_layout((64, 1)), depth=1
+        ).next_write()
         self.bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
-        self.residual = Buffer(MemLoc.UB, dtypes.float32, make_layout((64, SCALAR_REPLAY_ROWS)))
-        self.seed = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((16, 128)), depth=1).next_write()
+        self.seed = RingBuffer(
+            MemLoc.UB, dtypes.float32, make_layout((16, 128)), depth=1
+        ).next_write()
         self.loss = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 8)))
         self.beta_out = Buffer(MemLoc.UB, output_dtype, make_layout((64, 1)))
         self.beta_acc = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 64)))
+        self.gate_jacobian = None
+        self.raw_estimate = None
 
     @jit
-    def copy_rows(self, destination, source, start: dtypes.int64, count: dtypes.int64, width: Constexpr[int]):
-        window = source[None, None, start:start + count, None]
-        mem_copy(destination[:count, None], tile_slice(window, (64, width), (0, 0))[:count, None])
+    def copy_rows(
+        self,
+        destination,
+        source,
+        start: dtypes.int64,
+        count: dtypes.int64,
+        width: Constexpr[int],
+    ):
+        window = source[None, None, start : start + count, None]
+        mem_copy(
+            destination[:count, None],
+            tile_slice(window, (64, width), (0, 0))[:count, None],
+        )
 
     @jit
-    def load_chunk(self, q, k, v, g, do, beta, qstd, kstd,
-                   start: dtypes.int64, count: dtypes.int64, norm: dtypes.int64):
+    def load_chunk(
+        self,
+        q,
+        k,
+        v,
+        g,
+        do,
+        beta,
+        qstd,
+        kstd,
+        start: dtypes.int64,
+        count: dtypes.int64,
+        norm: dtypes.int64,
+    ):
         self.copy_rows(self.q, q, start, count, 128)
         self.copy_rows(self.k, k, start, count, 128)
         self.copy_rows(self.v, v, start, count, 128)
@@ -16054,25 +16095,29 @@ class ScalarGradientReplay:
             self.copy_rows(qnorm, qstd, start, count, 1)
             self.copy_rows(knorm, kstd, start, count, 1)
         else:
-            with vf(mode='simd'):
-                full = create_mask(pattern='all')
+            with vf(mode="simd"):
+                full = create_mask(pattern="all")
                 ones = vdups(1.0, dtypes.float32, mask=full)
                 vstore(self.seed, 0, ones, full)
                 vstore(self.seed, 64, ones, full)
-                vmem_bar('vst_vld')
-        with vf(mode='simd'):
-            full = create_mask(pattern='all')
+                vmem_bar("vst_vld")
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
             if const_expr(self.beta.dtype == dtypes.float32):
                 activated = vload(self.beta, 0)
             else:
-                activated = vcast(vload_unpack(self.beta, 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+                activated = vcast(
+                    vload_unpack(self.beta, 0, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
             vstore(self.seed, 128, activated, full)
-            vmem_bar('vst_vld')
+            vmem_bar("vst_vld")
 
     @jit
     def zero(self, reset_loss: Constexpr[bool]):
-        with vf(mode='simd'):
-            full = create_mask(pattern='all')
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
             zero = vdups(0.0, dtypes.float32, mask=full)
             if const_expr(reset_loss):
                 mask, _ = update_mask(8, elem_bits=32)
@@ -16083,28 +16128,61 @@ class ScalarGradientReplay:
                 for row in range(SCALAR_REPLAY_ROWS):
                     vstore(self.tangent, row * 128, zero, full)
                     vstore(self.tangent, row * 128 + 64, zero, full)
-            vmem_bar('vst_vld')
+            vmem_bar("vst_vld")
 
     @jit
-    def prepare(self, token_row: dtypes.int64, norm: Constexpr[bool], alog: dtypes.float32, bound: dtypes.float32, mode: dtypes.int64):
+    def prepare(
+        self,
+        token_row: dtypes.int64,
+        norm: Constexpr[bool],
+        alog: dtypes.float32,
+        bound: dtypes.float32,
+        mode: dtypes.int64,
+    ):
         """Refine quantized normalized Q/K and form exp(g) and d(g)/dA_log."""
-        with vf(mode='simd'):
-            full = create_mask(pattern='all')
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
             qs = vload_broadcast(self.seed, token_row)
             ks = vload_broadcast(self.seed, 64 + token_row)
             for half in range(2):
                 off = half * 64
                 input_off = token_row * 128 + off
-                q = vcast(vload_unpack(self.q, input_off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
-                k = vcast(vload_unpack(self.k, input_off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+                q = vcast(
+                    vload_unpack(self.q, input_off, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
+                k = vcast(
+                    vload_unpack(self.k, input_off, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
                 if const_expr(norm):
                     # The original inputs were BF16. Enumerate the nearest
                     # BF16 value and its two neighbours, retaining only those
                     # which reproduce the saved normalized BF16 cache. Their
                     # midpoint reduces uncertainty without assuming lost bits
                     # are recoverable or adding original inputs to the ABI.
-                    qnear = vcast(vcast(vdiv(q, qs, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN), dtypes.float32, mask=full)
-                    knear = vcast(vcast(vdiv(k, ks, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN), dtypes.float32, mask=full)
+                    qnear = vcast(
+                        vcast(
+                            vdiv(q, qs, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    knear = vcast(
+                        vcast(
+                            vdiv(k, ks, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
                     qbits = vreinterpret_lanes(qnear, dtypes.int32)
                     kbits = vreinterpret_lanes(knear, dtypes.int32)
                     zero = vdups(0.0, dtypes.float32, mask=full)
@@ -16115,24 +16193,64 @@ class ScalarGradientReplay:
                     kcount = zero
                     for neighbour in drange(3, unroll_full=True):
                         shift = (neighbour - 1) * 65536
-                        qc = vreinterpret_lanes(vadds(qbits, shift, mask=full), dtypes.float32)
-                        kc = vreinterpret_lanes(vadds(kbits, shift, mask=full), dtypes.float32)
-                        qr = vcast(vcast(vmul(qc, qs, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN), dtypes.float32, mask=full)
-                        kr = vcast(vcast(vmul(kc, ks, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN), dtypes.float32, mask=full)
+                        qc = vreinterpret_lanes(
+                            vadds(qbits, shift, mask=full), dtypes.float32
+                        )
+                        kc = vreinterpret_lanes(
+                            vadds(kbits, shift, mask=full), dtypes.float32
+                        )
+                        qr = vcast(
+                            vcast(
+                                vmul(qc, qs, mask=full),
+                                dtypes.bfloat16,
+                                mask=full,
+                                rounding=RoundingMode.RN,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                        kr = vcast(
+                            vcast(
+                                vmul(kc, ks, mask=full),
+                                dtypes.bfloat16,
+                                mask=full,
+                                rounding=RoundingMode.RN,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
                         qm = veqs(vsub(qr, q, mask=full), 0.0, mask=full)
                         km = veqs(vsub(kr, k, mask=full), 0.0, mask=full)
                         qsum = vadd(qsum, vselect(qc, zero, cond_mask=qm), mask=full)
                         ksum = vadd(ksum, vselect(kc, zero, cond_mask=km), mask=full)
-                        qcount = vadd(qcount, vselect(ones, zero, cond_mask=qm), mask=full)
-                        kcount = vadd(kcount, vselect(ones, zero, cond_mask=km), mask=full)
-                    qestimate = vmul(vdiv(qsum, vmaxs(qcount, 1.0, mask=full), mask=full), qs, mask=full)
-                    kestimate = vmul(vdiv(ksum, vmaxs(kcount, 1.0, mask=full), mask=full), ks, mask=full)
+                        qcount = vadd(
+                            qcount, vselect(ones, zero, cond_mask=qm), mask=full
+                        )
+                        kcount = vadd(
+                            kcount, vselect(ones, zero, cond_mask=km), mask=full
+                        )
+                    qestimate = vmul(
+                        vdiv(qsum, vmaxs(qcount, 1.0, mask=full), mask=full),
+                        qs,
+                        mask=full,
+                    )
+                    kestimate = vmul(
+                        vdiv(ksum, vmaxs(kcount, 1.0, mask=full), mask=full),
+                        ks,
+                        mask=full,
+                    )
                     q = vselect(q, qestimate, cond_mask=veqs(qcount, 0.0, mask=full))
                     k = vselect(k, kestimate, cond_mask=veqs(kcount, 0.0, mask=full))
                 if const_expr(self.g.dtype == dtypes.float32):
                     raw = vload(self.g, input_off)
                 else:
-                    raw = vcast(vload_unpack(self.g, input_off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+                    raw = vcast(
+                        vload_unpack(
+                            self.g, input_off, unpack_mode=UnpackMode.B16_TO_B32
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
                 pre = vadd(raw, vload(self.bias, off), mask=full)
                 alpha = vexp(vdups(alog, dtypes.float32, mask=full), mask=full)
                 soft = veqs(vdups(mode, dtypes.int32, mask=full), 2, mask=full)
@@ -16141,373 +16259,1355 @@ class ScalarGradientReplay:
                 neg = vmins(x, 0.0, mask=full)
                 pos = vmaxs(x, 0.0, mask=full)
                 tiny = vexp(vsub(neg, pos, mask=full), mask=full)
-                sig = vdiv(vselect(tiny, vdups(1.0, dtypes.float32, mask=full), cond_mask=vlts(x, 0.0, mask=full)), vadds(tiny, 1.0, mask=full), mask=full)
-                step = vselect(vmuls(vmul(alpha, vadd(pos, vlog(vadds(tiny, 1.0, mask=full), mask=full), mask=full), mask=full), -1.0, mask=full), vmuls(sig, bound, mask=full), cond_mask=soft)
-                deriv = vselect(step, vmuls(vmul(vmul(sig, vadds(vmuls(sig, -1.0, mask=full), 1.0, mask=full), mask=full), x, mask=full), bound, mask=full), cond_mask=soft)
+                sig = vdiv(
+                    vselect(
+                        tiny,
+                        vdups(1.0, dtypes.float32, mask=full),
+                        cond_mask=vlts(x, 0.0, mask=full),
+                    ),
+                    vadds(tiny, 1.0, mask=full),
+                    mask=full,
+                )
+                # log(1+t) loses the entire negative softplus tail when
+                # 1+t rounds to 1. Preserve it before multiplying by exp(A).
+                tail_log = vlog(vadds(tiny, 1.0, mask=full), mask=full)
+                series = vmul(
+                    tiny,
+                    vadds(
+                        vmuls(
+                            vmul(
+                                tiny,
+                                vadds(
+                                    vmuls(
+                                        vmul(
+                                            tiny,
+                                            vadds(
+                                                vmuls(tiny, -0.25, mask=full),
+                                                1.0 / 3.0,
+                                                mask=full,
+                                            ),
+                                            mask=full,
+                                        ),
+                                        -1.0,
+                                        mask=full,
+                                    ),
+                                    0.5,
+                                    mask=full,
+                                ),
+                                mask=full,
+                            ),
+                            -1.0,
+                            mask=full,
+                        ),
+                        1.0,
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                tail_log = vselect(
+                    series, tail_log, cond_mask=vlts(tiny, 0.01, mask=full)
+                )
+                step = vselect(
+                    vmuls(
+                        vmul(
+                            alpha,
+                            vadd(
+                                pos,
+                                tail_log,
+                                mask=full,
+                            ),
+                            mask=full,
+                        ),
+                        -1.0,
+                        mask=full,
+                    ),
+                    vmuls(sig, bound, mask=full),
+                    cond_mask=soft,
+                )
+                deriv = vselect(
+                    step,
+                    vmuls(
+                        vmul(
+                            vmul(
+                                sig,
+                                vadds(vmuls(sig, -1.0, mask=full), 1.0, mask=full),
+                                mask=full,
+                            ),
+                            x,
+                            mask=full,
+                        ),
+                        bound,
+                        mask=full,
+                    ),
+                    cond_mask=soft,
+                )
                 step = vselect(step, raw, cond_mask=fused)
-                deriv = vselect(deriv, vdups(0.0, dtypes.float32, mask=full), cond_mask=fused)
-                val = vcast(vload_unpack(self.v, input_off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
-                dout = vcast(vload_unpack(self.do, input_off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+                deriv = vselect(
+                    deriv, vdups(0.0, dtypes.float32, mask=full), cond_mask=fused
+                )
+                val = vcast(
+                    vload_unpack(self.v, input_off, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
+                dout = vcast(
+                    vload_unpack(self.do, input_off, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
                 vstore(self.values, off, val, full)
                 vstore(self.values, 128 + off, dout, full)
                 vstore(self.prepared, off, q, full)
                 vstore(self.prepared, 128 + off, k, full)
                 vstore(self.prepared, 256 + off, vexp(step, mask=full), full)
                 vstore(self.prepared, 384 + off, deriv, full)
-            vmem_bar('vst_vld')
+                if const_expr(self.raw_estimate is not None):
+                    if const_expr(norm):
+                        qr = vdiv(qsum, vmaxs(qcount, 1.0, mask=full), mask=full)
+                        kr = vdiv(ksum, vmaxs(kcount, 1.0, mask=full), mask=full)
+                    else:
+                        qr, kr = q, k
+                    vstore(self.raw_estimate, off, qr, full)
+                    vstore(self.raw_estimate, 128 + off, kr, full)
+                if const_expr(self.gate_jacobian is not None):
+                    jac = vselect(
+                        vmuls(vmul(alpha, sig, mask=full), -1.0, mask=full),
+                        vmuls(
+                            vmul(
+                                vmul(
+                                    sig,
+                                    vadds(vmuls(sig, -1.0, mask=full), 1.0, mask=full),
+                                    mask=full,
+                                ),
+                                alpha,
+                                mask=full,
+                            ),
+                            bound,
+                            mask=full,
+                        ),
+                        cond_mask=soft,
+                    )
+                    jac = vselect(
+                        jac, vdups(1.0, dtypes.float32, mask=full), cond_mask=fused
+                    )
+                    vstore(self.gate_jacobian, off, jac, full)
+            vmem_bar("vst_vld")
 
     @jit
-    def forward(self, scale: dtypes.float32, derivative: Constexpr[bool], anchored: Constexpr[bool], value_start: dtypes.int64, live_rows: dtypes.int64, token_row: dtypes.int64):
-        """Replay one token, retaining its FP32 prediction residual for beta."""
-        with vf(mode='simd'):
-            full = create_mask(pattern='all')
+    def forward(self, value_start: dtypes.int64, token_row: dtypes.int64):
+        """Advance one FP32 state; keep every contraction in FP32."""
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
             one, _ = update_mask(1, elem_bits=32)
             beta = vload_broadcast(self.seed, 128 + token_row)
-            loss = vload_broadcast(self.loss, 0)
-            for row in range(live_rows):
-                prediction = vdups(0.0, dtypes.float32, mask=one)
-                anchor_prediction = prediction
-                pdot = prediction
-                for half in range(2):
-                    off = half * 64
-                    idx = row * 128 + off
-                    state = vmul(vload(self.state, idx), vload(self.prepared, 256 + off), mask=full)
-                    prediction = vadd(prediction, vreduce_sum(vmul(state, vload(self.prepared, 128 + off), mask=full), mask=full), mask=one)
-                    source_state = state
-                    if const_expr(anchored):
-                        anchor_idx = (SCALAR_REPLAY_ROWS + row) * 128 + off
-                        anchor = vmul(vload(self.state, anchor_idx), vload(self.prepared, 256 + off), mask=full)
-                        anchor_prediction = vadd(anchor_prediction, vreduce_sum(vmul(anchor, vload(self.prepared, 128 + off), mask=full), mask=full), mask=one)
-                        vstore(self.state, anchor_idx, anchor, full)
-                        # The sensitivity recurrence is linear in its state
-                        # source: this averages full-replay and checkpoint
-                        # gradients while retaining just one tangent buffer.
-                        source_state = vmuls(vadd(state, anchor, mask=full), 0.5, mask=full)
-                    if const_expr(derivative):
-                        tangent = vadd(vmul(vload(self.tangent, idx), vload(self.prepared, 256 + off), mask=full), vmul(source_state, vload(self.prepared, 384 + off), mask=full), mask=full)
-                        pdot = vadd(pdot, vreduce_sum(vmul(tangent, vload(self.prepared, 128 + off), mask=full), mask=full), mask=one)
-                        vstore(self.tangent, idx, tangent, full)
-                    vstore(self.state, idx, state, full)
-                vmem_bar('vst_vld')
-                value = vload_broadcast(self.values, value_start + row)
-                residual = vsub(value, prediction, mask=one)
-                vstore_first(self.residual, token_row * SCALAR_REPLAY_ROWS + row, residual)
-                residual = vdup(residual, mask=full)
-                if const_expr(anchored):
-                    anchor_residual = vdup(vsub(value, anchor_prediction, mask=one), mask=full)
-                pdot = vdup(pdot, mask=full)
-                odot = vdups(0.0, dtypes.float32, mask=one)
-                for half in range(2):
-                    off = half * 64
-                    idx = row * 128 + off
-                    key = vload(self.prepared, 128 + off)
-                    state = vadd(vload(self.state, idx), vmul(vmul(beta, residual, mask=full), key, mask=full), mask=full)
-                    vstore(self.state, idx, state, full)
-                    if const_expr(anchored):
-                        anchor_idx = (SCALAR_REPLAY_ROWS + row) * 128 + off
-                        anchor = vadd(vload(self.state, anchor_idx), vmul(vmul(beta, anchor_residual, mask=full), key, mask=full), mask=full)
-                        vstore(self.state, anchor_idx, anchor, full)
-                    if const_expr(derivative):
-                        tangent = vsub(vload(self.tangent, idx), vmul(vmul(beta, pdot, mask=full), key, mask=full), mask=full)
-                        vstore(self.tangent, idx, tangent, full)
-                        odot = vadd(odot, vreduce_sum(vmul(tangent, vload(self.prepared, off), mask=full), mask=full), mask=one)
-                if const_expr(derivative):
-                    seed = vload_broadcast(self.values, 128 + value_start + row)
-                    loss = vadd(loss, vmuls(vmul(seed, odot, mask=one), scale, mask=one), mask=one)
-                vmem_bar('vst_vld')
-            vstore_first(self.loss, 0, loss)
-            vmem_bar('vst_vld')
-
-    @jit
-    def finish_tangent(self, first: dtypes.int64, live_rows: dtypes.int64):
-        with vf(mode='simd'):
-            full = create_mask(pattern='all')
-            one, _ = update_mask(1, elem_bits=32)
-            loss = vload_broadcast(self.loss, 0)
-            for row in range(live_rows):
-                for half in range(2):
-                    off = half * 64
-                    dot = vmul(vload(self.tangent, (first + row) * 128 + off), vload(self.seed, row * 128 + off), mask=full)
-                    loss = vadd(loss, vreduce_sum(dot, mask=full), mask=one)
-            vstore_first(self.loss, 0, loss)
-            vmem_bar('vst_vld')
-
-    @jit
-    def reverse(self, scale: dtypes.float32, output_row: dtypes.int64, fused_beta: dtypes.int64, inverse_factor: dtypes.float32, value_start: dtypes.int64, live_rows: dtypes.int64):
-        """Apply the token adjoint and reduce its beta derivative over values."""
-        with vf(mode='simd'):
-            full = create_mask(pattern='all')
-            one, _ = update_mask(1, elem_bits=32)
-            beta = vload_broadcast(self.seed, 128 + output_row)
-            total = vdups(0.0, dtypes.float32, mask=one)
-            for row in range(live_rows):
-                seed = vload_broadcast(self.values, 128 + value_start + row)
-                seed = vdup(seed, mask=full)
-                dot = vdups(0.0, dtypes.float32, mask=one)
-                for half in range(2):
-                    off = half * 64
-                    idx = row * 128 + off
-                    adj = vadd(vload(self.tangent, idx), vmuls(vmul(seed, vload(self.prepared, off), mask=full), scale, mask=full), mask=full)
-                    vstore(self.tangent, idx, adj, full)
-                    dot = vadd(dot, vreduce_sum(vmul(adj, vload(self.prepared, 128 + off), mask=full), mask=full), mask=one)
-                vmem_bar('vst_vld')
-                total = vadd(total, vmul(dot, vload_broadcast(self.residual, output_row * SCALAR_REPLAY_ROWS + row), mask=one), mask=one)
-                dot = vdup(dot, mask=full)
-                for half in range(2):
-                    off = half * 64
-                    idx = row * 128 + off
-                    adj = vsub(vload(self.tangent, idx), vmul(vmul(beta, dot, mask=full), vload(self.prepared, 128 + off), mask=full), mask=full)
-                    vstore(self.tangent, idx, vmul(adj, vload(self.prepared, 256 + off), mask=full), full)
-                vmem_bar('vst_vld')
-            factor = vmul(beta, vadds(vmuls(beta, -inverse_factor, mask=one), 1.0, mask=one), mask=one)
-            use = veqs(vdups(fused_beta, dtypes.int32, mask=full), 1, mask=full)
-            total = vmul(total, vselect(factor, vdups(1.0, dtypes.float32, mask=full), cond_mask=use), mask=one)
-            vstore_first(self.beta_acc, output_row, total)
-            vmem_bar('vst_vld')
+            for row in range(SCALAR_REPLAY_ROWS):
+                off = row * 128
+                s0 = vmul(vload(self.state, off), vload(self.prepared, 256), mask=full)
+                s1 = vmul(
+                    vload(self.state, off + 64), vload(self.prepared, 320), mask=full
+                )
+                prediction = vdup(
+                    vadd(
+                        vreduce_sum(
+                            vmul(s0, vload(self.prepared, 128), mask=full), mask=full
+                        ),
+                        vreduce_sum(
+                            vmul(s1, vload(self.prepared, 192), mask=full), mask=full
+                        ),
+                        mask=one,
+                    ),
+                    mask=full,
+                )
+                update = vmul(
+                    beta,
+                    vsub(
+                        vload_broadcast(self.values, value_start + row),
+                        prediction,
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                vstore(
+                    self.state,
+                    off,
+                    vadd(
+                        s0,
+                        vmul(vload(self.prepared, 128), update, mask=full),
+                        mask=full,
+                    ),
+                    full,
+                )
+                vstore(
+                    self.state,
+                    off + 64,
+                    vadd(
+                        s1,
+                        vmul(vload(self.prepared, 192), update, mask=full),
+                        mask=full,
+                    ),
+                    full,
+                )
+                vmem_bar("vst_vld")
 
     @jit
     def cast_beta(self):
         """Pack the whole beta tile; scalar BF16 stores need aligned addresses."""
-        with vf(mode='simd'):
-            full = create_mask(pattern='all')
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
             value = vload(self.beta_acc, 0)
             if const_expr(self.beta_out.dtype == dtypes.float32):
                 vstore(self.beta_out, 0, value, full)
             else:
-                vstore_pack(self.beta_out, 0, vcast(value, dtypes.bfloat16, mask=full), full, pack_mode=PackMode.B32_TO_B16)
-            vmem_bar('vst_vld')
+                vstore_pack(
+                    self.beta_out,
+                    0,
+                    vcast(value, dtypes.bfloat16, mask=full),
+                    full,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+            vmem_bar("vst_vld")
+
+
+class TokenGradientReplay(TokenReplayBuffers):
+    """Cache-independent FP32 recurrence for numerically sensitive small work.
+
+    Keep one checkpoint per 64 tokens and one per-core tile of token states.
+    Forward caches other than the initial state and inverse norms are ignored;
+    poisoned/ill-conditioned intermediate caches cannot contaminate the replay.
+    """
+
+    def __init__(self, gate_dtype, beta_dtype, output_dtype):
+        super().__init__(gate_dtype, beta_dtype, output_dtype)
+        self.gate_jacobian = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
+        self.raw_estimate = Buffer(MemLoc.UB, dtypes.float32, make_layout((2, 128)))
+        self.beta_jacobian = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 64)))
+        self.gradients = Buffer(MemLoc.UB, dtypes.float32, make_layout((3, 128)))
+        self.bias_gradient = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
+        self.value_gradient = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 64)))
+        self.value_output = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, 64)))
+
+    @jit
+    def activate_beta(self, fused: dtypes.int64, inverse_factor: dtypes.float32):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            raw = vload(self.seed, 128)
+            tail = vexp(vmuls(vabs(raw, mask=full), -1.0, mask=full), mask=full)
+            denom = vadds(tail, 1.0, mask=full)
+            inv = vdups(inverse_factor, dtypes.float32, mask=full)
+            sigmoid = vdiv(
+                vselect(
+                    tail,
+                    vdups(1.0, dtypes.float32, mask=full),
+                    cond_mask=vlts(raw, 0.0, mask=full),
+                ),
+                denom,
+                mask=full,
+            )
+            derivative = vdiv(
+                tail, vmul(inv, vmul(denom, denom, mask=full), mask=full), mask=full
+            )
+            flag = veqs(vdups(fused, dtypes.int32, mask=full), 1, mask=full)
+            value = vselect(vdiv(sigmoid, inv, mask=full), raw, cond_mask=flag)
+            derivative = vselect(
+                derivative, vdups(1.0, dtypes.float32, mask=full), cond_mask=flag
+            )
+            vstore(self.seed, 128, value, full)
+            vstore(self.beta_jacobian, 0, derivative, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def prepare_token(
+        self,
+        row: dtypes.int64,
+        norm: dtypes.int64,
+        alog: dtypes.float32,
+        lower: dtypes.float32,
+        mode: dtypes.int64,
+    ):
+        if norm == 1:
+            self.prepare(row, True, alog, lower, mode)
+            self.refine_energy(row)
+        else:
+            self.prepare(row, False, alog, lower, mode)
+            if norm == 2:
+                self.normalize_original(row)
+
+    @jit
+    def normalize_original(self, row: dtypes.int64):
+        """Use the wrapper's existing BF16 Q/K before normalization rounding."""
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for source in range(2):
+                off = source * 128
+                inv = vload_broadcast(self.seed, source * 64 + row)
+                x0 = vmul(vload(self.raw_estimate, off), inv, mask=full)
+                x1 = vmul(vload(self.raw_estimate, off + 64), inv, mask=full)
+                energy = vdup(
+                    vadd(
+                        vreduce_sum(vmul(x0, x0, mask=full), mask=full),
+                        vreduce_sum(vmul(x1, x1, mask=full), mask=full),
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                target = vmaxs(
+                    vadds(
+                        vmuls(vmul(inv, inv, mask=full), -1e-6, mask=full),
+                        1.0,
+                        mask=full,
+                    ),
+                    0.0,
+                    mask=full,
+                )
+                factor = vsqrt(
+                    vdiv(target, vmaxs(energy, 1e-30, mask=full), mask=full), mask=full
+                )
+                vstore(self.prepared, off, vmul(x0, factor, mask=full), full)
+                vstore(self.prepared, off + 64, vmul(x1, factor, mask=full), full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def refine_energy(self, local_row: dtypes.int64):
+        # The saved inverse norm constrains the total energy as well as each
+        # BF16 candidate. Preserve its epsilon when refining the midpoint.
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for source in range(2):
+                off = source * 128
+                inv = vload_broadcast(self.seed, source * 64 + local_row)
+                target = vmaxs(
+                    vadds(
+                        vmuls(vmul(inv, inv, mask=full), -1e-6, mask=full),
+                        1.0,
+                        mask=full,
+                    ),
+                    0.0,
+                    mask=full,
+                )
+                x0 = vload(self.prepared, off)
+                x1 = vload(self.prepared, off + 64)
+                energy = vdup(
+                    vadd(
+                        vreduce_sum(vmul(x0, x0, mask=full), mask=full),
+                        vreduce_sum(vmul(x1, x1, mask=full), mask=full),
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                factor = vsqrt(
+                    vdiv(target, vmaxs(energy, 1e-30, mask=full), mask=full), mask=full
+                )
+                vstore(self.prepared, off, vmul(x0, factor, mask=full), full)
+                vstore(self.prepared, off + 64, vmul(x1, factor, mask=full), full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def clear_parameters(self):
+        self.zero(True)
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            vstore(self.bias_gradient, 0, zero, full)
+            vstore(self.bias_gradient, 64, zero, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def clear_state(self):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for row in range(SCALAR_REPLAY_ROWS):
+                vstore(
+                    self.state, row * 128, vdups(0.0, dtypes.float32, mask=full), full
+                )
+                vstore(
+                    self.state,
+                    row * 128 + 64,
+                    vdups(0.0, dtypes.float32, mask=full),
+                    full,
+                )
+            vmem_bar("vst_vld")
+
+    @jit
+    def reverse_all(
+        self,
+        local_row: dtypes.int64,
+        value_start: dtypes.int64,
+        scale: dtypes.float32,
+        fused_beta: dtypes.int64,
+        inverse_factor: dtypes.float32,
+        mode: dtypes.int64,
+    ):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            one, _ = update_mask(1, elem_bits=32)
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            q0, q1 = zero, zero
+            k0, k1 = zero, zero
+            g0, g1 = zero, zero
+            bsum = vdups(0.0, dtypes.float32, mask=one)
+            beta = vload_broadcast(self.seed, 128 + local_row)
+            key0, key1 = vload(self.prepared, 128), vload(self.prepared, 192)
+            decay0, decay1 = vload(self.prepared, 256), vload(self.prepared, 320)
+            query0, query1 = vload(self.prepared, 0), vload(self.prepared, 64)
+            for row in range(SCALAR_REPLAY_ROWS):
+                off = row * 128
+                before0 = vmul(vload(self.state, off), decay0, mask=full)
+                before1 = vmul(vload(self.state, off + 64), decay1, mask=full)
+                prediction = vdup(
+                    vadd(
+                        vreduce_sum(vmul(before0, key0, mask=full), mask=full),
+                        vreduce_sum(vmul(before1, key1, mask=full), mask=full),
+                        mask=one,
+                    ),
+                    mask=full,
+                )
+                residual = vsub(
+                    vload_broadcast(self.values, value_start + row),
+                    prediction,
+                    mask=full,
+                )
+                update = vmul(beta, residual, mask=full)
+                upstream = vmuls(
+                    vload_broadcast(self.values, 128 + value_start + row),
+                    scale,
+                    mask=full,
+                )
+                q0 = vadd(
+                    q0,
+                    vmul(
+                        vadd(before0, vmul(key0, update, mask=full), mask=full),
+                        upstream,
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                q1 = vadd(
+                    q1,
+                    vmul(
+                        vadd(before1, vmul(key1, update, mask=full), mask=full),
+                        upstream,
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                adj0 = vadd(
+                    vload(self.tangent, off),
+                    vmul(query0, upstream, mask=full),
+                    mask=full,
+                )
+                adj1 = vadd(
+                    vload(self.tangent, off + 64),
+                    vmul(query1, upstream, mask=full),
+                    mask=full,
+                )
+                du = vdup(
+                    vadd(
+                        vreduce_sum(vmul(adj0, key0, mask=full), mask=full),
+                        vreduce_sum(vmul(adj1, key1, mask=full), mask=full),
+                        mask=one,
+                    ),
+                    mask=full,
+                )
+                dp = vmuls(vmul(beta, du, mask=full), -1.0, mask=full)
+                k0 = vadd(
+                    k0,
+                    vadd(
+                        vmul(adj0, update, mask=full),
+                        vmul(before0, dp, mask=full),
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                k1 = vadd(
+                    k1,
+                    vadd(
+                        vmul(adj1, update, mask=full),
+                        vmul(before1, dp, mask=full),
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                bsum = vadd(bsum, vmul(du, residual, mask=one), mask=one)
+                vstore_first(self.value_gradient, row, vmul(beta, du, mask=one))
+                adj0 = vadd(adj0, vmul(key0, dp, mask=full), mask=full)
+                adj1 = vadd(adj1, vmul(key1, dp, mask=full), mask=full)
+                g0 = vadd(g0, vmul(adj0, before0, mask=full), mask=full)
+                g1 = vadd(g1, vmul(adj1, before1, mask=full), mask=full)
+                vstore(self.tangent, off, vmul(adj0, decay0, mask=full), full)
+                vstore(self.tangent, off + 64, vmul(adj1, decay1, mask=full), full)
+                vmem_bar("vst_vld")
+            loss = vload_broadcast(self.loss, 0)
+            alog0 = vmul(g0, vload(self.prepared, 384), mask=full)
+            alog1 = vmul(g1, vload(self.prepared, 448), mask=full)
+            loss = vadd(
+                loss,
+                vadd(
+                    vreduce_sum(alog0, mask=full),
+                    vreduce_sum(alog1, mask=full),
+                    mask=one,
+                ),
+                mask=one,
+            )
+            g0 = vmul(g0, vload(self.gate_jacobian, 0), mask=full)
+            g1 = vmul(g1, vload(self.gate_jacobian, 64), mask=full)
+            vstore(
+                self.bias_gradient,
+                0,
+                vadd(vload(self.bias_gradient, 0), g0, mask=full),
+                full,
+            )
+            vstore(
+                self.bias_gradient,
+                64,
+                vadd(vload(self.bias_gradient, 64), g1, mask=full),
+                full,
+            )
+            vstore(self.gradients, 0, q0, full)
+            vstore(self.gradients, 64, q1, full)
+            vstore(self.gradients, 128, k0, full)
+            vstore(self.gradients, 192, k1, full)
+            vstore(self.gradients, 256, g0, full)
+            vstore(self.gradients, 320, g1, full)
+            bsum = vmul(bsum, vload_broadcast(self.beta_jacobian, local_row), mask=one)
+            vstore_first(self.beta_acc, local_row, bsum)
+            vstore_first(self.loss, 0, loss)
+            vmem_bar("vst_vld")
+            vstore_pack(
+                self.value_output,
+                0,
+                vcast(vload(self.value_gradient, 0), dtypes.bfloat16, mask=full),
+                full,
+                pack_mode=PackMode.B32_TO_B16,
+            )
+            vmem_bar("vst_vld")
+
 
 @kernel
-def _scalar_gradient_replay(q, k, v, g, beta, qstd, kstd, alog, bias, states, do, dht, metadata, residual, dbeta, dA, scale: dtypes.float32, lower: dtypes.float32, mode: dtypes.int64, norm: dtypes.int64, has_bias: dtypes.int64, fused_beta: dtypes.int64, inverse_factor: dtypes.float32, padded: dtypes.int64):
-    replay = ScalarGradientReplay(g.dtype, beta.dtype, dbeta.dtype)
+def _full_token_gradient_replay(
+    q,
+    k,
+    v,
+    g,
+    beta,
+    qstd,
+    kstd,
+    alog,
+    bias,
+    seed,
+    do,
+    dht,
+    metadata,
+    initial,
+    checkpoints,
+    history,
+    parts,
+    beta_parts,
+    alog_parts,
+    bias_parts,
+    dv,
+    dh0,
+    scale: dtypes.float32,
+    lower: dtypes.float32,
+    mode: dtypes.int64,
+    norm: dtypes.int64,
+    has_bias: dtypes.int64,
+    fused_beta: dtypes.int64,
+    inverse_factor: dtypes.float32,
+    padded: dtypes.int64,
+    initial_mode: dtypes.int64,
+):
+    replay = TokenGradientReplay(g.dtype, beta.dtype, beta_parts.dtype)
     nv = v.shape[1]
-    parts = dbeta.shape[0]
-    live_rows = VALUE_DIM // parts
-    batch = (metadata.shape[0] - HEADER_WORDS) // TASK_WORDS // nv
-    if metadata[HEADER_STATUS] != STATUS_OK or metadata[HEADER_MAGIC] != MAGIC or metadata[HEADER_ABI_VERSION] != ABI_VERSION:
-        batch = 0
-    for task in range(get_block_idx(), nv * parts, get_block_num()):
-        head = task // parts
-        part = task % parts
-        value_start = part * live_rows
-        replay.zero(True)
+    batch = dht.shape[0]
+    for task in range(get_block_idx(), nv * SCALAR_REPLAY_PARTS, get_block_num()):
+        head = task // SCALAR_REPLAY_PARTS
+        part = task % SCALAR_REPLAY_PARTS
+        value_start = part * SCALAR_REPLAY_ROWS
+        qhead = head // (nv // q.shape[1])
+        replay.clear_parameters()
         if has_bias:
             mem_copy(replay.bias, tile_slice(bias, (1, 128), (head, 0)))
         log_alpha = dtypes.float32(0.0)
         if mode > 0:
             log_alpha = alog[head]
-        qhead = head // (nv // q.shape[1])
         for sequence in range(batch):
             record = HEADER_WORDS + (sequence * nv + head) * TASK_WORDS
-            length = metadata[record + TASK_LENGTH]
-            if length > 0:
-                start = metadata[record + TASK_COMPACT_TOKEN_START]
-                raw_batch = dtypes.int64(0)
-                state_batch = dtypes.int64(0)
-                state_chunk = _tnd_chunk_index(start, sequence, 0)
-                if padded:
-                    raw_batch = sequence
-                    state_batch = sequence
-                    state_chunk = 0
-                    start = 0
-                state_source = states[state_batch, head, state_chunk, None, None]
-                state_window = state_source[None, None, None, value_start:value_start + live_rows, None]
-                mem_copy(replay.state[:live_rows, None], tile_slice(state_window, (SCALAR_REPLAY_ROWS, 128), (0, 0))[:live_rows, None])
-                replay.zero(False)
-                qsource = q[raw_batch, qhead, None, None]
-                ksource = k[raw_batch, qhead, None, None]
-                vsource = v[raw_batch, head, None, None]
-                gsource = g[raw_batch, head, None, None]
-                bsource = beta[raw_batch, head, None, None]
-                dsource = do[raw_batch, head, None, None]
-                rsource = residual[raw_batch, head, None, None]
-                qnorm_source = qstd[raw_batch, qhead, None, None]
-                knorm_source = kstd[raw_batch, qhead, None, None]
-                for token in range(length):
-                    local_row = token % 64
-                    if local_row == 0:
-                        count = min(64, length - token)
-                        if norm:
-                            anchor_source = states[state_batch, head, state_chunk + token // 64, None, None]
-                            anchor_window = anchor_source[None, None, None, value_start:value_start + live_rows, None]
-                            mem_copy(replay.state[SCALAR_REPLAY_ROWS:SCALAR_REPLAY_ROWS + live_rows, None], tile_slice(anchor_window, (SCALAR_REPLAY_ROWS, 128), (0, 0))[:live_rows, None])
-                        replay.load_chunk(qsource, ksource, vsource, gsource, dsource, bsource,
-                                          qnorm_source, knorm_source, start + token, count, norm)
-                    if norm:
-                        replay.prepare(local_row, True, log_alpha, lower, mode)
-                    else:
-                        replay.prepare(local_row, False, log_alpha, lower, mode)
-                    if mode > 0:
-                        if norm:
-                            replay.forward(scale, True, True, value_start, live_rows, local_row)
-                        else:
-                            replay.forward(scale, True, False, value_start, live_rows, local_row)
-                    else:
-                        replay.forward(scale, False, False, value_start, live_rows, local_row)
-                    if norm == 0 and (local_row == 63 or token == length - 1):
-                        first_row = start + token - local_row
-                        count = local_row + 1
-                        residual_window = rsource[None, None, first_row:first_row + count, value_start:value_start + live_rows]
-                        mem_copy(tile_slice(residual_window, (64, SCALAR_REPLAY_ROWS), (0, 0))[:count, :live_rows], replay.residual[:count, :live_rows])
-                        vec_sync_all()
-                if mode > 0:
-                    seed_source = dht[sequence, head, None, None]
-                    seed_window = seed_source[None, None, value_start:value_start + live_rows, None]
-                    mem_copy(replay.seed[:live_rows, None], tile_slice(seed_window, (SCALAR_REPLAY_ROWS, 128), (0, 0))[:live_rows, None])
-                    replay.finish_tangent(0, live_rows)
+            length = dtypes.int64(metadata[record + TASK_LENGTH])
+            compact_start = dtypes.int64(metadata[record + TASK_COMPACT_TOKEN_START])
+            raw_batch, start = dtypes.int64(0), compact_start
+            seed_batch, seed_chunk = dtypes.int64(0), _tnd_chunk_index(
+                compact_start, sequence, 0
+            )
+            if padded:
+                raw_batch, start, seed_batch, seed_chunk = sequence, 0, sequence, 0
+            replay.clear_state()
+            if initial_mode == 1:
+                mem_copy(
+                    replay.state[:SCALAR_REPLAY_ROWS, None],
+                    tile_slice(
+                        initial[sequence, head, None, None],
+                        (SCALAR_REPLAY_ROWS, 128),
+                        (part, 0),
+                    ),
+                )
+            if initial_mode == 2 and length > 0:
+                mem_copy(
+                    replay.state[:SCALAR_REPLAY_ROWS, None],
+                    tile_slice(
+                        seed[seed_batch, head, seed_chunk, None, None],
+                        (SCALAR_REPLAY_ROWS, 128),
+                        (part, 0),
+                    ),
+                )
+            qsource, ksource = (
+                q[raw_batch, qhead, None, None],
+                k[raw_batch, qhead, None, None],
+            )
+            vsource, gsource = (
+                v[raw_batch, head, None, None],
+                g[raw_batch, head, None, None],
+            )
+            bsource, dsource = (
+                beta[raw_batch, head, None, None],
+                do[raw_batch, head, None, None],
+            )
+            qs, ks = (
+                qstd[raw_batch, qhead, None, None],
+                kstd[raw_batch, qhead, None, None],
+            )
+            for chunk in range((length + 63) // 64):
+                count = min(64, length - chunk * 64)
+                row = start + chunk * 64
+                cp = _tnd_chunk_index(compact_start, sequence, chunk)
+                mem_copy(
+                    tile_slice(
+                        checkpoints[0, head, cp, None, None],
+                        (SCALAR_REPLAY_ROWS, 128),
+                        (part, 0),
+                    ),
+                    replay.state[:SCALAR_REPLAY_ROWS, None],
+                )
+                replay.load_chunk(
+                    qsource,
+                    ksource,
+                    vsource,
+                    gsource,
+                    dsource,
+                    bsource,
+                    qs,
+                    ks,
+                    row,
+                    count,
+                    norm,
+                )
+                replay.activate_beta(fused_beta, inverse_factor)
+                for token in range(count):
+                    replay.prepare_token(token, norm, log_alpha, lower, mode)
+                    replay.forward(value_start, token)
+            vec_sync_all()
+            mem_copy(
+                replay.tangent[:SCALAR_REPLAY_ROWS, None],
+                tile_slice(
+                    dht[sequence, head, None, None],
+                    (SCALAR_REPLAY_ROWS, 128),
+                    (part, 0),
+                ),
+            )
+            for reverse_chunk in range((length + 63) // 64):
+                chunk = (length + 63) // 64 - reverse_chunk - 1
+                count = min(64, length - chunk * 64)
+                row = start + chunk * 64
+                cp = _tnd_chunk_index(compact_start, sequence, chunk)
+                mem_copy(
+                    replay.state[:SCALAR_REPLAY_ROWS, None],
+                    tile_slice(
+                        checkpoints[0, head, cp, None, None],
+                        (SCALAR_REPLAY_ROWS, 128),
+                        (part, 0),
+                    ),
+                )
+                replay.load_chunk(
+                    qsource,
+                    ksource,
+                    vsource,
+                    gsource,
+                    dsource,
+                    bsource,
+                    qs,
+                    ks,
+                    row,
+                    count,
+                    norm,
+                )
+                replay.activate_beta(fused_beta, inverse_factor)
+                for token in range(count):
+                    mem_copy(
+                        tile_slice(
+                            history[get_block_idx(), token, None, None],
+                            (SCALAR_REPLAY_ROWS, 128),
+                            (0, 0),
+                        ),
+                        replay.state[:SCALAR_REPLAY_ROWS, None],
+                    )
+                    replay.prepare_token(token, norm, log_alpha, lower, mode)
+                    replay.forward(value_start, token)
                 vec_sync_all()
-                if norm == 0:
-                    seed_source = dht[sequence, head, None, None]
-                    seed_window = seed_source[None, None, value_start:value_start + live_rows, None]
-                    mem_copy(replay.tangent[:live_rows, None], tile_slice(seed_window, (SCALAR_REPLAY_ROWS, 128), (0, 0))[:live_rows, None])
-                    for reverse_token in range(length):
-                        token = length - reverse_token - 1
-                        row = start + token
-                        local_row = token % 64
-                        if reverse_token == 0 or local_row == 63:
-                            first_row = row - local_row
-                            count = min(64, length - token + local_row)
-                            replay.load_chunk(qsource, ksource, vsource, gsource, dsource, bsource,
-                                              qnorm_source, knorm_source, first_row, count, norm)
-                            residual_window = rsource[None, None, first_row:first_row + count, value_start:value_start + live_rows]
-                            mem_copy(replay.residual[:count, :live_rows], tile_slice(residual_window, (64, SCALAR_REPLAY_ROWS), (0, 0))[:count, :live_rows])
-                        replay.prepare(local_row, False, log_alpha, lower, mode)
-                        replay.reverse(scale, local_row, fused_beta, inverse_factor, value_start, live_rows)
-                        if local_row == 0:
-                            count = min(64, length - token)
-                            replay.cast_beta()
-                            out = dbeta[part, raw_batch, head, None, None]
-                            window = out[None, None, None, row:row + count, None]
-                            mem_copy(tile_slice(window, (64, 1), (0, 0))[:count, None], replay.beta_out[:count, None])
-                            vec_sync_all()
-        if mode > 0:
-            mem_copy(tile_slice(dA[part, None, None], (1, 8), (head, 0)), replay.loss)
+                for reverse_token in range(count):
+                    token = count - reverse_token - 1
+                    mem_copy(
+                        replay.state[:SCALAR_REPLAY_ROWS, None],
+                        tile_slice(
+                            history[get_block_idx(), token, None, None],
+                            (SCALAR_REPLAY_ROWS, 128),
+                            (0, 0),
+                        ),
+                    )
+                    replay.prepare_token(token, norm, log_alpha, lower, mode)
+                    replay.reverse_all(
+                        token, value_start, scale, fused_beta, inverse_factor, mode
+                    )
+                    for kind in range(3):
+                        mem_copy(
+                            tile_slice(
+                                parts[part, kind, raw_batch, head, None, None],
+                                (1, 128),
+                                (row + token, 0),
+                            ),
+                            tile_slice(replay.gradients, (1, 128), (kind, 0)),
+                        )
+                    mem_copy(
+                        tile_slice(
+                            dv[raw_batch, head, None, None],
+                            (1, SCALAR_REPLAY_ROWS),
+                            (row + token, part),
+                        ),
+                        replay.value_output[None, :SCALAR_REPLAY_ROWS],
+                    )
+                beta_destination = beta_parts[part, raw_batch, head, None, None]
+                beta_window = beta_destination[
+                    None, None, None, row : row + count, None
+                ]
+                mem_copy(
+                    tile_slice(beta_window, (64, 1), (0, 0))[:count, None],
+                    replay.beta_acc.view(64, 1)[:count, None],
+                )
+            mem_copy(
+                tile_slice(
+                    dh0[sequence, head, None, None],
+                    (SCALAR_REPLAY_ROWS, 128),
+                    (part, 0),
+                ),
+                replay.tangent[:SCALAR_REPLAY_ROWS, None],
+            )
+            if padded:
+                with vf(mode="simd"):
+                    full = create_mask(pattern="all")
+                    vstore_pack(
+                        replay.value_output,
+                        0,
+                        vcast(
+                            vdups(0.0, dtypes.float32, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                        ),
+                        full,
+                        pack_mode=PackMode.B32_TO_B16,
+                    )
+                    vmem_bar("vst_vld")
+                for token in range(length, v.shape[2]):
+                    mem_copy(
+                        tile_slice(
+                            dv[raw_batch, head, None, None],
+                            (1, SCALAR_REPLAY_ROWS),
+                            (token, part),
+                        ),
+                        replay.value_output[None, :SCALAR_REPLAY_ROWS],
+                    )
+        mem_copy(
+            tile_slice(alog_parts[part, None, None], (1, 8), (head, 0)), replay.loss
+        )
+        mem_copy(
+            tile_slice(bias_parts[part, None, None], (1, 128), (head, 0)),
+            replay.bias_gradient,
+        )
 
-class ScalarReplayReduction:
-    """Combine value partitions in FP32 before the public beta cast."""
 
-    def __init__(self, output_dtype):
-        self.input = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((64, 1)), depth=1).next_write()
-        self.total = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 64)))
-        self.alog = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 8)))
-        self.output = Buffer(MemLoc.UB, output_dtype, make_layout((64, 1)))
+class TokenReplayReduction(TokenGradientReplay):
+    def __init__(self, gate_dtype, beta_dtype, output_dtype):
+        super().__init__(gate_dtype, beta_dtype, output_dtype)
+        self.output_qk = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((2, 128)))
+        self.partial = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
 
     @jit
-    def clear(self, alog: Constexpr[bool]):
+    def clear_gradient(self, kind: dtypes.int64):
         with vf(mode="simd"):
             full = create_mask(pattern="all")
-            if const_expr(alog):
-                mask, _ = update_mask(8, elem_bits=32)
-                vstore(self.alog, 0, vdups(0., dtypes.float32, mask=mask), mask)
-            else:
-                vstore(self.total, 0, vdups(0., dtypes.float32, mask=full), full)
+            vstore(
+                self.gradients, kind * 128, vdups(0.0, dtypes.float32, mask=full), full
+            )
+            vstore(
+                self.gradients,
+                kind * 128 + 64,
+                vdups(0.0, dtypes.float32, mask=full),
+                full,
+            )
             vmem_bar("vst_vld")
 
     @jit
-    def accumulate(self, alog: Constexpr[bool]):
+    def add_gradient(self, kind: dtypes.int64):
         with vf(mode="simd"):
             full = create_mask(pattern="all")
-            if const_expr(alog):
-                mask, _ = update_mask(8, elem_bits=32)
-                vstore(self.alog, 0, vadd(vload(self.alog, 0), vload(self.input, 0), mask=mask), mask)
-            else:
-                vstore(self.total, 0, vadd(vload(self.total, 0), vload(self.input, 0), mask=full), full)
+            for half in range(2):
+                off = half * 64
+                vstore(
+                    self.gradients,
+                    kind * 128 + off,
+                    vadd(
+                        vload(self.gradients, kind * 128 + off),
+                        vload(self.partial, off),
+                        mask=full,
+                    ),
+                    full,
+                )
             vmem_bar("vst_vld")
 
     @jit
-    def cast(self):
+    def finish_query_key(self, norm: Constexpr[bool]):
         with vf(mode="simd"):
             full = create_mask(pattern="all")
-            value = vload(self.total, 0)
-            if const_expr(self.output.dtype == dtypes.float32):
-                vstore(self.output, 0, value, full)
-            else:
-                vstore_pack(self.output, 0, vcast(value, dtypes.bfloat16, mask=full), full, pack_mode=PackMode.B32_TO_B16)
+            for kind in range(2):
+                x0, x1 = vload(self.gradients, kind * 128), vload(
+                    self.gradients, kind * 128 + 64
+                )
+                if const_expr(norm):
+                    # Form the projection in estimated raw-input coordinates.
+                    # Split its dot product at BF16 precision, then retain the
+                    # epsilon radial derivative separately from the cancelling
+                    # tangent. Parallel Q/K must not create a rounding gradient.
+                    n0, n1 = vload(self.raw_estimate, kind * 128), vload(
+                        self.raw_estimate, kind * 128 + 64
+                    )
+                    hi0 = vcast(
+                        vcast(x0, dtypes.bfloat16, mask=full), dtypes.float32, mask=full
+                    )
+                    hi1 = vcast(
+                        vcast(x1, dtypes.bfloat16, mask=full), dtypes.float32, mask=full
+                    )
+                    energy = vdup(
+                        vadd(
+                            vreduce_sum(vmul(n0, n0, mask=full), mask=full),
+                            vreduce_sum(vmul(n1, n1, mask=full), mask=full),
+                            mask=full,
+                        ),
+                        mask=full,
+                    )
+                    energy = vmaxs(energy, 1e-30, mask=full)
+                    high = vdup(
+                        vadd(
+                            vreduce_sum(vmul(n0, hi0, mask=full), mask=full),
+                            vreduce_sum(vmul(n1, hi1, mask=full), mask=full),
+                            mask=full,
+                        ),
+                        mask=full,
+                    )
+                    low = vdup(
+                        vadd(
+                            vreduce_sum(
+                                vmul(n0, vsub(x0, hi0, mask=full), mask=full), mask=full
+                            ),
+                            vreduce_sum(
+                                vmul(n1, vsub(x1, hi1, mask=full), mask=full), mask=full
+                            ),
+                            mask=full,
+                        ),
+                        mask=full,
+                    )
+                    high = vdiv(high, energy, mask=full)
+                    low = vdiv(low, energy, mask=full)
+                    tangent0 = vsub(
+                        vsub(x0, vmul(n0, high, mask=full), mask=full),
+                        vmul(n0, low, mask=full),
+                        mask=full,
+                    )
+                    tangent1 = vsub(
+                        vsub(x1, vmul(n1, high, mask=full), mask=full),
+                        vmul(n1, low, mask=full),
+                        mask=full,
+                    )
+                    inv = vload_broadcast(self.seed, kind * 64)
+                    radial = vmuls(
+                        vmul(
+                            vmul(inv, inv, mask=full),
+                            vadd(high, low, mask=full),
+                            mask=full,
+                        ),
+                        1e-6,
+                        mask=full,
+                    )
+                    x0 = vmul(
+                        vadd(tangent0, vmul(n0, radial, mask=full), mask=full),
+                        inv,
+                        mask=full,
+                    )
+                    x1 = vmul(
+                        vadd(tangent1, vmul(n1, radial, mask=full), mask=full),
+                        inv,
+                        mask=full,
+                    )
+                vstore_pack(
+                    self.output_qk,
+                    kind * 128,
+                    vcast(x0, dtypes.bfloat16, mask=full),
+                    full,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+                vstore_pack(
+                    self.output_qk,
+                    kind * 128 + 64,
+                    vcast(x1, dtypes.bfloat16, mask=full),
+                    full,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+            vmem_bar("vst_vld")
+
+    @jit
+    def finish_gate(self):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for half in range(2):
+                off = half * 64
+                x = vload(self.gradients, 256 + off)
+                if const_expr(self.g.dtype == dtypes.float32):
+                    vstore(self.g, off, x, full)
+                else:
+                    vstore_pack(
+                        self.g,
+                        off,
+                        vcast(x, dtypes.bfloat16, mask=full),
+                        full,
+                        pack_mode=PackMode.B32_TO_B16,
+                    )
+            vmem_bar("vst_vld")
+
+    @jit
+    def add_beta(self, local_row: dtypes.int64, first: Constexpr[bool]):
+        with vf(mode="simd"):
+            one, _ = update_mask(1, elem_bits=32)
+            x = vload(self.partial, 0)
+            if const_expr(not first):
+                x = vadd(x, vload_broadcast(self.beta_acc, local_row), mask=one)
+            vstore_first(self.beta_acc, local_row, x)
             vmem_bar("vst_vld")
 
 
 @kernel
-def _reduce_scalar_gradient_replay(beta_parts, alog_parts, dbeta, dA, metadata,
-                                   mode: dtypes.int64, norm: dtypes.int64, padded: dtypes.int64):
-    reduction = ScalarReplayReduction(dbeta.dtype)
-    nv = dbeta.shape[1]
+def _reduce_full_token_gradient_replay(
+    q,
+    k,
+    v,
+    g,
+    beta,
+    qstd,
+    kstd,
+    alog,
+    bias,
+    do,
+    metadata,
+    parts,
+    beta_parts,
+    alog_parts,
+    bias_parts,
+    dq,
+    dk,
+    dg,
+    dbeta,
+    dA,
+    dBias,
+    lower: dtypes.float32,
+    mode: dtypes.int64,
+    norm: dtypes.int64,
+    has_bias: dtypes.int64,
+    padded: dtypes.int64,
+):
+    reduce = TokenReplayReduction(g.dtype, beta.dtype, dbeta.dtype)
+    nv, nq = v.shape[1], q.shape[1]
     batch = (metadata.shape[0] - HEADER_WORDS) // TASK_WORDS // nv
-    if metadata[HEADER_STATUS] != STATUS_OK or metadata[HEADER_MAGIC] != MAGIC or metadata[HEADER_ABI_VERSION] != ABI_VERSION:
-        batch = 0
+    groups = nv // nq
+    for qhead in range(get_block_idx(), nq, get_block_num()):
+        for sequence in range(batch):
+            record = HEADER_WORDS + (sequence * nv + qhead * groups) * TASK_WORDS
+            length = dtypes.int64(metadata[record + TASK_LENGTH])
+            raw_batch, start = dtypes.int64(0), dtypes.int64(
+                metadata[record + TASK_COMPACT_TOKEN_START]
+            )
+            if padded:
+                raw_batch, start = sequence, 0
+            stop = length
+            if padded:
+                stop = q.shape[2]
+            for token in range(stop):
+                row = start + token
+                reduce.clear_gradient(0)
+                reduce.clear_gradient(1)
+                if token < length:
+                    for group in range(groups):
+                        head = qhead * groups + group
+                        for part in range(SCALAR_REPLAY_PARTS):
+                            for kind in range(2):
+                                mem_copy(
+                                    reduce.partial,
+                                    tile_slice(
+                                        parts[part, kind, raw_batch, head, None, None],
+                                        (1, 128),
+                                        (row, 0),
+                                    ),
+                                )
+                                reduce.add_gradient(kind)
+                    if norm:
+                        head = qhead * groups
+                        reduce.load_chunk(
+                            q[raw_batch, qhead, None, None],
+                            k[raw_batch, qhead, None, None],
+                            v[raw_batch, head, None, None],
+                            g[raw_batch, head, None, None],
+                            do[raw_batch, head, None, None],
+                            beta[raw_batch, head, None, None],
+                            qstd[raw_batch, qhead, None, None],
+                            kstd[raw_batch, qhead, None, None],
+                            row,
+                            1,
+                            norm,
+                        )
+                        reduce.prepare_token(0, norm, 0.0, lower, mode)
+                        reduce.finish_query_key(True)
+                    else:
+                        reduce.finish_query_key(False)
+                else:
+                    reduce.finish_query_key(False)
+                mem_copy(
+                    tile_slice(dq[raw_batch, qhead, None, None], (1, 128), (row, 0)),
+                    tile_slice(reduce.output_qk, (1, 128), (0, 0)),
+                )
+                mem_copy(
+                    tile_slice(dk[raw_batch, qhead, None, None], (1, 128), (row, 0)),
+                    tile_slice(reduce.output_qk, (1, 128), (1, 0)),
+                )
     for head in range(get_block_idx(), nv, get_block_num()):
         if mode > 0:
-            reduction.clear(True)
-            for part in range(beta_parts.shape[0]):
-                mem_copy(tile_slice(reduction.input.view(1, 64), (1, 8), (0, 0)), tile_slice(alog_parts[part, None, None], (1, 8), (head, 0)))
-                reduction.accumulate(True)
-            mem_copy(tile_slice(dA, (1, 8), (head, 0)), reduction.alog)
-        if norm == 0:
-            for sequence in range(batch):
-                record = HEADER_WORDS + (sequence * nv + head) * TASK_WORDS
-                length = metadata[record + TASK_LENGTH]
-                raw_batch = dtypes.int64(0)
-                start = metadata[record + TASK_COMPACT_TOKEN_START]
-                if padded:
-                    raw_batch = sequence
-                    start = 0
-                for chunk in range((length + 63) // 64):
-                    count = min(64, length - chunk * 64)
-                    row = start + chunk * 64
-                    reduction.clear(False)
-                    for part in range(beta_parts.shape[0]):
-                        source = beta_parts[part, raw_batch, head, None, None]
-                        window = source[None, None, None, row:row + count, None]
-                        mem_copy(reduction.input[:count, None], tile_slice(window, (64, 1), (0, 0))[:count, None])
-                        reduction.accumulate(False)
-                    reduction.cast()
-                    destination = dbeta[raw_batch, head, None, None]
-                    window = destination[None, None, row:row + count, None]
-                    mem_copy(tile_slice(window, (64, 1), (0, 0))[:count, None], reduction.output[:count, None])
-                    vec_sync_all()
+            reduce.clear_parameters()
+            for part in range(SCALAR_REPLAY_PARTS):
+                mem_copy(
+                    tile_slice(reduce.partial, (1, 8), (0, 0)),
+                    tile_slice(alog_parts[part, None, None], (1, 8), (head, 0)),
+                )
+                with vf(mode="simd"):
+                    mask, _ = update_mask(8, elem_bits=32)
+                    vstore(
+                        reduce.loss,
+                        0,
+                        vadd(
+                            vload(reduce.loss, 0), vload(reduce.partial, 0), mask=mask
+                        ),
+                        mask,
+                    )
+                    vmem_bar("vst_vld")
+                if has_bias:
+                    mem_copy(
+                        reduce.partial,
+                        tile_slice(bias_parts[part, None, None], (1, 128), (head, 0)),
+                    )
+                    with vf(mode="simd"):
+                        full = create_mask(pattern="all")
+                        for half in range(2):
+                            off = half * 64
+                            vstore(
+                                reduce.bias_gradient,
+                                off,
+                                vadd(
+                                    vload(reduce.bias_gradient, off),
+                                    vload(reduce.partial, off),
+                                    mask=full,
+                                ),
+                                full,
+                            )
+                        vmem_bar("vst_vld")
+            mem_copy(tile_slice(dA, (1, 8), (head, 0)), reduce.loss)
+            if has_bias:
+                mem_copy(tile_slice(dBias, (1, 128), (head, 0)), reduce.bias_gradient)
+        for sequence in range(batch):
+            record = HEADER_WORDS + (sequence * nv + head) * TASK_WORDS
+            length = dtypes.int64(metadata[record + TASK_LENGTH])
+            raw_batch, start = dtypes.int64(0), dtypes.int64(
+                metadata[record + TASK_COMPACT_TOKEN_START]
+            )
+            if padded:
+                raw_batch, start = sequence, 0
+            stop = length
+            if padded:
+                stop = v.shape[2]
+            for chunk in range((stop + 63) // 64):
+                count = min(64, stop - chunk * 64)
+                for token in range(count):
+                    relative_row = chunk * 64 + token
+                    row = start + relative_row
+                    reduce.clear_gradient(2)
+                    with vf(mode="simd"):
+                        one, _ = update_mask(1, elem_bits=32)
+                        vstore_first(
+                            reduce.beta_acc, token, vdups(0.0, dtypes.float32, mask=one)
+                        )
+                        vmem_bar("vst_vld")
+                    if relative_row < length:
+                        for part in range(SCALAR_REPLAY_PARTS):
+                            mem_copy(
+                                reduce.partial,
+                                tile_slice(
+                                    parts[part, 2, raw_batch, head, None, None],
+                                    (1, 128),
+                                    (row, 0),
+                                ),
+                            )
+                            reduce.add_gradient(2)
+                            mem_copy(
+                                tile_slice(reduce.partial, (1, 1), (0, 0)),
+                                tile_slice(
+                                    beta_parts[part, raw_batch, head, None, None],
+                                    (1, 1),
+                                    (row, 0),
+                                ),
+                            )
+                            reduce.add_beta(token, False)
+                    reduce.finish_gate()
+                    mem_copy(
+                        tile_slice(dg[raw_batch, head, None, None], (1, 128), (row, 0)),
+                        tile_slice(reduce.g, (1, 128), (0, 0)),
+                    )
+                reduce.cast_beta()
+                destination = dbeta[raw_batch, head, None, None]
+                first = start + chunk * 64
+                window = destination[None, None, first : first + count, None]
+                mem_copy(
+                    tile_slice(window, (64, 1), (0, 0))[:count, None],
+                    reduce.beta_out[:count, None],
+                )
 
 
 @host
-def _run_scalar_gradient_replay(q, k, v, g, beta, qstd, kstd, alog, bias, states, do, dht, metadata, residual, dbeta, dA, beta_parts, alog_parts,
-                              scale: float, lower: float, mode: int, norm: int, has_bias: int, fused_beta: int, inverse_factor: float, padded: int, cores: int, reduction_cores: int):
-    _scalar_gradient_replay[cores](q, k, v, g, beta, qstd, kstd, alog, bias, states, do, dht, metadata, residual, beta_parts, alog_parts, scale, lower, mode, norm, has_bias, fused_beta, inverse_factor, padded)
-    _reduce_scalar_gradient_replay[reduction_cores](beta_parts, alog_parts, dbeta, dA, metadata, mode, norm, padded)
+def _run_scalar_gradient_replay(
+    q,
+    k,
+    v,
+    g,
+    beta,
+    qstd,
+    kstd,
+    alog,
+    bias,
+    seed,
+    do,
+    dht,
+    metadata,
+    initial,
+    checkpoints,
+    history,
+    parts,
+    beta_parts,
+    alog_parts,
+    bias_parts,
+    dv,
+    dh0,
+    dq,
+    dk,
+    dg,
+    dbeta,
+    dA,
+    dBias,
+    scale: float,
+    lower: float,
+    mode: int,
+    norm: int,
+    has_bias: int,
+    fused_beta: int,
+    inverse_factor: float,
+    padded: int,
+    initial_mode: int,
+    cores: int,
+    reduction_cores: int,
+):
+    _full_token_gradient_replay[cores](
+        q,
+        k,
+        v,
+        g,
+        beta,
+        qstd,
+        kstd,
+        alog,
+        bias,
+        seed,
+        do,
+        dht,
+        metadata,
+        initial,
+        checkpoints,
+        history,
+        parts,
+        beta_parts,
+        alog_parts,
+        bias_parts,
+        dv,
+        dh0,
+        scale,
+        lower,
+        mode,
+        norm,
+        has_bias,
+        fused_beta,
+        inverse_factor,
+        padded,
+        initial_mode,
+    )
+    _reduce_full_token_gradient_replay[reduction_cores](
+        q,
+        k,
+        v,
+        g,
+        beta,
+        qstd,
+        kstd,
+        alog,
+        bias,
+        do,
+        metadata,
+        parts,
+        beta_parts,
+        alog_parts,
+        bias_parts,
+        dq,
+        dk,
+        dg,
+        dbeta,
+        dA,
+        dBias,
+        lower,
+        mode,
+        norm,
+        has_bias,
+        padded,
+    )
+
 
 def _scalar_replay_compile_request(gate_fp32=False, beta_fp32=True, output_fp32=False):
-    dim = cannbotdsl.Dim
-    spec = cannbotdsl.TensorSpec
-    p, l, nq, nv, b, cp, cc, meta = (dim('P'), dim('L', min=0), dim('NQ'), dim('NV'), dim('B'), dim('CP'), dim('CC', min=0), dim('META', min=8))
-    bp, bl = (dim('BP'), dim('BL', min=0))
-    parts = dim('PARTS', min=8, max=32, multiple_of=8)
+    dim, spec = cannbotdsl.Dim, cannbotdsl.TensorSpec
+    p, length, nq, nv, batch, seed_p, seed_c, cp, meta, cores = (
+        dim("RP"),
+        dim("RL", min=0),
+        dim("RNQ"),
+        dim("RNV"),
+        dim("RB"),
+        dim("RSP"),
+        dim("RSC", min=0),
+        dim("RCP"),
+        dim("RMETA", min=8),
+        dim("RCORES", min=1, max=64),
+    )
+    bf, fp = dtypes.bfloat16, dtypes.float32
 
-    def rows(dtype, heads=nv, width=128, physical=p, length=l):
-        return spec((physical, heads, length, width), dtype)
-    bf, fp = (dtypes.bfloat16, dtypes.float32)
-    tensors = (rows(bf, nq), rows(bf, nq), rows(bf), rows(fp if gate_fp32 else bf), rows(fp if beta_fp32 else bf, width=1, physical=bp, length=bl), rows(fp, nq, 1), rows(fp, nq, 1), spec((nv,), fp), spec((nv, 128), fp), spec((cp, nv, cc, 128, 128), fp), rows(bf), spec((b, nv, 128, 128), fp), spec((meta,), dtypes.int32), rows(fp), rows(fp if output_fp32 else bf, width=1), spec((nv, 8), fp), spec((parts, p, nv, l, 1), fp), spec((parts, nv, 8), fp))
-    tensors = tuple((spec(t.shape, t.dtype, stride=tuple((dim(f'R{i}_S{a}', min=0) for a in range(len(t.shape) - 1))) + (1,)) if len(t.shape) > 2 else t for i, t in enumerate(tensors)))
-    scalars = (dtypes.float32, dtypes.float32, dtypes.int64, dtypes.int64, dtypes.int64, dtypes.int64, dtypes.float32, dtypes.int64, dtypes.int64, dtypes.int64)
-    return (tensors, scalars)
+    def rows(dtype, heads=nv, width=128):
+        return spec((p, heads, length, width), dtype)
+
+    tensors = (
+        rows(bf, nq),
+        rows(bf, nq),
+        rows(bf),
+        rows(fp if gate_fp32 else bf),
+        rows(fp if beta_fp32 else bf, width=1),
+        rows(fp, nq, 1),
+        rows(fp, nq, 1),
+        spec((nv,), fp),
+        spec((nv, 128), fp),
+        spec((seed_p, nv, seed_c, 128, 128), fp),
+        rows(bf),
+        spec((batch, nv, 128, 128), fp),
+        spec((meta,), dtypes.int32),
+        spec((batch, nv, 128, 128), fp),
+        spec((1, nv, cp, 128, 128), fp),
+        spec((cores, 64, SCALAR_REPLAY_ROWS, 128), fp),
+        spec((SCALAR_REPLAY_PARTS, 3, p, nv, length, 128), fp),
+        spec((SCALAR_REPLAY_PARTS, p, nv, length, 1), fp),
+        spec((SCALAR_REPLAY_PARTS, nv, 8), fp),
+        spec((SCALAR_REPLAY_PARTS, nv, 128), fp),
+        rows(bf),
+        spec((batch, nv, 128, 128), fp),
+        rows(bf, nq),
+        rows(bf, nq),
+        rows(fp if gate_fp32 else bf),
+        rows(fp if output_fp32 else bf, width=1),
+        spec((nv, 8), fp),
+        spec((nv, 128), fp),
+    )
+    # Public/cache views retain their original physical layouts and strides.
+    tensors = tuple(
+        (
+            spec(
+                t.shape,
+                t.dtype,
+                stride=tuple(dim(f"RT{i}S{a}", min=0) for a in range(len(t.shape) - 1))
+                + (1,),
+            )
+            if i in (0, 1, 2, 3, 4, 5, 6, 9, 10, 16, 17, 20, 21, 22, 23, 24, 25)
+            else t
+        )
+        for i, t in enumerate(tensors)
+    )
+    types = (
+        dtypes.float32,
+        dtypes.float32,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.float32,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.int64,
+    )
+    return tensors, types
+
+
 _SCALAR_REPLAY_PROGRAMS = {}
+
 
 def _scalar_replay_variants():
     for gate_fp32 in (False, True):
         for beta_fp32, output_fp32 in ((False, False), (True, False), (True, True)):
-            yield (gate_fp32, beta_fp32, output_fp32)
+            yield gate_fp32, beta_fp32, output_fp32
+
 
 def _launch_scalar_replay(device, arguments, scalars, cores, reduction_cores):
-    flags = (arguments[3].dtype == torch.float32, arguments[4].dtype == torch.float32, arguments[14].dtype == torch.float32)
+    flags = (
+        arguments[3].dtype == torch.float32,
+        arguments[4].dtype == torch.float32,
+        arguments[25].dtype == torch.float32,
+    )
     key = (cannbotdsl.compile, str(device), *flags)
     with torch.npu.device(device), _BACKWARD_PROGRAM_LOCK:
         entry = _SCALAR_REPLAY_PROGRAMS.get(key)
         if entry is None:
             specs, types = _scalar_replay_compile_request(*flags)
             program = cannbotdsl.compile(_run_scalar_gradient_replay, *specs, *types)
-            entry = _BackwardProgramEntry(None, _cache_backward_program_abi(program), [])
+            entry = _BackwardProgramEntry(
+                None, _cache_backward_program_abi(program), []
+            )
             _SCALAR_REPLAY_PROGRAMS[key] = entry
         stream = torch.npu.current_stream(device)
         for tensor in arguments:
             tensor.record_stream(stream)
         event = torch.npu.Event()
-        lease = _BackwardWorkspaceLease(event, device, arguments, stream, event_recorded=False)
+        lease = _BackwardWorkspaceLease(
+            event, device, arguments, stream, event_recorded=False
+        )
         _BACKWARD_WORKSPACE_LEASES[id(lease)] = lease
         try:
             entry.program(*arguments, *scalars, cores, reduction_cores)
@@ -16526,13 +17626,159 @@ def _launch_scalar_replay(device, arguments, scalars, cores, reduction_cores):
             _release_backward_workspace_lease(lease)
             raise
 
+
+def _precision_token_backward(
+    q,
+    k,
+    v,
+    g,
+    beta,
+    do,
+    dht,
+    chunk_states,
+    qr,
+    kr,
+    activated_beta,
+    alog,
+    bias,
+    metadata,
+    initial_state,
+    scale,
+    lower,
+    norm,
+    gate,
+    fused_beta,
+    negative,
+    layout,
+    saved,
+    core_num,
+):
+    dht = dht.contiguous()
+    if initial_state is not None:
+        initial_state = initial_state.contiguous()
+    original_qk = _PRECISION_ORIGINAL_QK.get()
+    raw_norm = bool(norm and original_qk is not None)
+    if raw_norm:
+        q, k = (value.contiguous() for value in original_qk)
+
+    def canonical(tensor, scalar=False):
+        if scalar:
+            tensor = tensor.unsqueeze(-1)
+        if tensor.ndim == 3:
+            return tensor.unsqueeze(0).transpose(1, 2)
+        return tensor.transpose(1, 2) if layout == "BSND" else tensor
+
+    qc, kc, vc, gc, dc = (canonical(x) for x in (q, k, v, g, do))
+    p, nv, length, _ = vc.shape
+    batch = dht.shape[0]
+    placeholder = lambda shape: torch.empty(shape, device=q.device, dtype=torch.float32)
+    if norm:
+        qs, ks = (
+            canonical(_forward_token_view(x, layout), scalar=True) for x in (qr, kr)
+        )
+    else:
+        qs, ks = placeholder((*qc.shape[:-1], 1)), placeholder((*kc.shape[:-1], 1))
+    bc = canonical(beta, scalar=True)
+    ac = alog if gate else placeholder((nv,))
+    biasc = bias if gate and bias is not None else placeholder((nv, 128))
+    if saved:
+        seed = (
+            chunk_states.unsqueeze(0).transpose(1, 2)
+            if layout == "TND"
+            else chunk_states
+        )
+    else:
+        seed = placeholder((1, nv, 1, 128, 128))
+    initial_mode = 1 if initial_state is not None else 2 if saved else 0
+    initial = initial_state if initial_state is not None else dht
+    cp = (p * length + 63) // 64 + batch
+    checkpoints = placeholder((1, nv, cp, 128, 128))
+    cores = min(2 * core_num, nv * SCALAR_REPLAY_PARTS)
+    history = placeholder((cores, 64, SCALAR_REPLAY_ROWS, 128))
+    parts = placeholder((SCALAR_REPLAY_PARTS, 3, p, nv, length, 128))
+    bparts = placeholder((SCALAR_REPLAY_PARTS, p, nv, length, 1))
+    aparts = placeholder((SCALAR_REPLAY_PARTS, nv, 8))
+    biasparts = placeholder((SCALAR_REPLAY_PARTS, nv, 128))
+    dq, dk, dv, dg, db = (torch.empty_like(x) for x in (q, k, v, g, beta))
+    dh = torch.empty_like(dht)
+    da = placeholder((nv, 8))
+    dbias = placeholder((nv, 128))
+    arguments = (
+        qc,
+        kc,
+        vc,
+        gc,
+        bc,
+        qs,
+        ks,
+        ac,
+        biasc,
+        seed,
+        dc,
+        dht,
+        metadata,
+        initial,
+        checkpoints,
+        history,
+        parts,
+        bparts,
+        aparts,
+        biasparts,
+        canonical(dv),
+        dh,
+        canonical(dq),
+        canonical(dk),
+        canonical(dg),
+        canonical(db, scalar=True),
+        da,
+        dbias,
+    )
+    scalars = (
+        float(scale),
+        0.0 if lower is None else float(lower),
+        (2 if lower is None else 1) if gate else 0,
+        2 if raw_norm else int(norm),
+        int(gate and bias is not None),
+        int(fused_beta),
+        0.5 if negative else 1.0,
+        int(layout != "TND"),
+        initial_mode,
+    )
+    _launch_scalar_replay(q.device, arguments, scalars, cores, min(core_num, nv))
+    return (
+        dq,
+        dk,
+        dv,
+        dh,
+        dg,
+        db,
+        da[:, 0] if gate else None,
+        dbias if gate and bias is not None else None,
+    )
+
+
 def _clear_scalar_replay_programs():
     with _BACKWARD_PROGRAM_LOCK:
         for entry in _SCALAR_REPLAY_PROGRAMS.values():
             _close_backward_program(entry)
         _SCALAR_REPLAY_PROGRAMS.clear()
+
+
 atexit.register(_clear_scalar_replay_programs)
 
+
+def _use_precision_token_replay(query, values, metadata, layout, negative, cores):
+    """Choose from dimensions/flags only; the common 96-head path stays Cube."""
+    if not isinstance(query, torch.Tensor) or query.device.type not in {
+        "npu",
+        "privateuseone",
+    }:
+        return False
+    heads = values.shape[2] if layout == "BSND" else values.shape[1]
+    if heads > cores:
+        return False
+    chunks = _metadata.metadata_host_info(metadata).header[HEADER_CHUNK_COUNT]
+    return chunks * heads <= 512 or negative
 
 @torch.no_grad()
 def flash_kda_grad_npu(
@@ -16607,12 +17853,14 @@ def flash_kda_grad_npu(
     int32 [B] ``seqused``. metadata is a required int32 snapshot built by
     flash_kda_grad_metadata; any explicit lengths must agree with it.
     Both ``do`` and ``dht`` must be tensors; pass zeros for an absent gradient.
-    For multi-chunk workloads with both sequence-head and chunk-head task
-    counts <= the Cube core count, parameter
-    derivatives can be replayed in FP32 from the existing caches. Normalized
-    inputs refine dA only; unnormalized inputs refine dA/dbeta. Replay
-    partitions value channels and combines FP32 partials in two extra Vector
-    kernels. Short and larger workloads retain the main backward alone.
+    Small workloads (at most 512 chunk/head tiles and a head count no
+    larger than the core count), and low-head-count negative-eigenvalue
+    workloads, use an FP32 token recurrence. It reconstructs normalized
+    BF16 inputs using existing inverse norms and replays every derivative
+    without consuming ill-conditioned forward intermediates. One FP32 state
+    checkpoint per chunk bounds workspace, and compensation preserves tiny
+    normalization and sigmoid derivatives. Larger workloads retain the
+    persistent/staged Cube kernel.
     """
     if scale is not None:
         try:
@@ -16654,6 +17902,21 @@ def flash_kda_grad_npu(
         disable_recompute,
         initial_state,
     )
+    # Small head counts cannot amortize Cube packing, and BF16 forward
+    # intermediates are ill-conditioned at beta=2 / near-zero decay. Replay
+    # these workloads from the existing input/norm/initial-state contract.
+    precision_cores = _device_block_num(q)
+    if _use_precision_token_replay(
+        q, v, metadata, layout, allow_neg_eigval, precision_cores
+    ):
+        return _precision_token_backward(
+            q, k, v, g, beta, do, dht, chunk_states, q_rtsd, k_rstd,
+            beta_sigmoid, A_log, dt_bias, metadata, initial_state,
+            q.shape[-1] ** -0.5 if scale is None else scale, lower_bound,
+            use_qk_l2norm_in_kernel, use_gate_in_kernel,
+            use_beta_sigmoid_in_kernel, allow_neg_eigval, layout,
+            disable_recompute, precision_cores,
+        )
     Aqk = _forward_matrix_view(Aqk, v, layout)
     Akk = _forward_matrix_view(Akk, v, layout)
     if use_beta_sigmoid_in_kernel:
@@ -16672,7 +17935,7 @@ def flash_kda_grad_npu(
         )
     scale = q.shape[-1] ** -0.5 if scale is None else float(scale)
     _reap_backward_workspaces()
-    core_num = _device_block_num(q)
+    core_num = precision_cores
     selected_template = _select_backward_template(q, v, layout, metadata, core_num)
     staged = selected_template == "staged"
     # All local causal contractions use direct gate differences. This legacy
@@ -16790,62 +18053,6 @@ def flash_kda_grad_npu(
                 initial_state is not None,
             )
         dq, dk, dv, dg, dbeta, dA, dBias = stage_one_result
-        # A small number of sequence/value-head tasks leaves most Cube cores
-        # idle. Replay parameter derivatives in FP32 from the existing caches
-        # for this regime, without extending the public input contract.
-        value_heads = v.shape[2] if layout == "BSND" else v.shape[1]
-        batch = (metadata.numel() - HEADER_WORDS) // TASK_WORDS // value_heads
-        active_chunks = _metadata.metadata_host_info(metadata).header[HEADER_CHUNK_COUNT]
-        if (
-            batch * value_heads <= core_num
-            and active_chunks * value_heads <= core_num
-            and q.shape[0 if layout == "TND" else 1 if layout == "BSND" else 2] > CHUNK_SIZE
-            and (use_gate_in_kernel or (use_beta_sigmoid_in_kernel and not use_qk_l2norm_in_kernel))
-        ):
-            def canonical(tensor, scalar=False):
-                if scalar:
-                    tensor = tensor.unsqueeze(-1)
-                if tensor.ndim == 3:
-                    return tensor.unsqueeze(0).transpose(1, 2)
-                return tensor.transpose(1, 2) if layout == "BSND" else tensor
-
-            residual = torch.empty_like(v, dtype=torch.float32)
-            value_parts = SCALAR_REPLAY_PARTS
-            while value_parts < 32 and value_heads * value_parts * 2 <= core_num * 2:
-                value_parts *= 2
-            beta_parts = torch.empty(
-                (value_parts, *dbeta.shape), dtype=torch.float32, device=q.device
-            )
-            if layout == "TND":
-                beta_parts_view = beta_parts.unsqueeze(1).unsqueeze(-1).transpose(2, 3)
-            elif layout == "BSND":
-                beta_parts_view = beta_parts.transpose(2, 3).unsqueeze(-1)
-            else:
-                beta_parts_view = beta_parts.unsqueeze(-1)
-            alog_parts = torch.empty(
-                (value_parts, value_heads, 8), dtype=torch.float32, device=q.device
-            )
-            replay_arguments = (
-                canonical(q), canonical(k),
-                canonical(v), canonical(g),
-                stage_one_arguments[3],
-                stage_one_arguments[20], stage_one_arguments[21],
-                stage_one_arguments[18], stage_one_arguments[19],
-                stage_two_arguments[6], canonical(do), dht, metadata,
-                canonical(residual), canonical(dbeta, scalar=True),
-                stage_one_arguments[25],
-                beta_parts_view, alog_parts,
-            )
-            _launch_scalar_replay(
-                q.device, replay_arguments,
-                (float(scale), 0.0 if lower_bound is None else float(lower_bound),
-                 (2 if lower_bound is None else 1) if use_gate_in_kernel else 0,
-                 int(use_qk_l2norm_in_kernel), int(dt_bias is not None),
-                 int(use_beta_sigmoid_in_kernel), 0.5 if allow_neg_eigval else 1.0,
-                 int(layout != "TND")),
-                min(2 * core_num, value_heads * value_parts),
-                min(core_num, value_heads),
-            )
         return dq, dk, dv, stage_two.dh0, dg, dbeta, dA, dBias
 
 
@@ -16913,42 +18120,58 @@ def flash_kda_grad_from_forward(
     chunk_states = (
         chunk_states_fp32 if chunk_states_fp32 is not None else saved_chunk_states
     )
+    original_qk = (q, k)
     if use_qk_l2norm_in_kernel:
         q = _forward_qk_to_input_layout(q_norm, q, layout)
         k = _forward_qk_to_input_layout(k_norm, k, layout)
-    return flash_kda_grad_npu(
-        q,
-        k,
-        v,
-        g,
-        beta,
-        do,
-        dht,
-        Aqk,
-        Akk,
-        metadata,
-        initial_state=initial_state,
-        chunk_states=chunk_states,
-        w=w,
-        u=u,
-        v_new=v_new,
-        qg=qg,
-        kg=kg,
-        g_cumsum=g_cumsum,
-        q_rtsd=q_rtsd,
-        k_rstd=k_rstd,
-        beta_sigmoid=beta_activated,
-        A_log=A_log,
-        dt_bias=dt_bias,
-        scale=scale,
-        use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel,
-        use_gate_in_kernel=use_gate_in_kernel,
-        use_beta_sigmoid_in_kernel=use_beta_sigmoid_in_kernel,
-        allow_neg_eigval=allow_neg_eigval,
-        lower_bound=lower_bound,
-        layout=layout,
-        disable_recompute=disable_recompute,
-    )
+    if not (
+        use_qk_l2norm_in_kernel
+        and all(isinstance(value, torch.Tensor) for value in original_qk)
+        and original_qk[0].dtype == torch.bfloat16
+        and original_qk[1].dtype == torch.bfloat16
+        and original_qk[0].device == q.device
+        and original_qk[1].device == k.device
+    ):
+        original_qk = None
+    # Scope original inputs to this wrapper call. The public low-level ABI
+    # continues to accept normalized caches and existing inverse norms.
+    token = _PRECISION_ORIGINAL_QK.set(original_qk)
+    try:
+        return flash_kda_grad_npu(
+            q,
+            k,
+            v,
+            g,
+            beta,
+            do,
+            dht,
+            Aqk,
+            Akk,
+            metadata,
+            initial_state=initial_state,
+            chunk_states=chunk_states,
+            w=w,
+            u=u,
+            v_new=v_new,
+            qg=qg,
+            kg=kg,
+            g_cumsum=g_cumsum,
+            q_rtsd=q_rtsd,
+            k_rstd=k_rstd,
+            beta_sigmoid=beta_activated,
+            A_log=A_log,
+            dt_bias=dt_bias,
+            scale=scale,
+            use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel,
+            use_gate_in_kernel=use_gate_in_kernel,
+            use_beta_sigmoid_in_kernel=use_beta_sigmoid_in_kernel,
+            allow_neg_eigval=allow_neg_eigval,
+            lower_bound=lower_bound,
+            layout=layout,
+            disable_recompute=disable_recompute,
+        )
+    finally:
+        _PRECISION_ORIGINAL_QK.reset(token)
 
 
 from cannbotdsl import aot  # noqa: E402 - Keep the existing module initialization order.
@@ -16974,6 +18197,7 @@ def export_flash_kda_grad():
             specs, scalars = _scalar_replay_compile_request(*variant)
             program = cannbotdsl.compile(_run_scalar_gradient_replay, *specs, *scalars)
             program.close()
+
 
 
 __all__ = ["flash_kda_grad_npu", "flash_kda_grad_from_forward"]

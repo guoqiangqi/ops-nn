@@ -349,6 +349,7 @@ class StagedReverseState:
                         valid,
                         CHUNK_SIZE,
                         False,
+                        column_limit=valid_rows,
                     )
                     vector.copy_window(
                         output_source,
