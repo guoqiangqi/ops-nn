@@ -13,6 +13,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 namespace l0op {
@@ -27,19 +28,10 @@ static const std::initializer_list<DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIS
 static inline const std::initializer_list<DataType>& GetAiCoreDtypeSupportListBySocVersion()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    switch (curArch) {
-        case NpuArch::DAV_2201:
-        case NpuArch::DAV_3510:
-        case NpuArch::DAV_9201: {
-            return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
-        }
-        case NpuArch::DAV_1001: {
-            return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
-        }
-        default: {
-            return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
-        }
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
     }
+    return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
 }
 
 static bool IsAiCoreSupport(const aclTensor* gradOutput, const aclTensor* self)
