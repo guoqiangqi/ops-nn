@@ -13,6 +13,7 @@
  * \brief
  */
 #include "situ_glu_tiling.h"
+#include <cmath>
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -33,6 +34,8 @@ constexpr int64_t SWI_FACTOR = 2;
 constexpr int64_t BLOCK_ELEM = BLOCK_SIZE / sizeof(float); // 8 floats per 32B block
 constexpr int64_t UB_RESERVE = 1024;
 constexpr int64_t FLOATS_PER_PAIR = 7; // xQueue(DB2*2=4) + yQueue(1) + tmpBuf1(1) + tmpBuf2(1)
+// Compares产生的比较掩码为1 bit/元素，此处按1 byte/pair保守预留，保证maskBuf一定放得下
+constexpr int64_t MASK_BYTES_PER_PAIR = 1;
 
 constexpr float BETA_DEFAULT = 1.0f;
 constexpr float LINEAR_BETA_DEFAULT = 0.0f;
@@ -175,6 +178,21 @@ ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_INDEX);
     bool activateLeft = attrActivateLeft == nullptr ? ACTIVATE_LEFT_DEFAULT : *attrActivateLeft;
     activateLeft_ = activateLeft ? 1 : 0;
+    // aclnn接口以double下发beta/linearBeta，算子内以float32参与计算，此处校验float32可计算域：
+    // beta为0（含double下溢为0）或非有限值时公式无意义/内核产生NaN，直接拒绝；
+    // linearBeta小于等于0表示up路径不做变换，仅拒绝非有限值。
+    OP_CHECK_IF((!std::isfinite(beta_) || beta_ == 0.0f),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "beta", std::to_string(beta_),
+                    "beta must be a finite non-zero value representable by float32 (the interface takes double, the "
+                    "operator computes in float32), otherwise the result is invalid"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((!std::isfinite(linearBeta_)),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "linear_beta", std::to_string(linearBeta_),
+                    "linear_beta must be a finite value representable by float32 (the interface takes double, the "
+                    "operator computes in float32), otherwise the result is invalid"),
+                return ge::GRAPH_FAILED);
     // 获取x shape
     auto shapeX = context_->GetInputShape(X_INDEX);
     OP_CHECK_IF(
@@ -226,6 +244,49 @@ ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus SituGluTiling::CheckYContiguous(const gert::StorageShape& shapeY) const
+{
+    const gert::Shape& storageShape = shapeY.GetStorageShape();
+    int64_t yDims = storageShape.GetDimNum();
+    if (storageShape.GetShapeSize() <= 0) {
+        return ge::GRAPH_SUCCESS; // 空Tensor无写入，连续性无意义
+    }
+    // 1) 带padding的视图：storage shape与原始shape不一致
+    const gert::Shape& originShape = shapeY.GetOriginShape();
+    bool shapeMismatch = (static_cast<int64_t>(originShape.GetDimNum()) != yDims);
+    for (int64_t i = 0; !shapeMismatch && i < yDims; ++i) {
+        shapeMismatch = (originShape.GetDim(i) != storageShape.GetDim(i));
+    }
+    OP_CHECK_IF(shapeMismatch,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "y", "non-contiguous view",
+                    "out must be a contiguous tensor: the kernel writes out with the contiguous layout of its shape, "
+                    "view strides/padding are not supported"),
+                return ge::GRAPH_FAILED);
+    // 2) 视图strides与连续布局不一致
+    const gert::Stride* yStride = context_->GetOutputStride(Y_INDEX);
+    if (yStride == nullptr || yStride->GetDimNum() != static_cast<size_t>(yDims)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    int64_t expectedStride = 1;
+    bool isContiguous = true;
+    for (int64_t i = yDims - 1; i >= 0; --i) {
+        int64_t dimSize = storageShape.GetDim(i);
+        if (dimSize > 1 && yStride->GetStride(i) != expectedStride) {
+            isContiguous = false;
+            break;
+        }
+        expectedStride *= dimSize;
+    }
+    OP_CHECK_IF(!isContiguous,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "y", "non-contiguous strides",
+                    "out must be a contiguous tensor: the kernel writes out with the contiguous layout of its shape, "
+                    "view strides are not supported"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SituGluTiling::CheckY() const
 {
     auto shapeY = context_->GetOutputShape(Y_INDEX);
@@ -268,6 +329,32 @@ ge::graphStatus SituGluTiling::CheckY() const
             ("y[dim] should be equal to x[dim] divided by 2, but get " + std::to_string(inputShapeY.GetDim(cutDim_)) +
              ", expected " + std::to_string(cutDimSize_ / SWI_FACTOR) + ".")),
         return ge::GRAPH_FAILED);
+    // 除dim外的维度必须与x逐维一致（同时也保证x为空Tensor时out必须为空Tensor，
+    // 避免内核按x的合轴几何越界写/部分写/空输入静默成功）
+    const gert::StorageShape* xShapePtr = context_->GetInputShape(X_INDEX);
+    OP_CHECK_IF(
+        xShapePtr == nullptr,
+        OP_LOGE_WITH_INVALID_INPUT(
+            ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu" : (context_)->GetNodeName()),
+            "x"),
+        return ge::GRAPH_FAILED);
+    const gert::Shape& inputShapeX = xShapePtr->GetStorageShape();
+    for (int64_t i = 0; i < yDims; ++i) {
+        if (i == cutDim_) {
+            continue;
+        }
+        OP_CHECK_IF(
+            inputShapeY.GetDim(i) != inputShapeX.GetDim(i),
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context_->GetNodeName(), "y", std::to_string(inputShapeY.GetDim(i)),
+                ("y[" + std::to_string(i) + "] should be equal to x[" + std::to_string(i) + "], expected " +
+                 std::to_string(inputShapeX.GetDim(i)) + ", but get " + std::to_string(inputShapeY.GetDim(i)) + ".")),
+            return ge::GRAPH_FAILED);
+    }
+    // 内核按连续合轴几何直写out（不支持视图strides），out必须为连续Tensor
+    OP_CHECK_IF(CheckYContiguous(*shapeY) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check out contiguous failed."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF((yDtype != xDtype_),
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x,y",
                                                        std::to_string(static_cast<int>(xDtype_)) + "," +
@@ -281,15 +368,15 @@ ge::graphStatus SituGluTiling::CountMaxPair()
 {
     ubMaxPair_ = 1;
     int64_t numerator = static_cast<int64_t>(ubSize_) - UB_RESERVE;
-    // fp32: xQueue(DB2*2 halves=4) + yQueue(1) + tmpBuf1(1) + tmpBuf2(1) = 7 floats/pair
-    // fp16/bf16: xQueue(4 T) + yQueue(1 T) + 5 float bufs(tmp1/tmp2/gateF/upF/yF) = 5*4 + 5*T bytes/pair
-    int64_t bytesPerPair = FLOATS_PER_PAIR * static_cast<int64_t>(sizeof(float));
+    // fp32: xQueue(DB2*2 halves=4) + yQueue(1) + tmpBuf1(1) + tmpBuf2(1) = 7 floats/pair + mask
+    // fp16/bf16: xQueue(4 T) + yQueue(1 T) + 5 float bufs(tmp1/tmp2/gateF/upF/yF) = 5*4 + 5*T bytes/pair + mask
+    int64_t bytesPerPair = FLOATS_PER_PAIR * static_cast<int64_t>(sizeof(float)) + MASK_BYTES_PER_PAIR;
     int64_t alignElem = BLOCK_ELEM; // 32B / sizeof(float) = 8
     if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
         constexpr int64_t MIXED_TBUFS = 5;                                             // tmp1 + tmp2 + gateF + upF + yF
         bytesPerPair = SWI_FACTOR * SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // xQueue: 2 halves * DB2 * T
                        + static_cast<int64_t>(sizeof(int16_t))                         // yQueue: 1 * T
-                       + MIXED_TBUFS * static_cast<int64_t>(sizeof(float));
+                       + MIXED_TBUFS * static_cast<int64_t>(sizeof(float)) + MASK_BYTES_PER_PAIR;
         alignElem = BLOCK_SIZE / static_cast<int64_t>(sizeof(int16_t)); // 16, 同时满足 T(16) 与 float(8) 的 32B 对齐
     }
     ubMaxPair_ = numerator / bytesPerPair;

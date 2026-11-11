@@ -62,6 +62,8 @@ public:
 private:
     __aicore__ inline void SituCore(LocalTensor<float> gate, LocalTensor<float> up, LocalTensor<float> tmp1,
                                     LocalTensor<float> tmp2, LocalTensor<float> y, int64_t n);
+    __aicore__ inline void TanhScale(LocalTensor<float> dst, LocalTensor<float> src, float scale,
+                                     LocalTensor<float> scratch, LocalTensor<uint8_t> mask, int64_t n);
 
 protected:
     /* global memory address */
@@ -74,6 +76,8 @@ protected:
     TQue<QuePosition::VECOUT, 1> yQueue_;
     TBuf<TPosition::VECCALC> tmpBuf1_;
     TBuf<TPosition::VECCALC> tmpBuf2_;
+    // Compares比较掩码(1 bit/元素)，用于小输入分支选择
+    TBuf<TPosition::VECCALC> maskBuf_;
     // Cast-path scratch (only InitBuffer'd when T != float; declared unconditionally
     // because TBuf is a thin handle and unused declarations have no UB footprint).
     TBuf<TPosition::VECCALC> gateFBuf_;
@@ -123,6 +127,8 @@ __aicore__ inline void SituGluBase<T>::Init(GM_ADDR x, GM_ADDR y, const SituGluT
     pipe_->InitBuffer(yQueue_, 1, AlignBytes(ubMaxPair_ * static_cast<int64_t>(sizeof(T))));
     pipe_->InitBuffer(tmpBuf1_, AlignBytes(ubMaxPair_ * static_cast<int64_t>(sizeof(float))));
     pipe_->InitBuffer(tmpBuf2_, AlignBytes(ubMaxPair_ * static_cast<int64_t>(sizeof(float))));
+    // 比较掩码按 64 字节间隔存放（1 bit/元素），末尾留出一个整块以容纳最后一个不满块的掩码
+    pipe_->InitBuffer(maskBuf_, AlignBytes(ubMaxPair_ + 64));
     if constexpr (!kIsFp32) {
         pipe_->InitBuffer(gateFBuf_, AlignBytes(ubMaxPair_ * static_cast<int64_t>(sizeof(float))));
         pipe_->InitBuffer(upFBuf_, AlignBytes(ubMaxPair_ * static_cast<int64_t>(sizeof(float))));
@@ -256,19 +262,62 @@ __aicore__ inline void SituGluBase<T>::CopyInLongH(LocalTensor<T>& xLocal, int64
     DataCopyPad(xLocal[halfOff_], xGm_[xOffset + dimH_], dataCopyXParams, padParams);
 }
 
-// Common core: situ_a = beta * tanh(gate/beta) * sigmoid(gate); y = situ_a * up'
+// dst = scale * tanh(src / scale), numerically stabilized for small inputs.
+// The direct chain (Muls -> Tanh -> Muls) is dominated by the absolute error floor of
+// Tanh (~6.6e-9) when |src/scale| is tiny; that error is amplified by `scale`, so small
+// inputs collapse to exact 0 once scale grows. For |t| < 2^-9 the series
+//   scale * tanh(t) = src * (1 - t^2 / 3) + O(t^5)
+// is used instead (its truncation error is below 1 ulp of float32 there).
+template <typename T>
+__aicore__ inline void SituGluBase<T>::TanhScale(LocalTensor<float> dst, LocalTensor<float> src, float scale,
+                                                 LocalTensor<float> scratch, LocalTensor<uint8_t> mask, int64_t n)
+{
+    constexpr float SERIES_EDGE = 1.0f / 512.0f;
+    // 一条比较指令覆盖一个 float32 repeat（64 元素，掩码 8 字节、1 bit/元素）；掩码按 64 字节
+    // 间隔存放，保证 Select 的 set_cmpmask 取到的地址 32 字节对齐。
+    constexpr int64_t CMP_CHUNK = 64;
+    constexpr int64_t MASK_BYTE_STRIDE = 64;
+
+    Muls(dst, src, 1.0f / scale, n); // t = src / scale
+    PipeBarrier<PIPE_V>();
+    Mul(scratch, dst, dst, n); // t^2
+    PipeBarrier<PIPE_V>();
+    for (int64_t off = 0, chunk = 0; off < n; off += CMP_CHUNK, ++chunk) {
+        int64_t cnt = (n - off) < CMP_CHUNK ? (n - off) : CMP_CHUNK;
+        uint64_t cmpMask[2] = {(cnt >= CMP_CHUNK) ? ~0ULL : ((1ULL << cnt) - 1ULL), 0ULL};
+        UnaryRepeatParams cmpParams;
+        Compares(mask[chunk * MASK_BYTE_STRIDE], scratch[off], SERIES_EDGE * SERIES_EDGE, CMPMODE::LT, cmpMask, 1,
+                 cmpParams);
+    }
+    PipeBarrier<PIPE_V>();
+    Muls(scratch, scratch, 1.0f / 3.0f, n);
+    PipeBarrier<PIPE_V>();
+    Mul(scratch, scratch, src, n); // src * t^2 / 3
+    PipeBarrier<PIPE_V>();
+    Sub(scratch, src, scratch, n); // series branch: src * (1 - t^2/3)
+    PipeBarrier<PIPE_V>();
+    Tanh(dst, dst, n);
+    PipeBarrier<PIPE_V>();
+    Muls(dst, dst, scale, n); // direct branch: scale * tanh(t)
+    PipeBarrier<PIPE_V>();
+    // Select 必须使用硬件 CMPMASK 模式：Tensor-Tensor 模式只取掩码首字广播，无法逐元素选择。
+    for (int64_t off = 0, chunk = 0; off < n; off += CMP_CHUNK, ++chunk) {
+        int64_t cnt = (n - off) < CMP_CHUNK ? (n - off) : CMP_CHUNK;
+        Select(dst[off], mask[chunk * MASK_BYTE_STRIDE], scratch[off], dst[off], SELMODE::VSEL_CMPMASK_SPR,
+               static_cast<uint32_t>(cnt));
+    }
+    PipeBarrier<PIPE_V>();
+}
+
+// Common core: situ_a = beta * tanh(gate/beta); y = situ_a * sigmoid(gate) * up'
 // gate, up, y are always LocalTensor<float> regardless of IO dtype T.
 template <typename T>
 __aicore__ inline void SituGluBase<T>::SituCore(LocalTensor<float> gate, LocalTensor<float> up, LocalTensor<float> tmp1,
                                                 LocalTensor<float> tmp2, LocalTensor<float> y, int64_t n)
 {
+    LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
     // situ_a = beta * tanh(gate/beta) * sigmoid(gate)
-    Muls(tmp1, gate, 1.0f / beta_, n);
-    PipeBarrier<PIPE_V>();
-    Tanh(tmp1, tmp1, n);
-    PipeBarrier<PIPE_V>();
-    Muls(tmp1, tmp1, beta_, n);
-    PipeBarrier<PIPE_V>();
+    TanhScale(tmp1, gate, beta_, tmp2, mask, n);
 
     Sigmoid(tmp2, gate, n);
     PipeBarrier<PIPE_V>();
@@ -276,12 +325,7 @@ __aicore__ inline void SituGluBase<T>::SituCore(LocalTensor<float> gate, LocalTe
     PipeBarrier<PIPE_V>();
 
     if (linearBeta_ > 0.0f) {
-        Muls(tmp1, up, 1.0f / linearBeta_, n);
-        PipeBarrier<PIPE_V>();
-        Tanh(tmp1, tmp1, n);
-        PipeBarrier<PIPE_V>();
-        Muls(tmp1, tmp1, linearBeta_, n);
-        PipeBarrier<PIPE_V>();
+        TanhScale(tmp1, up, linearBeta_, tmp2, mask, n);
         Mul(y, y, tmp1, n);
         PipeBarrier<PIPE_V>();
     } else {
