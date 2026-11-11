@@ -48,8 +48,7 @@ static graphStatus InferDataType4HardSwishGradV2(gert::InferDataTypeContext* con
 
     auto input_dtype = context->GetInputDataType(IDX_0);
     auto self_dtype = context->GetInputDataType(1);
-    OP_CHECK_IF(input_dtype != self_dtype,
-                OP_LOGE(context->GetNodeName(), "The dtype of self must match gradOutput."),
+    OP_CHECK_IF(input_dtype != self_dtype, OP_LOGE(context->GetNodeName(), "The dtype of self must match gradOutput."),
                 return ge::GRAPH_FAILED);
 
     context->SetOutputDataType(IDX_0, input_dtype);
