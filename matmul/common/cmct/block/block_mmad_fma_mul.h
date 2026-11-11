@@ -23,7 +23,7 @@
  *        计算体保守化, 破坏MTE2/V流水, 性能显著劣化);
  *        地址计算AddrReg硬件化: B/A装载走(base, AddrReg)双段寻址, VAG装入步长后由VLOOP硬件
  *        每迭代自动增量游标, k循环体内全VF指令、零scalar地址算术;
- *        B/C的UB行宽即baseN(编译期FMA_BLOCK_N=128或FmaVfWide的NS*64), 全掩码, 地址由指针偏移计算
+ *        B/C的UB行距即baseN(编译期FMA_BLOCK_N=128或宽路径FMA_BASE_N_WIDE=256), 全掩码, 地址由指针偏移计算
  */
 
 #pragma once
@@ -416,7 +416,8 @@ public:
         }
     }
 
-    // 宽n路径计算体(baseN=256): MR=4行 x NS个64宽子块寄存器分块, 行宽NS*64(编译期);
+    // 宽n路径计算体(baseN=256): MR=4行 x NS个64宽子块寄存器分块, B/C的UB行距恒为FMA_BASE_N_WIDE
+    // (与CopyInB写入/BiasFillVfWide预填充/CopyOut读出的tile布局一致, NS=4时行宽恰满baseN);
     // 每 k 步 NS条B装载 + 4条A广播装载 + 4*NS条MulAddDst, n子块共享A广播, 装载/FMA = 1/NS+1/MR,
     // 寄存器 = 4*NS+4+NS(NS=4时24个, 低于regbase干净预算25, (MR=8,NR=2)的27个已轻微溢出);
     // 动态nSub裁剪: NS为编译期模板参数由Process标量流switch分发(nSub=ceil(tailN/64)),
@@ -430,7 +431,9 @@ public:
     {
         const uint32_t aMStride = TRANS_A ? 1U : static_cast<uint32_t>(aStride);
         const uint32_t aKStride = TRANS_A ? static_cast<uint32_t>(aStride) : 1U;
-        constexpr uint32_t rowWidth = NS * FMA_SUB_N;
+        // UB行距恒为baseN(FMA_BASE_N_WIDE): 与CopyInB写入/BiasFillVfWide预填充/CopyOut读出的B/C tile布局一致;
+        // NS仅裁剪每k步发射的64宽子块数(nSub=ceil(tailN/64)), [tailN,baseN)垃圾列/垃圾段不被读(B)或不被写出(C)
+        constexpr uint32_t rowStride = FMA_BASE_N_WIDE;
         AscendC::Reg::RegTensor<float> regA[FMA_MR_WIDE];
         AscendC::Reg::RegTensor<float> regB[NS];
         AscendC::Reg::RegTensor<float> regC[FMA_MR_WIDE][NS];
@@ -439,17 +442,17 @@ public:
         // m方向4行一组, 尾部不足4行由后续逐行循环处理
         uint16_t mIdx = 0;
         for (; mIdx + FMA_MR_WIDE <= mNum; mIdx += FMA_MR_WIDE) {
-            __ubuf__ float* cBase = cubPtr + mIdx * rowWidth;
+            __ubuf__ float* cBase = cubPtr + mIdx * rowStride;
 #pragma unroll
             for (uint32_t idx = 0; idx < FMA_MR_WIDE * NS; ++idx) {
                 const uint32_t r = idx / NS;
                 const uint32_t nb = idx % NS;
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    regC[r][nb], cBase + r * rowWidth + nb * FMA_SUB_N);
+                    regC[r][nb], cBase + r * rowStride + nb * FMA_SUB_N);
             }
             __ubuf__ float* aRowBase = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
             for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
-                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, rowWidth);
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, rowStride);
                 AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, aKStride);
 #pragma unroll
                 for (uint32_t nb = 0; nb < NS; ++nb) {
@@ -472,19 +475,19 @@ public:
             for (uint32_t idx = 0; idx < FMA_MR_WIDE * NS; ++idx) {
                 const uint32_t r = idx / NS;
                 const uint32_t nb = idx % NS;
-                AscendC::Reg::StoreAlign<float>(cBase + r * rowWidth + nb * FMA_SUB_N, regC[r][nb], pregAll);
+                AscendC::Reg::StoreAlign<float>(cBase + r * rowStride + nb * FMA_SUB_N, regC[r][nb], pregAll);
             }
         }
         // m方向尾部不足4行, 逐行计算(所有k组统一UB装载路径)
         for (; mIdx < mNum; ++mIdx) {
-            __ubuf__ float* cRow = cubPtr + mIdx * rowWidth;
+            __ubuf__ float* cRow = cubPtr + mIdx * rowStride;
 #pragma unroll
             for (uint32_t nb = 0; nb < NS; ++nb) {
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regC[0][nb], cRow + nb * FMA_SUB_N);
             }
             __ubuf__ float* aRow = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
             for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
-                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, rowWidth);
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, rowStride);
                 AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, aKStride);
 #pragma unroll
                 for (uint32_t nb = 0; nb < NS; ++nb) {
