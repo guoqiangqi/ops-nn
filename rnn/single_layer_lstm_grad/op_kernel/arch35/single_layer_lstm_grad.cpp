@@ -98,7 +98,7 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
         replay.Init(GetUserWorkspace(workspace), tilingData->timeStep, tilingData->batch, tilingData->inputSize,
                     tilingData->hiddenSize, tilingData->privateBiasComponents, tilingData->direction,
                     tilingData->gateOrder, &pipe);
-        replay.Prepare(x, w, b, init_h, init_c, dy, dh, dc);
+        replay.Prepare(x, w, b, init_h, init_c, dy, dh, dc, i, j, f, o, tanhct, c, h);
         x = replay.At(replay.layout.x);
         w = replay.At(replay.layout.w);
         b = replay.At(replay.layout.bias);
