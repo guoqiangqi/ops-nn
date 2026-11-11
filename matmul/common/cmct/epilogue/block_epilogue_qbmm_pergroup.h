@@ -11,11 +11,11 @@
 /* !
  * \file block_epilogue_qbmm_pergroup.h
  * \brief Direct-UB group consumption, FP32 reduction and FP16 bias/output for X2 per-group.
- * UbDequant=true is the FP32-scale route: group slots hold raw INT32 results, each group pair's
- * scale rows are copied GM->UB on the AIV, and dequantization is a register-fused
- * Cast(INT32->FP32) + per-column scale Mul + FP32 accumulation in one UB traversal per pair,
- * mirroring the FIXPIPE route's slot budget. The default route consumes FixPipe-dequantized
- * FP16 slots.
+ * UbDequant=true is the FP32-scale route: the group slots hold verbatim INT32 results (FixPipe
+ * NoQuant with the pertile template params, baseN capped at 128 so a single ND suffices), each
+ * group pair's scale rows are copied GM->UB on the AIV, and the AIV casts to FP32, applies the
+ * per-column scale and accumulates in FP32. The default route consumes FixPipe-dequantized
+ * FP16 slots directly.
  */
 #pragma once
 
@@ -34,6 +34,8 @@ struct X2PerGroupResultType<false> {
 };
 template <>
 struct X2PerGroupResultType<true> {
+    // Verbatim INT32 slots: FixPipe NoQuant (pertile template params on the Cube side); the AIV
+    // casts to FP32 and applies the per-group FP32 scale.
     using Type = int32_t;
 };
 
@@ -221,22 +223,19 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
     }
-
     // One UbDequant group: Cast(INT32->FP32), multiply the per-column FP32 scale, then accumulate.
-    // Plain vector API (no register VF): the two VF attempts lost precision on every shape, so
-    // this restores the verified first-version computation while keeping the fused 2-slot layout.
     template <class TileParams>
     __aicore__ inline void DequantGroup(uint8_t slot, uint64_t scaleRow, bool firstOfTile,
                                         const AscendC::LocalTensor<float>& castTmp, const TileParams& tile)
     {
         const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
         if (firstOfTile) {
-            AscendC::Cast<float, ResultDType>(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+            AscendC::Cast<float, int32_t>(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
             AscendC::PipeBarrier<PIPE_V>();
             MulByScaleRow(accumulation_, scaleRow, tile);
             return;
         }
-        AscendC::Cast<float, ResultDType>(castTmp, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+        AscendC::Cast<float, int32_t>(castTmp, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
         AscendC::PipeBarrier<PIPE_V>();
         MulByScaleRow(castTmp, scaleRow, tile);
         AscendC::Add(accumulation_, accumulation_, castTmp, count);

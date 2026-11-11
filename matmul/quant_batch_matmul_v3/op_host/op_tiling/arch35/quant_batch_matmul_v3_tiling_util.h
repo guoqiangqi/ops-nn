@@ -87,9 +87,10 @@ public:
     static constexpr uint64_t MAX_GROUP_SIZE = 0xFFFFUL;
     static constexpr uint64_t ACC_BYTES = sizeof(float);
     static constexpr uint64_t UB_BYTES_PER_ELEMENT = 2UL * sizeof(uint16_t) + 2UL * sizeof(float);
-    // FP32-scale route: two INT32 group slots + FP32 accumulator; the register-fused AIV dequant
-    // keeps the same 14 B/elem total (with the FP16 output) as the FIXPIPE route.
-    static constexpr uint64_t UB_BYTES_PER_ELEMENT_UBDEQUANT = 2UL * sizeof(uint32_t) + sizeof(float);
+    // FP32-scale route: verbatim INT32 slots (+2 B each over the FIXPIPE half slots) plus the
+    // staged FP32 scale rows below.
+    // NoQuant's single ND width is one UB bank row; cap the tile so one Fixpipe call suffices.
+    static constexpr uint64_t MAX_BASE_N_UBDEQUANT = 128UL;
     // Two staged FP32 scale rows on the AIV (one per pair-reduction group slot).
     static constexpr uint64_t SCALE_FP32_UB_ROWS = 2UL;
     // Register lane block in FP32 elements (GetVecLen is 256B); each staged scale row is padded

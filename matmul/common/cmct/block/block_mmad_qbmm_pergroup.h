@@ -11,9 +11,10 @@
 /* !
  * \file block_mmad_qbmm_pergroup.h
  * \brief Shared per-group Cube pipeline with INT8/INT4 weight policies.
- * UbDequant=true selects the FP32-scale route: L0C int32 results are copied verbatim to UB
- * (FixPipe NoQuant, no scale operand) and the paired AIV dequantizes with the FP32 scale;
- * the default route dequantizes in FixPipe with a uint64 scale (VDEQF16).
+ * UbDequant=true selects the FP32-scale route: FixPipe copies L0C INT32 verbatim to UB via
+ * NoQuant (pertile template params: dualDstCtl=1 with the ndNum/srcNdStride/dstNdStride triple;
+ * host caps baseN at 128 so a single ND suffices) and the paired AIV applies the per-group
+ * FP32 scale; the default route dequantizes in FixPipe with a uint64 scale (VDEQF16).
  */
 #pragma once
 
@@ -204,7 +205,7 @@ public:
     }
 
     // The result tensor type follows the route: half for the FixPipe VDEQF16 dequant, int32 for
-    // the UbDequant copy; the mismatch would fail to compile at the Fixpipe call below.
+    // the UbDequant verbatim copy; the mismatch would fail to compile at the Fixpipe call below.
     template <class ResultTensor>
     __aicore__ inline void FixGroupResult(const TileParams& tile, uint64_t groupIndex, const ResultTensor& groupOutput)
     {
@@ -851,9 +852,15 @@ private:
         params.unitFlag = l0cBufferCount_ == DOUBLE_BUFFER ? 0U : Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
         if constexpr (UbDequant) {
-            // Keep the L0C int32 verbatim in UB; the paired AIV casts and applies the FP32 scale.
+            // Verbatim INT32 copy. NoQuant to UB follows the pertile template: dualDstCtl=1 with
+            // the ndNum/srcNdStride/dstNdStride triple selects the row-major ND layout, and the
+            // host caps baseN at 128 so a single ND (nSize = dstStride) always suffices.
             params.quantPre = QuantMode_t::NoQuant;
-            AscendC::Fixpipe<int32_t, int32_t, AscendC::Impl::CFG_ROW_MAJOR_UB>(groupOutput, GetC1(cBufferId), params);
+            params.dualDstCtl = 1;
+            params.params.ndNum = 1;
+            params.params.srcNdStride = params.srcStride * (params.nSize / BLOCK_CUBE);
+            params.params.dstNdStride = tile.actualM * params.dstStride;
+            AscendC::Fixpipe<int32_t, int32_t, ROW_MAJOR_UB>(groupOutput, GetC1(cBufferId), params);
         } else {
             params.quantPre = QuantMode_t::VDEQF16;
             AscendC::Fixpipe<half, int32_t, ROW_MAJOR_UB>(groupOutput, GetC1(cBufferId),
