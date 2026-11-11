@@ -20,6 +20,8 @@
  * gradients、outputs 和 y 的 shape 必须完全一致。
  */
 
+#include <string>
+
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -57,6 +59,16 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     return ge::GRAPH_SUCCESS;
 }
 
+static bool CheckRank(gert::TilingContext* context, const gert::Shape& shape, const char* tensorName)
+{
+    OP_CHECK_IF(
+        shape.GetDimNum() > MAX_SUPPORTED_RANK,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), tensorName, std::to_string(shape.GetDimNum()),
+                                                 "The rank must be in [0, " + std::to_string(MAX_SUPPORTED_RANK) + "]"),
+        return false);
+    return true;
+}
+
 // 获取并校验 shape、dtype 信息
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalElements, ge::DataType* dataType)
 {
@@ -72,12 +84,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, outputY);
     auto yShape = outputY->GetStorageShape();
 
-    OP_CHECK_IF(gradShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "gradients rank must be in [0, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(outShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "outputs rank must be in [0, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(yShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "y rank must be in [0, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
+    if (!CheckRank(context, gradShape, "gradients") || !CheckRank(context, outShape, "outputs") ||
+        !CheckRank(context, yShape, "y")) {
+        return ge::GRAPH_FAILED;
+    }
 
     OP_CHECK_IF(gradShape != outShape || gradShape != yShape,
                 OP_LOGE(context, "gradients, outputs and y must have the same shape"), return ge::GRAPH_FAILED);

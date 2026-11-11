@@ -197,9 +197,12 @@ TEST(SeluGradTilingTest, ShapeSizeOverflowFails)
 
 TEST(SeluGradTilingTest, RankLargerThanEightFails)
 {
+    const gert::StorageShape validShape({1}, {1});
     const gert::StorageShape gradientsShape({1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1});
     const gert::StorageShape outputsShape({1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1});
     const gert::StorageShape yShape({1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1});
 
     ExpectTilingStatus(gradientsShape, outputsShape, yShape, ge::GRAPH_FAILED);
+    ExpectTilingStatus(validShape, outputsShape, validShape, ge::GRAPH_FAILED);
+    ExpectTilingStatus(validShape, validShape, yShape, ge::GRAPH_FAILED);
 }
