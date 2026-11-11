@@ -163,44 +163,94 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
         AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32, vregAcc2,
                                                                       maskAll);
     } else {
-    for (uint16_t i = 0; i < vfLoopNum; i++) {
-        mask = AscendC::Reg::UpdateMask<float>(count);
-
-        if constexpr (IsSameType<T, float>::value) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xAddr + i * vectorLength);
-        } else if constexpr (IsSameType<T, half>::value) {
-            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xAddr + i * vectorLength);
-            AscendC::Reg::Cast<float, half, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
-                vregFloatX, vregX, mask);
-        } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xAddr + i * vectorLength);
-            AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                vregFloatX, vregX, mask);
-        }
-
-        if constexpr (ComputeMax) {
-            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
-            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                           vregFloatAbsT, mask);
-        }
-        if constexpr (WriteY) {
-            AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
-
-            if constexpr (IsSameType<U, hifloat8_t>::value) {
-                AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                    vregY, vregFloatY, mask);
-                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY, mask);
-            } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-                AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
-                    vregY, vregFloatY, mask);
-                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY, mask);
-            } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
-                AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
-                    vregY, vregFloatY, mask);
-                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY, mask);
+        // S4-1: maskFull hoisted out of the loop — the per-iteration
+        // UpdateMask(count) is loop-invariant for every full block (count >=
+        // vectorLength there), only the tail block needs an exact mask. This
+        // loop is the per-tile body of the static single pass and the dynamic
+        // pass2 for every dtype.
+        const uint16_t fullLoops = static_cast<uint16_t>(dataCount / vectorLength);
+        uint32_t tailCount = dataCount % vectorLength;
+        uint32_t fullCount = vectorLength;
+        AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
+        for (uint16_t i = 0; i < fullLoops; ++i) {
+            if constexpr (IsSameType<T, float>::value) {
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xAddr + i * vectorLength);
+            } else if constexpr (IsSameType<T, half>::value) {
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xAddr + i * vectorLength);
+                AscendC::Reg::Cast<float, half, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
+                    vregFloatX, vregX, maskFull);
+            } else {
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
+                                                                                             xAddr + i * vectorLength);
+                AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                    vregFloatX, vregX, maskFull);
+            }
+            if constexpr (ComputeMax) {
+                AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                               vregFloatAbsT, maskFull);
+            }
+            if constexpr (WriteY) {
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                if constexpr (IsSameType<U, hifloat8_t>::value) {
+                    AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                               maskFull);
+                } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                    AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                               maskFull);
+                } else {
+                    AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                        vregY, vregFloatY, maskFull);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                               maskFull);
+                }
             }
         }
-    }
+        if (tailCount != 0) {
+            mask = AscendC::Reg::UpdateMask<float>(tailCount);
+            if constexpr (IsSameType<T, float>::value) {
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    vregFloatX, xAddr + fullLoops * vectorLength);
+            } else if constexpr (IsSameType<T, half>::value) {
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX, xAddr + fullLoops * vectorLength);
+                AscendC::Reg::Cast<float, half, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
+                    vregFloatX, vregX, mask);
+            } else {
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX, xAddr + fullLoops * vectorLength);
+                AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                    vregFloatX, vregX, mask);
+            }
+            if constexpr (ComputeMax) {
+                AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                               vregFloatAbsT, mask);
+            }
+            if constexpr (WriteY) {
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
+                if constexpr (IsSameType<U, hifloat8_t>::value) {
+                    AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                        vregY, vregFloatY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + fullLoops * vectorLength,
+                                                                               vregY, mask);
+                } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                    AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                        vregY, vregFloatY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + fullLoops * vectorLength,
+                                                                               vregY, mask);
+                } else {
+                    AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                        vregY, vregFloatY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + fullLoops * vectorLength,
+                                                                               vregY, mask);
+                }
+            }
+        }
     } // else (non-N3 path)
 
     if constexpr (ComputeMax) {

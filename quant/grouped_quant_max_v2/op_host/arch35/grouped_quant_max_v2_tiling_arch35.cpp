@@ -372,7 +372,18 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
                             ALIGN_BYTES;
     int64_t maxSize = ((numGroupsLocal * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t groupStride = ((numGroupsLocal + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM) * FLOAT_ALIGN_ELEM;
-    int64_t groupMaxSize = coreNum_ * groupStride * BYTES_OF_TMP_AMAX_TYPE + VREG_BYTES;
+    // S4-2: mirror the kernel's merge-queue sizing — only the STATIC group
+    // base has the hierarchical merge (numGroups >= 64 on a multi-8-core
+    // part, at most ceil(cores/8) rows copied); the dynamic bases still copy
+    // the full [cores][groupStride] matrix in MergeScale, so they keep the
+    // full budget. Total core count used conservatively.
+    constexpr int64_t MERGE_SLAB_COUNT_HOST = 8;
+    constexpr int64_t MERGE_SLAB_MIN_GROUPS_HOST = 64;
+    const bool mergeHierarchicalHost =
+        hasScale_ && numGroupsLocal >= MERGE_SLAB_MIN_GROUPS_HOST && coreNum_ > MERGE_SLAB_COUNT_HOST;
+    const int64_t mergeRows =
+        mergeHierarchicalHost ? (coreNum_ + MERGE_SLAB_COUNT_HOST - 1) / MERGE_SLAB_COUNT_HOST : coreNum_;
+    int64_t groupMaxSize = mergeRows * groupStride * BYTES_OF_TMP_AMAX_TYPE + VREG_BYTES;
     int64_t amaxSize = ((numGroupsLocal * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
