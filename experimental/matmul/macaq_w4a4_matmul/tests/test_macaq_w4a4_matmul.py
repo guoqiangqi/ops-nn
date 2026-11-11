@@ -99,6 +99,21 @@ def check_input_contract():
     expect_rejection(op, args, {2: b.flatten()}, "b_nibbles must hold")
     expect_rejection(op, args, {1: d.reshape(1, k)}, "d must be bfloat16")
     expect_rejection(op, args, {4: out.float()}, "must be bfloat16")
+    # Distinct data pointers can still overlap through offset views of one storage.
+    for index, tensor in enumerate(args[:-1]):
+        input_bytes = tensor.numel() * tensor.element_size()
+        output_bytes = out.numel() * out.element_size()
+        storage = torch.empty(
+            max(input_bytes, output_bytes + 2), dtype=torch.uint8
+        ).npu()
+        shared_input = storage[:input_bytes].view(tensor.dtype).reshape(tensor.shape)
+        shared_output = storage[2 : output_bytes + 2].view(out.dtype).reshape(out.shape)
+        expect_rejection(
+            op,
+            args,
+            {index: shared_input, len(args) - 1: shared_output},
+            "out must not share storage",
+        )
     logging.info("macaq_w4a4_matmul input contract PASSED")
 
 

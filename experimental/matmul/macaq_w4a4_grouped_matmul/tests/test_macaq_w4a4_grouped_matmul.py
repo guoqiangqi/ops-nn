@@ -130,6 +130,28 @@ def check_input_contract():
     expect_rejection(op, args, {4: routes.cpu()}, "all tensors must be on the NPU")
     expect_rejection(op, args, {4: routes.long()}, "int32 entries")
     expect_rejection(op, args, {1: d[:0]}, "at least one expert")
+    # Distinct data pointers can still overlap through offset views of one storage.
+    for index, tensor in enumerate(args[:-1]):
+        input_bytes = tensor.numel() * tensor.element_size()
+        output_bytes = out.numel() * out.element_size()
+        storage = torch.empty(
+            max(input_bytes, output_bytes + 2), dtype=torch.uint8
+        ).npu()
+        shared_input = storage[:input_bytes].view(tensor.dtype).reshape(tensor.shape)
+        shared_output = storage[2 : output_bytes + 2].view(out.dtype).reshape(out.shape)
+        expect_rejection(
+            op,
+            args,
+            {index: shared_input, len(args) - 1: shared_output},
+            "out must not share storage",
+        )
+    for invalid_k in (0, -1, (1 << 32) + k, k - (1 << 32)):
+        expect_rejection(
+            torch.ops.ascend_ops_nn.macaq_w4a4_grouped_align,
+            (invalid_k,),
+            {},
+            "K must fit a positive uint32",
+        )
     logging.info("macaq_w4a4_grouped_matmul input contract PASSED")
 
 

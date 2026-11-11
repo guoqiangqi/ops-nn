@@ -97,6 +97,9 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
                     out.is_contiguous(),
                 "macaq_w4a4_matmul: every tensor must be contiguous; the kernel reads a flat run.");
 
+    TORCH_CHECK(!out.is_alias_of(x) && !out.is_alias_of(d) && !out.is_alias_of(bNibbles) && !out.is_alias_of(bScales),
+                "macaq_w4a4_matmul: out must not share storage with any input.");
+
     const int64_t m = x.size(0);
     const int64_t k = x.size(1);
     const int64_t n = out.size(1);
@@ -136,8 +139,7 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
     // built and about to run fine. MACAQ_SHAPES is the same table the kernel folds over.
     bool shapeSupported = false;
     for (unsigned i = 0; i < MacaqCommon::MACAQ_SHAPE_COUNT; ++i) {
-        if (MacaqCommon::MACAQ_SHAPES[i].k == static_cast<unsigned>(k) &&
-            MacaqCommon::MACAQ_SHAPES[i].n == static_cast<unsigned>(n)) {
+        if (MacaqCommon::MACAQ_SHAPES[i].k == k && MacaqCommon::MACAQ_SHAPES[i].n == n) {
             shapeSupported = true;
             break;
         }

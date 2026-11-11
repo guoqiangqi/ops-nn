@@ -4,7 +4,29 @@
 
 本算子实现融合的 MACAQ W4A4 矩阵乘：`y = ((x · D) @ H) @ W`。其中 `D` 为按输入通道标定的对角阵，`H` 为 block-32 Sylvester 哈达玛矩阵，`W` 为 MXFP4 权重。单次下发内，vector 核对一个行 slab 依次完成 `x·D`、哈达玛旋转与 MXFP4 量化，cube 核在其后对同一 slab 做 MXFP4 矩阵乘，量化后的激活和共享 scale 暂存在设备侧 GM workspace，由 cube 核加载，激活处理与矩阵乘之间无需额外 kernel 下发。
 
-本算子以「生态最简算子」方式交付，通过 `torch.ops.ascend_ops_nn.macaq_w4a4_matmul` 调用。kernel 计算逻辑取自经过硅上验证的 pto-ISA 参考实现（MACAQ A5 参考实现 `ascend/macaq_a5/{fused_w4a4_a5.cpp, hadamard_mxfp4_b32_a5.cpp}`）；`K`、`N` 为编译期常量（L1 slab 宽度、fp4 列切分与 scale 布局均由其推导），故按支持的 (K, N) 逐一实例化并在运行时分派。pto ISA 头文件随 CANN 软件包发布。
+本算子以「生态最简算子」方式交付，通过 `torch.ops.ascend_ops_nn.macaq_w4a4_matmul` 调用。kernel 计算逻辑取自经过硅上验证的 pto-ISA 参考实现；`K`、`N` 为编译期常量（L1 slab 宽度、fp4 列切分与 scale 布局均由其推导），故按支持的 (K, N) 逐一实例化并在运行时分派。pto ISA 头文件随 CANN 软件包发布。
+
+## 与官方 MACaQ 的关系
+
+本算子实现 MACaQ W4A4 的推理计算部分，离线标定由
+[官方标定器](https://github.com/huawei-csl/MACaQ/blob/ec949c229578193f1074943c0ac6a824774ee48b/quantize/macaq_mxfp4.py) 完成。
+对于原始线性层权重 `W0`，标定器对 `(W0 / D) @ H` 进行基于 Hessian 的
+指数选择和量化码精修；算子输入必须使用同一层最终的 `pre_scale`、
+`W_packed` 和 `W_scales`，不能直接传入原始权重的普通 MXFP4 量化结果。
+使用 `had_block=32`；缺省 `pre_scale` 时传入全 1 的 D。
+将有填充的 scales 裁剪为 `(N,K/32)`，以 uint8 读取 E8M0 字节并转为连续张量；
+分组版本按 expert 堆叠。低 nibble 对应偶数 K，高 nibble 对应奇数 K，
+E8M0 的偏置为 127。无需额外输出缩放，bias 由调用方另外相加。
+
+与[官方 Triton 路径](https://github.com/huawei-csl/MACaQ/blob/ec949c229578193f1074943c0ac6a824774ee48b/quantize/macaq_vllm_mxfp4_dense.py) 的数学变换相同，
+但不保证逐位一致：本实现先将归一化折叠进 D，每级蝶形运算舍入到 BF16，
+FP4 使用 ties-to-even；官方融合 GPU 路径先乘原始 D，BF16 Hadamard 矩阵乘
+以 FP32 累加，再转 BF16，FP4 中点的幅值向上舍入。
+官方量化器还将块最大幅值下限设为 `1e-20`，本实现则限制 BF16 指数。
+因此极小值、中点和量化边界附近的结果可能不同。测试参考实现遵循本算子的
+Ascend 数值约定；完整模型精度需要使用匹配的标定 checkpoint 验证。
+
+`out` 不得与任何输入共享 storage，包括具有不同起始偏移的 view；host 在下发前拒绝此类调用。
 
 ## 支持的 AI 处理器
 

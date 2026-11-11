@@ -74,6 +74,7 @@ int64_t PickSlabRows(int64_t m, int64_t tile)
 int64_t MacaqW4a4GroupedAlignImpl(int64_t k)
 {
 #if MACAQ_W4A4_GROUPED_AVAILABLE
+    TORCH_CHECK(k > 0 && k <= UINT32_MAX, "macaq_w4a4_grouped_matmul: K must fit a positive uint32.");
     const int64_t align = static_cast<int64_t>(Entry::GroupAlign(static_cast<uint32_t>(k)));
     TORCH_CHECK(align > 0, "macaq_w4a4_grouped_matmul: no kernel is built for K=", k,
                 "; see common/macaq/macaq_shapes.hpp for the supported pairs.");
@@ -107,6 +108,10 @@ int64_t MacaqW4a4GroupedMatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Te
                     expertOfRow.is_contiguous() && out.is_contiguous(),
                 "macaq_w4a4_grouped_matmul: every tensor must be contiguous.");
 
+    TORCH_CHECK(!out.is_alias_of(x) && !out.is_alias_of(d) && !out.is_alias_of(bNibbles) && !out.is_alias_of(bScales) &&
+                    !out.is_alias_of(expertOfRow),
+                "macaq_w4a4_grouped_matmul: out must not share storage with any input.");
+
     const int64_t m = x.size(0);
     const int64_t k = x.size(1);
     const int64_t n = out.size(1);
@@ -127,8 +132,7 @@ int64_t MacaqW4a4GroupedMatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Te
 
     bool shapeSupported = false;
     for (unsigned i = 0; i < MacaqCommon::MACAQ_SHAPE_COUNT; ++i) {
-        if (MacaqCommon::MACAQ_SHAPES[i].k == static_cast<unsigned>(k) &&
-            MacaqCommon::MACAQ_SHAPES[i].n == static_cast<unsigned>(n)) {
+        if (MacaqCommon::MACAQ_SHAPES[i].k == k && MacaqCommon::MACAQ_SHAPES[i].n == n) {
             shapeSupported = true;
             break;
         }

@@ -14,6 +14,28 @@ MACAQ 把每个专家的 `gate_up_proj` 与 `down_proj` 量化为两个完全独
 算子的超集：逐 tile 的专家查表与 D 重载即使只有一个专家也要付出代价，用一个二进制同时
 服务两者会让每一个稠密层都为 MoE 买单。
 
+## 与官方 MACaQ 的关系
+
+本算子实现 MACaQ W4A4 的推理计算部分，离线标定由
+[官方标定器](https://github.com/huawei-csl/MACaQ/blob/ec949c229578193f1074943c0ac6a824774ee48b/quantize/macaq_mxfp4.py) 完成。
+对于原始线性层权重 `W0`，标定器对 `(W0 / D) @ H` 进行基于 Hessian 的
+指数选择和量化码精修；算子输入必须使用同一层最终的 `pre_scale`、
+`W_packed` 和 `W_scales`，不能直接传入原始权重的普通 MXFP4 量化结果。
+使用 `had_block=32`；缺省 `pre_scale` 时传入全 1 的 D。
+将有填充的 scales 裁剪为 `(N,K/32)`，以 uint8 读取 E8M0 字节并转为连续张量；
+分组版本按 expert 堆叠。低 nibble 对应偶数 K，高 nibble 对应奇数 K，
+E8M0 的偏置为 127。无需额外输出缩放，bias 由调用方另外相加。
+
+与[官方 Triton 路径](https://github.com/huawei-csl/MACaQ/blob/ec949c229578193f1074943c0ac6a824774ee48b/quantize/macaq_vllm_mxfp4_dense.py) 的数学变换相同，
+但不保证逐位一致：本实现先将归一化折叠进 D，每级蝶形运算舍入到 BF16，
+FP4 使用 ties-to-even；官方融合 GPU 路径先乘原始 D，BF16 Hadamard 矩阵乘
+以 FP32 累加，再转 BF16，FP4 中点的幅值向上舍入。
+官方量化器还将块最大幅值下限设为 `1e-20`，本实现则限制 BF16 指数。
+因此极小值、中点和量化边界附近的结果可能不同。测试参考实现遵循本算子的
+Ascend 数值约定；完整模型精度需要使用匹配的标定 checkpoint 验证。
+
+`out` 不得与任何输入共享 storage，包括具有不同起始偏移的 view；host 在下发前拒绝此类调用。
+
 ## 支持的 AI 处理器
 
 | 产品 | 是否支持 |

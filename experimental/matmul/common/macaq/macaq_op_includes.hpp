@@ -12,6 +12,7 @@
 #define MACAQ_COMMON_OP_INCLUDES_HPP
 
 #include <cmath>
+#include <cstdint>
 
 #include <ATen/Operators.h>
 #include <torch/all.h>
