@@ -65,8 +65,10 @@ __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubu
 template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
-                                              uint32_t vectorLength)
+                                              uint32_t unusedVectorLength)
 {
+    // 寄存器宽度由架构在编译期确定，消除VF长度参数参与的控制计算。
+    constexpr uint32_t vectorLength = platform::GetVRegSize() / sizeof(float);
     uint16_t vfLoopNum = (dataCount + vectorLength - 1) / vectorLength;
 
     AscendC::Reg::RegTensor<T> vregX;
