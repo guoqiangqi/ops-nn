@@ -86,8 +86,11 @@ private:
     __aicore__ inline void CopyOutSoftmaxTile(const LocalTensor<float>& ub, int64_t rowBase, int64_t vOff,
                                               int64_t aRows, int64_t vCur);
     // 小V快路（vLen<=FUSED_CE_MAX_SUM_SMALL_V_MAX）：多行打包成平坦向量，
-    // max/inv按Gather(l/V)展开，vocab与softmax均按整块平坦搬运
-    __aicore__ inline void ProcessRowTileSmallV(int64_t rowBase, int64_t aRows);
+    // max/inv按Gather(l/V)展开，vocab与softmax均按整块平坦搬运；
+    // 循环按"预取下一块输入→再等本块输出"排布，使MTE与VEC跨tile重叠
+    __aicore__ inline void ProcessFullSmallV();
+    __aicore__ inline void PrefetchSmallVTile(int64_t tileIdx);
+    __aicore__ inline int64_t SmallVTileRows(int64_t tileIdx);
     __aicore__ inline void ComputeLossInvSumLoop(const LocalTensor<float>& sumExpUb,
                                                  const LocalTensor<float>& predictedUb,
                                                  const LocalTensor<float>& lossUb,
@@ -168,15 +171,16 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Init
         softmaxGm_.SetGlobalBuffer((__gm__ float*)softmaxLogits);
         smallV_ = tl_->vLen > 0 && tl_->vLen <= FUSED_CE_MAX_SUM_SMALL_V_MAX;
         if (smallV_) {
-            // tile按VL对齐预留，保证尾块向量访存的越界读/零写在已分配区内
+            // tile按VL对齐预留，保证尾块向量访存的越界读/零写在已分配区内；
+            // max/sum/pred/loss四个行向量队列深2，支撑跨tile预取流水
             int64_t tileElems = ops::CeilDiv(tl_->aPerLoop * tl_->vLen, static_cast<int64_t>(VL_FP32)) * VL_FP32;
             int64_t rowPad = ops::CeilDiv(tl_->aPerLoop, static_cast<int64_t>(VL_FP32)) * VL_FP32;
             pipe_->InitBuffer(vocabQue_, 2, tileElems * sizeof(T));
             pipe_->InitBuffer(softmaxQue_, 2, tileElems * sizeof(float));
-            pipe_->InitBuffer(logitsMaxQue_, 1, rowPad * sizeof(float));
-            pipe_->InitBuffer(sumExpScalarQue_, 1, rowPad * sizeof(float));
-            pipe_->InitBuffer(predictedScalarQue_, 1, rowPad * sizeof(float));
-            pipe_->InitBuffer(lossScalarQue_, 1, rowPad * sizeof(float));
+            pipe_->InitBuffer(logitsMaxQue_, 2, rowPad * sizeof(float));
+            pipe_->InitBuffer(sumExpScalarQue_, 2, rowPad * sizeof(float));
+            pipe_->InitBuffer(predictedScalarQue_, 2, rowPad * sizeof(float));
+            pipe_->InitBuffer(lossScalarQue_, 2, rowPad * sizeof(float));
             pipe_->InitBuffer(invSumBuf_, rowPad * sizeof(float));
             pipe_->InitBuffer(vocabFp32Buf_, tileElems * sizeof(float));
         } else {
@@ -202,6 +206,10 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Proc
         return;
     }
     if constexpr (fullPath) {
+        if (smallV_) {
+            ProcessFullSmallV();
+            return;
+        }
         ProcessFull();
     } else {
         ProcessMemory();
@@ -211,16 +219,102 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Proc
 template <typename T, bool fullPath>
 __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::ProcessFull()
 {
-    int64_t rowsPerLoop = smallV_ ? tl_->aPerLoop : A_PER_LOOP;
-    int64_t aLoops = ops::CeilDiv(myRows_, rowsPerLoop);
+    int64_t aLoops = ops::CeilDiv(myRows_, A_PER_LOOP);
     for (int64_t i = 0; i < aLoops; i++) {
-        int64_t rowBase = rowStart_ + i * rowsPerLoop;
-        int64_t aRows = (i == aLoops - 1) ? (myRows_ - i * rowsPerLoop) : rowsPerLoop;
-        if (smallV_) {
-            ProcessRowTileSmallV(rowBase, aRows);
+        int64_t rowBase = rowStart_ + i * A_PER_LOOP;
+        int64_t aRows = (i == aLoops - 1) ? (myRows_ - i * A_PER_LOOP) : A_PER_LOOP;
+        ProcessRowTile(rowBase, aRows);
+    }
+}
+
+// 小V快路的tile行数（尾块不足aPerLoop）
+template <typename T, bool fullPath>
+__aicore__ inline int64_t FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::SmallVTileRows(int64_t tileIdx)
+{
+    int64_t rows = myRows_ - tileIdx * tl_->aPerLoop;
+    return rows < tl_->aPerLoop ? rows : tl_->aPerLoop;
+}
+
+// 下发tileIdx块的全部搬入（3个标量行向量 + vocab整块平坦拷贝），仅入队不等待
+template <typename T, bool fullPath>
+__aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::PrefetchSmallVTile(int64_t tileIdx)
+{
+    int64_t rowBase = rowStart_ + tileIdx * tl_->aPerLoop;
+    int64_t aRows = SmallVTileRows(tileIdx);
+    LocalTensor<float> maxUb = logitsMaxQue_.AllocTensor<float>();
+    LocalTensor<float> sumUb = sumExpScalarQue_.AllocTensor<float>();
+    LocalTensor<float> predUb = predictedScalarQue_.AllocTensor<float>();
+    CopyInScalar(maxUb, logitsMaxGm_, rowBase, aRows);
+    CopyInScalar(sumUb, sumExpGm_, rowBase, aRows);
+    CopyInScalar(predUb, predictedGm_, rowBase, aRows);
+    logitsMaxQue_.EnQue(maxUb);
+    sumExpScalarQue_.EnQue(sumUb);
+    predictedScalarQue_.EnQue(predUb);
+
+    LocalTensor<T> vocabUb = vocabQue_.AllocTensor<T>();
+    DataCopyExtParams vocabCopyParams{1, static_cast<uint32_t>(aRows * tl_->vLen * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> vocabPadParams{false, 0, 0, 0};
+    DataCopyPad(vocabUb, vocabGm_[rowBase * tl_->vLen], vocabCopyParams, vocabPadParams);
+    vocabQue_.EnQue(vocabUb);
+}
+
+// 小V快路主循环：先下发本块全部VEC计算、再预取下一块输入（MTE与VEC重叠）、最后等本块输出
+template <typename T, bool fullPath>
+__aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::ProcessFullSmallV()
+{
+    int64_t aLoops = ops::CeilDiv(myRows_, tl_->aPerLoop);
+    PrefetchSmallVTile(0);
+    for (int64_t i = 0; i < aLoops; i++) {
+        int64_t rowBase = rowStart_ + i * tl_->aPerLoop;
+        int64_t aRows = SmallVTileRows(i);
+
+        // 1. 本块输入就绪
+        LocalTensor<float> maxUb = logitsMaxQue_.DeQue<float>();
+        LocalTensor<float> sumUb = sumExpScalarQue_.DeQue<float>();
+        LocalTensor<float> predUb = predictedScalarQue_.DeQue<float>();
+
+        // 2. loss = log(sum_exp) - predicted 与 inv_sum = 1 / sum_exp（按VL分块向量化）
+        LocalTensor<float> invSumUb = invSumBuf_.Get<float>();
+        LocalTensor<float> lossUb = lossScalarQue_.AllocTensor<float>();
+        ComputeLossInvSumLoop(sumUb, predUb, lossUb, invSumUb, aRows);
+        lossScalarQue_.EnQue(lossUb);
+
+        // 3. b16先整体cast成fp32平坦副本（后续向量访存免对齐限制），fp32直接用源
+        LocalTensor<T> vocabUb = vocabQue_.DeQue<T>();
+        __ubuf__ float* srcFp32 = nullptr;
+        if constexpr (IsSameType<T, float>::value) {
+            srcFp32 = (__ubuf__ float*)vocabUb.GetPhyAddr();
         } else {
-            ProcessRowTile(rowBase, aRows);
+            LocalTensor<float> vocabFp32Ub = vocabFp32Buf_.Get<float>();
+            CastVocabToFp32(vocabUb, vocabFp32Ub, aRows * tl_->vLen);
+            srcFp32 = (__ubuf__ float*)vocabFp32Ub.GetPhyAddr();
         }
+
+        // 4. softmax = exp(vocab - max) * inv_sum，G行一组打包成G*vLen条lane平坦计算
+        LocalTensor<float> outUb = softmaxQue_.AllocTensor<float>();
+        ComputeSoftmaxFlat(srcFp32, maxUb, invSumUb, outUb, aRows);
+        vocabQue_.FreeTensor(vocabUb);
+        softmaxQue_.EnQue(outUb);
+
+        // 5. 本块输入已消费完（VEC侧由事件保证读完才复用），释放后立即预取下一块，
+        //    使下一块的MTE搬入与本块仍在执行的VEC计算重叠
+        logitsMaxQue_.FreeTensor(maxUb);
+        sumExpScalarQue_.FreeTensor(sumUb);
+        predictedScalarQue_.FreeTensor(predUb);
+        if (i + 1 < aLoops) {
+            PrefetchSmallVTile(i + 1);
+        }
+
+        // 6. 等本块输出并写回
+        LocalTensor<float> lossOutUb = lossScalarQue_.DeQue<float>();
+        DataCopyExtParams lossCopyParams{1, static_cast<uint32_t>(aRows * sizeof(float)), 0, 0, 0};
+        DataCopyPad(lossGm_[rowBase], lossOutUb, lossCopyParams);
+        lossScalarQue_.FreeTensor(lossOutUb);
+
+        LocalTensor<float> outGmUb = softmaxQue_.DeQue<float>();
+        DataCopyExtParams outCopyParams{1, static_cast<uint32_t>(aRows * tl_->vLen * sizeof(float)), 0, 0, 0};
+        DataCopyPad(softmaxGm_[rowBase * tl_->vLen], outGmUb, outCopyParams);
+        softmaxQue_.FreeTensor(outGmUb);
     }
 }
 
@@ -408,68 +502,6 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Copy
                                                   ops::Aligned(blockLen, static_cast<int64_t>(UB_BLOCK_SIZE))) /
                                                  static_cast<int64_t>(UB_BLOCK_SIZE));
     DataCopyPad(softmaxGm_[rowBase * tl_->vLen + vOff], ub, copyParams);
-}
-
-template <typename T, bool fullPath>
-__aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::ProcessRowTileSmallV(int64_t rowBase,
-                                                                                                 int64_t aRows)
-{
-    // 1. 搬入本行块的 logits_max / sum_exp_logits / predicted_logits 标量行向量
-    LocalTensor<float> maxUb = logitsMaxQue_.AllocTensor<float>();
-    LocalTensor<float> sumUb = sumExpScalarQue_.AllocTensor<float>();
-    LocalTensor<float> predUb = predictedScalarQue_.AllocTensor<float>();
-    CopyInScalar(maxUb, logitsMaxGm_, rowBase, aRows);
-    CopyInScalar(sumUb, sumExpGm_, rowBase, aRows);
-    CopyInScalar(predUb, predictedGm_, rowBase, aRows);
-    logitsMaxQue_.EnQue(maxUb);
-    sumExpScalarQue_.EnQue(sumUb);
-    predictedScalarQue_.EnQue(predUb);
-    maxUb = logitsMaxQue_.DeQue<float>();
-    sumUb = sumExpScalarQue_.DeQue<float>();
-    predUb = predictedScalarQue_.DeQue<float>();
-
-    // 2. loss = log(sum_exp) - predicted 与 inv_sum = 1 / sum_exp（按VL分块向量化）
-    LocalTensor<float> invSumUb = invSumBuf_.Get<float>();
-    LocalTensor<float> lossUb = lossScalarQue_.AllocTensor<float>();
-    ComputeLossInvSumLoop(sumUb, predUb, lossUb, invSumUb, aRows);
-    lossScalarQue_.EnQue(lossUb);
-    lossUb = lossScalarQue_.DeQue<float>();
-    DataCopyExtParams lossCopyParams{1, static_cast<uint32_t>(aRows * sizeof(float)), 0, 0, 0};
-    DataCopyPad(lossGm_[rowBase], lossUb, lossCopyParams);
-    lossScalarQue_.FreeTensor(lossUb);
-
-    // 3. vocab整块平坦搬入（aRows行×vLen列在GM上连续，单笔1-D拷贝）
-    LocalTensor<T> vocabUb = vocabQue_.AllocTensor<T>();
-    DataCopyExtParams vocabCopyParams{1, static_cast<uint32_t>(aRows * tl_->vLen * sizeof(T)), 0, 0, 0};
-    DataCopyPadExtParams<T> vocabPadParams{false, 0, 0, 0};
-    DataCopyPad(vocabUb, vocabGm_[rowBase * tl_->vLen], vocabCopyParams, vocabPadParams);
-    vocabQue_.EnQue(vocabUb);
-    vocabUb = vocabQue_.DeQue<T>();
-
-    // 4. b16先整体cast成fp32平坦副本（后续向量访存免对齐限制），fp32直接用源
-    LocalTensor<float> vocabFp32Ub = vocabFp32Buf_.Get<float>();
-    __ubuf__ float* srcFp32 = nullptr;
-    if constexpr (IsSameType<T, float>::value) {
-        srcFp32 = (__ubuf__ float*)vocabUb.GetPhyAddr();
-    } else {
-        CastVocabToFp32(vocabUb, vocabFp32Ub, aRows * tl_->vLen);
-        srcFp32 = (__ubuf__ float*)vocabFp32Ub.GetPhyAddr();
-    }
-
-    // 5. softmax = exp(vocab - max) * inv_sum，G行一组打包成G*vLen条lane平坦计算
-    LocalTensor<float> outUb = softmaxQue_.AllocTensor<float>();
-    ComputeSoftmaxFlat(srcFp32, maxUb, invSumUb, outUb, aRows);
-    vocabQue_.FreeTensor(vocabUb);
-
-    softmaxQue_.EnQue(outUb);
-    outUb = softmaxQue_.DeQue<float>();
-    DataCopyExtParams outCopyParams{1, static_cast<uint32_t>(aRows * tl_->vLen * sizeof(float)), 0, 0, 0};
-    DataCopyPad(softmaxGm_[rowBase * tl_->vLen], outUb, outCopyParams);
-    softmaxQue_.FreeTensor(outUb);
-
-    logitsMaxQue_.FreeTensor(maxUb);
-    sumExpScalarQue_.FreeTensor(sumUb);
-    predictedScalarQue_.FreeTensor(predUb);
 }
 
 template <typename T, bool fullPath>

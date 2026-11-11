@@ -173,8 +173,9 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingFull()
     // 小V快路：按"多行打包成平坦向量"重排UB预算，行数由host按V与dtype算出塞满UB
     tilingData_->aPerLoop = FUSED_CE_MAX_SUM_A_PER_LOOP;
     if (v <= FUSED_CE_MAX_SUM_SMALL_V_MAX) {
-        // 每行开销：vocab双缓冲 + softmax双缓冲 + vocab的fp32展开副本 + 5个行向量buffer(max/sum/pred/loss/invSum)
-        constexpr int64_t SCALAR_BYTES_PER_ROW = 5 * FLOAT_BYTES;
+        // 每行开销：vocab双缓冲 + softmax双缓冲 + vocab的fp32展开副本 + 行向量buffer
+        // （max/sum/pred/loss四队列深2支撑跨tile预取流水 + invSum单buffer，共9个）
+        constexpr int64_t SCALAR_BYTES_PER_ROW = 9 * FLOAT_BYTES;
         constexpr int64_t SMALL_V_A_ALIGN = 128;
         constexpr int64_t SMALL_V_A_MAX = 8192;
         int64_t bytesPerRow = DOUBLE_BUFFER_NUM * v * dtypeSize + DOUBLE_BUFFER_NUM * v * FLOAT_BYTES + v * FLOAT_BYTES +

@@ -181,7 +181,8 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_f
 
     FusedCrossEntropyLossWithMaxSumRegBaseTilingData tilingData;
     // 小V快路(v=1<=8)：vPerLoop按常规公式取64；aPerLoop按平坦通路UB预算
-    // = FloorAlign((253952-2048-256-2*64*6)/36, 128) = FloorAlign(250880/36, 128) = 6912
+    // 每行52B(vocab双缓冲4+softmax双缓冲8+fp32副本4+行向量9buffer36)
+    // = FloorAlign((253952-2048-2*8*6)/52, 128) = FloorAlign(251808/52, 128) = 4736
     DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 0, 64, tilingData);
     EXPECT_EQ(tilingData.formerCoreNum, 0);
     EXPECT_EQ(tilingData.formerRows, 17);
@@ -190,7 +191,7 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_f
     EXPECT_EQ(tilingData.vLen, 1);
     EXPECT_EQ(tilingData.vCores, 1);
     EXPECT_EQ(tilingData.vChunk, 1);
-    EXPECT_EQ(tilingData.aPerLoop, 6912);
+    EXPECT_EQ(tilingData.aPerLoop, 4736);
 }
 
 TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_bf16_small_bt)
