@@ -17,14 +17,17 @@
 namespace {
 
 void CheckGradientShape(const gert::Shape& predict, const std::vector<int64_t>& expected, const std::string& reduction,
-                        bool withWeights = false)
+                        bool withWeights = false, const gert::Shape& dout = {})
 {
     gert::StorageShape predictShape;
     predictShape.MutableOriginShape() = predict;
     predictShape.MutableStorageShape() = predict;
+    gert::StorageShape doutShape;
+    doutShape.MutableOriginShape() = dout;
+    doutShape.MutableStorageShape() = dout;
     std::vector<gert::InfershapeContextPara::TensorDescription> inputs = {{predictShape, ge::DT_FLOAT, ge::FORMAT_ND},
                                                                           {predictShape, ge::DT_FLOAT, ge::FORMAT_ND},
-                                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND}};
+                                                                          {doutShape, ge::DT_FLOAT, ge::FORMAT_ND}};
     if (withWeights) {
         inputs.emplace_back(gert::StorageShape{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND);
         inputs.emplace_back(gert::StorageShape{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND);
@@ -39,7 +42,24 @@ void CheckGradientShape(const gert::Shape& predict, const std::vector<int64_t>& 
 TEST(SigmoidCrossEntropyWithLogitsGradV2Infer, AllReductionsKeepPredictShape)
 {
     for (const auto* reduction : {"none", "mean", "sum"}) {
+        SCOPED_TRACE(reduction);
         CheckGradientShape({2, 3, 4}, {2, 3, 4}, reduction);
+    }
+}
+
+TEST(SigmoidCrossEntropyWithLogitsGradV2Infer, AllReductionsWithSameShapeDout)
+{
+    for (const auto* reduction : {"none", "mean", "sum"}) {
+        SCOPED_TRACE(reduction);
+        CheckGradientShape({2, 3, 4}, {2, 3, 4}, reduction, false, {2, 3, 4});
+    }
+}
+
+TEST(SigmoidCrossEntropyWithLogitsGradV2Infer, AllReductionsWithBroadcastDout)
+{
+    for (const auto* reduction : {"none", "mean", "sum"}) {
+        SCOPED_TRACE(reduction);
+        CheckGradientShape({2, 3, 4}, {2, 3, 4}, reduction, false, {4});
     }
 }
 
