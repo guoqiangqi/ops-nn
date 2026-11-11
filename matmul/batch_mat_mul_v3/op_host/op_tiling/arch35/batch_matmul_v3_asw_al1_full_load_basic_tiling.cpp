@@ -30,8 +30,32 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswAL1FullLoadBasicTilin
 // supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswAL1FullLoadBasicTiling, DAV_RESV, AL1_FULL_LOAD_BASIC);
 
+bool BatchMatMulV3AswAL1FullLoadBasicTiling::TryBatchedResident()
+{
+    const bool equalAxes = batchInfo_->batchA0 == batchInfo_->batchB0 && batchInfo_->batchA1 == batchInfo_->batchB1 &&
+                           batchInfo_->batchA2 == batchInfo_->batchB2 && batchInfo_->batchA3 == batchInfo_->batchB3;
+    if (compileInfo_.npuArch != NpuArch::DAV_3510 || args_.isAvoidTensorApi ||
+        strcmp(context_->GetNodeType(), "BatchMatMulV3") != 0 || args_.hasBias || args_.isATrans || args_.isBTrans ||
+        !equalAxes || batchInfo_->batchA != batchInfo_->batchC || batchInfo_->batchB != batchInfo_->batchC ||
+        args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND || args_.outFormat != ge::FORMAT_ND ||
+        args_.aType != args_.bType || args_.aType != args_.cType ||
+        (args_.aType != ge::DT_FLOAT16 && args_.aType != ge::DT_BF16) ||
+        MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+        return false;
+    }
+    return SelectAL1BatchPlan(batchInfo_->batchC, args_.mValue, args_.kValue, args_.nValue, compileInfo_.aicNum,
+                              compileInfo_.l1Size, compileInfo_.l0ASize, compileInfo_.l0BSize, compileInfo_.l0CSize,
+                              batchPlan_);
+}
+
 bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
 {
+    batchedResident_ = false;
+    batchPlan_ = {};
+    if (batchInfo_->batchA > 1UL) {
+        batchedResident_ = TryBatchedResident();
+        return batchedResident_;
+    }
     if (IsInputNonContiguousTranspose(context_, 0UL) || IsInputNonContiguousTranspose(context_, 1UL)) {
         OP_LOGD(args_.opName, "Non-contiguous transpose does not support AL1 full load.");
         return false;
@@ -75,6 +99,27 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
 
 ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
 {
+    if (batchedResident_) {
+        MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
+        runInfo_.baseM = args_.mValue;
+        runInfo_.baseN = batchPlan_.panelN;
+        runInfo_.baseK = batchPlan_.baseK;
+        runInfo_.stepM = runInfo_.stepN = 1;
+        runInfo_.stepKb = batchPlan_.kL1 / batchPlan_.baseK;
+        runInfo_.stepKa = ops::CeilDiv(args_.kValue, static_cast<uint64_t>(batchPlan_.baseK));
+        runInfo_.singleCoreM = args_.mValue;
+        runInfo_.singleCoreN = batchPlan_.panelN;
+        runInfo_.usedCoreNum = compileInfo_.aicNum;
+        runInfo_.l1BufferNum = 2;
+        runInfo_.dbL0C = 8UL * runInfo_.baseM * runInfo_.baseN <= compileInfo_.l0CSize ? 2 : 1;
+        apiLevel_ = MatMulV3ApiLevel::TENSOR_LEVEL;
+        OP_LOGI(args_.opName,
+                "[al1_batch_resident] B=%lu M=%lu K=%lu N=%lu panelN=%u baseK=%u kL1=%u residentSlots=2 l0cSlots=%lu",
+                batchInfo_->batchC, args_.mValue, args_.kValue, args_.nValue, batchPlan_.panelN, batchPlan_.baseK,
+                batchPlan_.kL1, runInfo_.dbL0C);
+        return ge::GRAPH_SUCCESS;
+    }
+
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     // 复用基础API A全载
@@ -119,7 +164,13 @@ uint64_t BatchMatMulV3AswAL1FullLoadBasicTiling::GetTilingKey() const
 
 ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::GetTilingData(TilingResult& tiling) const
 {
-    return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+    const auto status = GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+    if (status == ge::GRAPH_SUCCESS && batchedResident_) {
+        auto data = std::static_pointer_cast<BatchMatMulV3BasicTilingData>(tiling.tilingData);
+        data->residentBatchStride = args_.mValue * args_.kValue;
+        data->matMulTilingData.rowStride = args_.kValue;
+    }
+    return status;
 }
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

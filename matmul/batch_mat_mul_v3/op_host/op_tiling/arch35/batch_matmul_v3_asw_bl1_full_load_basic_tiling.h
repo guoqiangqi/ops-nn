@@ -17,6 +17,7 @@
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_aswt_tiling.h"
+#include "batch_matmul_v3_bl1_batch_plan.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -30,6 +31,9 @@ public:
     void CheckTensorApiSupport();
 
 protected:
+    bool TryBatchedResident();
+    BL1BatchPlan batchPlan_{};
+    bool batchedResident_ = false;
     bool IsCapable() override;
 
     ge::graphStatus DoOpTiling() override;
