@@ -12,7 +12,7 @@
  * \file transpose_batch_mat_mul_iterbatch_kernel.h
  * \brief TBMM TensorAPI(Blaze) iterbatch wrapper, 对应batch_mat_mul_v3_iterbatch.h:
  *        等batch场景L1装载iterBatchL1个batch + L0按iterBatchL0分批mmad,
- *        支持x1 mbk非连续(PERM_X1=[1,0,2]) / x2 nbk非连续视图(transBatchB) / bmn输出(permY=[0,1,2])
+ *        支持x1 mbk非连续(PERM_X1=[1,0,2]) / x2 nbk非连续视图 / bmn输出(permY=[0,1,2])
  */
 
 #ifndef TRANSPOSE_BATCH_MAT_MUL_ITERBATCH_KERNEL_H
@@ -28,7 +28,7 @@
 namespace TransposeBatchMatMulAdvanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          uint64_t PERM_X1 = 0>
+          uint64_t PERM_X1 = 0, uint64_t NON_CONTIGUOUS_TYPE = TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS>
 __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
                                                  GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData)
 {
@@ -49,12 +49,13 @@ __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     // 定义scheduler类型
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulIterBatch<ProblemShape>;
 
-    // 定义MMAD类型: NonContiguousType标记x1为mbk非连续存储(permX1=[1,0,2])
-    using DispatchPolicy = Blaze::Gemm::MatmulIterBatch<
-        Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY, 0,
-        (PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
-             static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
-             0)>;
+    // 原 TBMM 的 A-only MBK 布局继续沿用 PERM_X1 策略。
+    constexpr uint64_t nonContiguousType = NON_CONTIGUOUS_TYPE == TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS &&
+                                                   PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
+                                               static_cast<uint64_t>(
+                                                   Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
+                                               NON_CONTIGUOUS_TYPE;
+    using DispatchPolicy = Blaze::Gemm::MatmulIterBatch<Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY, 0, nonContiguousType>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -74,17 +75,16 @@ __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
                                  tilingData.iterBatchL1,
                                  tilingData.iterBatchL0,
                                  static_cast<uint8_t>(matmulTiling.mmadParam),
-                                 static_cast<uint32_t>(matmulTiling.l2CacheDisable),
-                                 tilingData.transBatchB};
+                                 static_cast<uint32_t>(matmulTiling.l2CacheDisable)};
 
-    Params params = {{cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll}, // shape
-                     {aGM, bGM, cGM, biasGM, static_cast<uint64_t>(cubeTiling.M), static_cast<uint64_t>(cubeTiling.N),
-                      static_cast<uint64_t>(cubeTiling.Ka), static_cast<uint64_t>(cubeTiling.baseM),
-                      static_cast<uint64_t>(cubeTiling.baseN), static_cast<uint64_t>(cubeTiling.baseK),
-                      static_cast<uint64_t>(tilingData.iterBatchL1), static_cast<uint64_t>(tilingData.iterBatchL0),
-                      tilingData.transBatchB}, // mmad params
-                     {},                       // epilogue params
-                     schParams};
+    Params params = {
+        {cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll}, // shape
+        {aGM, bGM, cGM, biasGM, static_cast<uint64_t>(cubeTiling.M), static_cast<uint64_t>(cubeTiling.N),
+         static_cast<uint64_t>(cubeTiling.Ka), static_cast<uint64_t>(cubeTiling.baseM),
+         static_cast<uint64_t>(cubeTiling.baseN), static_cast<uint64_t>(cubeTiling.baseK),
+         static_cast<uint64_t>(tilingData.iterBatchL1), static_cast<uint64_t>(tilingData.iterBatchL0)}, // mmad params
+        {}, // epilogue params
+        schParams};
 
     MatmulKernel mm;
     mm(params);

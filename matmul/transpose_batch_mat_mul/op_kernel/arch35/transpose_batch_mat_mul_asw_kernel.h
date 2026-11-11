@@ -27,8 +27,9 @@
 namespace TransposeBatchMatMulAdvanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          uint64_t PERM_X1 = 0, uint64_t PERM_Y = TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2, uint64_t FULL_LOAD_MODE = 0,
-          uint64_t FUSED_OP_TYPE = 0, uint64_t NON_CONTIGIOUS_TYPE = 0>
+          uint64_t PERM_X1 = 0, uint64_t PERM_Y = TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2,
+          uint64_t NON_CONTIGUOUS_TYPE = TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS, uint64_t FULL_LOAD_MODE = 0,
+          uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR cGM,
                                         GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData,
                                         int64_t batch = 0)
@@ -56,11 +57,14 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using KernelSchedule = AscendC::Std::conditional_t<PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2,
                                                        Blaze::Gemm::KernelMmadMultiBlockBasic,
                                                        Blaze::Gemm::KernelMmadMultiBlockTBMM>;
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
-        FULL_LOAD_MODE, FUSED_OP_TYPE, KernelSchedule,
-        (PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
-             static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
-             0)>;
+    // 原 TBMM 的 A-only MBK 布局继续沿用 PERM_X1 策略。
+    constexpr uint64_t nonContiguousType = NON_CONTIGUOUS_TYPE == TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS &&
+                                                   PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
+                                               static_cast<uint64_t>(
+                                                   Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
+                                               NON_CONTIGUOUS_TYPE;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<FULL_LOAD_MODE, FUSED_OP_TYPE, KernelSchedule,
+                                                              nonContiguousType>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -89,7 +93,6 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
          tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.mmadParam),
          static_cast<uint32_t>(tilingData.matMulTilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
          tilingData.innerBatch}};
-    params.schParams.transBatchB = static_cast<uint8_t>(tilingData.transBatchB);
     MatmulKernel mm;
     mm(params);
 }

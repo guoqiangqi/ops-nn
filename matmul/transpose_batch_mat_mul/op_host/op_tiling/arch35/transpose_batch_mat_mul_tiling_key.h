@@ -30,6 +30,7 @@ public:
     TBMMTilingKey& SetPermX2(TBMMPermX2 permX2);
     TBMMTilingKey& SetBatchSplitMode(TBMMBatchSplit batchSplitMode);
     TBMMTilingKey& SetPermY(TBMMPermY permY);
+    TBMMTilingKey& SetNonContiguousType(TBMMNonContiguousType nonContiguousType);
 
 private:
     TBMMApiLevel apiLevel_ = TBMMApiLevel::TBMM_TENSOR_LEVEL;
@@ -38,6 +39,7 @@ private:
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
     TBMMBatchSplit batchSplitMode_ = TBMMBatchSplit::BATCH_SPLIT_FALSE;
     TBMMPermY permY_ = TBMMPermY::PERM_Y_1_0_2;
+    TBMMNonContiguousType nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
 };
 } // namespace transpose_batch_mat_mul_advanced
 } // namespace optiling

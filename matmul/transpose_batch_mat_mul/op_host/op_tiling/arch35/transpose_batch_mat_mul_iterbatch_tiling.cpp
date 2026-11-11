@@ -12,7 +12,7 @@
  * \file transpose_batch_mat_mul_iterbatch_tiling.cpp
  * \brief TransposeBatchMatMul iterbatch模板tiling, tiling计算参照batchmatmul_v3_iterbatch_basicapi_tiling:
  *        iterBatchL1/iterBatchL0推导、L0装载与0.8均衡率准入、baseM/N/K四象限调整;
- *        TBMM扩展: x2 nbk/kbn批次居中非连续视图(transBatchB)innerBatch因子约束、bmn输出(permY=[0,1,2])准入
+ *        TBMM扩展: x2 nbk/kbn批次居中非连续视图的 innerBatch因子约束、bmn输出(permY=[0,1,2])准入
  */
 
 #include "transpose_batch_mat_mul_iterbatch_tiling.h"
@@ -88,16 +88,15 @@ ge::graphStatus TransposeBatchMatMulIterBatchTiling::DoOpTiling()
     } else {
         permX1_ = args_.isATrans ? TBMMPermX1::PERM_X1_0_2_1 : TBMMPermX1::PERM_X1_0_1_2;
     }
-    transBatchB_ = 0U;
-    if (bPerm[BATCH_IDX] == 1L) {
-        permX2_ = TBMMPermX2::PERM_X2_1_0_2;
-        transBatchB_ = 2U;
-    } else {
-        permX2_ = args_.isBTrans ? TBMMPermX2::PERM_X2_0_2_1 : TBMMPermX2::PERM_X2_0_1_2;
-        if (args_.isBTrans && context_->InputIsView(1UL) &&
-            MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL)) {
-            transBatchB_ = 1U;
-        }
+    permX2_ = bPerm[BATCH_IDX] == 1L ? TBMMPermX2::PERM_X2_1_0_2 :
+                                       (args_.isBTrans ? TBMMPermX2::PERM_X2_0_2_1 : TBMMPermX2::PERM_X2_0_1_2);
+    const bool isBNonContiguous = permX2_ == TBMMPermX2::PERM_X2_1_0_2 ||
+                                  (args_.isBTrans && context_->InputIsView(1UL) &&
+                                   MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL));
+    nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
+    if (isBNonContiguous) {
+        nonContiguousType_ = permX1_ == TBMMPermX1::PERM_X1_1_0_2 ? TBMMNonContiguousType::AB_NON_CONTIGUOUS :
+                                                                    TBMMNonContiguousType::B_NON_CONTIGUOUS;
     }
     // 先按通用流程填充runInfo_(baseM/N/K/step/depth等, 服务l2CacheDisable与tCubeTiling一致性), iterbatch字段随后覆写
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
@@ -125,7 +124,7 @@ void TransposeBatchMatMulIterBatchTiling::CalcIterBatch()
     }
     runInfo_.iterBatchL1 = std::min(iterBatchL1_, batchPerCore);
     // 与 BMM 一致：非连续 B 的 L1 batch 数必须整除内轴 batch。
-    if (transBatchB_ != 0U) {
+    if (nonContiguousType_ != TBMMNonContiguousType::CONTIGUOUS) {
         runInfo_.innerBatch = batchInfo_->batchC;
         while (runInfo_.innerBatch % runInfo_.iterBatchL1 != 0UL) {
             --runInfo_.iterBatchL1;
@@ -181,6 +180,7 @@ uint64_t TransposeBatchMatMulIterBatchTiling::GetTilingKey() const
         .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
         .SetPermY(TBMMPermY::PERM_Y_0_1_2)
         .SetModel(TBMMModel::TBMM_ITER_BATCH)
+        .SetNonContiguousType(nonContiguousType_)
         .GetTilingKey();
 }
 
@@ -194,7 +194,6 @@ ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingData(TilingResult&
 ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
     tilingData.batchSplitFactor = 1;
-    tilingData.transBatchB = transBatchB_;
     const auto ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;

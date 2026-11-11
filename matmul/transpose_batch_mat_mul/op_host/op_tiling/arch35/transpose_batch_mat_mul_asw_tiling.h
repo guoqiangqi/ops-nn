@@ -54,7 +54,7 @@ private:
     TBMMModel model_{TBMMModel::TBMM_BASIC};
     TBMMApiLevel apiLevel_{TBMMApiLevel::TBMM_TENSOR_LEVEL};
     uint32_t batchSplitFactor_ = 1;
-    uint32_t transBatchB_ = 0; // B批次居中非连续视图: 0=连续 1=nbk存储(n,b,k) 2=kbn存储(k,b,n, permX2=[1,0,2])
+    TBMMNonContiguousType nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
 };
 } // namespace transpose_batch_mat_mul_advanced
 } // namespace optiling

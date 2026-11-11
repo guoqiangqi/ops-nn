@@ -101,7 +101,7 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
 void TransposeBatchMatMulAswTiling::CheckModel()
 {
     bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, true);
-    if (isSplitK && transBatchB_ == 0 && permY_ == TBMMPermY::PERM_Y_1_0_2) {
+    if (isSplitK && nonContiguousType_ == TBMMNonContiguousType::CONTIGUOUS && permY_ == TBMMPermY::PERM_Y_1_0_2) {
         runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(context_, args_.mValue, args_.nValue, args_.kValue,
                                                                      runInfo_.baseK);
         model_ = TBMMModel::TBMM_BASIC_SPLIT_K;
@@ -119,8 +119,8 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
-    // AB非连续收编场景: x2为批次居中(nbk/kbn)非连续视图, batch作为内轴迭代
-    if (transBatchB_ != 0) {
+    // B 非连续场景将 batch 作为内轴迭代。
+    if (nonContiguousType_ != TBMMNonContiguousType::CONTIGUOUS) {
         runInfo_.innerBatch = batchInfo_->batchC;
     }
     CheckModel();
@@ -160,13 +160,14 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
         batchSplitMode_ = batchSplitFactor_ > 1 ? TBMMBatchSplit::BATCH_SPLIT_TRUE : TBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
-    // kbn 由 perm 确定；nbk 需结合视图 stride，区别于普通转置。
-    transBatchB_ = 0U;
-    if (permX2_ == TBMMPermX2::PERM_X2_1_0_2) {
-        transBatchB_ = 2U;
-    } else if (permX2_ == TBMMPermX2::PERM_X2_0_2_1 && context_->InputIsView(1UL) &&
-               MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL)) {
-        transBatchB_ = 1U;
+    // KBN 由 perm 确定；NBK 结合 stride，区别于普通矩阵转置。
+    const bool isBNonContiguous = permX2_ == TBMMPermX2::PERM_X2_1_0_2 ||
+                                  (permX2_ == TBMMPermX2::PERM_X2_0_2_1 && context_->InputIsView(1UL) &&
+                                   MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL));
+    nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
+    if (isBNonContiguous) {
+        nonContiguousType_ = permX1_ == TBMMPermX1::PERM_X1_1_0_2 ? TBMMNonContiguousType::AB_NON_CONTIGUOUS :
+                                                                    TBMMNonContiguousType::B_NON_CONTIGUOUS;
     }
 }
 
@@ -179,6 +180,7 @@ uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
                              .SetPermX2(permX2_)
                              .SetBatchSplitMode(batchSplitMode_)
                              .SetPermY(permY_)
+                             .SetNonContiguousType(nonContiguousType_)
                              .GetTilingKey();
     return tilingKey;
 }
@@ -193,7 +195,6 @@ ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(TilingResult& tilin
 ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
     tilingData.batchSplitFactor = batchSplitFactor_;
-    tilingData.transBatchB = transBatchB_;
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
 

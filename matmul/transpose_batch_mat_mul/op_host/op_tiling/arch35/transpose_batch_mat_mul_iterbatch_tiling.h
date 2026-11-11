@@ -12,7 +12,7 @@
  * \file transpose_batch_mat_mul_iterbatch_tiling.h
  * \brief TransposeBatchMatMul iterbatch模板tiling, 参照batchmatmul_v3_iterbatch_basicapi_tiling:
  *        等batch场景L1装载多batch + L0按iterBatchL0分批mmad的Blaze iterbatch优化,
- *        支持x1 mbk非连续(permX1=[1,0,2]) / x2 nbk·kbn批次居中非连续(transBatchB) / bmn输出(permY=[0,1,2])
+ *        支持x1 mbk非连续(permX1=[1,0,2]) / x2 nbk·kbn批次居中非连续 / bmn输出(permY=[0,1,2])
  */
 
 #pragma once
@@ -49,7 +49,7 @@ private:
 
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
-    uint32_t transBatchB_ = 0; // B批次居中非连续视图: 0=连续 1=nbk存储(n,b,k) 2=kbn存储(k,b,n, permX2=[1,0,2])
+    TBMMNonContiguousType nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};
     uint64_t alignKValue_{0};
