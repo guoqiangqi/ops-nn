@@ -71,7 +71,7 @@
     <tr>
       <td>dst_type</td>
       <td>可选属性</td>
-      <td><ul><li>指定输出的数据类型，支持取值2，29，分别表示INT8，INT4。</li><li>默认值为DT_INT8。</li></ul></td>
+      <td><ul><li>指定输出的数据类型，支持取值2，3，29，分别表示INT8，INT32，INT4。</li><li>默认值为DT_INT8。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -79,7 +79,7 @@
       <td>y</td>
       <td>输出</td>
       <td>表示分组量化后的输出，对应公式中的y。shape与`x`的shape一致。</td>
-      <td>INT4、INT8</td>
+      <td>INT4、INT8、INT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -90,6 +90,7 @@
 
 - 输入`scale`与输入`offset`的数据类型一致。
 - 如果属性`dst_type`为29(INT4)，那么输出`y`的shape的最后一维需要能被2整除。
+- 如果属性`dst_type`为3(INT32)，那么输入`x`的最后一维需要能被8整除。
 - 输入`group_index`必须是非递减序列，最大值必须与输入`x`的shape的第1维大小相等。
 - 输入`offset`的shape当前仅支持[1, ]或[]。
 
