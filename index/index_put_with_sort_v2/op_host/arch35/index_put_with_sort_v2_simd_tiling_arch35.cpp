@@ -180,8 +180,7 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
     context_->SetScheduleMode(1);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    currentWorkspace[0] = workspaceSize_ + ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
 
