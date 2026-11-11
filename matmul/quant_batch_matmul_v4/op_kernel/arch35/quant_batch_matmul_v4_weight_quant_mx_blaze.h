@@ -45,7 +45,7 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
     using LayoutC = asc::te::nd_ext_layout_ptn;
     using LayoutScaleA = asc::te::scalea_nd_layout_ptn;
     using LayoutScaleB = AscendC::Std::conditional_t<IS_SCALE_B_NZ, asc::te::nn_layout_ptn,
-                                                      asc::te::scaleb_dn_layout_ptn>;
+                                                     asc::te::scaleb_dn_layout_ptn>;
     using LayoutBias = LayoutC;
 
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t>;
@@ -62,8 +62,7 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
                             static_cast<int64_t>(tilingData.k)),
         {x1, x1Scale, x2Scale, y,
          asc::te::make_shape(static_cast<int64_t>(tilingData.mL1), static_cast<int64_t>(tilingData.nL1),
-                             static_cast<int64_t>(tilingData.kL1),
-                             static_cast<int64_t>(tilingData.tileShapeScaleKL1)),
+                             static_cast<int64_t>(tilingData.kL1), static_cast<int64_t>(tilingData.tileShapeScaleKL1)),
          asc::te::make_shape(static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
                              static_cast<int64_t>(tilingData.baseK)),
          tilingData.l1BufferNum, tilingData.scaleBufferNum, tilingData.hasBias != 0U},

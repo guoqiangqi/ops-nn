@@ -586,8 +586,7 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
         const bool mxA8W4 = aType == DataType::DT_FLOAT8_E4M3FN && bType == DataType::DT_FLOAT4_E2M1;
         const bool mxFp8 = aType == DataType::DT_FLOAT8_E4M3FN && bType == DataType::DT_FLOAT8_E4M3FN;
         const bool mxFp4 = aType == DataType::DT_FLOAT4_E2M1 && bType == DataType::DT_FLOAT4_E2M1;
-        CHECK_RET(op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
-                      (mxA8W4 || mxFp8 || mxFp4) &&
+        CHECK_RET(op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && (mxA8W4 || mxFp8 || mxFp4) &&
                       IsMicroScaling(pertokenScaleOptional, scale),
                   ACLNN_ERR_PARAM_INVALID);
     }

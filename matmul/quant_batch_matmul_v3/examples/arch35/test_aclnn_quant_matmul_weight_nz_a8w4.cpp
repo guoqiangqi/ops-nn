@@ -278,8 +278,7 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     if (scaleNz) {
         auto scaleSize = GetShapeSize(x2ScaleStorageShape);
         x2ScaleHostData.resize(scaleSize, 0b10000101);
-        ret = aclrtMemcpy(x2ScaleDeviceAddr, scaleSize, x2ScaleHostData.data(), scaleSize,
-                          ACL_MEMCPY_HOST_TO_DEVICE);
+        ret = aclrtMemcpy(x2ScaleDeviceAddr, scaleSize, x2ScaleHostData.data(), scaleSize, ACL_MEMCPY_HOST_TO_DEVICE);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy ScaleNZ input failed. ERROR: %d\n", ret); return ret);
     }
     // 创建out aclTensor

@@ -910,8 +910,7 @@ static inline bool CheckA8W4Format(const TupleTensor& mandatoryTensors, const Tu
     CHECK_RET(x1->GetStorageFormat() == op::Format::FORMAT_ND, false);
     CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ, false);
     if (IsScaleNzFormat(x2Scale)) {
-        CHECK_RET(IsMicroScaling(x1Scale, x2Scale) &&
-                      x1->GetDataType() == DataType::DT_FLOAT8_E4M3FN &&
+        CHECK_RET(IsMicroScaling(x1Scale, x2Scale) && x1->GetDataType() == DataType::DT_FLOAT8_E4M3FN &&
                       x2->GetDataType() == DataType::DT_FLOAT4_E2M1,
                   false);
     } else {
