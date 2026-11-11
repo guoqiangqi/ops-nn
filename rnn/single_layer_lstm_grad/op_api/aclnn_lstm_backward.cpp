@@ -1756,6 +1756,12 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
+    // Check the layer count before list-length arithmetic and shape inference:
+    // numLayers == 0 permits empty cache lists, which must not reach i[0].
+    if (numLayers <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         if (batchSizesOptional != nullptr) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizesOptional must be null on ascend950.");
@@ -1763,10 +1769,6 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
         }
         if (bidirectional) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bidirectional must be false on ascend950.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (numLayers <= 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive.");
             return ACLNN_ERR_PARAM_INVALID;
         }
         if (!IsDropoutZero(dropout)) {

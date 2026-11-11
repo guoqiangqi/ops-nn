@@ -120,10 +120,12 @@ struct LstmGradRegbaseSmallUbLayout {
      * streams in one step at a time. W_hh is NOT resident: [4H, H] is O(hidden_size^2) and was
      * what capped this path. */
     int64_t wChunkOff;
-    int64_t xChunkOff;   // block rows, fp32, pitch AlignUp(chunkCols * 4, 32) -- x is fp32, see dyOff
-    int64_t dwAccOff;    // one gate chunk x chunkCols, fp32
-    int64_t dxAccOff;    // block rows x chunkCols, fp32
-    int64_t outStageOff; // max(block rows, gate chunk) rows, dtype T, pitch AlignUp(chunkCols*sizeof(T),32)
+    int64_t xChunkOff;    // block rows, fp32, pitch AlignUp(chunkCols * 4, 32) -- x is fp32, see dyOff
+    int64_t dwAccOff;     // one gate chunk x chunkCols, fp32
+    int64_t dwOldSumOff;  // FP32 cross-block parameter sum
+    int64_t dwOldCompOff; // FP32 cross-block rounding residual
+    int64_t dxAccOff;     // block rows x chunkCols, fp32
+    int64_t outStageOff;  // max(block rows, gate chunk) rows, dtype T, pitch AlignUp(chunkCols*sizeof(T),32)
     // Persistent bias sum and rounding residual, each 4 rows of pitch hAlignF.
     int64_t dbStageOff;
     int64_t dbCompOff;
@@ -217,6 +219,14 @@ struct LstmGradRegbaseSmallUbLayout {
         off += AlignUpI64(rows * chunkPitchF, REGION_ALIGN);
         dwAccOff = off;
         off += AlignUpI64(gRows * chunkCols * FP32_BYTES, REGION_ALIGN);
+        dwOldSumOff = off;
+        if (dtypeSize == FP32_BYTES) {
+            off += AlignUpI64(gRows * chunkCols * FP32_BYTES, REGION_ALIGN);
+        }
+        dwOldCompOff = off;
+        if (dtypeSize == FP32_BYTES) {
+            off += AlignUpI64(gRows * chunkCols * FP32_BYTES, REGION_ALIGN);
+        }
         /* dx's accumulator: the gate axis is its reduction axis, so the partial sums have to
          * survive across gate chunks, and they stay fp32 for the same reason dw's do. */
         dxAccOff = off;
