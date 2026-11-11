@@ -134,4 +134,3 @@ None
 | aclnn API  | [test_aclnn_layer_norm_v4](examples/test_aclnn_layer_norm_v4.cpp) | Calls the LayerNormV4 operator through the [aclnnLayerNorm](docs/aclnnLayerNorm&aclnnLayerNormWithImplMode_en.md) interface. |
 | aclnn API  | [test_aclnn_layer_norm_with_impl_mode](examples/test_aclnn_layer_norm_with_impl_mode.cpp) | Calls the LayerNormV4 operator through the [aclnnLayerNormWithImplMode](docs/aclnnLayerNorm&aclnnLayerNormWithImplMode_en.md) interface. |
 | GE graph mode | [test_geir_layer_norm_v4](examples/test_geir_layer_norm_v4.cpp) | Calls the LayerNormV4 operator by building a graph through [Ascend IR](docs/ascendirLayerNormV4.md). |
-| aclnn invocation | [test_aclnn_layer_norm_with_impl_mode](examples/test_aclnn_layer_norm_with_impl_mode.cpp) | Invokes the LayerNormV4 operator through the [aclnnLayerNormWithImplMode](docs/aclnnLayerNorm&aclnnLayerNormWithImplMode.md#aclnnlayernormwithimplmode) APIs |
