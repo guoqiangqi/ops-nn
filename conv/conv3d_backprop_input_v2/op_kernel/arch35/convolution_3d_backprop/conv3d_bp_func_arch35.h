@@ -1177,7 +1177,7 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
         }
     } else {
         // P1-2b：B1 全载驻留时，若本基本块的 B 身份（batch, group, n）与驻留 buffer 一致则跳过重载
-        if (self->ctx.p12ResidentActive_ != 0) {
+        if (unlikely(self->ctx.p12ResidentActive_ != 0)) {
             if (!self->ctx.isLoadB1_ && self->ctx.b1ResidentKey_ == self->ctx.b1CurrentKey_) {
                 self->ctx.isLoadB1_ = false;
                 self->ctx.isFreeB1_ = false;
@@ -1228,6 +1228,20 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf* self, bool hasBi
 template <class Intf>
 static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 {
+    // 未启用 P1-2 din 合并（singleShapeDin_==1）时必须与基线迭代顺序逐指令一致，
+    // 这里提前返回走基线分支，避免热路径新增任何 din 相关比较/赋值。
+    if (self->ctx.singleShapeDin_ <= 1) {
+        if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+            self->ctx.curMIdx_ = 0;
+            if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+                self->ctx.curNIdx_ = 0;
+                if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
     // P1-2b：din 最快、m 次、n 最慢，令同一 n 下的相邻任务连续收敛 din，B1 可跨任务驻留。
     if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
         self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
