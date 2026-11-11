@@ -33,10 +33,12 @@ def _cumsum_groups(total_rows, g):
 
 
 GROUPS_48 = _cumsum_groups(8192, 48)
+GROUPS_64 = _cumsum_groups(8192, 64)
 GROUPS_96 = _cumsum_groups(8192, 96)
 GROUPS_128 = _cumsum_groups(8192, 128)
 GROUPS_256 = _cumsum_groups(8192, 256)
 GROUPS_384 = _cumsum_groups(8192, 384)
+GROUPS_4 = _cumsum_groups(8192, 4)
 GROUPS_384_SMALL = _cumsum_groups(96, 384)
 GROUPS_48_XL = _cumsum_groups(32768, 48)
 
@@ -46,6 +48,7 @@ CASES = {
     "shared_static_bf16": (BIG, torch.bfloat16, [0.125], None),
     "routed_dynamic_bf16": (BIG, torch.bfloat16, None, GROUPS_48),
     "routed_static_bf16": (BIG, torch.bfloat16, [0.125] * 48, GROUPS_48),
+    "static_bf16_g64": (BIG, torch.bfloat16, [0.125] * 64, GROUPS_64),
     "static_bf16_g96": (BIG, torch.bfloat16, [0.125] * 96, GROUPS_96),
     "static_bf16_g128": (BIG, torch.bfloat16, [0.125] * 128, GROUPS_128),
     "static_bf16_g256": (BIG, torch.bfloat16, [0.125] * 256, GROUPS_256),
@@ -66,6 +69,7 @@ CASES = {
     "dynamic_fp16_g384": (BIG, torch.float16, None, GROUPS_384),
     "dynamic_fp32_g1": (BIG, torch.float32, None, None),
     "dynamic_fp32_g384": (BIG, torch.float32, None, GROUPS_384),
+    "dynamic_bf16_g4": (BIG, torch.bfloat16, None, GROUPS_4),
 }
 
 
