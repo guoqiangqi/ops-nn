@@ -212,20 +212,19 @@ bool X2PerGroupTiling::CalcBaseBlock()
     const uint64_t baseN = std::min(res.baseN, X2Config::MAX_BASE_N);
     const uint64_t asyncOutputFactor = sizeof(uint16_t);
     // FIXPIPE route: two FP16 group slots + FP32 accumulator + FP32 cast temporary.
-    // UBDEQUANT route: INT32 group slots (two, or four when pair reduction is possible) plus the
-    // same FP32 accumulator/cast temporary and FP16 output.
-    const uint64_t ubFactor = isScaleFp32_ ? (inputParams_.kSize > inputParams_.groupSizeK ?
-                                                  X2Config::UB_BYTES_PER_ELEMENT_UBDEQUANT_PAIR :
-                                                  X2Config::UB_BYTES_PER_ELEMENT_UBDEQUANT) +
-                                                 asyncOutputFactor :
-                                             X2Config::UB_BYTES_PER_ELEMENT + asyncOutputFactor;
+    // UBDEQUANT route: two INT32 group slots + FP32 accumulator; the register-fused dequant needs
+    // no cast temporary, so both routes budget the same 14 B/elem and keep identical tile shapes.
+    const uint64_t ubFactor = (isScaleFp32_ ? X2Config::UB_BYTES_PER_ELEMENT_UBDEQUANT :
+                                              X2Config::UB_BYTES_PER_ELEMENT) +
+                              asyncOutputFactor;
     const uint64_t biasUbSize = inputParams_.hasBias ? baseN * BIAS_UB_BYTES_PER_ELEMENT : 0UL;
-    // The AIV stages two FP32 scale rows (one per pair-reduction group slot).
-    const uint64_t scaleUbSize = isScaleFp32_ ? X2Config::SCALE_FP32_UB_ROWS * baseN * sizeof(float) : 0UL;
+    // The AIV stages two lane-block-padded FP32 scale rows (one per pair-reduction group slot).
+    const uint64_t scaleUbSize = isScaleFp32_ ? X2Config::SCALE_FP32_UB_ROWS *
+                                                    (baseN + X2Config::SCALE_FP32_UB_LANE_PAD) * sizeof(float) :
+                                                0UL;
     const uint64_t columnUbSize = biasUbSize + scaleUbSize;
-    // INT32 slots: 14 * baseM * baseN (FIXPIPE) or 18/26 * baseM * baseN (UBDEQUANT) per tile,
-    // plus the optional bias buffers and FP32 scale rows. L0C must hold at least one complete
-    // compute tile before considering DB.
+    // Both routes: 14 * baseM * baseN per tile, plus the optional bias buffers and FP32 scale
+    // rows. L0C must hold at least one complete compute tile before considering DB.
     while (baseM > mAlign && (ubFactor * baseM * baseN + columnUbSize > aicoreParams_.ubSize ||
                               baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
         // Keep the largest 16-aligned M tile that fits UB/L0C.

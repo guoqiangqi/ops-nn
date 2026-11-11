@@ -218,7 +218,9 @@ private:
     {
         const bool pairReduction = params_->groupParams.pairReduction;
         const uint64_t groupsPerBatch = pairReduction ? GroupResultParams::GROUPS_PER_BATCH : 1UL;
-        const uint64_t resultSlots = pairReduction ? GroupResultParams::PAIR_RESULT_SLOTS : 1UL;
+        // Prime depth follows the epilogue's slot layout: four FP16 slots for the FIXPIPE route,
+        // two INT32 slots (one pair in flight) for the register-fused UbDequant route.
+        const uint64_t resultSlots = pairReduction ? BlockEpilogue::RESULT_SLOTS : 1UL;
         uint64_t produceGroup = 0UL;
         const uint64_t primeGroups = Cmct::Gemm::Min<uint64_t>(groupCount_, resultSlots);
         for (; produceGroup < primeGroups; ++produceGroup) {
