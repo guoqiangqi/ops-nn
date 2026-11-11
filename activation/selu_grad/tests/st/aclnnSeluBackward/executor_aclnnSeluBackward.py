@@ -9,38 +9,55 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+from atk.common.log import Logger
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-import numpy as np
-import tensorflow as tf
-import torch
+from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
+from atk.configs.results_config import TaskResult
+from atk.tasks.dataset.base_dataset import OpsDataset
 
+
+import os
+import random
+
+import numpy as np
+import torch
+import tensorflow as tf
+
+
+import ctypes
+
+from atk.configs.dataset_config import InputDataset
+from atk.tasks.api_execute import register
+from atk.tasks.api_execute.base_api import BaseApi
 
 def selu_backward(dy, y):
-    def to_numpy(value):
-        value = value.detach().cpu().contiguous()
-        if value.dtype == torch.bfloat16:
-            return value.view(torch.int16).numpy().view(tf.bfloat16.as_numpy_dtype)
-        return value.numpy()
 
-    with tf.device("/CPU:0"):
-        result = tf.raw_ops.SeluGrad(
-            gradients=tf.convert_to_tensor(to_numpy(dy)),
-            outputs=tf.convert_to_tensor(to_numpy(y)),
-        ).numpy()
-    if dy.dtype == torch.bfloat16:
-        output = torch.from_numpy(result.view(np.int16).copy()).view(torch.bfloat16)
-    else:
-        output = torch.from_numpy(result.copy())
-    return output.to(device=dy.device, dtype=dy.dtype)
+    res_dtype = y.dtype
+    alpha = 1.7580993408473768599402175208123
+    scale = 1.0507009873554804934193349852946
+    grad_out = dy.clone()
+    out = y.clone()
 
+    if res_dtype == torch.float16:
+        grad_out.float()
+        out.float()
+    grad_out = torch.where(y > 0, 
+                          grad_out * scale,
+                          grad_out * (out + alpha))
+    if grad_out.dtype != res_dtype:
+        grad_out.to(res_dtype)
+    return grad_out
+    
 
 @register("function_selu_backward")
 class FunctionApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        input_gradOutput = input_data.kwargs["gradOutput"]
-        input_outputs = input_data.kwargs["result"]
+
+        input_gradOutput = input_data.kwargs['gradOutput']
+        input_outputs = input_data.kwargs['result']
 
         res = selu_backward(input_gradOutput, input_outputs)
         return res

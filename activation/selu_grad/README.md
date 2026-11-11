@@ -81,7 +81,6 @@
 
 - gradients与outputs的shape必须完全一致（不支持广播），shape不一致时返回错误。
 - 支持0-8维，0维表示标量；支持含零长度维度的空Tensor。
-- BFLOAT16的outputs为负非正规数时，分支判断按零处理；负最小正规数仍走负分支。
 - 确定性计算：SeluGrad默认确定性实现。
 
 ## 调用说明
