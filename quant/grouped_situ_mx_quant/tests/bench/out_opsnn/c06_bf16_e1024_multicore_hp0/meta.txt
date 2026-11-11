@@ -1,0 +1,7 @@
+dtype=bfloat16
+dims=128,2048
+tokens=64,64
+validRows=128
+epr=1024
+scaleColNum=32
+padTouched=0

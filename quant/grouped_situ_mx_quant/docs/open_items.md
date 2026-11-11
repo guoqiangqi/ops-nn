@@ -46,17 +46,14 @@
 
 ## 三、合并版专属（`quant/situ_mx_quant/`）
 
-### O5. simplifiedKey optional 段固化（F3）
-- **现状**：opc 生成的 simplifiedKey 不含 optional 输入（expert_tokens）的 int64 段，
-  合并版 grouped 路径 eager 实调用时 regInfo 匹配失败（161001）；真机验证靠手工给安装包
-  `binary_info_config.json` 补 32 个含 `9,2` 段的 key 跑通。独立移植版因 expert_tokens
-  必选**天然无此问题**。
-- **建议（二选一，待裁定）**：
-  a) `scripts/kernel/binary_script/gen_output_json.py` 通用后处理——凡 binary.json inputs 含
-     optional 条目的算子，自动为每条 key 生成"optional 出现"的变体 key（影响面：全仓
-     带 optional 输入的算子，收益同样惠及全仓）；
-  b) 合并版算子局部后处理脚本。
-- **验收**：重打包后不改安装包 json，eager grouped 用例直接跑通。
+### O5. simplifiedKey optional 段固化（F3）—— ✅ 已闭环（2026-11-11）
+- **落地**（expert_tokens 改 OPTIONAL 时一并实施）：`gen_output_json.py` 与
+  `gen_binary_info_config.py` 均已增加 `_optional_input_variant_keys` 通用后处理——凡
+  opc 输出/算子声明含 optional 输入，自动为每个非空子集生成"实例化"变体 key（在该输入
+  声明位插入 `<dtype>,2` 段），惠及全仓所有带 optional 输入的算子。
+- **验证**：出包后 binary_info_config 每 binary 自带 8 个 key（4 原生 + 4 个 `9,2/` 变体），
+  无需手工补；eager 传 tokens / 不传 tokens 双模式真机跑通。合并版（SituMxQuant）亦可
+  直接受益（其 32 个手工 key 的变体已由脚本自动生成）。
 
 ## 四、文档与复核类
 
@@ -100,7 +97,7 @@
 | O2 | EPR%32≠0 尾组垃圾 | 功能边界 | 遗留（保真裁定） |
 | O3 | torchair converter 真机验证 | 验证覆盖 | 待环境 |
 | O4 | golden ±0/单点 1ulp | 容差内 | 无需处理（备查） |
-| O5 | 合并版 simplifiedKey 固化 | 功能 | **待裁定** |
+| O5 | simplifiedKey optional 段固化（F3） | 功能 | ✅ 闭环（通用后处理落地） |
 | O6 | 9.2.0 复核 | 复核 | 你已计划 |
 | O7 | 接口文档 | 文档 | 待补写 |
 | O8 | pre-push 门禁本地跳过 | 流程 | 待 CI 环境 |
