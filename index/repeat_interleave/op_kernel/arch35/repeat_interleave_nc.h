@@ -240,7 +240,20 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U>::ProcessFill(int64_t rowIdx,
     xInQueue_.EnQue(xInAlloc);
     LocalTensor<T> xInLocal = xInQueue_.DeQue<T>();
 
-    // 每次最多展开的份数: 受 xOut 容量(ubFactor/copyElemCount)与 uint16 上限约束
+    if (copyElemCount != tilingData_.rowElemCount) {
+        // 部分行: 逐份 DataCopyPad 写回(源恒为 xIn 基址, 32B 对齐)。
+        // 禁用"紧凑展开 + loop-mode 写回": loop-mode 的 UB 源步进为
+        // copyElemCount*sizeof(T), 非 32B 对齐时会触发 VECTOR_CORE_EXCEPTION
+        // (列切分后首次走到该分支, 950 实测 task_id=0 即崩)。
+        for (int64_t t = 0; t < repeatTimes; ++t) {
+            DataCopyExtParams outParams = {1, static_cast<uint32_t>(copyElemCount * sizeof(T)), 0, 0, 0};
+            DataCopyPad(yGm_[outElemBase + t * tilingData_.rowElemCount + colStart], xInLocal, outParams);
+        }
+        xInQueue_.FreeTensor(xInLocal);
+        return;
+    }
+
+    // 整行: 紧凑展开 + 一次连续写(blockLen 受 maxCopiesPerLoop 约束)
     int64_t maxCopiesPerLoop = tilingData_.ubFactor / copyElemCount;
     if (maxCopiesPerLoop < 1) {
         maxCopiesPerLoop = 1;
