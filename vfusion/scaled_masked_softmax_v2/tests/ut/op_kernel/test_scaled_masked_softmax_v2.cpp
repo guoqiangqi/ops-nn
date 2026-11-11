@@ -96,6 +96,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align)
     tilingDatafromBin->iterTailCore = 1;
     tilingDatafromBin->lineTailIter = 65;
     tilingDatafromBin->lineLastTailIter = 21;
+    tilingDatafromBin->softmaxTmpSize = 32 * 1024;
 
     tilingDatafromBin->softmaxTilingData.srcM = 65;
     tilingDatafromBin->softmaxTilingData.srcK = 128;
@@ -184,6 +185,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastC)
     tilingDatafromBin->iterTailCore = 1;
     tilingDatafromBin->lineTailIter = 65;
     tilingDatafromBin->lineLastTailIter = 21;
+    tilingDatafromBin->softmaxTmpSize = 32 * 1024;
 
     tilingDatafromBin->softmaxTilingData.srcM = 65;
     tilingDatafromBin->softmaxTilingData.srcK = 128;
@@ -272,6 +274,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastN)
     tilingDatafromBin->iterTailCore = 1;
     tilingDatafromBin->lineTailIter = 65;
     tilingDatafromBin->lineLastTailIter = 21;
+    tilingDatafromBin->softmaxTmpSize = 32 * 1024;
 
     tilingDatafromBin->softmaxTilingData.srcM = 65;
     tilingDatafromBin->softmaxTilingData.srcK = 128;
@@ -360,6 +363,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastNC)
     tilingDatafromBin->iterTailCore = 1;
     tilingDatafromBin->lineTailIter = 65;
     tilingDatafromBin->lineLastTailIter = 10;
+    tilingDatafromBin->softmaxTmpSize = 32 * 1024;
 
     tilingDatafromBin->softmaxTilingData.srcM = 65;
     tilingDatafromBin->softmaxTilingData.srcK = 128;
@@ -448,6 +452,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_float_align)
     tilingDatafromBin->iterTailCore = 1;
     tilingDatafromBin->lineTailIter = 24;
     tilingDatafromBin->lineLastTailIter = 21;
+    tilingDatafromBin->softmaxTmpSize = 32 * 1024;
 
     tilingDatafromBin->softmaxTilingData.srcM = 24;
     tilingDatafromBin->softmaxTilingData.srcK = 512;

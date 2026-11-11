@@ -23,6 +23,7 @@
 #include "kernel_run_context_facker.h"
 #include "vfusion/scaled_masked_softmax_v2/op_host/scaled_masked_softmax_v2_tiling.h"
 #include "test_cube_util.h"
+#include "tiling/platform/platform_ascendc.h"
 
 using namespace ge;
 using namespace std;
@@ -634,4 +635,105 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_tiling_broadcastN
         EXPECT_EQ(maskHeight, 32UL);
         EXPECT_EQ(maskWidth, 128UL);
     }
+}
+
+TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase_ub_budget)
+{
+    std::string op_type("ScaledMaskedSoftmaxV2");
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 56}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}, {"NpuArch", "3510"}};
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    ScaledMaskedSoftmaxV2CompileInfo compile_info;
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+
+    uint32_t N = 1;
+    uint32_t C = 24;
+    uint32_t H = 8192;
+    uint32_t W = 8192;
+    uint32_t maskN = 1;
+    uint32_t maskC = 1;
+    gert::StorageShape xShape = {{N, C, H, W}, {N, C, H, W}};
+    gert::StorageShape maskShape = {{maskN, maskC, H, W}, {maskN, maskC, H, W}};
+    gert::StorageShape yShape = {{N, C, H, W}, {N, C, H, W}};
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &maskShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_BOOL, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    static platform_ascendc::PlatformAscendC utGlobalAsc(tiling_context->GetPlatformInfo());
+    platform_ascendc::PlatformAscendCManager::platformInfo = &utGlobalAsc;
+
+    ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_context->GetTilingKey(), 2UL);
+
+    auto raw_tiling_data = tiling_context->GetRawTilingData();
+    ASSERT_NE(raw_tiling_data, nullptr);
+    EXPECT_GT(raw_tiling_data->GetDataSize(), 0U);
+    optiling::ScaledMaskedSoftmaxV2TilingData tiling_data;
+    tiling_data.SetDataPtr(raw_tiling_data->GetData());
+    const auto* base_ptr = tiling_data.data_ptr_;
+    ASSERT_NE(base_ptr, nullptr);
+    const uint64_t line_head_iter = *reinterpret_cast<const uint64_t*>(base_ptr + tiling_data.lineHeadIter_offset_);
+    const uint64_t softmax_tmp_size = *reinterpret_cast<const uint64_t*>(base_ptr + tiling_data.softmaxTmpSize_offset_);
+    EXPECT_EQ(line_head_iter, 2UL);
+    EXPECT_EQ(softmax_tmp_size, 66656UL);
+    EXPECT_LE(line_head_iter * 73728UL + softmax_tmp_size, 253952UL);
 }
