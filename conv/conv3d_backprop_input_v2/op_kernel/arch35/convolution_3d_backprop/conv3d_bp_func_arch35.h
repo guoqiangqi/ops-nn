@@ -1229,12 +1229,17 @@ template <class Intf>
 static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 {
     // P1-2b：din 最快、m 次、n 最慢，令同一 n 下的相邻任务连续收敛 din，B1 可跨任务驻留。
-    // singleShapeDin == 1 时与基线递增次序完全等价（din 每轮自增后立即回绕）。
     if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
         self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
         if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
             self->ctx.curMIdx_ = 0;
             if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+                // 迭代结束（本核无更多任务）。此处必须保持基线的终态约定 m=0、n=0、
+                // curDinIdx_ 越过 din 区间：下游按「curDinIdx_ 越界」判定本核已无 din 任务并跳过
+                // 写回（见 impl/conv_bp_input_sub_func_splitk_cast.h 的 CastToDstType），
+                // 若在此把 din 回绕到起点，splitK/UB 累加场景会多写一块 y，造成输出越界。
+                self->ctx.curNIdx_ = 0;
+                self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_;
                 return false;
             }
         }
