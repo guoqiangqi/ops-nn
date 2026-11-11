@@ -52,7 +52,7 @@ constexpr int64_t TILE_N = 128;
 constexpr int64_t DB = 2;
 constexpr int64_t VF_LEN_FP32 = 64;
 constexpr int64_t UB_BLOCK_SIZE = 32;
-constexpr int64_t GRAD_WEIGHT_PIPELINE_BATCHES = 10;
+constexpr int64_t GRAD_WEIGHT_PIPELINE_BATCHES = 5;
 
 bool IsXType(ge::DataType dtype) { return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16; }
 
