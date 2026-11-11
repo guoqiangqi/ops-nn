@@ -2,92 +2,56 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>  |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>     |     √    |
-|  <term>Atlas训练系列产品</term>    |     √    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR&950DT系列产品</term>                      |    √     |
+| <term>Atlas A3系列产品</term>                                |    √     |
+| <term>Atlas A2系列产品</term>                                |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                       |    ×     |
+| <term>Atlas推理系列产品</term>                               |    √     |
+| <term>Atlas训练系列产品</term>                               |    √     |
 
 ## 功能说明
 
 - 算子功能：计算L1损失（平均绝对误差）对输入predict的梯度。
 
+- 计算公式：
+
+  $$
+  y = sign(predict - label) \times grads
+  $$
+
+  其中sign(x)表示x的符号函数：
+  $$
+  sign(x) =\begin{cases}
+  1,& x>0 \\
+  0,& x=0 \\
+  -1,& x<0
+  \end{cases}
+  $$
+
+  reduction取自前向损失，指定损失的归约方式：'mean'将每个梯度元素除以元素总数；'none'和'sum'不做额外缩放。三种模式下输出y均保留grads、predict、label广播后的形状。
+
 ## 参数说明
 
-- gradOutput (aclTensor*，计算输入)：梯度反向输入，公式中的输入`gradOutput`，Device侧的aclTensor。数据类型与self、target的数据类型满足数据类型推导规则（参见[互推导关系](../../docs/zh/context/deduction_relationship.md)）。shape需要与self、target满足[broadcast关系](../../docs/zh/context/broadcast_relationship.md)，且支持0~8维（0维表示标量输入）。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)，[数据格式](../../docs/zh/context/data_format.md)支持ND。
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT32，不支持BFLOAT16。
-- self (aclTensor*，计算输入)：公式中的输入`self`，Device侧的aclTensor。数据类型与gradOutput、target满足数据类型推导规则（参见[互推导关系](../../docs/zh/context/deduction_relationship.md)）。shape需要与gradOutput、target满足[broadcast关系](../../docs/zh/context/broadcast_relationship.md)，且支持0~8维（0维表示标量输入）。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)，[数据格式](../../docs/zh/context/data_format.md)支持ND。
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT32，不支持BFLOAT16。
-- target (aclTensor*，计算输入)：公式中的输入`target`，Device侧的aclTensor。数据类型要与self、gradOutput满足数据类型推导规则（参见[互推导关系](../../docs/zh/context/deduction_relationship.md)）。shape需要与gradOutput、self满足[broadcast关系](../../docs/zh/context/broadcast_relationship.md)，且支持0~8维（0维表示标量输入）。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)，[数据格式](../../docs/zh/context/data_format.md)支持ND。
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT32，不支持BFLOAT16。
-- reduction (int64_t,计算输入)：用于指定损失函数的计算方式，Host侧的整型。取值支持0('none') | 1('mean') | 2('sum')。'none'表示不应用减少，'mean'表示输出的总和将除以输出中的元素数，'sum'表示输出将被求和。
-- gradInput (aclTensor*，计算输出)：公式中的输出`gradInput`，Device侧的aclTensor。数据类型要与self满足数据类型推导规则（参见[互推导关系](../../docs/zh/context/deduction_relationship.md)）。shape为gradOutput、self、target三个输入做[broadcast](../../docs/zh/context/broadcast_relationship.md)后的shape，且支持0~8维（0维表示标量输入）。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)，[数据格式](../../docs/zh/context/data_format.md)支持ND。
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT32，不支持BFLOAT16。
+| 参数名    | 输入/输出/属性 | 描述                                                         | 数据类型                 | 数据格式 |
+| :-------- | :------------- | :----------------------------------------------------------- | :----------------------- | :------- |
+| grads     | 输入           | 梯度反向输入，公式中的grads。                                 | BFLOAT16、FLOAT16、FLOAT32 | ND       |
+| predict   | 输入           | 预测值，公式中的predict。                                     | BFLOAT16、FLOAT16、FLOAT32 | ND       |
+| label     | 输入           | 真实标签，公式中的label。                                     | BFLOAT16、FLOAT16、FLOAT32 | ND       |
+| y         | 输出           | 计算输出的梯度，公式中的y，shape为grads、predict、label广播后的结果。 | BFLOAT16、FLOAT16、FLOAT32 | ND       |
+| reduction | 可选属性       | 指定要应用的缩减方式，默认值为"mean"，取值为"none"、"mean"、"sum"。 | STRING                   | -        |
 
 ## 约束说明
 
-### 参数名对应关系
-
-本算子的aclnn接口参数名与算子原型（IR）端口名不同，对应关系如下：
-
-| aclnn接口参数名 | IR端口名 | 说明 |
-|:---|:---|:---|
-| gradOutput | grads | 梯度反向输入 |
-| self | predict | 预测值 |
-| target | label | 真实标签 |
-| gradInput | y | 输出梯度 |
-
-### 通路与产品支持范围
-
-- 本算子同时交付图模式（REG_OP(L1LossGrad)）与aclnn直调（aclnnL1LossBackward）两条通路。上文“产品支持情况”为aclnn通路的支持范围。
-- kernel二进制当前仅编译ascend950、ascend350、ascend960dt三款compute unit（见CMakeLists.txt的SUPPORT_COMPUTE_UNIT）。其余产品经aclnn通路使用时数据类型降档为FLOAT16、FLOAT32（见“参数说明”各参数的产品差异）。
-
-### 数据类型与维度
-
-- gradOutput、self、target三者的数据类型需满足[互推导关系](../../docs/zh/context/deduction_relationship.md)，推导结果需在对应产品支持的数据类型范围之内，且需可cast到gradInput的数据类型；否则返回161002。
-- 各输入输出的shape支持0~8维，其中0维表示标量输入。超过8维返回161002。
-- reduction取值范围为0('none')、1('mean')、2('sum')，超出该范围返回161002。
-
-### 空Tensor
-
-当gradOutput、self、target中任一输入为空Tensor（包含长度为0的轴）时，两条通路行为不同，使用时需按实际通路确认：
-
-- aclnn通路：aclnnL1LossBackwardGetWorkspaceSize返回成功且workspaceSize为0，不对gradInput写入任何数据，gradInput保持调用前的内存内容。
-- 图模式/kernel直调通路：当前实现拒绝空Tensor输入，tiling阶段返回失败。
-
-上述差异为当前实现的实际行为，使用时不应假设两条通路对空Tensor的处置一致。
-
-### inf/nan输入
-
-输入包含inf或nan时的输出行为未定义，本算子不做保证。
-
-### 动态shape与动态rank
-
-算子注册了动态shape与动态rank能力标记（DynamicShapeSupportFlag、DynamicRankSupportFlag），但动态维标记-1、动态rank标记-2的公开语义未定义，不建议依赖。
-
-### 数据格式
-
-- 数据格式仅声明支持ND。
-- aclnn通路对非ND的存储格式（如FRACTAL_NZ、NCHW）不做拦截，仅在FRACTAL_NZ场景打印告警日志，计算结果的精度不做保证。
-
-### 非连续Tensor
-
-- aclnn通路：支持非连续的Tensor。接口内部对gradOutput、self、target各做一次连续化转换，输出经ViewCopy写回，gradInput也可为非连续Tensor。上文“参数说明”中关于非连续Tensor的描述仅适用于该通路。
-- 图模式（REG_OP）/kernel直调通路：公开契约未声明非连续Tensor支持，当前kernel测试用例也仅覆盖连续Tensor，该通路的非连续支持度未定义。
-
-### 确定性计算
-
-- aclnnL1LossBackward默认确定性实现。
+- 输入grads、predict、label与输出y的数据类型必须一致。
+- 输入grads、predict、label的shape需满足broadcast关系，输出y的shape为三者broadcast之后的结果。
+- 数据格式仅支持ND。
+- 输入包含inf或nan时的输出行为未定义，本算子不做保证。
 
 ## 调用说明
 
-| 调用方式   | 样例代码           | 说明                                                                      |
-| ---------------- | --------------------------- |-------------------------------------------------------------------------|
-| aclnn接口  | [test_aclnn_l1_loss_grad.cpp](examples/test_aclnn_l1_loss_grad.cpp) | 通过[aclnnL1LossBackward](docs/aclnnL1LossBackward.md)接口方式调用L1LossGrad算子。 |
+| 调用方式  | 样例代码                                                     | 说明                                                         |
+| :-------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
+| aclnn API | [test_aclnn_l1_loss_grad.cpp](examples/test_aclnn_l1_loss_grad.cpp) | 通过[aclnnL1LossBackward](docs/aclnnL1LossBackward.md)接口方式调用L1LossGrad算子。 |
+| GE图模式  | -                                                            | 通过[算子IR](op_graph/l1_loss_grad_proto.h)（REG_OP(L1LossGrad)）构图方式调用L1LossGrad算子。 |
