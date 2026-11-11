@@ -36,6 +36,9 @@ mega_recurrent_kda_replayssm = ["mega_recurrent_kda_replayssm.py"]
 quant_mla_prolog = ["quant_mla_prolog.py"]
 quant_mla_prolog1 = ["quant_mla_prolog1.py"]
 mla_prolog_v4 = ["mla_prolog_v4.py"]
+grouped_matmul_situ_glu = ["grouped_matmul_situ_glu.py", "fused_matmul.py", "matmul.py"]
+grouped_matmul_situ_glu_grad = ["grouped_matmul_situ_glu_grad.py", "fused_matmul.py", "matmul.py"]
+matmul_situ_glu = ["matmul_situ_glu.py", "situ_glu.py"]
 
 [groups]
 ds41 = ["mqsmla", "qli", "qsli", "indexer_prologue_qw", "indexer_prologue_k", "engram_gate", "attn_epilogue"]
@@ -60,6 +63,9 @@ k3 = [
   "mega_recurrent_kda_replayssm_mc2",
   "quant_mla_prolog",
   "mla_prolog_v4",
+  "grouped_matmul_situ_glu",
+  "grouped_matmul_situ_glu_grad",
+  "matmul_situ_glu",
 ]
 
 # Explicit opt-in; do not change the existing K3 group.
