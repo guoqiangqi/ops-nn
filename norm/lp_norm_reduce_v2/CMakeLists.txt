@@ -54,5 +54,4 @@ endif()
 add_kernel_sources(
     KERNEL_SRC lp_norm_reduce_v2.cpp
     COMPUTE_UNITS ascend950
-    AUTO_SYNC false
 )
