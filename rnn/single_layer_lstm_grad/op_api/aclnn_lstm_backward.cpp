@@ -1198,11 +1198,6 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensorList* hc, con
     bool hasSeqlength = batchSizes != nullptr;
     size_t inputDimsNum = hasSeqlength ? DIM_TWO : DIM_THREE;
     OP_CHECK_WRONG_DIMENSION(input, inputDimsNum, return false);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
-        input->GetViewShape().GetDim(batchFirst ? DIM_ONE : SEQUENCE_DIM) <= 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "time_step must be positive on ascend950.");
-        return false;
-    }
     if ((*i)[0]->GetViewShape().GetDimNum() != DIM_THREE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "i[0] must have rank 3.");
         return false;
@@ -1219,6 +1214,10 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensorList* hc, con
     int64_t timeStep = hasSeqlength ? batchSizes->GetViewShape()[SEQUENCE_DIM] :
                        batchFirst   ? inputShape[BATCH_DIM] :
                                       inputShape[SEQUENCE_DIM];
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && timeStep <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "time_step must be positive on ascend950.");
+        return false;
+    }
     int64_t bid = bidirectional ? BI_DIRECTION : SINGLE_DIRECTION;
 
     const std::vector<int64_t> biasDim = {GATE_COUNT * hiddenSize};
@@ -1722,11 +1721,15 @@ aclnnStatus PrepareLSTMBackwardNoneInputs(const aclTensor* input, const aclTenso
     if (dy == nullptr) {
         auto dyShape = input->GetViewShape();
         auto dyType = input->GetDataType();
-        dyShape[HIDDEN_DIM_INDEX] = bidirectional ? dhShape[HIDDEN_DIM_INDEX] * BI_DIRECTION :
-                                                    dhShape[HIDDEN_DIM_INDEX];
+        const size_t dyFeatureDim = dyShape.GetDimNum() - 1;
+        dyShape[dyFeatureDim] = bidirectional ? dhShape[HIDDEN_DIM_INDEX] * BI_DIRECTION :
+                                                dhShape[HIDDEN_DIM_INDEX];
         const aclTensor* dyAlloc = executor->AllocTensor(dyShape, dyType, Format::FORMAT_ND);
         CHECK_RET(dyAlloc != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-        FVector<int64_t> dyReshapeVec{dyShape[0], dyShape[1], dyShape[2]};
+        FVector<int64_t> dyReshapeVec;
+        for (size_t idx = 0; idx <= dyFeatureDim; ++idx) {
+            dyReshapeVec.emplace_back(dyShape[idx]);
+        }
         dyOut = ResetAndReshapeTensor(dyAlloc, dyReshapeVec, executor);
         CHECK_RET(dyOut != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     }
