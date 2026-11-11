@@ -14,8 +14,10 @@
  * \file inplace_apply_add_sign_graph_infer.cpp
  * \brief inplace_apply_add_sign graph infer source file
  */
-#include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "exe_graph/runtime/infer_datatype_context.h"
+#include "log/log.h"
+#include "../op_host/inplace_apply_add_sign_host_guard.h"
 
 using namespace ge;
 
@@ -23,19 +25,31 @@ namespace ops {
 
 // InferDataTypeForInplaceApplyAddSign: GE data-type inference callback.
 //   Derivation: var_out.dtype = var.dtype, m_out.dtype = m.dtype.
-//   Rejects (returns GRAPH_FAILED) when var.dtype != m.dtype (dtype mismatch).
-//   Returns ge::GRAPH_SUCCESS on valid derivation, GRAPH_FAILED on mismatch.
+//   Early-gate validation before propagation: required-input existence and
+//   dtype domain (FLOAT/FLOAT16/BF16, matching the registered TensorType) plus
+//   the documented cross-input constraint that all seven inputs share one dtype.
+//   Returns ge::GRAPH_SUCCESS on valid derivation, GRAPH_FAILED otherwise.
 static ge::graphStatus InferDataTypeForInplaceApplyAddSign(gert::InferDataTypeContext* context)
 {
-    const ge::DataType varDataType = context->GetInputDataType(0);
-    const ge::DataType mDataType = context->GetInputDataType(1);
-    if (varDataType != mDataType) {
-        OP_LOGE(context, "InplaceApplyAddSign: var dtype %d is different from m dtype %d.",
-                static_cast<int32_t>(varDataType), static_cast<int32_t>(mDataType));
+    if (!HasInplaceApplyAddSignRequiredIo(context)) {
         return ge::GRAPH_FAILED;
     }
+    const ge::DataType varDataType = context->GetInputDataType(0);
+    OP_CHECK_IF(varDataType != ge::DT_FLOAT && varDataType != ge::DT_FLOAT16 && varDataType != ge::DT_BF16,
+                OP_LOGE(context,
+                        "InplaceApplyAddSign: var dtype %s is not supported, expected FLOAT, FLOAT16 or "
+                        "BF16",
+                        Ops::Base::ToString(varDataType).c_str()),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 1; i < 7; ++i) {
+        OP_CHECK_IF(context->GetInputDataType(i) != varDataType,
+                    OP_LOGE(context, "InplaceApplyAddSign: input %s dtype %s is different from var dtype %s.",
+                            ADD_SIGN_INPUT_NAMES[i], Ops::Base::ToString(context->GetInputDataType(i)).c_str(),
+                            Ops::Base::ToString(varDataType).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
     context->SetOutputDataType(0, varDataType);
-    context->SetOutputDataType(1, mDataType);
+    context->SetOutputDataType(1, varDataType);
     return ge::GRAPH_SUCCESS;
 }
 

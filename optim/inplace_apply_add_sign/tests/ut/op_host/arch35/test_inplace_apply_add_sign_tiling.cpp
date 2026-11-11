@@ -79,7 +79,8 @@ static int64_t UtCeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
 
 static int64_t UtCeilAlign(int64_t a, int64_t b) { return UtCeilDiv(a, b) * b; }
 
-static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<int64_t>& varDims)
+static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<int64_t>& varDims,
+                                          int64_t coreNum = UT_CORE_NUM)
 {
     ExpectedTiling exp{};
     uint32_t dtypeSize = (varDtype == ge::DT_FLOAT) ? 4U : 2U;
@@ -87,8 +88,19 @@ static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<in
     uint32_t bufferDivisor = (varDtype == ge::DT_FLOAT) ? UT_FP32_UB_BYTES_PER_ELEM : UT_HALF_UB_BYTES_PER_ELEM;
 
     int64_t totalElements = 1;
+    bool hasZeroDim = false;
     for (int64_t d : varDims) {
-        totalElements *= d;
+        if (d == 0) {
+            hasZeroDim = true;
+            break;
+        }
+    }
+    if (!hasZeroDim) {
+        for (int64_t d : varDims) {
+            totalElements *= d;
+        }
+    } else {
+        totalElements = 0;
     }
     if (totalElements == 0) {
         // 空 tensor 短路：字段全 0（含 dtypeSize），SetBlockDim(1)
@@ -106,28 +118,35 @@ static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<in
         exp.ubFormer = alignFactor;
     }
 
-    // CalcBlockTiling
+    // CalcBlockTiling（与实现同构：int64 全程求值，uint32 窄化前对超 UINT32_MAX
+    // 的对齐结果钳制——coreNum==1 且 te 邻近 UINT32_MAX 时 CeilAlign 可达 2^32）
     uint32_t calcCoreNum = static_cast<uint32_t>((totalElements * minDtypeBits + UT_MIN_TILING_BITS - 1) /
                                                  UT_MIN_TILING_BITS);
-    calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(UT_CORE_NUM));
+    calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(coreNum));
     if (calcCoreNum == 0) {
         calcCoreNum = 1;
     }
-    exp.blockFormer = static_cast<uint32_t>(UtCeilAlign(UtCeilDiv(totalElements, calcCoreNum), UT_ELEM_ALIGN_FACTOR));
+    int64_t blockFormer = UtCeilAlign(UtCeilDiv(totalElements, static_cast<int64_t>(calcCoreNum)),
+                                      UT_ELEM_ALIGN_FACTOR);
+    if (blockFormer > static_cast<int64_t>(UINT32_MAX)) {
+        // 域边钳制：钳后 blockFormer ≥ totalElements 时 blockNum=1，单块语义不变
+        blockFormer = static_cast<int64_t>(UINT32_MAX);
+    }
+    exp.blockFormer = static_cast<uint32_t>(blockFormer);
     if (exp.blockFormer > exp.ubFormer) {
         exp.blockFormer = (exp.ubFormer / UT_ELEM_ALIGN_FACTOR) * UT_ELEM_ALIGN_FACTOR;
         if (exp.blockFormer == 0) {
             exp.blockFormer = UT_ELEM_ALIGN_FACTOR;
         }
     }
-    exp.blockNum = static_cast<uint32_t>(UtCeilDiv(totalElements, exp.blockFormer));
+    exp.blockNum = static_cast<uint32_t>(UtCeilDiv(totalElements, static_cast<int64_t>(exp.blockFormer)));
     exp.blockDim = exp.blockNum;
 
     // CalcUbLoopInfo
     exp.ubLoopOfFormerBlock = static_cast<uint32_t>(UtCeilDiv(exp.blockFormer, exp.ubFormer));
     exp.ubTailOfFormerBlock = exp.blockFormer - (exp.ubLoopOfFormerBlock - 1) * exp.ubFormer;
     int64_t blockTail = totalElements - static_cast<int64_t>(exp.blockNum - 1) * exp.blockFormer;
-    exp.ubLoopOfTailBlock = static_cast<uint32_t>(UtCeilDiv(blockTail, exp.ubFormer));
+    exp.ubLoopOfTailBlock = static_cast<uint32_t>(UtCeilDiv(blockTail, static_cast<int64_t>(exp.ubFormer)));
     exp.ubTailOfTailBlock = static_cast<uint32_t>(blockTail - (exp.ubLoopOfTailBlock - 1) * exp.ubFormer);
 
     exp.totalElements = static_cast<uint32_t>(totalElements);
@@ -137,11 +156,38 @@ static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<in
 
 // ===== 测试基础设施 =====
 
+// 平台参数变体（覆盖 coreNum/ubSize 的 0/1 值域，其余与默认 compile_info 一致）
+static const std::string kCompileInfoCoreNumOne = R"({
+    "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                      "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                      "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                      "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                      "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                      "CORE_NUM": 1}
+                      })";
+static const std::string kCompileInfoCoreNumZero = R"({
+    "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                      "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                      "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                      "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                      "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                      "CORE_NUM": 0}
+                      })";
+static const std::string kCompileInfoUbZero = R"({
+    "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                      "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                      "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                      "UB_SIZE": 0, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                      "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                      "CORE_NUM": 32}
+                      })";
+
 static void DoTestGeneral(ge::DataType varDtype, ge::graphStatus expectStatus, std::initializer_list<int64_t> varDims,
                           std::initializer_list<int64_t> mDims, std::initializer_list<int64_t> gradDims,
                           std::initializer_list<int64_t> lrDims = {1}, std::initializer_list<int64_t> alphaDims = {1},
                           std::initializer_list<int64_t> signDecayDims = {1},
-                          std::initializer_list<int64_t> betaDims = {1})
+                          std::initializer_list<int64_t> betaDims = {1}, const std::string& compileInfoOverride = "",
+                          int64_t oracleCoreNum = UT_CORE_NUM)
 {
     gert::StorageShape var = {{varDims}, {varDims}};
     gert::StorageShape m = {{mDims}, {mDims}};
@@ -153,14 +199,15 @@ static void DoTestGeneral(ge::DataType varDtype, ge::graphStatus expectStatus, s
     gert::StorageShape var_out = {{varDims}, {varDims}};
     gert::StorageShape m_out = {{varDims}, {varDims}};
 
-    string compile_info_string = R"({
+    string compile_info_string = compileInfoOverride.empty() ? R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 32}
-                          })";
+                          })" :
+                                                               compileInfoOverride;
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -229,7 +276,7 @@ static void DoTestGeneral(ge::DataType varDtype, ge::graphStatus expectStatus, s
     EXPECT_EQ(tiling_func(tiling_context), expectStatus);
 
     if (expectStatus == ge::GRAPH_SUCCESS) {
-        auto exp = OracleComputeTiling(varDtype, vector<int64_t>(varDims));
+        auto exp = OracleComputeTiling(varDtype, vector<int64_t>(varDims), oracleCoreNum);
         InplaceApplyAddSignTilingData td;
         std::memset(&td, 0, sizeof(td));
         auto* rawTd = tiling_context->GetRawTilingData();
@@ -338,10 +385,237 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_lr_not_scalar)
     DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {2, 3}, {2, 3}, {2, 3}, {2}, {1}, {1}, {1});
 }
 
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_lr_scalar_shape_1x1)
+{
+    // lr shape=(1,1): rank-2 单元素形态不在标量契约域 {[], (1,)} 内,须拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {2, 3}, {2, 3}, {2, 3}, {1, 1}, {1}, {1}, {1});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_beta_scalar_shape_empty_vector)
+{
+    // beta shape=(0,): rank-1 零元素形态不在标量契约域 {[], (1,)} 内,须拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {2, 3}, {2, 3}, {2, 3}, {1}, {1}, {1}, {0});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_scalar_shape_rank0_pass_through)
+{
+    // rank-0 标量 () 与 (1,) 均为合法域内形态,须放行
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_SUCCESS, {2, 3}, {2, 3}, {2, 3}, {}, {1}, {1}, {1});
+}
+
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_rank_exceeded)
 {
     DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1},
                   {1, 1, 1, 1, 1, 1, 1, 1, 1});
+}
+
+// ======================== 边界 corner 用例（算术/边界守卫值域） ========================
+// 值域覆盖: 每一守卫维取 {0, 1, 负, MAX, 前缀溢出×后继0} 角点; 拒绝路径专测
+// （守卫行被执行≠守卫被覆盖——条件恒假路径不计覆盖）。
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_te_at_uint32_max_single_core)
+{
+    // te=UINT32_MAX 且 coreNum=1: CeilAlign(te,512)=2^32, uint32 窄化前须钳制
+    // （未钳制时窄化回绕 0 → blockNum=CeilDiv(te,0) 除零）, 钳制后再按 ubFormer 切分
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_SUCCESS, {4294967295LL}, {4294967295LL}, {4294967295LL}, {1}, {1}, {1}, {1},
+                  kCompileInfoCoreNumOne, 1);
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_te_clamp_window_edge_single_core)
+{
+    // 钳制窗口下沿: te=UINT32_MAX-510 时 CeilAlign(te,512) 首次达到 2^32
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_SUCCESS, {4294966785LL}, {4294966785LL}, {4294966785LL}, {1}, {1}, {1}, {1},
+                  kCompileInfoCoreNumOne, 1);
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_te_above_uint32_max_rejected)
+{
+    // te=UINT32_MAX+1: 守卫前置于全部规模算术, 须拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {4294967296LL}, {4294967296LL}, {4294967296LL});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_te_shape_product_overflow_rejected)
+{
+    // 维值各自非负但乘积超出 int64 表示域: GetShapeSize 返回 kInvalidDimValue(负值),
+    // 负值不触发上界比较, 须被 totalElements 双侧守卫拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {4611686018427387904LL, 6}, {4611686018427387904LL, 6},
+                  {4611686018427387904LL, 6});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_te_zero_dim_with_large_prefix_early_exit)
+{
+    // 前缀维巨大但存在 0 维: GetShapeSize 先全维零扫描返回 0, 走空张量早退
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_SUCCESS, {4611686018427387904LL, 6, 0}, {4611686018427387904LL, 6, 0},
+                  {4611686018427387904LL, 6, 0});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_te_dim_int64_max_rejected)
+{
+    // var 维值 INT64_MAX: 单维乘积即超出 UINT32_MAX, 须拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {9223372036854775807LL}, {9223372036854775807LL},
+                  {9223372036854775807LL});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_negative_dim_var_rejected)
+{
+    // var 含未解析负维(-1): 逐维非负守卫拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {-1}, {-1}, {-1});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_negative_dim_m_rejected)
+{
+    // m 含未解析负维(-2): 逐维非负守卫拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {4}, {-2}, {4});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_negative_dim_grad_rejected)
+{
+    // grad 含未解析负维(-1): 逐维非负守卫拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {4}, {4}, {-1});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_negative_dim_scalar_rejected)
+{
+    // 标量输入 lr 含未解析负维(-2): 标量域逐维非负守卫拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {2, 3}, {2, 3}, {2, 3}, {-2}, {1}, {1}, {1});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_scalar_shape_max_dim_rejected)
+{
+    // lr shape=(INT64_MAX,): rank-1 但维值≠1, 不在标量契约域 {[], (1,)} 内, 须拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {2, 3}, {2, 3}, {2, 3}, {9223372036854775807LL}, {1}, {1}, {1});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_core_num_zero_rejected)
+{
+    // 平台查询 coreNum=0: 零值拦截, 须拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {2, 3}, {2, 3}, {2, 3}, {1}, {1}, {1}, {1}, kCompileInfoCoreNumZero);
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_ub_size_zero_rejected)
+{
+    // 平台查询 ubSize=0: 零值拦截, 须拒绝
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {2, 3}, {2, 3}, {2, 3}, {1}, {1}, {1}, {1}, kCompileInfoUbZero);
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_missing_input_var_rejected)
+{
+    // var 输入槽缺失(shape 指针为空): tiling 入口 null 守卫拒绝
+    gert::StorageShape m = {{2, 3}, {2, 3}};
+    gert::StorageShape lr = {{1}, {1}};
+    gert::StorageShape alpha = {{1}, {1}};
+    gert::StorageShape signDecay = {{1}, {1}};
+    gert::StorageShape beta = {{1}, {1}};
+    gert::StorageShape grad = {{2, 3}, {2, 3}};
+    gert::StorageShape var_out = {{2, 3}, {2, 3}};
+    gert::StorageShape m_out = {{2, 3}, {2, 3}};
+
+    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 196608, "CORE_NUM": 32}})";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::InplaceApplyAddSignCompileInfo compile_info;
+
+    std::string op_type("InplaceApplyAddSign");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+
+    auto param = gert::TilingData::CreateCap(8192);
+    ASSERT_NE(param, nullptr);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(32);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(7, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({nullptr, &m, &lr, &alpha, &signDecay, &beta, &grad})
+                      .OutputShapes({&var_out, &m_out})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_missing_input_m_rejected)
+{
+    // m 输入槽缺失(shape 指针为空): tiling 入口 null 守卫拒绝
+    gert::StorageShape var = {{2, 3}, {2, 3}};
+    gert::StorageShape lr = {{1}, {1}};
+    gert::StorageShape alpha = {{1}, {1}};
+    gert::StorageShape signDecay = {{1}, {1}};
+    gert::StorageShape beta = {{1}, {1}};
+    gert::StorageShape grad = {{2, 3}, {2, 3}};
+    gert::StorageShape var_out = {{2, 3}, {2, 3}};
+    gert::StorageShape m_out = {{2, 3}, {2, 3}};
+
+    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 196608, "CORE_NUM": 32}})";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::InplaceApplyAddSignCompileInfo compile_info;
+
+    std::string op_type("InplaceApplyAddSign");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+
+    auto param = gert::TilingData::CreateCap(8192);
+    ASSERT_NE(param, nullptr);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(32);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(7, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&var, nullptr, &lr, &alpha, &signDecay, &beta, &grad})
+                      .OutputShapes({&var_out, &m_out})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
 // ======================== FP32 normal cases ========================

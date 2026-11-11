@@ -37,7 +37,6 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
 constexpr uint32_t ELEM_ALIGN_FACTOR = 512;
 constexpr uint32_t UB_ALIGN_BITS = 256 * 8;
-constexpr uint64_t DEFAULT_UB_SIZE = 192 * 1024;
 constexpr uint32_t UB_USAGE_PERCENT = 90;
 constexpr uint32_t PERCENTAGE_BASE = 100;
 constexpr uint32_t MIN_TILING_BITS = 32768;
@@ -65,6 +64,18 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
+// 逐维非负/已具体化校验：storage shape 含负值/未知维（-1/-2）时 GetShapeSize
+// 乘积为负，有符号上界守卫捕获不了，负值经 uint32 窄化回绕会放行垃圾 tiling
+static inline bool HasNegativeDim(const gert::Shape& shape)
+{
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) < 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static inline bool IsSameShape(const gert::Shape& a, const gert::Shape& b)
 {
     if (a.GetDimNum() != b.GetDimNum()) {
@@ -87,15 +98,14 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     if (*coreNum == 0) {
         *coreNum = ascendcPlatform.GetCoreNumAic();
     }
-    if (*coreNum == 0) {
-        *coreNum = 1;
-        OP_LOGW(context, "InplaceApplyAddSign: GetCoreNumAiv/Aic both 0, fallback to coreNum=1");
-    }
+    // 平台查询零值拦截：查询异常时按回退值（单核 + 默认 UB 大小）切分
+    // 会掩盖异常并产出错误的执行计划，零值须显式拒绝
+    OP_CHECK_IF(*coreNum == 0,
+                OP_LOGE(context, "InplaceApplyAddSign: available core count is 0, platform query abnormal"),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
-    if (*ubSize == 0) {
-        *ubSize = DEFAULT_UB_SIZE;
-        OP_LOGW(context, "InplaceApplyAddSign: ubSize is 0, fallback to 192KB");
-    }
+    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "InplaceApplyAddSign: UB size is 0, platform query abnormal"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -104,6 +114,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputVar = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
     auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
+    // 逐维非负校验前置于 GetShapeSize（负维乘积经有符号比较守卫捕获不了，回绕放行垃圾 tiling）
+    OP_CHECK_IF(HasNegativeDim(varShape),
+                OP_LOGE(context, "InplaceApplyAddSign: var storage dimensions must be resolved and nonnegative"),
+                return ge::GRAPH_FAILED);
     *totalElements = varShape.GetShapeSize();
 
     OP_CHECK_IF(varShape.GetDimNum() > MAX_RANK,
@@ -124,12 +138,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     for (int64_t i = 0; i < TOTAL_INPUTS; ++i) {
         auto desc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
-        ge::Format storageFormat = desc->GetFormat().GetStorageFormat();
-        ge::Format originFormat = desc->GetOriginFormat();
-        OP_CHECK_IF(storageFormat != ge::FORMAT_ND || originFormat != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAddSign: input %s format %d/%d not supported, only ND", inputNames[i],
-                            static_cast<int>(storageFormat), static_cast<int>(originFormat)),
-                    return ge::GRAPH_FAILED);
+        // format 由注册面把关：def.cpp 全部 IO 仅注册 FORMAT_ND，框架在构图期
+        // 按注册面校验 format，tiling 层只校验 dtype 等值
         if (i == 0) {
             continue;
         }
@@ -146,11 +156,17 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_IF(mShape.GetDimNum() > MAX_RANK,
                 OP_LOGE(context, "InplaceApplyAddSign: m rank %zu exceeds max %u", mShape.GetDimNum(), MAX_RANK),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(HasNegativeDim(mShape),
+                OP_LOGE(context, "InplaceApplyAddSign: m storage dimensions must be resolved and nonnegative"),
+                return ge::GRAPH_FAILED);
     auto gradInput = context->GetInputShape(6);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradInput);
     auto gradShape = EnsureNotScalar(gradInput->GetStorageShape());
     OP_CHECK_IF(gradShape.GetDimNum() > MAX_RANK,
                 OP_LOGE(context, "InplaceApplyAddSign: grad rank %zu exceeds max %u", gradShape.GetDimNum(), MAX_RANK),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(HasNegativeDim(gradShape),
+                OP_LOGE(context, "InplaceApplyAddSign: grad storage dimensions must be resolved and nonnegative"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!IsSameShape(varShape, mShape) || !IsSameShape(varShape, gradShape),
@@ -163,9 +179,16 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto scalarInput = context->GetInputShape(scalarIndices[i]);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
         auto scalarShape = EnsureNotScalar(scalarInput->GetStorageShape());
-        OP_CHECK_IF(scalarShape.GetShapeSize() != SCALAR_ELEM_COUNT,
-                    OP_LOGE(context, "InplaceApplyAddSign: %s must be a scalar (shape_size=%ld), got %ld",
-                            scalarNames[i], static_cast<int64_t>(SCALAR_ELEM_COUNT), scalarShape.GetShapeSize()),
+        OP_CHECK_IF(HasNegativeDim(scalarShape),
+                    OP_LOGE(context, "InplaceApplyAddSign: %s storage dimensions must be resolved and nonnegative",
+                            scalarNames[i]),
+                    return ge::GRAPH_FAILED);
+        // 标量形态契约域: shape ∈ {[], (1,)}（rank∈{0,1} 且 size==1，rank-0 经
+        // EnsureNotScalar 归一为 (1,)）。仅按元素数校验会放行 (1,1) 等多维单元素
+        // 形态，该域外形态须拒绝（注册与公开约束声明的合法域均为 rank 0 或 (1,)）
+        OP_CHECK_IF(scalarShape.GetDimNum() > 1 || scalarShape.GetDim(0) != SCALAR_ELEM_COUNT,
+                    OP_LOGE(context, "InplaceApplyAddSign: %s must be a scalar with rank 0 or shape (1,), got rank %zu",
+                            scalarNames[i], scalarShape.GetDimNum()),
                     return ge::GRAPH_FAILED);
     }
 
@@ -209,17 +232,23 @@ static void CalcBlockTiling(InplaceApplyAddSignTilingData* tiling, int64_t total
         calcCoreNum = 1;
     }
 
-    tiling->blockFormer = CeilAlign(
-        static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(calcCoreNum))),
-        static_cast<int64_t>(ELEM_ALIGN_FACTOR));
-    if (tiling->blockFormer > tiling->ubFormer) {
-        tiling->blockFormer = (tiling->ubFormer / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
-        if (tiling->blockFormer == 0) {
-            tiling->blockFormer = ELEM_ALIGN_FACTOR;
+    // 全程 int64 求值，窄化前钳制：coreNum==1 且 totalElements ∈ (UINT32_MAX-511, UINT32_MAX] 时
+    // CeilAlign 可达 2^32，直接赋 uint32 blockFormer 会窄化回绕 0（退化 tiling 误放）
+    int64_t blockFormer = CeilAlign(CeilDiv(totalElements, static_cast<int64_t>(calcCoreNum)),
+                                    static_cast<int64_t>(ELEM_ALIGN_FACTOR));
+    if (blockFormer > static_cast<int64_t>(UINT32_MAX)) {
+        // 域边钳制：blockFormer ≥ totalElements 时 blockNum = CeilDiv(te, blockFormer) = 1，
+        // 单块 te ≤ UINT32_MAX 个元素语义不变
+        blockFormer = static_cast<int64_t>(UINT32_MAX);
+    }
+    if (blockFormer > static_cast<int64_t>(tiling->ubFormer)) {
+        blockFormer = (tiling->ubFormer / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
+        if (blockFormer == 0) {
+            blockFormer = ELEM_ALIGN_FACTOR;
         }
     }
-    tiling->blockNum = static_cast<uint32_t>(
-        CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFormer)));
+    tiling->blockFormer = static_cast<uint32_t>(blockFormer);
+    tiling->blockNum = static_cast<uint32_t>(CeilDiv(totalElements, blockFormer));
     tiling->blockDim = tiling->blockNum;
 }
 
@@ -268,14 +297,26 @@ static ge::graphStatus InplaceApplyAddSignTilingFunc(gert::TilingContext* contex
         return ge::GRAPH_SUCCESS;
     }
 
-    CalcUbTiling(tiling, ubSize, minDtypeBits, dataType);
-    CalcBlockTiling(tiling, totalElements, minDtypeBits, coreNum);
-    CalcUbLoopInfo(tiling, totalElements);
-
+    // 守卫前置于全部规模算术（CalcUbTiling/CalcBlockTiling/CalcUbLoopInfo 之前）：
+    // te > INT64_MAX/32（FP32）/INT64_MAX/16（半精度）时拒绝路径自身先历
+    // int64 乘法溢出 UB 与 int64→uint32 窄化回绕（逐维非负校验已拒负值）
     OP_CHECK_IF(totalElements > static_cast<int64_t>(UINT32_MAX),
                 OP_LOGE(context, "InplaceApplyAddSign: totalElements(%ld) exceeds UINT32_MAX(%u), not supported",
                         totalElements, UINT32_MAX),
                 return ge::GRAPH_FAILED);
+    // 乘积溢出守卫（双侧）：维值各自非负但乘积超出 int64 表示域时，
+    // GetShapeSize 返回 kInvalidDimValue（负值），负值不触发上界比较，
+    // 须显式拒绝（与上一守卫共同构成对 totalElements 的双侧边界）
+    OP_CHECK_IF(
+        totalElements < 0,
+        OP_LOGE(context, "InplaceApplyAddSign: totalElements(%ld) is invalid after shape product, not supported",
+                totalElements),
+        return ge::GRAPH_FAILED);
+
+    CalcUbTiling(tiling, ubSize, minDtypeBits, dataType);
+    CalcBlockTiling(tiling, totalElements, minDtypeBits, coreNum);
+    CalcUbLoopInfo(tiling, totalElements);
+
     tiling->totalElements = static_cast<uint32_t>(totalElements);
     tiling->dtypeSize = static_cast<uint8_t>(dtypeSize);
 

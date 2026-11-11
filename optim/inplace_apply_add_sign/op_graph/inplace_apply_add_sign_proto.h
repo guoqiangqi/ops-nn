@@ -28,25 +28,31 @@ namespace ge {
 #define OPS_PROTO_DEF_INPLACEAPPLYADDSIGN
 
 /**
- * @brief Updates var and m in-place with the AddSign optimization algorithm.
- * Adaptive step size scales the update by the sign consistency between grad and m.
+ * @brief Updates the trainable variable var and the first momentum m with the
+ * AddSign optimization algorithm; the updated values are returned via the
+ * output ports var and m. Adaptive step size scales the update by the sign
+ * consistency between grad and m.
  *
  * @par Inputs:
  * @li var: An ND tensor of shape [d_0, d_1, ..., d_n]. Model weights to be updated.
  *     Must be one of the following types: bfloat16, float16, float32.
  * @li m: An ND tensor. Same type and shape as var. First moment buffer.
- * @li lr: An ND tensor of shape [1]. Same type as var. Learning rate scalar.
- * @li alpha: An ND tensor of shape [1]. Same type as var. Step size increment base.
- * @li sign_decay: An ND tensor of shape [1]. Same type as var. Sign consistency decay factor.
- * @li beta: An ND tensor of shape [1]. Same type as var. Momentum decay factor.
+ * @li lr: A scalar ND tensor of shape [] or [1]. Same type as var. Learning rate.
+ * @li alpha: A scalar ND tensor of shape [] or [1]. Same type as var. Step size increment base.
+ * @li sign_decay: A scalar ND tensor of shape [] or [1]. Same type as var. Sign consistency decay factor.
+ * @li beta: A scalar ND tensor of shape [] or [1]. Same type as var. Momentum decay factor.
  * @li grad: An ND tensor. Same type and shape as var. Gradient of the loss with respect to var.
  *
  * @par Attributes:
- * @li use_locking: An optional bool. If true, locks var and m during update. Defaults to false.
+ * @li use_locking: An optional bool, defaults to false. Kept for interface alignment
+ *     with TensorFlow; true and false behave identically in Ascend single-operator
+ *     execution mode.
  *
  * @par Outputs:
- * @li var: An ND tensor. Same type and shape as input var. Updated model weights (in-place write-back).
- * @li m: An ND tensor. Same type and shape as input m. Updated first moment (in-place write-back).
+ * @li var: An ND tensor. Same type and shape as input var. Updated model weights.
+ *     May share the same device memory with the input var (in-place aliasing).
+ * @li m: An ND tensor. Same type and shape as input m. Updated first moment.
+ *     May share the same device memory with the input m (in-place aliasing).
  *
  * @par Third-party framework compatibility
  * @li Compatible with TensorFlow's ResourceApplyAddSign optimizer

@@ -16,6 +16,7 @@
  *
  * Formula:
  *   m_out = beta * m + (1 - beta) * grad
+ *           （域自适应结合序：beta∈[0,1] naive / beta∉[0,1] 稳定序 grad+beta*(m-grad)）
  *   var_out = var - lr * (alpha + sign_decay * sign(grad) * sign(m_out)) * grad
  *
  * 结构对齐兄弟算子 inplace_apply_power_sign 的标准三级流水:
@@ -267,7 +268,8 @@ __aicore__ inline void InplaceApplyAddSign<T>::CopyIn(int64_t offset, int64_t co
 
 // ============================================================================
 // ComputeUpdateFp32: fp32 域核心公式（结果直接写入 mOut/varOut，不依赖 UB→UB DataCopy）
-//   m_out = beta * m + (1 - beta) * grad
+//   m_out   = beta * m + (1 - beta) * grad   （域自适应结合序：beta∈[0,1] 用 naive 序，
+//                                             beta∉[0,1] 用稳定序 grad+beta*(m-grad)）
 //   var_out = var - lr * (alpha + sign_decay * sign(grad) * sign(m_out)) * grad
 // 纯 V-pipe 指令链，每步后 PIPE_V barrier（3510 向量单元乱序发射防护）。
 // 注意：不做 UB→UB DataCopy（其经 MTE 通路，PIPE_V 不保证 V→MTE 可见性）。
@@ -278,12 +280,28 @@ __aicore__ inline void InplaceApplyAddSign<T>::ComputeUpdateFp32(
     const AscendC::LocalTensor<float>& varIn, AscendC::LocalTensor<float>& mOut, AscendC::LocalTensor<float>& varOut,
     AscendC::LocalTensor<float>& tmp0, AscendC::LocalTensor<float>& tmp1, int64_t count)
 {
-    // m_out = beta * m + (1 - beta) * grad
-    AscendC::Muls(tmp0, mIn, beta_, count);
-    AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Muls(tmp1, gradIn, oneMinusBeta_, count);
-    AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Add(mOut, tmp0, tmp1, count);
+    // m_out = beta * m + (1 - beta) * grad —— 域自适应结合序（标量均匀分支，无向量分歧）：
+    //   beta∈[0,1]（凸组合，真实优化器 momentum 域）：naive 序两中间量满足
+    //     |beta*m| ≤ |m|、|(1-beta)*grad| ≤ |grad|，恒不越输入尺度溢出且中间量尺度
+    //     最小（该域数值最优）；吸收域（|m|<<|grad| 且 beta→1）naive 精确保留 m 的低位，
+    //     稳定序的 m-grad 反而把噪声放大到 ulp(|grad|) 使 sign(m_out) 在 |m_out| 接近
+    //     噪声尺度的元素上翻转。
+    //   beta∉[0,1]：naive 序中间量可越输入尺度——beta≫1 且 m≈grad 时两路大数乘积相消
+    //     （精确值坍缩 0.0，sign 翻转），|beta| 极大时 Inf+(-Inf)=NaN；稳定序
+    //     grad + beta*(m-grad) 先消主项，恢复精确值（±Inf 亦保号），与 golden 稳定序对齐。
+    if (beta_ >= 0.0f && beta_ <= 1.0f) {
+        AscendC::Muls(tmp0, mIn, beta_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Muls(tmp1, gradIn, oneMinusBeta_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Add(mOut, tmp0, tmp1, count);
+    } else {
+        AscendC::Sub(tmp0, mIn, gradIn, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Muls(tmp0, tmp0, beta_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Add(mOut, gradIn, tmp0, count);
+    }
     AscendC::PipeBarrier<PIPE_V>();
 
     // sg = sign(grad), sm = sign(m_out)
@@ -344,7 +362,8 @@ __aicore__ inline void InplaceApplyAddSign<T>::Compute(int64_t count)
         AscendC::Cast<float, T>(gradFp32, gradLocal, AscendC::RoundMode::CAST_NONE, count);
         AscendC::PipeBarrier<PIPE_V>();
 
-        // m 就地写回 mFp32（mOut 别名 mIn，V-pipe 保序下 Muls(mIn) 先于 Add(mOut) 完成），
+        // m 就地写回 mFp32（mOut 别名 mIn，两分支的首指令读 mIn、末步 Add 不再读 mIn，
+        // V-pipe 保序下别名安全），
         // var 结果写 varOutFp32（保留 varFp32 原值参与 Sub）
         ComputeUpdateFp32(mFp32, gradFp32, varFp32, mFp32, varOutFp32, tmp0, tmp1, count);
 

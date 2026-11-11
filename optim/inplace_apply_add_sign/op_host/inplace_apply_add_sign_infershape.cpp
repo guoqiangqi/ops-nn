@@ -14,36 +14,81 @@
  * \file inplace_apply_add_sign_infershape.cpp
  * \brief inplace_apply_add_sign_infershape source file
  */
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
-
-#include "graph/types.h"
+#include "exe_graph/runtime/infer_shape_context.h"
 #include "log/log.h"
+#include "inplace_apply_add_sign_host_guard.h"
 
 using namespace ge;
 
 namespace ops {
 
+// Input / output indices (var and m are in-place outputs).
+static constexpr size_t IDX_VAR = 0;
+static constexpr size_t IDX_M = 1;
+static constexpr size_t IDX_SCALAR_BEGIN = 2; // lr
+static constexpr size_t IDX_SCALAR_END = 5;   // beta (inclusive)
+static constexpr size_t IDX_GRAD = 6;
+static constexpr size_t OUT_VAR = 0;
+static constexpr size_t OUT_M = 1;
+static constexpr size_t INPUT_COUNT = 7;
+// FORMAT_ND 公开契约: 张量输入维度范围 0..8
+static constexpr size_t MAX_RANK = 8;
+
+// Known dimensions must match; unknown rank (-2) and unknown dims (-1) cannot be
+// resolved at graph-construction time and are deferred to the tiling-time check
+// on the bound shapes.
+static bool ShapesCompatible(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    if (Ops::Base::IsUnknownRank(lhs) || Ops::Base::IsUnknownRank(rhs)) {
+        return true;
+    }
+    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
+        if (lhs.GetDim(i) >= 0 && rhs.GetDim(i) >= 0 && lhs.GetDim(i) != rhs.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // InferShapeForInplaceApplyAddSign: GE shape inference callback.
 //   Derivation: var_out.shape = var.shape, m_out.shape = m.shape (in-place
 //   update keeps the output shapes identical to the inputs).
+//   Early-gate validation before propagation: required-input existence
+//   (slot count and per-slot null guard), tensor rank cap (0..8), var/m/grad
+//   same-shape constraint and scalar-input shape domain ([] or [1]).
+//   Unknown rank: a 1-D shape whose only dim is UNKNOWN_DIM_NUM.
 //   When either var or m is unknown rank, both outputs inherit unknown rank
-//   because var.shape == m.shape (merge constraint).
-//   Returns GRAPH_FAILED on null input/output shape pointers.
+//   because var.shape == m.shape (merge constraint); dynamic-dim (-1) and
+//   unknown-rank (-2) inputs skip the comparability checks and are re-checked
+//   by the tiling on the bound shapes.
 static ge::graphStatus InferShapeForInplaceApplyAddSign(gert::InferShapeContext* context)
 {
-    const gert::Shape* varShape = context->GetInputShape(0);
-    const gert::Shape* mShape = context->GetInputShape(1);
-    gert::Shape* varOutShape = context->GetOutputShape(0);
-    gert::Shape* mOutShape = context->GetOutputShape(1);
-    if (varShape == nullptr || mShape == nullptr || varOutShape == nullptr || mOutShape == nullptr) {
-        OP_LOGE(context, "InplaceApplyAddSign: input/output shape ptr is null, var=%p, m=%p, var_out=%p, m_out=%p.",
-                static_cast<const void*>(varShape), static_cast<const void*>(mShape), static_cast<void*>(varOutShape),
-                static_cast<void*>(mOutShape));
+    if (!HasInplaceApplyAddSignRequiredIo(context)) {
+        return GRAPH_FAILED;
+    }
+    // 必选输入存在性: 缺失槽位的 GetInputShape 读取为空指针
+    for (size_t i = 0; i < INPUT_COUNT; ++i) {
+        OP_CHECK_IF(context->GetInputShape(i) == nullptr,
+                    OP_LOGE(context, "InplaceApplyAddSign: required input %s is missing", ADD_SIGN_INPUT_NAMES[i]),
+                    return GRAPH_FAILED);
+    }
+    const gert::Shape* varShape = context->GetInputShape(IDX_VAR);
+    const gert::Shape* mShape = context->GetInputShape(IDX_M);
+    const gert::Shape* gradShape = context->GetInputShape(IDX_GRAD);
+    gert::Shape* varOutShape = context->GetOutputShape(OUT_VAR);
+    gert::Shape* mOutShape = context->GetOutputShape(OUT_M);
+    if (varOutShape == nullptr || mOutShape == nullptr) {
+        OP_LOGE(context, "InplaceApplyAddSign: output shape ptr is null, var_out=%p, m_out=%p.",
+                static_cast<void*>(varOutShape), static_cast<void*>(mOutShape));
         return GRAPH_FAILED;
     }
 
-    // Unknown rank: a 1-D shape whose only dim is UNKNOWN_DIM_NUM.
-    // If either var or m is unknown rank, both outputs inherit it
+    // Unknown rank: if either var or m is unknown rank, both outputs inherit it
     // (var.shape == m.shape merge constraint).
     const auto isUnknownRank = [](const gert::Shape* s) -> bool {
         return s->GetDimNum() == 1U && s->GetDim(0) == ge::UNKNOWN_DIM_NUM;
@@ -54,6 +99,34 @@ static ge::graphStatus InferShapeForInplaceApplyAddSign(gert::InferShapeContext*
         mOutShape->SetDimNum(1);
         mOutShape->SetDim(0, ge::UNKNOWN_DIM_NUM);
         return GRAPH_SUCCESS;
+    }
+
+    // 张量输入 rank 上限: 维度范围 0..8
+    OP_CHECK_IF(varShape->GetDimNum() > MAX_RANK || mShape->GetDimNum() > MAX_RANK || gradShape->GetDimNum() > MAX_RANK,
+                OP_LOGE(context,
+                        "InplaceApplyAddSign: var/m/grad rank must be within 0..%zu, got var %zu, m %zu, "
+                        "grad %zu",
+                        MAX_RANK, varShape->GetDimNum(), mShape->GetDimNum(), gradShape->GetDimNum()),
+                return GRAPH_FAILED);
+
+    // var/m/grad 同 shape: 已知维必须一致, 未知维(-1)形态留 tiling 绑定后 shape 把关
+    OP_CHECK_IF(!ShapesCompatible(*varShape, *mShape) || !ShapesCompatible(*varShape, *gradShape),
+                OP_LOGE(context, "InplaceApplyAddSign: var/m/grad known dims must be identical, var=%s, m=%s, grad=%s",
+                        Ops::Base::ToString(*varShape).c_str(), Ops::Base::ToString(*mShape).c_str(),
+                        Ops::Base::ToString(*gradShape).c_str()),
+                return GRAPH_FAILED);
+
+    // 标量输入形态域: shape ∈ {[], (1,)}; 未知秩/未知维形态留 tiling 绑定后 shape 把关
+    for (size_t i = IDX_SCALAR_BEGIN; i <= IDX_SCALAR_END; ++i) {
+        const gert::Shape* scalarShape = context->GetInputShape(i);
+        if (Ops::Base::IsUnknownRank(*scalarShape)) {
+            continue;
+        }
+        OP_CHECK_IF(scalarShape->GetDimNum() > 1 ||
+                        (scalarShape->GetDimNum() == 1 && scalarShape->GetDim(0) >= 0 && scalarShape->GetDim(0) != 1),
+                    OP_LOGE(context, "InplaceApplyAddSign: scalar input %s must have shape [] or [1], got %s",
+                            ADD_SIGN_INPUT_NAMES[i], Ops::Base::ToString(*scalarShape).c_str()),
+                    return GRAPH_FAILED);
     }
 
     // var_out.shape = var.shape (in-place update)
