@@ -2,37 +2,37 @@
 
 English | [简体中文](./README.md)
 
-## Product Support Status
+## Applicable Products
 
-| Product | Supported |
-| :--- | :---: |
-| <term>Ascend 950PR&950DT products</term> | √ |
-| <term>Atlas A3 products</term> | √ |
-| <term>Atlas A2 products</term> | √ |
-| <term>Atlas 200I/500 A2 inference products</term> | × |
-| <term>Atlas inference products</term> | × |
-| <term>Atlas training products</term> | × |
+| Product | Support |
+| ---- | :----: |
+| Ascend 950PR&950DT products | √ |
+| Atlas A3 products | √ |
+| Atlas A2 products | √ |
+| Atlas 200I/500 A2 inference products | × |
+| Atlas inference products | × |
+| Atlas training products | × |
 
-## Function Description
+## Function
 
 - Operator function: computes the mean and standard deviation of a 4-D NCHW input tensor along the specified axes and performs normalization. Under the ideal mathematical semantics, the output has a mean of 0 on the reduction axes; when the standard deviation is significantly greater than eps, the variance is close to 1.
 
-- Computation formula:
+- Formula:
 
 $$
 y = \frac{x - mean}{\sqrt{var} + eps}
 $$
 
-## Parameter Description
+## Parameters
 
-| Parameter Name | Input/Output/Attribute | Description | Data Type | Data Format |
+| Parameter name | Input/Output/Attribute | Description | Data type | Data format |
 | :--- | :--- | :--- | :--- | :--- |
 | x | Input | Denotes the 4-D NCHW input tensor, which is `x` in the formula. | FLOAT16, FLOAT | NCHW |
 | y | Output | Denotes the normalized output tensor, which is `y` in the formula. The shape and dtype are the same as those of x. | FLOAT16, FLOAT | NCHW |
 | eps | Optional attribute | Denotes the floating-point value added to std (std + eps). The default value is 1e-9. Negative and non-finite values propagate according to IEEE floating-point semantics. | FLOAT | - |
 | axes | Optional attribute | Denotes the list of reduction axes. Each element must be in the range [-4, 4), and negative values are normalized by axis + 4. If this parameter is not specified or is an empty list, the default value [0, 2, 3] is used. Duplicate axes are deduplicated, and the order does not affect the result. | INT64 | - |
 
-## Constraint Description
+## Constraints
 
 - The input must be a 4-D tensor. The graph description may use the dynamic dimension marker -1, and InferShape propagates it to the output. However, before entering runtime tiling, the storage shape must be materialized as 4-D. The tiling stage rejects any non-4-D input and any negative dimension.
 - After negative values are normalized, each element of axes must be in [0, 4). Out-of-range values are rejected by the tiling stage. If axes is not specified or is an empty list, the default value [0, 2, 3] is used. A non-empty axes list is treated as a set: duplicate axes are idempotent, and the order does not affect the result.
@@ -48,6 +48,6 @@ $$
 
 ## Invocation Description
 
-| Invocation Method | Sample Code | Description |
+| Invocation method | Invocation sample | Description |
 | :--- | :--- | :--- |
 | GE graph mode | [test_geir_mvn_v2](./examples/test_geir_mvn_v2.cpp) | Integrates into the Graph Engine graph mode through the operator IR definition [op_graph/mvn_v2_proto.h](./op_graph/mvn_v2_proto.h). |
