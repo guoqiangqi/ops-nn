@@ -141,7 +141,7 @@ ge::graphStatus EmbeddingBagTiling::Init()
         OP_LOGE_WITH_INVALID_INPUT(tilingContext_->GetNodeName(), "indices");
         return ge::GRAPH_FAILED;
     }
-    const gert::StorageShape* offsetsShape = tilingContext_->GetInputShape(OFFSETS_INPUT_INDEX);
+    const gert::StorageShape* offsetsShape = tilingContext_->GetOptionalInputShape(OFFSETS_INPUT_INDEX);
     if (offsetsShape == nullptr) {
         OP_LOGE_WITH_INVALID_INPUT(tilingContext_->GetNodeName(), "offsets");
         return ge::GRAPH_FAILED;

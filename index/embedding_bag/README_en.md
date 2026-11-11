@@ -89,7 +89,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>offsets</td>
       <td>Optional Input</td>
-      <td>Offset tensor used to split indices into multiple bags.</td>
+      <td>Offset tensor used to split indices into multiple bags. Required for 1D indices; on products supporting 2D indices, it may be omitted for 2D indices, with each row forming one bag.</td>
       <td>INT32, INT64</td>
       <td>ND</td>
     </tr>

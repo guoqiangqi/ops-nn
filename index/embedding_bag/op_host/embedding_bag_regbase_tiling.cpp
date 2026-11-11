@@ -142,12 +142,19 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     indicesType_ = indicesDesc->GetDataType();
     indicesTypeSize_ = ge::GetSizeByDataType(indicesType_);
 
-    auto offsets = context_->GetInputShape(OFFSETS_IDX);
+    // Without offsets, the 2D path uses the indices dtype for auxiliary outputs.
+    offsetsType_ = indicesType_;
+    offsetsTypeSize_ = indicesTypeSize_;
+    promoteTypeSize_ = indicesTypeSize_;
+    auto offsets = context_->GetOptionalInputShape(OFFSETS_IDX);
+    if (offsets == nullptr && indiceShape.GetDimNum() != DIM_TWO) {
+        return ReportTilingFailure(opName, "offsets is required for 1D indices");
+    }
     if (offsets != nullptr) {
         auto offsetsShape = offsets->GetStorageShape();
         offsetsNum_ = offsetsShape.GetDim(0);
 
-        auto offsetsDesc = context_->GetInputDesc(OFFSETS_IDX);
+        auto offsetsDesc = context_->GetOptionalInputDesc(OFFSETS_IDX);
         if (offsetsDesc == nullptr) {
             OP_LOGE_WITH_INVALID_INPUT(opName, "offsets");
             return ge::GRAPH_FAILED;
@@ -161,7 +168,7 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
         }
     }
 
-    auto sampleWeight = context_->GetInputShape(PER_SAMPLE_WEIGHT_IDX);
+    auto sampleWeight = context_->GetOptionalInputShape(PER_SAMPLE_WEIGHT_IDX);
     if (sampleWeight != nullptr) {
         auto sampleWeightShape = sampleWeight->GetStorageShape();
         sampleWeightNum_ = sampleWeightShape.GetShapeSize();
@@ -201,6 +208,7 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     } else if (indiceShape.GetDimNum() == DIM_TWO) {
         numBags_ = indiceShape.GetDim(0);
         indiceSize_ = indiceShape.GetDim(1);
+        inclueLastOfst_ = false;
     }
     return ge::GRAPH_SUCCESS;
 }
