@@ -179,6 +179,13 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                                           static_cast<int16_t>(16), maskAll);
             }
             const uint16_t pairedLoops = (fullLoops / 2) * 2;
+            if constexpr (StaticBf16Bits) {
+                if (pairedLoops != 0) {
+                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xAddr);
+                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1,
+                                                                                                 xAddr + vectorLength);
+                }
+            }
             for (uint16_t i = 0; i < pairedLoops; i += 2) {
                 if constexpr (IsSameType<T, float>::value) {
                     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
@@ -195,10 +202,6 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                     AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
                         vregFloatX1, vregX1, maskFull);
                 } else {
-                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregX, xAddr + i * vectorLength);
-                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregX1, xAddr + (i + 1) * vectorLength);
                     // UNPACK_B16 每个32位槽承载一个BF16；左移16位直接构造FP32位模式。
                     // 仅改变静态双路输入展开，乘法和输出Cast仍使用原FP32路径。
                     AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
@@ -222,6 +225,15 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                                                                                    vregFloatAbsT, maskFull);
                     AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32_1, vregTileMaxFp32_1,
                                                                                    vregFloatAbs1, maskFull);
+                }
+                // 当前位模式已消费，在乘法/转换/写出期间加载下一对输入。
+                if constexpr (StaticBf16Bits) {
+                    if (i + 2 < pairedLoops) {
+                        AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                            vregX, xAddr + (i + 2) * vectorLength);
+                        AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                            vregX1, xAddr + (i + 3) * vectorLength);
+                    }
                 }
                 AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
                 AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
