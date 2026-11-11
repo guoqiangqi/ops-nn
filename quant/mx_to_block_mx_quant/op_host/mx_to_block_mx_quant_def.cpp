@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 static constexpr int32_t DEFAULT_DST_TYPE = 36;
@@ -72,7 +73,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "mx_to_block_mx_quant");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
     }
 };
