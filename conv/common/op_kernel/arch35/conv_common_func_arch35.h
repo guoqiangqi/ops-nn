@@ -71,6 +71,9 @@ struct SetWeight5HD {
     {
         self->ctx.weight5HDRootGM.SetGlobalBuffer(weight5HDRoot.GetPhyAddr(0), weight5HDRoot.GetSize());
         self->ctx.weight5HDGM.SetGlobalBuffer(weight5HD.GetPhyAddr(0), weight5HD.GetSize());
+        // AIV 转换工具在 conv.Init 时按值捕获 GM 张量（早于本桥接、为空），此处回填有效地址。
+        // ctx.bgm 已由前一步 SetWeight 桥接（conv2d_v2.h SetWeight → SetWeight5HD 顺序）。
+        self->ctx.weight5HDProcessTools.BindGm(self->ctx.bgm, self->ctx.weight5HDRootGM);
     }
 };
 

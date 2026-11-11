@@ -130,10 +130,10 @@ constexpr ConvFormat scaleFormat = ConvFormat::ND;
                 full_mn::Conv2dFullMNKernelPipeline<DTYPE_X, DTYPE_FILTER, DTYPE_Y, biasType::T,                       \
                                                     Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling, true>           \
                     pipeline;                                                                                          \
-                pipeline(tilingData, x, filter, bias, y, workspace);                                                   \
+                pipeline(tilingData, x, filter, bias, y, user);                                                        \
             }                                                                                                          \
             if ASCEND_IS_AIV_CONV {                                                                                    \
-                Conv2dFunc::RunWeight5HDVec<DTYPE_FILTER>(tilingData, filter, workspace);                              \
+                Conv2dFunc::RunWeight5HDVec<DTYPE_FILTER>(tilingData, filter, user);                                   \
             }                                                                                                          \
             return;                                                                                                    \
         }                                                                                                              \

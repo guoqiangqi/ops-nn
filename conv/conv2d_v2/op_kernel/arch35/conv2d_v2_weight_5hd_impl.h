@@ -113,6 +113,15 @@ public:
         evM32M_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_MTE2));
     }
 
+    // 晚绑定 GM 张量：主路径的桥接（SetWeight/SetWeight5HD）发生在 conv.Init 之后，Init 时的按值
+    // 捕获为空张量（地址 0）——MTE 访问即报 invalid GM address；桥接完成后由 SetWeight5HD 回填。
+    // conv3d 为访问时读 ctx（晚绑定，同语义）；full_mn 的局部张量在 Init 前已就绪，不经过本接口。
+    __aicore__ inline void BindGm(const GlobalTensor<WeightT>& srcGm, const GlobalTensor<WeightT>& dstGm)
+    {
+        srcGm_.SetGlobalBuffer(reinterpret_cast<__gm__ Weight5HDT*>(srcGm.GetPhyAddr(0)), srcGm.GetSize());
+        dstGm_.SetGlobalBuffer(reinterpret_cast<__gm__ Weight5HDT*>(dstGm.GetPhyAddr(0)), dstGm.GetSize());
+    }
+
     // AIV 主循环：轮数 = KB，每轮真实转换一个 chunk（空闲核仅参与 barrier 与通知）
     __aicore__ inline void RunVec()
     {
@@ -327,6 +336,13 @@ public:
     {
         kb_ = MakeCfg(self).kb_;
         loadedChunkCnt_ = 0;
+    }
+
+    // 晚绑定转发：Init 时捕获的 ctx.bgm/weight5HDRootGM 为空（桥接在后），由 SetWeight5HD 回填有效地址
+    __aicore__ inline void BindGm(const GlobalTensor<typename Intf::WeightT>& srcGm,
+                                  const GlobalTensor<typename Intf::WeightT>& dstGm)
+    {
+        core_.BindGm(srcGm, dstGm);
     }
 
     // ---------------- [AIV] Init 阶段（仅 Init 调用一次，SetSingleOutputShape 不重入） ----------------
