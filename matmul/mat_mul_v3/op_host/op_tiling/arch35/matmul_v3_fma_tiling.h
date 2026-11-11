@@ -39,6 +39,10 @@ private:
     static constexpr uint64_t BASE = 64;
     // baseN固定为内核NR=2寄存器分块行宽(2倍regbase宽度64)
     static constexpr uint64_t FMA_BASE_N = 128;
+    // 宽n路径baseN(4倍regbase宽度): MR=4 x NS动态, 仅NN/TN布局且N>128时选用
+    static constexpr uint64_t FMA_BASE_N_WIDE = 256;
+    // 宽n路径baseM上限(UB预算: A乒乓+B乒乓+C乒乓+Out+bias <= 248KB)
+    static constexpr uint64_t FMA_BASE_M_WIDE = 32;
     static constexpr uint64_t FMA_BASE_K = BASE;
 };
 } // namespace matmul_v3_advanced

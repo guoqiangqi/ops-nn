@@ -10,17 +10,20 @@
 
 /*!
  * \file block_mmad_fma_mul.h
- * \brief fp32高精度模式vector FMA矩阵乘: C[i][j:j+128] = bias[j] + A*B, regbase大小256B, fp32一次处理64个数;
+ * \brief fp32高精度模式vector FMA矩阵乘: C[i][j:j+baseN] = bias[j] + A*B, regbase大小256B, fp32一次处理64个数;
  *        支持A/B转置输入: transA为A tile原生[K,baseM]取向驻留 + VF广播装载编译期步长交换(零开销);
  *        transB为CopyIn阶段两步直转(staging原生[N,K]取向搬入 + DataCopyGather转置pass -> BT[K,baseN]),
  *        VF计算体对全布局统一为NN形态(B恒行连续装载), 4布局每k步发射槽逐指令相同;
+ *        双计算路径(transB=0时按tiling的baseN运行时分发): baseN=128为MR=8xNR=2(26发射槽/16FMA);
+ *        baseN=256为宽n路径MR=4xNS动态(NS=ceil(tailN/64)编译期模板1~4, Process标量switch分发,
+ *        n子块共享A广播, 24发射槽/16FMA且寄存器24个低于regbase干净预算25, n尾免pad至256),
+ *        N in (128,256]时宽路径发射量为128路径的~73%(如N=192: 19槽x192宽 vs 26槽x256宽);
  *        bias经C乒乓预初始化承载: operator()在k循环前将CPing填充为bias行广播(无bias清零)、CPong清零,
  *        FmaVf全部k组统一"从UB装载C"路径, VF体内零运行时分支(VF硬约束, 实测分支使编译器对整个
  *        计算体保守化, 破坏MTE2/V流水, 性能显著劣化);
  *        地址计算AddrReg硬件化: B/A装载走(base, AddrReg)双段寻址, VAG装入步长后由VLOOP硬件
- *        每迭代自动增量游标, k循环体内26条发射槽全VF指令、零scalar地址算术(实测指针算术写法
- *        会在k循环体残留SSHLI/SADD/SADDI每步4条, 且8条A广播装载中2条退化为VLDI+scalar地址);
- *        baseN由tiling固定为2倍regbase宽度128(NR=2寄存器分块行宽), B/C的UB行宽即FMA_BLOCK_N, 全掩码, 地址由指针偏移计算
+ *        每迭代自动增量游标, k循环体内全VF指令、零scalar地址算术;
+ *        B/C的UB行宽即baseN(编译期FMA_BLOCK_N=128或FmaVfWide的NS*64), 全掩码, 地址由指针偏移计算
  */
 
 #pragma once
@@ -186,12 +189,12 @@ public:
         }
     }
 
-    // 搬入bias列向量[n]的[nBase, nBase+tailN)段 -> UB 128宽单行, 尾部补零至128
-    // (bias与转置布局无关, 仅与C列对应); 每tile按自身n段搬一次, 同tile的k组经FmaVf首组复用
+    // 搬入bias列向量[n]的[nBase, nBase+tailN)段 -> UB单行(baseN宽), 尾部补零至baseN
+    // (bias与转置布局无关, 仅与C列对应); 每tile按自身n段搬一次, 同tile的k组经预填充复用
     __aicore__ inline void CopyInBias(const AscendC::GlobalTensor<float>& biasGlobal,
                                       const AscendC::LocalTensor<float>& biasLocal)
     {
-        uint8_t rightPadding = static_cast<uint8_t>(FMA_BLOCK_N - tailN_);
+        uint8_t rightPadding = static_cast<uint8_t>(baseN_ - tailN_);
         AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0.0f};
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(tailN_ * sizeof(float)), 0, 0, 0};
         AscendC::DataCopyPad(biasLocal, biasGlobal, copyParams, copyPadParams);
@@ -212,6 +215,27 @@ public:
             AscendC::Reg::AddrReg rAddr = AscendC::Reg::CreateAddrReg<float>(r, FMA_BLOCK_N);
             AscendC::Reg::DataCopy<float>(dstPtr, regTensorB0, rAddr, pregAll);
             AscendC::Reg::DataCopy<float>(dstPtr + FMA_VL_FP32, regTensorB1, rAddr, pregAll);
+        }
+    }
+
+    // bias行广播填充CPing(宽n路径, 行宽256): bias行4半装载后逐行写回, 行递增AddrReg硬件游标
+    static __simd_vf__ inline void BiasFillVfWide(__ubuf__ float* dstPtr, __ubuf__ float* biasPtr, uint64_t rows)
+    {
+        AscendC::Reg::RegTensor<float> regTensorB0;
+        AscendC::Reg::RegTensor<float> regTensorB1;
+        AscendC::Reg::RegTensor<float> regTensorB2;
+        AscendC::Reg::RegTensor<float> regTensorB3;
+        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB0, biasPtr);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB1, biasPtr + FMA_SUB_N);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB2, biasPtr + 2U * FMA_SUB_N);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB3, biasPtr + 3U * FMA_SUB_N);
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); ++r) {
+            AscendC::Reg::AddrReg rAddr = AscendC::Reg::CreateAddrReg<float>(r, FMA_BASE_N_WIDE);
+            AscendC::Reg::DataCopy<float>(dstPtr, regTensorB0, rAddr, pregAll);
+            AscendC::Reg::DataCopy<float>(dstPtr + FMA_SUB_N, regTensorB1, rAddr, pregAll);
+            AscendC::Reg::DataCopy<float>(dstPtr + 2U * FMA_SUB_N, regTensorB2, rAddr, pregAll);
+            AscendC::Reg::DataCopy<float>(dstPtr + 3U * FMA_SUB_N, regTensorB3, rAddr, pregAll);
         }
     }
 
@@ -392,6 +416,94 @@ public:
         }
     }
 
+    // 宽n路径计算体(baseN=256): MR=4行 x NS个64宽子块寄存器分块, 行宽NS*64(编译期);
+    // 每 k 步 NS条B装载 + 4条A广播装载 + 4*NS条MulAddDst, n子块共享A广播, 装载/FMA = 1/NS+1/MR,
+    // 寄存器 = 4*NS+4+NS(NS=4时24个, 低于regbase干净预算25, (MR=8,NR=2)的27个已轻微溢出);
+    // 动态nSub裁剪: NS为编译期模板参数由Process标量流switch分发(nSub=ceil(tailN/64)),
+    // N=192只发射3子块(免pad至256的25%浪费), N尾块<64部分按整块发射(CopyOut裁剪不读, 垃圾无害);
+    // 结构约束同FmaVf: 单层uint16_t循环/无运行时分支/无类成员访问; 地址AddrReg硬件化:
+    // B/A装载走(base, AddrReg)双段寻址, k递增由VAG+VLOOP硬件自动增量, k循环体零scalar算术;
+    // A行指针预提升(k循环外, r*aMStride组内常量), transA步长编译期交换与FmaVf一致
+    template <bool TRANS_A, uint32_t NS>
+    static __simd_vf__ inline void FmaVfWide(__ubuf__ float* cubPtr, __ubuf__ float* aubPtr, __ubuf__ float* bubPtr,
+                                             uint64_t mAub, uint64_t kBub, uint64_t aStride)
+    {
+        const uint32_t aMStride = TRANS_A ? 1U : static_cast<uint32_t>(aStride);
+        const uint32_t aKStride = TRANS_A ? static_cast<uint32_t>(aStride) : 1U;
+        constexpr uint32_t rowWidth = NS * FMA_SUB_N;
+        AscendC::Reg::RegTensor<float> regA[FMA_MR_WIDE];
+        AscendC::Reg::RegTensor<float> regB[NS];
+        AscendC::Reg::RegTensor<float> regC[FMA_MR_WIDE][NS];
+        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        uint16_t mNum = static_cast<uint16_t>(mAub);
+        // m方向4行一组, 尾部不足4行由后续逐行循环处理
+        uint16_t mIdx = 0;
+        for (; mIdx + FMA_MR_WIDE <= mNum; mIdx += FMA_MR_WIDE) {
+            __ubuf__ float* cBase = cubPtr + mIdx * rowWidth;
+#pragma unroll
+            for (uint32_t idx = 0; idx < FMA_MR_WIDE * NS; ++idx) {
+                const uint32_t r = idx / NS;
+                const uint32_t nb = idx % NS;
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    regC[r][nb], cBase + r * rowWidth + nb * FMA_SUB_N);
+            }
+            __ubuf__ float* aRowBase = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
+            for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, rowWidth);
+                AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, aKStride);
+#pragma unroll
+                for (uint32_t nb = 0; nb < NS; ++nb) {
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regB[nb], bubPtr + nb * FMA_SUB_N,
+                                                                                      bAddr);
+                }
+#pragma unroll
+                for (uint32_t r = 0; r < FMA_MR_WIDE; ++r) {
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
+                        regA[r], aRowBase + r * aMStride, aAddr);
+                }
+#pragma unroll
+                for (uint32_t idx = 0; idx < FMA_MR_WIDE * NS; ++idx) {
+                    const uint32_t r = idx / NS;
+                    const uint32_t nb = idx % NS;
+                    AscendC::Reg::MulAddDst(regC[r][nb], regA[r], regB[nb], pregAll);
+                }
+            }
+#pragma unroll
+            for (uint32_t idx = 0; idx < FMA_MR_WIDE * NS; ++idx) {
+                const uint32_t r = idx / NS;
+                const uint32_t nb = idx % NS;
+                AscendC::Reg::StoreAlign<float>(cBase + r * rowWidth + nb * FMA_SUB_N, regC[r][nb], pregAll);
+            }
+        }
+        // m方向尾部不足4行, 逐行计算(所有k组统一UB装载路径)
+        for (; mIdx < mNum; ++mIdx) {
+            __ubuf__ float* cRow = cubPtr + mIdx * rowWidth;
+#pragma unroll
+            for (uint32_t nb = 0; nb < NS; ++nb) {
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regC[0][nb], cRow + nb * FMA_SUB_N);
+            }
+            __ubuf__ float* aRow = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
+            for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, rowWidth);
+                AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, aKStride);
+#pragma unroll
+                for (uint32_t nb = 0; nb < NS; ++nb) {
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regB[nb], bubPtr + nb * FMA_SUB_N,
+                                                                                      bAddr);
+                }
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regA[0], aRow, aAddr);
+#pragma unroll
+                for (uint32_t nb = 0; nb < NS; ++nb) {
+                    AscendC::Reg::MulAddDst(regC[0][nb], regA[0], regB[nb], pregAll);
+                }
+            }
+#pragma unroll
+            for (uint32_t nb = 0; nb < NS; ++nb) {
+                AscendC::Reg::StoreAlign<float>(cRow + nb * FMA_SUB_N, regC[0][nb], pregAll);
+            }
+        }
+    }
+
     // 转置pass执行体(两步直转第二步): staging[N, K]tile(行距FMA_BSTRIDE) -> BT[K, N]tile(行距FMA_BLOCK_N);
     // 每行k: 2条DataCopyGather列收集 + 2条DataCopy写回, t0[lane i] = staging[i*BSTRIDE + k] = B[k][i],
     // t1[lane i] = staging[(i+64)*BSTRIDE + k] = B[k][64+i], B32数据配U32索引(per-lane元素粒度);
@@ -417,10 +529,11 @@ public:
         }
     }
 
-    // 寄存体内核调度(VF体内无类成员访问与运行时分支, 分支在编译期消除):
-    //   transB=0: B已是[K,N]取向, 直接FmaVf(100% NN路径);
+    // 寄存体内核调度(VF体内无类成员访问与运行时分支, 分支在编译期/标量流消除):
     //   transB=1: 先转置pass(TransposeTileVf: staging列收集 -> BT[K,N])再FmaVf读BT,
-    //             连续VF_CALL硬件保序: pass写BT先于FmaVf读BT, 无需显式同步;
+    //             连续VF_CALL硬件保序: pass写BT先于FmaVf读BT, 无需显式同步(转置恒128宽, UB预算);
+    //   transB=0: baseN==256走宽n路径FmaVfWide(MR=4 x NS动态, nSub=ceil(tailN/64)标量switch分发
+    //             到NS=1~4编译期模板, N尾免pad), 否则FmaVf(MR=8 x NR=2, 128宽);
     // C乒乓接力, 全部k组统一UB装载(首组即预填充的CPing, 见FmaVf)
     __aicore__ inline void Process(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
     {
@@ -439,7 +552,26 @@ public:
             AscendC::VF_CALL<TransposeTileVf>(btPtr, bubPtr, idxPtr, currentK_);
             AscendC::VF_CALL<FmaVf<TRANS_A>>(cubPtr, aubPtr, btPtr, tailM_, currentK_, aStride);
         } else {
-            AscendC::VF_CALL<FmaVf<TRANS_A>>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, aStride);
+            if (baseN_ == FMA_BASE_N_WIDE) {
+                // 实际需要计算的64宽子块数(不足64的尾块按整块发射, CopyOut裁剪不读)
+                const uint64_t nSub = (tailN_ + FMA_SUB_N - 1) / FMA_SUB_N;
+                switch (nSub) {
+                    case 1:
+                        AscendC::VF_CALL<FmaVfWide<TRANS_A, 1>>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, aStride);
+                        break;
+                    case 2:
+                        AscendC::VF_CALL<FmaVfWide<TRANS_A, 2>>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, aStride);
+                        break;
+                    case 3:
+                        AscendC::VF_CALL<FmaVfWide<TRANS_A, 3>>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, aStride);
+                        break;
+                    default:
+                        AscendC::VF_CALL<FmaVfWide<TRANS_A, 4>>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, aStride);
+                        break;
+                }
+            } else {
+                AscendC::VF_CALL<FmaVf<TRANS_A>>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, aStride);
+            }
         }
     }
 
@@ -488,7 +620,11 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0x0);
             __ubuf__ float* cpingPtr = (__ubuf__ float*)ubLocal_[ubOffsetCPing].GetPhyAddr();
             __ubuf__ float* biasPtr = (__ubuf__ float*)ubLocal_[ubOffsetBias_].GetPhyAddr();
-            AscendC::VF_CALL<BiasFillVf>(cpingPtr, biasPtr, baseM_);
+            if (baseN_ == FMA_BASE_N_WIDE) {
+                AscendC::VF_CALL<BiasFillVfWide>(cpingPtr, biasPtr, baseM_);
+            } else {
+                AscendC::VF_CALL<BiasFillVf>(cpingPtr, biasPtr, baseM_);
+            }
         } else {
             AscendC::Duplicate<float>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
         }
@@ -549,6 +685,11 @@ private:
     constexpr static uint32_t FMA_MR = 8;
     // NR=2寄存器分块, B/C行宽为2倍regbase宽度128
     constexpr static uint32_t FMA_BLOCK_N = FMA_VL_FP32 * 2;
+    // 宽n路径(MR=4 x NS动态): baseN=256(4个64宽regbase子块), nSub=ceil(tailN/64)裁剪发射,
+    // NS为编译期模板参数(1~4, Process标量流switch分发, VF体内免运行时分支)
+    constexpr static uint32_t FMA_SUB_N = FMA_VL_FP32;
+    constexpr static uint32_t FMA_BASE_N_WIDE = FMA_VL_FP32 * 4;
+    constexpr static uint32_t FMA_MR_WIDE = 4;
     constexpr static uint64_t ALIGN_NUM = 8;
     // transB staging行距(元素数): 72 = bank错开(288B行距, 128B bank相位错开32B,
     // 转置pass gather冲突64路->16路); 约束: >= baseK且%8 == 0, B slot 32KB->36KB(UB预算168.5KB内)
