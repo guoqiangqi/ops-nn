@@ -68,4 +68,3 @@
 | :------------- | :---------------------------------------------------------- | :----------------------------------------------------------- |
 | aclnn API      | [test_aclnn_kl_div_loss_grad.cpp](examples/test_aclnn_kl_div_loss_grad.cpp) | Calls the KlDivLossGrad operator through the [aclnnKlDivBackward](docs/aclnnKlDivBackward.md) interface. |
 | GE graph mode  | -                                                           | Calls the KlDivLossGrad operator by composing the graph through the [operator IR](op_graph/kl_div_loss_grad_proto.h). |
-

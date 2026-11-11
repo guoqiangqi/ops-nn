@@ -68,4 +68,3 @@
 | :-------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
 | aclnn API | [test_aclnn_kl_div_loss_grad.cpp](examples/test_aclnn_kl_div_loss_grad.cpp) | 通过[aclnnKlDivBackward](docs/aclnnKlDivBackward.md)接口方式调用KlDivLossGrad算子。 |
 | GE图模式  | -                                                            | 通过[算子IR](op_graph/kl_div_loss_grad_proto.h)构图方式调用KlDivLossGrad算子。 |
-
