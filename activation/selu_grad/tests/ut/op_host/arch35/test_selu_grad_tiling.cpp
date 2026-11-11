@@ -53,7 +53,8 @@ std::string GetCompileInfo()
 
 void ExpectTilingStatus(const gert::StorageShape& gradientsShape, const gert::StorageShape& outputsShape,
                         const gert::StorageShape& yShape, ge::graphStatus expectedStatus,
-                        int64_t expectedTotalElements = -1, ge::DataType dtype = ge::DT_FLOAT)
+                        int64_t expectedTotalElements = -1, ge::DataType dtype = ge::DT_FLOAT,
+                        ge::DataType outputsDtype = ge::DT_UNDEFINED)
 {
     std::string compileInfoString = GetCompileInfo();
     std::map<std::string, std::string> socInfos;
@@ -84,7 +85,8 @@ void ExpectTilingStatus(const gert::StorageShape& gradientsShape, const gert::St
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, outputsDtype == ge::DT_UNDEFINED ? dtype : outputsDtype, ge::FORMAT_ND,
+                                   ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(tilingData.get())
                       .Workspace(workspaceSizes)
@@ -150,6 +152,12 @@ TEST(SeluGradTilingTest, OutputShapeMismatchFails)
     const gert::StorageShape yShape({2, 3, 5}, {2, 3, 5});
 
     ExpectTilingStatus(gradientsShape, outputsShape, yShape, ge::GRAPH_FAILED);
+}
+
+TEST(SeluGradTilingTest, InputDtypeMismatchFails)
+{
+    const gert::StorageShape shape({2, 3}, {2, 3});
+    ExpectTilingStatus(shape, shape, shape, ge::GRAPH_FAILED, -1, ge::DT_FLOAT, ge::DT_FLOAT16);
 }
 
 TEST(SeluGradTilingTest, ScalarShapeSucceedsForAllRegisteredDtypes)

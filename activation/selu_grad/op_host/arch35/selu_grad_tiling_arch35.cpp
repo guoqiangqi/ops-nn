@@ -53,9 +53,11 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     *coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "Platform AIV core count must be positive, coreNum=%ld", *coreNum),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
-    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "Platform UB size must be positive, ubSize=%lu", *ubSize),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -89,14 +91,21 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(gradShape != outShape || gradShape != yShape,
-                OP_LOGE(context, "gradients, outputs and y must have the same shape"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        gradShape != outShape || gradShape != yShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "gradients, outputs, y",
+            Ops::Base::ToString(gradShape) + ", " + Ops::Base::ToString(outShape) + ", " + Ops::Base::ToString(yShape),
+            "gradients, outputs and y must have the same storage shape without broadcasting"),
+        return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < yShape.GetDimNum(); ++i) {
-        OP_CHECK_IF(yShape.GetDim(i) < 0,
-                    OP_LOGE(context, "Storage shape must be resolved and non-negative, shape=%s, dim[%zu]=%ld",
-                            Ops::Base::ToString(yShape).c_str(), i, yShape.GetDim(i)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            yShape.GetDim(i) < 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y", Ops::Base::ToString(yShape),
+                                                  "Storage shape must be resolved and non-negative, but dim[" +
+                                                      std::to_string(i) + "]=" + std::to_string(yShape.GetDim(i))),
+            return ge::GRAPH_FAILED);
     }
 
     // 计算输出总元素数
@@ -106,19 +115,21 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         *totalElements = yShape.GetShapeSize();
     }
     OP_CHECK_IF(*totalElements < 0,
-                OP_LOGE(context, "Shape size overflows int64, shape=%s, totalElements=%ld",
-                        Ops::Base::ToString(yShape).c_str(), *totalElements),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context->GetNodeName(), "y", std::to_string(*totalElements),
+                    "The element count overflows int64 for storage shape " + Ops::Base::ToString(yShape)),
                 return ge::GRAPH_FAILED);
 
     auto gradientsDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradientsDesc);
     auto outputsDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputsDesc);
-    OP_CHECK_IF(
-        outputsDesc->GetDataType() != gradientsDesc->GetDataType(),
-        OP_LOGE(context, "gradients and outputs must have the same dtype, gradients=%d, outputs=%d",
-                static_cast<int32_t>(gradientsDesc->GetDataType()), static_cast<int32_t>(outputsDesc->GetDataType())),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(outputsDesc->GetDataType() != gradientsDesc->GetDataType(),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "gradients, outputs",
+                                                       Ops::Base::ToString(gradientsDesc->GetDataType()) + ", " +
+                                                           Ops::Base::ToString(outputsDesc->GetDataType()),
+                                                       "gradients and outputs must have the same dtype"),
+                return ge::GRAPH_FAILED);
     *dataType = gradientsDesc->GetDataType();
     return ge::GRAPH_SUCCESS;
 }
@@ -187,24 +198,30 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
     // 1. 获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    if (GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     // 2. 获取 shape、属性信息
     int64_t totalElements;
     ge::DataType dataType;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    if (GetShapeAttrsInfo(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     // 3. 获取 WorkspaceSize
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     // 4. 设置 TilingData
     SeluGradTilingData* tiling = context->GetTilingData<SeluGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(SeluGradTilingData), 0, sizeof(SeluGradTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    const auto memsetRet = memset_s(tiling, sizeof(SeluGradTilingData), 0, sizeof(SeluGradTilingData));
+    OP_CHECK_IF(memsetRet != EOK,
+                OP_LOGE(context, "Failed to initialize SeluGradTilingData, memset_s returned %d, size=%zu", memsetRet,
+                        sizeof(SeluGradTilingData)),
+                return ge::GRAPH_FAILED);
 
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
 
@@ -223,9 +240,10 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
     // 6. 校验 tiling 参数有效性
     if (tiling->blockFormer < 1 || tiling->ubFormer < 1) {
         OP_LOGE(context,
-                "Invalid tiling parameters: totalElements=%ld, dtype=%d, ubSize=%lu, coreNum=%ld, "
+                "Calculated blockFormer and ubFormer must be positive: totalElements=%ld, dtype=%s, ubSize=%lu, "
+                "coreNum=%ld, "
                 "ubBlockSize=%ld, blockFormer=%ld, ubFormer=%ld",
-                totalElements, static_cast<int32_t>(dataType), ubSize, coreNum, ubBlockSize, tiling->blockFormer,
+                totalElements, Ops::Base::ToString(dataType).c_str(), ubSize, coreNum, ubBlockSize, tiling->blockFormer,
                 tiling->ubFormer);
         return ge::GRAPH_FAILED;
     }
