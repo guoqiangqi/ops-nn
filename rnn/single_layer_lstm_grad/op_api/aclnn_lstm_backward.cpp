@@ -1752,10 +1752,6 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
         }
     }
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        if (batchSizesOptional != nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizesOptional must be null on ascend950.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
         if (numLayers <= 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive.");
             return ACLNN_ERR_PARAM_INVALID;
@@ -1764,9 +1760,7 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
     auto ret = CheckParams(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, dxOut, dhPrevOut, dcPrevOut,
                            dparamsOut, hasBias, numLayers, bidirectional, batchFirst, batchSizesOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        // Do not fall through to legacy packed/dropout/empty success paths:
-        // those do not implement this candidate's forward/backward contract.
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && batchSizesOptional == nullptr) {
         const int64_t hiddenSize = (*hx)[0]->GetViewShape().GetDim(2);
         OP_CHECK(input->GetViewShape().GetDim(2) >= 0 && hiddenSize >= 0,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID,
