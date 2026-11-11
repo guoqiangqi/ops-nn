@@ -111,7 +111,7 @@ aclnnStatus aclnnCtcLoss(
         <td>-</td>
         <td>FLOAT16, FLOAT, BFLOAT16, DOUBLE</td>
         <td>ND</td>
-        <td>(T,N,C) or (T,C)<br>T indicates the input length, N indicates the batch size, and C indicates the number of classes. C must be greater than 0 and includes the blank symbol.</td>
+        <td>(T,N,C) or (T,C)<br>T indicates the input length, N indicates the batch size(N < 8180), and C indicates the number of classes. C must be greater than 0 and includes the blank symbol(0 < C < 200000).</td>
         <td>√</td>
       </tr>
       <tr>
