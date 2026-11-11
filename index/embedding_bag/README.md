@@ -108,7 +108,7 @@
     <tr>
       <td>offset2bag</td>
       <td>输出</td>
-      <td>bag的起始偏移。</td>
+      <td>记录每个输入索引所属的bag编号。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
     </tr>

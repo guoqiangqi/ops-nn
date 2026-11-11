@@ -110,7 +110,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>offset2bag</td>
       <td>Output</td>
-      <td>Starting offsets of bags.</td>
+      <td>Records the bag index to which each input index belongs.</td>
       <td>INT32, INT64</td>
       <td>ND</td>
     </tr>

@@ -255,7 +255,7 @@ aclnnStatus aclnnEmbeddingBag(
       <tr>
         <td>offset2bag</td>
         <td>Output</td>
-        <td>Start offset of each bag.</td>
+        <td>Records the bag index to which each input index belongs.</td>
         <td>The data type of offset2bag is consistent with the higher-precision one between indices and offsets.</td>
         <td>INT32, INT64</td>
         <td>ND</td>
