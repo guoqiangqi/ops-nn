@@ -506,6 +506,7 @@ stages:
                 bash ${{ steps.process_checkout.outputs.path }}/pre_smoke.sh
           - name: upload
             if: ${{ always() }}
+            if: ${{ always() }}
             uses: obs-upload
             with:
               endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
