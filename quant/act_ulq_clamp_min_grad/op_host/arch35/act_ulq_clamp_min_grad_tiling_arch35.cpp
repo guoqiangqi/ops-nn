@@ -763,9 +763,7 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const Ctx&
             ctx.dtype == ge::DT_FLOAT ? kFp32PartialFloatCount : kFp16PartialFloatCount;
         usrSize = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float) * partialFloats;
     }
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    ws[0] = usrSize + sysWorkspaceSize;
+    ws[0] = usrSize;
     OP_LOGI(context, "set ws size:%zu, usrSize:%zu", ws[0], usrSize);
     return ge::GRAPH_SUCCESS;
 }

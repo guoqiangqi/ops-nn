@@ -115,7 +115,8 @@ TEST_F(ActULQClampMinGradTilingTest, normal_2d_small_fp16)
     EXPECT_GT(td->tmpBufUbSize, 0);
     EXPECT_GT(td->postReduceUbSize, 0);
     EXPECT_EQ(td->cacheBufUbSize, 16 * 1024);
-    EXPECT_TRUE(info.workspaceSizes.empty() || info.workspaceSizes[0] >= 0); // normal 无 usrSize
+    ASSERT_EQ(info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(info.workspaceSizes[0], 0U);
 }
 
 // [T-N2] normal 高 rank(4D) 合轴：多轴 reduce 合并为单一 R
@@ -160,6 +161,8 @@ TEST_F(ActULQClampMinGradTilingTest, empty_tensor_fp16)
     EXPECT_EQ(td->preReduceUbSize, 0);
     EXPECT_EQ(td->tmpBufUbSize, 0);
     EXPECT_GT(td->postReduceUbSize, 0);
+    ASSERT_EQ(info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(info.workspaceSizes[0], 0U);
     EXPECT_EQ(td->axisShape[0], 1); // aTotalEmpty 恒 1（输出标量）
     EXPECT_GE(td->usedCoreNum, 1);
 }
@@ -195,7 +198,8 @@ TEST_F(ActULQClampMinGradTilingTest, group_large_r_fp32)
     ASSERT_TRUE(RunTiling(MakePara({1}, ge::DT_FLOAT, ge::DT_FLOAT), scalarInfo, scalarTd));
     ASSERT_FALSE(scalarInfo.workspaceSizes.empty());
     // The cross-core FP32 partial carries both high and low components.
-    EXPECT_EQ(info.workspaceSizes[0] - scalarInfo.workspaceSizes[0],
+    EXPECT_EQ(scalarInfo.workspaceSizes[0], 0U);
+    EXPECT_EQ(info.workspaceSizes[0],
               static_cast<size_t>(td->rGroupCnt) * 2 * sizeof(float));
 }
 
@@ -207,6 +211,8 @@ TEST_F(ActULQClampMinGradTilingTest, group_large_r_fp16)
     ASSERT_TRUE(RunTiling(para, info, td));
     EXPECT_GE(td->rGroupCnt, 1);
     EXPECT_GT(td->usedCoreNum, 1);
+    ASSERT_EQ(info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(info.workspaceSizes[0], static_cast<size_t>(td->rGroupCnt) * sizeof(float));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
