@@ -65,7 +65,7 @@ __aicore__ inline void QbmmiaMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR 
              qbmmiaTilingData.isBias, qbmmiaTilingData.dbL0C, qbmmiaTilingData.weightMustHitL2}};
         l0Params.mmadParams.mL0 = qbmmiaTilingData.madM;
         l0Params.mmadParams.nL0 = qbmmiaTilingData.madN;
-        l0Params.mmadParams.kL0 = qbmmiaTilingData.madK;
+        l0Params.qbmmParams.baseK = qbmmiaTilingData.madK;
         L0Kernel{}(l0Params);
     } else {
         MatmulKernel{}(params);

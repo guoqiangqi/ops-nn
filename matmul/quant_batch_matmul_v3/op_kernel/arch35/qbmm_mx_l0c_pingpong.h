@@ -117,6 +117,8 @@ __aicore__ inline void QbmmMxL0CPingpongWithoutBatchTensorApiKernel(GM_ADDR aGM,
                 quantBmmTilingData.dbL0C, quantBmmTilingData.weightMustHitL2}};
     params.mmadParams.mL0 = quantBmmTilingData.madM;
     params.mmadParams.nL0 = quantBmmTilingData.madN;
-    params.mmadParams.kL0 = quantBmmTilingData.madK;
+    if (quantBmmTilingData.madM != 0) {
+        params.qbmmParams.baseK = quantBmmTilingData.madK;
+    }
     MatmulKernel{}(params);
 }
