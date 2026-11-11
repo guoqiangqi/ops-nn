@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <cmath>
 #include <limits>
 #include "op_host/tiling_util.h"
 #include "add_rms_norm_tiling.h"
@@ -396,9 +397,9 @@ static ge::graphStatus GetEpsilonParameter(gert::TilingContext* context, float& 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     epsilon = *attrs->GetFloat(0);
-    // 用 !(epsilon >= 0) 而非 epsilon < 0：NaN 与任何比较恒为假，
-    // 否则 epsilon=NaN 会被放行并污染全部输出（issue #7397）。
-    OP_CHECK_IF(!(epsilon >= 0),
+    // 用 !std::isfinite(epsilon) || epsilon < 0 而非 epsilon < 0：NaN 与任何比较恒为假，
+    // 且 +Inf >= 0 为真，二者都会被 epsilon < 0 放行并污染全部输出（issue #7397）。
+    OP_CHECK_IF(!std::isfinite(epsilon) || epsilon < 0,
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "epsilon", std::to_string(epsilon).c_str(),
                                           "a finite value greater than or equal to zero"),
                 return ge::GRAPH_FAILED);
@@ -553,8 +554,8 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
 
     float epsilon = 0;
     GetEpsilonParameter(context, epsilon);
-    // 与 GetEpsilonParameter 一致，用 !(epsilon >= 0) 拦截 NaN/Inf（issue #7397）。
-    if (!(epsilon >= 0)) {
+    // 与 GetEpsilonParameter 一致，用 !std::isfinite(epsilon) || epsilon < 0 拦截 NaN/±Inf（issue #7397）。
+    if (!std::isfinite(epsilon) || epsilon < 0) {
         return ge::GRAPH_FAILED;
     }
 

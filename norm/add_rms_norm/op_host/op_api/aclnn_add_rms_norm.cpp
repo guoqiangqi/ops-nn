@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cmath>
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def_nn.h"
 
@@ -194,10 +195,12 @@ static bool CheckShapeDim(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTe
 
 static bool CheckAttr(double epsilon)
 {
-    OP_CHECK(
-        epsilon >= 0.0,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The epsilon value must be greater than or equal to 0, but got %lf.", epsilon),
-        return false);
+    // 用 !std::isfinite(epsilon) || epsilon < 0 而非 epsilon >= 0.0：NaN 比较恒假会漏拦，
+    // 且 +Inf >= 0.0 为真也会漏拦（issue #7397），非有限值必须全部拒绝。
+    OP_CHECK(!std::isfinite(epsilon) || epsilon < 0.0,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "The epsilon value must be a finite number greater than or equal to 0, but got %lf.", epsilon),
+             return false);
     return true;
 }
 
