@@ -44,6 +44,26 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
+// 与共享层 GetBatchNormDimC（batch_norm_v3/aclnn_batch_norm.cpp:237）对齐：
+// Regbase 上 NDHWC/NHWC 存储格式的通道为末维，其余为 dim1
+static int64_t GetElemtDimC(const aclTensor* input)
+{
+    auto viewShape = input->GetViewShape();
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        if (input->GetStorageFormat() == Format::FORMAT_NDHWC || input->GetStorageFormat() == Format::FORMAT_NHWC) {
+            return viewShape[viewShape.GetDimNum() - 1];
+        }
+    }
+    return viewShape[1];
+}
+
+// Regbase 上 NDHWC/NHWC 存储格式（通道在末维）
+static bool IsLastChannelFormat(const aclTensor* input)
+{
+    return Ops::NN::AclnnUtil::IsRegbase() &&
+           (input->GetStorageFormat() == Format::FORMAT_NDHWC || input->GetStorageFormat() == Format::FORMAT_NHWC);
+}
+
 static bool CheckNotNull(const aclTensor* input, aclTensor* mean, aclTensor* invstd, const aclTensor* out)
 {
     OP_CHECK_NULL(input, return false);
@@ -107,7 +127,7 @@ static bool CheckShape(const aclTensor* input, const aclTensor* weight, const ac
     OP_CHECK_MIN_DIM(out, BN_MIN_SUPPORT_DIMS_NUMS, return false);
 
     OP_CHECK_SHAPE_NOT_EQUAL(out, input, return false);
-    if (input->GetViewShape()[1] == 0) {
+    if (GetElemtDimC(input) == 0) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON("aclnnBatchNormElemt", "input",
                                                  "input channel size should not be zero");
         return false;
@@ -121,7 +141,7 @@ static bool CheckShape(const aclTensor* input, const aclTensor* weight, const ac
         return false;
     }
 
-    int64_t dimC = input->GetViewShape()[1];
+    int64_t dimC = GetElemtDimC(input);
     if ((weight != nullptr && weight->GetViewShape()[0] != dimC) ||
         (bias != nullptr && bias->GetViewShape()[0] != dimC) || mean->GetViewShape()[0] != dimC ||
         invstd->GetViewShape()[0] != dimC) {
@@ -245,9 +265,10 @@ static aclnnStatus PrepareAndComputeBatchNormElemt(const aclTensor* input, const
     auto inputShape = input->GetViewShape();
     auto inputDims = inputShape.GetDimNum();
 
-    // BatchNorm kernel 仅接受 <=5 维，>5 维先压成 5D（沿用原实现手法）
+    // BatchNorm kernel 仅接受 <=5 维，>5 维先压成 5D（沿用原实现手法）；
+    // NDHWC/NHWC 通道在末维，压 5D 会破坏通道位置，跳过（kernel 的 last_channel tiling 按末维处理）
     const size_t maxDims = 5;
-    if (inputDims > maxDims) {
+    if (inputDims > maxDims && !IsLastChannelFormat(input)) {
         const int64_t shapes[5] = {inputShape[0], inputShape[1], inputShape[2], inputShape[3], -1};
         aclIntArray* shapeArray = executor->AllocIntArray(shapes, 5);
         inputContiguous = l0op::Reshape(inputContiguous, shapeArray, executor);
@@ -256,7 +277,7 @@ static aclnnStatus PrepareAndComputeBatchNormElemt(const aclTensor* input, const
         CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    const int64_t dimC = inputShape[1];
+    const int64_t dimC = GetElemtDimC(input);
 
     auto meanCore = ToFp32Core(mean, executor);
     CHECK_RET(meanCore != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -333,7 +354,7 @@ aclnnStatus aclnnBatchNormElemtGetWorkspaceSize(const aclTensor* input, const ac
     auto inputDims = inputShape.GetDimNum();
 
     const size_t maxDims = 5;
-    if (inputDims > maxDims) {
+    if (inputDims > maxDims && !IsLastChannelFormat(input)) {
         int64_t originShapes[inputDims];
         for (size_t i = 0; i < inputDims; ++i) {
             originShapes[i] = inputShape[i];
