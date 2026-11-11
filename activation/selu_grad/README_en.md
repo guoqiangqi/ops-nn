@@ -90,4 +90,5 @@ English | [简体中文](./README.md)
 
 | Invocation method | Invocation sample                                                                   | Description                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
+| aclnn invocation | [test_aclnn_selu_grad](./examples/arch35/test_aclnn_selu_grad.cpp) | Invokes the SeluGrad operator through the [aclnnSeluBackward](./docs/aclnnSeluBackward_en.md) interface. |
 | GEIR invocation | [test_geir_selu_grad](./examples/arch35/test_geir_selu_grad.cpp) | Builds a graph using the [SeluGrad IR prototype](./op_graph/selu_grad_proto.h). |
