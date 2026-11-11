@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """Static-mode performance comparison: GroupedQuantMax (V1) vs quant_max (V2).
 
 Both operators implement y = Cast(x * scale[g]) with an amax output, so the
@@ -30,7 +40,10 @@ def _cumsum_groups(total_rows, g):
 
 
 CASES = {
-    "g1": ([8192], [0.125]),  # V1 aclnn rejects null groupList; explicit single group is equivalent
+    "g1": (
+        [8192],
+        [0.125],
+    ),  # V1 aclnn rejects null groupList; explicit single group is equivalent
     "g48": (_cumsum_groups(8192, 48), [0.125] * 48),
     "g384": (_cumsum_groups(8192, 384), [0.125] * 384),
 }
@@ -57,25 +70,48 @@ def main():
     torch.manual_seed(20261029)
     x = torch.randn(BIG, dtype=torch.float32).to(torch.bfloat16).npu()
     scale = torch.tensor(scales, dtype=torch.float32).npu()
-    groups = None if boundaries is None else torch.tensor(boundaries, dtype=torch.int64).npu()
+    groups = (
+        None
+        if boundaries is None
+        else torch.tensor(boundaries, dtype=torch.int64).npu()
+    )
 
-    if args.impl == "v1":
-        call = lambda: grouped_quant_max_v1(x, scale, groups, round_mode="rint", dst_type=args.dst_type)
-    else:
-        call = lambda: quant_max(x, scale, groups, round_mode="rint",
-                                 dst_type=args.dst_type, dst_type_max=15.0)
+    def call():
+        if args.impl == "v1":
+            return grouped_quant_max_v1(
+                x, scale, groups, round_mode="rint", dst_type=args.dst_type
+            )
+        return quant_max(
+            x,
+            scale,
+            groups,
+            round_mode="rint",
+            dst_type=args.dst_type,
+            dst_type_max=15.0,
+        )
 
-    result = call()
+    call()
     torch.npu.synchronize()
 
     if args.verify:
-        y1, a1 = grouped_quant_max_v1(x, scale, groups, round_mode="rint", dst_type=args.dst_type)
-        y2, ys2, a2 = quant_max(x, scale, groups, round_mode="rint",
-                                dst_type=args.dst_type, dst_type_max=15.0)
+        y1, a1 = grouped_quant_max_v1(
+            x, scale, groups, round_mode="rint", dst_type=args.dst_type
+        )
+        y2, ys2, a2 = quant_max(
+            x,
+            scale,
+            groups,
+            round_mode="rint",
+            dst_type=args.dst_type,
+            dst_type_max=15.0,
+        )
         torch.npu.synchronize()
         same_y = bool(torch.equal(y1.view(torch.uint8), y2.view(torch.uint8)))
         same_amax = bool(torch.allclose(a1.float(), a2.float(), rtol=0, atol=0))
-        print(json.dumps({"verify": {"y_bit_equal": same_y, "amax_equal": same_amax}}), flush=True)
+        print(
+            json.dumps({"verify": {"y_bit_equal": same_y, "amax_equal": same_amax}}),
+            flush=True,
+        )
 
     for _ in range(3):
         call()

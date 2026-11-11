@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software and you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You should refer to the License for details on how to use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -39,8 +39,8 @@ class QuantMaxV2StaticGroupRegbase : public QuantMaxV2Base<T, U, RoundMode> {
 public:
     __aicore__ inline explicit QuantMaxV2StaticGroupRegbase(const QuantMaxV2TilingData* tilingData)
         : tilingData_(tilingData){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
-                                GM_ADDR yScale, GM_ADDR workspace);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
+                                GM_ADDR workspace);
     // Static mode always computes amax alongside quantization.
     __aicore__ inline void Process();
     __aicore__ inline void MergeAmax();
@@ -112,10 +112,9 @@ private:
 };
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale,
-                                                                                  GM_ADDR groupList, GM_ADDR y,
-                                                                                  GM_ADDR amax, GM_ADDR yScale,
-                                                                                  GM_ADDR workspace)
+__aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList,
+                                                                           GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
+                                                                           GM_ADDR workspace)
 {
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
     coreIdx_ = GetBlockIdx();
@@ -158,8 +157,8 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Init(GM_AD
     // CalcUbFactor sizes the same way (predicate identical, using the total
     // core count conservatively).
     const bool mergeHierarchical = numGroups_ >= MERGE_SLAB_MIN_GROUPS && actualCoreNum_ > MERGE_SLAB_COUNT;
-    const int64_t mergeRows =
-        mergeHierarchical ? (actualCoreNum_ + MERGE_SLAB_COUNT - 1) / MERGE_SLAB_COUNT : actualCoreNum_;
+    const int64_t mergeRows = mergeHierarchical ? (actualCoreNum_ + MERGE_SLAB_COUNT - 1) / MERGE_SLAB_COUNT :
+                                                  actualCoreNum_;
     pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, mergeRows * groupStride_ * sizeof(float) + VF_BYTES);
     pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE,
                      ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(T));
@@ -324,15 +323,14 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::CopyInX(in
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Compute(int64_t dataCount,
-                                                                                     int64_t groupIndex)
+__aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
 
     asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, true, true>>(
-        (__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ U*)outLocal.GetPhyAddr(),
-        (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_, static_cast<uint32_t>(dataCount), groupIndex, vectorLength_);
+        (__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ U*)outLocal.GetPhyAddr(), (__ubuf__ float*)maxLocal_.GetPhyAddr(),
+        scaleValue_, static_cast<uint32_t>(dataCount), groupIndex, vectorLength_);
 
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
@@ -455,9 +453,8 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::MergeAmax(
         WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
 
         LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
-        asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
-                                                             (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_,
-                                                             vectorLength_);
+        asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>(
+            (__ubuf__ float*)merged.GetPhyAddr(), (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_, vectorLength_);
         outQueueAmax_.EnQue(amaxLocal);
         amaxLocal = outQueueAmax_.DeQue<T>();
         DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(T)), 0, 0, 0};
@@ -481,9 +478,9 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::MergeAmax(
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     if (numGroups_ == 1) {
-        asc_vf_call<GroupedQuantMergeSingleGroupVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
-                                                    (__ubuf__ float*)merged.GetPhyAddr(),
-                                                    static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
+        asc_vf_call<GroupedQuantMergeSingleGroupVf>(
+            (__ubuf__ float*)groupMax.GetPhyAddr(), (__ubuf__ float*)merged.GetPhyAddr(),
+            static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);
         int32_t reductionToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
         SetFlag<AscendC::HardEvent::V_S>(reductionToScalar);
         WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
@@ -511,8 +508,8 @@ __aicore__ inline void QuantMaxV2StaticGroupRegbase<T, U, RoundMode>::MergeAmax(
     WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
 
     LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
-    asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
-                                                         (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_, vectorLength_);
+    asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>(
+        (__ubuf__ float*)merged.GetPhyAddr(), (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_, vectorLength_);
     outQueueAmax_.EnQue(amaxLocal);
     amaxLocal = outQueueAmax_.DeQue<T>();
     DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(T)), 0, 0, 0};

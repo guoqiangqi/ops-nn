@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """Supplemental ST cases for QuantMaxV2 (STC §3.3.2/§3.3.4/§3.3.5/§3.4).
 
 Covers the "待补" rows of 【STC】QuantMaxV2.md:
@@ -45,7 +55,9 @@ def expect_reject(name, fn):
 def run(x, scale=None, gl=None, dst=36, dmax=15.0, rm=None):
     if rm is None:
         rm = "round" if dst == 34 else "rint"
-    y, ys, amax = quant_max(x, scale, gl, round_mode=rm, dst_type=dst, dst_type_max=dmax)
+    y, ys, amax = quant_max(
+        x, scale, gl, round_mode=rm, dst_type=dst, dst_type_max=dmax
+    )
     torch.npu.synchronize()
     return y, ys, amax
 
@@ -78,8 +90,12 @@ def numeric_distribution():
 
     def amax_of(x_cpu):
         xc = x_cpu.float().abs()
-        return torch.tensor([xc[s:e].max().item() if e > s else 0.0 for s, e in
-                             zip([0, 2, 4, 6], [2, 4, 6, 8])])
+        return torch.tensor(
+            [
+                xc[s:e].max().item() if e > s else 0.0
+                for s, e in zip([0, 2, 4, 6], [2, 4, 6, 8])
+            ]
+        )
 
     def check(name, x_cpu):
         xb = x_cpu.to(torch.bfloat16)
@@ -91,10 +107,18 @@ def numeric_distribution():
         pre64, amax_g, ys_g = cpu_golden(xb, None, bounds, effective_dmax)
         y_small, _, ys_s = npu_small_ops(xb.npu(), None, gl, effective_dmax, out_dtype)
         cv = compare_cv(pre64, y_small, y)
-        ok = ok and cv["pass"] and nanaware_eq(amax.cpu(), amax_g.cpu()) and close_enough(ys.cpu(), ys_g.cpu())
+        ok = (
+            ok
+            and cv["pass"]
+            and nanaware_eq(amax.cpu(), amax_g.cpu())
+            and close_enough(ys.cpu(), ys_g.cpu())
+        )
         r = cv["rates"]
-        record(name, ok,
-               f"L2 MERE={r['max_relative']:.2f} MARE={r['mean_relative']:.2f} RMSE={r['rmse']:.2f}")
+        record(
+            name,
+            ok,
+            f"L2 MERE={r['max_relative']:.2f} MARE={r['mean_relative']:.2f} RMSE={r['rmse']:.2f}",
+        )
 
     base = torch.zeros(rows, cols, dtype=torch.float32)
     check("dist_65_all_zero", base.clone())
@@ -130,7 +154,9 @@ def numeric_distribution():
     nan[2, 7] = float("nan")
     y, ys, amax = run(nan.to(torch.bfloat16).npu(), None, gl)
     finite_max = amax_of(torch.where(torch.isnan(nan), torch.zeros_like(nan), nan))
-    ok = nanaware_eq(amax.cpu(), torch.tensor(float("nan"))) or nanaware_eq(amax.cpu(), finite_max)
+    ok = nanaware_eq(amax.cpu(), torch.tensor(float("nan"))) or nanaware_eq(
+        amax.cpu(), finite_max
+    )
     record("dist_70_nan", ok, "amax NaN-propagating or IEEE maxNum (both documented)")
 
 
@@ -148,16 +174,20 @@ def boundary():
     expect_reject("bound_76c_dmax_neg", lambda: run(x, None, None, dmax=-1.0))
     expect_reject("bound_76d_dmax_over", lambda: run(x, None, None, dmax=32769.0))
 
-    expect_reject("bound_77_rank1", lambda: run(torch.randn(256).to(torch.bfloat16).npu()))
+    expect_reject(
+        "bound_77_rank1", lambda: run(torch.randn(256).to(torch.bfloat16).npu())
+    )
     expect_reject(
         "bound_77_rank9",
-        lambda: run(torch.randn(1, 2, 2, 2, 2, 2, 2, 2, 2).to(torch.bfloat16).npu()))
+        lambda: run(torch.randn(1, 2, 2, 2, 2, 2, 2, 2, 2).to(torch.bfloat16).npu()),
+    )
 
     gl_rows = torch.tensor([4], dtype=torch.int64).npu()
     y1, ys1, a1 = run(x, None, gl_rows)
     y2, ys2, a2 = run(x, None, None)
-    record("bound_78_explicit_rows_eq_none",
-           nanaware_eq(y1, y2) and nanaware_eq(a1, a2))
+    record(
+        "bound_78_explicit_rows_eq_none", nanaware_eq(y1, y2) and nanaware_eq(a1, a2)
+    )
 
 
 # ------------------------------------------------------- 87~93 异常（torch 层补）
@@ -173,7 +203,11 @@ def negatives():
     def expect_accept(tag, fn):
         try:
             fn()
-            record(tag, True, "accepted: values are caller contract, not validated (design)")
+            record(
+                tag,
+                True,
+                "accepted: values are caller contract, not validated (design)",
+            )
         except Exception as e:  # noqa: BLE001
             record(tag, False, f"unexpected rejection: {e}")
 
@@ -222,7 +256,9 @@ def non_contiguous():
     sc_nc = scb.unsqueeze(0).expand(4, -1)[0].npu()
     y1, _, a1 = run(xb.npu(), sc_nc, gl_nc)
     y2, _, a2 = run(xb.npu(), scb.contiguous().npu(), glb.contiguous().npu())
-    record("spec_98_scale_grouplist_noncontig", nanaware_eq(y1, y2) and nanaware_eq(a1, a2))
+    record(
+        "spec_98_scale_grouplist_noncontig", nanaware_eq(y1, y2) and nanaware_eq(a1, a2)
+    )
 
     y1, _, a1 = run(x_nc, sc_nc, gl_nc)
     y2, _, a2 = run(x_ct, scb.contiguous().npu(), glb.contiguous().npu())
@@ -248,7 +284,9 @@ def soak_and_determinism():
     record("spec_102_soak_g1_x1000", stable)
 
     x384 = torch.randn(96, 256).to(torch.bfloat16).npu()
-    gl384 = torch.tensor([0] * 383 + [96], dtype=torch.int64).npu()  # SMALL G=384: 383 empty + full last
+    gl384 = torch.tensor(
+        [0] * 383 + [96], dtype=torch.int64
+    ).npu()  # SMALL G=384: 383 empty + full last
     y0, _, a0 = run(x384, None, gl384)
     h0 = (tensor_hash(y0), tensor_hash(a0))
     stable = True
@@ -266,7 +304,9 @@ def soak_and_determinism():
         hs.add((tensor_hash(y), tensor_hash(a)))
     record("spec_104_determinism_g1_x50", len(hs) == 1)
 
-    glb = torch.tensor([21 * (i + 1) if i < 383 else 8192 for i in range(384)], dtype=torch.int64).npu()
+    glb = torch.tensor(
+        [21 * (i + 1) if i < 383 else 8192 for i in range(384)], dtype=torch.int64
+    ).npu()
     hs = set()
     for _ in range(10):
         y, _, a = run(xs, None, glb)
@@ -336,7 +376,9 @@ def sync_safety():
 
     # G=384 fp32: pass1-tail MTE3 drain (WAR) path + merge area reuse
     x = torch.randn(8192, 2048).to(torch.float32).npu()
-    gl384 = torch.tensor([21 * (i + 1) if i < 383 else 8192 for i in range(384)], dtype=torch.int64).npu()
+    gl384 = torch.tensor(
+        [21 * (i + 1) if i < 383 else 8192 for i in range(384)], dtype=torch.int64
+    ).npu()
     y0, ys0, _ = run(x, None, gl384)
     ok = True
     for _ in range(20):
@@ -361,11 +403,18 @@ def main():
     sync_safety()
 
     passed = sum(1 for r in RESULTS if r["pass"])
-    summary = {"total": len(RESULTS), "passed": passed,
-               "failed": [r["case"] for r in RESULTS if not r["pass"]]}
+    summary = {
+        "total": len(RESULTS),
+        "passed": passed,
+        "failed": [r["case"] for r in RESULTS if not r["pass"]],
+    }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps({"summary": summary, "results": RESULTS},
-                                      indent=2, ensure_ascii=False), encoding="utf-8")
+    args.output.write_text(
+        json.dumps(
+            {"summary": summary, "results": RESULTS}, indent=2, ensure_ascii=False
+        ),
+        encoding="utf-8",
+    )
     print(json.dumps(summary, ensure_ascii=False), flush=True)
 
 
