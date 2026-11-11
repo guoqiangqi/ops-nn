@@ -40,7 +40,7 @@ using std::string;
 using std::vector;
 #define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                  \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                 \
-    auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index(0);                        \
+    auto placeholder##inputIndex = op::Data("placeholder" + std::to_string(inputIndex)).set_attr_index(0);                        \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND, \
                                                            inputDtype);                                           \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                              \
@@ -63,7 +63,7 @@ using std::vector;
 
 #define ADD_CONST_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                 \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                      \
-    auto placeholder##inputIndex = op::Const("placeholder" + inputIndex);                                              \
+    auto placeholder##inputIndex = op::Const("placeholder" + std::to_string(inputIndex));                                              \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND,      \
                                                            inputDtype);                                                \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                   \
@@ -217,7 +217,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    std::cout << argv[1] << std::endl;
+    if (argc > 1) { std::cout << argv[1] << std::endl; }
     char* endptr;
 
     DataType inDtype = DT_FLOAT;
@@ -304,8 +304,10 @@ int main(int argc, char* argv[])
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
+        delete session;
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
+    delete session;
     return SUCCESS;
 }

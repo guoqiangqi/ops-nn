@@ -51,7 +51,7 @@ using std::vector;
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape, inputValues)                             \
     do {                                                                                                     \
         vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                       \
-        auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);             \
+        auto placeholder##intputIndex = op::Data("placeholder" + std::to_string(intputIndex)).set_attr_index(0);             \
         TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), \
                                                                 FORMAT_ND, intputDtype);                     \
         placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                    \
@@ -255,7 +255,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    std::cout << argv[1] << std::endl;
+    if (argc > 1) { std::cout << argv[1] << std::endl; }
 
     DataType inDtype = DT_INT32;
 
@@ -289,6 +289,12 @@ int main(int argc, char* argv[])
     };
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Session add ir compute graph to ir session failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
 
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
