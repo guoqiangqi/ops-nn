@@ -1614,3 +1614,7 @@ def _get_route_parameters(device):
                 _ROUTE_TENSORS[key] = tensor
         tensor.record_stream(stream)
     return tensor, 1
+
+
+flash_kda_metadata_dev = flash_kda_metadata
+__all__.append("flash_kda_metadata_dev")
