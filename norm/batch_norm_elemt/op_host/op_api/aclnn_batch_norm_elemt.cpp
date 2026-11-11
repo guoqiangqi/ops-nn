@@ -247,12 +247,12 @@ static const aclTensor* ToFp32Core(const aclTensor* t, aclOpExecutor* executor)
     return contig;
 }
 
-// 借用 BatchNorm 融合 kernel（一遍完成），同时修正语义（仅 Ascend 950 走此路径）：
-//   1) var = 1/invstd² 且 eps 传 0：不再做 1/invstd²−eps 的方差反解，消除灾难性抵消
-//      （invstd=0 → var=inf → 1/sqrt(inf)=0 → y=b，与 (x−m)·0·w+b 语义自洽）
-//   2) 符号折叠：sqrt/var 接口天然丢弃 invstd 符号，将 sign(invstd) 折进 {C} 规模的 weight：
-//      kernel 计算 (x−m)·|invstd|·w̃+b，取 w̃ = w·sign(invstd) 时恒等 (x−m)·invstd·w+b
-//      （invstd=0 时 |invstd|=0，符号取值无关紧要，y=b 仍正确）
+// 借用 BatchNorm 融合 kernel（一遍完成），同时修正语义与精度（仅 Ascend 950 走此路径）：
+//   将 invstd 折入 weight（w̃ = invstd·weight）且 variance 传常数 1：
+//     kernel 计算 (x−m)·1/sqrt(1+0)·w̃+b = (x−m)·(invstd·w)+b
+//   1/sqrt(1) = 1 精确无舍入，总舍入次数与 CUDA 直接乘一致（各 4 次），
+//   消掉 var=1/invstd² 往返的 3 次额外舍入与 sign 折叠三件套；
+//   负 invstd 符号在乘积内自然处理；invstd=0 → w̃=0 → y=b；
 //   eps 为兼容保留参数，不参与计算（对齐 aten::batch_norm_elemt 语义）
 static aclnnStatus PrepareAndComputeBatchNormElemt(const aclTensor* input, const aclTensor* weight,
                                                    const aclTensor* bias, const aclTensor* mean,
@@ -283,28 +283,24 @@ static aclnnStatus PrepareAndComputeBatchNormElemt(const aclTensor* input, const
     CHECK_RET(meanCore != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto invstdCore = ToFp32Core(invstd, executor);
     CHECK_RET(invstdCore != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto weightCore = (weight != nullptr) ? ToFp32Core(weight, executor) : FillScalar(dimC, 1, executor);
-    CHECK_RET(weightCore != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto biasCore = (bias != nullptr) ? ToFp32Core(bias, executor) : FillScalar(dimC, 0, executor);
     CHECK_RET(biasCore != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // var = 1/invstd²
-    auto invstdSquare = l0op::Mul(invstdCore, invstdCore, executor);
-    CHECK_RET(invstdSquare != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto ones = FillScalar(dimC, 1, executor);
-    CHECK_RET(ones != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto variance = l0op::Div(ones, invstdSquare, executor);
+    // 精度对齐 CUDA：将 invstd 折入 weight（w̃ = invstd·weight，含符号），
+    // variance 传常数 1（kernel 计算 1/sqrt(1+0)=1 精确无舍入），
+    // 消掉 var=1/invstd² 往返的 3 次额外舍入，与 CUDA 直接乘的舍入次数一致（各 4 次）。
+    // invstd=0 → w̃=0 → y=b；负 invstd → 符号在乘积内自然处理（无需 sign 折叠三件套）。
+    const aclTensor* weightFolded = nullptr;
+    if (weight != nullptr) {
+        auto weightCore = ToFp32Core(weight, executor);
+        CHECK_RET(weightCore != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        weightFolded = l0op::Mul(invstdCore, weightCore, executor);
+        CHECK_RET(weightFolded != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        weightFolded = invstdCore;  // weight 为空 → w=1 → w̃ = invstd
+    }
+    auto variance = FillScalar(dimC, 1, executor);
     CHECK_RET(variance != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // w̃ = w·sign(invstd)：invstd>0 取 w，invstd<=0 取 −w
-    auto zero = FillScalar(dimC, 0, executor);
-    CHECK_RET(zero != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto invstdPositive = l0op::Greater(invstdCore, zero, executor);
-    CHECK_RET(invstdPositive != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto weightNeg = l0op::Muls(weightCore, -1.0, executor);
-    CHECK_RET(weightNeg != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto weightFlipped = l0op::SelectV2(invstdPositive, weightCore, weightNeg, executor);
-    CHECK_RET(weightFlipped != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // BatchNorm wrapper 的 running mean/var 参数为非 const，构造视图传入（推理模式不更新）
     auto meanNonConst = executor->CreateView(meanCore, meanCore->GetViewShape(), meanCore->GetViewOffset());
@@ -313,7 +309,7 @@ static aclnnStatus PrepareAndComputeBatchNormElemt(const aclTensor* input, const
     CHECK_RET(varianceNonConst != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     bnOutput = nullptr;
-    auto bnResult = BatchNorm(inputContiguous, weightFlipped, biasCore, meanNonConst, varianceNonConst, false, 0.0,
+    auto bnResult = BatchNorm(inputContiguous, weightFolded, biasCore, meanNonConst, varianceNonConst, false, 0.0,
                               0.0, &bnOutput, nullptr, nullptr, executor);
     CHECK_RET(bnResult == ACLNN_SUCCESS, bnResult);
     return ACLNN_SUCCESS;
