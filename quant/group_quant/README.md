@@ -78,7 +78,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示分组量化后的输出，对应公式中的y。shape与`x`的shape一致。</td>
+      <td>表示分组量化后的输出`y`。输出类型为INT32时，shape最后一维为`x`最后一维的1/8，其余维度与`x`一致；其他输出类型的shape与`x`一致。</td>
       <td>INT4、INT8</td>
       <td>ND</td>
     </tr>
