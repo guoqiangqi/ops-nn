@@ -30,6 +30,10 @@ public:
     // 有需要可以适当放大
     static constexpr uint32_t RECOMMEND_K_MAX_SIZE = 512000;
 
+    // hf32专用累加轴上限: 按目标网络(SwinUnetr)hf32用例提取的最大kAxis(batch=8, 空间96*96*96,
+    // dout=96, kAxis=48*48*8*96), 保证目标用例放通
+    static constexpr uint32_t RECOMMEND_HF32_K_MAX_SIZE = 1769472;
+
     explicit Conv3DBackpropFilterV2WinogradTiling(gert::TilingContext* context)
         : Conv3DDWV2BasicBlockTilingArch35(context)
     {
