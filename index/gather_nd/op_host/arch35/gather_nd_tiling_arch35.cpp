@@ -466,12 +466,6 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
     }
     if (gatherSize_ * xDtypeSize_ >= SIMD_THRES && ubSize_ >= BUFFER_NUM * INDICES_SIZE &&
         indicesNum_ >= coreNum_ / BUFFER_NUM) {
-        // 960DT部分场景使用GatherDMA增强性能
-        if (isAscend960DT_ && gatherSize_ * xDtypeSize_ <= DMA_THRES && indicesNum_ / gatherDimSize_ <= 1) {
-            isDma_ = true;
-            CalcSimdDmaTiling();
-            return ge::GRAPH_SUCCESS;
-        }
         isSimd_ = true;
         CalcSimdTiling();
         return ge::GRAPH_SUCCESS;
