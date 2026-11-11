@@ -859,7 +859,7 @@ def export_flash_kda_row32_tail():
 
 _GRAPH_LIBRARY = torch.library.Library("cannbotdsl_dev_flash_kda", "DEF")
 _GRAPH_LIBRARY.define(
-    "flash_kda(Tensor q, Tensor k, Tensor v, Tensor g, Tensor beta, float scale, Tensor "
+    "flash_kda_dev(Tensor q, Tensor k, Tensor v, Tensor g, Tensor beta, float scale, Tensor "
     "initial_state, Tensor a_log, Tensor dt_bias, float lower_bound, str layout_qkv, "
     "Tensor metadata) -> (Tensor, Tensor)",
 )
@@ -904,7 +904,7 @@ def _flash_kda_meta_impl(
     )
 
 
-@torch.library.impl(_GRAPH_LIBRARY, "flash_kda", "Meta")
+@torch.library.impl(_GRAPH_LIBRARY, "flash_kda_dev", "Meta")
 def _flash_kda_meta(
     q,
     k,
@@ -924,7 +924,7 @@ def _flash_kda_meta(
     )
 
 
-@torch.library.impl(_GRAPH_LIBRARY, "flash_kda", "PrivateUse1")
+@torch.library.impl(_GRAPH_LIBRARY, "flash_kda_dev", "PrivateUse1")
 def _flash_kda_privateuse1(
     q,
     k,
@@ -942,7 +942,10 @@ def _flash_kda_privateuse1(
     return flash_kda(q, k, v, g, beta, scale, initial_state, a_log, dt_bias, lower_bound, layout_qkv, metadata)
 
 
-flash_kda_op = torch.ops.cannbotdsl_dev_flash_kda.flash_kda
+flash_kda_dev = flash_kda
+flash_kda_dev_op = torch.ops.cannbotdsl_dev_flash_kda.flash_kda_dev
+flash_kda_op = flash_kda_dev_op
+__all__ += ["flash_kda_dev", "flash_kda_dev_op"]
 
 
 @torch._dynamo.substitute_in_graph(flash_kda, can_constant_fold_through=False)
