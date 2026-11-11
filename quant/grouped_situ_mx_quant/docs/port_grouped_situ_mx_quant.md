@@ -86,10 +86,9 @@ torch_npu 2.12 内置 acl 头（新，`acl_rt.h` 引用 `aclmdlRITask`）与本�
 
 ## 5. 遗留事项
 
-1. F1/D2 防呆（EPR≥128 / EPR%32==0）与合并版一并待用户裁定；
-2. torchair 图模式转换的真机验证：converter 代码已就绪，但本环境未安装 torchair，
-   需在具备 torchair 的环境跑一次 fx2ge 转换确认（eager torch.ops 与 C++ GE 建图两条路径均已闭环）；
-3. 接口文档 `docs/aclnnGroupedSituMxQuant.md` 可参照合并版 aclnn 文档体例补写（当前头文件 doxygen 已完整）。
+统一记录于 `docs/open_items.md`（唯一权威清单，含现状/证据/建议动作/闭环状态速览），
+要点：F1/D2 边界（保真裁定维持 recipes 原行为）、torchair converter 待环境验证、
+9.2.0 复核备忘、接口文档补写、合并版 simplifiedKey 固化（O5，待裁定）。
 
 ---
 
