@@ -14,18 +14,17 @@
  */
 
 #include "foreach_log_regbase.h"
-#include "../../foreach_utils/arch35/foreach_flat_tiling_data.h"
 
 using namespace ForeachLog;
 
 extern "C" __global__ __aicore__ void foreach_log(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(ForeachFlatTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ForeachFlatTilingData, tilingDataIn, tiling);
+    REGISTER_TILING_DEFAULT(ForeachLogTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ForeachLogTilingData, tilingDataIn, tiling);
     (void)workspace;
 
     TPipe pipe;
-    ForeachLogRegbase<DTYPE_X, ForeachFlatTilingData> op;
+    ForeachLogRegbase<DTYPE_X, ForeachLogTilingData> op;
     op.Init(&tilingDataIn, &pipe);
     op.Process(x, y);
     pipe.Destroy();

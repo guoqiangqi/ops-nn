@@ -18,7 +18,7 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "ut_op_util.h"
-#include "../../../../../foreach_utils/op_kernel/arch35/foreach_flat_tiling_data.h"
+#include "../../../../op_kernel/arch35/foreach_log_tiling_data.h"
 
 using namespace ut_util;
 
@@ -79,15 +79,32 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
     EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(ctx->GetTilingKey(), expectKey);
-    auto* tilingData = ctx->GetTilingData<ForeachFlatTilingData>();
+    auto* tilingData = ctx->GetTilingData<ForeachLogTilingData>();
     EXPECT_GT(tilingData->tileElems, 0U);
-    EXPECT_EQ(tilingData->tensorDataCountList[0], 16);
+    EXPECT_EQ(tilingData->tensorCount, 1);
+    int64_t shapeSize = 1;
+    for (const int64_t dim : xShape) {
+        shapeSize *= dim;
+    }
+    EXPECT_EQ(tilingData->totalElements, shapeSize);
+    EXPECT_EQ(tilingData->tensorDataCountList[0], shapeSize);
     EXPECT_EQ(tilingData->tensorStartList[0], 0);
+    EXPECT_EQ(tilingData->tensorStartOffsetList[0], 0);
     EXPECT_EQ(tilingData->tensorEndList[0], 0);
 }
 
+// Small single tensor: average below TENSOR_BALANCED_AVG, tensor-balanced
+// split (a single core covers the whole list).
 TEST_F(ForeachLogTilingArch35, foreach_log_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
 
 TEST_F(ForeachLogTilingArch35, foreach_log_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
 
 TEST_F(ForeachLogTilingArch35, foreach_log_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }
+
+// One tensor larger than the tensor-balanced average: element-balanced split;
+// core 0 covers only the first block range.
+TEST_F(ForeachLogTilingArch35, foreach_log_float32_large_flow)
+{
+    DoCase({524288}, ge::DT_FLOAT, 0);
+    // 64 cores, elementsPerBlock=1024: 512 blocks / 64 cores = 8 blocks/core.
+}

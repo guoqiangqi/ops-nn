@@ -19,6 +19,9 @@
 #ifndef FOREACH_LOG_REGBASE_H
 #define FOREACH_LOG_REGBASE_H
 
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "foreach_log_tiling_data.h"
 #include "../../foreach_utils/arch35/foreach_unary_regbase_common.h"
 
 namespace ForeachLog {
