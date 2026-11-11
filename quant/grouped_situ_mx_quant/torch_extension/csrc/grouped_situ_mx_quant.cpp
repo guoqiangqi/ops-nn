@@ -68,7 +68,7 @@ std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x,
 
     // 拉起aclnnGroupedSituMxQuant kernel，入参顺序与aclnn接口定义一致。
     // 注意：aclnn C接口的浮点标量原型为double（勿按文档float截断，否则按ABI错位读参）。
-    ACLNN_CMD(aclnnGroupedSituMxQuant, x, expert_tokens, beta, alpha, high_precision, y, mxscale);
+    ACLNN_CMD(aclnnGroupedSituMxQuant, x, expert_tokens, beta, alpha, high_precision, activate_left, y, mxscale);
 
     return std::make_tuple(y, mxscale);
 }

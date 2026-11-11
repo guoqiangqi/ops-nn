@@ -67,6 +67,7 @@ REG_OP(GroupedSituMxQuant)
     .ATTR(beta, Float, 1.0f)
     .ATTR(alpha, Float, 1.0f)
     .ATTR(high_precision, Bool, false)
+    .ATTR(activate_left, Bool, false)
     .OP_END_FACTORY_REG(GroupedSituMxQuant)
 
 } // namespace ge

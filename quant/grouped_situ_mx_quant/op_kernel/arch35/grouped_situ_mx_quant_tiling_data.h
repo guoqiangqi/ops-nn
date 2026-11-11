@@ -33,5 +33,6 @@ struct GroupedSituMxQuantTilingData {
     // --- MXFP8 quantization fields ---
     int32_t blockSize;   // group_size, fixed 32
     int64_t scaleColNum; // e8m0 scales per row = ceil(EPR/32) rounded up to even
+    int64_t activateLeft; // 1 = gate first half (recipes); 0 = gate second half (situ normal)
 };
 #endif // GROUPED_SITU_MX_QUANT_TILING_DATA_H

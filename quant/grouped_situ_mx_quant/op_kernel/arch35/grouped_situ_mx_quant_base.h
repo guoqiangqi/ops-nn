@@ -221,8 +221,12 @@ private:
         LocalTensor<uint16_t> maxExp = maxExpBuf_.template Get<uint16_t>();
         LocalTensor<uint16_t> recip = recipScaleBuf_.template Get<uint16_t>();
 
-        __ubuf__ T* gate = (__ubuf__ T*)both.GetPhyAddr();
-        __ubuf__ T* up = gate + chunk_;
+        // activate_left (owner decision, mirrors situ_mx_quant normal path):
+        //   true  -> gate = first half, up = second half (recipes original)
+        //   false -> gate = second half, up = first half (situ normal, new default)
+        __ubuf__ T* base = (__ubuf__ T*)both.GetPhyAddr();
+        __ubuf__ T* gate = (tiling_->activateLeft != 0) ? base : base + chunk_;
+        __ubuf__ T* up = (tiling_->activateLeft != 0) ? base + chunk_ : base;
         __ubuf__ T* actAddr = (__ubuf__ T*)act.GetPhyAddr();
         __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)maxExp.GetPhyAddr();
         __ubuf__ uint16_t* recipAddr = (__ubuf__ uint16_t*)recip.GetPhyAddr();

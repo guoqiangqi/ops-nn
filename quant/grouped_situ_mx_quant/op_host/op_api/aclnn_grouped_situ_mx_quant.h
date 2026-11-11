@@ -39,6 +39,9 @@ extern "C" {
  * @param [in] beta: host侧的double类型，SiTU激活gate支路的beta参数，必须大于0。默认1.0。
  * @param [in] alpha: host侧的double类型，SiTU激活up支路参数（up = alpha*tanh(up/alpha)），
  * 必须大于0。默认1.0。
+ * @param [in] activateLeft: host侧的bool类型，gate/up方向选择：
+ * true时gate取x前半部分、up取后半部分（recipes原始方向）；
+ * false（默认）时gate取x后半部分、up取前半部分（situ normal默认方向）。
  * @param [in] highPrecision: host侧的bool类型，激活round-trip高精度开关：
  * false时激活两支路先舍入到输入dtype再相乘（与小算子激活结果一致）；
  * true时保留fp32中间结果。默认false。
@@ -54,8 +57,9 @@ extern "C" {
  */
 ACLNN_API aclnnStatus aclnnGroupedSituMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* expertTokens,
                                                               double beta, double alpha, bool highPrecision,
-                                                              const aclTensor* yOut, const aclTensor* mxscaleOut,
-                                                              uint64_t* workspaceSize, aclOpExecutor** executor);
+                                                              bool activateLeft, const aclTensor* yOut,
+                                                              const aclTensor* mxscaleOut, uint64_t* workspaceSize,
+                                                              aclOpExecutor** executor);
 
 /**
  * @brief aclnnGroupedSituMxQuant的第二段接口，执行器下发。

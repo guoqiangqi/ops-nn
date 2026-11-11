@@ -202,15 +202,15 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* expertTokens
 } // namespace
 
 aclnnStatus aclnnGroupedSituMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* expertTokens, double beta,
-                                                    double alpha, bool highPrecision, const aclTensor* yOut,
-                                                    const aclTensor* mxscaleOut, uint64_t* workspaceSize,
-                                                    aclOpExecutor** executor)
+                                                    double alpha, bool highPrecision, bool activateLeft,
+                                                    const aclTensor* yOut, const aclTensor* mxscaleOut,
+                                                    uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     auto ret = CheckParams(x, expertTokens, beta, alpha, yOut, mxscaleOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    return aclnnInnerGroupedSituMxQuantGetWorkspaceSize(x, expertTokens, beta, alpha, highPrecision, yOut, mxscaleOut,
-                                                        workspaceSize, executor);
+    return aclnnInnerGroupedSituMxQuantGetWorkspaceSize(x, expertTokens, beta, alpha, highPrecision, activateLeft,
+                                                        yOut, mxscaleOut, workspaceSize, executor);
 }
 
 aclnnStatus aclnnGroupedSituMxQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,

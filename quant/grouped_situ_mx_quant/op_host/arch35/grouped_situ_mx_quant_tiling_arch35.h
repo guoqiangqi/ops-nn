@@ -61,6 +61,7 @@ struct GroupedSituMxQuantAttrParam {
     float beta{1.0f};
     float alpha{1.0f};
     bool highPrecision{false};
+    bool activateLeft{false}; // false -> gate second half (situ normal), true -> gate first half (recipes)
 };
 
 // ==================== Tiling Class ====================
