@@ -334,12 +334,119 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
 }
 
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
+static __aicore__ inline void ComputeForKIterMte1Pipelined(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
+                                                           LocalTensor<typename Intf::SrcBT>& l0b,
+                                                           LocalTensor<typename Intf::L0cT>& l0c,
+                                                           uint64_t curInnerKdIdx, int64_t curDoutIdx, bool isFirstDk,
+                                                           uint8_t& l0PingPongFlag, bool isLastKd)
+{
+    // MTE1发射提前一迭代的软件流水: 原循环是lockstep——每迭代先等本迭代MTE1装载
+    // 物理完成再发MMAD, 下一迭代的load3d/load2dv2要等一整圈标量往返后才入队,
+    // MTE1引擎在相邻两组装载之间空转(空转=MMAD发射+循环回边+K参数更新+L1簿记+
+    // MTE2预载发射+slot等待+装载参数计算)。本版把迭代k+1的L0装载发射挪到迭代k的
+    // MMAD发射之后: MTE1 k+1在MTE1 k仍在执行时入队, 引擎背靠背。
+    // 协议要点: Set<MTE1_M>是MTE1队列序事件, 必须紧跟本迭代装载入队之后、下一
+    // 迭代装载入队之前, 否则会连带等待下一迭代的装载; slot等待点(Wait<M_MTE1>)
+    // 随装载发射前移一个迭代位, 等待的仍是同一slot由两个迭代前的MMAD释放。
+    uint32_t curStepKa = self->ctx.curStepKa_;
+    uint32_t curStepKb = self->ctx.curStepKb_;
+    const uint64_t kIter = self->ctx.kIter_;
+    const uint32_t l0aPPAddr = self->ctx.l0aPingPongAddr_;
+    const uint32_t l0bPPAddr = self->ctx.l0bPingPongAddr_;
+    const uint8_t enableL0PP = self->ctx.enableL0PingPong_;
+    const bool al1PP = self->ctx.tiling_->al1Pbuffer > 1;
+    const bool bl1PP = self->ctx.tiling_->bl1Pbuffer > 1;
+    uint32_t l0aKIdx = 0;
+    uint32_t l0bKIdx = 0;
+
+    // ---- prologue: 迭代0的头部 + slot等待 + MTE1 0装载发射 + Set<MTE1_M> ----
+    UpdateL1KParams<Intf>(self, 0, curStepKa, curStepKb);
+    ComputeL1A<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx, al1PP);
+    ComputeL1B<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx, bl1PP);
+    ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx, al1PP, isLastKd);
+    ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx, bl1PP);
+    if (hasBias) {
+        ComputeBTBias<Intf>(self);
+    }
+    if ASCEND_IS_AIC_SCALAR {
+        WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+        l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+        l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+        if (l0PingPongFlag) {
+            l0a = l0a[l0aPPAddr];
+            l0b = l0b[l0bPPAddr];
+        }
+        UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
+        ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+    }
+    ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, 0);
+    if ASCEND_IS_AIC_SCALAR {
+        SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+    }
+
+    // ---- 主循环: 每迭代 = [等MTE1 k完成→MMAD k→释放slot] + [迭代k+1头部+装载发射] ----
+    for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
+        if ASCEND_IS_AIC_SCALAR {
+            WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
+            MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+            SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+            l0PingPongFlag ^= enableL0PP;
+        }
+        CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+
+        if (kIdx + 1 < kIter) {
+            // 迭代k+1的头部: K参数/尾部切换、L1簿记、下一窗口MTE2预载
+            UpdateL1KParams<Intf>(self, kIdx + 1, curStepKa, curStepKb);
+            ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx + 1, curDoutIdx, l0aKIdx, al1PP);
+            ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx + 1, curInnerKdIdx, l0bKIdx, bl1PP);
+            ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx + 1, curDoutIdx, l0aKIdx, al1PP, isLastKd);
+            ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx + 1, curInnerKdIdx, l0bKIdx, bl1PP);
+            if (hasBias) {
+                ComputeBTBias<Intf>(self);
+            }
+            // 迭代k+1的L0装载发射: slot(k+1)由迭代k-1的MMAD释放(此刻通常已就绪)
+            if ASCEND_IS_AIC_SCALAR {
+                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+                l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+                l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+                if (l0PingPongFlag) {
+                    l0a = l0a[l0aPPAddr];
+                    l0b = l0b[l0bPPAddr];
+                }
+                UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
+                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+            }
+            ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx + 1);
+            if ASCEND_IS_AIC_SCALAR {
+                SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            }
+        }
+    }
+}
+
+template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                               LocalTensor<typename Intf::SrcBT>& l0b,
                                               LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,
                                               int64_t curDoutIdx, bool isFirstDk, uint8_t& l0PingPongFlag,
                                               bool isLastKd)
 {
+    // MTE1软件流水准入(编译期+运行时窄门, 不满足走原lockstep循环):
+    // 编译期: NO_SPLIT + 非C04 + 非ENLARGE(装载函数族与L0序列一一对应);
+    // 运行时: 无vecTrans(AIV交互路径未适配)、L0乒乓开启(否则退化为串行无收益)、
+    // kIter>1、非splitK/fullLoad(保守排除, 未在验证矩阵内)。
+    // kSCoutFullLoad 允许进入: cout全载只影响窗口尺寸计算(由被调函数的模板参数
+    // 分支处理, 旋转只重排发射位置不动语义), NO_SPLIT+全载组合实测精度通过。
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL && !Intf::conv3dConfig.enableC04Flag &&
+                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+        if (self->ctx.tiling_->enableVecTrans == 0 && self->ctx.enableL0PingPong_ != 0 && self->ctx.kIter_ > 1 &&
+            !self->ctx.enableSplitK_ && !self->ctx.curEnableFullLoad_) {
+            ComputeForKIterMte1Pipelined<Intf, hasBias, ksCoutFullLoad>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx,
+                                                                        isFirstDk, l0PingPongFlag, isLastKd);
+            return;
+        }
+    }
     uint32_t curStepKa = self->ctx.curStepKa_;
     uint32_t curStepKb = self->ctx.curStepKb_;
     // K循环不变量外提: kIter_/pingpong字段仅在块内setup写入循环内只读, 避免每迭代从ctx重复Load;
