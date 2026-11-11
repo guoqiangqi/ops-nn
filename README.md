@@ -157,7 +157,7 @@ python3 -m pytest test/flash_kda/test_flash_kda.py -v
 | [indexer_prologue_k](samples/indexer_prologue_k) | `indexer_prologue_k()` | Indexer K 路前处理：BF16 投影、RMSNorm、RoPE、MXFP4 量化与分页 cache 写入 |
 | [qsa_indexer](samples/qsa_indexer) | `qsa_indexer()`、`qsa_indexer_metadata()` | 压缩 Key 稀疏索引，选高分压缩块并展开为 token 索引 |
 | [stem_indexer](samples/stem_indexer) | `stem_indexer()`、`stem_indexer_metadata()` | 块级特征打分 + 动态 TopK 选择 Key Block |
-| [quant_lightning_indexer](samples/quant_lightning_indexer) | `quant_lightning_indexer()` | MXFP4 Lightning Indexer（QLI），遍历上下文选 TopK token |
+| [quant_lightning_indexer](samples/quant_lightning_indexer) | `quant_lightning_indexer()` | Kimi MXFP8 Lightning Indexer（QLI），支持 CP/MTP mask 和 TopK token 选择 |
 | [quant_lightning_indexer_metadata](samples/quant_lightning_indexer_metadata) | `quant_lightning_indexer_metadata()` | QLI 配套的 AICPU 调度算子 |
 | [quant_sparse_lightning_indexer](samples/quant_sparse_lightning_indexer) | `quant_sparse_lightning_indexer()` | MXFP4 Sparse Lightning Indexer（QSLI），仅访问候选 Key 块 |
 | [quant_sparse_lightning_indexer_metadata](samples/quant_sparse_lightning_indexer_metadata) | `quant_sparse_lightning_indexer_metadata()` | QSLI 配套的 AICPU 调度算子 |
