@@ -10,6 +10,9 @@
 
 #include <iostream>
 #include <vector>
+#include <cstring>
+#include "atvoss/broadcast/broadcast_tiling.h"
+#include "optim/lamb_next_right/op_kernel/arch35/lamb_next_right_dag.h"
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
@@ -29,6 +32,199 @@ protected:
     static void SetUpTestCase() {}
     static void TearDownTestCase() {}
 };
+
+namespace {
+class LambNextRightShapeValidator : public optiling::LambNextRightTiling {
+public:
+    using optiling::LambNextRightTiling::DoOpTiling;
+    using optiling::LambNextRightTiling::GetShapeAttrsInfo;
+    using optiling::LambNextRightTiling::GetTilingKey;
+    using optiling::LambNextRightTiling::LambNextRightTiling;
+};
+
+// Invoke the parameter validation stage directly, before public broadcast tiling
+// or its empty-output shortcut can reject or accept the supplied shapes.
+ge::graphStatus ValidateLambNextRightShapes(const std::vector<gert::Shape>& inputShapes,
+                                            const std::vector<gert::Shape>& outputShapes, bool runEmptyTiling = false,
+                                            ge::DataType dtype = ge::DT_FLOAT, size_t capacity = 4096)
+{
+    std::vector<gert::StorageShape> inputs;
+    std::vector<gert::StorageShape> outputs;
+    inputs.reserve(inputShapes.size());
+    outputs.reserve(outputShapes.size());
+    for (const auto& shape : inputShapes) {
+        inputs.emplace_back();
+        inputs.back().MutableOriginShape() = shape;
+        inputs.back().MutableStorageShape() = shape;
+    }
+    for (const auto& shape : outputShapes) {
+        outputs.emplace_back();
+        outputs.back().MutableOriginShape() = shape;
+        outputs.back().MutableStorageShape() = shape;
+    }
+    std::vector<gert::StorageShape*> inputPointers;
+    std::vector<gert::StorageShape*> outputPointers;
+    for (auto& shape : inputs) {
+        inputPointers.push_back(&shape);
+    }
+    for (auto& shape : outputs) {
+        outputPointers.push_back(&shape);
+    }
+    auto tilingData = gert::TilingData::CreateCap(capacity);
+    auto* rawTiling = reinterpret_cast<gert::TilingData*>(tilingData.get());
+    std::memset(rawTiling->GetData(), 0x5a, capacity);
+    auto workspace = gert::ContinuousVector::Create<size_t>(16);
+    optiling::LambNextRightCompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("LambNextRight")
+                      .NodeIoNum(6, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes(inputPointers)
+                      .OutputShapes(outputPointers)
+                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platformInfo)
+                      .TilingData(tilingData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    EXPECT_NE(context, nullptr);
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    LambNextRightShapeValidator validator(context);
+    auto status = validator.GetShapeAttrsInfo();
+    if (status != ge::GRAPH_SUCCESS || !runEmptyTiling) {
+        return status;
+    }
+    status = validator.DoOpTiling();
+    if (status == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ(context->GetBlockDim(), 1);
+        EXPECT_EQ(validator.GetTilingKey(), GET_TPL_TILING_KEY(1));
+        EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0);
+        // Both dtypes have six broadcast inputs and the same tiling layout.
+        using OpDag = LambNextRightOp::LambNextRightCompute<float, float>::OpDag;
+        using Data = Ops::Base::BroadcastBaseTilingData<OpDag>;
+        EXPECT_EQ(rawTiling->GetDataSize(), sizeof(Data));
+        const auto* data = static_cast<const Data*>(rawTiling->GetData());
+        EXPECT_EQ(data->elemNum, 0);
+        EXPECT_EQ(data->blockFormer, 0);
+        EXPECT_EQ(data->blockTail, 0);
+        EXPECT_EQ(data->blockNum, 1);
+        // A large caller-owned capacity must not be cleared or serialized in full.
+        const auto* bytes = static_cast<const unsigned char*>(rawTiling->GetData());
+        for (size_t i = sizeof(Data); i < capacity; ++i) {
+            EXPECT_EQ(bytes[i], 0x5a);
+        }
+    }
+    return status;
+}
+} // namespace
+
+TEST_F(LambNextRightTilingTest, shape_validation_rejects_output0_rank_mismatch)
+{
+    EXPECT_EQ(
+        ValidateLambNextRightShapes({{53, 62, 48, 51}, {1, 1, 51}, {}, {}, {}, {}}, {{999, 999}, {53, 62, 48, 51}}),
+        ge::GRAPH_FAILED);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_rejects_output1_mismatch)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{5, 6, 64, 74}, {74}, {}, {}, {}, {}}, {{5, 6, 64, 74}, {999, 999}}),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_rejects_same_rank_wrong_dimensions)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{2, 3}, {3}, {1}, {1}, {1}, {1}}, {{3, 2}, {2, 3}}), ge::GRAPH_FAILED);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_rejects_incompatible_inputs)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{2, 3}, {3}, {1}, {4}, {1}, {1}}, {{2, 3}, {2, 3}}), ge::GRAPH_FAILED);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_rejects_output_enlarging_broadcast)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{1}, {1}, {1}, {1}, {1}, {1}}, {{2, 3}, {2, 3}}), ge::GRAPH_FAILED);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_accepts_inputs_with_different_ranks)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{2, 1, 3}, {3}, {}, {4, 1}, {1}, {1}}, {{2, 4, 3}, {2, 4, 3}}),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_accepts_scalar_normalization)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{}, {}, {}, {}, {}, {}}, {{1}, {1}}), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_rejects_scalar_outputs)
+{
+    for (const auto& outputs : std::vector<std::vector<gert::Shape>>{{{}, {}}, {{1}, {}}, {{}, {1}}}) {
+        EXPECT_EQ(ValidateLambNextRightShapes({{}, {}, {}, {}, {}, {}}, outputs), ge::GRAPH_FAILED);
+    }
+}
+
+TEST_F(LambNextRightTilingTest, empty_tiling_uses_bounded_data_for_both_dtypes)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (size_t capacity : {size_t(4096), size_t(2 * 1024 * 1024)}) {
+            EXPECT_EQ(ValidateLambNextRightShapes({{0}, {5, 3, 3, 0}, {}, {}, {}, {}}, {{5, 3, 3, 0}, {5, 3, 3, 0}},
+                                                  true, dtype, capacity),
+                      ge::GRAPH_SUCCESS);
+        }
+    }
+}
+
+TEST_F(LambNextRightTilingTest, empty_tiling_accepts_zero_in_each_input)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (size_t input = 0; input < 6; ++input) {
+            std::vector<gert::Shape> shapes(6, gert::Shape{1});
+            shapes[input] = gert::Shape{2, 0, 3};
+            EXPECT_EQ(ValidateLambNextRightShapes(shapes, {{2, 0, 3}, {2, 0, 3}}, true, dtype), ge::GRAPH_SUCCESS);
+        }
+    }
+}
+
+TEST_F(LambNextRightTilingTest, empty_tiling_rejects_insufficient_capacity)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{0}, {1}, {}, {}, {}, {}}, {{0}, {0}}, true, ge::DT_FLOAT, 1),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(LambNextRightTilingTest, empty_tiling_rejects_unsupported_dtype)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{0}, {1}, {}, {}, {}, {}}, {{0}, {0}}, true, ge::DT_INT32),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_rejects_incompatible_empty_inputs)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{0}, {2}, {}, {}, {}, {}}, {{0}, {0}}), ge::GRAPH_FAILED);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_accepts_empty_tensor_broadcast)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{2, 0, 3}, {1, 0, 1}, {}, {}, {}, {}}, {{2, 0, 3}, {2, 0, 3}}),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(LambNextRightTilingTest, shape_validation_rejects_invalid_empty_output)
+{
+    EXPECT_EQ(ValidateLambNextRightShapes({{2, 3}, {3}, {1}, {1}, {1}, {1}}, {{0, 3}, {0, 3}}), ge::GRAPH_FAILED);
+}
 
 TEST_F(LambNextRightTilingTest, lamb_next_right_tiling_test_fp32)
 {
