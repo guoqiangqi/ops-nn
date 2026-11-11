@@ -84,6 +84,65 @@ torch_npu 2.12 内置 acl 头（新，`acl_rt.h` 引用 `aclmdlRITask`）与本�
 5. **EPR 边界**：EPR>3072 由 tiling+aclnn 双处防呆拒收（F2）；EPR<128 的 mxscale 静默丢失（F1）与 EPR%32≠0 尾组（D2）
    保持 recipes 行为（KNOWN LIMITATIONS 标记在 base.h），安全区间 **128 ≤ EPR ≤ 3072 且 EPR%32==0**。
 
+## 4.6 TTK golden 测试（aclnn 模式）
+
+**资产**（`tests/assets/`）：`golden.py`（TTK `__spec__` 插件，逐位复刻 kernel 语义，
+五个关键口径的推导与出处见文件内注释）+ `grouped_situ_mx_quant_aclnn.csv`（12 用例：
+bf16/fp16 × EPR 128/256/512/1024/3072 × 多核/rank1-3 × hp 两态 × 非默认标量）。
+
+**运行命令**（在 ops-test-kit 仓目录下执行；环境 = CANN + 已安装的算子 opp 包）：
+
+```bash
+# 1. 环境准备（两个 source 缺一不可：CANN runtime + 算子 custom opp 包）
+source <CANN_HOME>/bin/set_env.sh                       # 如 /workspace/crl/Ascend_1009/cann-9.3.0
+source <OPP_PKG>/vendors/custom_nn/bin/set_env.bash     # 算子包安装目录（build.sh --pkg 产物安装后）
+
+# 2. 跑 TTK（在 ops-test-kit 仓根目录）
+cd <ops-test-kit>
+python3 -m ttk aclnn \
+    -i <ops-nn>/quant/grouped_situ_mx_quant/tests/assets/grouped_situ_mx_quant_aclnn.csv \
+    --plugin <ops-nn>/quant/grouped_situ_mx_quant/tests/assets/golden.py \
+    --compare mixed --pc=1 --seed=42 \
+    -o grouped_situ_mx_quant_aclnn_result.csv
+```
+
+**参数说明**：
+
+| 参数 | 含义 |
+|---|---|
+| `-i` | 用例 csv（8 列格式：testcase_name/api_name/shape/dtype/attributes/ranges/输出位/备注） |
+| `--plugin` | golden 插件（`__spec__` 按 api_name 路由到 AclnnGroupedSituMxQuantSpec） |
+| `--compare mixed` | 比对模式：y(e4m3fn) 走 fp8 mix_tolerance，mxscale(e8m0) 走 binary_equal |
+| `--pc=1` | 性能采集（profiling），输出耗时统计 |
+| `--seed=42` | 随机种子（(seed, 用例名) 派生确定性输入，重跑同用例输入逐位一致，便于复现失败） |
+| `-o` | 结果 csv 输出路径 |
+
+**结果判读**：末尾汇总表 `Total/PASS/FAIL/PassRate`；单用例状态 `precision_status=PASS`，
+比对明细在 result.csv（含 matched_ratio、max_abs_error、各输出 dtype 的比对标准）。
+
+**常用变体**：
+
+```bash
+# 换种子扩数据覆盖（用例结构不变，输入全新随机一批）
+... --seed=123 ...
+
+# 调试单个用例：先从 csv 抽出行首列名，用 head 拼个单例 csv 再跑
+head -1 full.csv > one.csv && grep "^aclnn_bf16_e128_2expert_hp1," full.csv >> one.csv
+python3 -m ttk aclnn -i one.csv --plugin golden.py --compare mixed --pc=1 --seed=42
+
+# 查看 TTK 环境识别（NPU/opp 包是否被正确发现）
+python3 -m ttk info
+```
+
+**验证记录**（2026-11-10，CANN 9.3.0 + Ascend950PR 真机）：**12/12 PASS**，
+Comparison 100%（y: mix_tolerance rtol 0.25 / atol 0.0625 / matched_ratio 1.0；
+mxscale: binary_equal）。golden 与真机 22 case bench 输出逐位比对基本全对
+（c20 ±0 符号差数值等价、c07 单点 1ulp/131072，详见 `docs/open_items.md` O4）。
+
+**注意**：TTK 用例中 expert_tokens 由 golden 的 `customize_inputs` 修为满额分布
+（padding 场景由 bench 0xA5 哨兵对拍覆盖）；csv 的 mxscale shape 末两维 =
+`(EPR/64, 2)`（groupCount/2 对，EPR=1024 时为 (16,2)，勿写成 (32,2)）。
+
 ## 5. 遗留事项
 
 统一记录于 `docs/open_items.md`（唯一权威清单，含现状/证据/建议动作/闭环状态速览），
