@@ -1,0 +1,358 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
+ * @file grouped_quant_max_v2_static_regbase.h
+ * @brief GroupedQuantMaxV2 static-quantization kernel base
+ *
+ * Static mode only: xScale is always present, y = Cast(x * scale[g]).
+ * The dynamic path uses grouped_quant_max_v2_dynamic_regbase.h; this base
+ * carries no dynamic-mode branches, buffers, or merge stages.
+ */
+
+#ifndef GROUPED_QUANT_MAX_V2_STATIC_REGBASE_H
+#define GROUPED_QUANT_MAX_V2_STATIC_REGBASE_H
+#ifndef FLOAT_OVERFLOW_MODE_CTRL
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+#endif
+
+#include "kernel_operator.h"
+#include "grouped_quant_max_v2_tiling_data.h"
+#include "grouped_quant_max_v2_common.h"
+#include "vf/grouped_quant_max_v2_vf.h"
+#include "../inc/platform.h"
+
+namespace GroupedQuantMaxV2 {
+using namespace AscendC;
+
+template <typename T, typename U, uint64_t RoundMode>
+class GroupedQuantMaxV2StaticRegbase : public GroupedQuantMaxV2Base<T, U, RoundMode> {
+public:
+    __aicore__ inline GroupedQuantMaxV2StaticRegbase(const GroupedQuantMaxV2TilingData* tilingData)
+        : tilingData_(tilingData){};
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
+                                GM_ADDR yScale, GM_ADDR workspace);
+    // Static mode always computes amax alongside quantization.
+    __aicore__ inline void Process();
+    __aicore__ inline void MergeAmax();
+
+private:
+    __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
+    __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
+    __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
+
+private:
+    // Static mode runs the generic load-compute-store pipeline: one tile in
+    // flight plus the prefetched next tile, so two buffers cover both sides.
+    constexpr static int32_t xBufferNum_ = 2;
+    constexpr static int32_t yBufferNum_ = 2;
+    constexpr static int32_t Num_1 = 1;
+    constexpr static int64_t WS_RESERVE = 1024 * 1024;
+    constexpr static int64_t ALIGN_BYTES = 32;
+    constexpr static int64_t VF_BYTES = platform::GetVRegSize();
+    constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float); // 8
+
+    TPipe pipe_;
+    TQue<QuePosition::VECIN, xBufferNum_> inQueueX_;
+    TQue<QuePosition::VECOUT, yBufferNum_> outQueueY_;
+    TBuf<TPosition::VECCALC> scaleBuf_;
+    TBuf<TPosition::VECCALC> groupListBuf_;
+    TBuf<TPosition::VECCALC> maxBuf_;
+    TQue<QuePosition::VECIN, Num_1> inQueueGroupMax_;
+    TQue<QuePosition::VECOUT, Num_1> outQueueAmax_;
+
+    GlobalTensor<T> xGm_;
+    GlobalTensor<float> scaleGm_;
+    GlobalTensor<int64_t> groupListGm_;
+    GlobalTensor<U> yGm_;
+    GlobalTensor<T> amaxGm_;
+    GlobalTensor<float> coreGroupMaxGm_;
+    LocalTensor<float> scaleLocal;
+    LocalTensor<int64_t> groupListLocal;
+    LocalTensor<float> maxLocal;
+
+    const GroupedQuantMaxV2TilingData* tilingData_;
+    int32_t coreIdx_ = 0;
+    int64_t blockLen_ = 1;
+    float scaleValue_ = 0.0f;
+    int64_t numGroups_ = 0;
+    int64_t groupStride_ = 0;
+    int64_t dim1_ = 0;
+    uint16_t VL_ = 0;
+    int64_t totalCoreNum_;
+    int64_t ubFactor_;
+    int64_t actualCoreNum_;
+    int64_t blockTailCoreNum_;
+    int64_t blockFactor_;
+    int64_t blockTailFactor_;
+};
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale,
+                                                                             GM_ADDR groupList, GM_ADDR y,
+                                                                             GM_ADDR amax, GM_ADDR yScale,
+                                                                             GM_ADDR workspace)
+{
+    SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+    coreIdx_ = GetBlockIdx();
+    numGroups_ = tilingData_->numGroups;
+    groupStride_ = (numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM;
+    dim1_ = tilingData_->dim1;
+    totalCoreNum_ = tilingData_->totalCoreNum;
+    ubFactor_ = tilingData_->ubFactor;
+    actualCoreNum_ = tilingData_->actualCoreNum;
+    blockTailCoreNum_ = tilingData_->blockTailCoreNum;
+    blockFactor_ = tilingData_->blockFactor;
+    blockTailFactor_ = tilingData_->blockTailFactor;
+    VL_ = VF_BYTES / sizeof(float);
+
+    xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
+    scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale));
+    if (tilingData_->hasGroupList) {
+        groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList));
+    }
+    yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
+    // amax is a mandatory output: the merge workspace is always required.
+    amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax));
+    coreGroupMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE),
+                                    groupStride_ * totalCoreNum_);
+
+    pipe_.InitBuffer(inQueueX_, xBufferNum_, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(outQueueY_, yBufferNum_, ubFactor_ * sizeof(U));
+    pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
+    pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
+    pipe_.InitBuffer(maxBuf_,
+                     ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
+    pipe_.InitBuffer(inQueueGroupMax_, Num_1, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
+    pipe_.InitBuffer(outQueueAmax_, Num_1,
+                     ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(T));
+
+    scaleLocal = scaleBuf_.Get<float>();
+    groupListLocal = groupListBuf_.Get<int64_t>();
+    maxLocal = maxBuf_.Get<float>();
+
+    DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad(scaleLocal, scaleGm_[0], scaleCopyParams, {false, 0, 0, 0});
+
+    DataCopyExtParams groupListCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(int64_t)), 0, 0, 0};
+    if (tilingData_->hasGroupList) {
+        DataCopyPad(groupListLocal, groupListGm_[0], groupListCopyParams, {false, 0, 0, 0});
+    } else {
+        groupListLocal.SetValue(0, tilingData_->dim1 == 0 ? 0 :
+                                                            (tilingData_->blockFactor * tilingData_->actualCoreNum -
+                                                             tilingData_->blockTailCoreNum) /
+                                                                tilingData_->dim1);
+    }
+
+    Duplicate<float>(maxLocal, 0.0f, groupStride_);
+
+    int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
+    SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Process()
+{
+    if (coreIdx_ >= actualCoreNum_) {
+        return;
+    }
+
+    groupListLocal = groupListBuf_.Get<int64_t>();
+    scaleLocal = scaleBuf_.Get<float>();
+
+    int64_t coreStart = 0;
+    if (coreIdx_ < actualCoreNum_ - blockTailCoreNum_) {
+        blockLen_ = blockFactor_;
+        coreStart = coreIdx_ * blockLen_;
+    } else {
+        blockLen_ = blockTailFactor_;
+        coreStart = (actualCoreNum_ - blockTailCoreNum_) * blockFactor_ +
+                    (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockLen_;
+    }
+
+    int64_t coreEnd = coreStart + blockLen_;
+    // groupList contains cumulative end rows, so both bounds are monotonic.
+    int64_t firstGroup = 0;
+    int64_t lastGroup = 0;
+    if (numGroups_ > 1) {
+        int64_t low = 0;
+        int64_t high = numGroups_;
+        while (low < high) {
+            int64_t mid = low + (high - low) / 2;
+            if (groupListLocal.GetValue(mid) * dim1_ <= coreStart) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        firstGroup = (low == numGroups_) ? 0 : low;
+
+        low = firstGroup;
+        high = numGroups_;
+        while (low < high) {
+            int64_t mid = low + (high - low) / 2;
+            if (groupListLocal.GetValue(mid) * dim1_ < coreEnd) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        lastGroup = (low == numGroups_) ? -1 : low;
+    }
+    for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
+        int64_t g = groupStep;
+        int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
+        int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
+        int64_t segStart = (coreStart > groupStart) ? coreStart : groupStart;
+        int64_t segEnd = (coreEnd < groupEnd) ? coreEnd : groupEnd;
+        int64_t segLen = segEnd - segStart;
+
+        if (segLen <= 0) {
+            continue;
+        }
+
+        scaleValue_ = scaleLocal.GetValue(g);
+        int64_t ubFactor = ubFactor_;
+        int64_t loopNum = segLen / ubFactor;
+        int64_t loopTail = segLen % ubFactor;
+
+        // Seed one tile ahead to overlap MTE2 copies with vector work.
+        if (loopNum != 0) {
+            CopyInX(ubFactor, segStart);
+        }
+        for (int64_t i = 0; i < loopNum; ++i) {
+            if (i == 0 && (loopNum > 1 || loopTail != 0)) {
+                int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
+                CopyInX(nextLen, segStart + ubFactor);
+            } else if (i > 0 && i + 1 < loopNum) {
+                CopyInX(ubFactor, segStart + (i + 1) * ubFactor);
+            } else if (i + 1 == loopNum && loopTail != 0) {
+                CopyInX(loopTail, segStart + loopNum * ubFactor);
+            }
+            Compute(ubFactor, g);
+            if (i > 0) {
+                CopyOutY(ubFactor, segStart + (i - 1) * ubFactor);
+            }
+        }
+        if (loopTail != 0) {
+            if (loopNum == 0) {
+                CopyInX(loopTail, segStart);
+                Compute(loopTail, g);
+                CopyOutY(loopTail, segStart);
+            } else {
+                Compute(loopTail, g);
+                CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+                CopyOutY(loopTail, segStart + loopNum * ubFactor);
+            }
+        } else if (loopNum != 0) {
+            CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+        }
+    }
+
+    LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
+    int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
+{
+    LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
+    constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
+    if (!tilingData_->hasGroupList && xLen % alignElements == 0 && xInOffset % alignElements == 0) {
+        DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
+    } else {
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(xLen * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+        DataCopyPad<T>(xLocal, xGm_[xInOffset], copyParams, padParams);
+    }
+    inQueueX_.EnQue(xLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Compute(int64_t dataCount,
+                                                                                int64_t groupIndex)
+{
+    LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
+    LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
+
+    asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, true, true>>(
+        (__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ U*)outLocal.GetPhyAddr(),
+        (__ubuf__ float*)maxLocal.GetPhyAddr(), scaleValue_, static_cast<uint32_t>(dataCount), groupIndex, VL_);
+
+    inQueueX_.FreeTensor(xLocal);
+    outQueueY_.EnQue(outLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen, int64_t yOutOffset)
+{
+    LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(yLen * sizeof(U)), 0, 0, 0};
+    DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
+    outQueueY_.FreeTensor(outLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::MergeAmax()
+{
+    if (coreIdx_ >= 1) {
+        return;
+    }
+    LocalTensor<float> merged = maxBuf_.Get<float>();
+    LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
+    DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
+                                 static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
+    inQueueGroupMax_.EnQue(groupMax);
+    groupMax = inQueueGroupMax_.DeQue<float>();
+    int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    if (numGroups_ >= FLOAT_ALIGN_ELEM) {
+        asc_vf_call<GroupedQuantMergeAmaxVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+                                             (__ubuf__ float*)merged.GetPhyAddr(), numGroups_,
+                                             static_cast<uint16_t>(actualCoreNum_), groupStride_, VL_);
+        int32_t reductionToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+        WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+    } else {
+        for (int64_t g = 0; g < numGroups_; ++g) {
+            float maximum = 0.0f;
+            for (int64_t core = 0; core < actualCoreNum_; ++core) {
+                const float part = groupMax.GetValue(core * groupStride_ + g);
+                maximum = part > maximum ? part : maximum;
+            }
+            merged.SetValue(g, maximum);
+        }
+    }
+    inQueueGroupMax_.FreeTensor(groupMax);
+
+    int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
+    SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
+    WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
+
+    LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
+    asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
+                                                         (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_, VL_);
+    outQueueAmax_.EnQue(amaxLocal);
+    amaxLocal = outQueueAmax_.DeQue<T>();
+    DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(T)), 0, 0, 0};
+    DataCopyPad(amaxGm_, amaxLocal, amaxCopyParams);
+    outQueueAmax_.FreeTensor(amaxLocal);
+}
+
+} // namespace GroupedQuantMaxV2
+#endif // GROUPED_QUANT_MAX_V2_STATIC_REGBASE_H
