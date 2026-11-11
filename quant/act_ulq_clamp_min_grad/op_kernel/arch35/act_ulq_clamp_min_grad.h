@@ -39,7 +39,6 @@
 #include "adv_api/reduce/reduce.h"
 #include "act_ulq_clamp_min_grad_tiling_data.h"
 #include "act_ulq_clamp_min_grad_tiling_key.h"
-#include "act_ulq_clamp_min_grad_precision.h"
 
 namespace NsActULQClampMinGrad {
 
@@ -51,6 +50,108 @@ constexpr uint32_t kRepF32 = kVlBytes / sizeof(float); // = 64
 constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
 constexpr uint32_t kBlockBytes = 32;                        // 32B
 constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float); // = 8
+
+namespace Precision {
+using namespace AscendC::Reg;
+
+constexpr float kMaxFiniteFloat = 0x1.fffffep127f;
+constexpr float kOverflowOperandScale = 0.5f;
+constexpr float kOverflowGradientScale = 2.0f;
+
+// Retain IEEE NaN/Inf in the leading value. Only the rounding correction
+// is cleared when an error-free transform cannot produce a finite residual.
+__simd_callee__ inline void FiniteResidual(RegTensor<float>& value, MaskReg& mask)
+{
+    RegTensor<float> magnitude, zero;
+    MaskReg finite;
+    Abs(magnitude, value, mask);
+    CompareScalar<float, AscendC::CMPMODE::LE>(finite, magnitude, kMaxFiniteFloat, mask);
+    Duplicate(zero, 0.0f, mask);
+    Select(value, value, zero, finite);
+}
+
+__simd_callee__ inline void TwoSum(RegTensor<float>& hi, RegTensor<float>& lo,
+                                  RegTensor<float>& a, RegTensor<float>& b, MaskReg& mask)
+{
+    RegTensor<float> sum, back, error, temp;
+    Add(sum, a, b, mask);
+    Sub(back, sum, a, mask);
+    Sub(temp, sum, back, mask);
+    Sub(error, a, temp, mask);
+    Sub(temp, b, back, mask);
+    Add(error, error, temp, mask);
+    FiniteResidual(error, mask);
+    Move(hi, sum, mask);
+    Move(lo, error, mask);
+}
+
+__simd_callee__ inline void AddPair(RegTensor<float>& hi, RegTensor<float>& lo,
+                                   RegTensor<float>& rhsHi, RegTensor<float>& rhsLo, MaskReg& mask)
+{
+    RegTensor<float> sum, error, correction;
+    TwoSum(sum, error, hi, rhsHi, mask);
+    Add(correction, lo, rhsLo, mask);
+    Add(correction, correction, error, mask);
+    TwoSum(hi, lo, sum, correction, mask);
+}
+
+// Recover both the coefficient-addition error and the multiplication error.
+// FMA computes the residual without rounding the product a second time.
+__simd_callee__ inline void WeightedValue(RegTensor<float>& hi, RegTensor<float>& lo,
+                                         RegTensor<float>& y, RegTensor<float>& maskValue,
+                                         RegTensor<float>& loss, MaskReg& mask)
+{
+    RegTensor<float> magnitude, coefficient, coefficientLow, scaledLoss, scaledMagnitude, scaledY;
+    MaskReg finiteLoss, finiteMagnitude, coefficientOverflow;
+    Abs(magnitude, maskValue, mask);
+    Add(coefficient, loss, magnitude, mask);
+    Abs(scaledLoss, loss, mask);
+    CompareScalar<float, AscendC::CMPMODE::LE>(finiteLoss, scaledLoss, kMaxFiniteFloat, mask);
+    CompareScalar<float, AscendC::CMPMODE::LE>(finiteMagnitude, magnitude, kMaxFiniteFloat, mask);
+    CompareScalar<float, AscendC::CMPMODE::GT>(coefficientOverflow, coefficient, kMaxFiniteFloat, mask);
+    MaskAnd(coefficientOverflow, coefficientOverflow, finiteLoss, mask);
+    MaskAnd(coefficientOverflow, coefficientOverflow, finiteMagnitude, mask);
+
+    // A finite loss + abs(mask) can exceed FP32 while its product with y is finite.
+    // Halve both addends and double y only on those lanes. The power-of-two
+    // rescaling is exact here and leaves genuine NaN/Inf addends on the usual path.
+    Muls(scaledLoss, loss, kOverflowOperandScale, mask);
+    Muls(scaledMagnitude, magnitude, kOverflowOperandScale, mask);
+    Muls(scaledY, y, kOverflowGradientScale, mask);
+    Select(scaledLoss, scaledLoss, loss, coefficientOverflow);
+    Select(scaledMagnitude, scaledMagnitude, magnitude, coefficientOverflow);
+    Select(scaledY, scaledY, y, coefficientOverflow);
+    TwoSum(coefficient, coefficientLow, scaledLoss, scaledMagnitude, mask);
+    Mul(hi, scaledY, coefficient, mask);
+    Muls(lo, hi, -1.0f, mask);
+    MulAddDst(lo, scaledY, coefficient, mask);
+    MulAddDst(lo, scaledY, coefficientLow, mask);
+    FiniteResidual(lo, mask);
+}
+
+// All register-gather indices are within [0, 63]. Carry the low part through
+// every tree level rather than rounding each partial sum to one float.
+__simd_callee__ inline void ReducePair(RegTensor<float>& hi, RegTensor<float>& lo, MaskReg& full)
+{
+    RegTensor<uint32_t> even, odd;
+    RegTensor<float> rhsHi, rhsLo;
+    Arange((RegTensor<int32_t>&)even, static_cast<int32_t>(0));
+    ShiftLefts(even, even, static_cast<int16_t>(1), full);
+    Duplicate(odd, static_cast<uint32_t>(63), full);
+    And(even, even, odd, full);
+    Adds(odd, even, static_cast<uint32_t>(1), full);
+#pragma unroll
+    for (uint16_t level = 0; level < 6; ++level) {
+        uint32_t active = 64 >> (level + 1);
+        MaskReg mask = UpdateMask<float>(active);
+        Gather(rhsHi, hi, odd);
+        Gather(rhsLo, lo, odd);
+        Gather(hi, hi, even);
+        Gather(lo, lo, even);
+        AddPair(hi, lo, rhsHi, rhsLo, mask);
+    }
+}
+} // namespace Precision
 
 // UB 内一根轴的描述（innermost-first 排列）
 struct UBAxisDesc {
