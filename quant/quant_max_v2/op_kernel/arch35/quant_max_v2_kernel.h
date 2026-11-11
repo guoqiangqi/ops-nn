@@ -898,14 +898,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
                 const int64_t seedLen = (seed == loopNum && loopTail != 0) ? loopTail : ubFactor;
                 CopyInX(seedLen, segStart + seed * ubFactor);
             }
-            // 第四块已在归并阶段提交时，先消费一块保留X，释放输入槽。
-            // 仅首块分流，后续热循环不增加kIssued_比较，输出仍延迟两块。
-            const int64_t firstStep = kIssued_ > prefetchDepth ? 1 : 0;
-            if (firstStep != 0) {
-                const int64_t firstLen = (lastTile == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                Compute<true, false>(firstLen);
-            }
-            for (int64_t revStep = firstStep; revStep < tileCount; ++revStep) {
+            for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
                 const int64_t i = lastTile - revStep;
                 if (i >= prefetchDepth) {
                     CopyInX(ubFactor, segStart + (i - prefetchDepth) * ubFactor);
@@ -1102,8 +1095,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         const int64_t loopNumN2 = loopNum_;
         const int64_t loopTailN2 = loopTail_;
         const int64_t tileCountN2 = tileCount_;
-        // 三块跨遍保留时利用第四槽，首块由第二遍单独消费。
-        const int64_t kPrefetchDepth = retainedTailCount_ == BUFFER_NUM - 1 ? BUFFER_NUM : BUFFER_NUM - 1;
+        constexpr int64_t kPrefetchDepth = BUFFER_NUM - 1;
         kIssued_ = retainedTailCount_;
         for (int64_t s = kIssued_; s < tileCountN2 && s < kPrefetchDepth; ++s) {
             const int64_t seedIdx = tileCountN2 - 1 - s;
