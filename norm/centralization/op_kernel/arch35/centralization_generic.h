@@ -571,26 +571,35 @@ private:
         outQueue_.FreeTensor(output);
     }
 
-    __aicore__ inline void CopyInRowsPadded(int64_t offset, int64_t rowCount, int64_t rowElements, int64_t rowStride)
+    // gmRowStride > 0 表示 GM 侧相邻行按该元素步进排布（多 inner tile 时行间有缝）；
+    // 0 表示 GM 行连续（整行搬运）。DataCopyPad 的 GM 侧 stride 单位是字节（CopyGmToUbufAlignV2
+    // 的 unitOfBytes=1），UB 侧仍是 32B 单位——两侧换算不同，勿混。
+    __aicore__ inline void CopyInRowsPadded(int64_t offset, int64_t rowCount, int64_t rowElements, int64_t rowStride,
+                                            int64_t gmRowStride = 0)
     {
         LocalTensor<T> input = inQueue_.AllocTensor<T>();
         const int64_t copyAlignedElements = AlignToBlock(rowElements);
         const uint32_t dstStride = static_cast<uint32_t>((rowStride - copyAlignedElements) * sizeof(T) / 32);
-        DataCopyExtParams copy{static_cast<uint16_t>(rowCount), static_cast<uint32_t>(rowElements * sizeof(T)), 0,
-                               dstStride, 0};
+        const int64_t gmAdvance = gmRowStride > 0 ? gmRowStride : rowElements;
+        const uint32_t srcStride = static_cast<uint32_t>((gmAdvance - rowElements) * sizeof(T));
+        DataCopyExtParams copy{static_cast<uint16_t>(rowCount), static_cast<uint32_t>(rowElements * sizeof(T)),
+                               srcStride, dstStride, 0};
         DataCopyPadExtParams<T> pad{true, 0, static_cast<uint8_t>(copyAlignedElements - rowElements),
                                     static_cast<T>(0)};
         DataCopyPad(input, xGm_[static_cast<uint64_t>(offset)], copy, pad);
         inQueue_.EnQue(input);
     }
 
-    __aicore__ inline void CopyOutRowsPadded(int64_t offset, int64_t rowCount, int64_t rowElements, int64_t rowStride)
+    __aicore__ inline void CopyOutRowsPadded(int64_t offset, int64_t rowCount, int64_t rowElements, int64_t rowStride,
+                                             int64_t gmRowStride = 0)
     {
         LocalTensor<T> output = outQueue_.DeQue<T>();
         const int64_t copyAlignedElements = AlignToBlock(rowElements);
         const uint32_t srcStride = static_cast<uint32_t>((rowStride - copyAlignedElements) * sizeof(T) / 32);
+        const int64_t gmAdvance = gmRowStride > 0 ? gmRowStride : rowElements;
+        const uint32_t dstStride = static_cast<uint32_t>((gmAdvance - rowElements) * sizeof(T));
         DataCopyExtParams copy{static_cast<uint16_t>(rowCount), static_cast<uint32_t>(rowElements * sizeof(T)),
-                               srcStride, 0, 0};
+                                srcStride, dstStride, 0};
         DataCopyPad(yGm_[static_cast<uint64_t>(offset)], output, copy);
         outQueue_.FreeTensor(output);
     }

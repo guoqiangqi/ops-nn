@@ -314,6 +314,43 @@ __aicore__ inline void ProcessLargeContiguousSmallInner(uint32_t core, uint32_t 
     }
 }
 
+// 行批累加：一次队列周期处理多行。
+//   validElements <= V_LENGTH：寄存器驻留 Neumaier（复用 lcsi 的行级实现，sum/corr 全程在寄存器，
+//     仅批首 load / 批尾 store），槽位按批轮转——批内为补偿链，批间靠槽位折叠缩短链长；
+//   宽列（> V_LENGTH）：逐行 load/store 版本兜底（语义与原逐行路径一致，槽位按行轮转）。
+__aicore__ inline void AccumulateContiguousRows(LocalTensor<T>& input, LocalTensor<float>& sum, uint16_t numSlots,
+                                                int64_t sumStride, int64_t corrBase, int64_t rows,
+                                                int64_t validElements, int64_t rowStride, uint16_t& slot)
+{
+    const int64_t sumOffset = static_cast<int64_t>(slot) * sumStride;
+    if (validElements <= V_LENGTH) {
+        AccumulateRowsSmallInnerKahan(input, sum, sumOffset, corrBase + sumOffset, rows, validElements, rowStride);
+        slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+        return;
+    }
+    for (int64_t r = 0; r < rows; ++r) {
+        AccumulateContiguousNeumaierAt(input, sum, sumOffset, corrBase + sumOffset, validElements, r * rowStride);
+        PipeBarrier<PIPE_V>();
+        slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+    }
+}
+
+// 行批中心化：窄列寄存器驻留（复用 lcsi 实现），宽列逐行兜底。
+__aicore__ inline void CentralizeContiguousRows(LocalTensor<T>& input, LocalTensor<T>& output,
+                                                LocalTensor<float>& mean, int64_t meanOffset, int64_t meanLowOffset,
+                                                int64_t rows, int64_t validElements, int64_t rowStride)
+{
+    if (validElements <= V_LENGTH) {
+        CentralizeRowsSmallInnerHiLo(input, output, mean, meanOffset, meanLowOffset, rows, validElements, rowStride);
+        return;
+    }
+    for (int64_t r = 0; r < rows; ++r) {
+        CentralizeContiguousHiLoAt(input, output, mean, meanOffset, meanLowOffset, validElements, r * rowStride,
+                                   r * rowStride);
+    }
+    PipeBarrier<PIPE_V>();
+}
+
 __aicore__ inline void ProcessContiguousTask(int64_t outer, int64_t innerOffset, int64_t validElements)
 {
     LocalTensor<float> sum = sumBuf_.Get<float>();
@@ -327,15 +364,37 @@ __aicore__ inline void ProcessContiguousTask(int64_t outer, int64_t innerOffset,
     PipeBarrier<PIPE_V>();
 
     const int64_t base = ContiguousBase(outer, innerOffset);
+    const int64_t innerCount = tiling_->contiguousInnerCount;
+    const int64_t rowStride = AlignToVector(validElements);
+    const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
+    // 行批条件：UB 能放下整行即可。GM 侧行缝用字节粒度 srcStride 表达（DataCopyPad
+    // GM 侧单位为字节，无对齐约束）；UB 侧 gap 由 rowStride(64 元素对齐)保证 32B 整除。
+    const bool batchRows = bufferElements >= rowStride;
+    constexpr int64_t kMaxAbiRows = 65535;
+    const int64_t rowsPerBatch = batchRows ? Min(Min(bufferElements / rowStride, kMaxAbiRows), tiling_->reduceCount)
+                                           : 1;
+
     uint16_t slot = 0;
-    for (int64_t r = 0; r < tiling_->reduceCount; ++r) {
-        CopyInContiguous(base + r * tiling_->contiguousInnerCount, validElements);
+    for (int64_t reduceOffset = 0; reduceOffset < tiling_->reduceCount; reduceOffset += rowsPerBatch) {
+        const int64_t rows = Min(rowsPerBatch, tiling_->reduceCount - reduceOffset);
+        const int64_t gmOffset = base + reduceOffset * innerCount;
+        if (batchRows) {
+            CopyInRowsPadded(gmOffset, rows, validElements, rowStride, innerCount);
+        } else {
+            CopyInContiguous(gmOffset, validElements);
+        }
         LocalTensor<T> input = inQueue_.DeQue<T>();
-        AccumulateContiguousNeumaierAt(input, sum, static_cast<int64_t>(slot) * sumStride,
-                                       corrBase + static_cast<int64_t>(slot) * sumStride, validElements);
-        PipeBarrier<PIPE_V>();
-        inQueue_.FreeTensor(input);
-        slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+        if (batchRows) {
+            AccumulateContiguousRows(input, sum, numSlots, sumStride, corrBase, rows, validElements, rowStride, slot);
+            PipeBarrier<PIPE_V>();
+            inQueue_.FreeTensor(input);
+        } else {
+            AccumulateContiguousNeumaierAt(input, sum, static_cast<int64_t>(slot) * sumStride,
+                                           corrBase + static_cast<int64_t>(slot) * sumStride, validElements);
+            PipeBarrier<PIPE_V>();
+            inQueue_.FreeTensor(input);
+            slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+        }
     }
 
     FoldAccumulatorSlotsNeumaier(sum, numSlots, sumStride, corrBase, validElements);
@@ -343,16 +402,29 @@ __aicore__ inline void ProcessContiguousTask(int64_t outer, int64_t innerOffset,
     FinalizeMeanHiLoAt(sum, 0, corrBase, validElements);
     PipeBarrier<PIPE_V>();
 
-    for (int64_t r = 0; r < tiling_->reduceCount; ++r) {
-        const int64_t offset = base + r * tiling_->contiguousInnerCount;
-        CopyInContiguous(offset, validElements);
+    for (int64_t reduceOffset = 0; reduceOffset < tiling_->reduceCount; reduceOffset += rowsPerBatch) {
+        const int64_t rows = Min(rowsPerBatch, tiling_->reduceCount - reduceOffset);
+        const int64_t gmOffset = base + reduceOffset * innerCount;
+        if (batchRows) {
+            CopyInRowsPadded(gmOffset, rows, validElements, rowStride, innerCount);
+        } else {
+            CopyInContiguous(gmOffset, validElements);
+        }
         LocalTensor<T> input = inQueue_.DeQue<T>();
         LocalTensor<T> output = outQueue_.AllocTensor<T>();
-        CentralizeContiguousHiLoAt(input, output, sum, 0, corrBase, validElements);
+        if (batchRows) {
+            CentralizeContiguousRows(input, output, sum, 0, corrBase, rows, validElements, rowStride);
+        } else {
+            CentralizeContiguousHiLoAt(input, output, sum, 0, corrBase, validElements);
+        }
         PipeBarrier<PIPE_V>();
         outQueue_.EnQue(output);
         inQueue_.FreeTensor(input);
-        CopyOutContiguous(offset, validElements);
+        if (batchRows) {
+            CopyOutRowsPadded(gmOffset, rows, validElements, rowStride, innerCount);
+        } else {
+            CopyOutContiguous(gmOffset, validElements);
+        }
     }
 }
 
