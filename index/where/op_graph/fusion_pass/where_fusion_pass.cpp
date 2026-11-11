@@ -12,6 +12,7 @@
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
 
+#include "arch_utils.h"
 #include "common/inc/error_util.h"
 #include "where_fusion_pass.h"
 #include <set>
@@ -22,7 +23,8 @@ using namespace fusion;
 
 /**
  * @brief Define fusion where pattern
- * @details Only support MC62CM12A and Ascend950 and Ascend960DT and Ascend960PR
+ * @details MC62CM12A is checked by SoC name; Ascend950 and dav_3510,
+ *          dav_9201, dav_9202 are checked by NpuArch
  *                  input                    input
  *                    |          ==>           |
  *                  Where                   Nonzero
@@ -35,6 +37,7 @@ static const std::initializer_list<DataType> NONZERO_DTYPE_SUPPORT_LIST = {
     DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32, DT_BOOL, DT_BF16};
 
 const std::string FUSION_PASS_NAME = "WhereFusionPass";
+const std::set<std::string> kSupportedNpuArchs = {"3510", "9201", "9202"};
 const int64_t CAPTURE_TENSOR_IDX_INPUT = 0l;
 static constexpr size_t INPUT_NUM_COUNT = 2;
 
@@ -66,15 +69,10 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
         return false;
     }
     const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform5102 = (soc == "MC62CM12A");
-    bool is_platform950 = (soc == "Ascend950");
-    bool is_platform350 = (soc == "Ascend350");
-    bool is_platform960DT = (soc == "Ascend960DT");
-    bool is_platform960PR = (soc == "Ascend960PR");
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
-    if (!(is_platform5102 || is_platform950 || is_platform350 || is_platform960DT || is_platform960PR)) {
-        OPS_LOG_D(FUSION_PASS_NAME.c_str(),
-                  "Only support Ascend910_93 and Ascend950 and Ascend350 and Ascend960DT and Ascend960PR");
+    bool is_platform5102 = (soc == "MC62CM12A");
+    if (!is_platform5102 && !ops::CheckNpuArch(FUSION_PASS_NAME, kSupportedNpuArchs)) {
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Only support MC62CM12A and dav_3510 and dav_9201 and dav_9202");
         return false;
     }
 
