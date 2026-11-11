@@ -155,7 +155,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td>eps（double）</td>
        <td>输入</td>
        <td>防止产生除0的偏移，yOut和rstdOut计算公式中的eps值。</td>
-       <td>建议值1e-5。</td>
+       <td>建议值1e-5。取值需为有限值且不小于0（负零视为非法）。</td>
        <td>-</td>
        <td>-</td>
        <td>-</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td>swishScale（double）</td>
        <td>输入</td>
        <td>Swish计算时的scale值。</td>
-       <td>建议值1.0。</td>
+       <td>建议值1.0。activateSwish为true时，取值需为有限值。</td>
        <td>-</td>
        <td>-</td>
        <td>-</td>
@@ -258,21 +258,35 @@ aclnnStatus aclnnGroupNormSwish(
       <td>传入的x、gamma、beta、yOut、meanOut、rstdOut是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>x、gamma、beta、yOut、meanOut、rstdOut数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
+      <td>输入输出参数的数据类型不一致（如gamma、beta与x的数据类型不一致）。</td>
+    </tr>
+    <tr>
+      <td rowspan="7">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="7">561002</td>
       <td>输入或者输出的参数维度不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>输入输出参数的shape或数据类型不一致。</td>
+      <td>输入输出参数的shape不一致。</td>
     </tr>
     <tr>
       <td>x的第0、1维为0，不满足要求。</td>
     </tr>
     <tr>
       <td>x的第1维（C）不能被numGroups整除。</td>
+    </tr>
+    <tr>
+      <td>numGroups小于或等于0。</td>
+    </tr>
+    <tr>
+      <td>eps为非有限值（NaN或Inf）或小于0（含负零，负数double下溢转float后即为-0.0）。</td>
+    </tr>
+    <tr>
+      <td>activateSwish为true时，swishScale为非有限值（NaN或Inf）。</td>
     </tr>
   </tbody></table>
 
@@ -316,6 +330,9 @@ aclnnStatus aclnnGroupNormSwish(
 
 ## 约束说明
 
+- 入参校验
+  - x、gamma、beta、yOut、meanOut、rstdOut的format元数据不参与校验，算子按ND方式解释数据。
+  - dataFormatOptional当前仅作为建议值，不参与计算与校验。
 - 确定性计算
   - aclnnGroupNormSwish默认确定性实现。
 
