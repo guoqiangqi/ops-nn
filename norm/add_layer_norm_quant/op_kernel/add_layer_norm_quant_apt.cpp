@@ -102,14 +102,15 @@ extern "C" __global__ __aicore__ void add_layer_norm_quant(GM_ADDR x1, GM_ADDR x
                                                            GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    if (TILING_KEY_IS(0)) {
+        return;
+    }
     AscendC::TPipe pipe;
     GM_ADDR usrWorkspace = workspace;
     GET_TILING_DATA_WITH_STRUCT(AddLayerNormQuantRegbaseTilingData, tilingDataIn, tiling);
     const AddLayerNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
 
-    if (TILING_KEY_IS(0)) {
-        // 0 Tiling, Do Nothing.
-    } else if (TILING_KEY_IS(TILING_FULL_LOAD_BIAS_NONE_DIV_SCALE)) {
+    if (TILING_KEY_IS(TILING_FULL_LOAD_BIAS_NONE_DIV_SCALE)) {
         CREATE_STATIC_QUANT_KRENEL(TILING_FULL_LOAD_BIAS_NONE_DIV_SCALE,
                                    AddLayerNormQuantRegbase::KernelAddLayerNormStaticQuantRegbaseFullLoad);
     } else if (TILING_KEY_IS(TILING_FULL_LOAD_BIAS_ELEWISE_DIV_SCALE)) {

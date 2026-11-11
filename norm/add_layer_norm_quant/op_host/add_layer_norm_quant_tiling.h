@@ -234,7 +234,7 @@ public:
 
     ~AddLayerNormQuantRegbaseTiling() = default;
     bool DoTiling();
-    void SetTilingDataAndTilingKeyAndWorkSpace(AddLayerNormQuantRegbaseTilingData* tiling);
+    bool SetTilingDataAndTilingKeyAndWorkSpace(AddLayerNormQuantRegbaseTilingData* tiling);
 
 private:
     bool GetBaseInfo();

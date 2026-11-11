@@ -711,6 +711,18 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
     OP_CHECK_IF(CanUseRegbase(context, useRegbase) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Check SocInfo Failed"),
                 return ge::GRAPH_FAILED);
     if (useRegbase) {
+        const auto* xShape = context->GetInputShape(X1_IDX);
+        const auto* gammaShape = context->GetInputShape(GAMMA_IDX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+        OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
+        size_t xRank = xShape->GetStorageShape().GetDimNum();
+        size_t gammaRank = gammaShape->GetStorageShape().GetDimNum();
+        OP_CHECK_IF(xRank < gammaRank,
+                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                        context->GetNodeName(), "x1 and gamma",
+                        (std::to_string(xRank) + " and " + std::to_string(gammaRank)).c_str(),
+                        "The rank of gamma must not exceed the rank of x1"),
+                    return ge::GRAPH_FAILED);
         uint32_t tmp_cols = 1;
         uint32_t tmp_rows = 1;
         UpdateShapeInfo(context, tmp_cols, tmp_rows);
@@ -725,7 +737,8 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
         OP_LOGW(context, "AddLayerNormQuant Regbase tiling success, set tiling data");
         AddLayerNormQuantRegbaseTilingData tiling;
-        addLayerNormQuantRegTiling.SetTilingDataAndTilingKeyAndWorkSpace(&tiling);
+        OP_CHECK_IF(!addLayerNormQuantRegTiling.SetTilingDataAndTilingKeyAndWorkSpace(&tiling),
+                    OP_LOGE(context, "Set tiling data failed."), return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
     return Tiling4AddLayerNormQuantMembase(context);

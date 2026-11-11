@@ -800,3 +800,9 @@ int main() {
   return 0;
 }
 ```
+
+### Ascend 950 空 Tensor 场景
+
+仅对 Ascend 950PR/950DT 补充零行场景：将 x1 按 gamma 的维数划分为行维 M 和归一化维 N，M=0 时支持 N>0 与 N=0。y1、有效的 y2、x 以及动态量化的有效 outScales 均为空，不读写输入或输出 Tensor；未启用的输出保持原有占位 shape。静态量化的 outScales 不参与计算。
+
+M>0、N=0 时沿用已有空归约实现：y1、有效的 y2、x 为空，动态量化有效 outScales 为负无穷。此增量不改变其他芯片的行为。
