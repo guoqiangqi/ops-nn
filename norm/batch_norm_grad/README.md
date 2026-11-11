@@ -29,15 +29,14 @@
 | reserve_space_4 | 输出 | 反向保留的中间结果。 | FLOAT | ND |
 | reserve_space_5 | 输出 | 反向保留的中间结果。 | FLOAT | ND |
 | epsilon | 属性 | 数值稳定性参数，默认 1e-4。 | FLOAT | - |
-| data_format | 属性 | 数据排布，支持 NCDHW、NCHW、NHWC、NDHWC，默认 NHWC。 | STRING | - |
+| data_format | 属性 | 数据排布，默认 NHWC。 | STRING | - |
 | is_training | 属性 | 是否为训练模式，默认 true。 | BOOL | - |
 | output_mask | 属性 | 输出掩码，默认 {true, false, false}。 | LIST_BOOL | - |
 
 ## 约束说明
 
-- 输入 y_backprop、x 支持 NCDHW、NCHW、NHWC、NDHWC 四种格式，其余输入与输出为 ND。
+- 输入 y_backprop、x 与输出 x_backprop 支持 NCDHW、NCHW、NHWC、NDHWC 四种格式，其余输入与输出为 ND。
 - reserve_space_3 为可选输入。
-- 属性 data_format 取值为 NCHW、NHWC、NCDHW、NDHWC，默认 NHWC；传入其他格式时报错。
 
 ## 调用说明
 

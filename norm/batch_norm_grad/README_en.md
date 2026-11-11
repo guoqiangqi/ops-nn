@@ -31,15 +31,14 @@ The table above is based on the CANN package installed on this machine: the `ops
 | reserve_space_4 | Output | Intermediate result reserved by the backward computation. | FLOAT | ND |
 | reserve_space_5 | Output | Intermediate result reserved by the backward computation. | FLOAT | ND |
 | epsilon | Attribute | Numerical stability parameter, default 1e-4. | FLOAT | - |
-| data_format | Attribute | Data layout, NCDHW, NCHW, NHWC or NDHWC, default NHWC. | STRING | - |
+| data_format | Attribute | Data layout, default NHWC. | STRING | - |
 | is_training | Attribute | Whether training mode is used, default true. | BOOL | - |
 | output_mask | Attribute | Output mask, default {true, false, false}. | LIST_BOOL | - |
 
 ## Constraint Description
 
-- Inputs y_backprop and x support NCDHW, NCHW, NHWC and NDHWC; the remaining inputs and outputs use ND.
+- Inputs y_backprop and x, and output x_backprop, support NCDHW, NCHW, NHWC and NDHWC; the remaining inputs and outputs use ND.
 - reserve_space_3 is an optional input.
-- Attribute data_format accepts NCHW, NHWC, NCDHW or NDHWC, default NHWC; other formats are rejected with an error.
 
 ## Invocation Description
 
