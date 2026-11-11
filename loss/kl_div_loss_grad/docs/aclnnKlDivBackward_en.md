@@ -5,27 +5,27 @@
 ## Product Support
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>: Supported
+- <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>: Supported
+- <term>Atlas A3 products</term>: Supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>: Supported
+- <term>Atlas A2 products</term>: Supported
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>: Not supported
+- <term>Atlas 200I/500 A2 inference products</term>: Not supported
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>: Not supported
+- <term>Atlas inference products</term>: Not supported
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>: Not supported
+- <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
 
 ## Function Description
 
-- Interface function: Computes the gradient of the KL divergence loss with respect to the input `self`, which is the backward propagation of the [aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) operator.
+- Interface function: Computes the gradient of the KL divergence loss with respect to the input `self`, which is the backward propagation of the [aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) interface.
 - Computation formula:
 
   - When the value of `logTarget` is false:

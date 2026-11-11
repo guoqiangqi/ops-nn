@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：计算KL散度损失对输入input的梯度，即[aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md)算子的反向传播。
+- 算子功能：计算KL散度损失对输入input的梯度。
 
 - 计算公式：
 

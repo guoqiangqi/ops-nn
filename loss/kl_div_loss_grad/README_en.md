@@ -4,16 +4,16 @@
 
 | Product                                                      | Supported |
 | :----------------------------------------------------------- | :-------: |
-| <term>Ascend 950PR&950DT系列产品</term>                      |     √     |
-| <term>Atlas A3系列产品</term>                                |     √     |
-| <term>Atlas A2系列产品</term>                                |     √     |
-| <term>Atlas 200I/500 A2推理产品</term>                       |     ×     |
-| <term>Atlas推理系列产品</term>                               |     ×     |
-| <term>Atlas训练系列产品</term>                               |     ×     |
+| <term>Ascend 950PR&950DT products</term>                      |     √     |
+| <term>Atlas A3 products</term>                                |     √     |
+| <term>Atlas A2 products</term>                                |     √     |
+| <term>Atlas 200I/500 A2 inference products</term>                       |     ×     |
+| <term>Atlas inference products</term>                               |     ×     |
+| <term>Atlas training products</term>                               |     ×     |
 
 ## Function Description
 
-- Operator function: Computes the gradient of the KL divergence loss with respect to the input `input`, which is the backward pass of the [aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) operator.
+- Operator function: Computes the gradient of the KL divergence loss with respect to the input `input`.
 
 - Computation formula:
 
