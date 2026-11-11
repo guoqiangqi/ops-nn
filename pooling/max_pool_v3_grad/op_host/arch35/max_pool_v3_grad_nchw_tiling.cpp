@@ -102,7 +102,7 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
         return status;
     }
 
-    const int64_t inputBytes = GetDtypeBytes(inputData.inputDtype);
+    const int64_t inputBytes = ge::GetSizeByDataType(inputData.inputDtype);
     const auto baseData = commonTiling.GetBaseData();
     const auto splitData = commonTiling.GetSplitData();
 
