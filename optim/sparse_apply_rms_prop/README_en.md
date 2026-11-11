@@ -159,9 +159,3 @@ $$
 | Invocation method | Sample code | Description |
 |---|---|---|
 | GE graph mode | [test_geir_sparse_apply_rms_prop](./examples/arch35/test_geir_sparse_apply_rms_prop.cpp) | Invokes the SparseApplyRMSProp operator through the IR-based [operator IR](./op_graph/sparse_apply_rms_prop_proto.h) graph construction method. A [TensorFlow plugin](./framework/sparse_apply_rms_prop_tf_plugin.cpp) is also provided to map the TensorFlow operator SparseApplyRMSProp to this operator. |
-
-For details about graph-mode invocation, see [Operator Invocation](../../docs/zh/invocation/quick_op_invocation.md). After installing the operator package, run:
-
-```bash
-bash build.sh --run_example sparse_apply_rms_prop graph --soc=ascend950
-```

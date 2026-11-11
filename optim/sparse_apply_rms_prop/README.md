@@ -157,9 +157,3 @@ $$
 | 调用方式 | 样例代码 | 说明 |
 |---|---|---|
 | GE图模式 | [test_geir_sparse_apply_rms_prop](./examples/arch35/test_geir_sparse_apply_rms_prop.cpp) | 通过[算子IR](./op_graph/sparse_apply_rms_prop_proto.h)构图方式调用SparseApplyRMSProp算子；另提供[TensorFlow插件](./framework/sparse_apply_rms_prop_tf_plugin.cpp)将TensorFlow算子SparseApplyRMSProp映射到本算子。 |
-
-参考[Kernel调用](../../docs/zh/invocation/quick_op_invocation.md)中的图模式调用说明，安装算子包后执行：
-
-```bash
-bash build.sh --run_example sparse_apply_rms_prop graph --soc=ascend950
-```
