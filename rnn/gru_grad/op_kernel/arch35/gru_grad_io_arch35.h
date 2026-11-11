@@ -215,11 +215,11 @@ __aicore__ inline void GruGradKernel<DTYPE>::InitFastPathCache()
         // 构造性保证（Tail(t) 对 t>0 恒预取 t-1）。
         // 带域: 单带 H<128 须 H%64==0(hAb=H 全宽); 双带 H>=128 须 H%128==0(hAb=H/2 须 %VL==0,
         // 否则 band VF chunks=hAb/64 截断尾块——H=192/320 实证确定性脏尾)。H=192/320 回归 generic。
-        // 带域: H%8==0(hA 对齐, band VF 尾拍掩码覆盖 hAb<VL)即可入域;
-        // 双带(H>=128)仍须 H%128==0(hAb=H/2 %VL==0)。scatterVOk_/mergedShapeOk_
-        // 不再作为带域门(band VF 已掩码, M3 调序自愈已实现)。
+        // 带域: H%8==0(hA==H, 门边界对齐, 无 pad 污染)即可入域;
+        // 双带(H>=128)仍须 H%128==0。H%8!=0 的 H=20/43/85 走 generic 路径
+        // (带路径 per-gate M3 对 hA!=H 的 pad 污染需 cannsim trace 定位后修复)。
         const bool bandDomain = (this->H % this->alignPara) == 0 &&
-                                (this->H < BAND_H_ALIGN * BAND_NUM || (this->H % (BAND_H_ALIGN * BAND_NUM)) == 0);
+                                ((this->H < BAND_H_ALIGN * BAND_NUM) || (this->H % (BAND_H_ALIGN * BAND_NUM)) == 0);
         this->bandPath_ = this->dhPrevUbPath_ && this->pfCapOk_ && bandDomain &&
                           this->T >= BAND_NUM && mCnt > 0 &&
                           mCnt <= this->stagingCapRows_; // T>=2: 首步无 GEMM 前驱走全 H 路径

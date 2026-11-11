@@ -165,29 +165,22 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     this->VecProcessFinalize();
 }
 
-// 带化 M3: dGi/dGh 双平面写出。写序 dGh→dGi(段序 dGh|dGi|...): 非整块行距的
-// CopyOutRow 尾块 GM pad 上取整落后继平面头——先写 dGh 使其 pad 落 dGi 头被随后
-// dGi 写自愈; dGi 尾 pad 落 hPrevWs 头由 Tail 补写自愈。行距整块时 pad 为零, 序无影响。
-// 行距非整 32B 块(3hA-3H 差非整块, 如 H=20: 288-240=48B=1.5 块)时多行 DataCopyPad
-// srcStride 失义 → 逐行回退(blockCount=1, 尾 pad 落本行尾部 slack)。
+// 带化 M3: per-gate CopyOutRow——每个门独立从 hA-padded staging 读正确偏移,
+// 写 GM 正确列偏移。解决 hA≠H 时门边界与连续读不对齐的根本问题(H=20/43 实证:
+// [drp 24|dzp 24|dhn 24] 连续读 [0,60) 拿到 [drp 20|pad 4|dzp 20|pad 4|dhn 12])
+// 每 gate: CopyOutRow(gm[gmOffGi+gH], ub[g×hA], rows, H, gmStride=2H, rowAlign=hA)
+// H==hA 时退化为原始连续写(无 pad, 序无影响)。
 template <typename DTYPE>
 __aicore__ inline void GruGradKernel<DTYPE>::M3BandPlanes(int64_t gmOffGi, const DataCopyExtParams& cpBand,
                                                           int64_t hAligned)
 {
-    const int64_t blockLen = GRU_GATE_SIZE * this->H * FLOAT_BYTES;
-    const int64_t pitchBytes = GRU_GATE_SIZE * hAligned * FLOAT_BYTES;
-    if (blockLen % BLOCK_BYTES == 0 && (pitchBytes - blockLen) % BLOCK_BYTES == 0) {
-        DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cpBand);
-        DataCopyPad(this->workGm.dGiGm[gmOffGi], this->ubTmp, cpBand);
-        return;
-    }
-    const int64_t rows = cpBand.blockCount;
-    for (int64_t r = 0; r < rows; ++r) {
-        DataCopyExtParams cp1(static_cast<uint16_t>(1), static_cast<uint32_t>(blockLen), 0, 0, 0);
-        DataCopyPad(this->workGm.dGhGm[gmOffGi + r * this->H * GRU_GATE_SIZE],
-                    this->ubTmp2[r * GRU_GATE_SIZE * hAligned], cp1);
-        DataCopyPad(this->workGm.dGiGm[gmOffGi + r * this->H * GRU_GATE_SIZE],
-                    this->ubTmp[r * GRU_GATE_SIZE * hAligned], cp1);
+    for (int64_t g = 0; g < GRU_GATE_SIZE; ++g) {
+        CopyOutRow(this->workGm.dGhGm, this->ubTmp2[g * hAligned],
+                   gmOffGi + g * this->H, cpBand.blockCount, this->H,
+                   2 * this->H, GRU_GATE_SIZE * hAligned, true);
+        CopyOutRow(this->workGm.dGiGm, this->ubTmp[g * hAligned],
+                   gmOffGi + g * this->H, cpBand.blockCount, this->H,
+                   2 * this->H, GRU_GATE_SIZE * hAligned, true);
     }
 }
 
