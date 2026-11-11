@@ -73,15 +73,15 @@ English | [简体中文](./README.md)
     <tr>
       <td>dst_type</td>
       <td>Optional attribute</td>
-      <td><ul><li>Specifies the data type of the output. Supported values are 2, 3, and 29, which indicate INT8, INT32, and INT4 respectively.</li><li>Default value: DT_INT8.</li></ul></td>
+      <td><ul><li>Specifies the data type of the output. Supported values are 2 and 29, which indicate INT8 and INT4 respectively. Value 3 (INT32) is also supported when using the ACLNN interface. Graph mode supports only INT8 and INT4.</li><li>Default value: DT_INT8.</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Output after grouped quantization, which corresponds to y in the formula. When the output type is INT32, the last dimension is 1/8 of the last dimension of `x`; otherwise, the shape is the same as the shape of `x`.</td>
-      <td>INT4, INT8, INT32</td>
+      <td>Output after grouped quantization, which corresponds to y in the formula. When using the ACLNN interface with INT32 output, the last dimension is 1/8 of the last dimension of `x`, and the other dimensions match `x`; otherwise, the shape is the same as the shape of `x`.</td>
+      <td>INT4, INT8; INT32 for ACLNN calls only</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -92,7 +92,7 @@ English | [简体中文](./README.md)
 
 - The data type of the input `scale` is the same as that of the input `offset`.
 - If the attribute `dst_type` is 29 (INT4), the last dimension of the shape of the output `y` must be divisible by 2.
-- If the attribute `dst_type` is 3 (INT32), the last dimension of the input `x` must be divisible by 8.
+- When using the ACLNN interface, if the attribute `dst_type` is 3 (INT32), the last dimension of the input `x` must be divisible by 8.
 - The input `group_index` must be a non-decreasing sequence, and the maximum value must equal the size of the first dimension of the shape of the input `x`.
 - The shape of the input `offset` currently supports only [1, ] or [].
 
