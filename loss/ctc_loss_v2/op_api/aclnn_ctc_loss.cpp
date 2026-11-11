@@ -86,7 +86,7 @@ static bool CheckDtypeValid(const aclTensor* logProbs, const aclTensor* targets,
     int64_t inputN = logProbs->GetViewShape().GetDim(1);
     int64_t inputC = logProbs->GetViewShape().GetDim(CDIM);
     int64_t inputS = (logAlphaOut->GetViewShape().GetDim(SDIM) - 1) / DOUBLE;
-    atuo logAlphaOutDimNum = logAlphaOut->GetViewShape().GetDimNum();
+    auto logAlphaOutDimNum = logAlphaOut->GetViewShape().GetDimNum();
     bool shapeCheck = inputC > MAX_SYMBOL_SET_LEN_V3 || inputN > MAX_BATCH || inputS > MAX_LABEL_LEN;
     bool dtypeCheck = logProbs->GetDataType() == op::DataType::DT_BF16 ||
                       logProbs->GetDataType() == op::DataType::DT_FLOAT16;
