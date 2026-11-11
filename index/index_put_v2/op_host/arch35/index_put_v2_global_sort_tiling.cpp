@@ -118,22 +118,13 @@ ge::graphStatus IndexPutV2GlobalSortTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool IndexPutV2GlobalSortTiling::IsCapable()
-{
-    // The outer deterministic gate has already selected this class. Errors must not fall through the registry.
-    return true;
-}
-
 ge::graphStatus IndexPutV2GlobalSortTiling::DoOpTiling()
 {
-    const auto status = Metadata(selfShape_, valueShape_, axisMask_, indexShapes_, valueBytes_, tilingData_,
-                                 &failureReason_);
-    return status == Status::SUPPORTED ? ge::GRAPH_SUCCESS : ReportFailure(status, failureReason_);
-}
-
-ge::graphStatus IndexPutV2GlobalSortTiling::DoLibApiTiling()
-{
-    const auto status = PlanResources();
+    auto status = Metadata(selfShape_, valueShape_, axisMask_, indexShapes_, valueBytes_, tilingData_, &failureReason_);
+    if (status != Status::SUPPORTED) {
+        return ReportFailure(status, failureReason_);
+    }
+    status = PlanResources();
     return status == Status::SUPPORTED ? ge::GRAPH_SUCCESS : ReportFailure(status, failureReason_);
 }
 

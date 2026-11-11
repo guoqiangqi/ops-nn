@@ -256,7 +256,7 @@ aclnnStatus aclnnIndexPutImpl(
   - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   - Ascend950 的整数索引确定性全局排序路径支持 FP16/BF16/FP32 累加和 INT64/INT32/FP32/FP16/BF16/INT8/UINT8/BOOL 替换。重复替换取广播展平后的 FIRST；累加使用 FP32 局部和及固定 row 顺序归并。
   - 该路径先将原始 view 连续化、广播索引和值并归一化为 ND，再调用单个核心 IndexPutV2。重叠 values 在 API 层真实快照，必要时 ViewCopy 回 selfRef。unsafe=false 在更新前执行索引范围检查。
-  - 该路径在 regbase 平台分支中直接进入独立的确定性流程，绕过旧 AICPU shape 阈值。API 复用规范化 shape/values 布局校验，SortLib、UB、分核与 workspace 规划仅由 host tiling 类执行。Phase3 按原始 dtype 字节数和 mask 路由 SIMD/SIMT：`M>1`、切片严格大于 256B、索引轴连续且前导非索引轴退化、末尾有非索引轴时走 SIMD，其余合法场景走 SIMT。详见 [README](../README.md)。
+  - 该路径在 IndexPutProcessArch3510 中按确定性开关、平台及 dtype 分流，先于旧 AICPU 路由。API 复用原有参数检查、广播、连续化与 ViewCopy，保留公共空输入早退；新增分支只补充模板需要的 dtype/ND 规范化、IndexCheck 和 values 别名快照。规范化元数据校验及 SortLib、UB、分核与 workspace 规划由 host tiling 类执行。Phase3 按原始 dtype 字节数和 mask 路由 SIMD/SIMT：`M>1`、切片严格大于 256B、索引轴连续且前导非索引轴退化、末尾有非索引轴时走 SIMD，其余合法场景走 SIMT。详见 [README](../README.md)。
 
 - 输入参数selfRef, indices, values一般有以下约束：
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
