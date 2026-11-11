@@ -169,8 +169,8 @@ _TOL_CROSS_CHECK = {
     "float32": {
         "standard": "cross_check",
         "level": "L1",
+        "small_value": 1e-3,
         "small_value_atol": 1e-6,
-        "mare_ratio": 10.0,
     },
     "float16": {"standard": "cross_check", "level": "L1"},
     "bfloat16": {"standard": "cross_check", "level": "L1"},
