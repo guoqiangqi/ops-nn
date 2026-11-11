@@ -51,28 +51,28 @@
       <td>predict</td>
       <td>输入</td>
       <td>公式中的输入x。</td>
-      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>label</td>
       <td>输入</td>
       <td>公式中的输入y。</td>
-      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>dout</td>
       <td>输入</td>
       <td>公式中的输入grad，梯度值。</td>
-      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
       <td>公式中的输出MselossBackward，shape为predict、label、dout三者broadcast之后的结果。</td>
-      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>

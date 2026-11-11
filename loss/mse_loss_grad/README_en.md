@@ -53,28 +53,28 @@ English | [简体中文](./README.md)
       <td>predict</td>
       <td>Input</td>
       <td>The input x in the formula.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>label</td>
       <td>Input</td>
       <td>The input y in the formula.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>dout</td>
       <td>Input</td>
       <td>The input grad in the formula, the gradient value.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>Output</td>
       <td>The output MselossBackward in the formula, whose shape is the broadcast result of the shapes of predict, label and dout.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
