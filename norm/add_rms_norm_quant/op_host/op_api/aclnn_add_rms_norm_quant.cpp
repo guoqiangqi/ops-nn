@@ -207,8 +207,8 @@ static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTen
     return true;
 }
 
-static bool CheckShapeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out,
-                               aclTensor* y2Out, aclTensor* xOut)
+static bool CheckShapeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                               const aclTensor* scales1, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
 {
     // 资料约束：x2/y1Out/y2Out/xOut 的 shape 须与 x1 一致，
     // 否则 kernel 按 x1 布局扁平读 x2 静默出错、ViewCopy 因输出 shape 不匹配返回空指针（561103）
@@ -216,6 +216,7 @@ static bool CheckShapeRelation(const aclTensor* x1, const aclTensor* x2, const a
     OP_CHECK_SHAPE_NOT_EQUAL(x1, y1Out, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(y1Out, y2Out, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(gamma, scales1, return false);
 
     // gamma 的各维须与 x1 尾部 gammaRank 维一致；gammaRank 大于 x1 rank 会导致 tiling 无符号下溢
     auto x1Shape = x1->GetViewShape();
@@ -258,7 +259,7 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
     //    非法 shape 会静默放行或触发 561000/561103；RegBase（A5）由 arch35 tiling
     //    的 CheckMainInputShapes/CheckShapeBC 校验，保持原行为不变）
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        CHECK_RET(CheckShapeRelation(x1, x2, gamma, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckShapeRelation(x1, x2, gamma, scales1, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
     }
 
     return ACLNN_SUCCESS;
