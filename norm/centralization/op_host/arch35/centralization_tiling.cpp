@@ -852,6 +852,62 @@ static ge::graphStatus ConfigureLargePath(gert::TilingContext* context, Centrali
     return GRAPH_SUCCESS;
 }
 
+// Plane 模式可行性：行缓冲能放下一个对齐行。活节点数与 generic 一致
+//（in/out 各 depth=2 + sum），按 5 均分 UB 预算。
+static bool LargePlaneRowFits(uint64_t ubSize, size_t elementBytes, int64_t inner)
+{
+    const size_t perBuffer = AlignDownBytes(UbUsableBytes(ubSize) / 5);
+    return perBuffer >= static_cast<size_t>(AlignToVectorElements(inner)) * elementBytes;
+}
+
+// Plane 模式（key 7020 的向量子路径，largePlane=1）：布局 [K_outer, R, K_inner]，
+// 固定 outer 后 R×inner 平面 GM 连续，按行批归约/输出替代逐元素 gather。
+// task = (outer, localCore)：localCore 按 reduce 行分片（每核 >=1 行批切片）。
+// workspace（float 偏移）：partial [(o*coresPerRow+c)*2*inner]{sum,corr}；
+// mean [o*2*inner]{hi[0..inner),lo[0..inner)}（按 outer 分块，输出单次加载）。
+static ge::graphStatus ApplyLargePlanePath(gert::TilingContext* context, CentralizationTilingData* tiling,
+                                           int64_t coreNum, size_t* workspace, uint32_t& key, uint32_t& blockDim)
+{
+    constexpr int64_t kPlaneMinRowsPerCore = 1024;
+    key = kLargeKey;
+    tiling->largePath = 1;
+    tiling->largePlane = 1;
+    tiling->rowParallel = 0;
+    const int64_t outer = tiling->contiguousOuterCount;
+    const int64_t inner = tiling->contiguousInnerCount;
+    int64_t coresPerRow = std::min(coreNum, std::max<int64_t>(1, CeilDiv(tiling->reduceCount, kPlaneMinRowsPerCore)));
+    tiling->coresPerRow = coresPerRow;
+    tiling->alignedCoresPerRow = AlignToVectorElements(coresPerRow);
+    int64_t taskCount = 0;
+    if (CheckedMul(context, "large plane task count", outer, coresPerRow, kMaxShapeElements, taskCount) !=
+        GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    blockDim = static_cast<uint32_t>(std::max<int64_t>(1, std::min<int64_t>(coreNum, taskCount)));
+    // workspace（float）：partial 块 = {sum,corr} 各 inner 个 + 32B 补齐；
+    // mean 块 = [hi @0, lo @AlignToVector(inner)]（lo 起点 32B 对齐，VEC 读取要求）
+    const int64_t partialBlockFloats = CeilDiv(inner * 2, static_cast<int64_t>(32 / sizeof(float))) *
+                                       static_cast<int64_t>(32 / sizeof(float));
+    int64_t groupCount = 0;
+    int64_t partialFloats = 0;
+    int64_t meanFloats = 0;
+    if (CheckedMul(context, "large plane group count", outer, inner, kMaxShapeElements, groupCount) != GRAPH_SUCCESS ||
+        CheckedMul(context, "large plane partial floats", outer * coresPerRow, partialBlockFloats, kMaxShapeElements,
+                   partialFloats) != GRAPH_SUCCESS ||
+        CheckedMul(context, "large plane mean floats", outer * 2, AlignToVectorElements(inner), kMaxShapeElements,
+                   meanFloats) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    const int64_t totalFloats = partialFloats + meanFloats;
+    const int64_t userBytes = totalFloats * static_cast<int64_t>(sizeof(float));
+    workspace[0] = kSystemWorkspaceBytes + static_cast<size_t>(CeilDiv(userBytes, static_cast<int64_t>(32)) * 32);
+    // SyncAll requires every launched core to be co-resident.
+    context->SetScheduleMode(1);
+    tiling->rowsPerLoop = 1;
+    tiling->rowsPerBatch = 1;
+    return GRAPH_SUCCESS;
+}
+
 // DataCopyExtParams 的 rowCount/blockCount 是 uint16；计数本身用 64 位，
 // 真正落到 ABI 字段的 tile 尺寸在这里 clamp，不把 shape 判非法。
 // 当前 UB 下 rows 不会触发该上限，保留作为未来更大 UB 的防御性收口。
@@ -1141,8 +1197,16 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
     } else if (tiling->largePath) {
         // LargeTrailing 的 tile 固定 1024 元素；放不下时回退到 Generic large（7020）。
         const bool useLargeTrailing = trailing && LargeTrailingUbFits(elementBytes, ubSize);
-        if (ConfigureLargePath(context, tiling, coreNum, useLargeTrailing, largeCoresPerRow, workspace, key,
-                               blockDim) != GRAPH_SUCCESS) {
+        // Plane：单 reduce 段且 inner ∈ (1,256]，平面连续可行批，优先于标量 gather。
+        const bool useLargePlane = !trailing && continuousAxes && tiling->contiguousInnerCount > 1 &&
+                                   tiling->contiguousInnerCount <= kGenericContiguousTileElements &&
+                                   LargePlaneRowFits(ubSize, elementBytes, tiling->contiguousInnerCount);
+        if (useLargePlane) {
+            if (ApplyLargePlanePath(context, tiling, coreNum, workspace, key, blockDim) != GRAPH_SUCCESS) {
+                return GRAPH_FAILED;
+            }
+        } else if (ConfigureLargePath(context, tiling, coreNum, useLargeTrailing, largeCoresPerRow, workspace, key,
+                                      blockDim) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
     } else if (trailing && tiling->reduceCount <= kFastReduceLimit) {
@@ -1165,7 +1229,8 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
             context->SetScheduleMode(1);
         }
     }
-    if (key == kLargeKey && tiling->largePath != 0 && tiling->groupCount >= coreNum && CanVectorGroups(tiling)) {
+    if (key == kLargeKey && tiling->largePath != 0 && tiling->largePlane == 0 && tiling->groupCount >= coreNum &&
+        CanVectorGroups(tiling)) {
         tiling->groupVector = 1;
         tiling->largePath = 0;
         tiling->meanCache = 0;

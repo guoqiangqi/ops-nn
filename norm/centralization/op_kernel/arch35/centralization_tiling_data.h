@@ -23,6 +23,7 @@ struct CentralizationTilingData {
     int64_t ubFactor = 0;
     int64_t bufNum = 2;
     int64_t largePath = 0;
+    int64_t largePlane = 0;
     int64_t rowParallel = 0;
     int64_t coresPerRow = 1;
     int64_t alignedCoresPerRow = 1;

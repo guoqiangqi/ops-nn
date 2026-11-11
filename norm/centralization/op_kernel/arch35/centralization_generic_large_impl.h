@@ -12,6 +12,10 @@
 
 __aicore__ inline void ProcessLarge(uint32_t core, uint32_t cores)
 {
+    if (tiling_->largePlane != 0) {
+        ProcessLargePlane(core, cores);
+        return;
+    }
     if (tiling_->rowParallel != 0) {
         ProcessLargeRowParallel(core, cores);
         return;
@@ -567,6 +571,204 @@ __aicore__ inline void StoreWorkspacePair(int64_t offset, float first, float sec
     SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
     WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
     outQueue_.FreeTensor(output);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Plane 模式（largePlane=1，key 7020 向量子路径）：单 reduce 段、inner ∈ (1,256]，
+// 布局 [K_outer, R, K_inner]——归一化后固定 outer 的 R×inner 平面 GM 连续。
+// 三阶段（SyncAll 分隔）：
+//   1. partial 归约：task=(outer, localCore)，localCore 按 reduce 行切片，
+//      行批搬运 + 列向补偿累加，partial 按 (outer, localCore) 落 workspace；
+//   2. 合并：按 outer 轮转折叠 coresPerRow 份 partial，得 (outer,i) 的
+//      hi/lo 均值，按 outer 分块落 workspace；
+//   3. 输出：task=(outer, rowChunk) 全核轮转，均值按 outer 缓存复用，
+//      行批中心化后整批写回（替代逐元素 32B 标量 gather/写）。
+// workspace（float 偏移）：partial [(o*coresPerRow+c)*2*inner]{sum,corr}；
+//   mean [o*2*inner]{hi[0..inner), lo[0..inner)}。
+// ─────────────────────────────────────────────────────────────────────────
+__aicore__ inline int64_t PlaneAlignedFloats(int64_t floats) const
+{
+    return (floats * static_cast<int64_t>(sizeof(float)) + 31) / 32 * (32 / static_cast<int64_t>(sizeof(float)));
+}
+
+// partial 块步进：{sum,corr} 各 inner 个 float，整体补齐到 32B（DataCopy 长度与块间隔一致）
+__aicore__ inline int64_t PlanePartialStride(int64_t inner) const
+{
+    return PlaneAlignedFloats(2 * inner);
+}
+
+__aicore__ inline int64_t PlaneMeanFloatOffset(int64_t o, int64_t rowStride, int64_t outer, int64_t inner,
+                                                int64_t coresPerRow) const
+{
+    // partial 区共 outer*coresPerRow*PlanePartialStride(inner) 个 float；
+    // mean 块按 outer 分块，块内 [hi @0, lo @rowStride]（lo 起点保持 32B 对齐，VEC LoadReg 要求）
+    return outer * coresPerRow * PlanePartialStride(inner) + o * 2 * rowStride;
+}
+
+// partial 块 {sum[0..inner), corr[0..inner)}（步进 PlanePartialStride）：S 域 SetValue 组装 + MTE3 落 workspace
+__aicore__ inline void StorePlanePartials(int64_t o, int64_t localCore, LocalTensor<float>& sum, int64_t corrOffset,
+                                           int64_t inner, int64_t coresPerRow)
+{
+    const int64_t floatOffset = (o * coresPerRow + localCore) * PlanePartialStride(inner);
+    const int64_t alignedFloats = PlanePartialStride(inner);
+    LocalTensor<float> output = outQueue_.AllocTensor<float>();
+    for (int64_t i = 0; i < alignedFloats; ++i) {
+        output.SetValue(i, 0.0f);
+    }
+    for (int64_t i = 0; i < inner; ++i) {
+        output.SetValue(i, sum.GetValue(i));
+        output.SetValue(inner + i, sum.GetValue(corrOffset + i));
+    }
+    outQueue_.EnQue(output);
+    output = outQueue_.DeQue<float>();
+    SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    DataCopy(workspaceGm_[static_cast<uint64_t>(floatOffset)], output, static_cast<uint32_t>(alignedFloats));
+    SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
+    outQueue_.FreeTensor(output);
+}
+
+// 合并 plane o 的 coresPerRow 份 partial，写 hi/lo 均值块到 workspace。
+// 块布局 [hi @0, lo @rowStride]：lo 起点对齐到 AlignToVector(inner)，VEC 读取要求 32B 对齐。
+__aicore__ inline void MergePlaneMeans(int64_t o, int64_t inner, int64_t coresPerRow, int64_t rc)
+{
+    LocalTensor<float> sum = sumBuf_.Get<float>();
+    const int64_t rowStride = AlignToVector(inner);
+    const int64_t corrOffset = rowStride;
+    const int64_t partialFloats = PlanePartialStride(inner);
+    const int64_t meanFloats = PlaneAlignedFloats(2 * rowStride);
+    for (int64_t i = 0; i < inner; ++i) {
+        sum.SetValue(i, 0.0f);
+        sum.SetValue(corrOffset + i, 0.0f);
+    }
+    for (int64_t c = 0; c < coresPerRow; ++c) {
+        const int64_t floatOffset = (o * coresPerRow + c) * partialFloats;
+        LocalTensor<float> input = inQueue_.AllocTensor<float>();
+        DataCopy(input, workspaceGm_[static_cast<uint64_t>(floatOffset)], static_cast<uint32_t>(partialFloats));
+        inQueue_.EnQue(input);
+        input = inQueue_.DeQue<float>();
+        SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+        WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+        for (int64_t i = 0; i < inner; ++i) {
+            LargeCompensatedSum acc{sum.GetValue(i), sum.GetValue(corrOffset + i)};
+            AddLargeCompensated(acc, input.GetValue(i));
+            AddLargeCompensated(acc, input.GetValue(inner + i));
+            sum.SetValue(i, acc.sum);
+            sum.SetValue(corrOffset + i, acc.correction);
+        }
+        inQueue_.FreeTensor(input);
+    }
+    LocalTensor<float> output = outQueue_.AllocTensor<float>();
+    for (int64_t i = 0; i < meanFloats; ++i) {
+        output.SetValue(i, 0.0f);
+    }
+    for (int64_t i = 0; i < inner; ++i) {
+        const LargeCompensatedSum acc{sum.GetValue(i), sum.GetValue(corrOffset + i)};
+        const MeanHiLo m = FinalizeMeanHiLo(acc, rc);
+        output.SetValue(i, m.hi);
+        output.SetValue(rowStride + i, m.lo);
+    }
+    outQueue_.EnQue(output);
+    output = outQueue_.DeQue<float>();
+    SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
+    DataCopy(workspaceGm_[static_cast<uint64_t>(PlaneMeanFloatOffset(o, rowStride, tiling_->contiguousOuterCount, inner,
+                                                                    coresPerRow))],
+             output, static_cast<uint32_t>(meanFloats));
+    SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
+    outQueue_.FreeTensor(output);
+}
+
+__aicore__ inline void ProcessLargePlane(uint32_t core, uint32_t cores)
+{
+    const int64_t outer = tiling_->contiguousOuterCount;
+    const int64_t inner = tiling_->contiguousInnerCount;
+    const int64_t rc = tiling_->reduceCount;
+    const int64_t coresPerRow = tiling_->coresPerRow;
+    const int64_t rowStride = AlignToVector(inner);
+    const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
+    constexpr int64_t kMaxAbiRows = 65535;
+    const int64_t rowBudget = bufferElements / rowStride > 0 ? bufferElements / rowStride : 1;
+    const int64_t rowsPerBatch = Min(rowBudget, Min(kMaxAbiRows, rc));
+    const int64_t rowsPerCore = (rc + coresPerRow - 1) / coresPerRow;
+    const int64_t nCores = static_cast<int64_t>(cores);
+
+    // ---- 阶段 1：partial 行批归约（task = (outer, localCore)）----
+    const int64_t planeTasks = outer * coresPerRow;
+    for (int64_t task = static_cast<int64_t>(core); task < planeTasks; task += nCores) {
+        const int64_t o = task / coresPerRow;
+        const int64_t localCore = task - o * coresPerRow;
+        const int64_t begin = localCore * rowsPerCore;
+        const int64_t end = Min(begin + rowsPerCore, rc);
+        if (begin >= end) {
+            continue;
+        }
+        LocalTensor<float> sum = sumBuf_.Get<float>();
+        const int64_t corrOffset = rowStride;
+        ZeroSumTileAt(sum, 0, inner);
+        ZeroSumTileAt(sum, corrOffset, inner);
+        PipeBarrier<PIPE_V>();
+        const int64_t planeBase = o * rc * inner;
+        uint16_t slot = 0;
+        for (int64_t rOff = begin; rOff < end; rOff += rowsPerBatch) {
+            const int64_t rows = Min(rowsPerBatch, end - rOff);
+            CopyInRowsPadded(planeBase + rOff * inner, rows, inner, rowStride);
+            LocalTensor<T> input = inQueue_.DeQue<T>();
+            AccumulateContiguousRows(input, sum, 1, rowStride, corrOffset, rows, inner, rowStride, slot);
+            PipeBarrier<PIPE_V>();
+            inQueue_.FreeTensor(input);
+        }
+        // partial 前的 VEC store 需 V→S 可见
+        SetFlag<HardEvent::V_S>(eventVToS_);
+        WaitFlag<HardEvent::V_S>(eventVToS_);
+        StorePlanePartials(o, localCore, sum, corrOffset, inner, coresPerRow);
+    }
+    SyncAll();
+
+    // ---- 阶段 2：合并均值（按 outer 轮转）----
+    for (int64_t o = static_cast<int64_t>(core); o < outer; o += nCores) {
+        MergePlaneMeans(o, inner, coresPerRow, rc);
+    }
+    SyncAll();
+
+    // ---- 阶段 3：行批输出（task = (outer, rowChunk)，均值按 outer 缓存）----
+    const int64_t chunksPerPlane = (rc + rowsPerBatch - 1) / rowsPerBatch;
+    const int64_t outTasks = outer * chunksPerPlane;
+    LocalTensor<float> meanTensor;
+    int64_t cachedO = -1;
+    for (int64_t task = static_cast<int64_t>(core); task < outTasks; task += nCores) {
+        const int64_t o = task / chunksPerPlane;
+        const int64_t chunk = task - o * chunksPerPlane;
+        if (o != cachedO) {
+            if (cachedO >= 0) {
+                inQueue_.FreeTensor(meanTensor);
+            }
+            meanTensor = inQueue_.AllocTensor<float>();
+            DataCopy(meanTensor, workspaceGm_[static_cast<uint64_t>(PlaneMeanFloatOffset(o, rowStride,
+                                                                                        tiling_->contiguousOuterCount,
+                                                                                        inner, coresPerRow))],
+                     static_cast<uint32_t>(PlaneAlignedFloats(2 * rowStride)));
+            inQueue_.EnQue(meanTensor);
+            meanTensor = inQueue_.DeQue<float>();
+            cachedO = o;
+        }
+        const int64_t chunkBegin = chunk * rowsPerBatch;
+        const int64_t rows = Min(rowsPerBatch, rc - chunkBegin);
+        const int64_t planeBase = o * rc * inner + chunkBegin * inner;
+        CopyInRowsPadded(planeBase, rows, inner, rowStride);
+        LocalTensor<T> input = inQueue_.DeQue<T>();
+        LocalTensor<T> output = outQueue_.AllocTensor<T>();
+        CentralizeContiguousRows(input, output, meanTensor, 0, rowStride, rows, inner, rowStride);
+        PipeBarrier<PIPE_V>();
+        outQueue_.EnQue(output);
+        inQueue_.FreeTensor(input);
+        CopyOutRowsPadded(planeBase, rows, inner, rowStride);
+    }
+    if (cachedO >= 0) {
+        inQueue_.FreeTensor(meanTensor);
+    }
 }
 
 #endif
