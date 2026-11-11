@@ -1,0 +1,219 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include "aclnn_foreach_addcmul_list.h"
+#include "foreach_addcmul_list.h"
+#include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
+#include "aclnn_kernels/contiguous.h"
+#include "op_api/op_api_def_nn.h"
+#include "opdev/op_dfx.h"
+#include "opdev/make_op_executor.h"
+#include "op_api/aclnn_util.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "opdev/platform.h"
+#include "opdev/tensor_view_utils.h"
+#include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+using namespace op;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_INT32, DataType::DT_BF16};
+
+static const std::initializer_list<DataType> EMPTY_LIST = {};
+
+static inline bool CheckNotNull(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                                const aclTensor* scalars, const aclTensorList* out)
+{
+    OP_CHECK_NULL(x1, return false);
+    OP_CHECK_NULL(x2, return false);
+    OP_CHECK_NULL(x3, return false);
+    OP_CHECK_NULL(scalars, return false);
+    OP_CHECK_NULL(out, return false);
+    return true;
+}
+
+static const std::initializer_list<DataType>& GetDtypeSupportList()
+{
+    auto socArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (socArch != NpuArch::DAV_2201 && !Ops::NN::AclnnUtil::IsRegbase(socArch)) {
+        return EMPTY_LIST;
+    }
+    return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
+}
+
+static inline bool CheckDtypeValid(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                                   const aclTensor* scalars, const aclTensorList* out)
+{
+    if (x1->Size() == 0) {
+        return true;
+    }
+
+    const auto& dtypeSupportList = GetDtypeSupportList();
+    if (dtypeSupportList.size() == 0) {
+        const std::string reason = (("support for " +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
+                                     " is not implemented"));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
+                                  (std::vector<const char*>{"ForeachAddcmulList", "AiCore", reason.c_str()}));
+        return false;
+    }
+
+    auto selfDtype = (*x1)[0]->GetDataType();
+    OP_CHECK_DTYPE_NOT_SUPPORT((*x1)[0], dtypeSupportList, return false);
+
+    for (uint64_t i = 0; i < x1->Size(); i++) {
+        OP_CHECK_DTYPE_NOT_MATCH((*x1)[i], selfDtype, return false);
+        OP_CHECK_DTYPE_NOT_MATCH((*x2)[i], selfDtype, return false);
+        OP_CHECK_DTYPE_NOT_MATCH((*x3)[i], selfDtype, return false);
+        OP_CHECK_DTYPE_NOT_MATCH((*out)[i], selfDtype, return false);
+    }
+    return true;
+}
+
+static inline bool CheckScalars(const aclTensorList* x1, const aclTensor* scalars)
+{
+    OP_CHECK_DTYPE_NOT_MATCH(scalars, (*x1)[0]->GetDataType(), return false);
+    if (scalars->GetViewShape().GetShapeSize() != static_cast<int64_t>(x1->Size())) {
+        const std::string reason = (std::string("The element count of scalars must be equal to the number of tensors "
+                                                "in x1; scalars=") +
+                                    std::to_string(scalars->GetViewShape().GetShapeSize()) +
+                                    ", x1=" + std::to_string(x1->Size()) + ".");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0038", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+            (std::vector<const char*>{"scalars", "aclnnForeachAddcmulList",
+                                      (std::to_string(scalars->GetViewShape().GetShapeSize())).c_str(),
+                                      reason.c_str()}));
+        return false;
+    }
+    return true;
+}
+
+static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                              const aclTensorList* out)
+{
+    if (x1->Size() != x2->Size() || x1->Size() != x3->Size() || x1->Size() != out->Size()) {
+        const std::string reason = (("Tensor lists must have the same number of tensors; x1=" +
+                                     std::to_string(x1->Size()) + ", x2=" + std::to_string(x2->Size()) + ", x3=" +
+                                     std::to_string(x3->Size()) + ", out=" + std::to_string(out->Size()) + "."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0038",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                                  (std::vector<const char*>{"x1", "aclnnForeachAddcmulList",
+                                                            (std::to_string(x1->Size())).c_str(), reason.c_str()}));
+        return false;
+    }
+
+    for (uint64_t i = 0; i < x1->Size(); i++) {
+        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*x2)[i], return false);
+        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*x3)[i], return false);
+        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*out)[i], return false);
+    }
+    return true;
+}
+
+static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
+                                      const aclTensor* scalars, const aclTensorList* out)
+{
+    CHECK_RET(CheckNotNull(x1, x2, x3, scalars, out), ACLNN_ERR_PARAM_NULLPTR);
+
+    // Check every entry in tensor lists is not null, to avoid null pointer
+    // dereference in CheckDtypeValid/CheckShape.
+    CHECK_RET(CheckTensorListNotNull(x1, "x1"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(x2, "x2"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(x3, "x3"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
+
+    CHECK_RET(CheckDtypeValid(x1, x2, x3, scalars, out), ACLNN_ERR_PARAM_INVALID);
+    if (x1->Size() != 0) {
+        CHECK_RET(CheckScalars(x1, scalars), ACLNN_ERR_PARAM_INVALID);
+    }
+    CHECK_RET(CheckShape(x1, x2, x3, out), ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ExecForeachAddcmulListGetWorkspaceSize(const aclTensorList* x1, const aclTensorList* x2,
+                                                          const aclTensorList* x3, const aclTensor* scalars,
+                                                          const aclTensorList* out, uint64_t* workspaceSize,
+                                                          aclOpExecutor** executor)
+{
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    auto ret = CheckParams(x1, x2, x3, scalars, out);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    if (x1->Size() == 0 || x2->Size() == 0 || x3->Size() == 0) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // 输入如果非连续，需要转连续（空tensor直接用，保持索引一致）
+    auto contiguousTensorsX1 = ForeachMakeContiguousTensorList(x1, uniqueExecutor.get());
+    CHECK_RET(contiguousTensorsX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto contiguousTensorsX2 = ForeachMakeContiguousTensorList(x2, uniqueExecutor.get());
+    CHECK_RET(contiguousTensorsX2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto contiguousTensorsX3 = ForeachMakeContiguousTensorList(x3, uniqueExecutor.get());
+    CHECK_RET(contiguousTensorsX3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 输出如果非连续，需要转连续作为kernel输出buffer；连续/空则直接使用
+    auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
+    CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // scalars按张量下标平坦读取，stride≠1或共享storage的view会取错标量；
+    // 与x1/x2/x3/out一致做Contiguous规整（对storage_shape != view_shape的
+    // view生成独立规范tensor），连续且非视图时直接透传。
+    const aclTensor* contiguousScalars = scalars;
+    if (!(op::IsContiguous(scalars) && scalars->GetStorageShape() == scalars->GetViewShape())) {
+        contiguousScalars = l0op::Contiguous(scalars, uniqueExecutor.get());
+        CHECK_RET(contiguousScalars != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    // 调用l0算子ForeachAddcmulList进行计算，输出到连续buffer
+    auto result = l0op::ForeachAddcmulList(contiguousTensorsX1, contiguousTensorsX2, contiguousTensorsX3,
+                                           contiguousScalars, contiguousOut, uniqueExecutor.get());
+    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
+    CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
+
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnForeachAddcmulListGetWorkspaceSize(const aclTensorList* x1, const aclTensorList* x2,
+                                                    const aclTensorList* x3, const aclTensor* scalars,
+                                                    const aclTensorList* out, uint64_t* workspaceSize,
+                                                    aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnForeachAddcmulList, DFX_IN(x1, x2, x3, scalars), DFX_OUT(out));
+    return ExecForeachAddcmulListGetWorkspaceSize(x1, x2, x3, scalars, out, workspaceSize, executor);
+}
+
+aclnnStatus aclnnForeachAddcmulList(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                    const aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnForeachAddcmulList);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+#ifdef __cplusplus
+}
+#endif
