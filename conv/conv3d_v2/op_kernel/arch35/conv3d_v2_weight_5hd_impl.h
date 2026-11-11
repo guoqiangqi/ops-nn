@@ -160,7 +160,6 @@ public:
         evVToMte2_ = static_cast<event_t>(self_->ctx.pipe.FetchEventID(HardEvent::V_MTE2));
         evMte2ToV_ = static_cast<event_t>(self_->ctx.pipe.FetchEventID(HardEvent::MTE2_V));
         evVToMte3_ = static_cast<event_t>(self_->ctx.pipe.FetchEventID(HardEvent::V_MTE3));
-        evMte3ToMte2_ = static_cast<event_t>(self_->ctx.pipe.FetchEventID(HardEvent::MTE3_MTE2));
     }
 
     // 搬入一个 UB chunk（curCoutChunk 个 cout × readCnt 个真实 cin 通道 × curDkChunk 个 dk 片）到 in 半区
@@ -329,7 +328,6 @@ public:
     event_t evVToMte2_ = static_cast<event_t>(0);
     event_t evMte2ToV_ = static_cast<event_t>(0);
     event_t evVToMte3_ = static_cast<event_t>(0);
-    event_t evMte3ToMte2_ = static_cast<event_t>(0);
 
 private:
     Intf* self_ = nullptr;
@@ -525,8 +523,6 @@ private:
                     WaitFlag<HardEvent::V_MTE3>(convertTools_.evVToMte3_);
                     convertTools_.CopyOut(nBase, curCoutChunk, cinBase, curC1Cnt, curDkChunk, kdBase, effCoverCnt);
 
-                    SetFlag<HardEvent::MTE3_MTE2>(convertTools_.evMte3ToMte2_);
-                    WaitFlag<HardEvent::MTE3_MTE2>(convertTools_.evMte3ToMte2_);
                 }
             }
         }
