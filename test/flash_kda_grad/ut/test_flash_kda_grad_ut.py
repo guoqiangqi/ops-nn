@@ -9882,7 +9882,7 @@ def test_mixed_full_chunk_epilogue_matches_token_autograd(
 
 @pytest.mark.npu
 @pytest.mark.parametrize("layout", ["TND", "BNSD", "BSND"])
-@pytest.mark.parametrize("tail", [1, 31, 32, 33, 63])
+@pytest.mark.parametrize("tail", [1, 2, 8, 9, 31, 32, 33, 63])
 @pytest.mark.parametrize("norm", [True, False])
 def test_mixed_tail_half_boundary_matches_token_autograd(
     monkeypatch, layout, tail, norm
@@ -10204,14 +10204,15 @@ def test_restored_cube_causal_small_npu(monkeypatch, length):
 @pytest.mark.npu
 @pytest.mark.parametrize("layout", ("TND", "BSND", "BNSD"))
 @pytest.mark.parametrize("grouped", (False, True), ids=("persistent", "gqa-staged"))
-def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped):
+@pytest.mark.parametrize("fused_beta", (False, True))
+def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped, fused_beta):
     """Undefined inverse rows/columns must not affect valid public gradients."""
     pytest.importorskip("torch_npu")
     if not torch.npu.is_available():
         pytest.skip("Ascend NPU is unavailable")
     heads = 4 if grouped else integration._device_block_num()
     query_heads = 1 if grouped else heads
-    lengths = (17, 64, 65)
+    lengths = (2, 7, 8, 9, 17, 64, 65)
     tokens, batch, storage = sum(lengths), len(lengths), max(lengths)
     generator = torch.Generator().manual_seed(20261111)
 
@@ -10222,6 +10223,8 @@ def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped):
     v = (random(tokens, heads, 128) * 0.04).bfloat16()
     g = (random(tokens, heads, 128) * 0.4).bfloat16()
     beta = random(tokens, heads).bfloat16()
+    if not fused_beta:
+        beta = torch.sigmoid(beta.float()).bfloat16()
     h0 = random(batch, heads, 128, 128) * 0.01
     a_log = torch.linspace(0.2, 2.76, heads)
     bias = random(heads, 128) * 0.1
@@ -10233,7 +10236,7 @@ def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped):
         lower_bound=-5.0,
         use_qk_l2norm_in_kernel=True,
         use_gate_in_kernel=True,
-        use_beta_sigmoid_in_kernel=True,
+        use_beta_sigmoid_in_kernel=fused_beta,
         allow_neg_eigval=False,
     )
     cache = flash_kda_fwd(
@@ -10278,7 +10281,10 @@ def test_backward_ignores_poisoned_akk_padding_npu(layout, grouped):
     values = _reference_forward_arguments(dict(values, layout=layout), lengths)
     values.pop("layout")
     clean_inverse = values["Akk"]
-    device_values = {name: tensor.npu() for name, tensor in values.items()}
+    device_values = {
+        name: None if tensor is None else tensor.npu()
+        for name, tensor in values.items()
+    }
     metadata = flash_kda_grad_metadata(
         **_metadata_arguments(
             device_values["q"], device_values["v"], layout, offsets.npu()
@@ -11148,7 +11154,7 @@ def _reference(weights, heads, cores):
         return sum(loads) * 10 >= max(loads) * cores * 9
 
     if (
-        balanced(modulo)
+        sum(modulo) * 100 >= max(modulo) * cores * 99
         or owners < cores
         or sum(modulo) * 10 < max(weights) * cores * 9
     ):
@@ -11163,7 +11169,7 @@ def _reference(weights, heads, cores):
         )
         queues[core].append(owner)
         loads[core] += weights[owner // heads]
-    if not balanced(loads):
+    if max(loads) >= max(modulo) or not balanced(loads):
         return modulo, modulo, ()
     offsets = [0]
     for queue in queues:
@@ -11189,6 +11195,7 @@ def test_metadata_schedule_matches_independent_reference(metadata_x86, cores):
         weights = [max((n + 63) // 64, 1) * ratio for n in lengths]
         expected = _reference(weights, heads, cores)
         plan = metadata.backward_schedule(table, heads, heads * ratio, cores)
+        assert max(plan.loads) <= max(plan.modulo_loads)
         assert (plan.modulo_loads, plan.loads, plan.words) == expected
         assert plan.strategy == (
             "persistent"
@@ -11214,6 +11221,16 @@ def test_metadata_preserves_ninety_percent_admission(metadata_x86, heads, expect
     plan = metadata.backward_schedule(table, heads, heads, 32)
     assert plan.strategy == expected
     assert not plan.words
+
+
+def test_owner_rebalance_improves_an_already_admitted_modulo_plan(metadata_x86):
+    """Keep 90% admission, while reducing the longest owner queue further."""
+    table = _table(metadata_x86, [767, 127, 191, 319], 96)
+    plan = metadata.backward_schedule(table, 96, 96, 28)
+    assert sum(plan.modulo_loads) >= 0.9 * 28 * max(plan.modulo_loads)
+    assert plan.strategy == "persistent" and plan.words
+    assert max(plan.modulo_loads) == 83 and max(plan.loads) == 76
+    assert sorted(plan.words[29:]) == list(range(4 * 96))
 
 
 def test_ragged_t8192_b32_n96_keeps_balanced_modulo(metadata_x86):
