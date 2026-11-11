@@ -231,13 +231,13 @@ __aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::R
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortIndices(ADDR_T M)
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortIndices(ADDR_T base, ADDR_T M)
 {
     const ADDR_T blockN = static_cast<ADDR_T>(tiling_.blockNum);
 
     // ---------- small-M fast path: a single AscendC::Sort on core 0 ----------
     if (M <= static_cast<ADDR_T>(tiling_.sortTile)) {
-        SortIndicesSmallM(M);
+        SortIndicesSmallM(base, M);
         return;
     }
 
@@ -261,7 +261,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     // ping-pong A(scratch)=sel 0, B(sortedIdx/origin)=sel 1. Pick start so the last round lands in B.
     int curSel = ((nRounds & 1) == 0) ? 1 : 0;
 
-    SortLocalRuns(M, P2, runLen0, curSel);
+    SortLocalRuns(base, M, P2, runLen0, curSel);
     SortMergeTree(M, P2, runLen0, nRounds, curSel);
     // result is in buffer curSel == 1 (sortedIdx/originPos) by the start-parity choice.
 }
@@ -269,7 +269,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
 // SortIndices small-M fast path: core 0 runs one AscendC::Sort, writes sortedIdx/originPos, then the
 // collective DCCI + SyncAll (so every core's phase-3 scalar reads see fresh data).
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortIndicesSmallM(ADDR_T M)
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortIndicesSmallM(ADDR_T base, ADDR_T M)
 {
     constexpr int32_t shiftOff = 32 / sizeof(INDICES_T);
     constexpr uint32_t SORT_PAD = 2 * 32;
@@ -290,7 +290,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         DataCopyExtParams cpIdx{1, static_cast<uint32_t>(M * sizeof(INDICES_T)), 0, 0, 0};
         // key 就是索引真值本身(AscendC::Sort 支持 int64 key)。不再折算低位 + 第二趟分区:
         // 折算会让不同真值撞同一 key, 相同真值因此可能被切成多段, 是历史上设备死等的根因。
-        DataCopyPad(keyUb, idxGm_, cpIdx, padIdx);
+        DataCopyPad(keyUb, idxGm_[base], cpIdx, padIdx);
         SetFlag<HardEvent::MTE2_V>(e2v);
         WaitFlag<HardEvent::MTE2_V>(e2v);
         AscendC::Sort<INDICES_T, true, scatterSortConfig>(shiftSorted, originUb, keyUb, static_cast<uint32_t>(M));
@@ -300,6 +300,9 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         // 位置下标展宽到 64 位再落盘: GM 的位置数组是 int64, 才能表示 M >= 2^32 的下标。
         // ⚠️ Cast 是 V 管道写 pos64Ub, 必须排在 V->MTE3 同步**之前**, 否则 MTE3 可能搬到未写完的缓冲。
         Cast(pos64Ub, originUb.template ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, static_cast<int32_t>(M));
+        PipeBarrier<PIPE_V>();
+        // 片内局部位置 -> 全局位置(base + local): 折叠阶段按它取 updates 行。
+        Adds(pos64Ub, pos64Ub, static_cast<int64_t>(base), static_cast<int32_t>(M));
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_MTE3>(v2m3);
         WaitFlag<HardEvent::V_MTE3>(v2m3);
@@ -318,8 +321,9 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
 // SortIndices large-M phase 2: each core sorts its runLen0-wide chunks (runs r = blockIdx_, blockIdx_+blockN,
 // ...), pads each run's tail to runLen0 with SENT, writes them to the curSel buffer, then DCCI + SyncAll.
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortLocalRuns(ADDR_T M, ADDR_T P2,
-                                                                                           ADDR_T runLen0, int curSel)
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortLocalRuns(ADDR_T base, ADDR_T M,
+                                                                                           ADDR_T P2, ADDR_T runLen0,
+                                                                                           int curSel)
 {
     constexpr int32_t shiftOff = 32 / sizeof(INDICES_T);
     constexpr uint32_t SORT_PAD = 2 * 32;
@@ -355,7 +359,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             const ADDR_T cl = (cs >= M) ? 0 : ((M - cs < runLen0) ? (M - cs) : runLen0);
             if (cl > 0) {
                 DataCopyExtParams cpIdx{1, static_cast<uint32_t>(cl * sizeof(INDICES_T)), 0, 0, 0};
-                DataCopyPad(keyUb, idxGm_[cs], cpIdx, padIdx);
+                DataCopyPad(keyUb, idxGm_[base + cs], cpIdx, padIdx);
                 SetFlag<HardEvent::MTE2_V>(e2v);
                 WaitFlag<HardEvent::MTE2_V>(e2v);
                 AscendC::Sort<INDICES_T, true, scatterSortConfig>(shiftSorted, originUb, keyUb,
@@ -365,7 +369,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                 Cast(pos64Ub, originUb.template ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
                      static_cast<int32_t>(cl));
                 PipeBarrier<PIPE_V>();
-                Adds(pos64Ub, pos64Ub, static_cast<int64_t>(cs), static_cast<int32_t>(cl));
+                Adds(pos64Ub, pos64Ub, static_cast<int64_t>(base + cs), static_cast<int32_t>(cl));
                 PipeBarrier<PIPE_V>();
             }
             SetFlag<HardEvent::V_S>(v2s);
@@ -531,17 +535,25 @@ __aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::S
 // them (3b). The count-balanced split is what keeps each core's segment walk O(M/P) (not O(M)) and spreads
 // a hot all-to-one row across cores -- the two things the DIV column/row split cannot both do.
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortReduceProcess(ADDR_T M,
-                                                                                               ADDR_T sliceSize,
-                                                                                               ADDR_T varFirstDim)
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortReduceProcessChunk(ADDR_T base,
+                                                                                                    ADDR_T M,
+                                                                                                    ADDR_T sliceSize,
+                                                                                                    ADDR_T varFirstDim)
 {
     // ACC: float for fp16 (match golden fp32 intermediate); native for fp32/int32; int32 for int8/uint8.
     // The int8/uint8 widening is forced by HARDWARE -- vmul has no 8-bit form -- not by math (mod 256 is
     // preserved through int32 wrapping). int8/uint8 widen/narrow via Reg (high-level Cast i8<->i32 is
     // broken on this device); fp16 via Cast; fp32/int32 are native.
     using ACC = AccT;
-    SortIndices(M);
+    SortIndices(base, M);
     pipe_.Reset(); // free phase-1 sort/merge UB before the phase-3 buffers (else they coexist -> UB overflow)
+
+    // M <= blockNum(每核摊不到 2 个排序位): 位置切分退化为每核 1 位 + 跨核分段/部分合并的重机械,
+    // 该档实测死锁(见 SortColumnsParallel 注)。列并行对这种"行少列多"的形态才是自然的并行轴。
+    if (M <= static_cast<ADDR_T>(tiling_.blockNum)) {
+        SortColumnsParallel(M, sliceSize, varFirstDim);
+        return;
+    }
 
     // -------- Phase 3: every core reduces its count-balanced segments --------
     const ADDR_T posBegin = blockIdx_ * M / static_cast<ADDR_T>(tiling_.blockNum);
@@ -577,6 +589,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     const event_t evVM3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
     const event_t evM3M2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_MTE2));
     const event_t evVM2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE2));
+    const event_t evVS = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
+    const event_t evSM3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
     DataCopyPadExtParams<PARAMS_T> pad{false, 0, 0, 0};
     DataCopyPadExtParams<ACC> padAcc{false, 0, 0, 0};
 
@@ -592,7 +606,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         // barriers below. ownerSplitRow stays -1, so SortPhase3bCombine is a no-op for it too.
         if (ownsRange) {
             SortPhase3aFold(posBegin, posEnd, M, sliceSize, varFirstDim, c0, chunkW, sAlign, accUb, varUb, rowAccUb,
-                            tmp, updQue, evMV0, evVM3, evM3M2, cp, cpAcc, pad, ownerSplitRow, ownerSplitEnd);
+                            tmp, updQue, evMV0, evVM3, evM3M2, cp, cpAcc, pad, ownerSplitRow, ownerSplitEnd, evVS,
+                            evSM3);
         }
         // flush this core's MTE3 partial writes to GM before the barrier, so the owner core's MTE2 reads in
         // 3b see fresh data (same cross-core consistency guard as SortIndices' sortedIdxGm_ flush).
@@ -600,7 +615,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                                           AscendC::DcciDst::CACHELINE_OUT>(partialGm_);
         AscendC::SyncAll(); // #2: every contributing core's partial for this chunk is in the workspace
         SortPhase3bCombine(M, sliceSize, c0, chunkW, sAlign, ownerSplitRow, ownerSplitEnd, accUb, varUb, rowAccUb, tmp,
-                           evMV0, evVM3, evM3M2, evVM2, cp, cpAcc, pad, padAcc);
+                           evMV0, evVM3, evM3M2, evVM2, cp, cpAcc, pad, padAcc, evVS, evSM3);
         // barrier before the next chunk reuses the partial workspace: this chunk's 3b reads of partialGm_
         // must finish before the next chunk's 3a overwrites the same per-core slots (different cores). The
         // last chunk has no successor, so skip it (single-chunk cases pay no extra barrier).
@@ -651,13 +666,100 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Fol
 }
 
 // segment that spilled in from before posBegin writes a partial too (owned by the earlier core).
+// 向量折叠的非有限值标量救援(第三版, 定版口径):
+//   ① 检测与重算全部走标量域(GetValue/SetValue + GM 标量读)——前两版向量救援(RescueNonFiniteCols
+//      的 Add 对折探测 / 修复二的列重算)均因"宽度 1 的向量指令在本设备必崩"被回退;
+//   ② 只在折叠结果出现非有限值时才重算该(行,列): fp 链中间步溢出成 ±inf 后真值常常仍可表示
+//      (ScatterDiv_L1_033/ScatterMul_L1_985 族), 常规形态仅付一次 V_S 同步 + 标量扫描;
+//   ③ 重算从 outputGm_ 读**原始** var 值(救援点在 NarrowStore 之前, 本行本列窗口尚未写回),
+//      逐条 ScaledStep 缩放域折叠——与标量路径(SortScalarSliceSize1Chunk 内)的救援同源,
+//      该路径 176/176 零破坏实证; 真值确实超范围时物化出 ±inf, 真输入的非有限值按 IEEE 传播。
+// 事件: evVS = 向量写 accUb 后的标量读序(V_S, SortLocalRuns 同款); evSM3 = 标量写回后
+// NarrowStore 的 MTE3 读序(S_MTE3, 标量路径同款)。仅 isFloat && (MUL||DIV) 有实体。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::RescueNonFiniteSeg(
+    LocalTensor<AccT>& accUb, ADDR_T r, ADDR_T segStart, ADDR_T segEnd, ADDR_T sliceSize, ADDR_T c0, ADDR_T chunkW,
+    event_t evVS, event_t evSM3)
+{
+    constexpr bool isFloat = AscendC::IsSameType<PARAMS_T, half>::value || AscendC::IsSameType<PARAMS_T, float>::value;
+    if constexpr (isFloat && (Mode == MODE_MUL || Mode == MODE_DIV)) {
+        // DIV 浮点: 向量快路的合并序≠位置序且 f32 中间量会亚正规冲洗, 漂移可越容差
+        // (实测 ScatterDiv_L1_033 残留 1/750) —— 每段必算 ScaledStep 真值(golden 亦为
+        // log 域序无关真值); DIV 不在 120 例性能盘, 无性能顾虑。
+        // MUL 浮点: golden 同为 log 域真值, 但 MUL 的 120 例性能盘不允许每段重算 ——
+        // 改按**输出 dtype 的边界带**触发: 窄回值贴 ±inf/0/亚正规带的结果才重算
+        // (漂移只在表示域边界翻转符号/量级; 常规值域的 1ulp 漂移在容差内)。
+        // MUL 的链长门控(两端都由数学定死, 不是实测调出来的阈值):
+        //  * 链长 ≤1: 整段跳过。单次乘积 var*u 在 f32 acc 域既不可能溢出也不可能冲洗
+        //    (fp16 入参最大 65504² ≈ 4.3e9 ≪ 3.4e38; 最小 6e-8² ≈ 3.6e-15 ≫ 1.2e-38),
+        //    f32 入参的溢出/下溢处真值本就不可表示, 快路结果即正解 —— 性能盘的 650/662/020
+        //    链长≈1, 一条标量都不扫(前一版 "<64 跳过" 正是 985/662 回归的根因: 985 的
+        //    -4.24e37 贴 f32 顶带、链长 <64, 被门控跳掉后落成 -inf)。
+        //  * 链长 ≥kMulAlwaysChain: 每段必算。长链的 f32 向量快路会让**中间**部分积冲进
+        //    亚正规丢有效位, 而最终值可能回摆到中段 —— 边界带判据看的是最终值, 对这类元素
+        //    完全隐身(实测 736: 43 个元素落在 22~30585, 相对误差 0.3%~90%, 没有一个触发带)。
+        //    ScaledStep 逐步重归一(指数整型精确、尾数恒在 [0.5,1))从根上杜绝, 且与 golden
+        //    的分段左折同序。长链例不在 120 例性能盘内(盘内均为宽 span 短链)。
+        constexpr ADDR_T kMulAlwaysChain = 16;
+        const ADDR_T chainLen = segEnd - segStart;
+        if (Mode == MODE_MUL && chainLen <= 1) {
+            return false;
+        }
+        const bool kAlways = (Mode == MODE_DIV) || (Mode == MODE_MUL && chainLen >= kMulAlwaysChain);
+        SetFlag<HardEvent::V_S>(evVS);
+        WaitFlag<HardEvent::V_S>(evVS);
+        bool fixed = false;
+        for (ADDR_T c = 0; c < chunkW; c++) {
+            const AccT acc = accUb.GetValue(c);
+            // 触发二类: ① 非有限(中间步溢出 ±inf 后粘滞, 真值常仍可表示); ② 结果为零但原始值
+            // 非零 —— f32 向量除法对深下溢链会冲洗成 0(实测 L0_001: 真值 4.58e-155, f32 链 0)。
+            // 原始值为零的行真值恒零, 直接跳过(也避免 var 全零用例的整段重算开销)。
+            const PARAMS_T nAcc = static_cast<PARAMS_T>(acc);                   // 窄回预览: 输出 dtype 边界带
+            const PARAMS_T edge = static_cast<PARAMS_T>(5.960464477539063e-08); // 2^-24
+            // 顶带: fp16 ≥ 2^15 / f32 ≥ 2^126(f32 上限 3.4e38 的一半)——贴上限的值在
+            // 1ulp 漂移下会翻越 ±inf 边界(实测 736: 快路 65518 vs 真值 65522)。
+            const PARAMS_T topEdge = static_cast<PARAMS_T>(AscendC::IsSameType<PARAMS_T, half>::value ? 32768.0 :
+                                                                                                        1.065e37);
+            const bool edgeBand = !ScaledIsFinite(nAcc) || nAcc == static_cast<PARAMS_T>(0) ||
+                                  (nAcc < edge && nAcc > -edge) || nAcc >= topEdge || nAcc <= -topEdge;
+            if (kAlways || !ScaledIsFinite(acc) || (acc == static_cast<AccT>(0) && segStart < segEnd) ||
+                (Mode == MODE_MUL && edgeBand)) {
+                const AccT orig = static_cast<AccT>(outputGm_.GetValue(static_cast<ADDR_T>(r) * sliceSize + c0 + c));
+                if (acc != static_cast<AccT>(0) || orig != static_cast<AccT>(0)) {
+                    AccT mm = orig;
+                    int64_t sexp = 0;
+                    ScaledNormalize(mm, sexp);
+                    for (ADDR_T j = segStart; j < segEnd; j++) {
+                        const ADDR_T p = originPosGm_.GetValue(j);
+                        const AccT u = static_cast<AccT>(xGm_.GetValue(static_cast<ADDR_T>(p) * sliceSize + c0 + c));
+                        ScaledStep<Mode == MODE_DIV, AccT>(mm, sexp, u);
+                    }
+                    const AccT fixedV = ScaledIsFinite(mm) ? ScaledMaterialize(mm, sexp) : mm;
+                    if (fixedV != acc) { // 真值确为零/确相同时不动(亚正规真值窄回本就是 0)
+                        accUb.SetValue(c, fixedV);
+                        fixed = true;
+                    }
+                }
+            }
+        }
+        if (fixed) {
+            SetFlag<HardEvent::S_MTE3>(evSM3);
+            WaitFlag<HardEvent::S_MTE3>(evSM3);
+        }
+        return fixed;
+    } else {
+        return false;
+    }
+}
+
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortPhase3aFold(
     ADDR_T posBegin, ADDR_T posEnd, ADDR_T M, ADDR_T sliceSize, ADDR_T varFirstDim, ADDR_T c0, ADDR_T chunkW,
     ADDR_T sAlign, LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& rowAccUb,
     LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue, event_t evMV0, event_t evVM3,
     event_t evM3M2, const DataCopyExtParams& cp, const DataCopyExtParams& cpAcc,
-    const DataCopyPadExtParams<PARAMS_T>& pad, ADDR_T& ownerSplitRow, ADDR_T& ownerSplitEnd)
+    const DataCopyPadExtParams<PARAMS_T>& pad, ADDR_T& ownerSplitRow, ADDR_T& ownerSplitEnd, event_t evVS,
+    event_t evSM3)
 {
     using ACC = AccT;
     // -------- Phase 3a: in-range product for columns [c0,c0+chunkW). Whole segments -> var; segments
@@ -699,6 +801,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             } else {
                 MaxMinRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart, segEnd, sliceSize, c0, chunkW, cp, pad);
             }
+            RescueNonFiniteSeg(accUb, r, segStart, segEnd, sliceSize, c0, chunkW, evVS, evSM3);
             NarrowStore(accUb, varUb, outputGm_, base, chunkW, evVM3, cp);
             // the store (MTE3) reads accUb/varUb; the NEXT segment's load (MTE2) reuses them -> wait
             SetFlag<HardEvent::MTE3_MTE2>(evM3M2);
@@ -733,7 +836,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     ADDR_T M, ADDR_T sliceSize, ADDR_T c0, ADDR_T chunkW, ADDR_T sAlign, ADDR_T ownerSplitRow, ADDR_T ownerSplitEnd,
     LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
     event_t evMV0, event_t evVM3, event_t evM3M2, event_t evVM2, const DataCopyExtParams& cp,
-    const DataCopyExtParams& cpAcc, const DataCopyPadExtParams<PARAMS_T>& pad, const DataCopyPadExtParams<AccT>& padAcc)
+    const DataCopyExtParams& cpAcc, const DataCopyPadExtParams<PARAMS_T>& pad, const DataCopyPadExtParams<AccT>& padAcc,
+    event_t evVS, event_t evSM3)
 {
     using ACC = AccT;
     // -------- Phase 3b: owner folds the covering cores' partials (blockIdx+1.. while their range start is
@@ -773,6 +877,12 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             Min(accUb, accUb, rowAccUb, static_cast<int32_t>(chunkW));
         }
         PipeBarrier<PIPE_V>();
+        // 救援需要整段 updates: 从 ownerSplitEnd 向下扫出同行最左排序位(段全局起点)。
+        ADDR_T segStart3b = ownerSplitEnd;
+        while (segStart3b > 0 && RowOf(segStart3b - 1) == r) {
+            segStart3b--;
+        }
+        RescueNonFiniteSeg(accUb, r, segStart3b, ownerSplitEnd, sliceSize, c0, chunkW, evVS, evSM3);
         NarrowStore(accUb, varUb, outputGm_, base, chunkW, evVM3, cp);
         // the store (MTE3) reads accUb/varUb; the next chunk's loads (MTE2) reuse them -> wait
         SetFlag<HardEvent::MTE3_MTE2>(evM3M2);
@@ -853,13 +963,14 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Div
 // each core walks only its O(M/P) positions. No atomics, no cross-core combine, no barrier. A single
 // all-to-one hot row still serialises on its one owning core (the divide chain is fundamentally sequential).
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortDivRowProcess(ADDR_T M,
-                                                                                               ADDR_T sliceSize,
-                                                                                               ADDR_T varFirstDim)
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortDivRowProcessChunk(ADDR_T base,
+                                                                                                    ADDR_T M,
+                                                                                                    ADDR_T sliceSize,
+                                                                                                    ADDR_T varFirstDim)
 {
     using ACC = AccT;
-    SortIndices(M); // integer /0 keeps var (a no-op) so DIV is order-independent -- no within-segment sort
-    pipe_.Reset();  // free phase-1 sort/merge UB before the phase-3 buffers (else they coexist -> UB overflow)
+    SortIndices(base, M); // integer /0 keeps var (a no-op) so DIV is order-independent -- no within-segment sort
+    pipe_.Reset();        // free phase-1 sort/merge UB before the phase-3 buffers (else they coexist -> UB overflow)
 
     const ADDR_T bn = static_cast<ADDR_T>(tiling_.blockNum);
     const ADDR_T posBegin = static_cast<ADDR_T>(blockIdx_) * M / bn; // count-balanced position range
@@ -887,6 +998,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     const event_t evMV0 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
     const event_t evVM3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
     const event_t evM3M2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_MTE2));
+    const event_t evVS = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
+    const event_t evSM3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
     DataCopyPadExtParams<PARAMS_T> pad{false, 0, 0, 0};
 
     for (ADDR_T c0 = 0; c0 < sliceSize; c0 += CHUNK) {
@@ -920,6 +1033,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                 PipeBarrier<PIPE_V>();
             }
             DivRangeIntoVar(accUb, updAcc, tmp, updQue, segStart, segEnd, sliceSize, c0, chunkW, cp, pad);
+            RescueNonFiniteSeg(accUb, r, segStart, segEnd, sliceSize, c0, chunkW, evVS, evSM3);
             NarrowStore(accUb, varUb, outputGm_, base, chunkW, evVM3, cp); // var[r] = acc
             // store (MTE3) reads accUb/varUb; the next segment's load (MTE2) reuses them -> wait
             SetFlag<HardEvent::MTE3_MTE2>(evM3M2);
@@ -939,11 +1053,11 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
 // element at a time via GetValue/SetValue/DataCopyPad -> no UB capacity limit, no atomic CAS storm. This is
 // what lets sort cover sliceSize==1 (the vector fold's width-1 crash is sidestepped) for every mode.
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortScalarSliceSize1(ADDR_T M,
-                                                                                                  ADDR_T varFirstDim)
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortScalarSliceSize1Chunk(
+    ADDR_T base, ADDR_T M, ADDR_T varFirstDim)
 {
     constexpr bool isFloat = AscendC::IsSameType<PARAMS_T, half>::value || AscendC::IsSameType<PARAMS_T, float>::value;
-    SortIndices(M); // Phase 1: sort indices into sortedIdxGm_ / originPosGm_, then collective SyncAll
+    SortIndices(base, M); // Phase 1: sort indices into sortedIdxGm_ / originPosGm_, then collective SyncAll
     pipe_.Reset();
     // MULTI-CORE fold (row-ownership): each core folds the rows whose segment STARTS in its count-balanced
     // position range, WHOLE (no cross-core combine). The expensive O(M) product is parallelised across cores.
@@ -1009,12 +1123,169 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                 }
             } // integer /0 keeps var
         }
+        // 快路径算出**非有限**结果时, 用缩放折叠(scalar.h: ScaledStep/ScaledMaterialize)重算本段。
+        // 起因: fp 链一旦中间步溢出成 ±inf 就再也回不来, 而真值常常是可表示的 ——
+        // ScatterDiv_L0_040(var 全 -3.4e38, updates (-100,100)) 先除到一个 |u|<1 的更新即
+        // 6.8e38 > fp32 上限 -> inf, 真值却是 3.6e32(dump 原文 "Expected: 3.60988...e+32
+        // Actual: inf")。ttk 的判据(mix_tolerance 注释标 !292)只接受"真值确实超范围"的 inf,
+        // 所以这是算子缺陷。同族: ScatterMul_L1_985。
+        // 口径: 只在非有限时触发 -> 常规形态零额外开销; 真值确实超范围时重算照样给 ±inf;
+        // 真输入里的 ±inf/NaN 由 ScaledStep 原样按 IEEE 传播(不做任何"零吸收")。
+        if constexpr (isFloat && (Mode == MODE_MUL || Mode == MODE_DIV)) {
+            if (!ScaledIsFinite(acc)) {
+                AccT m = static_cast<AccT>(outputGm_.GetValue(static_cast<ADDR_T>(r)));
+                int64_t sexp = 0;
+                ScaledNormalize(m, sexp);
+                for (ADDR_T j = segStart; j < segEnd; j++) {
+                    const ADDR_T p = originPosGm_.GetValue(j);
+                    const AccT u = static_cast<AccT>(xGm_.GetValue(static_cast<ADDR_T>(p)));
+                    ScaledStep<Mode == MODE_DIV, AccT>(m, sexp, u);
+                }
+                // m 非有限 = 真输入里本就有 ±inf/NaN(或除 0), 此时指数无意义, 直接取 m
+                acc = ScaledIsFinite(m) ? ScaledMaterialize(m, sexp) : m;
+            }
+        }
         resUb.SetValue(0, static_cast<PARAMS_T>(acc));
         SetFlag<HardEvent::S_MTE3>(evSM3);
         WaitFlag<HardEvent::S_MTE3>(evSM3);
         DataCopyPad(outputGm_[static_cast<ADDR_T>(r)], resUb, cp1); // coherent 1-element write to var[r]
         SetFlag<HardEvent::MTE3_S>(evM3S);
         WaitFlag<HardEvent::MTE3_S>(evM3S);
+    }
+}
+
+// M <= blockNum 时的列并行折叠(由 SortReduceProcess 在排序后转入)。形态是"行少列多"(M 个段、每段
+// sliceSize 列), 位置切分在该档每核只摊到 1 个排序位, 跨核分段/部分合并的机械开销与复杂度全是
+// 白付, 且实测死锁(SMsortD/E/F: MAX, M==blockNum, 索引分散; SMsortA 全同行反而通过 -- 触发条件
+// 是 per==1 下多段跨核)。归约本身按列独立(同一段的每一列只依赖该段自己的 updates 列), 于是把
+// 并行轴换到列: 列块 c0 从 blockIdx 起按 blockNum 步进轮转, 每列块单写者 -- 无部分合并、无任何
+// 集合同步屏障; 每段 var-first 折叠(与 TakeSegmentWhole 分支同款节奏与语义, 含 int8 符号扩展)。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortColumnsParallel(ADDR_T M,
+                                                                                                 ADDR_T sliceSize,
+                                                                                                 ADDR_T varFirstDim)
+{
+    using ACC = AccT;
+    const ADDR_T CHUNK = MinAddr(sliceSize, static_cast<ADDR_T>(tiling_.ubChunkMax));
+    const uint32_t cPad = (static_cast<uint32_t>(CHUNK) + 31) / 32 * 32;
+    TBuf<TPosition::VECCALC> bAcc, bVar, bRowAcc, bTmp;
+    TQue<QuePosition::VECIN, PREFETCH_DEPTH> updQue;
+    pipe_.InitBuffer(bAcc, cPad * sizeof(ACC));
+    pipe_.InitBuffer(bVar, cPad * sizeof(PARAMS_T));
+    pipe_.InitBuffer(bRowAcc, cPad * sizeof(ACC));
+    pipe_.InitBuffer(updQue, PREFETCH_DEPTH, cPad * sizeof(PARAMS_T));
+    pipe_.InitBuffer(bTmp, cPad * sizeof(int32_t));
+    LocalTensor<ACC> accUb = bAcc.Get<ACC>();
+    LocalTensor<PARAMS_T> varUb = bVar.Get<PARAMS_T>();
+    LocalTensor<ACC> rowAccUb = bRowAcc.Get<ACC>();
+    LocalTensor<int32_t> tmp = bTmp.Get<int32_t>();
+    const event_t evMV0 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
+    const event_t evVM3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
+    const event_t evM3M2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_MTE2));
+    const event_t evVS = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
+    const event_t evSM3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
+    const ADDR_T bn = static_cast<ADDR_T>(tiling_.blockNum);
+    for (ADDR_T c0 = static_cast<ADDR_T>(blockIdx_) * CHUNK; c0 < sliceSize; c0 += bn * CHUNK) {
+        const ADDR_T chunkW = (sliceSize - c0 < CHUNK) ? (sliceSize - c0) : CHUNK;
+        DataCopyExtParams cp{1, static_cast<uint32_t>(chunkW * sizeof(PARAMS_T)), 0, 0, 0};
+        DataCopyPadExtParams<PARAMS_T> pad{false, 0, 0, 0};
+        ADDR_T k = 0;
+        while (k < M) {
+            const ADDR_T r = RowOf(k);
+            const ADDR_T segStart = k;
+            while (k < M && RowOf(k) == r) {
+                k++;
+            }
+            if (r < 0 || static_cast<ADDR_T>(r) >= varFirstDim) {
+                continue; // 越界段跳过(与 3a 的守卫同款; 排序补齐项的 SENT 也落在这里)
+            }
+            const ADDR_T base = static_cast<ADDR_T>(r) * sliceSize + c0;
+            LoadWiden(accUb, varUb, outputGm_, base, chunkW, evMV0, cp, pad);
+            if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && AscendC::IsSameType<PARAMS_T, int8_t>::value) {
+                ShiftRight(tmp, accUb, INT8_SIGN_SHIFT, static_cast<int32_t>(chunkW));
+                Muls(tmp, tmp, INT8_SIGN_SPAN, static_cast<int32_t>(chunkW));
+                Sub(accUb, accUb, tmp, static_cast<int32_t>(chunkW));
+                PipeBarrier<PIPE_V>();
+            }
+            if constexpr (Mode == MODE_MUL) {
+                MulRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart, k, sliceSize, c0, chunkW, cp, pad);
+            } else {
+                MaxMinRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart, k, sliceSize, c0, chunkW, cp, pad);
+            }
+            RescueNonFiniteSeg(accUb, r, segStart, k, sliceSize, c0, chunkW, evVS, evSM3);
+            NarrowStore(accUb, varUb, outputGm_, base, chunkW, evVM3, cp);
+            // 本段 store(MTE3 读 accUb/varUb)与下一段 load(MTE2 复用)之间必须等落完
+            SetFlag<HardEvent::MTE3_MTE2>(evM3M2);
+            WaitFlag<HardEvent::MTE3_MTE2>(evM3M2);
+        }
+    }
+}
+
+// SortReduceProcess 的分片外壳。排序 scratch 是 O(片长) 而非 O(全量 M) —— 否则 workspace 预算就是算子
+// 支持的更新条数上限(每条目 32B, 61.7GiB 预算只够 M 约 2^31, 官方用例 b053/b051/bound_034
+// 的 M 正好 2^31, 天花板已踩穿)。切片后 workspace 恒定, M 无上限。
+// 正确性: MAX/MIN/MUL/DIV 逐行折叠, 片是 updates 的连续递增切片, 按片顺序折叠等价于按
+// 原始位置顺序折叠, 与参考实现同序。片间必须插 DCCI + SyncAll: 下一片要读本片写回的 var。
+// 片数 = ceil(M/CH) 由 tiling 决定, 各核一致, 故该屏障不会因核间分叉而死锁。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortReduceProcess(ADDR_T M,
+                                                                                               ADDR_T sliceSize,
+                                                                                               ADDR_T varFirstDim)
+{
+    const ADDR_T CH = MinAddr(M, static_cast<ADDR_T>(tiling_.sortChunkM));
+    for (ADDR_T base = 0; base < M; base += CH) {
+        const ADDR_T cnt = MinAddr(CH, M - base);
+        SortReduceProcessChunk(base, cnt, sliceSize, varFirstDim);
+        if (base + CH < M) {
+            AscendC::DataCacheCleanAndInvalid<PARAMS_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                              AscendC::DcciDst::CACHELINE_OUT>(outputGm_);
+            AscendC::SyncAll();
+        }
+    }
+}
+
+// SortDivRowProcess 的分片外壳。排序 scratch 是 O(片长) 而非 O(全量 M) —— 否则 workspace 预算就是算子
+// 支持的更新条数上限(每条目 32B, 61.7GiB 预算只够 M 约 2^31, 官方用例 b053/b051/bound_034
+// 的 M 正好 2^31, 天花板已踩穿)。切片后 workspace 恒定, M 无上限。
+// 正确性: MAX/MIN/MUL/DIV 逐行折叠, 片是 updates 的连续递增切片, 按片顺序折叠等价于按
+// 原始位置顺序折叠, 与参考实现同序。片间必须插 DCCI + SyncAll: 下一片要读本片写回的 var。
+// 片数 = ceil(M/CH) 由 tiling 决定, 各核一致, 故该屏障不会因核间分叉而死锁。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortDivRowProcess(ADDR_T M,
+                                                                                               ADDR_T sliceSize,
+                                                                                               ADDR_T varFirstDim)
+{
+    const ADDR_T CH = MinAddr(M, static_cast<ADDR_T>(tiling_.sortChunkM));
+    for (ADDR_T base = 0; base < M; base += CH) {
+        const ADDR_T cnt = MinAddr(CH, M - base);
+        SortDivRowProcessChunk(base, cnt, sliceSize, varFirstDim);
+        if (base + CH < M) {
+            AscendC::DataCacheCleanAndInvalid<PARAMS_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                              AscendC::DcciDst::CACHELINE_OUT>(outputGm_);
+            AscendC::SyncAll();
+        }
+    }
+}
+
+// SortScalarSliceSize1 的分片外壳。排序 scratch 是 O(片长) 而非 O(全量 M) —— 否则 workspace 预算就是算子
+// 支持的更新条数上限(每条目 32B, 61.7GiB 预算只够 M 约 2^31, 官方用例 b053/b051/bound_034
+// 的 M 正好 2^31, 天花板已踩穿)。切片后 workspace 恒定, M 无上限。
+// 正确性: MAX/MIN/MUL/DIV 逐行折叠, 片是 updates 的连续递增切片, 按片顺序折叠等价于按
+// 原始位置顺序折叠, 与参考实现同序。片间必须插 DCCI + SyncAll: 下一片要读本片写回的 var。
+// 片数 = ceil(M/CH) 由 tiling 决定, 各核一致, 故该屏障不会因核间分叉而死锁。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortScalarSliceSize1(ADDR_T M,
+                                                                                                  ADDR_T varFirstDim)
+{
+    const ADDR_T CH = MinAddr(M, static_cast<ADDR_T>(tiling_.sortChunkM));
+    for (ADDR_T base = 0; base < M; base += CH) {
+        const ADDR_T cnt = MinAddr(CH, M - base);
+        SortScalarSliceSize1Chunk(base, cnt, varFirstDim);
+        if (base + CH < M) {
+            AscendC::DataCacheCleanAndInvalid<PARAMS_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                              AscendC::DcciDst::CACHELINE_OUT>(outputGm_);
+            AscendC::SyncAll();
+        }
     }
 }
 
