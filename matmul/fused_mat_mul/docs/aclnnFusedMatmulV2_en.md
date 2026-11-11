@@ -251,6 +251,7 @@ aclnnStatus aclnnFusedMatmulV2(
 
   <!-- npu="950" id7 -->
   - <term>Ascend 950PR&950DT products</term>:
+    - cubeMathType=0 (KEEP_DTYPE): supported for FLOAT16 and BFLOAT16; not supported for FLOAT32, which requires 3 (USE_HF32);
     - cubeMathType=1: This option is not supported when the input data type is FLOAT32; no processing is performed when the input is of other data types;
     - cubeMathType=2: This option is not supported when the input data type is BFLOAT16.
     - cubeMathType=3: When the input data type is FLOAT32, it will be converted to HFLOAT32 for computation. This option is not supported when the input is of other data types.
@@ -258,6 +259,10 @@ aclnnStatus aclnnFusedMatmulV2(
       - fusedOpType is "add" or "mul";
       - x1 and x2 must have the same number of dimensions, both 2D or both 3D;
       - x1, x2, and x3 must have the same data type, all BFLOAT16 or all FLOAT16.
+    - When alphaOptional or betaOptional is not 1 (scale_add scenario):
+      - cubeMathType=4 (USE_FP32_ADD) is not supported;
+      - cubeMathType=0 (KEEP_DTYPE) is supported only for FLOAT16 and BFLOAT16; it is not supported when the output is FLOAT32, which requires 3 (USE_HF32);
+      - cubeMathType 1, 2, and 3 remain subject to the dtype restrictions above.
 
   <!-- end id7 -->
 
@@ -374,7 +379,7 @@ aclnnStatus aclnnFusedMatmulV2(
 - When fusedOpType is "add" or "mul", in the BMM (3-dimensional) use case, x1, x2, and y support 3 dimensions. x3 supports 2-3 dimensions. A 2-dimensional x3 can be broadcast as a matrix for a 3-dimensional output. For a 3-dimensional x3, its batch axis must be the same as that of y or be 1.
 - When fusedOpType is "16cast32", the data type of the output y must be FLOAT32.
 - If x1 or x2 is an empty tensor, the values "", "relu", "gelu_erf", "gelu_tanh", "add", and "mul" of fusedOpType are supported, but the value "16cast32" is not supported.
-- In aclnnFusedMatmulV2, if alphaOptional or betaOptional is not 1, only the 3-dimensional "add" use case where B, M, N, and K are all greater than 0 is supported. This use case does not support bias, transposition, or batch axis broadcasting. The data types of x1, x2, x3, and y must all be FLOAT16 or BFLOAT16.
+- In aclnnFusedMatmulV2, if alphaOptional or betaOptional is not 1, only the 3-dimensional "add" use case where B, M, N, and K are all greater than 0 is supported. This use case does not support bias, transposition, or batch axis broadcasting. The data types of x1, x2, x3, and y must all be FLOAT16, BFLOAT16 or FLOAT32 (FLOAT32 requires cubeMathType=3 and runs in HF32 mode); cubeMathType 0 (KEEP_DTYPE) and 4 (USE_FP32_ADD) are not supported, only 1, 2, and 3 are supported.
 
 ## Example
 
