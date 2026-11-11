@@ -15,7 +15,7 @@
 namespace {
 // 对照 canndev 老定义断言 op_def 注册内容（aic-ascend950-ops-info.ini 原条目：
 // x/offset int8 HWCN 必选输入，y int8 HWCN 输出，dst_type 可选默认 2/DT_INT8；
-// int4 为照搬 canndev REG_OP 的输出扩展）
+// y 仅 int8，与 canndev 实际发布的 ini 条目严格一致）
 class AscendWeightQuantDefTest : public testing::Test {
 protected:
     ops::AscendWeightQuant def{"AscendWeightQuant"};
@@ -69,7 +69,7 @@ TEST_F(AscendWeightQuantDefTest, RegistersOutputWithDtypeCombinations)
     auto& dtypes = outputs[0].GetDataTypes();
     ASSERT_EQ(dtypes.size(), 2U);
     EXPECT_EQ(dtypes[0], ge::DT_INT8);
-    EXPECT_EQ(dtypes[1], ge::DT_INT4);
+    EXPECT_EQ(dtypes[1], ge::DT_INT8);
     auto& formats = outputs[0].GetFormats();
     ASSERT_EQ(formats.size(), 2U);
     EXPECT_EQ(formats[0], ge::FORMAT_HWCN);
