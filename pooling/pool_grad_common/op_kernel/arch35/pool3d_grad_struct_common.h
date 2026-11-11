@@ -24,26 +24,33 @@ namespace Pool3DGradNameSpace {
 
 ASCENDC_TPL_ARGS_DECL(MaxPool3DGrad, ASCENDC_TPL_DTYPE_DECL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
                       ASCENDC_TPL_BOOL_DECL(IS_SIMT, 0, 1), ASCENDC_TPL_BOOL_DECL(IS_CHANNEL_LAST, 0, 1),
-                      ASCENDC_TPL_BOOL_DECL(IS_CHECK_RANGE, 0, 1), ASCENDC_TPL_BOOL_DECL(USE_INT64_INDEX, 0, 1));
+                      ASCENDC_TPL_BOOL_DECL(IS_CHECK_RANGE, 0, 1), ASCENDC_TPL_BOOL_DECL(USE_INT64_INDEX, 0, 1),
+                      ASCENDC_TPL_BOOL_DECL(IS_KSIZE_ONE, 0, 1));
 
 ASCENDC_TPL_SEL(
+    // ksize_one -> MaxPool3DGradKsizeOneTilingData (kernel=1, NCDHW, not use idxDtype/isCheckRange/useINT64Index)
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+                         ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32), ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0),
+                         ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0), ASCENDC_TPL_BOOL_SEL(IS_CHECK_RANGE, 0),
+                         ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0), ASCENDC_TPL_BOOL_SEL(IS_KSIZE_ONE, 1),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(MaxPool3DGradKsizeOneTilingData)),
     // NCDHW non-SIMT -> Pool3DGradNCDHWTilingData (idxDtype INT32, isCheckRange 0/1, useINT64Index 0)
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32), ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0), ASCENDC_TPL_BOOL_SEL(IS_CHECK_RANGE, 0, 1),
-                         ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0),
+                         ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0), ASCENDC_TPL_BOOL_SEL(IS_KSIZE_ONE, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(Pool3DGradNCDHWTilingData)),
     // NDHWC non-SIMT -> Pool3DGradNDHWCTilingData (idxDtype INT32, isCheckRange 0/1, useINT64Index 0)
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32), ASCENDC_TPL_BOOL_SEL(IS_SIMT, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 1), ASCENDC_TPL_BOOL_SEL(IS_CHECK_RANGE, 0, 1),
-                         ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0),
+                         ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0), ASCENDC_TPL_BOOL_SEL(IS_KSIZE_ONE, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(Pool3DGradNDHWCTilingData)),
     // SIMT -> MaxPool3DGradSimtTilingData (idxDtype INT32/INT64, isChannelLast 0/1, isCheckRange 0, useINT64Index 0/1)
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64), ASCENDC_TPL_BOOL_SEL(IS_SIMT, 1),
                          ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_CHECK_RANGE, 0),
-                         ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0, 1),
+                         ASCENDC_TPL_BOOL_SEL(USE_INT64_INDEX, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_KSIZE_ONE, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(MaxPool3DGradSimtTilingData)));
 
 struct Pool3DGradNCDHWTilingData {
@@ -127,6 +134,34 @@ struct MaxPool3DGradSimtTilingData {
     int64_t ceilMode = 0;
     int64_t threadNums = 1;
     int64_t blockNums = 1;
+};
+
+// ksize=1 (kD=kH=kW=1) 专用：反向退化为纯拷贝(stride==1)或确定性 strided scatter(stride>1)。
+// 不需要 orig_x / orig_y / argmax buffer，仅依赖 grads + strides + shape。
+struct MaxPool3DGradKsizeOneTilingData {
+    int64_t usedCoreNum = 0;
+    int64_t isIdentity = 0; // stride 全 1 时为 1
+    // identity 扁平拷贝切块
+    int64_t ubBufferSize = 0; // 每块 UB 元素数(以 T 计)
+    int64_t elementsPerCore = 0;
+    int64_t tailCoreElements = 0;
+    int64_t totalElements = 0;
+    // strided 逐行 scatter 切块
+    int64_t rowTaskTotal = 0; // = ncTotal * dOut * hOut
+    int64_t rowTaskPerCore = 0;
+    int64_t rowTaskTail = 0;
+    int64_t ncTotal = 0;
+    int64_t dOut = 0;
+    int64_t hOut = 0;
+    int64_t wOut = 0;
+    int64_t dIn = 0;
+    int64_t hIn = 0;
+    int64_t wIn = 0;
+    int64_t sD = 1;
+    int64_t sH = 1;
+    int64_t sW = 1;
+    int64_t gradRowBufElems = 0; // 对齐后的 wOut
+    int64_t outRowBufElems = 0;  // 对齐后的 wIn
 };
 } // namespace Pool3DGradNameSpace
 #endif // POOL_3D_GRAD_STRUCT_H
