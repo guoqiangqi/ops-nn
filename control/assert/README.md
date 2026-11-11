@@ -17,6 +17,8 @@
 
 ## 参数说明
 
+下表中 `input_data` 的数据类型列列出 [AI CPU 算子定义](./op_kernel_aicpu/assert_aicpu_def.cpp)中注册的类型。
+
 | 参数名             | 输入/输出/属性 | 描述                                                         | 数据类型                                                                             | 数据格式 |
 |-----------------|----------|------------------------------------------------------------|----------------------------------------------------------------------------------|------|
 | input_condition | 输入       | 输入Tensor，要检查的条件。                                           | BOOL                                                                             | ND   |
@@ -25,7 +27,7 @@
 
 ## 约束说明
 
-- `input_data` 的数据类型以 [AI CPU 算子定义](./op_kernel_aicpu/assert_aicpu_def.cpp)的注册范围为准。FLOAT、FLOAT16、DOUBLE、STRING 未在该定义中注册，不属于当前支持范围。
+- 图模式[算子 IR](./op_graph/assert_proto.h)还声明了 FLOAT、FLOAT16、DOUBLE、STRING，这四种类型未在上述 AI CPU 算子定义中注册。它们在图模式下的实际可用性及 GE 层的处理行为尚待验证。
 
 - `input_condition` 必须为标量（秩为 0，shape 为 `[]`）；形状为 `[1]` 的一维单元素 Tensor 不符合要求。
 

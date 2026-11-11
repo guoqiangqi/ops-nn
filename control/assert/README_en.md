@@ -19,6 +19,8 @@ English | [简体中文](./README.md)
 
 ## Parameters
 
+The data type column for `input_data` lists the types registered in the [AI CPU operator definition](./op_kernel_aicpu/assert_aicpu_def.cpp).
+
 | Parameter name             | Input/Output/Attribute | Description                                                         | Data type                                                                             | Data format |
 |-----------------|----------|------------------------------------------------------------|----------------------------------------------------------------------------------|------|
 | input_condition | Input       | Input tensor, the condition to check.                                           | BOOL                                                                             | ND   |
@@ -27,7 +29,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The supported data types of `input_data` follow the [AI CPU operator definition](./op_kernel_aicpu/assert_aicpu_def.cpp). FLOAT, FLOAT16, DOUBLE, and STRING are not registered in this definition and are outside the current supported range.
+- The graph-mode [operator IR](./op_graph/assert_proto.h) additionally declares FLOAT, FLOAT16, DOUBLE, and STRING, which are not registered in the AI CPU operator definition above. Their actual availability in graph mode and handling by GE remain to be verified.
 
 - `input_condition` must be a scalar (rank 0, with shape `[]`); a one-dimensional single-element tensor with shape `[1]` does not meet the requirement.
 
