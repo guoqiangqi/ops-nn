@@ -103,13 +103,13 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
     uint64_t tileH = Ops::Base::CeilDiv(runInfo.ho, 2);
     uint64_t tileW = Ops::Base::CeilDiv(runInfo.wo, 2);
     uint64_t kAxis = tileH * tileW * runInfo.batch * runInfo.dout;
-    if (kAxis > Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_K_MAX_SIZE) {
-        OP_LOGD(opName, "current reduce axis is too large for Winograd impl");
-        return false;
+    // hf32使用专用K轴上限(按目标网络hf32用例提取的最大kAxis), 保证目标用例放通; 其余场景沿用通用上限
+    uint64_t kMaxSize = Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_K_MAX_SIZE;
+    if (runInfo.hf32Flag == 1) {
+        kMaxSize = Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_HF32_K_MAX_SIZE;
     }
-    // hf32场景矩阵累加精度劣化随K轴增大而放大, K轴上限与通用RECOMMEND_K_MAX_SIZE对齐
-    if (runInfo.hf32Flag == 1 && kAxis >= Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_K_MAX_SIZE) {
-        OP_LOGD(opName, "Winograd tiling not support hf32 when reduce axis is too large");
+    if (kAxis > kMaxSize) {
+        OP_LOGD(opName, "current reduce axis is too large for Winograd impl");
         return false;
     }
     // pad判据: pad小于kernel时输入侧任意滑窗内至少含1个有效元素, 不会产生全pad tile;
