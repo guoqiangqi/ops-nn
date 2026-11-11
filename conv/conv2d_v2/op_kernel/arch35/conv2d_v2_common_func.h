@@ -243,8 +243,6 @@ struct SetSingleOutputShape {
                     OptGroupCalcBL1LoadTimes<Intf>(self);
                 } else if constexpr (Intf::c04NDFlag) {
                     self->ctx.c04ProcessTools.C04InitIterValue(self);
-                } else if constexpr (Intf::weight5HDFlag) {
-                    // 5HD：vec 分摊/KB 只依赖全局 cout/cin/kBL1，不随输出 tile 变化，无需重算
                 } else if constexpr (Intf::weightUbTrans) {
                     self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
                 } else if constexpr (Intf::isDmaFlag) {
@@ -261,8 +259,6 @@ struct SetSingleOutputShape {
                 } else if constexpr (Intf::c04NDFlag) {
                     self->ctx.c04ProcessTools.C04InitNValue(self);
                     self->ctx.c04ProcessTools.C04InitIterValue(self);
-                } else if constexpr (Intf::weight5HDFlag) {
-                    // 5HD：SetSingleOutputShape 阶段无需重入 vec 初始化（Weight5HDVecInit 仅 Init 调用一次）
                 } else if constexpr (Intf::weightUbTrans) {
                     self->ctx.weightUbProcessTools.WeightUbTransInitNValue(self);
                     self->ctx.weightUbProcessTools.WeightUbTransInitIterValue(self);
@@ -289,8 +285,6 @@ struct SetSingleOutputShape {
                     OptGroupCalcBL1LoadTimes<Intf>(self);
                 } else if constexpr (Intf::c04NDFlag) {
                     self->ctx.c04ProcessTools.C04InitIterValue(self);
-                } else if constexpr (Intf::weight5HDFlag) {
-                    // 5HD：KB 不随输出 tile 变化，无需重算
                 } else if constexpr (Intf::weightUbTrans) {
                     self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
                 }
@@ -305,8 +299,6 @@ struct SetSingleOutputShape {
                 } else if constexpr (Intf::c04NDFlag) {
                     self->ctx.c04ProcessTools.C04InitNValue(self);
                     self->ctx.c04ProcessTools.C04InitIterValue(self);
-                } else if constexpr (Intf::weight5HDFlag) {
-                    // 5HD：SetSingleOutputShape 阶段无需重入 vec 初始化
                 } else if constexpr (Intf::weightUbTrans) {
                     self->ctx.weightUbProcessTools.WeightUbTransInitNValue(self);
                     self->ctx.weightUbProcessTools.WeightUbTransInitIterValue(self);
