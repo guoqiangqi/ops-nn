@@ -25,7 +25,8 @@
 
 ## Function
 
-- Description: Performs [MX quantization](../../../docs/en/context/quant_mode_introduction.md) matrix multiplication on tensor x1 and tensor x2. The bottom layer encapsulates aclnnTransposeQuantBatchMatMul; when x2 is in FRACTAL_NZ format, it encapsulates aclnnTransposeQuantBatchMatMulWeightNz. This API only supports the MX quantization mode (MXFP8 and MXFP4). For K-C and T-C quantization modes, use the aclnn API.
+- Description: Performs [MX quantization](../../../docs/en/context/quant_mode_introduction.md) matrix multiplication on tensor x1 and tensor x2. The bottom layer encapsulates aclnnTransposeQuantBatchMatMul; when x2 is in FRACTAL_NZ format, it encapsulates aclnnTransposeQuantBatchMatMulWeightNz. This API supports MX (MXFP8/MXFP4), FP8 (K-C), HIFP8, and HIFP4 quantization modes. For the remaining T-C quantization mode, use the aclnn API.
+- HIFP4 (Ascend 960PR/DT, CANN 9.3.0+): x1/x2 are `torch.uint8` packed hifloat4 tensors; pass `x1_dtype`/`x2_dtype` as hifloat4. `x1_scale`/`x2_scale` are `torch.float32` (4 bytes per element); pass `x1_scale_dtype`/`x2_scale_dtype` as hifloat4_scale. Scale shapes are `(M, B, ceil(K/64), 1)` and `(B, ceil(K/64), N, 1)` for `perm_x2=[0,1,2]` (or `(B, N, ceil(K/64), 1)` for `perm_x2=[0,2,1]`); output supports float16/bfloat16 only.
 - Formula (taking each slice along the batch dimension as an example):
 
   $$
