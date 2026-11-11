@@ -48,6 +48,7 @@ struct CaseMeta {
     double beta = 1.0;
     double alpha = 1.0;
     bool highPrecision = false;
+    bool activateLeft = false; // default false = gate second half (situ normal)
     std::string note;
 };
 
@@ -89,6 +90,10 @@ bool ParseMeta(const std::string& path, CaseMeta& meta)
             int v = 0;
             ss >> v;
             meta.highPrecision = (v != 0);
+        } else if (key == "activate_left") {
+            int v = 0;
+            ss >> v;
+            meta.activateLeft = (v != 0);
         } else if (key == "note") {
             meta.note = val;
         }
@@ -198,8 +203,8 @@ int RunCase(const std::string& caseDir, const std::string& outDir, aclrtStream s
 
     uint64_t wsSize = 0;
     aclOpExecutor* exec = nullptr;
-    ret = aclnnGroupedSituMxQuantGetWorkspaceSize(x, tokens, meta.beta, meta.alpha, meta.highPrecision, y, mx, &wsSize,
-                                                  &exec);
+    ret = aclnnGroupedSituMxQuantGetWorkspaceSize(x, tokens, meta.beta, meta.alpha, meta.highPrecision,
+                                                  meta.activateLeft, y, mx, &wsSize, &exec);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("  -> FAIL stage1 ret=%d\n", static_cast<int>(ret));
         return 1;

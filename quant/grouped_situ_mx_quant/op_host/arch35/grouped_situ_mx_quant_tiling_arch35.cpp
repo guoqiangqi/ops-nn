@@ -35,6 +35,7 @@ namespace optiling {
 constexpr int64_t INDEX_ATTR_BETA = 0;
 constexpr int64_t INDEX_ATTR_ALPHA = 1;
 constexpr int64_t INDEX_ATTR_HIGH_PRECISION = 2;
+constexpr int64_t INDEX_ATTR_ACTIVATE_LEFT = 3;
 
 constexpr int64_t INDEX_INPUT_EXPERT_TOKENS = 1;
 
@@ -164,6 +165,10 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ParseAttrs()
 
     auto* attrHighPrecision = attrs->GetAttrPointer<bool>(INDEX_ATTR_HIGH_PRECISION);
     attrParam_.highPrecision = (attrHighPrecision != nullptr) ? *attrHighPrecision : false;
+
+    auto* attrActivateLeft = attrs->GetAttrPointer<bool>(INDEX_ATTR_ACTIVATE_LEFT);
+    attrParam_.activateLeft = (attrActivateLeft != nullptr) ? *attrActivateLeft : false;
+    OP_LOGI(context_->GetNodeName(), "ParseAttrs: activateLeft=%d", static_cast<int>(attrParam_.activateLeft));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -322,6 +327,7 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::FillTilingData()
     tilingData_->highPrecision = attrParam_.highPrecision ? 1 : 0;
     tilingData_->blockSize = static_cast<int32_t>(QUANT_BLOCK_SIZE);
     tilingData_->scaleColNum = scaleColNum_;
+    tilingData_->activateLeft = attrParam_.activateLeft ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -338,10 +344,11 @@ void GroupedSituMxQuantRegbaseTiling::PrintTilingData() const
 {
     OP_LOGI(context_->GetNodeName(),
             "TilingData: totalElements=%ld, outputElementsPerRow=%ld, expertTokenCount=%ld, chunkElements=%ld, "
-            "beta=%f, alpha=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d",
+            "beta=%f, alpha=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d, activateLeft=%d",
             tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->expertTokenCount,
             tilingData_->chunkElements, tilingData_->beta, tilingData_->alpha, tilingData_->highPrecision,
-            tilingData_->blockSize, tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode));
+            tilingData_->blockSize, tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode),
+            static_cast<int>(tilingData_->activateLeft));
 }
 
 // ==================== Entry Functions ====================
