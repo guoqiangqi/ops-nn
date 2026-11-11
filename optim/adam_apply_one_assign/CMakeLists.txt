@@ -15,9 +15,3 @@ set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350")
 set(SUPPORT_TILING_DIR "arch35" "arch35")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE adam_apply_one_assign ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)
-
-# The custom tiling library needs the implementation of BroadcastShape.
-if(ENABLE_CUSTOM AND NOT ENABLE_TEST AND TARGET ${OPHOST_NAME}_tiling_obj)
-    target_sources(${OPHOST_NAME}_tiling_obj PRIVATE
-        ${OPBASE_INC_DIR}/../src/op_common/op_host/infershape_broadcast_util.cpp)
-endif()
