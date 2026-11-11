@@ -24,6 +24,8 @@ static constexpr uint32_t INDEX_ATTR_ALPHA = 0;
 static constexpr uint32_t INDEX_ATTR_BETA = 1;
 static constexpr uint32_t INDEX_ATTR_TRANSPOSE_X = 2;
 static constexpr uint32_t INDEX_ATTR_FILL_MODE = 3;
+static constexpr uint32_t INDEX_ATTR_OP_IMPL_MODE = 4;
+static constexpr int64_t OP_IMPL_MODE_HF32 = 0x40;
 static constexpr uint64_t NUM_TWO = 2UL;
 static constexpr uint64_t INT32_MAX_LIMIT = static_cast<uint64_t>(INT32_MAX);
 static constexpr size_t MIN_SHAPE_DIM = 2;
@@ -100,8 +102,15 @@ ge::graphStatus GemmSyrkTiling::ExtractAttrs()
     const char* fillMode = attrs->GetAttrPointer<char>(INDEX_ATTR_FILL_MODE);
     fillMode_ = (fillMode != nullptr) ? std::string(fillMode) : std::string(FILL_MODE_FULL);
 
+    const auto* opImplMode = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_OP_IMPL_MODE);
+    opImplMode_ = (opImplMode != nullptr) ? *opImplMode : 0x1L;
+
     aType_ = context_->GetInputDesc(INDEX_A)->GetDataType();
     dtypeSize_ = ge::GetSizeByDataType(aType_);
+    // FP32 inputs only support the HF32 (TF32-mantissa) cube mode; the
+    // op_impl_mode 0x40 bit must be set explicitly. The 16-bit element types
+    // keep the full-precision cube path.
+    isHf32_ = (aType_ == ge::DT_FLOAT && (opImplMode_ & OP_IMPL_MODE_HF32) != 0) ? 1U : 0U;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -142,12 +151,19 @@ ge::graphStatus GemmSyrkTiling::ValidateDtype() const
     ge::DataType cType = context_->GetInputDesc(INDEX_C)->GetDataType();
     ge::DataType outType = context_->GetOutputDesc(0)->GetDataType();
     OP_TILING_CHECK(
-        (aType_ != ge::DT_FLOAT16 && aType_ != ge::DT_BF16) || cType != aType_ || outType != aType_,
+        (aType_ != ge::DT_FLOAT16 && aType_ != ge::DT_BF16 && aType_ != ge::DT_FLOAT) || cType != aType_ ||
+            outType != aType_,
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                              "a and c must use the same dtype, either FLOAT16 or BF16, got a=%d, c=%d, "
-                              "out=%d",
+                              "a and c must use the same dtype, either FLOAT16, BF16 or FLOAT (HF32), got a=%d, "
+                              "c=%d, out=%d",
                               static_cast<int32_t>(aType_), static_cast<int32_t>(cType), static_cast<int32_t>(outType)),
         return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(aType_ == ge::DT_FLOAT && (opImplMode_ & OP_IMPL_MODE_HF32) == 0,
+                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                                          "FLOAT32 input only supports HF32 cube mode; set op_impl_mode=0x40 "
+                                          "(enable_hi_float_32_execution), got 0x%llx",
+                                          static_cast<unsigned long long>(opImplMode_)),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -186,19 +202,21 @@ ge::graphStatus GemmSyrkTiling::ValidateShape() const
                                               "support broadcast"),
                         return ge::GRAPH_FAILED);
     }
-    auto isValidDimValue = [](uint64_t dim) -> bool { return dim > 0UL && dim <= INT32_MAX_LIMIT; };
+    auto isValidDimValue = [](uint64_t dim) -> bool { return dim <= INT32_MAX_LIMIT; };
     // The batch value is the flattened product of all leading axes (up to 4
     // axes with 6D inputs) and is narrowed into the uint32 GemmSyrkTilingData
     // field, so it needs its own upper bound next to the per-dim checks.
     OP_TILING_CHECK(!isValidDimValue(m_) || !isValidDimValue(k_) || !isValidDimValue(n_) || !isValidDimValue(batch_),
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
                                           "m, k, n of a, c and the product of the batch axes must be within the "
-                                          "range (0, INT32_MAX], got m=%lu, k=%lu, n=%lu, batch=%lu",
+                                          "range [0, INT32_MAX], got m=%lu, k=%lu, n=%lu, batch=%lu",
                                           m_, k_, n_, batch_),
                     return ge::GRAPH_FAILED);
-    // The Blaze syrk path accumulates over k; k == 0 is handled by aclnnGemmSyrk
-    // with an elementwise beta * C scaling instead of this kernel.
-    OP_TILING_CHECK(k_ == 0UL,
+    // The Blaze syrk path accumulates over k; k == 0 never reaches this kernel
+    // via aclnnGemmSyrk (routed to an elementwise beta * C scaling), and the
+    // empty-tensor no-op path in DoTiling tolerates any k, so k == 0 is only
+    // rejected when the kernel would actually run.
+    OP_TILING_CHECK(k_ == 0UL && m_ > 0UL && batch_ > 0UL,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
                                           "the k-axis of a must be a positive number for the GemmSyrk kernel"),
                     return ge::GRAPH_FAILED);
@@ -312,6 +330,7 @@ void GemmSyrkTiling::SetTilingData(const BatchMatMulV3BasicTilingData& bmmTiling
     tilingData_.baseK = bmmTiling.matMulTilingData.baseK;
     tilingData_.kL1 = bmmTiling.matMulTilingData.kL1;
     tilingData_.usedCoreNum = bmmTiling.matMulTilingData.usedCoreNum;
+    tilingData_.isHf32 = isHf32_;
     tilingData_.alpha = alpha_;
     tilingData_.beta = beta_;
 }
@@ -326,6 +345,25 @@ ge::graphStatus GemmSyrkTiling::DoTiling()
                     OP_LOGE(context_->GetNodeName(), "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed"),
                     return ge::GRAPH_FAILED);
+    // 空张量 no-op：m == 0 或 batch == 0 时输出无元素（与 aclnnGemmSyrk 的空张量
+    // 路径一致），上三角槽位数为 0，kernel 各核在访问任何 GM 前直接返回。tiling
+    // 数据退化为 m == n == 0 的安全几何 —— batch == 0 时调度器会把 batch 钳位到
+    // 1，不能依赖 batch 本身让槽位数归零。ASW 基础 tiling 的成本模型不定义
+    // m/batch 为 0 的行为，一并跳过。
+    if (m_ == 0UL || batch_ == 0UL) {
+        tilingData_ = {};
+        tilingData_.k = static_cast<uint32_t>(k_);
+        tilingData_.batch = static_cast<uint32_t>(batch_);
+        tilingData_.baseBlock = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
+        tilingData_.baseK = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
+        tilingData_.kL1 = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
+        tilingData_.usedCoreNum = 1U;
+        tilingData_.isHf32 = isHf32_;
+        tilingData_.alpha = alpha_;
+        tilingData_.beta = beta_;
+        context_->SetTilingKey(GetTilingKey());
+        return PostTiling();
+    }
     BuildMatmulArgs();
     OP_TILING_CHECK(RunBasicTilingByStrategy() != ge::GRAPH_SUCCESS,
                     OP_LOGE(context_->GetNodeName(), "RunBasicTilingByStrategy failed"), return ge::GRAPH_FAILED);

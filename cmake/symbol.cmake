@@ -200,6 +200,11 @@ function(gen_opgraph_symbol)
     DESTINATION ${OPGRAPH_INC_INSTALL_DIR}
     OPTIONAL
     )
+  install(
+    FILES ${PROJECT_SOURCE_DIR}/common/inc/op_host/op_const_def_nn.h
+    DESTINATION ${OPGRAPH_INC_INSTALL_DIR}
+    OPTIONAL
+    )
 
 endfunction()
 
@@ -273,6 +278,7 @@ function(gen_cust_optiling_symbol)
     PUBLIC $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
            $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
+           $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
            $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
     )
 
@@ -325,6 +331,14 @@ function(gen_cust_proto_symbol)
     cust_proto
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
     ge_compiler
+    INTERFACE
+    # opbase 的 executor 等源码引用 aclsysGetVersionNum（由 ACL 运行时提供）。
+    # 自定义算子包的 op_proto 库需要把 acl_rt 传递到最终 .so 的链接行，
+    # 否则 libcust_opsproto_rt2.0.so 的 NEEDED 不含符号提供库，
+    # 安装时共享库校验（dlopen RTLD_NOW）会因 undefined symbol 中止。
+    -Wl,--no-as-needed
+    acl_rt
+    -Wl,--as-needed
     )
 
   if(NOT ENABLE_OP_KERNEL)
@@ -584,6 +598,11 @@ function(gen_norm_symbol)
   gen_tf_plugin_symbol()
 
   gen_aicpu_const_symbol()
+
+  if(NOT NO_AICPU AND ENABLE_PACKAGE)
+    gen_aicpu_json_symbol(TRUE)
+    gen_aicpu_kernel_symbol(TRUE)
+  endif()
 endfunction()
 
 function(gen_cust_symbol)

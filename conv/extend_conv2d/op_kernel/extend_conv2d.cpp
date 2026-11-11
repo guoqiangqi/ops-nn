@@ -15,12 +15,22 @@
 
 #define K_MAX_SHAPE_DIM 0
 
+#include "../inc/macro.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && !defined(KERNELUT)
+#include "../conv2d_v2/conv2d_v2_common_tilingdata.h"
+using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
+#endif
 #include "../conv2d_v2/arch35/conv2d_v2.h"
 #include "../conv2d_v2/arch35/conv2d_v2_group.h"
 #include "../conv2d_v2/arch35/conv2d_v2_tilingkey.h"
 #include "../conv2d_v2/arch35/conv2d_small_kernel.h"
 #include "../conv2d_v2/arch35/conv2d_small_kernel_parallelism.h"
 #include "../conv2d_v2/arch35/conv2d_small_kernel_fm_partload.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+#include "../conv2d_v2/arch51/conv2d_v2_instr_impl_arch51.h"
+#include "../common/arch51/conv_common_func_arch51.h"
+#include "../common/arch51/conv_iterate_impl_arch51.h"
+#endif
 
 using namespace AscendC;
 
@@ -28,6 +38,11 @@ using namespace AscendC;
     defined(FORMAT_Y0) && FORMAT_Y0 == FORMAT_NCHW
 constexpr ConvFormat fmapFormat = ConvFormat::NCHW;
 constexpr ConvFormat weightFormat = ConvFormat::NCHW;
+constexpr ConvFormat outputFormat = ConvFormat::NCHW;
+#elif defined(FORMAT_X) && FORMAT_X == FORMAT_NCHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NHWC && \
+    defined(FORMAT_Y0) && FORMAT_Y0 == FORMAT_NCHW
+constexpr ConvFormat fmapFormat = ConvFormat::NCHW;
+constexpr ConvFormat weightFormat = ConvFormat::NHWC;
 constexpr ConvFormat outputFormat = ConvFormat::NCHW;
 #elif defined(FORMAT_X) && FORMAT_X == FORMAT_NHWC && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_HWCN && \
     defined(FORMAT_Y0) && FORMAT_Y0 == FORMAT_NHWC
@@ -78,21 +93,17 @@ constexpr ConvFormat outputFormat = ConvFormat::NCHW;
 constexpr ConvFormat biasFormat = ConvFormat::ND;
 constexpr ConvFormat scaleFormat = ConvFormat::ND;
 
-#if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
-#define SET_KERNEL_TASK_TYPE(key) KERNEL_TASK_TYPE(key, KERNEL_TYPE_AIC_ONLY)
-#else
-#define SET_KERNEL_TASK_TYPE(key) KERNEL_TASK_TYPE(key, KERNEL_TYPE_MIX_AIC_1_2)
-#endif
-
 template <int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
-          int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
-          int8_t InnerBatch, int8_t DisContinuous, int8_t BatchOne, int8_t NoPad, int8_t SmallWeight,
-          int8_t SmallKernel>
+          int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode, int8_t InnerBatch,
+          int8_t BatchOne, int8_t NoPad, int8_t SmallWeight, int8_t SmallKernel, int8_t IsASWT, int8_t ConvToL1 = 0>
 __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR scale0,
                                          GM_ADDR relu_weight0, GM_ADDR clip_value0, GM_ADDR scale1,
                                          GM_ADDR relu_weight1, GM_ADDR clip_value1, GM_ADDR y0, GM_ADDR y1,
                                          GM_ADDR workspace, GM_ADDR tiling)
 {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && !defined(KERNELUT)
+    REGISTER_TILING_DEFAULT(Ops::NN::Conv2dV2::Conv2DTilingData);
+#endif
     GET_TILING_DATA(tilingData, tiling);
 
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y0)
@@ -110,6 +121,11 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
     using output1Type = DTYPE_Y1;
 #else
     using output1Type = half; // only for compile
+#endif
+#if defined(DTYPE_CLIP_VALUE0)
+    using clipValue0Type = DTYPE_CLIP_VALUE0;
+#else
+    using clipValue0Type = float;
 #endif
 
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
@@ -155,16 +171,16 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
     } else {
         if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
-                       Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
-                                     GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                     DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type>>
+                       Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, GroupType,
+                                     EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, BatchOne, NoPad,
+                                     SmallWeight, IsExtendConv2D::TRUE, output1Type, 0, ConvToL1, clipValue0Type>>
                 baseConv2d;
             baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
         } else {
             GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
-                        Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
-                                      GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                      DisContinuous, BatchOne, NoPad, SmallWeight, IsExtendConv2D::TRUE, output1Type>>
+                        Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, GroupType,
+                                      EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, BatchOne, NoPad,
+                                      SmallWeight, IsExtendConv2D::TRUE, output1Type, 0, ConvToL1, clipValue0Type>>
                 groupConv2d;
             groupConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
         }

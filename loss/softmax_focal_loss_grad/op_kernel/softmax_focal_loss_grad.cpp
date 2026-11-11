@@ -20,7 +20,13 @@
 
 using namespace AscendC;
 
-template <uint64_t hasWeight>
+// weight 是可选输入, 缺省时 wrapper 不生成 DTYPE_WEIGHT 宏, 编译会报未定义标识符。
+// 兜底取 DTYPE_PRED: 声明的组合里 weight 恒与 pred 同 dtype, 且缺省时该类型仅作模板占位。
+#ifndef DTYPE_WEIGHT
+#define DTYPE_WEIGHT DTYPE_PRED
+#endif
+
+template <uint64_t hasWeight, uint64_t gammaMode>
 __global__ __aicore__ void softmax_focal_loss_grad(GM_ADDR pred, GM_ADDR target, GM_ADDR dout, GM_ADDR weight,
                                                    GM_ADDR grad, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -28,7 +34,7 @@ __global__ __aicore__ void softmax_focal_loss_grad(GM_ADDR pred, GM_ADDR target,
     GET_TILING_DATA_WITH_STRUCT(SoftmaxFocalLossGradArch35TilingData, tilingData, tiling);
 
     TPipe pipe;
-    SoftmaxFocalLossGrad::SoftmaxFocalLossGradND<DTYPE_PRED, DTYPE_WEIGHT, hasWeight> op;
+    SoftmaxFocalLossGrad::SoftmaxFocalLossGradND<DTYPE_PRED, DTYPE_WEIGHT, hasWeight, gammaMode> op;
     op.Init(pred, target, dout, weight, grad, &tilingData, &pipe);
     op.Process();
 }

@@ -54,6 +54,7 @@ constexpr uint32_t MEM_SIZE_300K = 307200;
 // 基本块相关常量
 constexpr uint32_t BASICBLOCK_BOUNDARY_VALUE_64 = 64;
 constexpr uint32_t BASICBLOCK_BOUNDARY_VALUE_128 = 128;
+constexpr uint32_t BASICBLOCK_BOUNDARY_VALUE_256 = 256;
 constexpr uint32_t BASICBLOCK_INIT_VALUE_64 = 64;
 constexpr uint32_t BASICBLOCK_INIT_VALUE_128 = 128;
 constexpr uint32_t BASICBLOCK_INIT_VALUE_256 = 256;
@@ -68,6 +69,7 @@ constexpr uint32_t NUM_3 = 3;
 constexpr uint32_t NUM_4 = 4;
 constexpr uint32_t NUM_9 = 9;
 constexpr uint32_t NUM_10 = 10;
+constexpr uint32_t NUM_13 = 13;
 constexpr uint32_t NUM_14 = 14;
 constexpr uint32_t DTYPESIZE_2 = 2;
 constexpr uint32_t DTYPESIZE_4 = 4;

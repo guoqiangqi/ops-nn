@@ -12,7 +12,7 @@
  * \file max_pool3d_grad_with_argmax.cpp
  * \brief
  */
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)))
 #include "arch35/max_pool3d_grad_with_argmax_simt.h"
 #include "arch35/max_pool3d_grad_with_argmax_simd_impl.h"
 #include "arch35/max_pool3d_grad_with_argmax_simd_full_load.h"
@@ -43,14 +43,15 @@ using namespace MaxPool3DGradWithArgmax;
     } while (0)
 #endif
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)))
 using namespace MaxPool3DGradWithArgmaxOp;
 template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0,
           uint64_t IS_CHECK_RANGE = 0, uint64_t IS_FULL = 0>
 __global__ __aicore__ void max_pool3d_grad_with_argmax(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y,
                                                        GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // arch35 模板不消费 workspace；RegBase Host 侧置 0，故不做判空。
+    if (g_coreType == AIC) {
         return;
     }
     TPipe pipe;

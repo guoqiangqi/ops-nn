@@ -1,7 +1,5 @@
 # aclnnSilu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/swish)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -151,8 +149,8 @@ aclnnStatus aclnnSilu(
       <td>传入的self或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>self和out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
