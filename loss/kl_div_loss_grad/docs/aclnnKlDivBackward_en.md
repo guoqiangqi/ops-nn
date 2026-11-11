@@ -1,7 +1,5 @@
 # aclnnKlDivBackward
 
-[📄 View Source Code](https://gitcode.com/cann/ops-nn/tree/master/loss/kl_div_loss_grad)
-
 ## Product Support
 
 <!-- npu="950" id1 -->
