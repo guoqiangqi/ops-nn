@@ -38,6 +38,7 @@
 
 #include "act_ulq_clamp_min_grad_tiling_arch35.h"
 
+#include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -208,7 +209,8 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
     const std::set<ge::DataType> yGradDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
     OP_CHECK_IF(
         yGradDtypes.count(ctx.dtype) == 0,
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "y_grad", "unsupported", "DT_FLOAT16, DT_FLOAT"),
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y_grad",
+                                 ge::TypeUtils::DataTypeToSerialString(ctx.dtype), "DT_FLOAT16, DT_FLOAT"),
         return ge::GRAPH_FAILED);
 
     auto maskDesc = context->GetInputDesc(kInputMaskIdx);
@@ -216,8 +218,9 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
     auto maskDtype = maskDesc->GetDataType();
     const std::set<ge::DataType> maskDtypes = {ge::DT_BOOL, ge::DT_FLOAT16, ge::DT_FLOAT};
     OP_CHECK_IF(maskDtypes.count(maskDtype) == 0,
-                OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "clamp_min_mask", "unsupported",
-                                                 "DT_BOOL, DT_FLOAT16, DT_FLOAT"),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "clamp_min_mask",
+                                         ge::TypeUtils::DataTypeToSerialString(maskDtype),
+                                         "DT_BOOL, DT_FLOAT16, DT_FLOAT"),
                 return ge::GRAPH_FAILED);
 
     auto xDesc = context->GetInputDesc(kInputXLossIdx);
@@ -225,8 +228,8 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
     auto xDtype = xDesc->GetDataType();
     const std::set<ge::DataType> xDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
     OP_CHECK_IF(xDtypes.count(xDtype) == 0,
-                OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "x_clamped_loss", "unsupported",
-                                                 "DT_FLOAT16, DT_FLOAT"),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x_clamped_loss",
+                                         ge::TypeUtils::DataTypeToSerialString(xDtype), "DT_FLOAT16, DT_FLOAT"),
                 return ge::GRAPH_FAILED);
 
     // 4 组合法 dtype 组合校验（来源：def.cpp:39-65 按列对位）
