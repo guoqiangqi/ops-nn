@@ -10,10 +10,8 @@
 
 /*!
  * \file block_epilogue_flat_quant_hif4.h
- * \brief HiFloat4 quant epilogue for flat_quant. Ported from
- *        block_epilogue_rotate_quant_hif4.h and kept structurally identical.
- *        The only deviation: x comes from matmul Fixpipe to ubLocal_ (VECIN)
- *        instead of a TQue CopyIn from GM. Compute functions are declared as
+ * \brief HiFloat4 quant epilogue for flat_quant. Input comes from matmul
+ *        Fixpipe to ubLocal_ (VECIN). Compute functions are declared as
  *        static __simd_vf__ and invoked via VF_CALL to prevent DCE under
  *        -O3 vec compilation (same pattern as block_epilogue_flat_quant.h).
  *        Adapted for flat_quant's operator()(startBatchIdx, iterBatch)
