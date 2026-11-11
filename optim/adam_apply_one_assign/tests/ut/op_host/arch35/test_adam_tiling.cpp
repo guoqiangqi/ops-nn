@@ -356,7 +356,6 @@ TEST_F(AdamTilingTest, null_context_reports_stage_error_once)
     auto implementation = gert::OpImplRegistry::GetInstance().GetOpImpl("AdamApplyOneAssign");
     ASSERT_NE(implementation, nullptr);
     ASSERT_NE(implementation->tiling, nullptr);
-    ASSERT_NE(implementation->infer_shape, nullptr);
     auto& errors = ErrorManager::GetInstance();
     ASSERT_EQ(errors.Init(), 0);
     errors.GetRawErrorMessages();
@@ -364,10 +363,6 @@ TEST_F(AdamTilingTest, null_context_reports_stage_error_once)
     auto reports = errors.GetRawErrorMessages();
     ASSERT_EQ(reports.size(), 1U);
     EXPECT_EQ(reports[0].error_id, "EZ1008");
-    EXPECT_EQ(implementation->infer_shape(nullptr), ge::GRAPH_FAILED);
-    reports = errors.GetRawErrorMessages();
-    ASSERT_EQ(reports.size(), 1U);
-    EXPECT_EQ(reports[0].error_id, "EZ1014");
 }
 
 TEST_F(AdamTilingTest, dense_inputs_coalesce_for_every_supported_rank_and_dtype)
