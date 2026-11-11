@@ -106,9 +106,16 @@ void CheckGemmSyrkInputs(const at::Tensor& a, const at::Tensor& c, bool transpos
 // GemmSyrk: C = alpha * (A @ A^T) + beta * C（transpose_x=True 时 C = alpha * (A^T @ A) + beta * C），
 // 原地写回 c 并返回 c。a: (m, k)/(batch, m, k) 或转置 (k, m)/(batch, k, m)，fp16/bf16/fp32(HF32)；
 // c: (m, m)/(batch, m, m) 对称矩阵（输入输出同地址）。
+namespace {
+int8_t g_cubeMathType = 0;
+} // namespace
+
+// The torch extension resolves cubeMathType from the global hf32 config and
+// publishes it here; gemm_syrk itself does not expose the parameter.
+void SetCubeMathType(int64_t cubeMathType) { g_cubeMathType = static_cast<int8_t>(cubeMathType); }
+
 at::Tensor gemm_syrk(const at::Tensor& a, const at::Tensor& c, const c10::optional<double>& alpha,
-                     const c10::optional<double>& beta, bool transposeX, const std::string& fillMode,
-                     int64_t cubeMathType)
+                     const c10::optional<double>& beta, bool transposeX, const std::string& fillMode)
 {
     CheckGemmSyrkInputs(a, c, transposeX);
 
@@ -155,7 +162,7 @@ at::Tensor gemm_syrk(const at::Tensor& a, const at::Tensor& c, const c10::option
                                          uint64_t*, aclOpExecutor**);
     auto getWorkspaceSizeFunc = reinterpret_cast<GetWorkspaceSizeFunc>(getWorkspaceSizeAddr);
     auto workspaceStatus = getWorkspaceSizeFunc(aclA, aclC, alphaScalar, betaScalar, transposeX, fillModeCStr,
-                                                static_cast<int8_t>(cubeMathType), &workspaceSize, &executor);
+                                                g_cubeMathType, &workspaceSize, &executor);
     if (workspaceStatus != 0) {
         Release(aclA);
         Release(aclC);
@@ -208,6 +215,8 @@ at::Tensor gemm_syrk(const at::Tensor& a, const at::Tensor& c, const c10::option
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
+    m.def("set_cube_math_type", &cann_ops_nn::matmul::SetCubeMathType,
+          "Set the cubeMathType resolved from the global hf32 config");
     m.def("gemm_syrk", &cann_ops_nn::matmul::gemm_syrk,
           "GemmSyrk (C = alpha * A @ A^T + beta * C, in-place on c) on NPU");
 }

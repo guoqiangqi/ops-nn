@@ -78,6 +78,5 @@ def gemm_syrk(
     """Dispatcher 的 NPU 实现。PrivateUse1 是 NPU 后端分发键。"""
     cube_math_type = _get_cube_math_type()
     op_module = gemm_syrk_builder.load()
-    return op_module.gemm_syrk(
-        a, c, alpha, beta, transpose_x, fill_mode, cube_math_type
-    )
+    op_module.set_cube_math_type(cube_math_type)
+    return op_module.gemm_syrk(a, c, alpha, beta, transpose_x, fill_mode)
