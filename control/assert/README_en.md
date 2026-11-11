@@ -22,10 +22,12 @@ English | [简体中文](./README.md)
 | Parameter name             | Input/Output/Attribute | Description                                                         | Data type                                                                             | Data format |
 |-----------------|----------|------------------------------------------------------------|----------------------------------------------------------------------------------|------|
 | input_condition | Input       | Input tensor, the condition to check.                                           | BOOL                                                                             | ND   |
-| input_data      | Input       | Dynamic input tensors (variable count), representing the set of tensors to print when the condition is false.             | FLOAT, FLOAT16, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, BOOL, DOUBLE, STRING | ND   |
+| input_data      | Input       | Dynamic input tensors (variable count), representing the set of tensors to print when the condition is false.             | INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, BOOL | ND   |
 | summarize       | Optional attribute     | • Optional integer that specifies printing the first summarize elements of each tensor.<br>• The default value is 3. | INT                                                                              | -    |
 
 ## Constraints
+
+- The supported data types of `input_data` follow the [AI CPU operator definition](./op_kernel_aicpu/assert_aicpu_def.cpp). FLOAT, FLOAT16, DOUBLE, and STRING are not registered in this definition and are outside the current supported range.
 
 - `input_condition` must be a scalar (rank 0, with shape `[]`); a one-dimensional single-element tensor with shape `[1]` does not meet the requirement.
 

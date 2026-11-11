@@ -20,10 +20,12 @@
 | 参数名             | 输入/输出/属性 | 描述                                                         | 数据类型                                                                             | 数据格式 |
 |-----------------|----------|------------------------------------------------------------|----------------------------------------------------------------------------------|------|
 | input_condition | 输入       | 输入Tensor，要检查的条件。                                           | BOOL                                                                             | ND   |
-| input_data      | 输入       | 动态输入Tensor（数量可变），表示当条件为false时要打印的Tensor集合。             | FLOAT、FLOAT16、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL、DOUBLE、STRING | ND   |
+| input_data      | 输入       | 动态输入Tensor（数量可变），表示当条件为false时要打印的Tensor集合。             | INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、BOOL | ND   |
 | summarize       | 可选属性     | • 可选整型，指定打印每个Tensor的前summarize个元素。<br>• 默认值为3。 | INT                                                                              | -    |
 
 ## 约束说明
+
+- `input_data` 的数据类型以 [AI CPU 算子定义](./op_kernel_aicpu/assert_aicpu_def.cpp)的注册范围为准。FLOAT、FLOAT16、DOUBLE、STRING 未在该定义中注册，不属于当前支持范围。
 
 - `input_condition` 必须为标量（秩为 0，shape 为 `[]`）；形状为 `[1]` 的一维单元素 Tensor 不符合要求。
 
