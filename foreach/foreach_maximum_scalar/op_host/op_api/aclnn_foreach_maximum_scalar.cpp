@@ -120,6 +120,14 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclTensor
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, scalar, out), ACLNN_ERR_PARAM_NULLPTR);
+    if (scalar->GetViewShape().GetShapeSize() != 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scalar must contain exactly one element.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (self->Size() != out->Size()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x and out must have the same number of tensors.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // Check every entry in tensor lists is not null, to avoid null pointer
     // dereference in CheckDtypeValid/CheckShapeValid/CheckFormat.
@@ -162,8 +170,11 @@ static aclnnStatus ExecForeachMaximumScalarGetWorkspaceSize(const aclTensorList*
     auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 复用V2桥接，scalar(aclTensor*)直接透传，输出到连续buffer
-    auto result = l0op::ForeachMaximumScalarV2(contiguousTensors, scalar, contiguousOut, uniqueExecutor.get());
+    // Normalize the scalar view as well: Tiling consumes storage shapes.
+    auto contiguousScalar = l0op::Contiguous(scalar, uniqueExecutor.get());
+    CHECK_RET(contiguousScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto result = l0op::ForeachMaximumScalarV2(contiguousTensors, contiguousScalar, contiguousOut,
+                                               uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）

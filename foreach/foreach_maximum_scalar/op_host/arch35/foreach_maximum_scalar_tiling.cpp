@@ -22,6 +22,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/foreach_maximum_scalar_tiling_data.h"
 #include "../../op_kernel/arch35/foreach_maximum_scalar_tiling_key.h"
+#include <limits>
 
 namespace optiling {
 
@@ -32,6 +33,7 @@ constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM = 256;
+constexpr size_t MAX_DIMS = 8;
 
 struct ForeachMaximumScalarCompileInfo {};
 
@@ -43,7 +45,28 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize <= DCACHE_SIZE || ubSize - DCACHE_SIZE > std::numeric_limits<uint32_t>::max(),
+                OP_LOGE(context, "Invalid available UB size"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus CheckTensor(gert::TilingContext* context, const gert::CompileTimeTensorDesc* desc,
+                                   const gert::StorageShape* shape, ge::DataType dtype, int64_t& numel)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shape);
+    OP_CHECK_IF(desc->GetDataType() != dtype || desc->GetStorageFormat() != ge::FORMAT_ND ||
+                    desc->GetOriginFormat() != ge::FORMAT_ND,
+                OP_LOGE(context, "Unsupported tensor dtype or format"), return ge::GRAPH_FAILED);
+    const auto& storageShape = shape->GetStorageShape();
+    OP_CHECK_IF(storageShape.GetDimNum() > MAX_DIMS, OP_LOGE(context, "Tensor rank exceeds 8"),
+                return ge::GRAPH_FAILED);
+    for (size_t dim = 0; dim < storageShape.GetDimNum(); ++dim) {
+        OP_CHECK_IF(storageShape.GetDim(dim) < 0, OP_LOGE(context, "Tensor dimensions must be non-negative"),
+                    return ge::GRAPH_FAILED);
+    }
+    numel = storageShape.GetShapeSize();
+    OP_CHECK_IF(numel < 0, OP_LOGE(context, "Tensor element count overflow"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -61,11 +84,26 @@ static ge::graphStatus ForeachMaximumScalarTilingFunc(gert::TilingContext* conte
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF(tensorNum == 0 || tensorNum > MAX_TENSOR_NUM, OP_LOGE(context, "tensorNum must be in [1, 256]"),
+                return ge::GRAPH_FAILED);
+    auto scalarInstanceInfo = computeNodeInfoPtr->GetInputInstanceInfo(1);
+    auto outputInstanceInfo = computeNodeInfoPtr->GetOutputInstanceInfo(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scalarInstanceInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputInstanceInfo);
+    OP_CHECK_IF(scalarInstanceInfo->GetInstanceNum() != 1 || outputInstanceInfo->GetInstanceNum() != tensorNum,
+                OP_LOGE(context, "Expected one scalar and matching x/y tensor counts"), return ge::GRAPH_FAILED);
 
     // 3. Get dtype for tiling key
     auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
+    int64_t scalarElements = 0;
+    auto scalarType = dataType == ge::DT_BF16 ? ge::DT_FLOAT : dataType;
+    OP_CHECK_IF(CheckTensor(context, context->GetDynamicInputDesc(1, 0), context->GetDynamicInputShape(1, 0),
+                            scalarType, scalarElements) != ge::GRAPH_SUCCESS ||
+                    scalarElements != 1,
+                OP_LOGE(context, "scalar must contain exactly one element of the expected dtype"),
+                return ge::GRAPH_FAILED);
 
     // 4. Fill tiling data
     ForeachMaximumScalarTilingData* tiling = context->GetTilingData<ForeachMaximumScalarTilingData>();
@@ -74,17 +112,21 @@ static ge::graphStatus ForeachMaximumScalarTilingFunc(gert::TilingContext* conte
         memset_s(tiling, sizeof(ForeachMaximumScalarTilingData), 0, sizeof(ForeachMaximumScalarTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
-                OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
-                return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 
     for (uint64_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto storageShape = shapePtr->GetStorageShape();
-        int64_t numel = storageShape.GetShapeSize();
+        int64_t numel = 0;
+        int64_t outputElements = 0;
+        OP_CHECK_IF(CheckTensor(context, context->GetDynamicInputDesc(INPUT_IDX_0, i),
+                                context->GetDynamicInputShape(INPUT_IDX_0, i), dataType, numel) != ge::GRAPH_SUCCESS ||
+                        CheckTensor(context, context->GetOutputDesc(i), context->GetOutputShape(i), dataType,
+                                    outputElements) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "Invalid tensor at index %lu", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputElements < numel, OP_LOGE(context, "Output capacity is smaller than input"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(numel > std::numeric_limits<int64_t>::max() - totalElements,
+                    OP_LOGE(context, "Total tensor element count overflow"), return ge::GRAPH_FAILED);
         tiling->tensorElements[i] = numel;
         totalElements += numel;
     }

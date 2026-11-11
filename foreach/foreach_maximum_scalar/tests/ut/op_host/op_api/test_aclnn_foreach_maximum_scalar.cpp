@@ -43,3 +43,32 @@ TEST_F(l2_foreach_maximum_scalar_test, ascend910B2_foreach_maximum_scalar_test_n
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
+
+TEST_F(l2_foreach_maximum_scalar_test, rejects_mismatched_output_list)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnForeachMaximumScalar, INPUT(TensorListDesc({x, x}), scalar), OUTPUT(TensorListDesc({x})));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_foreach_maximum_scalar_test, accepts_scalar_view_with_offset_and_larger_storage)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND, {1}, 2, {4});
+    auto ut = OP_API_UT(aclnnForeachMaximumScalar, INPUT(TensorListDesc({x}), scalar), OUTPUT(TensorListDesc({x})));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_foreach_maximum_scalar_test, rejects_non_scalar_tensor)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    for (int64_t size : {0, 2}) {
+        auto scalar = TensorDesc({size}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnForeachMaximumScalar, INPUT(TensorListDesc({x}), scalar), OUTPUT(TensorListDesc({x})));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}

@@ -65,7 +65,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Denotes the output tensor list of the maximum operation, corresponding to `y` in the formula. The data type and data format are consistent with those of the input parameter `x`, and the shape size is greater than or equal to the shape size of the input parameter `x`. The data types of all tensors in this parameter are consistent.</td>
+      <td>Denotes the output tensor list of the maximum operation, corresponding to `y` in the formula. The list has the same number of tensors as `x`. Each output has the same data type, data format and shape as the corresponding input tensor.</td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -75,7 +75,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- The ACLNN V1 and V2 APIs support non-contiguous input and output tensors.
+- On Ascend 950PR&950DT products, the input tensor list contains at most 256 tensors.
 
 ## Invocation Description
 
@@ -84,3 +85,12 @@ English | [简体中文](./README.md)
 | aclnn invocation  | [test_aclnn_foreach_maximum_scalar](examples/test_aclnn_foreach_maximum_scalar.cpp) | Invokes the ForeachMaximumScalar operator through the [aclnnForeachMaximumScalar](docs/aclnnForeachMaximumScalar_en.md) API. |
 | aclnn invocation  | [test_aclnn_foreach_maximum_scalar_v2](examples/test_aclnn_foreach_maximum_scalar_v2.cpp) | Invokes the ForeachMaximumScalar operator through the [aclnnForeachMaximumScalarV2](docs/aclnnForeachMaximumScalarV2_en.md) API. |
 | Graph mode | -  | Invokes the ForeachMaximumScalar operator by constructing the graph through the [operator IR](op_graph/foreach_maximum_scalar_proto.h).         |
+
+## Local Regression
+
+The comparison-script regression requires Python, pytest and NumPy. Run from the repository root:
+
+```bash
+python3 -m pip install pytest numpy
+python3 -m pytest foreach/foreach_maximum_scalar/tests/ut/test_compare_data.py -q
+```

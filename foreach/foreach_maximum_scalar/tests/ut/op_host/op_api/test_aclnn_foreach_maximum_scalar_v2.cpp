@@ -162,3 +162,47 @@ TEST_F(l2_foreach_maximum_scalar_v2_test, ascend910B2_foreach_maximum_scalar_v2_
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
+
+TEST_F(l2_foreach_maximum_scalar_v2_test, rejects_short_output_list)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalar = ScalarDesc(1.0);
+    auto ut = OP_API_UT(aclnnForeachMaximumScalarV2, INPUT(TensorListDesc({x, x}), scalar),
+                        OUTPUT(TensorListDesc({x})));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_foreach_maximum_scalar_v2_test, rejects_empty_output_list)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xList = TensorListDesc({x}).ToAclType();
+    auto scalar = ScalarDesc(1.0).ToAclType();
+    auto* out = aclCreateTensorList(nullptr, 0);
+    ASSERT_NE(out, nullptr);
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    EXPECT_EQ(aclnnForeachMaximumScalarV2GetWorkspaceSize(xList.get(), scalar.get(), out, &workspaceSize, &executor),
+              ACLNN_ERR_PARAM_INVALID);
+    aclDestroyTensorList(out);
+}
+
+TEST_F(l2_foreach_maximum_scalar_v2_test, rejects_long_output_list)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalar = ScalarDesc(1.0);
+    auto ut = OP_API_UT(aclnnForeachMaximumScalarV2, INPUT(TensorListDesc({x}), scalar),
+                        OUTPUT(TensorListDesc({x, x})));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_foreach_maximum_scalar_v2_test, accepts_contiguous_output_view_with_offset)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND, {2, 1}, 3, {10});
+    auto scalar = ScalarDesc(1.0);
+    auto ut = OP_API_UT(aclnnForeachMaximumScalarV2, INPUT(TensorListDesc({x}), scalar), OUTPUT(TensorListDesc({out})));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}

@@ -63,7 +63,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。成员数量与`x`一致，对应成员的数据类型、数据格式和shape与`x`一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -73,7 +73,8 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- ACLNN V1和V2接口支持非连续输入和输出Tensor。
+- Ascend 950PR&950DT系列产品的输入张量列表最多包含256个Tensor。
 
 ## 调用说明
 
@@ -82,3 +83,12 @@
 | aclnn接口  | [test_aclnn_foreach_maximum_scalar](examples/test_aclnn_foreach_maximum_scalar.cpp) | 通过[aclnnForeachMaximumScalar](docs/aclnnForeachMaximumScalar.md)接口方式调用ForeachMaximumScalar算子。 |
 | aclnn接口  | [test_aclnn_foreach_maximum_scalar_v2](examples/test_aclnn_foreach_maximum_scalar_v2.cpp) | 通过[aclnnForeachMaximumScalarV2](docs/aclnnForeachMaximumScalarV2.md)接口方式调用ForeachMaximumScalar算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_maximum_scalar_proto.h)构图方式调用ForeachMaximumScalar算子。         |
+
+## 本地回归
+
+比较脚本回归需要Python、pytest和NumPy，在仓库根目录执行：
+
+```bash
+python3 -m pip install pytest numpy
+python3 -m pytest foreach/foreach_maximum_scalar/tests/ut/test_compare_data.py -q
+```
