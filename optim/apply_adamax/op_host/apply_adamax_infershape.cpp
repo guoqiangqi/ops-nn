@@ -31,6 +31,22 @@ namespace ops {
 
 // 输入索引（与 apply_adamax_def.cpp 保持一致）
 static constexpr size_t IDX_VAR = 0;
+static constexpr size_t IDX_M = 1;
+static constexpr size_t IDX_V = 2;
+static constexpr size_t IDX_GRAD = 8;
+
+static bool ShapeEqual(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
+        if (lhs.GetDim(i) != rhs.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 // 输出索引（仅 1 个：var）
 static constexpr size_t OUT_VAR = 0;
@@ -40,6 +56,22 @@ static ge::graphStatus InferShape4ApplyAdaMax(gert::InferShapeContext* context)
     // var 输出形状 = var 输入形状
     const gert::Shape* varShape = context->GetInputShape(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+
+    const gert::Shape* mShape = context->GetInputShape(IDX_M);
+    OP_CHECK_NULL_WITH_CONTEXT(context, mShape);
+    OP_CHECK_IF(!ShapeEqual(*varShape, *mShape),
+                OP_LOGE(context, "ApplyAdaMax InferShape: m shape must match var shape"), return ge::GRAPH_FAILED);
+
+    const gert::Shape* vShape = context->GetInputShape(IDX_V);
+    OP_CHECK_NULL_WITH_CONTEXT(context, vShape);
+    OP_CHECK_IF(!ShapeEqual(*varShape, *vShape),
+                OP_LOGE(context, "ApplyAdaMax InferShape: v shape must match var shape"), return ge::GRAPH_FAILED);
+
+    const gert::Shape* gradShape = context->GetInputShape(IDX_GRAD);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    OP_CHECK_IF(!ShapeEqual(*varShape, *gradShape),
+                OP_LOGE(context, "ApplyAdaMax InferShape: grad shape must match var shape"), return ge::GRAPH_FAILED);
+
     gert::Shape* varOutShape = context->GetOutputShape(OUT_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
     *varOutShape = *varShape;
