@@ -13,6 +13,7 @@
  * \brief
  */
 #include <numeric>
+#include "op_common/op_host/util/op_const_def.h"
 
 #include "util/math_util.h"
 #include "graph/utils/type_utils.h"
@@ -53,11 +54,11 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
     double frequency = FREQUENCY_V100;
     double hbmBandwidth = HBM_BANDWIDTH_V100;
     double l2Bandwidth = L2_BANDWIDTH_V100;
-    if (npuArch_ == NpuArch::DAV_9201) {
+    if (npuArch_ == Ops::Base::DAV_9201) {
         frequency = FREQUENCY_V121;
         hbmBandwidth = HBM_BANDWIDTH_V121;
         l2Bandwidth = L2_BANDWIDTH_V121;
-    } else if (npuArch_ == NpuArch::DAV_9202) {
+    } else if (npuArch_ == Ops::Base::DAV_9202) {
         frequency = FREQUENCY_V122;
         hbmBandwidth = HBM_BANDWIDTH_V122;
         l2Bandwidth = L2_BANDWIDTH_V121;

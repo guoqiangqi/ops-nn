@@ -94,8 +94,8 @@ using CheckBatchFunc = bool (*)(const MatMulV3Args&);
 
 const static std::map<NpuArch, CheckBatchFunc> CheckBatchFuncMap = {
     {Ops::Base::DAV_3510, CheckBatchDav3510},
-    {NpuArch::DAV_9201, CheckBatchDav3510},
-    {NpuArch::DAV_9202, CheckBatchDav3510},
+    {Ops::Base::DAV_9201, CheckBatchDav3510},
+    {Ops::Base::DAV_9202, CheckBatchDav3510},
 };
 } // namespace
 
