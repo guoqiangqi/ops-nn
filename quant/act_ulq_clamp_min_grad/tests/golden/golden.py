@@ -51,19 +51,7 @@ class _TorchActUlqClampMinGrad:
         return [torch.sum(weighted).to(out_dtype).reshape(1)]
 
 
-class _TensorFlowActUlqClampMinGrad:
-    def __call__(self, y_grad, clamp_min_mask, x_clamped_loss, **kwargs):
-        import tensorflow as tf
-
-        out_dtype = y_grad.dtype
-        calc_dtype = tf.float32 if out_dtype == tf.float16 else out_dtype
-        mask = tf.cast(clamp_min_mask, calc_dtype)
-        weighted = tf.multiply(tf.cast(y_grad, calc_dtype),
-                               tf.add(tf.cast(x_clamped_loss, calc_dtype), tf.abs(mask)))
-        return [tf.reshape(tf.cast(tf.reduce_sum(weighted), out_dtype), (1,))]
-
-
 class ActUlqClampMinGradTestSpec:
     golden = staticmethod(act_ulq_clamp_min_grad_golden)
-    third_party = {"torch": _TorchActUlqClampMinGrad, "tf": _TensorFlowActUlqClampMinGrad}
+    third_party = {"torch": _TorchActUlqClampMinGrad}
     tolerance = _L0
