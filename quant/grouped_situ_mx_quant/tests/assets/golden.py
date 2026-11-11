@@ -59,7 +59,7 @@ def _to_torch(t):
     return torch.as_tensor(np.asarray(t))
 
 
-def _reference(x, expert_tokens, beta, alpha, high_precision):
+def _reference(x, expert_tokens, beta, alpha, high_precision, activate_left=False):
     """Core reference. x: torch tensor on CPU of any rank; returns (y, mxscale)."""
     if not torch.is_tensor(x):
         x = _to_torch(x)
@@ -70,8 +70,15 @@ def _reference(x, expert_tokens, beta, alpha, high_precision):
     in_dtype = x.dtype
 
     xf = x.reshape(rows, last).float()
-    gate = xf[:, :epr]
-    up = xf[:, epr:]
+    # activate_left (owner decision, mirrors situ_mx_quant normal path):
+    #   true  -> gate = first half, up = second half (recipes original)
+    #   false -> gate = second half, up = first half (situ normal default, new)
+    if activate_left:
+        gate = xf[:, :epr]
+        up = xf[:, epr:]
+    else:
+        gate = xf[:, epr:]
+        up = xf[:, :epr]
 
     # Activation formulas mirror the kernel instruction chain step by step
     # (SituActivationVF: Muls/Exp/Adds/Div/Muls/Adds), same as the verified
@@ -189,12 +196,13 @@ class AclnnGroupedSituMxQuantSpec:
         beta=1.0,
         alpha=1.0,
         highPrecision=False,
+        activateLeft=False,
         yOut=None,
         mxscaleOut=None,
         **kwargs,
     ):
         y, mx = _reference(
-            x, expertTokens, float(beta), float(alpha), bool(highPrecision)
+            x, expertTokens, float(beta), float(alpha), bool(highPrecision), bool(activateLeft)
         )
         return [y, mx]
 
