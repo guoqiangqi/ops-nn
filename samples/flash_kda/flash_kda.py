@@ -837,22 +837,22 @@ def clear_caches():
     _compile_flash_kda_pipeline1_tail.cache_clear()
 
 
-@aot.export("dev_flash_kda")
+@aot.export("flash_kda")
 def export_flash_kda():
     _compile_flash_kda()
 
 
-@aot.export("dev_flash_kda_tail")
+@aot.export("flash_kda_tail")
 def export_flash_kda_tail():
     _compile_flash_kda_tail()
 
 
-@aot.export("dev_flash_kda_row32")
+@aot.export("flash_kda_row32")
 def export_flash_kda_row32():
     _compile_flash_kda_row32()
 
 
-@aot.export("dev_flash_kda_row32_tail")
+@aot.export("flash_kda_row32_tail")
 def export_flash_kda_row32_tail():
     _compile_flash_kda_row32_tail()
 
@@ -968,11 +968,11 @@ def __getattr__(name):
     return getattr(_staged_template, name)
 
 
-@aot.export("dev_flash_kda_pipeline1")
+@aot.export("flash_kda_pipeline1")
 def export_flash_kda_pipeline1():
     _compile_flash_kda_pipeline1()
 
 
-@aot.export("dev_flash_kda_pipeline1_tail")
+@aot.export("flash_kda_pipeline1_tail")
 def export_flash_kda_pipeline1_tail():
     _compile_flash_kda_pipeline1_tail()

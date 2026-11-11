@@ -24,13 +24,15 @@ $$
 
 `flash_kda_metadata(q, v, initial_state, layout_qkv, cu_seqlens=None)` 根据形状、布局、有效长度和当前 stream 的设备核数生成一维 int32 调度张量。它不读取 Q/V/state 的数值，也不计算 attention 输出。调度配置相同时，可在层间复用 metadata；`flash_kda` 只消费该张量，不启动 AICPU。
 
+metadata 生成异步提交，须在生成它的同一 NPU stream 上消费。跨 stream 复用时，应先显式建立 stream 依赖；配置相同并不替代同步。
+
 实现按调度方式分为三个模板，公开入口和 metadata 接口保持一致：
 
 - [`flash_kda_staged.py`](flash_kda_staged.py)：以 chunk group 为单位分阶段计算，阶段间通过 workspace 交换数据。
 - [`flash_kda_persistent.py`](flash_kda_persistent.py)：一个核连续处理同一序列头的 chunk，使递推状态驻留。
 - [flash_kda_warped.py](flash_kda_warped.py)：固定 producer/consumer 核分工，使 Stage1 供数与 Stage2 消费按 chunk group 重叠。
 
-metadata 的 template="auto" 自动选择模板；template="staged"、template="persistent" 和 template="warped" 可分别请求对应模板。warped 面向等长 BNSD/BSND 或单条完整 packed 序列；不满足条件时回退 staged，实际路径以 decode_metadata 的结果为准。metadata 必须由同版本的配套模块生成；输入布局、形状、有效长度或设备有效核数改变时应重新生成。
+metadata 的 template="auto" 自动选择模板；template="staged"、template="persistent" 和 template="warped" 可分别请求对应模板。未传 cu_seqlens 时，warped 面向等长 BNSD/BSND；传入 cu_seqlens 时，只有 B=1 且有效长度等于存储长度才可能使用 warped。不可规划时回退 staged，实际路径以 decode_metadata 的结果为准。metadata 必须由同版本的配套模块生成；输入布局、形状、有效长度或设备有效核数改变时应重新生成。
 
 ## 快速开始
 
@@ -116,6 +118,8 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m pytest -q test/flash_kda/test_flas
 - flash_kda.py：统一公开入口、AUTO 分派及同文件内的通用、Row32、Pipeline1 和尾块入口。
 - flash_kda_metadata.py：三个模板共用的调度与 workspace 规划。
 - flash_kda_persistent.py、flash_kda_staged.py、flash_kda_warped.py：三个独立设备模板，尾块处理保留在各自实现中。
+
+标准 AOT 出口保留 flash_kda、staged_flash_kda、persistent_flash_kda；Row32、Pipeline1 与尾块另有同名后缀出口，均保留在对应模板或统一入口文件中。
 
 本目录从当前 master 的 flash_kda_dev 统一整理，计算、精度检查点、buffer、同步和模板选择规则保持原样。相对该实现仅归一文件导入、Torch 注册和 profiler 名称。研究中的候选不包含在本目录。
 

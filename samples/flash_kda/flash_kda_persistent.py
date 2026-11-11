@@ -2009,7 +2009,7 @@ flash_kda = persistent_flash_kda
 flash_kda_kernel = persistent_flash_kda_kernel
 
 
-@aot.export("dev_persistent_flash_kda")
+@aot.export("persistent_flash_kda")
 def export_flash_kda():
     _compile_flash_kda()
 
