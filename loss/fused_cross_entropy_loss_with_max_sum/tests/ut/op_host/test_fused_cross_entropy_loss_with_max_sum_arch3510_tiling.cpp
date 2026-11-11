@@ -137,6 +137,62 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_f
     EXPECT_EQ(tilingData.vChunk, 4096);
 }
 
+TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_fp16_small_v)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    InitRegbasePlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos);
+
+    FusedCeMaxSumUtCompileInfo compileInfo;
+    gert::StorageShape input0 = {{1024}, {1024}};
+    gert::StorageShape input1 = {{1024}, {1024}};
+    gert::StorageShape input2 = {{1024}, {1024}};
+    gert::StorageShape input3 = {{1024}, {1024}};
+    gert::StorageShape input4 = {{1024}, {1024}};
+    gert::StorageShape input5 = {{1024, 1}, {1024, 1}};
+    gert::StorageShape output0 = {{1024}, {1024}};
+    gert::StorageShape output1 = {{1024, 1}, {1024, 1}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(6, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&input0, &input1, &input2, &input3, &input4, &input5})
+                      .OutputShapes({&output0, &output1})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+
+    FusedCrossEntropyLossWithMaxSumRegBaseTilingData tilingData;
+    // 小V快路(v=1<=8)：vPerLoop按常规公式取64；aPerLoop按平坦通路UB预算
+    // = FloorAlign((253952-2048-256-2*64*6)/36, 128) = FloorAlign(250880/36, 128) = 6912
+    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 0, 64, tilingData);
+    EXPECT_EQ(tilingData.formerCoreNum, 0);
+    EXPECT_EQ(tilingData.formerRows, 17);
+    EXPECT_EQ(tilingData.latterRows, 16);
+    EXPECT_EQ(tilingData.vPerLoop, 64);
+    EXPECT_EQ(tilingData.vLen, 1);
+    EXPECT_EQ(tilingData.vCores, 1);
+    EXPECT_EQ(tilingData.vChunk, 1);
+    EXPECT_EQ(tilingData.aPerLoop, 6912);
+}
+
 TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_bf16_small_bt)
 {
     fe::PlatFormInfos platFormInfo;
