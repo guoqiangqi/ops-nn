@@ -108,9 +108,9 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
 | x1_dtype | int | 可选 | x1的数据类型枚举值，不传入时根据x1的数据类型自动推导。MXFP4场景必须传入该参数指定为torch_npu.float4_e2m1fn_x2；HIFP8场景必须传入该参数指定为torch_npu.hifloat8。 | int64 | - |
 | x2_dtype | int | 可选 | x2的数据类型枚举值，不传入时根据x2的数据类型自动推导。MXFP4场景必须传入该参数指定为torch_npu.float4_e2m1fn_x2；HIFP8场景必须传入该参数指定为torch_npu.hifloat8。 | int64 | - |
 | x1_scale_dtype | int | 可选 | x1_scale的数据类型枚举值，不传入时根据x1_scale的数据类型自动推导。 | int64 | - |
+| x2_scale_dtype | int | 可选 | x2_scale的数据类型枚举值，不传入时根据x2_scale的数据类型自动推导。 | int64 | - |
 
 > HIFP4 场景：x1/x2 以 torch.uint8 承载 4-bit 拼包数据，x1_dtype/x2_dtype 传 hifloat4；x1_scale/x2_scale 以 torch.float32 承载，x1_scale_dtype/x2_scale_dtype 传 hifloat4_scale；x1Scale shape 为 `(M, B, ceil(K/64), 1)`，x2Scale shape 在 perm_x2=[0,1,2] 时为 `(B, ceil(K/64), N, 1)`、perm_x2=[0,2,1] 时为 `(B, N, ceil(K/64), 1)`；输出仅支持 float16/bfloat16。
-| x2_scale_dtype | int | 可选 | x2_scale的数据类型枚举值，不传入时根据x2_scale的数据类型自动推导。 | int64 | - |
 
 ## 返回值说明
 
