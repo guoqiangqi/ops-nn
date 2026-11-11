@@ -227,17 +227,13 @@ public:
     // Weight 5HD 模式专用：桥接 base 的 5HD 区域 GM 到 Intf ctx（与 conv2d_v2 的 Ext::SetWeight5HD 语义一致）。
     // weight5HDGM = 本块 n 窗口基址（AIC 的 Nd2Nz 按窗口内寻址消费）；
     // weight5hdRootGM = workspace 根基址（AIV 满核按全局 n 均分落盘消费，寻址与本块窗口无关）。
-    __aicore__ inline void SetWeight5HD(const GlobalTensor<WeightT>& weight5HD)
-    {
-        if constexpr (weight5HDFlag) {
-            ctx.weight5HDGM.SetGlobalBuffer(weight5HD.GetPhyAddr(0), weight5HD.GetSize());
-        }
-    }
-
-    __aicore__ inline void SetWeight5HDRoot(const GlobalTensor<WeightT>& weight5HDRoot)
+    // 双参桥接与 conv2d_v2 / 公共 Ext::SetWeight5HD 同构。
+    __aicore__ inline void SetWeight5HD(const GlobalTensor<WeightT>& weight5HDRoot,
+                                        const GlobalTensor<WeightT>& weight5HD)
     {
         if constexpr (weight5HDFlag) {
             ctx.weight5hdRootGM.SetGlobalBuffer(weight5HDRoot.GetPhyAddr(0), weight5HDRoot.GetSize());
+            ctx.weight5HDGM.SetGlobalBuffer(weight5HD.GetPhyAddr(0), weight5HD.GetSize());
         }
     }
 
