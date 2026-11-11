@@ -126,7 +126,7 @@ private:
     int32_t kTimesTail_ = 0;
     int32_t kTimes_ = 0;
     int32_t realCoreNum_ = 0;
-    T2 ignoreData_ = 0;
+    int64_t ignoreData_ = 0;
     int32_t cacheStart_ = 0;
     float label1_ = 0.0f; // 1-labelsmoothing
     float labelc_ = 0.0f; // labelsmoothing/c
@@ -488,6 +488,17 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     LocalTensor<float> lossUb = lossUb_.Get<float>();
     VToS();
     T2 index = targetUb.GetValue(j);
+    if constexpr (ignorex == 1) {
+        if (index == ignoreData_) {
+            if constexpr (isWeight == 1 || (reduction == 1 && isWeight == 0)) {
+                LocalTensor<float> weightUb = weightUb_.Get<float>();
+                weightUb.SetValue(j, 0.0f);
+            }
+            lossUb.SetValue(j, 0.0f);
+            SToV();
+            return;
+        }
+    }
     ASSERT((0 <= index && index < c_) && "Target is not in [0, C)");
     if constexpr (isWeight == 1) {
         LocalTensor<float> weightUb = weightUb_.Get<float>();
@@ -534,7 +545,12 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     if constexpr (sizeof(T2) == sizeof(float) || ignorex == 0) {
         vfLen = VF_LEN_B32;
     }
-    T2 ignoreData = ignoreData_;
+    T2 ignoreData = static_cast<T2>(ignoreData_);
+    if constexpr (sizeof(T2) == sizeof(int32_t)) {
+        if (ignoreData_ > 2147483647LL || ignoreData_ < -2147483648LL) {
+            ignoreData = -1;
+        }
+    }
     uint16_t repeatTimes1 = CeilDivision(nSize, vfLen);
     __VEC_SCOPE__
     {

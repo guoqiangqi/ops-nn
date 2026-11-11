@@ -698,18 +698,24 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     auto lossOutAddr = (__ubuf__ float*)lossOutLocal.GetPhyAddr();
     auto smoothSumAddr = (__ubuf__ float*)sumUbLocal.GetPhyAddr();
     auto smoothLossAddr = (__ubuf__ float*)smoothLossLocal.GetPhyAddr();
-    int32_t ignoreData = static_cast<int32_t>(tilingData_->ignoreIndex);
+    int64_t ignoreData = tilingData_->ignoreIndex;
+    int32_t ignoreData32 = -1;
+    if (ignoreData >= -2147483648LL && ignoreData <= 2147483647LL) {
+        ignoreData32 = static_cast<int32_t>(ignoreData);
+    }
     int64_t rAlign = tilingData_->cOnceNum;
     __VEC_SCOPE__
     {
         AscendC::Reg::MaskReg preg;
         AscendC::Reg::MaskReg dstMask;
+        AscendC::Reg::MaskReg ignoreMask;
         AscendC::Reg::RegTensor<T2> srcReg;
         preg = AscendC::Reg::UpdateMask<uint32_t>(tailNum);
         AscendC::Reg::RegTensor<int32_t> tempReg;
         AscendC::Reg::RegTensor<int32_t> targetReg;
         AscendC::Reg::MaskReg regGather;
         AscendC::Reg::MaskReg regAll = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg regAll64 = AscendC::Reg::CreateMask<int64_t, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> reg0;
         AscendC::Reg::RegTensor<float> reg1;
         AscendC::Reg::Duplicate(reg0, 0.0f);
@@ -724,6 +730,8 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         AscendC::Reg::RegTensor<int32_t> indexReg1;
         AscendC::Reg::RegTensor<int32_t> indexReg2;
         AscendC::Reg::RegTensor<int32_t> targetDstReg;
+        AscendC::Reg::RegTensor<int32_t> zeroTargetReg;
+        AscendC::Reg::Duplicate(zeroTargetReg, 0);
         AscendC::Reg::Duplicate(indexReg0, static_cast<int32_t>(rAlign));
         AscendC::Reg::Arange(indexReg1, 0);
         AscendC::Reg::Mul(indexReg2, indexReg0, indexReg1, regAll);
@@ -731,14 +739,17 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         for (uint16_t i = 0; i < repeatTimes; i++) {
             if constexpr (sizeof(T2) == sizeof(int64_t)) {
                 Reg::LoadAlign(srcReg, targetUbAddr + i * vfLen);
+                Reg::Compares<int64_t, CMPMODE::EQ>(ignoreMask, srcReg, ignoreData, regAll64);
+                Reg::Pack(dstMask, ignoreMask);
                 Reg::Cast<int32_t, T2, castTrait1>(tempReg, srcReg, regAll);
                 Reg::Pack((RegTensor<uint32_t>&)targetReg, (RegTensor<uint64_t>&)tempReg);
                 regGather = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::H>();
             } else {
                 Reg::LoadAlign(targetReg, targetUbAddr + i * vfLen);
+                Reg::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData32, regAll);
                 regGather = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
             }
-            Reg::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
+            Reg::Select(targetReg, zeroTargetReg, targetReg, dstMask);
 
             if constexpr (isWeight == 1) {
                 Reg::Gather(weightGatherReg, weightAddr, (Reg::RegTensor<uint32_t>&)targetReg, regGather);
@@ -763,12 +774,15 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         for (uint16_t k = 0; k < tailLoop; k++) {
             if constexpr (sizeof(T2) == sizeof(int64_t)) {
                 Reg::LoadAlign(srcReg, targetUbAddr + repeatTimes * vfLen);
+                Reg::Compares<int64_t, CMPMODE::EQ>(ignoreMask, srcReg, ignoreData, regAll64);
+                Reg::Pack(dstMask, ignoreMask);
                 Reg::Cast<int32_t, T2, castTrait1>(tempReg, srcReg, regAll);
                 Reg::Pack((RegTensor<uint32_t>&)targetReg, (RegTensor<uint64_t>&)tempReg);
             } else {
                 Reg::LoadAlign(targetReg, targetUbAddr + repeatTimes * vfLen);
+                Reg::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData32, regAll);
             }
-            Reg::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
+            Reg::Select(targetReg, zeroTargetReg, targetReg, dstMask);
 
             if constexpr (isWeight == 1) {
                 Reg::Gather(weightGatherReg, weightAddr, (Reg::RegTensor<uint32_t>&)targetReg, preg);
