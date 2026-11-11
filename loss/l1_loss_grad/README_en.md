@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: Computes the backpropagation of [aclnnL1Loss](../lp_loss/docs/aclnnL1Loss_en.md). reduction specifies the computation method of the loss function. 'none', 'mean', and 'sum' are supported. 'none' means that no reduction is applied, 'mean' means that the sum of the output is divided by the number of elements in the output, and 'sum' means that the output is summed.
+- Operator function: Computes the gradient of the L1 loss (mean absolute error) with respect to the input predict.
 
 ## Parameters
 

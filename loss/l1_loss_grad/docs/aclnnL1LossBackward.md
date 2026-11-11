@@ -158,10 +158,10 @@ aclnnStatus aclnnL1LossBackward(
   - <term>Atlas A2系列产品</term>：gradOutput、self、target、gradInput的数据类型支持FLOAT、FLOAT16、BFLOAT16。
   <!-- end id9 -->
   <!-- npu="310p" id10 -->
-  - <term>Atlas推理系列产品</term>：gradOutput、self、target、gradInput的数据类型支持FLOAT、FLOAT16，不支持BFLOAT16。传入BFLOAT16或数据类型推导结果为BFLOAT16时返回161002。
+  - <term>Atlas推理系列产品</term>：gradOutput、self、target、gradInput的数据类型支持FLOAT、FLOAT16，不支持BFLOAT16。数据类型推导结果为BFLOAT16时返回161002。
   <!-- end id10 -->
   <!-- npu="910" id11 -->
-  - <term>Atlas训练系列产品</term>：gradOutput、self、target、gradInput的数据类型支持FLOAT、FLOAT16，不支持BFLOAT16。传入BFLOAT16或数据类型推导结果为BFLOAT16时返回161002。
+  - <term>Atlas训练系列产品</term>：gradOutput、self、target、gradInput的数据类型支持FLOAT、FLOAT16，不支持BFLOAT16。数据类型推导结果为BFLOAT16时返回161002。
   <!-- end id11 -->
 
 - **返回值：**
