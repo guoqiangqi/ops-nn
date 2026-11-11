@@ -155,7 +155,7 @@ class AclnnIndexPutImplTestSpec:
     golden = golden
     third_party = {"torch": TorchIndexPutReference}
     tolerance = {
-        name: {"standard": "cross_check"}
+        name: {"standard": "binary_equal"}
         for name in ("bool", "uint8", "int8", "int16", "int32", "int64")
     }
 
@@ -356,9 +356,14 @@ if _EDGE_MANIFEST.exists():
     _CASES.update({c["name"]: c for c in json.loads(_EDGE_MANIFEST.read_text())})
 
 
+_V5_MANIFEST = Path(__file__).parent / "v5_manifest.json"
+if _V5_MANIFEST.exists():
+    _CASES.update({c["name"]: c for c in json.loads(_V5_MANIFEST.read_text())})
+
+
 def _campaign_inputs(name, framework=False):
     case = dict(_CASES[name])
-    if framework:
+    if framework and not case.get("preserve_axes", False):
         axes = case["axes"]
         shape = case["shape"]
         case["shape"] = [shape[d] for d in axes] + [
@@ -441,9 +446,13 @@ def customize_e2e(self, indices, values, accumulate=False, unsafe=False, **kwarg
     case, x, active, v = _campaign_inputs(kwargs["testcase_name"], framework=True)
     self.copy_(x)
     values.copy_(v)
+    # TTK supports in-place data changes only, not TensorList structure changes.
+    if case["axes"] != list(range(len(indices))):
+        raise ValueError(
+            "Use run_v5_e2e.py for optional index entries; TTK cannot encode nested None"
+        )
     for dst, src in zip(indices, active):
         dst.copy_(src)
-    return (self, indices, values)
 
 
 AclnnIndexPutImplTestSpec.golden = deterministic_golden

@@ -257,8 +257,8 @@ aclnnStatus aclnnIndexPutImpl(
 - Deterministic computation:
   - aclnnIndexPutImpl defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtSetSysParamOpt.
   - The deterministic global-sort path for integer indices on Ascend 950 supports FP16/BF16/FP32 accumulation and INT64/INT32/FP32/FP16/BF16/INT8/UINT8/BOOL replacement. Duplicate replacement takes the FIRST update in the flattened broadcast order; accumulation uses FP32 local partials merged in a fixed row order.
-  - The path first contiguizes the raw views, broadcasts indices and values, and normalizes them to ND, then calls a single-core IndexPutV2. Overlapping values are truly snapshotted at the API layer, with ViewCopy back to selfRef when needed. unsafe=false runs the index range check before the update.
-  - The path performs a shared resource preflight before the legacy AICPU thresholds, using the actual SortLib/UB/workspace and address-overflow bounds; the legacy 4-dimension optimization and the 60,000,000-style empirical limits below do not apply to this path. See [README](../README_en.md) for the direct single-op/GEIR contiguous, pre-broadcast input contract.
+  - The path first contiguizes the raw views, broadcasts indices and values, and normalizes them to ND, then launches a single IndexPutV2 operator. Overlapping values are truly snapshotted at the API layer, with ViewCopy back to selfRef when needed. unsafe=false runs the index range check before the update.
+  - The dedicated regbase deterministic path bypasses legacy AICPU shape thresholds. The API validates normalized shapes using the shared values layout rule; host tiling alone plans SortLib, UB and workspace. Phase 3 uses SIMD only for M>1, slices strictly larger than 256 bytes in the original dtype, adjacent indexed axes, size-one leading unindexed axes and an unindexed suffix. Other valid layouts use SIMT. See [README](../README_en.md).
 
 - The input parameters selfRef, indices, and values generally have the following constraints:
   - The number of tensors in indices cannot exceed the dimension of selfRef (a maximum of 8 dimensions).

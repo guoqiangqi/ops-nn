@@ -160,9 +160,12 @@ bool IndexPutV2FusionPass::CheckPlatform() const
         return false;
     }
     const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950" && soc != "MC62" && soc != "Ascend960DT" && soc != "Ascend960PR") {
-        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only Ascend950, MC62, Ascend960DT and Ascend960PR",
-                soc.c_str());
+    // Ascend950 is handled by the deterministic GlobalSort kernel. Other platforms retain their validated rewrite.
+    if (soc == "Ascend950") {
+        return false;
+    }
+    if (soc != "MC62" && soc != "Ascend960DT" && soc != "Ascend960PR") {
+        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only MC62, Ascend960DT and Ascend960PR", soc.c_str());
         return false;
     }
     return true;
@@ -513,7 +516,6 @@ Status IndexPutV2FusionPass::Run(GraphPtr& graph, CustomPassContext& passContext
     return SUCCESS;
 }
 
-// Kept for reference only. Deterministic IndexPutV2 is now a single AICore launch;
-// registering this legacy rewrite would replace it with Sort/IndexPutWithSortV2 or AICPU.
+REG_FUSION_PASS(IndexPutV2FusionPass).Stage(CustomPassStage::kAfterInferShape);
 
 } // namespace ge::fusion

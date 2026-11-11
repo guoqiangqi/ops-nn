@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "../common/index_put_v2_global_sort_plan.h"
 #include <set>
 #include <string>
 #include <utility>
@@ -63,12 +64,7 @@ bool IsTarget(const GNode& node)
         return false;
     }
     (void)node.GetAttr("accumulate", accumulate);
-    const auto dtype = self.GetDataType();
-    if (dtype == DT_FLOAT || dtype == DT_FLOAT16 || dtype == DT_BF16) {
-        return true;
-    }
-    return !accumulate &&
-           (dtype == DT_INT64 || dtype == DT_INT32 || dtype == DT_INT8 || dtype == DT_UINT8 || dtype == DT_BOOL);
+    return IndexPutV2::GlobalSortPlan::IsSupportedDtype(self.GetDataType(), accumulate);
 }
 
 Status SnapshotAliases(GraphPtr& graph, CustomPassContext& context)
@@ -83,7 +79,7 @@ Status SnapshotAliases(GraphPtr& graph, CustomPassContext& context)
                           level == "1");
     if (!enabled ||
         fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform, optional) != GRAPH_SUCCESS ||
-        platform.str_info.short_soc_version != "Ascend950") {
+        !IndexPutV2::GlobalSortPlan::IsSupportedPlatform(std::string_view(platform.str_info.short_soc_version))) {
         return SUCCESS;
     }
     for (auto node : graph->GetDirectNode()) {

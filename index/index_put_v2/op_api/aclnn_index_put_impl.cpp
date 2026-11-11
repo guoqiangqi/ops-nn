@@ -16,14 +16,13 @@
 #include "index/common/op_api/index_put.h"
 #include "index_put_v2.h"
 #include "../common/index_put_v2_global_sort_plan.h"
+#include "level0/tensor_move.h"
 #include "acl/acl_rt.h"
 #include "index/linear_index_v2/op_api/linear_index_v2.h"
 #include "index/common/op_api/index_put_with_sort_v2.h"
 #include "index/common/op_api/index_put_with_sort.h"
 #include "index/index_check/op_api/index_check.h"
 #include "level0/sort.h"
-#include "level0/tensor_move.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/cast.h"
 #include "level0/broadcast_to.h"
@@ -708,82 +707,44 @@ static std::pair<const aclTensor*, const aclTensor*> ProcessIndices(const aclTen
     return std::make_pair(sortIndice, posIdx);
 }
 
+static IndexPutV2::GlobalSortPlan::Shape GlobalSortShape(const aclTensor* tensor)
+{
+    IndexPutV2::GlobalSortPlan::Shape result;
+    const auto& shape = tensor->GetViewShape();
+    for (size_t axis = 0; axis < shape.GetDimNum(); ++axis) {
+        result.push_back(shape[axis]);
+    }
+    return result;
+}
+
 static const aclTensor* valuesToBroadcastArch3510(const aclTensor* selfCast, FVector<const aclTensor*> definedIndices,
                                                   const aclTensor* valuesCast, const FVector<int64_t, 8> masks,
                                                   bool iscontiguousIdx, aclOpExecutor* executor)
 {
-    auto indicesShape = definedIndices[0]->GetViewShape();
-    auto selfShape = selfCast->GetViewShape();
+    (void)iscontiguousIdx; // Adjacency is derived once from the shared mask layout rule.
+    if (definedIndices.empty()) {
+        return nullptr;
+    }
     auto valueShape = valuesCast->GetViewShape();
     const aclTensor* valueBroadcast = valuesCast;
     bool needBroadcast = false;
-    int64_t indicesNum = definedIndices.size();
-    int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
-    int64_t indicesDimNum = static_cast<int64_t>(indicesShape.GetDimNum());
-    int64_t valueDimNum = selfDimNum - indicesNum + indicesDimNum;
-    std::vector<int64_t> tensorShape(valueDimNum);
-    if (iscontiguousIdx) {
-        if (masks[0] == 0) { // some case like: indices mask=[0110]
-            auto selfIndex = 0;
-            auto updateIndex = 0;
-            while (updateIndex < valueDimNum && selfIndex < selfDimNum && masks[selfIndex] == 0) { // add former x_shape
-                tensorShape[updateIndex] = selfShape[selfIndex];
-                updateIndex++;
-                selfIndex++;
-            }
-            for (int i = 0; i < indicesDimNum; i++) {
-                tensorShape[updateIndex] = indicesShape.GetDim(i); // add indices shape
-                updateIndex++;
-            }
-            // find next 0 index
-            while (selfIndex < static_cast<int>(masks.size()) && masks[selfIndex] == 1) {
-                selfIndex++;
-            }
-            while (updateIndex < valueDimNum && selfIndex < selfDimNum) { // add latter x_shape
-                tensorShape[updateIndex] = selfShape[selfIndex];
-                updateIndex++;
-                selfIndex++;
-            }
-        }
-        if (masks[0] == 1) { // some case like: indices mask= [1100]
-            auto updateIndex = 0;
-            auto selfIndex = 0;
-            for (int i = 0; i < indicesDimNum; i++) { // add indices shape
-                tensorShape[updateIndex] = indicesShape.GetDim(i);
-                updateIndex++;
-            }
-            // find next 0 index
-            while (selfIndex < static_cast<int>(masks.size()) && masks[selfIndex] == 1) {
-                selfIndex++;
-            }
-            while (updateIndex < valueDimNum && selfIndex < selfDimNum) { // add latter x_shape
-                tensorShape[updateIndex] = selfShape[selfIndex];
-                updateIndex++;
-                selfIndex++;
-            }
-        }
-    } else { // some case like: 01011, 01101, 10101
-        auto updateIndex = 0;
-        auto selfIndex = 0;
-        for (int i = 0; i < indicesDimNum; i++) { // add indices shape
-            tensorShape[updateIndex] = indicesShape.GetDim(i);
-            updateIndex++;
-        }
-        while (updateIndex < valueDimNum && selfIndex < selfDimNum) { // add x_shape when mask is 0
-            if (masks[selfIndex] == 0) {
-                tensorShape[updateIndex] = selfShape[selfIndex];
-                updateIndex++;
-                selfIndex++;
-            } else {
-                selfIndex++;
-            }
-        }
-    }
+    std::vector<int64_t> tensorShape;
+    IndexPutV2::GlobalSortPlan::Shape axisMask(masks.begin(), masks.end());
+    const char* reason = "";
+    auto status = IndexPutV2::GlobalSortPlan::BuildValueShape(GlobalSortShape(selfCast), axisMask,
+                                                              GlobalSortShape(definedIndices[0]), tensorShape, nullptr,
+                                                              nullptr, &reason);
+    OP_CHECK(status == IndexPutV2::GlobalSortPlan::Status::SUPPORTED,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "IndexPutV2 values layout: %s", reason), return nullptr);
+    const int64_t valueDimNum = tensorShape.size();
+    OP_CHECK(valueShape.GetDimNum() <= tensorShape.size(),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "values rank exceeds the indexed update rank"), return nullptr);
     for (int i = 0; i < valueDimNum; i++) {
         OP_LOGD("Broadcast Shape %d is %ld.", i, tensorShape[i]);
     }
     if (valueDimNum != static_cast<int64_t>(valueShape.GetDimNum())) {
         valueBroadcast = AdaptValueforBroadcast(valueDimNum, valueShape, valueBroadcast, executor);
+        CHECK_RET(valueBroadcast != nullptr, nullptr);
         valueShape = valueBroadcast->GetViewShape();
         needBroadcast = true;
     }
@@ -791,7 +752,9 @@ static const aclTensor* valuesToBroadcastArch3510(const aclTensor* selfCast, FVe
     auto valueShapeBroad = executor->AllocIntArray(tensorShape.data(), valueDimNum);
     if (needBroadcast) {
         valueBroadcast = l0op::Contiguous(valueBroadcast, executor);
+        CHECK_RET(valueBroadcast != nullptr, nullptr);
         valueBroadcast = l0op::BroadcastTo(valueBroadcast, valueShapeBroad, executor);
+        CHECK_RET(valueBroadcast != nullptr, nullptr);
     }
     if (!IsContiguous(valueBroadcast)) {
         valueBroadcast = executor->CreateView(valueBroadcast, valueBroadcast->GetViewShape(),
@@ -959,98 +922,6 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
 }
 } // namespace
 
-static bool UseGlobalSortIndexPut(const aclTensor* self, const aclTensorList* indices, bool accumulate)
-{
-    // Other regbase platforms retain their old path until separately validated.
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950)
-        return false;
-    int64_t deterministic = 0;
-    if (aclrtCtxGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministic) != ACL_SUCCESS || deterministic == 0)
-        return false;
-    const auto type = self->GetDataType();
-    const bool floating = type == op::DataType::DT_FLOAT || type == op::DataType::DT_FLOAT16 ||
-                          type == op::DataType::DT_BF16;
-    if (accumulate ? !floating :
-                     (!floating && type != op::DataType::DT_INT64 && type != op::DataType::DT_INT32 &&
-                      type != op::DataType::DT_INT8 && type != op::DataType::DT_UINT8 && type != op::DataType::DT_BOOL))
-        return false;
-    for (size_t j = 0; j < indices->Size(); ++j) {
-        const auto* index = (*indices)[j];
-        if (!index->IsEmpty() && index->GetDataType() != op::DataType::DT_INT32 &&
-            index->GetDataType() != op::DataType::DT_INT64)
-            return false;
-    }
-    return true;
-}
-
-static IndexPutV2::GlobalSortPlan::Shape GlobalSortShape(const aclTensor* tensor)
-{
-    IndexPutV2::GlobalSortPlan::Shape result;
-    const auto& shape = tensor->GetViewShape();
-    for (size_t d = 0; d < shape.GetDimNum(); ++d)
-        result.push_back(shape[d]);
-    return result;
-}
-
-static IndexPutV2::GlobalSortPlan::Status GlobalSortResources(IndexPutV2::IndexPutV2GlobalSortTilingData& plan,
-                                                              bool accumulate, uint32_t bytes)
-{
-    auto info = GetCurrentPlatformInfo().GetPlatformInfos();
-    if (!info)
-        return IndexPutV2::GlobalSortPlan::Status::UNSUPPORTED;
-    platform_ascendc::PlatformAscendC platform(info);
-    uint64_t ub = 0, localMemory = 0;
-    uint32_t blocks = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
-    return IndexPutV2::GlobalSortPlan::Resources(plan, platform.GetCoreNumAiv(), ub, platform.GetLibApiWorkSpaceSize(),
-                                                 accumulate, bytes, blocks, localMemory);
-}
-
-static aclnnStatus GlobalSortPreflight(const aclTensor* self, const aclTensorList* indices, const aclTensor* values,
-                                       bool accumulate)
-{
-    using namespace IndexPutV2::GlobalSortPlan;
-    IndexPutV2::GlobalSortPlan::Shape mask(self->GetViewShape().GetDimNum(), 0);
-    std::vector<IndexPutV2::GlobalSortPlan::Shape> shapes;
-    for (size_t d = 0; d < indices->Size(); ++d) {
-        const auto* index = (*indices)[d];
-        if (index->IsEmpty())
-            continue; // ACLNN ABI uses an empty tensor for an omitted axis.
-        if (d >= mask.size() || self->GetViewShape().GetDim(d) == 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Nonempty index cannot index a zero-sized or absent axis.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        mask[d] = 1;
-        shapes.push_back(GlobalSortShape(index));
-    }
-    if (shapes.empty() || values->IsEmpty())
-        return ACLNN_SUCCESS;
-    IndexPutV2::IndexPutV2GlobalSortTilingData plan{};
-    const uint32_t bytes = GetSizeByDataType(self->GetDataType());
-    auto status = BroadcastMetadata(GlobalSortShape(self), GlobalSortShape(values), mask, shapes, bytes, plan);
-    if (status == Status::SUPPORTED)
-        status = GlobalSortResources(plan, accumulate, bytes);
-    if (status != Status::SUPPORTED) {
-        const auto code = status == Status::RESOURCE_ERROR ? ACLNN_ERR_INNER_TILING_ERROR : ACLNN_ERR_PARAM_INVALID;
-        OP_LOGE(code, "IndexPutV2 global-sort preflight failed, status=%u.", static_cast<unsigned>(status));
-        return code;
-    }
-    return ACLNN_SUCCESS;
-}
-
-static bool GlobalSortValuesMayAlias(const aclTensor* self, const aclTensor* values)
-{
-    // Conservatively compare whole allocations, including strided views. Contiguous may return the original pointer.
-    const auto a = reinterpret_cast<uintptr_t>(self->GetStorageAddr());
-    const auto b = reinterpret_cast<uintptr_t>(values->GetStorageAddr());
-    if (!a || !b)
-        return false;
-    const uint64_t aBytes = uint64_t(self->GetStorageShape().GetShapeSize()) * GetSizeByDataType(self->GetDataType());
-    const uint64_t bBytes = uint64_t(values->GetStorageShape().GetShapeSize()) *
-                            GetSizeByDataType(values->GetDataType());
-    return a <= b ? b - a < aBytes : a - b < bBytes;
-}
-
 static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTensor* valuesCast,
                                           const aclTensorList* indices, const bool accumulate,
                                           const FVector<int64_t, 8> masks, int64_t masksNum, const bool isNonContiguous,
@@ -1087,54 +958,11 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
         // Indices Broadcast
         auto ret = IndicesBroadcastUndeter(definedIndices, executor);
         CHECK_RET(ret, nullptr);
-        if (UseGlobalSortIndexPut(selfCast, indices, accumulate)) {
-            auto indexType = op::DataType::DT_INT32;
-            for (auto* index : definedIndices)
-                if (index->GetDataType() == op::DataType::DT_INT64)
-                    indexType = op::DataType::DT_INT64;
-            for (auto& index : definedIndices) {
-                index = l0op::Cast(index, indexType, executor);
-                CHECK_RET(index != nullptr, nullptr);
-                index = l0op::Contiguous(index, executor);
-                CHECK_RET(index != nullptr, nullptr);
-            }
-        }
         allIndicesTensorList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
         // Value Broadcast
         valueBroadcast = valuesToBroadcastArch3510(selfCast, definedIndices, valuesCast, masks, iscontiguousIdx,
                                                    executor);
         CHECK_RET(valueBroadcast != nullptr, nullptr);
-    }
-
-    if (UseGlobalSortIndexPut(selfCast, indices, accumulate)) {
-        valueBroadcast = l0op::Contiguous(valueBroadcast, executor);
-        CHECK_RET(valueBroadcast != nullptr, nullptr);
-        // Contiguous plain tensors can retain NCL/NCHW labels. The direct kernel contract is ND.
-        selfCast = l0op::ReFormat(selfCast, op::Format::FORMAT_ND, executor);
-        valueBroadcast = l0op::ReFormat(valueBroadcast, op::Format::FORMAT_ND, executor);
-        CHECK_RET(selfCast != nullptr && valueBroadcast != nullptr, nullptr);
-        FVector<const aclTensor*, DIMLIMIT> ndIndices;
-        for (size_t j = 0; j < allIndicesTensorList->Size(); ++j) {
-            auto index = l0op::ReFormat((*allIndicesTensorList)[j], op::Format::FORMAT_ND, executor);
-            CHECK_RET(index != nullptr, nullptr);
-            ndIndices.push_back(index);
-        }
-        allIndicesTensorList = executor->AllocTensorList(ndIndices.data(), ndIndices.size());
-        CHECK_RET(allIndicesTensorList != nullptr, nullptr);
-        IndexPutV2::IndexPutV2GlobalSortTilingData plan{};
-        std::vector<IndexPutV2::GlobalSortPlan::Shape> shapes;
-        for (size_t j = 0; j < allIndicesTensorList->Size(); ++j)
-            shapes.push_back(GlobalSortShape((*allIndicesTensorList)[j]));
-        IndexPutV2::GlobalSortPlan::Shape axisMask(masks.begin(), masks.begin() + masksNum);
-        auto status = IndexPutV2::GlobalSortPlan::Metadata(GlobalSortShape(selfCast), GlobalSortShape(valueBroadcast),
-                                                           axisMask, shapes, GetSizeByDataType(selfCast->GetDataType()),
-                                                           plan);
-        if (status == IndexPutV2::GlobalSortPlan::Status::SUPPORTED)
-            status = GlobalSortResources(plan, accumulate, GetSizeByDataType(selfCast->GetDataType()));
-        OP_CHECK(status == IndexPutV2::GlobalSortPlan::Status::SUPPORTED,
-                 OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "Normalized IndexPutV2 plan failed, status=%u.",
-                         static_cast<unsigned>(status)),
-                 return nullptr);
     }
 
     // IndexPutV2
@@ -1253,11 +1081,7 @@ static const aclTensor* IndexPutProcessArch3510(aclTensor* selfRef, const aclTen
         for (int i = 0; i < static_cast<int>(masks.size()); i++) {
             OP_LOGD("Process arch3510 masks %d is %ld.", i, masks[i]);
         }
-        if (UseGlobalSortIndexPut(selfCast, indices, accumulate)) {
-            OP_LOGD("Enter deterministic IndexPutV2 global sort process");
-            indexPutOpOut = IndexPutV2Process(selfCast, valuesCast, indices, accumulate, masks,
-                                              selfRef->GetViewShape().GetDimNum(), false, allDefinedIndices, executor);
-        } else if (deterministicValue == 0 && useSortedV2Opt) {
+        if (deterministicValue == 0 && useSortedV2Opt) {
             OP_LOGD("Enter IndexPutWithSortV2 Process");
             indexPutOpOut = SortedIndexPutProcess(selfCast, valuesCast, indices, accumulate, masks,
                                                   selfRef->GetViewShape().GetDimNum(), executor);
@@ -1463,6 +1287,143 @@ bool IsSpecialScene(const aclTensor* selfRef, FVector<int64_t, DIMLIMIT> masks, 
     return true;
 }
 
+// The validated deterministic path is isolated from the legacy cross-platform flow.
+static bool UseGlobalSortIndexPut(const aclTensor* self, const aclTensorList* indices, bool accumulate)
+{
+    using namespace IndexPutV2::GlobalSortPlan;
+    if (!IsSupportedPlatform(GetCurrentPlatformInfo().GetSocVersion()) ||
+        !IsSupportedDtype(self->GetDataType(), accumulate)) {
+        return false;
+    }
+    int64_t deterministic = 0;
+    if (aclrtCtxGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministic) != ACL_SUCCESS || deterministic == 0) {
+        return false;
+    }
+    for (size_t axis = 0; axis < indices->Size(); ++axis) {
+        const auto* index = (*indices)[axis];
+        if (!index->IsEmpty() && index->GetDataType() != op::DataType::DT_INT32 &&
+            index->GetDataType() != op::DataType::DT_INT64) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool GlobalSortValuesMayAlias(const aclTensor* self, const aclTensor* values)
+{
+    const auto selfAddress = reinterpret_cast<uintptr_t>(self->GetStorageAddr());
+    const auto valueAddress = reinterpret_cast<uintptr_t>(values->GetStorageAddr());
+    if (!selfAddress || !valueAddress) {
+        return false;
+    }
+    uint64_t selfBytes = 0, valueBytes = 0;
+    if (!IndexPutV2::GlobalSortPlan::Mul(self->GetStorageShape().GetShapeSize(), GetSizeByDataType(self->GetDataType()),
+                                         selfBytes) ||
+        !IndexPutV2::GlobalSortPlan::Mul(values->GetStorageShape().GetShapeSize(),
+                                         GetSizeByDataType(values->GetDataType()), valueBytes)) {
+        return true; // Conservatively snapshot when a storage interval cannot be represented.
+    }
+    return selfAddress <= valueAddress ? valueAddress - selfAddress < selfBytes :
+                                         selfAddress - valueAddress < valueBytes;
+}
+
+static aclnnStatus GlobalSortIndexPut(aclTensor* self, const aclTensorList* indices, const aclTensor* values,
+                                      bool accumulate, bool unsafe, aclOpExecutor* executor)
+{
+    using namespace IndexPutV2::GlobalSortPlan;
+    const size_t rank = self->GetViewShape().GetDimNum();
+    FVector<int64_t, 8> mask(rank, 0);
+    FVector<const aclTensor*, 8> normalizedIndices;
+    std::vector<int64_t> bounds;
+    auto indexType = op::DataType::DT_INT32;
+    for (size_t axis = 0; axis < indices->Size(); ++axis) {
+        auto index = (*indices)[axis];
+        if (index->IsEmpty()) {
+            continue; // Existing ACLNN ABI uses empty tensors for omitted axes.
+        }
+        OP_CHECK(axis < rank && self->GetViewShape().GetDim(axis) > 0,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Nonempty index addresses a missing or zero-sized axis"),
+                 return ACLNN_ERR_PARAM_INVALID);
+        mask[axis] = 1;
+        bounds.push_back(self->GetViewShape().GetDim(axis));
+        normalizedIndices.push_back(index);
+        if (index->GetDataType() == op::DataType::DT_INT64) {
+            indexType = op::DataType::DT_INT64;
+        }
+    }
+    if (normalizedIndices.empty()) {
+        return ACLNN_SUCCESS;
+    }
+    // BroadcastInferShape remains the single authoritative index broadcast implementation.
+    CHECK_RET(IndicesBroadcastUndeter(normalizedIndices, executor), ACLNN_ERR_PARAM_INVALID);
+    for (auto& index : normalizedIndices) {
+        if (index->GetDataType() != indexType) {
+            index = l0op::Cast(index, indexType, executor);
+            CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        index = l0op::Contiguous(index, executor);
+        CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        index = l0op::ReFormat(index, op::Format::FORMAT_ND, executor);
+        CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto indexList = executor->AllocTensorList(normalizedIndices.data(), normalizedIndices.size());
+    CHECK_RET(indexList != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (!unsafe) {
+        auto boundsArray = executor->AllocIntArray(bounds.data(), bounds.size());
+        CHECK_RET(boundsArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto boundsTensor = executor->ConvertToTensor(boundsArray, op::DataType::DT_INT64);
+        CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        l0op::IndexCheck(boundsTensor, indexList, executor);
+    }
+    // Safe empty updates still execute the IndexCheck above, without affecting legacy empty handling.
+    if (self->IsEmpty() || values->IsEmpty()) {
+        return ACLNN_SUCCESS;
+    }
+    auto normalizedSelf = l0op::Contiguous(self, executor);
+    CHECK_RET(normalizedSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    normalizedSelf = l0op::ReFormat(normalizedSelf, op::Format::FORMAT_ND, executor);
+    CHECK_RET(normalizedSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto normalizedValues = l0op::Contiguous(values, executor);
+    CHECK_RET(normalizedValues != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (GlobalSortValuesMayAlias(self, values)) {
+        auto snapshot = executor->AllocTensor(normalizedValues->GetViewShape(), normalizedValues->GetDataType());
+        CHECK_RET(snapshot != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        normalizedValues = l0op::TensorMove(normalizedValues, snapshot, executor);
+        CHECK_RET(normalizedValues != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    normalizedValues = valuesToBroadcastArch3510(normalizedSelf, normalizedIndices, normalizedValues, mask, false,
+                                                 executor);
+    CHECK_RET(normalizedValues != nullptr, ACLNN_ERR_PARAM_INVALID);
+    normalizedValues = l0op::Contiguous(normalizedValues, executor);
+    CHECK_RET(normalizedValues != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    normalizedValues = l0op::ReFormat(normalizedValues, op::Format::FORMAT_ND, executor);
+    CHECK_RET(normalizedValues != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    std::vector<IndexPutV2::GlobalSortPlan::Shape> indexShapes;
+    for (auto index : normalizedIndices) {
+        indexShapes.push_back(GlobalSortShape(index));
+    }
+    IndexPutV2::GlobalSortPlan::Shape axisMask(mask.begin(), mask.end());
+    IndexPutV2::IndexPutV2GlobalSortTilingData metadata{};
+    const char* reason = "";
+    const auto status = Metadata(GlobalSortShape(normalizedSelf), GlobalSortShape(normalizedValues), axisMask,
+                                 indexShapes, ValueBytes(self->GetDataType()), metadata, &reason);
+    if (status != Status::SUPPORTED) {
+        const auto error = status == Status::RESOURCE_ERROR ? ACLNN_ERR_INNER_TILING_ERROR : ACLNN_ERR_PARAM_INVALID;
+        OP_LOGE(error, "Normalized IndexPutV2 metadata: %s", reason);
+        return error;
+    }
+    auto maskArray = executor->AllocIntArray(mask.data(), mask.size());
+    CHECK_RET(maskArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto maskTensor = executor->ConvertToTensor(maskArray, op::DataType::DT_INT64);
+    CHECK_RET(maskTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto result = l0op::IndexPutV2(normalizedSelf, indexList, normalizedValues, maskTensor, accumulate,
+                                   const_cast<aclTensor*>(normalizedSelf), executor);
+    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(l0op::ViewCopy(result, self, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values,
                                               const bool accumulate, const bool unsafe, uint64_t* workspaceSize,
                                               aclOpExecutor** executor)
@@ -1476,20 +1437,26 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
     // 固定写法，参数检查
     auto ret = CheckParams(selfRef, indices, values);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    const bool globalSortTarget = UseGlobalSortIndexPut(selfRef, indices, accumulate);
-    if (globalSortTarget) {
-        ret = GlobalSortPreflight(selfRef, indices, values, accumulate);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        const bool globalSort = UseGlobalSortIndexPut(selfRef, indices, accumulate);
+        if (globalSort) {
+            ret = GlobalSortIndexPut(selfRef, indices, values, accumulate, unsafe, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+            uniqueExecutor.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
+        }
     }
-    // Preserve legacy empty handling; the new safe path first enqueues the index validation.
-    if (!globalSortTarget && (selfRef->IsEmpty() || values->IsEmpty())) {
+
+    // IndexPut算子的空tensor在kernel中支持，对标竞品根据算子实际情况补充
+    if (selfRef->IsEmpty() || values->IsEmpty()) {
         // 根据实际支持情况补充
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || (globalSortTarget && !unsafe)) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
         int64_t indicesSize = static_cast<int64_t>(indices->Size());
         if (indicesSize <= static_cast<int64_t>(MAX_SUPPORT_DIMS_NUMS)) {
             FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> indicesTensors;
@@ -1501,26 +1468,10 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
                     (curDataType == op::DataType::DT_INT64 || curDataType == op::DataType::DT_INT32)) {
                     const aclTensor* curIndicesTensor = l0op::Contiguous(curIndices, uniqueExecutor.get());
                     CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                    if (globalSortTarget) {
-                        curIndicesTensor = l0op::ReFormat(curIndicesTensor, op::Format::FORMAT_ND,
-                                                          uniqueExecutor.get());
-                        CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                    }
                     indicesTensors.emplace_back(curIndicesTensor);
                     dimMask.emplace_back(true);
                 } else {
                     dimMask.emplace_back(false);
-                }
-            }
-            if (globalSortTarget && !indicesTensors.empty()) {
-                bool mixed = false;
-                for (auto index : indicesTensors)
-                    mixed |= index->GetDataType() != indicesTensors[0]->GetDataType();
-                if (mixed) {
-                    for (auto& index : indicesTensors) {
-                        index = l0op::Cast(index, op::DataType::DT_INT64, uniqueExecutor.get());
-                        CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                    }
                 }
             }
             aclTensorList* IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(),
@@ -1541,12 +1492,6 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
         }
     }
 
-    if (globalSortTarget && (selfRef->IsEmpty() || values->IsEmpty())) {
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
-
     FVector<int64_t, DIMLIMIT> masks;
     FVector<const aclTensor*, DIMLIMIT> allDefinedIndices;
     int64_t indicesNum = 0;
@@ -1559,14 +1504,12 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
     bool nonContiguous = IsNonContiguousScene(selfRef, indices, values, allDefinedIndices, masks, indicesNum, masksNum,
                                               selfRefContiguous, valuesContiguous,
                                               uniqueExecutor.get()); // 是否满足非连续场景条件
-    // Target deterministic modes bypass old AICPU shape thresholds before selecting the implementation.
-    const bool globalSort = UseGlobalSortIndexPut(selfRef, indices, accumulate);
-    bool isAiCpu = !globalSort && IsAiCPUSupportCheckIndicesArch3510(selfRef, allDefinedIndices, values);
+    bool isAiCpu = IsAiCPUSupportCheckIndicesArch3510(selfRef, allDefinedIndices, values);
     bool isHighPrecision = accumulate && (selfRef->GetDataType() == op::DataType::DT_FLOAT16 ||
                                           selfRef->GetDataType() == op::DataType::DT_BF16 ||
                                           selfRef->GetDataType() == op::DataType::DT_INT8 ||
                                           selfRef->GetDataType() == op::DataType::DT_UINT8);
-    bool isNonContiguous = !globalSort && isIndexPutV2 && nonContiguous && !isAiCpu &&
+    bool isNonContiguous = isIndexPutV2 && nonContiguous && !isAiCpu &&
                            !isHighPrecision; // 非连续+AiCore+IndexPutV2分支
     OP_LOGI("isIndexPutV2 is %s", isIndexPutV2 ? "true" : "false");
     OP_LOGI("nonContiguous is %s", nonContiguous ? "true" : "false");
@@ -1589,13 +1532,6 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
         // 固定写法，将输入values转换成连续的tensor
         valuesContiguous = l0op::Contiguous(values, uniqueExecutor.get());
         CHECK_RET(valuesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        if (globalSortTarget && GlobalSortValuesMayAlias(selfRef, values)) {
-            auto snapshot = uniqueExecutor->AllocTensor(valuesContiguous->GetViewShape(),
-                                                        valuesContiguous->GetDataType());
-            CHECK_RET(snapshot != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            valuesContiguous = l0op::TensorMove(valuesContiguous, snapshot, uniqueExecutor.get());
-            CHECK_RET(valuesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
         selfCast = selfRefContiguous;
         valuesCast = valuesContiguous;
         CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);

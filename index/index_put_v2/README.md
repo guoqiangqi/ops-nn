@@ -99,10 +99,10 @@
 - 累加在核内按稳定排序位置依次做 FP32 加法；跨核段按固定 row 顺序合并 FP32 部分和，最后加一次原 self 并转换输出类型。只承诺固定平台、shape、版本和 tiling 下重复 bitwise 一致，不要求与不同分核计划或旧串行归约逐 bit 相同。
 - 非原地 output 先复制 self；完全同址直接原地更新。调用者不得提交部分重叠 self/output。aclnn 在 API 层为重叠 values 创建真实 TensorMove 快照；GE 的 IndexPutV2AliasSnapshotPass 为同源及常见连续 view 链创建快照。不同 Data 节点的外部地址关系无法由图 pass 判断，调用者须保证这些输入不重叠或提前物化。直接 kernel 调用者也须提前保护重叠 values；kernel 不保留快照 workspace 或进行设备断言。
 - 索引必须在对应维的 `[-D, D)` 内；负值加一次 D。aclnn 的 unsafe=false 接入 IndexCheck；直接单算子的调用者负责索引合法性。kernel 对非法 tuple 产生无效 key，避免越界寻址，这不替代接口合法性检查。
-- 公共 planner 统一检查 SortLib、UB、行分区 Q 和 workspace；使用地址及 size_t 溢出上界，不设置经验性的 8 GiB 限额。实际分配失败由运行时返回错误。
-- V2 的 Phase 3 仅按排序位置划分普通行块/尾行块，C 固定为 1；每核通过核内列 tile 遍历全部 A 列，使用 SIMD 列向量计算。key、position、value、FP32 sum 四块 UB 与 host 预算一致。跨 tile 保持重复段顺序，跨核合并使用 128B 对齐的 key/FP32 partial 槽。
+- `IndexPutV2GlobalSortTiling : public IndexTilingCommon` 按基类生命周期完成 SortLib、UB、行分核和 workspace 规划；API 仅复用规范化元数据与 values 布局规则，不查询 tiling 资源。使用地址及 size_t 溢出上界，不设置经验性的 8 GiB 限额。
+- Phase 3 仅按行分核（`C=1`）。SIMD 准入为 `M>1`、`A×原始 dtype 字节数>256`、索引轴相邻且后有非索引轴、前导非索引轴均退化为 1；其余合法布局走固定 1024 线程的 SIMT，布局参数区为 192B。`phase3Mode`（0=SIMD、1=SIMT）复用原 reserved 字段，保持 504B ABI 与公共 key 数值。SIMD 仅做连续列 DMA，已删除逐元素搬运回退。两模式保持 FIRST 替换及 FP32 边界 partial 的固定顺序合并协议。
 - 同一局部重复段同时连接前后核时仅写 REAR；仅连接前核时写 FRONT。合并 owner 按 row 顺序先匹配 REAR，再匹配 FRONT，命中 FRONT 后终止该段。key=-1 仅表示该槽无 partial，不代表对应方向没有重复索引。
-- 旧 IndexPutV2FusionPass 保留源码但不注册。别名规范化 pass 仅按需插入 TensorMove，保留一个 IndexPutV2 节点。运行时安装包的同名旧规则也须禁用，才能验证单次核心 IndexPutV2 launch。
+- `IndexPutV2FusionPass` 恢复注册，仅保留 MC62/960DT/960PR 的旧改写，显式跳过 Ascend950。950 上别名快照 pass 按需插入 TensorMove，保留 IndexPutV2 节点；验证时应只加载本次 vendor，避免旧安装包中仍改写 950 的同名规则干扰。
 
 ### aclnnIndexPutImpl
 

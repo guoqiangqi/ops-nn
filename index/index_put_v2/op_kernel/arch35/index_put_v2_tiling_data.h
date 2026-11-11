@@ -43,6 +43,11 @@ struct IndexPutV2SimdTilingData {
     int64_t indexedStrides[8] = {0};
 };
 
+// Phase 3 dispatch and the three eight-int64 layout arrays shared with the SIMT kernel.
+constexpr uint32_t GLOBAL_SORT_PHASE3_SIMD = 0;
+constexpr uint32_t GLOBAL_SORT_PHASE3_SIMT = 1;
+constexpr uint32_t GLOBAL_SORT_SIMT_UB_BYTES = 192;
+
 // This POD is shared verbatim by host and device. All offsets are user-workspace byte offsets.
 struct IndexPutV2GlobalSortTilingData {
     int64_t m = 0;
@@ -75,13 +80,13 @@ struct IndexPutV2GlobalSortTilingData {
     uint32_t isSingleCore = 1;
     uint32_t indicesFactor = 1;
     uint32_t ubFactor = 1;
-    uint32_t reserved = 0;
+    uint32_t phase3Mode = GLOBAL_SORT_PHASE3_SIMD;
     int64_t rowBlockFactor = 0;
     int64_t rowTailBlockFactor = 0;
     int64_t colBlockFactor = 0;
     int64_t colTailBlockFactor = 0;
 };
-static_assert(sizeof(IndexPutV2GlobalSortTilingData) % 8 == 0, "tiling ABI must be 64-bit aligned");
+static_assert(sizeof(IndexPutV2GlobalSortTilingData) == 504, "global sort tiling ABI must remain 504 bytes");
 
 } // namespace IndexPutV2
 
