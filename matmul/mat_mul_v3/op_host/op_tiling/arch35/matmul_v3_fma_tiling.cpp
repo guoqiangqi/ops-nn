@@ -70,8 +70,10 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
-    runInfo_.baseM = BASE;
-    runInfo_.baseN = FMA_BASE_N;
+    // baseN按布局与形状动态: NN/TN且N>128走宽n路径(MR=4 x NS动态, n尾免pad, 发射槽24/16FMA);
+    // transB恒128(转置staging+BT的UB预算), N<=128时128路径完美贴合无padding(宽路径NS<=2反而槽效率劣)
+    runInfo_.baseN = (!args_.isBTrans && n > FMA_BASE_N) ? FMA_BASE_N_WIDE : FMA_BASE_N;
+    runInfo_.baseM = (runInfo_.baseN == FMA_BASE_N_WIDE) ? FMA_BASE_M_WIDE : BASE;
     runInfo_.baseK = FMA_BASE_K;
     runInfo_.usedCoreNum = compileInfo_.aivNum;
     uint64_t mCore = ops::CeilDiv(m, runInfo_.baseM);
