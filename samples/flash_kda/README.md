@@ -24,12 +24,13 @@ $$
 
 `flash_kda_metadata(q, v, initial_state, layout_qkv, cu_seqlens=None)` 根据形状、布局、有效长度和当前 stream 的设备核数生成一维 int32 调度张量。它不读取 Q/V/state 的数值，也不计算 attention 输出。调度配置相同时，可在层间复用 metadata；`flash_kda` 只消费该张量，不启动 AICPU。
 
-实现按调度方式分为两个模板，公开入口和 metadata 接口保持一致：
+实现按调度方式分为三个模板，公开入口和 metadata 接口保持一致：
 
 - [`flash_kda_staged.py`](flash_kda_staged.py)：以 chunk group 为单位分阶段计算，阶段间通过 workspace 交换数据。
 - [`flash_kda_persistent.py`](flash_kda_persistent.py)：一个核连续处理同一序列头的 chunk，使递推状态驻留。
+- [flash_kda_warped.py](flash_kda_warped.py)：固定 producer/consumer 核分工，使 Stage1 供数与 Stage2 消费按 chunk group 重叠。
 
-metadata 的 `template="auto"` 自动选择模板；`template="staged"` 和 `template="persistent"` 可分别固定使用对应模板。metadata 必须由同版本的配套模块生成；输入布局、形状、有效长度或设备有效核数改变时应重新生成。
+metadata 的 template="auto" 自动选择模板；template="staged"、template="persistent" 和 template="warped" 可分别请求对应模板。warped 面向等长 BNSD/BSND 或单条完整 packed 序列；不满足条件时回退 staged，实际路径以 decode_metadata 的结果为准。metadata 必须由同版本的配套模块生成；输入布局、形状、有效长度或设备有效核数改变时应重新生成。
 
 ## 快速开始
 
@@ -110,16 +111,12 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m pytest -q test/flash_kda/test_flas
 
 默认容差为 `atol=rtol=5e-3`。
 
-## 性能测试
+## 文件组织与验证
 
-测量环境：Ascend 950 PR，cannbotdsl 0.8.0、PyTorch 2.10.0、CANN 9.2.0，32 个 AIC / 64 个 AIV。
+- flash_kda.py：统一公开入口、AUTO 分派及同文件内的通用、Row32、Pipeline1 和尾块入口。
+- flash_kda_metadata.py：三个模板共用的调度与 workspace 规划。
+- flash_kda_persistent.py、flash_kda_staged.py、flash_kda_warped.py：三个独立设备模板，尾块处理保留在各自实现中。
 
-`B=1`、`Nqk=Nv=96`、`S=16384`、`Dk=Dv=128`，BF16 输入、FP32 状态，`template="auto"`。
+本目录从当前 master 的 flash_kda_dev 统一整理，计算、精度检查点、buffer、同步和模板选择规则保持原样。相对该实现仅归一文件导入、Torch 注册和 profiler 名称。研究中的候选不包含在本目录。
 
-预热 5 次、采样 20 次，下表为设备 kernel Task Duration 的中位数。每次预热和计时前使用 1 GiB 数据进行 L2 软件驱逐并同步；清 L2、metadata 生成、编译和 host 分配时间不计入延迟。
-
-| 布局 | Q/K/V shape | 延迟（μs） |
-|:---|:---|---:|
-| BNSD | `[1, 96, 16384, 128]` | 2204.437 |
-| BSND | `[1, 16384, 96, 128]` | 2267.176 |
-| TND | `[16384, 96, 128]` | 2253.628 |
+正式合入前仍需验证本目录入口的 AUTO、persistent、staged、warped 精度及性能回归。性能数字应对应这个版本的实际二进制和 metadata 路径，不沿用旧版本测量表。
