@@ -1582,6 +1582,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable InnerProduct tiling");
+    OP_LOGI(opName_, "Conv3DBackpropInputV2 innerproduct tiling path.");
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
@@ -1620,6 +1621,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
             return ge::GRAPH_FAILED;
         }
     }
+
+    OptimizeL0CBufferMode(coreParams, l1Params, l0Params); // L0C双缓冲与baseM权衡
+    OptimizeL1BufferMode(coreParams, l1Params, l0Params);  // 单迭代轴场景关闭A1双缓冲
 
     SetTilingCondition(coreParams, l1Params, l0Params);
     if (!CheckVectorCoreNum()) {
@@ -2011,6 +2015,78 @@ void Conv3DDXV2InnerProductTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
         l0Params.cl0Pbuffer = DB_ON;
     } else {
         l0Params.cl0Pbuffer = DB_OFF;
+    }
+}
+
+void Conv3DDXV2InnerProductTiling::OptimizeL0CBufferMode(CoreTilingParams& coreParams,
+                                                         const L1TilingParams& l1Params, L0TilingParams& l0Params)
+{
+    // L0C双缓冲压缩baseM导致mIter过大时，关闭双缓冲换取更大baseM（KB调优经验：SDXL组 mIter 11->6）
+    constexpr uint64_t l0cDbToSingleMIterThreshold = 8UL;
+    if (l0Params.cl0Pbuffer != DB_ON || l0Params.baseM == 0U || l0Params.baseN == 0U ||
+        l0Params.baseK == 0U || coreParams.singleCoreM == 0U || tilingRunInfo_.m0 == 0U ||
+        tilingRunInfo_.n0 == 0U) {
+        return;
+    }
+    const uint64_t mIter = Ops::Base::CeilDiv(static_cast<uint64_t>(coreParams.singleCoreM),
+                                              static_cast<uint64_t>(l0Params.baseM));
+    if (mIter < l0cDbToSingleMIterThreshold) {
+        return;
+    }
+    // 单缓冲下按L0C/L0A上限取最大baseM，对齐到m0/n0
+    const uint64_t l0cMaxNum = platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint64_t newBaseM = l0cMaxNum / l0Params.baseN;
+    const uint64_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
+    newBaseM = std::min(newBaseM, l0abMaxNum / l0Params.baseK);
+    newBaseM = std::min(newBaseM, static_cast<uint64_t>(MAX_BASE_MN));
+    newBaseM = std::min(newBaseM, Ops::Base::CeilAlign(tilingRunInfo_.mValue, static_cast<uint64_t>(tilingRunInfo_.m0)));
+    newBaseM = Ops::Base::FloorAlign(newBaseM, static_cast<uint64_t>(tilingRunInfo_.m0));
+    newBaseM = Ops::Base::FloorAlign(newBaseM, static_cast<uint64_t>(tilingRunInfo_.n0));
+    if (newBaseM <= static_cast<uint64_t>(l0Params.baseM)) {
+        return;
+    }
+    const uint64_t newMIter = Ops::Base::CeilDiv(static_cast<uint64_t>(coreParams.singleCoreM), newBaseM);
+    if (newMIter >= mIter) {
+        return;
+    }
+    L0TilingParams trial = l0Params;
+    trial.cl0Pbuffer = DB_OFF;
+    trial.baseM = static_cast<uint32_t>(newBaseM);
+    if (!IsL1ParamsValid(l1Params, trial)) {
+        return;
+    }
+    OP_LOGI(opName_, "L0C buffer tradeoff: baseM %u->%u, cl0Pbuffer %u->%u, mIter %lu->%lu", l0Params.baseM,
+            trial.baseM, l0Params.cl0Pbuffer, trial.cl0Pbuffer, mIter, newMIter);
+    l0Params = trial;
+    // KB调优经验（SDXL组9例实证）：sM位于(MAX_BASE_MN/2, MAX_BASE_MN*2]区间时对齐到MAX_BASE_MN，
+    // 核间M边界对齐后A1跨行装载效率更优（自然值1008~1104实测劣化+19%~27%）
+    const uint64_t snappedSM = static_cast<uint64_t>(MAX_BASE_MN);
+    if (coreParams.singleCoreM > snappedSM / 2UL && coreParams.singleCoreM <= snappedSM * 2UL &&
+        coreParams.singleCoreM != snappedSM) {
+        OP_LOGI(opName_, "Snap singleCoreM %lu->%lu for A1 load alignment", static_cast<uint64_t>(coreParams.singleCoreM),
+                snappedSM);
+        coreParams.singleCoreM = snappedSM;
+    }
+}
+
+void Conv3DDXV2InnerProductTiling::OptimizeL1BufferMode(const CoreTilingParams& coreParams,
+                                                        L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    // k/m/n迭代轴均为单次迭代时，A1双缓冲无法掩盖任何加载，关闭以减少L1占用（KB调优经验：Densenet0045 -1.4%）
+    if (l1Params.al1Pbuffer != DB_ON || l0Params.baseM == 0U || l0Params.baseN == 0U ||
+        l0Params.baseK == 0U || l1Params.stepKa == 0U || coreParams.singleCoreM == 0U ||
+        coreParams.singleCoreCin == 0U) {
+        return;
+    }
+    const uint64_t kIter = Ops::Base::CeilDiv(tilingRunInfo_.kValue,
+                                              static_cast<uint64_t>(l1Params.stepKa) * l0Params.baseK);
+    const uint64_t mIter = Ops::Base::CeilDiv(static_cast<uint64_t>(coreParams.singleCoreM),
+                                              static_cast<uint64_t>(l0Params.baseM));
+    const uint64_t nIter = Ops::Base::CeilDiv(static_cast<uint64_t>(coreParams.singleCoreCin),
+                                              static_cast<uint64_t>(l0Params.baseN));
+    if (kIter == 1UL && mIter == 1UL && nIter == 1UL) {
+        OP_LOGI(opName_, "Single k/m/n iter, disable al1 pingpong, kIter=1 mIter=1 nIter=1");
+        l1Params.al1Pbuffer = DB_OFF;
     }
 }
 

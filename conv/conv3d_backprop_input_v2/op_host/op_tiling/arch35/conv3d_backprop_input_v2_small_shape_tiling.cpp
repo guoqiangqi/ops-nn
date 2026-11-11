@@ -81,6 +81,7 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
 ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable small shape tiling");
+    OP_LOGI(opName_, "Conv3DBackpropInputV2 smallshape tiling path.");
 
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(),
