@@ -180,6 +180,7 @@ def main():
             "beta=%.6f" % beta,
             "alpha=%.6f" % alpha,
             "hp=%d" % hp,
+            "activate_left=1",  # keep recipes direction for bit-compare with the original op
             "note=%s" % flavor,
         ]
         meta_path = os.path.join(cdir, "meta.txt")

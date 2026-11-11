@@ -266,6 +266,7 @@ int RunGraphCase(ge::Session* session, uint32_t graphId, int64_t totalRows, int6
     opNode.set_attr_beta(beta);
     opNode.set_attr_alpha(alpha);
     opNode.set_attr_high_precision(highPrecision);
+    opNode.set_attr_activate_left(true);  // keep recipes direction in the geir example
 
     TensorDesc yDesc(ge::Shape({totalRows, epr}), FORMAT_ND, DT_FLOAT8_E4M3FN);
     opNode.update_output_desc_y(yDesc);

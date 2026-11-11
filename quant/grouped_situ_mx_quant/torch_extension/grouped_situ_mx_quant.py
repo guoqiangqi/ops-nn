@@ -50,7 +50,8 @@ class GroupedSituMxQuantOpBuilder(OpBuilder):
             "*, "
             "float beta=1.0, "
             "float alpha=1.0, "
-            "bool high_precision=False"
+            "bool high_precision=False, "
+            "bool activate_left=False"
             ") -> (Tensor y, Tensor mxscale)"
         )
 
@@ -63,6 +64,7 @@ class GroupedSituMxQuantOpBuilder(OpBuilder):
             beta: float = 1.0,
             alpha: float = 1.0,
             high_precision: bool = False,
+            activate_left: bool = False,
         ) -> Tuple[torch.Tensor, torch.Tensor]:
             torch._check(
                 x.dim() >= 1,
@@ -116,6 +118,7 @@ def grouped_situ_mx_quant(
     beta: float = 1.0,
     alpha: float = 1.0,
     high_precision: bool = False,
+    activate_left: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """
     NPU 上的 GroupedSituMxQuant —— 稀疏 SiTU 激活 + MXFP8 量化融合算子
