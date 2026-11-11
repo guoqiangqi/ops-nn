@@ -56,7 +56,10 @@ constexpr uint32_t NB_UB_BLOCK_BYTES = 32;                  // UB datablock 32B
 // VF 向量函数（具名 __simd_vf__ + asc_vf_call 启动，范式同 bn_training_reduce）
 // 约束：体内禁止运行时 if/switch/三目（cmp 指令 + 无法生成硬件循环），循环边界/
 // 尾段计数由标量侧调用方算好传入（fullVec 个全向量 + tailVec∈{0,1} 个掩码尾
-// 向量）；跨函数的 VF store→load 依赖各函数体内的 LocalMemBar 显式屏障。
+// 向量）；体内循环不得同时含 UpdateMask 动态掩码与 store——9.3.0 cce 无法为此
+// 生成硬件循环（报 infinity loop/E40021，950PR 实测改 0 起点归纳亦不豁免），
+// 此类尾段一律拆标量侧条件调用的无循环直线 VF（尾向量）或挪出循环（统计槽
+// 回写）；跨函数的 VF store→load 依赖各函数体内的 LocalMemBar 显式屏障。
 // ════════════════════════════════════════════════════════════════════════════
 
 // 统计槽清零（每统计单元首段前调用一次；后续段统一走 BRC 累加——0.0f + x 精确
@@ -177,11 +180,28 @@ __simd_vf__ inline void NbVfStatsRowsAcc(__ubuf__ T* base, __ubuf__ float* sumSl
     AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumsqSlot, accReg, oneMask);
 }
 
-// 归一化：base[0:cnt) 原位 (x+neMeanHi+neMeanLo)*rstd（Fast2Sum 双 float 补偿；
-// 整行 d 都处理，含 [L, d) 段；fullVec 全向量免掩码 + tailVec 掩码尾向量）
+// 尾向量归一化（tailVec∈{0,1}，单发直线 VF，无循环体）：9.3.0 cce 对 VF 体内
+// 「UpdateMask 动态掩码 + store」的循环无法生成硬件循环（报 infinity loop/E40021，
+// 950PR 实测改 0 起点归纳亦不豁免），尾向量改标量侧条件调用规避；指令序列与
+// 循环版逐位一致，无精度影响
 template <typename T>
-__simd_vf__ inline void NbVfNormalize(__ubuf__ T* base, uint16_t fullVec, uint16_t tailVec, uint32_t tailCnt,
-                                      float neMeanHi, float neMeanLo, float rstd)
+__simd_vf__ inline void NbVfNormalizeTail(__ubuf__ T* base, uint32_t tailCnt, float neMeanHi, float neMeanLo,
+                                          float rstd)
+{
+    AscendC::Reg::RegTensor<float> xReg;
+    AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(tailCnt);
+    AscendC::Reg::LoadAlign(xReg, base);
+    AscendC::Reg::Adds(xReg, xReg, neMeanHi, tailMask);
+    AscendC::Reg::Adds(xReg, xReg, neMeanLo, tailMask); // Fast2Sum 残差补偿
+    AscendC::Reg::Muls(xReg, xReg, rstd, tailMask);
+    AscendC::Reg::StoreAlign(base, xReg, tailMask);
+}
+
+// 归一化：base[0:fullVec*VL) 原位 (x+neMeanHi+neMeanLo)*rstd（Fast2Sum 双 float 补偿；
+// 整行 d 都处理，含 [L, d) 段；全向量循环免掩码——静态 ALL 掩码下 cce 可生成硬件循环，
+// 尾向量由调用方走 NbVfNormalizeTail）
+template <typename T>
+__simd_vf__ inline void NbVfNormalize(__ubuf__ T* base, uint16_t fullVec, float neMeanHi, float neMeanLo, float rstd)
 {
     AscendC::Reg::RegTensor<float> xReg;
     AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
@@ -191,17 +211,6 @@ __simd_vf__ inline void NbVfNormalize(__ubuf__ T* base, uint16_t fullVec, uint16
         AscendC::Reg::Adds(xReg, xReg, neMeanLo, allMask); // Fast2Sum 残差补偿
         AscendC::Reg::Muls(xReg, xReg, rstd, allMask);
         AscendC::Reg::StoreAlign(base + static_cast<uint32_t>(i) * NB_VL_F32, xReg, allMask);
-    }
-    AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(tailCnt);
-    // 尾向量（tailVec∈{0,1}）：归纳变量从 0 起 + offset 体内计算——非 0 起点动态边界 +
-    // 体内 store 的循环 cce 无法生成硬件循环（报 infinity loop/E40021），范式同 bn_training_reduce
-    for (uint16_t k = 0; k < tailVec; ++k) {
-        const uint32_t off = (static_cast<uint32_t>(fullVec) + k) * NB_VL_F32;
-        AscendC::Reg::LoadAlign(xReg, base + off);
-        AscendC::Reg::Adds(xReg, xReg, neMeanHi, tailMask);
-        AscendC::Reg::Adds(xReg, xReg, neMeanLo, tailMask);
-        AscendC::Reg::Muls(xReg, xReg, rstd, tailMask);
-        AscendC::Reg::StoreAlign(base + off, xReg, tailMask);
     }
 }
 
@@ -407,8 +416,11 @@ private:
     {
         const uint16_t fullVec = static_cast<uint16_t>(cnt / NB_VL_F32);
         const uint32_t tailCnt = cnt % NB_VL_F32;
-        const uint16_t tailVec = (tailCnt != 0U) ? 1U : 0U;
-        asc_vf_call<NbVfNormalize<T>>(base, fullVec, tailVec, tailCnt, neMeanHi, neMeanLo, rstd);
+        asc_vf_call<NbVfNormalize<T>>(base, fullVec, neMeanHi, neMeanLo, rstd);
+        if (tailCnt != 0U) { // 尾向量分支留标量侧（VF 体内禁运行时分支），单发直线 VF 处理
+            asc_vf_call<NbVfNormalizeTail<T>>(base + static_cast<uint32_t>(fullVec) * NB_VL_F32, tailCnt, neMeanHi,
+                                              neMeanLo, rstd);
+        }
     }
 
     // ─── 标量统计（平移域收口）：mean = c + S1c/N；var = (S2c − S1c²/N)·N/(N−1) ───
