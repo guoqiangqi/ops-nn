@@ -39,6 +39,6 @@ The AICore configurations of this operator are `ascend950`, `ascend350` and `asc
 
 | Invocation Method | Sample Code | Description |
 | :--- | :--- | :--- |
-| - | - | - |
+| Graph-mode invocation | - | Invokes the BatchNormGrad operator by building a graph through the [operator IR](./op_graph/batch_norm_grad_proto.h) |
 
 This operator has no examples directory. Interfaces and constraints are described in `op_graph/batch_norm_grad_proto.h`.

@@ -37,6 +37,6 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
-| - | - | - |
+| GE图模式 | - | 通过[算子IR](./op_graph/batch_norm_grad_proto.h)构图方式调用BatchNormGrad算子 |
 
 本算子暂无 examples 样例目录；接口与约束见 `op_graph/batch_norm_grad_proto.h`。
