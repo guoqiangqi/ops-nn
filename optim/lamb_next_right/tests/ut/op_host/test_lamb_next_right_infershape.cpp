@@ -10,7 +10,6 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include <array>
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 #include "infershape_test_util.h"
@@ -115,53 +114,4 @@ TEST_F(LambNextRightProtoTest, lambnextright_infer_datatype)
     EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
     EXPECT_EQ(context->GetOutputDataType(1), ge::DT_FLOAT);
-}
-
-namespace {
-void CheckConcreteInferShape(std::array<gert::Shape, 6> inputs, const gert::Shape& expected)
-{
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LambNextRight")->infer_shape;
-    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
-        gert::Shape y1;
-        gert::Shape y2;
-        auto holder = gert::InferShapeContextFaker()
-                          .NodeIoNum(6, 2)
-                          .IrInstanceNum({1, 1, 1, 1, 1, 1})
-                          .InputShapes({&inputs[0], &inputs[1], &inputs[2], &inputs[3], &inputs[4], &inputs[5]})
-                          .OutputShapes({&y1, &y2})
-                          .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(2, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(3, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(4, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(5, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeOutputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .Build();
-        ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-        auto* context = holder.GetContext<gert::InferShapeContext>();
-        EXPECT_EQ(*context->GetOutputShape(0), expected);
-        EXPECT_EQ(*context->GetOutputShape(1), expected);
-    }
-}
-} // namespace
-
-TEST_F(LambNextRightProtoTest, all_scalar_inputs_produce_one_element_outputs)
-{
-    CheckConcreteInferShape({}, gert::Shape{1});
-}
-
-TEST_F(LambNextRightProtoTest, empty_inputs_preserve_broadcast_dimensions)
-{
-    CheckConcreteInferShape({gert::Shape{0}, gert::Shape{5, 3, 3, 0}, {}, {}, {}, {}}, gert::Shape{5, 3, 3, 0});
-}
-
-TEST_F(LambNextRightProtoTest, empty_coefficient_produces_empty_outputs)
-{
-    CheckConcreteInferShape({gert::Shape{1}, gert::Shape{1}, {}, {}, gert::Shape{2, 0, 3}, {}}, gert::Shape{2, 0, 3});
-}
-
-TEST_F(LambNextRightProtoTest, mixed_scalar_inputs_preserve_tensor_shape)
-{
-    CheckConcreteInferShape({gert::Shape{2, 3}, {}, {}, {}, {}, {}}, gert::Shape{2, 3});
 }

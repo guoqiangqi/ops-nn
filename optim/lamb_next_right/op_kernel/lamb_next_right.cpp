@@ -27,15 +27,6 @@ __global__ __aicore__ void lamb_next_right(GM_ADDR input_square, GM_ADDR input_m
                                            GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    if constexpr (schMode == 1) {
-        using OpDag = LambNextRightOp::LambNextRightCompute<DTYPE_INPUT_SQUARE, float>::OpDag;
-        GET_TILING_DATA_WITH_STRUCT(BroadcastBaseTilingData<OpDag>, tilingData, tiling);
-        // The NDDMA scheduler initializes UB before checking its loop count.
-        // Empty outputs require no buffer initialization or GM access.
-        if (tilingData.elemNum == 0) {
-            return;
-        }
-    }
     if constexpr (std::is_same<DTYPE_INPUT_SQUARE, half>::value) {
         using OpDag = LambNextRightOp::LambNextRightCompute<half, float>::OpDag;
         BroadcastSch<schMode, OpDag> sch(tiling);
