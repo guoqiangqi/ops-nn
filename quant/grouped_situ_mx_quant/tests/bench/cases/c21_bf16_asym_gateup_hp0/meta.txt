@@ -1,7 +1,0 @@
-dtype=bfloat16
-dims=8,256
-tokens=4,4
-beta=1.000000
-alpha=2.000000
-hp=0
-note=asym
