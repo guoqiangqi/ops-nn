@@ -181,3 +181,38 @@ TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_grad_hy_nullptr_dc_sha
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// 两个可选梯度均传nullptr的FLOAT16形态: 置零快路径不受dtype影响
+TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_both_grad_nullptr_float16)
+{
+    auto cx = TensorDesc({2, 2}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto cy = TensorDesc({2, 2}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto storage = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto dgates_out = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto dc_prev_out = TensorDesc({2, 2}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto db_out = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedLstmCellBackward, INPUT(nullptr, nullptr, cx, cy, storage, true),
+                        OUTPUT(dgates_out, dc_prev_out, db_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 两个可选梯度均传nullptr且输出为非连续张量: 置零快路径需经ViewCopy写回带stride的出参
+TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_both_grad_nullptr_non_contiguous_out)
+{
+    auto cx = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto cy = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc({2, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    // view [2,8]/[2,2], stride 跨步, storage 相应放大
+    auto dgates_out = TensorDesc({2, 8}, ACL_FLOAT, ACL_FORMAT_ND, {16, 1}, 0, {2, 16});
+    auto dc_prev_out = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND, {4, 1}, 0, {2, 4});
+    auto db_out = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedLstmCellBackward, INPUT(nullptr, nullptr, cx, cy, storage, true),
+                        OUTPUT(dgates_out, dc_prev_out, db_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
