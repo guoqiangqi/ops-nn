@@ -291,7 +291,19 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
     tiling->hasSeqUsedQ = context->GetOptionalInputDesc(4) != nullptr ? 1 : 0;
     tiling->hasSeqUsedKv = context->GetOptionalInputDesc(5) != nullptr ? 1 : 0;
 
-    if (!*sortedAttr || *residualAttr != 0) {
+    // Underfilled launches with large mask rows cannot amortize the serial
+    // subgroup merge/writer. Use the existing block-cooperative table only
+    // when its complete logical domain and compaction buffers fit in UB.
+    const int64_t fullTableBlocks = (maxLogicalBlocks + 255) / 256 * 256;
+    const int64_t fullCompact = (std::min<int64_t>(capacity, kDefaultThreadNum * 32) + 7) / 8 * 8;
+    const int64_t cooperativeBytes = fullTableBlocks * (*unionSizePtr + 1) / 8 + fullCompact * 8 +
+                                     kUnionSparseGenA5StateBytes + int64_t(kReservedUbBytes);
+    const bool cooperativeOrdered = *sortedAttr && *residualAttr == 0 && totalWork > 0 && totalWork < coreNum &&
+                                    capacity * *blockYPtr >= kDefaultThreadNum * kDefaultThreadNum &&
+                                    uint64_t(cooperativeBytes) <= ubSize;
+    const bool useMembership = !*sortedAttr || *residualAttr != 0 || cooperativeOrdered;
+
+    if (useMembership) {
         const int64_t stateBytes = kUnionSparseGenA5StateBytes;
         if (ubSize <= kReservedUbBytes + stateBytes + 2048U) {
             OP_LOGE(kOpName, "A5 membership requires UB > %lu bytes, got %lu", kReservedUbBytes + stateBytes + 2048U,
@@ -338,7 +350,7 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
         }
     }
 
-    if (!*sortedAttr || *residualAttr != 0) {
+    if (useMembership) {
         // TPipe offsets alone do not reserve SIMT shared memory at launch.
         // Reserve exactly the selected bounded buffers and retain the cache budget.
         const int64_t scratch = algorithm == UnionSparseGenA5Algorithm::RadixMembership ? payload->radixScratchBytes :

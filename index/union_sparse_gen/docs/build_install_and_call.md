@@ -67,15 +67,20 @@ A5 将 `--sort-dtype` 改为 `int32`。每个规格另跑 `--reverse` 窗口，�
 性能比较固定 seed、输入 SHA 和二进制身份，warmup5/repeat50/3组，完整正反窗口；
 外部过滤、补尾部、排序等拼接成本均计入，窗口内有外部设备作业时整窗作废。
 
-ATK 配置由生成器同步生成，包含 22 个精度场景和 8 个定向场景：
+ATK 交付件包含 YAML、注册 generator、executor 和冻结 JSON：200 个精度规格（166 个 Y128），
+每架构每个 tilingkey 各一个确定性/内存用例。精度使用 `equal`，三个完整 int32 输出逐位一致。
+完整说明和全 NPU 小算子性能基线见 [ATK 交付说明](../tests/atk/README.md)。
 
 ```bash
 cd index/union_sparse_gen/tests/atk
 python3 gen_atk_union_sparse_gen.py --output-dir .
-atk node --name npu_dut --backend npu --devices 0 --output_path ./out_acc \
-  node --name cpu_reference --backend cpu --output_path ./out_acc \
-  task -c ./atk_union_sparse_gen.json --task accuracy --bm_device cpu \
-  -p ./executor_union_sparse_gen.py -s 0 -e 22 -sp --bind_cpu_type 0
+bash scripts/run_atk.sh a2 0 gen
+bash scripts/run_atk.sh a2 0 accuracy
+bash scripts/run_atk.sh a2 0 determinism
+# 全 NPU 小算子产生三个输出，不调用 Union；与融合算子对比。
+bash scripts/run_atk.sh a2 0 performance
+# 加载独立 sanitizer 插桩包及其 Torch/JIT 环境后执行。
+bash scripts/run_atk.sh a2 0 memory
 ```
 
 mem/init/sync 使用单独的插桩构建。审计实际 kernel launch、完整精度结果及工具报告，

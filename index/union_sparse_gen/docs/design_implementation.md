@@ -1,6 +1,6 @@
 # UnionSparseGen 实现核对附录
 
-> 对应实现：`29602ee5f1555ee38756362232f01a6206ba7677`。文档整理日期：2026-11-10。
+> 实现基线：`cdc55d88d`，包含2026-11-11 A5大输出调度与membership写回修复；验收状态见测试报告。
 > 方案的数据流、算法选择及推导先看 [设计主文](design.md)。本附录保留实现评审所需的公式、
 > 精确条件、地址范围、资源预算和同步闭环，按问题查阅即可。
 
@@ -245,7 +245,20 @@ key = ORDERED_MERGE             if !batchedVector
 | PACKED_MEMBERSHIP | 1 | packed表与presence压紧 |
 | RADIX_MEMBERSHIP | 2 | 原生整数排序与分段OR |
 
-A5 有序路径按 W 选择前三者；扩展路径优先全域驻留表，不能驻留全域且完整排序预算可容纳时
+A5 有序路径通常按 W 选择前三者；下列条件同时成立时改用现有PACKED_MEMBERSHIP：
+
+```text
+sorted && residual == 0
+0 < H*G < coreNum
+U*Y >= 512*512                 // 每组mask容量至少1MiB
+D = align256(Lmax)
+M = align8(min(U,512*32))
+D*(W+1)/8 + 8*M + 608 + 65536 <= UB
+```
+
+该条件只对核数不足的大输出启用整块协作，不引入新key，也不改变有序集合语义。
+只有完整逻辑域可驻留才切换，避免让原有有序输入反复扫描分片。
+其余扩展路径优先全域驻留表，不能驻留全域且完整排序预算可容纳时
 选择 Radix，其余选择分片表。W 改变warp内子组拓扑，故有序路径隔离编译；
 Y、K、Q/KV不再进行笛卡尔积 key 编码。
 
@@ -605,7 +618,19 @@ PackedMembership每个slab的压紧后barrier保护共享prefix读完及compact�
 
 A5共用writer先清满输出idx=-1、mask=0，再写有效ID和mask；没有未写padding。
 Y是4的倍数，mask块起点字节偏移4×Y×(work×U+rank)为16的倍数，
-因此可按uint4清零；valid mask按uint32位语义计算。
+因此可按uint4清零和写出有效mask。有效区用扁平向量序号i映射：
+
+```text
+s = log2(Y)-2
+rank = i >> s
+token = (i & ((1<<s)-1))*4
+```
+
+相邻线程写相邻uint4；idx仍按rank协作写入。令C=KVlen-Qlen+groupLocal，
+first=id*Y+token。当first+3<=C且first+3<KVlen时，四列均为membership；
+当first>=KVlen或first>=C+rows时，四列均为0；其余四列逐个调用原causal helper。
+计算使用现有32/64位地址类型，保持负causal边界和bit31的整数位语义。
+count是CTA一致值；count=0不读取compact数据，所有线程仍在同一出口完成一次barrier。
 清满再覆盖有效部分意味着membership路径的GM写出可能多于一次最终输出大小，
 不能把固定输出字节数直接当作唯一写流量。WarpMerge则写有效区后补padding。
 

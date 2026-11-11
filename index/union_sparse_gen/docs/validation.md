@@ -1,5 +1,7 @@
 # UnionSparseGen 验证记录
 
+2026-11-11 的200项ATK泛化、每key确定性/内存及完整NPU小算子基线见 [Y128验证报告](../tests/atk/validation_report.md)。该基线使用cdc55；后续A5大输出修复及最终回归见 [A5修复报告](../tests/atk/a5_y128_fix_report.md)。
+
 ## 2026-11-10 错误码与同步整改
 
 本轮对照 `b999b5dd398f5b014c75153e3a7095bc09790fa8`，公共签名、数学语义、tilingkey、算法门槛和 UB 配额不变。

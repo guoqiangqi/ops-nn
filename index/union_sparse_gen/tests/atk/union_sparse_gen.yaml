@@ -1,0 +1,152 @@
+api: pytorch
+api_type: executor_union_sparse_gen
+version: v2.1
+name: union_sparse_gen
+aclnn_name: UnionSparseGen
+generate: generator_union_sparse_gen
+dtype_numbers: 200
+extra_numbers: 0
+standard:
+  acc: equal
+  perf: not_key
+inputs:
+  - name: sparse_idx
+    type: tensor
+    required: true
+    dtypes:
+      values: [int32]
+    ranges:
+      valid:
+        values: [[0, 0]]
+      invalid:
+        values: []
+    shapes:
+      dim_numbers:
+        values: [3]
+      dim_values:
+        values: [1]
+  - name: sparse_count
+    type: tensor
+    required: true
+    dtypes:
+      values: [int32]
+    ranges:
+      valid:
+        values: [[0, 0]]
+      invalid:
+        values: []
+    shapes:
+      dim_numbers:
+        values: [2]
+      dim_values:
+        values: [1]
+  - name: cu_sqlen_q
+    type: tensor
+    required: true
+    dtypes:
+      values: [int32]
+    ranges:
+      valid:
+        values: [[0, 0]]
+      invalid:
+        values: []
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [1]
+  - name: cu_sqlen_kv
+    type: tensor
+    required: true
+    dtypes:
+      values: [int32]
+    ranges:
+      valid:
+        values: [[0, 0]]
+      invalid:
+        values: []
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [1]
+  - name: seq_used_q
+    type: tensor
+    required: true
+    dtypes:
+      values: [int32]
+    ranges:
+      valid:
+        values: [[0, 0]]
+      invalid:
+        values: []
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [1]
+  - name: seq_used_kv
+    type: tensor
+    required: true
+    dtypes:
+      values: [int32]
+    ranges:
+      valid:
+        values: [[0, 0]]
+      invalid:
+        values: []
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [1]
+  - name: block_y
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [4, 8, 16, 128]
+      invalid:
+        values: []
+  - name: union_size
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [8, 16, 32]
+      invalid:
+        values: []
+  - name: is_input_idx_sorted
+    type: attr
+    required: true
+    dtypes:
+      values: [bool]
+    ranges:
+      valid:
+        values: [true, false]
+      invalid:
+        values: []
+  - name: residual_block_mode
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [0, 1]
+      invalid:
+        values: []
+  - name: case_id
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [0]
+      invalid:
+        values: []

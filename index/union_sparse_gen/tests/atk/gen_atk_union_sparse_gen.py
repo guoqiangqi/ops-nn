@@ -5,203 +5,186 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""Generate frozen ATK accuracy and determinism/memory cases."""
+"""Frozen 200-case suite and ATK registered generalization generator."""
 
 from __future__ import annotations
-
 import argparse
 import json
 from pathlib import Path
 
-
 OP_NAME = "union_sparse_gen"
-EXECUTOR = "executor_union_sparse_gen"
 
 
-CASES = [
-    (
-        "y4-unsorted-tail",
-        2,
-        [33, 0, 9],
-        [130, 0, 16],
-        17,
-        8,
-        {"block_y": 4, "is_input_idx_sorted": False, "residual_block_mode": 1},
-    ),
-    (
-        "y4-optional-kv",
-        2,
-        [40, 0, 5],
-        [523, 0, 2],
-        17,
-        32,
-        {
-            "block_y": 4,
-            "is_input_idx_sorted": False,
-            "residual_block_mode": 1,
-            "seq_used_q": [33, 0, 4],
-            "seq_used_kv": [523, 0, 2],
-            "omit_cu_kv": True,
-        },
-    ),
-    ("tiny", 1, [3], [10], 2, 8, {}),
-    ("empty-kv", 1, [32], [0], 1, 8, {}),
-    ("partial-kv", 1, [7], [7], 3, 8, {}),
-    ("full-kv-block", 2, [8], [8], 4, 16, {}),
-    ("query-tail", 2, [33], [65], 8, 32, {}),
-    ("zero-query-requests", 2, [0, 1, 0, 9], [0, 8, 16, 64], 5, 8, {}),
-    ("slot-31", 1, [32], [8], 1, 32, {}),
-    ("duplicates", 2, [17], [73], 12, 16, {"duplicates": True}),
-    (
-        "seq-padding",
-        2,
-        [8, 16],
-        [8192, 4096],
-        16,
-        8,
-        {
-            "seq_used_q": [6, 4],
-            "seq_used_kv": [4096, 512],
-        },
-    ),
-    (
-        "seq-q-only",
-        2,
-        [16, 8],
-        [1024, 512],
-        8,
-        8,
-        {"seq_used_q": [7, 3]},
-    ),
-    (
-        "seq-kv-only",
-        2,
-        [16, 8],
-        [1024, 512],
-        8,
-        16,
-        {"seq_used_kv": [900, 129]},
-    ),
-    ("capacity-513", 1, [8], [4104], 65, 8, {}),
-    ("topk-512", 1, [512], [8192], 512, 8, {}),
-    ("model-like", 4, [64, 32, 16], [4096, 2048, 1024], 64, 16, {}),
-    ("wide-1024", 1, [32], [8192], 8, 32, {}),
-    ("chunk-fallback-1025", 1, [32], [8200], 8, 32, {}),
-    ("kv-511", 1, [15], [511], 7, 8, {}),
-    ("kv-513", 1, [15], [513], 7, 16, {}),
-    ("kv-1023", 1, [31], [1023], 8, 32, {}),
-    (
-        "multi-request-mixed",
-        3,
-        [1, 7, 8, 9, 15, 16, 17, 31, 32, 33],
-        [0, 7, 8, 9, 63, 64, 65, 255, 256, 257],
-        8,
-        32,
-        {},
-    ),
-]
-
-MSS_NAMES = {
-    "y4-unsorted-tail",
-    "y4-optional-kv",
-    "tiny",
-    "duplicates",
-    "slot-31",
-    "seq-padding",
-    "wide-1024",
-    "chunk-fallback-1025",
-}
+def spec_at(index):
+    # First seven cases provide one representative of each architecture key.
+    key_profiles = [
+        (128, 8, 16, 128, True, 0),
+        (128, 8, 129, 1024, True, 0),
+        (8, 8, 513, 2048, True, 0),
+        (128, 8, 16, 64, False, 1),
+        (128, 8, 513, 1048576, False, 1),
+        (128, 16, 17, 129, True, 0),
+        (128, 32, 17, 129, True, 0),
+    ]
+    if index < len(key_profiles):
+        y, w, k, l, ordered, res = key_profiles[index]
+        qs, ks, extra = [w + 3], [l * y - 1], {}
+    else:
+        i = index - 7
+        y = 128 if index < 167 else (4, 8, 16)[i % 3]
+        w = (8, 8, 8, 16, 32)[i % 5]
+        k = (
+            1,
+            2,
+            7,
+            16,
+            17,
+            31,
+            32,
+            33,
+            63,
+            64,
+            65,
+            127,
+            128,
+            129,
+            255,
+            256,
+            257,
+            511,
+            512,
+            513,
+            1024,
+        )[i % 21]
+        l = (1, 2, 16, 63, 64, 127, 128, 129, 511, 512, 513, 2048, 65536)[(i // 4) % 13]
+        ordered = bool((i // 2) % 2)
+        res = i % 2
+        qs = [w + 1] if i % 3 else [0, 1, w - 1, w, w + 3]
+        ks = [max(0, l * y - 1 - j * y) for j in range(len(qs))]
+        extra = {}
+        if i % 4 == 0:
+            extra["seq_used_q"] = [max(0, n - (j % 3)) for j, n in enumerate(qs)]
+        if i % 4 in (0, 1):
+            extra["seq_used_kv"] = [max(0, n - j - 1) for j, n in enumerate(ks)]
+        if i % 8 == 0:
+            extra["omit_cu_kv"] = True
+    return dict(
+        name=f"case_{index:03d}_y{y}_w{w}_k{k}",
+        heads=1 + int(index % 7 == 0),
+        q_storage_lengths=qs,
+        kv_storage_lengths=ks,
+        top_k=k,
+        union_size=w,
+        block_y=y,
+        is_input_idx_sorted=ordered,
+        residual_block_mode=res,
+        pattern="random"
+        if index == 4
+        else ("random", "overlap", "duplicates", "boundary", "zero")[index % 5],
+        seed=20261111 + index * 7919,
+        **extra,
+    )
 
 
-def _spec(name, heads, q_lengths, kv_lengths, top_k, union_size, extra, case_id):
-    spec = {
-        "name": name,
-        "heads": heads,
-        "q_storage_lengths": q_lengths,
-        "kv_storage_lengths": kv_lengths,
-        "top_k": top_k,
-        "union_size": union_size,
-        "block_x": 1,
-        "block_y": 8,
-        "is_causal": True,
-        "seed": 20261021 + case_id * 7919,
+def case_config(index):
+    s = spec_at(index)
+    b = len(s["q_storage_lengths"])
+    h = s["heads"]
+    q = sum(s["q_storage_lengths"])
+    k = s["top_k"]
+    shapes = {
+        "sparse_idx": [h, q, k],
+        "sparse_count": [h, q],
+        "cu_sqlen_q": [b + 1],
+        "cu_sqlen_kv": [b + 1],
+        "seq_used_q": [b],
+        "seq_used_kv": [b],
     }
-    spec.update(extra)
-    return spec
+    inputs = [
+        dict(
+            name=n,
+            type="tensor",
+            required=True,
+            dtype="int32",
+            shape=shape,
+            range_values=[0, 0],
+            backward=False,
+        )
+        for n, shape in shapes.items()
+    ]
+    # Explicit attributes expose the generated contract in ATK reports.
+    for n, v in [
+        ("block_y", s["block_y"]),
+        ("union_size", s["union_size"]),
+        ("is_input_idx_sorted", s["is_input_idx_sorted"]),
+        ("residual_block_mode", s["residual_block_mode"]),
+        ("case_id", index),
+    ]:
+        inputs.append(
+            dict(
+                name=n,
+                type="attr",
+                required=True,
+                dtype="bool" if isinstance(v, bool) else "int",
+                range_values=v,
+                backward=False,
+            )
+        )
+    return dict(
+        id=index,
+        default_seed=s["seed"],
+        name=OP_NAME,
+        aclnn_name="UnionSparseGen",
+        version="v2.1",
+        api="pytorch",
+        api_type="executor_union_sparse_gen",
+        backward=False,
+        standard={"acc": "equal", "perf": "not_key"},
+        inputs=inputs,
+        outputs=None,
+    )
 
 
-def _case(case_id, spec):
-    return {
-        "id": case_id,
-        "default_seed": spec["seed"],
-        "name": OP_NAME,
-        "aclnn_name": "",
-        "version": "v1",
-        "api": "pytorch",
-        "api_type": EXECUTOR,
-        "expected_error_msg": None,
-        "backward": False,
-        "standard": {
-            "acc": {"single_bm": {}},
-            "perf": "not_key",
-        },
-        "outputs": None,
-        "inputs": [
-            {
-                "name": "npu_marker",
-                "type": "tensor",
-                "required": True,
-                "dtype": "int32",
-                "shape": [1],
-                "range_values": [0, 0],
-                "backward": False,
-            },
-        ],
-    }
+try:
+    from atk.case_generator.generator.base_generator import CaseGenerator
+    from atk.case_generator.generator.generate_types import GENERATOR_REGISTRY
+except ModuleNotFoundError as exc:
+    if exc.name != "atk":
+        raise
+else:
+
+    @GENERATOR_REGISTRY.register("generator_union_sparse_gen")
+    class Generator(CaseGenerator):
+        def after_case_config(self, case_config):
+            from atk.configs.case_config import CaseConfig
+
+            return CaseConfig(**globals()["case_config"](max(int(self.index) - 1, 0)))
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--output-dir", default=".")
-    args = parser.parse_args()
-    out = Path(args.output_dir)
+    p = argparse.ArgumentParser()
+    p.add_argument("--output-dir", default=str(Path(__file__).parent))
+    a = p.parse_args()
+    out = Path(a.output_dir)
     out.mkdir(parents=True, exist_ok=True)
-
-    specs = [
-        _spec(name, heads, q_lengths, kv_lengths, top_k, union_size, extra, case_id)
-        for case_id, (
-            name,
-            heads,
-            q_lengths,
-            kv_lengths,
-            top_k,
-            union_size,
-            extra,
-        ) in enumerate(CASES)
-    ]
-    accuracy = [_case(case_id, spec) for case_id, spec in enumerate(specs)]
-    mss = [
-        _case(case_id, spec)
-        for case_id, spec in enumerate(specs)
-        if spec["name"] in MSS_NAMES
-    ]
-    (out / "atk_union_sparse_gen.json").write_text(
-        json.dumps(accuracy, indent=2) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    (out / "atk_union_sparse_gen_mss.json").write_text(
-        json.dumps(mss, indent=2) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    suites = {
+        "": range(200),
+        "_perf": range(200),
+        "_mss_a2": [0, 1, 2, 3, 4],
+        "_mss_a5": [0, 3, 4, 5, 6],
+    }
+    for suffix, ids in suites.items():
+        (out / f"atk_union_sparse_gen{suffix}.json").write_text(
+            json.dumps([case_config(i) for i in ids], indent=2) + "\n",
+            encoding="utf8",
+            newline="\n",
+        )
     (out / "atk_union_sparse_gen_specs.json").write_text(
-        json.dumps({str(case_id): spec for case_id, spec in enumerate(specs)}, indent=2)
-        + "\n",
-        encoding="utf-8",
+        json.dumps({str(i): spec_at(i) for i in range(200)}, indent=2) + "\n",
+        encoding="utf8",
         newline="\n",
     )
-    print(json.dumps({"accuracy": len(accuracy), "mss": len(mss)}, indent=2))
+    print("accuracy=200, Y128=166, performance=200, MSS=5/architecture")
 
 
 if __name__ == "__main__":

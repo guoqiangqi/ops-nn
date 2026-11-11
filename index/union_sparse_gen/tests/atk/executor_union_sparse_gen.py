@@ -5,235 +5,149 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""ATK executor for UnionSparseGen integer metadata outputs."""
+"""ATK CPU exact reference and NPU DUT / pure-small-op baseline.
 
-from __future__ import annotations
+Input construction and H2D copies run in init_by_input_data, outside timing.
+The NPU baseline contains no calls to Union or CPU reference code.
+"""
 
+import hashlib
 import json
-import sys
+import os
 from pathlib import Path
-from typing import Any
-
+import sys
 import torch
 import torch_npu  # noqa: F401
-
-try:
-    import cann_ops_nn as ops
-
-    if not hasattr(ops, "union_sparse_gen"):
-        raise ImportError
-except ImportError:
-    import cann_ops_nn_custom as ops
-
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 
+sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from golden import build_union_sparse_gen  # noqa: E402
+from gen_atk_union_sparse_gen import spec_at
+from union_sparse_gen_data import build_inputs, geometry
+from npu_small_ops import SmallOps
+from golden import build_union_sparse_gen, build_union_sparse_gen_fast
 
 
-OP_NAME = "union_sparse_gen"
-SPEC_PATH = Path(__file__).with_name("atk_union_sparse_gen_specs.json")
-
-
-def _to_python(value: Any) -> Any:
-    if isinstance(value, torch.Tensor):
-        return value.detach().cpu().tolist()
-    return value
-
-
-def _find_case_spec(value: Any) -> dict[str, Any] | None:
-    value = _to_python(value)
-    if isinstance(value, str) and "q_storage_lengths" in value:
-        try:
-            parsed = json.loads(value)
-        except json.JSONDecodeError:
-            return None
-        return parsed if isinstance(parsed, dict) else None
-    if isinstance(value, dict):
-        if "q_storage_lengths" in value:
-            return value
-        for item in value.values():
-            found = _find_case_spec(item)
-            if found is not None:
-                return found
-    if isinstance(value, (list, tuple)):
-        for item in value:
-            found = _find_case_spec(item)
-            if found is not None:
-                return found
-    return None
-
-
-def _case_spec(input_data: InputDataset) -> dict[str, Any]:
-    spec = _find_case_spec(input_data.kwargs) or _find_case_spec(input_data.args)
-    if spec is None:
-        raise TypeError(
-            f"case_spec not found; kwargs={input_data.kwargs!r} args={input_data.args!r}"
-        )
-    spec.setdefault("op", OP_NAME)
-    return spec
-
-
-def _marker_device(input_data: InputDataset) -> torch.device:
-    for value in input_data.kwargs.values():
-        if isinstance(value, torch.Tensor):
-            return value.device
-    return torch.device("cpu")
-
-
-def _build_inputs(spec: dict[str, Any], device: torch.device) -> dict[str, Any]:
-    heads = int(spec["heads"])
-    top_k = int(spec["top_k"])
-    q_storage = [int(value) for value in spec["q_storage_lengths"]]
-    kv_storage = [int(value) for value in spec["kv_storage_lengths"]]
-    seq_q = spec.get("seq_used_q")
-    seq_kv = spec.get("seq_used_kv")
-    effective_q = q_storage if seq_q is None else [int(value) for value in seq_q]
-    effective_kv = kv_storage if seq_kv is None else [int(value) for value in seq_kv]
-    seed = int(spec.get("seed", 20261021))
-    generator = torch.Generator(device="cpu").manual_seed(seed)
-
-    total_q = sum(q_storage)
-    sparse_idx = torch.full((heads, total_q, top_k), -1, dtype=torch.int32)
-    sparse_count = torch.zeros((heads, total_q), dtype=torch.int32)
-    q_offsets = [0]
-    kv_offsets = [0]
-    for length in q_storage:
-        q_offsets.append(q_offsets[-1] + length)
-    for length in kv_storage:
-        kv_offsets.append(kv_offsets[-1] + length)
-
-    row = 0
-    for request, q_len in enumerate(q_storage):
-        block_y = int(spec.get("block_y", 8))
-        request_blocks = (effective_kv[request] + block_y - 1) // block_y
-        active_q = min(q_len, effective_q[request])
-        for local in range(q_len):
-            if local >= active_q:
-                # Non-zero padding proves effective Q length excludes storage padding.
-                sparse_count[:, row] = min(top_k, max(1, request_blocks))
-                if request_blocks:
-                    sparse_idx[:, row, 0] = 0
-                row += 1
-                continue
-            if int(spec.get("residual_block_mode", 0)) == 1:
-                visible = effective_kv[request] - effective_q[request] + local + 1
-                request_blocks = max(0, visible // block_y)
-            pattern = (local + request) % 5
-            desired = (0, min(1, top_k), min(3, top_k), top_k // 2, top_k)[pattern]
-            count = min(desired, request_blocks)
-            sparse_count[:, row] = count
-            if count:
-                for head in range(heads):
-                    if spec.get("duplicates", False):
-                        values = (
-                            torch.randint(
-                                0,
-                                request_blocks,
-                                (count,),
-                                generator=generator,
-                            )
-                            .sort()
-                            .values
-                        )
-                    else:
-                        values = (
-                            torch.randperm(request_blocks, generator=generator)[:count]
-                            .sort()
-                            .values
-                        )
-                    if not spec.get("is_input_idx_sorted", True):
-                        values = values[torch.randperm(count, generator=generator)]
-                    sparse_idx[head, row, :count] = values
-            row += 1
-
-    return {
-        "sparse_idx": sparse_idx.to(device),
-        "sparse_count": sparse_count.to(device),
-        "cu_sqlen_q": torch.tensor(q_offsets, dtype=torch.int32),
-        "cu_sqlen_kv": None
-        if spec.get("omit_cu_kv", False)
-        else torch.tensor(kv_offsets, dtype=torch.int32),
-        "seq_used_q": None if seq_q is None else torch.tensor(seq_q, dtype=torch.int32),
-        "seq_used_kv": None
-        if seq_kv is None
-        else torch.tensor(seq_kv, dtype=torch.int32),
-        "block_x": int(spec.get("block_x", 1)),
-        "block_y": int(spec.get("block_y", 8)),
-        "union_size": int(spec.get("union_size", 8)),
-        "is_causal": bool(spec.get("is_causal", True)),
-        "max_q_seqlen": int(spec.get("max_q_seqlen", -1)),
-        "max_kv_seqlen": int(spec.get("max_kv_seqlen", -1)),
-        "layout_sparse_pattern": int(spec.get("layout_sparse_pattern", 4)),
-        "is_input_idx_sorted": bool(spec.get("is_input_idx_sorted", True)),
-        "residual_block_mode": int(spec.get("residual_block_mode", 0)),
-    }
-
-
-def run_cpu(spec: dict[str, Any]):
-    inputs = _build_inputs(spec, torch.device("cpu"))
-    result = build_union_sparse_gen(
-        inputs["sparse_idx"],
-        inputs["sparse_count"],
-        inputs["cu_sqlen_q"],
-        inputs["cu_sqlen_kv"],
-        seq_used_q=inputs["seq_used_q"],
-        seq_used_kv=inputs["seq_used_kv"],
-        block_y=inputs["block_y"],
-        union_size=inputs["union_size"],
-        is_causal=inputs["is_causal"],
-        residual_block_mode=inputs["residual_block_mode"],
-        is_input_idx_sorted=inputs["is_input_idx_sorted"],
-        layout_sparse_pattern=inputs["layout_sparse_pattern"],
-        max_kv_seqlen=inputs["max_kv_seqlen"],
-        max_q_seqlen=inputs["max_q_seqlen"],
+def reference(s, x, fast=True):
+    fn = build_union_sparse_gen_fast if fast else build_union_sparse_gen
+    r = fn(
+        x["sparse_idx"],
+        x["sparse_count"],
+        x["cu_sqlen_q"],
+        x["cu_sqlen_kv"],
+        seq_used_q=x["seq_used_q"],
+        seq_used_kv=x["seq_used_kv"],
+        block_y=s["block_y"],
+        union_size=s["union_size"],
+        is_input_idx_sorted=s["is_input_idx_sorted"],
+        residual_block_mode=s["residual_block_mode"],
     )
-    return (
-        result.union_sparse_idx,
-        result.union_sparse_count,
-        result.exact_mask,
+    return r.union_sparse_idx, r.union_sparse_count, r.exact_mask
+
+
+def fused(s, x):
+    g, l, _ = geometry(s)
+    return torch.ops.cann_ops_nn.union_sparse_gen_launch(
+        x["sparse_idx"],
+        x["sparse_count"],
+        x["cu_sqlen_q"],
+        x["cu_sqlen_kv"],
+        x["seq_used_q"],
+        x["seq_used_kv"],
+        1,
+        s["block_y"],
+        s["union_size"],
+        True,
+        -1,
+        -1,
+        4,
+        s["is_input_idx_sorted"],
+        s["residual_block_mode"],
+        g,
+        l,
     )
 
 
-def run_npu(spec: dict[str, Any], input_data: InputDataset):
-    inputs = _build_inputs(spec, _marker_device(input_data))
-    return ops.union_sparse_gen(
-        inputs["sparse_idx"],
-        inputs["sparse_count"],
-        inputs["cu_sqlen_q"],
-        inputs["cu_sqlen_kv"],
-        inputs["seq_used_q"],
-        inputs["seq_used_kv"],
-        block_x=inputs["block_x"],
-        block_y=inputs["block_y"],
-        union_size=inputs["union_size"],
-        is_causal=inputs["is_causal"],
-        residual_block_mode=inputs["residual_block_mode"],
-        is_input_idx_sorted=inputs["is_input_idx_sorted"],
-        layout_sparse_pattern=inputs["layout_sparse_pattern"],
-        max_kv_seqlen=inputs["max_kv_seqlen"],
-        max_q_seqlen=inputs["max_q_seqlen"],
-    )
+def digest(ts):
+    z = hashlib.sha256()
+    for t in ts:
+        if t is not None:
+            z.update(str(tuple(t.shape)).encode())
+            z.update(t.cpu().numpy().tobytes())
+    return z.hexdigest()
 
 
 @register("executor_union_sparse_gen")
 class FunctionApi(BaseApi):
-    def __init__(self, task_result: TaskResult):
-        super(FunctionApi, self).__init__(task_result)
-        self.task_result = task_result
-
-    def __call__(self, input_data: InputDataset, with_output: bool = False):
-        del with_output
-        try:
-            spec = _case_spec(input_data)
-        except TypeError:
-            specs = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
-            spec = specs[str(self.task_result.case_config.id)]
-        if self.device in {"npu", "pyaclnn"}:
-            return run_npu(spec, input_data)
+    def init_by_input_data(self, input_data):
+        # ATK can reorder generated cases and replace the report id.
+        # The explicit case_id attribute remains attached to the generated shape.
+        spec_id = int(input_data.kwargs["case_id"])
+        self.spec = spec_at(spec_id)
+        device = next(
+            v.device for v in input_data.kwargs.values() if isinstance(v, torch.Tensor)
+        )
+        cpu = build_inputs(self.spec)
+        for name, value in cpu.items():
+            supplied = input_data.kwargs.get(name)
+            if value is not None and isinstance(supplied, torch.Tensor):
+                if supplied.shape != value.shape or supplied.dtype != torch.int32:
+                    raise ValueError(
+                        f"ATK {name} shape/dtype does not match case_id={spec_id}"
+                    )
+        for name in (
+            "block_y",
+            "union_size",
+            "is_input_idx_sorted",
+            "residual_block_mode",
+        ):
+            if input_data.kwargs[name] != self.spec[name]:
+                raise ValueError(f"ATK {name} does not match case_id={spec_id}")
+        self.inputs = {
+            n: v.to(device) if v is not None else None for n, v in cpu.items()
+        }
+        # Report real inputs, including intentionally omitted metadata; no marker tensor.
+        input_data.kwargs.update(self.inputs)
         if self.device == "cpu":
-            return run_cpu(spec)
-        raise RuntimeError(f"unsupported ATK device: {self.device!r}")
+            self.result = reference(self.spec, cpu)
+        else:
+            # Registers the production native launcher.
+            import cann_ops_nn_custom  # noqa: F401
+
+            self.runner = (
+                SmallOps(
+                    self.spec,
+                    self.inputs,
+                    os.environ["USG_ARCH"],
+                    os.environ.get("USG_SMALL_ALGORITHM", "sort"),
+                )
+                if self.name == "small_ops"
+                else None
+            )
+        if os.environ.get("USG_IDENTITY_DIR"):
+            d = Path(os.environ["USG_IDENTITY_DIR"])
+            d.mkdir(parents=True, exist_ok=True)
+            (
+                d / f"{self.device}_{self.name}_{self.task_result.case_config.id}.json"
+            ).write_text(
+                json.dumps(
+                    dict(
+                        spec=self.spec,
+                        spec_id=spec_id,
+                        report_id=int(self.task_result.case_config.id),
+                        input_sha256=digest(cpu.values()),
+                        geometry=geometry(self.spec),
+                    )
+                )
+            )
+
+    def __call__(self, input_data: InputDataset, with_output=False):
+        if not hasattr(self, "inputs"):
+            self.init_by_input_data(input_data)
+        if self.device == "cpu":
+            return self.result
+        return (
+            self.runner() if self.runner is not None else fused(self.spec, self.inputs)
+        )

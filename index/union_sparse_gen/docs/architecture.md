@@ -35,11 +35,15 @@ Y8/16/128 使用块广播，最后共享 causal token mask 生成与 padding。
 
 ## A5
 
-有序 mode 0 使用按 W 划分的 WarpMerge；其余语义共享 membership 累积。
+有序 mode 0 通常使用按 W 划分的 WarpMerge；无序或补尾使用 membership 累积。
+当总组数不足以占满核、每组 mask 至少 1MiB，且完整表和压紧区可驻留时，
+有序 mode 0 也使用现有 PackedMembership，让512线程共同处理大输出。
+这是按并行度、输出工作量和 UB 预算选择算法，不是模型或具体 shape 分支。
 tilingkey 分离 ORDERED_WARP_MERGE、PACKED_MEMBERSHIP、RADIX_MEMBERSHIP 三个算法族。
 有序归并进一步按 W8/16/32 分离编译版本，隔离不同 subgroup 调度的 SIMT 状态；
 共五个命名 key，不按 Y、K 或模型形状增加分支。
-host 保持原有选择门槛和资源预算，key 是唯一的算法分发依据；tiling data 仅传资源和语义参数。
+key 是唯一的算法分发依据；tiling data 仅传资源和语义参数。
+扩展语义的表/排序选择门槛和资源预算保持不变；有序大输出的协作选择条件见设计附录E。
 各版本只初始化所选算法所需的 scratch，共用定位、membership 语义和 mask writer。
 
 - 逻辑域可驻留时使用 W-bit packed membership 和 presence bitmap，利用并行 prefix
@@ -48,6 +52,8 @@ host 保持原有选择门槛和资源预算，key 是唯一的算法分发依�
   通过分段排名与 atomic OR 合并重复块。跨512记录 slab 保留重复状态。
 - 更大输入保留有界分片表。零输入组只形成虚拟尾块，不扫描整个域或运行排序。
 - 用位移和按位 mask 计算受支持的二次幂块宽度，减少逐条记录的整数除法。
+- Packed/Radix 的有效 mask 按四个 token 一组连续写出。相邻线程写相邻 uint4，
+  完全可见区复用 membership，只有 causal 边界逐 token 计算；writer 共用出口 barrier。
 
 UB 预算包含四个排序数组、SDK 查询的最大临时区、压紧/表/bitmap、608字节共享状态和
 64KiB 预留；选中缓冲区通过 SetDynUBufSize 显式预留。没有 GM 排序张量或 GM bitset。

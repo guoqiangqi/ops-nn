@@ -73,16 +73,40 @@ __simt_callee__ __aicore__ inline void WriteExtendedPairs(__ubuf__ UnionSparseGe
                                                           __gm__ int32_t* idx, __gm__ int32_t* mask, OffsetT count,
                                                           OffsetT rankOffset, OffsetT y)
 {
-    const OffsetT base = OffsetT(s->outputBase) + rankOffset;
-    auto* words = reinterpret_cast<__gm__ uint32_t*>(mask);
-    for (OffsetT i = threadIdx.x; i < count; i += kThreadNum) {
-        const int32_t block = int32_t(ids[i]);
-        const uint32_t member = bits[i];
-        idx[base + i] = block;
-        for (int32_t token = 0; token < y; ++token) {
-            words[(base + i) * y + token] = member & BuildCausalQueryMask(block, token, OffsetT(s->kvLen),
-                                                                          OffsetT(s->qLen), OffsetT(s->local),
-                                                                          int32_t(s->rows), int32_t(y));
+    // Count is block-uniform. Keep a single completion barrier at the
+    // common exit; empty groups do not read state or compact buffers.
+    if (count != 0) {
+        const OffsetT base = OffsetT(s->outputBase) + rankOffset;
+        for (OffsetT i = threadIdx.x; i < count; i += kThreadNum) {
+            idx[base + i] = int32_t(ids[i]);
+        }
+        // Consecutive threads write consecutive four-token vectors. Membership
+        // remains packed until writeback; only diagonal vectors need per-token masks.
+        auto* output = reinterpret_cast<__gm__ uint4*>(mask + base * y);
+        const int32_t vectorShift = __builtin_ctz(uint32_t(y)) - 2;
+        const OffsetT vectorMask = (OffsetT(1) << vectorShift) - 1;
+        const OffsetT causalBase = OffsetT(s->kvLen) - OffsetT(s->qLen) + OffsetT(s->local);
+        for (OffsetT i = threadIdx.x; i < (count << vectorShift); i += kThreadNum) {
+            const OffsetT rank = i >> vectorShift;
+            const int32_t token = int32_t(i & vectorMask) * 4;
+            const int32_t block = int32_t(ids[rank]);
+            const uint32_t member = bits[rank];
+            const OffsetT first = OffsetT(block) * y + token;
+            if (first + 3 <= causalBase && first + 3 < OffsetT(s->kvLen)) {
+                output[i] = make_uint4(member, member, member, member);
+            } else if (first >= OffsetT(s->kvLen) || first >= causalBase + OffsetT(s->rows)) {
+                output[i] = make_uint4(0U, 0U, 0U, 0U);
+            } else {
+                const uint32_t a = member & BuildCausalQueryMask(block, token, OffsetT(s->kvLen), OffsetT(s->qLen),
+                                                                 OffsetT(s->local), int32_t(s->rows), int32_t(y));
+                const uint32_t b = member & BuildCausalQueryMask(block, token + 1, OffsetT(s->kvLen), OffsetT(s->qLen),
+                                                                 OffsetT(s->local), int32_t(s->rows), int32_t(y));
+                const uint32_t c = member & BuildCausalQueryMask(block, token + 2, OffsetT(s->kvLen), OffsetT(s->qLen),
+                                                                 OffsetT(s->local), int32_t(s->rows), int32_t(y));
+                const uint32_t d = member & BuildCausalQueryMask(block, token + 3, OffsetT(s->kvLen), OffsetT(s->qLen),
+                                                                 OffsetT(s->local), int32_t(s->rows), int32_t(y));
+                output[i] = make_uint4(a, b, c, d);
+            }
         }
     }
     asc_syncthreads();
