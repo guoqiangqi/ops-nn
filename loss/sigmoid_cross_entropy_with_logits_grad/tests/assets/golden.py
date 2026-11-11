@@ -18,13 +18,13 @@ fp16/bf16 输入在比较前完成 dtype 往返，float32 输入保持原 dtype�
 import numpy as np
 
 __spec__ = {
-    "sigmoid_cross_entropy_with_logits_grad": "SigmoidCrossEntropyWithLogitsGradTestSpec",
+    "sigmoid_cross_entropy_with_logits_grad": "SigmoidCrossEntropyWithLogitsGradKernelSpec",
 }
 
 _TOLERANCE = {
-    "float32": {"standard": "cross_check", "rtol": 1e-4, "atol": 1e-6},
-    "float16": {"standard": "cross_check", "rtol": 1e-3, "atol": 1e-5},
-    "bfloat16": {"standard": "cross_check", "rtol": 1e-3, "atol": 1e-5},
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
 }
 
 _BF16_NUMPY = None
@@ -58,7 +58,7 @@ def _cast_back(arr, orig_dtype):
     return arr
 
 
-class SigmoidCrossEntropyWithLogitsGradTestSpec:
+class SigmoidCrossEntropyWithLogitsGradKernelSpec:
     """Kernel/GEIR 共用 TestSpec（CSV op_name = sigmoid_cross_entropy_with_logits_grad）。
 
     输入按 def.cpp 顺序位置传入（predict, target, dout），无属性、无可选输入。
