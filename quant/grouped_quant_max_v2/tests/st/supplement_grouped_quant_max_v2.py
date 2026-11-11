@@ -87,8 +87,9 @@ def numeric_distribution():
         want = amax_of(x_cpu)
         ok = nanaware_eq(amax.cpu(), want.to(amax.dtype))
         # design-doc L2 dual benchmark: CPU f64 truth vs NPU small ops vs fused
-        pre64, amax_g, ys_g = cpu_golden(xb, None, bounds, 15.0)
-        y_small, _, ys_s = npu_small_ops(xb.npu(), None, gl, 15.0, out_dtype)
+        effective_dmax = {35: 57344.0, 36: 448.0}.get(36, 15.0)  # E4M3 kernel override
+        pre64, amax_g, ys_g = cpu_golden(xb, None, bounds, effective_dmax)
+        y_small, _, ys_s = npu_small_ops(xb.npu(), None, gl, effective_dmax, out_dtype)
         cv = compare_cv(pre64, y_small, y)
         ok = ok and cv["pass"] and nanaware_eq(amax.cpu(), amax_g.cpu()) and close_enough(ys.cpu(), ys_g.cpu())
         r = cv["rates"]

@@ -141,10 +141,13 @@ def run_case(case, dst_type):
     scale_npu = None if scales is None else torch.tensor(scales, dtype=torch.float32).npu()
     group_npu = None if boundaries is None else torch.tensor(boundaries, dtype=torch.int64).npu()
     dst_type_max = 15.0
+    # Align with the kernel/golden: FP8 types override dst_type_max to the
+    # type's own maximum finite value (E5M2->57344, E4M3->448).
+    effective_dst_type_max = {35: 57344.0, 36: 448.0}.get(dst_type, dst_type_max)
     round_mode = "round" if dst_type == 34 else "rint"
     out_dtype = {35: torch.float8_e5m2, 36: torch.float8_e4m3fn}.get(dst_type)
 
-    prequant_cpu, amax_cpu, y_scale_cpu = cpu_golden(x_cpu, scales, boundaries, dst_type_max)
+    prequant_cpu, amax_cpu, y_scale_cpu = cpu_golden(x_cpu, scales, boundaries, effective_dst_type_max)
     y_fused, y_scale_fused, amax_fused = quant_max(
         x_npu, scale_npu, group_npu,
         round_mode=round_mode, dst_type=dst_type, dst_type_max=dst_type_max,
@@ -165,7 +168,7 @@ def run_case(case, dst_type):
         result["y_scale_pass"] = y_scale_fused is None
 
     if out_dtype is not None:
-        y_small, amax_small, y_scale_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, out_dtype)
+        y_small, amax_small, y_scale_small = npu_small_ops(x_npu, scale_npu, boundaries, effective_dst_type_max, out_dtype)
         if scales is None:
             result["y_scale_small_vs_cpu"] = errors(y_scale_small, y_scale_cpu)
         cpu_cast = prequant_cpu.to(out_dtype)
@@ -179,7 +182,7 @@ def run_case(case, dst_type):
         )
         result["y_pass"] = result["y_cv"]["pass"]
     else:
-        prequant_small, amax_small, y_scale_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, None)
+        prequant_small, amax_small, y_scale_small = npu_small_ops(x_npu, scale_npu, boundaries, effective_dst_type_max, None)
         if scales is None:
             result["y_scale_small_vs_cpu"] = errors(y_scale_small, y_scale_cpu)
         result["amax_small_vs_cpu"] = errors(amax_small, amax_cpu)

@@ -215,6 +215,16 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckAttrs()
                                                std::to_string(dstTypeMax_).c_str(),
                                                "dst_type_max must be finite and in [0.0, 32768.0]"),
         return ge::GRAPH_FAILED);
+    // Align with the native (npu_dynamic_quant) behaviour verified against the
+    // authoritative golden: for FP8 output types dst_type_max is overridden to
+    // the type's own maximum finite value, because the spec upper bound
+    // (32768) cannot reach E5M2's max (57344) and callers habitually pass the
+    // HiF8 default (15.0) for every dtype.
+    if (dstType_ == ge::DT_FLOAT8_E5M2) {
+        dstTypeMax_ = 57344.0f; // 1.75 * 2^15
+    } else if (dstType_ == ge::DT_FLOAT8_E4M3FN) {
+        dstTypeMax_ = 448.0f;   // 1.75 * 2^8
+    }
     std::string roundModeStr = roundMode;
     roundMode_ = GetRoundMode(roundModeStr);
     OP_CHECK_IF(

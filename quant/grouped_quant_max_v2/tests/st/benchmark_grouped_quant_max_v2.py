@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Event-timing benchmark for GroupedQuantMaxV2 (quant_max).
+"""Event-timing benchmark for GroupedQuantMaxV2 (quant_max) with L2 control.
 
-Case matrix follows the P0-3 prescription: dtype x group-count x shape x mode.
-20 measured calls per process; the summary averages the fastest 10. Event times
+Each measured call is preceded by an L2 flush and a hot-input refresh so the
+target kernel sees a cold L2 (for unrelated data) with X freshly resident.
+Warmup calls raise frequency to steady state and are not measured. Event times
 include ACLNN/Python scheduling, so they are trend data only - kernel-level
-acceptance numbers come from the msprof flow in the README.
+acceptance numbers come from the msprof flow.
 """
 
 import argparse
@@ -31,7 +32,7 @@ def _cumsum_groups(total_rows, g):
     return [step * (i + 1) if i < g - 1 else total_rows for i in range(g)]
 
 
-GROUPS_48 = _cumsum_groups(8192, 48)          # ~171 rows per group (historic case)
+GROUPS_48 = _cumsum_groups(8192, 48)
 GROUPS_96 = _cumsum_groups(8192, 96)
 GROUPS_128 = _cumsum_groups(8192, 128)
 GROUPS_256 = _cumsum_groups(8192, 256)
@@ -41,33 +42,25 @@ GROUPS_48_XL = _cumsum_groups(32768, 48)
 
 # name -> (shape, dtype, scales, boundaries); None scales = dynamic mode.
 CASES = {
-    # --- historic names (kept) ---
     "shared_dynamic_bf16": (BIG, torch.bfloat16, None, None),
     "shared_static_bf16": (BIG, torch.bfloat16, [0.125], None),
     "routed_dynamic_bf16": (BIG, torch.bfloat16, None, GROUPS_48),
     "routed_static_bf16": (BIG, torch.bfloat16, [0.125] * 48, GROUPS_48),
-    # --- P0-2 / P1-1 static curve over G ---
     "static_bf16_g96": (BIG, torch.bfloat16, [0.125] * 96, GROUPS_96),
     "static_bf16_g128": (BIG, torch.bfloat16, [0.125] * 128, GROUPS_128),
     "static_bf16_g256": (BIG, torch.bfloat16, [0.125] * 256, GROUPS_256),
     "static_bf16_g384": (BIG, torch.bfloat16, [0.125] * 384, GROUPS_384),
     "dynamic_bf16_g384": (BIG, torch.bfloat16, None, GROUPS_384),
-    # --- P1-3 dtype comparison (static) ---
     "static_fp16_g1": (BIG, torch.float16, [0.125], None),
     "static_fp32_g1": (BIG, torch.float32, [0.125], None),
     "static_fp16_g384": (BIG, torch.float16, [0.125] * 384, GROUPS_384),
     "static_fp32_g384": (BIG, torch.float32, [0.125] * 384, GROUPS_384),
-    # --- P0-1 deadlock region: dynamic fp16/fp32 large shapes hang on HEAD;
-    #     only the small-shape variants are runnable. ---
     "dynamic_fp16_small_g384": (SMALL, torch.float16, None, GROUPS_384_SMALL),
     "dynamic_fp32_small_g384": (SMALL, torch.float32, None, GROUPS_384_SMALL),
-    # --- P1-1(b) merge-dominated small shape ---
     "static_bf16_small_g384": (SMALL, torch.bfloat16, [0.125] * 384, GROUPS_384_SMALL),
     "dynamic_bf16_small_g384": (SMALL, torch.bfloat16, None, GROUPS_384_SMALL),
-    # --- L2-overflow ratio (x = 128 MiB) ---
     "dynamic_bf16_xl_g48": (XL, torch.bfloat16, None, GROUPS_48_XL),
     "static_bf16_xl_g48": (XL, torch.bfloat16, [0.125] * 48, GROUPS_48_XL),
-    # --- P0-1 unlock region (ran with a shell timeout before the fix) ---
     "dynamic_fp16_g1": (BIG, torch.float16, None, None),
     "dynamic_fp16_g48": (BIG, torch.float16, None, GROUPS_48),
     "dynamic_fp16_g384": (BIG, torch.float16, None, GROUPS_384),
@@ -76,31 +69,57 @@ CASES = {
 }
 
 
+def allocate_l2_flush_tensors(device):
+    """Match the established MHC benchmark's cache-thrashing workload."""
+    return (
+        torch.rand((10240, 10240), dtype=torch.float16, device=device),
+        torch.rand((10240, 10240), dtype=torch.float16, device=device),
+        torch.rand((96, 1024, 1024), dtype=torch.float16, device=device),
+    )
+
+
+@torch.no_grad()
+def flush_l2(l2_tensors):
+    mm1, mm2, reduce_input = l2_tensors
+    torch.matmul(mm1, mm2)
+    torch.max(reduce_input)
+    torch.npu.synchronize()
+
+
+@torch.no_grad()
+def refresh_hot_input(x, zeros):
+    hot_x = x + zeros
+    torch.npu.synchronize()
+    return hot_x
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--case", choices=CASES, required=True)
     parser.add_argument("--implementation", choices=("fused", "small_ops"), default="fused")
     parser.add_argument("--dst-type", type=int, choices=(34, 35, 36), default=36)
+    parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--calls", type=int, default=20)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     shape, dtype, scales, boundaries = CASES[args.case]
     x = torch.randn(shape, dtype=torch.float32).to(dtype).npu()
+    zeros = torch.zeros_like(x)
     scale = None if scales is None else torch.tensor(scales, dtype=torch.float32).npu()
     groups = None if boundaries is None else torch.tensor(boundaries, dtype=torch.int64).npu()
 
-    def fused():
-        return quant_max(x, scale, groups,
+    def fused(hot_x):
+        return quant_max(hot_x, scale, groups,
                          round_mode="round" if args.dst_type == 34 else "rint",
                          dst_type=args.dst_type, dst_type_max=15.0)
 
-    def small_ops():
+    def small_ops(hot_x):
         result = []
         maxima = []
         starts = [0] + ([] if boundaries is None else boundaries[:-1])
         ends = [shape[0]] if boundaries is None else boundaries
         for g, (start, end) in enumerate(zip(starts, ends)):
-            part = x[start:end].float()
+            part = hot_x[start:end].float()
             amax = part.abs().amax() if scale is None else None
             q = scale[g] if scale is not None else 15.0 / torch.clamp_min(amax, 1e-30)
             result.append((part * q).to(torch.float8_e4m3fn))
@@ -111,8 +130,14 @@ def main():
 
     call = fused if args.implementation == "fused" else small_ops
 
-    for _ in range(3):  # warmup, not measured
-        call()
+    l2_tensors = allocate_l2_flush_tensors(x.device)
+
+    # Warmup: raise frequency, warm JIT paths, establish the L2 flush cycle.
+    for _ in range(args.warmup):
+        flush_l2(l2_tensors)
+        hot_x = refresh_hot_input(x, zeros)
+        call(hot_x)
+        del hot_x
     torch.npu.synchronize()
 
     def make_event():
@@ -123,16 +148,26 @@ def main():
 
     events = []
     for _ in range(args.calls):
+        flush_l2(l2_tensors)
+        hot_x = refresh_hot_input(x, zeros)
         start = make_event()
         end = make_event()
         start.record()
-        call()
+        result = call(hot_x)
         end.record()
         torch.npu.synchronize()
-        events.append(start.elapsed_time(end))  # ms
+        elapsed_ms = start.synchronize_torch() if hasattr(start, "synchronize_torch") else None
+        if elapsed_ms is None:
+            # torch_npu Event: use elapsed_time
+            try:
+                elapsed_ms = start.elapsed_time(end)
+            except Exception:
+                elapsed_ms = float("nan")
+        events.append({"start_ms": elapsed_ms, "result_shape": str(result[0].shape)})
+        del hot_x, result
 
-    events_ms = sorted(events)
-    fastest10 = events_ms[:10]
+    times = sorted(e["start_ms"] for e in events)
+    best10 = times[:min(10, len(times))]
     summary = {
         "case": args.case,
         "implementation": args.implementation,
@@ -140,18 +175,19 @@ def main():
         "shape": list(shape),
         "dtype": str(dtype),
         "grouped": boundaries is not None,
-        "groups": 1 if boundaries is None else len(boundaries),
-        "mode": "static" if scale is not None else "dynamic",
+        "groups": len(boundaries) if boundaries else 1,
+        "mode": "dynamic" if scales is None else "static",
+        "l2_controlled": True,
+        "warmup": args.warmup,
         "calls": args.calls,
-        "mean_ms": sum(events_ms) / len(events_ms),
-        "best10_mean_ms": sum(fastest10) / len(fastest10),
-        "min_ms": events_ms[0],
-        "max_ms": events_ms[-1],
+        "mean_ms": sum(times) / len(times),
+        "best10_mean_ms": sum(best10) / len(best10),
+        "min_ms": min(times),
+        "max_ms": max(times),
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(summary, ensure_ascii=False) + "\n")
-    print(json.dumps(summary, ensure_ascii=False), flush=True)
+    with open(args.output, "a") as f:
+        f.write(json.dumps(summary) + "\n")
+    print(json.dumps(summary))
 
 
 if __name__ == "__main__":
