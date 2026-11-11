@@ -56,6 +56,7 @@ public:
 
         // Only support ascend950 (arch35) - this is the first AscendC implementation
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 OP_ADD(PoissonNllLoss);

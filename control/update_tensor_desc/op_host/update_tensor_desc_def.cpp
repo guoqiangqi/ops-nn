@@ -55,6 +55,7 @@ public:
             .PrecisionReduceFlag(false)     // 纯 int64 元数据搬运，无浮点通路
             .ExtendCfgInfo("opFile.value", "update_tensor_desc_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 OP_ADD(UpdateTensorDesc);

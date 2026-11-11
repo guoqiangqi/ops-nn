@@ -50,6 +50,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig910B);
+        this->AICore().AddConfig("ascend350", aicoreConfig910B);
     }
 };
 OP_ADD(HardShrinkGrad);
