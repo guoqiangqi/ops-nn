@@ -1307,7 +1307,7 @@ TEST_F(l2_rotate_quant_test, dav9201_hif4_n_not_divisible_fail)
     EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-// v121 fail: groupList仅支持Ascend950, 960平台hif4下V2接口传入groupList必须拒绝
+// v121 fail: groupList仅支持dav3510, dav9201平台hif4下V2接口传入groupList必须拒绝
 TEST_F(l2_rotate_quant_test, dav9201_rotate_quant_v2_hif4_reject_groups_fail)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_9201);

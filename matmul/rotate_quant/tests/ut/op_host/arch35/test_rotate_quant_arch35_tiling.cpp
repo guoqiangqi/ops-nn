@@ -218,7 +218,7 @@ static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, 
     data.case_name = soc + (hif4 ? "_hif4" : multiRot ? "_mx_multi_rot" : "_mx_shared");
     data.compile_info = COMPILE_INFO_DAV_3510;
     const string oldArch = "dav3510";
-    const string newArch = (soc == "Ascend960DT") ? "dav9201" : "dav9202";
+    const string newArch = (soc == "dav9201") ? "dav9201" : "dav9202";
     data.compile_info.replace(data.compile_info.find(oldArch), oldArch.size(), newArch);
     const string oldCores = "\"vector_core_cnt\": 64";
     data.compile_info.replace(data.compile_info.find(oldCores), oldCores.size(),
@@ -255,14 +255,14 @@ static const string COMPILE_INFO_DAV9201 = R"({
 })";
 
 static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
-    MakeDav920SeriesCase("Ascend960DT", false, false),
-    MakeDav920SeriesCase("Ascend960DT", false, true),
-    MakeDav920SeriesCase("Ascend960DT", true, false),
-    MakeDav920SeriesCase("Ascend960PR", false, false),
-    MakeDav920SeriesCase("Ascend960PR", false, true),
-    MakeDav920SeriesCase("Ascend960PR", true, false),
-    MakeDav920SeriesCase("Ascend960DT", false, false, 64),
-    MakeDav920SeriesCase("Ascend960PR", false, false, 64),
+    MakeDav920SeriesCase("dav9201", false, false),
+    MakeDav920SeriesCase("dav9201", false, true),
+    MakeDav920SeriesCase("dav9201", true, false),
+    MakeDav920SeriesCase("dav9202", false, false),
+    MakeDav920SeriesCase("dav9202", false, true),
+    MakeDav920SeriesCase("dav9202", true, false),
+    MakeDav920SeriesCase("dav9201", false, false, 64),
+    MakeDav920SeriesCase("dav9202", false, false, 64),
     {"bf16_fp8_k256_shared",
      COMPILE_INFO_DAV_3510,
      {{1025, 768}, {1025, 768}},
@@ -740,17 +740,17 @@ static vector<RotateQuantArch35Data> MakeEffectiveMOverflowCases()
         {"above_uint32_limit", 2000000000, 96, ge::GRAPH_FAILED, 0},
     };
     vector<RotateQuantArch35Data> cases;
-    for (const char* soc : {"Ascend950", "Ascend350", "Ascend960DT", "Ascend960PR"}) {
+    for (const char* soc : {"Ascend950", "Ascend350", "dav9201", "dav9202"}) {
         for (const auto& boundary : boundaries) {
             RotateQuantArch35Data data;
             data.case_name = string(soc) + "_shared_effective_m_" + boundary.name;
             data.compile_info = COMPILE_INFO_DAV_3510;
             const string oldArch = "dav3510";
-            const string newArch = (soc == string("Ascend960DT")) ? "dav9201" :
-                                   (soc == string("Ascend960PR")) ? "dav9202" :
-                                                                    oldArch;
+            const string newArch = (soc == string("dav9201")) ? "dav9201" :
+                                   (soc == string("dav9202")) ? "dav9202" :
+                                                                oldArch;
             data.compile_info.replace(data.compile_info.find(oldArch), oldArch.size(), newArch);
-            const bool isDav920Series = string(soc) == "Ascend960DT" || string(soc) == "Ascend960PR";
+            const bool isDav920Series = string(soc) == "dav9201" || string(soc) == "dav9202";
             if (isDav920Series) {
                 const string oldCores = "\"vector_core_cnt\": 64";
                 data.compile_info.replace(data.compile_info.find(oldCores), oldCores.size(), "\"vector_core_cnt\": 32");
@@ -779,7 +779,7 @@ INSTANTIATE_TEST_SUITE_P(RotateQuantEffectiveMOverflowCases, TilingRotateQuantAr
 static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
 {
     vector<RotateQuantArch35Data> cases;
-    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+    for (const char* soc : {"dav9201", "dav9202"}) {
         for (ge::DataType inputType : {ge::DT_FLOAT16, ge::DT_BF16}) {
             for (ge::DataType outputType :
                  {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, Ops::NN::DT_HIFLOAT4}) {
@@ -819,7 +819,7 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
         data.expect_status = ge::GRAPH_FAILED;
         cases.push_back(data);
     }
-    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+    for (const char* soc : {"dav9201", "dav9202"}) {
         auto data = MakeDav920SeriesCase(soc, false, false);
         data.case_name += "_k256_supported";
         data.x_shape = {{17, 768}, {17, 768}};
@@ -854,13 +854,11 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     RotateQuantArch35Data test_params;
     test_params.compile_info = COMPILE_INFO_DAV_3510;
     const string oldArch = "dav3510";
-    const string newArch = (socVersion == "Ascend960DT") ? "dav9201" :
-                           (socVersion == "Ascend960PR") ? "dav9202" :
-                                                           oldArch;
+    const string newArch = (socVersion == "dav9201") ? "dav9201" : (socVersion == "dav9202") ? "dav9202" : oldArch;
     const auto archPos = test_params.compile_info.find(oldArch);
     ASSERT_NE(archPos, string::npos);
     test_params.compile_info.replace(archPos, oldArch.size(), newArch);
-    const bool isDav920Series = socVersion == "Ascend960DT" || socVersion == "Ascend960PR";
+    const bool isDav920Series = socVersion == "dav9201" || socVersion == "dav9202";
     if (isDav920Series) {
         const string oldCores = "\"vector_core_cnt\": 64";
         test_params.compile_info.replace(test_params.compile_info.find(oldCores), oldCores.size(),
@@ -884,7 +882,7 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     map<string, string> soc_version;
     GetPlatFormInfosDavAware(test_params.compile_info, soc_infos, aicore_spec, intrinsics, soc_version);
     // Use the real core ratio and architecture so rejection reaches the group guard.
-    soc_version["NpuArch"] = isDav920Series ? (socVersion == "Ascend960DT" ? "9201" : "9202") : "3510";
+    soc_version["NpuArch"] = isDav920Series ? (socVersion == "dav9201" ? "9201" : "9202") : "3510";
     soc_version["Short_SoC_version"] = socVersion;
 
     fe::PlatFormInfos platform_info;
@@ -1014,7 +1012,7 @@ TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
 
 TEST(RotateQuantGroupedTiling, RejectDav920SeriesWithMatchingCoreRatio)
 {
-    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+    for (const char* soc : {"dav9201", "dav9202"}) {
         CheckGroupedTiling(7, 7, 0, ge::DT_INT64, ge::GRAPH_FAILED, false, soc);
         CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, soc, 64, 3);
     }
