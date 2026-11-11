@@ -84,7 +84,7 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
         socVersion == platform_ascendc::SocVersion::KIRINX90) {
         std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY, PERGROUP_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
-    } else if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
+    } else if (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) {
         vector<int32_t> registerList = {PERGROUP_ARCH92_PRIORITY, REG_BASE_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (supportMmadS8S4) {
