@@ -127,12 +127,21 @@ TEST_F(LayerNormGradTiling, layer_norm_grad_stats_dtype_only_float)
     gert::StorageShape pd_x_shape = {{48, 4096}, {48, 4096}};
     gert::StorageShape pd_gamma_shape = {{4096}, {4096}};
     gert::StorageShape pd_beta_shape = {{4096}, {4096}};
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    LayerNormGradCompileInfo compile_info;
+    auto tiling_data = gert::TilingData::CreateCap(4096);
+    auto workspace_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspace_holder.get());
+    ASSERT_NE(tiling_data, nullptr);
     auto holder = gert::TilingContextFaker()
                       .SetOpType("LayerNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1})
                       .InputShapes({&dy_shape, &x_shape, &variance_shape, &mean_shape, &gamma_shape})
                       .OutputShapes({&pd_x_shape, &pd_gamma_shape, &pd_beta_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -141,6 +150,8 @@ TEST_F(LayerNormGradTiling, layer_norm_grad_stats_dtype_only_float)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(tiling_data.get())
+                      .Workspace(workspace)
                       .Build();
     auto* context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(context, nullptr);
