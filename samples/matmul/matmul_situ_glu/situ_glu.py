@@ -13,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 
+import os
+
 import torch
 import torch_npu  # noqa: F401
 from cannbotdsl import MemLoc, ProfileSpec, TensorSpec, dtypes, make_layout
@@ -38,6 +40,9 @@ def _make_buffer(location, dtype, shape):
     return Buffer(location, dtype, make_layout(shape))
 
 
+_TARGET_VECTOR_NUM = {"dav-3510": 64}
+
+
 @dataclass(frozen=True)
 class SituGluTiling:
     """Runtime constants for the vector activation stage."""
@@ -56,9 +61,22 @@ class SituGluTiling:
         half = n
         if half <= 0:
             raise ValueError("N must be greater than 1")
-        available = int(get_platform_info(stream=stream).vector_core_num)
+        info = get_platform_info(stream=stream)
+        available = int(info.vector_core_num)
         if available <= 0:
-            raise RuntimeError("cannot determine the NPU vector core count")
+            # ARM packaging compiles without an NPU; fall back to the
+            # compile target's static core count.
+            arch = (
+                os.environ.get("CANNBOTDSL_NPU_ARCH") or info.npu_arch or ""
+            ).strip().lower()
+            available = _TARGET_VECTOR_NUM.get(
+                arch, int(os.environ.get("CANNBOTDSL_AIV_NUM", "0"))
+            )
+        if available <= 0:
+            raise RuntimeError(
+                "cannot determine the NPU vector core count; "
+                "set CANNBOTDSL_AIV_NUM for cross-compilation"
+            )
         full_vectors = half // VL
         return cls(
             int(m),

@@ -22,6 +22,8 @@ from cannbotdsl.lang.host import host
 
 __all__ = ["matmul"]
 
+import os
+
 import torch
 from cannbotdsl import make_layout, dtypes, get_mem_size, get_platform_info
 from cannbotdsl.ops.arch import get_block_idx, get_block_num
@@ -66,6 +68,33 @@ L2_CACHE_DEFAULT = 0
 A_L2_CACHE_DISABLE = 1
 B_L2_CACHE_DISABLE = 2
 ALL_L2_CACHE_DISABLE = 3
+
+
+# Static AIC counts for the compile targets.  Used only when the build host
+# has no NPU (ARM packaging compiles without a device); runtime tiling still
+# prefers the platform/stream query.
+_TARGET_AIC_NUM = {"dav-3510": 32}
+
+
+def _resolve_aic_num() -> int:
+    count = int(get_platform_info().cube_core_num)
+    if count > 0:
+        try:
+            count = int(
+                get_platform_info(stream=torch.npu.current_stream()).cube_core_num
+            )
+        except Exception:  # no NPU on build hosts
+            pass
+        if count > 0:
+            return count
+    arch = (os.environ.get("CANNBOTDSL_NPU_ARCH") or "").strip().lower()
+    count = _TARGET_AIC_NUM.get(arch, int(os.environ.get("CANNBOTDSL_AIC_NUM", "0")))
+    if count > 0:
+        return count
+    raise RuntimeError(
+        "cannot determine the AIC core count on this host; "
+        "set CANNBOTDSL_AIC_NUM for cross-compilation"
+    )
 
 
 class MatmulTiling:
@@ -147,9 +176,7 @@ class MatmulTiling:
             transpose_a=False and transpose_b=True.
           has_bias: reserved keyword-only flag for future bias tiling support.
         """
-        # Build hosts (ARM packaging) have no NPU, so query the platform
-        # without a device stream.
-        self.AIC_NUM = int(get_platform_info().cube_core_num)
+        self.AIC_NUM = _resolve_aic_num()
         self.m = m
         self.n = n
         self.k = k
