@@ -50,16 +50,28 @@ TND 必须传入设备端 int32 `cu_seqlens [B+1]`；BNSD/BSND 可用它描述�
 每条序列都从自身第一个 token 重新划分 `chunk_size`-token gate 前缀，不能按 packed 存储的全局位置划分。
 metadata 由 AICPU 异步生成，消费端检查状态后执行；正常路径没有 host 回读或额外流同步。
 跨流使用时，调用者须建立生产到消费的依赖。
+metadata 需由本目录的配套接口生成；接口会记录前缀周期，不能复用旧版本的调度张量。
 
 ## 实现
 
-沿用 FlashKDADev 的 C32 求解块，两个相邻 C32 块成对调度，每个 AIV 处理其中一个块的完整 head 维。
-分别保留两个 32×32 对角逆及 W/U 计算，再执行两块之间的修正和 FP32 状态累加。
-根据输入的 C32/C64 前缀坐标取得边界，不重复计算 gate cumsum；块内 QK 和跨块状态输出均直接使用已缩放的 Q。
-读取下一任务的 gate/Q/K 与上一任务的三角处理、beta 加权操作交错，gate 与 beta 都按任务奇偶使用独立缓冲。
-阶段间的工作区按有限 chunk 组复用，核数来自运行设备，不固定为 32 核。
+文件与模板组织对应 FlashKDADev：
+
+| 文件 | 职责 |
+|:---|:---|
+| `chunk_flash_kda.py` | 公共接口、工作区、AOT 编译及图模式注册 |
+| `chunk_flash_kda_metadata.py` | AICPU 调度与模板选择 |
+| `chunk_flash_kda_staged.py` | staged 计算与公共资源 |
+| `chunk_flash_kda_persistent.py` | persistent 递推，片内保留状态 |
+| `chunk_flash_kda_warped.py` | warped 生产与消费流水 |
+
+metadata 默认选择 staged、persistent 或 warped，也支持通过 `template` 指定模板。
+沿用 Dev 的矩阵数据类型、累加顺序、分核、预取和双缓冲，两个相邻 C32 求解块按 64-token 块成对调度。
+根据输入的 C32/C64 前缀周期取得边界，不重复执行 Q/K 归一化、Q 缩放、gate 激活与前缀累加或 beta sigmoid。
+删除归一化系数为 1 的运算、重复 Q 转换和 gate 缓冲的重复覆盖；必要的当前块缓存仍按原生命周期保留。
+工作区按有限 chunk 组复用，核数来自当前设备与流配额，不固定为 32 核。
 
 ## 验证
 
-接口版的 21 项 NPU 用例验证 C32/C64 前缀和预缩放 Q。
-NPU 测试使用独立 FP32 逐 token 递推参考，阈值为 `atol=rtol=5e-3`，覆盖 32/64 边界、尾块、三种布局、GQA、不同衰减强度及较小核配额。
+这是直接删减迁移的基线版本，尚未完成后续流水优化。
+原有 NPU 测试和独立 FP32 逐 token 参考保持不变，阈值为 `atol=rtol=5e-3`。
+替换前 ChunkFlashKDA 的原有 21 项用例全部通过；当前 Dev 删减基线有 4 项零／弱衰减末态超差，属于相对原 Chunk 的精度回退，尚未完成精度验收。
