@@ -598,14 +598,14 @@ public:
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1LocalNext, fixpipeParams);
     }
 
-    __aicore__ inline void DoubleCopyOutDualSplitM(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset,
-                                                   uint64_t baseM, uint64_t baseN)
+    __aicore__ inline void CopyOutWithoutQuant(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset,
+                                               uint64_t baseM, uint64_t baseN)
     {
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
-        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
-        fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
+        fixpipeParams.mSize = Cmct::Gemm::Align(baseM, static_cast<uint64_t>(GetAicAivTaskRation()));
         bool need16Align = false;
         if constexpr (DispatchPolicy::enableGelu) {
             // GELU consumes float workspace through vector copy, whose row stride follows fp16 C0 alignment.
@@ -619,7 +619,11 @@ public:
         fixpipeParams.dstStride = need16Align ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>()) :
                                                 fixpipeParams.nSize;
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
-        fixpipeParams.dualDstCtl = static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
+        fixpipeParams.dualDstCtl = GetAicAivTaskRation() == 1U ?
+                                       0 :
+                                       static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
+        fixpipeParams.quantPre = QuantMode_t::NoQuant;
+        fixpipeParams.subBlockId = 0;
         fixpipeParams.unitFlag = 0;
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = 1;
@@ -627,32 +631,14 @@ public:
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
     }
 
-    // Fixpipe: copy L0C to UB of two aiv
+    // Fixpipe: copy L0C to the paired AIVs.
     // 非随路quantPre走DUAL_DST_SPLIT_M单指令(性能优), 需要Quant走两条Fixpipe兼容
     __aicore__ inline void DoubleCopyOut(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset, uint64_t baseM,
                                          uint64_t baseN)
     {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-        if constexpr (DispatchPolicy::enableGelu) {
-            AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
-            params.nSize = Cmct::Gemm::Align(baseN, AscendC::AuxGetC0Size<C_T>());
-            params.mSize = baseM;
-            params.dstStride = Cmct::Gemm::Align(params.nSize, AscendC::AuxGetC0Size<half>());
-            params.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
-            params.quantPre = QuantMode_t::NoQuant;
-            params.dualDstCtl = 0;
-            params.subBlockId = 0;
-            params.unitFlag = 0;
-            params.params.ndNum = 1;
-            params.params.srcNdStride = 1;
-            params.params.dstNdStride = 1;
-            AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local_[l0cOffset], params);
-            return;
-        }
-#endif
         if constexpr (AscendC::IsSameType<C_T, float>::value) {
             // splitM不支持quantPre
-            DoubleCopyOutDualSplitM(dstLocal, l0cOffset, baseM, baseN);
+            CopyOutWithoutQuant(dstLocal, l0cOffset, baseM, baseN);
         } else {
             DoubleCopyOutTwoFixpipe(dstLocal, l0cOffset, baseM, baseN);
         }

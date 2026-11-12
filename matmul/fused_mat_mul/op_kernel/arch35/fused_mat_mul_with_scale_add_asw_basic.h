@@ -10,7 +10,7 @@
 
 /* !
  * \file fused_mat_mul_with_scale_add_asw_basic.h
- * \brief Blaze assembly for the BF16/FP16 FusedMatMul scale/add template on DAV_3510.
+ * \brief Blaze assembly for the BF16/FP16 FusedMatMul scale/add template.
  */
 
 #pragma once
@@ -29,7 +29,7 @@ __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_AD
                                                              const FusedMatMulTilingData& tilingData)
 {
     using AccType = float;
-    static constexpr bool enable2UB = OutputMode == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
+    static constexpr bool splitM = OutputMode == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
     // x3/output reuse the UB space after the FP32 accumulator, so accumulator UB ping-pong stays disabled.
     static constexpr uint8_t singleUbBuffer = 1U;
     using Layout = asc::te::nd_ext_layout_ptn;
@@ -51,7 +51,7 @@ __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_AD
         {matmulBaseTiling.m, matmulBaseTiling.n, matmulBaseTiling.k, matmulTiling.batchDimAll},
         {x1Gm, x2Gm, nullptr, nullptr, nullptr, workspaceGm, matmulBaseTiling.k, matmulBaseTiling.mL1,
          matmulBaseTiling.nL1, matmulBaseTiling.kL1, matmulBaseTiling.baseM, matmulBaseTiling.baseN,
-         matmulBaseTiling.baseK, matmulBaseTiling.l1BufferNum, matmulBaseTiling.l0cDB, enable2UB, singleUbBuffer},
+         matmulBaseTiling.baseK, matmulBaseTiling.l1BufferNum, matmulBaseTiling.l0cDB, splitM, singleUbBuffer},
         {x3Gm, yGm, tilingData.alpha, tilingData.beta},
         {matmulBaseTiling.mL1, matmulBaseTiling.nL1, matmulBaseTiling.kL1, matmulBaseTiling.baseM,
          matmulBaseTiling.baseN, matmulBaseTiling.baseK, matmulBaseTiling.mTailCnt, matmulBaseTiling.nTailCnt,
