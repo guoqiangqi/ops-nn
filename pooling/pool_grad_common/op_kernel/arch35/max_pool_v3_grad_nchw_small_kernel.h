@@ -39,6 +39,8 @@ using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 
 constexpr uint32_t BUFFER_NUM = 2;
+// input/grad 队列在当前顺序结构下不构成跨迭代预取，单缓冲即可；output 保留双缓冲以重叠 MTE3。
+constexpr uint32_t IO_BUFFER_NUM = 1;
 constexpr int64_t RATIO = 2;
 constexpr uint32_t INT_INDEX_LANES = 64;
 constexpr uint16_t UINT8_HIGH_MASK = 0x00FF;
@@ -138,14 +140,14 @@ public:
                                                          uint32_t srcRowStride, uint32_t dstBatchStride,
                                                          uint32_t dstRowStride, uint32_t wInputPadActualAlign,
                                                          uint16_t downOffset);
-    __simd_vf__ inline void ProcessSingleNcBatch(__ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr,
-                                                 uint32_t ncInputOffset, int32_t hOffset, uint16_t repeatsElem,
-                                                 uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad,
-                                                 int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t wOutputActual,
-                                                 int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase,
-                                                 int32_t ncOutputCount, int32_t inputNcSize, uint32_t hDilation,
-                                                 uint32_t wDilation, uint32_t magicNc, uint32_t shiftNc,
-                                                 uint32_t magicWStride, uint32_t shiftWStride);
+    __simd_vf__ inline void MultiNcGatherSimdVf(__ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr,
+                                                uint16_t ncLoopTimes, uint32_t ncBatchCount, uint16_t repeatsElem,
+                                                uint16_t tailRepeatsElem, uint16_t hKernel, uint16_t wKernel,
+                                                uint16_t wInputActualAlignedPad, int32_t rate3D, int32_t num2D,
+                                                int32_t rate2D, int32_t wOutputActual, int32_t wStride, int32_t left,
+                                                int32_t wInput, int32_t hIndexBase, int32_t inputNcSize,
+                                                uint32_t hDilation, uint32_t wDilation, uint32_t magicNc,
+                                                uint32_t shiftNc, uint32_t magicWStride, uint32_t shiftWStride);
 
     __aicore__ inline void MultiRowGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ int32_t* argmaxAddr);
     __aicore__ inline void SingleRowGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ int32_t* argmaxAddr);
@@ -158,7 +160,7 @@ public:
     __aicore__ inline void BackwardInt();
     __aicore__ inline void BackwardIntCompute(__local_mem__ TYPE_ORIG_X* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
                                               __local_mem__ int32_t* argmaxAddr);
-    __aicore__ inline void IdentityCopyGradToOutput();
+    __aicore__ inline void CopyInGradToOutput();
 
     TPipe& pipe_;
     const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData_;
@@ -186,6 +188,7 @@ public:
     int64_t hOutputReal_ = 0;
     int64_t wOutputReal_ = 0;
     bool isPad_ = false;
+    bool isIdentity_ = false;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -208,16 +211,25 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::I
     Base::yGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)y);
 
     isPad_ = tilingData_.isPad != 0;
+    isIdentity_ = (tilingData_.hKernel == 1 && tilingData_.wKernel == 1 && tilingData_.hStride == 1 &&
+                   tilingData_.wStride == 1 && !isPad_);
 
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
-    if (isPad_) {
-        pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+    // identity 路径不使用 input/argmax/help 临时区，跳过分配以把 UB 让给更大的 tile。
+    if (!isIdentity_) {
+        pipe_.InitBuffer(inputQue_, IO_BUFFER_NUM, tilingData_.inputBufferSize);
+        if (isPad_) {
+            pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
+        }
+        pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
+        if constexpr (std::negation<std::is_integral<TYPE_ORIG_X>>::value) {
+            pipe_.InitBuffer(Base::helpBuf_, MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER);
+        }
     }
 
-    pipe_.InitBuffer(argmaxBuff_, Base::argmaxBufferSize_);
     pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, Base::outputBufferSize_);
-    pipe_.InitBuffer(Base::gradQue_, BUFFER_NUM, Base::gradBufferSize_);
-    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);
+    if (!isIdentity_) {
+        pipe_.InitBuffer(Base::gradQue_, IO_BUFFER_NUM, Base::gradBufferSize_);
+    }
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
@@ -575,9 +587,6 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::P
 
     // k=1,s=1 且无 pad 时 out_grad 与 orig_input 完全同形，可直接拷贝；
     // 有 pad 时池化输出比输入大，grad 不能按 identity 路径读。
-    bool isIdentity = (tilingData_.hKernel == 1 && tilingData_.wKernel == 1 && tilingData_.hStride == 1 &&
-                       tilingData_.wStride == 1 && !isPad_);
-
     for (int64_t loopNum = 0; loopNum < Base::curCoreProcessNum_; loopNum++) {
         Base::ScalarCompute(loopNum);
         // DataCopyPad 的目的行按 32B 对齐；64-bit 数据下该对齐为 4 个元素，
@@ -589,15 +598,15 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::P
             Base::ProcessNoArgmaxBlock();
             continue;
         }
-        if (isIdentity) {
-            Base::CopyInGrad();
-            IdentityCopyGradToOutput();
+        if (isIdentity_) {
+            CopyInGradToOutput();
             Base::CopyOut();
         } else {
             ForwardScalarCompute();
             ForwardCopyIn();
-            Forward();
+            // grad 搬入只依赖 ScalarCompute 的偏移，提前发起以与 forward 的 gather 计算重叠。
             Base::CopyInGrad();
+            Forward();
             Backward();
             Base::CopyOut();
         }
@@ -930,29 +939,42 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::ProcessSingleNcBatch(
-    __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, uint32_t ncInputOffset, int32_t hOffset,
-    uint16_t repeatsElem, uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad, int32_t rate3D,
-    int32_t num2D, int32_t rate2D, int32_t wOutputActual, int32_t wStride, int32_t left, int32_t wInput,
-    int32_t hIndexBase, int32_t ncOutputCount, int32_t inputNcSize, uint32_t hDilation, uint32_t wDilation,
-    uint32_t magicNc, uint32_t shiftNc, uint32_t magicWStride, uint32_t shiftWStride)
+__simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::MultiNcGatherSimdVf(
+    __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, uint16_t ncLoopTimes, uint32_t ncBatchCount,
+    uint16_t repeatsElem, uint16_t tailRepeatsElem, uint16_t hKernel, uint16_t wKernel,
+    uint16_t wInputActualAlignedPad, int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t wOutputActual,
+    int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase, int32_t inputNcSize, uint32_t hDilation,
+    uint32_t wDilation, uint32_t magicNc, uint32_t shiftNc, uint32_t magicWStride, uint32_t shiftWStride)
 {
     Reg::RegTensor<int32_t> indexReg;
     Reg::RegTensor<int32_t> maxIndexReg;
     Reg::RegTensor<int32_t> maxIndexConvertReg;
     Reg::UnalignReg u1;
-
+    __local_mem__ int32_t* argmaxAddrLocal = argmaxAddr;
+    // 3D gather 索引与 nc batch 无关，整个 tile 只生成一次；argmax 按 batch 连续写入。
     PoolUtils::Index::GenGatterIndex3DVF<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
 
-    ProcessW((__local_mem__ TYPE_ORIG_X*)computeAddr, hOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
-             repeatsElem, maxIndexReg, hDilation, wDilation);
+    for (uint16_t nc = 0; nc < ncLoopTimes; nc++) {
+        uint32_t ncInputOffset = nc * ncBatchCount * static_cast<uint32_t>(rate3D);
+        int32_t hOffset = static_cast<int32_t>(nc) * static_cast<int32_t>(ncBatchCount) * rate3D;
+        ProcessW((__local_mem__ TYPE_ORIG_X*)computeAddr, hOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
+                 repeatsElem, maxIndexReg, hDilation, wDilation);
+        ConvertIndexWithoutPadAlignNcInt32(maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput,
+                                           hIndexBase, maxIndexConvertReg, static_cast<int32_t>(ncInputOffset), num2D,
+                                           inputNcSize, magicNc, shiftNc, magicWStride, shiftWStride);
+        Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
+        Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+    }
 
+    uint32_t ncInputOffsetTail = ncLoopTimes * ncBatchCount * static_cast<uint32_t>(rate3D);
+    int32_t hOffsetTail = static_cast<int32_t>(ncLoopTimes) * static_cast<int32_t>(ncBatchCount) * rate3D;
+    ProcessW((__local_mem__ TYPE_ORIG_X*)computeAddr, hOffsetTail, wInputActualAlignedPad, indexReg, hKernel, wKernel,
+             tailRepeatsElem, maxIndexReg, hDilation, wDilation);
     ConvertIndexWithoutPadAlignNcInt32(maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput,
-                                       hIndexBase, maxIndexConvertReg, static_cast<int32_t>(ncInputOffset),
-                                       ncOutputCount, inputNcSize, magicNc, shiftNc, magicWStride, shiftWStride);
-
-    Reg::DataCopyUnAlign(argmaxAddr, maxIndexConvertReg, u1, repeatsElem);
-    Reg::DataCopyUnAlignPost(argmaxAddr, u1, 0);
+                                       hIndexBase, maxIndexConvertReg, static_cast<int32_t>(ncInputOffsetTail), num2D,
+                                       inputNcSize, magicNc, shiftNc, magicWStride, shiftWStride);
+    Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+    Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
@@ -977,9 +999,7 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::M
     }
     uint16_t repeatsElem = ncBatchCount * eachBatchCount;
     uint16_t tailRepeatsElem = ncTail * eachBatchCount;
-    uint32_t hInputActualPad = static_cast<uint32_t>(hInputActualPad_);
     uint32_t wInputActualAlignedPad = static_cast<uint32_t>(wInputActualAlignedPad_);
-    uint32_t hOutputActual = static_cast<uint32_t>(Base::hArgmaxActual_);
     uint32_t hDilation = Base::dilationH_;
     uint32_t wDilation = Base::dilationW_;
     int32_t left = static_cast<int32_t>(Base::wArgmaxActualStart_ * wStride - Base::padW_);
@@ -994,28 +1014,11 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::M
     GetUintDivMagicAndShift<uint32_t>(magicWStride, shiftWStride, wInputActualAlignedPad);
     GetUintDivMagicAndShift<uint32_t>(magicNc, shiftNc, static_cast<uint32_t>(num2D));
 
-    for (uint16_t nc = 0; nc < ncLoopTimes; nc++) {
-        uint32_t ncInputOffset = nc * ncBatchCount * hInputActualPad * wInputActualAlignedPad;
-        int32_t hOffset = static_cast<int32_t>(nc) * ncBatchCount * rate3D;
-
-        ProcessSingleNcBatch((__ubuf__ TYPE_ORIG_X*)computeAddr, (__ubuf__ int32_t*)(argmaxAddr + nc * repeatsElem),
-                             ncInputOffset, hOffset, repeatsElem, hKernel, wKernel,
-                             static_cast<uint16_t>(wInputActualAlignedPad), static_cast<int32_t>(rate3D),
-                             static_cast<int32_t>(num2D), static_cast<int32_t>(rate2D),
-                             static_cast<int32_t>(wOutputActual), static_cast<int32_t>(wStride), left, wInput,
-                             hIndexBase, static_cast<int32_t>(num2D), inputNcSize, hDilation, wDilation, magicNc,
-                             shiftNc, magicWStride, shiftWStride);
-    }
-
-    uint32_t ncInputOffsetTail = ncLoopTimes * ncBatchCount * hInputActualPad * wInputActualAlignedPad;
-    int32_t hOffset = static_cast<int32_t>(ncLoopTimes) * ncBatchCount * rate3D;
-
-    ProcessSingleNcBatch(
-        (__ubuf__ TYPE_ORIG_X*)computeAddr, (__ubuf__ int32_t*)(argmaxAddr + ncLoopTimes * repeatsElem),
-        ncInputOffsetTail, hOffset, tailRepeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
-        static_cast<int32_t>(rate3D), static_cast<int32_t>(num2D), static_cast<int32_t>(rate2D),
-        static_cast<int32_t>(wOutputActual), static_cast<int32_t>(wStride), left, wInput, hIndexBase,
-        static_cast<int32_t>(num2D), inputNcSize, hDilation, wDilation, magicNc, shiftNc, magicWStride, shiftWStride);
+    MultiNcGatherSimdVf((__ubuf__ TYPE_ORIG_X*)computeAddr, (__ubuf__ int32_t*)argmaxAddr, ncLoopTimes,
+                        static_cast<uint32_t>(ncBatchCount), repeatsElem, tailRepeatsElem, hKernel, wKernel,
+                        static_cast<uint16_t>(wInputActualAlignedPad), rate3D, static_cast<int32_t>(num2D), rate2D,
+                        static_cast<int32_t>(wOutputActual), static_cast<int32_t>(wStride), left, wInput, hIndexBase,
+                        inputNcSize, hDilation, wDilation, magicNc, shiftNc, magicWStride, shiftWStride);
     return;
 }
 
@@ -1085,17 +1088,28 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::IdentityCopyGradToOutput()
+__aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::CopyInGradToOutput()
 {
-    LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.template DeQue<TYPE_ORIG_X>();
+    // identity：out_grad 与 grad 同形，直接 GM→UB 写入 output 队列，省去 grad 队列与一次 UB→UB 拷贝。
     LocalTensor<TYPE_ORIG_X> yLocal = Base::outputQue_.template AllocTensor<TYPE_ORIG_X>();
-    // 只处理当前 tile 的实际元素，尾块不再清零整个最大 buffer。
-    uint32_t calCount = static_cast<uint32_t>(Base::highAxisActual_ * Base::hOutputActual_ * Base::wOutputAligned_);
-
-    DataCopy(yLocal, gradLocal, calCount);
-
+    int64_t argmaxGmOffset = Base::highAxisArgmaxOffset_ + Base::hAxisArgmaxOffset_ + Base::wAxisArgmaxOffset_;
+    DataCopyPadExtParams<TYPE_ORIG_X> padParams = {false, 0, 0, 0};
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = Base::highAxisActual_;
+    loopModeParams.loop1SrcStride = Base::argmaxPlaneSize_ * sizeof(TYPE_ORIG_X);
+    loopModeParams.loop1DstStride = Base::hArgmaxActual_ * Base::wArgmaxAligned_ * sizeof(TYPE_ORIG_X);
+    loopModeParams.loop2Size = 1;
+    loopModeParams.loop2SrcStride = 0;
+    loopModeParams.loop2DstStride = 0;
+    SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
+    DataCopyExtParams copyParams = {static_cast<uint16_t>(Base::hArgmaxActual_),
+                                    static_cast<uint32_t>(Base::wArgmaxActual_ * sizeof(TYPE_ORIG_X)),
+                                    static_cast<uint32_t>((Base::wArgmax_ - Base::wArgmaxActual_) *
+                                                          sizeof(TYPE_ORIG_X)),
+                                    0, 0};
+    DataCopyPad(yLocal, Base::gradGm_[argmaxGmOffset], copyParams, padParams);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     Base::outputQue_.EnQue(yLocal);
-    Base::gradQue_.FreeTensor(gradLocal);
 }
 
 } // namespace MaxPoolV3GradNCHWSmallKernelNameSpace

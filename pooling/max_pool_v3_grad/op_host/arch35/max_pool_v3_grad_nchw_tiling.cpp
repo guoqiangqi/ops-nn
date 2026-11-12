@@ -18,30 +18,38 @@
 
 namespace optiling {
 
+namespace {
+bool IsIdentityTiling(const MaxPoolGradWithArgmaxInputInfoCommon& input, int64_t isPad)
+{
+    return input.hKernel == 1 && input.wKernel == 1 && input.hStride == 1 && input.wStride == 1 && isPad == 0;
+}
+} // namespace
+
 void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
 {
     // splitData.hOutputInner/wOutputInner 是 out_grad（= orig_input）的 tile 尺寸；
     // hArgmaxInner/wArgmaxInner 是这个输入 tile 会影响到的池化输出（argmax）行/列数。
     // 因此 grad/argmax buffer 按 ceil((inputTile + kernelSpan - 1) / stride) 估算，
-    // 而 input buffer 按输入 tile + 2*(kernel-1)*dilation 的 halo 估算。
+    // 而 input buffer 按池化输出行数反推的真实输入跨度估算。
     int64_t hArgmaxInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
     int64_t wArgmaxInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
     int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
-    int64_t wInputAligned = Ops::Base::CeilAlign(
-        splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
-        baseData.maxDataNumInOneBlock);
+    // input tile 的真实行/列跨度：kernel 侧 ForwardCopyIn 按 (hArgmaxActual-1)*stride+kernelSpan 搬入，
+    // 用 hArgmaxInner 反推可避免 stride>1 时按 2*(kernel-1)*dilation 多预留 halo。
+    int64_t inputInnerRows = (hArgmaxInner - KERNEL_OFFSET) * inputData->hStride +
+                             (inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation + 1;
+    int64_t inputInnerCols = (wArgmaxInner - KERNEL_OFFSET) * inputData->wStride +
+                             (inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation + 1;
+    int64_t wInputAligned = Ops::Base::CeilAlign(inputInnerCols, baseData.maxDataNumInOneBlock);
 
     int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
     int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
 
     // 注意：inputBufferSize 必须按输入行/列窗口计算，不能用 hArgmaxInner（已除 stride 的
     // 池化输出行数），否则 hStride/wStride>1 时会低估 kernel 的 calcbuffer 写入量。
-    // 这里额外预留 2*(kernel-1)*dilation 的 halo，覆盖 top/bottom/left/right pad。
-    splitData.inputBufferSize = splitData.highAxisInner *
-                                (splitData.hOutputInner +
-                                 ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-                                wInputAligned * baseData.inputBytes;
+    splitData.inputBufferSize =
+        splitData.highAxisInner * inputInnerRows * wInputAligned * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW *
                                  (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
@@ -50,8 +58,23 @@ void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
     const int64_t outputBytes = isFpCompute ? FLOAT32_SIZE : baseData.inputBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * outputBytes;
 
-    int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize;
-    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER + splitData.argmaxBufferSize;
+    if (IsIdentityTiling(*inputData, baseData.isPad)) {
+        // identity 路径只做 T1 的 GM→UB→GM 搬运，不涉及 fp32 计算 buffer；kernel 侧只分配 output 队列。
+        splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * baseData.inputBytes;
+        splitData.totalBufferSize = splitData.outputBufferSize * DOUBLE_BUFFER;
+        return;
+    }
+
+    // kernel 侧 input/grad 队列为单缓冲，output 队列为双缓冲（与 Init 的 IO_BUFFER_NUM 对应）。
+    int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.gradBufferSize +
+                                 splitData.outputBufferSize * DOUBLE_BUFFER;
+    // 浮点路径的 base BackwardCompute 需要 help buffer，kernel 侧按
+    // MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER(4096) 分配，必须计入 UB 账。
+    constexpr int64_t HELP_BUFFER_SIZE = 4096;
+    if (isFpCompute) {
+        tmpTotalBufferSize += HELP_BUFFER_SIZE;
+    }
+    splitData.totalBufferSize = tmpTotalBufferSize + splitData.argmaxBufferSize;
     if (baseData.isPad == 1) {
         splitData.totalBufferSize += splitData.inputBufferSize;
     }
@@ -106,25 +129,32 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
     const auto baseData = commonTiling.GetBaseData();
     const auto splitData = commonTiling.GetSplitData();
 
-    // 兜底校验：inputBufferSize 必须覆盖 kernel 按输入行/列窗口可能写入的最大范围。
-    const int64_t maxInputRows = splitData.hOutputInner +
-                                 (inputData.hKernel - KERNEL_OFFSET) * inputData.hDilation * DOUBLE;
-    const int64_t maxInputCols = Ops::Base::CeilAlign(
-        splitData.wOutputInner + (inputData.wKernel - KERNEL_OFFSET) * inputData.wDilation * DOUBLE,
-        baseData.maxDataNumInOneBlock);
-    const int64_t maxInputBytes = splitData.highAxisInner * maxInputRows * maxInputCols * inputBytes;
-    OP_TILING_CHECK(splitData.inputBufferSize < maxInputBytes,
-                    OP_LOGE(context_->GetNodeName(),
-                            "max_pool_v3_grad NCHW small-kernel input buffer is smaller than kernel write range."),
-                    return ge::GRAPH_FAILED);
-
-    // 最终分块也不允许超过 b8/b16 gather 的 uint16 索引范围。
-    if (inputBytes <= 2) {
-        constexpr int64_t MAX_U16_GATHER_ELEMS = 65536;
-        OP_TILING_CHECK(splitData.inputBufferSize / inputBytes > MAX_U16_GATHER_ELEMS,
+    if (!IsIdentityTiling(inputData, baseData.isPad)) {
+        // 兜底校验：inputBufferSize 必须覆盖 kernel 按输入行/列窗口可能写入的最大范围。
+        const int64_t hArgmaxInner =
+            Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - KERNEL_OFFSET, inputData.hStride);
+        const int64_t wArgmaxInner =
+            Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - KERNEL_OFFSET, inputData.wStride);
+        const int64_t maxInputRows = (hArgmaxInner - KERNEL_OFFSET) * inputData.hStride +
+                                     (inputData.hKernel - KERNEL_OFFSET) * inputData.hDilation + 1;
+        const int64_t maxInputCols = Ops::Base::CeilAlign(
+            (wArgmaxInner - KERNEL_OFFSET) * inputData.wStride +
+                (inputData.wKernel - KERNEL_OFFSET) * inputData.wDilation + 1,
+            baseData.maxDataNumInOneBlock);
+        const int64_t maxInputBytes = splitData.highAxisInner * maxInputRows * maxInputCols * inputBytes;
+        OP_TILING_CHECK(splitData.inputBufferSize < maxInputBytes,
                         OP_LOGE(context_->GetNodeName(),
-                                "max_pool_v3_grad NCHW small-kernel tile exceeds uint16 gather index range."),
+                                "max_pool_v3_grad NCHW small-kernel input buffer is smaller than kernel write range."),
                         return ge::GRAPH_FAILED);
+
+        // 最终分块也不允许超过 b8/b16 gather 的 uint16 索引范围。
+        if (inputBytes <= 2) {
+            constexpr int64_t MAX_U16_GATHER_ELEMS = 65536;
+            OP_TILING_CHECK(splitData.inputBufferSize / inputBytes > MAX_U16_GATHER_ELEMS,
+                            OP_LOGE(context_->GetNodeName(),
+                                    "max_pool_v3_grad NCHW small-kernel tile exceeds uint16 gather index range."),
+                            return ge::GRAPH_FAILED);
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
