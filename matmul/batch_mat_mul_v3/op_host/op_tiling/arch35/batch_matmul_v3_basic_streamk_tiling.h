@@ -26,6 +26,8 @@
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
+using namespace matmul_v3_advanced;
+
 class BatchMatMulV3BasicStreamKTiling : public MatMulV3BaseTiling {
 public:
     BatchMatMulV3BasicStreamKTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
