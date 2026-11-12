@@ -418,11 +418,17 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
         } else {
             uint32_t mainStepKa = blockTiling_.stepKa;
             uint32_t mainStepKb = blockTiling_.stepKb;
+            uint64_t mainSingleCoreK = blockTiling_.singleCoreK;
+            uint32_t mainBlockBaseK = blockTiling_.blockBaseK;
             DoStreamkByHWout();
-            // 有主轮时下发主轮stepK, 尾轮钳制值由kernel就地派生
+            // 有主轮时下发主轮stepK, 尾轮钳制值由kernel就地派生;
+            // L1Bound随stepK的变化不单调, 恢复后需按实际下发值重新校验
             if (blockTiling_.streamkType == STREAMK_HWOUT && blockTiling_.coreBindDirection != STREAM_K) {
                 blockTiling_.stepKa = mainStepKa;
                 blockTiling_.stepKb = mainStepKb;
+                if (IsCurBlockL1Invalid()) {
+                    AdjustStepKForL1(mainSingleCoreK, mainBlockBaseK, mainStepKa, mainStepKb);
+                }
             }
         }
     }
