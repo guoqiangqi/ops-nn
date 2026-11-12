@@ -154,8 +154,20 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 
     uint64_t maxSingleCoreMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, l0Params.cl0Pbuffer);
     uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
+    // B1 非全载决策：全载预算不满足且非 FZ（复审检查点①：primary format 谓词，不用 !IsLoadB1FractalZ()，
+    // 其含 A16W8 dtype 检查会漏过非 A16W8 FZ）时，按分段预算（bias/scale + 2*minSeg 预留）重定 A1 上限。
+    uint64_t l1FixedForA1 = CalcSmallKernelL1FixedSize();
+    enableB1Seg_ = false;
+    if (CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1) < m0 &&
+        static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) != ge::FORMAT_FRACTAL_Z) {
+        const uint64_t segFixed = CalcSmallKernelBiasScaleSize() + 2 * CalcSmallKernelMinSegBytes();
+        if (platformInfo_.l1_size > segFixed && CalcMaxSingleCoreMByL1(maxM, DB_OFF, segFixed) >= m0) {
+            enableB1Seg_ = true;
+            l1FixedForA1 = segFixed;
+        }
+    }
     uint64_t maxSingleCoreM = std::min(
-        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)});
+        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)});
     if (maxSingleCoreM < m0) {
         coreParams.singleCoreM = 0;
         l0Params.baseM = 0;
@@ -165,7 +177,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     // 基本块分块决策: 负载均衡 > 核利用率 > 单轮核数
     // A1 DB 决策: A1 DB_OFF 优先，存在单核多轮次计算则 A1 DB_ON，若超出buffer约束则回退 A1 DB_OFF
     uint64_t bestSingleCoreM = SelectSmallKernelCoreMWithBuffering(hwI, batchDepth, coreNum, m0, maxM,
-                                                                   maxSingleCoreMByL0C);
+                                                                   maxSingleCoreMByL0C, l1FixedForA1);
 
     coreParams.singleCoreM = bestSingleCoreM;
     l0Params.baseM = static_cast<uint32_t>(Ops::Base::CeilAlign(bestSingleCoreM, m0));
@@ -173,11 +185,12 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 
 uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth,
                                                                           uint64_t coreNum, uint64_t m0, uint64_t maxM,
-                                                                          uint64_t maxSingleCoreMByL0C)
+                                                                          uint64_t maxSingleCoreMByL0C, uint64_t l1FixedForA1)
 {
     uint64_t bestSingleCoreM = SelectSmallKernelCoreM(
         hwI, batchDepth, coreNum, m0,
-        std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)}));
+        std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF),
+                  CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)}));
     uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
     uint64_t baseTotalCnt = batchDepth * baseMCnt;
     uint64_t baseUsedCoreNum = std::min(baseTotalCnt, coreNum);
@@ -188,7 +201,7 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
         return bestSingleCoreM;
     }
     uint64_t maxSingleCoreMByDb = std::min(
-        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON), CalcMaxSingleCoreMByL1(maxM, DB_ON)});
+        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON), CalcMaxSingleCoreMByL1(maxM, DB_ON, l1FixedForA1)});
     if (maxSingleCoreMByDb < m0) {
         enableA1Db_ = false;
         return bestSingleCoreM;
@@ -273,11 +286,23 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreM(uint64_t hwI, uint6
 
 void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    (void)l0Params;
     l1Params.al1Pbuffer = enableA1Db_ ? DB_ON : DB_OFF;
-    l1Params.bl1Pbuffer = DB_OFF;
+    l1Params.bl1Pbuffer = enableB1Seg_ ? DB_ON : DB_OFF;
     l1Params.stepKa = ONE_U32;
     l1Params.stepKb = ONE_U32;
+    // B1 非全载段规划：M 选定后以剩余 L1 预算（扣除 bias/scale 与 A1 双缓冲）确定段大小。
+    // 契约：kValueSegment = segD1*hkWk*k0（段 K 元素数，hkWk*c0 整数倍）；0 = 全载（兼容旧 kb 回放）。
+    // 不变量：M 上限按 segFixed=bias/scale+2*minSeg 预留 ⇒ b1Avail ≥ 2*minSeg ⇒ segD1 ≥ 1（防御钳位兜底）。
+    tilingRunInfo_.kValueSegment = 0;
+    if (enableB1Seg_) {
+        const uint64_t a1Bytes = l1Params.al1Pbuffer * CalcSmallKernelA1Size(l0Params.baseM);
+        const uint64_t blockBytes = CalcSmallKernelMinSegBytes();
+        uint64_t b1Avail = platformInfo_.l1_size - CalcSmallKernelBiasScaleSize() - a1Bytes;
+        uint64_t segD1 = b1Avail / TWO / blockBytes;
+        segD1 = std::max(segD1, ONE_U64);
+        tilingRunInfo_.kValueSegment =
+            segD1 * tilingRunInfo_.k0 * runInfo_.kernel_h * runInfo_.kernel_w;
+    }
 }
 
 void Conv3DDXV2SmallKernelTiling::SetTilingCondition(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
@@ -312,16 +337,12 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
     return localHo * woExpand * coutAlign * dtypeByteL0a_;
 }
 
-uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelBiasScaleSize() const
 {
-    // A16W8 fractal_z：B1 整 FZG 驻留、bias/scale 全量 Cin 驻留；其余场景维持原有口径。
-    uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
-                                              static_cast<uint64_t>(tilingRunInfo_.k0));
+    // 从 CalcSmallKernelL1FixedSize 拆出 bias+scale 驻留部分（B1 分段预算复用，口径与原函数逐字段一致）。
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
-    uint64_t gCnt = IsLoadB1FractalZ() ? static_cast<uint64_t>(runInfo_.real_g) : 1;
     uint64_t cinResident = IsLoadB1FractalZ() ? static_cast<uint64_t>(runInfo_.dedx_cin) : cinAlign;
-    uint64_t b1Size = gCnt * runInfo_.kernel_h * runInfo_.kernel_w * coutAlign * cinAlign * dtypeByteL0b_;
     uint64_t biasSize = 0;
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
@@ -336,16 +357,37 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
     if (vectorScaleCount != 0U) {
         scaleSize = cinResident * ge::GetSizeByDataType(ge::DT_INT64) * vectorScaleCount;
     }
-    return b1Size + biasSize + scaleSize;
+    return biasSize + scaleSize;
 }
 
-uint64_t Conv3DDXV2SmallKernelTiling::CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelMinSegBytes() const
+{
+    // B1 分段最小粒度：一个 cout/c0 块 = c0 通道 x hkWk x cinAlign 元素（k0==c0 恒成立）
+    uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+                                             static_cast<uint64_t>(tilingRunInfo_.n0));
+    return static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * tilingRunInfo_.k0 * cinAlign *
+           dtypeByteL0b_;
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
+{
+    // A16W8 fractal_z：B1 整 FZG 驻留、bias/scale 全量 Cin 驻留；其余场景维持原有口径。
+    uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
+                                              static_cast<uint64_t>(tilingRunInfo_.k0));
+    uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+                                             static_cast<uint64_t>(tilingRunInfo_.n0));
+    uint64_t gCnt = IsLoadB1FractalZ() ? static_cast<uint64_t>(runInfo_.real_g) : 1;
+    uint64_t b1Size = gCnt * runInfo_.kernel_h * runInfo_.kernel_w * coutAlign * cinAlign * dtypeByteL0b_;
+    return b1Size + CalcSmallKernelBiasScaleSize();
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer, uint64_t l1Fixed) const
 {
     const uint64_t m0 = tilingRunInfo_.m0;
-    if (a1Pbuffer == 0 || m0 == 0 || maxM < m0 || platformInfo_.l1_size <= CalcSmallKernelL1FixedSize()) {
+    if (a1Pbuffer == 0 || m0 == 0 || maxM < m0 || platformInfo_.l1_size <= l1Fixed) {
         return 0;
     }
-    const uint64_t a1BankBudget = (platformInfo_.l1_size - CalcSmallKernelL1FixedSize()) / a1Pbuffer;
+    const uint64_t a1BankBudget = (platformInfo_.l1_size - l1Fixed) / a1Pbuffer;
     uint64_t low = 1;
     uint64_t high = maxM / m0;
     uint64_t best = 0;
@@ -422,10 +464,23 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, DB_OFF);
     uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_OFF);
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-    uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF);
+    uint64_t maxSingleCoreM =
+        CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF, CalcSmallKernelL1FixedSize());
     uint64_t l1UsedSize = CalcSmallKernelL1FixedSize() + CalcSmallKernelA1Size(maxSingleCoreM);
-    return maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 &&
-           l1UsedSize <= platformInfo_.l1_size;
+    if (maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 &&
+        l1UsedSize <= platformInfo_.l1_size) {
+        return true; // 全载
+    }
+    // 分段准入（非 FZ，评审 C2：primary format 谓词）：minSeg 双缓冲 + bias/scale 预留后 A1 仍有可行 M
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z) {
+        return false;
+    }
+    const uint64_t segFixed = CalcSmallKernelBiasScaleSize() + 2 * CalcSmallKernelMinSegBytes();
+    if (platformInfo_.l1_size <= segFixed) {
+        return false;
+    }
+    uint64_t maxMByL1Seg = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF, segFixed);
+    return maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxMByL1Seg >= tilingRunInfo_.m0;
 }
 
 bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const

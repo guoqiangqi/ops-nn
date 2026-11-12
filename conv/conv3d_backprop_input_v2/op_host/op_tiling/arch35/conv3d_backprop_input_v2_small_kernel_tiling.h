@@ -50,7 +50,8 @@ private:
     uint64_t SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
                                     uint64_t maxMByBuffer) const;
     uint64_t SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
-                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C);
+                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C,
+                                                 uint64_t l1FixedForA1);
     bool HasSupportedSmallKernelDimensions() const;
     bool HasSupportedSmallKernelFormats() const;
     bool HasSupportedSmallKernelPadding() const;
@@ -63,12 +64,17 @@ private:
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
     uint64_t CalcSmallKernelL1FixedSize() const;
-    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const;
+    // B1 非全载：bias/scale 驻留部分与最小段粒度（一个 cout/c0 块），供分段预算复用
+    uint64_t CalcSmallKernelBiasScaleSize() const;
+    uint64_t CalcSmallKernelMinSegBytes() const;
+    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer, uint64_t l1Fixed) const;
     // B1 整 FZG 一次直搬（全载 Cin，blockCount=1）：校验单块 blockLen 上限。
     bool ValidateLoadB1Copy() const;
     bool CheckSmallKernelEnable();
 
     bool enableA1Db_ = false;
+    // B1 非全载（L1B 分段）：全载预算不满足且非 FZ 时按分段预算准入，规划 bl1Pbuffer=2 + kValueSegment
+    bool enableB1Seg_ = false;
 };
 
 } // namespace Conv
