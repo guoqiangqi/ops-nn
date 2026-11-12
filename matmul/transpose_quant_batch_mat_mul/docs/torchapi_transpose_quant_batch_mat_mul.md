@@ -172,6 +172,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
         x2_scale=x2_scale,
         group_sizes=[1, 1, 32],
     )
+    torch.npu.synchronize()
     print(y.shape, y.dtype)
     ```
 
@@ -199,6 +200,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
         x1_dtype=torch_npu.float4_e2m1fn_x2,
         x2_dtype=torch_npu.float4_e2m1fn_x2,
     )
+    torch.npu.synchronize()
     print(y.shape, y.dtype)
     ```
 
@@ -223,6 +225,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
         x2_scale=x2_scale,
         group_sizes=[0, 0, 0],
     )
+    torch.npu.synchronize()
     print(y.shape, y.dtype)
     ```
 
@@ -235,15 +238,16 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     import cann_ops_nn
 
     M, B, K, N = 64, 16, 128, 96
-    # HIFLOAT8按uint8存储，通过x1_dtype/x2_dtype指定逻辑类型
-    x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
-    x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
-    # x2_scale为64位 per-channel编码：每个元素的低32位存放float32位模式（1.0=0x000000003F800000）
-    # 可传torch.uint64或torch.int64，两者均按位解释，不是数值语义（不要直接传2这类整数当scale）
-    f32_bits = np.full(N, np.float32(1.0).view(np.uint32), dtype=np.uint32)
-    x2_scale = torch.from_numpy(f32_bits.astype(np.uint64)).npu()
-    # int64构造方式（与上面uint64位模式等价）：
-    # x2_scale = torch.from_numpy(f32_bits.astype(np.uint64).view(np.int64)).npu()
+    # HIFLOAT8 原码：0x00=0、0x08=1；不使用包含 Inf/NaN 的随机字节。
+    x1_cpu = torch.zeros(M, B, K, dtype=torch.uint8)
+    x1_cpu[:, :, 0] = 0x08
+    x1 = x1_cpu.npu()
+    x2 = torch.full((B, K, N), 0x08, dtype=torch.uint8).npu()
+    # 每个元素的低 32 位保存 float32 scale 位模式；int64 是载体，不是 scale 的整数值。
+    scale = np.resize(np.array([0.5, 1.0, 2.0], dtype=np.float32), N)
+    scale_bits = scale.view(np.uint32).astype(np.uint64).view(np.int64)
+    x2_scale = torch.from_numpy(scale_bits).npu()
+    expected = torch.from_numpy(scale).view(1, 1, N).expand(M, B, N).half()
 
     y = cann_ops_nn.transpose_quant_batch_mat_mul(
         x1,
@@ -254,38 +258,63 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
         x1_dtype=torch_npu.hifloat8,
         x2_dtype=torch_npu.hifloat8,
     )
+    torch.npu.synchronize()
+    torch.testing.assert_close(y.cpu(), expected, rtol=0, atol=0)
     print(y.shape, y.dtype)
     ```
 
 - 图模式（torchair）调用
 
-  图模式使用与单算子模式相同的接口参数与约束（如batch_split_factor仅支持1，见"约束说明"），TorchAir在执行时通过GE Converter将其转换为`TransposeQuantBatchMatMul`图算子。
+  图模式使用与单算子模式相同的接口参数与约束（如batch_split_factor仅支持1，见"约束说明"），TorchAir在执行时通过GE Converter将其转换为`TransposeQuantBatchMatMul`图算子。以下示例统一使用 `nn.Module` 和 `fullgraph=True`，输入生成、编码和设备搬运均在 `forward` 外完成。K-C、HIFP8 示例检查 CPU 预期结果；MXFP8+MXFP4 混合示例保留两路调用，检查输出有限性及与 eager 的一致性。
 
   - FP8（K-C）场景示例：
 
     ```python
     import torch
     import torch_npu
+    import torchair
     import cann_ops_nn
 
-    @torch.compile(backend="npu")
-    def func(x1, x2, x1_scale, x2_scale):
-        return cann_ops_nn.transpose_quant_batch_mat_mul(
-            x1,
-            x2,
-            dtype=1,
-            x1_scale=x1_scale,
-            x2_scale=x2_scale,
-            group_sizes=[0, 0, 0],
-        )
+    class TQBMMModel(torch.nn.Module):
+        def __init__(self, x2, x2_scale):
+            super().__init__()
+            self.register_buffer('x2', x2)
+            self.register_buffer('x2_scale', x2_scale)
 
-    M, B, K, N = 64, 2, 512, 128
-    x1 = torch.randn(M, B, K).to(torch.float8_e4m3fn).npu()
-    x2 = torch.randn(B, K, N).to(torch.float8_e5m2).npu()
-    x1_scale = torch.rand(M).to(torch.float32).npu()
-    x2_scale = torch.rand(N).to(torch.float32).npu()
-    y = func(x1, x2, x1_scale, x2_scale)
-    print(y.shape, y.dtype)
+        def forward(self, x1, x1_scale):
+            return cann_ops_nn.transpose_quant_batch_mat_mul(
+                x1, self.x2,
+                dtype=1,  # ACL_FLOAT16；dtype 使用原始 ACL 类型编码。
+                x1_scale=x1_scale,
+                x2_scale=self.x2_scale,
+                group_sizes=[0, 0, 0],
+                perm_x1=[1, 0, 2],
+                perm_x2=[0, 1, 2],
+                perm_y=[1, 0, 2],
+            )
+
+    M, B, K, N = 16, 2, 512, 128
+    # 使用可精确表示的有限值；FP8 转换在编译图外完成。
+    x1_cpu = torch.zeros(M, B, K)
+    x1_cpu[:, :, 0] = 1.
+    x2_cpu = torch.ones(B, K, N)
+    s1_cpu = torch.tensor([.5, 1., 2., 1.] * 4)
+    s2_cpu = torch.tensor([.5, 1., 2., 1.] * 32)
+    expected = (torch.einsum('mbk,bkn->mbn', x1_cpu, x2_cpu)
+                * s1_cpu[:, None, None] * s2_cpu[None, None, :]).half()
+    x1 = x1_cpu.to(torch.float8_e4m3fn).npu()
+    s1 = s1_cpu.npu()
+    model = TQBMMModel(x2_cpu.to(torch.float8_e5m2), s2_cpu).npu().eval()
+    backend = torchair.get_npu_backend(compiler_config=torchair.CompilerConfig())
+    compiled = torch.compile(model, backend=backend, fullgraph=True, dynamic=False)
+    with torch.inference_mode():
+        eager_y = model(x1, s1)
+        graph_y = compiled(x1, s1)
+        torch.npu.synchronize()
+        torch.testing.assert_close(eager_y.cpu(), expected, rtol=0, atol=0)
+        torch.testing.assert_close(graph_y.cpu(), expected, rtol=0, atol=0)
+    print('PASS: eager and Module/fullgraph, shape=', tuple(graph_y.shape),
+          'dtype=', graph_y.dtype, 'max_abs_error=0')
     ```
 
   - HIFP8场景示例：
@@ -294,27 +323,50 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     import numpy as np
     import torch
     import torch_npu
+    import torchair
     import cann_ops_nn
 
-    @torch.compile(backend="npu")
-    def func(x1, x2, x2_scale):
-        return cann_ops_nn.transpose_quant_batch_mat_mul(
-            x1,
-            x2,
-            dtype=1,
-            x2_scale=x2_scale,
-            group_sizes=[0, 0, 0],
-            x1_dtype=torch_npu.hifloat8,
-            x2_dtype=torch_npu.hifloat8,
-        )
+
+    class Hif8TQBMM(torch.nn.Module):
+        def __init__(self, x2, x2_scale):
+            super().__init__()
+            self.register_buffer("x2", x2)
+            self.register_buffer("x2_scale", x2_scale)
+
+        def forward(self, x1):
+            return cann_ops_nn.transpose_quant_batch_mat_mul(
+                x1, self.x2, dtype=1,
+                x2_scale=self.x2_scale,
+                group_sizes=[0, 0, 0],
+                x1_dtype=torch_npu.hifloat8,
+                x2_dtype=torch_npu.hifloat8,
+            )
+
 
     M, B, K, N = 64, 16, 128, 96
-    x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
-    x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
-    f32_bits = np.full(N, np.float32(1.0).view(np.uint32), dtype=np.uint32)
-    x2_scale = torch.from_numpy(f32_bits.astype(np.uint64)).npu()
-    y = func(x1, x2, x2_scale)
-    print(y.shape, y.dtype)
+    # HIFLOAT8 有限编码：0x00=0、0x08=1、0x10=2。输入编码与搬运均在 forward 外。
+    x1_cpu = torch.zeros(M, B, K, dtype=torch.uint8)
+    x1_cpu[:, :, 0] = 0x08
+    x1_second_cpu = x1_cpu.clone()
+    x1_second_cpu[:, :, 0] = 0x10
+    x1, x1_second = x1_cpu.npu(), x1_second_cpu.npu()
+    x2 = torch.full((B, K, N), 0x08, dtype=torch.uint8)
+    scale = np.resize(np.array([0.5, 1.0, 2.0], dtype=np.float32), N)
+    # 保持 float32 位模式，Torch 使用 int64 载体，兼容部分旧 TorchAir 的图输入限制。
+    scale_bits = scale.view(np.uint32).astype(np.uint64).view(np.int64)
+    model = Hif8TQBMM(x2, torch.from_numpy(scale_bits)).npu().eval()
+    expected = torch.from_numpy(scale).view(1, 1, N).expand(M, B, N).half()
+    backend = torchair.get_npu_backend(compiler_config=torchair.CompilerConfig())
+    compiled = torch.compile(model, backend=backend, fullgraph=True, dynamic=False)
+    with torch.inference_mode():
+        eager_y = model(x1)
+        graph_y = compiled(x1)
+        graph_y_second = compiled(x1_second)
+        torch.npu.synchronize()
+        torch.testing.assert_close(eager_y.cpu(), expected, rtol=0, atol=0)
+        torch.testing.assert_close(graph_y.cpu(), expected, rtol=0, atol=0)
+        torch.testing.assert_close(graph_y_second.cpu(), expected * 2, rtol=0, atol=0)
+    print(graph_y.shape, graph_y.dtype)
     ```
 
   - MXFP8与MXFP4混合示例：
@@ -322,41 +374,54 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     ```python
     import torch
     import torch_npu
+    import torchair
     import cann_ops_nn
 
-    @torch.compile(backend="npu")
-    def func(x1_mxfp8, x2_mxfp8, s1_mxfp8, s2_mxfp8):
-        # MXFP8
-        y_mxfp8 = cann_ops_nn.transpose_quant_batch_mat_mul(
-            x1_mxfp8,
-            x2_mxfp8,
-            dtype=27,
-            x1_scale=s1_mxfp8,
-            x2_scale=s2_mxfp8,
-            group_sizes=[1, 1, 32],
-        )
-        # MXFP4（与MXFP8在同一个图里）
-        x1_mxfp4 = torch.randint(0, 256, (64, 16, 64), dtype=torch.uint8).npu()
-        x2_mxfp4 = torch.randint(0, 256, (16, 128, 128), dtype=torch.uint8).npu()
-        s1_mxfp4 = torch.ones(64, 16, 2, 2, dtype=torch.float8_e8m0fnu).npu()
-        s2_mxfp4 = torch.ones(16, 2, 256, 2, dtype=torch.float8_e8m0fnu).npu()
-        y_mxfp4 = cann_ops_nn.transpose_quant_batch_mat_mul(
-            x1_mxfp4,
-            x2_mxfp4,
-            dtype=27,
-            x1_scale=s1_mxfp4,
-            x2_scale=s2_mxfp4,
-            group_sizes=[1, 1, 32],
-            x1_dtype=torch_npu.float4_e2m1fn_x2,
-            x2_dtype=torch_npu.float4_e2m1fn_x2,
-        )
-        return y_mxfp8, y_mxfp4
+
+    class MixedMX(torch.nn.Module):
+        def forward(self, x1_mxfp8, x2_mxfp8, s1_mxfp8, s2_mxfp8,
+                    x1_mxfp4, x2_mxfp4, s1_mxfp4, s2_mxfp4):
+            y_mxfp8 = cann_ops_nn.transpose_quant_batch_mat_mul(
+                x1_mxfp8, x2_mxfp8, dtype=27,
+                x1_scale=s1_mxfp8, x2_scale=s2_mxfp8,
+                group_sizes=[1, 1, 32],
+            )
+            y_mxfp4 = cann_ops_nn.transpose_quant_batch_mat_mul(
+                x1_mxfp4, x2_mxfp4, dtype=27,
+                x1_scale=s1_mxfp4, x2_scale=s2_mxfp4,
+                group_sizes=[1, 1, 32],
+                x1_dtype=torch_npu.float4_e2m1fn_x2,
+                x2_dtype=torch_npu.float4_e2m1fn_x2,
+            )
+            return y_mxfp8, y_mxfp4
+
 
     M, B, K, N = 64, 16, 128, 256
+    # 两路输入及 scale 均在图外构造、转换并搬到 NPU。
     x1_mxfp8 = torch.randn(M, B, K).to(torch.float8_e4m3fn).npu()
     x2_mxfp8 = torch.randn(B, K, N).to(torch.float8_e4m3fn).npu()
     s1_mxfp8 = torch.ones(M, B, K // 64, 2, dtype=torch.float8_e8m0fnu).npu()
     s2_mxfp8 = torch.ones(B, K // 64, N, 2, dtype=torch.float8_e8m0fnu).npu()
-    y_mxfp8, y_mxfp4 = func(x1_mxfp8, x2_mxfp8, s1_mxfp8, s2_mxfp8)
+    # 两个 FP4 元素拼包存储，物理最后一维为逻辑长度的一半。
+    x1_mxfp4 = torch.randint(0, 256, (M, B, K // 2), dtype=torch.uint8).npu()
+    x2_mxfp4 = torch.randint(0, 256, (B, K, N // 2), dtype=torch.uint8).npu()
+    s1_mxfp4 = torch.ones(M, B, K // 64, 2, dtype=torch.float8_e8m0fnu).npu()
+    s2_mxfp4 = torch.ones(B, K // 64, N, 2, dtype=torch.float8_e8m0fnu).npu()
+    inputs = (x1_mxfp8, x2_mxfp8, s1_mxfp8, s2_mxfp8,
+              x1_mxfp4, x2_mxfp4, s1_mxfp4, s2_mxfp4)
+    model = MixedMX().npu().eval()
+    backend = torchair.get_npu_backend(compiler_config=torchair.CompilerConfig())
+    compiled = torch.compile(model, backend=backend, fullgraph=True, dynamic=False)
+    with torch.inference_mode():
+        eager_outputs = model(*inputs)
+        torch.npu.synchronize()
+        graph_outputs = compiled(*inputs)
+        torch.npu.synchronize()
+        # 检查两路输出有限，且图模式结果与 eager 一致；此处不是独立 CPU 精度参考。
+        for eager_y, graph_y in zip(eager_outputs, graph_outputs):
+            actual = graph_y.cpu()
+            assert torch.isfinite(actual).all()
+            torch.testing.assert_close(actual, eager_y.cpu(), rtol=0, atol=0)
+    y_mxfp8, y_mxfp4 = graph_outputs
     print(y_mxfp8.shape, y_mxfp8.dtype, y_mxfp4.shape, y_mxfp4.dtype)
     ```
