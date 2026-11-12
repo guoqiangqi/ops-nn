@@ -26,16 +26,16 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #include "arch35/conv2d_v2_aswt.h"
 #endif
-#include "arch35/conv2d_small_kernel.h"
-#include "arch35/conv2d_small_kernel_parallelism.h"
-#include "arch35/conv2d_small_kernel_fm_partload.h"
+#include "arch35/full_load/full_load_pipeline.h"
+#include "arch35/cin_split/cin_split_pipeline.h"
+#include "arch35/fm_partload/fm_partload_pipeline.h"
 #include "arch35/conv2d_v2_depthwise_simplify.h"
 #include "conv2d_v2_tiling_data.h"
 #include "arch35/full_mn_kernel/full_mn_kernel_pipeline.h"
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
 #include "arch51/conv2d_v2_instr_impl_arch51.h"
-#include "../common/arch51/conv_common_func_arch51.h"
-#include "../common/arch51/conv_iterate_impl_arch51.h"
+#include "../../common/arch51/conv_common_func_arch51.h"
+#include "../../common/arch51/conv_iterate_impl_arch51.h"
 #endif
 
 using namespace AscendC;
@@ -172,9 +172,10 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
-        Conv2dSmallKernelFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, isHw> op;
-        op.Init(tilingData);
-        op.Process(x, filter, bias, y, nullptr);
+        small_conv::FmPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                       ConvFormat::FRACTAL_Z, isHw, InnerBatch, Conv2DTilingData>
+            op;
+        op(tilingData, x, filter, bias, y, nullptr);
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
@@ -184,33 +185,32 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
             uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
             bool isParallelism = false;
-            if constexpr (!isHw) { // The current L1 splitting is not suitable for the HW mode.
-                if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
-                    isParallelism = true;
-                } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
-                    isParallelism = true;
+            if constexpr (!isHw) {                // The current L1 splitting is not suitable for the HW mode.
+                if (tilingData.innerBatch == 1) { // innerbatch only goes through the base class
+                    if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
+                        isParallelism = true;
+                    } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
+                        isParallelism = true;
+                    }
                 }
             }
 
             if (isParallelism) {
-                Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                             isHw>
+                small_conv::CinSplitPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                             ConvFormat::FRACTAL_Z, isHw, InnerBatch, Conv2DTilingData>
                     op;
-                op.Init(tilingData);
-                op.Process(x, filter, bias, y, nullptr);
+                op(tilingData, x, filter, bias, y, nullptr);
             } else {
-                Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                  ConvFormat::FRACTAL_Z, isHw>
+                small_conv::FullLoadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                             ConvFormat::FRACTAL_Z, isHw, InnerBatch, Conv2DTilingData>
                     op;
-                op.Init(tilingData);
-                op.Process(x, filter, bias, y, nullptr);
+                op(tilingData, x, filter, bias, y, nullptr);
             }
         } else {
-            Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, weightFormat,
-                              isHw>
+            small_conv::FullLoadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                         weightFormat, isHw, InnerBatch, Conv2DTilingData>
                 op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y, nullptr);
+            op(tilingData, x, filter, bias, y, nullptr);
         }
     } else {
         if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {

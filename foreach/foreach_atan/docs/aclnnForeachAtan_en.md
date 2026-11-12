@@ -169,7 +169,8 @@ aclnnStatus aclnnForeachAtan(
     <tr>
       <td>The data types of Tensors in x or out are inconsistent.</td>
     </tr>
-    </tbody></table>
+    <tr>
+        </tbody></table>
 
 ## aclnnForeachAtan
 
