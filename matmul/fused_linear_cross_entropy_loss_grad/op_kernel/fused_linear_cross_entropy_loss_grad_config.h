@@ -63,7 +63,7 @@ constexpr uint8_t CVModeId = 2;
 constexpr float NEG = -1.0f;
 
 #ifdef __CCE_KT_TEST__
-void EmptyTestFunc(){};
+void EmptyTestFunc() {};
 #endif // __CCE_KT_TEST__
 
 } // namespace FusedLinearCrossEntropyLossGradNS
