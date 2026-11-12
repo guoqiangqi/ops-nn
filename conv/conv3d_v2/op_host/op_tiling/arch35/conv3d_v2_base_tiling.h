@@ -19,7 +19,6 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "op_host/tiling_base.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "conv3d_v2_tiling.h"
 #include "conv3d_v2_api_tiling.h"
 #include "conv3d_v2_tiling_utils.h"
@@ -81,7 +80,8 @@ private:
     optiling::conv_ops_tiling::ConvOptGroupInfo optGroupInfo_;
     conv_tiling::PlatformInfo apiInputPlatformInfo_;
     optiling::conv_ops_tiling::FixpipeInfo fixpipeInfo_;
-    ConvTilingParseInfo* opInfo_ = nullptr;
+    ConvTilingParseInfo opInfoStorage_;
+    ConvTilingParseInfo* opInfo_ = &opInfoStorage_;
     ConvAscendcShapesInfo shapeInfo_;
     ConvAscendcAttrInfo attrInfo_;
     ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo_;

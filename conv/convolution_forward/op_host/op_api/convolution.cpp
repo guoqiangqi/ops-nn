@@ -21,6 +21,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_common/log/log.h"
 #include "opdev/shape_utils.h"
 #include "aclnn_kernels/transpose.h"
 #include "op_api/aclnn_util.h"
@@ -28,6 +29,17 @@
 using namespace op;
 
 namespace l0op {
+
+// The target opbase convenience macro uses "paramName", while the registered EZ0038 key is "param_name".
+static void ReportConvolutionListSize(const char* opName, const char* parameter, const std::string& actual,
+                                      const char* reason)
+{
+    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Parameter %s of %s has list size %s. Reason: %s", parameter, opName,
+                           actual.c_str(), reason);
+    const std::vector<const char*> keys = {"param_name", "op_name", "incorrect_size", "reason"};
+    const std::vector<const char*> values = {parameter, opName, actual.c_str(), reason};
+    REPORT_PREDEFINED_ERR_MSG("EZ0038", keys, values);
+}
 OP_TYPE_REGISTER(Conv2D);
 OP_TYPE_REGISTER(Conv2DV2);
 OP_TYPE_REGISTER(Conv2DTranspose);
@@ -403,6 +415,7 @@ static bool CheckV2Functionality(const Conv3DTransPoseV2Prarams& params)
     }
 
     auto outputShape = params.output->GetViewShape();
+    // aclnn L1 func has checked stride > 0
     if ((outputShape[D_DIM_NCDHW_INDEX] + padding[0] + padding[0] -
          ((kernelShape[D_DIM_NCDHW_INDEX] - 1) * dilation[0] + 1)) %
             stride[0] >
@@ -603,20 +616,41 @@ static aclnnStatus Conv2dWithFlag(const aclTensor* input, const aclTensor* weigh
     L0_DFX(Conv2dWithFlag, input, weight, stride, padding, dilation, groups, useHf32);
 
     auto stride4 = ConstructConv2DNewStride(input, stride, executor);
+    if (stride4 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for stride4");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (stride4->Size() != PAD_DIM_4) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new stride failed.");
+        ReportConvolutionListSize("Convolution", "strides", std::to_string(stride->Size()).c_str(),
+                                  "At least 2 elements are required for 2D convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     auto dilation4 = ConstructConv2DNewDilation(input, dilation, executor);
+    if (dilation4 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for dilation4");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (dilation4->Size() != PAD_DIM_4) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new dilation failed.");
+        ReportConvolutionListSize("Convolution", "dilations", std::to_string(dilation->Size()).c_str(),
+                                  "At least 2 elements are required for 2D convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     const char* empty_str = "";
     const int64_t hf32 = useHf32 ? 0x40 : 0x20;
     auto pad4 = ConstructNewPad(padding, executor);
+    if (pad4 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for pad4");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (pad4->Size() != PAD_DIM_4) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new pad failed.");
+        ReportConvolutionListSize("Convolution", "pads", std::to_string(padding->Size()).c_str(),
+                                  "2D convolution padding must contain 2 or 4 elements");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     ge::AscendString originalFormat = op::ToString(input->GetOriginalFormat());
@@ -632,7 +666,7 @@ static aclnnStatus Conv2dWithFlag(const aclTensor* input, const aclTensor* weigh
     auto ret = INFER_SHAPE(Conv2D, OP_INPUT(input, weight, bias), OP_OUTPUT(output),
                            OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, 0, empty_str, empty_str, hf32));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -640,7 +674,8 @@ static aclnnStatus Conv2dWithFlag(const aclTensor* input, const aclTensor* weigh
         Conv2D, OP_INPUT(input, weight, bias), OP_OUTPUT(output),
         OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, 0, empty_str, empty_str, hf32));
     if (launchRet != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_FIND_KERNEL_ERROR, "Conv2D ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_FIND_KERNEL_ERROR, "Conv2D ADD_TO_LAUNCHER_LIST_AICORE failed, rc=%d.",
+                               launchRet);
         output = nullptr;
         return ACLNN_ERR_INNER_FIND_KERNEL_ERROR;
     }
@@ -653,7 +688,9 @@ const aclTensor* Conv2dV2NCHW(const aclTensor* input, const aclTensor* weight, c
 {
     L0_DFX(Conv2dV2NCHW, input, weight, bias, outputDtype, stride, padding, dilation, groups, useHf32);
     auto convOut = executor->AllocTensor(outputDtype, input->GetStorageFormat(), input->GetOriginalFormat());
-    Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, useHf32, convOut, executor);
+    OP_CHECK(Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, useHf32, convOut, executor) ==
+                 ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv2dV2NCHW L0 func failed."), return nullptr);
     return convOut;
 }
 
@@ -664,7 +701,9 @@ const aclTensor* Conv2d5HdFp16(const aclTensor* input, const aclTensor* weight, 
     L0_DFX(Conv2d5HdFp16, input, weight, stride, padding, dilation, groups);
     auto convOut = executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetStorageFormat(),
                                          input->GetOriginalFormat());
-    Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, convOut, executor);
+    OP_CHECK(Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, convOut, executor) ==
+                 ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv2d5HdFp16 L0 func failed."), return nullptr);
     return convOut;
 }
 
@@ -675,7 +714,9 @@ const aclTensor* Conv2d5HdFp1625HdFp32(const aclTensor* input, const aclTensor* 
 {
     L0_DFX(Conv2d5HdFp1625HdFp32, input, weight, stride, padding, dilation, groups);
     auto convOut = executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
-    Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, convOut, executor);
+    OP_CHECK(Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, convOut, executor) ==
+                 ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv2d5HdFp1625HdFp32 L0 func failed."), return nullptr);
     return convOut;
 }
 
@@ -685,7 +726,9 @@ const aclTensor* Conv2d5HdFp32(const aclTensor* input, const aclTensor* weight, 
 {
     L0_DFX(Conv2d5HdFp32, input, weight, bias, stride, padding, dilation, groups, useHf32);
     auto convOut = executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
-    Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, useHf32, convOut, executor);
+    OP_CHECK(Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, useHf32, convOut, executor) ==
+                 ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv2d5HdFp32 L0 func failed."), return nullptr);
     return convOut;
 }
 
@@ -696,7 +739,9 @@ const aclTensor* Conv2d5HdBf16(const aclTensor* input, const aclTensor* weight, 
 {
     L0_DFX(Conv2d5HdBf16, input, weight, bias, stride, padding, dilation, groups);
     auto convOut = executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), input->GetOriginalFormat());
-    Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, convOut, executor);
+    OP_CHECK(Conv2dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, convOut, executor) ==
+                 ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv2d5HdBf16 L0 func failed."), return nullptr);
     return convOut;
 }
 
@@ -708,6 +753,7 @@ static aclnnStatus Conv3dWithFlag(const aclTensor* input, const aclTensor* weigh
 
     aclIntArray* stride5;
     aclIntArray* dilation5;
+    // in aclnn L1 func, stride/dilation must be 3D
     if (input->GetOriginalFormat() == op::Format::FORMAT_NCDHW) {
         FVector<int64_t> newStrides{1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
         FVector<int64_t> newDilation{1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
@@ -719,7 +765,7 @@ static aclnnStatus Conv3dWithFlag(const aclTensor* input, const aclTensor* weigh
         stride5 = executor->AllocIntArray(newStrides.data(), conv3dDimNum);
         dilation5 = executor->AllocIntArray(newDilation.data(), conv3dDimNum);
     }
-
+    // in aclnn L1 func, padding must be 3D
     FVector<int64_t> newPad{(*padding)[0], (*padding)[0], (*padding)[1], (*padding)[1], (*padding)[2], (*padding)[2]};
 
     auto pad6 = executor->AllocIntArray(newPad.data(), PAD_DIM_6);
@@ -729,7 +775,7 @@ static aclnnStatus Conv3dWithFlag(const aclTensor* input, const aclTensor* weigh
     auto ret = INFER_SHAPE(Conv3D, OP_INPUT(input, weight, bias), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, 0));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -798,11 +844,15 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor* input, const aclTensor* wei
     aclIntArray* stride5;
     aclIntArray* dilation5;
     if (stride->Size() < DIM_3) {
-        OP_LOGE(ACLNN_ERR_INNER, "conv3dv2 get stride size < 3");
+        ReportConvolutionListSize("Convolution", "strides", std::to_string(stride->Size()).c_str(),
+                                  "At least 3 elements are required for 3D convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     if (dilation->Size() < DIM_3) {
-        OP_LOGE(ACLNN_ERR_INNER, "conv3dv2 get dilation size < 3");
+        ReportConvolutionListSize("Convolution", "dilations", std::to_string(dilation->Size()).c_str(),
+                                  "At least 3 elements are required for 3D convolution");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
     FVector<int64_t> newStrides{1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
@@ -811,8 +861,15 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor* input, const aclTensor* wei
     dilation5 = executor->AllocIntArray(newDilation.data(), conv3dDimNum);
 
     aclIntArray* pad6 = ConstructConv3DNewPad(padding, executor);
+    if (pad6 == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "AllocIntArray returned nullptr for pad6");
+        output = nullptr;
+        return ACLNN_ERR_INNER;
+    }
     if (pad6->Size() != PAD_DIM_6) {
-        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv3d new pad failed.");
+        ReportConvolutionListSize("Convolution", "pads", std::to_string(padding->Size()).c_str(),
+                                  "3D convolution padding must contain 3 or 6 elements");
+        output = nullptr;
         return ACLNN_ERR_INNER;
     }
 
@@ -821,7 +878,7 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor* input, const aclTensor* wei
     auto ret = INFER_SHAPE(Conv3DV2, OP_INPUT(input, weight, bias, scale, offset, nullptr), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, 0, "SPECIFIC", useHf32));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed, rc=%d.", ret);
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -849,11 +906,14 @@ const aclTensor* Conv3d6HdFp16(const aclTensor* input, const aclTensor* weight, 
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetStorageFormat(),
                                         input->GetOriginalFormat());
     if (!IsSupportConv3DToConv3DV2()) {
-        Conv3dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, output, executor);
+        OP_CHECK(Conv3dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, output, executor) ==
+                     ACLNN_SUCCESS,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3d6HdFp16 L0 func failed."), return nullptr);
     } else {
         OP_LOGD("Conv3dFp16 to Conv3dv2Fp16!");
-        Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output,
-                         executor);
+        OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false,
+                                  output, executor) == ACLNN_SUCCESS,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3d6HdFp16 L0 func failed."), return nullptr);
     }
     return output;
 }
@@ -865,11 +925,14 @@ const aclTensor* Conv3d6HdFp32(const aclTensor* input, const aclTensor* weight, 
     L0_DFX(Conv3d6HdFp32, input, weight, bias, stride, padding, dilation, groups, useHf32);
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
     if (!IsSupportConv3DToConv3DV2()) {
-        Conv3dWithFlag(input, weight, bias, stride, padding, dilation, groups, useHf32, output, executor);
+        OP_CHECK(Conv3dWithFlag(input, weight, bias, stride, padding, dilation, groups, useHf32, output, executor) ==
+                     ACLNN_SUCCESS,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3d6HdFp32 L0 func failed."), return nullptr);
     } else {
         OP_LOGD("Conv3dFp32 to Conv3dv2Fp32!");
-        Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, useHf32, output,
-                         executor);
+        OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, useHf32,
+                                  output, executor) == ACLNN_SUCCESS,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3d6HdFp32 L0 func failed."), return nullptr);
     }
     return output;
 }
@@ -881,11 +944,14 @@ const aclTensor* Conv3d6HdBf16(const aclTensor* input, const aclTensor* weight, 
     L0_DFX(Conv3d6HdBf16, input, weight, bias, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), input->GetOriginalFormat());
     if (!IsSupportConv3DToConv3DV2()) {
-        Conv3dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, output, executor);
+        OP_CHECK(Conv3dWithFlag(input, weight, bias, stride, padding, dilation, groups, false, output, executor) ==
+                     ACLNN_SUCCESS,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3d6HdBf16 L0 func failed."), return nullptr);
     } else {
         OP_LOGD("Conv3dBf16 to Conv3dv2Bf16!");
-        Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output,
-                         executor);
+        OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false,
+                                  output, executor) == ACLNN_SUCCESS,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3d6HdBf16 L0 func failed."), return nullptr);
     }
     return output;
 }
@@ -896,7 +962,9 @@ const aclTensor* Conv3dv26HdBf16(const aclTensor* input, const aclTensor* weight
 {
     L0_DFX(Conv3dv26HdBf16, input, weight, bias, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output, executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3dv26HdBf16 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -906,8 +974,9 @@ const aclTensor* Conv3dv26HdFp32(const aclTensor* input, const aclTensor* weight
 {
     L0_DFX(Conv3dv26HdFp32, input, weight, bias, stride, padding, dilation, groups, useHf32);
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, useHf32, output,
-                     executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, useHf32, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3dv26HdFp32 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -918,7 +987,9 @@ const aclTensor* Conv3dv26HdFp16(const aclTensor* input, const aclTensor* weight
     L0_DFX(Conv3dv26HdFp16, input, weight, bias, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetStorageFormat(),
                                         input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output, executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3dv26HdFp16 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -929,7 +1000,9 @@ const aclTensor* QuantConv3d6HdInt8ToNCDHWBf16(const aclTensor* input, const acl
 {
     L0_DFX(QuantConv3d6HdInt8ToNCDHWBf16, input, weight, bias, scale, offset, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(op::DataType::DT_BF16, input->GetOriginalFormat(), input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, scale, offset, stride, padding, dilation, groups, false, output, executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, scale, offset, stride, padding, dilation, groups, false, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "QuantConv3d6HdInt8ToNCDHWBf16 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -941,7 +1014,9 @@ const aclTensor* QuantConv3d6HdInt8ToNCDHWFp16(const aclTensor* input, const acl
     L0_DFX(QuantConv3d6HdInt8ToNCDHWFp16, input, weight, bias, scale, offset, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetOriginalFormat(),
                                         input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, scale, offset, stride, padding, dilation, groups, false, output, executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, scale, offset, stride, padding, dilation, groups, false, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "QuantConv3d6HdInt8ToNCDHWFp16 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -952,7 +1027,9 @@ const aclTensor* Conv3dv2NCDHWHif8(const aclTensor* input, const aclTensor* weig
     L0_DFX(Conv3dv2NCDHWHif8, input, weight, bias, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(op::DataType::DT_HIFLOAT8, input->GetStorageFormat(),
                                         input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output, executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3dv2NCDHWHif8 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -962,8 +1039,9 @@ const aclTensor* Conv3dv2NCDHWFp32(const aclTensor* input, const aclTensor* weig
 {
     L0_DFX(Conv3dv2NCDHWFp32, input, weight, bias, stride, padding, dilation, groups, useHf32);
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, useHf32, output,
-                     executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, useHf32, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3dv2NCDHWFp32 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -973,7 +1051,9 @@ const aclTensor* Conv3dv2NCDHWBf16(const aclTensor* input, const aclTensor* weig
 {
     L0_DFX(Conv3dv2NCDHWBf16, input, weight, bias, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output, executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3dv2NCDHWBf16 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -984,7 +1064,9 @@ const aclTensor* Conv3dv2NCDHWFp16(const aclTensor* input, const aclTensor* weig
     L0_DFX(Conv3dv2NCDHWFp16, input, weight, bias, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetStorageFormat(),
                                         input->GetOriginalFormat());
-    Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output, executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3dv2NCDHWFp16 L0 func failed."), return nullptr);
     return output;
 }
 
@@ -995,7 +1077,9 @@ const aclTensor* Conv3dv2L0Func(const aclTensor* input, const aclTensor* weight,
 {
     L0_DFX(Conv3dv2L0Func, input, weight, bias, scale, outputDtype, outputFormat, stride, padding, dilation, groups);
     auto output = executor->AllocTensor(outputDtype, outputFormat, outputFormat);
-    Conv3dv2WithFlag(input, weight, bias, scale, nullptr, stride, padding, dilation, groups, useHf32, output, executor);
+    OP_CHECK(Conv3dv2WithFlag(input, weight, bias, scale, nullptr, stride, padding, dilation, groups, useHf32, output,
+                              executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "Conv3dv2L0Func L0 func failed."), return nullptr);
     return output;
 }
 
@@ -1030,6 +1114,7 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor* input, const aclTens
     aclIntArray* dilation4;
     aclIntArray* outputPad4;
     const int64_t hf32 = useHf32 ? 0x40 : 0x20;
+    // in aclnn L1 func, stride/dilation/outputPadding must be 2D
     if (input->GetOriginalFormat() == op::Format::FORMAT_NCHW) {
         FVector<int64_t> newStrides{1, 1, (*stride)[0], (*stride)[1]};
         FVector<int64_t> newDalition{1, 1, (*dilation)[0], (*dilation)[1]};
@@ -1047,6 +1132,7 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor* input, const aclTens
     }
 
     auto pad4 = ConstructNewPad(padding, executor);
+    CHECK_RET(pad4 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (pad4->Size() != PAD_DIM_4) {
         OP_LOGE(ACLNN_ERR_INNER,
                 "L0 func construct conv2dTranspose new pad failed, the legal pad dim is %ld, but got %lu.", PAD_DIM_4,
@@ -1351,6 +1437,7 @@ static void N2HChangeOutput(aclTensor*& output, TransposeAdaptParam* params, acl
 {
     // change output shape and format
     auto oriShape = output->GetStorageShape();
+    // 5D output shape is checked in aclnn L1 func
     Shape outShape({oriShape[H_DIM_NCDHW_INDEX], oriShape[D_DIM_NCDHW_INDEX], oriShape[N_DIM_NCDHW_INDEX],
                     oriShape[W_DIM_NCDHW_INDEX], oriShape[C_DIM_NCDHW_INDEX]});
     output->SetStorageShape(outShape);
@@ -1365,6 +1452,7 @@ static void N2HChangeOutput(aclTensor*& output, TransposeAdaptParam* params, acl
     // change stride pos
     if (params->adaptStride->Size() == conv3dDimNum) {
         auto oriStrideData = params->adaptStride->GetData();
+        // stride is created in GetConv3DTransposeAdapterParam, so it is guaranteed to be 5D
         FVector<int64_t> newStrides = {oriStrideData[H_DIM_NCDHW_INDEX], oriStrideData[D_DIM_NCDHW_INDEX],
                                        oriStrideData[N_DIM_NCDHW_INDEX], oriStrideData[W_DIM_NCDHW_INDEX],
                                        oriStrideData[C_DIM_NCDHW_INDEX]};
@@ -1373,6 +1461,7 @@ static void N2HChangeOutput(aclTensor*& output, TransposeAdaptParam* params, acl
     // change output padding pos
     if (params->adaptoutputPad->Size() == conv3dDimNum) {
         auto oriOutputPadData = params->adaptoutputPad->GetData();
+        // output padding is created in GetConv3DTransposeAdapterParam, so it is guaranteed to be 5D
         FVector<int64_t> newOutputPad = {oriOutputPadData[H_DIM_NCDHW_INDEX], oriOutputPadData[D_DIM_NCDHW_INDEX],
                                          oriOutputPadData[N_DIM_NCDHW_INDEX], oriOutputPadData[W_DIM_NCDHW_INDEX],
                                          oriOutputPadData[C_DIM_NCDHW_INDEX]};

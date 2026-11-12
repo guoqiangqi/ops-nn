@@ -22,6 +22,7 @@
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "util/math_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 constexpr uint32_t DB_SIZE = 2;
@@ -39,7 +40,7 @@ constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_BASIC_API_ASW;
 } // namespace
 
@@ -275,7 +276,18 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseM = baseBlockRes.baseM;
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
-    OptimizeBaseBlock();
+    const bool isInt8WeightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.aDtype == ge::DT_INT8 &&
+                                inputParams_.bDtype == ge::DT_INT8;
+    // Before the ND/INT8 WeightNZ migration, Mix Tensor API already supported this INT8 WeightNZ subset.
+    const bool wasSupportedInt8WeightNz = isInt8WeightNz && !inputParams_.transA &&
+                                          inputParams_.cDtype == ge::DT_BF16 &&
+                                          (!inputParams_.hasBias || inputParams_.biasDtype == ge::DT_BF16 ||
+                                           inputParams_.biasDtype == ge::DT_FLOAT);
+    const bool skipOptimizeBaseBlock = inputParams_.bFormat == ge::FORMAT_ND ||
+                                       (isInt8WeightNz && !wasSupportedInt8WeightNz);
+    if (!skipOptimizeBaseBlock) {
+        OptimizeBaseBlock();
+    }
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
     return true;
 }

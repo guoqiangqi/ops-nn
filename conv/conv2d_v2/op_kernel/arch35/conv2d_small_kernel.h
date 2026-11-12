@@ -124,10 +124,10 @@ protected:
     const Conv2DTilingData* tiling_;
     bool coreActive_;
 
-    uint32_t batchIdx_;
-    uint32_t groupIdx_;
-    uint32_t nIdx_;
-    uint32_t mIdx_;
+    uint32_t batchIdx_ = 0;
+    uint32_t groupIdx_ = 0;
+    uint32_t nIdx_ = 0;
+    uint32_t mIdx_ = 0;
 
     uint32_t innerBatchIter_;
     uint32_t curBatchIdx_;
@@ -191,8 +191,8 @@ protected:
     uint32_t hiLoadStart_;
 
     // HW-mode (Ho/Wo split) specific
-    uint32_t hoIdx_;
-    uint32_t woIdx_;
+    uint32_t hoIdx_ = 0;
+    uint32_t woIdx_ = 0;
     uint32_t hoIdxStart_;
     uint32_t woIdxStart_;
     uint32_t actualHo_;
@@ -655,7 +655,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             p.ndNum = curHiLoadL1_;
             p.nValue = curWiLoadL1_;
             p.srcNdMatrixStride = static_cast<uint32_t>(tiling_->win * tiling_->cin);
-            p.dstNzMatrixStride = curWiLoadL1_ * GK0;
+            p.dstNzMatrixStride = curWiLoadL1_ * GK0Fmap;
         }
         p.dValue = static_cast<uint32_t>(tiling_->cin);
         p.srcDValue = static_cast<uint32_t>(tiling_->cin);
@@ -682,7 +682,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             p.dnNum = curHiLoadL1_;
             p.nValue = curWiLoadL1_;
             p.srcDnMatrixStride = static_cast<uint32_t>(tiling_->win);
-            p.dstNzMatrixStride = curWiLoadL1_ * GK0;
+            p.dstNzMatrixStride = curWiLoadL1_ * GK0Fmap;
         }
         p.dValue = static_cast<uint32_t>(tiling_->cin);
         p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
