@@ -144,6 +144,18 @@ TEST_F(l2_unique_test, case_017_DTYPE_UNCONSISTENT)
                                   true); // indices 非INT64
 }
 
+// 测试self和valueOut数据类型不一致情况
+TEST_F(l2_unique_test, case_022_DTYPE_UNCONSISTENT_VALUEOUT)
+{
+    test_run_dtype_not_consistent(ACL_FLOAT, ACL_INT32, ACL_INT64, true, ACL_FORMAT_ND, 6);
+}
+
+// 测试self和valueOut数据类型一致情况
+TEST_F(l2_unique_test, case_023_DTYPE_CONSISTENT_VALUEOUT)
+{
+    test_run_dtype_not_consistent(ACL_FLOAT, ACL_FLOAT, ACL_INT64, false, ACL_FORMAT_ND, 6);
+}
+
 ///////////////////////////////////////
 /////          测试空指针          /////
 ///////////////////////////////////////
