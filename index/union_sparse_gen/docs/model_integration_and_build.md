@@ -1,8 +1,8 @@
 # UnionSparseGen 模型接入、编译安装与调用指南
 
-> 适用接口：M01～M06，本期限定X1/Y128/W8/mask1/layout4/sorted=true/residual0。
+> 适用接口：本期限定X1/Y128/W8/mask1/layout4/sorted=true/residual0。
 > 本文的构建命令在 Linux NPU 主机执行。本轮不修改模型路由；未满足本期属性集合的模型输入不能直接调用。
-> 算法与资源见 [完整详设](design.md)，接口事实来源见 [输入契约](qwen_input_contract.md)。
+> 算法与资源见 [完整详设](design.md)，接口事实来源见 [输入契约](aclnnUnionSparseGen.md)。
 
 ## 1. 接入前准备
 
@@ -169,8 +169,8 @@ INT32长度及地址/字节约束须满足，ACLNN不在Host回读Device长度�
 
 ## 7. 验证和性能复现
 
-ATK交付及命令见[tests/atk](../tests/atk/README.md)，本期固定200项七类泛化，三个完整输出使用equal精度标准。
+ATK交付及命令见[tests/st/aclnnUnionSparseGen](../tests/st/aclnnUnionSparseGen/README.md)，本期固定200项七类泛化，三个完整输出使用equal精度标准。
 性能基线全部由NPU小算子执行，不调用Union，不把逻辑移到CPU。数据构造、H2D及CPU参考在计时外，
 基于实际长度的定位、去重、membership和mask计算全部计时。
 先确认小算子输出正确，再在同输入下测warmup5/repeat50/3组正反窗口，保留占用检查和输入SHA。
-当前结果、包身份、未验证项见[M06验证报告](m06_validation.md)，历史报告不冒充新接口验收。
+当前结果、包身份、未验证项见[验证摘要](../tests/st/aclnnUnionSparseGen/validation_report.md)，历史报告不冒充新接口验收。

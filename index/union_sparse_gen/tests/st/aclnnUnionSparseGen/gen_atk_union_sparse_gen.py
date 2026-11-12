@@ -177,13 +177,12 @@ else:
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--output-dir", default=str(Path(__file__).parent))
+    p.add_argument("--output-dir", default=str(Path(__file__).parent / "atk_output" / "cases"))
     a = p.parse_args()
     out = Path(a.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     suites = {
         "": range(200),
-        "_perf": range(200),
         "_mss_a2": MSS_CASES["a2"],
         "_mss_a5": MSS_CASES["a5"],
     }
@@ -201,7 +200,7 @@ def main():
     (out / "rejected_specs.json").write_text(
         json.dumps(REJECTED_SPECS, indent=2) + "\n", encoding="utf8", newline="\n"
     )
-    print("accuracy=200, Y128/W8/sorted/mode0=200, performance=200, MSS=2/A2 2/A5")
+    print("accuracy=200, Y128/W8/sorted/mode0=200, shared accuracy/performance matrix=200, MSS=2/A2 2/A5")
 
 
 if __name__ == "__main__":

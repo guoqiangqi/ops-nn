@@ -18,7 +18,7 @@ import torch
 import torch_npu  # noqa: F401
 import cann_ops_nn_custom as ops
 
-sys.path.insert(0,str(Path(__file__).parent/'atk'))
+sys.path.insert(0,str(Path(__file__).parent/'st/aclnnUnionSparseGen'))
 from gen_atk_union_sparse_gen import spec_at
 from union_sparse_gen_data import build_inputs
 from golden import build_union_sparse_gen_fast

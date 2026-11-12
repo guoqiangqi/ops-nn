@@ -1,345 +1,185 @@
-# UnionSparseGen A2/A5 设计
+# UnionSparseGen A2/A5设计
 
-> 当前正式交付限定X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128，G字段为totalqUnionNum / totalq_union_num。
-> 本文保留的Y4、W16/32、membership、无序及补尾算法说明属于内部完整实现/后续能力，本期正式入口拒绝这些组合。
-> 当前接口与可执行示例以[ACLNN](aclnnUnionSparseGen.md)、[Torch](torchapi_union_sparse_gen.md)和[M06验证报告](m06_validation.md)为准。
+UnionSparseGen把8行query的块列表合成一个有序并集，同时保存每个KV token究竟属于哪些query。
+实现先得到紧凑的`(blockId, membership)`，最后才展开128列token mask。
+合并过程处理的是块，writer处理的是token可见性，两部分共用同一套整数语义。
 
+当前正式接口固定X1/Y128/W8/mask1/layout4、输入有序、显式列表mode0，默认Y128。
+本文描述当前可达路径；代码中保留的其他宽度、无序和排序后端不代表接口已开放。
+完整参数与长度校验见[ACLNN](aclnnUnionSparseGen.md)，调用见[Torch](torchapi_union_sparse_gen.md)。
 
-> 文档版本：V2，2026-11-10。对应实现：`29602ee5f1555ee38756362232f01a6206ba7677`。
-> PR：[ops-nn !14010](https://gitcode.com/cann/ops-nn/merge_requests/14010)。
+## 输入如何定位，输出如何分组
 
-**核心做法是先合并“哪些 query 选中了同一个 KV 块”，再生成 token 级 mask。**
-默认每组合并8行query，也支持16/32行。一组的全部处理归属同一个AIV（向量计算核），一个AIV可以处理多组。
-核内先得到升序的
-`(块ID, query位图)`，最后把位图展开到块内各个KV token，并裁剪causal边界。
-A2和A5在“怎样得到这份块级结果”上采用不同算法，输入语义和最终输出相同。
+输入为INT32 `sparseIdx[H,T,K]`和`sparseCount[H,T]`。count指定每行有效前缀，
+前缀非降序、允许重复；其余位置不参与计算。组不跨请求，不把8行当作8个独立请求。
 
-本文按一次调用展开设计。精确公式、UB偏移和事件编号集中在
-[实现核对附录](design_implementation.md)；编译和模型调用见
-[接入指南](model_integration_and_build.md)。
+|存储模式|请求起点|有效长度|
+|---|---|---|
+|有cuQ前缀|B=cuQ.shape[0]-1，qBase[b]=cuQ[b]|优先seqUsedQ，否则cuQ差分；KV优先seqUsedKV，否则cuKV差分|
+|无cuQ固定槽位|B=seqUsedQ.shape[0]，Sq=T/B，qBase[b]=b×Sq|两侧seqUsed必传，Q在[0,Sq]，KV不受Q槽位限制|
 
-| 阅读顺序 | 回答的问题 |
-|---|---|
-| [1. 整体方案](#overview) | 输入经过什么处理，最后产生什么 |
-| [2. 一个完整例子](#example) | 为什么既要并集，也要query位图和causal mask |
-| [3. 共用中间表示](#representation) | 为什么多种算法能共享输出逻辑 |
-| [4. A2怎样计算](#a2) | 什么时候归并、用表、用Sort32/MrgSort |
-| [5. A5怎样计算](#a5) | WarpMerge、packed表和RadixSort怎样分工 |
-| [6. 分发和并行](#dispatch) | host、key和kernel分别决定什么，如何分核 |
-| [7. 模型规格代入](#model) | 实际模型规格最终选中哪条路径 |
-| [8. 正确性与验收](#validation) | 依靠哪些不变量，验证到了什么范围 |
-
-<a id="overview"></a>
-
-## 1. 整体方案：块级合并，token级写出
-
-输入的每一行对应一个query，行里存放它选中的KV块ID。`sparseCount`规定该行实际参与计算的
-前缀长度。用Y表示blockY、W表示unionSize：Y=4表示一个块包含4个KV token，
-W=8表示最多合并8行query。
-K是每行可存放的块ID数量，不是块内token数。
-
-一次调用处理所有稀疏head和请求。对每个head，在每个请求内把query按W行分组；
-组不跨请求。每组完成下面的计算：
-
-```mermaid
-flowchart TD
-    A[逐query的块ID和count] --> B[定位请求和query组]
-    B --> C[读取有效前缀并过滤无效ID]
-    C --> D[按输入契约加入虚拟尾块]
-    D --> E[合并同ID的query位并按ID升序输出]
-    E --> F[块级结果：ID和query位图]
-    F --> G[展开块内token并裁剪causal边界]
-    G --> H[unionSparseIdx、unionSparseCount、exactMask]
-```
-
-图表示数学上的数据依赖。有序显式列表不需要实际执行“补尾”操作；有序归并、表和排序
-会把过滤、合并等操作组织在各自算法中，最终都形成同一种块级结果。
-
-算子不读取Q/K/V数值，不计算attention。模型提供的是**请求内逻辑KV块号**；
-PA物理页映射仍由下游attention的block table处理。
-
-下文sorted和residual分别简写接口的isInputIdxSorted和residualBlockMode。输入契约决定是否补尾：
-
-| 输入契约 | 算子采用的选中集合 |
-|---|---|
-| `residual=0` | 只使用输入显式列出的合法块 |
-| `residual=1` | 使用输入中的完整可见块，并按query加入尚未完整的尾块 |
-
-显式有序输入语义通过接口参数 `sorted=true, residual=0` 表达。
-Qwen通常给无序完整块列表，使用`sorted=false, residual=1`；Step保留调用方已有的当前区域
-追加，使用显式列表。算法内部没有Step/Qwen模型分支。
-
-<a id="example"></a>
-
-## 2. 一个完整例子：从三行选择得到三个输出
-
-取一个稀疏head，一个请求，Q=3、KV=11、Y=4、W=8、K=3，使用无序输入和自动补尾。
-本组只有3个有效query，另外5个槽没有query。下面只列count指定的有效输入前缀。
-
-### 2.1 先确定每个query真正选中了什么
-
-causal右下对齐，因此query0/1/2分别可见前9/10/11个KV token：
-
-| query | 输入块ID | 完整块选择 | 自动补入 | 最终选中块 |
-|---|---|---|---|---|
-| q0 | [1,0,1] | {0,1} | 块2 | {0,1,2} |
-| q1 | [0] | {0} | 块2 | {0,2} |
-| q2 | [1,0] | {0,1} | 块2 | {0,1,2} |
-
-块2覆盖token8～11。三个query都能看到它的一部分，所以各自加入这个尾块。
-重复的块1只表示q0选中了块1，不应被统计两次。
-
-补尾依据请求内query位置计算：`V=有效KV长度-有效Q长度+qLocal+1`。
-只有V>0且V不能被Y整除才补块`V//Y`。当V=12时块2已经完整，是否选它由输入决定，
-不会自动强制加入。因此这种补尾规则不能替代Step的显式当前区域追加规则。
-
-### 2.2 并集只回答“需要哪些块”，还必须记住“谁选了它”
-
-三个集合的升序并集是`[0,1,2]`。如果只把并集交给attention，就会错误地让q1使用块1。
-因此每个块同时携带query位图：**最低位表示组内q0，下一位表示q1，依此类推。**
-
-| 块ID | 选中它的query | query位图（只画3个有效位） | 十进制 |
-|---:|---|---|---:|
-| 0 | q0、q1、q2 | 111 | 7 |
-| 1 | q0、q2 | 101 | 5 |
-| 2 | q0、q1、q2 | 111 | 7 |
-
-不同query选择同一块时，合并操作就是位OR；同一个query重复选择时，OR的结果不变。
-到这里，所有算法都只需要产出`[(0,7),(1,5),(2,7)]`，尚未展开成token mask。
-
-### 2.3 最后按token裁剪causal边界
-
-块0和块1内的token，对选中它们的query都已可见，直接重复对应位图。
-块2处于causal边界，4个token的可见query不同：
-
-| token位置 | 8 | 9 | 10 | 11 |
-|---|---|---|---|---|
-| 可见的query | q0、q1、q2 | q1、q2 | q2 | 无，超出KV长度 |
-| 与块2位图相交后的mask | 111 | 110 | 100 | 000 |
-| 十进制mask | 7 | 6 | 4 | 0 |
-
-所以该组的三个完整输出为：
+固定模式兼容cuKV时只检查描述符，忽略内容。不用cumsum(seqUsedQ)代替存储起点。
+公共Python根据CPU可见元数据推导几何；低层由调用方提供真实G/Lmax，不新增NPU→CPU回读。
+max属性不参与长度、地址、容量、causal或算法选择。固定B0要求T=G=0。
 
 ```text
-unionSparseIdx   = [0, 1, 2]
-unionSparseCount = 3
-exactMask        = [7,7,7,7,  5,5,5,5,  7,6,4,0]
+G = Σb ceil(effectiveQ[b]/8)
+Lmax = max(1, max_b ceil(effectiveKV[b]/128))
+U = min(8K, Lmax)
+输出：idx[H,G,U]，count[H,G]，mask[H,G,U×128]
 ```
 
-**query位图保留稀疏选择关系，causal裁剪再限制token可见性，两者缺一不可。**
-本例的自动容量正好为3；如果容量大于实际并集数量，剩余idx填-1、mask填0。
+G是有效query分组数，不是T/8。U是容量，不是实际并集长度；不读取ID或重叠率推导容量。
+实际长度由输出count给出，未使用idx填-1，完整对应mask填0。G0校验后返回空执行计划，不启动kernel。
 
-<a id="representation"></a>
+## 一个完整例子
 
-## 3. 共用中间表示：为什么把mask留到最后生成
+H1、Q3、KV259、K2，输入有效列表为`[0,2]、[0]、[1,2]`，count为`2、1、2`。
+三行同属一个组，G1/Lmax3/U3。先合并块并记录选择关系：
 
-核内中间结果始终按块表示，每条记录只有一个ID和一个uint32 query位图。
-它回答的是“哪些query选择了这个块”。不在排序或归并过程中携带Y份token mask。
+|块ID|选择它的query|membership|
+|---|---|---:|
+|0|0、1|0b011=3|
+|1|2|0b100=4|
+|2|0、2|0b101=5|
 
-这样，排序和去重只处理块记录；同ID的合并操作固定为位OR。Y的展开、有效KV和causal边界
-留到写出端处理。A2各合并算法复用Flush；A5的表与Radix复用membership writer，
-WarpMerge保留子组写法并共用causal计算函数。各路径都遵守同一mask定义。
-这些记录保存在核内缓冲区，不生成完整排序后的GM输入张量。
+causal右下对齐：`V(q)=effectiveKV-effectiveQ+qLocal+1`，三个query可见长度为257/258/259。
+writer对每个块展开128列，同时应用membership、KV尾端和causal：
 
-得到块级结果有三种基本方法：
+- 块0：token0～127的mask全为3。
+- 块1：token128～255的mask全为4。
+- 块2：token256为5，token257/258为4，其余列为0。
 
-| 方法 | 怎样得到升序块和位图 | 主要代价 | 适用理由 |
-|---|---|---|---|
-| 利用有序输入归并 | 比较各行当前最小ID，合并所有命中行的位 | 随有效条目推进，需要维护行游标 | 输入已有序时可以直接消费 |
-| 按块ID建表 | `table[id] OR= queryBit`，按ID扫描非零项 | 清表和扫描成本随逻辑块域增长 | 域可驻留时，直接累积重复选择很便宜 |
-| 排序后分段OR | 把组内记录按ID排序，相同ID的位图做OR | 排序及临时空间随输入记录数增长 | 逻辑域很大时可避免扫描大域 |
+输出idx=`[0,1,2]`，count=3，mask按这三块顺序拼接。块2是不完整KV末块，但由显式列表选中，
+mode0仍会保留并裁剪；算子不会自行加入未选块。合法选中块即使causal后全零，也保留在并集中。
 
-“长域”不是某个模型名：这里指可能出现的KV块ID范围大。即使只选512个块，
-它们也可能分散在上百万个逻辑块中，此时表的域成本与实际条目数可能相差很大。
-A2/A5据此选择具体方法，但两端的指令、并行方式和资源门槛不同。
+## 共用中间表示与任务所有权
 
-<a id="a2"></a>
+membership的第i位对应组内query i，不是head、请求或全局query号。重复ID通过OR合并归属，
+因此不同算法都向writer提供升序`(blockId,membership)`，不需在归并过程中反复展开128个token。
 
-## 4. A2：复用有序处理族，无序/补尾使用表或批量排序
+任务逻辑域为H×G。每个任务拥有一整行idx/count/mask输出，不同任务的地址互不重叠。
+A2按host分配的任务区间顺序推进；A5 Warp子组独立处理并集组，Packed由CTA协作处理当前组。
+请求定位和组内有效行数来自实际长度；partial group的无效行不读输入，也不能贡献membership位。
 
-A2在一个AIV内用向量指令批量处理ID，用标量代码维护循环和游标。设计分为两种输入情况。
+## Host如何选择可达tilingkey
 
-### 4.1 有序且不补尾：直接消费已有顺序
+key表示主要执行族或必要的编译资源布局；实际count、活跃行数仍由kernel判断。
+正式入口先检查完整支持集合，不按模型或200个测试shape选择key。
 
-每行维护一个当前位置。若两行分别是`[0,2]`和`[1,2]`，先输出块0、块1；
-两行都到达块2时，只输出一次块2，并把两行的位合为`11`。
+|平台|命名key|数值|当前选择条件|
+|---|---|---:|---|
+|A2|ORDERED_MERGE|0|不满足批量向量资源布局条件|
+|A2|ORDERED_VECTOR256|8|inputBound≥512且非boundedWork；保持原资源规则|
+|A5|ORDERED_WARP_MERGE_W8|0|不满足下述有序cooperative条件|
+|A5|PACKED_MEMBERSHIP|1|少工作组、大输出且完整表/compact预算可驻留|
 
-实际实现保留原有处理族：单行时顺序去重，多行可用Tree维护候选；
-当实际count和域大小合适时可用表，工作量与UB满足条件时可用驻留/流式向量归并。
-这些选择复用相同输出语义和writer，并沿用已有成本模型。
-三种有序key描述资源布局，并不为每个内部子步骤单独建立key。
+其中A2 `inputBound=8×min(K,512)`，`boundedWork=(Lmax≤128且inputBound≤512)`。
+key8允许核内根据实际工作量回到合适的有序处理方式；资源布局的选择不保证实际count满额。
+Y8资源key108及无序membership key不属于当前入口可达集合。
 
-### 4.2 无序或需要补尾：先统一累积选中关系
-
-此时不能依赖行内游标递增。它既要接受乱序和重复ID，也要把虚拟尾块作为额外记录加入。
-host先判断完整排序缓冲是否能放入UB，再选择纯表或自适应入口。
-
-**表路径直接把ID当作位置。** 对例子里的块1，q0写入`001`，重复q0仍是`001`，
-q2再OR得到`101`。全部输入处理完，按表下标0、1、2递增压紧，就得到升序的块级结果。
-W8每块占1字节，W16/32每块占一个uint32；表放不下全域时按ID区间分片，按片序输出。
-分片会重复读取有效前缀，因此不是域越大越合适。
-
-**批量排序把组内输入变成一批带query位的记录。** 本例将显式输入和三个尾块一起加入，
-相同ID来自哪行就携带哪一位。Sort32先生成短有序run，MrgSort在两份UB缓冲间多级归并；
-相同ID连续出现后，分段OR得到它的query位图，跨压紧tile的重复段通过carry继续合并。
-A2使用精确的ID位编码让Sort32处理整数ID，没有把ID数值近似转换为FP32，也不截取TopK。
-
-A2的已实现选择是：
+A5令P为平台核心数、Threads=512：
 
 ```text
-排序完整预算放不下，或整次调用Lmax<=128 → 纯表
-否则 → 自适应入口
-        当前请求L<=128 → 表
-        当前请求L>128  → Sort32 + MrgSort + 分段OR
+0 < H×G < P
+U×128 ≥ 512×512
+cooperativeBytes ≤ 查询到的UB容量
 ```
 
-保留请求内判断是因为同一次变长调用可能同时有L=64和L=65536的请求。
-最大域很长，不代表其中每个请求都应该排序。128是现有校准门槛，没有在本次整改中重新调整。
+三项成立时使用既有Packed方案，否则WarpMerge。cooperativeBytes包含按256块圆整的完整域表、
+按8条圆整的compact区、共享state及64KiB预留。既然完整域可驻留，就不会由该有序分支转入Radix。
+例如U1024的mask行虽已较大，仍低于保留的U2048门槛；本设计不因单个测试例重新调门槛。
 
-### 4.3 A2怎样写回
+## A2：有序归并与资源
 
-表、Tree和向量排序最终都把升序`(ID,query位图)`交给writer。
-writer在UB中把位图展开为Y列，处理causal过渡块，再DMA写出；idx和mask使用两个输出slot交替。
-写下一批之前，必须等相应slot的上一次DMA读完。
+每行游标只前进，候选是该行剩余有效ID的最小值。根据实际count和活跃行数，内部选择：
 
-Y4使用Gather展开4列，Y8/16/128使用相应广播。padding也完整写出。
-输入、表/排序缓冲、writer缓冲均有明确复用边界，地址和事件闭环见
-[附录F～I](design_implementation.md#a2-resources)。
+1. 空输入只写padding与count0；单行活跃时顺序去相邻重复。
+2. 表的工作估计合适时累积membership，再按块ID升序压紧。
+3. 向量预算及工作量满足时采用驻留或流式向量归并。
+4. 其余由Tree维护各行当前最小ID；相同ID的所有行同时贡献membership并推进。
 
-<a id="a5"></a>
+这些是有序算法族内的数据相关选择，不分别新增key。PreferTable/PreferVectorWork保留原成本模型与收益余量。
+表不是按模型shape特化；guard、bitmap和所有可能读取区域须完整初始化。
 
-## 5. A5：按归并工作量、并行度和资源选择算法
+设I为输入窗口元素数，Rin为输入行数，O为单slot mask字节数，tile=O/(4×128)，A为算法区字节数。
+当前初始布局：key0为I128/Rin32/O32KiB，key8为I256/Rin8/O32KiB；预算不足沿用缩小规则。
 
-A5同样按组产生块级结果，但利用SIMT线程协作完成归并和累积。
+```text
+固定预算 = 16384 + 2176 + 128 + Rin×I×4 + 2O + 2×tile×8
+A = floor((UB容量-固定预算)/32)×32
+```
 
-### 5.1 WarpMerge：每条lane负责一行query
+16KiB为编译器/私有状态预留，meta为四个136×INT32窗口，count为32×INT32；pair和mask各双slot。
+TPipe决定实际TBuf基址，不假定UB物理地址从0开始。各区的生命周期如下：
 
-通常在有序、不补尾时，把W个线程组成一个子组，负责一个query组，每个线程负责一行query。
-各线程提供自己的当前ID，
-在子组内用shuffle求最小ID，用ballot收集命中行，再截取本子组的query位。
-命中行前进，其他行保留位置。
-这正好并行实现了第4.1节的“选最小块、合并位、推进命中行”。
-
-W8时，一个32-lane warp可同时处理4组；W16处理2组；W32处理1组。
-因此W改变的是实际线程分工，最终分别编译W8/16/32版本。这里不分配membership共享表。
-
-### 5.2 Packed表：多个线程共同OR同一份块选择表
-
-无序/补尾时，一个512线程VF协作处理一个query组。有序 mode 0 也可复用这条路径：
-当总工作组少于核数、每组 mask 容量至少1MiB，且完整表及压紧区可驻留时，
-host选择PackedMembership，避免大输出仅由一个W-lane子组串行产生。
-没有新增tilingkey；W、Y、K、域长通过工作量与预算参与选择，不匹配特定模型shape。
-线程按有效count读取块ID，
-过滤非法ID，加入虚拟尾块，再把query位OR到对应块的位置。并发更新同一位置使用UB原子OR，
-避免不同query互相覆盖。
-
-W8时，一个uint32中打包4个块，每块8位。本例中块0/1/2的位图为7/5/7，
-可存成`0x00070507`；另一个presence位图标记哪些块非空。
-
-处理完输入后，各线程按presence的word顺序枚举置位块，通过popcount和prefix计算输出位置。
-线程0只合并固定数量warp的统计，不逐块扫描整个域。片、word和bit的递增顺序保证输出升序。
-全域放不下时按块域分片；压紧缓冲放不下全部结果时也按受预算约束的批次写出。
-
-### 5.3 RadixSort：大域下只排序实际输入记录
-
-完整表不能驻留、而整数排序的完整工作区能驻留时，host选择Radix路径。
-线程先生成`(blockId,queryBit)`记录，原生uint32 RadixSort按ID排序；
-随后检测相邻ID是否相等，用prefix求段号，同段的query位做原子OR。
-重复段跨512记录边界时继续合并，不能把边界两侧当成两个块。
-
-它需要四份记录数组和SDK查询的排序临时区；资源不足时仍使用有界分片表。
-不会仅因为“逻辑域长”就强行进入放不下的排序实现。
-
-### 5.4 A5怎样写回
-
-Packed和Radix共享writer：先把完整输出初始化为idx=-1、mask=0，再写有效块和按causal裁剪的mask。
-有效mask以四个连续token为一组分配给线程，相邻线程写相邻的16字节。
-对完全可见的四列直接广播membership，对完全不可见的四列写零；仅穿过causal边界时逐列计算。
-这样避免原先相邻线程处理不同块、在Y128下单次写入相隔512字节的访存方式。
-WarpMerge直接写有效结果并补padding。membership路径每次复用共享状态和scratch之前都有核内同步。
-
-所有count为0时，整个CTA一致走只处理虚拟尾块的快捷路径，最多检查W行，不扫描完整逻辑域。
-各线程的清零、累积、压紧和消费之间有barrier；不会让某条空行单独跳过需要全CTA参与的同步。
-具体布局及依赖见 [附录J～N](design_implementation.md#a5-ordered)。
-
-<a id="dispatch"></a>
-
-## 6. 分发和并行：host选执行族，核内处理实际数据
-
-host拿到输入语义、K、W、Y和最大逻辑域，算出资源计划并选择key。
-每请求的实际长度、count、空行和partial group仍在kernel处理。
-
-| 位置 | 本方案的决定 |
+|缓冲|用途与复用条件|
 |---|---|
-| host | 有序处理族或membership；可驻留的表/排序预算；输入窗口和输出tile |
-| tilingkey | 编译哪个算法入口、哪些初始化和资源布局 |
-| kernel | 该请求在哪里、当前组有哪些行、实际count是多少；A2自适应入口再按实际域选表/排序 |
+|meta/count|MTE2产生、S定位及归并消费；count写出完成后才能供下一组DMA覆盖|
+|input|读有效前缀；消费者结束后才可复用为下一窗口或压紧scratch|
+|pair slot0/1|存ID与membership；writer和MTE3消费完才覆盖|
+|mask slot0/1|V/S生成，MTE3读完才覆盖|
+|algorithm|当前表/向量算法独占，复用前保护所有旧读者|
 
-A2共5个key：3种有序资源布局、纯表、自适应membership。
-A5共5个key：W8/16/32 WarpMerge、packed表、Radix。完整名称、数值和精确host条件见
-[附录E](design_implementation.md#keys)。数字是CANN分发编码，业务代码通过共享名称使用。
-A5不再维护另一个运行时algorithm字段；不按Y、K、Q/KV构造完整shape的key组合。
+writer利用升序ID划分完全可见前缀、causal过渡区和全零后缀，仅过渡区按token修正。
+Y128用Brcb广播，所有越过有效KV的token及padding必须写0。完整padding可在安全复用后保留值，
+不能因此跳过首次初始化。
 
-一个work就是一个`(稀疏head, query组)`。不同work拥有互不重叠的输出区间，
-由单个AIV完成，因而无需跨核归约和跨核flag。多个work分给各个AIV，核内再依次或按子组执行。
-A2单请求时交错分配query组，分散prefill的count梯度；一般多请求和A5采用连续区间分配。
-请求边界只影响组的定位，不允许跨请求拼成8行。
+## A5：WarpMerge与Packed
 
-两端都没有用户GM排序中间结果或GM bitset。A2显式规划输入、algorithm和两个输出slot；
-A5表或排序scratch与608字节共享状态均计入UB，所选共享空间还通过SetDynUBufSize预留。
-SDK系统workspace与用户算法workspace的区别、所有权和搬运成本见
-[附录O](design_implementation.md#traffic)。
+WarpMerge中一个W8 lane子组对应8行query。shuffle-min产生最小块ID，ballot提取命中行，
+命中行推进并跳过重复/非法ID。子组独立写count和padding；此路径不依赖CTA共享表。
+Y128完全可见或全零区域使用uint4，只有causal边界块逐token修正。
 
-<a id="model"></a>
+Packed将8位membership与presence保存在有界共享区，线程通过原子OR累积选择关系。
+presence被并行压紧，以ballot/prefix得到每个块的升序排名，不由单线程扫描整个域。
+当前有序cooperative选择只在完整域及compact可驻留时启用。
 
-## 7. 把主模型规格代入：最后实际运行什么
+令L256=align256(Lmax)，C=align8(min(U,512×32))，共享预算包含：
 
-下面使用H=1、Y4、W8、K512、无序输入、补尾。资源数按本轮目标平台预算代入，
-运行时仍查询平台UB；不是把某个模型shape作为分支条件。
+```text
+table = L256×(8+1)/8 字节
+compact = C×8 字节
+state = 608字节
+预留 = 64KiB
+```
 
-| 规格 | 组数G | 最大块域Lmax | 输出容量U | A2实际合并 | A5实际合并 |
-|---|---:|---:|---:|---|---|
-| Q=KV16384 | 2048 | 4096 | 4096 | 自适应入口内Sort32/MrgSort | 全域packed表 |
-| Q2048、KV262144 | 256 | 65536 | 4104 | 自适应入口内Sort32/MrgSort | 全域packed表 |
+输入key/member、共享prefix、compact结果及writer的生产/消费交接均明确同步。
+Packed先清满idx/mask再覆盖有效输出，因此GM写流量可能多于最终输出大小；Warp则写有效区后补padding。
+不能只用H×G×U×128×4估算所有内部写流量。
 
-A2的完整排序预算在这两例均可驻留，实际请求域又大于128，所以排序。
-A5的packed表在这两例都能驻留，仍选表；**“KV更长”不等于“一定改用排序”。**
-再增大逻辑域，A5才会在完整Radix预算可驻留的前提下选择Radix，否则分片处理。
-完整数值代入见 [A2预算](design_implementation.md#a2-membership) 和
-[A5预算](design_implementation.md#a5-resources)。
+## 同步和输出生命周期
 
-以第一例为例，8行形成1组，共2048组。若可用AIV为40/56，则分别每核51或52组、36或37组。
-核数来自平台查询；组间互不共享结果，尾部不满额的核只处理自己的有效work。
+A2直接在调用点设置和等待事件，CopyInput只发起DMA，不用通用Fence封装绑定Set/Wait。
+同一HardEvent方向和编号在Wait消费前不得再次Set；没有跨核事件。
 
-U是静态输出槽位上界，实际不同块数写在unionSparseCount里。高overlap可以减少实际并集，
-但不会缩小已经分配的U，也不会免除padding写回。
-第一例仅exactMask就有128MiB，三个输出约160MiB。这解释了为什么成本模型必须计入完整输出，
-也解释了为什么“内部合并更快”不能直接当作整次调用或attention更快。
+|事件|生产者/消费者与保护内容|
+|---|---|
+|EVENT_ID0|短生命周期S/MTE2/V/MTE3依赖；metadata批量提交非重叠DMA后统一等待MTE2→S|
+|EVENT_ID1/2|输出slot0/1的MTE3→S/V完成；覆盖slot前等待，首次无pending不等待|
+|EVENT_ID3/4|向量输入slot0/1的MTE2→V到达，实际Pack消费前等待|
+|PIPE_V|同核向量生产/消费；不能代替MTE2数据到达事件|
 
-<a id="validation"></a>
+Flush生成mask后，保证S/V结果可被MTE3读取，再提交idx/mask DMA并设置该slot完成通知。
+下一次复用对应slot才等待；组末仍排空两个slot，并等count写出完成，避免下一组覆盖countBuf。
+ReduceVectorPart在Append前保证标量可读，不叠加已证明重复的V→S等待；Flush引入的新依赖仍受slot保护。
 
-## 8. 正确性由哪些不变量保证，验证到了哪里
+A5 Packed在state填写、表清零/OR、prefix、compact写入及writer复用处使用CTA barrier。
+流式writer结束后仅更新线程私有rankBase时，不额外叠加重复barrier；保留compact被读取完的保护。
+空行、count0及partial group不能让部分线程单独跳过CTA barrier。Warp子组内按统一轮次执行shuffle/ballot。
+当前路径没有跨核flag、软件全局barrier或workspace计数器。
 
-本设计依靠四个不变量把不同实现约束到同一结果：
+A5 uint4 writer将相邻线程映射到相邻四token列，同时检查membership、KV长度及causal边界。
+Y128块起点天然16字节对齐；32/64位地址类型沿用既有范围选择，不把token坐标和GM字节偏移混用。
 
-1. **选中集合一致。** 只消费count有效前缀，按请求有效长度过滤，补尾按每query计算。
-2. **membership精确。** 同ID的query位只做OR；重复选择不会累加进位，也不会丢掉其它query位。
-3. **输出顺序一致。** 有序归并取最小候选；表按ID扫描；排序按ID分段。分片也按基址递增写出。
-4. **mask与padding完整。** writer同时使用membership、causal和有效KV长度；全部输出槽位都被定义。
+## 正确性和验证边界
 
-自动容量为`U=min(W*(K+residual),Lmax)`。每行最多K个显式条目和1个虚拟条目，
-块ID又受请求域限制，所以合法元数据下U足以容纳并集。正式入口的G/Lmax必须由调用方正确提供，
-不会从NPU回读长度来重新检查提示。严格公式、容量证明和整数安全见
-[附录A～C](design_implementation.md#symbols)。
+- 有效行只读取count指定前缀；排序承诺由调用方保证。Device长度内容及显式G/Lmax不在Host同步回读。
+- 同一ID的membership采用OR，最终ID严格升序；并集容量不足不得静默截断。
+- 所有shape乘积、字节数及地址范围先检查溢出；count和ID保持INT32，不用浮点近似kernel语义。
+- 负causal边界不额外收紧旧合法输入，mask可以全零，mode0并集不因此删除块。
+- 三个输出及padding逐位比对。CPU集合标杆不复制设备算法，手工边界用例独立断言输出。
 
-显式模式中，合法块即使causal后mask全0也保留在并集中；W32的bit31按int32位模式输出。
-这些边界与算法选择无关，不能因换表或换排序而改变。
-
-实现已在A2/A5各通过486项回归、各50个代表规格和完整三个输出比较；A5另有9个构造GBSA接入场景。
-A2正式入口的改进还包括懒加载后直接注册原生Torch后端，减少Python回调封送，不改变kernel数学语义。
-
-性能结论有明确范围：没有双向确认的新增超5%回退，但A5 W8相对整改前约慢2.9%，
-W16相对最初有序基线仍慢约2.5%；长KV低overlap的下游完整链路约+35%问题未由本轮解决。
-A5 UB initcheck受工具限制，A3没有实机结论，构造输入不等同于真实模型dump。
-原始对照、绝对耗时与限制见 [验证报告](validation.md)，源码对应表见
-[附录Q](design_implementation.md#evidence)。
+当前测试、每可达key的确定性/内存结果及全NPU拼接性能例外见
+[ST验证摘要](../tests/st/aclnnUnionSparseGen/validation_report.md)。合成输入不等于模型dump，
+前处理验证不等于attention端到端验收；本设计不宣称所有规格都比小算子更快。

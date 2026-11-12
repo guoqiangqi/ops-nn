@@ -1,6 +1,6 @@
 # torch_extension.union_sparse_gen 接口评审
 
-> 本期接口：M01～M06，X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128，G名为totalq_union_num；调用方须同步重编译。
+> 本期接口：X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128，G名为totalq_union_num；调用方须同步重编译。
 
 ## 背景
 
@@ -26,7 +26,7 @@ aclnnUnionSparseGen，使 Python 模型和测试工具能够使用同一实现�
 - 便于 ATK 和模型适配代码调用正式 ACLNN 实现，整数输出采用逐位一致的精度标准。
 
 性能取决于规格、重叠率和下游 attention，接口融合不构成所有场景都加速的保证。
-前处理性能与 attention 端到端收益分别验证，见[验证结果](validation.md)。
+前处理性能与 attention 端到端收益分别验证，见[验证结果](../tests/st/aclnnUnionSparseGen/validation_report.md)。
 
 ## 实现方案
 
@@ -69,7 +69,7 @@ A2/A5 kernel → 三个 int32 输出
 | Atlas 200I/500 A2、其他未适配 Atlas 产品 | 不支持 |
 
 需使用与设备及算子安装包匹配的 CANN、PyTorch、torch_npu 和 Torch ABI。
-实测环境及工具限制见[验证结果](validation.md)，不将相邻产品的结果作为实机支持证明。
+实测环境及工具限制见[验证结果](../tests/st/aclnnUnionSparseGen/validation_report.md)，不将相邻产品的结果作为实机支持证明。
 
 ## 函数原型
 
@@ -235,17 +235,11 @@ union_idx, union_count, exact_mask = ops.union_sparse_gen(idx,count,cuq,cukv)
 
 ## 编译、调用与评审依据
 
-构建和安装见[命令速查](build_install_and_call.md)及[完整模型接入指南](model_integration_and_build.md)。
+构建和安装见[命令速查](model_integration_and_build.md)及[完整模型接入指南](model_integration_and_build.md)。
 先安装匹配设备的算子包，再构建／安装 Torch wheel，避免不同 Torch ABI 或 SoC 共用产物。
 
 本轮文档补充只描述现有实现，不新增接口和 kernel 改动。评审需重点确认：
 长度优先级、右下对齐causal、显式列表规则、位掩码极性及G/Lmax的调用方责任。
-
-文档格式参考用户提供的 GBSA Torch 接口评审结构及
-[GBSA Torch 文档链接](https://gitcode.com/Anthony0331/ops-transformer/blob/personal%2Fwjc%2Fgeneric_block_sparse_attention_torch_extension/torch_extension/cann_ops_transformer/docs/zh/generic_block_sparse_attention.md)。
-GBSA 的[Issue #4843](https://gitcode.com/cann/ops-transformer/issues/4843)和
-[PR #10995](https://gitcode.com/cann/ops-transformer/pull/10995)仅作为格式参考背景，
-不是 UnionSparseGen 的需求单或实现依赖。接口事实以本文链接的 Python／C++／ACLNN 实现为准。
 
 ### 固定槽位调用示例
 
@@ -262,5 +256,4 @@ fixed = ops.union_sparse_gen(
 # 三个输出应与cuQ=[0,16,32]、同一组seqUsed的调用逐位一致；G=1+2=3。
 ```
 
-M06已收口为X1/Y128/W8/mask1/layout4/有序/mode0；默认block_y=128，低层G名为totalq_union_num，公式不变。
-评审附件：[接口表Excel](review/UnionSparseGen_算子接口评审表.xlsx)、[ACLNN内部实现说明](review/aclnnUnionSparseGen_implementation_internal.md)。内部材料独立于对外API文档，合入/正式发布前按仓库规范清理。
+当前接口仅支持X1/Y128/W8/mask1/layout4/有序/mode0；默认block_y=128，低层G名为totalq_union_num。

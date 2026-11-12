@@ -23,7 +23,7 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 
 sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from gen_atk_union_sparse_gen import spec_at
 from union_sparse_gen_data import build_inputs, geometry
 from npu_small_ops import SmallOps
