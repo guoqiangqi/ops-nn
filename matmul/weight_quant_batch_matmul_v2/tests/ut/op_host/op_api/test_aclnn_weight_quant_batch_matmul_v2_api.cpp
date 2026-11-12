@@ -240,7 +240,7 @@ static aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDa
     }
 }
 
-static void TestOneParamCase(const WeightQuantBatchMatmulV2TestParam& param)
+static void TestOneParamCase(const WeightQuantBatchMatmulV2TestParam& param, int innerPrecise = -1)
 {
     std::cout << "run case start: " << param.caseName << std::endl;
     aclTensor* x = CreateTensorDesc(param.x, param.xType, param.xFormat, param.ctgsX);
@@ -271,9 +271,13 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TestParam& param)
 
     uint64_t workspaceSize = 0U;
     aclOpExecutor* exe = nullptr;
-    aclnnStatus aclRet = aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(
-        x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional, quantOffsetOptional, biasOptional,
-        param.antiquantGroupSize, y, &workspaceSize, &exe);
+    aclnnStatus aclRet = innerPrecise >= 0 ?
+        aclnnWeightQuantBatchMatmulV3GetWorkspaceSize(
+            x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional, quantOffsetOptional,
+            biasOptional, param.antiquantGroupSize, innerPrecise, y, &workspaceSize, &exe) :
+        aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(
+            x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional, quantOffsetOptional,
+            biasOptional, param.antiquantGroupSize, y, &workspaceSize, &exe);
     EXPECT_EQ(aclRet, param.expectRet);
     std::cout << "run case end:" << param.caseName << std::endl;
     if (param.expectRet == ACLNN_SUCCESS) {
@@ -3277,4 +3281,202 @@ TEST_F(l2_weight_quant_batch_matmul_v2_test_dav3510, dav3510_antiquantOffsetDtyp
     auto ret = aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(x, weight, scale, offset, nullptr, nullptr, nullptr, 0, y,
                                                              &ws, &exe);
     EXPECT_NE(ret, ACLNN_SUCCESS);
+}
+
+static WeightQuantBatchMatmulV2TestParam MakeDav9201BlazeApiParam()
+{
+    WeightQuantBatchMatmulV2TestParam param{};
+    param.xFormat = param.weightFormat = ACL_FORMAT_ND;
+    param.xType = param.yType = param.antiquantScaleType = param.antiquantOffsetType = ACL_FLOAT16;
+    param.weightType = ACL_FLOAT8_E4M3FN;
+    param.quantScaleOptional = {1};
+    param.quantScaleOptionalType = ACL_UINT64;
+    return param;
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, AntiquantLayoutsMatchDav3510)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (auto arch : {Ops::Base::DAV_3510, NpuArch::DAV_9201, Ops::Base::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        SCOPED_TRACE(static_cast<int>(arch));
+        for (bool transB : {false, true}) {
+            auto param = MakeDav9201BlazeApiParam();
+            param.caseName = "B8 antiquantScale/Offset view parity";
+            param.x = {17, 97};
+            param.weight = {97, 65};
+            param.y = {17, 65};
+            param.weightType = ACL_INT8;
+            param.ctgsWeight = transB ? TRANSPOSE_LAST_TWO_DIMS : CONTIGUOUS;
+            param.isAntiquantOffsetoptionalNotNull = true;
+            param.antiquantScale = param.antiquantOffsetoptional = {1, 65};
+            param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = param.ctgsWeight;
+            param.expectRet = ACLNN_SUCCESS;
+            TestOneParamCase(param);
+
+            param.ctgsAntiquantScale = NOT_CONTIGUOUS;
+            param.expectRet = ACLNN_ERR_PARAM_INVALID;
+            TestOneParamCase(param);
+            param.ctgsAntiquantScale = param.ctgsWeight;
+            param.ctgsAntiquantOffsetOptional = NOT_CONTIGUOUS;
+            TestOneParamCase(param);
+            param.antiquantScale = param.antiquantOffsetoptional = {65, 1};
+            param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = CONTIGUOUS;
+            TestOneParamCase(param);
+
+            param.antiquantScale = param.antiquantOffsetoptional = {65};
+            param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = NOT_CONTIGUOUS;
+            param.expectRet = ACLNN_SUCCESS;
+            TestOneParamCase(param);
+        }
+    }
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, InvalidInputsMatchDav3510)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (auto arch : {Ops::Base::DAV_3510, NpuArch::DAV_9201, Ops::Base::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        SCOPED_TRACE(static_cast<int>(arch));
+        auto param = MakeDav9201BlazeApiParam();
+        param.caseName = "B8 invalid dtype/shape/optional inputs parity";
+        param.x = {17, 97};
+        param.weight = {97, 65};
+        param.y = {17, 65};
+        param.expectRet = ACLNN_ERR_PARAM_INVALID;
+        for (auto weightType : {ACL_FLOAT8_E4M3FN, ACL_HIFLOAT8}) {
+            param.weightType = weightType;
+            param.antiquantScale = {1};
+            TestOneParamCase(param);
+            param.antiquantScale = param.antiquantOffsetoptional = {65};
+            param.isAntiquantOffsetoptionalNotNull = true;
+            TestOneParamCase(param);
+            param.isAntiquantOffsetoptionalNotNull = false;
+        }
+        param.isQuantScaleOptionalNotNull = true;
+        TestOneParamCase(param);
+        param.isQuantScaleOptionalNotNull = false;
+        param.yType = ACL_BF16;
+        TestOneParamCase(param);
+        param.yType = ACL_FLOAT16;
+        param.y = {17, 64};
+        TestOneParamCase(param);
+        param.y = {17, 65};
+        param.antiquantScaleType = ACL_BF16;
+        TestOneParamCase(param);
+        param.antiquantScaleType = ACL_FLOAT16;
+        param.isBiasOptionalNotNull = true;
+        param.biasOptional = {65};
+        param.biasOptionalType = ACL_FLOAT;
+        TestOneParamCase(param);
+        param.biasOptionalType = ACL_FLOAT16;
+        param.biasOptional = {1, 64};
+        TestOneParamCase(param);
+        param.biasOptional = {0};
+        param.expectRet = ACLNN_SUCCESS;
+        TestOneParamCase(param);
+    }
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, Int8Fp32BiasAndN1F8)
+{
+    // SocVersionManager also changes the mocked architecture; set the architecture last.
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (auto arch : {NpuArch::DAV_9201, Ops::Base::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        SCOPED_TRACE(static_cast<int>(arch));
+        ASSERT_EQ(op::GetCurrentPlatformInfo().GetCurNpuArch(), arch);
+        auto param = MakeDav9201BlazeApiParam();
+        param.caseName = "DAV960_Blaze_BF16_INT8_FP32_bias";
+        param.x = {17, 97};
+        param.weight = {97, 65};
+        param.y = {17, 65};
+        param.antiquantScale = {65};
+        param.antiquantOffsetoptional = {65};
+        param.biasOptional = {65};
+        param.xType = param.yType = param.antiquantScaleType = param.antiquantOffsetType = ACL_BF16;
+        param.weightType = ACL_INT8;
+        param.biasOptionalType = ACL_FLOAT;
+        param.isBiasOptionalNotNull = true;
+        param.expectRet = ACLNN_SUCCESS;
+        TestOneParamCase(param);
+        param.isBiasOptionalNotNull = false;
+        param.isAntiquantOffsetoptionalNotNull = false;
+        param.weightType = ACL_FLOAT8_E4M3FN;
+        param.weight = {97, 1};
+        param.y = {17, 1};
+        param.antiquantScale = {1};
+        TestOneParamCase(param);
+    }
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, PackedFp8ScaleUsesLegacyValidation)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (auto arch : {NpuArch::DAV_9201, Ops::Base::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        SCOPED_TRACE(static_cast<int>(arch));
+        auto param = MakeDav9201BlazeApiParam();
+        param.caseName = "FP8_ND_packed_scale";
+        param.x = {16, 64};
+        param.weight = {64, 32};
+        param.y = {16, 32};
+        param.antiquantScale = {1, 32};
+        param.antiquantScaleType = ACL_UINT64;
+        param.expectRet = ACLNN_SUCCESS;
+        TestOneParamCase(param);
+        param.weight = {64, 34};
+        param.y = {16, 34};
+        param.antiquantScale = {1, 34};
+        param.expectRet = ACLNN_ERR_PARAM_INVALID;
+        TestOneParamCase(param);
+    }
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, All56LegalCombinations)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (auto arch : {Ops::Base::DAV_3510, NpuArch::DAV_9201, Ops::Base::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        SCOPED_TRACE(static_cast<int>(arch));
+        unsigned count = 0;
+        for (auto x : {ACL_FLOAT16, ACL_BF16}) {
+            for (auto w : {ACL_INT8, ACL_FLOAT8_E4M3FN, ACL_HIFLOAT8}) {
+                for (bool transB : {false, true}) {
+                    for (bool scalar : {false, true}) {
+                        for (bool offset : {false, true}) {
+                            for (auto bias : {ACL_DT_UNDEFINED, x, ACL_FLOAT}) {
+                                if (w != ACL_INT8 && (scalar || offset || bias == ACL_FLOAT)) { continue; }
+                                if (bias == ACL_FLOAT && x != ACL_BF16) { continue; }
+                                SCOPED_TRACE(count);
+                                auto param = MakeDav9201BlazeApiParam();
+                                param.caseName = "Blaze_B8_matrix";
+                                param.x = {17, 97};
+                                param.weight = {97, 65};
+                                param.y = {17, 65};
+                                param.antiquantScale = {1, scalar ? 1 : 65};
+                                param.antiquantOffsetoptional = param.antiquantScale;
+                                param.biasOptional = {65};
+                                param.xType = param.yType = param.antiquantScaleType = param.antiquantOffsetType = x;
+                                param.weightType = w;
+                                param.biasOptionalType = bias == ACL_DT_UNDEFINED ? x : bias;
+                                param.ctgsWeight = transB ? TRANSPOSE_LAST_TWO_DIMS : CONTIGUOUS;
+                                param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = param.ctgsWeight;
+                                param.isAntiquantOffsetoptionalNotNull = offset;
+                                param.isBiasOptionalNotNull = bias != ACL_DT_UNDEFINED;
+                                param.isQuantScaleOptionalNotNull = false;
+                                param.isQuantOffsetOptionalNotNull = false;
+                                param.expectRet = ACLNN_SUCCESS;
+                                TestOneParamCase(param);
+                                TestOneParamCase(param, 0);
+                                TestOneParamCase(param, 1);
+                                ++count;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        EXPECT_EQ(count, 56U);
+    }
 }

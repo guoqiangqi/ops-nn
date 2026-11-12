@@ -26,14 +26,19 @@
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if defined(WQBMMV2_DT_BLAZE_B8)
+// The generic datamove header includes this padded copy primitive only on DAV_3510.
+#include "blaze/gemm/tile/arch35/copy_ub_to_l1.h"
+#include "weight_quant_batch_matmul_v2_blaze.h"
+#endif
+#if defined(WQBMMV2_ARCH_960)
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_mix.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_mx.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_general.h"
 #endif
 
-#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
 #if defined(A16) && (defined(WQBMMV2_S4) || defined(FP4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
 #include "weight_quant_batch_matmul_v2_reg_base.h"
 #endif
@@ -77,7 +82,7 @@ constexpr MatmulBatchParams batchParamsNoBatchOut{false, BatchMode::BATCH_LESS_T
                                                   BatchOutMode::SINGLE_BATCH};
 constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>(batchParamsNoBatchOut);
 
-#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIGS[] = {
     {2, 512},  // idx 0
     {4, 512},  // idx 1
@@ -148,7 +153,7 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
     } while (0)
 #endif
 
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if defined(WQBMMV2_ARCH_960)
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(templateClass, ...)                                                 \
     do {                                                                                                             \
         AscendC::TPipe tPipe;                                                                                        \
@@ -187,14 +192,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                                                         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
                                                         GM_ADDR tiling)
 {
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
-    GM_ADDR userWS = GetUserWorkspace(workspace);
-    if (userWS == nullptr) {
-        return;
-    }
-#endif
-
-#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
@@ -328,72 +326,109 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                                                        VEC_ANTIQUANT_CONFIG_5);
     }
 #endif
-#elif (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
-    using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
-    static constexpr WeightQuantBatchMatmulV2::QuantType
-        AntiquantType = static_cast<WeightQuantBatchMatmulV2::QuantType>(ANTIQUANT_TYPE);
-    static constexpr WeightQuantBatchMatmulV2::QuantType quantType = static_cast<WeightQuantBatchMatmulV2::QuantType>(
-        QUANT_TYPE);
+#elif defined(WQBMMV2_ARCH_960)
+    // AS and ASW have different binary layouts. Explicit key registration overrides
+    // the legacy default without registering two competing default structures.
+    REGISTER_TILING_FOR_TILINGKEY(
+        "(TILING_KEY_VAR & 15) == 6 && ((TILING_KEY_VAR >> 8) & 15) == 0 && "
+        "(((TILING_KEY_VAR >> 12) & 15) == 2 || ((TILING_KEY_VAR >> 12) & 15) == 3)",
+        wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData);
+#if defined(WQBMMV2_DT_BLAZE_B8)
+    if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND960DT &&
+                  SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT && ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT &&
+                  ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
+                  ((SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_TAIL_RESPLIT && TRANS_B &&
+                    ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                    TEMPLATE_CUSTOM >= WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                    TEMPLATE_CUSTOM <= WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_4) ||
+                   (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
+                    ((!TRANS_B && TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_2 &&
+                      (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR ||
+                       ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL)) ||
+                     (TRANS_B && TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT &&
+                      ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR)))) &&
+                  (AscendC::IsSameType<DTYPE_WEIGHT, int8_t>::value ||
+                   (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL && !HAS_ANTIQUANT_OFFSET && !IS_BIAS_FP32)) &&
+                  API_CONSTEXPR == WQBMMV2_DEFAULT && !TRANS_A && !IS_WEIGHT_NZ && !HAS_BIAS &&
+                  QUANT_TYPE == WQBMMV2_QUANT_TYPE_NONE) {
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+        AscendC::TPipe tPipe;
+        WeightQuantBatchMatmulV2::InvokeBlazeB8Kernel<TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE,
+                                                    HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32, IS_WEIGHT_NZ>(
+            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, tiling);
+    } else
+#endif
+    {
+        GM_ADDR userWS = GetUserWorkspace(workspace);
+        if (userWS == nullptr) {
+            return;
+        }
+        using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
+        static constexpr WeightQuantBatchMatmulV2::QuantType
+            AntiquantType = static_cast<WeightQuantBatchMatmulV2::QuantType>(ANTIQUANT_TYPE);
+        static constexpr WeightQuantBatchMatmulV2::QuantType quantType = static_cast<WeightQuantBatchMatmulV2::QuantType>(
+            QUANT_TYPE);
 
 #if (defined(A16) && ((defined(WEIGHT_FP4) && defined(MICROSCALING)) || defined(WEIGHT_HIFP4)))
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData, tilingDataIn, tiling);
-    WeightQuantBatchMatmulV2ASWMxKernel<DTYPE_X, DTYPE_WEIGHT, DtypeBias, DTYPE_ANTIQUANT_SCALE, DTYPE_Y, QuantType::MX>
-        op;
-    op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn);
-    op.Process();
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData, tilingDataIn, tiling);
+        WeightQuantBatchMatmulV2ASWMxKernel<DTYPE_X, DTYPE_WEIGHT, DtypeBias, DTYPE_ANTIQUANT_SCALE, DTYPE_Y, QuantType::MX>
+            op;
+        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn);
+        op.Process();
 #endif
 
 #if defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT == FORMAT_FRACTAL_NZ)
-    if constexpr (!TRANS_B) {
-        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_GENERAL(WeightQuantBatchMatmulV2ASWGeneralKernel, TRANS_B,
-                                                         AntiquantType, HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::NZ,
-                                                         HAS_BIAS);
-    } else if constexpr (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_GROUP) {
-        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-        if constexpr (TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_L1_QUARTER_BUFFER) {
-            INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(WeightQuantBatchMatmulV2ASWMixKernel, TRANS_B, AntiquantType,
-                                                     HAS_ANTIQUANT_OFFSET, quantType, HAS_BIAS, true, false);
-        } else if constexpr (TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_UB_QUARTER_BUFFER) {
-            INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(WeightQuantBatchMatmulV2ASWMixKernel, TRANS_B, AntiquantType,
-                                                     HAS_ANTIQUANT_OFFSET, quantType, HAS_BIAS, false, true);
-        } else {
-            INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(WeightQuantBatchMatmulV2ASWMixKernel, TRANS_B, AntiquantType,
-                                                     HAS_ANTIQUANT_OFFSET, quantType, HAS_BIAS, false, false);
-        }
-
-    } else if constexpr (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL) {
-        if constexpr (HAS_BIAS) {
+        if constexpr (!TRANS_B) {
             KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-        } else {
-            KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+            INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_GENERAL(WeightQuantBatchMatmulV2ASWGeneralKernel, TRANS_B,
+                                                             AntiquantType, HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::NZ,
+                                                             HAS_BIAS);
+        } else if constexpr (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_GROUP) {
+            KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+            if constexpr (TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_L1_QUARTER_BUFFER) {
+                INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(WeightQuantBatchMatmulV2ASWMixKernel, TRANS_B, AntiquantType,
+                                                         HAS_ANTIQUANT_OFFSET, quantType, HAS_BIAS, true, false);
+            } else if constexpr (TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_UB_QUARTER_BUFFER) {
+                INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(WeightQuantBatchMatmulV2ASWMixKernel, TRANS_B, AntiquantType,
+                                                         HAS_ANTIQUANT_OFFSET, quantType, HAS_BIAS, false, true);
+            } else {
+                INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(WeightQuantBatchMatmulV2ASWMixKernel, TRANS_B, AntiquantType,
+                                                         HAS_ANTIQUANT_OFFSET, quantType, HAS_BIAS, false, false);
+            }
+
+        } else if constexpr (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL) {
+            if constexpr (HAS_BIAS) {
+                KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+            } else {
+                KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+            }
+            INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_NO_TPIPE(WeightQuantBatchMatmulV2ASWKernel, TRANS_B, AntiquantType,
+                                                              HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::NZ, HAS_BIAS);
         }
-        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_NO_TPIPE(WeightQuantBatchMatmulV2ASWKernel, TRANS_B, AntiquantType,
-                                                          HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::NZ, HAS_BIAS);
-    }
 #else
 #if defined(WQBMMV2_S8) || defined(WQBMMV2_HIFP8)
-    INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_GENERAL(WeightQuantBatchMatmulV2ASWGeneralKernel, TRANS_B, AntiquantType,
-                                                     HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::ND, HAS_BIAS);
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_GENERAL(WeightQuantBatchMatmulV2ASWGeneralKernel, TRANS_B, AntiquantType,
+                                                         HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::ND, HAS_BIAS);
 #else
-    if constexpr (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL ||
-                  ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR) {
-        if constexpr (HAS_BIAS) {
-            KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-            INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_NO_TPIPE(WeightQuantBatchMatmulV2ASWKernel, TRANS_B, AntiquantType,
-                                                              HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::ND,
-                                                              HAS_BIAS);
-        } else {
-            KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-            INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_NO_TPIPE(WeightQuantBatchMatmulV2ASWKernel, TRANS_B, AntiquantType,
-                                                              HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::ND,
-                                                              HAS_BIAS);
+        if constexpr (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL ||
+                      ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR) {
+            if constexpr (HAS_BIAS) {
+                KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+                INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_NO_TPIPE(WeightQuantBatchMatmulV2ASWKernel, TRANS_B, AntiquantType,
+                                                                  HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::ND,
+                                                                  HAS_BIAS);
+            } else {
+                KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+                INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201_NO_TPIPE(WeightQuantBatchMatmulV2ASWKernel, TRANS_B, AntiquantType,
+                                                                  HAS_ANTIQUANT_OFFSET, quantType, CubeFormat::ND,
+                                                                  HAS_BIAS);
+            }
         }
+#endif
+#endif
     }
-#endif
-#endif
 #else
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_X

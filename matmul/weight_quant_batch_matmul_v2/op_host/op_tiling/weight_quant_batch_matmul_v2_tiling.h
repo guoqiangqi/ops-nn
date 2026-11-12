@@ -119,6 +119,8 @@ struct WeightQuantBatchMatmulV2CompileInfo {
     uint32_t aicNum;
     platform_ascendc::SocVersion socVersion;
     bool supportMmadS8S4;
+    // Preserve the actual architecture for compile-info-only tiling invocations.
+    int32_t npuArch = 0;
 };
 
 class WeightQuantBatchMatmulV2Tiling : public TilingBaseClass {

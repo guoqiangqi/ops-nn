@@ -14,6 +14,7 @@
  */
 
 #include "weight_quant_batch_matmul_v2_tiling.h"
+#include "../weight_quant_batch_matmul_v2_blaze_contract.h"
 #include "common/inc/op_host/op_const_def_nn.h"
 
 #include "op_cache_tiling.h"
@@ -355,6 +356,7 @@ void WeightQuantBatchMatmulV2Tiling::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr_->ubSize);
     compileInfoPtr_->workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
     compileInfoPtr_->socVersion = ascendcPlatform.GetSocVersion();
+    compileInfoPtr_->npuArch = static_cast<int32_t>(ascendcPlatform.GetCurNpuArch());
     std::string mmad;
     bool res = platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
     compileInfoPtr_->supportMmadS8S4 = res && mmad.find("s8s4") != std::string::npos;
@@ -398,6 +400,18 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetPlatformInfo()
         compileInfoPtr_->aicNum = compileInfoPtr->aicNum;
         compileInfoPtr_->socVersion = compileInfoPtr->socVersion;
         compileInfoPtr_->supportMmadS8S4 = compileInfoPtr->supportMmadS8S4;
+        if (context_->GetPlatformInfo() == nullptr) {
+            compileInfoPtr_->npuArch = compileInfoPtr->npuArch;
+        }
+    }
+
+    if (context_->GetPlatformInfo() != nullptr) {
+        compileInfoPtr_->npuArch = static_cast<int32_t>(
+            platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
+    }
+
+    if (Ops::NN::WqbmmV2::IsDav960Arch(static_cast<NpuArch>(compileInfoPtr_->npuArch))) {
+        compileInfoPtr_->l2Size = compileInfoPtr->l2Size;
     }
 
     aicoreParams_.blockDim = 0;
