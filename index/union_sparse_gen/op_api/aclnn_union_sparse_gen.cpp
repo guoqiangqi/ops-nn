@@ -167,12 +167,15 @@ aclnnStatus CheckParams(const aclTensor* sparseIdx, const aclTensor* sparseCount
 } // namespace
 
 extern "C" {
-aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
-    const aclTensor* sparseIdx, const aclTensor* sparseCount, const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv,
-    const aclTensor* seqUsedQ, const aclTensor* seqUsedKv, int64_t blockX, int64_t blockY, int64_t unionSize,
-    int64_t maskType, int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern, bool isInputIdxSorted,
-    int64_t residualBlockMode, int64_t totalqUnionNum, int64_t maxLogicalBlocks, aclTensor* unionSparseIdx,
-    aclTensor* unionSparseCount, aclTensor* exactMask, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(const aclTensor* sparseIdx, const aclTensor* sparseCount,
+                                                const aclTensor* cuSqlenQOptional, const aclTensor* cuSqlenKvOptional,
+                                                const aclTensor* seqUsedQOptional, const aclTensor* seqUsedKvOptional,
+                                                int64_t blockX, int64_t blockY, int64_t unionSize, int64_t maskType,
+                                                int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern,
+                                                bool isInputIdxSorted, int64_t residualBlockMode,
+                                                int64_t totalqUnionNum, int64_t maxLogicalBlocks,
+                                                aclTensor* unionSparseIdx, aclTensor* unionSparseCount,
+                                                aclTensor* exactMask, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     if (workspaceSize == nullptr || executor == nullptr) {
         OP_LOGE_WITH_INVALID_INPUT(kOpName, workspaceSize == nullptr ? "workspaceSize" : "executor");
@@ -180,14 +183,14 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
     }
     int64_t maxUnionSparseCount = 0;
     L2_DFX_PHASE_1(aclnnUnionSparseGen,
-                   DFX_IN(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockX, blockY, unionSize,
-                          maskType, maxQSeqlen, maxKvSeqlen, layoutSparsePattern, isInputIdxSorted, residualBlockMode,
-                          totalqUnionNum, maxLogicalBlocks),
+                   DFX_IN(sparseIdx, sparseCount, cuSqlenQOptional, cuSqlenKvOptional, seqUsedQOptional,
+                          seqUsedKvOptional, blockX, blockY, unionSize, maskType, maxQSeqlen, maxKvSeqlen,
+                          layoutSparsePattern, isInputIdxSorted, residualBlockMode, totalqUnionNum, maxLogicalBlocks),
                    DFX_OUT(unionSparseIdx, unionSparseCount, exactMask));
-    const auto ret = CheckParams(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockX, blockY,
-                                 unionSize, maskType, maxQSeqlen, maxKvSeqlen, layoutSparsePattern, residualBlockMode,
-                                 totalqUnionNum, maxLogicalBlocks, isInputIdxSorted, maxUnionSparseCount,
-                                 unionSparseIdx, unionSparseCount, exactMask);
+    const auto ret = CheckParams(sparseIdx, sparseCount, cuSqlenQOptional, cuSqlenKvOptional, seqUsedQOptional,
+                                 seqUsedKvOptional, blockX, blockY, unionSize, maskType, maxQSeqlen, maxKvSeqlen,
+                                 layoutSparsePattern, residualBlockMode, totalqUnionNum, maxLogicalBlocks,
+                                 isInputIdxSorted, maxUnionSparseCount, unionSparseIdx, unionSparseCount, exactMask);
     if (ret != ACLNN_SUCCESS) {
         return ret;
     }
@@ -201,16 +204,17 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
 
     auto sparseIdxContiguous = l0op::Contiguous(sparseIdx, uniqueExecutor.get());
     auto sparseCountContiguous = l0op::Contiguous(sparseCount, uniqueExecutor.get());
-    auto cuQContiguous = cuSqlenQ == nullptr ? nullptr : l0op::Contiguous(cuSqlenQ, uniqueExecutor.get());
-    auto cuKvContiguous = cuSqlenQ == nullptr || cuSqlenKv == nullptr ?
+    auto cuQContiguous = cuSqlenQOptional == nullptr ? nullptr :
+                                                       l0op::Contiguous(cuSqlenQOptional, uniqueExecutor.get());
+    auto cuKvContiguous = cuSqlenQOptional == nullptr || cuSqlenKvOptional == nullptr ?
                               nullptr :
-                              l0op::Contiguous(cuSqlenKv, uniqueExecutor.get());
+                              l0op::Contiguous(cuSqlenKvOptional, uniqueExecutor.get());
     CHECK_RET(sparseIdxContiguous != nullptr && sparseCountContiguous != nullptr &&
-                  (cuSqlenQ == nullptr || cuQContiguous != nullptr) &&
-                  (cuSqlenQ == nullptr || cuSqlenKv == nullptr || cuKvContiguous != nullptr),
+                  (cuSqlenQOptional == nullptr || cuQContiguous != nullptr) &&
+                  (cuSqlenQOptional == nullptr || cuSqlenKvOptional == nullptr || cuKvContiguous != nullptr),
               ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* seqQContiguous = seqUsedQ;
-    const aclTensor* seqKvContiguous = seqUsedKv;
+    const aclTensor* seqQContiguous = seqUsedQOptional;
+    const aclTensor* seqKvContiguous = seqUsedKvOptional;
     if (seqQContiguous != nullptr) {
         seqQContiguous = l0op::Contiguous(seqQContiguous, uniqueExecutor.get());
         CHECK_RET(seqQContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);

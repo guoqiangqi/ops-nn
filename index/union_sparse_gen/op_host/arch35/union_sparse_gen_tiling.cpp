@@ -17,8 +17,8 @@
 #include "op_host/tiling_util.h"
 #include "platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
-#include "../../op_kernel/arch35/union_sparse_gen_tiling_data.h"
-#include "../../op_kernel/arch35/union_sparse_gen_tiling_key.h"
+#include "../../op_kernel/arch35/union_sparse_gen_a5_tiling_data.h"
+#include "../../op_kernel/arch35/union_sparse_gen_a5_tiling_key.h"
 #include "tiling/sort/sort_tiling_intf.h"
 #include <vector>
 #include "../union_sparse_gen_contract.h"

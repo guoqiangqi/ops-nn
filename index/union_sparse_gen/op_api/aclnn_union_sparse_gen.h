@@ -17,14 +17,15 @@
 extern "C" {
 #endif
 
-// cuSqlenQ may be null only for equal-capacity request slots; then seqUsedQ/Kv are required.
+// cuSqlenQOptional may be null only for equal-capacity slots; then both seqUsed tensors are required.
 // maxQSeqlen/maxKvSeqlen numeric values are ignored with valid length inputs.
 ACLNN_API aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
-    const aclTensor* sparseIdx, const aclTensor* sparseCount, const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv,
-    const aclTensor* seqUsedQ, const aclTensor* seqUsedKv, int64_t blockX, int64_t blockY, int64_t unionSize,
-    int64_t maskType, int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern, bool isInputIdxSorted,
-    int64_t residualBlockMode, int64_t totalqUnionNum, int64_t maxLogicalBlocks, aclTensor* unionSparseIdx,
-    aclTensor* unionSparseCount, aclTensor* exactMask, uint64_t* workspaceSize, aclOpExecutor** executor);
+    const aclTensor* sparseIdx, const aclTensor* sparseCount, const aclTensor* cuSqlenQOptional,
+    const aclTensor* cuSqlenKvOptional, const aclTensor* seqUsedQOptional, const aclTensor* seqUsedKvOptional,
+    int64_t blockX, int64_t blockY, int64_t unionSize, int64_t maskType, int64_t maxQSeqlen, int64_t maxKvSeqlen,
+    int64_t layoutSparsePattern, bool isInputIdxSorted, int64_t residualBlockMode, int64_t totalqUnionNum,
+    int64_t maxLogicalBlocks, aclTensor* unionSparseIdx, aclTensor* unionSparseCount, aclTensor* exactMask,
+    uint64_t* workspaceSize, aclOpExecutor** executor);
 
 ACLNN_API aclnnStatus aclnnUnionSparseGen(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                           aclrtStream stream);

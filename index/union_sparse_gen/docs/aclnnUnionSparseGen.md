@@ -78,10 +78,10 @@
 aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
   const aclTensor* sparseIdx,
   const aclTensor* sparseCount,
-  const aclTensor* cuSqlenQ,
-  const aclTensor* cuSqlenKv,
-  const aclTensor* seqUsedQ,
-  const aclTensor* seqUsedKv,
+  const aclTensor* cuSqlenQOptional,
+  const aclTensor* cuSqlenKvOptional,
+  const aclTensor* seqUsedQOptional,
+  const aclTensor* seqUsedKvOptional,
   int64_t          blockX,
   int64_t          blockY,
   int64_t          unionSize,
@@ -109,6 +109,8 @@ aclnnStatus aclnnUnionSparseGen(
 ```
 
 ## aclnnUnionSparseGenGetWorkspaceSize
+
+ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOptional`、`cuSqlenKvOptional`、`seqUsedQOptional`、`seqUsedKvOptional`。这只是形参命名规范，参数类型、位置、空指针规则及 ABI 不变；下文的 cuQ/seqUsed 长度语义和 Torch 关键字也不变。
 
 - **参数说明：**
 
@@ -157,7 +159,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td>√</td>
     </tr>
     <tr>
-      <td style="white-space: nowrap">cuSqlenQ（aclTensor*）</td>
+      <td style="white-space: nowrap">cuSqlenQOptional（aclTensor*）</td>
       <td>可选输入</td>
       <td>各请求query存储长度的前缀和；前缀模式条件必传。</td>
       <td>非空时为[B+1]，首元素为0，非降序且末元素为T；seqUsedQ优先给出有效长度。可传空指针，此时seqUsedQ和seqUsedKv必传，按固定请求槽位qBase=b*(T/B)寻址。B=0要求T=G=0。</td>
@@ -167,7 +169,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td>√</td>
     </tr>
     <tr>
-      <td style="white-space: nowrap">cuSqlenKv（aclTensor*）</td>
+      <td style="white-space: nowrap">cuSqlenKvOptional（aclTensor*）</td>
       <td>可选输入</td>
       <td>各请求KV存储长度的前缀和。</td>
       <td>前缀模式非空时首元素为0且非降序；未传seqUsedKv时取差分。省略时须有seqUsedKv。固定槽位模式推荐传空；若传入，仅校验dtype/rank/batch，忽略内容。</td>
@@ -177,7 +179,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td>√</td>
     </tr>
     <tr>
-      <td style="white-space: nowrap">seqUsedQ（aclTensor*）</td>
+      <td style="white-space: nowrap">seqUsedQOptional（aclTensor*）</td>
       <td>可选输入</td>
       <td>各请求的有效query长度。</td>
       <td>支持B=0的空Tensor。前缀模式可省略，传入时优先于cuQ差分；固定槽位模式必传，0≤seqUsedQ[b]≤T/B，实际长度可各不相同。</td>
@@ -187,7 +189,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td>√</td>
     </tr>
     <tr>
-      <td style="white-space: nowrap">seqUsedKv（aclTensor*）</td>
+      <td style="white-space: nowrap">seqUsedKvOptional（aclTensor*）</td>
       <td>可选输入</td>
       <td>各请求的有效KV长度。</td>
       <td>支持B=0的空Tensor。前缀模式有cuKv时可省略；固定槽位模式或无cuKv时必传。取值非负；仅前缀模式有cuKv时校验不超过相应存储容量，不能用Q槽位限制KV长度。</td>

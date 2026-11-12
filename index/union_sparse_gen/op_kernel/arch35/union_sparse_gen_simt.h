@@ -12,8 +12,8 @@
 
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
-#include "union_sparse_gen_tiling_data.h"
-#include "union_sparse_gen_tiling_key.h"
+#include "union_sparse_gen_a5_tiling_data.h"
+#include "union_sparse_gen_a5_tiling_key.h"
 #include "lib/sort/sort.h"
 
 namespace UnionSparseGenNs {
