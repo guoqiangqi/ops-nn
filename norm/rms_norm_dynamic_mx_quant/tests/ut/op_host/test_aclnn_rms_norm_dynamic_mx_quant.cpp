@@ -673,18 +673,17 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_fp16_fp8_e4m3fn_single_
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_bf16_fp8_e4m3fn_large_shape)
+// ==================== 空Tensor场景 ====================
+// 空进空出（x非尾轴为0）：参数合法时直接返回成功
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_returns_success)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    auto tensor_desc_x = TensorDesc({1024}, ACL_BF16, ACL_FORMAT_ND);
-    auto tensor_desc_gamma = TensorDesc(
-        {
-            1024,
-        },
-        ACL_BF16, ACL_FORMAT_ND);
-    auto tensor_desc_y = TensorDesc({1024}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
-    auto tensor_desc_mxscale = TensorDesc({16, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    auto tensor_desc_rstd = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    // x=(0, 64)：首维为0，全输出为空（空进空出）
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
 
     double epsilon = 1e-6;
     int64_t scaleAlg = 0;
@@ -700,4 +699,221 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_bf16_fp8_e4m3fn_large_s
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(workspace_size, 0);
+}
+
+// 空进非空出（x尾轴为0且outputRstd=true）：走kernel空模板（REDUCE_EMPTY），rstd填NaN
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_last_dim_rstd_kernel_template)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    // x=(9, 0)：尾轴为0，y/mxscale为空，rstd=(9,1)非空 → 空进非空出
+    auto tensor_desc_x = TensorDesc({9, 0}, ACL_BF16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({0}, ACL_BF16, ACL_FORMAT_ND);
+    auto tensor_desc_beta = TensorDesc({0}, ACL_BF16, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({9, 0}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({9, 0, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({9, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    char* roundMode = const_cast<char*>("rint");
+    int64_t dstType = GE_DT_FLOAT8_E5M2;
+    bool outputRstd = true;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, tensor_desc_beta, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 空进空出 + 非法gamma dtype：应报参数错误，不能因空静默成功
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_illegal_gamma_dtype_returns_error)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    // x为BF16时，gamma须为BF16（与x一致）或FLOAT；gamma为FLOAT16 → 非法
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_BF16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    char* roundMode = const_cast<char*>("rint");
+    int64_t dstType = GE_DT_FLOAT8_E4M3FN;
+    bool outputRstd = true;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+// 空进空出 + x非法dtype（DOUBLE不在支持列表）：应报参数错误
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_illegal_x_dtype_returns_error)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    char* roundMode = const_cast<char*>("rint");
+    int64_t dstType = GE_DT_FLOAT8_E4M3FN;
+    bool outputRstd = true;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+// 空进空出 + yOut shape与x不一致：应报参数错误
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_y_shape_mismatch_returns_error)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // yOut=(8, 64)与x=(0, 64)不一致 → 非法
+    auto tensor_desc_y = TensorDesc({8, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    char* roundMode = const_cast<char*>("rint");
+    int64_t dstType = GE_DT_FLOAT8_E4M3FN;
+    bool outputRstd = true;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+// 空进空出 + mxscaleOut shape非法：应报参数错误
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_mxscale_shape_mismatch_returns_error)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    // mxscaleOut应为(0, 1, 2)，这里给(0, 2, 2) → 非法
+    auto tensor_desc_mxscale = TensorDesc({0, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    char* roundMode = const_cast<char*>("rint");
+    int64_t dstType = GE_DT_FLOAT8_E4M3FN;
+    bool outputRstd = true;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+// 空进空出 + 非法round_mode（fp8仅支持rint）：应报参数错误
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_illegal_round_mode_returns_error)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    // y为fp8时仅支持rint，floor非法
+    char* roundMode = const_cast<char*>("floor");
+    int64_t dstType = GE_DT_FLOAT8_E4M3FN;
+    bool outputRstd = true;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+// 空进空出 + dstType与yOut dtype不匹配：应报参数错误
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_dst_type_mismatch_returns_error)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    char* roundMode = const_cast<char*>("rint");
+    // yOut为E4M3FN(36)，但dstType给35(E5M2) → 不匹配
+    int64_t dstType = GE_DT_FLOAT8_E5M2;
+    bool outputRstd = true;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+}
+
+// 空进空出 + outputRstd=true时rstdOut shape非法（尾维不为1）：应报参数错误
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_rstd_shape_mismatch_returns_error)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    // rstdOut应为(0, 1)，这里给(0, 2) → 非法
+    auto tensor_desc_rstd = TensorDesc({0, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    char* roundMode = const_cast<char*>("rint");
+    int64_t dstType = GE_DT_FLOAT8_E4M3FN;
+    bool outputRstd = true;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }

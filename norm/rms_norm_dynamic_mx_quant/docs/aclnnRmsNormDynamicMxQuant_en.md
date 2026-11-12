@@ -272,7 +272,11 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
-  The first-phase API performs input parameter validation and returns an error in the following scenarios:
+  The first-phase API checks required pointers. For an x with an empty dimension outside the trailing axis (in which
+  case all outputs are empty tensors), the shape, dtype, and attribute constraints are still validated after the
+  pointer check: an illegal parameter combination returns a parameter error (561103), and validation success returns
+  directly without launching computation. Scenarios without early return (including an empty trailing axis of x)
+  continue with the following checks and report errors as follows:
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
