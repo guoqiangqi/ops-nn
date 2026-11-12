@@ -220,9 +220,9 @@ bool X2PerGroupTiling::CalcBaseBlock()
                                                 0UL;
     const uint64_t columnUbSize = biasUbSize + scaleUbSize;
     // FIXPIPE route: two FP16 group slots + FP32 accumulator + FP32 cast temporary (14 B/elem).
-    // UBDEQUANT route: the two group slots widen to INT32 (+2 B each) -> 18 B/elem.
-    const uint64_t ubFactor = X2Config::UB_BYTES_PER_ELEMENT + asyncOutputFactor +
-                              (isScaleFp32_ ? 2UL * (sizeof(int32_t) - sizeof(uint16_t)) : 0UL);
+    // UBDEQUANT route: two INT32 group slots + FP32 accumulator — the register-fused dequant
+    // casts in registers and needs no cast temporary — also 14 B/elem.
+    const uint64_t ubFactor = X2Config::UB_BYTES_PER_ELEMENT + asyncOutputFactor;
     // L0C must hold at least one complete compute tile before considering DB.
     while (baseM > mAlign && (ubFactor * baseM * baseN + columnUbSize > aicoreParams_.ubSize ||
                               baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
