@@ -54,6 +54,8 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
+        this->FormatMatchMode(FormatCheckOption::STRICT);
+
         this->Attr("num_groups").AttrType(REQUIRED).Int();
         this->Attr("data_format").AttrType(OPTIONAL).String("NCHW");
         this->Attr("eps").AttrType(OPTIONAL).Float(1e-5);

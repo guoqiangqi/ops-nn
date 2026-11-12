@@ -33,6 +33,7 @@ static const uint64_t OUTPUT_IDX_RSTD = 2;
 static const uint64_t X_SHAPE_MIN_LEN = 2;
 static const uint64_t X_SHAPE_MAX_LEN = 8;
 static const uint64_t ATTR_IDX_NUM_GROUPS = 0;
+static const uint64_t ATTR_IDX_DATA_FORMAT = 1;
 static const uint64_t ATTR_IDX_EPSILON = 2;
 static const uint64_t ATTR_IDX_ACTIVATE_SWISH = 3;
 static const uint64_t ATTR_IDX_SWISH_SCALE = 4;
@@ -253,6 +254,12 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
                                                          "operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
+    const char* dataFormat = attrs->GetStr(ATTR_IDX_DATA_FORMAT);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dataFormat);
+    OP_CHECK_IF(std::string(dataFormat) != "NCHW",
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "data_format", dataFormat,
+                                                      "Only NCHW is supported."),
+                return ge::GRAPH_FAILED);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(ATTR_IDX_NUM_GROUPS);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
     OP_CHECK_IF((*numGroups <= 0),

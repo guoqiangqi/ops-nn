@@ -2003,3 +2003,70 @@ TEST_F(GroupNormSwishTiling, group_norm_swish_tiling_attrs_missing_failed)
             << "swish_scale attr is missing, activate_swish = " << activateSwish;
     }
 }
+
+TEST_F(GroupNormSwishTiling, group_norm_swish_tiling_data_format_validation)
+{
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 48}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    fe::PlatFormInfos platform_info;
+    ASSERT_TRUE(platform_info.Init());
+    platform_info.SetPlatformRes("SoCInfo", soc_infos);
+    platform_info.SetPlatformRes("AICoreSpec", aicore_spec);
+    platform_info.SetCoreNumByCoreType("AICore");
+    platform_info.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    optiling::GroupNormSwishCompileInfo compile_info;
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormSwish");
+    ASSERT_NE(op_impl, nullptr);
+    ASSERT_NE(op_impl->tiling, nullptr);
+
+    gert::StorageShape x_shape = {{2, 3, 4}, {2, 3, 4}};
+    gert::StorageShape gamma_shape = {{3}, {3}};
+    gert::StorageShape beta_shape = {{3}, {3}};
+    gert::StorageShape y_shape = {{2, 3, 4}, {2, 3, 4}};
+    gert::StorageShape mean_shape = {{2, 1}, {2, 1}};
+    gert::StorageShape rstd_shape = {{2, 1}, {2, 1}};
+    const auto run_case = [&](const std::string& data_format, ge::graphStatus expected) {
+        SCOPED_TRACE(data_format);
+        auto param = gert::TilingData::CreateCap(4096);
+        auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+        ASSERT_NE(param, nullptr);
+        ASSERT_NE(workspace_size_holder, nullptr);
+        auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+        gert::TilingContextFaker faker;
+        faker.NodeIoNum(3, 3)
+            .IrInstanceNum({1, 1, 1})
+            .InputShapes({&x_shape, &gamma_shape, &beta_shape})
+            .OutputShapes({&y_shape, &mean_shape, &rstd_shape})
+            .CompileInfo(&compile_info)
+            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+            .NodeAttrs({
+                {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                {"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)},
+                {"activate_swish", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+            })
+            .TilingData(param.get())
+            .Workspace(ws_size);
+        for (int32_t i = 0; i < 3; ++i) {
+            faker.NodeInputTd(i, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+            faker.NodeOutputTd(i, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        auto holder = faker.Build();
+        EXPECT_EQ(op_impl->tiling(holder.GetContext<gert::TilingContext>()), expected);
+    };
+
+    run_case("NCHW", ge::GRAPH_SUCCESS);
+    for (const std::string data_format : {"ABCDEFG", "NHWC", ""}) {
+        run_case(data_format, ge::GRAPH_FAILED);
+    }
+}
