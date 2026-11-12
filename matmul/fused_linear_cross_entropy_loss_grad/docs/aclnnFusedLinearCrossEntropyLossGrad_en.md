@@ -398,6 +398,9 @@ Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md).
 - In the formulas, target_mask denotes the unpacked per-row mask. The one-hot subtraction applies only to rows with targetMask=0 and a valid index; targetMask=1 takes precedence and skips the target update.
 - Deterministic computation:
   - aclnnFusedLinearCrossEntropyLossGrad defaults to a deterministic implementation.
+- Empty tensors:
+  - When input or weight is an empty tensor, the call succeeds and any non-empty inputGradOut or
+    weightGradOut is filled with zeros.
 
 ## Example
 

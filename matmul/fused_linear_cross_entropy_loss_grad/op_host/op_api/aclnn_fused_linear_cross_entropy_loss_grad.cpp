@@ -258,10 +258,17 @@ inline static bool CheckTupleNotNullptr(std::tuple<aclTensor*, aclTensor*>& resu
 static const aclTensor* ViewCopyTensors(FusedLinearCrossEntropyLossGradOutputs& outputs,
                                         std::tuple<aclTensor*, aclTensor*>& result, aclOpExecutor* executor)
 {
-    auto viewCopyResult = l0op::ViewCopy(std::get<DIM_NUM_ZERO>(result), outputs.inputGradOut, executor);
-    CHECK_RET(viewCopyResult != nullptr, nullptr);
-    viewCopyResult = l0op::ViewCopy(std::get<DIM_NUM_ONE>(result), outputs.weightGradOut, executor);
-    CHECK_RET(viewCopyResult != nullptr, nullptr);
+    // Empty outputs carry no elements, so skip their copy. This keeps the empty-reduction
+    // path limited to the outputs that actually need the zero-filled result.
+    const aclTensor* viewCopyResult = std::get<DIM_NUM_ZERO>(result);
+    if (!outputs.inputGradOut->IsEmpty()) {
+        viewCopyResult = l0op::ViewCopy(std::get<DIM_NUM_ZERO>(result), outputs.inputGradOut, executor);
+        CHECK_RET(viewCopyResult != nullptr, nullptr);
+    }
+    if (!outputs.weightGradOut->IsEmpty()) {
+        viewCopyResult = l0op::ViewCopy(std::get<DIM_NUM_ONE>(result), outputs.weightGradOut, executor);
+        CHECK_RET(viewCopyResult != nullptr, nullptr);
+    }
     return viewCopyResult;
 }
 
@@ -296,19 +303,14 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     auto ret = CheckParam(inputs, outputs);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空tensor处理：仅对非空输出置零，兼容非连续输出视图。
+    // 空tensor处理：由l0算子补0，并通过视图拷贝写入非连续的非空输出。
     if (input->IsEmpty() || weight->IsEmpty()) {
-        for (auto out : {inputGradOut, weightGradOut}) {
-            if (out->IsEmpty()) {
-                continue;
-            }
-            auto output = uniqueExecutor->AllocTensor(out->GetViewShape(), out->GetDataType());
-            OP_CHECK_NULL(output, return ACLNN_ERR_PARAM_NULLPTR);
-            auto zeroOut = l0op::ZerosLike(output, uniqueExecutor.get());
-            CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
-            CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
+        std::tuple<aclTensor*, aclTensor*> result = l0op::FusedLinearCrossEntropyLossGrad(
+            grad, input, weight, targetMask, maskedTarget, logitsMaxOptional, sumExpLogitsOptional, softmaxOptional,
+            labelSmoothing, uniqueExecutor.get());
+        CHECK_RET(CheckTupleNotNullptr(result), ACLNN_ERR_INNER_NULLPTR);
+        auto viewCopyResult = ViewCopyTensors(outputs, result, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;

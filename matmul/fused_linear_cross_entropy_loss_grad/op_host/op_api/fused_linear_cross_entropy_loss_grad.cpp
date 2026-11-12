@@ -19,6 +19,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
 
 using namespace op;
 
@@ -57,6 +58,37 @@ const std::tuple<aclTensor*, aclTensor*> FusedLinearCrossEntropyLossGrad(
     std::tuple<aclTensor*, aclTensor*> out = GetOutTensor(grad, weight, executor);
     L0_DFX(FusedLinearCrossEntropyLossGrad, grad, input, weight, targetMask, maskedTarget, logitsMax, sumExpLogits,
            softmax, std::get<0>(out), std::get<1>(out), labelSmoothing);
+
+    // An empty batch or vocabulary axis makes both gradients empty reductions, whose exact
+    // result is zero. Some outputs can still be non-empty (for example weightGradOut [V, H]
+    // when BT == 0), so materialize zeros here instead of launching the kernel with a zero
+    // reduction axis and leaving those outputs with stale caller memory.
+    if (input->IsEmpty() || weight->IsEmpty()) {
+        auto gradInput = std::get<0>(out);
+        auto gradWeight = std::get<1>(out);
+        // Both outputs are required by the aclnn caller. A missing tensor here means
+        // allocation failed, even when its shape has no elements to initialize.
+        OP_CHECK(gradInput != nullptr && gradWeight != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Failed to allocate outputs for empty input."),
+                 return errorRes);
+        // The replacements are freshly allocated by the executor and not shared with any other
+        // consumer, so exposing them through the non-const output tuple is safe.
+        if (!gradInput->IsEmpty()) {
+            gradInput = const_cast<aclTensor*>(Ops::NN::CreateZeroFilledTensor(
+                gradInput->GetViewShape(), gradInput->GetDataType(), executor));
+        }
+        if (!gradWeight->IsEmpty()) {
+            gradWeight = const_cast<aclTensor*>(Ops::NN::CreateZeroFilledTensor(
+                gradWeight->GetViewShape(), gradWeight->GetDataType(), executor));
+        }
+        // Only a non-empty output is replaced, so check creation for those outputs.
+        OP_CHECK((std::get<0>(out)->IsEmpty() || gradInput != nullptr) &&
+                     (std::get<1>(out)->IsEmpty() || gradWeight != nullptr),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "Failed to create zero-filled outputs for empty input."),
+                 return errorRes);
+        return {gradInput, gradWeight};
+    }
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         FusedLinearCrossEntropyLossGrad,

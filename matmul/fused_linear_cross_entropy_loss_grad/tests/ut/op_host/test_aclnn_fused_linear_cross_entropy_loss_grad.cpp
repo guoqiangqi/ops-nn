@@ -181,6 +181,76 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
+TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_weight_empty_success)
+{
+    // V == 0 makes weight empty while inputGradOut [BT, H] is still non-empty, so the
+    // empty branch must zero inputGradOut instead of leaving the caller's buffer untouched.
+    int64_t BT = 4;
+    int64_t H = 8;
+    int64_t V = 0;
+    vector<int64_t> grad = {BT};
+    vector<int64_t> input = {BT, H};
+    vector<int64_t> weight = {V, H};
+    vector<int64_t> targetMask = {BT};
+    vector<int64_t> maskedTarget = {BT};
+    vector<int64_t> logitsMaxOptional = {BT};
+    vector<int64_t> sumExpLogitsOptional = {BT};
+    vector<int64_t> inputGradOut = {BT, H};
+    vector<int64_t> weightGradOut = {V, H};
+
+    auto grad_desc = TensorDesc(grad, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input_desc = TensorDesc(input, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto weight_desc = TensorDesc(weight, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto targetMask_desc = TensorDesc(targetMask, ACL_BOOL, ACL_FORMAT_ND);
+    auto maskedTarget_desc = TensorDesc(maskedTarget, ACL_INT32, ACL_FORMAT_ND);
+    auto softmaxOptional_desc = nullptr;
+    auto logitsMaxOptional_desc = TensorDesc(logitsMaxOptional, ACL_FLOAT, ACL_FORMAT_ND);
+    auto sumExpLogitsOptional_desc = TensorDesc(sumExpLogitsOptional, ACL_FLOAT, ACL_FORMAT_ND);
+    auto inputGradOut_desc = TensorDesc(inputGradOut, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto weightGradOut_desc = TensorDesc(weightGradOut, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnFusedLinearCrossEntropyLossGrad,
+                        INPUT(grad_desc, input_desc, weight_desc, targetMask_desc, maskedTarget_desc, 0.0,
+                              logitsMaxOptional_desc, sumExpLogitsOptional_desc, softmaxOptional_desc),
+                        OUTPUT(inputGradOut_desc, weightGradOut_desc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, empty_input_requires_both_output_descriptors)
+{
+    constexpr int64_t BT = 0;
+    constexpr int64_t H = 8;
+    constexpr int64_t V = 128;
+    auto grad = TensorDesc({BT}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto input = TensorDesc({BT, H}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto weight = TensorDesc({V, H}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto targetMask = TensorDesc({BT}, ACL_BOOL, ACL_FORMAT_ND);
+    auto maskedTarget = TensorDesc({BT}, ACL_INT32, ACL_FORMAT_ND);
+    auto logitsMax = TensorDesc({BT}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto sumExpLogits = TensorDesc({BT}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto inputGradOut = TensorDesc({BT, H}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto weightGradOut = TensorDesc({V, H}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    // A null output is an invalid public argument, including when that output is empty.
+    auto softmax = nullptr;
+    auto missingOutput = nullptr;
+    auto missingInputGrad = OP_API_UT(aclnnFusedLinearCrossEntropyLossGrad,
+                                      INPUT(grad, input, weight, targetMask, maskedTarget, 0.0,
+                                            logitsMax, sumExpLogits, softmax),
+                                      OUTPUT(missingOutput, weightGradOut));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(missingInputGrad.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
+
+    auto missingWeightGrad = OP_API_UT(aclnnFusedLinearCrossEntropyLossGrad,
+                                       INPUT(grad, input, weight, targetMask, maskedTarget, 0.0,
+                                             logitsMax, sumExpLogits, softmax),
+                                       OUTPUT(inputGradOut, missingOutput));
+    EXPECT_EQ(missingWeightGrad.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
+}
+
 TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_ascend950_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);

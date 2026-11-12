@@ -396,6 +396,8 @@ $$
 - 公式中的target_mask指解包后的逐行掩码；仅对targetMask=0且索引合法的行执行one-hot减1，targetMask=1时优先跳过目标更新。
 - 确定性说明：
   - aclnnFusedLinearCrossEntropyLossGrad默认确定性实现。
+- 空tensor说明：
+  - 当input或weight为空tensor时，接口返回成功；此时仍为非空的inputGradOut或weightGradOut会被写成0。
 
 ## 调用示例
 

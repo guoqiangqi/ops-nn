@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstring>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -106,8 +107,126 @@ int CreateEmptyAclTensor(const std::vector<int64_t>& shape, void** deviceAddr, a
     return 0;
 }
 
-int main()
+// Run with "empty-regression" to check the data written by both ACLNN stages.
+int RunEmptyRegression()
 {
+    aclrtStream stream = nullptr;
+    auto ret = Init(0, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    for (auto dtype : {ACL_FLOAT16, ACL_BF16}) {
+        for (bool emptyBatch : {true, false}) {
+            const int64_t bt = emptyBatch ? 0 : 4;
+            const int64_t v = emptyBatch ? 128 : 0;
+            const int64_t h = 8;
+            struct TensorBuffer {
+                aclTensor* tensor = nullptr;
+                void* device = nullptr;
+            };
+            std::vector<TensorBuffer> buffers;
+            auto makeTensor = [&](std::vector<int64_t> shape, aclDataType type, uint8_t initial) -> aclTensor* {
+                TensorBuffer buffer;
+                size_t elements = 1;
+                for (auto dim : shape) {
+                    elements *= static_cast<size_t>(dim);
+                }
+                const size_t bytes = elements * (type == ACL_BOOL ? 1 : type == ACL_FLOAT || type == ACL_INT32 ? 4 : 2);
+                if (aclrtMalloc(&buffer.device, bytes == 0 ? 1 : bytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) {
+                    return nullptr;
+                }
+                std::vector<uint8_t> host(bytes == 0 ? 1 : bytes, initial);
+                if (aclrtMemcpy(buffer.device, host.size(), host.data(), host.size(),
+                                ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS) {
+                    aclrtFree(buffer.device);
+                    return nullptr;
+                }
+                std::vector<int64_t> strides(shape.size(), 1);
+                for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+                    strides[i] = shape[i + 1] * strides[i + 1];
+                }
+                buffer.tensor = aclCreateTensor(shape.data(), shape.size(), type, strides.data(), 0,
+                                                ACL_FORMAT_ND, shape.data(), shape.size(), buffer.device);
+                buffers.push_back(buffer);
+                return buffer.tensor;
+            };
+            auto grad = makeTensor({bt}, ACL_FLOAT, 0);
+            auto input = makeTensor({bt, h}, dtype, 0);
+            auto weight = makeTensor({v, h}, dtype, 0);
+            auto mask = makeTensor({bt}, ACL_BOOL, 0);
+            auto target = makeTensor({bt}, ACL_INT32, 0);
+            auto logitsMax = makeTensor({bt}, ACL_FLOAT, 0);
+            auto sumExp = makeTensor({bt}, ACL_FLOAT, 0);
+            auto inputGrad = makeTensor({bt, h}, dtype, 0x5a);
+            auto weightGrad = makeTensor({v, h}, dtype, 0x5a);
+            auto cleanup = [&]() {
+                for (auto& buffer : buffers) {
+                    if (buffer.tensor != nullptr) {
+                        aclDestroyTensor(buffer.tensor);
+                    }
+                    if (buffer.device != nullptr) {
+                        aclrtFree(buffer.device);
+                    }
+                }
+            };
+            if (!grad || !input || !weight || !mask || !target || !logitsMax || !sumExp || !inputGrad || !weightGrad) {
+                cleanup();
+                aclrtDestroyStream(stream);
+                aclrtResetDevice(0);
+                aclFinalize();
+                return 1;
+            }
+            uint64_t workspaceSize = 0;
+            aclOpExecutor* executor = nullptr;
+            ret = aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
+                grad, input, weight, mask, target, 0.0f, logitsMax, sumExp, nullptr,
+                inputGrad, weightGrad, &workspaceSize, &executor);
+            void* workspace = nullptr;
+            if (ret == ACL_SUCCESS && workspaceSize > 0) {
+                ret = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            }
+            if (ret == ACL_SUCCESS) {
+                ret = aclnnFusedLinearCrossEntropyLossGrad(workspace, workspaceSize, executor, stream);
+            }
+            if (ret == ACL_SUCCESS) {
+                ret = aclrtSynchronizeStream(stream);
+            }
+            // The nonempty output starts with a nonzero bit pattern, so a skipped Fill or ViewCopy fails here.
+            const size_t nonemptyElements = static_cast<size_t>((emptyBatch ? v : bt) * h);
+            std::vector<uint16_t> result(nonemptyElements, 0xffff);
+            if (ret == ACL_SUCCESS) {
+                ret = aclrtMemcpy(result.data(), result.size() * sizeof(uint16_t),
+                                  emptyBatch ? buffers[8].device : buffers[7].device,
+                                  result.size() * sizeof(uint16_t), ACL_MEMCPY_DEVICE_TO_HOST);
+            }
+            const bool emptyOutputIsEmpty = emptyBatch ? GetShapeSize({bt, h}) == 0 : GetShapeSize({v, h}) == 0;
+            bool allZero = true;
+            for (auto value : result) {
+                allZero = allZero && value == 0;
+            }
+            if (workspace != nullptr) {
+                aclrtFree(workspace);
+            }
+            cleanup();
+            if (ret != ACL_SUCCESS || !emptyOutputIsEmpty || !allZero) {
+                std::cerr << "empty output regression failed: dtype=" << dtype
+                          << " emptyBatch=" << emptyBatch << std::endl;
+                aclrtDestroyStream(stream);
+                aclrtResetDevice(0);
+                aclFinalize();
+                return 1;
+            }
+        }
+    }
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(0);
+    aclFinalize();
+    return 0;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc == 2 && std::strcmp(argv[1], "empty-regression") == 0) {
+        return RunEmptyRegression();
+    }
     // 1. （固定写法）device/stream初始化，参考acl对外接口列表
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
