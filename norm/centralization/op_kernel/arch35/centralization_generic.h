@@ -43,6 +43,7 @@ public:
         eventVToS_ = pipe_->FetchEventID(HardEvent::V_S);
         eventSToMte3_ = pipe_->FetchEventID(HardEvent::S_MTE3);
         eventMte3ToMte2_ = pipe_->FetchEventID(HardEvent::MTE3_MTE2);
+        eventSToV_ = pipe_->FetchEventID(HardEvent::S_V);
     }
 
     __aicore__ inline int64_t GroupBase(int64_t group) const
@@ -703,6 +704,7 @@ private:
     TEventID eventVToS_{};
     TEventID eventSToMte3_{};
     TEventID eventMte3ToMte2_{};
+    TEventID eventSToV_{};
 };
 } // namespace Centralization
 #endif

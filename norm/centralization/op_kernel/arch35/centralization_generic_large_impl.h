@@ -591,10 +591,123 @@ __aicore__ inline int64_t PlaneAlignedFloats(int64_t floats) const
     return (floats * static_cast<int64_t>(sizeof(float)) + 31) / 32 * (32 / static_cast<int64_t>(sizeof(float)));
 }
 
-// partial 块步进：{sum,corr} 各 inner 个 float，整体补齐到 32B（DataCopy 长度与块间隔一致）
 __aicore__ inline int64_t PlanePartialStride(int64_t inner) const
 {
     return PlaneAlignedFloats(2 * inner);
+}
+
+// ── 子块域（inner*sizeof(T) < 32B）：行宽不足一个 32B 硬件块，行批机制失效。──
+// 平面按 flat 连续块搬运（满带宽），列分离靠 0/1 pattern 向量（UB 预生成，
+// pattern[i][lane] = (lane % inner == i)）：
+//   归约：每列 pattern_i⊙x → Reg Reduce → 标量 Neumaier 折叠（链完全补偿）；
+//   输出：mean 按 lane%inner 展开成 hi/lo 64-lane 向量，两次 Sub，整块连续写。
+__aicore__ inline bool PlaneSubBlock(int64_t inner) const
+{
+    return inner * static_cast<int64_t>(sizeof(T)) < 32;
+}
+
+// 子块归约：slice 的 flat 范围 [begin*inner, end*inner) 按 chunk 连续搬运，
+// 每列经 pattern 分离后 Reg Reduce，chunk 末标量 Neumaier 折叠。
+// sumBuf 布局：pattern [0, inner*V_LENGTH)；scratch [inner*V_LENGTH, +inner)。
+__aicore__ inline void ReduceSubBlockSlice(int64_t planeBase, int64_t begin, int64_t end, int64_t inner,
+                                            LargeCompensatedSum* accs)
+{
+    LocalTensor<float> sum = sumBuf_.Get<float>();
+    const int64_t patternBase = 0;
+    // scratch 每列占 8 float（32B）：StoreRegForDtype 的目标地址必须 32B 对齐
+    const int64_t scratchBase = inner * V_LENGTH;
+    for (int64_t i = 0; i < inner; ++i) {
+        for (int64_t lane = 0; lane < V_LENGTH; ++lane) {
+            sum.SetValue(patternBase + i * V_LENGTH + lane, (lane % inner) == i ? 1.0f : 0.0f);
+        }
+        accs[i] = LargeCompensatedSum{0.0f, 0.0f};
+    }
+    SetFlag<HardEvent::S_V>(eventSToV_);
+    WaitFlag<HardEvent::S_V>(eventSToV_);
+    const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
+    const int64_t chunkElems = bufferElements > 0 ? bufferElements : 1;
+    for (int64_t off = begin * inner; off < end * inner; off += chunkElems) {
+        const int64_t valid = Min(chunkElems, end * inner - off);
+        CopyInContiguous(planeBase + off, valid);
+        LocalTensor<T> input = inQueue_.DeQue<T>();
+        __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
+        __local_mem__ float* sumAddr = (__local_mem__ float*)sum.GetPhyAddr();
+        const uint16_t loops = static_cast<uint16_t>((valid + V_LENGTH - 1) / V_LENGTH);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg;
+            RegTensor<float> patReg;
+            RegTensor<float> prodReg;
+            RegTensor<float> partialReg;
+            RegTensor<float> colReg;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            for (uint16_t i = 0; i < static_cast<uint16_t>(inner); ++i) {
+                Duplicate(colReg, static_cast<float>(0.0f), pregOne);
+                for (uint16_t loop = 0; loop < loops; ++loop) {
+                    const uint32_t offset = static_cast<uint32_t>(loop) * V_LENGTH;
+                    const uint32_t remaining = static_cast<uint32_t>(valid) - offset;
+                    uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
+                    MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
+                    LoadRegForDtype<T>(inputAddr, xReg, pregLoop, offset);
+                    LoadRegForDtype<float>(sumAddr, patReg, pregFull,
+                                           static_cast<uint32_t>(patternBase + i * V_LENGTH));
+                    Mul(prodReg, xReg, patReg, pregLoop);
+                    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(partialReg, prodReg, pregLoop);
+                    Add(colReg, colReg, partialReg, pregOne);
+                }
+                StoreRegForDtype<float>(sumAddr, colReg, pregOne, static_cast<uint32_t>(scratchBase + i * 8));
+            }
+        }
+        SetFlag<HardEvent::V_S>(eventVToS_);
+        WaitFlag<HardEvent::V_S>(eventVToS_);
+        for (uint16_t i = 0; i < static_cast<uint16_t>(inner); ++i) {
+            AddLargeCompensated(accs[i], sum.GetValue(scratchBase + static_cast<int64_t>(i) * 8));
+        }
+        inQueue_.FreeTensor(input);
+    }
+}
+
+// 子块输出：把 (hi,lo) 按 lane%inner 展开成 64-lane 向量（S 域构造 + S_V 同步）
+__aicore__ inline void BuildSubBlockMeanVec(LocalTensor<float>& sum, LocalTensor<float>& meanTensor, int64_t inner,
+                                            int64_t rowStride)
+{
+    for (int64_t lane = 0; lane < V_LENGTH; ++lane) {
+        const int64_t col = lane % inner;
+        sum.SetValue(lane, meanTensor.GetValue(col));
+        sum.SetValue(V_LENGTH + lane, meanTensor.GetValue(rowStride + col));
+    }
+    SetFlag<HardEvent::S_V>(eventSToV_);
+    WaitFlag<HardEvent::S_V>(eventSToV_);
+}
+
+// 子块中心化：flat 块两次 Sub（hi/lo 向量在 sumBuf [0..V_LENGTH) 和 [V_LENGTH..2*V_LENGTH)）
+__aicore__ inline void CentralizeSubBlockChunk(LocalTensor<T>& input, LocalTensor<T>& output,
+                                               LocalTensor<float>& meanVec, int64_t valid)
+{
+    __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
+    __local_mem__ T* outputAddr = (__local_mem__ T*)output.GetPhyAddr();
+    __local_mem__ float* meanAddr = (__local_mem__ float*)meanVec.GetPhyAddr();
+    const uint16_t loops = static_cast<uint16_t>((valid + V_LENGTH - 1) / V_LENGTH);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> xReg;
+        RegTensor<float> hiReg;
+        RegTensor<float> loReg;
+        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+        LoadRegForDtype<float>(meanAddr, hiReg, pregFull, 0);
+        LoadRegForDtype<float>(meanAddr, loReg, pregFull, V_LENGTH);
+        for (uint16_t loop = 0; loop < loops; ++loop) {
+            const uint32_t offset = static_cast<uint32_t>(loop) * V_LENGTH;
+            const uint32_t remaining = static_cast<uint32_t>(valid) - offset;
+            uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
+            MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
+            LoadRegForDtype<T>(inputAddr, xReg, pregLoop, offset);
+            Sub(xReg, xReg, hiReg, pregLoop);
+            Sub(xReg, xReg, loReg, pregLoop);
+            StoreRegForDtype<T>(outputAddr, xReg, pregLoop, offset);
+        }
+    }
 }
 
 __aicore__ inline int64_t PlaneMeanFloatOffset(int64_t o, int64_t rowStride, int64_t outer, int64_t inner,
@@ -695,8 +808,9 @@ __aicore__ inline void ProcessLargePlane(uint32_t core, uint32_t cores)
     const int64_t rowsPerCore = (rc + coresPerRow - 1) / coresPerRow;
     const int64_t nCores = static_cast<int64_t>(cores);
 
-    // ---- 阶段 1：partial 行批归约（task = (outer, localCore)）----
+    // ---- 阶段 1：partial 归约（task = (outer, localCore)）----
     const int64_t planeTasks = outer * coresPerRow;
+    const bool subBlock = PlaneSubBlock(inner);
     for (int64_t task = static_cast<int64_t>(core); task < planeTasks; task += nCores) {
         const int64_t o = task / coresPerRow;
         const int64_t localCore = task - o * coresPerRow;
@@ -707,10 +821,21 @@ __aicore__ inline void ProcessLargePlane(uint32_t core, uint32_t cores)
         }
         LocalTensor<float> sum = sumBuf_.Get<float>();
         const int64_t corrOffset = rowStride;
+        const int64_t planeBase = o * rc * inner;
+        if (subBlock) {
+            // 子块域：flat 连续块 + pattern 列分离（pattern 与行批互斥使用 sumBuf）
+            LargeCompensatedSum accs[16];
+            ReduceSubBlockSlice(planeBase, begin, end, inner, accs);
+            for (int64_t i = 0; i < inner; ++i) {
+                sum.SetValue(i, accs[i].sum);
+                sum.SetValue(corrOffset + i, accs[i].correction);
+            }
+            StorePlanePartials(o, localCore, sum, corrOffset, inner, coresPerRow);
+            continue;
+        }
         ZeroSumTileAt(sum, 0, inner);
         ZeroSumTileAt(sum, corrOffset, inner);
         PipeBarrier<PIPE_V>();
-        const int64_t planeBase = o * rc * inner;
         uint16_t slot = 0;
         for (int64_t rOff = begin; rOff < end; rOff += rowsPerBatch) {
             const int64_t rows = Min(rowsPerBatch, end - rOff);
@@ -733,11 +858,13 @@ __aicore__ inline void ProcessLargePlane(uint32_t core, uint32_t cores)
     }
     SyncAll();
 
-    // ---- 阶段 3：行批输出（task = (outer, rowChunk)，均值按 outer 缓存）----
-    const int64_t chunksPerPlane = (rc + rowsPerBatch - 1) / rowsPerBatch;
-    const int64_t outTasks = outer * chunksPerPlane;
+    // ---- 阶段 3：输出（task = (outer, rowChunk)，均值按 outer 缓存）----
+    const int64_t outChunkElems = subBlock ? bufferElements : rowsPerBatch;
+    const int64_t outTotal = subBlock ? rc * inner : rc;
+    const int64_t chunksPerPlane = (outTotal + outChunkElems - 1) / outChunkElems;
     LocalTensor<float> meanTensor;
     int64_t cachedO = -1;
+    const int64_t outTasks = outer * chunksPerPlane;
     for (int64_t task = static_cast<int64_t>(core); task < outTasks; task += nCores) {
         const int64_t o = task / chunksPerPlane;
         const int64_t chunk = task - o * chunksPerPlane;
@@ -753,18 +880,38 @@ __aicore__ inline void ProcessLargePlane(uint32_t core, uint32_t cores)
             inQueue_.EnQue(meanTensor);
             meanTensor = inQueue_.DeQue<float>();
             cachedO = o;
+            if (subBlock) {
+                // 标量读 meanTensor 前补 MTE2→S 同步（队列只保证 VEC 可见）
+                SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+                WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+                LocalTensor<float> sum = sumBuf_.Get<float>();
+                BuildSubBlockMeanVec(sum, meanTensor, inner, rowStride);
+            }
         }
-        const int64_t chunkBegin = chunk * rowsPerBatch;
+        const int64_t chunkBegin = chunk * outChunkElems;
+        const int64_t planeBase = o * rc * inner;
+        if (subBlock) {
+            const int64_t valid = Min(outChunkElems, rc * inner - chunkBegin);
+            CopyInContiguous(planeBase + chunkBegin, valid);
+            LocalTensor<T> input = inQueue_.DeQue<T>();
+            LocalTensor<T> output = outQueue_.AllocTensor<T>();
+            LocalTensor<float> sum = sumBuf_.Get<float>();
+            CentralizeSubBlockChunk(input, output, sum, valid);
+            PipeBarrier<PIPE_V>();
+            outQueue_.EnQue(output);
+            inQueue_.FreeTensor(input);
+            CopyOutContiguous(planeBase + chunkBegin, valid);
+            continue;
+        }
         const int64_t rows = Min(rowsPerBatch, rc - chunkBegin);
-        const int64_t planeBase = o * rc * inner + chunkBegin * inner;
-        CopyInRowsPadded(planeBase, rows, inner, rowStride);
+        CopyInRowsPadded(planeBase + chunkBegin * inner, rows, inner, rowStride);
         LocalTensor<T> input = inQueue_.DeQue<T>();
         LocalTensor<T> output = outQueue_.AllocTensor<T>();
         CentralizeContiguousRows(input, output, meanTensor, 0, rowStride, rows, inner, rowStride);
         PipeBarrier<PIPE_V>();
         outQueue_.EnQue(output);
         inQueue_.FreeTensor(input);
-        CopyOutRowsPadded(planeBase, rows, inner, rowStride);
+        CopyOutRowsPadded(planeBase + chunkBegin * inner, rows, inner, rowStride);
     }
     if (cachedO >= 0) {
         inQueue_.FreeTensor(meanTensor);

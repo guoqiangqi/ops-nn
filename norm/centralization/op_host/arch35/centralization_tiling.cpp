@@ -1188,7 +1188,9 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
                                       (tiling->largePath == 0 ||
                                        contiguousTaskCount >= std::max<int64_t>(1, coreNum / 2) || largeRowParallel) &&
                                       (contiguousFits || lcsiFits);
-    const bool useIrregularVector = !trailing && tiling->contiguousGeneric == 0 && tiling->largePath == 0 &&
+    // 多段大归约（largePath=1）也走 irregular：Phase 2 行批化后优于 7020 逐元素
+    // 标量 gather（缺点是 reduce 不分片，任务数少 × rc 巨大时欠并行，留待 Plane v2）
+    const bool useIrregularVector = !trailing && tiling->contiguousGeneric == 0 &&
                                     ((tiling->irregularVectorInnerCount > 1 && tiling->irregularVectorTaskCount > 0) ||
                                      tiling->irregularReduceSuffixElements > 1) &&
                                     irregularFits;
