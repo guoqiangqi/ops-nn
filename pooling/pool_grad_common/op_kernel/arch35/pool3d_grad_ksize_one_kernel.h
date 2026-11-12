@@ -44,7 +44,8 @@ private:
     __aicore__ inline void CopyOutIdentity(int64_t gmOffset, uint32_t elems);
 
     __aicore__ inline void BuildYRow(int64_t gradGmOffset, bool isStrided);
-    __aicore__ inline void ScatterGradRow(__ubuf__ T* yRowAddr, __ubuf__ T* gradRowAddr);
+    __simd_vf__ inline void ScatterGradRow(__ubuf__ T* yRowAddr, __ubuf__ T* gradRowAddr, uint16_t wOut, uint16_t sW,
+                                           uint16_t vlT1);
     __aicore__ inline void ProcessIdentity();
     __aicore__ inline void ProcessStrided();
 
@@ -148,37 +149,31 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::ProcessIdentity()
 }
 
 template <typename T>
-__aicore__ inline void Pool3DGradKsizeOne<T>::ScatterGradRow(__ubuf__ T* yRowAddr, __ubuf__ T* gradRowAddr)
+__simd_vf__ inline void Pool3DGradKsizeOne<T>::ScatterGradRow(__ubuf__ T* yRowAddr, __ubuf__ T* gradRowAddr,
+                                                              uint16_t wOut, uint16_t sW, uint16_t vlT1)
 {
     using IdxT = typename std::conditional<sizeof(T) == 2, uint16_t, uint32_t>::type;
     using RegIdxT = typename std::conditional<sizeof(T) == 2, int16_t, int32_t>::type;
 
-    uint16_t vlT1 = platform::GetVRegSize() / sizeof(T);
-    int64_t wOut = tilingData_.wOut;
-    int64_t sW = tilingData_.sW;
+    Reg::RegTensor<IdxT> indexReg;
+    Reg::RegTensor<T> gradReg;
+    Reg::MaskReg maskAll = Reg::CreateMask<RegIdxT, Reg::MaskPattern::ALL>();
+    // 生成确定性目标索引 [0, sW, 2*sW, ...]
+    Reg::Arange((Reg::RegTensor<RegIdxT>&)indexReg, 0);
+    Reg::Muls((Reg::RegTensor<RegIdxT>&)indexReg, (Reg::RegTensor<RegIdxT>&)indexReg, static_cast<RegIdxT>(sW),
+              maskAll);
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<IdxT> indexReg;
-        Reg::RegTensor<T> gradReg;
-        Reg::MaskReg maskAll = Reg::CreateMask<RegIdxT, Reg::MaskPattern::ALL>();
-        // 生成确定性目标索引 [0, sW, 2*sW, ...]
-        Reg::Arange((Reg::RegTensor<RegIdxT>&)indexReg, 0);
-        Reg::Muls((Reg::RegTensor<RegIdxT>&)indexReg, (Reg::RegTensor<RegIdxT>&)indexReg, static_cast<RegIdxT>(sW),
-                  maskAll);
-
-        uint16_t loopW = static_cast<uint16_t>(wOut / vlT1);
-        uint16_t tailW = static_cast<uint16_t>(wOut - static_cast<int64_t>(loopW) * vlT1);
-        for (uint16_t i = 0; i < loopW; ++i) {
-            Reg::LoadAlign<T>(gradReg, gradRowAddr + i * vlT1);
-            Reg::Scatter(yRowAddr + i * vlT1 * sW, gradReg, indexReg, maskAll);
-        }
-        if (tailW > 0) {
-            uint32_t tailCount = tailW;
-            Reg::MaskReg tailMask = Reg::UpdateMask<RegIdxT>(tailCount);
-            Reg::LoadAlign<T>(gradReg, gradRowAddr + loopW * vlT1);
-            Reg::Scatter(yRowAddr + loopW * vlT1 * sW, gradReg, indexReg, tailMask);
-        }
+    uint16_t loopW = wOut / vlT1;
+    uint16_t tailW = wOut - loopW * vlT1;
+    for (uint16_t i = 0; i < loopW; ++i) {
+        Reg::LoadAlign<T>(gradReg, gradRowAddr + i * vlT1);
+        Reg::Scatter(yRowAddr + i * vlT1 * sW, gradReg, indexReg, maskAll);
+    }
+    if (tailW > 0) {
+        uint32_t tailCount = tailW;
+        Reg::MaskReg tailMask = Reg::UpdateMask<RegIdxT>(tailCount);
+        Reg::LoadAlign<T>(gradReg, gradRowAddr + loopW * vlT1);
+        Reg::Scatter(yRowAddr + loopW * vlT1 * sW, gradReg, indexReg, tailMask);
     }
 }
 
@@ -204,7 +199,9 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildYRow(int64_t gradGmOffset, bo
 
         __ubuf__ T* yRowAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
         __ubuf__ T* gradRowAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
-        ScatterGradRow(yRowAddr, gradRowAddr);
+        ScatterGradRow(yRowAddr, gradRowAddr, static_cast<uint16_t>(tilingData_.wOut),
+                       static_cast<uint16_t>(tilingData_.sW),
+                       static_cast<uint16_t>(platform::GetVRegSize() / sizeof(T)));
         inQue_.FreeTensor(gradLocal);
     }
     outQue_.EnQue(yLocal);
