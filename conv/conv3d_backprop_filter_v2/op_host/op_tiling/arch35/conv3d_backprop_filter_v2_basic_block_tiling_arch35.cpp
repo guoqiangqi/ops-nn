@@ -46,6 +46,8 @@ constexpr int32_t GROUPS_INDEX = 3;
 constexpr int32_t ENABLE_HF32_INDEX = 5;
 constexpr uint64_t AIV_AIC_RATIO_1 = 1;
 constexpr uint64_t AIV_AIC_RATIO_2 = 2;
+constexpr uint32_t STREAM_K = 1;
+constexpr uint32_t MN_STREAM_K = 2;
 } // namespace
 
 namespace Ops {
@@ -1352,8 +1354,8 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
        << " cl0Pbuffer: " << tiling.cl0Pbuffer << " al1Pbuffer: " << tiling.al1Pbuffer
        << " bl1Pbuffer: " << tiling.bl1Pbuffer << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK
        << " baseN: " << tiling.baseN << " m0: " << tiling.m0 << " k0: " << tiling.k0 << " n0: " << tiling.n0
-       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb
-       << " stepKaStreamk: " << tiling.stepKaStreamk << " stepKbStreamk: " << tiling.stepKbStreamk << " iterateOrder: " << tiling.iterateOrder
+       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb << " stepKaStreamk: " << tiling.stepKaStreamk
+       << " stepKbStreamk: " << tiling.stepKbStreamk << " iterateOrder: " << tiling.iterateOrder
        << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << tiling.hf32Flag
        << " singleCoreDk: " << tiling.singleCoreDk << " singleCoreGroup: " << tiling.singleCoreGroup
        << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo

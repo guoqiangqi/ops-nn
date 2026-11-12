@@ -340,17 +340,17 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByHWout()
         uint32_t originStepKa = blockTiling_.stepKa;
         uint32_t originStepKb = blockTiling_.stepKb;
         // [STEPK-DECOUPLE] tail round uses its own stepKa/stepKb (stepKaStreamk/stepKbStreamk)
-    // main round keeps original stepKa/stepKb untouched
-    blockTiling_.streamkType = STREAMK_HWOUT;
+        // main round keeps original stepKa/stepKb untouched
+        blockTiling_.streamkType = STREAMK_HWOUT;
         blockTiling_.singleCoreK = singleShapeK;
         blockTiling_.coreStreamK = streamkHWoutDim;
         uint64_t blockBaseK = std::min(static_cast<uint64_t>(blockTiling_.blockBaseK), blockTiling_.singleCoreK);
         blockBaseK = Ops::Base::CeilAlign(blockBaseK, static_cast<uint64_t>(BLOCK_CUBE));
         blockTiling_.blockBaseK = blockBaseK;
         blockTiling_.stepKaStreamk = std::min(blockTiling_.stepKa,
-                                               static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+                                              static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
         blockTiling_.stepKbStreamk = std::min(blockTiling_.stepKb,
-                                               static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+                                              static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
 
         // L1 check for tail round: temporarily swap in streamk stepK for IsCurBlockL1Invalid
         uint32_t savedStepKa = blockTiling_.stepKa;
