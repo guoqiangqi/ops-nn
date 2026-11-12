@@ -20,6 +20,8 @@
 #include <map>
 #include <string>
 
+#include "log/log.h"
+
 namespace fe {
 
 // pass 阶段类型，枚举值必须与 GE 的 fe::GraphFusionPassType 一致
@@ -72,7 +74,7 @@ public:
 
 } // namespace fe
 
-// 弱符号：查询 ge_compiler 版本；环境里没有该函数时值为 nullptr，不报错
+// 弱符号：查询 ge-compiler 版本；环境里没有该函数时值为 nullptr，不报错
 extern "C" {
 __attribute__((weak)) int32_t aclsysGetVersionNum(char* pkgName, int32_t* versionNum);
 }
@@ -80,14 +82,30 @@ __attribute__((weak)) int32_t aclsysGetVersionNum(char* pkgName, int32_t* versio
 namespace fe {
 
 constexpr int32_t kStubGeCompilerVersion900 = 90000000;
+// ACL_SUCCESS 的值（0）；桩头不引 acl 头文件，避免与本文件的弱符号声明在同一编译单元冲突
+constexpr int32_t kStubAclSuccess = 0;
+constexpr char kStubLogModule[] = "fe_fusion_pass_stub";
 
+// 仅查询并判定一次（静态缓存），避免 46 条 STUB_REG_PASS 重复查询与重复打日志
 inline bool StubIsGeCompilerVersionSatisfied()
 {
-    int32_t version = 0;
-    if (aclsysGetVersionNum != nullptr) {
-        aclsysGetVersionNum(const_cast<char*>("ge_compiler"), &version);
-    }
-    return version >= kStubGeCompilerVersion900;
+    static const bool satisfied = []() {
+        if (aclsysGetVersionNum == nullptr) {
+            // 运行环境未提供该接口（弱符号未解析）：按不满足处理，不登记、不报错
+            return false;
+        }
+        int32_t version = 0;
+        if (aclsysGetVersionNum(const_cast<char*>("ge-compiler"), &version) != kStubAclSuccess) {
+            OPS_LOG_W(kStubLogModule, "Failed to get ge-compiler version, skip stub registration.");
+            return false;
+        }
+        if (version < kStubGeCompilerVersion900) {
+            OPS_LOG_D(kStubLogModule, "The version of ge-compiler is %d, skip stub registration.", version);
+            return false;
+        }
+        return true;
+    }();
+    return satisfied;
 }
 
 } // namespace fe
