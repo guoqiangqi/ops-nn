@@ -226,6 +226,29 @@ class MaxPoolV3GradKernelSpec:
         name = str(kwargs.get("testcase_name", ""))
         if name.startswith("general_") and name.endswith("_neginf"):
             orig_input.fill(-np.inf)
+        if name.startswith("general_dtype_") and orig_input.dtype.kind in "iu":
+            info = np.iinfo(orig_input.dtype)
+            if name.endswith("_extrema"):
+                values = [info.min, info.min + 1, 0, 1, info.max - 1, info.max]
+                if info.min < 0:
+                    values.append(-1)
+                # Keep integer extrema as integers, including int64 beyond 2**53.
+                values = np.asarray(values, dtype=orig_input.dtype)
+                orig_input.flat[:] = np.resize(values, orig_input.size)
+                grad.flat[:] = np.resize(values[::-1], grad.size)
+            elif name.endswith("_ordering"):
+                base = 2**53 if orig_input.dtype == np.dtype("int64") else info.max - 4
+                # Put the larger adjacent integer AFTER the smaller one in
+                # every 2x2 window, independently of layout/channel strides.
+                # Flattened repetition can accidentally put it first in NHWC.
+                layout = str(_attr(kwargs, "data_format", "NCHW")).upper()
+                width_axis = 3 if layout == "NCHW" else 2
+                pattern_shape = [1] * orig_input.ndim
+                pattern_shape[width_axis] = orig_input.shape[width_axis]
+                pattern = np.arange(orig_input.shape[width_axis]) % 2
+                values = np.asarray(base + pattern, dtype=orig_input.dtype)
+                orig_input[...] = values.reshape(pattern_shape)
+                grad.fill(1)
         return orig_input, orig_output, grad
 
     @staticmethod

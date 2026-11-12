@@ -60,8 +60,8 @@ old-range pass reports are not evidence for these updated inputs.
 
 ## Generalization ST cases
 
-`ttk_kernel_max_pool_v3_grad_generalization.csv` contains 395 kernel ST cases
-(348 existing plus 47 fixed coverage cases).
+`ttk_kernel_max_pool_v3_grad_generalization.csv` contains 987 kernel ST cases
+(395 existing branch cases plus 592 additions for all nine declared dtypes).
 They cover channel alignment and tails, kernel areas around 128, overlap-batch
 limits, asymmetric padding, retained partial ceil windows, ties, NaN/Inf,
 signed zero, and integer fallback paths. The randomized cases use shape seed
@@ -123,3 +123,115 @@ cases satisfied the path conditions in `remark`; H/W streaming and compensated
 gather were each exercised with both range-check template choices. The 47 new
 cases also passed independent NumPy / native PyTorch CPU / NPU comparisons.
 These counts and path checks come from CSV executions, not host UT coverage.
+
+
+## All-dtype extension (2026-11-12)
+
+The four tensor parameters in `op_host/max_pool_v3_grad_def.cpp` share nine
+supported dtypes. All input/output tensors use the same declared dtype.
+The extension preserves the previous 395 cases and adds 64 common cases per
+dtype, plus 16 float16/bfloat16 buffer and whole-window branch targets.
+
+| Dtype | Total cases | Added cases |
+| --- | ---: | ---: |
+| float32 | 201 | 64 |
+| float16 | 198 | 72 |
+| bfloat16 | 198 | 72 |
+| int8 | 65 | 64 |
+| uint8 | 65 | 64 |
+| int16 | 65 | 64 |
+| uint16 | 65 | 64 |
+| int32 | 65 | 64 |
+| int64 | 65 | 64 |
+| Total | 987 | 592 |
+
+Each dtype has the same fixed boundaries and seeded random shapes in both
+NCHW and NHWC. These include SAME/VALID/CALCULATED, asymmetric pads, retained
+partial ceil windows, dropped trailing ceil windows, VALID ignoring ceil,
+stride gaps, ties, global pooling, kernel areas 127/128/129, overlap products
+255/256, and empty N/C/H/W/grad. Integer identity cases inject exact input and
+gradient dtype extrema; ordering cases use adjacent integers (above 2**53 for
+int64). The injection hook retains integer arithmetic throughout. Ordinary
+integer ranges stay inside the dtype; unsigned data never requests negatives.
+The integer comparisons include destination dtype wrapping after accumulation.
+
+Integer dtypes intentionally reject NHWC SIMD and use SIMT. Each integer dtype
+must hit keys 258/274 (NCHW/NHWC int32 indices) and keys 2/18 (int64 indices).
+The int64-index targets have N=0 and a 65536*65536 spatial plane: they verify
+host selection and device early return without allocating a huge tensor.
+They do not establish coverage of nonempty uint64 index loops. Host UT remains
+the check for invalid-input rejection and allocation-size overflow branches.
+The floating dtypes additionally retain gather/chunk, H/W streaming with range
+checks, full/tail, range-check template choices, and host C/W buffer search cases.
+For float16/bfloat16, double-buffered forward window bytes equal float32 output
+bytes after channel alignment. When a whole output tile fits, its valid forward
+window also fits; no-check H/W streaming splits are therefore unreachable.
+Their no-check big-kernel cases check the reachable whole-window branch.
+Float32 has independent no-check H/W streaming cases. Float32-only
+backward packing/compensation branches are checked on float32; half/bfloat16
+use their supported SingleLineProcessVF branch.
+
+Regenerate additions reproducibly from the existing branch cases:
+
+```bash
+python pooling/max_pool_v3_grad/tests/st/arch35/extend_dtype_cases.py --seed 20261112
+```
+
+`three_way.py` independently checks NPU, NumPy and native PyTorch CPU outputs
+on the same inputs. All three pairs are compared. Integers require exact
+matches; floating results use per-element accumulation/rounding bounds and
+matching NaN locations/infinity signs. The original golden is also checked on
+small inputs. The plugin writes one JSON per case to `MAX_POOL_REVIEW_RESULTS`.
+This is independent CPU three-way accuracy validation, without a remote XPU
+service. The old `golden.py` TensorFlow provider shares its NumPy algorithm.
+
+Reproduce on a machine with TTK, TensorFlow, NumPy and CPU PyTorch installed.
+Set `OPS_NN_ROOT`, source the desired CANN environment and the private operator
+package's `bin/set_env.bash`, and run from the TTK checkout root (required for
+its compiler output/cache paths):
+
+```bash
+export TORCH_DEVICE_BACKEND_AUTOLOAD=0
+export MAX_POOL_REVIEW_RESULTS="$OPS_NN_ROOT/validation/max_pool_v3_grad/dtype_20261112/pairs"
+python -m ttk kernel \
+  -i "$OPS_NN_ROOT/pooling/max_pool_v3_grad/tests/st/arch35/ttk_kernel_max_pool_v3_grad_generalization.csv" \
+  --plugin "$OPS_NN_ROOT/pooling/max_pool_v3_grad/tests/st/arch35/three_way.py" \
+  --expect-impl-source custom=maxpool_review_nn \
+  -b -d false --devices 5,7 --pc 2 --run 1 --warmup false --seed 20261112 \
+  --task-prof false \
+  -o "$OPS_NN_ROOT/validation/max_pool_v3_grad/dtype_20261112/full.csv"
+python "$OPS_NN_ROOT/pooling/max_pool_v3_grad/tests/st/arch35/audit_three_way.py" \
+  --results "$OPS_NN_ROOT/validation/max_pool_v3_grad/dtype_20261112/full.csv" \
+  --pairs "$MAX_POOL_REVIEW_RESULTS" \
+  --output "$OPS_NN_ROOT/validation/max_pool_v3_grad/dtype_20261112/audit.json"
+```
+
+`audit_three_way.py` requires every formal CSV case to execute, exact agreement
+of recorded input fields, passing NPU/memory/accuracy statuses, all independent
+pair records, and actual tiling keys/path guards. It also requires a per-dtype
+path matrix, rather than deriving coverage from testcase names. The path
+witnesses come from runtime tiling and kernel source conditions; they are not
+instrumented device line-coverage measurements.
+
+
+The final 2026-11-12 run and targeted reruns passed **987/987** unique cases on
+Ascend950PR devices 5/7 with input seed 20261112. All three pair mismatch counts
+are zero across 92,535,077 output elements. Every fixed path guard and the
+per-dtype path matrix passed against real returned binary tiling. The selected
+private package kernel sources match the current operator sources byte for
+byte; its tiling library hash and Python/reference versions are recorded in
+[dtype_validation_summary.json](dtype_validation_summary.json).
+
+The first full attempt recorded one `ACL_ERROR_RT_VECTOR_CORE_TIMEOUT` on
+device 5 for `general_random_20261110_141`, with no numerical output. An isolated
+retry on device 7 passed; a subsequent serial run with three kernel executions
+also passed, together with the case that had waited for the device lock. The
+cause of the first timeout is not established. Initial failure logs remain in
+`validation/max_pool_v3_grad/dtype_20261112/full.log`.
+
+The final results combine the full run, 28 targeted checks of finalized dtype
+cases, and the serial repeats. `final.csv`, `merged_pairs/`, `audit.json`, and
+`aggregation_manifest.json` under that validation directory preserve the exact
+final-case records, independent comparisons, path witnesses, and source run for
+each row. The raw first full CSV is retained separately and must not be treated
+as the final CSV after the half-precision path-target adjustments.
