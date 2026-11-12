@@ -27,6 +27,7 @@ constexpr static int32_t FP16_BYTE = 2;
 constexpr static int64_t BUFFER_NUM = 1;
 constexpr static int64_t REDUCE_EMPTY_CASE_ALLOWED_R = 0;
 constexpr static int64_t SINGLE_AIV_CORE_THREFOLD_BYTES = 32L * 1024L;
+constexpr static int64_t OUTPUT_NUM = 2; // 空 tensor 模板 kernel 为 mean/variance 各分配一个 buffer, 单循环元素数须减半
 
 void InstanceNormReduceEmptyTiling::Reset(gert::TilingContext* context)
 {
@@ -55,7 +56,7 @@ ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
 
     int64_t elemSize = FP32_BYTE;
     int64_t perLoopMaxIndicesElements = (static_cast<int64_t>(aicoreParams_.ubSize)) / static_cast<int64_t>(elemSize) /
-                                        BUFFER_NUM;
+                                        OUTPUT_NUM;
 
     if (meanDataType == ge::DT_FLOAT16 || meanDataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
