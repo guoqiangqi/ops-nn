@@ -1,0 +1,71 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#ifndef UNION_SPARSE_GEN_CONTRACT_H
+#define UNION_SPARSE_GEN_CONTRACT_H
+#include <algorithm>
+#include <cstddef>
+#include <initializer_list>
+#include <cstdint>
+#include <limits>
+
+namespace UnionSparseGenContract {
+// The first seven GE attrs are internal geometry and the original block attrs.
+constexpr size_t kMaskType = 3, kMaxQ = 7, kMaxKv = 8, kLayout = 9, kSorted = 10, kResidual = 11;
+enum class MaskType : int64_t { Causal = 1 };
+inline bool SupportsMask(int64_t type) { return type == static_cast<int64_t>(MaskType::Causal); }
+inline bool SupportsSpec(int64_t x, int64_t y, int64_t w, int64_t mask, int64_t layout,
+                         bool sorted, int64_t residual)
+{
+    return x == 1 && y == 128 && w == 8 && SupportsMask(mask) && layout == 4 && sorted && residual == 0;
+}
+inline bool Attributes(int64_t layout) { return layout == 4; }
+// A negative descriptor size denotes an absent optional input. Values stay on Device.
+inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t& batch)
+{
+    if (totalQ < 0) {
+        return false;
+    }
+    if (cuQSize >= 0) {
+        if (cuQSize < 1 || cuQSize > std::numeric_limits<int64_t>::max() / 4) {
+            return false;
+        }
+        batch = cuQSize - 1;
+        return true;
+    }
+    if (usedQSize < 0 || usedQSize > std::numeric_limits<int64_t>::max() / 4 - 1) {
+        return false;
+    }
+    batch = usedQSize;
+    return batch == 0 ? totalQ == 0 : totalQ % batch == 0;
+}
+inline bool Capacity(int64_t k, int64_t width, int64_t logical, int64_t residual, int64_t& capacity)
+{
+    if (k <= 0 || width != 8 || logical <= 0 ||
+        logical > std::numeric_limits<int32_t>::max() || residual != 0 ||
+        k > std::numeric_limits<int64_t>::max() / width - residual) {
+        return false;
+    }
+    capacity = std::min(width * (k + residual), logical);
+    return true;
+}
+inline bool OutputFits(int64_t heads, int64_t groups, int64_t capacity, int64_t y)
+{
+    int64_t bytes = sizeof(int32_t);
+    for (int64_t factor : {heads, groups, capacity, y}) {
+        if (factor < 0 || (factor && bytes > std::numeric_limits<int64_t>::max() / factor)) {
+            return false;
+        }
+        bytes *= factor;
+    }
+    return true;
+}
+inline bool InputFits(int64_t heads, int64_t totalQ, int64_t topK) { return OutputFits(heads, totalQ, topK, 1); }
+} // namespace UnionSparseGenContract
+#endif
