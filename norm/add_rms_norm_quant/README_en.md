@@ -128,8 +128,8 @@ English | [简体中文](./README.md)
     <tr>
       <td>axis</td>
       <td>Optional attribute</td>
-      <td><ul><li>Represents the element-wise axis to be quantized. Other axes are broadcast. The specified axis cannot exceed the number of dimensions of input x. Currently, only -1 is supported, and passing other values does not take effect.</li><li>The default value is -1.</li></ul></td>
-      <td>INT</td>
+      <td><ul><li>Reserved quantization axis attribute. It currently has no effect.</li><li>The default value is -1.</li></ul></td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>

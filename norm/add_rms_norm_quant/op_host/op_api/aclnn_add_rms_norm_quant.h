@@ -51,7 +51,7 @@ extern "C" {
  * @param [in] zeroPoints2Optional:
  * 公式中的输入`zero_points2`，可选参数，数据类型支持INT32、BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。在Ascend 950以外的产品上，本参数非空时scales2Optional必须非空。
- * @param [in] axis: int64 类型，指定要应用的量化轴，当前仅支持-1。
+ * @param [in] axis: Reserved quantization axis. It currently has no effect; passing -1 is recommended.
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
  * @param [in] divMode: bool 类型，用于指定静态量化计算的算法。当为False时，静态量化计算计算使用乘法，反之亦然。
  * @param [in] y1Out:
