@@ -152,7 +152,7 @@ void Conv2dBaseTiling::PrintASWTTilingInfo()
     OP_LOGD(context_->GetNodeType(), "%s AscendC: ASWT tilingdata: %s", paramInfo_.nodeType.c_str(), ss.str().c_str());
 }
 
-uint64_t Conv2dBaseTiling::ASWTDecisionMWindow(uint64_t mCuts)
+uint64_t Conv2dBaseTiling::ASWTDecisionMWindow(uint64_t mCuts) const
 {
     uint64_t mWindow = static_cast<uint64_t>(sqrt(static_cast<double>(opInfo_->aicoreNum)));
     while (opInfo_->aicoreNum % mWindow != 0) {

@@ -106,16 +106,17 @@ private:
                             std::vector<FWDimCandidate>& evaluated);
     static bool CompareMemoryBoundCandidate(const MemBoundCmpData& cur, const MemBoundCmpData& best);
 
-    std::vector<FWDimCandidate> CollectMemoryBoundCandidates(const std::vector<FWDimCandidate>& evaluated);
+    std::vector<FWDimCandidate> CollectMemoryBoundCandidates(const std::vector<FWDimCandidate>& evaluated) const;
 
     std::unordered_set<std::pair<uint32_t, uint32_t>, BBPairHash> BasicBlockGroupDimCandidates();
     std::unordered_set<std::pair<uint32_t, uint32_t>, BBPairHash> BasicBlockFWDimCandidates();
 
     int32_t BasicBlockSortFWDimScores(std::vector<FWDimCandidate>& evaluated);
-    int32_t SelectMemoryBoundFallback(const std::vector<FWDimCandidate>& evaluated);
+    int32_t SelectMemoryBoundFallback(const std::vector<FWDimCandidate>& evaluated) const;
     int32_t SelectCubeBoundBest(std::vector<FWDimCandidate>& evaluated);
     std::vector<uint64_t> CalcMDataSizes(size_t topK, std::vector<FWDimCandidate>& evaluated);
-    size_t PickBestByMDataSize(const std::vector<FWDimCandidate>& evaluated, const std::vector<uint64_t>& mDataSizes);
+    size_t PickBestByMDataSize(const std::vector<FWDimCandidate>& evaluated,
+                               const std::vector<uint64_t>& mDataSizes) const;
     void SetBasicBlockInfo(const FWDimCandidate& candidate);
 
     const BBCommonParams& params_;

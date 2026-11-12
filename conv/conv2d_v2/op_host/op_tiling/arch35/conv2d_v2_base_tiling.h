@@ -93,7 +93,7 @@ protected:
                         uint64_t mWindow);
     void SetAWSTTilingdata(vector<tailRegion>& tailRegions, uint64_t mWindow);
     void ASWTDecision();
-    uint64_t ASWTDecisionMWindow(uint64_t mCuts);
+    uint64_t ASWTDecisionMWindow(uint64_t mCuts) const;
     void FillMNFullLoadKPartialTiling(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling& tiling);
     bool IsMNFullLoadKPartia();
 
