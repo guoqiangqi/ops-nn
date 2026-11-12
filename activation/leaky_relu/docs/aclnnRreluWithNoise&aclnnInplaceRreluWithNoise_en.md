@@ -596,26 +596,26 @@ int main() {
 
   // 2. Construct the input and output. Custom construction is required based on the API.
   std::vector<int64_t> selfShape = {2, 2};
-  std::vector<int64_t> outShape = {2, 2};
+  std::vector<int64_t> yShape = {2, 2};
   std::vector<int64_t> noiseShape = {2, 2};
   void* selfDeviceAddr = nullptr;
-  void* outDeviceAddr = nullptr;
+  void* yDeviceAddr = nullptr;
   void* noiseDeviceAddr = nullptr;
   aclTensor* self = nullptr;
-  aclTensor* out = nullptr;
+  aclTensor* y = nullptr;
   aclTensor* noise = nullptr;
   aclScalar* lower = nullptr;
   aclScalar* upper = nullptr;
   std::vector<float> selfHostData = {1, 2, 3, 4};
-  std::vector<float> outHostData = {0, 0, 0, 0};
-  std::vector<float> noiseHostData = {4, 3, 2, 1};
+  std::vector<float> yHostData = {0, 0, 0, 0};
+  std::vector<float> noiseHostData = {0, 0, 0, 0};
   float lowerValue = 0.1f;
   float upperValue = 0.3f;
   // Create the self aclTensor.
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // Create the out aclTensor.
-  ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+  // Create the y aclTensor.
+  ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create noise aclTensor
   ret = CreateAclTensor(noiseHostData, noiseShape, &noiseDeviceAddr, aclDataType::ACL_FLOAT, &noise);
@@ -626,6 +626,7 @@ int main() {
   // Create upper aclScalar
   upper = aclCreateScalar(&upperValue, aclDataType::ACL_FLOAT);
   CHECK_RET(upper != nullptr, return ret);
+  // In training mode (training=true), the single kernel is used and both y/noise are written back; in inference mode (training=false), only y is written back and noise is not written back.
   bool training = false;
   int64_t seed = 0;
   int64_t offset = 0;
@@ -653,17 +654,28 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
   // 5. Obtain the output value and copy the result from device memory to host memory. Modify it based on the specific API definition.
-  auto size = GetShapeSize(outShape);
+  auto size = GetShapeSize(yShape);
   std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
+           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("y result[%ld] is: %f\n", i, resultData[i]);
+  }
+  std::vector<float> noiseResultData(size, 0);
+  // When training is false, noise is not written back, so printing is skipped; when training is true, noise is generated and written back by the operator.
+  if (training) {
+    ret = aclrtMemcpy(noiseResultData.data(), noiseResultData.size() * sizeof(noiseResultData[0]), noiseDeviceAddr,
+             size * sizeof(noiseResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy noise result from device to host failed. ERROR: %d\n", ret);
+         return ret);
+    for (int64_t i = 0; i < size; i++) {
+      LOG_PRINT("noise result[%ld] is: %f\n", i, noiseResultData[i]);
+    }
   }
 
-  // aclnnInplaceRreluWithNoise API call example
-  // step3. Call the first-phase API of aclnnInplaceRreluWithNoise.
+  // aclnnInplaceRreluWithNoise API call example (dual in-place: selfRef is always written back; noiseRef is written back only when training is true)
+  // 3. Call the first-phase API of aclnnInplaceRreluWithNoise
   ret = aclnnInplaceRreluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
                                                    &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRreluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -677,28 +689,39 @@ int main() {
   ret = aclnnInplaceRreluWithNoise(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRreluWithNoise failed. ERROR: %d\n", ret); return ret);
 
-  // step4. (Boilerplate) Wait for the task to complete.
+  // 4. (Boilerplate) Synchronize and wait for the task to complete
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // step5. Obtain the output value. Copy the result from device memory to host memory. Modify the code based on the specific API definition.
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+  // 5. Obtain the output value and copy the result from device memory to host memory. Modify it based on the specific API definition.
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), selfDeviceAddr,
+           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy selfRef result from device to host failed. ERROR: %d\n", ret);
+       return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("selfRef result[%ld] is: %f\n", i, resultData[i]);
+  }
+  // When training is false, noiseRef is not written back, so printing is skipped.
+  if (training) {
+    ret = aclrtMemcpy(noiseResultData.data(), noiseResultData.size() * sizeof(noiseResultData[0]), noiseDeviceAddr,
+             size * sizeof(noiseResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy noiseRef result from device to host failed. ERROR: %d\n", ret);
+         return ret);
+    for (int64_t i = 0; i < size; i++) {
+      LOG_PRINT("noiseRef result[%ld] is: %f\n", i, noiseResultData[i]);
+    }
   }
 
   // 6. Release aclTensor. Modify the code based on the specific API definition.
   aclDestroyTensor(self);
-  aclDestroyTensor(out);
+  aclDestroyTensor(y);
   aclDestroyTensor(noise);
   aclDestroyScalar(lower);
   aclDestroyScalar(upper);
 
   // 7. Release device resources. Modify the code based on the specific API definition parameters.
   aclrtFree(selfDeviceAddr);
-  aclrtFree(outDeviceAddr);
+  aclrtFree(yDeviceAddr);
   aclrtFree(noiseDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

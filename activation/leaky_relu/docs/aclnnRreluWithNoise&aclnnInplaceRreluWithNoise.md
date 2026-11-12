@@ -596,26 +596,26 @@ int main() {
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> selfShape = {2, 2};
-  std::vector<int64_t> outShape = {2, 2};
+  std::vector<int64_t> yShape = {2, 2};
   std::vector<int64_t> noiseShape = {2, 2};
   void* selfDeviceAddr = nullptr;
-  void* outDeviceAddr = nullptr;
+  void* yDeviceAddr = nullptr;
   void* noiseDeviceAddr = nullptr;
   aclTensor* self = nullptr;
-  aclTensor* out = nullptr;
+  aclTensor* y = nullptr;
   aclTensor* noise = nullptr;
   aclScalar* lower = nullptr;
   aclScalar* upper = nullptr;
   std::vector<float> selfHostData = {1, 2, 3, 4};
-  std::vector<float> outHostData = {0, 0, 0, 0};
-  std::vector<float> noiseHostData = {4, 3, 2, 1};
+  std::vector<float> yHostData = {0, 0, 0, 0};
+  std::vector<float> noiseHostData = {0, 0, 0, 0};
   float lowerValue = 0.1f;
   float upperValue = 0.3f;
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建out aclTensor
-  ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+  // 创建y aclTensor
+  ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建noise aclTensor
   ret = CreateAclTensor(noiseHostData, noiseShape, &noiseDeviceAddr, aclDataType::ACL_FLOAT, &noise);
@@ -626,6 +626,7 @@ int main() {
   // 创建upper aclScalar
   upper = aclCreateScalar(&upperValue, aclDataType::ACL_FLOAT);
   CHECK_RET(upper != nullptr, return ret);
+  // training=true 走训练模式单 kernel（y/noise 均写回）；training=false 走推理模式（仅写 y，noise 不写回）
   bool training = false;
   int64_t seed = 0;
   int64_t offset = 0;
@@ -653,17 +654,28 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  auto size = GetShapeSize(outShape);
+  auto size = GetShapeSize(yShape);
   std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
+           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("y result[%ld] is: %f\n", i, resultData[i]);
+  }
+  std::vector<float> noiseResultData(size, 0);
+  // training=false 时 noise 不会被写回，跳过打印；training=true 时 noise 由算子生成并写回
+  if (training) {
+    ret = aclrtMemcpy(noiseResultData.data(), noiseResultData.size() * sizeof(noiseResultData[0]), noiseDeviceAddr,
+             size * sizeof(noiseResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy noise result from device to host failed. ERROR: %d\n", ret);
+         return ret);
+    for (int64_t i = 0; i < size; i++) {
+      LOG_PRINT("noise result[%ld] is: %f\n", i, noiseResultData[i]);
+    }
   }
 
-  // aclnnInplaceRreluWithNoise接口调用示例
-  // step3.调用aclnnInplaceRreluWithNoise第一段接口
+  // aclnnInplaceRreluWithNoise接口调用示例（双原地：selfRef 总是写回，noiseRef 仅 training=true 时写回）
+  // 3. 调用aclnnInplaceRreluWithNoise第一段接口
   ret = aclnnInplaceRreluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
                                                    &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRreluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -677,28 +689,39 @@ int main() {
   ret = aclnnInplaceRreluWithNoise(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRreluWithNoise failed. ERROR: %d\n", ret); return ret);
 
-  // step4. （固定写法）同步等待任务执行结束
+  // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // step5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), selfDeviceAddr,
+           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy selfRef result from device to host failed. ERROR: %d\n", ret);
+       return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("selfRef result[%ld] is: %f\n", i, resultData[i]);
+  }
+  // training=false 时 noiseRef 不会被写回，跳过打印
+  if (training) {
+    ret = aclrtMemcpy(noiseResultData.data(), noiseResultData.size() * sizeof(noiseResultData[0]), noiseDeviceAddr,
+             size * sizeof(noiseResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy noiseRef result from device to host failed. ERROR: %d\n", ret);
+         return ret);
+    for (int64_t i = 0; i < size; i++) {
+      LOG_PRINT("noiseRef result[%ld] is: %f\n", i, noiseResultData[i]);
+    }
   }
 
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
-  aclDestroyTensor(out);
+  aclDestroyTensor(y);
   aclDestroyTensor(noise);
   aclDestroyScalar(lower);
   aclDestroyScalar(upper);
 
   // 7. 释放device资源，需要根据具体API的接口定义参数
   aclrtFree(selfDeviceAddr);
-  aclrtFree(outDeviceAddr);
+  aclrtFree(yDeviceAddr);
   aclrtFree(noiseDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
