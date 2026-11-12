@@ -110,6 +110,38 @@ def run_case(experts, rows_per_expert, k, n):
     assert cos > 0.99, f"E={experts} K={k} N={n}: cosine {cos:.6f} below 0.99"
 
 
+def check_invalid_expert_ids():
+    """Malformed tile IDs must use expert 0 without reading outside the bank."""
+    torch.manual_seed(7)
+    experts, k, n = 2, 768, 2560
+    align = torch.ops.ascend_ops_nn.macaq_w4a4_grouped_align(k)
+    # Include -1 first: it used to collide with the uninitialized-D sentinel.
+    ids = torch.tensor(
+        [-1, 1, experts, 0, -(1 << 31), (1 << 31) - 1], dtype=torch.int32
+    )
+    routes = ids.repeat_interleave(align)
+    safe_routes = routes.clone()
+    safe_routes[(safe_routes < 0) | (safe_routes >= experts)] = 0
+    m = routes.numel()
+    x = (torch.randn(m, k) * 0.05).to(torch.bfloat16).npu()
+    d = torch.rand(experts, k).add(0.5).to(torch.bfloat16).npu()
+    weights = (torch.randn(experts, n, k) * 0.05).to(torch.bfloat16)
+    packed, scales = [], []
+    for weight in weights:
+        nibble, scale, _ = pack_weights(weight)
+        packed.append(nibble)
+        scales.append(scale)
+    packed = torch.stack(packed).npu()
+    scales = torch.stack(scales).npu()
+    expected = torch.empty(m, n, dtype=torch.bfloat16).npu()
+    actual = torch.empty_like(expected)
+    op = torch.ops.ascend_ops_nn.macaq_w4a4_grouped_matmul
+    op(x, d, packed, scales, safe_routes.npu(), expected)
+    op(x, d, packed, scales, routes.npu(), actual)
+    torch.testing.assert_close(actual.cpu(), expected.cpu(), rtol=0, atol=0)
+    logging.info("macaq_w4a4_grouped_matmul invalid expert IDs PASSED")
+
+
 def check_input_contract():
     schema = torch.ops.ascend_ops_nn.macaq_w4a4_grouped_matmul.default._schema
     assert schema.arguments[-1].alias_info.is_write, "out must be declared mutable"
@@ -158,6 +190,7 @@ def check_input_contract():
 if __name__ == "__main__":
     check_butterfly_ordering()
     check_input_contract()
+    check_invalid_expert_ids()
     for k, n in ((2048, 4096), (4096, 4096), (768, 2560), (1280, 4096)):
         align = torch.ops.ascend_ops_nn.macaq_w4a4_grouped_align(k)
         logging.info("K=%d: expert runs must be padded to %d rows", k, align)

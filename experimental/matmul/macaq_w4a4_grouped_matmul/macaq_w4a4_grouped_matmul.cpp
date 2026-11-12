@@ -24,7 +24,7 @@
  */
 
 #include "experimental/matmul/common/macaq/macaq_op_includes.hpp"
-#include "experimental/matmul/common/macaq/macaq_shapes.hpp"
+#include "experimental/matmul/common/macaq/macaq_host_util.hpp"
 
 // Ascend 950 (A5, DAV_3510) only. See the dense op for why this gate is issued by CMakeLists.txt
 // instead of being written as an __NPU_ARCH__ test here: add_sources() compiles this TU three
@@ -40,34 +40,6 @@
 
 namespace ascend_ops {
 namespace MacaqW4a4GroupedMatmul {
-
-namespace {
-
-constexpr int64_t kScaleBlock = 32;
-constexpr int64_t PREFERRED_SLAB = 8192;
-
-// The row slab the two halves march over: whole output tiles, and a divisor of M, or the vector
-// and cube passes end up on different barrier counts -- which hangs rather than answering wrongly.
-int64_t PickSlabRows(int64_t m, int64_t tile)
-{
-    int64_t best = 0;
-    for (int64_t d = 1; d * d <= m; ++d) {
-        if (m % d != 0) {
-            continue;
-        }
-        for (int64_t cand : {d, m / d}) {
-            if (cand % tile != 0) {
-                continue;
-            }
-            if (best == 0 || std::llabs(cand - PREFERRED_SLAB) < std::llabs(best - PREFERRED_SLAB)) {
-                best = cand;
-            }
-        }
-    }
-    return best;
-}
-
-} // namespace
 
 // Rows each expert run must be padded up to, for this K. Exposed because a caller cannot compute
 // it: it is the LCM of two tilings that are both internal to the kernel.
@@ -116,29 +88,23 @@ int64_t MacaqW4a4GroupedMatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Te
     const int64_t k = x.size(1);
     const int64_t n = out.size(1);
     TORCH_CHECK(out.size(0) == m, "macaq_w4a4_grouped_matmul: out must have x's row count.");
-    TORCH_CHECK(k % kScaleBlock == 0, "macaq_w4a4_grouped_matmul: K must be a multiple of 32.");
+    TORCH_CHECK(k % MacaqCommon::kScaleBlock == 0, "macaq_w4a4_grouped_matmul: K must be a multiple of 32.");
     TORCH_CHECK(d.dim() == 2 && d.size(1) == k && d.scalar_type() == at::kBFloat16,
                 "macaq_w4a4_grouped_matmul: d must be bfloat16 of shape (E, K).");
     const int64_t experts = d.size(0);
     TORCH_CHECK(experts > 0, "macaq_w4a4_grouped_matmul: at least one expert is required.");
+    TORCH_CHECK(experts <= INT32_MAX, "macaq_w4a4_grouped_matmul: E must fit a positive int32.");
     TORCH_CHECK(
         bNibbles.dim() == 3 && bNibbles.size(0) == experts && bNibbles.size(1) == n && bNibbles.size(2) == k / 2,
         "macaq_w4a4_grouped_matmul: b_nibbles must hold E*N*K/2 packed fp4 bytes.");
-    TORCH_CHECK(
-        bScales.dim() == 3 && bScales.size(0) == experts && bScales.size(1) == n && bScales.size(2) == k / kScaleBlock,
-        "macaq_w4a4_grouped_matmul: b_scales must hold E*N*K/32 E8M0 bytes.");
+    TORCH_CHECK(bScales.dim() == 3 && bScales.size(0) == experts && bScales.size(1) == n &&
+                    bScales.size(2) == k / MacaqCommon::kScaleBlock,
+                "macaq_w4a4_grouped_matmul: b_scales must hold E*N*K/32 E8M0 bytes.");
     TORCH_CHECK(expertOfRow.scalar_type() == at::kInt && expertOfRow.numel() == m,
                 "macaq_w4a4_grouped_matmul: expert_of_row must be M int32 entries.");
 
-    bool shapeSupported = false;
-    for (unsigned i = 0; i < MacaqCommon::MACAQ_SHAPE_COUNT; ++i) {
-        if (MacaqCommon::MACAQ_SHAPES[i].k == k && MacaqCommon::MACAQ_SHAPES[i].n == n) {
-            shapeSupported = true;
-            break;
-        }
-    }
-    TORCH_CHECK(shapeSupported, "macaq_w4a4_grouped_matmul: no kernel is built for K=", k, " N=", n,
-                "; see common/macaq/macaq_shapes.hpp for the supported pairs.");
+    TORCH_CHECK(MacaqCommon::IsShapeSupported(k, n), "macaq_w4a4_grouped_matmul: no kernel is built for K=", k,
+                " N=", n, "; see common/macaq/macaq_shapes.hpp for the supported pairs.");
 
 #if MACAQ_W4A4_GROUPED_AVAILABLE
     const c10_npu::NPUGuard deviceGuard(x.device());
@@ -155,12 +121,12 @@ int64_t MacaqW4a4GroupedMatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Te
                 " is not a multiple of the expert-run "
                 "alignment ",
                 align, "; pad each expert's rows up to it.");
-    const int64_t slabRows = PickSlabRows(m, align);
+    const int64_t slabRows = MacaqCommon::PickSlabRows(m, align);
     TORCH_CHECK(slabRows > 0, "macaq_w4a4_grouped_matmul: no legal row slab divides M=", m);
 
     auto byteOpts = x.options().dtype(at::kByte);
     at::Tensor aNibbles = at::empty({m, k / 2}, byteOpts);
-    at::Tensor aScales = at::empty({m, k / kScaleBlock}, byteOpts);
+    at::Tensor aScales = at::empty({m, k / MacaqCommon::kScaleBlock}, byteOpts);
 
     const uint32_t blockDim = Entry::Blocks();
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
@@ -172,7 +138,8 @@ int64_t MacaqW4a4GroupedMatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Te
                           static_cast<uint8_t*>(bScales.data_ptr()), static_cast<uint8_t*>(out.data_ptr()),
                           static_cast<uint32_t>(m), static_cast<uint32_t>(k), static_cast<uint32_t>(n),
                           static_cast<uint32_t>(slabRows), static_cast<uint8_t*>(x.data_ptr()),
-                          static_cast<uint8_t*>(d.data_ptr()), static_cast<uint8_t*>(expertOfRow.data_ptr()), nullptr);
+                          static_cast<uint8_t*>(d.data_ptr()), static_cast<uint8_t*>(expertOfRow.data_ptr()), nullptr,
+                          static_cast<uint32_t>(experts));
         return 0;
     });
 #endif

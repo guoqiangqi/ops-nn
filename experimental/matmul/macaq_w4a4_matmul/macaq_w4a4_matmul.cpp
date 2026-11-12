@@ -27,7 +27,7 @@
  */
 
 #include "experimental/matmul/common/macaq/macaq_op_includes.hpp"
-#include "experimental/matmul/common/macaq/macaq_shapes.hpp"
+#include "experimental/matmul/common/macaq/macaq_host_util.hpp"
 
 // Ascend 950 (A5, DAV_3510) only, and CI builds the experimental package with no --soc, which
 // lands on dav-2201 -- so the kernel has to be absent, not merely unused, on any other target.
@@ -46,36 +46,6 @@
 
 namespace ascend_ops {
 namespace MacaqW4a4Matmul {
-
-namespace {
-
-// MXFP4 block size. Named apart from the kernel's own kScaleBlock, which is in scope here.
-constexpr int64_t kScaleBlock = 32;
-constexpr int64_t PREFERRED_SLAB = 8192;
-
-// The row slab the two halves march over. It must be whole output tiles and divide M, or the
-// vector and cube passes end up on different barrier counts -- which hangs rather than answering
-// wrongly. Mirrors plan_slab() in the reference implementation.
-int64_t PickSlabRows(int64_t m, int64_t tile)
-{
-    int64_t best = 0;
-    for (int64_t d = 1; d * d <= m; ++d) {
-        if (m % d != 0) {
-            continue;
-        }
-        for (int64_t cand : {d, m / d}) {
-            if (cand % tile != 0) {
-                continue;
-            }
-            if (best == 0 || std::llabs(cand - PREFERRED_SLAB) < std::llabs(best - PREFERRED_SLAB)) {
-                best = cand;
-            }
-        }
-    }
-    return best;
-}
-
-} // namespace
 
 int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& bNibbles, torch::Tensor& bScales,
                             torch::Tensor& out)
@@ -104,10 +74,10 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
     const int64_t k = x.size(1);
     const int64_t n = out.size(1);
     TORCH_CHECK(out.size(0) == m, "macaq_w4a4_matmul: out must have x's row count.");
-    TORCH_CHECK(k % kScaleBlock == 0, "macaq_w4a4_matmul: K must be a multiple of 32.");
+    TORCH_CHECK(k % MacaqCommon::kScaleBlock == 0, "macaq_w4a4_matmul: K must be a multiple of 32.");
     TORCH_CHECK(bNibbles.dim() == 2 && bNibbles.size(0) == n && bNibbles.size(1) == k / 2,
                 "macaq_w4a4_matmul: b_nibbles must hold N*K/2 packed fp4 bytes.");
-    TORCH_CHECK(bScales.dim() == 2 && bScales.size(0) == n && bScales.size(1) == k / kScaleBlock,
+    TORCH_CHECK(bScales.dim() == 2 && bScales.size(0) == n && bScales.size(1) == k / MacaqCommon::kScaleBlock,
                 "macaq_w4a4_matmul: b_scales must hold N*K/32 E8M0 bytes.");
     TORCH_CHECK(d.scalar_type() == at::kBFloat16 && d.dim() == 1 && d.numel() == k,
                 "macaq_w4a4_matmul: d must be bfloat16 with K entries.");
@@ -124,27 +94,20 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
     TORCH_CHECK(m > 0 && m % tile == 0 && m <= static_cast<int64_t>(Entry::MMax()),
                 "macaq_w4a4_matmul: M must be a non-zero multiple of ", tile, " and at most ", Entry::MMax(),
                 "; a single decode step cannot run here.");
-    const int64_t slabRows = PickSlabRows(m, tile);
+    const int64_t slabRows = MacaqCommon::PickSlabRows(m, tile);
     TORCH_CHECK(slabRows > 0, "macaq_w4a4_matmul: no legal row slab divides M=", m);
 
     // The quantized activations never leave the device; the vector pass writes them and the cube
     // pass reads them, so they are scratch rather than anything the caller sees.
     auto byteOpts = x.options().dtype(at::kByte);
     at::Tensor aNibbles = at::empty({m, k / 2}, byteOpts);
-    at::Tensor aScales = at::empty({m, k / kScaleBlock}, byteOpts);
+    at::Tensor aScales = at::empty({m, k / MacaqCommon::kScaleBlock}, byteOpts);
 
     // The shape check has to happen HERE, before the enqueue. RunOpApi hands the lambda to the
     // task queue and returns, so anything the lambda writes is not readable on this side of the
     // call -- reading a launched flag afterwards reports "no kernel built" for shapes that are
     // built and about to run fine. MACAQ_SHAPES is the same table the kernel folds over.
-    bool shapeSupported = false;
-    for (unsigned i = 0; i < MacaqCommon::MACAQ_SHAPE_COUNT; ++i) {
-        if (MacaqCommon::MACAQ_SHAPES[i].k == k && MacaqCommon::MACAQ_SHAPES[i].n == n) {
-            shapeSupported = true;
-            break;
-        }
-    }
-    TORCH_CHECK(shapeSupported, "macaq_w4a4_matmul: no kernel is built for K=", k, " N=", n,
+    TORCH_CHECK(MacaqCommon::IsShapeSupported(k, n), "macaq_w4a4_matmul: no kernel is built for K=", k, " N=", n,
                 "; see common/macaq/macaq_shapes.hpp for the supported pairs.");
 
     const uint32_t blockDim = Entry::Blocks(); // set at build time from the cube-core count

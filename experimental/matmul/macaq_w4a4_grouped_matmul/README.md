@@ -67,7 +67,9 @@ Ascend 数值约定；完整模型精度需要使用匹配的标定 checkpoint �
     pre-deinterleave 在融合 kernel 的 UB 中完成，无需额外的准备 kernel。
   - 输入 `b_nibbles`：`uint8`，`ND`，shape `[E, N, K/2]`。
   - 输入 `b_scales`：`uint8`，`ND`，shape `[E, N, K/32]`。
-  - 输入 `expert_of_row`：`int32`，`ND`，shape `[M]`，逐行的专家编号，在一个专家的行段内取值相同。
+  - 输入 `expert_of_row`：`int32`，`ND`，shape `[M]`，逐行的专家编号，在一个专家的行段内取值相同，必须满足 `0 <= expert_of_row[r] < E`。
+    内核在形成 D、权重和尺度的地址之前检查每个 tile 使用的专家编号；负数或 `>= E` 的编号统一回退到专家 0，避免设备越界访问。
+    该保护不代表输入路由有效，调用者仍需保证编号范围以及专家行段对齐。此检查不增加 kernel launch 或主机同步。
   - 输出 `out`：`bfloat16`，`ND`，shape `[M, N]`；由调用方预分配。
   - 返回值：状态码 `int`，固定为 0。
 

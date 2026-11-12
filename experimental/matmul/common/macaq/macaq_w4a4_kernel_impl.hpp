@@ -391,7 +391,7 @@ struct TileShape {
 template <typename Shape, bool kGrouped>
 AICORE void runMxfp4Matmul(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ void* b_gm, __gm__ void* b_scale_gm,
                            __gm__ void* out_gm, uint32_t m_total, uint32_t core_count, uint32_t slab_rows,
-                           __gm__ void* expert_gm)
+                           __gm__ void* expert_gm, uint32_t experts)
 {
     const uint32_t first_rows = FUSED_FIRST_SLAB(slab_rows, Shape::kK, kGrouped, Shape::kRows);
     using Fp4 = float4_e2m1x2_t;
@@ -551,7 +551,8 @@ AICORE void runMxfp4Matmul(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ vo
             uint64_t expert_fp4_off = 0u;
             uint64_t expert_scale_off = 0u;
             if constexpr (kGrouped) {
-                const uint64_t expert_id = (uint64_t)((__gm__ uint32_t*)expert_gm)[(uint64_t)mt * Shape::kRows];
+                const uint64_t expert_id = BoundedExpertId(((__gm__ uint32_t*)expert_gm)[(uint64_t)mt * Shape::kRows],
+                                                           experts);
                 const uint64_t expert_elems = expert_id * Shape::kN * Shape::kK;
                 expert_fp4_off = expert_elems >> SHIFT_FP4;
                 expert_scale_off = expert_elems >> SHIFT_SCALE_FACTOR;
@@ -742,22 +743,13 @@ inline uint32_t pickMTile(uint32_t m)
     return TILE_M_MIN;
 }
 
-inline uint32_t pickMRound(uint32_t m)
-{
-    if (m == 0u)
-        return TILE_M_MIN;
-    if (m <= TILE_M_MIN)
-        return TILE_M_MIN;
-    return ((m + TILE_M - 1u) / TILE_M) * TILE_M;
-}
-
 } // namespace
 
 template <unsigned kMMax, unsigned kK, unsigned kN, unsigned kBaseM, unsigned kBaseN, bool kGrouped = false>
 __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ void* b_gm,
                                   __gm__ void* b_scale_gm, __gm__ void* out_gm, uint32_t m_total, uint32_t core_count,
                                   uint32_t slab_rows, __gm__ void* x_in_gm, __gm__ void* d_gm, __gm__ void* expert_gm,
-                                  __gm__ void* row_src_gm)
+                                  __gm__ void* row_src_gm, uint32_t experts)
 {
     const uint32_t first_rows = FUSED_FIRST_SLAB(slab_rows, kK, kGrouped, kBaseM);
     // Both passes walk the same slabs and hit the same number of barriers. A
@@ -786,8 +778,8 @@ __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __
     (void)out_gm;
     (void)core_count;
 #else
-    runMxfp4Matmul<TileShape<kMMax, kK, kN, kBaseM, kBaseN>, kGrouped>(a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm,
-                                                                       m_total, core_count, slab_rows, expert_gm);
+    runMxfp4Matmul<TileShape<kMMax, kK, kN, kBaseM, kBaseN>, kGrouped>(
+        a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm, m_total, core_count, slab_rows, expert_gm, experts);
 #endif
     (void)x_in_gm;
     (void)d_gm;
@@ -885,7 +877,7 @@ __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __
             quant_tiles<kK, RowsFor<kK>::value, DEF_BUFFERS, DEF_PREFETCH, true, kGrouped>(
                 FUSED_GATHER_IN ? xin : xin + (uint64_t)r0 * kK * 2u * (FUSED_SWIGLU_IN ? 2u : 1u),
                 nib + (uint64_t)r0 * (kK / 2u), scl + (uint64_t)r0 * (kK / SCALE_FACTOR), rows, d_gm, vec_count, vec_id,
-                expert_gm, r0, row_src_gm);
+                expert_gm, r0, row_src_gm, experts);
         }
 #else
         (void)xin;
@@ -930,7 +922,7 @@ namespace {
 template <unsigned kK, unsigned kN, bool kGrouped = false, unsigned kGroupTile = kGroupedTileDefault>
 inline void launchFused(uint32_t blockDim, void* stream, uint8_t* a_gm, uint8_t* a_scale_gm, uint8_t* b_gm,
                         uint8_t* b_scale_gm, uint8_t* out_gm, uint32_t m, uint32_t k, uint32_t n, uint32_t slab_rows,
-                        uint8_t* x_gm, uint8_t* d_gm, uint8_t* expert_gm, uint8_t* row_src_gm)
+                        uint8_t* x_gm, uint8_t* d_gm, uint8_t* expert_gm, uint8_t* row_src_gm, uint32_t experts)
 {
     // The host must reject what has no instantiation: returning quietly hands
     // the caller an untouched output buffer back.
@@ -954,7 +946,7 @@ inline void launchFused(uint32_t blockDim, void* stream, uint8_t* a_gm, uint8_t*
     if constexpr (kGrouped) {
         // Without the map every tile would read expert 0 -- a plausible wrong answer
         // rather than a missing one, which is the worse failure.
-        if (expert_gm == nullptr)
+        if (expert_gm == nullptr || experts == 0u)
             return;
     }
 #if FUSED_GATHER_IN
@@ -982,130 +974,18 @@ inline void launchFused(uint32_t blockDim, void* stream, uint8_t* a_gm, uint8_t*
     if (first_rows == 0u || first_rows % tile != 0u)
         return;
     if (tile == TILE_M_BIG) {
-        fused_w4a4<TEST_M_MAX, kK, kN, TILE_M_BIG, TILE_N, kGrouped><<<blockDim, nullptr, stream>>>(
-            a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm, m, blockDim, slab_rows, x_gm, d_gm, expert_gm, row_src_gm);
+        fused_w4a4<TEST_M_MAX, kK, kN, TILE_M_BIG, TILE_N, kGrouped>
+            <<<blockDim, nullptr, stream>>>(a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm, m, blockDim, slab_rows, x_gm,
+                                            d_gm, expert_gm, row_src_gm, experts);
     } else if (tile == TILE_M) {
-        fused_w4a4<TEST_M_MAX, kK, kN, TILE_M, TILE_N, kGrouped><<<blockDim, nullptr, stream>>>(
-            a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm, m, blockDim, slab_rows, x_gm, d_gm, expert_gm, row_src_gm);
+        fused_w4a4<TEST_M_MAX, kK, kN, TILE_M, TILE_N, kGrouped>
+            <<<blockDim, nullptr, stream>>>(a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm, m, blockDim, slab_rows, x_gm,
+                                            d_gm, expert_gm, row_src_gm, experts);
     } else {
-        fused_w4a4<TEST_M_MAX, kK, kN, TILE_M_MIN, TILE_N, kGrouped><<<blockDim, nullptr, stream>>>(
-            a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm, m, blockDim, slab_rows, x_gm, d_gm, expert_gm, row_src_gm);
+        fused_w4a4<TEST_M_MAX, kK, kN, TILE_M_MIN, TILE_N, kGrouped>
+            <<<blockDim, nullptr, stream>>>(a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm, m, blockDim, slab_rows, x_gm,
+                                            d_gm, expert_gm, row_src_gm, experts);
     }
-}
-
-// ------------------------------------------------------------------ combine
-// The weighted sum that turns an expert-ordered (rows, N) into a (tokens, N).
-//
-// A core owns OUTPUT TOKENS, not input rows. For each of its tokens it gathers
-// that token's top_k rows -- wherever the routing put them -- accumulates them
-// in UB, and stores once. Huawei's own MoeFinalizeRouting is built the same
-// way, and the reason is worth recording: the obvious shape, scattering each
-// input row to its token, needs a per-row scattered store with accumulate, and
-// a cube tile cannot be sliced a row at a time to do it. Owning the output
-// side turns the scatter into a gather and the accumulate into plain adds, so
-// there are no atomics, no pre-zeroed output, and the result does not depend
-// on the order cores happen to finish in.
-//
-// Padding rows are never touched: the slot map is indexed token-major over the
-// T*top_k real routed slots, so what the routing padded to fill a tile simply
-// does not appear here.
-//
-// bf16 throughout. Accumulating in fp32 was measured to cost 2.1x and change
-// nothing -- both land one bf16 ulp from an fp32 reference, and that ulp comes
-// from the multiply and the output dtype rather than from the summation.
-template <unsigned N>
-__global__ AICORE void macaq_moe_combine(__gm__ void* y_gm, __gm__ void* out_gm, __gm__ void* slot_gm,
-                                         __gm__ void* w_gm, uint32_t tokens, uint32_t top_k)
-{
-#ifdef __DAV_VEC__
-    static_assert(N % B16_LANES == 0, "N must be whole registers");
-    constexpr uint32_t CHUNKS = N / B16_LANES;
-    // acc, then two staging slots so the next row's DMA overlaps this row's
-    // accumulate. Serialized, the loads dominate: every one of the top_k rows
-    // waits for the previous add, and the whole kernel runs at DMA latency
-    // rather than DMA bandwidth.
-    __ubuf__ uint16_t* acc = (__ubuf__ uint16_t*)(uintptr_t)0;
-    __ubuf__ uint16_t* stage[2] = {acc + N, acc + 2u * N};
-    constexpr uint32_t STAGE_B[2] = {N * 2u, N * 4u};
-    // Two flags per slot, not one. `ready` says the DMA landed; `free` says the
-    // accumulate is done with it, so the next DMA may overwrite. With only
-    // `ready`, the prefetch for k+1 races the accumulate of k-1 -- which shares
-    // that slot -- and the answer comes out plausible but wrong for exactly the
-    // routings where top_k is large enough to wrap.
-    const event_t ready[2] = {EVENT_ID0, EVENT_ID1};
-    const event_t freed[2] = {EVENT_ID4, EVENT_ID5};
-    const uint32_t core = get_block_idx(), ncore = get_block_num();
-    set_flag(PIPE_V, PIPE_MTE2, freed[0]);
-    set_flag(PIPE_V, PIPE_MTE2, freed[1]);
-
-    // not a lambda: [aicore] code cannot call one
-    __gm__ uint32_t* const slots = (__gm__ uint32_t*)slot_gm;
-    __gm__ bfloat16_t* const weights = (__gm__ bfloat16_t*)w_gm;
-
-    for (uint32_t tok = core; tok < tokens; tok += ncore) {
-        __VEC_SCOPE__
-        {
-            uint32_t lanes = B16_LANES;
-            MaskReg all = CreatePredicate<bfloat16_t>(lanes);
-            vector_u16 z;
-            vdup((vector_bf16&)z, (bfloat16_t)0.0f, all, MODE_ZEROING);
-            for (uint16_t c = 0; c < (uint16_t)CHUNKS; ++c)
-                vsts(z, acc + (uint32_t)c * B16_LANES, 0, NORM_B16, all);
-            mem_bar(VST_VLD);
-        }
-        // first row in flight before the loop body runs at all
-        wait_flag(PIPE_V, PIPE_MTE2, freed[0]);
-        move_tile<bfloat16_t, N, true>(slots[tok * top_k], STAGE_B[0], y_gm);
-        set_flag(PIPE_MTE2, PIPE_V, ready[0]);
-        for (uint32_t k = 0; k < top_k; ++k) {
-            const uint32_t cur = k & 1u, nxt = cur ^ 1u;
-            if (k + 1u < top_k) {
-                wait_flag(PIPE_V, PIPE_MTE2, freed[nxt]);
-                move_tile<bfloat16_t, N, true>(slots[tok * top_k + k + 1u], STAGE_B[nxt], y_gm);
-                set_flag(PIPE_MTE2, PIPE_V, ready[nxt]);
-            }
-            const bfloat16_t wk = weights[tok * top_k + k];
-            wait_flag(PIPE_MTE2, PIPE_V, ready[cur]);
-            __VEC_SCOPE__
-            {
-                uint32_t lanes = B16_LANES;
-                MaskReg all = CreatePredicate<bfloat16_t>(lanes);
-                vector_u16 a, s;
-                for (uint16_t c = 0; c < (uint16_t)CHUNKS; ++c) {
-                    const uint32_t off = (uint32_t)c * B16_LANES;
-                    vlds(a, acc + off, 0, NORM);
-                    vlds(s, stage[cur] + off, 0, NORM);
-                    // acc += row * weight. vaxpy would be one instruction but takes
-                    // neither this register form nor a bf16 scalar on A5.
-                    vmuls((vector_bf16&)s, (vector_bf16&)s, wk, all);
-                    vadd((vector_bf16&)a, (vector_bf16&)a, (vector_bf16&)s, all);
-                    vsts(a, acc + off, 0, NORM_B16, all);
-                }
-                mem_bar(VST_VLD);
-            }
-            set_flag(PIPE_V, PIPE_MTE2, freed[cur]);
-        }
-        set_flag(PIPE_V, PIPE_MTE3, EVENT_ID2);
-        wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID2);
-        move_tile<bfloat16_t, N, false>(tok, 0u, out_gm);
-        set_flag(PIPE_MTE3, PIPE_V, EVENT_ID3);
-        wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID3);
-        // the slot the last k did not free: top_k==1 never touches slot 1
-        if (top_k == 1u) {
-            set_flag(PIPE_V, PIPE_MTE2, freed[1]);
-            wait_flag(PIPE_V, PIPE_MTE2, freed[1]);
-        }
-    }
-    wait_flag(PIPE_V, PIPE_MTE2, freed[0]);
-    wait_flag(PIPE_V, PIPE_MTE2, freed[1]);
-#else
-    (void)y_gm;
-    (void)out_gm;
-    (void)slot_gm;
-    (void)w_gm;
-    (void)tokens;
-    (void)top_k;
-#endif
 }
 
 } // namespace

@@ -61,6 +61,11 @@ namespace ascend_ops {
 namespace MacaqCommon {
 using namespace pto;
 
+// The host guarantees experts > 0. Treat a negative int32 ID (read unsigned)
+// or an ID >= E as expert 0 in both halves, before forming any expert offset.
+// Keep every core in the normal barrier schedule even for malformed routing.
+inline AICORE uint32_t BoundedExpertId(uint32_t expert, uint32_t experts) { return expert < experts ? expert : 0u; }
+
 // --- butterfly geometry, from fast_hadamard_a5 -------------------------------
 // WINDOW is two registers: the deinterleave load splits a 2*lanes run into
 // even/odd halves, and the concat-halves store puts them back.
@@ -1040,7 +1045,7 @@ template <unsigned K, unsigned Rows, unsigned NBuffers, unsigned NPrefetch, bool
 inline AICORE void quant_tiles(__gm__ void* input_gm, __gm__ void* nibble_gm, __gm__ void* scale_gm, uint32_t batch,
                                __gm__ void* d_gm = nullptr, uint32_t part_count = 0u, uint32_t part_id = 0u,
                                __gm__ void* expert_gm = nullptr, uint32_t row_base = 0u,
-                               __gm__ void* row_src_gm = nullptr)
+                               __gm__ void* row_src_gm = nullptr, uint32_t experts = 1u)
 {
     using Shape = QuantShape<K, Rows, NBuffers, NPrefetch>;
     using Offsets = SlotOffset<Shape>;
@@ -1089,8 +1094,8 @@ inline AICORE void quant_tiles(__gm__ void* input_gm, __gm__ void* nibble_gm, __
                                                   tail_elems, buffer_free, input_gm, row_src_gm, row_base);
         wait_flag(PIPE_MTE2, PIPE_V, buffer_free[buffer]);
         if constexpr (Grouped && ApplyD) {
-            const uint32_t tile_expert = ((
-                __gm__ uint32_t*)expert_gm)[(uint64_t)row_base + (uint64_t)tile_index * Rows];
+            const uint32_t tile_expert = BoundedExpertId(
+                ((__gm__ uint32_t*)expert_gm)[(uint64_t)row_base + (uint64_t)tile_index * Rows], experts);
             if (tile_expert != loaded_expert) {
                 // dvec is ONE buffer reused every tile, so overwriting it races the
                 // rotate that just read it. The load-side flag below only says the new

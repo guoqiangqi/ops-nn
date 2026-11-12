@@ -40,13 +40,13 @@ struct MacaqW4a4Entry {
     static bool Dispatch(std::index_sequence<Is...>, uint32_t blockDim, void* stream, uint8_t* a_gm,
                          uint8_t* a_scale_gm, uint8_t* b_gm, uint8_t* b_scale_gm, uint8_t* out_gm, uint32_t m,
                          uint32_t k, uint32_t n, uint32_t slab_rows, uint8_t* x_gm, uint8_t* d_gm, uint8_t* expert_gm,
-                         uint8_t* row_src_gm)
+                         uint8_t* row_src_gm, uint32_t experts = 1u)
     {
         bool hit = false;
         ((k == MACAQ_SHAPES[Is].k && n == MACAQ_SHAPES[Is].n ?
               (hit = true, launchFused<MACAQ_SHAPES[Is].k, MACAQ_SHAPES[Is].n, kGrouped, kGroupTile>(
                                blockDim, stream, a_gm, a_scale_gm, b_gm, b_scale_gm, out_gm, m, k, n, slab_rows, x_gm,
-                               d_gm, expert_gm, row_src_gm)) :
+                               d_gm, expert_gm, row_src_gm, experts)) :
               (void)0),
          ...);
         return hit;
@@ -54,15 +54,12 @@ struct MacaqW4a4Entry {
 
     static bool Call(uint32_t blockDim, void* stream, uint8_t* a_gm, uint8_t* a_scale_gm, uint8_t* b_gm,
                      uint8_t* b_scale_gm, uint8_t* out_gm, uint32_t m, uint32_t k, uint32_t n, uint32_t slab_rows,
-                     uint8_t* x_gm, uint8_t* d_gm, uint8_t* expert_gm, uint8_t* row_src_gm)
+                     uint8_t* x_gm, uint8_t* d_gm, uint8_t* expert_gm, uint8_t* row_src_gm, uint32_t experts = 1u)
     {
         return Dispatch(std::make_index_sequence<MACAQ_SHAPE_COUNT>{}, blockDim, stream, a_gm, a_scale_gm, b_gm,
-                        b_scale_gm, out_gm, m, k, n, slab_rows, x_gm, d_gm, expert_gm, row_src_gm);
+                        b_scale_gm, out_gm, m, k, n, slab_rows, x_gm, d_gm, expert_gm, row_src_gm, experts);
     }
 
-    static uint32_t MTile() { return TILE_M_MIN; }
-    static uint32_t MRound(uint32_t m) { return pickMRound(m); }
-    static uint32_t NTile() { return TILE_N; }
     static uint32_t MMax() { return TEST_M_MAX; }
     // Cube cores to launch on, fixed at build time. A barrier needs every block
     // resident, so this is a cap and not a hint.
@@ -128,19 +125,6 @@ struct MacaqW4a4Entry {
             b = t;
         }
         return a ? product / a : TILE_M_MIN;
-    }
-
-    /* The combine. Shares this .so because it shares the shape: N is the down
-     * projection's N, which is the model's hidden size. out must be (tokens, N);
-     * it is written, not accumulated, so it needs no pre-zeroing. */
-    static void Combine(uint32_t blockDim, void* stream, uint8_t* y_gm, uint8_t* out_gm, uint8_t* slot_gm,
-                        uint8_t* w_gm, uint32_t tokens, uint32_t top_k)
-    {
-        if (blockDim == 0u || tokens == 0u || top_k == 0u)
-            return;
-        if (y_gm == nullptr || out_gm == nullptr || slot_gm == nullptr || w_gm == nullptr)
-            return;
-        macaq_moe_combine<TEST_N><<<blockDim, nullptr, stream>>>(y_gm, out_gm, slot_gm, w_gm, tokens, top_k);
     }
 };
 
