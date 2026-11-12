@@ -35,6 +35,9 @@ using namespace strategy;
 
 namespace {
 constexpr uint64_t ATTR_TRANSPOSE_X_IDX = 2;
+constexpr uint64_t ATTR_FILL_MODE_IDX = 3;
+constexpr const char* FILL_MODE_UP = "up";
+constexpr const char* FILL_MODE_LOW = "low";
 constexpr uint64_t SYRK_COST_SCALE = 32UL;       // cycle scale (k/32 per unit/row)
 constexpr uint64_t SYRK_FETCH_FIX_CYC = 512UL;   // per GM->L1 nd2nz descriptor, per k-chunk
 constexpr uint64_t SYRK_SLOT_FIX_CYC = 6000UL;   // per slot: dual fixpipe + transpose + handshake
@@ -207,7 +210,17 @@ uint64_t GemmSyrkBaseTiling::GetTilingKey() const
 {
     const auto* attrs = context_->GetAttrs();
     const auto* transposeX = attrs == nullptr ? nullptr : attrs->GetAttrPointer<bool>(ATTR_TRANSPOSE_X_IDX);
-    return GemmSyrkTilingKey().SetTrans(transposeX != nullptr && *transposeX).GetTilingKey();
+    const char* fillMode = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(ATTR_FILL_MODE_IDX);
+    uint32_t fillModeCode = SYRK_TPL_FILL_MODE_FULL;
+    if (fillMode != nullptr) {
+        const std::string mode(fillMode);
+        if (mode == FILL_MODE_UP) {
+            fillModeCode = SYRK_TPL_FILL_MODE_UP;
+        } else if (mode == FILL_MODE_LOW) {
+            fillModeCode = SYRK_TPL_FILL_MODE_LOW;
+        }
+    }
+    return GemmSyrkTilingKey().SetTrans(transposeX != nullptr && *transposeX).SetFillMode(fillModeCode).GetTilingKey();
 }
 
 } // namespace gemm_syrk
