@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_matmul_activation_quant.cpp
- * \brief DAV_3510 entry dispatch for GELU, SwiGLU and SiLU MX quantization.
+ * \brief DAV_3510 entry dispatch for GELU, SwiGLU, SiLU and SigmoidMul MX quantization.
  */
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -21,7 +21,6 @@
 #include "quant_matmul_activation_quant_tiling_data.h"
 #include "quant_matmul_activation_quant_tiling_key.h"
 #include "quant_matmul_activation_mx_quant.h"
-#include "quant_matmul_activation_mx_quant_without_batch.h"
 #include "tensor_api/tensor.h"
 
 namespace {
@@ -85,39 +84,14 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
 
     if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQTilingData, tilingData, tiling);
-        if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_GELU) {
-            QuantMatmulGeluMxQuantKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB, asc::te::nd_ext_layout_ptn,
-                                         TPL_FULLLOADMODE>(x1, x2, bias, x1Scale, x2Scale, y, yScale, &tilingData);
-        } else if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_SWIGLU) {
-            QuantMatmulSwiGluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB, asc::te::nd_ext_layout_ptn,
-                                           TPL_FULLLOADMODE>(x1, x2, bias, x1Scale, x2Scale, y, yScale, &tilingData);
-        } else if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_SILU) {
-            QuantMatmulSiluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB, asc::te::nd_ext_layout_ptn,
-                                         TPL_FULLLOADMODE>(x1, x2, bias, x1Scale, x2Scale, y, yScale, &tilingData);
-        } else if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_SIGMOID_MUL) {
-            QuantMatmulSigmoidMulQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB,
-                                               asc::te::nd_ext_layout_ptn, TPL_FULLLOADMODE>(
-                x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, &tilingData);
-        }
+        QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y,
+                                                  LayoutA, LayoutB, asc::te::nd_ext_layout_ptn>(
+            x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData);
     } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(QMMAQ::QMMAQWithoutBatchTilingData, tilingData, tiling);
-        if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_GELU) {
-            QuantMatmulGeluMxQuantWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB,
-                                                     asc::te::nd_ext_layout_ptn, TPL_FULLLOADMODE>(
-                x1, x2, bias, x1Scale, x2Scale, y, yScale, &tilingData);
-        } else if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_SWIGLU) {
-            QuantMatmulSwiGluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB,
-                                                       asc::te::nd_ext_layout_ptn, TPL_FULLLOADMODE>(
-                x1, x2, bias, x1Scale, x2Scale, y, yScale, &tilingData);
-        } else if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_SILU) {
-            QuantMatmulSiluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB,
-                                                     asc::te::nd_ext_layout_ptn, TPL_FULLLOADMODE>(
-                x1, x2, bias, x1Scale, x2Scale, y, yScale, &tilingData);
-        } else if constexpr (TPL_EPILOGUETYPE == TPL_EPILOGUE_SIGMOID_MUL) {
-            QuantMatmulSigmoidMulQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutB,
-                                                           asc::te::nd_ext_layout_ptn, TPL_FULLLOADMODE>(
-                x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, &tilingData);
-        }
+        QMMAQ::QuantMatmulActivationMxQuantKernel<TPL_EPILOGUETYPE, TPL_FULLLOADMODE, DTYPE_X1, DTYPE_X2, DTYPE_Y,
+                                                  LayoutA, LayoutB, asc::te::nd_ext_layout_ptn>(
+            x1, x2, bias, x1Scale, x2Scale, x3, y, yScale, tilingData);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
