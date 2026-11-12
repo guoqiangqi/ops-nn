@@ -6,7 +6,7 @@
 | :--- | :---: |
 | <term>Ascend 950PR&950DT系列产品</term> | √ |
 
-上表依据本机安装的 CANN 包：`ascend950` 的 `ops_nn` 目录下有 BatchNormGrad 的 kernel 配置。`ascend350`、`ascend960dt` 在本机包中不可观测，其支持情况不以仓内 config 目录有无推断。
+仓内 `op_host/config/` 下 `ascend350`、`ascend950`、`ascend960dt` 三个目录各有 `batch_norm_grad_binary.json`。按算子 README 模板的规定，支持度以安装 CANN 包后用户视角看到的支持情况为准，不以源码开源平台为准；本机 CANN 包只能确认 `ascend950`，故上表只列该行。
 
 ## 功能说明
 
