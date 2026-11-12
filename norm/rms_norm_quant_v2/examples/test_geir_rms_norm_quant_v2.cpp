@@ -95,19 +95,27 @@ int32_t RunExample()
     }
     graph.SetInputs(dataNodes).SetOutputs(std::vector<std::pair<ge::Operator, std::vector<size_t>>>{{quant, {0, 1}}});
 
-    const std::map<ge::AscendString, ge::AscendString> sessionOptions;
-    ge::Session session(sessionOptions);
-    if (session.AddGraph(0, graph) != ge::SUCCESS) {
-        LOG_PRINT("AddGraph failed\n");
-        return FAILED_CODE;
-    }
+    bool runOk = true;
     std::vector<ge::Tensor> outputs;
-    if (session.RunGraph(0, inputs, outputs) != ge::SUCCESS) {
-        LOG_PRINT("RunGraph failed\n");
+    {
+        // session 必须在 GEFinalize 之前析构，所以单独放进作用域
+        const std::map<ge::AscendString, ge::AscendString> sessionOptions;
+        ge::Session session(sessionOptions);
+        if (session.AddGraph(0, graph) != ge::SUCCESS) {
+            LOG_PRINT("AddGraph failed\n");
+            runOk = false;
+        } else if (session.RunGraph(0, inputs, outputs) != ge::SUCCESS) {
+            LOG_PRINT("RunGraph failed\n");
+            runOk = false;
+        }
+    }
+    if (!runOk) {
+        ge::GEFinalize();
         return FAILED_CODE;
     }
     if (outputs.size() != 2 || !CheckOutput(outputs[0], xShape, 2) || !CheckOutput(outputs[1], xShape, 4)) {
         LOG_PRINT("RmsNormQuantV2 output verification failed\n");
+        ge::GEFinalize();
         return FAILED_CODE;
     }
     LOG_PRINT("RmsNormQuantV2 PASS: y1=[2,...], y2=[4,...], both shapes=[2,16]\n");
