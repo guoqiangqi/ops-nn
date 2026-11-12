@@ -218,7 +218,7 @@ bool X2PerGroupTiling::CalcBaseBlock()
     const uint64_t scaleUbSize = isScaleFp32_ ? X2Config::SCALE_FP32_UB_ROWS *
                                                     (baseN + X2Config::SCALE_FP32_UB_LANE_PAD) * sizeof(float) :
                                                 0UL;
-    const uint64_t columnUbSize = biasUbSize + scaleUbSize + (isScaleFp32_ ? X2Config::SLOT_BANK_SKEW_BYTES : 0UL);
+    const uint64_t columnUbSize = biasUbSize + scaleUbSize;
     // FIXPIPE route: two FP16 group slots + FP32 accumulator + FP32 cast temporary (14 B/elem).
     // UBDEQUANT route: two INT32 group slots + FP32 accumulator — the register-fused dequant
     // casts in registers and needs no cast temporary — also 14 B/elem.
