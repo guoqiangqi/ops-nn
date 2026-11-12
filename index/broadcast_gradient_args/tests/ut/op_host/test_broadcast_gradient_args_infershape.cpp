@@ -29,6 +29,8 @@ protected:
 };
 
 namespace {
+using InputShapeOrTensor = gert::InferShapeContextFaker::InputShapeOrTensor;
+
 template <typename T>
 gert::Tensor* CreateConstTensor(const gert::Shape& shape, const std::vector<T>& data, ge::DataType dataType,
                                 std::unique_ptr<uint8_t[]>& tensorHolder)
@@ -61,7 +63,7 @@ gert::InferShapeContext* BuildContext(const gert::Shape& x1Shape, const std::vec
                  .SetOpType("BroadcastGradientArgs")
                  .NodeIoNum(2, 2)
                  .IrInstanceNum({1, 1})
-                 .InputShapes(std::vector<void*>{static_cast<void*>(x1Tensor), static_cast<void*>(x2Tensor)})
+                 .InputShapes({InputShapeOrTensor(x1Tensor), InputShapeOrTensor(x2Tensor)})
                  .OutputShapes({&x1OutputShape, &x2OutputShape})
                  .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                  .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)

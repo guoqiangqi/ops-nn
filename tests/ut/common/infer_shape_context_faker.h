@@ -84,10 +84,16 @@ public:
     struct InputShapeOrTensor {
         enum class Type { kNull, kShape, kStorageShape, kTensor };
 
-        InputShapeOrTensor(std::nullptr_t) : type(Type::kNull) {}
-        InputShapeOrTensor(const Shape* value) : type(Type::kShape), shape(value) {}
-        InputShapeOrTensor(const StorageShape* value) : type(Type::kStorageShape), storageShape(value) {}
-        InputShapeOrTensor(const Tensor* value) : type(Type::kTensor), tensor(value) {}
+        explicit InputShapeOrTensor(std::nullptr_t) : type(Type::kNull) {}
+        explicit InputShapeOrTensor(const Shape* value)
+            : type(value == nullptr ? Type::kNull : Type::kShape), shape(value)
+        {}
+        explicit InputShapeOrTensor(const StorageShape* value)
+            : type(value == nullptr ? Type::kNull : Type::kStorageShape), storageShape(value)
+        {}
+        explicit InputShapeOrTensor(const Tensor* value)
+            : type(value == nullptr ? Type::kNull : Type::kTensor), tensor(value)
+        {}
 
         Type type;
         const Shape* shape = nullptr;

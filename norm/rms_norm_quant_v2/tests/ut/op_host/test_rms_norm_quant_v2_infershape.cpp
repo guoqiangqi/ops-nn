@@ -135,6 +135,31 @@ TEST_F(RmsNormQuantV2, infer_shape_context_faker_preserves_typed_const_input_ten
     EXPECT_EQ(contextTensor->GetOriginShape().GetDim(0), 1);
 }
 
+TEST_F(RmsNormQuantV2, infer_shape_context_faker_skips_typed_null_inputs)
+{
+    const gert::Shape* shape = nullptr;
+    const gert::StorageShape* storageShape = nullptr;
+    const gert::Tensor* tensor = nullptr;
+    gert::InferShapeContextFaker faker;
+
+    EXPECT_NO_THROW(faker.InputShapes({gert::InferShapeContextFaker::InputShapeOrTensor(shape),
+                                       gert::InferShapeContextFaker::InputShapeOrTensor(storageShape),
+                                       gert::InferShapeContextFaker::InputShapeOrTensor(tensor)}));
+}
+
+TEST_F(RmsNormQuantV2, infer_shape_test_rejects_input_instance_count_overflow)
+{
+    ge::op::RmsNormQuantV2 op;
+    Runtime2TestParam param;
+    const size_t inputSize = op.GetInputsSize();
+    ASSERT_GT(inputSize, 0U);
+    param.input_const.assign(inputSize, false);
+    param.irnum.assign(inputSize, 1);
+    param.irnum[0] = static_cast<uint32_t>(inputSize + 1);
+
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
 TEST_F(RmsNormQuantV2, empty_input_does_not_bypass_shape_or_optional_parameter_checks)
 {
     ge::op::RmsNormQuantV2 op;

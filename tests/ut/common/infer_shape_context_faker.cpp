@@ -103,17 +103,25 @@ InferShapeContextFaker& InferShapeContextFaker::InputShapes(
             auto& tensor = inputTensors_[idx];
             switch (input.type) {
                 case InputShapeOrTensor::Type::kShape:
-                    tensor.MutableStorageShape() = *input.shape;
-                    tensor.MutableOriginShape() = *input.shape;
+                    if (input.shape != nullptr) {
+                        tensor.MutableStorageShape() = *input.shape;
+                        tensor.MutableOriginShape() = *input.shape;
+                    }
                     break;
                 case InputShapeOrTensor::Type::kStorageShape:
-                    tensor.MutableStorageShape() = input.storageShape->GetStorageShape();
-                    tensor.MutableOriginShape() = input.storageShape->GetOriginShape();
+                    if (input.storageShape != nullptr) {
+                        tensor.MutableStorageShape() = input.storageShape->GetStorageShape();
+                        tensor.MutableOriginShape() = input.storageShape->GetOriginShape();
+                    }
                     break;
                 case InputShapeOrTensor::Type::kTensor:
-                    CopyTensor(*input.tensor, tensor);
+                    if (input.tensor != nullptr) {
+                        CopyTensor(*input.tensor, tensor);
+                    }
                     break;
                 case InputShapeOrTensor::Type::kNull:
+                    break;
+                default:
                     break;
             }
         }

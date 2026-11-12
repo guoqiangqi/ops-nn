@@ -98,6 +98,9 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
         input_const.assign(input_size, false);
         irnum.assign(input_size, 1);
     }
+    if (input_const.size() != irnum.size() || input_const.size() > input_size) {
+        return GRAPH_FAILED;
+    }
     std::string optype = op.GetOpType();
     size_t output_size = op.GetOutputsSize();
     auto faker = gert::InferShapeContextFaker();
@@ -112,6 +115,9 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
         size_t count = 0;
         for (size_t i = 0; i < input_const.size(); ++i) {
             if (input_const[i]) {
+                if (i >= input_size || count >= input_size) {
+                    return GRAPH_FAILED;
+                }
                 auto input_desc = op.GetInputDesc(i);
                 gert::Tensor tensor;
                 GetConstTensorData(op, i, tensor);
@@ -138,6 +144,9 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
                     if (i > 0) {
                         auto irnum_i = irnum[i - 1] == 0 ? 1 : irnum[i - 1];
                         idx_off = irnum_i * i + idx;
+                    }
+                    if (idx_off >= input_size || count >= input_size) {
+                        return GRAPH_FAILED;
                     }
                     auto input_desc = op.GetInputDesc(idx_off);
                     ge::Format input_format = input_desc.GetFormat();
