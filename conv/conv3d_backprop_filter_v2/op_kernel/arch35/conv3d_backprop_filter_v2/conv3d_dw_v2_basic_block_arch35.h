@@ -131,12 +131,11 @@ protected:
         if (tailCnt_ == 0) {
             return;
         }
-        // [STEPK-DIVIDE] HWOUT尾轮K被切成coreStreamK片, 尾轮stepK按本核K片钳制, 尾轮结束后恢复主轮值;
-        // tiling_为每核私有栈拷贝, 改写不跨核可见; BATCHDOUT尾轮K为全量, 钳制恒等, 无需处理。
-        const uint32_t savedStepKa = this->tiling_->stepKa;
-        const uint32_t savedStepKb = this->tiling_->stepKb;
+        // 尾轮K为coreStreamK切片, stepK按本核K片钳制; 尾轮是最后一段计算, 改写无需恢复。
         if (streamkType_ == STREAMK_HWOUT) {
             auto* mutTiling = const_cast<conv_bp_v2_kernel::TConv3DDwTiling*>(this->tiling_);
+            const uint32_t savedStepKa = mutTiling->stepKa;
+            const uint32_t savedStepKb = mutTiling->stepKb;
             const uint32_t tailStepK = static_cast<uint32_t>(Ceil(mutTiling->singleCoreK, mutTiling->baseK));
             mutTiling->stepKa = AscendC::Std::min(savedStepKa, tailStepK);
             mutTiling->stepKb = AscendC::Std::min(savedStepKb, tailStepK);
@@ -188,14 +187,6 @@ protected:
         }
         CalcSingleShape(kCnt, isCompute);
         CalcIterate(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx, isCompute, isNoDeter, kCnt);
-        // [STEPK-DIVIDE] 尾轮结束恢复主轮stepK
-        if (streamkType_ == STREAMK_HWOUT) {
-            auto* mutTiling = const_cast<conv_bp_v2_kernel::TConv3DDwTiling*>(this->tiling_);
-            mutTiling->stepKa = savedStepKa;
-            mutTiling->stepKb = savedStepKb;
-            this->dw_.ctx.kal1_ = static_cast<uint64_t>(savedStepKa) * mutTiling->baseK;
-            this->dw_.ctx.kbl1_ = static_cast<uint64_t>(savedStepKb) * mutTiling->baseK;
-        }
     }
 
     __aicore__ inline void CalcSingleShape(uint64_t kCnt, bool isCompute)
