@@ -226,10 +226,6 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    if (argc > 1) {
-        std::cout << argv[1] << std::endl;
-    }
-
     DataType inDtype = DT_FLOAT;
 
     std::cout << inDtype << std::endl;
