@@ -29,79 +29,48 @@ constexpr int16_t B16_SHIFT_BITS = 16;
 // 四路展开因子（FP32 首遍累加链与跨核归并）。
 constexpr uint16_t VF_UNROLL_FACTOR = 4;
 
-// 量化主计算 VF：静态单趟与动态第二遍共用的 tile 级计算，本算子向量侧热路径核心。
-// 计算：
-//   WriteY      y[i] = Cast(x[i] * scaleValue, dstType, roundMode)，逐向量量化写 outAddr；
-//   ComputeMax  组内绝对值最大值续接归约 max(groupMax, max(|x[0..dataCount)|))，
-//               结果写 maxAddr[groupIndex]（首元素单 lane 存储）。
-// 模板组合（三种实例化场景）：
-//   <true, true>  静态单趟：量化与求最大值同路，配对环双链 + bf16 位级 abs/max 支路；
-//   <false, true> 动态第一遍（仅求最大值）：fp32 走四路独立累加链；bf16 走专用
-//                 GroupedQuantBf16TileMaxVf，不经过此实例；
-//   <true, false> 动态第二遍（仅量化）：scaleValue = dstTypeMax / amax[g]，amax 为 0 时
-//                 scaleValue = 0，y 输出全零；
-//   DualChain     仅 <true,false> + bf16 生效：配对环（双 Load→Cast→Mul→Cast→Store）
-//                 编译期分离实例化，单链变体不承担配对环寄存器压力。
-// 输入 xAddr 只读；scaleValue 由调用方标量传入；尾部向量使用精确掩码。
 template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool DualChain = false>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength);
 
-// 动态 bf16 第一遍 tile 级绝对值最大值（位级实现）。
-// 计算：tileMaxAddr[tileMaxCount] = max(|x[0..dataCount)|)
-// 实现要点：清符号位后按 uint16 位模式比较（非负 bf16 位模式与数值同序，免 fp32
-// 转换），结果以 16 位暂存；四路独立累加链打破 Max 串行依赖；尾向量用精确掩码，
-// 防 UB 旧填充值参与最大值计算。
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
                                                   uint32_t dataCount, uint32_t tileMaxCount, uint32_t vectorLengthB16);
 
-// 动态 bf16 第一遍收尾：本组内全部 tile 的 16 位最大值归约为组最大值。
-// 计算：groupMaxAddr[0] = (float)max(tileMax[0..count))
-// 16 位最大值经 Cast 到 fp32 后单 lane 存储，供 MergeScale 跨核归并消费。
 template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantBf16GroupMaxVf(__ubuf__ uint16_t* tileMaxAddr, __ubuf__ float* groupMaxAddr,
                                                    uint32_t count, uint32_t vectorLengthB16);
 
-// 单组（G=1）跨核归并：各核的部分最大值在核间矩阵中连续存放。
-// 计算：mergedAddr[0] = max(groupMax[0..count))
-// 动态 per-tensor 场景：各核各写一个元素，归并核合成全局 amax。
 __simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                        uint32_t count, uint32_t vectorLength);
 
-// 动态 G>=8 跨核归并各组的逐组最大值（MergeScale 按需归并路径）。
-// 计算：merged[g] = max over cores(groupMax[core * groupStride + g])，g = 0..numGroups-1
-// 按需归并：core0/core1 归并全量组段，其余核只归并本核实际覆盖的组段；四路展开
-// （4 核一组）打破跨核 Max 串行链，剩余不足 4 核用单链续接（Max 结合律保证等价）。
-// 归并结果供 EmitYScale 与 amax 输出消费。
 __simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                  uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                  uint32_t vectorLength);
 
-// 静态/动态 G>=8 跨步归并各核的逐组最大值（单链版本，amax 输出路径）。
-// 计算：merged[g] = max over cores(groupMax[core * groupStride + g])，g = 0..numGroups-1
-// 与 GroupedQuantMergeScaleVf 相同的核 x 组跨步布局，单链实现；静态 G>=64 分层
-// 归并时，core0 对 8 个 slab 行的最终归并也复用本接口。
 __simd_vf__ inline void GroupedQuantMergeAmaxVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                 uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                 uint32_t vectorLength);
 
-// amax 输出转换：将归并后的 fp32 逐组最大值落盘为输出 dtype。
-// 计算：amax[g] = (T)merged[g]，g = 0..numGroups-1
-// fp32 直存；half/bf16 先 Cast（RINT 语义）再 PACK_B32 打包存储。
 template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubuf__ T* amaxAddr, uint32_t numGroups,
                                                uint32_t vectorLength);
 
-// 动态收尾 y_scale 输出（core1 执行）：把每组 amax 换算成量化系数。
-// 计算：yScale[g] = max(amax[g], 0) * invDstTypeMax（即 amax[g] / dstTypeMax）
-// amax 恒非负，钳零为防御性语义；invDstTypeMax 经模板标量传入，乘倒数替代除法，
-// 输出满足反量化关系 x ≈ y * y_scale。
 template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength);
 
 template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool DualChain>
+// 量化主计算 VF：静态单趟与动态第二遍共用的 tile 级计算，本算子向量侧热路径核心。
+// 计算：
+//   WriteY      y[i] = Cast(x[i] * scaleValue, dstType, roundMode)，逐向量量化写 outAddr；
+//   ComputeMax  组内绝对值最大值续接归约 max(groupMax, max(|x[0..dataCount)|))，结果写 maxAddr[groupIndex]（首元素单 lane 存储）。
+// 模板组合（三种实例化场景）：
+//   <true, true>  静态单趟：量化与求最大值同路，配对环双链 + bf16 位级 abs/max 支路；
+//   <false, true> 动态第一遍（仅求最大值）：fp32 走四路独立累加链；bf16 走专用 GroupedQuantBf16TileMaxVf，不经过此实例；
+//   <true, false> 动态第二遍（仅量化）：scaleValue = dstTypeMax / amax[g]，amax 为 0 时 scaleValue = 0，y 输出全零；
+//   DualChain     仅 <true,false> + bf16 生效：配对环（双 Load→Cast→Mul→Cast→Store）编译期分离实例化，单链变体不承担配对环寄存器压力。
+// 输入 xAddr 只读；scaleValue 由调用方标量传入；尾部向量使用精确掩码。
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength)
@@ -478,6 +447,9 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     }
 }
 
+// 动态 bf16 第一遍 tile 级绝对值最大值（位级实现）。
+// 计算：tileMaxAddr[tileMaxCount] = max(|x[0..dataCount)|)
+// 实现要点：清符号位后按 uint16 位模式比较（非负 bf16 位模式与数值同序，免 fp32 转换），结果以 16 位暂存；四路独立累加链打破 Max 串行依赖；尾向量用精确掩码，防 UB 旧填充值参与最大值计算。
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
                                                   uint32_t dataCount, uint32_t tileMaxCount, uint32_t vectorLengthB16)
 {
@@ -547,6 +519,9 @@ __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ub
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+// 动态 bf16 第一遍收尾：本组内全部 tile 的 16 位最大值归约为组最大值。
+// 计算：groupMaxAddr[0] = (float)max(tileMax[0..count))
+// 16 位最大值经 Cast 到 fp32 后单 lane 存储，供 MergeScale 跨核归并消费。
 __simd_vf__ inline void GroupedQuantBf16GroupMaxVf(__ubuf__ uint16_t* tileMaxAddr, __ubuf__ float* groupMaxAddr,
                                                    uint32_t count, uint32_t vectorLengthB16)
 {
@@ -575,6 +550,9 @@ __simd_vf__ inline void GroupedQuantBf16GroupMaxVf(__ubuf__ uint16_t* tileMaxAdd
     AscendC::Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(groupMaxAddr, vregTileMaxFp32, maskOne);
 }
 
+// 单组（G=1）跨核归并：各核的部分最大值在核间矩阵中连续存放。
+// 计算：mergedAddr[0] = max(groupMax[0..count))
+// 动态 per-tensor 场景：各核各写一个元素，归并核合成全局 amax。
 __simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                        uint32_t count, uint32_t vectorLength)
 {
@@ -595,6 +573,9 @@ __simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxA
     AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(mergedAddr, vregMax, maskOne);
 }
 
+// 动态 G>=8 跨核归并各组的逐组最大值（MergeScale 按需归并路径）。
+// 计算：merged[g] = max over cores(groupMax[core * groupStride + g])，g = 0..numGroups-1
+// 按需归并：core0/core1 归并全量组段，其余核只归并本核实际覆盖的组段；四路展开（4 核一组）打破跨核 Max 串行链，剩余不足 4 核用单链续接（Max 结合律保证等价）。归并结果供 EmitYScale 与 amax 输出消费。
 __simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                  uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                  uint32_t vectorLength)
@@ -641,6 +622,9 @@ __simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, _
     }
 }
 
+// 静态/动态 G>=8 跨步归并各核的逐组最大值（单链版本，amax 输出路径）。
+// 计算：merged[g] = max over cores(groupMax[core * groupStride + g])，g = 0..numGroups-1
+// 与 GroupedQuantMergeScaleVf 相同的核 x 组跨步布局，单链实现；静态 G>=64 分层归并时，core0 对 8 个 slab 行的最终归并也复用本接口。
 __simd_vf__ inline void GroupedQuantMergeAmaxVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                 uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                 uint32_t vectorLength)
@@ -663,6 +647,9 @@ __simd_vf__ inline void GroupedQuantMergeAmaxVf(__ubuf__ float* groupMaxAddr, __
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+// amax 输出转换：将归并后的 fp32 逐组最大值落盘为输出 dtype。
+// 计算：amax[g] = (T)merged[g]，g = 0..numGroups-1
+// fp32 直存；half/bf16 先 Cast（RINT 语义）再 PACK_B32 打包存储。
 __simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubuf__ T* amaxAddr, uint32_t numGroups,
                                                uint32_t vectorLength)
 {
@@ -688,6 +675,9 @@ __simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubu
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+// 动态收尾 y_scale 输出（core1 执行）：把每组 amax 换算成量化系数。
+// 计算：yScale[g] = max(amax[g], 0) * invDstTypeMax（即 amax[g] / dstTypeMax）
+// amax 恒非负，钳零为防御性语义；invDstTypeMax 经模板标量传入，乘倒数替代除法，输出满足反量化关系 x ≈ y * y_scale。
 __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength)
 {

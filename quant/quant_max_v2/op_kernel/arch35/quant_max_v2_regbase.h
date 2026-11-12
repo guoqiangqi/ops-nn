@@ -49,27 +49,18 @@ public:
     }
 
 private:
-    // 两趟 tile 主循环（模板参 Reverse 选趟次）：首遍求本核各相交组的局部绝对值最大值（bf16 走位级暂存链）写入核间矩阵；第二遍反向遍历组段、按组取量化系数完成 y 的量化写出；深度预取（3 tile 在飞）+ 输出延迟写出。
     template <bool Reverse>
     __aicore__ inline void ProcessTiles();
-    // 跨核归并组最大值：把各核写入核间矩阵的逐组局部最大值归并成全核一致的 merged 向量（core0/core1 全量、其余核只归并本核覆盖段），归并前预发第二遍反向首块搬运。
     __aicore__ inline void MergeScale();
-    // amax 落盘：从 merged 取各组最大值，经 CastAmax 转为输入 dtype 写出 amax[G]。
     __aicore__ inline void MergeAmax();
-    // y_scale 输出（core1）：yScale[g] = max(amax[g], 0) / dstTypeMax，一条 VF（乘倒数）完成。
     __aicore__ inline void EmitYScale();
 
 private:
-    // tile 级计算：取一块 x，按 WriteY/ComputeMax 组合调用 GroupedQuantComputeVf（见 vf.h），完成量化写出与/或组内最大值续接。
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
-    // 动态 bf16 首遍专用：位级求本 tile 绝对值最大值（16 位暂存，四路累加）。
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
-    // bf16 首遍收尾：本核该组全部 tile 的 16 位最大值归约为组最大值写入核间矩阵。
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
-    // 输入搬运：从 GM 搬 xLen 个元素（偏移 xInOffset）进输入队列（DataCopyPad 带填充）。
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    // 输出搬运：把量化结果 yLen 个元素从输出队列写回 GM y（偏移 yOutOffset）。
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
@@ -199,6 +190,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
+// 两趟 tile 主循环（模板参 Reverse 选趟次）：首遍求本核各相交组的局部绝对值最大值（bf16 走位级暂存链）写入核间矩阵；第二遍反向遍历组段、按组取量化系数完成 y 的量化写出；深度预取（3 tile 在飞）+ 输出延迟写出。
 template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::ProcessTiles()
@@ -382,6 +374,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
+// tile 级计算：取一块 x，按 WriteY/ComputeMax 组合调用 GroupedQuantComputeVf（见 vf.h），完成量化写出与/或组内最大值续接。
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::Compute(
@@ -423,6 +416,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
+// bf16 首遍收尾：本核该组全部 tile 的 16 位最大值归约为组最大值写入核间矩阵。
                                         TPL_GROUP_MODE_GROUP>::FinalizeDynamicBf16GroupMax(int64_t groupIndex)
 {
     uint32_t count = static_cast<uint32_t>(tileMaxCount_);
@@ -437,6 +431,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
+// 动态 bf16 首遍专用：位级求本 tile 绝对值最大值（16 位暂存，四路累加）。
                                         TPL_GROUP_MODE_GROUP>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
@@ -450,6 +445,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     inQueueX_.FreeTensor(xLocal);
 }
 
+// 输入搬运：从 GM 搬 xLen 个元素（偏移 xInOffset）进输入队列（DataCopyPad 带填充）。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::CopyInX(
     int64_t xLen, int64_t xInOffset)
@@ -467,6 +463,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     inQueueX_.EnQue(xLocal);
 }
 
+// 输出搬运：把量化结果 yLen 个元素从输出队列写回 GM y（偏移 yOutOffset）。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
@@ -481,6 +478,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     outQueueY_.FreeTensor(outLocal);
 }
 
+// 跨核归并组最大值：把各核写入核间矩阵的逐组局部最大值归并成全核一致的 merged 向量（core0/core1 全量、其余核只归并本核覆盖段），归并前预发第二遍反向首块搬运。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::MergeScale()
 {
@@ -546,6 +544,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     inQueueGroupMax_.FreeTensor(groupMax);
 }
 
+// amax 落盘：从 merged 取各组最大值，经 CastAmax 转为输入 dtype 写出 amax[G]。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::MergeAmax()
 {
@@ -569,6 +568,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     outQueueAmax_.FreeTensor(amaxLocal);
 }
 
+// y_scale 输出（core1）：yScale[g] = max(amax[g], 0) / dstTypeMax，一条 VF（乘倒数）完成。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::EmitYScale()
 {
@@ -618,27 +618,18 @@ public:
     }
 
 private:
-    // 两趟 tile 主循环（单段连续，无组簿记）：首遍求全局最大值；第二遍反向量化写出，续接 MergeScale 预发的反向首块种子（issuedPrefetchCount_）。
     template <bool Reverse>
     __aicore__ inline void ProcessTiles();
-    // 单张量跨核归并：core0 把各核局部最大值（连续存放）归并为全局 amax，并预发第二遍反向首块种子。
     __aicore__ inline void MergeScale();
-    // amax 落盘：全局最大值转为输入 dtype 写出 amax[1]。
     __aicore__ inline void MergeAmax();
-    // y_scale 输出（core1）：yScale[0] = max(amax, 0) / dstTypeMax。
     __aicore__ inline void EmitYScale();
 
 private:
-    // tile 级计算：取一块 x，按 WriteY/ComputeMax 组合调用 GroupedQuantComputeVf（见 vf.h）。
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount);
-    // 动态 bf16 首遍专用：位级求本 tile 绝对值最大值（16 位暂存，四路累加）。
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
-    // bf16 首遍收尾：全部 tile 的 16 位最大值归约为全局最大值。
     __aicore__ inline void FinalizeDynamicBf16GroupMax();
-    // 输入搬运：从 GM 搬 xLen 个元素（偏移 xInOffset）进输入队列（DataCopyPad 带填充）。
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    // 输出搬运：把量化结果 yLen 个元素从输出队列写回 GM y（偏移 yOutOffset）。
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
@@ -753,6 +744,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     Duplicate<float>(maxLocal_, 0.0f, groupStride_);
 }
 
+// 两趟 tile 主循环（单段连续，无组簿记）：首遍求全局最大值；第二遍反向量化写出，续接 MergeScale 预发的反向首块种子（issuedPrefetchCount_）。
 template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::ProcessTiles()
@@ -862,6 +854,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
+// tile 级计算：取一块 x，按 WriteY/ComputeMax 组合调用 GroupedQuantComputeVf（见 vf.h）。
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::Compute(
@@ -900,6 +893,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+// bf16 首遍收尾：全部 tile 的 16 位最大值归约为全局最大值。
 __aicore__ inline void
 QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::FinalizeDynamicBf16GroupMax()
 {
@@ -915,6 +909,7 @@ QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
+// 动态 bf16 首遍专用：位级求本 tile 绝对值最大值（16 位暂存，四路累加）。
                                         TPL_GROUP_MODE_TENSOR>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
@@ -932,6 +927,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     }
 }
 
+// 输入搬运：从 GM 搬 xLen 个元素（偏移 xInOffset）进输入队列（DataCopyPad 带填充）。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::CopyInX(
     int64_t xLen, int64_t xInOffset)
@@ -952,6 +948,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     inQueueX_.EnQue(xLocal);
 }
 
+// 输出搬运：把量化结果 yLen 个元素从输出队列写回 GM y（偏移 yOutOffset）。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
@@ -966,6 +963,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     outQueueY_.FreeTensor(outLocal);
 }
 
+// 单张量跨核归并：core0 把各核局部最大值（连续存放）归并为全局 amax，并预发第二遍反向首块种子。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::MergeScale()
 {
@@ -1012,6 +1010,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     inQueueGroupMax_.FreeTensor(groupMax);
 }
 
+// amax 落盘：全局最大值转为输入 dtype 写出 amax[1]。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::MergeAmax()
 {
@@ -1035,6 +1034,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     outQueueAmax_.FreeTensor(amaxLocal);
 }
 
+// y_scale 输出（core1）：yScale[0] = max(amax, 0) / dstTypeMax。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::EmitYScale()
 {
@@ -1081,9 +1081,7 @@ public:
     }
 
 private:
-    // 单趟主循环：量化与组内最大值同路（GroupedQuantComputeVf<true,true>，双链软件流水），按核遍历相交组段，深度预取 + 输出延迟写出。
     __aicore__ inline void ProcessTiles();
-    // amax 收尾：G>=64 走 8 核并行分层归并（先 MergeAmaxSlab 归约片段、core0 再终归并），8<=G<64 各核跨步归并核间矩阵；结果经 CastAmax 写出 amax[G]。
     __aicore__ inline void MergeAmax();
 
 private:
@@ -1091,11 +1089,8 @@ private:
     __aicore__ inline void MergeAmaxSlab();
 
 private:
-    // 输入搬运：从 GM 搬 xLen 个元素（偏移 xInOffset）进输入队列（DataCopyPad 带填充）。
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    // tile 级计算：取一块 x，调用 GroupedQuantComputeVf<true,true> 同路完成量化写出与组最大值。
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
-    // 输出搬运：把量化结果 yLen 个元素从输出队列写回 GM y（偏移 yOutOffset）。
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
@@ -1220,6 +1215,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
+// 单趟主循环：量化与组内最大值同路（GroupedQuantComputeVf<true,true>，双链软件流水），按核遍历相交组段，深度预取 + 输出延迟写出。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::ProcessTiles()
 {
@@ -1334,6 +1330,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
+// 输入搬运：从 GM 搬 xLen 个元素（偏移 xInOffset）进输入队列（DataCopyPad 带填充）。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::CopyInX(
     int64_t xLen, int64_t xInOffset)
@@ -1351,6 +1348,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     inQueueX_.EnQue(xLocal);
 }
 
+// tile 级计算：取一块 x，调用 GroupedQuantComputeVf<true,true> 同路完成量化写出与组最大值。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::Compute(
     int64_t dataCount, int64_t groupIndex)
@@ -1366,6 +1364,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     outQueueY_.EnQue(outLocal);
 }
 
+// 输出搬运：把量化结果 yLen 个元素从输出队列写回 GM y（偏移 yOutOffset）。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
@@ -1437,6 +1436,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     WaitFlag<AscendC::HardEvent::MTE3_V>(mte3ToV);
 }
 
+// amax 收尾：G>=64 走 8 核并行分层归并（先 MergeAmaxSlab 归约片段、core0 再终归并），8<=G<64 各核跨步归并核间矩阵；结果经 CastAmax 写出 amax[G]。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GROUP>::MergeAmax()
 {
@@ -1559,17 +1559,12 @@ public:
     }
 
 private:
-    // 单趟主循环（单段连续，G==1）：量化与全局最大值同路（双链软件流水），深度预取 + 输出延迟写出。
     __aicore__ inline void ProcessTiles();
-    // amax 收尾：单组跨核归并（各核局部最大值连续存放）后转为输入 dtype 写出 amax[1]。
     __aicore__ inline void MergeAmax();
 
 private:
-    // 输入搬运：从 GM 搬 xLen 个元素（偏移 xInOffset）进输入队列（DataCopyPad 带填充）。
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    // tile 级计算：取一块 x，调用 GroupedQuantComputeVf<true,true> 同路完成量化写出与全局最大值。
     __aicore__ inline void Compute(int64_t dataCount);
-    // 输出搬运：把量化结果 yLen 个元素从输出队列写回 GM y（偏移 yOutOffset）。
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
@@ -1665,6 +1660,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
+// 单趟主循环（单段连续，G==1）：量化与全局最大值同路（双链软件流水），深度预取 + 输出延迟写出。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::ProcessTiles()
 {
@@ -1737,6 +1733,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
+// 输入搬运：从 GM 搬 xLen 个元素（偏移 xInOffset）进输入队列（DataCopyPad 带填充）。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::CopyInX(
     int64_t xLen, int64_t xInOffset)
@@ -1757,6 +1754,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     inQueueX_.EnQue(xLocal);
 }
 
+// tile 级计算：取一块 x，调用 GroupedQuantComputeVf<true,true> 同路完成量化写出与全局最大值。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::Compute(
     int64_t dataCount)
@@ -1772,6 +1770,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     outQueueY_.EnQue(outLocal);
 }
 
+// 输出搬运：把量化结果 yLen 个元素从输出队列写回 GM y（偏移 yOutOffset）。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::CopyOutY(
     int64_t yLen, int64_t yOutOffset)
@@ -1786,6 +1785,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     outQueueY_.FreeTensor(outLocal);
 }
 
+// amax 收尾：单组跨核归并（各核局部最大值连续存放）后转为输入 dtype 写出 amax[1]。
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TENSOR>::MergeAmax()
 {
