@@ -31,6 +31,7 @@ if _TORCHAIR_AVAILABLE:
     def GroupedSituMxQuant(
         x: Tensor,
         expert_tokens: Tensor = None,
+        weight: Tensor = None,
         *,
         beta: float = 1.0,
         alpha: float = 1.0,
@@ -43,6 +44,7 @@ if _TORCHAIR_AVAILABLE:
         REG_OP(GroupedSituMxQuant)
             .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
             .OPTIONAL_INPUT(expert_tokens, TensorType({DT_INT64}))
+            .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
             .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN}))
             .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
             .ATTR(beta, Float, 1.0f)
@@ -53,6 +55,8 @@ if _TORCHAIR_AVAILABLE:
         inputs = {"x": x}
         if expert_tokens is not None:
             inputs["expert_tokens"] = expert_tokens
+        if weight is not None:
+            inputs["weight"] = weight
         return ge_op(
             op_type="GroupedSituMxQuant",
             inputs=inputs,
@@ -76,6 +80,7 @@ if _TORCHAIR_AVAILABLE:
     def convert_grouped_situ_mx_quant(
         x: Tensor,
         expert_tokens: Tensor = None,
+        weight: Tensor = None,
         *,
         beta: float = 1.0,
         alpha: float = 1.0,
@@ -86,6 +91,7 @@ if _TORCHAIR_AVAILABLE:
         return GroupedSituMxQuant(
             x,
             expert_tokens,
+            weight,
             beta=beta,
             alpha=alpha,
             high_precision=high_precision,

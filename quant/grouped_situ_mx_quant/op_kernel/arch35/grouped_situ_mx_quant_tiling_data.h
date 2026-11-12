@@ -31,8 +31,9 @@ struct GroupedSituMxQuantTilingData {
     float alpha;
     int32_t highPrecision; // recipes high_precision round-trip switch
     // --- MXFP8 quantization fields ---
-    int32_t blockSize;   // group_size, fixed 32
-    int64_t scaleColNum; // e8m0 scales per row = ceil(EPR/32) rounded up to even
+    int32_t blockSize;    // group_size, fixed 32
+    int64_t scaleColNum;  // e8m0 scales per row = ceil(EPR/32) rounded up to even
     int64_t activateLeft; // 1 = gate first half (recipes); 0 = gate second half (situ normal)
+    int64_t hasWeight;    // 1 = optional weight input present (per-token fp32 scale)
 };
 #endif // GROUPED_SITU_MX_QUANT_TILING_DATA_H

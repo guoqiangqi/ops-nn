@@ -59,7 +59,9 @@ def _to_torch(t):
     return torch.as_tensor(np.asarray(t))
 
 
-def _reference(x, expert_tokens, beta, alpha, high_precision, activate_left=False):
+def _reference(
+    x, expert_tokens, beta, alpha, high_precision, activate_left=False, weight=None
+):
     """Core reference. x: torch tensor on CPU of any rank; returns (y, mxscale)."""
     if not torch.is_tensor(x):
         x = _to_torch(x)
@@ -93,6 +95,14 @@ def _reference(x, expert_tokens, beta, alpha, high_precision, activate_left=Fals
         gb = gb.to(in_dtype).float()
         ub = ub.to(in_dtype).float()
     act = (gb * ub).to(in_dtype)
+    nan_negative = torch.signbit(gate) ^ torch.signbit(up)
+    # Optional per-token FP32 weight scale (owner decision): act = T(fp32(act)*w[row]),
+    # applied between activation and quantization (kernel WeightScaleVF caliber)
+    if weight is not None:
+        w = _to_torch(weight).float().reshape(-1)
+        actf_w = act.float().reshape(rows, epr) * w[:rows].unsqueeze(-1)
+        act = actf_w.to(in_dtype)
+        nan_negative = nan_negative ^ torch.signbit(w[:rows]).unsqueeze(-1)
     actf = act.float()
 
     # group-wise amax -> bf16 exponent field E (bits[14:7], kernel mask 0x7F80).
@@ -141,8 +151,11 @@ def _reference(x, expert_tokens, beta, alpha, high_precision, activate_left=Fals
     # out-of-range values to NaN. Clamp in the fp32 domain first; NaN inputs
     # survive the clamp and still map to the e4m3fn NaN encoding.
     y = prod.reshape(rows, epr)
+    special_zero = torch.copysign(torch.zeros_like(y), actf)
+    nan_zero = torch.where(nan_negative, torch.full_like(y, -0.0), torch.zeros_like(y))
+    special_zero = torch.where(torch.isnan(actf), nan_zero, special_zero)
     y = torch.where(
-        special_group.expand(-1, -1, _GROUP).reshape(rows, epr), torch.zeros_like(y), y
+        special_group.expand(-1, -1, _GROUP).reshape(rows, epr), special_zero, y
     )
     y = y.clamp(-448.0, 448.0).to(torch.float8_e4m3fn)
 
@@ -157,7 +170,7 @@ def _reference(x, expert_tokens, beta, alpha, high_precision, activate_left=Fals
     return y, mx
 
 
-def customize_inputs(x, expertTokens, *unused_attrs, **kwargs):
+def customize_inputs(x, expertTokens, weight=None, *unused_attrs, **kwargs):
     """TTK 输入修补钩子（参照 fused_adam 的 customize_inputs）。
 
     修补规则（随机输入 -> 合法输入）：
@@ -171,6 +184,8 @@ def customize_inputs(x, expertTokens, *unused_attrs, **kwargs):
     xt = _to_torch(x)
     rows = xt.numel() // xt.shape[-1]
 
+    if expertTokens is None:
+        return x, expertTokens, weight
     tk = _to_torch(expertTokens)
     n = tk.numel()
     base = rows // n
@@ -180,10 +195,10 @@ def customize_inputs(x, expertTokens, *unused_attrs, **kwargs):
 
     if torch.is_tensor(expertTokens):
         expertTokens.copy_(tgt.to(expertTokens.dtype))
-        return x, expertTokens
+        return x, expertTokens, weight
     arr = np.asarray(expertTokens)
     arr[...] = tgt.numpy().astype(arr.dtype)
-    return x, arr
+    return x, arr, weight
 
 
 class AclnnGroupedSituMxQuantSpec:
@@ -193,6 +208,7 @@ class AclnnGroupedSituMxQuantSpec:
     def golden(
         x,
         expertTokens=None,
+        weight=None,
         beta=1.0,
         alpha=1.0,
         highPrecision=False,
@@ -202,11 +218,21 @@ class AclnnGroupedSituMxQuantSpec:
         **kwargs,
     ):
         y, mx = _reference(
-            x, expertTokens, float(beta), float(alpha), bool(highPrecision), bool(activateLeft)
+            x,
+            expertTokens,
+            float(beta),
+            float(alpha),
+            bool(highPrecision),
+            bool(activateLeft),
+            weight,
         )
         return [y, mx]
 
-    # tolerance 不显式声明：y(e4m3fn) 走 ttk 默认 is_close（fp8 ULP 容差），
-    # mxscale(e8m0) 走 ttk 的 binary_equal（纯指数域，二进制比对）。
-    tolerance = None
+    # 逐位复刻参考（与原 recipes 算子 22 case 字节对拍验证）：量化输出按位比对，
+    # 不走 mix_tolerance 的 Promote 升精度 golden（bf16->fp32 会在 amax 指数
+    # 边界引入假差异，weight 逐 token 缩放下被放大）。
+    tolerance = {
+        "float8_e4m3fn": {"standard": "binary_equal"},
+        "float8_e8m0": {"standard": "binary_equal"},
+    }
     customize_inputs = customize_inputs

@@ -20,15 +20,15 @@
 
 #include <cstdint>
 
-// The tbe copy of grouped_situ_mx_quant_apt.cpp is compiled into this UT target
-// together with the test case files (dtype macros injected via -include of
-// grouped_situ_mx_quant_tiling_def.h). Since the kernel entry is a non-template
-// extern "C" function (recipes caliber), including the entry source here would
-// define it twice; declare it and link the tbe copy instead.
-extern "C" __global__ __aicore__ void grouped_situ_mx_quant(GM_ADDR x, GM_ADDR expertTokens, GM_ADDR y, GM_ADDR mxscale,
-                                                            GM_ADDR workspace, GM_ADDR tiling);
+// The kernel entry is now a TPL template (optional-input presence dimensions,
+// swiglu_mx_quant caliber): include the entry source under __CCE_KT_TEST__ and
+// call it with explicit template arguments, same as test_swiglu_mx_quant_apt.
+#ifdef __CCE_KT_TEST__
+#include "../../../op_kernel/grouped_situ_mx_quant_apt.cpp"
+#endif
 
 using namespace std;
+using namespace GroupedSituMxQuantOp;
 
 class GroupedSituMxQuantKernelTest : public testing::Test {
 protected:
@@ -87,12 +87,15 @@ TEST_F(GroupedSituMxQuantKernelTest, test_grouped_situ_mx_quant_bf16_basic)
 #define DTYPE_X bfloat16_t
 #define DTYPE_Y fp8_e4m3fn_t
 
-    auto KernelFunc = [](GM_ADDR x, GM_ADDR expertTokens, GM_ADDR y, GM_ADDR mxscale, GM_ADDR workspace,
-                         GM_ADDR tiling) { ::grouped_situ_mx_quant(x, expertTokens, y, mxscale, workspace, tiling); };
+    auto KernelFunc = [](GM_ADDR x, GM_ADDR expertTokens, GM_ADDR weight, GM_ADDR y, GM_ADDR mxscale, GM_ADDR workspace,
+                         GM_ADDR tiling) {
+        ::grouped_situ_mx_quant<TPL_HAS_EXPERT_TOKENS, TPL_NO_WEIGHT, TPL_HIGH_PERFORMANCE, TPL_ACTIVATE_NOT_LEFT>(
+            x, expertTokens, weight, y, mxscale, workspace, tiling);
+    };
 
     uint32_t blockDim = 24;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelFunc, blockDim, x, expertTokens, y, mxscale, workspace, tiling);
+    ICPU_RUN_KF(KernelFunc, blockDim, x, expertTokens, nullptr, y, mxscale, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(expertTokens);
@@ -140,12 +143,15 @@ TEST_F(GroupedSituMxQuantKernelTest, test_grouped_situ_mx_quant_padding_rows)
 #define DTYPE_X bfloat16_t
 #define DTYPE_Y fp8_e4m3fn_t
 
-    auto KernelFunc = [](GM_ADDR x, GM_ADDR expertTokens, GM_ADDR y, GM_ADDR mxscale, GM_ADDR workspace,
-                         GM_ADDR tiling) { ::grouped_situ_mx_quant(x, expertTokens, y, mxscale, workspace, tiling); };
+    auto KernelFunc = [](GM_ADDR x, GM_ADDR expertTokens, GM_ADDR weight, GM_ADDR y, GM_ADDR mxscale, GM_ADDR workspace,
+                         GM_ADDR tiling) {
+        ::grouped_situ_mx_quant<TPL_HAS_EXPERT_TOKENS, TPL_NO_WEIGHT, TPL_HIGH_PRECISION, TPL_ACTIVATE_NOT_LEFT>(
+            x, expertTokens, weight, y, mxscale, workspace, tiling);
+    };
 
     uint32_t blockDim = 24;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelFunc, blockDim, x, expertTokens, y, mxscale, workspace, tiling);
+    ICPU_RUN_KF(KernelFunc, blockDim, x, expertTokens, nullptr, y, mxscale, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(expertTokens);
@@ -186,12 +192,15 @@ TEST_F(GroupedSituMxQuantKernelTest, test_grouped_situ_mx_quant_epr_3072)
     GroupedSituMxQuantTilingData* tilingData = reinterpret_cast<GroupedSituMxQuantTilingData*>(tiling);
     InitTilingData(tilingData, totalRows, epr, expertTokenCount, 1.0f, 1.0f, 0);
 
-    auto KernelFunc = [](GM_ADDR x, GM_ADDR expertTokens, GM_ADDR y, GM_ADDR mxscale, GM_ADDR workspace,
-                         GM_ADDR tiling) { ::grouped_situ_mx_quant(x, expertTokens, y, mxscale, workspace, tiling); };
+    auto KernelFunc = [](GM_ADDR x, GM_ADDR expertTokens, GM_ADDR weight, GM_ADDR y, GM_ADDR mxscale, GM_ADDR workspace,
+                         GM_ADDR tiling) {
+        ::grouped_situ_mx_quant<TPL_HAS_EXPERT_TOKENS, TPL_NO_WEIGHT, TPL_HIGH_PERFORMANCE, TPL_ACTIVATE_NOT_LEFT>(
+            x, expertTokens, weight, y, mxscale, workspace, tiling);
+    };
 
     uint32_t blockDim = 24;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelFunc, blockDim, x, expertTokens, y, mxscale, workspace, tiling);
+    ICPU_RUN_KF(KernelFunc, blockDim, x, expertTokens, nullptr, y, mxscale, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(expertTokens);

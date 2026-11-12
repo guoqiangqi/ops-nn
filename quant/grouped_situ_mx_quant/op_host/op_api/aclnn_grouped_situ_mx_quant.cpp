@@ -45,10 +45,10 @@ static const std::initializer_list<op::DataType> EXPERT_TOKENS_DTYPE_SUPPORT_LIS
 static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> MXSCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E8M0};
 
-static bool CheckNotNull(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* yOut,
-                         const aclTensor* mxscaleOut)
+static bool CheckNotNull(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* weight,
+                         const aclTensor* yOut, const aclTensor* mxscaleOut)
 {
-    // expertTokens is OPTIONAL: nullptr = whole-tensor mode (all rows processed)
+    // expertTokens / weight are OPTIONAL: nullptr = whole-tensor mode / no scaling
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(yOut, return false);
     OP_CHECK_NULL(mxscaleOut, return false);
@@ -78,12 +78,15 @@ static bool CheckScalarParams(double beta, double alpha)
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* yOut,
-                            const aclTensor* mxscaleOut)
+static bool CheckDtypeValid(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* weight,
+                            const aclTensor* yOut, const aclTensor* mxscaleOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(x, X_DTYPE_SUPPORT_LIST, return false);
     if (expertTokens != nullptr) {
         OP_CHECK_DTYPE_NOT_SUPPORT(expertTokens, EXPERT_TOKENS_DTYPE_SUPPORT_LIST, return false);
+    }
+    if (weight != nullptr) {
+        OP_CHECK_DTYPE_NOT_MATCH(weight, op::DataType::DT_FLOAT, return false);
     }
     // y is always e4m3fn and mxscale is always e8m0 (fixed dtypes)
     OP_CHECK_DTYPE_NOT_SUPPORT(yOut, Y_DTYPE_SUPPORT_LIST, return false);
@@ -91,8 +94,8 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* expertTokens, c
     return true;
 }
 
-static bool CheckFormat(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* yOut,
-                        const aclTensor* mxscaleOut)
+static bool CheckFormat(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* weight,
+                        const aclTensor* yOut, const aclTensor* mxscaleOut)
 {
     // torch_npu对3/4/5维连续Tensor会推导NCL/NCHW/NCDHW格式标签，其连续存储与ND字节布局一致，
     // 属于等效线性格式，均需放行；分形等非线性存储格式仍拦截
@@ -102,7 +105,8 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* expertTokens, const
     };
     if (!isLinearFormat(x->GetStorageFormat()) || !isLinearFormat(yOut->GetStorageFormat()) ||
         !isLinearFormat(mxscaleOut->GetStorageFormat()) ||
-        (expertTokens != nullptr && !isLinearFormat(expertTokens->GetStorageFormat()))) {
+        (expertTokens != nullptr && !isLinearFormat(expertTokens->GetStorageFormat())) ||
+        (weight != nullptr && !isLinearFormat(weight->GetStorageFormat()))) {
         const std::string reason = ((
             "x, expertTokens, yOut and mxscaleOut only support linear formats (ND/NCL/NCHW/NCDHW), but got x: " +
             std::string(op::ToString(x->GetStorageFormat()).GetString()) +
@@ -180,20 +184,20 @@ static bool CheckShape(const aclTensor* x, const aclTensor* expertTokens, const 
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* expertTokens, double beta, double alpha,
-                               const aclTensor* yOut, const aclTensor* mxscaleOut)
+static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* expertTokens, const aclTensor* weight, double beta,
+                               double alpha, const aclTensor* yOut, const aclTensor* mxscaleOut)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(x, expertTokens, yOut, mxscaleOut), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(x, expertTokens, weight, yOut, mxscaleOut), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查host侧标量参数：beta/alpha
     CHECK_RET(CheckScalarParams(beta, alpha), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查输入/输出的数据类型是否在API支持的数据类型范围之内
-    CHECK_RET(CheckDtypeValid(x, expertTokens, yOut, mxscaleOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(x, expertTokens, weight, yOut, mxscaleOut), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查format是否符合要求
-    CHECK_RET(CheckFormat(x, expertTokens, yOut, mxscaleOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x, expertTokens, weight, yOut, mxscaleOut), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查shape/空tensor是否符合约束
     CHECK_RET(CheckShape(x, expertTokens, yOut, mxscaleOut), ACLNN_ERR_PARAM_INVALID);
@@ -201,16 +205,17 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* expertTokens
 }
 } // namespace
 
-aclnnStatus aclnnGroupedSituMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* expertTokens, double beta,
-                                                    double alpha, bool highPrecision, bool activateLeft,
-                                                    const aclTensor* yOut, const aclTensor* mxscaleOut,
-                                                    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnGroupedSituMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* expertTokens,
+                                                    const aclTensor* weight, double beta, double alpha,
+                                                    bool highPrecision, bool activateLeft, const aclTensor* yOut,
+                                                    const aclTensor* mxscaleOut, uint64_t* workspaceSize,
+                                                    aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    auto ret = CheckParams(x, expertTokens, beta, alpha, yOut, mxscaleOut);
+    auto ret = CheckParams(x, expertTokens, weight, beta, alpha, yOut, mxscaleOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    return aclnnInnerGroupedSituMxQuantGetWorkspaceSize(x, expertTokens, beta, alpha, highPrecision, activateLeft,
-                                                        yOut, mxscaleOut, workspaceSize, executor);
+    return aclnnInnerGroupedSituMxQuantGetWorkspaceSize(x, expertTokens, weight, beta, alpha, highPrecision,
+                                                        activateLeft, yOut, mxscaleOut, workspaceSize, executor);
 }
 
 aclnnStatus aclnnGroupedSituMxQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,

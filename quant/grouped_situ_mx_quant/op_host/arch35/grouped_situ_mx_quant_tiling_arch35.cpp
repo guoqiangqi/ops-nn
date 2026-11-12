@@ -15,6 +15,7 @@
  */
 
 #include "grouped_situ_mx_quant_tiling_arch35.h"
+#include "quant/grouped_situ_mx_quant/op_kernel/arch35/grouped_situ_mx_quant_tiling_key.h"
 
 #include <cmath>
 #include <sstream>
@@ -29,6 +30,7 @@
 using namespace std;
 using namespace ge;
 using namespace AscendC;
+using namespace GroupedSituMxQuantOp;
 
 namespace optiling {
 // ==================== Constants ====================
@@ -38,6 +40,7 @@ constexpr int64_t INDEX_ATTR_HIGH_PRECISION = 2;
 constexpr int64_t INDEX_ATTR_ACTIVATE_LEFT = 3;
 
 constexpr int64_t INDEX_INPUT_EXPERT_TOKENS = 1;
+constexpr int64_t INDEX_INPUT_WEIGHT = 2;
 
 // Whole-row chunk: min(EPR, 3072). 3072 = 96 * 32 keeps the quant group (32)
 // boundaries aligned to the chunk. The kernel CopyIn moves the whole row into a
@@ -210,6 +213,10 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
         fullRowsMode_ = 1;
     }
 
+    // Optional weight (owner decision): per-token FP32 scalar scale, length N
+    // (= totalRows, global row index). Only instantiation is recorded here.
+    hasWeight_ = (context_->GetOptionalInputShape(INDEX_INPUT_WEIGHT) != nullptr) ? 1 : 0;
+
     // Collapse leading dims into totalRows (flattened total rows, may include padding tail)
     int64_t totalRows = 1;
     for (int64_t i = 0; i < dimNum - 1; i++) {
@@ -328,15 +335,24 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::FillTilingData()
     tilingData_->blockSize = static_cast<int32_t>(QUANT_BLOCK_SIZE);
     tilingData_->scaleColNum = scaleColNum_;
     tilingData_->activateLeft = attrParam_.activateLeft ? 1 : 0;
+    tilingData_->hasWeight = hasWeight_;
     return ge::GRAPH_SUCCESS;
 }
 
 void GroupedSituMxQuantRegbaseTiling::SetTilingKeyAndCore()
 {
-    // recipes caliber: single-variant kernel, tiling key stays 0 (explicit, same
-    // as TilingForGroupedSituMxQuant); high_precision is a runtime branch inside
-    // the kernel body, and dtype dispatch goes through the binary json entries.
-    context_->SetTilingKey(0);
+    // TPL dimensions (swiglu_mx_quant groupIndex/axisLast/roundMode caliber):
+    // optional-input presence + high_precision + activate_left are all
+    // compile-time selected; the kernel bodies are runtime-branch-free.
+    const uint64_t expertTokensMode = (fullRowsMode_ == 0) ? TPL_HAS_EXPERT_TOKENS : TPL_NO_EXPERT_TOKENS;
+    const uint64_t weightMode = (hasWeight_ != 0) ? TPL_HAS_WEIGHT : TPL_NO_WEIGHT;
+    const uint64_t highPrecisionMode = (attrParam_.highPrecision) ? TPL_HIGH_PRECISION : TPL_HIGH_PERFORMANCE;
+    const uint64_t activateLeftMode = (attrParam_.activateLeft) ? TPL_ACTIVATE_LEFT : TPL_ACTIVATE_NOT_LEFT;
+    const int64_t tilingKey = GET_TPL_TILING_KEY(expertTokensMode, weightMode, highPrecisionMode, activateLeftMode);
+    OP_LOGI(context_->GetNodeName(),
+            "expertTokensMode=%lu, weightMode=%lu, highPrecisionMode=%lu, activateLeftMode=%lu, tilingKey=%ld",
+            expertTokensMode, weightMode, highPrecisionMode, activateLeftMode, tilingKey);
+    context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(blockDim_);
 }
 
@@ -344,11 +360,12 @@ void GroupedSituMxQuantRegbaseTiling::PrintTilingData() const
 {
     OP_LOGI(context_->GetNodeName(),
             "TilingData: totalElements=%ld, outputElementsPerRow=%ld, expertTokenCount=%ld, chunkElements=%ld, "
-            "beta=%f, alpha=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d, activateLeft=%d",
+            "beta=%f, alpha=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d, activateLeft=%d, "
+            "hasWeight=%d",
             tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->expertTokenCount,
             tilingData_->chunkElements, tilingData_->beta, tilingData_->alpha, tilingData_->highPrecision,
             tilingData_->blockSize, tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode),
-            static_cast<int>(tilingData_->activateLeft));
+            static_cast<int>(tilingData_->activateLeft), static_cast<int>(tilingData_->hasWeight));
 }
 
 // ==================== Entry Functions ====================

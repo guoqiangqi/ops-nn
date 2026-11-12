@@ -31,6 +31,9 @@ namespace ge {
  * @par Inputs:
  * @li x: An input tensor of type float16 or bfloat16. The last dimension holds the
  * concatenated gate/up halves (2*EPR) and must be positive and even (EPR in [128, 3072]).
+ * @li weight: An optional float32 tensor of per-token scalar scales, length N
+ * (= totalRows, global row index). Present: act = T(fp32(act) * w[row]) is
+ * applied between activation and quantization. Absent: no scaling.
  * @li expert_tokens: An optional int64 tensor. Present: each element is the token
  * (row) count of the corresponding expert; the kernel sums them to get the number of
  * valid rows, and rows beyond sum(expert_tokens) are padding that stay untouched.
@@ -62,6 +65,7 @@ namespace ge {
 REG_OP(GroupedSituMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(expert_tokens, TensorType({DT_INT64}))
+    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN}))
     .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(beta, Float, 1.0f)
