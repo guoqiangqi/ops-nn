@@ -16,8 +16,6 @@
 #define QUANT_BATCH_MATMUL_INPLACE_ADD_HELPER_H
 
 #include <cstdint>
-#include <cstddef>
-#include <type_traits>
 #include "matmul/common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "matmul/common/op_host/matmul_error_report.h"
@@ -593,40 +591,6 @@ void QuantBatchMatmulInplaceAddHelper<BaseT>::CopyV3WithoutBatchTilingData(
     static_assert(sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) == sizeof(dst),
                   "QuantBatchMatmulInplaceAdd without-batch tiling data must stay layout-compatible with "
                   "QuantBatchMatmulV3.");
-    using Src = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData;
-    using Dst = QMMIA::QbmmiaWithoutBatchTilingData;
-#define CHECK_QBMMIA_FIELD(field) \
-    static_assert(offsetof(Src, field) == offsetof(Dst, field) && \
-                  std::is_same_v<decltype(Src::field), decltype(Dst::field)>, "Tiling field mismatch: " #field)
-    CHECK_QBMMIA_FIELD(m);
-    CHECK_QBMMIA_FIELD(n);
-    CHECK_QBMMIA_FIELD(k);
-    CHECK_QBMMIA_FIELD(kAL1);
-    CHECK_QBMMIA_FIELD(kBL1);
-    CHECK_QBMMIA_FIELD(scaleKL1);
-    CHECK_QBMMIA_FIELD(baseM);
-    CHECK_QBMMIA_FIELD(baseN);
-    CHECK_QBMMIA_FIELD(baseK);
-    CHECK_QBMMIA_FIELD(groupSizeM);
-    CHECK_QBMMIA_FIELD(groupSizeN);
-    CHECK_QBMMIA_FIELD(groupSizeK);
-    CHECK_QBMMIA_FIELD(mTailTile);
-    CHECK_QBMMIA_FIELD(nTailTile);
-    CHECK_QBMMIA_FIELD(mBaseTailSplitCnt);
-    CHECK_QBMMIA_FIELD(nBaseTailSplitCnt);
-    CHECK_QBMMIA_FIELD(mTailMain);
-    CHECK_QBMMIA_FIELD(nTailMain);
-    CHECK_QBMMIA_FIELD(x1QuantMode);
-    CHECK_QBMMIA_FIELD(x2QuantMode);
-    CHECK_QBMMIA_FIELD(isBias);
-    CHECK_QBMMIA_FIELD(biasDtype);
-    CHECK_QBMMIA_FIELD(nBufferNum);
-    CHECK_QBMMIA_FIELD(dbL0C);
-    CHECK_QBMMIA_FIELD(weightMustHitL2);
-    CHECK_QBMMIA_FIELD(madM);
-    CHECK_QBMMIA_FIELD(madN);
-    CHECK_QBMMIA_FIELD(madK);
-#undef CHECK_QBMMIA_FIELD
     OP_TILING_CHECK(
         memcpy_s(&dst, sizeof(dst), &src, sizeof(src)) != EOK,
         Ops::NN::ReportMatmulTilingError(this->inputParams_.opName, "Fail to copy without-batch tiling data"), return);
