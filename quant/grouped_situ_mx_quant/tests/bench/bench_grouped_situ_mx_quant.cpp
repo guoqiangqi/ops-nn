@@ -49,6 +49,7 @@ struct CaseMeta {
     double alpha = 1.0;
     bool highPrecision = false;
     bool activateLeft = false; // default false = gate second half (situ normal)
+    std::string weightFile;    // empty = no weight; else path to fp32 weight .bin (N elements)
     std::string note;
 };
 
@@ -94,6 +95,8 @@ bool ParseMeta(const std::string& path, CaseMeta& meta)
             int v = 0;
             ss >> v;
             meta.activateLeft = (v != 0);
+        } else if (key == "weight_file") {
+            meta.weightFile = val;
         } else if (key == "note") {
             meta.note = val;
         }
@@ -203,7 +206,27 @@ int RunCase(const std::string& caseDir, const std::string& outDir, aclrtStream s
 
     uint64_t wsSize = 0;
     aclOpExecutor* exec = nullptr;
-    ret = aclnnGroupedSituMxQuantGetWorkspaceSize(x, tokens, meta.beta, meta.alpha, meta.highPrecision,
+    // optional per-token fp32 weight: load file when declared
+    void* wDev = nullptr;
+    aclTensor* wTensor = nullptr;
+    if (!meta.weightFile.empty()) {
+        std::vector<uint8_t> wHost;
+        // weight_file is relative to the CASE directory (same as x.bin/tokens.bin)
+        if (!ReadFile(caseDir + "/" + meta.weightFile, wHost) || wHost.empty() || wHost.size() % sizeof(float) != 0) {
+            LOG_PRINT("[ERROR] bad weight file %s in %s\n", meta.weightFile.c_str(), caseDir.c_str());
+            return 1;
+        }
+        size_t wBytes = wHost.size();
+        ret = aclrtMalloc(&wDev, wBytes, ACL_MEM_MALLOC_HUGE_FIRST);
+        ret |= aclrtMemcpy(wDev, wBytes, wHost.data(), wBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+        if (ret != ACL_SUCCESS) {
+            LOG_PRINT("[ERROR] weight alloc/copy failed %d\n", ret);
+            return 1;
+        }
+        int64_t wNum = (int64_t)(wBytes / sizeof(float));
+        wTensor = MakeAclTensor({wNum}, ACL_FLOAT, wDev);
+    }
+    ret = aclnnGroupedSituMxQuantGetWorkspaceSize(x, tokens, wTensor, meta.beta, meta.alpha, meta.highPrecision,
                                                   meta.activateLeft, y, mx, &wsSize, &exec);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("  -> FAIL stage1 ret=%d\n", static_cast<int>(ret));
@@ -267,6 +290,10 @@ int RunCase(const std::string& caseDir, const std::string& outDir, aclrtStream s
 
     aclDestroyTensor(x);
     aclDestroyTensor(tokens);
+    if (wTensor != nullptr) {
+        aclDestroyTensor(wTensor);
+        aclrtFree(wDev);
+    }
     aclDestroyTensor(y);
     aclDestroyTensor(mx);
     aclrtFree(xDev);

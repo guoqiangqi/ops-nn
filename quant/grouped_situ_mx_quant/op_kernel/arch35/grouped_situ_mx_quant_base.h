@@ -67,10 +67,10 @@ __aicore__ inline int64_t CeilAlignI(int64_t a, int64_t b) { return CeilDivI(a, 
 // kRoundToInput, the fp32->T->fp32 round-trip matches the small-op activated
 // tensor exactly. Invoked via asc_vf_call.
 // ---------------------------------------------------------------------------
-template <typename T, bool kRoundToInput>
+template <typename T, bool kRoundToInput, bool kHasWeight>
 __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubuf__ T* out, uint32_t elements,
                                          float neg2OverBeta, float negBeta, float neg2OverAlpha, float negAlpha,
-                                         float beta, float alpha)
+                                         float beta, float alpha, float wVal)
 {
     static constexpr Reg::CastTrait kF32ToTCastTrait = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
@@ -124,6 +124,16 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
         }
         Reg::Mul(branchF, branchF, upF, preg);
 
+        // per-token weight scale (owner decision): act = T(fp32(T(act)) * w[row]).
+        // The round-trip before Muls matches the golden exactly: activation is
+        // first rounded to T, then scaled in fp32 and rounded again at the exit
+        // cast below. Compile-time isolated: absent-weight instances skip this.
+        if constexpr (kHasWeight) {
+            Reg::Cast<T, float, kF32ToTCastTrait>(packedF, branchF, preg);
+            Reg::Cast<float, T, kTToF32CastTrait>(branchF, packedF, preg);
+            Reg::Muls(branchF, branchF, wVal, preg);
+        }
+
         // exit: fp32 -> T then packed store
         Reg::Cast<T, float, kF32ToTCastTrait>(packedF, branchF, preg);
         Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(out + offset, packedF, preg);
@@ -133,12 +143,12 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
 // ---------------------------------------------------------------------------
 // Fused kernel class.
 // ---------------------------------------------------------------------------
-template <typename T>
+template <typename T, bool hasExpertTokens, bool hasWeight, bool kHighPrecision, bool kActivateLeft>
 class GroupedSituMxQuantKernel {
     using U = fp8_e4m3fn_t;
 
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR expertTokens, GM_ADDR y, GM_ADDR mxscale,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR expertTokens, GM_ADDR y, GM_ADDR mxscale, GM_ADDR weight,
                                 const GroupedSituMxQuantTilingData* tiling, TPipe* pipe)
     {
         tiling_ = tiling;
@@ -148,10 +158,16 @@ public:
         scaleColNum_ = tiling_->scaleColNum;
 
         xGm_.SetGlobalBuffer((__gm__ T*)x);
-        // expert_tokens is optional: bind only when instantiated (nullptr is left
-        // unbound; fullRowsMode guards all accesses, so it is never dereferenced)
-        if (expertTokens != nullptr) {
+        // Optional inputs follow the swiglu_mx_quant group_index caliber:
+        // presence is a TPL dimension, so the binding is compile-time isolated.
+        // An absent-optional instance never binds the placeholder GM_ADDR that
+        // opc's gen_placeholder mode passes for uninstantiated optional inputs.
+        if constexpr (hasExpertTokens) {
             expertTokensGm_.SetGlobalBuffer((__gm__ int64_t*)expertTokens);
+        }
+        if constexpr (hasWeight) {
+            weightGm_.SetGlobalBuffer((__gm__ float*)weight);
+            weightRawPtr_ = (__gm__ const float*)weight;
         }
         yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
         scaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxscale);
@@ -176,14 +192,24 @@ public:
     {
         const int64_t totalRows = tiling_->totalElements / epr_;
         // Optional expert_tokens (owner decision): absent -> whole-tensor mode,
-        // ALL rows are processed (the tokens buffer is never touched);
+        // ALL rows are processed (no tokens buffer exists in this instance);
         // present -> recipes grouped semantics (sum + clamp, padding skipped).
-        const int64_t validRows = (tiling_->fullRowsMode != 0) ? totalRows : LoadValidRows(totalRows);
+        int64_t validRows = totalRows;
+        if constexpr (hasExpertTokens) {
+            validRows = LoadValidRows(totalRows);
+        }
         const int64_t block = GetBlockIdx();
         const int64_t blockCount = GetBlockNum();
         for (int64_t row = block; row < validRows; row += blockCount) {
+            // per-token weight scalar: 32B-aligned GM->UB copy (8 fp32 covering
+            // the target row) with a full Alloc/EnQue/DeQue/Free pairing per
+            // row; DeQue provides the MTE->scalar sync before GetValue.
+            float wVal = 1.0f;
+            if constexpr (hasWeight) {
+                wVal = weightRawPtr_[row];
+            }
             CopyIn(row);
-            Compute();
+            Compute(row, wVal);
             CopyOut(row);
         }
     }
@@ -212,7 +238,7 @@ private:
         gateupQueue_.EnQue(both);
     }
 
-    __aicore__ inline void Compute()
+    __aicore__ inline void Compute(int64_t row, float wVal)
     {
         LocalTensor<T> both = gateupQueue_.DeQue<T>();
         LocalTensor<uint8_t> y = yQueue_.AllocTensor<uint8_t>();
@@ -223,10 +249,11 @@ private:
 
         // activate_left (owner decision, mirrors situ_mx_quant normal path):
         //   true  -> gate = first half, up = second half (recipes original)
-        //   false -> gate = second half, up = first half (situ normal, new default)
+        //   false -> gate = second half, up = first half (situ normal, default)
+        // TPL dimension (swiglu activateDimLast caliber): compile-time selected.
         __ubuf__ T* base = (__ubuf__ T*)both.GetPhyAddr();
-        __ubuf__ T* gate = (tiling_->activateLeft != 0) ? base : base + chunk_;
-        __ubuf__ T* up = (tiling_->activateLeft != 0) ? base + chunk_ : base;
+        __ubuf__ T* gate = kActivateLeft ? base : base + chunk_;
+        __ubuf__ T* up = kActivateLeft ? base + chunk_ : base;
         __ubuf__ T* actAddr = (__ubuf__ T*)act.GetPhyAddr();
         __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)maxExp.GetPhyAddr();
         __ubuf__ uint16_t* recipAddr = (__ubuf__ uint16_t*)recip.GetPhyAddr();
@@ -239,12 +266,19 @@ private:
         const float negBeta = -tiling_->beta;
         const float neg2OverAlpha = -2.0f / tiling_->alpha;
         const float negAlpha = -tiling_->alpha;
-        if (tiling_->highPrecision == 0) {
-            asc_vf_call<SituActivationVF<T, true>>(gate, up, actAddr, count, neg2OverBeta, negBeta, neg2OverAlpha,
-                                                   negAlpha, tiling_->beta, tiling_->alpha);
+        // per-token weight scale is fused into the activation VF (kHasWeight):
+        // applied between activation and quantization; quantization reads act(T)
+        // as before, so the OCP scale path is untouched
+        // high_precision is a TPL dimension (swiglu roundMode caliber):
+        // kRoundToInput is compile-time selected, runtime-branch-free.
+        if constexpr (kHighPrecision) {
+            asc_vf_call<SituActivationVF<T, false, hasWeight>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
+                                                               neg2OverAlpha, negAlpha, tiling_->beta, tiling_->alpha,
+                                                               wVal);
         } else {
-            asc_vf_call<SituActivationVF<T, false>>(gate, up, actAddr, count, neg2OverBeta, negBeta, neg2OverAlpha,
-                                                    negAlpha, tiling_->beta, tiling_->alpha);
+            asc_vf_call<SituActivationVF<T, true, hasWeight>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
+                                                              neg2OverAlpha, negAlpha, tiling_->beta, tiling_->alpha,
+                                                              wVal);
         }
 
         // --- MXFP8 e4m3 OCP quantization (asc_vf_call, ported from dynamic_mx_quant) ---
@@ -280,6 +314,9 @@ private:
     int64_t scaleColNum_ = 0;
     GlobalTensor<T> xGm_;
     GlobalTensor<int64_t> expertTokensGm_;
+    GlobalTensor<float> weightGm_;
+    __gm__ const float* weightRawPtr_ = nullptr;
+
     GlobalTensor<uint8_t> yGm_;
     GlobalTensor<uint8_t> scaleGm_;
     TQue<QuePosition::VECIN, 2> gateupQueue_;

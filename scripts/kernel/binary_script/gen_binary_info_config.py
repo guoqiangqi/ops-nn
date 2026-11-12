@@ -192,6 +192,19 @@ _DTYPE_NUM = {
 }
 
 
+def _seg_in_base_key(ent, keys):
+    """True if this optional input's dtype segment is already in the base key
+    (opc gen_placeholder mode includes some optional dtypes in the base key)."""
+    if not keys:
+        return False
+    dtype_num = _DTYPE_NUM.get(str(ent.get("dtype")).lower())
+    if dtype_num is None:
+        return False
+    seg = "{},2".format(dtype_num)
+    base_parts = keys[0].partition("/")[2].split("/")
+    return seg in base_parts
+
+
 def _optional_input_variant_keys(support_info):
     """F3 fix (runtime matching table): opc emits simplifiedKey WITHOUT the
     optional inputs' dtype segments (not-instantiated form); a runtime call that
@@ -200,12 +213,14 @@ def _optional_input_variant_keys(support_info):
     every non-empty subset of the optional inputs."""
     inputs = support_info.get("inputs") or []
     ordered = sorted(inputs, key=lambda e: e.get("index", 0))
+    # gen_placeholder already includes some optional dtypes in the base key;
+    # skip those to avoid double-insertion
+    keys = support_info.get("simplifiedKey") or []
     opt_entries = [
         (pos, ent)
         for pos, ent in enumerate(ordered)
-        if ent.get("paramType") == "optional"
+        if ent.get("paramType") == "optional" and not _seg_in_base_key(ent, keys)
     ]
-    keys = support_info.get("simplifiedKey") or []
     if not opt_entries or not keys:
         return []
     variants = []
@@ -231,12 +246,18 @@ def _optional_input_variant_keys(support_info):
                 head, _, tail = key.partition("/")
                 parts = tail.split("/")
                 for pos, seg in sorted(segs_to_add.items()):
+                    # Insert at the index counting ALL declared inputs before
+                    # this one that are either required or already inserted,
+                    # PLUS 1 for the "d=X,p=Y" flags segment at parts[0].
+                    # (parts[0] is the flag header, not a dtype segment.)
+                    active_positions = set(segs_to_add.keys())
                     req_before = sum(
                         1
                         for j in range(pos)
                         if ordered[j].get("paramType") != "optional"
+                        or j in active_positions
                     )
-                    parts.insert(req_before, seg)
+                    parts.insert(req_before + 1, seg)
                 variants.append(head + "/" + "/".join(parts))
     return variants
 
@@ -461,7 +482,6 @@ def modify_binary_list_with_config(binary_cfg: dict, cfg_dir: str):
 
 
 def gen_binary_info_config(kernel_dir, soc):
-    suffix = "json"
     config = {}
     bin_dir = os.path.join(kernel_dir, soc)
     cfg_dir = os.path.join(kernel_dir, "config", soc)

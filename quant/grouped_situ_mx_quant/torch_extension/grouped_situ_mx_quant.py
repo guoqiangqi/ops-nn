@@ -46,7 +46,7 @@ class GroupedSituMxQuantOpBuilder(OpBuilder):
         return (
             "grouped_situ_mx_quant("
             "Tensor x, "
-            "Tensor? expert_tokens=None, "
+            "Tensor? expert_tokens=None, Tensor? weight=None, "
             "*, "
             "float beta=1.0, "
             "float alpha=1.0, "
