@@ -83,12 +83,12 @@ constexpr Micro::CastTrait LSTM_CAST_DOWN_TRAIT = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-// Materialize the public dtype boundary between pointwise tensor operations.
+// Keep bfloat16 intermediates in FP32; narrow only at the public output boundary.
 // Matrix products still accumulate in FP32; float IO needs no conversion.
 template <typename T>
 __aicore__ inline void RoundToInput(Micro::RegTensor<float>& value, Micro::MaskReg& mask)
 {
-    if constexpr (!std::is_same<T, float>::value) {
+    if constexpr (!std::is_same<T, float>::value && !std::is_same<T, bfloat16_t>::value) {
         Micro::RegTensor<T> narrow;
         Micro::Cast<T, float, LSTM_CAST_DOWN_TRAIT>(narrow, value, mask);
         Micro::Cast<float, T, LSTM_CAST_UP_TRAIT>(value, narrow, mask);
@@ -328,8 +328,8 @@ private:
         return static_cast<int64_t>(blkA0_ + m0 / bCur_) * batch_ + b0_ + (m0 % bCur_);
     }
 
-    // A narrow tensor boundary exists after each time step's parameter delta
-    // and parameter addition. Complete the batch reduction before either cast.
+    // Keep recurrent state semantics per time step, but accumulate parameter gradients
+    // in their FP32 workspace across the full sequence and narrow them once at the end.
     // Each core carries its own recurrent state, so no cross-core fence is needed.
     __aicore__ inline void ProcessNarrowSteps()
     {
@@ -371,11 +371,12 @@ private:
                                      UbTensor<float>(layout_.dcCurOff + stateOff), copy);
                 PipeSync<AscendC::HardEvent::MTE3_V>();
             }
-            FinishColumns();
-            if (blockIdx_ == usedCores_ - 1) {
-                FinishTailColumns();
-                FinishDb();
-            }
+        }
+        narrowAccumulate_ = false;
+        FinishColumns();
+        if (blockIdx_ == usedCores_ - 1) {
+            FinishTailColumns();
+            FinishDb();
         }
     }
 
@@ -954,8 +955,9 @@ private:
                     const uint16_t blockBatch = static_cast<uint16_t>(bCur_);
                     const uint16_t blockSteps = static_cast<uint16_t>(blkSteps_);
                     for (uint16_t k = 0; k < gLoop; ++k) {
-                        Micro::RegTensor<float> sum, nxt, zero, xRow, sc, prod;
+                        Micro::RegTensor<float> sum, nxt, comp, zero, xRow, sc, prod, y;
                         Micro::Duplicate(sum, 0.0f);
+                        Micro::Duplicate(comp, 0.0f);
                         Micro::Duplicate(zero, 0.0f);
                         for (uint16_t order = 0; order < blockSteps; ++order) {
                             const uint16_t localTime = backward_ ? order :
@@ -966,9 +968,20 @@ private:
                                 Micro::DataCopy<float, Micro::LoadDist::DIST_BRC_B32>(
                                     sc, dgateU + static_cast<uint32_t>(mi) * LSTM_GATE_NUM * haF + slotBase + k);
                                 Micro::Mul(prod, xRow, sc, mW);
-                                Micro::Add(nxt, sum, prod, mW);
+                                if constexpr (std::is_same<T, float>::value) {
+                                    Micro::Sub(y, prod, comp, mW);
+                                    Micro::Add(nxt, sum, y, mW);
+                                    Micro::Sub(comp, nxt, sum, mW);
+                                    Micro::Sub(comp, comp, y, mW);
+                                    ClearNonFiniteCompensation(comp, mW);
+                                } else {
+                                    Micro::Add(nxt, sum, prod, mW);
+                                }
                                 Micro::Add(sum, nxt, zero, mW);
                             }
+                        }
+                        if constexpr (std::is_same<T, float>::value) {
+                            Micro::Sub(sum, sum, comp, mW);
                         }
                         Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dwAccU + static_cast<uint32_t>(k) * CW, sum,
                                                                             mW);
@@ -1090,7 +1103,9 @@ private:
         p.blockLen = static_cast<uint32_t>(w * FP32_SIZE);
         p.srcStride = static_cast<uint32_t>((static_cast<int64_t>(chunkCols_) * FP32_SIZE - burst) / UB_BLOCK_BYTES);
         p.dstStride = static_cast<uint32_t>((cols_ - w) * FP32_SIZE);
-        if (b0_ != 0) {
+        // FP32 also accumulates across time blocks within the first batch block.
+        if (b0_ != 0 || (std::is_same<T, float>::value && blkLt0_ + blkSteps_ < timeStep_) ||
+            (!std::is_same<T, float>::value && narrowAccumulate_)) {
             AscendC::SetAtomicAdd<float>();
         }
         AscendC::DataCopyPad(dwAccGm_[static_cast<int64_t>(gRow0) * cols_ + col0], UbTensor<float>(layout_.dwAccOff),
@@ -1185,8 +1200,9 @@ private:
         if (isBias_) {
             __local_mem__ float* dbStage = UbPtr<float>(layout_.dbStageOff);
             __local_mem__ float* dbComp = UbPtr<float>(layout_.dbCompOff);
-            const bool firstBlock = b0_ == 0 && (!std::is_same<T, float>::value ||
-                                                 blkLt0_ == ((timeStep_ - 1) / tBlock_) * tBlock_);
+            const bool firstBlock = b0_ == 0 && ((!std::is_same<T, float>::value && !narrowAccumulate_) ||
+                                                 (std::is_same<T, float>::value &&
+                                                  blkLt0_ == ((timeStep_ - 1) / tBlock_) * tBlock_));
             const bool lastBlock = b0_ + bCur_ == batch_ && (!std::is_same<T, float>::value || blkLt0_ == 0);
             const uint16_t hSteps = static_cast<uint16_t>((hidden_ + VL_F32 - 1) / VL_F32);
             /* The previous block's db copy reads this same staging buffer, and these stores would
@@ -1204,7 +1220,7 @@ private:
                         uint32_t slotOff = static_cast<uint32_t>(slot) * haF + ho;
                         // Carry the residual across time and batch blocks. Rounding each partial
                         // sum before an atomic GM add discards the block-local compensation.
-                        Micro::RegTensor<float> sum, nxt, comp, r, zero;
+                        Micro::RegTensor<float> sum, nxt, comp, r, y, zero;
                         Micro::Duplicate(zero, 0.0f);
                         if (firstBlock) {
                             Micro::Duplicate(sum, 0.0f);
@@ -1213,7 +1229,9 @@ private:
                             Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(sum, dbStage + slotOff);
                             Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(comp, dbComp + slotOff);
                         }
-                        Micro::Duplicate(comp, 0.0f);
+                        if constexpr (!std::is_same<T, float>::value) {
+                            Micro::Duplicate(comp, 0.0f);
+                        }
                         const uint16_t blockSteps = static_cast<uint16_t>(blkSteps_);
                         const uint16_t blockBatch = static_cast<uint16_t>(bCur_);
                         for (uint16_t order = 0; order < blockSteps; ++order) {
@@ -1223,8 +1241,21 @@ private:
                                 const uint16_t m = static_cast<uint16_t>(localTime * blockBatch + b);
                                 Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(
                                     r, dgateU + static_cast<uint32_t>(m) * LSTM_GATE_NUM * haF + slotOff);
-                                Micro::Add(nxt, sum, r, mH);
+                                if constexpr (std::is_same<T, float>::value) {
+                                    Micro::Sub(y, r, comp, mH);
+                                    Micro::Add(nxt, sum, y, mH);
+                                    Micro::Sub(comp, nxt, sum, mH);
+                                    Micro::Sub(comp, comp, y, mH);
+                                    ClearNonFiniteCompensation(comp, mH);
+                                } else {
+                                    Micro::Add(nxt, sum, r, mH);
+                                }
                                 Micro::Add(sum, nxt, zero, mH);
+                            }
+                        }
+                        if (lastBlock) {
+                            if constexpr (std::is_same<T, float>::value) {
+                                Micro::Sub(sum, sum, comp, mH);
                             }
                         }
                         Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dbStage + slotOff, sum, mH);

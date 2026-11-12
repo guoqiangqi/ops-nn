@@ -394,10 +394,10 @@ bool SingleLayerLstmGradTiling::CheckXAndInitHShape()
     rnnParams_.inputSize = xShape.GetDim(SIZE_INDEX);
     rnnParams_.hiddenSize = initHShape.GetDim(SIZE_INDEX);
     OP_TILING_CHECK(
-        rnnParams_.inputSize <= 0 || rnnParams_.hiddenSize <= 0 || rnnParams_.timeStep <= 0 || rnnParams_.batch <= 0,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName_, "x, init_h",
-                                               Shape2String(xShape) + ", " + Shape2String(initHShape),
-                                               "all dimensions of x and init_h must be positive"),
+        rnnParams_.inputSize < 0 || rnnParams_.hiddenSize <= 0 || rnnParams_.timeStep <= 0 || rnnParams_.batch <= 0,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            nodeName_, "x, init_h", Shape2String(xShape) + ", " + Shape2String(initHShape),
+            "time_step, batch, and hidden_size must be positive; input_size must be nonnegative"),
         return false);
     return true;
 }
