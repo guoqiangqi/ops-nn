@@ -20,8 +20,9 @@
 #include "fe_fusion_pass_registry_stub.h"
 
 #define GE_COMPILER_VERSION_900 90000000
-// 编译期保护：构建环境 ge_compiler >= 9.0.0 才编入（运行时检查在 STUB_REG_PASS 宏内）
-#if GE_COMPILER_VERSION_NUM >= GE_COMPILER_VERSION_900
+// 编译期保护：构建环境 ge_compiler >= 9.0.0 才编入；宏未定义的旧版本头按不满足处理、静默不编入
+// （与 cube_common.cc 既有写法一致；运行时检查在 STUB_REG_PASS 宏内）
+#if defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= GE_COMPILER_VERSION_900
 
 // 登记 canndev 旧融合 pass 名字，名字/类型/attr 照抄 canndev 的 REG_PASS/REGISTER_PASS
 // attr：FORBIDDEN_CLOSE=0x01、SINGLE_SCENE_OPEN=0x04；3 参 REGISTER_PASS 默认 0
@@ -82,5 +83,5 @@ STUB_REG_PASS("WeightQuantBatchMatmulV2TransposeNZFusionPass", fe::BUILT_IN_GRAP
 STUB_REG_PASS("WhereFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
 STUB_REG_PASS("ZZMatMulTOQBMMV3FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, 0x04);
 
-#endif // GE_COMPILER_VERSION_NUM >= GE_COMPILER_VERSION_900
+#endif // defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= GE_COMPILER_VERSION_900
 #endif // OP_GRAPH_NN_ASCEND950
