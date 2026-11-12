@@ -119,7 +119,7 @@ aclnnStatus aclnnFastLayerNorm(
       <td>weightOptional (aclTensor*)</td>
       <td>Input</td>
       <td>Optional input parameter, indicating the weight used for the normalization calculation. It corresponds to `weightOptional` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>When `weightOptional` is non-empty:<ul><li>The data type is the same as that of `input` or is FLOAT. When `biasOptional` is present, `weightOptional` and `biasOptional` have the same data type.</li><li>The shape is equal to `normalizedShape`, which is [R1,...,Rj].</li></ul></li><li>When `weightOptional` is nullptr, the default value is 1. On Regbase platforms (including Ascend 950PR&amp;950DT products), nullptr is passed directly to the underlying operator without constructing a fill tensor. On other platforms, the API constructs a tensor with shape [R1,...,Rj] and all values set to 1, using the following data type rules.<ul><li>When `biasOptional` is present, `weightOptional` and `biasOptional` have the same data type.</li><li>When `biasOptional` is absent, `weightOptional` has the same data type as `input`.</li></ul></li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>When `weightOptional` is non-empty:<ul><li>The data type is the same as that of `input` or is FLOAT. When `biasOptional` is present, `weightOptional` and `biasOptional` have the same data type.</li><li>The shape is equal to `normalizedShape`, which is [R1,...,Rj].</li></ul></li><li>When `weightOptional` is nullptr, the calculation uses the default value 1.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -129,7 +129,7 @@ aclnnStatus aclnnFastLayerNorm(
       <td>biasOptional (aclTensor*)</td>
       <td>Input</td>
       <td>Optional input parameter. Indicates the offset for performing the normalization calculation. Corresponds to `biasOptional` in the corresponding formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>When `biasOptional` is non-empty:<ul><li>The data type is the same as that of input `input` or is FLOAT. When `weightOptional` is present, the data type of `biasOptional` is the same as that of `weightOptional`.</li><li>The shape is equal to `normalizedShape`, which is [R1,...,Rj].</li></ul></li><li>When `biasOptional` is nullptr, the default value is 0. On Regbase platforms (including Ascend 950PR&amp;950DT products), nullptr is passed directly to the underlying operator without constructing a fill tensor. On other platforms, the API constructs a tensor with shape [R1,...,Rj] and all values set to 0, using the following data type rules.<ul><li>When `weightOptional` is present, the data type of `biasOptional` is the same as that of `weightOptional`.</li><li>When `weightOptional` is not present, the data type of `biasOptional` is the same as that of input `input`.</li></ul></li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>When `biasOptional` is non-empty:<ul><li>The data type is the same as that of input `input` or is FLOAT. When `weightOptional` is present, the data type of `biasOptional` is the same as that of `weightOptional`.</li><li>The shape is equal to `normalizedShape`, which is [R1,...,Rj].</li></ul></li><li>When `biasOptional` is nullptr, the calculation uses the default value 0.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -149,7 +149,7 @@ aclnnStatus aclnnFastLayerNorm(
       <td>out (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the result of the normalization calculation. It corresponds to `out` in the corresponding formula.</td>
-      <td><ul><li>Supports empty Tensor.</li><li>On Regbase platforms (including Ascend 950PR&amp;950DT products), FLOAT32, FLOAT16, and BFLOAT16 are supported independently of the data type of `input`; the API casts the result to the data type of `out`. On other platforms, the data type must match that of `input`.</li><li>The shape must be equal to the shape of `input`, which is [A1,...,Ai,R1,...,Rj].</li></ul></td>
+      <td><ul><li>Supports empty Tensor.</li><li>The shape must be equal to the shape of `input`, which is [A1,...,Ai,R1,...,Rj].</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -197,6 +197,14 @@ aclnnStatus aclnnFastLayerNorm(
     </tr>
   </tbody>
   </table>
+
+  <!-- npu="950" id7 -->
+  - <term>Ascend 950PR&950DT products</term>: `out` supports FLOAT32, FLOAT16, and BFLOAT16 independently of the data type of `input`. The API casts the result to the data type of `out`. When `weightOptional` or `biasOptional` is nullptr, it is passed directly to the underlying operator, which uses the default value 1 or 0, respectively, without constructing a fill tensor in the API.
+  <!-- end id7 -->
+
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: The data type of `out` must match that of `input`. When `weightOptional` or `biasOptional` is nullptr, the API constructs a tensor with shape [R1,...,Rj] and all values set to 1 or 0, respectively. Its data type matches the other optional input if present, or `input` otherwise.
+  <!-- end id8 -->
 
 - **Return Value**
 

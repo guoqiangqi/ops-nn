@@ -117,7 +117,7 @@ aclnnStatus aclnnFastLayerNorm(
       <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示进行归一化计算的权重。对应公式中的`weightOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当`weightOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT类型，且当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`weightOptional`为nullptr时，默认值为1。Regbase架构平台（包括Ascend 950PR&amp;950DT系列产品）直接将nullptr传入底层算子，无需构造补全Tensor；其他平台在接口内部构造shape为[R1,...,Rj]、数据全为1的Tensor，构造Tensor的数据类型规则如下。<ul><li>当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>当`biasOptional`不存在时，`weightOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当`weightOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT类型，且当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`weightOptional`为nullptr时，按默认值1参与计算。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -127,7 +127,7 @@ aclnnStatus aclnnFastLayerNorm(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示进行归一化计算的偏移量。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当`biasOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT类型，且当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`biasOptional`为nullptr时，默认值为0。Regbase架构平台（包括Ascend 950PR&amp;950DT系列产品）直接将nullptr传入底层算子，无需构造补全Tensor；其他平台在接口内部构造shape为[R1,...,Rj]、数据全为0的Tensor，构造Tensor的数据类型规则如下。<ul><li>当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>当`weightOptional`不存在时，`biasOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当`biasOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT类型，且当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`biasOptional`为nullptr时，按默认值0参与计算。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnFastLayerNorm(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示进行归一化计算的结果。对应公式中的`out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>Regbase架构平台（包括Ascend 950PR&amp;950DT系列产品）支持FLOAT32、FLOAT16、BFLOAT16，数据类型可以与`input`不同，接口内部将计算结果转换为`out`的数据类型；其他平台要求数据类型与`input`一致。</li><li>shape需要与`input`的shape相等，为[A1,...,Ai,R1,...,Rj]。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`input`的shape相等，为[A1,...,Ai,R1,...,Rj]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -195,6 +195,14 @@ aclnnStatus aclnnFastLayerNorm(
     </tr>
   </tbody>
   </table>
+
+  <!-- npu="950" id7 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：`out`支持FLOAT32、FLOAT16、BFLOAT16，数据类型可以与`input`不同，接口内部将计算结果转换为`out`的数据类型。`weightOptional`或`biasOptional`为nullptr时，直接传入底层算子，分别按默认值1或0计算，无需在接口层构造补全Tensor。
+  <!-- end id7 -->
+
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：`out`的数据类型必须与`input`一致。`weightOptional`或`biasOptional`为nullptr时，接口内部构造shape为[R1,...,Rj]、数据分别全为1或0的Tensor；若另一可选输入存在，构造Tensor的数据类型与其一致，否则与`input`一致。
+  <!-- end id8 -->
 
 - **返回值**
 
