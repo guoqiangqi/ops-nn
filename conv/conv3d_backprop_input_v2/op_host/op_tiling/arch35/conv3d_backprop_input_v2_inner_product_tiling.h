@@ -116,6 +116,15 @@ protected:
     void Reset();
     ge::graphStatus GetShapeAttrsInfoBase();
     ge::graphStatus SetCoreMemSizeInfo();
+    // 4.2：由 platformInfo 推导代价模型硬件吞吐（缺失时回落标定常数）
+    void InitCostModelConsts();
+    struct BlockCostConsts {
+        double macPerCycle = 4096.0;
+        double fixpBw = 128.0;
+        double mte1Bw = 256.0;
+        double mte2Bw = 100.0;
+        double scalarOverhead = 567.4;
+    };
     bool GetShapeFormatInfo();
     bool IsLoadB1FractalZ() const;
     bool AnalyzeDtype() const;
@@ -285,6 +294,8 @@ protected:
     uint32_t coreBegin_[LPT_CORE_BEGIN_CAP] = {0};
     // O-9：L2 PERSISTENT 运行期开关注入位（-1 = 未指定，跟随环境变量；0 = 强制关；1 = 强制开）
     int8_t l2PersistentOverride_ = -1;
+    // 4.2：代价模型常数（platformInfo 推导 + back-fit 回落）
+    BlockCostConsts p01Consts_;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
