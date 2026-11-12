@@ -213,6 +213,28 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
+    if (compileInfo_.npuArch == NpuArch::DAV_9202 && inputParams_.isMxPerGroup && !inputParams_.transB &&
+        inputParams_.aDtype == ge::DT_FLOAT4_E2M1 && inputParams_.bDtype == ge::DT_FLOAT4_E2M1) {
+        using namespace qmmv3_tiling_const;
+        const uint64_t c0Size = GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
+        const uint64_t curM = std::min(inputParams_.mSize, static_cast<uint64_t>(adaptiveWin_.baseM));
+        const uint64_t curN = std::min(inputParams_.nSize, static_cast<uint64_t>(adaptiveWin_.baseN));
+        const uint64_t curAlignN = ops::CeilAlign(curN, c0Size);
+        const uint64_t splitSize = ops::CeilAlign(curAlignN / DOUBLE_BUFFER_NUM, c0Size);
+        const bool canSplitN = curM <= curN && curN > c0Size &&
+                               ops::CeilAlign(curM, CUBE_BLOCK) * splitSize * DATA_SIZE_L0C <=
+                                   compileInfo_.l0cSize / DOUBLE_BUFFER_NUM;
+        uint64_t maxBaseK = GetShapeWithDataType(compileInfo_.l0bSize / DOUBLE_BUFFER_NUM, inputParams_.bDtype) /
+                            (canSplitN ? splitSize : curAlignN);
+        if (canSplitN) {
+            // A and any N tail narrower than M must fit without splitting.
+            const uint64_t curML0 = ops::CeilAlign(curM, c0Size);
+            maxBaseK = std::min(
+                maxBaseK, GetShapeWithDataType(compileInfo_.l0aSize / DOUBLE_BUFFER_NUM, inputParams_.aDtype) / curML0);
+        }
+        adaptiveWin_.baseK = std::min<uint64_t>(adaptiveWin_.baseK, ops::FloorAlign(maxBaseK, MXFP_DIVISOR_SIZE));
+        return adaptiveWin_.baseK != 0UL;
+    }
     return true;
 }
 

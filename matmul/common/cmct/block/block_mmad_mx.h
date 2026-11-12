@@ -1051,7 +1051,10 @@ public:
         if (nonTransposed) {
             result.offsetABL1 = mnLoopId * C0_SIZE * baseMN0;
         } else {
-            result.offsetABL1 = mnLoopId * baseMN0 * (kL1Iter != kL1Iter_ - 1 ? kL1_ : (k_ - kL1_ * (kL1Iter)));
+            const uint64_t curKL1 = kL1Iter != kL1Iter_ - 1 ? kL1_ : k_ - kL1_ * kL1Iter;
+            result.offsetABL1 = mnLoopId * baseMN0 *
+                                 ((!isScaleA && IS_FP4 && !IS_HIF4) ?
+                                      Cmct::Gemm::CeilAlign(curKL1, MXFP_DIVISOR_SIZE) : curKL1);
         }
         result.offsetScaleABL1 = BLOCK_CUBE * scaleKl1 * (mnLoopId * baseMN0 / BLOCK_CUBE);
 
@@ -1303,6 +1306,10 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
         uint64_t baseMN0 = 0;
         uint64_t baseMN1 = 0;
+        constexpr bool isMxfp4 = IS_FP4 && !IS_HIF4;
+        constexpr uint64_t minSplitN = isMxfp4 && !transB ? C0_SIZE + 1 : AscendC::BLOCK_CUBE * SPLIT_NUM_MAX;
+        const uint64_t curAlignN =
+            (isMxfp4 && !transB) ? Cmct::Gemm::CeilAlign(tileL1L0Param.curN, C0_SIZE) : tileL1L0Param.curN;
 
         // 潜在条件，MTE1_a/b块超0.5L0a/b 需要进一步拆分，已开启db.
         // MTE1 split 依赖 L0C 512KB（DAV_9202）下两个 half 的 L0C 乒乓，只在 DAV_9202 使能；
@@ -1313,11 +1320,16 @@ public:
             splitMode = MTE1SplitMode::SPLIT_M;
             baseMN0 = (tileL1L0Param.curM / AscendC::BLOCK_CUBE / SPLIT_NUM_MAX) * AscendC::BLOCK_CUBE;
             baseMN1 = tileL1L0Param.curM - baseMN0;
-        } else if (tileL1L0Param.curN >= AscendC::BLOCK_CUBE * SPLIT_NUM_MAX &&
+        } else if (tileL1L0Param.curN >= minSplitN &&
                    tileL1L0Param.curM <= tileL1L0Param.curN &&
-                   (((tileL1L0Param.curN * baseK_) >> ELEMENT_SIZE_RATIO) > SPLIT_THRESHOLD_MIN)) {
+                   (((curAlignN * baseK_) >> ELEMENT_SIZE_RATIO) > SPLIT_THRESHOLD_MIN)) {
             splitMode = MTE1SplitMode::SPLIT_N;
-            baseMN0 = (tileL1L0Param.curN / AscendC::BLOCK_CUBE / SPLIT_NUM_MAX) * AscendC::BLOCK_CUBE;
+            if constexpr (isMxfp4 && !transB) {
+                baseMN0 = Cmct::Gemm::CeilAlign(
+                    Cmct::Gemm::CeilDiv(tileL1L0Param.curN, static_cast<uint64_t>(SPLIT_NUM_MAX)), C0_SIZE);
+            } else {
+                baseMN0 = (tileL1L0Param.curN / AscendC::BLOCK_CUBE / SPLIT_NUM_MAX) * AscendC::BLOCK_CUBE;
+            }
             baseMN1 = tileL1L0Param.curN - baseMN0;
         }
 #endif
