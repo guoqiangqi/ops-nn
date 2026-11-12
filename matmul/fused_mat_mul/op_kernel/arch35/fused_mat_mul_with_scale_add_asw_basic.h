@@ -23,18 +23,18 @@
 
 namespace FusedMatMulAdvanced {
 
-template <typename ElementType>
+template <typename ElementType, uint64_t OutputMode>
 __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR yGm,
                                                              GM_ADDR workspaceGm,
                                                              const FusedMatMulTilingData& tilingData)
 {
     using AccType = float;
-    static constexpr bool enable2UB = AscendC::IsSameType<AccType, float>::value;
+    static constexpr bool enable2UB = OutputMode == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
     // x3/output reuse the UB space after the FP32 accumulator, so accumulator UB ping-pong stays disabled.
     static constexpr uint8_t singleUbBuffer = 1U;
     using Layout = asc::te::nd_ext_layout_ptn;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0,
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<OutputMode, 0,
                                                                     Blaze::Gemm::KernelMmadFmmWithScaleAdd>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, Blaze::Gemm::NONE_FULL_LOAD_MODE,
                                                                          false, true>;
