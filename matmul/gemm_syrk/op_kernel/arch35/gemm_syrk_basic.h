@@ -93,21 +93,23 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     // (baseM == baseN == mL1 == nL1 == baseBlock), consumed as a single
     // `block` param by the block / scheduler layers.
     const uint32_t block = tilingData.baseBlock;
+    const bool splitM = FILL_MODE == Blaze::Gemm::SYRK_FILL_MODE_UP;
 
-    KernelParams params = {{tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
-                           // The block layer reads B from the single aGmAddr source (the ZN L1
-                           // view of the A fetch). The two AIV sub-blocks split work by
-                           // accumulator layout -- sub 0 runs the (i, j) epilogue on the ND
-                           // fixpipe image, sub 1 the (j, i) epilogue on the DN-transposed
-                           // (nz2dn) image, reading the genuine beta * C[j, i] rows.
-                           {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES},
-                           // x3 == output == C: in-place read of beta * C and overwrite with the result.
-                           {cInGm, cGm, tilingData.alpha, tilingData.beta},
-                           // Scheduler params: the single symmetric block; no tail splitting
-                           // (a single tail block per axis carries the remainder). The
-                           // fill_mode selector lives in the DispatchPolicy template; FP32
-                           // runs with the HF32 cube mode.
-                           {block, static_cast<uint8_t>(tilingData.isHf32)}};
+    KernelParams params = {
+        {tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
+        // The block layer reads B from the single aGmAddr source (the ZN L1
+        // view of the A fetch). The two AIV sub-blocks split work by
+        // accumulator layout -- sub 0 runs the (i, j) epilogue on the ND
+        // fixpipe image, sub 1 the (j, i) epilogue on the DN-transposed
+        // (nz2dn) image, reading the genuine beta * C[j, i] rows.
+        {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES, splitM},
+        // x3 == output == C: in-place read of beta * C and overwrite with the result.
+        {cInGm, cGm, tilingData.alpha, tilingData.beta},
+        // Scheduler params: the single symmetric block; no tail splitting
+        // (a single tail block per axis carries the remainder). The
+        // fill_mode selector lives in the DispatchPolicy template; FP32
+        // runs with the HF32 cube mode.
+        {block, static_cast<uint8_t>(tilingData.isHf32)}};
 
     params.epilogueParams.problemShape = params.problemShape;
 

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "gemm_syrk_tiling_key.h"
@@ -148,6 +149,20 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     const ge::graphStatus ret = BatchMatMulV3AswBasicTiling::DoOpTiling();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
+    }
+
+    // fill_mode up/low only needs one output image, so reuse the BMM basic
+    // tiling geometry directly (split-M keeps the per-AIV UB image within the
+    // budget) instead of applying the square-block L0C/2 clamp.
+    const auto* attrs = context_->GetAttrs();
+    const char* fillMode = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(3);
+    if (fillMode != nullptr && std::string(fillMode) != "full") {
+        const uint64_t commonBlock = std::min(runInfo_.baseM, runInfo_.baseN);
+        runInfo_.baseM = commonBlock;
+        runInfo_.baseN = commonBlock;
+        OP_LOGI("GemmSyrk", "fill_mode=%s reuses BMM tiling: baseM=%lu baseN=%lu", fillMode, runInfo_.baseM,
+                runInfo_.baseN);
+        return ge::GRAPH_SUCCESS;
     }
 
     // Clamp the K-axis L1 pipeline depth before deriving the row budgets: the
