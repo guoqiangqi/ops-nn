@@ -377,27 +377,27 @@ TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)
     EXPECT_FALSE(tiling.ShouldKeepAFullLoadByRepeatLoadRatio());
 }
 
-TEST(QuantBatchMatmulMxState, L1PlanWidensScaleOnlyWhenDataAndScaleBuffersFit)
+TEST(QuantBatchMatmulMxState, L1PlanReservesMinimumScaleWindowThenUsesRemainingCapacity)
 {
     MxStateProbe tiling;
-    const MxStateProbe::MxL1EstimateParams params{256, 512, 64, 128, false};
+    const MxStateProbe::MxL1EstimateParams params{256, 1024, 64, 128, false};
     // Four FP8 data buffers plus two E8M0 scale buffers (one scale per 32 K elements).
-    constexpr uint64_t usedBytes = 4 * (64 + 128) * 256 + 2 * (64 + 128) * 16;
+    constexpr uint64_t usedBytes = 4 * (64 + 128) * 256 + 2 * (64 + 128) * 32;
     EXPECT_EQ(tiling.CalcUsedL1Size(params, 4), usedBytes);
+    MxStateProbe::MxL1Plan plan{};
     tiling.aicoreParams_.l1Size = usedBytes - 1;
-    EXPECT_FALSE(tiling.CanFitL1BufferNum(params, 4));
+    EXPECT_FALSE(tiling.TryMakeMxL1Plan(params, 4, plan));
     tiling.aicoreParams_.l1Size = usedBytes;
-    EXPECT_TRUE(tiling.CanFitL1BufferNum(params, 4));
-    auto plan = tiling.MakeMxL1Plan(params, 4);
+    ASSERT_TRUE(tiling.TryMakeMxL1Plan(params, 4, plan));
     EXPECT_EQ(plan.kL1, 256U);
-    EXPECT_EQ(plan.scaleKL1, 512U);
+    EXPECT_EQ(plan.scaleKL1, 1024U);
     tiling.aicoreParams_.l1Size = 4 * (64 + 128) * 256 + 2 * (64 + 128) * 128;
-    plan = tiling.MakeMxL1Plan(params, 4);
+    ASSERT_TRUE(tiling.TryMakeMxL1Plan(params, 4, plan));
     EXPECT_EQ(plan.scaleKL1, 4096U);
     EXPECT_EQ(plan.l1BufferNum, 4U);
-    plan = tiling.MakeMxL1Plan(params, 2);
-    EXPECT_EQ(plan.scaleKL1, 512U);
-    EXPECT_EQ(plan.l1BufferNum, 2U);
+    tiling.aicoreParams_.l1Size = 4 * (64 + 128) * 256 + 2 * (64 + 128) * 96;
+    ASSERT_TRUE(tiling.TryMakeMxL1Plan(params, 4, plan));
+    EXPECT_EQ(plan.scaleKL1, 3072U);
 }
 
 TEST(QbmmMixNdCapability, OrdinaryMixUsesBlazeForEveryTranspose)

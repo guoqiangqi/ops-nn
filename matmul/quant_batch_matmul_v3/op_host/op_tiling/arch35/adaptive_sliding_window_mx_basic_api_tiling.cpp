@@ -317,60 +317,6 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
     return {};
 }
 
-// Peak end address of the existing MXFP8 three-buffer layout, including the half-L1 gap.
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxThreeBufferL1Size(
-    uint64_t l1Bytes, uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t scaleKL1)
-{
-    constexpr uint64_t ALIGN_K = 64;
-    constexpr uint64_t SCALE_PAIR_BYTES = 2;
-    constexpr uint64_t INVALID_SIZE = std::numeric_limits<uint64_t>::max();
-    if (baseM == 0 || baseN == 0 || kL1 == 0 || kL1 % ALIGN_K != 0 || scaleKL1 == 0 ||
-        baseM > l1Bytes || baseN > l1Bytes || l1Bytes > std::numeric_limits<uint32_t>::max() ||
-        scaleKL1 > std::numeric_limits<uint32_t>::max()) {
-        return INVALID_SIZE;
-    }
-    const uint64_t outer = baseM + baseN;
-    const uint64_t scalePairs = (scaleKL1 / ALIGN_K + (scaleKL1 % ALIGN_K != 0)) * SCALE_PAIR_BYTES;
-    if (kL1 > l1Bytes / outer || scalePairs > l1Bytes / outer) {
-        return INVALID_SIZE;
-    }
-    const uint64_t abBytes = outer * kL1;
-    const uint64_t scaleBytes = outer * scalePairs;
-    return std::max(l1Bytes / 2, 2 * abBytes + scaleBytes) + abBytes + scaleBytes;
-}
-
-// Only shrink a window that does not fit. Capacity checks share the exact layout calculation above.
-bool AdaptiveSlidingWindowMXBasicAPITiling::TryShrinkMxThreeBufferScaleKL1(
-    uint64_t l1Bytes, uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t k, uint64_t& scaleKL1)
-{
-    constexpr uint64_t ALIGN_K = 64;
-    constexpr uint64_t MIN_SCALE_BLOCKS = 4;
-    if (k == 0 || kL1 == 0 || kL1 % ALIGN_K != 0 || scaleKL1 == 0 ||
-        scaleKL1 > std::numeric_limits<uint32_t>::max() ||
-        CalcMxThreeBufferL1Size(l1Bytes, baseM, baseN, kL1, scaleKL1) <= l1Bytes) {
-        return false;
-    }
-    const uint64_t kBlocks = k / kL1 + (k % kL1 != 0);
-    uint64_t low = std::min(MIN_SCALE_BLOCKS, kBlocks);
-    uint64_t high = std::min(kBlocks, (scaleKL1 - 1) / kL1);
-    uint64_t selectedBlocks = 0;
-    // Feasible windows form a prefix; find its largest kL1-aligned member.
-    while (low <= high) {
-        const uint64_t mid = low + (high - low) / 2;
-        if (CalcMxThreeBufferL1Size(l1Bytes, baseM, baseN, kL1, mid * kL1) <= l1Bytes) {
-            selectedBlocks = mid;
-            low = mid + 1;
-        } else {
-            high = mid - 1;
-        }
-    }
-    if (selectedBlocks == 0) {
-        return false;
-    }
-    scaleKL1 = selectedBlocks * kL1;
-    return true;
-}
-
 void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum()
 {
     const uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
@@ -419,14 +365,30 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::DeriveScaleKL1(uint32_t& scaleFa
     return scaleKL1;
 }
 
-AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::MakeMxL1Plan(
-    const MxL1EstimateParams& params, uint32_t l1BufferNum) const
+bool AdaptiveSlidingWindowMXBasicAPITiling::TryMakeMxL1Plan(
+    const MxL1EstimateParams& params, uint32_t l1BufferNum, MxL1Plan& plan) const
 {
-    // Two-buffer keeps the (possibly half-K fallback) scaleKL1; multi-buffer tries to widen scale to full-K coverage.
-    const uint64_t scaleKL1 = l1BufferNum == qmmv3_tiling_const::L1_TWO_BUFFER ?
-                                  params.scaleKL1 :
-                                  GetFullCoverScaleKL1IfPossible(params, l1BufferNum);
-    return {params.kL1, scaleKL1, l1BufferNum};
+    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorApiEnabled()) {
+        return false;
+    }
+    constexpr uint64_t MIN_SCALE_BLOCKS = 4;
+    const uint64_t kBlocks = ops::CeilDiv(inputParams_.kSize, params.kL1);
+    // Reuse dtype-aware accounting for AB, bias and resident A; only streaming scales vary with the window.
+    MxL1EstimateParams candidate = params;
+    candidate.scaleKL1 = 0;
+    const uint64_t fixedBytes = CalcUsedL1Size(candidate, l1BufferNum);
+    if (fixedBytes >= aicoreParams_.l1Size) {
+        return false;
+    }
+    candidate.scaleKL1 = params.kL1;
+    const uint64_t scaleBlockBytes = CalcUsedL1Size(candidate, l1BufferNum) - fixedBytes;
+    const uint64_t scaleBlocks = std::min(kBlocks, (aicoreParams_.l1Size - fixedBytes) / scaleBlockBytes);
+    // Reserve up to four K blocks for each scale stage before accepting this buffer count.
+    if (scaleBlocks < std::min(MIN_SCALE_BLOCKS, kBlocks)) {
+        return false;
+    }
+    plan = {params.kL1, scaleBlocks * params.kL1, l1BufferNum};
+    return true;
 }
 
 AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL1Plan(
@@ -436,8 +398,9 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     const uint64_t stepK = currentKL1 / baseK;
     // Restrict the smaller stepK=2 candidates to cases where the current double buffer cannot cover K.
     const bool isCurrentTwoBufferNotOverK = currentKL1 * qmmv3_tiling_const::L1_TWO_BUFFER < inputParams_.kSize;
-    if (CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
-        return MakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER);
+    MxL1Plan plan{};
+    if (TryMakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER, plan)) {
+        return plan;
     }
 
     // If stepK 3/4 blocks four-buffer from fitting L1 while two-buffer still cannot cover K,
@@ -450,34 +413,21 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
         stepKTwoParams = BuildL1EstimateParams(stepKTwoKL1, baseScaleKL1, currentParams.baseM, currentParams.baseN,
                                                currentParams.isAFullLoad);
         // Prefer four buffers globally, even when it requires a smaller stepK.
-        if (CanFitL1BufferNum(stepKTwoParams, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
-            return MakeMxL1Plan(stepKTwoParams, qmmv3_tiling_const::L1_FOUR_BUFFER);
+        if (TryMakeMxL1Plan(stepKTwoParams, qmmv3_tiling_const::L1_FOUR_BUFFER, plan)) {
+            return plan;
         }
     }
 
     // Keep the existing A-full-load and K-coverage gates; remove only the MTE2-bound restriction.
     const bool canUseCurrentThreeBuffer = currentParams.isAFullLoad || isCurrentTwoBufferNotOverK;
-    const auto tryThreeBuffer = [this](const MxL1EstimateParams& params, MxL1Plan& plan) {
-        MxL1EstimateParams candidate = params;
-        if (!CanFitL1BufferNum(candidate, qmmv3_tiling_const::L1_THREE_BUFFER)) {
-            if (!CanAdjustMxThreeBufferScaleKL1(candidate) ||
-                !TryShrinkMxThreeBufferScaleKL1(aicoreParams_.l1Size, candidate.baseM, candidate.baseN,
-                                                candidate.kL1, inputParams_.kSize, candidate.scaleKL1) ||
-                !CanFitL1BufferNum(candidate, qmmv3_tiling_const::L1_THREE_BUFFER)) {
-                return false;
-            }
-        }
-        plan = MakeMxL1Plan(candidate, qmmv3_tiling_const::L1_THREE_BUFFER);
-        return true;
-    };
-    MxL1Plan threeBufferPlan{};
-    if (canUseCurrentThreeBuffer && tryThreeBuffer(currentParams, threeBufferPlan)) {
-        return threeBufferPlan;
+    if (canUseCurrentThreeBuffer && TryMakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER, plan)) {
+        return plan;
     }
-    if (canReduceStepK && canUseCurrentThreeBuffer && tryThreeBuffer(stepKTwoParams, threeBufferPlan)) {
-        return threeBufferPlan;
+    if (canReduceStepK && canUseCurrentThreeBuffer &&
+        TryMakeMxL1Plan(stepKTwoParams, qmmv3_tiling_const::L1_THREE_BUFFER, plan)) {
+        return plan;
     }
-    return MakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_TWO_BUFFER);
+    return {currentParams.kL1, currentParams.scaleKL1, qmmv3_tiling_const::L1_TWO_BUFFER};
 }
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::CanReduceStepKToTwo(uint64_t stepKTwoKL1) const
@@ -500,19 +450,6 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetHalfKFallbackScaleKL1(uint64_
     return scaleKL1;
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetFullCoverScaleKL1IfPossible(const MxL1EstimateParams& params,
-                                                                               uint32_t l1BufferNum) const
-{
-    uint64_t fullCoverScaleKL1 = ops::CeilAlign(inputParams_.kSize, params.kL1);
-    if (fullCoverScaleKL1 <= params.scaleKL1) {
-        return params.scaleKL1;
-    }
-    MxL1EstimateParams fullCoverParams = params;
-    fullCoverParams.scaleKL1 = fullCoverScaleKL1;
-    uint64_t usedL1Size = CalcUsedL1Size(fullCoverParams, l1BufferNum);
-    return usedL1Size <= aicoreParams_.l1Size ? fullCoverScaleKL1 : params.scaleKL1;
-}
-
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype,
                                                                     ge::DataType scaleDtype) const
 {
@@ -521,33 +458,9 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxFullKLoadSize(uint64_t out
     return GetSizeWithDataType(outerSize * kAligned, dataDtype) + GetSizeWithDataType(outerSize * scaleK, scaleDtype);
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::CanAdjustMxThreeBufferScaleKL1(
-    const MxL1EstimateParams& params) const
-{
-    const auto isFp8 = [](ge::DataType dtype) {
-        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
-    };
-    return IsWithoutBatchTilingData() && !params.isAFullLoad && !inputParams_.hasBias &&
-        isFp8(inputParams_.aDtype) && isFp8(inputParams_.bDtype) &&
-        inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0;
-}
-
-bool AdaptiveSlidingWindowMXBasicAPITiling::CanFitL1BufferNum(const MxL1EstimateParams& params,
-                                                              uint32_t l1BufferNum) const
-{
-    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorApiEnabled()) {
-        return false;
-    }
-    return CalcUsedL1Size(params, l1BufferNum) <= aicoreParams_.l1Size;
-}
-
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcUsedL1Size(const MxL1EstimateParams& params,
                                                                uint32_t l1BufferNum) const
 {
-    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && CanAdjustMxThreeBufferScaleKL1(params)) {
-        return CalcMxThreeBufferL1Size(aicoreParams_.l1Size, params.baseM, params.baseN, params.kL1,
-                                      params.scaleKL1);
-    }
     uint64_t usedL1Size = GetSizeWithDataType(params.baseN * params.kL1, inputParams_.bDtype) * l1BufferNum;
     // B-side scale follows the scaleKL1 window and is double-buffered separately from B data.
     usedL1Size += GetSizeWithDataType(params.baseN * ops::CeilDiv(params.scaleKL1, GetScaleGroupSize(inputParams_)),
