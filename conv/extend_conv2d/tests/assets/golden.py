@@ -122,8 +122,8 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     else:
         out = out.astype(dtype_ref)
 
-    if dtype_name == FP32_STR and enable_hf32:
-        out = simulate_hf32_precision(out, short_soc_version)
+    # 注意: HF32截断已在输入端完成(见extend_conv2d_golden中的enable_hf32处理),
+    # 此处不再对输出做HF32截断(输出是fp32累加结果, 不在HF32网格上)
 
     return out
 
@@ -333,6 +333,17 @@ def extend_conv2d_golden(
     calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
     x_np = x_np.astype(calc_dtype)
     filter_np = filter_np.astype(calc_dtype)
+
+    # HF32截断在输入端做(与NPU的SetHF32Mode一致: L0A/L0B中的FP32数据
+    # 在矩阵乘之前被舍入到HF32, 即只影响cube operand即fmap/weight;
+    # bias不走cube路径, 在fixpipe以FP32精度参与累加, 不截断)
+    if enable_hf32 and x_dtype_str == FP32_STR:
+        x_np = simulate_hf32_precision(
+            x_np.astype(np.float32), short_soc_version
+        ).astype(calc_dtype)
+        filter_np = simulate_hf32_precision(
+            filter_np.astype(np.float32), short_soc_version
+        ).astype(calc_dtype)
 
     bias_np = bias.astype(calc_dtype) if bias is not None else None
 
