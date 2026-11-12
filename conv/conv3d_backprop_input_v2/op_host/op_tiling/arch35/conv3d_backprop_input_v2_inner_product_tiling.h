@@ -294,6 +294,8 @@ protected:
     uint32_t coreBegin_[LPT_CORE_BEGIN_CAP] = {0};
     // O-9：L2 PERSISTENT 运行期开关注入位（-1 = 未指定，跟随环境变量；0 = 强制关；1 = 强制开）
     int8_t l2PersistentOverride_ = -1;
+    // 环境变量查询缓存（每个 tiling 实例一次；mutable 以适配 const 查询）
+    mutable int8_t l2EnvOn_ = -1;
     // 4.2：代价模型常数（platformInfo 推导 + back-fit 回落）
     BlockCostConsts p01Consts_;
     int32_t coreNum_ = 1;

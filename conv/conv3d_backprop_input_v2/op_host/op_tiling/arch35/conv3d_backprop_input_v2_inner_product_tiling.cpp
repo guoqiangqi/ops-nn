@@ -290,6 +290,7 @@ void Conv3DDXV2InnerProductTiling::Reset()
     loopDirectOverride_ = LOOP_DIRECT_AUTO;
     // Q-7：运行期注入位必须随 Reset 回到「未指定」，否则同一 tiling 对象复用时沿用上一次的 L2 开关。
     l2PersistentOverride_ = P12_L2_PERSISTENT_UNSPECIFIED;
+    l2EnvOn_ = -1;
     p12Bl1Forced_ = false;
     p12Bl1Toggled_ = false;
     std::fill_n(coreBegin_, LPT_CORE_BEGIN_CAP, 0u);
@@ -2131,7 +2132,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
         tilingData_.get_reserved()[2] = BALANCE_MODE_LEGACY;
         appendCoreBegin = false;
     }
-    tilingData_.set_coreBeginOffset(appendCoreBegin ? static_cast<uint32_t>(baseTilingDataSize) : 0u);
+    // 不额外序列化 offset 字段：kernel 侧用 sizeof(TilingData) 定位（常驻结构与 master 同为 352B）。
     const size_t tilingDataSize = baseTilingDataSize + (appendCoreBegin ? coreBeginBytes : 0u);
 
     OP_LOGD(opName_, "final tiling data size: %zu (base=%zu, coreBegin=%u)", tilingDataSize, baseTilingDataSize,
@@ -2576,11 +2577,13 @@ bool Conv3DDXV2InnerProductTiling::IsL2PersistentSwitchOn() const
     if (l2PersistentOverride_ != P12_L2_PERSISTENT_UNSPECIFIED) {
         return l2PersistentOverride_ > 0;
     }
-    const char* env = std::getenv(P12_L2_PERSISTENT_ENV);
-    if (env == nullptr) {
-        return false;
+    // 环境变量每个 tiling 实例只查询一次（Reset 后失效），避免重复字符串遍历；同时保留 UT 在
+    // setenv 之后新建 tiling 对象的注入语义。
+    if (l2EnvOn_ < 0) {
+        const char* env = std::getenv(P12_L2_PERSISTENT_ENV);
+        l2EnvOn_ = (env != nullptr && (std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0)) ? 1 : 0;
     }
-    return std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0;
+    return l2EnvOn_ > 0;
 }
 
 uint8_t Conv3DDXV2InnerProductTiling::ResolveL2PersistentEnable() const

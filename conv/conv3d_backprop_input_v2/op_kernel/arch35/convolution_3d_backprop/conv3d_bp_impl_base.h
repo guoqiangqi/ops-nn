@@ -153,9 +153,12 @@ public:
         DEFINE_STUCT_FIELD(bool, isFreeA1_);
         DEFINE_STUCT_FIELD(bool, isFreeB1_);
         // P1-2b：B1 跨基本块驻留（仅当 B 全载进单个 L1 buffer 时生效）
+        // 默认关闭时不声明字段，保证 ctx 布局与 master 逐字节一致（短 kernel 入口开销）。
+#if CONV3D_DX_P12_KERNEL_ENABLE
         DEFINE_STUCT_FIELD(uint8_t, p12ResidentActive_);
         DEFINE_STUCT_FIELD(uint64_t, b1ResidentKey_);
         DEFINE_STUCT_FIELD(uint64_t, b1CurrentKey_);
+#endif
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
         DEFINE_STUCT_FIELD(bool, hasBias_);
