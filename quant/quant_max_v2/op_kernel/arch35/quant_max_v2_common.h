@@ -23,9 +23,8 @@ using namespace AscendC;
 
 // 动态第二遍启用双链的最大每核 tile 数：更大规模（HBM 级）shape 配对加载会打断 DMA 流水。
 constexpr int64_t DUAL_CHAIN_MAX_TILES_PER_CORE = 64;
-// 二遍反向可复用的首遍尾部 tile 数（tensor 路，免一次 GM 重读）。
-// 死锁约束：保留数 + 预取深度 <= 输入缓冲数；双缓冲下预取深度为 1，故取 1。
-constexpr int64_t RETAINED_TAIL_NUM = 1;
+// 第二遍首遍尾部保留的 tile 数（tensor 路反向复用 L2 热数据）。
+constexpr int64_t RETAINED_TAIL_NUM = 3;
 using namespace Ops::Base;
 
 // 向量/标量除法策略：true 时用 Host 预计算的倒数做乘法高位求商并以余数修正（结果与整数除法逐位等价）；

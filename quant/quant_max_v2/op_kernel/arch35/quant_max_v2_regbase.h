@@ -64,10 +64,9 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    // 输入/输出各 2 块（双缓冲乒乓）：预取深度 = 输入缓冲数-1 = 1，输出延后一块写回。
-    // 深度预取（4/3）已回退——更大的缓冲数换来更浅的 ubFactor，实测被 tile 变小抵消。
-    constexpr static int32_t BUFFER_NUM = 2;
-    constexpr static int32_t OUTPUT_BUFFER_NUM = 2;
+    // 采用 4 个输入、3 个输出缓冲；BF16 使用位级求最大值，通用类型第二遍采用三块倒序预取。缓冲深度由已有消融结果选定。
+    constexpr static int32_t BUFFER_NUM = 4;
+    constexpr static int32_t OUTPUT_BUFFER_NUM = 3;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -289,8 +288,8 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         int64_t loopTail = segLen - loopNum * ubFactor;
 
         if constexpr (Reverse) {
-            // 预取深度必须小于输入缓冲数，否则 AllocTensor 可能等待尚未执行的 Compute 而死锁；
-            // 双缓冲下深度为 1、输出延后一块。
+            // 预取深度必须小于输入缓冲数，否则 AllocTensor 可能等待尚未执行的 Compute 而死锁；BF16
+            // 保持三块预取、两块延迟写回。
             constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
             constexpr int64_t outputDelay = OUTPUT_BUFFER_NUM - 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
@@ -323,7 +322,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
             // bf16 首遍不走通用 Compute<false,true>：改走位级 tile max + 16 位暂存链
             // （见 ComputeDynamicBf16Max），消除逐元素的 bf16→fp32 加宽与 float 归并开销；
-            // tile 调度结构与通用正序一致（双缓冲、深度 1 预取）。
+            // tile 调度结构与通用正序一致（三块预取）。
             constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
             for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
@@ -339,7 +338,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
                 ComputeDynamicBf16Max((i == loopNum) ? loopTail : ubFactor);
             }
         } else {
-            // 正序同样采用预取：先填充一块，再逐轮补充（双缓冲）。
+            // 正序同样采用三块预取：先填充，再逐轮补充，充分利用四个输入缓冲。
             constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
             for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
@@ -644,9 +643,9 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    // 与动态分组模板一致：输入/输出各 2 块（双缓冲乒乓）。
-    constexpr static int32_t BUFFER_NUM = 2;
-    constexpr static int32_t OUTPUT_BUFFER_NUM = 2;
+    // 与动态分组模板一致，使用 4 个输入、3 个输出缓冲。
+    constexpr static int32_t BUFFER_NUM = 4;
+    constexpr static int32_t OUTPUT_BUFFER_NUM = 3;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -815,7 +814,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         }
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         // bf16 首遍不走通用 Compute<false,true>：改走位级 tile max + 16 位暂存链
-        // （见 ComputeDynamicBf16Max）；tile 调度结构与通用正序一致（双缓冲、深度 1 预取）。
+        // （见 ComputeDynamicBf16Max）；tile 调度结构与通用正序一致（三块预取）。
         constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
         for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
             const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
@@ -830,7 +829,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
             ComputeDynamicBf16Max((i == loopNum) ? loopTail : ubFactor);
         }
     } else {
-        // 正序使用双缓冲预取，先填充一块再补充。
+        // 正序使用三块预取，先填充再补充，充分利用四个输入缓冲。
         constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
         for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
             const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
@@ -1117,8 +1116,8 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    // 双缓冲乒乓：输入预取深度 = X_BUFFER_NUM - 1 = 1，输出延后一块写回。
-    constexpr static int32_t X_BUFFER_NUM = 2;
+    // 输入预取深度为 X_BUFFER_NUM - 1，使搬运与计算重叠；输出延后一块写回。
+    constexpr static int32_t X_BUFFER_NUM = 4;
     constexpr static int32_t Y_BUFFER_NUM = 2;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
@@ -1601,8 +1600,8 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    // 双缓冲乒乓：输入预取 X_BUFFER_NUM - 1 块，输出延后一块写回，与分组模板保持一致。
-    constexpr static int32_t X_BUFFER_NUM = 2;
+    // 输入预取 X_BUFFER_NUM - 1 块，输出延后一块写回，与分组模板保持一致。
+    constexpr static int32_t X_BUFFER_NUM = 4;
     constexpr static int32_t Y_BUFFER_NUM = 2;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;

@@ -358,8 +358,8 @@ ge::graphStatus QuantMaxV2Regbase::GetOpParam()
 // 计算核内 tile 大小 ubFactor（每核把分到的元素段再切成 ubFactor 大小的块，逐块搬入 UB 计算）。
 // 主公式：ubFactor = ⌊(availableUb - tmpBuffer) / ubPerElement⌋ 向下对齐到 alignElem。
 //   availableUb  = ubSize - reserveUb（UB 总量扣平台保留 2KB）；
-//   ubPerElement = 2*sizeof(x) + 2*sizeof(y)，一个元素在 UB 里的输入×缓冲数 + 输出×缓冲数开销；
-//                  输入/输出均为 2 块（双缓冲乒乓），与 kernel InitBuffer 的缓冲数同源；
+//   ubPerElement = 4*sizeof(x) + yNum*sizeof(y)，一个元素在 UB 里的输入×缓冲数 + 输出×缓冲数开销，
+//                  yNum 静态为 2（X4/Y2）、动态为 3（X4/Y3），分别计算避免静态多预留输出缓冲；
 //   alignElem    = lcm(32/sizeof(x), 32/sizeof(y))，x、y 同时 32B 对齐的最小元素数。
 // tmpBuffer（常驻缓冲逐项）：
 //   scaleSize（G×4B 对齐 32B）+ groupListSize（G×8B 对齐 32B，分组才有）+ maxSize（G×4B 对齐 32B，
@@ -376,7 +376,7 @@ ge::graphStatus QuantMaxV2Regbase::GetOpParam()
 //      ceil(maxTileCount/128)×128×2B（maxTileCount = ceil(blockFactor/ubFactor) + G 段数）变大，
 //      扣除后再算，直到 nextUbFactor == ubFactor 收敛（<=32 轮）；
 //   3) 对齐取整在初值与迭代每轮均执行。
-// 示例（静态 bf16 G=384、64 核）：tmpBuffer≈19.8KB、ubPerElement=6B，ubFactor≈(233K-19.8K)/6≈34.9K。
+// 示例（静态 bf16 G=384、64 核）：tmpBuffer≈19.8KB、ubPerElement=10B，ubFactor≈(233K-19.8K)/10≈22.9K。
 ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
 {
     int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
@@ -407,10 +407,10 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((numGroupsLocal * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
-    // 全路径输入/输出均为 2 块（双缓冲乒乓），与 kernel 各模板的 InitBuffer 缓冲数同源；
-    // 改缓冲深度必须同步改此处，否则 UB 预算与实际分配漂移。
-    const int64_t xBufferNum = 2;
-    const int64_t yBufferNum = 2;
+    // 动态模板使用 4 个输入、3 个输出缓冲；静态模板使用 4 个输入、2
+    // 个输出缓冲，延后一块写回。分别计算预算，避免静态路径多预留一个输出缓冲。
+    const int64_t xBufferNum = 4;
+    const int64_t yBufferNum = hasScale_ ? 2 : 3;
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
