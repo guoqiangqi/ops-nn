@@ -17,7 +17,7 @@
  * Schema:
  *   Inputs  (7): var, accum, lr, l1, l2, grad, indices
  *     - var / accum: dtype in {FP32, FP16, BF16}, shape [N, D...]
- *     - lr / l1 / l2: scalar tensors (shape == {1})
+ *     - lr / l1 / l2: scalar tensors (shape == {} or {1})
  *     - grad: shape [M, D...]
  *     - indices: dtype in {INT32, INT64}, shape [M]
  *   Outputs (2): var, accum
@@ -33,6 +33,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <iostream>
 #include <map>
 #include <string>
@@ -93,7 +94,11 @@ struct SparseApplyProximalAdagradTilingArgs {
     ge::Format inputFormat;
 };
 
-static SparseApplyProximalAdagradTilingResult DoTilingCase(const SparseApplyProximalAdagradTilingArgs& args)
+static SparseApplyProximalAdagradTilingResult DoTilingCase(const SparseApplyProximalAdagradTilingArgs& args,
+                                                           std::array<gert::StorageShape, 3> scalarShapes = {
+                                                               gert::StorageShape{{1}, {1}},
+                                                               gert::StorageShape{{1}, {1}},
+                                                               gert::StorageShape{{1}, {1}}})
 {
     SparseApplyProximalAdagradTilingResult result{ge::GRAPH_FAILED, 0, 0, 0, 0, 0};
 
@@ -120,12 +125,8 @@ static SparseApplyProximalAdagradTilingResult DoTilingCase(const SparseApplyProx
         return result;
     }
 
-    std::initializer_list<int64_t> scalarShape = {1};
     gert::StorageShape varStorage = {args.varShape, args.varShape};
     gert::StorageShape accumStorage = {args.varShape, args.varShape};
-    gert::StorageShape lrStorage = {scalarShape, scalarShape};
-    gert::StorageShape l1Storage = {scalarShape, scalarShape};
-    gert::StorageShape l2Storage = {scalarShape, scalarShape};
     gert::StorageShape gradStorage = {args.gradShape, args.gradShape};
     gert::StorageShape indicesStorage = {args.indicesShape, args.indicesShape};
 
@@ -135,8 +136,8 @@ static SparseApplyProximalAdagradTilingResult DoTilingCase(const SparseApplyProx
                       .SetOpType(opType)
                       .NodeIoNum(7, 2)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&varStorage, &accumStorage, &lrStorage, &l1Storage, &l2Storage, &gradStorage,
-                                    &indicesStorage})
+                      .InputShapes({&varStorage, &accumStorage, &scalarShapes[0], &scalarShapes[1], &scalarShapes[2],
+                                    &gradStorage, &indicesStorage})
                       .OutputShapes({&varStorage, &accumStorage})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
@@ -252,4 +253,35 @@ TEST_F(TestSparseApplyProximalAdagradTiling, sparse_apply_proximal_adagrad_large
     EXPECT_EQ(result.rowSize, 1024);
     EXPECT_EQ(result.varFirstDim, 4096);
     EXPECT_GT(result.needCoreNum, 1);
+}
+
+TEST_F(TestSparseApplyProximalAdagradTiling, sparse_apply_proximal_adagrad_scalar_input_shapes)
+{
+    const SparseApplyProximalAdagradTilingArgs args{/*var=*/{4, 8}, /*grad=*/{2, 8}, /*indices=*/{2},
+                                                    ge::DT_FLOAT,   ge::DT_INT32,    ge::FORMAT_ND};
+    const std::array<const char*, 3> scalarNames = {"lr", "l1", "l2"};
+    const gert::StorageShape singleton{{1}, {1}};
+    const struct {
+        const char* description;
+        gert::StorageShape shape;
+        ge::graphStatus expected;
+    } cases[] = {
+        {"rank zero", {{}, {}}, ge::GRAPH_SUCCESS},
+        {"rank one with length one", singleton, ge::GRAPH_SUCCESS},
+        {"rank one with length zero", {{0}, {0}}, ge::GRAPH_FAILED},
+        {"rank one with length two", {{2}, {2}}, ge::GRAPH_FAILED},
+        {"rank two with one element", {{1, 1}, {1, 1}}, ge::GRAPH_FAILED},
+        {"rank nine with one element", {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}}, ge::GRAPH_FAILED},
+        {"rank two origin with valid storage", {{1, 1}, {1}}, ge::GRAPH_SUCCESS},
+        {"valid origin with rank two storage", {{1}, {1, 1}}, ge::GRAPH_FAILED},
+    };
+    for (size_t slot = 0; slot < scalarNames.size(); ++slot) {
+        SCOPED_TRACE(scalarNames[slot]);
+        for (const auto& scenario : cases) {
+            SCOPED_TRACE(scenario.description);
+            std::array<gert::StorageShape, 3> scalarShapes = {singleton, singleton, singleton};
+            scalarShapes[slot] = scenario.shape;
+            EXPECT_EQ(DoTilingCase(args, scalarShapes).status, scenario.expected);
+        }
+    }
 }

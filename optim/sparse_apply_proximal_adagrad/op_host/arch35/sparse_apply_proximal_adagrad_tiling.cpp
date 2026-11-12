@@ -160,7 +160,7 @@ static ge::graphStatus ValidateScalarInputs(const gert::TilingContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
         auto scalarStorage = scalarShape->GetStorageShape();
         OP_CHECK_IF(
-            !scalarStorage.IsScalar() && scalarStorage.GetShapeSize() != 1,
+            !scalarStorage.IsScalar() && (scalarStorage.GetDimNum() != 1 || scalarStorage.GetDim(0) != 1),
             OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "scalar input",
                                       std::to_string(scalarStorage.GetShapeSize()).c_str(), "1 (shape [] or [1])"),
             return ge::GRAPH_FAILED);
