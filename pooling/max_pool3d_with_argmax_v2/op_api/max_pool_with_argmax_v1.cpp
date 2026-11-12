@@ -42,20 +42,18 @@ const int64_t SHAPE_H_DIM = 2;
 const int64_t SHAPE_W_DIM = 3;
 const int64_t CHW_DIM = 3;
 
-static const inline std::initializer_list<op::DataType> GetDtypeSupportListByNpuArch(const bool isMask)
+static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion(const bool isMask)
 {
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    switch (curArch) {
-        // Ascend910_93、Ascend910B 对应 DAV_2201
-        case NpuArch::DAV_2201: {
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    switch (socVersion) {
+        case SocVersion::ASCEND910_93:
+        case SocVersion::ASCEND910B: {
             return (isMask ? MASK_DTYPE_SUPPORT_910B_LIST : DTYPE_SUPPORT_910B_LIST);
         }
-        // Ascend910 对应 DAV_1001
-        case NpuArch::DAV_1001: {
+        case SocVersion::ASCEND910: {
             return (isMask ? MASK_DTYPE_SUPPORT_910_LIST : DTYPE_SUPPORT_910_LIST);
         }
-        // Ascend310P 对应 DAV_2002
-        case NpuArch::DAV_2002: {
+        case SocVersion::ASCEND310P: {
             return (isMask ? DTYPE_SUPPORT_310P_LIST : DTYPE_SUPPORT_910_LIST);
         }
         default: {
@@ -67,7 +65,7 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListByNpu
 // 根据芯片类型、dtype判断算子是否支持走aicore
 static inline bool IsAiCoreSupport(const aclTensor* self, const bool isMask)
 {
-    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListByNpuArch(isMask);
+    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListBySocVersion(isMask);
     if (!CheckType(self->GetDataType(), dtypeSupportList)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self dtype not supported. support list is %s",
                 op::ToString(dtypeSupportList).GetString());
