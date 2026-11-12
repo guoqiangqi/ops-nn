@@ -15,6 +15,7 @@
  * \brief Shape inference for PSROIPoolingV2.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -192,6 +193,159 @@ static ge::graphStatus SetOutputShape(gert::InferShapeContext* context, const ge
     return GRAPH_SUCCESS;
 }
 
+static bool IsValidDimensionRange(const int64_t minValue, const int64_t maxValue)
+{
+    return minValue >= 0 && (maxValue == UNKNOWN_DIM || maxValue >= minValue);
+}
+
+static bool IntersectDimensionRange(const int64_t lhsMin, const int64_t lhsMax, const int64_t rhsMin,
+                                    const int64_t rhsMax, int64_t& resultMin, int64_t& resultMax)
+{
+    resultMin = std::max(lhsMin, rhsMin);
+    if (lhsMax == UNKNOWN_DIM) {
+        resultMax = rhsMax;
+    } else if (rhsMax == UNKNOWN_DIM) {
+        resultMax = lhsMax;
+    } else {
+        resultMax = std::min(lhsMax, rhsMax);
+    }
+    return resultMax == UNKNOWN_DIM || resultMin <= resultMax;
+}
+
+static bool MultiplyWithoutOverflow(const int64_t lhs, const int64_t rhs, int64_t& result)
+{
+    if (lhs < 0 || rhs < 0 || (lhs != 0 && rhs > std::numeric_limits<int64_t>::max() / lhs)) {
+        return false;
+    }
+    result = lhs * rhs;
+    return true;
+}
+
+static void SetOutputShapeRange(gert::Range<gert::Shape>* yRange, const int64_t minLeadingDim,
+                                const int64_t maxLeadingDim, const InferAttrs& attrs)
+{
+    gert::Shape* yMin = yRange->GetMin();
+    gert::Shape* yMax = yRange->GetMax();
+    yMin->SetDimNum(OUTPUT_RANK);
+    yMax->SetDimNum(OUTPUT_RANK);
+    yMin->SetDim(0, minLeadingDim);
+    yMax->SetDim(0, maxLeadingDim);
+    for (size_t i = 1; i < OUTPUT_RANK; ++i) {
+        const int64_t dim = (i == 1) ? attrs.outputDim : attrs.groupSize;
+        yMin->SetDim(i, dim);
+        yMax->SetDim(i, dim);
+    }
+}
+
+static ge::graphStatus InferShapeRangePSROIPoolingV2(gert::InferShapeRangeContext* context)
+{
+    if (context == nullptr) {
+        OP_LOGE("PSROIPoolingV2", "InferShapeRangeContext must be non-null");
+        return GRAPH_FAILED;
+    }
+    const gert::Range<gert::Shape>* xRange = context->GetInputShapeRange(X_INDEX);
+    const gert::Range<gert::Shape>* roisRange = context->GetInputShapeRange(ROIS_INDEX);
+    gert::Range<gert::Shape>* yRange = context->GetOutputShapeRange(Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xRange);
+    OP_CHECK_NULL_WITH_CONTEXT(context, roisRange);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yRange);
+    const gert::Shape* xMin = xRange->GetMin();
+    const gert::Shape* xMax = xRange->GetMax();
+    const gert::Shape* roisMin = roisRange->GetMin();
+    const gert::Shape* roisMax = roisRange->GetMax();
+    OP_CHECK_NULL_WITH_CONTEXT(context, xMin);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xMax);
+    OP_CHECK_NULL_WITH_CONTEXT(context, roisMin);
+    OP_CHECK_NULL_WITH_CONTEXT(context, roisMax);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yRange->GetMin());
+    OP_CHECK_NULL_WITH_CONTEXT(context, yRange->GetMax());
+
+    InferAttrs attrs{};
+    if (GetAndValidateAttrs(context, attrs) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+
+    // Preserve the conservative range used by the legacy A2 implementation. A5 rejects unknown rank via op-info.
+    if (Ops::Base::IsUnknownRank(*roisMin) || Ops::Base::IsUnknownRank(*roisMax)) {
+        gert::Shape* yMin = yRange->GetMin();
+        gert::Shape* yMax = yRange->GetMax();
+        yMin->SetDimNum(OUTPUT_RANK);
+        yMax->SetDimNum(OUTPUT_RANK);
+        for (size_t i = 0; i < OUTPUT_RANK; ++i) {
+            yMin->SetDim(i, 1);
+            yMax->SetDim(i, UNKNOWN_DIM);
+        }
+        return GRAPH_SUCCESS;
+    }
+
+    if (roisMin->GetDimNum() != ROIS_RANK || roisMax->GetDimNum() != ROIS_RANK) {
+        const std::string actual = std::to_string(roisMin->GetDimNum()) + " and " +
+                                   std::to_string(roisMax->GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "rois shape range", actual.c_str(), "3 and 3");
+        return GRAPH_FAILED;
+    }
+    const bool xUnknownRank = Ops::Base::IsUnknownRank(*xMin) || Ops::Base::IsUnknownRank(*xMax);
+    if (!xUnknownRank && (xMin->GetDimNum() != X_RANK || xMax->GetDimNum() != X_RANK)) {
+        const std::string actual = std::to_string(xMin->GetDimNum()) + " and " +
+                                   std::to_string(xMax->GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x shape range", actual.c_str(), "4 and 4");
+        return GRAPH_FAILED;
+    }
+
+    int64_t minBatch = roisMin->GetDim(0);
+    int64_t maxBatch = roisMax->GetDim(0);
+    const int64_t minFields = roisMin->GetDim(1);
+    const int64_t maxFields = roisMax->GetDim(1);
+    const int64_t minRoiCount = roisMin->GetDim(2);
+    const int64_t maxRoiCount = roisMax->GetDim(2);
+    if (!IsValidDimensionRange(minBatch, maxBatch) || !IsValidDimensionRange(minFields, maxFields) ||
+        !IsValidDimensionRange(minRoiCount, maxRoiCount) || minFields > 5 ||
+        (maxFields != UNKNOWN_DIM && maxFields < 5)) {
+        const std::string actual = "min=" + Ops::Base::ToString(*roisMin) +
+                                   ", max=" + Ops::Base::ToString(*roisMax);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rois shape range", actual.c_str(),
+                                              "N and R ranges must be non-negative, and dimension 1 must include 5");
+        return GRAPH_FAILED;
+    }
+
+    if (!xUnknownRank) {
+        const int64_t xMinBatch = xMin->GetDim(0);
+        const int64_t xMaxBatch = xMax->GetDim(0);
+        if (!IsValidDimensionRange(xMinBatch, xMaxBatch) ||
+            !IntersectDimensionRange(minBatch, maxBatch, xMinBatch, xMaxBatch, minBatch, maxBatch)) {
+            const std::string actual = "x min=" + Ops::Base::ToString(*xMin) +
+                                       ", x max=" + Ops::Base::ToString(*xMax) +
+                                       ", rois min=" + Ops::Base::ToString(*roisMin) +
+                                       ", rois max=" + Ops::Base::ToString(*roisMax);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x and rois shape ranges",
+                                                   actual.c_str(), "the batch dimension ranges must overlap");
+            return GRAPH_FAILED;
+        }
+    }
+
+    int64_t minLeadingDim = 0;
+    if (!MultiplyWithoutOverflow(minBatch, minRoiCount, minLeadingDim)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rois minimum shape",
+                                              Ops::Base::ToString(*roisMin).c_str(),
+                                              "the product of dimensions 0 and 2 must fit in int64");
+        return GRAPH_FAILED;
+    }
+
+    int64_t maxLeadingDim = UNKNOWN_DIM;
+    if (maxBatch == 0 || maxRoiCount == 0) {
+        maxLeadingDim = 0;
+    } else if (maxBatch != UNKNOWN_DIM && maxRoiCount != UNKNOWN_DIM &&
+               !MultiplyWithoutOverflow(maxBatch, maxRoiCount, maxLeadingDim)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rois maximum shape",
+                                              Ops::Base::ToString(*roisMax).c_str(),
+                                              "the product of dimensions 0 and 2 must fit in int64");
+        return GRAPH_FAILED;
+    }
+
+    SetOutputShapeRange(yRange, minLeadingDim, maxLeadingDim, attrs);
+    return GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapePSROIPoolingV2(gert::InferShapeContext* context)
 {
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
@@ -221,6 +375,8 @@ static ge::graphStatus InferShapePSROIPoolingV2(gert::InferShapeContext* context
 
 } // namespace
 
-IMPL_OP_INFERSHAPE(PSROIPoolingV2).InferShape(InferShapePSROIPoolingV2);
+IMPL_OP_INFERSHAPE(PSROIPoolingV2)
+    .InferShape(InferShapePSROIPoolingV2)
+    .InferShapeRange(InferShapeRangePSROIPoolingV2);
 
 } // namespace ops
