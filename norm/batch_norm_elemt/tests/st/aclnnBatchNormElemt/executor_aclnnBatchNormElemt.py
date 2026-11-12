@@ -16,26 +16,37 @@ from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.function_api import FunctionApi
+from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 import numpy as np
 import torch
 
 
+def batch_norm_elemt_format(input_data: InputDataset, index=None, name=None):
+    if name == "input" or index == 0:
+        input = input_data.kwargs["input"]
+        dims = input.dim()
+        if dims == 2:
+            return AclFormat.ACL_FORMAT_NC
+        elif dims == 3:
+            return AclFormat.ACL_FORMAT_NCL
+        elif dims == 4:
+            return AclFormat.ACL_FORMAT_NCHW
+        elif dims == 5:
+            return AclFormat.ACL_FORMAT_NCDHW
+    return AclFormat.ACL_FORMAT_ND
+
+
+@register("aclnn_batch_norm_elemt_test")
+class AclnnBatchNormElemtTest(AclnnBaseApi):
+    def get_format(self, input_data: InputDataset, index=None, name=None):
+        return batch_norm_elemt_format(input_data, index, name)
+
+
 @register("batch_norm_elemt_cpu")
 class AclnnBatchNormElemt(FunctionApi):
     def get_format(self, input_data: InputDataset, index=None, name=None):
-        if name == "input" or index == 0:
-            input = input_data.kwargs["input"]
-            dims = input.dim()
-            if dims == 2:
-                return AclFormat.ACL_FORMAT_NC
-            elif dims == 3:
-                return AclFormat.ACL_FORMAT_NCL
-            elif dims == 4:
-                return AclFormat.ACL_FORMAT_NCHW
-            elif dims == 5:
-                return AclFormat.ACL_FORMAT_NCDHW
-        return AclFormat.ACL_FORMAT_ND
+        return batch_norm_elemt_format(input_data, index, name)
 
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
@@ -53,6 +64,10 @@ class AclnnBatchNormElemt(FunctionApi):
             mean = mean.to(torch.float32)
             weight = weight.to(torch.float32)
             invstd = invstd.to(torch.float32)
-            
-            output= torch.nn.functional.batch_norm(input,mean,invstd,weight,bias,False,1,eps)
+
+            # invstd 直接作为乘子参与计算：y = (x - mean) * invstd * weight + bias，eps 为兼容保留参数
+            # 通道在 dim1（ATK 用例为 NC/NCL/NCHW/NCDHW 标准格式），按 dim1 广播统计量
+            view_shape = [1, -1] + [1] * (input.dim() - 2)
+            output = (input - mean.view(view_shape)) * invstd.view(view_shape) * weight.view(view_shape) \
+                + bias.view(view_shape)
             return output.to(oritype)
