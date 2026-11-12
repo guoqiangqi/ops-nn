@@ -10,7 +10,7 @@
 
 /*!
  * \file fused_mat_mul_sigmoid_asw_basic.h
- * \brief Blaze assembly for the BF16/FP16 FusedMatMul sigmoid template on DAV_3510.
+ * \brief Blaze assembly for the BF16/FP16 FusedMatMul sigmoid template.
  */
 
 #pragma once
