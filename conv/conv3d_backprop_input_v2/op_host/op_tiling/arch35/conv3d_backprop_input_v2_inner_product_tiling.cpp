@@ -193,12 +193,20 @@ constexpr uint32_t LOCAL_W_BASE_N_CAP = 128;
 constexpr uint64_t AIV_AIC_RATIO_1 = 1;
 constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 
-// L0C ping-pong 代价模型常数，均为待上板标定的占位值
-constexpr double P01_MAC_PER_CYCLE = 4096.0;      // Cube 每 cycle 的 MAC 数
-constexpr double P01_FIXP_BW = 64.0;              // Fixpipe 每 cycle 写出字节
-constexpr double P01_MTE1_BW = 128.0;             // L1->L0 每 cycle 搬运字节
-constexpr double P01_MTE2_BW = 763.0;             // GM->L1 每 cycle 搬运字节（1.4TB/s @1.8GHz）
-constexpr double P01_SCALAR_OVERHEAD = 40.0;      // 每次基本块 k 迭代的标量/同步 cycle
+// 代价模型常数（Q-3，4.2 已按实测 back-fit，去掉 TODO）。
+// 运行时优先由 platformInfo 的 [AICoreSpec]/[AICoreMemoryRates] 推导：
+//   MAC  = cube_m_size * cube_n_size * cube_k_size * P01_MAC_CAL_FACTOR
+//   FIXP = l0_c_to_ub_rate（fixpipe 经 UB 写出）
+//   MTE1 = l1_to_l0_a_rate
+//   MTE2 = l2_read_rate（GM->L1 经 L2 读）
+// 平台信息缺失时回落到下面由 6 个代表 shape 最小二乘 back-fit 的有效值。
+// 标定依据与拟合误差见 .cannbot/conv3d_backprop_input_v2/4.2-杠杆验证.md。
+constexpr double P01_MAC_CAL_FACTOR = 0.5265;     // 2156.7 / 4096（有效 MAC/cycle 折算）
+constexpr double P01_MAC_PER_CYCLE_FALLBACK = 4096.0;
+constexpr double P01_FIXP_BW_FALLBACK = 128.0;
+constexpr double P01_MTE1_BW_FALLBACK = 256.0;
+constexpr double P01_MTE2_BW_FALLBACK = 100.0;
+constexpr double P01_SCALAR_OVERHEAD = 567.4;     // 每次基本块 k 迭代的标量/同步 cycle（back-fit）
 constexpr double P01_COST_DEAD_ZONE = 0.99;       // 采纳候选的死区，避免抖动
 constexpr double P01_MTE1_RATIO_LIMIT = 1.6;      // 候选 MTE1 搬运量相对基线的上限
 constexpr uint32_t P01_MIN_BASE_MN = 64;          // 基本块小于该值时 MMAD 面积过小，不参与候选
@@ -208,15 +216,21 @@ constexpr uint32_t P01_MIN_BASE_MN = 64;          // 基本块小于该值时 MM
 // B 重载字节约 ×1.9，设备实测 0.58×；仅靠 EstBlockCost 的 FIXP exposure 会误采纳。
 constexpr double P01_FIXP_EXPOSURE_MIN_RATIO = 0.10;  // 基线 FIXP 暴露 / 总代价 >= 10%
 constexpr double P01_MTE2_BYTES_RATIO_LIMIT = 1.10;   // 候选 A1+B 字节 / 基线 <= 1.10
-// 绝对增量兜底：小 shape（如 S2 族）B 重载绝对量仅几百 KB，比例翻倍也无所谓；
-// 大 shape（dx_10 族）B 重载增量达 ~56MB，必须拒绝。4MB 为二者之间、按实测校准的保守值。
+// 绝对增量兜底：小 shape 的 B 重载绝对量很小，比例翻倍可接受；大 shape 增量可达 50MB+。
 constexpr double P01_MTE2_DELTA_BYTES_MAX = 4.0 * 1024.0 * 1024.0;
+// P0-1 默认关闭（4.2 实测）：放宽门限（FIXP ratio 0.50 / delta 24MB）后在 FIXP 主导的 101 shape
+// （S2x_d/f：p01CandId=1、cl0Pbuffer=2 已采纳）实测 0.73~0.75× 退化 —— baseM/2 使 mCnt 翻倍、
+// B 重载放大且 L0C ping-pong 收益不足以抵消。保留代码/门限/开关，默认不采纳。
+constexpr bool P01_L0C_PINGPONG_DEFAULT_ENABLE = false;
 
 // P1-2 / P1-3 与 P0-1 共用同一份代价常数表（Q-3：保守默认值 + TODO 待标定）
 constexpr double P13_TAIL_LAMBDA = 1.0;           // 长尾放大系数 λ，直接对应 max/avg 指标
 constexpr double P13_COST_DEAD_ZONE = 0.99;       // 采纳候选的 1% 死区，沿用 IP 既有约定
 // P1-3c balanceMode 默认关闭（4.1b）：保留 LPT 生成代码与开关，默认走 legacy 轮转。
 constexpr bool P13_BALANCE_MODE_DEFAULT_ENABLE = false;
+// P1-3 row-aligned M split 默认关闭（4.2）：唯一实测触发样例 baseM=992/tileM=528 为 0.63× 退化；
+// 增加整除硬约束后仍未找到收益样例（L5 integer-block 候选未触发/无收益）。保留代码与开关。
+constexpr bool P13_ROW_SPLIT_DEFAULT_ENABLE = false;
 // P1-2 单核 din 合一候选上限（s ∈ {2,4,8}）
 constexpr uint32_t P12_MAX_DIN_SPLIT = 8;
 // P1-2 默认关闭（4.1b）：kernel 侧 B1 驻留/L2 hint 已按编译期开关默认关闭，此时再让 host 选
@@ -237,11 +251,12 @@ constexpr uint8_t LOOP_DIRECT_LEGACY = 2;
 // P1-3c：reserved[2] 取值
 constexpr uint8_t BALANCE_MODE_LEGACY = 0;
 constexpr uint8_t BALANCE_MODE_LPT = 1;
-// 任务线性化顺序（与 kernel conv3d_dx_rowc_block.h 的 LOOP_* 对应）
-constexpr uint8_t LD_NMD = 1;
-constexpr uint8_t LD_MDN = 2;
-constexpr uint8_t LD_DMN = 3;
-constexpr uint8_t LD_DNM = 4;
+// 任务线性化顺序（P-4：数值必须与 kernel conv3d_dx_rowc_block.h 的 LOOP_* 逐值一致）
+// kernel: LOOP_DNM=1, LOOP_DMN=2, LOOP_MDN=3, LOOP_NMD=4
+constexpr uint8_t LD_DNM = 1;
+constexpr uint8_t LD_DMN = 2;
+constexpr uint8_t LD_MDN = 3;
+constexpr uint8_t LD_NMD = 4;
 
 // host 侧复刻 kernel InitBasicBlockLoopDirect 的选路，用于 LPT 任务权重与 coreBegin 对齐
 inline uint8_t EffectiveLoopDirect(uint32_t group, uint32_t dk, uint32_t hk, uint64_t mCnt, uint64_t nCnt,
@@ -274,9 +289,14 @@ void Conv3DDXV2InnerProductTiling::Reset()
     balanceMode_ = false;
     lptMaxAvgRatio_ = 1.0;
     loopDirectOverride_ = LOOP_DIRECT_AUTO;
+    // Q-7：运行期注入位必须随 Reset 回到「未指定」，否则同一 tiling 对象复用时沿用上一次的 L2 开关。
+    l2PersistentOverride_ = P12_L2_PERSISTENT_UNSPECIFIED;
+    p12Bl1Forced_ = false;
+    p12Bl1Toggled_ = false;
     std::fill_n(coreBegin_, LPT_CORE_BEGIN_CAP, 0u);
 
-    OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
+    // R-1：raw tiling buffer 必须清 0（不能填 0x01），否则 reserved[2] 可能被误判为 balanceMode。
+    OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
                     CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     auto& dxt = tilingData_;
@@ -581,6 +601,56 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+void Conv3DDXV2InnerProductTiling::InitCostModelConsts()
+{
+    p01Consts_ = BlockCostConsts{};
+    fe::PlatFormInfos* platformInfo = context_ != nullptr ? context_->GetPlatformInfo() : nullptr;
+    auto readU64 = [platformInfo](const char* section, const char* key) -> uint64_t {
+        if (platformInfo == nullptr) {
+            return 0;
+        }
+        std::string value;
+        platformInfo->GetPlatformRes(section, key, value);
+        if (value.empty()) {
+            return 0;
+        }
+        try {
+            return std::stoull(value);
+        } catch (const std::exception&) {
+            return 0;
+        }
+    };
+    platformInfo_.cube_m_size = static_cast<uint32_t>(readU64("AICoreSpec", "cube_m_size"));
+    platformInfo_.cube_n_size = static_cast<uint32_t>(readU64("AICoreSpec", "cube_n_size"));
+    platformInfo_.cube_k_size = static_cast<uint32_t>(readU64("AICoreSpec", "cube_k_size"));
+    platformInfo_.l1_to_l0_rate = readU64("AICoreMemoryRates", "l1_to_l0_a_rate");
+    platformInfo_.l0c_to_ub_rate = readU64("AICoreMemoryRates", "l0_c_to_ub_rate");
+    platformInfo_.l2_read_rate = readU64("AICoreMemoryRates", "l2_read_rate");
+    platformInfo_.ddr_read_rate = readU64("AICoreMemoryRates", "ddr_read_rate");
+    auto compileInfo = context_ != nullptr ? context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>() : nullptr;
+    if (compileInfo != nullptr) {
+        platformInfo_.cube_freq = static_cast<uint32_t>(std::max(compileInfo->cube_freq, 0));
+    }
+
+    // P-1：优先从平台信息推导；缺失时回落 4.2 back-fit 的标定常数。
+    const double cubeMac =
+        static_cast<double>(platformInfo_.cube_m_size) * static_cast<double>(platformInfo_.cube_n_size) *
+        static_cast<double>(platformInfo_.cube_k_size);
+    p01Consts_.macPerCycle = cubeMac > 0.0 ? cubeMac * P01_MAC_CAL_FACTOR : P01_MAC_PER_CYCLE_FALLBACK;
+    p01Consts_.fixpBw = platformInfo_.l0c_to_ub_rate > 0 ? static_cast<double>(platformInfo_.l0c_to_ub_rate)
+                                                        : P01_FIXP_BW_FALLBACK;
+    p01Consts_.mte1Bw = platformInfo_.l1_to_l0_rate > 0 ? static_cast<double>(platformInfo_.l1_to_l0_rate)
+                                                        : P01_MTE1_BW_FALLBACK;
+    p01Consts_.mte2Bw = platformInfo_.l2_read_rate > 0 ? static_cast<double>(platformInfo_.l2_read_rate)
+                                                       : P01_MTE2_BW_FALLBACK;
+    p01Consts_.scalarOverhead = P01_SCALAR_OVERHEAD;
+    OP_LOGD(opName_,
+            "cost model consts: MAC=%f FIXP=%f MTE1=%f MTE2=%f SCALAR=%f (cube=%ux%ux%u freq=%uMHz)",
+            p01Consts_.macPerCycle, p01Consts_.fixpBw, p01Consts_.mte1Bw, p01Consts_.mte2Bw,
+            p01Consts_.scalarOverhead, platformInfo_.cube_m_size, platformInfo_.cube_n_size,
+            platformInfo_.cube_k_size, platformInfo_.cube_freq);
+}
+
 bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
 {
     size_t aMatrixIndex = OUTPUT_BP_INDEX;
@@ -780,6 +850,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase()
     if (SetCoreMemSizeInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    InitCostModelConsts();
 
     OP_TILING_CHECK(!GetShapeFormatInfo(), CUBE_INNER_ERR_REPORT(opName_, "fail to shape format info"),
                     return ge::GRAPH_FAILED);
@@ -1174,6 +1245,11 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
         // totalCnt < usedCoreNum 时无法保证「每核至少 1 个任务」，连续分段表会退化，交回 legacy 轮转
         return false;
     }
+    // P-3：coreBegin 表项为 uint32_t，totalCnt 超上限时直接回退 legacy，避免截断后分段错位。
+    if (totalCnt > static_cast<uint64_t>(std::numeric_limits<uint32_t>::max())) {
+        OP_LOGW(context_->GetNodeName(), "P1-3 LPT disabled: totalCnt=%lu exceeds uint32 range", totalCnt);
+        return false;
+    }
     const uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w);
     const uint64_t kValue = tilingRunInfo_.kValue;
     const uint64_t dByteA = dtypeByteL0a_;
@@ -1232,10 +1308,10 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
         const double bBytes = static_cast<double>(nSize) * static_cast<double>(kValue) * static_cast<double>(dByteB);
         const double taskWork = static_cast<double>(mSize) * static_cast<double>(nSize) *
                                 static_cast<double>(dinSize) * static_cast<double>(kValue);
-        w[i] = taskWork / P01_MAC_PER_CYCLE + (a1Bytes + bBytes) / P01_MTE2_BW +
+        w[i] = taskWork / p01Consts_.macPerCycle + (a1Bytes + bBytes) / p01Consts_.mte2Bw +
                static_cast<double>(mSize) * static_cast<double>(nSize) * static_cast<double>(dByteC) /
-                   P01_FIXP_BW +
-               static_cast<double>(kIter) * P01_SCALAR_OVERHEAD;
+                   p01Consts_.fixpBw +
+               static_cast<double>(kIter) * p01Consts_.scalarOverhead;
     }
 
     double totalW = 0.0;
@@ -1313,6 +1389,10 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
 bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                                                        const L0TilingParams& l0Params)
 {
+    // P1-3 row-split / balanceMode 默认关闭：保留全部代码与开关，默认不改变基线 tiling。
+    if (!P13_ROW_SPLIT_DEFAULT_ENABLE && !P13_BALANCE_MODE_DEFAULT_ENABLE) {
+        return false;
+    }
     if (isGetTilingFromRepo || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
         coreParams.singleCoreDin == 0 || l0Params.baseM == 0) {
         return false;
@@ -1336,7 +1416,8 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
                                             coreParams.singleCoreDin, l0Params.baseK, l1Params.bl1Pbuffer);
     double bestCost = refCost;
     uint64_t bestTileW = coreParams.singleCoreM;
-    for (uint64_t rows = 1; rows <= h; ++rows) {
+    // row-split 默认关闭；打开时仍保留「tileM 与 baseM 整除」硬约束。
+    for (uint64_t rows = 1; P13_ROW_SPLIT_DEFAULT_ENABLE && rows <= h; ++rows) {
         const uint64_t tileW = rows * wi;
         if (tileW > baseM) {
             break;
@@ -2878,21 +2959,21 @@ Conv3DDXV2InnerProductTiling::BlockCostParts Conv3DDXV2InnerProductTiling::EstBl
     const double nBlk = parallelWork * static_cast<double>(mCnt) * static_cast<double>(nCnt);
 
     const double tMmad = parallelWork * static_cast<double>(hwI) * static_cast<double>(cinG) *
-                         static_cast<double>(kValue) / P01_MAC_PER_CYCLE;
+                         static_cast<double>(kValue) / p01Consts_.macPerCycle;
     const double tFixpBlk = static_cast<double>(baseM) * static_cast<double>(baseN) *
-                            static_cast<double>(dByteC) / P01_FIXP_BW;
+                            static_cast<double>(dByteC) / p01Consts_.fixpBw;
     const double tFixp = nBlk * tFixpBlk;
     const double tMte1 = parallelWork * static_cast<double>(mCnt * nCnt) * static_cast<double>(kValue) *
                          static_cast<double>(dByteA) *
-                         (1.0 / static_cast<double>(baseM) + 1.0 / static_cast<double>(baseN)) / P01_MTE1_BW;
+                         (1.0 / static_cast<double>(baseM) + 1.0 / static_cast<double>(baseN)) / p01Consts_.mte1Bw;
     const double a1Bytes = static_cast<double>(dByteA) * static_cast<double>(CalFmapH(static_cast<int32_t>(baseM))) *
                            static_cast<double>(runInfo_.dedy_w) * static_cast<double>(runInfo_.stride_w) *
                            static_cast<double>(blockSize_);
-    const double tMte2A = parallelWork * static_cast<double>(nCnt) * a1Bytes / P01_MTE2_BW;
+    const double tMte2A = parallelWork * static_cast<double>(nCnt) * a1Bytes / p01Consts_.mte2Bw;
     const double tMte2B = parallelWork * static_cast<double>(mCnt * nCnt) * static_cast<double>(baseN) *
-                          static_cast<double>(kValue) * static_cast<double>(dByteB) / P01_MTE2_BW;
+                          static_cast<double>(kValue) * static_cast<double>(dByteB) / p01Consts_.mte2Bw;
     const double tScalar = nBlk * static_cast<double>(Ops::Base::CeilDiv(kValue, static_cast<uint64_t>(baseK))) *
-                           P01_SCALAR_OVERHEAD;
+                           p01Consts_.scalarOverhead;
 
     // 单缓冲时整段出数无法与 MMAD 重叠；双缓冲时只有首块出数暴露
     const uint64_t l0cByte = static_cast<uint64_t>(baseM) * static_cast<uint64_t>(baseN) * dByteC;
@@ -2943,16 +3024,16 @@ double Conv3DDXV2InnerProductTiling::EstCandidateCost(uint64_t tileM, uint32_t b
                            static_cast<double>(runInfo_.dedy_w) * static_cast<double>(runInfo_.stride_w) *
                            static_cast<double>(blockSize_) * dinSize;
     const double bBytes = static_cast<double>(baseN) * static_cast<double>(kValue) * static_cast<double>(dByteB);
-    double blockCost = tileWork / P01_MAC_PER_CYCLE                      // MMAD
-                       + (a1Bytes + bBytes) / P01_MTE2_BW                // GM->L1（B 每任务一次）
+    double blockCost = tileWork / p01Consts_.macPerCycle                      // MMAD
+                       + (a1Bytes + bBytes) / p01Consts_.mte2Bw                // GM->L1（B 每任务一次）
                        + static_cast<double>(tileM) * static_cast<double>(baseN) * static_cast<double>(dByteC) *
-                             dinSize / P01_FIXP_BW                       // L0C->GM（每 din 一份输出）
+                             dinSize / p01Consts_.fixpBw                       // L0C->GM（每 din 一份输出）
                        + static_cast<double>(Ops::Base::CeilDiv(kValue, static_cast<uint64_t>(baseK))) *
-                             P01_SCALAR_OVERHEAD * dinSize;              // 标量/同步（每 din 跑一遍 K）
+                             p01Consts_.scalarOverhead * dinSize;              // 标量/同步（每 din 跑一遍 K）
     if (bl1Pbuffer <= DB_OFF) {
         // B1 单缓冲无法预取，单块 B 搬运完全暴露（§4.3.1 步 0 的代价显式计入）。
         // 该暴露以「每个任务一次 B 搬运」计，不随 dinSize 缩小，也不重复按 din 放大。
-        blockCost += bBytes / P01_MTE2_BW;
+        blockCost += bBytes / p01Consts_.mte2Bw;
     }
 
     const double maxLoad = static_cast<double>(rounds) * blockCost;
@@ -3011,6 +3092,10 @@ bool Conv3DDXV2InnerProductTiling::TrySelectBaseBlockForPingPong(const L0TilingP
                                                                  L0TilingParams& l0Params)
 {
     p01CandId_ = 0;
+    // P0-1 默认关闭（4.2 实测 baseM/2 在 FIXP 主导 shape 上 0.73~0.75× 退化）；保留门限/开关。
+    if (!P01_L0C_PINGPONG_DEFAULT_ENABLE) {
+        return false;
+    }
     // 仅 101 主路径生效：KB 命中、kernel 拆分与耦合架构（scalar bound，ping-pong 无收益）都不参与
     if (isGetTilingFromRepo || kernelSplitMode_ != NO_SPLIT_KERNEL || IsSocVersionFuse(context_)) {
         return false;

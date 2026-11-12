@@ -102,6 +102,15 @@ struct PlatformInfo {
     uint64_t l0_c_size = 0;
     uint64_t l1_size = 0;
     uint64_t ub_size = 0;
+    // 4.2：代价模型硬件吞吐来源（[AICoreSpec] / [AICoreMemoryRates]），缺失为 0 时回落标定常数
+    uint32_t cube_m_size = 0;
+    uint32_t cube_n_size = 0;
+    uint32_t cube_k_size = 0;
+    uint32_t cube_freq = 0;      // MHz
+    uint64_t l1_to_l0_rate = 0;  // B/cycle
+    uint64_t l0c_to_ub_rate = 0;
+    uint64_t l2_read_rate = 0;
+    uint64_t ddr_read_rate = 0;
 };
 
 } // namespace Conv
