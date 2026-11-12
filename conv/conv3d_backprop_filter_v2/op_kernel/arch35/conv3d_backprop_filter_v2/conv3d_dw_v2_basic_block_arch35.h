@@ -131,7 +131,7 @@ protected:
         if (tailCnt_ == 0) {
             return;
         }
-        // 尾轮K为coreStreamK切片, stepK按本核K片钳制; 尾轮是最后一段计算, 改写无需恢复。
+        // 尾轮K为coreStreamK切片, stepK按本核K片钳制; 当前stepK是尾轮值, 后续暂无恢复。
         if (streamkType_ == STREAMK_HWOUT) {
             auto* mutTiling = const_cast<conv_bp_v2_kernel::TConv3DDwTiling*>(this->tiling_);
             const uint32_t savedStepKa = mutTiling->stepKa;
