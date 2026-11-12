@@ -69,6 +69,7 @@
   </tbody></table>
 
 - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16、INT16。
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：roundMode只支持1、2、3、4、5、7，当roundMode为其他时候，结果不舍入；
 
 ## 约束说明
 
