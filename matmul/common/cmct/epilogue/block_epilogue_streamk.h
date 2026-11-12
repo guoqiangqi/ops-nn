@@ -188,7 +188,13 @@ public:
             AscendC::LocalTensor<float> tmpTensor = inputTensor[dataSize];
             auto tmpAddr = reinterpret_cast<__ubuf__ float*>(tmpTensor.GetPhyAddr());
             AscendC::Muls(tmpTensor, inputTensor, REQ_SQRT_TWO, dataSize);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AscendC::PipeBarrier<PIPE_V>();
+#endif
             AscendC::Erf(tmpTensor, tmpTensor, dataSize);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AscendC::PipeBarrier<PIPE_V>();
+#endif
             AscendC::VF_CALL<GeluErfPostVf>(inputAddr, tmpAddr, static_cast<uint32_t>(dataSize));
         } else if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_TANH) {
             AscendC::VF_CALL<GeluTanhVf>(inputAddr, static_cast<uint32_t>(dataSize));
@@ -199,6 +205,17 @@ public:
     {
         UpdateAivBasicIndex();
         UpdateAivBasicBlock();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        if constexpr (DispatchPolicy::enableGelu) {
+            // In 1:1 mode a vector core receives more rows than on 3510. Bound
+            // each reduction stage by the UB space occupied by all K partials.
+            const uint64_t maxBurst = (AscendC::TOTAL_UB_SIZE / sizeof(float) / kCnt_ / BLOCK_SIZE) * BLOCK_SIZE;
+            const uint64_t maxRows = maxBurst / aivParams_.curAlignedNInAiv;
+            const uint64_t rowsPerCore = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
+                                                   CeilDiv(UB2GM_SRCGAP_UNIT, aivParams_.curAlignedNInAiv));
+            aivMte2Num_ = AscendC::Std::max(aivMte2Num_, CeilDiv(rowsPerCore, maxRows));
+        }
+#endif
         for (uint64_t index = 0; index < aivMte2Num_; ++index) {
             UpdateAivParams(index);
             LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
@@ -215,6 +232,11 @@ public:
 
             for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
                 Add(ubAddTensor, ubAddTensor, ubAddTensor[i * copyGm2UbParams_.burstLen], copyGm2UbParams_.burstLen);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                if constexpr (DispatchPolicy::enableGelu) {
+                    AscendC::PipeBarrier<PIPE_V>();
+                }
+#endif
             }
 
             if constexpr (DispatchPolicy::enableGelu) {
@@ -252,6 +274,13 @@ public:
                                          PaddingMode::Compact>(cGlobal_[copyUb2GmParams_.offsetCGm], ubAddTensor,
                                                                ub2gmExtParams);
             }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            if constexpr (DispatchPolicy::enableGelu) {
+                // The next reduction stage reuses the same UB region.
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            }
+#endif
         }
     }
 
@@ -319,6 +348,11 @@ public:
                                      (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) * n_ +
                                      aivParams_.bCntIndex * m_ * n_;
         uint64_t singleCnt = 1;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        if constexpr (DispatchPolicy::enableGelu) {
+            singleCnt = copyGm2UbParams_.mBurst == 0 ? 0 : CeilDiv(copyGm2UbParams_.mBurstOri, copyGm2UbParams_.mBurst);
+        }
+#endif
         if (index == singleCnt - 1) {
             copyGm2UbParams_.mBurst = copyGm2UbParams_.mBurstOri - (singleCnt - 1) * copyGm2UbParams_.mBurst;
         } else if (index >= singleCnt) {
