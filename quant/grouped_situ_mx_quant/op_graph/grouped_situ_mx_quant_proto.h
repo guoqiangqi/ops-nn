@@ -34,29 +34,43 @@ namespace ge {
  * @li weight: An optional float32 tensor of per-token scalar scales, length N
  * (= totalRows, global row index). Present: act = T(fp32(act) * w[row]) is
  * applied between activation and quantization. Absent: no scaling.
- * @li expert_tokens: An optional int64 tensor. Present: each element is the token
+ * @li group_index: An optional int64 tensor. Present: each element is the token
  * (row) count of the corresponding expert; the kernel sums them to get the number of
- * valid rows, and rows beyond sum(expert_tokens) are padding that stay untouched.
+ * valid rows, and rows beyond sum(group_index) are padding that stay untouched.
  * Absent: whole-tensor mode - ALL rows are processed (validRows = totalRows).
  *
  * @par Attributes:
  * @li beta: An optional float. SiTU gate-branch beta parameter. Must be greater than 0.
  * Defaults to 1.0.
- * @li alpha: An optional float. SiTU up-branch parameter (up = alpha * tanh(up/alpha)).
+ * @li linear_beta: An optional float. SiTU up-branch parameter (up = linear_beta * tanh(up/linear_beta)).
  * Must be greater than 0. Defaults to 1.0.
  * @li high_precision: An optional bool. Activation round-trip switch: when false the
  * activation branches are rounded to the input dtype before multiplying; when true the
  * fp32 intermediates are kept. Defaults to false.
+ * @li activate_left: An optional bool. When true, gate is the first half and up the second
+ * half; when false (default), gate is the second half (situ normal direction).
+ * @li axis: An optional int. Quantization axis. Currently only supports -1 (last axis).
+ * Defaults to -1.
+ * @li quant_mode: An optional int. Quantization mode. Currently only supports 0 (mx
+ * quantization). Defaults to 0.
+ * @li dst_type: An optional int. Target quantization dtype: 35(FLOAT8_E5M2), 36(FLOAT8_E4M3FN),
+ * 40(FLOAT4_E2M1), 41(FLOAT4_E1M2). Currently only supports 36. Defaults to 36.
+ * @li dst_type_max: An optional float. Value cap of the target dtype, must be >= 0.
+ * Defaults to 0.
+ * @li round_mode: An optional string. Rounding mode: rint/round/floor. Currently only
+ * supports "rint". Defaults to "rint".
  *
  * @par Outputs:
  * @li y: Quantized output, dtype float8_e4m3fn. Shape is x.shape[:-1] + [EPR].
- * @li mxscale: MX scale factors, dtype float8_e8m0. Shape is x.shape[:-1] +
+ * @li y_scale: MX scale factors, dtype float8_e8m0. Shape is x.shape[:-1] +
  * [ceil(ceil(EPR/32)/2), 2].
  *
  * @par Constraints:
  * @li x last dimension must be positive and even; EPR = x.shape[-1] / 2.
  * @li EPR must not exceed 3072 (whole-row chunk cap).
- * @li beta and alpha must be greater than 0.
+ * @li beta and linear_beta must be greater than 0.
+ * @li axis must be -1; quant_mode must be 0; dst_type must be 36; dst_type_max >= 0;
+ * round_mode must be "rint" (single supported value each).
  * @li Empty tensors are not supported.
  *
  * @par Third-party framework compatibility
@@ -64,14 +78,19 @@ namespace ge {
  */
 REG_OP(GroupedSituMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
-    .OPTIONAL_INPUT(expert_tokens, TensorType({DT_INT64}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN}))
-    .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
+    .OUTPUT(y_scale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(beta, Float, 1.0f)
-    .ATTR(alpha, Float, 1.0f)
+    .ATTR(linear_beta, Float, 1.0f)
     .ATTR(high_precision, Bool, false)
     .ATTR(activate_left, Bool, false)
+    .ATTR(axis, Int, -1)
+    .ATTR(quant_mode, Int, 0)
+    .ATTR(dst_type, Int, 36)
+    .ATTR(dst_type_max, Float, 0.0f)
+    .ATTR(round_mode, String, "rint")
     .OP_END_FACTORY_REG(GroupedSituMxQuant)
 
 } // namespace ge

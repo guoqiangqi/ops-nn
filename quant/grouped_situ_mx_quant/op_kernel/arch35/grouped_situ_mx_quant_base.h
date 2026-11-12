@@ -36,7 +36,7 @@
  *      32, the tail group is not quantized while CopyOut still writes the whole
  *      row (tail bytes are uninitialized UB data).
  *   2. When groupCount < 4 (EPR < 128) the masked PACK_B16 scale store silently
- *      drops the sub-8B payload and mxscale stays uninitialized (onboard-found).
+ *      drops the sub-8B payload and y_scale stays uninitialized (onboard-found).
  *   The tiling enforces EPR <= 3072 (whole-row CopyIn buffer limit, onboard-found
  *   overrun); an EPR >= 128 guard is deliberately left to a follow-up decision.
  */
@@ -69,8 +69,8 @@ __aicore__ inline int64_t CeilAlignI(int64_t a, int64_t b) { return CeilDivI(a, 
 // ---------------------------------------------------------------------------
 template <typename T, bool kRoundToInput, bool kHasWeight>
 __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubuf__ T* out, uint32_t elements,
-                                         float neg2OverBeta, float negBeta, float neg2OverAlpha, float negAlpha,
-                                         float beta, float alpha, float wVal)
+                                         float neg2OverBeta, float negBeta, float neg2OverLinearBeta,
+                                         float negLinearBeta, float beta, float linearBeta, float wVal)
 {
     static constexpr Reg::CastTrait kF32ToTCastTrait = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
@@ -111,13 +111,13 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
         }
 
         // up subchain
-        Reg::Muls(tmpF, upF, neg2OverAlpha, preg);
+        Reg::Muls(tmpF, upF, neg2OverLinearBeta, preg);
         Reg::Exp(tmpF, tmpF, preg);
         Reg::Adds(tmpF, tmpF, 1.0f, preg);
-        Reg::Duplicate(upF, alpha, preg);
+        Reg::Duplicate(upF, linearBeta, preg);
         Reg::Div(upF, upF, tmpF, preg);
         Reg::Muls(upF, upF, 2.0f, preg);
-        Reg::Adds(upF, upF, negAlpha, preg);
+        Reg::Adds(upF, upF, negLinearBeta, preg);
         if constexpr (kRoundToInput) {
             Reg::Cast<T, float, kF32ToTCastTrait>(packedF, upF, preg);
             Reg::Cast<float, T, kTToF32CastTrait>(upF, packedF, preg);
@@ -143,12 +143,12 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
 // ---------------------------------------------------------------------------
 // Fused kernel class.
 // ---------------------------------------------------------------------------
-template <typename T, bool hasExpertTokens, bool hasWeight, bool kHighPrecision, bool kActivateLeft>
+template <typename T, bool hasGroupIndex, bool hasWeight, bool kHighPrecision, bool kActivateLeft>
 class GroupedSituMxQuantKernel {
     using U = fp8_e4m3fn_t;
 
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR expertTokens, GM_ADDR y, GM_ADDR mxscale, GM_ADDR weight,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR y_scale, GM_ADDR weight,
                                 const GroupedSituMxQuantTilingData* tiling, TPipe* pipe)
     {
         tiling_ = tiling;
@@ -162,15 +162,15 @@ public:
         // presence is a TPL dimension, so the binding is compile-time isolated.
         // An absent-optional instance never binds the placeholder GM_ADDR that
         // opc's gen_placeholder mode passes for uninstantiated optional inputs.
-        if constexpr (hasExpertTokens) {
-            expertTokensGm_.SetGlobalBuffer((__gm__ int64_t*)expertTokens);
+        if constexpr (hasGroupIndex) {
+            groupIndexGm_.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
         }
         if constexpr (hasWeight) {
             weightGm_.SetGlobalBuffer((__gm__ float*)weight);
             weightRawPtr_ = (__gm__ const float*)weight;
         }
         yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
-        scaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxscale);
+        scaleGm_.SetGlobalBuffer((__gm__ uint8_t*)y_scale);
 
         const int64_t scaleBufBytes = CeilAlignI(groupCount_, grouped_situ::VF_LEN_16) * sizeof(uint16_t);
         pipe->InitBuffer(gateupQueue_, 2, chunk_ * sizeof(T) * 2);
@@ -191,11 +191,11 @@ public:
     __aicore__ inline void Process()
     {
         const int64_t totalRows = tiling_->totalElements / epr_;
-        // Optional expert_tokens (owner decision): absent -> whole-tensor mode,
+        // Optional group_index (owner decision): absent -> whole-tensor mode,
         // ALL rows are processed (no tokens buffer exists in this instance);
         // present -> recipes grouped semantics (sum + clamp, padding skipped).
         int64_t validRows = totalRows;
-        if constexpr (hasExpertTokens) {
+        if constexpr (hasGroupIndex) {
             validRows = LoadValidRows(totalRows);
         }
         const int64_t block = GetBlockIdx();
@@ -218,8 +218,8 @@ private:
     __aicore__ inline int64_t LoadValidRows(int64_t totalRows)
     {
         int64_t validRows = 0;
-        for (int64_t i = 0; i < tiling_->expertTokenCount; ++i) {
-            validRows += expertTokensGm_.GetValue(i);
+        for (int64_t i = 0; i < tiling_->groupIndexCount; ++i) {
+            validRows += groupIndexGm_.GetValue(i);
         }
         return validRows > totalRows ? totalRows : (validRows > 0 ? validRows : 0);
     }
@@ -264,8 +264,8 @@ private:
         const uint32_t count = static_cast<uint32_t>(epr_);
         const float neg2OverBeta = -2.0f / tiling_->beta;
         const float negBeta = -tiling_->beta;
-        const float neg2OverAlpha = -2.0f / tiling_->alpha;
-        const float negAlpha = -tiling_->alpha;
+        const float neg2OverLinearBeta = -2.0f / tiling_->linearBeta;
+        const float negLinearBeta = -tiling_->linearBeta;
         // per-token weight scale is fused into the activation VF (kHasWeight):
         // applied between activation and quantization; quantization reads act(T)
         // as before, so the OCP scale path is untouched
@@ -273,12 +273,12 @@ private:
         // kRoundToInput is compile-time selected, runtime-branch-free.
         if constexpr (kHighPrecision) {
             asc_vf_call<SituActivationVF<T, false, hasWeight>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
-                                                               neg2OverAlpha, negAlpha, tiling_->beta, tiling_->alpha,
-                                                               wVal);
+                                                               neg2OverLinearBeta, negLinearBeta, tiling_->beta,
+                                                               tiling_->linearBeta, wVal);
         } else {
             asc_vf_call<SituActivationVF<T, true, hasWeight>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
-                                                              neg2OverAlpha, negAlpha, tiling_->beta, tiling_->alpha,
-                                                              wVal);
+                                                              neg2OverLinearBeta, negLinearBeta, tiling_->beta,
+                                                              tiling_->linearBeta, wVal);
         }
 
         // --- MXFP8 e4m3 OCP quantization (asc_vf_call, ported from dynamic_mx_quant) ---
@@ -313,7 +313,7 @@ private:
     int64_t groupCount_ = 0;
     int64_t scaleColNum_ = 0;
     GlobalTensor<T> xGm_;
-    GlobalTensor<int64_t> expertTokensGm_;
+    GlobalTensor<int64_t> groupIndexGm_;
     GlobalTensor<float> weightGm_;
     __gm__ const float* weightRawPtr_ = nullptr;
 

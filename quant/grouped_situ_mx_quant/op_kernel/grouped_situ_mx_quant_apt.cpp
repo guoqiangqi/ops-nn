@@ -11,7 +11,7 @@
 /*!
  * \file grouped_situ_mx_quant_apt.cpp
  * \brief Kernel entry point for GroupedSituMxQuant, ported from cann-recipes-infer.
- *        Optional inputs (expert_tokens / weight) and the attr flags
+ *        Optional inputs (group_index / weight) and the attr flags
  *        (high_precision / activate_left) are TPL tiling-key dimensions — the
  *        swiglu_mx_quant group_index/axisLast/roundMode caliber — dispatched
  *        with if constexpr so every kernel instance is runtime-branch-free;
@@ -28,9 +28,9 @@ using namespace AscendC;
 using namespace GroupedSituMxQuant;
 using namespace GroupedSituMxQuantOp;
 
-template <uint64_t expertTokensMode, uint64_t weightMode, uint64_t highPrecisionMode, uint64_t activateLeftMode>
-__global__ __aicore__ void grouped_situ_mx_quant(GM_ADDR x, GM_ADDR expertTokens, GM_ADDR weight, GM_ADDR y,
-                                                 GM_ADDR mxscale, GM_ADDR workspace, GM_ADDR tiling)
+template <uint64_t groupIndexMode, uint64_t weightMode, uint64_t highPrecisionMode, uint64_t activateLeftMode>
+__global__ __aicore__ void grouped_situ_mx_quant(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y,
+                                                 GM_ADDR y_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(GroupedSituMxQuantTilingData);
@@ -41,12 +41,12 @@ __global__ __aicore__ void grouped_situ_mx_quant(GM_ADDR x, GM_ADDR expertTokens
     // for the e4m3 quant cast. Restore on exit so the SPR does not leak out.
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
-    constexpr bool hasExpertTokens = (expertTokensMode == TPL_HAS_EXPERT_TOKENS);
+    constexpr bool hasGroupIndex = (groupIndexMode == TPL_HAS_GROUP_INDEX);
     constexpr bool hasWeight = (weightMode == TPL_HAS_WEIGHT);
     constexpr bool kHighPrecision = (highPrecisionMode == TPL_HIGH_PRECISION);
     constexpr bool kActivateLeft = (activateLeftMode == TPL_ACTIVATE_LEFT);
-    GroupedSituMxQuantKernel<DTYPE_X, hasExpertTokens, hasWeight, kHighPrecision, kActivateLeft> op;
-    op.Init(x, expertTokens, y, mxscale, weight, &tilingData, &pipe);
+    GroupedSituMxQuantKernel<DTYPE_X, hasGroupIndex, hasWeight, kHighPrecision, kActivateLeft> op;
+    op.Init(x, groupIndex, y, y_scale, weight, &tilingData, &pipe);
     op.Process();
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);

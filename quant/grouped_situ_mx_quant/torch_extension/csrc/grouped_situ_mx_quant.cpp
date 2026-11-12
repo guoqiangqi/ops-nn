@@ -30,14 +30,16 @@ bool TensorAbsent(const c10::optional<at::Tensor>& tensor) { return !tensor.has_
 } // namespace
 
 std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x,
-                                                         const c10::optional<at::Tensor>& expert_tokens,
+                                                         const c10::optional<at::Tensor>& group_index,
                                                          const c10::optional<at::Tensor>& weight, double beta,
-                                                         double alpha, bool high_precision, bool activate_left)
+                                                         double linearBeta, bool high_precision, bool activate_left,
+                                                         int64_t axis, int64_t quant_mode, int64_t dst_type,
+                                                         double dst_type_max, std::string round_mode)
 {
     // 入参校验：设备/维度/数据类型/取值范围；更全的约束由 aclnn 壳防呆拦截。
-    // expert_tokens 可选（owner 决策）：不传 = 全行模式（所有行参与计算，由
+    // group_index 可选（owner 决策）：不传 = 全行模式（所有行参与计算，由
     // kernel fullRowsMode 处理）；传 = recipes 分组稀疏语义（sum 钳制 + padding 跳行）。
-    const bool isGrouped = !TensorAbsent(expert_tokens);
+    const bool isGrouped = !TensorAbsent(group_index);
     const bool hasWeight = !TensorAbsent(weight);
     CheckNpuTensor(x, "x");
     TORCH_CHECK(x.dim() >= 1, "x must be at least 1-dimensional, but got ", x.dim());
@@ -47,36 +49,44 @@ std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x,
     TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16,
                 "x dtype must be float16 or bfloat16, but got ", x.scalar_type());
     if (isGrouped) {
-        TORCH_CHECK(expert_tokens->scalar_type() == at::kLong, "expert_tokens must be int64, but got ",
-                    expert_tokens->scalar_type());
+        TORCH_CHECK(group_index->scalar_type() == at::kLong, "group_index must be int64, but got ",
+                    group_index->scalar_type());
     }
     if (hasWeight) {
         TORCH_CHECK(weight->scalar_type() == at::kFloat, "weight must be float32, but got ", weight->scalar_type());
     }
     TORCH_CHECK(beta > 0.0, "beta must be greater than 0, but got ", beta);
-    TORCH_CHECK(alpha > 0.0, "alpha must be greater than 0, but got ", alpha);
+    TORCH_CHECK(linearBeta > 0.0, "linearBeta must be greater than 0, but got ", linearBeta);
+
+    // 扩展属性（situ_mx_quant caliber）：当前均为单一支持值，与 host tiling 校验口径一致
+    TORCH_CHECK(axis == -1, "axis only supports -1 currently, but got ", axis);
+    TORCH_CHECK(quant_mode == 0, "quant_mode only supports 0 (mx quantization) currently, but got ", quant_mode);
+    TORCH_CHECK(dst_type == 36, "dst_type only supports 36 (FP8_E4M3FN) currently, but got ", dst_type);
+    TORCH_CHECK(dst_type_max >= 0.0, "dst_type_max must be >= 0, but got ", dst_type_max);
+    TORCH_CHECK(round_mode == "rint", "round_mode only supports \"rint\" currently, but got \"", round_mode, "\"");
 
     // 输出y：shape与x一致，最后一维减半（gate/up激活输出）
     auto yShape = op_infer::array_to_small_vector(x.sizes());
     yShape[x.dim() - 1] = epr;
 
-    // 输出mxscale：最后一维替换为ceil(EPR / 64)，再追加长度为kScaleAlignNum的维度
+    // 输出y_scale：最后一维替换为ceil(EPR / 64)，再追加长度为kScaleAlignNum的维度
     constexpr int64_t scaleGroupSize = kScaleAlignNum * kMxBlockSize;
-    auto mxscaleShape = yShape;
-    mxscaleShape[x.dim() - 1] = (epr + scaleGroupSize - 1) / scaleGroupSize;
-    mxscaleShape.push_back(kScaleAlignNum);
+    auto y_scaleShape = yShape;
+    y_scaleShape[x.dim() - 1] = (epr + scaleGroupSize - 1) / scaleGroupSize;
+    y_scaleShape.push_back(kScaleAlignNum);
 
-    // y固定e4m3fn、mxscale固定e8m0。均用at::empty按目标dtype直接申请：
+    // y固定e4m3fn、y_scale固定e8m0。均用at::empty按目标dtype直接申请：
     // NPU zero_算子不支持FP8/E8M0 dtype，禁止用at::zeros初始化FP8类输出。
     at::Tensor y = at::empty(yShape, x.options().dtype(at::ScalarType::Float8_e4m3fn));
-    at::Tensor mxscale = at::empty(mxscaleShape, x.options().dtype(at::ScalarType::Float8_e8m0fnu));
+    at::Tensor y_scale = at::empty(y_scaleShape, x.options().dtype(at::ScalarType::Float8_e8m0fnu));
 
     // 拉起aclnnGroupedSituMxQuant kernel，入参顺序与aclnn接口定义一致。
     // 注意：aclnn C接口的浮点标量原型为double（勿按文档float截断，否则按ABI错位读参）。
-    ACLNN_CMD(aclnnGroupedSituMxQuant, x, expert_tokens, weight, beta, alpha, high_precision, activate_left, y,
-              mxscale);
+    char* roundModePtr = const_cast<char*>(round_mode.data());
+    ACLNN_CMD(aclnnGroupedSituMxQuant, x, group_index, weight, beta, linearBeta, high_precision, activate_left, axis,
+              quant_mode, dst_type, dst_type_max, roundModePtr, y, y_scale);
 
-    return std::make_tuple(y, mxscale);
+    return std::make_tuple(y, y_scale);
 }
 
 } // namespace quant

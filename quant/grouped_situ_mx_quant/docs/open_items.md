@@ -9,9 +9,9 @@
 
 ## 一、算子行为类（继承自 recipes 原样，上游 MoE 场景不触达）
 
-### O1. EPR < 128（groupCount < 4）时 mxscale 静默丢失
+### O1. EPR < 128（groupCount < 4）时 y_scale 静默丢失
 - **现状**：`ComputeScaleOcpVF` 的 masked `StoreAlign PACK_B16` 有效载荷 < 8B 时数据不落盘，
-  mxscale 输出为 UB 残留（跨运行变化）。
+  y_scale 输出为 UB 残留（跨运行变化）。
 - **证据**：真机扫描（bench scan 模式）：g=1/2/3 输出垃圾且跨运行不同；g≥4 逐字节正确。
 - **建议**：若未来需要支持小 EPR，修 kernel scale 存储的最小写粒度；或 tiling 加 EPR≥128 防呆。
 - **标记位置**：`op_kernel/arch35/grouped_situ_mx_quant_base.h` KNOWN LIMITATIONS。
@@ -19,7 +19,7 @@
 
 ### O2. EPR % 32 ≠ 0 时尾组垃圾（D2）
 - **现状**：`groupCount_ = epr_ / 32` 整除截断，尾部不足一组的元素不量化，但 CopyOut 把整行
-  y 拷出（尾部为未初始化 UB 数据）；mxscale shape 按 ceil 推导，与 kernel 口径不一致。
+  y 拷出（尾部为未初始化 UB 数据）；y_scale shape 按 ceil 推导，与 kernel 口径不一致。
 - **证据**：kernel 代码审查（`groupCount_` 截断）+ shape 推导对照。
 - **建议**：调用方保证 EPR%32==0（MoE 场景 hidden 维天然满足）；若需开放，tiling 加防呆或
   kernel 补尾组处理。
@@ -47,7 +47,7 @@
 ## 三、合并版专属（`quant/situ_mx_quant/`）
 
 ### O5. simplifiedKey optional 段固化（F3）—— ✅ 已闭环（2026-11-11）
-- **落地**（expert_tokens 改 OPTIONAL 时一并实施）：`gen_output_json.py` 与
+- **落地**（group_index 改 OPTIONAL 时一并实施）：`gen_output_json.py` 与
   `gen_binary_info_config.py` 均已增加 `_optional_input_variant_keys` 通用后处理——凡
   opc 输出/算子声明含 optional 输入，自动为每个非空子集生成"实例化"变体 key（在该输入
   声明位插入 `<dtype>,2` 段），惠及全仓所有带 optional 输入的算子。
@@ -93,7 +93,7 @@
 
 | # | 事项 | 级别 | 状态 |
 |---|---|---|---|
-| O1 | EPR<128 mxscale 静默丢失 | 功能边界 | 遗留（保真裁定） |
+| O1 | EPR<128 y_scale 静默丢失 | 功能边界 | 遗留（保真裁定） |
 | O2 | EPR%32≠0 尾组垃圾 | 功能边界 | 遗留（保真裁定） |
 | O3 | torchair converter 真机验证 | 验证覆盖 | 待环境 |
 | O4 | golden ±0/单点 1ulp | 容差内 | 无需处理（备查） |

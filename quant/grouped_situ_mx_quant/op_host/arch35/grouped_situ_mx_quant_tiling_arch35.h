@@ -48,20 +48,27 @@ struct GroupedSituMxQuantInputInfo {
 };
 
 // ==================== Output Info ====================
-// Output dtypes are fixed by the def registration (y = e4m3fn, mxscale = e8m0);
+// Output dtypes are fixed by the def registration (y = e4m3fn, y_scale = e8m0);
 // ValidateOutput is an early-error defense in depth (same rejection set as the
 // def combination / simplifiedKey matching, one layer earlier, owner decision).
 struct GroupedSituMxQuantOutputInfo {
     ge::DataType yDtype{ge::DT_UNDEFINED};
-    ge::DataType mxscaleDtype{ge::DT_UNDEFINED};
+    ge::DataType y_scaleDtype{ge::DT_UNDEFINED};
 };
 
 // ==================== Attr Params ====================
 struct GroupedSituMxQuantAttrParam {
     float beta{1.0f};
-    float alpha{1.0f};
+    float linearBeta{1.0f};
     bool highPrecision{false};
     bool activateLeft{false}; // false -> gate second half (situ normal), true -> gate first half (recipes)
+    // Extension attrs (situ_mx_quant caliber): validated-only for now — each
+    // supports exactly one value, none reaches the kernel.
+    int64_t axis{-1};
+    int64_t quantMode{0};
+    int64_t dstType{36};
+    float dstTypeMax{0.0f};
+    std::string roundMode{"rint"};
 };
 
 // ==================== Tiling Class ====================
@@ -85,14 +92,14 @@ private:
     GroupedSituMxQuantAttrParam attrParam_;
 
     // tiling results (recipes caliber)
-    int64_t epr_ = 0;              // EPR = lastDim / 2
-    int64_t totalElements_ = 0;    // totalRows * EPR
-    int64_t chunkElements_ = 0;    // min(EPR, MAX_TILE_COLS) = whole-row chunk
-    int64_t expertTokenCount_ = 0; // expert_tokens length (values stay on device)
-    int64_t fullRowsMode_ = 0;     // 1 = optional expert_tokens absent -> all rows valid
-    int64_t hasWeight_ = 0;        // 1 = optional weight input instantiated
-    int64_t scaleColNum_ = 0;      // e8m0 scales per row (even aligned)
-    int64_t blockDim_ = 1;         // min(coreNum, totalRows)
+    int64_t epr_ = 0;             // EPR = lastDim / 2
+    int64_t totalElements_ = 0;   // totalRows * EPR
+    int64_t chunkElements_ = 0;   // min(EPR, MAX_TILE_COLS) = whole-row chunk
+    int64_t groupIndexCount_ = 0; // group_index length (values stay on device)
+    int64_t fullRowsMode_ = 0;    // 1 = optional group_index absent -> all rows valid
+    int64_t hasWeight_ = 0;       // 1 = optional weight input instantiated
+    int64_t scaleColNum_ = 0;     // e8m0 scales per row (even aligned)
+    int64_t blockDim_ = 1;        // min(coreNum, totalRows)
 
     gert::TilingContext* context_ = nullptr;
     GroupedSituMxQuantTilingData* tilingData_ = nullptr;

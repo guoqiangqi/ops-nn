@@ -29,9 +29,9 @@ protected:
 };
 
 // Both inputs are required, so the generic InferShapeTest driver works here
-// (attrs follow the def registration order: beta, alpha, high_precision).
+// (attrs follow the def registration order: beta, linearBeta, high_precision).
 static ge::graphStatus ExecuteInferShape(gert::StorageShape& xShape, gert::StorageShape& tokensShape,
-                                         std::vector<int64_t>& yDims, std::vector<int64_t>& mxscaleDims)
+                                         std::vector<int64_t>& yDims, std::vector<int64_t>& y_scaleDims)
 {
     std::string opType("GroupedSituMxQuant");
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
@@ -46,7 +46,7 @@ static ge::graphStatus ExecuteInferShape(gert::StorageShape& xShape, gert::Stora
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"alpha", Ops::NN::AnyValue::CreateFrom<float>(2.0f)},
+                                  {"linearBeta", Ops::NN::AnyValue::CreateFrom<float>(2.0f)},
                                   {"high_precision", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -59,7 +59,7 @@ static ge::graphStatus ExecuteInferShape(gert::StorageShape& xShape, gert::Stora
             yDims.push_back(yOut->GetDim(i));
         }
         for (size_t i = 0; i < scaleOut->GetDimNum(); ++i) {
-            mxscaleDims.push_back(scaleOut->GetDim(i));
+            y_scaleDims.push_back(scaleOut->GetDim(i));
         }
     }
     return status;
@@ -70,10 +70,10 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_3d_basic)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape tokensShape = {{4}, {4}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
     EXPECT_EQ(yDims, (std::vector<int64_t>{8, 128, 4096}));
-    EXPECT_EQ(mxscaleDims, (std::vector<int64_t>{8, 128, 64, 2}));
+    EXPECT_EQ(y_scaleDims, (std::vector<int64_t>{8, 128, 64, 2}));
 }
 
 TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_2d)
@@ -81,10 +81,10 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_2d)
     gert::StorageShape xShape = {{4096, 6144}, {4096, 6144}};
     gert::StorageShape tokensShape = {{8}, {8}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
     EXPECT_EQ(yDims, (std::vector<int64_t>{4096, 3072}));
-    EXPECT_EQ(mxscaleDims, (std::vector<int64_t>{4096, 48, 2}));
+    EXPECT_EQ(y_scaleDims, (std::vector<int64_t>{4096, 48, 2}));
 }
 
 TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_1d)
@@ -92,10 +92,10 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_1d)
     gert::StorageShape xShape = {{256}, {256}};
     gert::StorageShape tokensShape = {{1}, {1}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
     EXPECT_EQ(yDims, (std::vector<int64_t>{128}));
-    EXPECT_EQ(mxscaleDims, (std::vector<int64_t>{2, 2}));
+    EXPECT_EQ(y_scaleDims, (std::vector<int64_t>{2, 2}));
 }
 
 TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_rank_above_8_allowed)
@@ -104,10 +104,10 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_rank_above_8_allowe
     gert::StorageShape xShape = {{2, 2, 2, 2, 2, 2, 2, 2, 64}, {2, 2, 2, 2, 2, 2, 2, 2, 64}};
     gert::StorageShape tokensShape = {{2}, {2}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
     EXPECT_EQ(yDims, (std::vector<int64_t>{2, 2, 2, 2, 2, 2, 2, 2, 32}));
-    EXPECT_EQ(mxscaleDims, (std::vector<int64_t>{2, 2, 2, 2, 2, 2, 2, 2, 1, 2}));
+    EXPECT_EQ(y_scaleDims, (std::vector<int64_t>{2, 2, 2, 2, 2, 2, 2, 2, 1, 2}));
 }
 
 TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_dynamic_last_dim)
@@ -116,10 +116,10 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_dynamic_last_dim)
     gert::StorageShape xShape = {{4, -1}, {4, -1}};
     gert::StorageShape tokensShape = {{4}, {4}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
     EXPECT_EQ(yDims, (std::vector<int64_t>{4, -1}));
-    EXPECT_EQ(mxscaleDims, (std::vector<int64_t>{4, -1, 2}));
+    EXPECT_EQ(y_scaleDims, (std::vector<int64_t>{4, -1, 2}));
 }
 
 TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_error_odd_last_dim)
@@ -127,8 +127,8 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_error_odd_last_dim)
     gert::StorageShape xShape = {{4, 64, 1023}, {4, 64, 1023}};
     gert::StorageShape tokensShape = {{4}, {4}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_error_zero_last_dim)
@@ -136,8 +136,8 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_error_zero_last_dim
     gert::StorageShape xShape = {{4, 0}, {4, 0}};
     gert::StorageShape tokensShape = {{4}, {4}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_error_unknown_rank)
@@ -146,8 +146,8 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_error_unknown_rank)
     gert::StorageShape xShape = {{-2}, {-2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_error_scalar_x)
@@ -156,7 +156,7 @@ TEST_F(GroupedSituMxQuantTest, GroupedSituMxQuant_infershape_error_scalar_x)
     gert::StorageShape xShape = {{}, {}};
     gert::StorageShape tokensShape = {{4}, {4}};
     std::vector<int64_t> yDims;
-    std::vector<int64_t> mxscaleDims;
-    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, mxscaleDims), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> y_scaleDims;
+    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
 }
 } // namespace
