@@ -1,5 +1,7 @@
 # aclnnUnionSparseGen
 
+[查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/union_sparse_gen) · [评审PR](https://gitcode.com/cann/ops-nn/merge_requests/14010)
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -112,7 +114,7 @@ aclnnStatus aclnnUnionSparseGen(
 
 ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOptional`、`cuSqlenKvOptional`、`seqUsedQOptional`、`seqUsedKvOptional`。这只是形参命名规范，参数类型、位置、空指针规则及 ABI 不变；下文的 cuQ/seqUsed 长度语义和 Torch 关键字也不变。
 
-- **参数说明：**
+- **参数说明**：
 
   <table style="table-layout: fixed; width: 1550px">
   <colgroup>
@@ -396,7 +398,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
 
 ## aclnnUnionSparseGen
 
-- **参数说明：**
+- **参数说明**：
 
   <table style="table-layout: fixed; width: 1100px">
   <colgroup>
