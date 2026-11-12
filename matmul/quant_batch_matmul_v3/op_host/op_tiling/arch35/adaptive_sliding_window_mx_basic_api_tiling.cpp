@@ -29,6 +29,7 @@
 #include "quant_batch_matmul_v3_checker_arch_9201.h"
 
 namespace {
+constexpr uint64_t MX_K_ALIGN = 64;
 constexpr uint32_t STEP_K_TWO = 2U;
 // Empirical value for the L0C ping-pong template.
 constexpr uint64_t MX_L0C_PINGPONG_SCALE_KL1_TARGET = 2048UL;
@@ -284,10 +285,9 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
     uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
     bool transA, bool transB)
 {
-    constexpr uint64_t K_ALIGN = 64;
     constexpr uint64_t MAX_TILE_DIM = std::numeric_limits<uint16_t>::max();
     constexpr uint64_t MIN_K_WINDOW = 256;
-    if (baseM == 0 || baseN == 0 || kL1 == 0 || kL1 % K_ALIGN != 0 ||
+    if (baseM == 0 || baseN == 0 || kL1 == 0 || kL1 % MX_K_ALIGN != 0 ||
         baseM > MAX_TILE_DIM || baseN > MAX_TILE_DIM || baseM * baseN * sizeof(float) > l0cBytes) {
         return {};
     }
@@ -304,10 +304,10 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         if (m % mAlign != 0 || n % nAlign != 0 || m * n * sizeof(float) > l0cBytes / 2) {
             continue;
         }
-        uint64_t k = std::min({l0aBytes / (2 * m), l0bBytes / (2 * n), std::max(K_ALIGN, kL1 / 2)});
-        k = k / K_ALIGN * K_ALIGN;
+        uint64_t k = std::min({l0aBytes / (2 * m), l0bBytes / (2 * n), std::max(MX_K_ALIGN, kL1 / 2)});
+        k = k / MX_K_ALIGN * MX_K_ALIGN;
         while (k != 0 && kL1 % k != 0) {
-            k -= K_ALIGN;
+            k -= MX_K_ALIGN;
         }
         // Avoid excessively small compute K; this is a performance threshold.
         if (k && k <= MAX_TILE_DIM && k >= std::min(kL1, MIN_K_WINDOW) / 2) {
@@ -320,16 +320,16 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
 // Only shrink a window that does not fit, using the same dtype-aware accounting as buffer selection.
 bool AdaptiveSlidingWindowMXBasicAPITiling::TryShrinkMxThreeBufferScaleKL1(MxL1EstimateParams& params) const
 {
-    constexpr uint64_t ALIGN_K = 64;
-    constexpr uint64_t MIN_SCALE_BLOCKS = 4;
+    // Keep enough kL1 blocks per scale window to avoid frequent scale reloads.
+    constexpr uint64_t MIN_SCALE_KL1_BLOCKS = 4;
     const uint64_t kL1 = params.kL1;
-    if (inputParams_.kSize == 0 || kL1 == 0 || kL1 % ALIGN_K != 0 || params.scaleKL1 == 0 ||
+    if (inputParams_.kSize == 0 || kL1 == 0 || kL1 % MX_K_ALIGN != 0 || params.scaleKL1 == 0 ||
         params.scaleKL1 > std::numeric_limits<uint32_t>::max() ||
         CalcUsedL1Size(params, qmmv3_tiling_const::L1_THREE_BUFFER) <= aicoreParams_.l1Size) {
         return false;
     }
     const uint64_t kBlocks = ops::CeilDiv(inputParams_.kSize, kL1);
-    uint64_t low = std::min(MIN_SCALE_BLOCKS, kBlocks);
+    uint64_t low = std::min(MIN_SCALE_KL1_BLOCKS, kBlocks);
     uint64_t high = std::min(kBlocks, (params.scaleKL1 - 1) / kL1);
     uint64_t selectedBlocks = 0;
     MxL1EstimateParams candidate = params;
