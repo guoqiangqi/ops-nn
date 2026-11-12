@@ -191,9 +191,11 @@ __aicore__ inline void CentralizeRowsSmallInner(LocalTensor<T>& input, LocalTens
     }
 }
 
+// colOffset：行内列起始偏移（宽 tile >64 列时按 64-lane 列块轮转调用，
+// 寄存器驻留 Neumaier 覆盖全行分块，替代逐行慢路径）。每列的行序不变，结果逐位相同。
 __aicore__ inline void AccumulateRowsSmallInnerKahan(LocalTensor<T>& input, LocalTensor<float>& sum, int64_t sumOffset,
                                                      int64_t corrOffset, int64_t validRows, int64_t innerCount,
-                                                     int64_t rowStride)
+                                                     int64_t rowStride, int64_t colOffset = 0)
 {
     __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
     __local_mem__ float* sumAddr = (__local_mem__ float*)sum.GetPhyAddr();
@@ -219,7 +221,7 @@ __aicore__ inline void AccumulateRowsSmallInnerKahan(LocalTensor<T>& input, Loca
         LoadRegForDtype<float>(sumAddr, sumReg, preg, static_cast<uint32_t>(sumOffset));
         LoadRegForDtype<float>(sumAddr, corrReg, preg, static_cast<uint32_t>(corrOffset));
         for (uint16_t r = 0; r < rowLoops; ++r) {
-            LoadRegForDtype<T>(inputAddr, xReg, preg, static_cast<uint32_t>(r * rowStride));
+            LoadRegForDtype<T>(inputAddr, xReg, preg, static_cast<uint32_t>(colOffset + r * rowStride));
             Add(tReg, sumReg, xReg, preg);
             Abs(absSum, sumReg, preg);
             Abs(absX, xReg, preg);
@@ -240,9 +242,11 @@ __aicore__ inline void AccumulateRowsSmallInnerKahan(LocalTensor<T>& input, Loca
     }
 }
 
+// colOffset 同上：宽 tile 中心化按 64-lane 列块轮转
 __aicore__ inline void CentralizeRowsSmallInnerHiLo(LocalTensor<T>& input, LocalTensor<T>& output,
                                                     LocalTensor<float>& mean, int64_t meanOffset, int64_t meanLowOffset,
-                                                    int64_t validRows, int64_t innerCount, int64_t rowStride)
+                                                    int64_t validRows, int64_t innerCount, int64_t rowStride,
+                                                    int64_t colOffset = 0)
 {
     __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
     __local_mem__ T* outputAddr = (__local_mem__ T*)output.GetPhyAddr();
@@ -259,7 +263,7 @@ __aicore__ inline void CentralizeRowsSmallInnerHiLo(LocalTensor<T>& input, Local
         LoadRegForDtype<float>(meanAddr, hiReg, preg, static_cast<uint32_t>(meanOffset));
         LoadRegForDtype<float>(meanAddr, loReg, preg, static_cast<uint32_t>(meanLowOffset));
         for (uint16_t r = 0; r < rowLoops; ++r) {
-            const uint32_t rowOffset = static_cast<uint32_t>(r * rowStride);
+            const uint32_t rowOffset = static_cast<uint32_t>(colOffset + r * rowStride);
             LoadRegForDtype<T>(inputAddr, xReg, preg, rowOffset);
             Sub(xReg, xReg, hiReg, preg);
             Sub(xReg, xReg, loReg, preg);
@@ -328,14 +332,17 @@ __aicore__ inline void AccumulateContiguousRows(LocalTensor<T>& input, LocalTens
         slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
         return;
     }
-    for (int64_t r = 0; r < rows; ++r) {
-        AccumulateContiguousNeumaierAt(input, sum, sumOffset, corrBase + sumOffset, validElements, r * rowStride);
-        PipeBarrier<PIPE_V>();
-        slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+    // 宽 tile：按 64-lane 列块轮转寄存器驻留累加（每列行序不变，结果与逐行路径逐位相同）
+    const int64_t colChunks = (validElements + V_LENGTH - 1) / V_LENGTH;
+    for (int64_t cc = 0; cc < colChunks; ++cc) {
+        const int64_t chunkValid = Min(V_LENGTH, validElements - cc * V_LENGTH);
+        AccumulateRowsSmallInnerKahan(input, sum, sumOffset + cc * V_LENGTH, corrBase + sumOffset + cc * V_LENGTH,
+                                      rows, chunkValid, rowStride, cc * V_LENGTH);
     }
+    slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
 }
 
-// 行批中心化：窄列寄存器驻留（复用 lcsi 实现），宽列逐行兜底。
+// 行批中心化：窄列寄存器驻留（复用 lcsi 实现），宽列按 64-lane 列块轮转。
 __aicore__ inline void CentralizeContiguousRows(LocalTensor<T>& input, LocalTensor<T>& output,
                                                 LocalTensor<float>& mean, int64_t meanOffset, int64_t meanLowOffset,
                                                 int64_t rows, int64_t validElements, int64_t rowStride)
@@ -344,11 +351,12 @@ __aicore__ inline void CentralizeContiguousRows(LocalTensor<T>& input, LocalTens
         CentralizeRowsSmallInnerHiLo(input, output, mean, meanOffset, meanLowOffset, rows, validElements, rowStride);
         return;
     }
-    for (int64_t r = 0; r < rows; ++r) {
-        CentralizeContiguousHiLoAt(input, output, mean, meanOffset, meanLowOffset, validElements, r * rowStride,
-                                   r * rowStride);
+    const int64_t colChunks = (validElements + V_LENGTH - 1) / V_LENGTH;
+    for (int64_t cc = 0; cc < colChunks; ++cc) {
+        const int64_t chunkValid = Min(V_LENGTH, validElements - cc * V_LENGTH);
+        CentralizeRowsSmallInnerHiLo(input, output, mean, meanOffset + cc * V_LENGTH,
+                                     meanLowOffset + cc * V_LENGTH, rows, chunkValid, rowStride, cc * V_LENGTH);
     }
-    PipeBarrier<PIPE_V>();
 }
 
 __aicore__ inline void ProcessContiguousTask(int64_t outer, int64_t innerOffset, int64_t validElements)

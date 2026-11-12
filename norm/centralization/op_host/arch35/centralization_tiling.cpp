@@ -825,6 +825,20 @@ static ge::graphStatus ConfigureLargePath(gert::TilingContext* context, Centrali
                                           uint32_t& key, uint32_t& blockDim)
 {
     key = trailing ? kLargeTrailingKey : kLargeKey;
+    // 7030 行并行偏好（仅 trailing：7020 generic large 的 row-parallel 是标量实现，
+    // 且其多核路径已有任务循环；此处不得触碰 largeRowParallel——它还门控 lcsi 资格，
+    // ConfigurePath 层改它会抢走 plane 的 shape）。
+    // 判定：多核分片轮数 ceil(taskCount/coreNum) >= coresPerRow 时，分片不再缩短分
+    // 带来并行收益（每核串行时长回到整行），改行并行省 workspace 往返与两次 SyncAll。
+    //（如 72 核 (64,200000)：C=2、128 任务 2 轮=2×行/2=整行 -> 行并行；
+    //   (32,200000)：C=3、96 任务 2 轮 < 3 -> 保留多核，2/3 行时长更优。）
+    if (trailing && largeCoresPerRow > 1) {
+        const int64_t taskCount = tiling->groupCount * largeCoresPerRow;
+        const int64_t rounds = CeilDiv(taskCount, coreNum);
+        if (rounds >= largeCoresPerRow) {
+            largeCoresPerRow = 1;
+        }
+    }
     const int64_t coresPerRow = largeCoresPerRow;
     tiling->coresPerRow = coresPerRow;
     tiling->alignedCoresPerRow = AlignToVectorElements(coresPerRow);

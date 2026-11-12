@@ -56,11 +56,15 @@ __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t k
                                                       rowStride);
                         PipeBarrier<PIPE_V>();
                     } else {
-                        for (int64_t row = 0; row < rows; ++row) {
-                            AccumulateContiguousNeumaierAt(input, sum, sumOffset, corrOffset, validElements,
-                                                           row * rowStride);
-                            PipeBarrier<PIPE_V>();
+                        // 宽 tile：64-lane 列块轮转寄存器驻留（每列行序不变，结果与逐行路径逐位相同）
+                        const int64_t colChunks = (validElements + V_LENGTH - 1) / V_LENGTH;
+                        for (int64_t cc = 0; cc < colChunks; ++cc) {
+                            const int64_t chunkValid = Min(V_LENGTH, validElements - cc * V_LENGTH);
+                            AccumulateRowsSmallInnerKahan(input, sum, sumOffset + cc * V_LENGTH,
+                                                          corrOffset + cc * V_LENGTH, rows, chunkValid, rowStride,
+                                                          cc * V_LENGTH);
                         }
+                        PipeBarrier<PIPE_V>();
                     }
                     inQueue_.FreeTensor(input);
                 }
@@ -113,9 +117,13 @@ __aicore__ inline void WriteIrregularVectorTile(int64_t keepBase, int64_t keepSt
                         CentralizeRowsSmallInnerHiLo(input, output, sum, meanOffset, meanLowOffset, rows,
                                                       validElements, rowStride);
                     } else {
-                        for (int64_t row = 0; row < rows; ++row) {
-                            CentralizeContiguousHiLoAt(input, output, sum, meanOffset, meanLowOffset, validElements,
-                                                       row * rowStride, row * rowStride);
+                        // 宽 tile：64-lane 列块轮转寄存器驻留
+                        const int64_t colChunks = (validElements + V_LENGTH - 1) / V_LENGTH;
+                        for (int64_t cc = 0; cc < colChunks; ++cc) {
+                            const int64_t chunkValid = Min(V_LENGTH, validElements - cc * V_LENGTH);
+                            CentralizeRowsSmallInnerHiLo(input, output, sum, meanOffset + cc * V_LENGTH,
+                                                         meanLowOffset + cc * V_LENGTH, rows, chunkValid, rowStride,
+                                                         cc * V_LENGTH);
                         }
                     }
                     PipeBarrier<PIPE_V>();
@@ -169,78 +177,108 @@ __aicore__ inline int64_t IrregularMeanFloatOffset(int64_t task, int64_t taskCou
     return taskCount * chunks * blockStride + task * blockStride;
 }
 
-// partial 块落 workspace：S 域 SetValue 镜像 + MTE3（块长 32B 对齐，sumStride 为 64 倍数）
+// partial 块落 workspace：sum 区 [0, blockFloats) 本身就是连续的 [sum|corr] 布局
+//（corrBase == validKeep*sumStride），V_MTE3 同步后由 MTE3 从 UB 直写 GM，
+// 免去标量 SetValue 镜像（块可达 512 float，标量搬运是三阶段的主要杂项开销）。
 __aicore__ inline void StoreIrregularPartial(int64_t task, int64_t chunk, int64_t chunks, int64_t blockStride,
-                                             LocalTensor<float>& sum, int64_t blockFloats)
+                                              LocalTensor<float>& sum, int64_t blockFloats)
 {
-    LocalTensor<float> output = outQueue_.AllocTensor<float>();
-    for (int64_t i = 0; i < blockFloats; ++i) {
-        output.SetValue(i, sum.GetValue(i));
-    }
-    outQueue_.EnQue(output);
-    output = outQueue_.DeQue<float>();
-    SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
-    WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
-    DataCopy(workspaceGm_[static_cast<uint64_t>(IrregularPartialFloatOffset(task, chunk, chunks, blockStride))],
-             output, static_cast<uint32_t>(blockFloats));
+    SetFlag<HardEvent::V_MTE3>(eventVToMte3_);
+    WaitFlag<HardEvent::V_MTE3>(eventVToMte3_);
+    DataCopy(workspaceGm_[static_cast<uint64_t>(IrregularPartialFloatOffset(task, chunk, chunks, blockStride))], sum,
+             static_cast<uint32_t>(blockFloats));
     SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
     WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
-    outQueue_.FreeTensor(output);
 }
 
-// 合并 chunks 份 partial → hi/lo 均值（标量 Neumaier 折叠 + 向量 Finalize），落 workspace
+// merge 折叠用的 float 版 Neumaier 向量累加：partial 块与 acc 均为 float
+//（AccumulateContiguousNeumaierAt 的输入类型随算子 dtype 走，fp16 算子下不适用）。
+__aicore__ inline void AccumulateFloatNeumaierAt(LocalTensor<float>& input, LocalTensor<float>& sum, int64_t sumOffset,
+                                                 int64_t corrOffset, int64_t validElements, int64_t inputOffset = 0)
+{
+    __local_mem__ float* inputAddr = (__local_mem__ float*)input.GetPhyAddr();
+    __local_mem__ float* sumAddr = (__local_mem__ float*)sum.GetPhyAddr();
+    const uint16_t loops = static_cast<uint16_t>((validElements + V_LENGTH - 1) / V_LENGTH);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> xReg;
+        RegTensor<float> sumReg;
+        RegTensor<float> corrReg;
+        RegTensor<float> tReg;
+        RegTensor<float> c1Reg;
+        RegTensor<float> c2Reg;
+        RegTensor<float> addReg;
+        RegTensor<float> absSum;
+        RegTensor<float> absX;
+        MaskReg dom;
+        MaskReg fin;
+        RegTensor<float> zeroReg;
+        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+        Duplicate(zeroReg, 0.0f, pregFull);
+        for (uint16_t loop = 0; loop < loops; ++loop) {
+            const uint32_t offset = static_cast<uint32_t>(loop) * V_LENGTH;
+            const uint32_t remaining = static_cast<uint32_t>(validElements) - offset;
+            uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
+            MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
+            LoadRegForDtype<float>(inputAddr, xReg, pregLoop, static_cast<uint32_t>(inputOffset) + offset);
+            LoadRegForDtype<float>(sumAddr, sumReg, pregLoop, static_cast<uint32_t>(sumOffset) + offset);
+            LoadRegForDtype<float>(sumAddr, corrReg, pregLoop, static_cast<uint32_t>(corrOffset) + offset);
+            Add(tReg, sumReg, xReg, pregLoop);
+            Abs(absSum, sumReg, pregLoop);
+            Abs(absX, xReg, pregLoop);
+            Compare<float, CMPMODE::GE>(dom, absSum, absX, pregLoop);
+            Sub(c1Reg, sumReg, tReg, pregLoop);
+            Add(c1Reg, c1Reg, xReg, pregLoop);
+            Sub(c2Reg, xReg, tReg, pregLoop);
+            Add(c2Reg, c2Reg, sumReg, pregLoop);
+            Select(addReg, c1Reg, c2Reg, dom);
+            Abs(absSum, tReg, pregLoop);
+            Compares<float, CMPMODE::LE>(fin, absSum, 3.4028235e38f, pregLoop);
+            Select(addReg, addReg, zeroReg, fin);
+            Add(corrReg, corrReg, addReg, pregLoop);
+            StoreRegForDtype<float>(sumAddr, tReg, pregLoop, static_cast<uint32_t>(sumOffset) + offset);
+            StoreRegForDtype<float>(sumAddr, corrReg, pregLoop, static_cast<uint32_t>(corrOffset) + offset);
+        }
+    }
+}
+
+// 合并 chunks 份 partial → hi/lo 均值（向量 Neumaier 折叠 + 向量 Finalize），落 workspace
 __aicore__ inline void MergeIrregularMeans(int64_t task, int64_t taskCount, int64_t chunks, int64_t blockStride,
                                            int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
                                            int64_t validElements)
 {
     const int64_t blockFloats = 2 * validKeepElements * sumStride;
     LocalTensor<float> sum = sumBuf_.Get<float>();
-    for (int64_t i = 0; i < blockFloats; ++i) {
-        sum.SetValue(i, 0.0f);
-    }
+    ZeroSumTileAt(sum, 0, blockFloats);
+    PipeBarrier<PIPE_V>();
     for (int64_t c = 0; c < chunks; ++c) {
         LocalTensor<float> input = inQueue_.AllocTensor<float>();
         DataCopy(input, workspaceGm_[static_cast<uint64_t>(IrregularPartialFloatOffset(task, c, chunks, blockStride))],
                  static_cast<uint32_t>(blockFloats));
         inQueue_.EnQue(input);
         input = inQueue_.DeQue<float>();
-        SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
-        WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
+        // 向量折叠：acc += p.sum（Neumaier），acc += p.corr（Neumaier）——
+        // 与 7020 标量折叠 AddLargeCompensated(total, sum); AddLargeCompensated(total, corr) 同语义
         for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
             const int64_t sumOffset = keepLocal * sumStride;
             const int64_t corrOffset = corrBase + keepLocal * sumStride;
-            for (int64_t col = 0; col < validElements; ++col) {
-                LargeCompensatedSum acc{sum.GetValue(sumOffset + col), sum.GetValue(corrOffset + col)};
-                AddLargeCompensated(acc, input.GetValue(sumOffset + col));
-                AddLargeCompensated(acc, input.GetValue(corrOffset + col));
-                sum.SetValue(sumOffset + col, acc.sum);
-                sum.SetValue(corrOffset + col, acc.correction);
-            }
+            AccumulateFloatNeumaierAt(input, sum, sumOffset, corrOffset, validElements, sumOffset);
+            AccumulateFloatNeumaierAt(input, sum, sumOffset, corrOffset, validElements, corrOffset);
         }
+        PipeBarrier<PIPE_V>();
         inQueue_.FreeTensor(input);
     }
-    // 标量折叠结果 → 向量 Finalize（S→V 可见性）
-    SetFlag<HardEvent::S_V>(eventSToV_);
-    WaitFlag<HardEvent::S_V>(eventSToV_);
     for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
         FinalizeMeanHiLoAt(sum, keepLocal * sumStride, corrBase + keepLocal * sumStride, validElements);
     }
     PipeBarrier<PIPE_V>();
-    SetFlag<HardEvent::V_S>(eventVToS_);
-    WaitFlag<HardEvent::V_S>(eventVToS_);
-    LocalTensor<float> output = outQueue_.AllocTensor<float>();
-    for (int64_t i = 0; i < blockFloats; ++i) {
-        output.SetValue(i, sum.GetValue(i));
-    }
-    outQueue_.EnQue(output);
-    output = outQueue_.DeQue<float>();
-    SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
-    WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
-    DataCopy(workspaceGm_[static_cast<uint64_t>(IrregularMeanFloatOffset(task, taskCount, chunks, blockStride))],
-             output, static_cast<uint32_t>(blockFloats));
+    // Finalize 后 [0, blockFloats) 即连续 [hi|lo] 均值块，V_MTE3 直写 GM
+    SetFlag<HardEvent::V_MTE3>(eventVToMte3_);
+    WaitFlag<HardEvent::V_MTE3>(eventVToMte3_);
+    DataCopy(workspaceGm_[static_cast<uint64_t>(IrregularMeanFloatOffset(task, taskCount, chunks, blockStride))], sum,
+             static_cast<uint32_t>(blockFloats));
     SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
     WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
-    outQueue_.FreeTensor(output);
 }
 
 __aicore__ inline void ProcessIrregularVectorParallel(uint32_t core, uint32_t cores)
@@ -288,8 +326,6 @@ __aicore__ inline void ProcessIrregularVectorParallel(uint32_t core, uint32_t co
                                        tiling_->keepStrides[tiling_->irregularKeepOuterRank - 1] : 0;
         AccumulateIrregularVectorTile(keepBase, keepStride, innerOffset, validKeepElements, sumStride, corrBase,
                                       validElements, sum, segBegin, segEnd);
-        SetFlag<HardEvent::V_S>(eventVToS_);
-        WaitFlag<HardEvent::V_S>(eventVToS_);
         StoreIrregularPartial(task, chunk, chunks, blockStride, sum, 2 * validKeepElements * sumStride);
     }
     SyncAll();

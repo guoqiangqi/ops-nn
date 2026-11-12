@@ -596,15 +596,18 @@ __aicore__ inline int64_t PlanePartialStride(int64_t inner) const
     return PlaneAlignedFloats(2 * inner);
 }
 
-// ── 子块域（inner*sizeof(T) <= 8B）：行宽不足 8 字节，行批 lane 利用率过低（<2/64）。
-// 实测边界：fp16 inner=2（4B）pattern 比行批快 ~11x；fp32 inner=4（16B）行批反而快 2.6x。
+// ── 子块域（inner <= 4 个元素）：pattern 列分离代价随列数线性增长（每列一遍
+// Mul+Reduce），行批代价随行数增长——固定元素总量下实测交叉点在 4 列：
+//   fp32 inner=4: pattern 61.6us vs 行批 82.2us（pattern 优）；
+//   fp16 inner=8: 行批 155.8us vs pattern 222.2us（行批优）；
+//   fp32 inner=8: 行批 33.4us（已达标，不进子块域）。
 // 平面按 flat 连续块搬运（满带宽），列分离靠 0/1 pattern 向量（UB 预生成，
 // pattern[i][lane] = (lane % inner == i)）：
 //   归约：每列 pattern_i⊙x → Reg Reduce → 标量 Neumaier 折叠（链完全补偿）；
 //   输出：mean 按 lane%inner 展开成 hi/lo 64-lane 向量，两次 Sub，整块连续写。
 __aicore__ inline bool PlaneSubBlock(int64_t inner) const
 {
-    return inner * static_cast<int64_t>(sizeof(T)) <= 8;
+    return inner <= 4;
 }
 
 // 子块归约：slice 的 flat 范围 [begin*inner, end*inner) 按 chunk 连续搬运，
