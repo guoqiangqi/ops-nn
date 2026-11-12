@@ -88,6 +88,7 @@ private:
     bool IsReluEnable(const std::vector<ge::AscendString>& postCubeFusionOp,
                       const ge::AscendString& opType = "default") const;
     bool IsScaleEnable(const std::vector<ge::AscendString>& postCubeFusionOp) const;
+    void TruncatePostCubePass(std::vector<ops::PostCubePassInfo>& matchLists) const;
     void SelectPostCubePassByWhiteList(std::vector<ops::PostCubePassInfo>& matchLists) const;
     bool UpdateExtendConv2DDesc(ge::GNode* extendConv2D) const;
     bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode* extendConv2D, const int32_t getIndex,
