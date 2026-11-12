@@ -33,7 +33,7 @@
 
   各参数意义如下：
 
-  * $L$为损失函数，$\lfloor\cdot\rfloor$表示向上取整。
+  * $L$为损失函数，$\lfloor\cdot\rfloor$表示向下取整，即取不大于该值的最大整数。
   * $X_{i,j}$表示输入特征图中第$i$行，第$j$列。
   * $Y_{\lfloor\frac{i*s+m}{k}\rfloor,\lfloor\frac{j*s+n}{k}\rfloor}$表示输出特征图中第$\lfloor\frac{i*s+m}{k}\rfloor$行，第$\lfloor\frac{j*s+n}{k}\rfloor$列的像素值。
   * $k$表示池化窗口的大小。
@@ -138,7 +138,7 @@ aclnnStatus aclnnAvgPool2dBackward(
       <td>padding</td>
       <td>输入</td>
       <td>在输入的H、W方向上padding补0的层数，公式中的paddings。</td>
-      <td>长度为1（padH=padW）或2（padH, padW），数值不能小于0。</td>
+      <td>长度为1（padH=padW）或2（padH, padW），数值在[0, kernelSize/2]的范围内。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>

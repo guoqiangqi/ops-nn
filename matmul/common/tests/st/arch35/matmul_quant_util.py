@@ -15,7 +15,7 @@
 matmul golden 公共 util 的 quant 分类模块，包含：
   - 通用数学：ceil_div
   - scale/offset 生成与截断：scale_generate / f32_2_s9 / needs_scale_generate
-  - e8m0 输入规整：sanitize_e8m0_scale
+  - e8m0 输入规整：sanitize_e8m0_scale / sanitize_e8m0_carrier
   - UINT64 量化参数编解码：u64_to_deq_scale / u64_to_offset / pack_u64_scale /
     generate_u64_scale / decode_u64_scale
   - group_size 解码与打包：unpack_groupsize / get_effective_group_size /
@@ -102,6 +102,39 @@ def sanitize_e8m0_scale(tensor, testcase_name="unknown"):
         return new_data.astype(tensor.dtype)
     new_data_e8m0 = new_data.astype(tensor_np.dtype)
     return torch.from_numpy(new_data_e8m0.view(np.uint8)).view(tensor.dtype)
+
+
+def sanitize_e8m0_carrier(tensor, testcase_name="unknown"):
+    """Sanitize uint8/int8 e8m0 carrier by removing raw byte 255 (NaN).
+
+    The uint8/int8 carrier stores raw e8m0 bytes. Raw byte 255 means NaN; if
+    any is present, regenerate the whole tensor with valid raw bytes in
+    [127, 129], which decode to values 1, 2, 4. This mirrors the policy of
+    sanitize_e8m0_scale for float8_e8m0 tensors.
+    """
+    if tensor is None or "float8_e8m0" in str(tensor.dtype):
+        return tensor
+    tensor_np = torch_to_numpy(tensor)
+    if tensor_np.dtype not in (np.uint8, np.int8):
+        return tensor
+    raw = np.ascontiguousarray(tensor_np).view(np.uint8)
+    nan_count = int(np.count_nonzero(raw == 255))
+    if nan_count == 0:
+        return tensor
+
+    warnings.warn(
+        f"[{testcase_name}] Detected {nan_count} invalid e8m0 carrier bytes (255), "
+        "regenerating with raw range [127, 129]"
+    )
+    new_raw = np.random.randint(127, 130, size=tensor.shape, dtype=np.uint8)
+    if isinstance(tensor, torch.Tensor):
+        new_tensor = torch.from_numpy(new_raw)
+        if tensor.dtype == torch.int8:
+            new_tensor = new_tensor.view(torch.int8)
+        return new_tensor
+    if tensor_np.dtype == np.int8:
+        return new_raw.view(np.int8)
+    return new_raw
 
 
 # ============================================================================
@@ -407,3 +440,95 @@ def unpack_float_to_fp4(weight_float, axis=-1):
         return result.reshape(new_shape)
     else:
         raise ValueError(f"Unsupported axis: {axis}")
+
+
+# ============================================================================
+# Dtype name utility
+# ============================================================================
+
+
+def get_dtype_name(tensor):
+    """Get dtype string from torch.Tensor or numpy.ndarray."""
+    if tensor is None:
+        return None
+    return str(tensor.dtype).replace("torch.", "")
+
+
+# ============================================================================
+# 950 (DAV_3510) parameter validation
+# ============================================================================
+
+
+def validate_wqbmmv2_constraints(
+    x,
+    weight,
+    antiquant_scale,
+    antiquant_offset=None,
+    quant_scale=None,
+    quant_offset=None,
+    bias=None,
+    **kwargs,
+):
+    """Validate WQBMMV2 950 (DAV_3510) parameter constraints and emit warnings.
+
+    Does not modify any tensors. Only warns about configurations that would
+    cause NPU parameter validation failures on DAV_3510.
+
+    Supports both kernel (input_formats) and aclnn (tensor_formats) kwargs.
+    """
+    testcase_name = kwargs.get("testcase_name", "unknown")
+    x_dtype = get_dtype_name(x)
+    weight_dtype = get_dtype_name(weight)
+    scale_dtype = get_dtype_name(antiquant_scale)
+    offset_dtype = get_dtype_name(antiquant_offset)
+    bias_dtype = get_dtype_name(bias)
+
+    formats = kwargs.get("input_formats") or kwargs.get("tensor_formats")
+    weight_format = formats[1] if formats and len(formats) > 1 else "ND"
+
+    is_fp4_weight = weight_dtype in ("float32",)
+    is_fp8_weight = weight_dtype in ("float8_e4m3fn", "hifloat8")
+    is_int8_weight = weight_dtype == "int8"
+
+    if quant_scale is not None:
+        warnings.warn(
+            f"[{testcase_name}] dav_3510 does not support quantScale, must be null. "
+            f"Got dtype={get_dtype_name(quant_scale)}"
+        )
+    if quant_offset is not None:
+        warnings.warn(
+            f"[{testcase_name}] dav_3510 does not support quantOffset, must be null. "
+            f"Got dtype={get_dtype_name(quant_offset)}"
+        )
+
+    if (is_fp4_weight or is_fp8_weight) and antiquant_offset is not None:
+        warnings.warn(
+            f"[{testcase_name}] dav_3510 requires antiquantOffset=null when weight is "
+            f"{weight_dtype}, got dtype={offset_dtype}"
+        )
+
+    if antiquant_scale is not None and scale_dtype != "float8_e8m0":
+        if x_dtype is not None and scale_dtype != x_dtype:
+            warnings.warn(
+                f"[{testcase_name}] dav_3510 requires antiquantScale dtype ({scale_dtype}) "
+                f"to match x dtype ({x_dtype}) when not float8_e8m0"
+            )
+
+    if antiquant_offset is not None and x_dtype is not None:
+        if offset_dtype != x_dtype:
+            warnings.warn(
+                f"[{testcase_name}] dav_3510 requires antiquantOffset dtype ({offset_dtype}) "
+                f"to match x dtype ({x_dtype})"
+            )
+
+    if bias is not None and x_dtype == "bfloat16":
+        if (is_fp4_weight or is_fp8_weight) and bias_dtype != "bfloat16":
+            warnings.warn(
+                f"[{testcase_name}] dav_3510 requires bias dtype=bfloat16 when weight is "
+                f"{weight_dtype} and x=bfloat16, got bias dtype={bias_dtype}"
+            )
+        if is_int8_weight and weight_format == "FRACTAL_NZ" and bias_dtype != "float32":
+            warnings.warn(
+                f"[{testcase_name}] dav_3510 requires bias dtype=float32 when weight is "
+                f"int8+FRACTAL_NZ and x=bfloat16, got bias dtype={bias_dtype}"
+            )
