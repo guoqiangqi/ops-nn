@@ -156,7 +156,8 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHW11Enable()
     uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
     uint64_t mCnt = Ops::Base::CeilDiv(mValueForCheck, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
     uint64_t nCnt = Ops::Base::CeilDiv(nValueForCheck, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    if (batchDepth * mCnt * nCnt <= coreNum_) { // 优化前无法分满核则不走kernel拆分
+    if (!IsSocVersion960() &&
+        batchDepth * mCnt * nCnt <= coreNum_) { // 优化前无法分满核则不走kernel拆分，960走填核优化放开准入
         return false;
     }
     if (runInfo_.dedx_cin_g <= BASIC_BLOCK_SIZE_32 || runInfo_.dedy_cout_g <= BASIC_BLOCK_SIZE_32) { // 小shape不准入
@@ -948,6 +949,57 @@ void Conv3DDXV2KernelSplitTiling::LegalProtection(L1TilingParams& l1Params, L0Ti
     ShrinkCoutA1B1(l1Params, l0Params, minAl1Size, minBl1Size);
 }
 
+// 仅960芯片使用：分块数不足核数时，在已通过的L0/L1预算内收缩baseM/baseN细化分块以填满核：
+// baseM按splitWi粒度、baseN按n0粒度枚举，仅收缩不放大，预算必然仍合法；
+// 要求单轮执行(总块数不超过核数)且总块数严格增加，主序取总块数最大，次序取搬运总量最小
+void Conv3DDXV2KernelSplitTiling::TryFillCoreByShrinkBaseMN(const uint64_t batchGroupCnt, uint64_t& mCnt,
+                                                            uint64_t& nCnt, uint64_t& totalCnt,
+                                                            L0TilingParams& l0Params)
+{
+    if (!IsSocVersion960() || totalCnt >= static_cast<uint64_t>(coreNum_) || kSCoutFullLoad_) {
+        return;
+    }
+    uint64_t splitWi = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w));
+    uint64_t bestTotalCnt = totalCnt;
+    uint64_t bestTraffic = 0U;
+    uint64_t bestBaseM = 0U;
+    uint64_t bestBaseN = 0U;
+    uint64_t bestMCnt = mCnt;
+    uint64_t bestNCnt = nCnt;
+    for (uint64_t candM = splitWi; candM <= static_cast<uint64_t>(l0Params.baseM); candM += splitWi) {
+        uint64_t candMCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, candM);
+        for (uint64_t candN = static_cast<uint64_t>(tilingRunInfo_.n0);
+             candN <= static_cast<uint64_t>(l0Params.baseN) && candN <= tilingRunInfo_.nValue;
+             candN += tilingRunInfo_.n0) {
+            uint64_t candNCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, candN);
+            uint64_t candTotal = batchGroupCnt * candMCnt * candNCnt;
+            if (candTotal > static_cast<uint64_t>(coreNum_) || candTotal <= totalCnt) {
+                continue; // 超过核数会引入多轮串行；总块数不增加则维持原状
+            }
+            // 搬运总量估算(省略公共因子batchDepth*groupCnt*kValue)：A矩阵总量∝nCnt*M覆盖数，B矩阵总量∝mCnt*N覆盖数
+            uint64_t candTraffic = candNCnt * candMCnt * candM * dtypeByteL0a_ +
+                                   candMCnt * candNCnt * candN * dtypeByteL0b_;
+            if (candTotal > bestTotalCnt || (candTotal == bestTotalCnt && candTraffic < bestTraffic)) {
+                bestTotalCnt = candTotal;
+                bestTraffic = candTraffic;
+                bestBaseM = candM;
+                bestBaseN = candN;
+                bestMCnt = candMCnt;
+                bestNCnt = candNCnt;
+            }
+        }
+    }
+    if (bestTotalCnt > totalCnt) {
+        OP_LOGD(opName_, "KernelSplit fill core: totalCnt %lu -> %lu, baseM %u -> %lu, baseN %u -> %lu", totalCnt,
+                bestTotalCnt, l0Params.baseM, bestBaseM, l0Params.baseN, bestBaseN);
+        l0Params.baseM = Ops::Base::CeilAlign(bestBaseM, static_cast<uint64_t>(tilingRunInfo_.m0));
+        l0Params.baseN = static_cast<uint32_t>(bestBaseN);
+        mCnt = bestMCnt;
+        nCnt = bestNCnt;
+        totalCnt = bestTotalCnt;
+    }
+}
+
 void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params)
 {
     // 内积模板不切K，stepM和stepN固定为1
@@ -967,6 +1019,8 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         uint64_t mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
         uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
         uint64_t totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+
+        TryFillCoreByShrinkBaseMN(batchDepth * groupCnt, mCnt, nCnt, totalCnt, l0Params);
 
         if ((totalCnt <= static_cast<uint64_t>(coreNum_)) || nCnt % coreNum_ == 0U || coreNum_ % nCnt == 0U ||
             (kernelDHW == 1 && l0Params.baseN > BASIC_BLOCK_SIZE_256) ||
