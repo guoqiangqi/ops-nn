@@ -1,6 +1,6 @@
 # aclnnUnionSparseGen
 
-[查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/union_sparse_gen) · [评审PR](https://gitcode.com/cann/ops-nn/merge_requests/14010)
+[查看源码](../op_kernel/union_sparse_gen.cpp) · [评审PR](https://gitcode.com/cann/ops-nn/merge_requests/14010)
 
 ## 产品支持情况
 
