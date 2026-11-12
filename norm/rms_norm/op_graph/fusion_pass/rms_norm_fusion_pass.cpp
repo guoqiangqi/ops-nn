@@ -620,18 +620,18 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
         OPS_LOG_D(kPassName, "skip: axes, gamma or precision shape contract");
         return false;
     }
-    // T2/T4 with an FP16 Cast before gamma lose a rounding point in RmsNorm.
-    // Frozen inputs exceed precision 2.0 even at [1, 4096]. Runtime values are
-    // unavailable here, so reject this dtype/layout rather than a specific shape.
-    if (match.downcast && match.fusedType == ge::DT_FLOAT16) {
-        OPS_LOG_D(kPassName, "skip: unsupported FP16 rounding before gamma");
+    // T2/T4 lose the FP16/BF16 rounding point before gamma. FP16 frozen inputs
+    // and BF16 subnormal inputs with a large gamma exceed precision 2.0.
+    // Runtime values are unavailable here; preserve both low-dtype layouts.
+    if (match.downcast) {
+        OPS_LOG_D(kPassName, "skip: unsupported low-precision rounding before gamma");
         return false;
     }
-    // Zero epsilon has finite-input counterexamples in BF16 and FP32 paths:
-    // the decomposition yields +/-1 but RmsNorm yields NaN. Preserve the graph
-    // regardless of the final dtype; runtime input magnitude is not provable.
-    if (match.epsilon == 0.0F) {
-        OPS_LOG_D(kPassName, "skip: unsupported zero epsilon");
+    // Zero and positive subnormal epsilon can produce NaN in RmsNorm while
+    // the original sqrt/div chain returns finite values, including for x=0.
+    // A normal epsilon keeps a finite nonnegative statistic out of this range.
+    if (match.epsilon < std::numeric_limits<float>::min()) {
+        OPS_LOG_D(kPassName, "skip: unsupported zero or subnormal epsilon");
         return false;
     }
     if (!Closed(match) || !ExecutionCompatible(match)) {

@@ -16,7 +16,8 @@ inline void ApplyKnownPrecisionRestrictions(std::vector<Case>& cases)
 {
     for (auto& c : cases) {
         const bool roundBeforeGamma = c.casts == 1 || c.casts == 2;
-        if ((roundBeforeGamma && c.dtype == ge::DT_FLOAT16) || c.eps == 0.0F) {
+        const bool lowType = c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16;
+        if ((roundBeforeGamma && lowType) || c.eps < std::numeric_limits<float>::min()) {
             c.valid = false;
             c.coverage = "unsupported_precision/rejected/" + c.coverage;
         }
@@ -195,6 +196,10 @@ inline std::vector<Case> ExtendedCases()
     // Epsilon must survive ES construction and inference exactly, including
     // adjacent FP32 values around the IR default and the observed regression.
     const std::vector<float> epsilonValues{0.0F,
+                                           std::numeric_limits<float>::denorm_min(),
+                                           std::nextafter(std::numeric_limits<float>::min(), 0.0F),
+                                           std::numeric_limits<float>::min(),
+                                           std::nextafter(std::numeric_limits<float>::min(), 1.0F),
                                            1e-8F,
                                            1e-7F,
                                            std::nextafter(1e-6F, 0.0F),

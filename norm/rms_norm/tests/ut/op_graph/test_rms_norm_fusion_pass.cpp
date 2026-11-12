@@ -451,8 +451,8 @@ std::vector<Case> Cases()
                             },
                             keep);
                 }
-    // Guard the complete root/epsilon grammar, both shared and split input
-    // Casts. Positive BF16 controls prevent a blanket low-dtype rejection.
+    // Both low dtypes lose a rounding point in T2/T4. Cover every root and
+    // epsilon spelling with shared and split input Casts; T3 controls follow.
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16})
         for (int casts : {1, 2})
             for (int root = 0; root < 6; ++root)
@@ -470,7 +470,7 @@ std::vector<Case> Cases()
                                 c.realDiv = true;
                                 c.inferSource = true;
                             },
-                            dtype == ge::DT_BF16 && nonzero != 0);
+                            false);
     // Epsilon=0 is unsafe beyond BF16 output: cover retained T0/T3 paths too.
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
         for (int root = 0; root < 6; ++root)
@@ -489,6 +489,28 @@ std::vector<Case> Cases()
                             c.inferSource = true;
                         },
                         nonzero != 0);
+    // IEEE boundaries, rather than a failing shape or runtime value, define
+    // the epsilon guard. Keep normal-epsilon T0/T3 candidates fusible.
+    const std::vector<float> epsilonBoundaries{
+        std::numeric_limits<float>::denorm_min(), std::nextafter(std::numeric_limits<float>::min(), 0.0F),
+        std::numeric_limits<float>::min(), std::nextafter(std::numeric_limits<float>::min(), 1.0F)};
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+        for (int root = 0; root < 6; ++root)
+            for (int epsilon = 0; epsilon < 3; ++epsilon)
+                for (size_t index = 0; index < epsilonBoundaries.size(); ++index)
+                    add(
+                        "epsilon_boundary_d" + std::to_string(dtype) + "r" + std::to_string(root) + "e" +
+                            std::to_string(epsilon) + "v" + std::to_string(index),
+                        [=](Case& c) {
+                            c.dtype = dtype;
+                            c.casts = dtype == ge::DT_FLOAT ? 0 : 3;
+                            c.root = root;
+                            c.epsilon = epsilon;
+                            c.eps = epsilonBoundaries[index];
+                            c.realDiv = true;
+                            c.inferSource = true;
+                        },
+                        index >= 2);
     for (int casts : {1, 2})
         for (int root : {2, 4})
             for (int swaps : {0, 4, 8, 12}) {
