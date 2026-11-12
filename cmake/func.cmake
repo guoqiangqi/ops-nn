@@ -703,17 +703,18 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   endif()
 endfunction()
 
-# usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES NPU_ARCH TILING_DIR DISABLE_IN_OPP ALLOW_HF32) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP ALLOW_HF32) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
-# NPU_ARCH 设置支持的npuArch列表，必须与TILING_DIR一一对应，示例：dav_2201 dav_3510
-# COMPUTE_UNIT 兼容参数：设置支持芯片版本号（soc列表），必须与TILING_DIR一一对应，内部逐项转换为npuArch后统一按arch匹配；与NPU_ARCH互斥
-# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与NPU_ARCH（或COMPUTE_UNIT）一一对应，示例：arch22 arch35
+# COMPUTE_UNIT 支持的芯片，支持soc版本（ascend950等）与npuArch版本（dav_3510等）混配，必须与TILING_DIR
+#              按位置一一对应；函数内逐项将soc转换为npuArch后统一按arch匹配（同arch的soc共享tiling目录，
+#              如ascend950与ascend350同为dav_3510）
+# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch22 arch35
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # ALLOW_HF32 配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution，
 #            配置后记录OPTYPE对应的算子并按OPTYPE去重，用于生成ops_allow_hf32_nn.ini
 # 需一一对应
 function(add_modules_sources)
-  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES NPU_ARCH COMPUTE_UNIT TILING_DIR DIR)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DIR)
   set(oneValueArgs DISABLE_IN_OPP ALLOW_HF32 HOSTCPU)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -783,18 +784,26 @@ function(add_modules_sources)
     target_sources(${OPHOST_NAME}_infer_obj PRIVATE ${OPINFER_SRCS})
   endif()
 
-  # 添加tiling文件：NPU_ARCH 与 TILING_DIR 按位置一一配对；兼容旧 COMPUTE_UNIT 参数，
-  # 逐项转换为 npuArch（字符串拼接保留空元素位置，避免 list(APPEND) 丢弃空元素导致错位），
-  # 当前构建芯片同样转换为 npuArch 后统一按 arch 匹配
-  if(MODULE_NPU_ARCH)
-    get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_key)
-    set(_cur_keys "${MODULE_NPU_ARCH}")
+  # 添加tiling文件：仅 COMPUTE_UNIT 参数，支持 soc（ascend950 等）与 npuArch（dav_3510 等）混配，
+  # 与 TILING_DIR 按位置一一配对；逐项将 soc 转换为 npuArch（npuArch 串原样保留小写）后统一按 arch
+  # 匹配；当前构建芯片同样转换为 npuArch 后参与匹配。注意 arch 化后同 arch 的 soc 共享 tiling 目录
+  # （如 ascend950 与 ascend350 同为 dav_3510，取首个命中位置）
+  set(_arch_keys "")
+  foreach(_unit IN LISTS MODULE_COMPUTE_UNIT)
+    get_npu_arch_by_soc_version("${_unit}" _unit_arch)
+    if(_unit_arch)
+      list(APPEND _arch_keys "${_unit_arch}")
+    else()
+      string(TOLOWER "${_unit}" _unit_lower)
+      list(APPEND _arch_keys "${_unit_lower}")
+    endif()
+  endforeach()
+  get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_arch)
+  if(_cur_arch)
+    find_value_by_key("${_arch_keys}" "${MODULE_TILING_DIR}" "${_cur_arch}" tiling_dir)
   else()
-    set(_cur_key "${ASCEND_COMPUTE_UNIT}")
-    set(_cur_keys "${MODULE_COMPUTE_UNIT}")
+    set(tiling_dir "")
   endif()
-
-  find_value_by_key("${_cur_keys}" "${MODULE_TILING_DIR}" "${_cur_key}" tiling_dir)
   add_tiling_sources("${SOURCE_DIR}" "${tiling_dir}" "${MODULE_DISABLE_IN_OPP}")
 
   file(GLOB AICPU_SRCS ${SOURCE_DIR}/*_aicpu.cpp)
@@ -988,9 +997,9 @@ endfunction()
 # 2.调用asc_opc工具 算子名.py 中auto_sync与compile_option中的配置项。
 # 格式如下所示：
 # [KERNEL_SRC op_name.cpp]          算子入口文件，缺省为算子名.cpp
-# [COMPUTE_UNITS ascendxx]          soc版本，支持配置多个unit，缺省为配置所有的soc（兼容参数，
-#                                    内部逐项转换为npuArch后统一按arch匹配；与NPU_ARCH互斥）
-# [NPU_ARCH dav_2201]                   npuArch版本，支持配置多个，缺省为全部支持
+# [COMPUTE_UNITS ascendxx/dav_xxxx] 支持的芯片，支持soc版本（ascend950等）与npuArch版本（dav_3510等）混配，
+#                                    可配置多个，缺省为配置所有的soc；函数内逐项将soc转换为npuArch后统一按
+#                                    arch匹配（同arch的soc共享过滤结果，如ascend950与ascend350同为dav_3510）
 # [SIMPLIFIED_KEY 0/None]           缺省为0，最终的编译参数则是--simplified_key_mode=0，若设置为None，则不会携带该参数
 # [AUTO_SYNC false]                 同步选项，缺省为true
 # [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的
@@ -1001,7 +1010,7 @@ function(add_kernel_sources)
   endif()
 
   set(oneValueArgs KERNEL_SRC SIMPLIFIED_KEY AUTO_SYNC IMPL_MODE)
-  set(multiValueArgs COMPUTE_UNITS NPU_ARCH OPTIONS)
+  set(multiValueArgs COMPUTE_UNITS OPTIONS)
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
   # 兼容两种调用位置：在 op_kernel 目录内调用（旧）或在算子顶层调用（新）
@@ -1013,18 +1022,24 @@ function(add_kernel_sources)
   get_filename_component(OP_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(op_name ${OP_DIR} NAME)
 
-  # 支持芯片过滤：优先 NPU_ARCH（npuArch 列表），兼容旧 COMPUTE_UNITS（soc 列表，逐项转换为
-  # npuArch）；当前构建芯片同样转换为 npuArch 后统一按 arch 匹配，未配置时视为全部支持。
-  # 注意 arch 化后同 arch 的 soc 共享过滤结果（如 ascend950 与 ascend350 同为 dav_3510）
+  # 支持芯片过滤：仅 COMPUTE_UNITS 参数，支持 soc（ascend950 等）与 npuArch（dav_3510 等）混配，
+  # 函数内逐项将 soc 转换为 npuArch 后统一按 arch 匹配；当前构建芯片同样转换为 npuArch 后参与
+  # 匹配，未配置时视为全部支持。注意 arch 化后同 arch 的 soc 共享过滤结果（如 ascend950 与
+  # ascend350 同为 dav_3510）
   set(_arch_list "")
-  if(MODULE_NPU_ARCH)
-    set(_arch_list "${MODULE_NPU_ARCH}")
+  if(MODULE_COMPUTE_UNITS)
+    foreach(_unit IN LISTS MODULE_COMPUTE_UNITS)
+      get_npu_arch_by_soc_version("${_unit}" _unit_arch)
+      if(_unit_arch)
+        list(APPEND _arch_list "${_unit_arch}")
+      else()
+        string(TOLOWER "${_unit}" _unit_lower)
+        list(APPEND _arch_list "${_unit_lower}")
+      endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _arch_list)
     get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_arch)
     if(NOT "${_cur_arch}" IN_LIST _arch_list)
-      return()
-    endif()
-  elseif(MODULE_COMPUTE_UNITS)
-     if(NOT "${ASCEND_COMPUTE_UNIT}" IN_LIST MODULE_COMPUTE_UNITS)
       return()
     endif()
   else()
@@ -1598,14 +1613,14 @@ endmacro()
 # [OPTYPE op_name]              算子类型名称，缺省自动取算子目录名；显式传入时以用户设置为准
 # ACLNNTYPE aclnn_type          aclnn类型，必填，支持 aclnn/aclnn_inner/aclnn_exclude
 # [DEPENDENCIES dep_op...]      依赖的算子名称列表，缺省为空
-# [COMPUTE_UNIT ascendxx...]    支持的芯片版本号，必须与TILING_DIR一一对应，缺省为配置所有的soc
-# [NPU_ARCH dav_2201 dav_3510]          设置支持的npuArch列表，必须与TILING_DIR一一对应，缺省为配置所有的npuArch
+# [COMPUTE_UNIT ascendxx/dav_xxxx...] 支持的芯片，支持soc版本（ascend950等）与npuArch版本（dav_3510等）
+#                                    混配，必须与TILING_DIR按位置一一对应，缺省为配置所有的soc
 # [TILING_DIR archxx...]        每种芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，缺省为空
 # [DISABLE_IN_OPP TRUE/FALSE]   是否在opp包中编译tiling文件，缺省为FALSE
 # [ALLOW_HF32 xxx]              配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution
 macro(add_all_modules_sources)
   set(oneValueArgs DISABLE_IN_OPP HOSTCPU ALLOW_HF32)
-  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT NPU_ARCH TILING_DIR)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -1624,7 +1639,7 @@ macro(add_all_modules_sources)
   endif()
 
   add_modules_sources(DIR ${_HOST_DIR} OPTYPE ${MODULE_OPTYPE} ACLNNTYPE ${MODULE_ACLNNTYPE}
-      DEPENDENCIES ${MODULE_DEPENDENCIES} COMPUTE_UNIT ${MODULE_COMPUTE_UNIT} NPU_ARCH ${MODULE_NPU_ARCH}
+      DEPENDENCIES ${MODULE_DEPENDENCIES} COMPUTE_UNIT ${MODULE_COMPUTE_UNIT}
       TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP}
       HOSTCPU ${MODULE_HOSTCPU}
       ALLOW_HF32 ${MODULE_ALLOW_HF32})
