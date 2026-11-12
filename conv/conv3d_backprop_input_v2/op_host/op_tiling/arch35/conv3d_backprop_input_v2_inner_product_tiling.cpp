@@ -1729,7 +1729,10 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     // reserved[2] = balanceMode（0=legacy 轮转）；reserved[3] = P0-1 候选 id（仅取证）
     dxt.get_reserved()[0] = ResolveL2PersistentEnable();
     dxt.get_reserved()[1] = loopDirectOverride_;
-    dxt.get_reserved()[2] = balanceMode_ ? BALANCE_MODE_LPT : BALANCE_MODE_LEGACY;
+    // R-1：kernel balance 执行路径默认关闭时，host 必须把 reserved[2] 固定为 legacy，保证
+    // kernel 的 reserved[2] 判断与 host 开关一致（不会出现「跳过拖尾但不走 coreBegin」）。
+    dxt.get_reserved()[2] = (P13_BALANCE_MODE_DEFAULT_ENABLE && balanceMode_) ? BALANCE_MODE_LPT
+                                                                              : BALANCE_MODE_LEGACY;
     dxt.get_reserved()[3] = p01CandId_;
     std::fill_n(dxt.get_coreBegin(), LPT_CORE_BEGIN_CAP, 0u);
     if (balanceMode_) {
