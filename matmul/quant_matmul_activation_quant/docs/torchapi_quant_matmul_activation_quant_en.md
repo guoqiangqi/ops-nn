@@ -25,7 +25,7 @@
 
 The Torch API uses [aclnnQuantMatmulActivationQuantV2](aclnnQuantMatmulActivationQuantV2_en.md) for ND weights and [aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2_en.md) for FRACTAL_NZ weights, including calls that omit `x3`.
 
-- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. Supported activations are GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by content multiplication. x2 supports ND and FRACTAL_NZ. The returned tensors are `y` and `y_scale`.
+- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. It supports GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by elementwise multiplication with `x3`. x2 supports ND and FRACTAL_NZ. The returned tensors are `y` and `y_scale`.
 
 - Computation: Perform MX matrix multiplication and add the bias, apply the activation, and then dynamically quantize the result in MX mode.
 
@@ -71,9 +71,9 @@ Apply the specified activation to $C$ to obtain $A$:
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-All activations above are calculated in FP32. Let $H$ be the output width after activation: $H=N$ for GELU and SiLU, and $H=N/2$ for SwiGLU.
+- `activation_type="sigmoid"`: Compute `A = sigmoid(C) * FP32(x3)`, then round the product to BF16 with RINT before MX quantization. MatMul and sigmoid do not have separate BF16 rounding steps.
 
-For `activation_type="sigmoid"`, compute `A = sigmoid(C) * FP32(x3)`, then round the product to BF16 with RINT before MX quantization. MatMul and sigmoid do not have separate BF16 rounding steps.
+All activations above are calculated in FP32. Let $H$ be the output width after activation: $H=N$ for GELU, SiLU, and sigmoid, and $H=N/2$ for SwiGLU.
 
 ### Dynamic MX Quantization
 
@@ -145,9 +145,7 @@ All tensors must be nonempty and reside on the same NPU device. Data types and s
 | round_mode | str | Optional | Rounding mode when converting to the output data type. Defaults to "rint": round to the nearest representable value, with ties to even. FP8 supports only this mode. FP4 also supports "floor" (round toward negative infinity) and "round" (round to the nearest representable value, with ties away from zero). | - | - |
 | scale_alg | int | Optional | Algorithm for calculating output scales: 0 uses the OCP (Open Compute Project) shared exponent; 1 uses the FP8 maximum finite value; 2 uses the range specified by dst_type_max. FP8 supports 0/1; FP4 supports 0/2. Defaults to 0; None also selects 0. | - | - |
 | dst_type_max | float | Optional | Reference maximum used to calculate output scales when scale_alg=2, corresponding to d in the quantization formulas. Defaults to 0.0, which selects 6.0; finite values in [6.0,12.0] are also supported. Ignored by the other algorithms. | - | - |
-| x3 | Tensor | Optional | Defaults to None. Required for activation_type="sigmoid" and multiplied elementwise with the sigmoid result; absent for other activations. BF16 ND; Its shape must match the 2D output y. When x3 is provided, x1 and x2 must also have 2D logical shapes; batch dimensions (including size-1 dimensions) and broadcasting are not supported. | torch.bfloat16 | `(M, N)` |
-
-When `x3` is provided, `x1`, `x2`, `x3`, and `y` must have 2D logical shapes, with `x3.shape == y.shape == (M, N)`. Batch dimensions (including size-1 dimensions) and broadcasting are not supported. The 4D physical storage of NZ weights does not count as batch dimensions. In this mode, bias supports only `(N,)`.
+| x3 | Tensor | Optional | ND tensor multiplied elementwise with the sigmoid result. Defaults to None. Required for activation_type="sigmoid"; omit it for other activations. For combined constraints, see [Sigmoid Scenario](#sigmoid-scenario). | torch.bfloat16 | `(M, N)` |
 
 The `torch_npu` constants used for type parameters are integer type identifiers. With native FP8 or E8M0 tensors, the corresponding parameters can remain None. An explicit input type changes how the data is interpreted; it does not perform a numeric conversion. The data must already use the corresponding representation.
 
@@ -193,9 +191,19 @@ In the table below, FP8 refers to torch.float8_e4m3fn or torch.float8_e5m2, and 
 
 x2 supports transpose views for all combinations above. When x2 uses NZ, K and N must both exceed 1. FP4 supports GELU only and requires K > 2 and even N. For FP4 inputs, the innermost dimension of the contiguous layout before transposition must be even: K for non-transposed x1, M for transposed x1, N for non-transposed x2, and K for transposed x2. For FP4 with NZ weights, both K and N must be even.
 
+### Sigmoid Scenario
+
+For `activation_type="sigmoid"`:
+
+- `x1`, `x2`, `x3`, and `y` must have 2D logical shapes, with `x3.shape == y.shape == (M, N)`.
+- Batch dimensions (including size-1 dimensions) and broadcasting are not supported. The 4D physical storage of NZ weights does not count as batch dimensions.
+- If `bias` is supplied, its shape must be `(N,)`.
+
 ### Layout and Storage
 
 This API expresses transposition through tensor views. FP8 inputs are always passed with view shapes `x1=(batch1,M,K)` and `x2=(batch2,K,N)`. Scale shapes retain the axis order listed in the parameter table.
+
+For contiguous layouts and standard transpose views, each matrix and its scale must use matching view orientations. If either scale axis being exchanged has size 1, the equivalent shape with these two axes swapped is also accepted. The swapped shape must match the required full shape, including the batch dimensions and the final dimension of 2. For NZ weights, convert the contiguous matrix to NZ before creating the transpose view.
 
 For example, if x1 is stored as `(K,M)`, transpose the matrix's last two axes and the scale's third-last and second-last axes:
 
@@ -223,7 +231,7 @@ ND inputs support [non-contiguous tensors](../../../docs/en/context/non_contiguo
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
   - Deterministic computation: Supported by default.
-  - Batch consistency: [Batch consistency](../../../docs/en/context/batch_consistency.md) is supported by default under the following conditions. In the same runtime environment, keep N, K, data types, layouts, and activation/quantization attributes unchanged. For a given token, keep its x1 and x1_scale data and the corresponding x2, x2_scale, and bias data unchanged. Changing only the batch size, M, or the positions or combinations of tokens preserves bitwise-identical y and y_scale values for that token. No additional switch is required.
+  - Batch consistency: [Batch consistency](../../../docs/en/context/batch_consistency.md) is supported by default under the following conditions. In the same runtime environment, keep N, K, data types, layouts, and activation/quantization attributes unchanged. For a given token, keep its x1 and x1_scale data and the corresponding x2, x2_scale, and bias data unchanged. For `activation_type="sigmoid"`, also keep the corresponding x3 row data and its token pairing with x1 unchanged. Under these conditions, changing only the batch size, M, or the positions or combinations of tokens preserves bitwise-identical y and y_scale values for that token. No additional switch is required.
 <!-- end id7 -->
 
 ## Example
@@ -267,7 +275,7 @@ print(y.cpu(), y_scale.cpu())
 
 #### FP8 (sigmoid + mul)
 
-This example sets `activation_type="sigmoid"` and uses E4M3FN matrices, E8M0 input scales, and a BF16 ND content tensor `x3`. It demonstrates both ND and NZ weights. `x3` must have the same shape as the output, `(5,128)` in this example. Sigmoid preserves the output width.
+This example sets `activation_type="sigmoid"` and uses E4M3FN matrices, E8M0 input scales, and a BF16 ND tensor `x3`. It demonstrates both ND and NZ weights. `x3` must have the same shape as the output, `(5,128)` in this example. Sigmoid preserves the output width.
 
 Matrix multiplication and sigmoid are computed in FP32. After multiplication by `x3`, the product is rounded to BF16 with RINT before MX quantization. For other activations, omit `x3`.
 

@@ -1,6 +1,6 @@
 # QuantMatmulActivationQuant 测试
 
-覆盖GELU（tanh/erf）的MXFP8、MXFP4计算，以及SwiGLU、SiLU和sigmoid乘内容分支的MXFP8计算。算子规格见[README](../README.md)。
+覆盖GELU（tanh/erf）的MXFP8、MXFP4计算，SwiGLU、SiLU的MXFP8计算，以及sigmoid激活后与`x3`逐元素相乘的MXFP8计算。算子规格见[README](../README.md)。
 
 | 目录 | 测试内容 |
 | --- | --- |
@@ -16,6 +16,12 @@
 - TTK需要`ml-dtypes`、`en-dtypes>=0.0.4`。ACLNN、E2E和NPU Golden需要`torch`、`torch_npu`；E2E还需要`cann_ops_nn`。
 - 测试NZ或FP4时，TTK须支持完整NZ存储的传递，以及FP4自定义NPU Golden。
 
+## ACLNN UT
+
+在ops-nn根目录执行`bash build.sh -u --opapi --ops=quant_matmul_activation_quant --soc=ascend950`。
+
+ND和WeightNZ的CSV覆盖V1/V2接口。可选列`x1Stride`、`x2Stride`、`x1ScaleStride`和`x2ScaleStride`用于描述非连续视图，留空时按连续布局构造。转置一致性用例覆盖两侧矩阵与scale视图不匹配、匹配的转置组合、显式转置属性、scale等长轴、单例轴和FP4；不匹配的标准转置视图应在GetWorkspaceSize阶段返回`ACLNN_ERR_PARAM_INVALID`。单例轴用例同时覆盖等价shape规范化（如`[2,1,2]`与`[1,2,2]`）、ND/NZ的V1/V2、显式与视图转置、FP4及sigmoid；缺少K分组、batch不匹配、末维不为2仍须拒绝。
+
 ## Kernel UT
 
 在ops-nn根目录执行：
@@ -28,7 +34,7 @@ bash build.sh -u --opkernel --ops=quant_matmul_activation_quant --soc=ascend950
 
 CSV覆盖A/B转置、FP8/FP4的ND与NZ输入、`scaleAlg`、`roundMode`和`dstTypeMax`。FP4的`expectedY`按逻辑元素保存未打包的4位编码，驱动负责GM输入打包和输出解包。
 
-sigmoid用例使用`x3Pattern=signed_coordinate`：BF16内容分支按`(3 * row + col) % 6`循环取`{-2, -0.5, 0, 0.5, 1, 2}`，覆盖符号、零值和行列偏移；`expectedY`及`expectedYScale`保存每一行的期望值。其他激活使用`x3Pattern=none`。
+sigmoid用例使用`x3Pattern=signed_coordinate`：BF16输入`x3`按`(3 * row + col) % 6`循环取`{-2, -0.5, 0, 0.5, 1, 2}`，覆盖符号、零值和行列偏移；`expectedY`及`expectedYScale`保存每一行的期望值。其他激活使用`x3Pattern=none`。
 
 ## TTK ST
 
@@ -51,10 +57,9 @@ python3 -m ttk aclnn \
 
 其他入口替换子命令和CSV即可。默认使用CPU Golden进行精度检查，结果CSV的`precision_status`应为`PASS`。
 
-Kernel CSV 中的 sigmoid 用例覆盖完整 tile、多 tile 尾块、单行，以及 E4M3FN/BLAS、E5M2/OCP，
-用于回归内容 B 的 UB 复用和带 mask 的尾块计算。
-sigmoid + mul 仅支持 x1、x2、x3、y 的逻辑shape均为二维，x3与y同shape；不支持batch（包括batch维为1）或广播。
-API/Tiling CSV 覆盖两侧或单侧输入带batch、batch维为1、额外x3维度，以及非sigmoid激活传入x3时的拒绝路径。
+Kernel CSV中的sigmoid用例覆盖完整tile、多tile尾块、单行，以及E4M3FN/BLAS、E5M2/OCP，用于回归`x3`的UB复用和带mask的尾块计算。
+sigmoid + mul要求x1、x2、x3和y的逻辑shape均为二维，x3与y同shape；不支持batch（包括batch维为1）或广播。
+API/Tiling CSV覆盖两侧或单侧输入带batch、batch维为1、额外x3维度，以及非sigmoid激活传入x3时的拒绝路径。
 ST正向用例均使用无batch的sigmoid + mul；x3为空的其他激活继续覆盖原有batch场景。
 
 本算子的E2E交付和验收范围为PyTorch eager，仅验证单算子调用：
@@ -84,7 +89,7 @@ python3 -m ttk e2e \
 | 激活 | 量化类型 | 参考组合 |
 | --- | --- | --- |
 | SiLU | MXFP8 | QBMM(FP32) → SiLU(FP32) → Cast(BF16) → DynamicMxQuant |
-| sigmoid + mul | MXFP8 | QBMM(BF16) → sigmoid(BF16) → mul(BF16内容分支，BF16输出) → DynamicMxQuant |
+| sigmoid + mul | MXFP8 | QBMM(BF16) → sigmoid(BF16) → mul(BF16输入`x3`，BF16输出) → DynamicMxQuant |
 | SwiGLU | MXFP8 | QBMM(BF16) → SwigluMxQuant（沿尾轴等分，激活左半部分，mode=0） |
 | GELU（tanh/erf） | MXFP8、MXFP4 | QBMM(FP32) → GELU(FP32) → Cast(BF16) → DynamicMxQuant |
 

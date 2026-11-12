@@ -25,7 +25,7 @@
 
 Torch接口统一调用V2：ND权重使用[aclnnQuantMatmulActivationQuantV2](aclnnQuantMatmulActivationQuantV2.md)，FRACTAL_NZ权重使用[aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2.md)，未传入`x3`时也使用对应的V2接口。
 
-- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组缩放因子（scale）`y_scale`。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）、SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）及sigmoid内容乘法，x2可使用ND或FRACTAL_NZ格式。
+- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组缩放因子（scale）`y_scale`。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）、SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）激活，以及sigmoid激活后与`x3`逐元素相乘的融合计算。x2可使用ND或FRACTAL_NZ格式。
 
 - 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。
 
@@ -145,9 +145,7 @@ cann_ops_nn.quant_matmul_activation_quant(
 | round_mode | str | 可选 | 转换为输出数据类型时的舍入模式。默认"rint"，舍入到最近的可表示值，中间值取尾数最低位为0的值；FP8仅支持此模式。FP4还支持"floor"（向负无穷方向舍入）和"round"（舍入到最近的可表示值，中间值向远离0的方向舍入）。 | - | - |
 | scale_alg | int | 可选 | 输出scale的计算方法：0为OCP（Open Compute Project，开放计算项目）共享指数算法，1按FP8最大有限值计算，2按dst_type_max指定的范围计算。FP8支持0、1，FP4支持0、2。默认0，None等价于0。 | - | - |
 | dst_type_max | float | 可选 | scale_alg=2时计算输出scale所用的参考上限，对应量化公式中的d。默认0.0，按6.0处理；还支持[6.0,12.0]内的有限值。其他算法忽略该参数。 | - | - |
-| x3 | Tensor | 可选 | 默认None；activation_type="sigmoid"时必须传入，与sigmoid结果逐元素相乘；其他激活不传。BF16 ND；x1、x2、x3及y的逻辑shape必须为二维，且x3与y的shape相同；不支持batch（包括batch维为1）或广播。 | torch.bfloat16 | `(M, N)` |
-
-`x3` 非空时，`x1`、`x2`、`x3` 和 `y` 的逻辑shape必须为二维，且 `x3.shape == y.shape == (M, N)`。不支持batch（包括大小为1的batch维）或广播；NZ权重的四维物理存储不属于batch维。此时bias仅支持`(N,)`。
+| x3 | Tensor | 可选 | 与sigmoid结果逐元素相乘的ND张量。默认None；activation_type="sigmoid"时必须传入，其他激活不传。组合约束见[sigmoid场景](#sigmoid场景)。 | torch.bfloat16 | `(M, N)` |
 
 类型参数中的`torch_npu`常量是整数类型标识；使用原生FP8或E8M0 Tensor时，对应参数可保持None。显式指定输入类型只改变数据的解释方式，不执行数值转换，数据须已按对应格式存储。
 
@@ -193,9 +191,19 @@ cann_ops_nn.quant_matmul_activation_quant(
 
 上述组合均支持x2的转置视图。x2为NZ时，K、N均须大于1。FP4仅支持GELU，且K > 2、N为偶数。FP4输入在转置前的连续存储布局中，最内轴必须为偶数：x1不转置时为K、转置时为M；x2不转置时为N、转置时为K。FP4的NZ场景要求K、N均为偶数。
 
+### sigmoid场景
+
+`activation_type="sigmoid"`时：
+
+- `x1`、`x2`、`x3`和`y`的逻辑shape必须为二维，且`x3.shape == y.shape == (M, N)`。
+- 不支持batch（包括大小为1的batch维）或广播。NZ权重的四维物理存储不属于batch维。
+- 若传入`bias`，其shape须为`(N,)`。
+
 ### 布局与存储
 
 本接口通过Tensor视图表达转置。FP8输入的shape始终按`x1=(batch1,M,K)`、`x2=(batch2,K,N)`传入，scale的shape保持参数表所示的顺序。
+
+对于连续布局和标准转置视图，矩阵与配套scale的转置视图状态须一致；scale待交换的两根轴中有长度为1的轴时，也接受交换这两轴后的等价shape；交换后须与要求的完整shape一致，batch维和末维2仍须匹配。NZ权重应先对转置前的连续矩阵做格式转换，再建立转置视图。
 
 例如，使用按`(K,M)`存储的x1和对应scale时，分别交换矩阵的最后两轴、scale的倒数第3和第2轴：
 
@@ -223,7 +231,7 @@ ND输入支持[非连续Tensor](../../../docs/zh/context/non_contiguous_tensor.m
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
   - 确定性说明：默认支持确定性计算。
-  - Batch一致性说明：默认支持[Batch一致性](../../../docs/zh/context/batch_consistency.md)：在相同运行环境下，保持N、K、数据类型、布局及激活/量化属性不变，且同一Token的x1、x1_scale及其对应的x2、x2_scale、bias数据不变时，仅改变batch大小、M大小、Token的位置或组合，该Token对应的y和y_scale保持逐比特一致，无需额外开启开关。
+  - Batch一致性说明：默认支持[Batch一致性](../../../docs/zh/context/batch_consistency.md)：在相同运行环境下，保持N、K、数据类型、布局及激活/量化属性不变，且同一Token的x1、x1_scale及其对应的x2、x2_scale、bias数据不变。`activation_type="sigmoid"`时，还须保持该Token对应的x3行数据及其与x1的Token配对关系不变。满足上述条件时，仅改变batch大小、M大小、Token的位置或组合，该Token对应的y和y_scale保持逐比特一致，无需额外开启开关。
 <!-- end id7 -->
 
 ## 调用示例
@@ -267,7 +275,7 @@ print(y.cpu(), y_scale.cpu())
 
 #### FP8（sigmoid + mul）
 
-以下示例设置`activation_type="sigmoid"`，使用E4M3FN矩阵、E8M0输入scale和BF16 ND内容张量`x3`，分别演示ND和NZ权重。`x3`必须与输出同shape，本例均为`(5,128)`；sigmoid模式不对输出宽度减半。
+以下示例设置`activation_type="sigmoid"`，使用E4M3FN矩阵、E8M0输入scale和BF16 ND张量`x3`，分别演示ND和NZ权重。`x3`必须与输出同shape，本例均为`(5,128)`；sigmoid模式不对输出宽度减半。
 
 矩阵乘与sigmoid在FP32中计算，乘以`x3`后按RINT转为BF16，再执行MX量化。切换为其他激活时不传入`x3`。
 

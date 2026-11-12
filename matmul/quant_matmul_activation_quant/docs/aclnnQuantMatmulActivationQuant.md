@@ -442,16 +442,6 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
         <td>161002</td>
         <td>Tensor的数据类型、格式、形状、广播关系、stride或访问范围不满足约束；或字符串参数为空指针、属性取值及组合不合法。</td>
       </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-        <td>561101</td>
-        <td>创建算子执行器失败。</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_NULLPTR</td>
-        <td>561103</td>
-        <td>内部Tensor创建、预处理、算子计算或结果拷贝失败，返回空指针。</td>
-      </tr>
     </tbody>
   </table>
 
@@ -552,6 +542,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
 - ND输入和输出的stride、offset须非负，shape、stride和offset确定的全部访问位置须位于storage内。支持满足上述条件的非零offset切片；FP4的offset以逻辑元素计数，须为偶数。
 - x1、x2、两个输入scale和biasOptional支持[非连续Tensor](../../../docs/zh/context/non_contiguous_tensor.md)。输出支持非连续Tensor。
 - 以末两轴的转置视图传入矩阵时，配套scale须交换倒数第3、倒数第2轴，末维2保持不变。若同时使用转置视图并将对应的transposeX1/transposeX2设为true，两次转置相互抵消；上表的转置限制按最终有效转置状态判断。
+- 对于连续布局和标准转置视图，矩阵与配套scale的转置视图状态须一致；scale待交换的两根轴中有长度为1的轴时，也接受交换这两轴后的等价shape；交换后须与要求的完整shape一致，batch维和末维2仍须匹配。显式设置transposeX1/transposeX2为true，并不要求Tensor本身采用转置视图。
 
 ### 确定性/Batch一致性
 

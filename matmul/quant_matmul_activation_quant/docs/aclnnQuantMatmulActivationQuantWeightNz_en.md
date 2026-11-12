@@ -443,16 +443,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>161002</td>
         <td>A tensor data type, format, shape, broadcast relationship, stride, or accessed storage range violates the constraints; a string parameter is null; or an attribute value or combination is invalid.</td>
       </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-        <td>561101</td>
-        <td>Failed to create the operator executor.</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_NULLPTR</td>
-        <td>561103</td>
-        <td>An internal tensor operation returned a null pointer during tensor creation, preprocessing, operator computation, or result copying.</td>
-      </tr>
     </tbody>
   </table>
 
@@ -551,6 +541,7 @@ In the table below, FP8 refers to FLOAT8_E4M3FN or FLOAT8_E5M2, and FP4 refers t
 - ND input and output strides and offsets must be nonnegative. Every access determined by the shape, strides, and offset must be within the underlying storage. Slices with a nonzero offset are supported when these requirements hold. FP4 offsets count logical elements and must be even.
 - x1, both input scales, and biasOptional support [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensor.md). Outputs also support non-contiguous tensors.
 - When a matrix is passed as a view transposing its last two axes, its scale must swap the third-last and second-last axes, leaving the trailing dimension of size 2 unchanged. A transpose view and a true transposeX1/transposeX2 flag apply two transpositions, which cancel each other. The transpose restrictions above apply to the effective transpose state.
+- For contiguous layouts and standard transpose views, each matrix and its scale must use matching view orientations. If either scale axis being exchanged has size 1, the equivalent shape with these two axes swapped is also accepted. The swapped shape must match the required full shape, including the batch dimensions and the final dimension of 2. Setting transposeX1/transposeX2 to true does not itself require a transpose view.
 
 For NZ weights, set the logical shape and the physical storage shape separately. If a contiguous logical matrix has trailing dimensions `(R,C)`, the physical shape is:
 

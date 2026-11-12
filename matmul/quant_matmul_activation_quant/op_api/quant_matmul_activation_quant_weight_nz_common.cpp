@@ -128,14 +128,20 @@ static aclnnStatus BuildExecutor(QuantMatmulActivationQuantParams& params, bool 
     CHECK_RET(CheckX3(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     const bool transposeX1Before = params.transposeX1;
     CHECK_RET(PrepareCommonInputs(params, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(MxScaleContiguousProcess(params.x1Scale, params.transposeX1 != transposeX1Before, executor),
-              ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, transposeX2View, executor), ACLNN_ERR_INNER_NULLPTR);
+    op::Shape x1ScaleExpectShape;
+    op::Shape x2ScaleExpectShape;
+    GetExpectedScaleShapes(params, GetMatmulShapeInfo(params), x1ScaleExpectShape, x2ScaleExpectShape);
+    auto ret = MxScaleContiguousProcess(params.x1Scale, params.transposeX1 != transposeX1Before, x1ScaleExpectShape,
+                                        executor, "x1, x1Scale", apiName);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = MxScaleContiguousProcess(params.x2Scale, transposeX2View, x2ScaleExpectShape, executor, "x2, x2Scale",
+                                   apiName);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // x2 was normalized once before NZ storage validation. Do not infer transpose again.
     CHECK_RET(CheckGroupSize(params, apiName), ACLNN_ERR_PARAM_INVALID);
 
-    auto ret = CheckParams(params, apiName);
+    ret = CheckParams(params, apiName);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     return AddQuantMatmulActivationQuantTasks(params, executor);
 }
