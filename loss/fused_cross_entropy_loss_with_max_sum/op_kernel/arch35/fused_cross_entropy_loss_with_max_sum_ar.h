@@ -100,8 +100,8 @@ private:
     __aicore__ inline int64_t SmallVTileRows(int64_t tileIdx);
     __aicore__ inline void ComputeLossInvSumLoop(const LocalTensor<float>& sumExpUb,
                                                  const LocalTensor<float>& predictedUb,
-                                                 const LocalTensor<float>& lossUb,
-                                                 const LocalTensor<float>& invSumUb, int64_t len);
+                                                 const LocalTensor<float>& lossUb, const LocalTensor<float>& invSumUb,
+                                                 int64_t len);
     __aicore__ inline void CastVocabToFp32(const LocalTensor<T>& srcUb, const LocalTensor<float>& dstUb, int64_t len);
     // softmax平坦计算：源为fp32（原样/预转副本）或b16（内联cast），由S区分
     template <typename S>
@@ -558,9 +558,8 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
 }
 
 template <typename T, bool fullPath>
-__aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::CastVocabToFp32(const LocalTensor<T>& srcUb,
-                                                                                            const LocalTensor<float>& dstUb,
-                                                                                            int64_t len)
+__aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::CastVocabToFp32(
+    const LocalTensor<T>& srcUb, const LocalTensor<float>& dstUb, int64_t len)
 {
     __ubuf__ T* srcAddr = (__ubuf__ T*)srcUb.GetPhyAddr();
     __ubuf__ float* dstAddr = (__ubuf__ float*)dstUb.GetPhyAddr();

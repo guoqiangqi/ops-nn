@@ -178,14 +178,14 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingFull()
         constexpr int64_t SCALAR_BYTES_PER_ROW = 9 * FLOAT_BYTES;
         constexpr int64_t SMALL_V_A_ALIGN = 128;
         constexpr int64_t SMALL_V_A_MAX = 8192;
-        int64_t bytesPerRow = DOUBLE_BUFFER_NUM * v * dtypeSize + DOUBLE_BUFFER_NUM * v * FLOAT_BYTES + v * FLOAT_BYTES +
-                              SCALAR_BYTES_PER_ROW;
+        int64_t bytesPerRow = DOUBLE_BUFFER_NUM * v * dtypeSize + DOUBLE_BUFFER_NUM * v * FLOAT_BYTES +
+                              v * FLOAT_BYTES + SCALAR_BYTES_PER_ROW;
         // 向量访存按VL对齐多预留一个向量寄存器的余量，避免尾块越界读
-        int64_t budget =
-            ubSize_ - RESERVED_UB - DOUBLE_BUFFER_NUM * FUSED_CE_MAX_SUM_V_ALIGN * (dtypeSize + FLOAT_BYTES);
+        int64_t budget = ubSize_ - RESERVED_UB -
+                         DOUBLE_BUFFER_NUM * FUSED_CE_MAX_SUM_V_ALIGN * (dtypeSize + FLOAT_BYTES);
         int64_t aPerLoop = FloorAlign(budget / bytesPerRow, SMALL_V_A_ALIGN);
-        OP_CHECK_IF(aPerLoop < SMALL_V_A_ALIGN, OP_LOGE(context_, "ub is not enough for smallV, aPerLoop is %ld",
-                                                        aPerLoop),
+        OP_CHECK_IF(aPerLoop < SMALL_V_A_ALIGN,
+                    OP_LOGE(context_, "ub is not enough for smallV, aPerLoop is %ld", aPerLoop),
                     return ge::GRAPH_FAILED);
         tilingData_->aPerLoop = aPerLoop > SMALL_V_A_MAX ? SMALL_V_A_MAX : aPerLoop;
     }
