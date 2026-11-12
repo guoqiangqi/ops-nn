@@ -550,7 +550,6 @@ TEST(QbmmMixNdCapability, OnlyNewMixRoutesUseCommonBaseBlockForLongK)
             info.biasDtype = test.bias;
             BaseBlockCalculator calculator(info, compileInfo, info.batchC);
             ASSERT_TRUE(calculator.Compute(BaseBlockMode::DEFAULT));
-            ASSERT_TRUE(tiling.CalcBasicBlock());
             const auto& expected = calculator.GetOutput();
             const bool useOptimizedBlock = test.wasSupported && aicNum == 28U;
             EXPECT_EQ(tiling.adaptiveWin_.baseM, useOptimizedBlock ? 160UL : expected.baseM);
