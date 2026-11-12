@@ -99,7 +99,13 @@ private:
                                               uint32_t& l0pp) const
     {
         MmadParams mp;
-        initMmadParams_(tiling, mp, curMAlign, mmadN);
+        const bool ib1x1 = BlockCtx::isInnerBatch() && BlockCtx::isKernel1x1Ib();
+        const uint32_t ib = BlockCtx::isInnerBatch() ? bc.curIb : 1;
+        const uint32_t ibMAlign = ib1x1 ? AlignB(ib * curMAlign, GM0) : curMAlign;
+        initMmadParams_(tiling, mp, ib1x1 ? curMAlign : curMAlign, mmadN, ib, ib1x1);
+        if (BlockCtx::isInnerBatch() && !ib1x1) {
+            mp.m = curMAlign; // MULTI: per-map m, Mmad loops per map
+        }
         const bool isNSplit = tiling.nL0 < tiling.nBL1;
         for (uint32_t kl0 = 0; kl0 < kL0MaxIter; kl0++) {
             uint32_t kOff = kl0 * tiling.kL0;
@@ -136,8 +142,23 @@ private:
             WaitFlag<HardEvent::MTE1_M>(ev);
 
             mp.k = curKAL0;
-            mp.unitFlag = (kl0 == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-            Mmad(cl0, al0, bl0, mp);
+            const bool lastKl0 = (kl0 == kL0MaxIter - 1);
+            if constexpr (BlockCtx::isInnerBatch() && BlockCtx::isKernel1x1Ib()) {
+                // 1x1: one Mmad on the merged matrix covers all maps.
+                mp.unitFlag = lastKl0 ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+                Mmad(cl0, al0, bl0, mp);
+            } else if constexpr (BlockCtx::isInnerBatch()) {
+                // MULTI: per-map Mmad; only the very last Mmad flips the L0C unit.
+                uint32_t srcBatchStride = curMAlign * tiling.kL0;
+                uint32_t dstBatchStride = curMAlign * mp.n;
+                for (uint32_t b = 0; b < ib; b++) {
+                    mp.unitFlag = (lastKl0 && b + 1 == ib) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+                    Mmad(cl0[b * dstBatchStride], al0[b * srcBatchStride], bl0, mp);
+                }
+            } else {
+                mp.unitFlag = lastKl0 ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+                Mmad(cl0, al0, bl0, mp);
+            }
             mp.cmatrixInitVal = false;
             mp.cmatrixSource = false;
             SetFlag<HardEvent::M_MTE1>(ev);
@@ -339,6 +360,21 @@ private:
                 Load3DCtx ctx = setupLoad3d_(bc, tiling, r);
                 ProcessMBatch(bc, tiling, l1, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kL0MaxIter, hwOut, y,
                               y1, groupCoutOff, needLoadBias, al1, bl1, ctx, l0pp);
+            } else if constexpr (BlockCtx::isInnerBatch()) {
+                // Innerbatch: load the whole batch group (weight once, fmap group
+                // merged), then a single M/N pass. innerBatch == singleCoreBatch
+                // (SmallKernel=1 fullload guarantee) means ddr2l1LoopBatch == 1.
+                loadFmap_(bc, tiling, r, fmapGm, al1);
+                loadWeight_(bc, tiling, filterGm, bl1);
+                SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+                WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+                Load3DCtx ctx = setupLoad3d_(bc, tiling, r);
+                for (uint32_t g = 0; g < bc.ddr2l1LoopBatch; g++) {
+                    bc.curIb = (g + 1 == bc.ddr2l1LoopBatch) ? bc.innerBatchTail : bc.innerBatch;
+                    bc.curBatchIdx = bc.batchStart + g * bc.innerBatch;
+                    ProcessMBatch(bc, tiling, l1, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kL0MaxIter, hwOut,
+                                  y, y1, groupCoutOff, needLoadBias, al1, bl1, ctx, l0pp);
+                }
             } else if (!enableBatchDoubleBuffer) {
                 loadWeight_(bc, tiling, filterGm, bl1);
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
@@ -412,6 +448,15 @@ private:
                                          LocalTensor<WeightT>& bl1, Load3DCtx& ctx, uint32_t& l0pp) const
     {
         uint32_t wout = static_cast<uint32_t>(tiling.wout);
+        // Innerbatch CopyOut: one Fixpipe writes all maps (dnNum/ndNum = maps).
+        // NCHW: dstDnMatrixStride = fpDstDnStride = hwOut * effectiveCout;
+        // NHWC: dstNdStride = fpDstDnStride * effectiveCout with fpDstDnStride = hwOut.
+        uint64_t effectiveCout = (tiling.strideWriteDstStride != 0) ? tiling.total_shape_cout : tiling.cout;
+        uint32_t ibFpDnNum = BlockCtx::isInnerBatch() ? bc.curIb : 1;
+        uint32_t ibFpDstDnStride = BlockCtx::isInnerBatch() ?
+                                       (BlockCtx::isNHWCout ? static_cast<uint32_t>(hwOut) :
+                                                              static_cast<uint32_t>(hwOut * effectiveCout)) :
+                                       static_cast<uint32_t>(hwOut);
         for (uint32_t mOff = 0; mOff < bc.actualM; mOff += bc.hoL0) {
             uint32_t curM = bc.hoL0;
             if (mOff + curM > bc.actualM)
@@ -419,9 +464,21 @@ private:
             uint32_t curMAlign = static_cast<uint32_t>(AlignB(curM, GM0));
             uint32_t posM = mOff + (bc.mIdxStart % wout);
 
-            ctx.xmTmp = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
-                        ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-            SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+            // Innerbatch 1x1: the merged matrix spans all maps in M — one window
+            // from map position 0 (host gates the full-map M, mIdxStart == 0).
+            // MULTI: per-map window, the map loop lives in MmadAccumulateTile.
+            if constexpr (BlockCtx::isInnerBatch() && BlockCtx::isKernel1x1Ib()) {
+                uint32_t mExtension = bc.curIb * curM;
+                ctx.xmTmp = ((static_cast<uint64_t>(mExtension) & MASK_16) << MSTEP_OFFSET) |
+                            ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+                SetLoadDataRepeatWithStride(
+                    LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(AlignB(mExtension, GM0) / GM0)));
+            } else {
+                ctx.xmTmp = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
+                            ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+                SetLoadDataRepeatWithStride(
+                    LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+            }
 
             for (uint32_t nOff = 0; nOff < bc.actualCo; nOff += tiling.nL0) {
                 uint32_t curN = tiling.nL0;
@@ -432,13 +489,12 @@ private:
                 MmadAccumulateTile(bc, tiling, al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter, ctx, l1, needLoadBias,
                                    nOff, curN, l0pp);
                 copyOut_.template DoCopyOut<OutputT, 0>(bc, tiling, y, cl0, l1, bc.mIdxStart + mOff, curM, curMAlign,
-                                                        curN, 1, static_cast<uint32_t>(hwOut), nOff, groupCoutOff,
-                                                        scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
+                                                        curN, ibFpDnNum, ibFpDstDnStride, nOff, groupCoutOff, scale0Gm,
+                                                        scale1Gm, reluWeight0Gm, reluWeight1Gm);
                 if (tiling.dualOutput) {
-                    copyOut_.template DoCopyOut<Output1T, 1>(bc, tiling, y1, cl0, l1, bc.mIdxStart + mOff, curM,
-                                                             curMAlign, curN, 1, static_cast<uint32_t>(hwOut), nOff,
-                                                             groupCoutOff, scale0Gm, scale1Gm, reluWeight0Gm,
-                                                             reluWeight1Gm);
+                    copyOut_.template DoCopyOut<Output1T, 1>(
+                        bc, tiling, y1, cl0, l1, bc.mIdxStart + mOff, curM, curMAlign, curN, ibFpDnNum, ibFpDstDnStride,
+                        nOff, groupCoutOff, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
                 }
             }
         }

@@ -19,10 +19,10 @@
 namespace small_conv {
 
 template <typename FmapT, typename WeightT, typename BiasT, typename OutputT, typename Output1T, bool IsNHWCin,
-          bool IsNHWCout, ConvFormat WeightFmt, bool IsHwMode, typename TilingData>
+          bool IsNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode, typename TilingData>
 struct CinSplitPipeline {
     using Traits = SmallTraits<FmapT, WeightT, BiasT, OutputT, Output1T>;
-    using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt, IsHwMode>;
+    using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt, IsHwMode, InnerBatchMode>;
 
     __aicore__ inline void operator()(const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                       const ExtendParams* ep) const
