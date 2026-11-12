@@ -312,6 +312,9 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     // ---- Phase 4: 精简 K 循环 ----
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
+    // 窗口边界装载提前标志: 上一迭代尾部已提前发射本迭代的 L0 装载时,
+    // 本迭代的装载段(Wait槽/Get/装载/Set)整体跳过
+    bool l0Hoisted = false;
     // stepKa/stepKb 尾部切换(与原 UpdateL1KParams 一致):
     // kIter==1 时直接用尾步长; kIdx==kIterStepKaTail 时切 stepKa;
     // kIdx==kIterStepKbTail 时切 stepKb 并更新 curLoadKbl1_
@@ -383,39 +386,42 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             }
         }
 
-        if ASCEND_IS_AIC_SCALAR {
-            // 等待 L0 slot(前一个 MMAD 释放)
-            WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
-            l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
-            l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
-            if (l0PingPongFlag) {
-                l0a = l0a[l0aPPAddr];
-                l0b = l0b[l0bPPAddr];
-            }
+        if (likely(!l0Hoisted)) {
+            if ASCEND_IS_AIC_SCALAR {
+                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+                l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+                l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+                if (l0PingPongFlag) {
+                    l0a = l0a[l0aPPAddr];
+                    l0b = l0b[l0bPPAddr];
+                }
 
-            // L0A 装载: 只更新 kStartPt 和 kExtension(从预计算表)
-            self->ctx.load3d_.kStartPt = l0aKIdx * self->ctx.tiling_->baseK;
-            self->ctx.load3d_.kExtension = kp[ki].kExt;
-            self->ctx.baseUseK_ = kp[ki].mmadK;
-            // curLoadKbl1_(与原 UpdateL1KParams 的赋值序列一致, 两个独立 if 而非三目):
-            // kIdx==0 用未切换的 ctx.curStepKb_; kIdx==kIterStepKbTail 覆盖为
-            // (stepKbTail-1)*baseK+tailK — kIterStepKbTail==0 时(kIter<=stepKb 整循环
-            // 单尾窗)后者覆盖前者, 修复原三目写法在该场景下取 kIter*baseK 的过量值
-            if (kIdx == 0) {
-                self->ctx.curLoadKbl1_ = static_cast<uint64_t>(self->ctx.curStepKb_) * self->ctx.tiling_->baseK;
+                // L0A 装载: 只更新 kStartPt 和 kExtension(从预计算表)
+                self->ctx.load3d_.kStartPt = l0aKIdx * self->ctx.tiling_->baseK;
+                self->ctx.load3d_.kExtension = kp[ki].kExt;
+                self->ctx.baseUseK_ = kp[ki].mmadK;
+                // curLoadKbl1_(与原 UpdateL1KParams 的赋值序列一致, 两个独立 if 而非三目):
+                // kIdx==0 用未切换的 ctx.curStepKb_; kIdx==kIterStepKbTail 覆盖为
+                // (stepKbTail-1)*baseK+tailK — kIterStepKbTail==0 时(kIter<=stepKb 整循环
+                // 单尾窗)后者覆盖前者, 修复原三目写法在该场景下取 kIter*baseK 的过量值
+                if (kIdx == 0) {
+                    self->ctx.curLoadKbl1_ = static_cast<uint64_t>(self->ctx.curStepKb_) * self->ctx.tiling_->baseK;
+                }
+                if (kIdx == self->ctx.kIterStepKbTail) {
+                    self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * self->ctx.tiling_->baseK +
+                                             self->ctx.tailK_;
+                }
+                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
             }
-            if (kIdx == self->ctx.kIterStepKbTail) {
-                self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * self->ctx.tiling_->baseK +
-                                         self->ctx.tailK_;
+            // L0B 装载(内部含 DeQue + LoadToB2 + Free)
+            ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+            if ASCEND_IS_AIC_SCALAR {
+                SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             }
-            ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
         }
-        // L0B 装载(内部含 DeQue + LoadToB2 + Free)
-        ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
 
         // MMAD
         if ASCEND_IS_AIC_SCALAR {
-            SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             // MMAD 参数从预计算表(仅 k 和 cmatrixInitVal 变化)
             self->ctx.mmad_.k = kp[ki].mmadK;
@@ -425,6 +431,51 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             l0PingPongFlag ^= enableL0PP;
         }
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+
+        // ---- 窗口边界装载提前: 下一迭代是 A/B 窗口头时, 把它的 L0 装载段
+        // 整体搬移到本迭代 MMAD 发射之后(此时 MTE1 引擎处理完本迭代装载后
+        // 处于空闲段, 窗口数据已由窗口预载提前两迭代 MTE2 完毕)。
+        // 消除窗口切换时 MTE1 发射断流: 原时序下窗口头迭代的装载在长标量头
+        // (K参数/尾部切换/MTE2预载/槽等待)之后才入队, B 侧装载压线完成,
+        // MMAD 带操作数等待。装载工作是搬移而非新增(标量总量守恒);
+        // MMAD 在发射时按值捕获操作数, 之后覆写 l0a/l0b 安全;
+        // Set<MTE1_M>(k+1) 在本迭代 MMAD 发射之后入队, 不越过通道上
+        // 未完成的 Wait(k)。ki+1==KFAST_MAX_KITER 时 kp[0] 是残留表项
+        // (重填要到 k+1 迭代顶), 跳过本次提前, 每 32 迭代至多损失一次。
+        l0Hoisted = false;
+        if (kIdx + 1 < kIter && (l0aKIdx == 0 || l0bKIdx == 0) && ki + 1 != KFAST_MAX_KITER) {
+            // 先行应用 k+1 的 stepK 尾部切换(迭代顶的切换幂等重放, CalcL0KIdx
+            // 在 k+1 末尾推进时取到已切换值, 与原时序一致)
+            if (kIdx + 1 == self->ctx.kIterStepKaTail) {
+                curStepKa = self->ctx.stepKaTail;
+            }
+            if (kIdx + 1 == self->ctx.kIterStepKbTail) {
+                curStepKb = self->ctx.stepKbTail;
+            }
+            if ASCEND_IS_AIC_SCALAR {
+                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+                l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+                l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+                if (l0PingPongFlag) {
+                    l0a = l0a[l0aPPAddr];
+                    l0b = l0b[l0bPPAddr];
+                }
+                const uint32_t ki1 = ki + 1;
+                self->ctx.load3d_.kStartPt = l0aKIdx * self->ctx.tiling_->baseK;
+                self->ctx.load3d_.kExtension = kp[ki1].kExt;
+                self->ctx.baseUseK_ = kp[ki1].mmadK;
+                if (kIdx + 1 == self->ctx.kIterStepKbTail) {
+                    self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * self->ctx.tiling_->baseK +
+                                             self->ctx.tailK_;
+                }
+                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+            }
+            ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx + 1);
+            if ASCEND_IS_AIC_SCALAR {
+                SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            }
+            l0Hoisted = true;
+        }
         isFirstDk = false;
     }
 }
