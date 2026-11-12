@@ -242,10 +242,13 @@ const aclTensor* BroadcastTo(const aclTensor* x, const aclIntArray* /*shape*/, a
 }
 const aclTensor* Dot(const aclTensor* self, const aclTensor* /*tensor*/, aclOpExecutor* /*executor*/) { return self; }
 
-const aclTensor* DSARandomUniform(const aclIntArray* /*outShape*/, uint64_t /*seed*/, uint64_t /*offset*/,
-                                  const aclScalar* /*low*/, const aclScalar* /*high*/, aclOpExecutor* /*executor*/)
+const aclTensor* DSARandomUniform(const aclIntArray* outShape, uint64_t /*seed*/, uint64_t /*offset*/,
+                                  const aclScalar* low, const aclScalar* high, aclOpExecutor* executor)
 {
-    return nullptr;
+    op::Shape shape;
+    op::ToShape(outShape->GetData(), outShape->Size(), shape);
+    return executor->AllocTensor(shape, low != nullptr ? low->GetDataType() : op::DataType::DT_FLOAT,
+                                 op::Format::FORMAT_ND);
 }
 
 const aclTensor* Fill(const aclTensor* /*dims*/, const aclTensor* value, const aclIntArray* /*outShape*/,

@@ -512,13 +512,13 @@ TEST_F(l2_rrelu_with_noise_test, case_empty_tensor_training)
     bool training = true;
     int64_t seed = 0;
     int64_t offset = 0;
-    auto out = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    auto out = TensorDesc({0, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
 
     auto ut = OP_API_UT(aclnnRReluWithNoise, INPUT(self, noise, lower, upper, training, seed, offset), OUTPUT(out));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 // 空tensor2
