@@ -242,12 +242,11 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
     }
-    // Register-fused UbDequant pass: one UB traversal per group pair. Every (row, column-block)
-    // step reloads its scale block, so no register state has to survive an inner loop, and all
-    // accesses use Reg::DataCopy (32-byte alignment), never LoadAlign/StoreAlign whose lane
-    // alignment the two-dimensional row stride cannot guarantee. Mirrors anti_quant_y_vf.h.
-    // The historical accuracy failures of this pass came from the pair-credit ring depth
-    // (fixed as PAIR_CREDIT_RING_DEPTH), not from the register fusion itself.
+    // Register-fused UbDequant pass: one UB traversal per group pair. Column blocks load their
+    // FP32 scale rows once (outer loop) and every M row reuses them (inner loop), mirroring
+    // anti_quant_y_vf.h's AntiQuantYB32 nesting. All accesses use Reg::DataCopy (32-byte
+    // alignment). The historical accuracy failures of this pass came from the pair-credit ring
+    // depth (fixed as PAIR_CREDIT_RING_DEPTH), not from the register fusion itself.
     template <bool isFirstPair, bool hasSecond>
     static __simd_vf__ inline void DequantGroupsVf(__ubuf__ float* dst, __ubuf__ int32_t* first,
                                                    __ubuf__ int32_t* second, __ubuf__ float* scaleFirst,
@@ -262,41 +261,34 @@ private:
         AscendC::Reg::RegTensor<float> acc;
         AscendC::Reg::RegTensor<float> firstScale;
         AscendC::Reg::RegTensor<float> secondScale;
-        // Flat single-level loop over (row, column block); row/col advance incrementally.
-        const uint32_t colBlocks = (cols + lanes - 1U) / lanes;
-        uint32_t row = 0U;
-        uint32_t col = 0U;
-        for (uint32_t idx = 0U; idx < rows * colBlocks; ++idx) {
+        for (uint32_t col = 0; col < cols; col += lanes) {
             // UpdateMask binds a mutable lvalue; keep width non-const like the other VF call sites.
             uint32_t width = cols - col < lanes ? cols - col : lanes;
             auto mask = AscendC::Reg::UpdateMask<float>(width);
-            const uint32_t offset = row * rowStride + col;
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(firstScale, scaleFirst + col);
             if constexpr (hasSecond) {
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(secondScale, scaleSecond + col);
             }
-            AscendC::Reg::DataCopy<int32_t, AscendC::Reg::LoadDist::DIST_NORM>(input, first + offset);
-            AscendC::Reg::Cast<float, int32_t, intToFloat>(converted, input, mask);
-            if constexpr (isFirstPair) {
-                // Initialize from group zero of the tile, not +0: preserve signed zero.
-                AscendC::Reg::Mul(acc, converted, firstScale, mask);
-            } else {
-                AscendC::Reg::Mul(converted, converted, firstScale, mask);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(acc, dst + offset);
-                AscendC::Reg::Add(acc, acc, converted, mask);
-            }
-            if constexpr (hasSecond) {
-                AscendC::Reg::DataCopy<int32_t, AscendC::Reg::LoadDist::DIST_NORM>(input, second + offset);
+            for (uint32_t row = 0; row < rows; ++row) {
+                const uint32_t offset = row * rowStride + col;
+                AscendC::Reg::DataCopy<int32_t, AscendC::Reg::LoadDist::DIST_NORM>(input, first + offset);
                 AscendC::Reg::Cast<float, int32_t, intToFloat>(converted, input, mask);
-                AscendC::Reg::Mul(converted, converted, secondScale, mask);
-                // Two ordered FP32 adds, never acc + (first + second).
-                AscendC::Reg::Add(acc, acc, converted, mask);
-            }
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(dst + offset, acc, mask);
-            col += lanes;
-            if (col >= cols) {
-                col = 0U;
-                ++row;
+                if constexpr (isFirstPair) {
+                    // Initialize from group zero of the tile, not +0: preserve signed zero.
+                    AscendC::Reg::Mul(acc, converted, firstScale, mask);
+                } else {
+                    AscendC::Reg::Mul(converted, converted, firstScale, mask);
+                    AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(acc, dst + offset);
+                    AscendC::Reg::Add(acc, acc, converted, mask);
+                }
+                if constexpr (hasSecond) {
+                    AscendC::Reg::DataCopy<int32_t, AscendC::Reg::LoadDist::DIST_NORM>(input, second + offset);
+                    AscendC::Reg::Cast<float, int32_t, intToFloat>(converted, input, mask);
+                    AscendC::Reg::Mul(converted, converted, secondScale, mask);
+                    // Two ordered FP32 adds, never acc + (first + second).
+                    AscendC::Reg::Add(acc, acc, converted, mask);
+                }
+                AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(dst + offset, acc, mask);
             }
         }
     }
