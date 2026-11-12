@@ -263,16 +263,79 @@ private:
         const uint32_t nPerGroup = l0cBuffers_ == 0 ? 1U : l0cBuffers_;
         const uint32_t groupCount = (nCount + nPerGroup - 1U) / nPerGroup;
         const uint64_t total = static_cast<uint64_t>(batch_) * mCount * groupCount;
+        const bool reuseA =
+            PpMatMulNS::W8A8GroupReuse(baseM_, baseN_, ka_, l0cBuffers_, weightNz_, n_);
         uint32_t slot = 0;
-        for (uint64_t task = blockIdx_; task < total; task += usedCoreNum_) {
+        if (!reuseA) {
+            for (uint64_t task = blockIdx_; task < total; task += usedCoreNum_) {
+                const uint64_t batchIndex = task / (static_cast<uint64_t>(mCount) * groupCount);
+                const uint32_t mg = task % (mCount * groupCount);
+                const uint32_t mStart = mg / groupCount * baseM_;
+                const uint32_t group = mg % groupCount;
+                const uint32_t nStart = group * nPerGroup * baseN_;
+                const uint32_t nTiles = (nCount - group * nPerGroup < nPerGroup) ?
+                    (nCount - group * nPerGroup) : nPerGroup;
+                ppGroupReuse_ = false;
+                ppLoadA_ = true;
+                RunPpNdGroup(batchIndex, mStart, nStart, nTiles, pingOffsetC, slot);
+            }
+            return;
+        }
+        uint64_t myStart = 0;
+        uint64_t myCount = 0;
+        CoreTaskRange(total, myStart, myCount);
+        for (uint64_t t = 0; t < myCount; ++t) {
+            const uint64_t task = myStart + t;
             const uint64_t batchIndex = task / (static_cast<uint64_t>(mCount) * groupCount);
-            const uint32_t mg = task % (mCount * groupCount);
+            const uint32_t mg = static_cast<uint32_t>(task % (mCount * groupCount));
             const uint32_t mStart = mg / groupCount * baseM_;
             const uint32_t group = mg % groupCount;
             const uint32_t nStart = group * nPerGroup * baseN_;
             const uint32_t nTiles = (nCount - group * nPerGroup < nPerGroup) ?
                 (nCount - group * nPerGroup) : nPerGroup;
+            bool same = false;
+            if (t > 0) {
+                const uint64_t prev = myStart + t - 1;
+                const uint32_t prevMg = static_cast<uint32_t>(prev % (mCount * groupCount));
+                same = prev / (static_cast<uint64_t>(mCount) * groupCount) == batchIndex &&
+                       prevMg / groupCount * baseM_ == mStart;
+            }
+            ppGroupReuse_ = true;
+            ppLoadA_ = !same;
             RunPpNdGroup(batchIndex, mStart, nStart, nTiles, pingOffsetC, slot);
+        }
+        ppGroupReuse_ = false;
+    }
+
+    __aicore__ inline void ProcessPpContiguous(uint64_t pingOffsetC, bool reuseA)
+    {
+        const uint32_t mCount = (m_ + baseM_ - 1) / baseM_;
+        const uint32_t nCount = (n_ + baseN_ - 1) / baseN_;
+        const uint64_t row = static_cast<uint64_t>(mCount) * nCount;
+        const uint64_t total = static_cast<uint64_t>(batch_) * row;
+        uint64_t myStart = 0;
+        uint64_t myCount = 0;
+        CoreTaskRange(total, myStart, myCount);
+        uint32_t slot = 0;
+        for (uint64_t t = 0; t < myCount; ++t) {
+            const uint64_t task = myStart + t;
+            const uint64_t batchIndex = task / row;
+            const uint32_t mn = static_cast<uint32_t>(task % row);
+            const uint32_t mStart = mn / nCount * baseM_;
+            const uint32_t nStart = mn % nCount * baseN_;
+            bool same = false;
+            if (reuseA && t > 0) {
+                const uint64_t prev = myStart + t - 1;
+                const uint32_t prevMn = static_cast<uint32_t>(prev % row);
+                same = prev / row == batchIndex && prevMn / nCount * baseM_ == mStart;
+            }
+            ppResident_ = reuseA;
+            ppLoadA_ = reuseA && !same;
+            const bool hasNext = t + 1 < myCount;
+            if (hasNext) {
+                FillPpNext(task + 1, mCount, nCount);
+            }
+            RunPpTile(batchIndex, mStart, nStart, pingOffsetC, slot, hasNext);
         }
     }
 
@@ -282,22 +345,11 @@ private:
         const uint32_t nCount = (n_ + baseN_ - 1) / baseN_;
         const uint64_t total = static_cast<uint64_t>(batch_) * mCount * nCount;
         uint32_t slot = 0;
-        if (!weightNz_) {
-            uint64_t myStart = 0;
-            uint64_t myCount = 0;
-            CoreTaskRange(total, myStart, myCount);
-            for (uint64_t t = 0; t < myCount; ++t) {
-                const uint64_t task = myStart + t;
-                const uint64_t batchIndex = task / (static_cast<uint64_t>(mCount) * nCount);
-                const uint32_t mn = task % (mCount * nCount);
-                const uint32_t mStart = mn / nCount * baseM_;
-                const uint32_t nStart = mn % nCount * baseN_;
-                const bool hasNext = t + 1 < myCount;
-                if (hasNext) {
-                    FillPpNext(task + 1, mCount, nCount);
-                }
-                RunPpTile(batchIndex, mStart, nStart, pingOffsetC, slot, hasNext);
-            }
+        const bool reuseA = PpMatMulNS::W8A8AResident(baseM_, baseN_, ka_, l0cBuffers_, weightNz_, n_);
+        // ND already walks N inside one batch. NZ joins that order when A can stay in L1,
+        // so the two N tiles on a core share one GM load of A.
+        if (!weightNz_ || reuseA) {
+            ProcessPpContiguous(pingOffsetC, reuseA);
             return;
         }
         for (uint64_t task = blockIdx_; task < total; task += usedCoreNum_) {
@@ -545,8 +597,21 @@ private:
             }
             const uint32_t resultSlot = (loop_ - 1) % l0cBuffers_;
             if (!weightNz_ && ppNTiles_ > 0) {
-                ppCube_.ComputeAllN(xGm_[offset_.offsetA], weightGm_[offset_.offsetB],
-                                    baseM, baseN, ppNTiles_, ppAvailN_);
+                if (ppGroupReuse_) {
+                    ppCube_.ComputeGroup(xGm_[offset_.offsetA], weightGm_[offset_.offsetB], baseM, baseN, ppNTiles_,
+                                        ppAvailN_, ppLoadA_);
+                } else {
+                    ppCube_.ComputeAllN(xGm_[offset_.offsetA], weightGm_[offset_.offsetB],
+                                        baseM, baseN, ppNTiles_, ppAvailN_);
+                }
+                return;
+            }
+            if (ppResident_) {
+                ppCube_.ComputeResident(xGm_[offset_.offsetA], weightGm_[offset_.offsetB], baseM, baseN, resultSlot,
+                                       ppLoadA_);
+                if (ppHasNext_) {
+                    ppCube_.PrefetchB(weightGm_[ppNextB_], ppNextN_);
+                }
                 return;
             }
             ppCube_.Compute(xGm_[offset_.offsetA], weightGm_[offset_.offsetB],
@@ -646,6 +711,9 @@ private:
     bool weightNz_ = true;
     uint32_t l0cBuffers_ = 2;
     bool ppHasNext_ = false;
+    bool ppResident_ = false;
+    bool ppGroupReuse_ = false;
+    bool ppLoadA_ = false;
     bool ppSkipCompute_ = false;
     uint32_t ppPairN_ = 0;
     uint32_t ppNTiles_ = 0;
