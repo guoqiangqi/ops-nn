@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,6 +9,7 @@
  */
 #include "aclnn_rrelu_with_noise.h"
 #include "level0/zero_op.h"
+#include "level0/rrelu_with_noise.h"
 #include "aclnn_kernels/slice.h"
 #include "level0/concat.h"
 #include "aclnn_kernels/reshape.h"
@@ -45,14 +46,14 @@ extern "C" {
 
 static const int DIM_CONSTRAINT = 8;
 
-static bool CheckNotNull(const aclTensor* self, const aclTensor* noise, const aclScalar* lower, const aclScalar* upper,
-                         const aclTensor* out)
+static bool CheckNotNull(const aclTensor* self, const aclScalar* lower, const aclScalar* upper, const aclTensor* y,
+                         const aclTensor* noise)
 {
     OP_CHECK_NULL(self, return false);
-    OP_CHECK_NULL(noise, return false);
     OP_CHECK_NULL(lower, return false);
     OP_CHECK_NULL(upper, return false);
-    OP_CHECK_NULL(out, return false);
+    OP_CHECK_NULL(y, return false);
+    OP_CHECK_NULL(noise, return false);
 
     return true;
 }
@@ -77,23 +78,23 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     }
 }
 
-static bool CheckDtypeValid(const aclTensor* self, const aclTensor* noise, const aclScalar* lower,
-                            const aclScalar* upper, const aclTensor* out)
+static bool CheckDtypeValid(const aclTensor* self, const aclScalar* lower, const aclScalar* upper, const aclTensor* y,
+                            const aclTensor* noise)
 {
     auto supportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(y, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(noise, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(lower, SCALAR_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(upper, SCALAR_DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
 
-    OP_CHECK_DTYPE_NOT_MATCH(self, out->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(noise, out->GetDataType(), return false);
+    OP_CHECK_DTYPE_NOT_MATCH(self, y->GetDataType(), return false);
+    OP_CHECK_DTYPE_NOT_MATCH(self, noise->GetDataType(), return false);
 
     return true;
 }
 
-static bool CheckFormatValid(const aclTensor* self, const aclTensor* noise, const aclTensor* out)
+static bool CheckFormatValid(const aclTensor* self, const aclTensor* y, const aclTensor* noise)
 {
     // 框架gert::Shape::kMaxDimNum为25（定长数组），超过25维的shape会被截断，numel计算错误并静默产出错误结果，故维度上限为25
     const size_t max_support_dim = 25;
@@ -101,54 +102,45 @@ static bool CheckFormatValid(const aclTensor* self, const aclTensor* noise, cons
     OP_CHECK_MAX_DIM(self, max_support_dim, return false);
     OP_CHECK_MAX_DIM(noise, max_support_dim, return false);
 
-    if (self->GetStorageFormat() != out->GetStorageFormat()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor self's format[%s] should be same with output's format[%s].",
-                op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
+    if (y->GetStorageFormat() != self->GetStorageFormat()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Output tensor y's format[%s] should be same with input self's format[%s].",
+                op::ToString(y->GetStorageFormat()).GetString(), op::ToString(self->GetStorageFormat()).GetString());
         return false;
     }
 
-    if (noise->GetStorageFormat() != out->GetStorageFormat()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor noise's format[%s] should be same with output's format[%s].",
-                op::ToString(noise->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
+    if (noise->GetStorageFormat() != self->GetStorageFormat()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Output tensor noise's format[%s] should be same with input self's format[%s].",
+            op::ToString(noise->GetStorageFormat()).GetString(), op::ToString(self->GetStorageFormat()).GetString());
         return false;
     }
 
     return true;
 }
 
-static bool CheckShapeValid(const aclTensor* self, const aclTensor* out, bool training, int64_t selfTensorSize,
-                            int64_t noiseTensorSize)
+static bool CheckShapeValid(const aclTensor* self, const aclTensor* y, const aclTensor* noise)
 {
-    OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
-
-    if (training == false) {
-        return true;
-    }
-
-    if (selfTensorSize > noiseTensorSize) {
-        OP_LOGE(ACL_ERROR_INVALID_PARAM, "tesnor size of self larger than noise, self: %ld, noise: %ld.",
-                selfTensorSize, noiseTensorSize);
-        return false;
-    }
+    // noise 已由输入占位转为输出：y/noise 的 shape 均须与 x 一致
+    OP_CHECK_SHAPE_NOT_EQUAL(self, y, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(self, noise, return false);
 
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* noise, const aclScalar* lower,
-                               const aclScalar* upper, bool training, const aclTensor* out, int64_t selfTensorSize,
-                               int64_t noiseTensorSize)
+static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lower, const aclScalar* upper,
+                               const aclTensor* y, const aclTensor* noise)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(self, noise, lower, upper, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(self, lower, upper, y, noise), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(self, noise, lower, upper, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(self, lower, upper, y, noise), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查self.size 是否小于 noise.size
-    CHECK_RET(CheckShapeValid(self, out, training, selfTensorSize, noiseTensorSize), ACLNN_ERR_PARAM_INVALID);
+    // 3. 检查 y/noise 的 shape 是否与 x 一致
+    CHECK_RET(CheckShapeValid(self, y, noise), ACLNN_ERR_PARAM_INVALID);
 
     // 4. Check format
-    CHECK_RET(CheckFormatValid(self, noise, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormatValid(self, y, noise), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -223,12 +215,11 @@ static aclnnStatus HandleNoiseOutput(const aclTensor* selectOut, const aclTensor
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ComputeTrainingMode(const aclTensor* selfReshapeOut, const aclTensor* noiseContiguous,
-                                       const aclTensor* self, const aclTensor* noise, const aclTensor* selfContiguous,
-                                       const aclScalar* lower, const aclScalar* upper, int64_t seed, int64_t offset,
-                                       const op::Shape& newSelfShape, const op::Shape& oldSelfShape,
-                                       const op::Shape& oldNoiseShape, int64_t selfTensorSize, int64_t noiseTensorSize,
-                                       const aclTensor** reluOut, aclOpExecutor* executor)
+static aclnnStatus ComputeTrainingMode(const aclTensor* selfReshapeOut, const aclTensor* self, const aclTensor* noise,
+                                       const aclTensor* selfContiguous, const aclScalar* lower, const aclScalar* upper,
+                                       int64_t seed, int64_t offset, const op::Shape& newSelfShape,
+                                       const op::Shape& oldSelfShape, int64_t selfTensorSize, const aclTensor** reluOut,
+                                       aclOpExecutor* executor)
 {
     auto onesTensor = l0op::OnesLike(selfReshapeOut, executor);
     CHECK_RET(onesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -250,8 +241,8 @@ static aclnnStatus ComputeTrainingMode(const aclTensor* selfReshapeOut, const ac
     CHECK_RET(selectOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* noiseOut = nullptr;
-    status = HandleNoiseOutput(selectOut, noiseContiguous, self, noise, selfContiguous, newSelfShape, oldSelfShape,
-                               oldNoiseShape, selfTensorSize, noiseTensorSize, &noiseOut, executor);
+    status = HandleNoiseOutput(selectOut, noise, self, noise, selfContiguous, newSelfShape, oldSelfShape, oldSelfShape,
+                               selfTensorSize, selfTensorSize, &noiseOut, executor);
     CHECK_RET(status == ACLNN_SUCCESS, status);
 
     *reluOut = l0op::Mul(selfReshapeOut, selectOut, executor);
@@ -259,26 +250,19 @@ static aclnnStatus ComputeTrainingMode(const aclTensor* selfReshapeOut, const ac
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const aclTensor* noise, const aclScalar* lower,
-                                                const aclScalar* upper, bool training, int64_t seed, int64_t offset,
-                                                aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnRreluWithNoiseGetWorkspaceSize(const aclTensor* self, const aclScalar* lower, const aclScalar* upper,
+                                                bool training, int64_t seed, int64_t offset, aclTensor* y,
+                                                aclTensor* noise, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnRReluWithNoise, DFX_IN(self, noise, lower, upper, training, seed, offset), DFX_OUT(out));
-    int64_t selfTensorSize = 0;
-    int64_t noiseTensorSize = 0;
-    if (self != nullptr) {
-        selfTensorSize = self->Numel();
-    }
-    if (noise != nullptr) {
-        noiseTensorSize = noise->Numel();
-    }
-    auto ret = CheckParams(self, noise, lower, upper, training, out, selfTensorSize, noiseTensorSize);
+    L2_DFX_PHASE_1(aclnnRreluWithNoise, DFX_IN(self, lower, upper, training, seed, offset), DFX_OUT(y, noise));
+    auto ret = CheckParams(self, lower, upper, y, noise);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    const int64_t selfTensorSize = self->Numel();
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if (self->IsEmpty() || noise->IsEmpty()) {
+    if (self->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -287,24 +271,41 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto noiseContiguous = l0op::Contiguous(noise, uniqueExecutor.get());
-    CHECK_RET(noiseContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     op::Shape newSelfShape = {-1};
     op::Shape oldSelfShape = self->GetViewShape();
-    op::Shape oldNoiseShape = noise->GetViewShape();
     const aclTensor* selfReshapeOut = selfContiguous;
-    if (selfContiguous->GetViewShape().GetDimNum() > DIM_CONSTRAINT || self->GetViewShape() != noise->GetViewShape()) {
+    if (selfContiguous->GetViewShape().GetDimNum() > DIM_CONSTRAINT) {
         selfReshapeOut = l0op::Reshape(selfContiguous, newSelfShape, uniqueExecutor.get());
         CHECK_RET(selfReshapeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     const aclTensor* reluOut = nullptr;
     if (training) {
-        auto status = ComputeTrainingMode(selfReshapeOut, noiseContiguous, self, noise, selfContiguous, lower, upper,
-                                          seed, offset, newSelfShape, oldSelfShape, oldNoiseShape, selfTensorSize,
-                                          noiseTensorSize, &reluOut, uniqueExecutor.get());
-        CHECK_RET(status == ACLNN_SUCCESS, status);
+        auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        if (curArch == NpuArch::DAV_3510) {
+            // 950：训练模式单 kernel 实现（确定性 PRNG，仅依赖元素线性索引与 seed/offset）
+            CHECK_RET(lower->ToFloat() <= upper->ToFloat(), ACLNN_ERR_PARAM_INVALID);
+            CHECK_RET(seed >= 0, ACLNN_ERR_PARAM_INVALID);
+            CHECK_RET(offset >= 0, ACLNN_ERR_PARAM_INVALID);
+            CHECK_RET(offset % 4 == 0, ACLNN_ERR_PARAM_INVALID);
+            const aclTensor* noiseOut = nullptr;
+            reluOut = l0op::RreluWithNoise(selfReshapeOut, seed, offset, lower->ToFloat(), upper->ToFloat(), &noiseOut,
+                                           uniqueExecutor.get());
+            CHECK_RET(reluOut != nullptr && noiseOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            // 与 y 路径对称：>8 维时 x 已拍平为 1-D，noiseOut 需先还原 oldSelfShape 再写回
+            const aclTensor* noiseReshapeOut = noiseOut;
+            if (noiseOut->GetViewShape() != oldSelfShape) {
+                noiseReshapeOut = l0op::Reshape(noiseOut, oldSelfShape, uniqueExecutor.get());
+                CHECK_RET(noiseReshapeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            auto noiseCopyOut = l0op::ViewCopy(noiseReshapeOut, noise, uniqueExecutor.get());
+            CHECK_RET(noiseCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        } else {
+            auto status = ComputeTrainingMode(selfReshapeOut, self, noise, selfContiguous, lower, upper, seed, offset,
+                                              newSelfShape, oldSelfShape, selfTensorSize, &reluOut,
+                                              uniqueExecutor.get());
+            CHECK_RET(status == ACLNN_SUCCESS, status);
+        }
     } else {
         auto negativeSlope = (lower->ToFloat() + upper->ToFloat()) / 2;
         reluOut = l0op::LeakyRelu(selfReshapeOut, negativeSlope, uniqueExecutor.get());
@@ -317,7 +318,7 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
         CHECK_RET(reluReshapeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    auto viewCopyResult = l0op::ViewCopy(reluReshapeOut, out, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(reluReshapeOut, y, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -325,29 +326,29 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnRReluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+aclnnStatus aclnnRreluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                 const aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnRReluWithNoise);
+    L2_DFX_PHASE_2(aclnnRreluWithNoise);
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnInplaceRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const aclTensor* noise,
-                                                       const aclScalar* lower, const aclScalar* upper, bool training,
-                                                       int64_t seed, int64_t offset, uint64_t* workspaceSize,
+aclnnStatus aclnnInplaceRreluWithNoiseGetWorkspaceSize(aclTensor* selfRef, aclTensor* noiseRef, const aclScalar* lower,
+                                                       const aclScalar* upper, bool training, int64_t seed,
+                                                       int64_t offset, uint64_t* workspaceSize,
                                                        aclOpExecutor** executor)
 {
-    auto out = const_cast<aclTensor*>(self);
-    return aclnnRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset, out, workspaceSize,
-                                               executor);
+    // 双原地语义：selfRef 与 noiseRef 均为被写对象（y=selfRef、noise=noiseRef）
+    return aclnnRreluWithNoiseGetWorkspaceSize(selfRef, lower, upper, training, seed, offset, selfRef, noiseRef,
+                                               workspaceSize, executor);
 }
 
-aclnnStatus aclnnInplaceRReluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+aclnnStatus aclnnInplaceRreluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                        const aclrtStream stream)
 {
     // 固定写法，调用框架能力，完成计算
-    L2_DFX_PHASE_2(aclnnInplaceRReluWithNoise);
+    L2_DFX_PHASE_2(aclnnInplaceRreluWithNoise);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 

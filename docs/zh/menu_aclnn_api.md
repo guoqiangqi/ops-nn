@@ -355,7 +355,7 @@
 - [aclnnQuantMax](../../quant/quant_max/docs/aclnnQuantMax.md)
 - [aclnnQuantize](../../quant/quantize/docs/aclnnQuantize.md)
 - [aclnnQuantizedBatchNorm](../../norm/quantized_batch_norm/docs/aclnnQuantizedBatchNorm.md)
-- [aclnnRReluWithNoise&aclnnInplaceRReluWithNoise](../../activation/leaky_relu/docs/aclnnRReluWithNoise&aclnnInplaceRReluWithNoise.md)
+- [aclnnRreluWithNoise&aclnnInplaceRreluWithNoise](../../activation/leaky_relu/docs/aclnnRreluWithNoise&aclnnInplaceRreluWithNoise.md)
 - [aclnnRelu&aclnnInplaceRelu](../../activation/relu/docs/aclnnRelu&aclnnInplaceRelu.md)
 - [aclnnRenorm&aclnnInplaceRenorm](../../norm/renorm/docs/aclnnRenorm&aclnnInplaceRenorm.md)
 - [aclnnRepeatInterleave](../../index/repeat_interleave/docs/aclnnRepeatInterleave.md)
