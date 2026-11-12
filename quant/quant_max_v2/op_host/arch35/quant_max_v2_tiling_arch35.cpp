@@ -355,7 +355,26 @@ ge::graphStatus QuantMaxV2Regbase::GetOpParam()
     return ge::GRAPH_SUCCESS;
 }
 
-// 计算核内 tile 大小 ubFactor：可用 UB 扣除输出/组矩阵/scale/暂存等缓冲后按每元素字节数取整对齐；分组场景同时求归并矩阵行数与分层门控。
+// 计算核内 tile 大小 ubFactor（每核把分到的元素段再切成 ubFactor 大小的块，逐块搬入 UB 计算）。
+// 主公式：ubFactor = ⌊(availableUb - tmpBuffer) / ubPerElement⌋ 向下对齐到 alignElem。
+//   availableUb  = ubSize - reserveUb（UB 总量扣平台保留 2KB）；
+//   ubPerElement = 4*sizeof(x) + yNum*sizeof(y)，一个元素在 UB 里的输入×缓冲数 + 输出×缓冲数开销，
+//                  yNum 静态为 2（X4/Y2）、动态为 3（X4/Y3），分别计算避免静态多预留输出缓冲；
+//   alignElem    = lcm(32/sizeof(x), 32/sizeof(y))，x、y 同时 32B 对齐的最小元素数。
+// tmpBuffer（常驻缓冲逐项）：
+//   scaleSize（G×4B 对齐 32B）+ groupListSize（G×8B 对齐 32B，分组才有）+ maxSize（G×4B 对齐 32B，
+//   本核逐组最大值）+ groupMaxSize（跨核归并矩阵 = mergeRows×groupStride×4B + 256B VF 余量，
+//   groupStride = G 向上对齐到 8；mergeRows 静态且 G>=64 时取 ceil(cores/8)——分层归并只读片段行，
+//   否则取全核数）+ amaxSize（G×4B 对齐 32B）+（动态模式再加一份 scaleSize 作 y_scale 输出缓冲）。
+// 三个分支修正：
+//   1) 静态 G>=64 分层：mergeRows 用 ceil(cores/8) 而非全核数，归并队列按实际读取行数收窄
+//      （g384 静态由此多出约 57% 空间给 tile）；
+//   2) 动态 bf16：ubFactor 封顶 8192（限制单次 MTE2 搬运长度，4 输入缓冲覆盖搬运延迟），并进入
+//      不动点迭代——tile 变小则 bf16 位级最大值 16 位暂存区 tileBufferSize =
+//      ceil(maxTileCount/128)×128×2B（maxTileCount = ceil(blockFactor/ubFactor) + G 段数）变大，
+//      扣除后再算，直到 nextUbFactor == ubFactor 收敛（<=32 轮）；
+//   3) 对齐取整在初值与迭代每轮均执行。
+// 示例（静态 bf16 G=384、64 核）：tmpBuffer≈19.8KB、ubPerElement=10B，ubFactor≈(233K-19.8K)/10≈22.9K。
 ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
 {
     int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
