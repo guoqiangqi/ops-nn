@@ -323,7 +323,8 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_dtype_mismatch_invalid)
     EXPECT_NE(aclRet, ACL_SUCCESS);
 }
 
-// 门控拒绝：非 ascend950 soc（UT dummy 平台 arch=2201）应被 IsRegbase 门控拒绝
+// 门控拒绝：非 ascend950 soc（UT dummy 平台 arch=2201）应被 IsRegbase 门控拒绝。
+// 错误码对齐孪生正向算子 thnn_fused_gru_cell：ACLNN_ERR_PARAM_INVALID（161002）。
 TEST_F(l2_thnn_fused_gru_cell_grad_test, unsupported_soc_rejected_by_gate)
 {
     // stub 平台显式切至 2201（非 3510），验证 IsRegbase 门控拒绝
@@ -347,7 +348,7 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, unsupported_soc_rejected_by_gate)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // hasBias=false 时两路 bias 输出槽可传 nullptr（推荐形态：表示不索取该输出）
@@ -370,4 +371,184 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_no_bias_nullptr_optional_outp
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 空张量短路：B=0 且 hasBias=false（五路全空，GWS 短路返回，workspaceSize==0）
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_empty_batch_no_bias_short_circuit)
+{
+    vector<int64_t> grad_hy_shape = {0, 8};
+    vector<int64_t> storage_shape = {0, 40};
+    vector<int64_t> gates_shape = {0, 24};
+    vector<int64_t> hx_shape = {0, 8};
+    vector<int64_t> bias_shape = {0}; // hasBias=false → (0,) 形态契约
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, false),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 1; // 预置非 0，短路路径应改写为 0
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(workspace_size, 0U); // 证明走的是 GWS 短路（无 kernel launch）
+}
+
+// 空张量短路：H=0 且 hasBias=true（五路全空，GWS 短路返回，workspaceSize==0）
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_empty_hidden_has_bias_short_circuit)
+{
+    vector<int64_t> grad_hy_shape = {4, 0};
+    vector<int64_t> storage_shape = {4, 0};
+    vector<int64_t> gates_shape = {4, 0};
+    vector<int64_t> hx_shape = {4, 0};
+    vector<int64_t> bias_shape = {0}; // H=0 → (3H,)=(0,)
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 1; // 预置非 0，短路路径应改写为 0
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(workspace_size, 0U); // 证明走的是 GWS 短路（无 kernel launch）
+}
+
+// 防御性负向用例：输出 dtype 与 gradHy 不符（gates 输出 fp16，输入 fp32）应被校验拦截
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_output_dtype_mismatch_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> hx_shape = {4, 8};
+    vector<int64_t> bias_shape = {24};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT16, ACL_FORMAT_ND); // 与 gradHy dtype 不一致
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 防御性负向用例：输出 shape 与派生期望不符（gates 期望 (4,24)，构造 (4,25)）应被校验拦截
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_output_shape_mismatch_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 25}; // 派生期望 (4,24) ≠ (4,25)
+    vector<int64_t> hx_shape = {4, 8};
+    vector<int64_t> bias_shape = {24};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 防御性负向用例：hasBias=true 时 bias 输出槽传 nullptr 应被 null 校验拦截（161001）
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_has_bias_nullptr_bias_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> hx_shape = {4, 8};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+                        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, nullptr, nullptr));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 防御性负向用例：fp64 输入（不在 fp32/fp16/bf16 支持域）应被 dtype 白名单拦截
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_float64_input_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> hx_shape = {4, 8};
+    vector<int64_t> bias_shape = {24};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_DOUBLE, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 防御性负向用例：INT32 输入（dtype 不在支持域）应被 dtype 白名单拦截
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_int32_input_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> hx_shape = {4, 8};
+    vector<int64_t> bias_shape = {24};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional, gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }

@@ -213,6 +213,9 @@ __aicore__ inline void ThnnFusedGruCellGradGroupKernel<D_T>::Phase2Process()
 // Phase2CalcSplit：Phase 2 切分现算（kernel 侧）。
 //   aUbFactorP2 取 3H 的最大因数 ≤ cap（preBuf/postBuf/6H 三约束 min），保证
 //   chunk 边界对齐 3H → 无 chunk 跨越 3H → CopyOut 源恒在 postBuf[0]（32B 对齐）。
+//   cap 下界安全性隐式依赖 tiling 侧 minRPerCore ≥ ⌈7·coreNum/(5·aUbFactor)⌉ 不变量
+//   （group 可达域 B > rIMax 内恒成立）：该式保证 CopyInWorkspace 的 UB 足迹不
+//   侵入 sharedTmp（share 13），改动 Phase2 切分或 UB 预算前须先复核此不变量。
 //   b16 DataCopyPad UB→GM blockCount=1 要求 src 32B 对齐；此切分规避非对齐源。
 //   返回 false = 本核为多余核（≥ usedCoreNumP2）应早退。
 // ---------------------------------------------------------------------------

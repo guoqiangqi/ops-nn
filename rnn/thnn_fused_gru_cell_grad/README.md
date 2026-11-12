@@ -60,3 +60,7 @@
     |---------|---------|------|
     | aclnn API | [test_aclnn_thnn_fused_gru_cell_grad.cpp](examples/arch35/test_aclnn_thnn_fused_gru_cell_grad.cpp) | 通过[aclnnThnnFusedGruCellBackward](docs/aclnnThnnFusedGruCellBackward.md)接口调用ThnnFusedGruCellGrad算子 |
     | GE图模式 | - | 通过[算子IR](op_graph/thnn_fused_gru_cell_grad_proto.h)构图方式调用ThnnFusedGruCellGrad算子 |
+
+## 测试资产运行说明
+
+- ST（`tests/st/arch35/` 三套 CSV + `tests/assets/golden.py`）通过 TTK 执行时，golden 声明的 cross_check L2 判据需要 **third_party torch 腿在线**：远端 XPU 服务器（`--config` 指定）须提供 `torch` provider（TorchRefImpl 在远端执行 `aten::_thnn_fused_gru_cell_backward`）。无三方服务时用例将报 `GOLDEN_FAILURE (third_party unavailable)`——属运行前置条件不满足，非算子/用例缺陷；两方轮（mix_tolerance）不受此影响。

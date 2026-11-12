@@ -42,6 +42,10 @@ bias 归约完成后一次性收窄。
 
 判读：三 dtype 均声明 cross_check 最严档 L2（mare/mere/rmse 比值 ≤ 2/1.2/1.2，
 NPU 与 third_party 各自对 golden 的误差比值判据，见 TTK resolve.py LEVEL_PRESETS）。
+
+口径差声明：gin 链的 ``(1 - n*n)`` 在本 golden 为 Mul+Sub **双舍入**，被测 kernel 为
+Mula FMA **单舍入**（对齐 nvcc 默认 FMA 收缩，±ulp/2，已有 cross_check L2 比值判据
+覆盖）——勿以本 golden 对 kernel 输出做 bitwise 断言；位级核对请用逐位参照实现。
 """
 
 import numpy as np
@@ -115,13 +119,21 @@ def _cast_back(t, dtype, torch_out):
 class TorchRefImpl:
     """third_party 类形式适配器：我方输入名 storage → aten 参数名 workspace。
 
-    bind_params 按名绑定（未知名响亮报 400），参数名必须用我方算子定义名；
-    **kwargs 吞掉框架注入的 input_formats 等伪属性。
+    bind_params 按名绑定（未知名响亮报 400）。aclnn 模式远端按 C header 名
+    （gradHy/storage/hasBias）绑定，kernel/GEIR 模式按 IR 名（grad_hy/storage/has_bias）
+    绑定——两套名都收，缺一报错；**kwargs 吞掉框架注入的 input_formats 等伪属性。
     """
 
-    def __call__(self, grad_hy, storage, has_bias=None, **kwargs):
+    def __call__(self, gradHy=None, storage=None, hasBias=None,
+                 grad_hy=None, has_bias=None, **kwargs):
+        grad = gradHy if gradHy is not None else grad_hy
+        bias = hasBias if hasBias is not None else has_bias
+        if grad is None or storage is None:
+            raise ValueError(
+                f"third_party 缺少输入: gradHy/grad_hy={grad} storage={storage}"
+            )
         return torch.ops.aten._thnn_fused_gru_cell_backward(
-            grad_hy, workspace=storage, has_bias=_as_bool(has_bias)
+            grad, workspace=storage, has_bias=_as_bool(bias)
         )
 
 
