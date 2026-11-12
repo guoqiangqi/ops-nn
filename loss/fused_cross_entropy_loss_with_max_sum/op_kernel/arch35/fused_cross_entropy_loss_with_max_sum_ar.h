@@ -107,7 +107,7 @@ private:
     template <typename S>
     __aicore__ inline void SoftmaxFlatLoop(__ubuf__ S* src, const LocalTensor<float>& maxUb,
                                            const LocalTensor<float>& invSumUb, const LocalTensor<float>& outUb,
-                                           int64_t aRows);
+                                           int64_t aRows, int64_t g);
     __aicore__ inline void ComputeSoftmaxFlat(const LocalTensor<T>& vocabUb, const LocalTensor<float>& maxUb,
                                               const LocalTensor<float>& invSumUb, const LocalTensor<float>& outUb,
                                               int64_t aRows);
@@ -136,13 +136,13 @@ private:
     GlobalTensor<float> softmaxGm_;
     GlobalTensor<float> lossGm_;
 
-    // 完整路径buffer
+    // 完整路径buffer（小V快路四标量队列按深度2做跨tile预取流水；大V通路单缓冲，num=1在[1,bufNum]内合法）
     TQue<QuePosition::VECIN, 2> vocabQue_;
     TQue<QuePosition::VECOUT, 2> softmaxQue_;
-    TQue<QuePosition::VECIN, 1> logitsMaxQue_;
-    TQue<QuePosition::VECIN, 1> sumExpScalarQue_;
-    TQue<QuePosition::VECIN, 1> predictedScalarQue_;
-    TQue<QuePosition::VECOUT, 1> lossScalarQue_;
+    TQue<QuePosition::VECIN, 2> logitsMaxQue_;
+    TQue<QuePosition::VECIN, 2> sumExpScalarQue_;
+    TQue<QuePosition::VECIN, 2> predictedScalarQue_;
+    TQue<QuePosition::VECOUT, 2> lossScalarQue_;
     TBuf<> invSumBuf_;
     // 小V快路buffer：vocab的fp32平坦副本（Gather索引在寄存器内经Arange/Cast/Div构建）
     TBuf<> vocabFp32Buf_;
@@ -186,17 +186,20 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Init
         smallV_ = tl_->vLen > 0 && tl_->vLen <= FUSED_CE_MAX_SUM_SMALL_V_MAX;
         if (smallV_) {
             // tile按VL对齐预留，保证尾块向量访存的越界读/零写在已分配区内；
+            // vocab源缓冲额外多留一个VL：V>1时G*v<VL（如V=3组步长48<64），末组满载
+            // 向量读会越过tileElems，padding把这次越界读收敛在自有buffer内（掩码位不参与计算）。
+            // 该开销已含在host预算的DOUBLE_BUFFER_NUM*V_ALIGN*(dtypeSize+4B)余量中，不挤占aPerLoop；
             // max/sum/pred/loss四个行向量队列深2，支撑跨tile预取流水
             int64_t tileElems = ops::CeilDiv(tl_->aPerLoop * tl_->vLen, static_cast<int64_t>(VL_FP32)) * VL_FP32;
             int64_t rowPad = ops::CeilDiv(tl_->aPerLoop, static_cast<int64_t>(VL_FP32)) * VL_FP32;
-            pipe_->InitBuffer(vocabQue_, 2, tileElems * sizeof(T));
+            pipe_->InitBuffer(vocabQue_, 2, (tileElems + VL_FP32) * sizeof(T));
             pipe_->InitBuffer(softmaxQue_, 2, tileElems * sizeof(float));
             pipe_->InitBuffer(logitsMaxQue_, 2, rowPad * sizeof(float));
             pipe_->InitBuffer(sumExpScalarQue_, 2, rowPad * sizeof(float));
             pipe_->InitBuffer(predictedScalarQue_, 2, rowPad * sizeof(float));
             pipe_->InitBuffer(lossScalarQue_, 2, rowPad * sizeof(float));
             pipe_->InitBuffer(invSumBuf_, rowPad * sizeof(float));
-            pipe_->InitBuffer(vocabFp32Buf_, tileElems * sizeof(float));
+            pipe_->InitBuffer(vocabFp32Buf_, (tileElems + VL_FP32) * sizeof(float));
         } else {
             pipe_->InitBuffer(vocabQue_, 2, A_PER_LOOP * tl_->vPerLoop * sizeof(T));
             pipe_->InitBuffer(softmaxQue_, 2, A_PER_LOOP * tl_->vPerLoop * sizeof(float));
@@ -528,13 +531,14 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
         AscendC::Reg::RegTensor<float> sumReg, predReg, logReg, oneReg, invReg;
         AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         uint32_t offset = 0;
+        // oneReg为常量1向量，与循环无关，外提避免每轮重复广播
+        AscendC::Reg::Duplicate(oneReg, 1.0f, fullMask);
         for (uint16_t i = 0; i < fullLoops; i++) {
             AscendC::Reg::DataCopy(sumReg, sumAddr + offset);
             AscendC::Reg::DataCopy(predReg, predAddr + offset);
             AscendC::Reg::Log<float, &castLogFt32False>(logReg, sumReg, fullMask);
             AscendC::Reg::Sub(logReg, logReg, predReg, fullMask);
             AscendC::Reg::DataCopy(lossAddr + offset, logReg, fullMask);
-            AscendC::Reg::Duplicate(oneReg, 1.0f, fullMask);
             AscendC::Reg::Div<float, &castDivIntrinsic>(invReg, oneReg, sumReg, fullMask);
             AscendC::Reg::DataCopy(invAddr + offset, invReg, fullMask);
             offset += VL_FP32;
@@ -547,7 +551,6 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
             AscendC::Reg::Log<float, &castLogFt32False>(logReg, sumReg, tailMask);
             AscendC::Reg::Sub(logReg, logReg, predReg, tailMask);
             AscendC::Reg::DataCopy(lossAddr + offset, logReg, tailMask);
-            AscendC::Reg::Duplicate(oneReg, 1.0f, tailMask);
             AscendC::Reg::Div<float, &castDivIntrinsic>(invReg, oneReg, sumReg, tailMask);
             AscendC::Reg::DataCopy(invAddr + offset, invReg, tailMask);
         }
@@ -594,15 +597,15 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
         g--;
     }
     if constexpr (IsSameType<T, float>::value) {
-        SoftmaxFlatLoop<float>((__ubuf__ float*)vocabUb.GetPhyAddr(), maxUb, invSumUb, outUb, aRows);
+        SoftmaxFlatLoop<float>((__ubuf__ float*)vocabUb.GetPhyAddr(), maxUb, invSumUb, outUb, aRows, g);
     } else if ((g * v) % (UB_BLOCK_SIZE / sizeof(T)) == 0) {
         // b16组内偏移 r0*v*2B 满足32B对齐（V=5/7不满足）：加载时内联cast，
         // 省掉整tile预转fp32的一趟UB读写，数值与预转bit级一致（同一条Cast指令）
-        SoftmaxFlatLoop<T>((__ubuf__ T*)vocabUb.GetPhyAddr(), maxUb, invSumUb, outUb, aRows);
+        SoftmaxFlatLoop<T>((__ubuf__ T*)vocabUb.GetPhyAddr(), maxUb, invSumUb, outUb, aRows, g);
     } else {
         LocalTensor<float> vocabFp32Ub = vocabFp32Buf_.Get<float>();
         CastVocabToFp32(vocabUb, vocabFp32Ub, aRows * v);
-        SoftmaxFlatLoop<float>((__ubuf__ float*)vocabFp32Ub.GetPhyAddr(), maxUb, invSumUb, outUb, aRows);
+        SoftmaxFlatLoop<float>((__ubuf__ float*)vocabFp32Ub.GetPhyAddr(), maxUb, invSumUb, outUb, aRows, g);
     }
 }
 
@@ -610,18 +613,14 @@ template <typename T, bool fullPath>
 template <typename S>
 __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::SoftmaxFlatLoop(
     __ubuf__ S* src, const LocalTensor<float>& maxUb, const LocalTensor<float>& invSumUb,
-    const LocalTensor<float>& outUb, int64_t aRows)
+    const LocalTensor<float>& outUb, int64_t aRows, int64_t g)
 {
     __ubuf__ float* maxAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
     __ubuf__ float* invAddr = (__ubuf__ float*)invSumUb.GetPhyAddr();
     __ubuf__ float* outAddr = (__ubuf__ float*)outUb.GetPhyAddr();
     const int64_t v = tl_->vLen;
-    // 每组G行打包成G*v条lane：组内偏移r0*v*4B须保持32B对齐（G*v为8的倍数），
+    // g由调用方算好传入：每组G行打包成G*v条lane，组内偏移r0*v*4B须保持32B对齐（G*v为8的倍数），
     // 且G*v<=VL；G>=8保证maxAddr+r0（4B*r0）同样32B对齐
-    int64_t g = VL_FP32 / v;
-    while ((g * v) % (UB_BLOCK_SIZE / sizeof(float)) != 0) {
-        g--;
-    }
     uint16_t gU16 = static_cast<uint16_t>(g);
     uint16_t aRowsU16 = static_cast<uint16_t>(aRows);
     // VF内不写运行时if分支（见ComputeSoftmaxTile处注释）：V=1与V>1分两个独立的VEC域
