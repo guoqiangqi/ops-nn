@@ -410,6 +410,8 @@ protected:
         // A全载和B全载基础API当前只支持单边batch, 后续放开后不能再用batchC
         tilingData.batchDimAll = batchInfo_->batchC;
         tilingData.batchX3 = args_.batchX3;
+        // Reserved interface only: batched residency is not admitted yet.
+        tilingData.residentBatchStride = 0;
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
