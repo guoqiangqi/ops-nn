@@ -62,7 +62,16 @@ private:
     // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
+    uint64_t CalcSmallKernelCinResident() const;
+    uint64_t CalcSmallKernelB1Size() const;
+    uint64_t CalcSmallKernelBiasSize() const;
+    uint64_t CalcSmallKernelScaleBlockSize(uint32_t idx) const;
+    uint64_t CalcSmallKernelScaleSize() const;
     uint64_t CalcSmallKernelL1FixedSize() const;
+    // 复刻 kernel ComputeScalarTiling / Get*L1OffBytes 的 L1 落位，用于准入判定
+    uint64_t CalcSmallKernelBank0End(uint64_t a1Size) const;
+    uint64_t CalcSmallKernelPongEnd(uint64_t a1Size, uint32_t a1Pbuffer) const;
+    bool CheckSmallKernelL1Layout(uint64_t baseM, uint32_t a1Pbuffer) const;
     uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const;
     // B1 整 FZG 一次直搬（全载 Cin，blockCount=1）：校验单块 blockLen 上限。
     bool ValidateLoadB1Copy() const;
