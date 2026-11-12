@@ -53,6 +53,15 @@ class AclnnBatchNormElemt(FunctionApi):
             mean = mean.to(torch.float32)
             weight = weight.to(torch.float32)
             invstd = invstd.to(torch.float32)
-            
-            output= torch.nn.functional.batch_norm(input,mean,invstd,weight,bias,False,1,eps)
+
+            # 参考公式：y = (x - mean) * invstd * weight + bias（invstd 直接作为乘子，含负值符号；
+            # eps 为 Ascend 950 的兼容保留参数，不参与计算）。通道在 dim1（用例为
+            # NC/NCL/NCHW/NCDHW 标准格式），按 dim1 广播统计量；invstd 不能作为
+            # running_var 传入 batch_norm（旧写法对负 invstd 产生 NaN，且错误引入 eps）
+            view_shape = [1, -1] + [1] * (input.dim() - 2)
+            m = mean.view(view_shape)
+            s = invstd.view(view_shape)
+            w = weight.view(view_shape)
+            b = bias.view(view_shape)
+            output = (input - m) * s * w + b
             return output.to(oritype)
