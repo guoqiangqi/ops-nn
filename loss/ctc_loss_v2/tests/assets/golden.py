@@ -62,11 +62,11 @@ __golden__ = {"kernel": {"ctc_loss_v2": "ctc_loss_v2_golden"}}
 _NEG_INF = float("-inf")
 
 
-def _to_float32(arr):
+def _to_reference_dtype(arr):
     """Low precision floats (fp16/bf16) are upcast to float32 for the reference."""
     a = np.asarray(arr)
     if a.dtype in (np.float32, np.float64):
-        return a.astype(np.float32, copy=False)
+        return a
     return a.astype(np.float32)
 
 
@@ -74,15 +74,23 @@ def _int_list(arr):
     return [int(v) for v in np.asarray(arr).reshape(-1).tolist()]
 
 
-def _declared_log_alpha_tail(kwargs, fallback):
-    """Tail width declared for output 1, or `fallback` when unavailable."""
+def _declared_log_alpha_tail(kwargs, reference_shape):
+    """Validate the declared layout without cropping reachable reference states."""
+    fallback = reference_shape[-1]
     shapes = kwargs.get("output_ori_shapes") or kwargs.get("output_shapes")
     if not shapes or len(shapes) < 2:
         return fallback
     declared = shapes[1]
-    if declared is None or len(declared) < 3:
+    if declared is None:
         return fallback
+    if len(declared) != 3 or any(
+        dim >= 0 and dim != expected
+        for dim, expected in zip(declared[:2], reference_shape[:2])
+    ):
+        raise ValueError("log_alpha must have layout (batch, time, tail)")
     tail = int(declared[-1])
+    if 0 <= tail < fallback:
+        raise ValueError("log_alpha tail cannot omit reachable reference states")
     return tail if tail > 0 else fallback
 
 
@@ -98,8 +106,6 @@ def _mask_unreachable(log_alpha, input_lengths, target_lengths, tail):
         widened = np.full((batch, time_steps, tail), _NEG_INF, dtype=log_alpha.dtype)
         widened[:, :, :ref_tail] = log_alpha
         log_alpha = widened
-    elif tail < ref_tail:
-        log_alpha = log_alpha[:, :, :tail].copy()
     else:
         log_alpha = log_alpha.copy()
 
@@ -158,7 +164,7 @@ def ctc_loss_v2_golden(
     target_lengths_l = _int_list(target_lengths)
 
     neg_log_likelihood, log_alpha = torch.ops.aten._ctc_loss(
-        torch.from_numpy(_to_float32(log_probs)),
+        torch.from_numpy(_to_reference_dtype(log_probs)),
         torch.from_numpy(np.asarray(targets).astype(np.int64, copy=False)),
         input_lengths_l,
         target_lengths_l,
@@ -167,7 +173,7 @@ def ctc_loss_v2_golden(
     )
 
     log_alpha_np = log_alpha.numpy()
-    tail = _declared_log_alpha_tail(kwargs, log_alpha_np.shape[-1])
+    tail = _declared_log_alpha_tail(kwargs, log_alpha_np.shape)
     log_alpha_np = _mask_unreachable(
         log_alpha_np, input_lengths_l, target_lengths_l, tail
     )

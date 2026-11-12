@@ -41,7 +41,7 @@ def l1_loss_grad_golden(grads, predict, label, *, reduction="mean", **kwargs):
     sign = np.where(predict > label, 1.0, 0.0)
     sign = np.where(predict < label, -1.0, sign)
     label_shape = label.shape
-    n = functools.reduce(lambda x, y: x * y, label_shape)
+    n = functools.reduce(lambda x, y: x * y, label_shape, 1)
     if reduction == "mean":
         grads = np.divide(grads, n)
     return np.multiply(sign, grads).astype(input_dtype, copy=False)

@@ -79,16 +79,19 @@ def torch_l1_loss_golden(
 
     The parameter list mirrors the full torch signature positionally, because the
     E2E flow fills every parameter (inputs and attributes alike) by position.
-    Inputs arrive as torch.Tensor already on the device; the reference is computed
-    on CPU in float32 and cast back to the input dtype.
+    Compute on CPU in float64 even when the runner supplies native-precision
+    tensors, then cast only the result back to the input dtype.
     """
     import torch
 
     out_dtype = input.dtype
     result = torch.nn.functional.l1_loss(
-        input.detach().float().cpu(),
-        target.detach().float().cpu(),
+        input.detach().cpu().double(),
+        target.detach().cpu().double(),
+        size_average=size_average,
+        reduce=reduce,
         reduction=reduction,
+        weight=weight.detach().cpu().double() if weight is not None else None,
     )
     return [result.to(out_dtype)]
 

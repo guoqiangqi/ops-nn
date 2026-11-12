@@ -24,27 +24,23 @@ Four outputs, in order: ``loss``, ``log_prob``, ``zloss``, ``lse_for_zloss``.
 
 ``zloss`` / ``lse_for_zloss``
 ----------------------------
-Both are declared REQUIRED in the OpDef but no implementation writes them:
+The kernel/GEIR contract in ``op_graph/cross_entropy_loss_proto.h`` makes
+zloss conditional on ``return_zloss`` and declares its shape (N,), including
+an all-zero output when the scale is zero. The documented formula is
+``scale * logsumexp(input, dim=1)**2``. ``lse_for_zloss`` is (N,) and is
+inactive only when the scale is zero (``docs/aclnnCrossEntropyLoss.md``).
+The reference returns None only for these inactive slots, never because a
+kernel forgot to write an active output. The arch35 implementation currently
+does not write either auxiliary output. README explicitly marks zloss as
+unsupported, whereas the proto describes conditional outputs and infershape
+reserves (1,) placeholders. Non-default probes expose this contract conflict;
+they are not evidence of failed precision within the documented support range.
 
-* ``op_host/cross_entropy_loss_infershape.cpp`` only touches
-  ``OUTPUT_LOSS_IDX`` (0) and ``OUTPUT_LOGPROB_IDX`` (1) -- neither
-  ``InferShapeForCrossEntropyLoss`` nor ``InferDataTypeForCrossEntropyLoss``
-  assigns a shape or a dtype to outputs 2 and 3.
-* in ``op_kernel/arch35/`` the names ``zloss`` / ``lseForZloss`` appear only in
-  the kernel entry signatures (``cross_entropy_loss_full_load.h``,
-  ``cross_entropy_loss_ar_big_c.h``, ``cross_entropy_loss_empty.h``); no
-  GlobalTensor is bound to them and nothing is ever copied back.
-
-Because there is no device-side value to compare against, this spec returns
-``None`` for those two outputs, which the consumer records as ``SUPPRESSED``
-while keeping the output count aligned. Returning fewer outputs instead would
-let the comparison silently skip them; fabricating a value, or adopting the
-uninitialised buffer content, would both be invalid references.
-
-The existing kernel test set is consistent with that reading: in
-``tests/st/arch35/ttk_kernel_cross_entropy_loss.csv`` all 80 cases leave
-``return_zloss`` absent or ``False`` and ``lse_square_scale_for_zloss`` absent
-or ``0.0``, i.e. the zloss feature is never exercised.
+ACLNN separately documents the zloss feature as unsupported. Its wrapper
+rejects non-default requests explicitly; that restriction is not applied to
+the kernel/GEIR reference, which preserves the proto's conditional outputs
+rather than silently suppressing them. The existing 80 kernel cases use the
+default False/0 configuration and therefore compare loss/log_prob only.
 
 ``loss`` shape
 --------------
@@ -67,13 +63,14 @@ __golden__ = {
 _REDUCTION_MAP = {"none": 0, "mean": 1, "sum": 2}
 
 
-def _to_torch_f32(tensor):
+def _to_torch_reference(tensor):
     import torch
 
     if tensor is None:
         return None
     if isinstance(tensor, torch.Tensor):
-        return tensor.detach().cpu().to(torch.float32)
+        dtype = torch.float64 if tensor.dtype == torch.float64 else torch.float32
+        return tensor.detach().cpu().to(dtype)
     arr = np.asarray(tensor)
     if arr.dtype not in (
         np.float16,
@@ -86,7 +83,8 @@ def _to_torch_f32(tensor):
         np.uint8,
     ):
         arr = arr.astype(np.float32)
-    return torch.from_numpy(arr).to(torch.float32)
+    dtype = torch.float64 if arr.dtype == np.float64 else torch.float32
+    return torch.from_numpy(arr).to(dtype)
 
 
 def _compute_loss_and_logprob(
@@ -95,15 +93,19 @@ def _compute_loss_and_logprob(
     import torch
     import torch.nn.functional as F
 
+    if weight_t is not None:
+        compute = torch.promote_types(logits_t.dtype, weight_t.dtype)
+        logits_t = logits_t.to(compute)
+        weight_t = weight_t.to(compute)
     N, C = logits_t.shape[0], logits_t.shape[1]
 
     if N == 0 or C == 0:
         if reduction == "none":
-            loss = torch.zeros((N,), dtype=torch.float32)
+            loss = logits_t.new_zeros((N,))
         elif reduction == "mean":
-            loss = torch.full((1,), float("nan"), dtype=torch.float32)
+            loss = logits_t.new_full((1,), float("nan"))
         else:
-            loss = torch.zeros((1,), dtype=torch.float32)
+            loss = logits_t.new_zeros((1,))
         log_prob = F.log_softmax(logits_t, dim=-1)
         return loss, log_prob
 
@@ -126,6 +128,20 @@ def _compute_loss_and_logprob(
     return loss, log_prob
 
 
+def _compute_zloss(logits, scale, return_zloss):
+    import torch
+
+    lse = torch.logsumexp(logits, dim=1) if scale != 0 else None
+    zloss = None
+    if return_zloss:
+        zloss = (
+            scale * lse.square()
+            if lse is not None
+            else logits.new_zeros((logits.shape[0],))
+        )
+    return zloss, lse
+
+
 def cross_entropy_loss_golden(
     input,
     target,
@@ -145,8 +161,8 @@ def cross_entropy_loss_golden(
 
     Computes the reference with torch.ops.aten.cross_entropy_loss (loss) and
     torch.nn.functional.log_softmax (log_prob) on CPU. Low precision inputs are
-    upcast to float32 before the reference call (the custom golden path is not
-    auto-promoted) and the results are cast back to the IR output dtype.
+    upcast to float32; float64 inputs, including TTK-promoted inputs, retain
+    their precision. Results retain the delivered input dtype.
 
     Args:
         input: logits, shape (N, C).
@@ -155,25 +171,22 @@ def cross_entropy_loss_golden(
         reduction: "none" | "mean" | "sum".
         ignore_index: target value to skip.
         label_smoothing: smoothing factor in [0, 1).
-        lse_square_scale_for_zloss: zloss coefficient (unused, see module docstring).
-        return_zloss: whether zloss is requested (unused, see module docstring).
+        lse_square_scale_for_zloss: coefficient of squared logsumexp.
+        return_zloss: whether the per-row zloss output is requested.
         **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
                   full_soc_version, short_soc_version, testcase_name
 
     Returns:
         [loss, log_prob, zloss, lse_for_zloss] following the IR output order.
-        zloss and lse_for_zloss are None (reported as SUPPRESSED) because no
-        implementation writes them; see the module docstring.
+        Inactive auxiliary outputs are None; see the module docstring.
     """
-    del lse_square_scale_for_zloss, return_zloss
-
     if isinstance(reduction, bytes):
         reduction = reduction.decode()
 
     out_dtype = np.asarray(input).dtype
 
-    logits_t = _to_torch_f32(input)
-    weight_t = _to_torch_f32(weight) if weight is not None else None
+    logits_t = _to_torch_reference(input)
+    weight_t = _to_torch_reference(weight) if weight is not None else None
 
     import torch
 
@@ -187,12 +200,10 @@ def cross_entropy_loss_golden(
         int(ignore_index),
         float(label_smoothing),
     )
-
+    zloss, lse = _compute_zloss(logits_t, lse_square_scale_for_zloss, return_zloss)
     return [
-        loss.numpy().astype(out_dtype, copy=False),
-        log_prob.numpy().astype(out_dtype, copy=False),
-        None,
-        None,
+        output.numpy().astype(out_dtype, copy=False) if output is not None else None
+        for output in (loss, log_prob, zloss, lse)
     ]
 
 
@@ -200,7 +211,46 @@ class CrossEntropyLossTestSpec:
     """CrossEntropyLoss test spec (kernel / GEIR flow, numpy in and out)."""
 
     golden = cross_entropy_loss_golden
-    third_party = {"torch": "torch.nn.functional.cross_entropy"}
+
+    class ThirdParty:
+        """Adapt the framework reference to all four kernel output slots."""
+
+        def __init__(
+            self,
+            reduction="mean",
+            ignore_index=-100,
+            label_smoothing=0.0,
+            lse_square_scale_for_zloss=0.0,
+            return_zloss=False,
+        ):
+            self.reduction = reduction
+            self.ignore_index = ignore_index
+            self.label_smoothing = label_smoothing
+            self.scale = lse_square_scale_for_zloss
+            self.return_zloss = return_zloss
+
+        def __call__(self, input, target, weight=None):
+            # Keep the caller's device. Only the reference compute dtype changes.
+            import torch
+
+            compute = torch.float64 if input.dtype == torch.float64 else torch.float32
+            loss, log_prob = _compute_loss_and_logprob(
+                input.to(compute),
+                target.to(torch.int64),
+                weight.to(compute) if weight is not None else None,
+                self.reduction,
+                self.ignore_index,
+                self.label_smoothing,
+            )
+            zloss, lse = _compute_zloss(
+                input.to(compute), self.scale, self.return_zloss
+            )
+            return [
+                output.to(input.dtype) if output is not None else None
+                for output in (loss, log_prob, zloss, lse)
+            ]
+
+    third_party = {"torch": ThirdParty}
 
 
 def aclnn_cross_entropy_loss_golden(
@@ -235,6 +285,8 @@ def aclnn_cross_entropy_loss_golden(
     """
     import torch
 
+    if return_zloss or lse_square_scale_for_zloss != 0:
+        raise NotImplementedError("CrossEntropyLoss zloss outputs are not supported")
     del loss_out, log_prob_out, zloss_out, lse_for_zloss_out
 
     if isinstance(reduction, bytes):
@@ -243,9 +295,9 @@ def aclnn_cross_entropy_loss_golden(
     is_torch_tensor = isinstance(input, torch.Tensor)
     out_dtype = input.dtype
 
-    logits_t = _to_torch_f32(input)
+    logits_t = _to_torch_reference(input)
     if weight is not None:
-        weight_t = _to_torch_f32(weight)
+        weight_t = _to_torch_reference(weight)
     else:
         weight_t = None
     if isinstance(target, torch.Tensor):

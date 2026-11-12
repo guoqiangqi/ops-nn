@@ -75,9 +75,9 @@ def kl_div_loss_grad_golden(
     res = grad * target
     res = -1 * res
     Element_total = input_.size
-    batch_size = input_.shape[0]
 
     if reduction == "batchmean":
+        batch_size = input_.shape[0] if input_.ndim else 1
         res = res / batch_size
     elif reduction == "mean":
         res = res / Element_total

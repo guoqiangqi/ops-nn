@@ -33,18 +33,21 @@ def aclnn_binary_cross_entropy_golden(
     import torch.nn.functional as F
 
     red = _REDUCTION_INT_TO_STR.get(int(reduction), "mean")
-    self_f = self_t.to(torch.float32)
-    target_f = target_t.to(torch.float32)
-    weight_f = weight_t.to(torch.float32) if weight_t is not None else None
+    # Keep the reference independent of FP32 reduction overflow on the device.
+    self_f = self_t.detach().to(device="cpu", dtype=torch.float64)
+    target_f = target_t.detach().to(device="cpu", dtype=torch.float64)
+    weight_f = (
+        weight_t.detach().to(device="cpu", dtype=torch.float64)
+        if weight_t is not None
+        else None
+    )
     if weight_f is not None:
         result = F.binary_cross_entropy(
             self_f, target_f, weight=weight_f, reduction=red
         )
     else:
         result = F.binary_cross_entropy(self_f, target_f, reduction=red)
-    if out_t is not None and hasattr(out_t, "dtype"):
-        result = result.to(out_t.dtype)
-    return result
+    return result.to(out_t.dtype if out_t is not None else self_t.dtype)
 
 
 class Constant:
@@ -126,7 +129,7 @@ class AclnnBinaryCrossEntropyTestSpec:
     golden = aclnn_binary_cross_entropy_golden
 
 
-def _e2e_bce_clamp_inputs(input, target, weight=None, *rest, **kwargs):
+def _e2e_bce_clamp_inputs(input, target, *rest, **kwargs):
     """Constrain E2E inputs to the operator's legal domain.
 
     binary_cross_entropy requires input and target in [0, 1]; the framework's
@@ -139,11 +142,10 @@ def _e2e_bce_clamp_inputs(input, target, weight=None, *rest, **kwargs):
     """
     input.copy_(input.abs().clamp(0.01, 0.99))
     target.copy_(target.abs().clamp(0.0, 1.0))
+    weight = rest[0] if rest else kwargs.get("weight")
     if weight is not None and hasattr(weight, "copy_"):
         weight.copy_(weight.abs().clamp(0.1, 2.0))
-    if weight is None:
-        return (input, target, *rest)
-    return (input, target, weight, *rest)
+    return (input, target, *rest)
 
 
 def torch_binary_cross_entropy_golden(
@@ -159,17 +161,19 @@ def torch_binary_cross_entropy_golden(
 
     The parameter list mirrors the full torch signature positionally, because the
     E2E flow fills every parameter (inputs and attributes alike) by position.
-    Inputs arrive as torch.Tensor already on the device; the reference is computed
-    on CPU in float32 and cast back to the input dtype.
+    Compute on CPU in float64 even when the runner supplies native-precision
+    tensors, then cast only the result back to the input dtype.
     """
     import torch
 
     out_dtype = input.dtype
-    weight_cpu = weight.detach().float().cpu() if weight is not None else None
+    weight_cpu = weight.detach().cpu().double() if weight is not None else None
     result = torch.nn.functional.binary_cross_entropy(
-        input.detach().float().cpu(),
-        target.detach().float().cpu(),
+        input.detach().cpu().double(),
+        target.detach().cpu().double(),
         weight=weight_cpu,
+        size_average=size_average,
+        reduce=reduce,
         reduction=reduction,
     )
     return [result.to(out_dtype)]

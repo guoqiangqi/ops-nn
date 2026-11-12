@@ -23,33 +23,24 @@ Two outputs, in order: ``y``, ``total_weight``.
 
 ``total_weight`` and ``reduction="none"``
 -----------------------------------------
-``docs/aclnnNLLLoss.md`` states that ``totalWeightOut`` "在reduction为非0(非none)
-下输出值有效" -- the value is only contractually defined for ``mean``/``sum``.
-This spec therefore suppresses that output for *every* ``reduction="none"`` case,
-so the test judgement never asserts behaviour the public contract leaves open.
-
-That matches the device code for 2-D/4-D input, where the kernel does not write
-``total_weight`` at all: ``op_kernel/arch35/nll_loss_simt.h`` declares
-``SimtComputeNLLLoss2dNone(blockId_, xDimN_, blockNums_, targetGm_,
-ignoreIndex_, yGm_, isWeightPresent_, weightGm_, xGm_, xDimC_)`` -- no
-``totalWeight_`` parameter -- and the 4-D none path (``DealingRedutionNoneFor4d``)
-likewise never writes it.
-
-The 1-D path is suppressed by contract, not because a defect is hidden: it does
-write a value (``nll_loss_simt.h:78``/``:86``: ``= 0`` when the target is
-ignored, else ``= weight[target]``), and that value was verified to match the
-reference on all three 1-D ``none`` cases before this exemption was widened.
-``mean``/``sum`` keep comparing ``total_weight`` on every rank, so the device
-write path stays covered.
-
-Suppression is expressed by returning ``None`` for that output, which the
-consumer records as ``SUPPRESSED`` while keeping the output count aligned.
-Returning fewer outputs instead would let the comparison silently skip the
-output; fabricating a value, or adopting the uninitialised buffer content, would
-both be invalid references.
+``docs/aclnnNLLLoss.md`` and ``docs/aclnnNLLLoss2d.md`` both exempt
+``totalWeightOut`` for ACLNN reduction=none. Their wrappers explicitly skip
+copying that output in this mode, including the 1-D ACLNN path.
+That is not a kernel/GEIR exemption: ``op_graph/nll_loss_proto.h`` declares
+``total_weight`` without this restriction, but does not define its none value.
+This spec retains both ATen outputs as an explicit reference choice: ATen
+returns the selected weight for 1-D none, but zero for 2-D/4-D none. Public
+PyTorch NLLLoss returns only loss; its compatibility statement alone cannot
+establish that zero is the kernel contract. README also gives a weight-sum
+formula without qualifying none. These documents need clarification.
+The arch35 2-D/4-D none implementation leaves this output unwritten. Keep that
+mismatch visible as a contract discrepancy, not a proven kernel bug or an
+automatic SUPPRESSED output based on the ACLNN exemption.
+The separately registered Torch E2E API returns only loss by its own contract.
 """
 
 import numpy as np
+from torch.nn import NLLLoss
 
 __spec__ = {
     "nll_loss": "NllLossTestSpec",
@@ -69,7 +60,7 @@ def _needs_upcast(dtype):
 
 
 def nll_loss_golden(
-    x, target, weight, *, ignore_index=-100, reduction="mean", **kwargs
+    x, target, weight=None, *, ignore_index=-100, reduction="mean", **kwargs
 ):
     """
     Golden function for nll_loss.
@@ -78,8 +69,9 @@ def nll_loss_golden(
 
     Computes the reference with torch.ops.aten.nll_loss_forward on CPU for every
     input rank, so the 1-D and 2-D/4-D branches cannot drift apart. Low precision
-    inputs are upcast to float32 before the reference call (the custom golden path
-    is not auto-promoted) and the results are cast back to the IR output dtype.
+    inputs are upcast to float32 before the reference call if the caller has not
+    already promoted them. Higher input precision is preserved; results retain
+    the supplied input dtype until the runner converts to the device output dtype.
 
     Args:
         x: logits, shape (C,) for 1-D or (N, C) / (N, C, H, W).
@@ -91,19 +83,18 @@ def nll_loss_golden(
                   full_soc_version, short_soc_version, testcase_name
 
     Returns:
-        [y, total_weight] following the IR output order. total_weight is None
-        (reported as SUPPRESSED) whenever reduction="none", the case for which
-        docs/aclnnNLLLoss.md declares the output value invalid; see the module
-        docstring.
+        [y, total_weight] following the IR output order; neither is suppressed.
     """
     import torch
 
     out_dtype = x.dtype
     x_f = x.astype(np.float32) if _needs_upcast(x.dtype) else x
-    weight_f = weight.astype(np.float32) if _needs_upcast(weight.dtype) else weight
 
     x_t = torch.from_numpy(np.ascontiguousarray(x_f))
-    weight_t = torch.from_numpy(np.ascontiguousarray(weight_f))
+    weight_t = None
+    if weight is not None:
+        weight_f = weight.astype(np.float32) if _needs_upcast(weight.dtype) else weight
+        weight_t = torch.from_numpy(np.ascontiguousarray(weight_f))
     target_t = torch.from_numpy(np.ascontiguousarray(target).astype(np.int64))
 
     is_1d = x_t.dim() == 1
@@ -113,17 +104,22 @@ def nll_loss_golden(
 
     reduction_int = _REDUCTION_TO_INT.get(reduction, 1)
 
-    y_t, total_weight_t = torch.ops.aten.nll_loss_forward(
-        x_t, target_t, weight_t, reduction_int, ignore_index
+    forward = (
+        torch.ops.aten.nll_loss2d_forward
+        if x_t.dim() == 4
+        else torch.ops.aten.nll_loss_forward
     )
+    y_t, total_weight_t = forward(x_t, target_t, weight_t, reduction_int, ignore_index)
 
     y = y_t.numpy().astype(out_dtype, copy=False)
 
-    # reduction="none": total_weight is documented as invalid, so do not judge it.
-    if reduction_int == _REDUCTION_TO_INT["none"]:
-        return [y, None]
-
-    total_weight = np.asarray(total_weight_t.numpy()).reshape(-1)
+    total_weight = np.asarray(total_weight_t.numpy()).reshape(1)
+    shapes = kwargs.get("output_ori_shapes") or kwargs.get("output_shapes")
+    if shapes:
+        y = y.reshape(shapes[0])
+        total_weight = total_weight.reshape(shapes[1])
+    elif y.ndim == 0:
+        y = y.reshape(1)
     return [y, total_weight.astype(out_dtype, copy=False)]
 
 
@@ -143,8 +139,14 @@ def _e2e_nll_clamp_target(input, target, *rest, **kwargs):
     value; the inputs are also returned so the hook satisfies the kernel-flow
     contract, where the returned sequence replaces the generated inputs.
     """
-    num_classes = input.shape[-1] if input.dim() > 1 else input.shape[0]
-    target.copy_(target.abs() % num_classes)
+    import torch
+
+    num_classes = input.shape[1] if input.dim() > 1 else input.shape[0]
+    # rest follows F.nll_loss: weight, size_average, ignore_index, ...
+    ignore_index = rest[2] if len(rest) > 2 else kwargs.get("ignore_index", -100)
+    target.copy_(
+        torch.where(target == ignore_index, target, target.remainder(num_classes))
+    )
     return (input, target, *rest)
 
 
@@ -164,16 +166,20 @@ def torch_nll_loss_golden(
     E2E flow fills every parameter (inputs and attributes alike) by position.
     Note the framework API returns only the loss, whereas the operator itself has
     two outputs; this spec covers the framework entry's single return value.
+    Compute on CPU in float64 so large weights do not overflow the reference's
+    intermediate sums when their weighted mean is finite.
     """
     import torch
 
     out_dtype = input.dtype
-    weight_cpu = weight.detach().float().cpu() if weight is not None else None
+    weight_cpu = weight.detach().cpu().double() if weight is not None else None
     result = torch.nn.functional.nll_loss(
-        input.detach().float().cpu(),
+        input.detach().cpu().double(),
         target.detach().to(torch.int64).cpu(),
         weight=weight_cpu,
+        size_average=size_average,
         ignore_index=ignore_index,
+        reduce=reduce,
         reduction=reduction,
     )
     return [result.to(out_dtype)]
@@ -188,3 +194,6 @@ class TorchNllLossTestSpec:
 
     golden = torch_nll_loss_golden
     customize_inputs = _e2e_nll_clamp_target
+    # NLLLoss calls the same functional API, but keeps ignore_index/reduction as
+    # module attributes rather than symbolic scalar inputs to the dynamic graph.
+    torch_graph = NLLLoss

@@ -47,17 +47,18 @@ def aclnn_mse_loss_golden(self_t, target_t, reduction, out_t=None, **kwargs):
     import torch
 
     red = _REDUCTION_INT_TO_STR.get(int(reduction), "mean")
-    diff = self_t - target_t
+    # Preserve TTK's delivered reference precision; never mimic DUT overflow.
+    compute = torch.promote_types(self_t.dtype, target_t.dtype)
+    if compute in (torch.float16, torch.bfloat16):
+        compute = torch.float32
+    diff = self_t.to(compute) - target_t.to(compute)
     sqr = diff * diff
     if red == "sum":
-        result = sqr.to(torch.float32).sum()
+        result = sqr.sum()
     elif red == "mean":
-        result = sqr.to(torch.float32).sum() / sqr.numel()
+        result = sqr.mean()
     else:
         result = sqr
-    # Ascend ReduceSumOp produces nan when input contains inf (overflow in sqr)
-    if red in ("sum", "mean") and torch.isinf(sqr.to(torch.float32)).any():
-        result = torch.tensor(float("nan"), dtype=torch.float32)
     if out_t is not None and hasattr(out_t, "dtype"):
         result = result.to(out_t.dtype)
     return result
@@ -76,11 +77,9 @@ def aclnn_mse_loss_out_golden(
     red = _red_str(reduction)
     diff = self_t - target_t
     sqr = diff * diff
-    if sqr.numel() == 0:
-        # 空张量: NPU 空路径实测输出全 1.0, 不走归约
-        shape = sqr.shape[1:] if red in ("sum", "mean") else sqr.shape
-        result = torch.ones(shape, dtype=diff.dtype, device=diff.device)
-    elif red == "sum":
+    # 按公式归约：空的 0 轴 sum 为 0、mean 为 NaN；其他轴为空时输出仍为空。
+    # API 的空路径不写 out；测试框架的预填值不是数学参考或输出豁免契约。
+    if red == "sum":
         result = sqr.sum(dim=0)
     elif red == "mean":
         result = sqr.sum(dim=0) / sqr.shape[0]
@@ -125,17 +124,14 @@ def _third_party_mse_out(self_t, target_t, reduction, out_t=None):
     """三方腿：torch 原生接口、原生 dtype，不自行抬 fp32。
     与 NPU 链路（MSELossV2→ReduceMean/Sum→Cast，中间均落输入 dtype）逐算子
     同构；抬 fp32 跳过中间舍入会让三方误差虚低、cross_check 三比值误判 NPU。
-    空张量输出全 1.0（与 NPU 实测对齐）。"""
+    空张量同样按框架语义归约，不复制设备空路径保留的输出初值。"""
     red = _red_str(reduction)
     # F.mse_loss 要求同 dtype：混合输入按 result_type 对齐 NPU PromoteType
     work = torch.result_type(self_t, target_t)
     d = torch.nn.functional.mse_loss(
         self_t.to(work), target_t.to(work), reduction="none"
     )
-    if d.numel() == 0:
-        shape = d.shape[1:] if red in ("sum", "mean") else d.shape
-        out = torch.ones(shape, dtype=d.dtype, device=d.device)
-    elif red == "mean":
+    if red == "mean":
         out = d.mean(dim=0)
     elif red == "sum":
         out = d.sum(dim=0)
@@ -222,9 +218,7 @@ def mse_loss_golden(input0, input1, *, reduction="mean", **kwargs):
 
     axis_d = tuple(range(res_sqr.ndim))
     if reduction == "mean":
-        reduce_elts = float(res_sqr.size)
-        y = np.sum(res_sqr, axis=axis_d, keepdims=False)
-        y = np.multiply(y, reduce_elts ** (-1))
+        y = np.mean(res_sqr, axis=axis_d, keepdims=False)
     elif reduction == "sum":
         y = np.sum(res_sqr, axis=axis_d, keepdims=False)
     else:
@@ -246,16 +240,19 @@ def torch_mse_loss_golden(
 
     The parameter list mirrors the full torch signature positionally, because the
     E2E flow fills every parameter (inputs and attributes alike) by position.
-    Inputs arrive as torch.Tensor already on the device; the reference is computed
-    on CPU in float32 and cast back to the input dtype.
+    Compute on CPU in float64 even when the runner supplies native-precision
+    tensors, then cast only the result back to the input dtype.
     """
     import torch
 
     out_dtype = input.dtype
     result = torch.nn.functional.mse_loss(
-        input.detach().float().cpu(),
-        target.detach().float().cpu(),
+        input.detach().cpu().double(),
+        target.detach().cpu().double(),
+        size_average=size_average,
+        reduce=reduce,
         reduction=reduction,
+        weight=weight.detach().cpu().double() if weight is not None else None,
     )
     return [result.to(out_dtype)]
 
@@ -276,8 +273,10 @@ class AclnnMseLossTestSpec:
 class TorchMseLossTestSpec:
     """MseLoss test spec (e2e flow).
 
-    Registered because the E2E run was verified to dispatch to this operator:
-    the eager profile reports kernel ``aclnnMseLoss_MseLossV1_MseLoss``.
+    Dispatch depends on the framework/CANN version and execution mode. With
+    Torch 2.10/CANN 9.3, eager reaches MSELossV2, while GE graphs reach MseLoss.
+    Profile each mode before counting it as coverage of the target kernel;
+    framework numerical agreement alone does not establish that coverage.
     """
 
     golden = torch_mse_loss_golden
