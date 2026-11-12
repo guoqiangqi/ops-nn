@@ -75,10 +75,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Length range of `x`: [1, 24000].
-- Upper limit of `data_seq_length / x_length`: 256.
-- `x` and `data_seq` do not support dynamic shapes (unknown dim -1 / unknown rank -2 will be rejected).
-- When `level_index` is an unknown dim (-1) or an unknown rank (-2), the length check is skipped.
+- Length range of `x`: [1, 24000] for arch35 family (Ascend950/350/960dt/960pr), [1, 400] for other architectures.
+- Upper limit of `data_seq_length / x_length`: 256 for arch35 family, 100 for other architectures.
+- `x`, `data_seq` and `level_index` do not support dynamic shapes (unknown dim -1 / unknown rank -2 will be rejected).
 
 ## Invocation Description
 
