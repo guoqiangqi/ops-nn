@@ -93,7 +93,7 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     // (baseM == baseN == mL1 == nL1 == baseBlock), consumed as a single
     // `block` param by the block / scheduler layers.
     const uint32_t block = tilingData.baseBlock;
-    const bool splitM = FILL_MODE == Blaze::Gemm::SYRK_FILL_MODE_UP;
+    const bool splitM = FILL_MODE != Blaze::Gemm::SYRK_FILL_MODE_FULL;
 
     KernelParams params = {
         {tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
