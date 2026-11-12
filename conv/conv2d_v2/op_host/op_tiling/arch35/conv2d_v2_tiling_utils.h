@@ -121,7 +121,7 @@ constexpr static uint8_t TAIL_REGION0 = 0;
 constexpr static uint8_t TAIL_REGION1 = 1;
 constexpr static uint8_t TAIL_REGION2 = 2;
 constexpr static uint8_t MAX_DEPTH_RECURSION = 100;
- 
+
 struct tailRegion {
     uint64_t standardBatch = 0;
     uint64_t oriM = 0;

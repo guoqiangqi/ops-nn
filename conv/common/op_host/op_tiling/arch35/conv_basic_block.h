@@ -100,7 +100,7 @@ private:
         uint64_t total = 0;
     };
 
-    void ExecuteMemoryBoundFWDimDecision(const std::vector<FWDimCandidate>& candidates);
+    void ExecuteMemoryBoundFWDimDecision(const std::vector<FWDimCandidate>& fwCandidates);
     bool EvalFWDimCandidate(const std::pair<uint32_t, uint32_t>& candidate,
                             const std::tuple<uint32_t, uint32_t, uint32_t, uint32_t, uint64_t>& oriInfo,
                             std::vector<FWDimCandidate>& evaluated);
