@@ -94,7 +94,7 @@
 - x 仅支持 FLOAT、FLOAT16、BFLOAT16；attenMaskOptional（非空时）、relativePosBias、out 的 dtype 必须与 x 一致。
 - scaleValue 必须为有限值（float32 可表示的有限范围），NaN/±Inf 报错；innerPrecisionMode 仅支持 0。
 - x 为 4 维 (B*W, N, S1, S2) 且提供 attenMaskOptional 时，按 mask 的 W 轴对 D=B*W 做整除分解（要求 D%W==0）；B>1 时该合并轴分解规则由本约束定义。
-- 空 tensor（B/W/N/S1/S2 任一维为 0，典型 S1=0 或 S2=0）属非法输入：host tiling 的 0 维校验直接拒绝（kernel 不可达），aclnn 返回非 0 错误。
+- 空 tensor 不支持，调用方不应依赖其行为：若输出张量为 0 元素，ACLNN 框架会在 tiling 前短路并直接返回成功，不执行 kernel，也不校验输出与 x 的形状/元素数是否一致；若 attenMaskOptional 或 relativePosBias 为 0 元素而输出非空，host tiling 的 0 维校验返回 ACLNN_ERR_INNER_TILING_ERROR(561002)。
 - 设备侧 UB 必须能容纳文档“minComputeSize”给出的下界。
 - 动态 Shape/动态 Rank：OpDef 开启 DynamicShapeSupportFlag/DynamicRankSupportFlag，但公开文档未承诺 -1/-2 描述符的具体语义；未知维输入由 tiling 按实际运行期 shape 处理，无法确定时拒绝。
 - 错误码约定：ACLNN 入口的数据类型/格式/shape 非法返回 ACLNN_ERR_PARAM_INVALID(161002)，tiling 越界返回 ACLNN_ERR_INNER_TILING_ERROR(561002)，必选指针为空返回 ACLNN_ERR_PARAM_NULLPTR(161001)；Kernel/GEIR 入口沿用框架属性校验错误，无独立错误码契约。

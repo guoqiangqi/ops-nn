@@ -189,7 +189,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>The shape of an input or output parameter does not match, is not within the supported dimension range, or exceeds the tiling/UB limit (for example, out-of-range ranks or sizes). Empty tensors are rejected during host tiling (kernel: OPTILING_FAILURE; aclnn: non-zero status).</td>
+      <td>The shape of an input or output parameter does not match, is not within the supported dimension range, or exceeds the tiling/UB limit (for example, out-of-range ranks or sizes). For empty tensors: empty inputs (attenMaskOptional/relativePosBias) are rejected during host tiling with 561002; when the output is empty, the framework short-circuits and returns success (see "Empty tensor constraint").</td>
     </tr>
   </tbody></table>
 
@@ -256,7 +256,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   - out must be a contiguous tensor; no output write-back path for non-contiguous strides is implemented.
 
 - Empty tensor constraint:
-  - Empty tensors (any of B/W/N/S1/S2 is 0, typically S1=0 or S2=0) are invalid inputs: the host tiling zero-dimension check rejects them directly (the kernel is unreachable), and the aclnn interface returns a non-zero error.
+  - Empty tensors are not supported; callers must not rely on their behavior. If the output tensor has 0 elements, the ACLNN framework short-circuits before tiling and returns success without launching the kernel, and does not validate that the output shape/element count matches x. If attenMaskOptional or relativePosBias has 0 elements while the output is non-empty, the host tiling zero-dimension check returns ACLNN_ERR_INNER_TILING_ERROR(561002).
 
 - Dynamic shape/rank:
   - The OpDef enables DynamicShapeSupportFlag/DynamicRankSupportFlag; -1/-2 descriptors are handled by tiling according to the actual runtime shape and are rejected when they cannot be determined. The public document does not promise specific semantics for unknown-dimension descriptors.

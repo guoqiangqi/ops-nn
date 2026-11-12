@@ -187,7 +187,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>输入或输出的shape不匹配、不在支持的维度范围内，或超出tiling/UB支持范围（如rank越界、尺寸越界）。空tensor在host tiling阶段被拒绝（kernel侧为OPTILING_FAILURE，aclnn返回非0错误码）。</td>
+      <td>输入或输出的shape不匹配、不在支持的维度范围内，或超出tiling/UB支持范围（如rank越界、尺寸越界）。空tensor：空输入（attenMaskOptional/relativePosBias）在host tiling被拒绝并返回561002；输出为空时框架短路返回成功（见“空tensor约束”）。</td>
     </tr>
   </tbody></table>
 
@@ -250,7 +250,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   - out需为连续Tensor；非连续输出当前没有已实现的回写路径。
 
 - 空tensor约束：
-  - 空tensor（B/W/N/S1/S2 任一维为0，典型S1=0或S2=0）属非法输入：host tiling的0维校验直接拒绝（kernel不可达），aclnn返回非0错误。
+  - 空tensor不支持，调用方不应依赖其行为：若输出张量为0元素，ACLNN框架会在tiling前短路并直接返回成功，不执行kernel，也不校验输出与x的形状/元素数是否一致；若attenMaskOptional或relativePosBias为0元素而输出非空，host tiling的0维校验返回ACLNN_ERR_INNER_TILING_ERROR(561002)。
 
 - 数据格式约束：
   - 本算子按ND连续内存解释输入/输出；x、relativePosBias、out 的非ND格式会被接口拒绝（161002）。
