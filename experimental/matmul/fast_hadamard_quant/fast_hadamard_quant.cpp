@@ -230,6 +230,34 @@ static uint32_t GroupStride(const c10::optional<at::Tensor>& t, uint32_t batch, 
     return 0;
 }
 
+static void ValidateGroupTensorBasics(const char* name, const c10::optional<at::Tensor>& t, const at::Tensor& x)
+{
+    if (!t.has_value() || !t->defined()) {
+        return;
+    }
+    const at::Tensor& tensor = t.value();
+    TORCH_CHECK(torch_npu::utils::is_npu(tensor), name, " must be on the NPU device");
+    TORCH_CHECK(tensor.device() == x.device(), name, " must be on the same NPU device as x");
+    TORCH_CHECK(tensor.scalar_type() == at::kHalf, name, " dtype must be float16");
+    TORCH_CHECK(tensor.is_contiguous(), name, " must be contiguous");
+    TORCH_CHECK(tensor.dim() == 1 || tensor.dim() == 2, name, " rank must be 1 or 2");
+}
+
+static void ValidateGroupTensorShape(const char* name, const c10::optional<at::Tensor>& t, uint32_t batch,
+                                     uint32_t groupsPerRow)
+{
+    if (!t.has_value() || !t->defined()) {
+        return;
+    }
+    const at::Tensor& tensor = t.value();
+    TORCH_CHECK(tensor.size(tensor.dim() - 1) == static_cast<int64_t>(groupsPerRow), name,
+                " last dimension must equal groups per row (", groupsPerRow, ")");
+    if (tensor.dim() == 2) {
+        TORCH_CHECK(tensor.size(0) == static_cast<int64_t>(batch), name, " first dimension must equal batch (", batch,
+                    ")");
+    }
+}
+
 int64_t FastHadamardQuantNpu(torch::Tensor& x, const c10::optional<torch::Tensor>& group_scales,
                              const c10::optional<torch::Tensor>& group_offsets, double scale, int64_t group_size,
                              double q_offset, torch::Tensor& y)
@@ -240,6 +268,8 @@ int64_t FastHadamardQuantNpu(torch::Tensor& x, const c10::optional<torch::Tensor
     TORCH_CHECK(y.scalar_type() == at::kChar, "out dtype must be int8 (packed int4)");
     TORCH_CHECK(x.is_contiguous() && y.is_contiguous(), "x and out must be contiguous");
     TORCH_CHECK(x.dim() >= 1, "x rank must be >= 1");
+    ValidateGroupTensorBasics("group_scales", group_scales, x);
+    ValidateGroupTensorBasics("group_offsets", group_offsets, x);
 
     const int64_t n = x.size(x.dim() - 1);
     const int64_t totalElems = x.numel();
@@ -265,6 +295,8 @@ int64_t FastHadamardQuantNpu(torch::Tensor& x, const c10::optional<torch::Tensor
     TORCH_CHECK(groupSize > 0 && (groupSize & 1) == 0 && n % groupSize == 0, "group_size=", groupSize,
                 " must be an even divisor of n");
     const uint32_t groupsPerRow = static_cast<uint32_t>(n) / groupSize;
+    ValidateGroupTensorShape("group_scales", group_scales, batch, groupsPerRow);
+    ValidateGroupTensorShape("group_offsets", group_offsets, batch, groupsPerRow);
 
     uint32_t blockDim = (batch < AIV_NUM) ? batch : AIV_NUM;
     if (blockDim == 0) {
