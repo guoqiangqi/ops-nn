@@ -15,6 +15,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <cerrno>
 #include <string.h>
 #include <stdint.h>
 #include <vector>
