@@ -206,7 +206,7 @@ TEST_F(l2_silu_backward_test, silu_backward_testcase_010_normal_format)
         uint64_t workspaceSize = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
 
-        // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+        EXPECT_EQ(aclRet, ACLNN_SUCCESS);
     }
 }
 
@@ -237,7 +237,7 @@ TEST_F(l2_silu_backward_test, silu_backward_testcase_012_normal_different_format
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
 
-    // EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 // CheckShape
