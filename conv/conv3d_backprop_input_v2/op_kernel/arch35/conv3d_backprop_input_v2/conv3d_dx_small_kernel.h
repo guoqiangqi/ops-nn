@@ -23,6 +23,10 @@ constexpr uint8_t EVENT_ID_M_MTE1_0 = 0;
 constexpr uint8_t EVENT_ID_M_MTE1_1 = 1;
 constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1);
+// B1 非全载段流事件：小核模板实例内空闲 ID（全树 2/7 被 polyphase 常量占用，但 tilingKey 单选模板、
+// 不同模板不共存于同一二进制，模板内无冲突；评审 C1 修正证据范围）。
+constexpr event_t EVENT_ID_B1_PING = static_cast<event_t>(2);
+constexpr event_t EVENT_ID_B1_PONG = static_cast<event_t>(6);
 constexpr uint32_t SMALL_KERNEL_L0_AB_BUF_SIZE = 64 * 1024;
 constexpr uint32_t SMALL_KERNEL_L0C_BUF_SIZE = 256 * 1024;
 constexpr uint8_t SHIFT_VALUE_LEN = 58;
@@ -133,6 +137,16 @@ private:
     uint32_t al0BufBytes_ = 0;
     uint32_t bl0BufBytes_ = 0;
     uint32_t l0Pbuffer_ = 1;
+    // B1 非全载（L1B 分段）状态：kValueSegment 由 host 规划（0=全载；与 polyphase 同字段先例
+    // 语义一致"B1 驻留 K 段大小"），bl1Pbuffer=2 为分段标志。
+    uint32_t b1CinAlign_ = 0;
+    uint32_t b1Pbuffer_ = 1;
+    uint32_t b1SegK_ = 0;
+    uint32_t b1SegD1_ = 0;
+    uint32_t b1SegCnt_ = 1;
+    uint32_t b1SegElemCount_ = 0;
+    uint32_t b1SegBufBytes_ = 0;
+    uint32_t b1TotalGseg_ = 0;
 
     __aicore__ inline void ComputeScalarTiling()
     {
@@ -180,6 +194,31 @@ private:
         }
         al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
         bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
+        // B1 非全载段几何（复审检查点②：模式谓词守卫——kValueSegment==0/FZ 时直接保持 b1SegCnt_=1，
+        // 跳过全部段几何计算，不做 DivCeil(totalD1, 0) 除零）。
+        // 全载默认 b1SegK_=kTotal_：段循环退化为单段 [0, kTotal_)；若保持 0 则 segEndK=min(0,kTotal_)=0，
+        // k 循环零迭代不计算（板端全载 case 实测发现，2026-11-12）。
+        b1CinAlign_ = Convolution3DBackpropFunc::AlignUp16(tiling_->singleCoreCin);
+        b1Pbuffer_ = tiling_->bl1Pbuffer == 0 ? 1 : tiling_->bl1Pbuffer;
+        b1SegK_ = kTotal_;
+        // 配对断言（评审 C2）：bl1Pbuffer==2 ⟺ kValueSegment>0，兼防 segD1 除零与无双缓冲分段
+        ascendc_assert((tiling_->kValueSegment != 0) == (b1Pbuffer_ > 1),
+                       "bl1Pbuffer==2 must pair with kValueSegment>0");
+        if constexpr (filterFormat != FORMAT_FRACTAL_Z) {
+            if (tiling_->kValueSegment != 0) {
+                ascendc_assert(tiling_->kValueSegment % (hkWk_ * tiling_->c0) == 0 &&
+                                   tiling_->kValueSegment <= kTotal_,
+                               "b1 segment k size must be hkWk*c0 aligned and within kTotal");
+                b1SegK_ = static_cast<uint32_t>(tiling_->kValueSegment);
+                b1SegD1_ = b1SegK_ / (static_cast<uint32_t>(hkWk_) * tiling_->c0);
+                uint32_t totalD1 = coutAlign_ / tiling_->c0;
+                b1SegCnt_ = static_cast<uint32_t>(
+                    DivCeil(static_cast<uint64_t>(totalD1), static_cast<uint64_t>(b1SegD1_)));
+                b1SegElemCount_ = b1SegD1_ * static_cast<uint32_t>(hkWk_) * tiling_->c0 * b1CinAlign_;
+                b1SegBufBytes_ = b1SegElemCount_ * sizeof(filterType);
+            }
+        }
+        ascendc_assert(b1OffBytes_ + GetB1RegionBytes() <= TOTAL_L1_SIZE, "small kernel b1 region exceeds l1");
     }
 
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH,
@@ -190,9 +229,15 @@ private:
         return min(receptiveHo, hoExpand);
     }
 
+    __aicore__ inline uint32_t GetB1RegionBytes() const
+    {
+        // 分段模式 B1 区为双缓冲（2×段大小）；全载为整块（b1ElemCount_）
+        return b1SegCnt_ > 1 ? 2U * b1SegBufBytes_ : b1ElemCount_ * sizeof(filterType);
+    }
+
     __aicore__ inline uint32_t GetBiasL1OffBytes() const
     {
-        uint32_t afterB1 = b1OffBytes_ + b1ElemCount_ * sizeof(filterType);
+        uint32_t afterB1 = b1OffBytes_ + GetB1RegionBytes();
         return (afterB1 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
@@ -240,8 +285,11 @@ private:
             if (nStart + curN > tiling_->cin) {
                 curN = tiling_->cin - nStart;
             }
-            LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
-            LoadWeightL1(b1, nStart, curN, Convolution3DBackpropFunc::AlignUp16(curN));
+            if (b1SegCnt_ == 1) {
+                // 全载：整块 B1 一次驻留；分段模式 B1 由段流装载（LoadB1SegFirst/PreloadB1Seg），此处跳过
+                LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
+                LoadWeightL1(b1, nStart, curN, Convolution3DBackpropFunc::AlignUp16(curN));
+            }
             LoadBiasScaleL1(nStart, curN);
         }
     }
@@ -268,6 +316,26 @@ private:
         return a1Buf == 0 ? EVENT_ID_A1_PING : EVENT_ID_A1_PONG;
     }
 
+    __aicore__ inline event_t GetB1EventId(uint32_t b1Buf) const
+    {
+        return b1Buf == 0 ? EVENT_ID_B1_PING : EVENT_ID_B1_PONG;
+    }
+
+    __aicore__ inline void PreloadB1Seg(uint32_t gseg, uint32_t b1Buf, uint32_t nIdx, uint32_t curN,
+                                        uint32_t curNAlign)
+    {
+        // B1 段流装载（镜像 A1 预载三段式：Wait 释放 → MTE2 装载 → Set 就绪）。
+        // 评审 B-1：段缓冲显式 (offset, size) 构造，禁止父张量 operator[] 切片（dataLen-=offset 语义）。
+        event_t eventId = GetB1EventId(b1Buf);
+        WaitFlag<HardEvent::MTE1_MTE2>(eventId);
+        LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_ + b1Buf * b1SegBufBytes_, b1SegElemCount_);
+        uint32_t segIdx = gseg % b1SegCnt_;
+        uint32_t coutStart = segIdx * b1SegD1_ * tiling_->c0;
+        uint32_t segCout = b1SegD1_ * tiling_->c0;
+        LoadWeightL1Seg(b1, nIdx * tiling_->singleCoreCin, curN, curNAlign, coutStart, segCout);
+        SetFlag<HardEvent::MTE2_MTE1>(eventId);
+    }
+
     __aicore__ inline void CalSmallBlockSingleBuffer(uint64_t curRound, uint64_t basicIdx, uint32_t batchIdx,
                                                      uint32_t mIdx, uint32_t nIdx)
     {
@@ -276,7 +344,8 @@ private:
             WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
             PreloadSmallBlockA1(batchIdx, mIdx, nIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1,
+                              static_cast<uint32_t>(roundIdx) * b1SegCnt_);
             if (needReuseA1) {
                 basicIdx += usedCoreNum_;
                 CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
@@ -305,7 +374,8 @@ private:
                 PreloadSmallBlockA1(nextBatchIdx, nextMIdx, nextNIdx, curA1Buf ^ 1U);
                 SetFlag<HardEvent::MTE2_MTE1>(nextA1EventId);
             }
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1,
+                              static_cast<uint32_t>(roundIdx) * b1SegCnt_);
             if (hasNext) {
                 batchIdx = nextBatchIdx;
                 mIdx = nextMIdx;
@@ -326,6 +396,19 @@ private:
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         if (a1Pbuffer_ > 1 && curRound > 1) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
+        }
+        if (b1SegCnt_ > 1) {
+            // B1 段流启动（镜像 A1 预置臂 + prime）：gseg0 装载入 ping，Wait 由预置臂直通；
+            // MTE2 与 bias/scale 同 pipe 顺序执行，就绪由消费门 Wait<MTE2_MTE1> 独立配对。
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_B1_PING);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_B1_PONG);
+            uint32_t segNStart = nIdx * tiling_->singleCoreCin;
+            uint32_t segCurN = tiling_->singleCoreCin;
+            if (segNStart + segCurN > tiling_->cin) {
+                segCurN = tiling_->cin - segNStart;
+            }
+            b1TotalGseg_ = static_cast<uint32_t>(curRound) * b1SegCnt_;
+            PreloadB1Seg(0, 0, nIdx, segCurN, Convolution3DBackpropFunc::AlignUp16(segCurN));
         }
         InitStaticL1(nIdx);
         if (a1Pbuffer_ == 1) {
@@ -383,9 +466,11 @@ private:
     __aicore__ inline void CalSmallBlockMmad(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
                                              LocalTensor<L0cT>& c0, uint32_t localHoSize, uint32_t localPadUp,
                                              uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
-                                             uint32_t curN, uint32_t nIdx, event_t a1EventId, bool needReuseA1)
+                                             uint32_t curN, uint32_t nIdx, event_t a1EventId, bool needReuseA1,
+                                             uint32_t b1SegBase)
     {
-        const LocalTensor<filterType> b1Seg = b1[IS_A16W8_FZ ? static_cast<uint32_t>(nIdx) * segElemCount_ : 0];
+        // FZ 全载分段寻址基址（现网句不变）；分段模式不使用（b1SegCnt_>1 时走显式构造的段缓冲）
+        const LocalTensor<filterType> b1FzSeg = b1[IS_A16W8_FZ ? static_cast<uint32_t>(nIdx) * segElemCount_ : 0];
         MmadParams mmCommand;
         mmCommand.m = curMAlign;
         mmCommand.n = curNAlign;
@@ -395,41 +480,66 @@ private:
             mmCommand.fixShiftVal = tiling_->fixedShiftVal;
         }
 #endif
-        for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
-            uint32_t kOff = kIter * tiling_->baseK;
-            uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
-            uint32_t buf = l0Pbuffer_ == 1 ? 0 : (kIter & 1);
-            event_t eventId = static_cast<event_t>(buf);
-            LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
-            LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
-            WaitFlag<HardEvent::M_MTE1>(eventId);
-            LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, curMAlign, kOff, curK);
-            LoadBL0(b0, b1Seg, kOff, curK, curNAlign);
-            SetFlag<HardEvent::MTE1_M>(eventId);
-            WaitFlag<HardEvent::MTE1_M>(eventId);
-            if (kIter + 1 == kIter_ && needReuseA1) {
-                SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
+        // L0 乒乓计数：round 内跨段连续、每 round 重置（与原 kIter 语义严格一致）；
+        // B1 段流（gseg）与 L0 乒乓（kIterAbs）相互解耦（评审 C3）。
+        uint32_t kIterAbs = 0;
+        for (uint32_t seg = 0; seg < b1SegCnt_; ++seg) {
+            uint32_t gseg = b1SegBase + seg;
+            uint32_t b1Buf = b1SegCnt_ > 1 ? (gseg & 1U) : 0;
+            // 评审 B-1：分段模式段缓冲显式 (offset, size) 构造；全载沿用 b1FzSeg（现网句）
+            LocalTensor<filterType> b1Cur = (b1SegCnt_ > 1)
+                ? LocalTensor<filterType>(TPosition::B1, b1OffBytes_ + b1Buf * b1SegBufBytes_, b1SegElemCount_)
+                : b1FzSeg;
+            uint32_t segStartK = seg * b1SegK_;
+            uint32_t segEndK = min(segStartK + b1SegK_, kTotal_);
+            if (b1SegCnt_ > 1 && gseg + 1 < b1TotalGseg_) {
+                // 预载下一段（跨 round 连续段流：本 round 末段预载下一 round 段 0），与当前段计算重叠
+                PreloadB1Seg(gseg + 1, b1Buf ^ 1U, nIdx, curN, curNAlign);
             }
-            mmCommand.k = curK;
-            if (firstMmad && hasBias_) {
-                LocalTensor<L0cT> biasBT(TPosition::C2, 0, Convolution3DBackpropFunc::AlignUp16(curN));
-                mmCommand.cmatrixInitVal = false;
-                mmCommand.cmatrixSource = true;
-                mmCommand.isBias = true;
-                Mmad(c0, a0, b0, biasBT, mmCommand);
-            } else {
-                mmCommand.cmatrixInitVal = firstMmad;
-                mmCommand.cmatrixSource = false;
-                mmCommand.isBias = false;
-                Mmad(c0, a0, b0, mmCommand);
+            if (b1SegCnt_ > 1) {
+                WaitFlag<HardEvent::MTE2_MTE1>(GetB1EventId(b1Buf));
             }
-            firstMmad = false;
-            SetFlag<HardEvent::M_MTE1>(eventId);
+            bool lastSeg = (seg + 1 == b1SegCnt_);
+            for (uint32_t kOff = segStartK; kOff < segEndK; kOff += tiling_->baseK, ++kIterAbs) {
+                uint32_t curK = min(tiling_->baseK, segEndK - kOff);
+                uint32_t buf = l0Pbuffer_ == 1 ? 0 : (kIterAbs & 1);
+                event_t eventId = static_cast<event_t>(buf);
+                LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
+                LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
+                WaitFlag<HardEvent::M_MTE1>(eventId);
+                LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, curMAlign, kOff, curK);
+                LoadBL0(b0, b1Cur, kOff - segStartK, curK, curNAlign);
+                SetFlag<HardEvent::MTE1_M>(eventId);
+                WaitFlag<HardEvent::MTE1_M>(eventId);
+                bool segLastK = kOff + tiling_->baseK >= segEndK;
+                if (b1SegCnt_ > 1 && segLastK && gseg + 2 < b1TotalGseg_) {
+                    // 本段 buffer 将被 gseg+2 装载覆写才需释放（镜像 A1 的 needReuseA1 同构判定）
+                    SetFlag<HardEvent::MTE1_MTE2>(GetB1EventId(b1Buf));
+                }
+                if (lastSeg && segLastK && needReuseA1) {
+                    SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
+                }
+                mmCommand.k = curK;
+                if (firstMmad && hasBias_) {
+                    LocalTensor<L0cT> biasBT(TPosition::C2, 0, Convolution3DBackpropFunc::AlignUp16(curN));
+                    mmCommand.cmatrixInitVal = false;
+                    mmCommand.cmatrixSource = true;
+                    mmCommand.isBias = true;
+                    Mmad(c0, a0, b0, biasBT, mmCommand);
+                } else {
+                    mmCommand.cmatrixInitVal = firstMmad;
+                    mmCommand.cmatrixSource = false;
+                    mmCommand.isBias = false;
+                    Mmad(c0, a0, b0, mmCommand);
+                }
+                firstMmad = false;
+                SetFlag<HardEvent::M_MTE1>(eventId);
+            }
         }
     }
 
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf,
-                                             bool needReuseA1)
+                                             bool needReuseA1, uint32_t b1SegBase)
     {
         uint32_t mStart = 0;
         uint32_t nStart = 0;
@@ -458,7 +568,7 @@ private:
         WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
 
         CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curMAlign, curNAlign, curN, nIdx, a1EventId,
-                          needReuseA1);
+                          needReuseA1, b1SegBase);
 
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);

@@ -137,6 +137,29 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
     }
 }
 
+__aicore__ inline void LoadWeightL1Seg(const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN,
+                                       uint32_t curNAlign, uint32_t coutStart, uint32_t segCout)
+{
+    // B1 非全载（L1B 分段）段装载：Dn2Nz 参数与 LoadWeightL1 非 FZ 分支逐字段一致，
+    // 仅两处差异：dValue 取段内有效 cout；srcOffset 前移 coutStart*cin*hkWk（GM 布局 [cout][hkwk][cin]）。
+    // 段边界落在 cout/c0 块粒度 ⇒ 段内布局与全量前缀同构（dst 侧 [cout/c0][hkwk][cinAlign][c0] 不变）。
+    // 注意：b1 必须是显式 (offset, size=b1SegElemCount_) 构造的段缓冲张量（镜像 A1 先例），
+    // 禁止经父张量 operator[] 切片（其语义 dataLen-=offset，会放大或清零清零长度）。
+    InitL1ZeroFilter(b1);
+    uint64_t srcOffset = static_cast<uint64_t>(nStart) +
+                         static_cast<uint64_t>(coutStart) * tiling_->cin * static_cast<uint32_t>(hkWk_);
+    Dn2NzParams params;
+    params.dnNum = static_cast<uint32_t>(hkWk_);
+    params.dValue = min(segCout, tiling_->cout - coutStart);
+    params.nValue = curN;
+    params.srcDnMatrixStride = tiling_->cin;
+    params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
+    params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
+    params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
+    params.dstNzNStride = 1;
+    DataCopy(b1, filterGm_[srcOffset], params);
+}
+
 template <typename channelWiseType>
 __aicore__ inline void LoadChannelWiseL1(const LocalTensor<channelWiseType>& dst,
                                          const GlobalTensor<channelWiseType>& src, uint32_t loadNum)
