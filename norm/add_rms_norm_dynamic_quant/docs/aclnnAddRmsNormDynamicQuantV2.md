@@ -430,8 +430,18 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     |                     FLOAT16                      |           INT32           |     FLOAT16     |              FLOAT32             |
     |                     BFLOAT16                     |           INT32           |    BFLOAT16     |              FLOAT32             |
   <!-- end id7 -->
-  <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+  <!-- npu="A3" id8 -->
+  - <term>Atlas A3系列产品</term>：
+
+    | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
+    | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
+    |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |           INT4            |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
+  <!-- end id8 -->
+  <!-- npu="910b" id9 -->
+  - <term>Atlas A2系列产品</term>：
 
     | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
     | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
@@ -441,7 +451,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
     |                     FLOAT16                      |          INT32            |     FLOAT16     |              FLOAT32             |
     |                     BFLOAT16                     |          INT32            |    BFLOAT16     |              FLOAT32             |
-  <!-- end id8 -->
+  <!-- end id9 -->
 - 确定性计算：
   - aclnnAddRmsNormDynamicQuantV2默认确定性实现。
 

@@ -318,8 +318,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>If a passed-in parameter is a required input, output, or required attribute and is a null pointer, 161001 is returned.</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type of the input or output is not within the supported range.</td>
     </tr>
     <tr>
@@ -335,15 +335,20 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>When the data type of y1Out or y2Out is DT_INT32, the last dimension of y1Out or y2Out is not 1/8 of the last dimension of x1.</td>
     </tr>
     <tr>
-      <td>When the data type of y1Out or y2Out is not DT_INT32, the shape of y1Out or y2Out is inconsistent with the shape of x1.</td>
-    </tr>
-    <tr>
       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="2">561002</td>
-      <td>The data type of the input or output is not within the supported range.</td>
+      <td>The shape of the input or output does not meet the operator constraints.</td>
     </tr>
     <tr>
-      <td>The shape of the input or output does not meet the constraints.</td>
+      <td>When y1Out or y2Out is a valid output and its data type is not DT_INT32, its shape is inconsistent with the shape of x1.</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_NULLPTR</td>
+      <td rowspan="2">561103</td>
+      <td>When the data type of y1Out or y2Out is DT_INT32, dimensions other than the last dimension are inconsistent with x1, while the last dimension satisfies the 1/8 ratio.</td>
+    </tr>
+    <tr>
+      <td>When y2Out is an invalid output, its placeholder shape is not [1].</td>
     </tr>
   </tbody></table>
 
@@ -429,8 +434,9 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     |                     FLOAT16                      |           INT32           |     FLOAT16     |              FLOAT32             |
     |                     BFLOAT16                     |           INT32           |    BFLOAT16     |              FLOAT32             |
   <!-- end id7 -->
-  <!-- npu="A3,910b" id8 -->
+  <!-- npu="A3" id8 -->
   - x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
+  - <term>Atlas A3 series products</term>:
 
     | `x1`/`x2`/`gamma`/`smoothScale1`/`smoothScale2`/`beta` Data Type | `y1Out`/`y2Out` Data Type | `xOut` Data Type | `scale1Out`/`scale2Out` Data Type |
     | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
@@ -439,6 +445,19 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     |                     FLOAT16                      |           INT4            |     FLOAT16     |              FLOAT32             |
     |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
   <!-- end id8 -->
+  <!-- npu="910b" id9 -->
+  - x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
+  - <term>Atlas A2 series products</term>:
+
+    | `x1`/`x2`/`gamma`/`smoothScale1`/`smoothScale2`/`beta` Data Type | `y1Out`/`y2Out` Data Type | `xOut` Data Type | `scale1Out`/`scale2Out` Data Type |
+    | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
+    |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |           INT4            |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |          INT32           |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |          INT32           |    BFLOAT16     |              FLOAT32             |
+  <!-- end id9 -->
 - Deterministic computation:
   - aclnnAddRmsNormDynamicQuantV2 defaults to a deterministic implementation.
 
