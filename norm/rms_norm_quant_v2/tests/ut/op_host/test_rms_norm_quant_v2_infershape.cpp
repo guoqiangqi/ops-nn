@@ -116,8 +116,7 @@ TEST_F(RmsNormQuantV2, infer_shape_context_faker_preserves_typed_const_input_ten
 {
     int64_t constValue = 7;
     gert::StorageShape inputShape = {{1}, {1}};
-    gert::Tensor inputTensor({{1}, {1}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnHost,
-                             ge::DT_INT64, &constValue);
+    gert::Tensor inputTensor({{1}, {1}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnHost, ge::DT_INT64, &constValue);
 
     auto holder = gert::InferShapeContextFaker()
                       .SetOpType("RmsNormQuantV2")
