@@ -8,7 +8,7 @@
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 products</term>: Supported
+- <term>Atlas A3 products</term>: Not supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
 - <term>Atlas A2 products</term>: Supported
@@ -22,6 +22,8 @@
 <!-- npu="910" id6 -->
 - <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
+- <term>Kirin X90 processor series products</term>: Supported (BFLOAT16 is not supported)
+- <term>Kirin 9030 processor series products</term>: Supported (BFLOAT16 is not supported)
 
 ## Function
 
@@ -250,6 +252,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- The maximum number of tensors in a list is 128.
 - deterministic computation:
   - aclnnForeachAddcmulScalarList defaults to a deterministic implementation.
 
