@@ -31,11 +31,14 @@ protected:
     static void TearDownTestCase() { std::cout << "GroupedSituMxQuantTilingTest TearDown" << std::endl; }
 };
 
-// attrs follow the def registration order: beta, alpha, high_precision
-static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataType mxscaleDtype,
-                            gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape mxscaleShape,
-                            gert::StorageShape tokensShape, float beta, float alpha, bool highPrecision,
-                            ge::graphStatus status = ge::GRAPH_SUCCESS, bool tokensAbsent = false)
+// attrs follow the def registration order: beta, linear_beta, high_precision,
+// activate_left, axis, quant_mode, dst_type, dst_type_max, round_mode
+static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataType y_scaleDtype,
+                            gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape y_scaleShape,
+                            gert::StorageShape tokensShape, float beta, float linearBeta, bool highPrecision,
+                            ge::graphStatus status = ge::GRAPH_SUCCESS, bool tokensAbsent = false, int64_t axis = -1,
+                            int64_t quantMode = 0, int64_t dstType = 36, float dstTypeMax = 0.0f,
+                            const std::string& roundMode = "rint")
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -89,15 +92,21 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
         .NodeIoNum(2, 2)
         .IrInstanceNum(tokensAbsent ? std::vector<uint32_t>{1, 0} : std::vector<uint32_t>{1, 1})
         .InputShapes(tokensAbsent ? std::vector<void*>{&xShape} : std::vector<void*>{&xShape, &tokensShape})
-        .OutputShapes({&yShape, &mxscaleShape})
+        .OutputShapes({&yShape, &y_scaleShape})
         .CompileInfo(&compile_info)
         .PlatformInfo(reinterpret_cast<char*>(&platform_info))
         .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, mxscaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, y_scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(beta)},
-                    {"alpha", Ops::NN::AnyValue::CreateFrom<float>(alpha)},
-                    {"high_precision", Ops::NN::AnyValue::CreateFrom<bool>(highPrecision)}})
+                    {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(linearBeta)},
+                    {"high_precision", Ops::NN::AnyValue::CreateFrom<bool>(highPrecision)},
+                    {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
+                    {"quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(quantMode)},
+                    {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)},
+                    {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(dstTypeMax)},
+                    {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>(roundMode)}})
         .TilingData(param.get())
         .Workspace(ws_size);
     if (!tokensAbsent) {
@@ -121,9 +130,9 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_bf16_basic)
 {
     gert::StorageShape xShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yShape = {{8, 128, 2048}, {8, 128, 2048}};
-    gert::StorageShape mxscaleShape = {{8, 128, 32, 2}, {8, 128, 32, 2}};
+    gert::StorageShape y_scaleShape = {{8, 128, 32, 2}, {8, 128, 32, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
 }
 
@@ -131,9 +140,9 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_fp16_high_precision)
 {
     gert::StorageShape xShape = {{4, 64, 2048}, {4, 64, 2048}};
     gert::StorageShape yShape = {{4, 64, 1024}, {4, 64, 1024}};
-    gert::StorageShape mxscaleShape = {{4, 64, 16, 2}, {4, 64, 16, 2}};
+    gert::StorageShape y_scaleShape = {{4, 64, 16, 2}, {4, 64, 16, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, true, ge::GRAPH_SUCCESS);
 }
 
@@ -142,9 +151,9 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_epr_3072_boundary)
     // EPR = 3072 = MAX_TILE_COLS, exactly at the whole-row chunk cap
     gert::StorageShape xShape = {{4, 6144}, {4, 6144}};
     gert::StorageShape yShape = {{4, 3072}, {4, 3072}};
-    gert::StorageShape mxscaleShape = {{4, 48, 2}, {4, 48, 2}};
+    gert::StorageShape y_scaleShape = {{4, 48, 2}, {4, 48, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
 }
 
@@ -152,19 +161,19 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_zero_beta)
 {
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
-    gert::StorageShape mxscaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    gert::StorageShape y_scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     0.0f, 2.0f, false, ge::GRAPH_FAILED);
 }
 
-TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_negative_alpha)
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_negative_linearBeta)
 {
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
-    gert::StorageShape mxscaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    gert::StorageShape y_scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, -1.0f, false, ge::GRAPH_FAILED);
 }
 
@@ -172,9 +181,9 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_odd_last_dim)
 {
     gert::StorageShape xShape = {{4, 64, 1023}, {4, 64, 1023}};
     gert::StorageShape yShape = {{4, 64, 512}, {4, 64, 512}};
-    gert::StorageShape mxscaleShape = {{4, 64, 8, 2}, {4, 64, 8, 2}};
+    gert::StorageShape y_scaleShape = {{4, 64, 8, 2}, {4, 64, 8, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_FAILED);
 }
 
@@ -182,9 +191,9 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_1d_shape)
 {
     gert::StorageShape xShape = {{256}, {256}};
     gert::StorageShape yShape = {{128}, {128}};
-    gert::StorageShape mxscaleShape = {{2, 2}, {2, 2}};
+    gert::StorageShape y_scaleShape = {{2, 2}, {2, 2}};
     gert::StorageShape tokensShape = {{1}, {1}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 1.0f, false, ge::GRAPH_SUCCESS);
 }
 // recipes caliber: no empty-tensor rejection — a zero-size leading dim passes
@@ -193,21 +202,21 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_empty_leading_dim_passes)
 {
     gert::StorageShape xShape = {{0, 256}, {0, 256}};
     gert::StorageShape yShape = {{0, 128}, {0, 128}};
-    gert::StorageShape mxscaleShape = {{0, 2, 2}, {0, 2, 2}};
+    gert::StorageShape y_scaleShape = {{0, 2, 2}, {0, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
 }
 
-// recipes caliber: no expert_tokens emptiness check — an empty tokens tensor
-// passes (expertTokenCount=0, kernel validRows=0, nothing is processed)
-TEST_F(GroupedSituMxQuantTilingTest, test_tiling_empty_expert_tokens_passes)
+// recipes caliber: no group_index emptiness check — an empty tokens tensor
+// passes (groupIndexCount=0, kernel validRows=0, nothing is processed)
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_empty_group_index_passes)
 {
     gert::StorageShape xShape = {{8, 256}, {8, 256}};
     gert::StorageShape yShape = {{8, 128}, {8, 128}};
-    gert::StorageShape mxscaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{0}, {0}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
 }
 // EPR = 4096 > 3072 (MAX_TILE_COLS): the kernel CopyIn moves the whole row into
@@ -217,9 +226,9 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_epr_above_3072)
 {
     gert::StorageShape xShape = {{4, 8192}, {4, 8192}};
     gert::StorageShape yShape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxscaleShape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y_scaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_FAILED);
 }
 // Wrong output dtype (y = e5m2 instead of the fixed e4m3fn): rejected by
@@ -229,32 +238,113 @@ TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_wrong_y_dtype)
 {
     gert::StorageShape xShape = {{8, 256}, {8, 256}};
     gert::StorageShape yShape = {{8, 128}, {8, 128}};
-    gert::StorageShape mxscaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_FAILED);
 }
 
-// Optional expert_tokens NOT instantiated ({1, 0}): whole-tensor mode, tiling
+// Optional group_index NOT instantiated ({1, 0}): whole-tensor mode, tiling
 // succeeds with fullRowsMode=1 (all rows valid, no tokens validation)
 TEST_F(GroupedSituMxQuantTilingTest, test_tiling_optional_absent_full_mode)
 {
     gert::StorageShape xShape = {{8, 256}, {8, 256}};
     gert::StorageShape yShape = {{8, 128}, {8, 128}};
-    gert::StorageShape mxscaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape;
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_SUCCESS, true);
 }
 
-// Optional expert_tokens instantiated: behaves identically to the (formerly
+// Optional group_index instantiated: behaves identically to the (formerly
 // required) grouped semantics
 TEST_F(GroupedSituMxQuantTilingTest, test_tiling_optional_present_same_as_grouped)
 {
     gert::StorageShape xShape = {{8, 256}, {8, 256}};
     gert::StorageShape yShape = {{8, 128}, {8, 128}};
-    gert::StorageShape mxscaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, mxscaleShape, tokensShape,
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 2.0f, false, ge::GRAPH_SUCCESS, false);
+}
+
+// ---- Extension attrs (situ_mx_quant caliber): default values pass ----
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_ext_attrs_default_pass)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS, false);
+}
+
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_axis_not_last)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, /*axis=*/0);
+}
+
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_quant_mode_nonzero)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, /*quantMode=*/1);
+}
+
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_dst_type_not_e4m3fn)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, /*dstType=*/40);
+}
+
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_dst_type_out_of_enum)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, /*dstType=*/99);
+}
+
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_dst_type_max_negative)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, /*dstTypeMax=*/-1.0f);
+}
+
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_round_mode_not_rint)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, /*roundMode=*/"floor");
+}
+
+TEST_F(GroupedSituMxQuantTilingTest, test_tiling_error_round_mode_invalid_string)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    gert::StorageShape yShape = {{8, 128}, {8, 128}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, /*roundMode=*/"nearest");
 }

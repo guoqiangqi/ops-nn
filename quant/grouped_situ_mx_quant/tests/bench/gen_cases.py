@@ -13,7 +13,7 @@
 
 Each case directory contains:
     x.bin        raw bf16/fp16 bitstream of x (uint16 little-endian, shape in meta)
-    tokens.bin   int64 expert_tokens values
+    tokens.bin   int64 group_index values
     meta.txt     simple key=value metadata consumed by bench_grouped_situ_mx_quant
     meta.md5     md5 of x.bin/tokens.bin (input fingerprint)
 
@@ -104,7 +104,7 @@ def make_x(dtype: str, rows: int, last_dim: int, flavor: str) -> np.ndarray:
     return bits
 
 
-# case_id -> (dtype, dims, tokens, beta, alpha, hp, flavor); last dim of dims = 2*EPR
+# case_id -> (dtype, dims, tokens, beta, linear_beta, hp, flavor); last dim of dims = 2*EPR
 CASES = {
     # ---- basic matrix ----
     "c01_bf16_e128_full_hp0": ("bfloat16", [8, 256], [4, 4], 1.0, 2.0, 0, "normal"),
@@ -157,7 +157,7 @@ def main():
     args = parser.parse_args()
 
     manifest = {}
-    for cid, (dtype, dims, tokens, beta, alpha, hp, flavor) in CASES.items():
+    for cid, (dtype, dims, tokens, beta, linear_beta, hp, flavor) in CASES.items():
         cdir = os.path.join(args.out, cid)
         os.makedirs(cdir, exist_ok=True)
 
@@ -178,7 +178,7 @@ def main():
             "dims=%s" % ",".join(str(d) for d in dims),
             "tokens=%s" % ",".join(str(t) for t in tokens),
             "beta=%.6f" % beta,
-            "alpha=%.6f" % alpha,
+            "linear_beta=%.6f" % linear_beta,
             "hp=%d" % hp,
             "activate_left=1",  # keep recipes direction for bit-compare with the original op
             "note=%s" % flavor,

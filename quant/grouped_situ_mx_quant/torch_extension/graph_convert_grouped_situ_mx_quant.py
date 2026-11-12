@@ -30,31 +30,43 @@ if _TORCHAIR_AVAILABLE:
 
     def GroupedSituMxQuant(
         x: Tensor,
-        expert_tokens: Tensor = None,
+        group_index: Tensor = None,
         weight: Tensor = None,
         *,
         beta: float = 1.0,
-        alpha: float = 1.0,
+        linear_beta: float = 1.0,
         high_precision: bool = False,
+        activate_left: bool = False,
+        axis: int = -1,
+        quant_mode: int = 0,
+        dst_type: int = 36,
+        dst_type_max: float = 0.0,
+        round_mode: str = "rint",
     ):
         """
         GroupedSituMxQuant 的 GE op 封装，REG_OP 的 IR 定义如下（独立移植自
-        cann-recipes-infer GroupedSituMxQuant；非合并版，无 dst_type/axis/round_mode）：
+        cann-recipes-infer GroupedSituMxQuant；非合并版）：
 
         REG_OP(GroupedSituMxQuant)
             .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
-            .OPTIONAL_INPUT(expert_tokens, TensorType({DT_INT64}))
+            .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
             .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
             .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN}))
-            .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
+            .OUTPUT(y_scale, TensorType({DT_FLOAT8_E8M0}))
             .ATTR(beta, Float, 1.0f)
-            .ATTR(alpha, Float, 1.0f)
+            .ATTR(linear_beta, Float, 1.0f)
             .ATTR(high_precision, Bool, false)
+            .ATTR(activate_left, Bool, false)
+            .ATTR(axis, Int, -1)
+            .ATTR(quant_mode, Int, 0)
+            .ATTR(dst_type, Int, 36)
+            .ATTR(dst_type_max, Float, 0.0f)
+            .ATTR(round_mode, String, "rint")
             .OP_END_FACTORY_REG(GroupedSituMxQuant)
         """
         inputs = {"x": x}
-        if expert_tokens is not None:
-            inputs["expert_tokens"] = expert_tokens
+        if group_index is not None:
+            inputs["group_index"] = group_index
         if weight is not None:
             inputs["weight"] = weight
         return ge_op(
@@ -62,39 +74,64 @@ if _TORCHAIR_AVAILABLE:
             inputs=inputs,
             attrs={
                 "beta": attr.Float(beta),
-                "alpha": attr.Float(alpha),
+                "linear_beta": attr.Float(linear_beta),
                 "high_precision": attr.Bool(high_precision),
+                "activate_left": attr.Bool(activate_left),
+                "axis": attr.Int(axis),
+                "quant_mode": attr.Int(quant_mode),
+                "dst_type": attr.Int(dst_type),
+                "dst_type_max": attr.Float(dst_type_max),
+                "round_mode": attr.String(round_mode),
             },
-            outputs=["y", "mxscale"],
+            outputs=["y", "y_scale"],
             ir=IrDef("GroupedSituMxQuant")
             .input("x", "DT_FLOAT16, DT_BF16")
-            .input("expert_tokens", "DT_INT64")
+            .input("group_index", "DT_INT64")
+            .input("weight", "DT_FLOAT")
             .attr("beta", attr.Float(1.0))
-            .attr("alpha", attr.Float(1.0))
+            .attr("linear_beta", attr.Float(1.0))
             .attr("high_precision", attr.Bool(False))
+            .attr("activate_left", attr.Bool(False))
+            .attr("axis", attr.Int(-1))
+            .attr("quant_mode", attr.Int(0))
+            .attr("dst_type", attr.Int(36))
+            .attr("dst_type_max", attr.Float(0.0))
+            .attr("round_mode", attr.String("rint"))
             .output("y", "DT_FLOAT8_E4M3FN")
-            .output("mxscale", "DT_FLOAT8_E8M0"),
+            .output("y_scale", "DT_FLOAT8_E8M0"),
         )
 
     @register_fx_node_ge_converter(torch.ops.cann_ops_nn.grouped_situ_mx_quant.default)
     def convert_grouped_situ_mx_quant(
         x: Tensor,
-        expert_tokens: Tensor = None,
+        group_index: Tensor = None,
         weight: Tensor = None,
         *,
         beta: float = 1.0,
-        alpha: float = 1.0,
+        linear_beta: float = 1.0,
         high_precision: bool = False,
+        activate_left: bool = False,
+        axis: int = -1,
+        quant_mode: int = 0,
+        dst_type: int = 36,
+        dst_type_max: float = 0.0,
+        round_mode: str = "rint",
         meta_outputs: TensorSpec = None,
     ):
         """grouped_situ_mx_quant 图模式 Converter，参数顺序与 schema 一致。"""
         return GroupedSituMxQuant(
             x,
-            expert_tokens,
+            group_index,
             weight,
             beta=beta,
-            alpha=alpha,
+            linear_beta=linear_beta,
             high_precision=high_precision,
+            activate_left=activate_left,
+            axis=axis,
+            quant_mode=quant_mode,
+            dst_type=dst_type,
+            dst_type_max=dst_type_max,
+            round_mode=round_mode,
         )
 
 else:

@@ -87,7 +87,7 @@ def compare_case(gold_dir, test_dir, case_id):
                 g[idx],
                 t[idx],
             )
-    # mxscale: compare valid rows byte-wise
+    # y_scale: compare valid rows byte-wise
     n_rows_s = min(len(gs), len(ts)) // scn
     if n_rows_s < valid:
         return "FAIL", "mxscale.bin too small: gold %d bytes, test %d bytes" % (
@@ -100,7 +100,7 @@ def compare_case(gold_dir, test_dir, case_id):
             idx = int(np.flatnonzero(g != t)[0])
             return (
                 "FAIL",
-                "mxscale mismatch at row %d col %d: gold=0x%02x test=0x%02x"
+                "y_scale mismatch at row %d col %d: gold=0x%02x test=0x%02x"
                 % (r, idx, g[idx], t[idx]),
             )
 
@@ -113,7 +113,7 @@ def compare_case(gold_dir, test_dir, case_id):
     if pad_bad:
         return "FAIL", "padding rows written: %s" % ", ".join(pad_bad)
 
-    return "PASS", "validRows=%d, y/mxscale byte-identical, padding untouched" % valid
+    return "PASS", "validRows=%d, y/y_scale byte-identical, padding untouched" % valid
 
 
 def main():

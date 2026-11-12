@@ -16,7 +16,7 @@ Usage inside gdb (after `source dump_mat.py`):
     (gdb) dump_mat xHost 8 256 bf16          # input x, view as bf16 matrix 8x256
     (gdb) dump_mat xHost 8 256 fp16          # input x, fp16 flavor
     (gdb) dump_mat yHost 8 128 e4m3          # output y as e4m3fn floats
-    (gdb) dump_mat mxHost 8 4 e8m0           # mxscale as e8m0 (2^exp) values
+    (gdb) dump_mat mxHost 8 4 e8m0           # y_scale as e8m0 (2^exp) values
     (gdb) dump_mat yHost 8 128 e4m3 3        # only row 3
 
 Works on any std::vector<uint8_t> or raw pointer expression; reads process

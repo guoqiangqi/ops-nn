@@ -15,7 +15,7 @@
 参考实现逐位复刻 cann-recipes-infer GroupedSituMxQuant kernel 语义（已在真机与原算子
 22 case 逐字节对拍验证）：
   1. gate = x 前半，up = x 后半（kernel 固定方向）
-  2. gate 支路 beta * tanh(g/beta) * sigmoid(g)；up 支路 alpha * tanh(u/alpha)
+  2. gate 支路 beta * tanh(g/beta) * sigmoid(g)；up 支路 linear_beta * tanh(u/linear_beta)
   3. highPrecision=False 时两支路先 round-trip 到输入 dtype 再相乘（kernel 的
      kRoundToInput），True 时保留 fp32 中间结果
   4. act = 输入 dtype(gate_branch * up_branch)
@@ -24,12 +24,12 @@
        inf/nan -> 0xFF；e <= 8 -> recip = 0；否则 recip = 2^(8-e)
   6. y = e4m3fn：bf16 输入路径积在 bf16 域舍入后 cast（SAT）；fp16 输入路径积在
      fp32 域直接 cast（对齐 ComputeDataVF 的 half 分支）
-  7. mxscale = 每行 groupCount 个 e8m0 字节（reshape 为 [.., groupCount/2, 2]）
+  7. y_scale = 每行 groupCount 个 e8m0 字节（reshape 为 [.., groupCount/2, 2]）
 
 用例约束（与 recipes 上游场景一致，见算子 docs/port_grouped_situ_mx_quant.md）：
-  - EPR = x.shape[-1] / 2 必须是 64 的倍数（保证 groupCount 为偶数，mxscale 无
+  - EPR = x.shape[-1] / 2 必须是 64 的倍数（保证 groupCount 为偶数，y_scale 无
     对齐尾字节；EPR%32!=0 的尾组行为是 recipes 原样遗留，golden 不覆盖）
-  - expert_tokens 由 customize_inputs 修为满额（sum == 总行数），padding 行不进
+  - group_index 由 customize_inputs 修为满额（sum == 总行数），padding 行不进
     TTK 用例（稀疏契约已由 bench 0xA5 哨兵对拍覆盖）
 """
 
@@ -60,9 +60,9 @@ def _to_torch(t):
 
 
 def _reference(
-    x, expert_tokens, beta, alpha, high_precision, activate_left=False, weight=None
+    x, group_index, beta, linear_beta, high_precision, activate_left=False, weight=None
 ):
-    """Core reference. x: torch tensor on CPU of any rank; returns (y, mxscale)."""
+    """Core reference. x: torch tensor on CPU of any rank; returns (y, y_scale)."""
     if not torch.is_tensor(x):
         x = _to_torch(x)
     orig_shape = tuple(x.shape)
@@ -90,7 +90,7 @@ def _reference(
         return scale * (2.0 / (1.0 + torch.exp(-2.0 * v / scale)) - 1.0)
 
     gb = _tanh_chain(gate, beta) * (1.0 / (1.0 + torch.exp(-gate)))
-    ub = _tanh_chain(up, alpha)
+    ub = _tanh_chain(up, linear_beta)
     if not high_precision:
         gb = gb.to(in_dtype).float()
         ub = ub.to(in_dtype).float()
@@ -114,7 +114,7 @@ def _reference(
     amax_g = actf.reshape(rows, gc, _GROUP).abs().amax(dim=-1)
     # NOTE (onboard-verified): a NaN group produces e8m0 = 0 and y = +-0 on the
     # device (the whole group is zeroed). An inf amax cannot occur because the
-    # activation is bounded (|act| <= beta * alpha), so "special" means NaN only.
+    # activation is bounded (|act| <= beta * linear_beta), so "special" means NaN only.
     if in_dtype == torch.float16:
         bits16 = amax_g.to(torch.float16).view(torch.int16).to(torch.int32)
         e16 = (bits16 & 0x7C00) >> 10
@@ -159,7 +159,7 @@ def _reference(
     )
     y = y.clamp(-448.0, 448.0).to(torch.float8_e4m3fn)
 
-    # mxscale: gc e8m0 bytes per row, viewed as [gc/2, 2]. The e8m0 byte IS the
+    # y_scale: gc e8m0 bytes per row, viewed as [gc/2, 2]. The e8m0 byte IS the
     # payload: reinterpret the bits (uint8 -> float8_e8m0fnu), never a numeric
     # cast (e.g. 118 would round to the nearest power of two, corrupting it).
     mx = e8m0.reshape(rows, gc // 2, 2).view(torch.float8_e8m0fnu)
@@ -170,11 +170,11 @@ def _reference(
     return y, mx
 
 
-def customize_inputs(x, expertTokens, weight=None, *unused_attrs, **kwargs):
+def customize_inputs(x, groupIndex, weight=None, *unused_attrs, **kwargs):
     """TTK 输入修补钩子（参照 fused_adam 的 customize_inputs）。
 
     修补规则（随机输入 -> 合法输入）：
-    - expert_tokens 修为满额分布：总行数 rows = numel(x) / x.shape[-1]，
+    - group_index 修为满额分布：总行数 rows = numel(x) / x.shape[-1]，
       按当前 token 槽位数均分（rows 均分有余则并入最后一个专家），
       保证 sum(tokens) == rows -> 无 padding 行（TTK 输出 buffer 不受
       稀疏契约控制，padding 场景由 bench 0xA5 哨兵对拍覆盖）。
@@ -184,44 +184,63 @@ def customize_inputs(x, expertTokens, weight=None, *unused_attrs, **kwargs):
     xt = _to_torch(x)
     rows = xt.numel() // xt.shape[-1]
 
-    if expertTokens is None:
-        return x, expertTokens, weight
-    tk = _to_torch(expertTokens)
+    if groupIndex is None:
+        return x, groupIndex, weight
+    tk = _to_torch(groupIndex)
     n = tk.numel()
     base = rows // n
     vals = [base] * n
     vals[-1] += rows - base * n
     tgt = torch.tensor(vals, dtype=tk.dtype)
 
-    if torch.is_tensor(expertTokens):
-        expertTokens.copy_(tgt.to(expertTokens.dtype))
-        return x, expertTokens, weight
-    arr = np.asarray(expertTokens)
+    if torch.is_tensor(groupIndex):
+        groupIndex.copy_(tgt.to(groupIndex.dtype))
+        return x, groupIndex, weight
+    arr = np.asarray(groupIndex)
     arr[...] = tgt.numpy().astype(arr.dtype)
     return x, arr, weight
 
 
 class AclnnGroupedSituMxQuantSpec:
-    """ACLNN 路径 — (x, expert_tokens) -> (y, mxscale)。"""
+    """ACLNN 路径 — (x, group_index) -> (y, y_scale)。"""
 
     @staticmethod
     def golden(
         x,
-        expertTokens=None,
+        groupIndex=None,
         weight=None,
         beta=1.0,
-        alpha=1.0,
+        linear_beta=1.0,
         highPrecision=False,
         activateLeft=False,
+        axis=-1,
+        quantMode=0,
+        dstType=36,
+        dstTypeMax=0.0,
+        roundMode="rint",
         yOut=None,
-        mxscaleOut=None,
+        yScaleOut=None,
         **kwargs,
     ):
+        if axis != -1:
+            raise ValueError(f"axis only supports -1 currently, but got {axis}")
+        if quantMode != 0:
+            raise ValueError(
+                f"quant_mode only supports 0 currently, but got {quantMode}"
+            )
+        if dstType != 36:
+            raise ValueError(f"dst_type only supports 36 currently, but got {dstType}")
+        if dstTypeMax < 0:
+            raise ValueError(f"dst_type_max must be >= 0, but got {dstTypeMax}")
+        if roundMode != "rint":
+            raise ValueError(
+                f"round_mode only supports rint currently, but got {roundMode}"
+            )
         y, mx = _reference(
             x,
-            expertTokens,
+            groupIndex,
             float(beta),
-            float(alpha),
+            float(linear_beta),
             bool(highPrecision),
             bool(activateLeft),
             weight,

@@ -35,11 +35,22 @@ using namespace GroupedSituMxQuantOp;
 namespace optiling {
 // ==================== Constants ====================
 constexpr int64_t INDEX_ATTR_BETA = 0;
-constexpr int64_t INDEX_ATTR_ALPHA = 1;
+constexpr int64_t INDEX_ATTR_LINEAR_BETA = 1;
 constexpr int64_t INDEX_ATTR_HIGH_PRECISION = 2;
 constexpr int64_t INDEX_ATTR_ACTIVATE_LEFT = 3;
+constexpr int64_t INDEX_ATTR_AXIS = 4;
+constexpr int64_t INDEX_ATTR_QUANT_MODE = 5;
+constexpr int64_t INDEX_ATTR_DST_TYPE = 6;
+constexpr int64_t INDEX_ATTR_DST_TYPE_MAX = 7;
+constexpr int64_t INDEX_ATTR_ROUND_MODE = 8;
 
-constexpr int64_t INDEX_INPUT_EXPERT_TOKENS = 1;
+// dst_type enumeration (ACL dtype numbers, situ_mx_quant caliber)
+constexpr int64_t DTYPE_FP8_E5M2 = 35;   // DT_FLOAT8_E5M2
+constexpr int64_t DTYPE_FP8_E4M3FN = 36; // DT_FLOAT8_E4M3FN
+constexpr int64_t DTYPE_FP4_E2M1 = 40;   // DT_FLOAT4_E2M1
+constexpr int64_t DTYPE_FP4_E1M2 = 41;   // DT_FLOAT4_E1M2
+
+constexpr int64_t INDEX_INPUT_GROUP_INDEX = 1;
 constexpr int64_t INDEX_INPUT_WEIGHT = 2;
 
 // Whole-row chunk: min(EPR, 3072). 3072 = 96 * 32 keeps the quant group (32)
@@ -158,12 +169,12 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ParseAttrs()
                     ("beta must be greater than 0, but got " + std::to_string(attrParam_.beta) + ".")),
                 return ge::GRAPH_FAILED);
 
-    auto* attrAlpha = attrs->GetAttrPointer<float>(INDEX_ATTR_ALPHA);
-    attrParam_.alpha = (attrAlpha != nullptr) ? *attrAlpha : 1.0f;
-    OP_CHECK_IF((attrParam_.alpha <= 0.0f),
+    auto* attrLinearBeta = attrs->GetAttrPointer<float>(INDEX_ATTR_LINEAR_BETA);
+    attrParam_.linearBeta = (attrLinearBeta != nullptr) ? *attrLinearBeta : 1.0f;
+    OP_CHECK_IF((attrParam_.linearBeta <= 0.0f),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "alpha", std::to_string(attrParam_.alpha),
-                    ("alpha must be greater than 0, but got " + std::to_string(attrParam_.alpha) + ".")),
+                    context_->GetNodeName(), "linear_beta", std::to_string(attrParam_.linearBeta),
+                    ("linear_beta must be greater than 0, but got " + std::to_string(attrParam_.linearBeta) + ".")),
                 return ge::GRAPH_FAILED);
 
     auto* attrHighPrecision = attrs->GetAttrPointer<bool>(INDEX_ATTR_HIGH_PRECISION);
@@ -172,6 +183,62 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ParseAttrs()
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(INDEX_ATTR_ACTIVATE_LEFT);
     attrParam_.activateLeft = (attrActivateLeft != nullptr) ? *attrActivateLeft : false;
     OP_LOGI(context_->GetNodeName(), "ParseAttrs: activateLeft=%d", static_cast<int>(attrParam_.activateLeft));
+
+    // ---- Extension attrs (situ_mx_quant caliber): validated-only, single supported value each ----
+    auto* attrAxis = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
+    attrParam_.axis = (attrAxis != nullptr) ? static_cast<int64_t>(*attrAxis) : -1;
+    OP_CHECK_IF((attrParam_.axis != -1),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "axis", std::to_string(attrParam_.axis),
+                    ("Only axis=-1 is supported currently, but got " + std::to_string(attrParam_.axis) + ".")),
+                return ge::GRAPH_FAILED);
+
+    auto* attrQuantMode = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_QUANT_MODE);
+    attrParam_.quantMode = (attrQuantMode != nullptr) ? static_cast<int64_t>(*attrQuantMode) : 0;
+    OP_CHECK_IF((attrParam_.quantMode != 0),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "quant_mode", std::to_string(attrParam_.quantMode),
+                    ("Only quant_mode=0 (mx quantization) is supported currently, but got " +
+                     std::to_string(attrParam_.quantMode) + ".")),
+                return ge::GRAPH_FAILED);
+
+    auto* attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
+    attrParam_.dstType = (attrDstType != nullptr) ? static_cast<int64_t>(*attrDstType) : DTYPE_FP8_E4M3FN;
+    OP_CHECK_IF(
+        (attrParam_.dstType != DTYPE_FP8_E5M2) && (attrParam_.dstType != DTYPE_FP8_E4M3FN) &&
+            (attrParam_.dstType != DTYPE_FP4_E2M1) && (attrParam_.dstType != DTYPE_FP4_E1M2),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type", std::to_string(attrParam_.dstType),
+                                              ("Invalid dst_type: " + std::to_string(attrParam_.dstType) +
+                                               ", only 35(E5M2), 36(E4M3FN), 40(E2M1), 41(E1M2) supported.")),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (attrParam_.dstType != DTYPE_FP8_E4M3FN),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type", std::to_string(attrParam_.dstType),
+                                              ("Only dst_type=36 (FP8_E4M3FN) is supported currently, but got " +
+                                               std::to_string(attrParam_.dstType) + ".")),
+        return ge::GRAPH_FAILED);
+
+    auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_TYPE_MAX);
+    attrParam_.dstTypeMax = (attrDstTypeMax != nullptr) ? *attrDstTypeMax : 0.0f;
+    OP_CHECK_IF((attrParam_.dstTypeMax < 0.0f),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "dst_type_max", std::to_string(attrParam_.dstTypeMax),
+                    ("dst_type_max must be >= 0, but got " + std::to_string(attrParam_.dstTypeMax) + ".")),
+                return ge::GRAPH_FAILED);
+
+    const char* attrRoundMode = attrs->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
+    std::string roundModeStr = (attrRoundMode != nullptr) ? attrRoundMode : "rint";
+    OP_CHECK_IF((roundModeStr != "rint" && roundModeStr != "round" && roundModeStr != "floor"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "round_mode", roundModeStr,
+                    ("Invalid round_mode: " + roundModeStr + ", only rint, round, floor supported.")),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((roundModeStr != "rint"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "round_mode", roundModeStr,
+                    ("Only round_mode=rint is supported currently, but got " + roundModeStr + ".")),
+                return ge::GRAPH_FAILED);
+    attrParam_.roundMode = roundModeStr;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -200,16 +267,16 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
             ("x last dimension must be positive and even, but got " + std::to_string(inputInfo_.lastDim) + ".")),
         return ge::GRAPH_FAILED);
 
-    // expert_tokens is OPTIONAL (owner decision): absent -> whole-tensor mode
+    // group_index is OPTIONAL (owner decision): absent -> whole-tensor mode
     // (fullRowsMode = 1, all rows processed); present -> recipes grouped semantics.
     // Emptiness of a PRESENT tensor is not rejected (recipes caliber).
-    auto expertTokensShape = context_->GetOptionalInputShape(INDEX_INPUT_EXPERT_TOKENS);
-    if (expertTokensShape != nullptr) {
-        expertTokenCount_ = expertTokensShape->GetStorageShape().GetShapeSize();
+    auto groupIndexShape = context_->GetOptionalInputShape(INDEX_INPUT_GROUP_INDEX);
+    if (groupIndexShape != nullptr) {
+        groupIndexCount_ = groupIndexShape->GetStorageShape().GetShapeSize();
         fullRowsMode_ = 0;
     } else {
         // optional input not instantiated: whole-tensor mode, all rows valid
-        expertTokenCount_ = 0;
+        groupIndexCount_ = 0;
         fullRowsMode_ = 1;
     }
 
@@ -228,7 +295,7 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateInput()
 
 ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateOutput()
 {
-    // Output dtypes are fixed (y = e4m3fn, mxscale = e8m0). recipes itself does
+    // Output dtypes are fixed (y = e4m3fn, y_scale = e8m0). recipes itself does
     // not validate outputs in tiling; this is an early-error defense in depth —
     // the same inputs are rejected by the def combination (graph mode) and the
     // binary simplifiedKey (eager) anyway, one layer earlier here (owner decision,
@@ -242,14 +309,14 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::ValidateOutput()
         return ge::GRAPH_FAILED);
     outputInfo_.yDtype = yDtype;
 
-    auto mxscaleDtype = context_->GetOutputDesc(1)->GetDataType();
-    OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(mxscaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
+    auto y_scaleDtype = context_->GetOutputDesc(1)->GetDataType();
+    OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(y_scaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    context_->GetNodeName(), "mxscale", std::to_string(static_cast<int>(mxscaleDtype)),
-                    ("Output mxscale dtype " + std::to_string(static_cast<int>(mxscaleDtype)) +
+                    context_->GetNodeName(), "y_scale", std::to_string(static_cast<int>(y_scaleDtype)),
+                    ("Output y_scale dtype " + std::to_string(static_cast<int>(y_scaleDtype)) +
                      " is not supported. Only FLOAT8_E8M0 is supported.")),
                 return ge::GRAPH_FAILED);
-    outputInfo_.mxscaleDtype = mxscaleDtype;
+    outputInfo_.y_scaleDtype = y_scaleDtype;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -294,9 +361,9 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::CalculateTiling()
         blockDim_ = 1;
     }
     OP_LOGI(context_->GetNodeName(),
-            "Tiling: totalRows=%ld, EPR=%ld, chunk=%ld, scaleColNum=%ld, expertTokenCount=%ld, "
+            "Tiling: totalRows=%ld, EPR=%ld, chunk=%ld, scaleColNum=%ld, groupIndexCount=%ld, "
             "blockDim=%ld, highPrecision=%d, fullRowsMode=%d",
-            inputInfo_.totalRows, epr_, chunkElements_, scaleColNum_, expertTokenCount_, blockDim_,
+            inputInfo_.totalRows, epr_, chunkElements_, scaleColNum_, groupIndexCount_, blockDim_,
             static_cast<int>(attrParam_.highPrecision), static_cast<int>(fullRowsMode_));
     return ge::GRAPH_SUCCESS;
 }
@@ -326,11 +393,11 @@ ge::graphStatus GroupedSituMxQuantRegbaseTiling::FillTilingData()
     // recipes field names (kernel body references tiling_->xxx verbatim)
     tilingData_->totalElements = totalElements_;
     tilingData_->outputElementsPerRow = epr_;
-    tilingData_->expertTokenCount = expertTokenCount_;
+    tilingData_->groupIndexCount = groupIndexCount_;
     tilingData_->fullRowsMode = fullRowsMode_;
     tilingData_->chunkElements = chunkElements_;
     tilingData_->beta = attrParam_.beta;
-    tilingData_->alpha = attrParam_.alpha;
+    tilingData_->linearBeta = attrParam_.linearBeta;
     tilingData_->highPrecision = attrParam_.highPrecision ? 1 : 0;
     tilingData_->blockSize = static_cast<int32_t>(QUANT_BLOCK_SIZE);
     tilingData_->scaleColNum = scaleColNum_;
@@ -344,28 +411,29 @@ void GroupedSituMxQuantRegbaseTiling::SetTilingKeyAndCore()
     // TPL dimensions (swiglu_mx_quant groupIndex/axisLast/roundMode caliber):
     // optional-input presence + high_precision + activate_left are all
     // compile-time selected; the kernel bodies are runtime-branch-free.
-    const uint64_t expertTokensMode = (fullRowsMode_ == 0) ? TPL_HAS_EXPERT_TOKENS : TPL_NO_EXPERT_TOKENS;
+    const uint64_t groupIndexMode = (fullRowsMode_ == 0) ? TPL_HAS_GROUP_INDEX : TPL_NO_GROUP_INDEX;
     const uint64_t weightMode = (hasWeight_ != 0) ? TPL_HAS_WEIGHT : TPL_NO_WEIGHT;
     const uint64_t highPrecisionMode = (attrParam_.highPrecision) ? TPL_HIGH_PRECISION : TPL_HIGH_PERFORMANCE;
     const uint64_t activateLeftMode = (attrParam_.activateLeft) ? TPL_ACTIVATE_LEFT : TPL_ACTIVATE_NOT_LEFT;
-    const int64_t tilingKey = GET_TPL_TILING_KEY(expertTokensMode, weightMode, highPrecisionMode, activateLeftMode);
+    const int64_t tilingKey = GET_TPL_TILING_KEY(groupIndexMode, weightMode, highPrecisionMode, activateLeftMode);
     OP_LOGI(context_->GetNodeName(),
-            "expertTokensMode=%lu, weightMode=%lu, highPrecisionMode=%lu, activateLeftMode=%lu, tilingKey=%ld",
-            expertTokensMode, weightMode, highPrecisionMode, activateLeftMode, tilingKey);
+            "groupIndexMode=%lu, weightMode=%lu, highPrecisionMode=%lu, activateLeftMode=%lu, tilingKey=%ld",
+            groupIndexMode, weightMode, highPrecisionMode, activateLeftMode, tilingKey);
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(blockDim_);
 }
 
 void GroupedSituMxQuantRegbaseTiling::PrintTilingData() const
 {
-    OP_LOGI(context_->GetNodeName(),
-            "TilingData: totalElements=%ld, outputElementsPerRow=%ld, expertTokenCount=%ld, chunkElements=%ld, "
-            "beta=%f, alpha=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d, activateLeft=%d, "
-            "hasWeight=%d",
-            tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->expertTokenCount,
-            tilingData_->chunkElements, tilingData_->beta, tilingData_->alpha, tilingData_->highPrecision,
-            tilingData_->blockSize, tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode),
-            static_cast<int>(tilingData_->activateLeft), static_cast<int>(tilingData_->hasWeight));
+    OP_LOGI(
+        context_->GetNodeName(),
+        "TilingData: totalElements=%ld, outputElementsPerRow=%ld, groupIndexCount=%ld, chunkElements=%ld, "
+        "beta=%f, linearBeta=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d, activateLeft=%d, "
+        "hasWeight=%d",
+        tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->groupIndexCount,
+        tilingData_->chunkElements, tilingData_->beta, tilingData_->linearBeta, tilingData_->highPrecision,
+        tilingData_->blockSize, tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode),
+        static_cast<int>(tilingData_->activateLeft), static_cast<int>(tilingData_->hasWeight));
 }
 
 // ==================== Entry Functions ====================
