@@ -15,10 +15,22 @@ add_kernel_sources(
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     OPTIONS "--cce-no-dcache-flush"
 )
+add_kernel_sources(
+    KERNEL_SRC arch35/gather_v2_apt.cpp
+    COMPUTE_UNITS ascend5162
+    IMPL_MODE high_performance,high_precision,support_out_of_bound_index
+)
 # A6(arch92) 使用 arch92 目录下的入口，额外引入 arch92 的 Gather_DMA 模板
 add_kernel_sources(
     KERNEL_SRC arch92/gather_v2_apt.cpp
     COMPUTE_UNITS ascend960dt
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     OPTIONS "--cce-no-dcache-flush"
+)
+# arch31(kirinx90/kirin9030) 使用 arch31/gather_v2.cpp 作为 kernel 入口
+add_kernel_sources(
+    KERNEL_SRC arch31/gather_v2.cpp
+    COMPUTE_UNITS kirinx90 kirin9030
+    IMPL_MODE high_performance,high_precision,support_out_of_bound_index
+    AUTO_SYNC false
 )

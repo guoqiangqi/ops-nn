@@ -171,6 +171,13 @@ Status Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionPreImpl(GraphPtr& graph
                       OP_LOGD(convDescInfo.nodeNameStr, "SelectPostCubeNodeList failed, no fusion."),
                       return CONV_NOT_CHANGED);
 
+    if (npuArch == Ops::Base::DAV_5162) {
+        auto convOutputNodes = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
+        FUSION_PASS_CHECK(convOutputNodes.size() != 1,
+                          OP_LOGD(convDescInfo.nodeNameStr, "DAV_5162 only support single output, skip fusion."),
+                          return CONV_NOT_CHANGED);
+    }
+
     float leakySlope = 0.0f;
     bool hasLeakyRelu = false;
     ScanLeakyReluSlope(postCubeUtils.m_matchpasses_, leakySlope, hasLeakyRelu);
@@ -527,8 +534,9 @@ void Conv2DPostCubeToExtendConv2DFusionPass::SelectPostCubePassByWhiteList(
                 break;
             }
 
-            if (isDn2NzSoc && nodeType == Conv2DPostCubeToExtendConv2DFusion::RELU && index == 1 &&
-                postCubePass.m_opnodes.size() == 2) {
+            if (isDn2NzSoc && nodeType == Conv2DPostCubeToExtendConv2DFusion::RELU &&
+                index == Conv2DPostCubeToExtendConv2DFusion::RELU_NODE_INDEX_IN_PASS &&
+                postCubePass.m_opnodes.size() == Conv2DPostCubeToExtendConv2DFusion::DN2NZ_UNSUPPORT_PASS_NODE_NUM) {
                 OP_LOGD(convDescInfo.nodeNameStr,
                         "Conv2D + node[%s] fusion path is not supported on dn2nz soc, removing cur list.",
                         nodeType.GetString());
@@ -629,7 +637,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::UpdateScaleReluDesc(GNodePtr postCu
 
 bool Conv2DPostCubeToExtendConv2DFusionPass::AdjustLayout(const GraphPtr& graph, GNode& fusedNode)
 {
-    if (!ConvFusionUtilsPass::IsFuseSoc()) {
+    if (!ConvFusionUtilsPass::IsFuseSoc() || npuArch == Ops::Base::DAV_5162) {
         OP_LOGD(convDescInfo.nodeNameStr, "Current soc not support adjust layout, skip.");
         return true;
     }

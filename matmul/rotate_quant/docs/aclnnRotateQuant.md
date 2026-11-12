@@ -73,7 +73,7 @@
           P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space 32\\
           $$
 
-        - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
         - emax: 对应数据类型的最大正则数的指数位。
 
@@ -121,7 +121,7 @@
             P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space 32\\
             $$
 
-          - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+          - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
         - 当dstTypeMax != 6.0/7.0时：
           - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
           - 找到该块中数值的最大绝对值:
@@ -147,7 +147,7 @@
           - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
           - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
           - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-          - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+          - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
     <!-- end id8 -->
 
@@ -433,7 +433,9 @@ aclnnStatus aclnnRotateQuant(
   - scaleOut的shape必须是(M)，数据类型为FLOAT。
   - alpha为可选输入，当前版本仅支持传入空指针。
   - axis目前只支持-1或者1。
-  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。
+  <!-- npu="A3,910b" id11 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>的roundMode当前仅支持rint。
+  <!-- end id11 -->
   - scaleAlg目前只支持0。
   - dstTypeMax目前只支持0.0。
   - trans目前只支持false。
@@ -628,9 +630,10 @@ int main()
         bool trans = false;
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
-        ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, nullptr, axis, roundMode, scaleAlg, dstTypeMax, trans,
-                                            yTensor, scaleTensor, &workspaceSize, &executor);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+        ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, nullptr, axis, roundMode, scaleAlg, dstTypeMax,
+                                               trans, yTensor, scaleTensor, &workspaceSize, &executor);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
+                  return ret);
 
         // 根据第一段接口计算出的workspaceSize申请device内存
         void* workspaceAddr = nullptr;
@@ -653,10 +656,11 @@ int main()
         auto ySize = GetShapeSize(yShape);
         std::vector<int8_t> yResult(ySize, 0);
         ret = aclrtMemcpy(yResult.data(), ySize * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t),
-                        ACL_MEMCPY_DEVICE_TO_HOST);
+                          ACL_MEMCPY_DEVICE_TO_HOST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed.\n"); return ret);
 
-        void* scaleResult = isMx ? static_cast<void*>(scaleMxHostData.data()) : static_cast<void*>(scaleHostData.data());
+        void* scaleResult = isMx ? static_cast<void*>(scaleMxHostData.data()) :
+                                   static_cast<void*>(scaleHostData.data());
         auto scaleBytes = scaleSize * (isMx ? sizeof(uint8_t) : sizeof(float));
         ret = aclrtMemcpy(scaleResult, scaleBytes, scaleDeviceAddr, scaleBytes, ACL_MEMCPY_DEVICE_TO_HOST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result failed.\n"); return ret);

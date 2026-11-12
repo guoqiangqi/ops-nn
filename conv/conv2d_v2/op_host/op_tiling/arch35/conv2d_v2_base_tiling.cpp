@@ -24,10 +24,6 @@
 #include "conv/common/op_kernel/arch35/conv_tilingkey.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base.h"
 
-constexpr uint64_t L1_FAKE_SIZE_5162 = 524288;
-constexpr uint64_t L0A_FAKE_SIZE_5162 = 786432;
-constexpr uint64_t L0C_FAKE_SIZE_5162 = 262144;
-
 namespace optiling {
 namespace conv_ops_tiling {
 ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
@@ -390,12 +386,12 @@ ge::graphStatus Conv2dBaseTiling::ParseAndCheckInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv2dBaseTiling::SetArch5162BufferSize()
+void Conv2dBaseTiling::SetArch5162BufferSize() const
 {
     if (IsArch5162(opInfo_->npuArch)) {
-        opInfo_->l1Size = L1_FAKE_SIZE_5162;
-        opInfo_->l0aSize = L0A_FAKE_SIZE_5162;
-        opInfo_->l0cSize = L0C_FAKE_SIZE_5162;
+        opInfo_->l1Size = L1_SIZE;
+        opInfo_->l0aSize = L0A_VIRTUAL_SIZE_5162;
+        opInfo_->l0cSize = L0C_SIZE;
     }
 }
 
@@ -516,6 +512,7 @@ ge::graphStatus Conv2dBaseTiling::DoLibApiTiling()
     }
     SetNumBlocksRes();
     CalcASWTStrategy();
+    ClampMSplitHoL1();
     if (SetTilingKey() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -552,6 +549,7 @@ ge::graphStatus Conv2dBaseTiling::DoOpTiling()
     if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
         SetNumBlocksRes();
         CalcASWTStrategy();
+        ClampMSplitHoL1();
         if (SetTilingKey() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }

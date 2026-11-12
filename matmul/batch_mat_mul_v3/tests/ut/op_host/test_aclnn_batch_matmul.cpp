@@ -2083,7 +2083,7 @@ bool MmCheckHitV3Shape(const aclTensor*, const aclTensor*, const aclTensor*, boo
 } // namespace l0op
 
 // ---- 直调被测源文件及其依赖（覆盖目标：batch_matmul_util.cpp 96~673、1210~1324） ----
-// batch_matmul_util.cpp 及其依赖的 matmul_util.cpp/cube_util.cpp/matmul.cpp/fused_matmul.cpp
+// batch_matmul_util.cpp 及其依赖的 matmul_util.cpp/cube_util.cpp/matmul.cpp/fused_mat_mul.cpp
 // 在 libophost_nn_opapi.so 中为本地符号（不可跨 DSO 链接），公开入口用例经 so 内同源实现执行
 // （gcov 按源文件路径合并统计），直调用例则在本 TU 内编译执行，故在此显式 include 下列源文件。
 // 先于隔离命名空间补齐 batch_matmul_util.cpp 的 include 列表，使 wrapper 内同名 include 幂等空操作，
@@ -2146,7 +2146,7 @@ int BmmUtRtGetSocSpec(const char* label, const char* key, char* val, unsigned in
 
 #include "../../../../common/op_host/op_api/cube_util.cpp"
 #include "../../../../common/op_host/op_api/matmul.cpp"
-#include "../../../../common/op_host/op_api/fused_matmul.cpp"
+#include "../../../../common/op_host/op_api/fused_mat_mul.cpp"
 #include "../../../../common/op_host/op_api/matmul_util.cpp"
 
 // batch_matmul_util.cpp 与 matmul_util.cpp 的匿名命名空间静态符号同名
@@ -3314,4 +3314,152 @@ TEST_F(BatchMatmulL0OpDirectTest, Util_ProcessEmptyTensor_NonEmptyOut)
     ASSERT_NE(mat2, nullptr);
 
     EXPECT_EQ(bmmu::CallProcessEmptyTensor(self, mat2, executor), nullptr);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960dt_bmm_fp16_basic)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    auto x1_desc = TensorDesc({2, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960dt_bmm_fp32)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    auto x1_desc = TensorDesc({2, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960dt_bmm_trans)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    auto x1_desc_t = TensorDesc({16, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {512, 1, 16}, 0, {16, 32, 16})
+                         .ValueRange(-2, 2);
+    auto x2_desc_t = TensorDesc({16, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND, {2048, 1, 32}, 0, {16, 64, 32})
+                         .ValueRange(-2, 2);
+    auto out_desc = TensorDesc({16, 16, 64}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc_t, x2_desc_t), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960dt_bmm_nz)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    auto x1_desc = TensorDesc({2, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960dt_bmm_empty_tensor)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    auto x1_desc = TensorDesc({2, 0, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 4, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 0, 8}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960dt_bmm_invalid_dtype)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    auto x1_desc = TensorDesc({2, 2, 3}, ACL_BOOL, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 3, 4}, ACL_BOOL, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 2, 4}, ACL_BOOL, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960pr_bmm_fp16_basic)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    auto x1_desc = TensorDesc({2, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960pr_bmm_fp32)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    auto x1_desc = TensorDesc({2, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960pr_bmm_trans)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    auto x1_desc_t = TensorDesc({16, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {512, 1, 16}, 0, {16, 32, 16})
+                         .ValueRange(-2, 2);
+    auto x2_desc_t = TensorDesc({16, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND, {2048, 1, 32}, 0, {16, 64, 32})
+                         .ValueRange(-2, 2);
+    auto out_desc = TensorDesc({16, 16, 64}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc_t, x2_desc_t), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960pr_bmm_nz)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    auto x1_desc = TensorDesc({2, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960pr_bmm_empty_tensor)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    auto x1_desc = TensorDesc({2, 0, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 4, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 0, 8}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
+}
+
+TEST_F(l2_batch_matmul_test, ascend960pr_bmm_invalid_dtype)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    auto x1_desc = TensorDesc({2, 2, 3}, ACL_BOOL, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto x2_desc = TensorDesc({2, 3, 4}, ACL_BOOL, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({2, 2, 4}, ACL_BOOL, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(x1_desc, x2_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }

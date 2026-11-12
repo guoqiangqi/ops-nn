@@ -18,6 +18,7 @@
 #include "cube_utils/cube_utils.h"
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
 #include "ge/fusion/subgraph_boundary.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "platform/soc_spec.h"
 
 namespace Ops {
@@ -41,7 +42,8 @@ const ge::AscendString RELU_WEIGHT_1 = "relu_weight1";
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510},
                                                          {"Ascend350", NpuArch::DAV_3510},
                                                          {"Ascend960DT", NpuArch::DAV_9201},
-                                                         {"Ascend960PR", NpuArch::DAV_9202}};
+                                                         {"Ascend960PR", NpuArch::DAV_9202},
+                                                         {"Ascend5162", Ops::Base::DAV_5162}};
 
 const ge::AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp";
 const ge::AscendString REFORMAT_OP = "ReFormat";
@@ -56,6 +58,8 @@ constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_0_INDEX = 2;
 constexpr int32_t POST_CUBE_INPUT_RELU_WEIGHT_0_INDEX = 3;
 constexpr int32_t OUTPUT_1_INDEX = 1;
 constexpr size_t DUAL_OUTPUTNUM = 2;
+constexpr size_t DN2NZ_UNSUPPORT_PASS_NODE_NUM = 2;
+constexpr size_t RELU_NODE_INDEX_IN_PASS = 1;
 
 const std::vector<ge::AscendString> SUPPORTED_NODE_TYPES = {"Conv2D",      "AscendDequant", "AscendRequant",
                                                             "AscendQuant", "Relu",          "LeakyRelu"};
