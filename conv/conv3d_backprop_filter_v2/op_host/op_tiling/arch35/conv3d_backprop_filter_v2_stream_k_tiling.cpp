@@ -334,23 +334,46 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByHWout()
     } else {
         uint64_t originSingleCoreK = blockTiling_.singleCoreK;
         uint32_t originBlockBaseK = blockTiling_.blockBaseK;
+        uint32_t originStepKa = blockTiling_.stepKa;
+        uint32_t originStepKb = blockTiling_.stepKb;
         blockTiling_.streamkType = STREAMK_HWOUT;
         blockTiling_.singleCoreK = singleShapeK;
         blockTiling_.coreStreamK = streamkHWoutDim;
         uint64_t blockBaseK = std::min(static_cast<uint64_t>(blockTiling_.blockBaseK), blockTiling_.singleCoreK);
         blockBaseK = Ops::Base::CeilAlign(blockBaseK, static_cast<uint64_t>(BLOCK_CUBE));
         blockTiling_.blockBaseK = blockBaseK;
-        // [STEPK-DIVIDE] stepKa/stepKb保持主轮L1搜索值, 不再被尾轮切分覆盖:
-        // 尾轮钳制值 min(stepK, CeilDiv(singleCoreK, blockBaseK)) 由kernel侧尾轮入口就地派生,
-        // 主轮stepK不再被尾轮拖小。尾轮L1实际占用 = 钳制值 <= 主轮值, 且bound公式对stepK/baseK单调,
-        // 主轮组合已通过L1校验, 尾轮必然满足; 防御性保留校验, 越界时回退NO_STREAMK。
+        blockTiling_.stepKa = std::min(blockTiling_.stepKa,
+                                       static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+        blockTiling_.stepKb = std::min(blockTiling_.stepKb,
+                                       static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
+
+        // streamk切分后, stepK变化可能导致L1Bound变化使L1越界，需要校验并递减stepK
         if (IsCurBlockL1Invalid()) {
-            blockTiling_.streamkType = NO_STREAMK_CALC;
-            blockTiling_.coreStreamK = 0;
-            blockTiling_.coreBindDirection = MN_STREAM_K;
-            blockTiling_.singleCoreK = originSingleCoreK;
-            blockTiling_.blockBaseK = originBlockBaseK;
+            AdjustStepKForL1(originSingleCoreK, originBlockBaseK, originStepKa, originStepKb);
         }
+    }
+}
+
+void Conv3DBackpropFilterV2StreamKTiling::AdjustStepKForL1(uint64_t originSingleCoreK, uint32_t originBlockBaseK,
+                                                           uint32_t originStepKa, uint32_t originStepKb)
+{
+    bool l1Valid = false;
+    while (blockTiling_.stepKa > 1 && blockTiling_.stepKb > 1) {
+        blockTiling_.stepKa--;
+        blockTiling_.stepKb--;
+        if (!IsCurBlockL1Invalid()) {
+            l1Valid = true;
+            break;
+        }
+    }
+    if (!l1Valid) {
+        blockTiling_.streamkType = NO_STREAMK_CALC;
+        blockTiling_.coreStreamK = 0;
+        blockTiling_.coreBindDirection = MN_STREAM_K;
+        blockTiling_.singleCoreK = originSingleCoreK;
+        blockTiling_.blockBaseK = originBlockBaseK;
+        blockTiling_.stepKa = originStepKa;
+        blockTiling_.stepKb = originStepKb;
     }
 }
 
@@ -393,7 +416,15 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
         if (IsSplitBatchDoutBetter()) {
             DoStreamkByBatchDout();
         } else {
+            uint32_t mainStepKa = blockTiling_.stepKa;
+            uint32_t mainStepKb = blockTiling_.stepKb;
             DoStreamkByHWout();
+            // [STEPK-DIVIDE] DoStreamkByHWout会把stepKa/stepKb覆盖为尾轮钳制值(仅用于L1校验及bound计算),
+            // 此处恢复主轮值下发tilingData; 尾轮值由kernel在尾轮入口按 min(stepK, Ceil(singleCoreK, baseK)) 就地派生。
+            if (blockTiling_.streamkType == STREAMK_HWOUT) {
+                blockTiling_.stepKa = mainStepKa;
+                blockTiling_.stepKb = mainStepKb;
+            }
         }
     }
 

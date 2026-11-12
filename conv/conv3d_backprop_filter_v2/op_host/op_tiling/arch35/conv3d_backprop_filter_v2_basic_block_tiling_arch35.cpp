@@ -1041,28 +1041,19 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
     dwt.al1Pbuffer = blockTiling_.dbL1A;
     dwt.bl1Pbuffer = blockTiling_.dbL1B;
     dwt.cl0Pbuffer = blockTiling_.dbL0C;
-    // [STEPK-DIVIDE] 纯尾轮(coreBindDirection==STREAM_K, calRound=0)无主轮, L1 bound按尾轮钳制stepK计算,
-    // 避免A侧按主轮驻留深度预留过大、把B侧挤到高地址; 有主轮时主轮是性能主导方, 按主轮stepK计算。
-    // 尾轮钳制值与kernel侧CalcStreamK尾轮入口派生公式保持一致: min(stepK, CeilDiv(singleCoreK, blockBaseK))。
+    // [STEPK-DIVIDE] 纯尾轮(无主轮)时bound按尾轮钳制stepK计算, 与kernel尾轮入口派生同式; 有主轮时用主轮值
+    const uint32_t mainStepKa = blockTiling_.stepKa;
+    const uint32_t mainStepKb = blockTiling_.stepKb;
     if (blockTiling_.coreBindDirection == STREAM_K) {
-        const uint32_t mainStepKa = blockTiling_.stepKa;
-        const uint32_t mainStepKb = blockTiling_.stepKb;
-        const uint32_t tailStepKa = std::min(mainStepKa,
-            static_cast<uint32_t>(Ops::Base::CeilDiv(blockTiling_.singleCoreK,
-                                                     static_cast<uint64_t>(blockTiling_.blockBaseK))));
-        const uint32_t tailStepKb = std::min(mainStepKb,
-            static_cast<uint32_t>(Ops::Base::CeilDiv(blockTiling_.singleCoreK,
-                                                     static_cast<uint64_t>(blockTiling_.blockBaseK))));
-        blockTiling_.stepKa = tailStepKa;
-        blockTiling_.stepKb = tailStepKb;
-        tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
-        tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
-        blockTiling_.stepKa = mainStepKa;
-        blockTiling_.stepKb = mainStepKb;
-    } else {
-        tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
-        tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
+        const uint32_t tailStepK = static_cast<uint32_t>(Ops::Base::CeilDiv(
+            blockTiling_.singleCoreK, static_cast<uint64_t>(blockTiling_.blockBaseK)));
+        blockTiling_.stepKa = std::min(mainStepKa, tailStepK);
+        blockTiling_.stepKb = std::min(mainStepKb, tailStepK);
     }
+    tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
+    tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
+    blockTiling_.stepKa = mainStepKa;
+    blockTiling_.stepKb = mainStepKb;
     dwt.singleCoreCout = blockTiling_.singleCoreM;
     dwt.splitWo = static_cast<uint32_t>(blockTiling_.splitWo);
 

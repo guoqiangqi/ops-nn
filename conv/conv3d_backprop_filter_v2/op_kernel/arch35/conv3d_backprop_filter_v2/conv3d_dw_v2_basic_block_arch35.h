@@ -131,23 +131,17 @@ protected:
         if (tailCnt_ == 0) {
             return;
         }
-        // [STEPK-DIVIDE] 主轮/尾轮stepK解耦: HWOUT尾轮K被切成coreStreamK片, 本核K片(singleCoreK)小于主轮全量K,
-        // stepKa/stepKb就地下调为对K片的钳制值min(stepK, ceil(singleCoreK/baseK)), 尾轮结束后恢复主轮L1搜索值;
-        // 主轮stepK不再受尾轮切分影响。BATCHDOUT尾轮K为全量, 钳制恒等, 无需处理。
-        // tiling_为GET_TILING_DATA_WITH_STRUCT的每核私有栈拷贝, 改写不跨核可见; 派生公式与host侧
-        // IsMte2BatchDoutBetter的hwStepKa及DoLibApiTiling纯尾轮bound计算保持一致。
+        // [STEPK-DIVIDE] HWOUT尾轮K被切成coreStreamK片, 尾轮stepK按本核K片钳制, 尾轮结束后恢复主轮值;
+        // tiling_为每核私有栈拷贝, 改写不跨核可见; BATCHDOUT尾轮K为全量, 钳制恒等, 无需处理。
         const uint32_t savedStepKa = this->tiling_->stepKa;
         const uint32_t savedStepKb = this->tiling_->stepKb;
         if (streamkType_ == STREAMK_HWOUT) {
             auto* mutTiling = const_cast<conv_bp_v2_kernel::TConv3DDwTiling*>(this->tiling_);
-            const uint32_t tailStepKa = AscendC::Std::min(savedStepKa,
-                static_cast<uint32_t>(Ceil(mutTiling->singleCoreK, mutTiling->baseK)));
-            const uint32_t tailStepKb = AscendC::Std::min(savedStepKb,
-                static_cast<uint32_t>(Ceil(mutTiling->singleCoreK, mutTiling->baseK)));
-            mutTiling->stepKa = tailStepKa;
-            mutTiling->stepKb = tailStepKb;
-            this->dw_.ctx.kal1_ = static_cast<uint64_t>(tailStepKa) * mutTiling->baseK;
-            this->dw_.ctx.kbl1_ = static_cast<uint64_t>(tailStepKb) * mutTiling->baseK;
+            const uint32_t tailStepK = static_cast<uint32_t>(Ceil(mutTiling->singleCoreK, mutTiling->baseK));
+            mutTiling->stepKa = AscendC::Std::min(savedStepKa, tailStepK);
+            mutTiling->stepKb = AscendC::Std::min(savedStepKb, tailStepK);
+            this->dw_.ctx.kal1_ = static_cast<uint64_t>(mutTiling->stepKa) * mutTiling->baseK;
+            this->dw_.ctx.kbl1_ = static_cast<uint64_t>(mutTiling->stepKb) * mutTiling->baseK;
         }
         // 获取基本块的位置
         uint64_t batchDoutCnt = Ceil(static_cast<uint64_t>(this->tiling_->batch) * this->tiling_->dout,
@@ -194,7 +188,7 @@ protected:
         }
         CalcSingleShape(kCnt, isCompute);
         CalcIterate(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx, isCompute, isNoDeter, kCnt);
-        // [STEPK-DIVIDE] 尾轮结束恢复主轮stepK, 保持引擎状态干净
+        // [STEPK-DIVIDE] 尾轮结束恢复主轮stepK
         if (streamkType_ == STREAMK_HWOUT) {
             auto* mutTiling = const_cast<conv_bp_v2_kernel::TConv3DDwTiling*>(this->tiling_);
             mutTiling->stepKa = savedStepKa;
