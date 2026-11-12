@@ -339,3 +339,44 @@ TEST_F(BucketizeFusionPassTest, unsupportedPlatform910BFail)
     EXPECT_EQ(runStatus, GRAPH_NOT_CHANGED);
     EXPECT_FALSE(FindBucketizeV2Node(graph));
 }
+
+TEST_F(BucketizeFusionPassTest, fusionSuccess960)
+{
+    for (const std::string soc : {"Ascend960DT", "Ascend960PR"}) {
+        fe::PlatformInfo platformInfo;
+        fe::OptionalInfo optionalInfo;
+        platformInfo.str_info.short_soc_version = soc;
+        optionalInfo.soc_version = soc;
+        fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+        Ops::NN::Test::SetPlatformNpuArch(soc);
+        SCOPED_TRACE(soc);
+
+        std::vector<int64_t> dimsX{2, 3, 4};
+        Shape shapeX(dimsX);
+        DataType dtype = DT_FLOAT;
+        DataType outputDtype = DT_INT32;
+        std::vector<float32_t> boundaries{1.0f, 2.0f, 3.0f};
+
+        auto graphBuilder = es::EsGraphBuilder("bucketize_fusion_test");
+        auto x = graphBuilder.CreateInput(0, "x", dtype, FORMAT_ND, dimsX);
+        auto bucketize = CreateBucketizeNode(graphBuilder, "BucketizeNode");
+
+        SetBucketizeAttrs(bucketize, boundaries, false, outputDtype);
+        auto status = es::AddEdgeAndUpdatePeerDesc(*graphBuilder.GetCGraphBuilder()->GetGraph(), *x.GetProducer(),
+                                                   x.GetProducerOutIndex(), bucketize, 0);
+        ASSERT_EQ(status, GRAPH_SUCCESS);
+
+        InferShapeForBucketize(dtype, shapeX, x, bucketize);
+
+        auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bucketize, 0);
+        auto bucketizeTensor = es::EsTensorHolder(yHolder);
+
+        std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({bucketizeTensor});
+        CustomPassContext passContext;
+        ops::BucketizeFusionPass pass;
+        Status runStatus = pass.Run(graph, passContext);
+        EXPECT_EQ(runStatus, SUCCESS);
+        EXPECT_TRUE(FindBucketizeV2Node(graph));
+    }
+}

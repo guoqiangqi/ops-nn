@@ -336,24 +336,27 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusion950SkipsNativeShapeBoundaries)
     }
 }
 
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusion960DTPreservesNativeRoute)
+TEST_F(InplaceAddFusionPassTest, inplaceAddFusion960PreservesNativeRoute)
 {
     const std::vector<DataType> dtypes = {DT_FLOAT16, DT_FLOAT, DT_INT32};
-    for (const std::string arch : {"9201", ""}) {
-        SetPlatform("Ascend960DT");
-        Ops::NN::Test::SetPlatformNpuArch("Ascend960DT", arch);
-        SCOPED_TRACE(arch);
-        for (const auto dtype : dtypes) {
-            for (const int64_t indexCount : {0L, 2L}) {
-                SCOPED_TRACE(static_cast<int32_t>(dtype));
-                SCOPED_TRACE(indexCount);
-                auto graph = BuildInplaceAddGraph({4, 8}, dtype, {indexCount}, DT_INT32, {indexCount, 8}, dtype);
-                CustomPassContext context;
-                ops::AInplaceAddFusionPass pass;
-                EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
-                EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
-                EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
-                EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
+    for (const std::string soc : {"Ascend960DT", "Ascend960PR"}) {
+        SCOPED_TRACE(soc);
+        for (const std::string arch : {soc == "Ascend960DT" ? "9201" : "9202", ""}) {
+            SetPlatform(soc);
+            Ops::NN::Test::SetPlatformNpuArch(soc, arch);
+            SCOPED_TRACE(arch);
+            for (const auto dtype : dtypes) {
+                for (const int64_t indexCount : {0L, 2L}) {
+                    SCOPED_TRACE(static_cast<int32_t>(dtype));
+                    SCOPED_TRACE(indexCount);
+                    auto graph = BuildInplaceAddGraph({4, 8}, dtype, {indexCount}, DT_INT32, {indexCount, 8}, dtype);
+                    CustomPassContext context;
+                    ops::AInplaceAddFusionPass pass;
+                    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+                    EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
+                    EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
+                    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
+                }
             }
         }
     }
