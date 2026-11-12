@@ -10,14 +10,23 @@
 
 #include "infer_shape_context_faker.h"
 
-#ifdef __SANITIZE_ADDRESS__
-#include <sanitizer/asan_interface.h>
-#define ASAN_UNPOISON_TENSOR(p) __asan_unpoison_memory_region((p), sizeof(Tensor))
-#else
-#define ASAN_UNPOISON_TENSOR(p) ((void)0)
-#endif
-
 namespace gert {
+namespace {
+void CopyTensor(const Tensor& source, Tensor& destination)
+{
+    auto placement = source.GetTensorData().GetPlacement();
+    if (placement == kFollowing) {
+        placement = kOnHost;
+    }
+    destination.SetData(TensorData(const_cast<void*>(source.GetAddr()), nullptr, source.GetSize(), placement));
+    destination.SetDataType(source.GetDataType());
+    destination.SetOriginFormat(source.GetOriginFormat());
+    destination.SetStorageFormat(source.GetStorageFormat());
+    destination.MutableOriginShape() = source.GetOriginShape();
+    destination.MutableStorageShape() = source.GetStorageShape();
+}
+} // namespace
+
 InferShapeContextFaker& InferShapeContextFaker::operator=(InferShapeContextFaker&& faker)
 {
     KernelRunContextHolder::operator=(std::move(faker));
@@ -81,30 +90,35 @@ InferShapeContextFaker& InferShapeContextFaker::InputShapes(const std::initializ
     return InputShapes(std::vector<StorageShape*>(inputShapes));
 }
 
-InferShapeContextFaker& InferShapeContextFaker::InputShapes(const std::vector<void*>& inputShapes)
+InferShapeContextFaker& InferShapeContextFaker::InputShapes(
+    const std::initializer_list<InputShapeOrTensor>& inputShapes)
 {
-    for (size_t idx = 0; idx < inputShapes.size(); ++idx) {
-        if (inputShapes[idx] == nullptr) {
-            continue;
-        }
-        while (inputTensors_.size() <= idx) {
-            inputTensors_.emplace_back(Tensor());
-        }
+    size_t idx = 0;
+    for (const auto& input : inputShapes) {
+        if (input.type != InputShapeOrTensor::Type::kNull) {
+            while (inputTensors_.size() <= idx) {
+                inputTensors_.emplace_back(Tensor());
+            }
 
-        auto* shape = static_cast<Shape*>(inputShapes[idx]);
-        inputTensors_[idx].MutableStorageShape() = *shape;
-        inputTensors_[idx].MutableOriginShape() = *shape;
-
-        // Legacy mixed Tensor*/Shape* calls use this overload. Preserve const Tensor detection for them.
-        auto* tensor = reinterpret_cast<Tensor*>(inputShapes[idx]);
-        ASAN_UNPOISON_TENSOR(tensor);
-        const TensorData& data = tensor->GetTensorData();
-        if (data.GetPlacement() == TensorPlacement::kFollowing && tensor->GetAddr() != nullptr && data.GetSize() > 0) {
-            inputTensors_[idx].SetData(TensorData(tensor->GetAddr()));
-            inputTensors_[idx].SetDataType(tensor->GetDataType());
+            auto& tensor = inputTensors_[idx];
+            switch (input.type) {
+                case InputShapeOrTensor::Type::kShape:
+                    tensor.MutableStorageShape() = *input.shape;
+                    tensor.MutableOriginShape() = *input.shape;
+                    break;
+                case InputShapeOrTensor::Type::kStorageShape:
+                    tensor.MutableStorageShape() = input.storageShape->GetStorageShape();
+                    tensor.MutableOriginShape() = input.storageShape->GetOriginShape();
+                    break;
+                case InputShapeOrTensor::Type::kTensor:
+                    CopyTensor(*input.tensor, tensor);
+                    break;
+                case InputShapeOrTensor::Type::kNull:
+                    break;
+            }
         }
+        ++idx;
     }
-
     return *this;
 }
 
@@ -140,6 +154,24 @@ InferShapeContextFaker& InferShapeContextFaker::InputShapes(const std::vector<St
     return *this;
 }
 
+InferShapeContextFaker& InferShapeContextFaker::InputShapes(const std::vector<void*>& inputShapes)
+{
+    for (size_t idx = 0; idx < inputShapes.size(); ++idx) {
+        if (inputShapes[idx] == nullptr) {
+            continue;
+        }
+        while (inputTensors_.size() <= idx) {
+            inputTensors_.emplace_back(Tensor());
+        }
+
+        // This overload is retained for legacy shape-only vectors. Never inspect the pointer as a Tensor.
+        const auto* shape = static_cast<const Shape*>(inputShapes[idx]);
+        inputTensors_[idx].MutableStorageShape() = *shape;
+        inputTensors_[idx].MutableOriginShape() = *shape;
+    }
+    return *this;
+}
+
 InferShapeContextFaker& InferShapeContextFaker::NodeOutputTd(int32_t index, ge::DataType dtype, ge::Format originFormat,
                                                              ge::Format storageFormat)
 {
@@ -149,7 +181,24 @@ InferShapeContextFaker& InferShapeContextFaker::NodeOutputTd(int32_t index, ge::
 
 InferShapeContextFaker& InferShapeContextFaker::InputTensors(const std::vector<Tensor*>& inputTensors)
 {
-    OpInferShapeContextBuilder::InputTensors(inputTensors);
+    for (size_t idx = 0; idx < inputTensors.size(); ++idx) {
+        if (inputTensors[idx] == nullptr) {
+            continue;
+        }
+        while (inputTensors_.size() <= idx) {
+            inputTensors_.emplace_back(Tensor());
+        }
+        if (inputTensors[idx] != &inputTensors_[idx]) {
+            CopyTensor(*inputTensors[idx], inputTensors_[idx]);
+        }
+    }
+
+    std::vector<Tensor*> ownedInputTensors;
+    ownedInputTensors.reserve(inputTensors_.size());
+    for (auto& inputTensor : inputTensors_) {
+        ownedInputTensors.push_back(&inputTensor);
+    }
+    OpInferShapeContextBuilder::InputTensors(ownedInputTensors);
     return *this;
 }
 

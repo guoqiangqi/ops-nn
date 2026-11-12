@@ -105,7 +105,7 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
 
     vector<uint8_t*> const_tensors;
     std::vector<gert::StorageShape> input_shapes(input_size);
-    std::vector<void*> input_shapes_ref(input_size);
+    std::vector<gert::StorageShape*> input_shapes_ref(input_size);
     std::vector<gert::Tensor> input_tensors(input_size);
     std::vector<gert::Tensor*> input_tensors_ref(input_size);
     if (input_size > 0) {
@@ -129,8 +129,8 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
                 ge::DataType dtype = input_desc.GetDataType();
                 faker.NodeInputTd(count, dtype, origin_format, input_format);
 
-                input_tensors.push_back(std::move(tensor));
-                input_tensors_ref[count] = (gert::Tensor*)&input_shapes[count];
+                input_tensors[count] = std::move(tensor);
+                input_tensors_ref[count] = &input_tensors[count];
                 count++;
             } else
                 for (int idx = 0; idx < irnum[i]; idx++) {
@@ -158,8 +158,8 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
                     tensor.SetStorageFormat(input_format);
                     tensor.MutableOriginShape() = input_shapes[count].GetOriginShape();
                     tensor.MutableStorageShape() = input_shapes[count].GetStorageShape();
-                    input_tensors.push_back(std::move(tensor));
-                    input_tensors_ref[count] = (gert::Tensor*)&input_shapes[count];
+                    input_tensors[count] = std::move(tensor);
+                    input_tensors_ref[count] = &input_tensors[count];
 
                     count++;
                 }

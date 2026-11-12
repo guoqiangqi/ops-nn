@@ -91,9 +91,13 @@ TEST_F(RmsNormQuantV2, empty_input_makes_all_registered_outputs_empty)
 
 TEST_F(RmsNormQuantV2, empty_int4_input_preserves_even_last_axis_requirement)
 {
-    for (int64_t lastDim : {0, 63, 64, -1}) {
-        for (auto dstType : {ge::DT_INT4, ge::DT_INT8}) {
-            SCOPED_TRACE(std::to_string(lastDim) + ":" + std::to_string(dstType));
+    const int64_t lastDims[] = {0, 63, 64, -1};
+    for (size_t round = 0; round < 3; ++round) {
+        for (size_t index = 0; index < 8; ++index) {
+            const size_t caseIndex = round % 2 == 0 ? index : 7 - index;
+            const int64_t lastDim = lastDims[caseIndex / 2];
+            const auto dstType = caseIndex % 2 == 0 ? ge::DT_INT4 : ge::DT_INT8;
+            SCOPED_TRACE(std::to_string(round) + ":" + std::to_string(lastDim) + ":" + std::to_string(dstType));
             ge::op::RmsNormQuantV2 op;
             op.UpdateInputDesc("x", create_desc({0, lastDim}, ge::DT_FLOAT16));
             op.UpdateInputDesc("gamma", create_desc({lastDim}, ge::DT_FLOAT16));
@@ -106,6 +110,30 @@ TEST_F(RmsNormQuantV2, empty_int4_input_preserves_even_last_axis_requirement)
             EXPECT_EQ(InferShapeTest(op, param), expected);
         }
     }
+}
+
+TEST_F(RmsNormQuantV2, infer_shape_context_faker_preserves_typed_const_input_tensor)
+{
+    int64_t constValue = 7;
+    gert::StorageShape inputShape = {{1}, {1}};
+    gert::Tensor inputTensor({{1}, {1}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnHost,
+                             ge::DT_INT64, &constValue);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("RmsNormQuantV2")
+                      .NodeIoNum(1, 1)
+                      .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputShapes({&inputShape})
+                      .InputTensors({&inputTensor})
+                      .Build();
+    const auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    const auto* contextTensor = context->GetInputTensor(0);
+    ASSERT_NE(contextTensor, nullptr);
+    EXPECT_EQ(contextTensor->GetDataType(), ge::DT_INT64);
+    EXPECT_EQ(contextTensor->GetAddr(), &constValue);
+    EXPECT_EQ(contextTensor->GetStorageShape().GetDim(0), 1);
+    EXPECT_EQ(contextTensor->GetOriginShape().GetDim(0), 1);
 }
 
 TEST_F(RmsNormQuantV2, empty_input_does_not_bypass_shape_or_optional_parameter_checks)

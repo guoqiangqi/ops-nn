@@ -11,6 +11,7 @@
 #ifndef OPS_NN_TESTS_UT_COMMON_INFER_SHAPE_CONTEXT_FAKER_H
 #define OPS_NN_TESTS_UT_COMMON_INFER_SHAPE_CONTEXT_FAKER_H
 
+#include <cstddef>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -80,6 +81,20 @@ public:
 
 class InferShapeContextFaker : public OpInferShapeContextBuilder, public KernelRunContextHolder {
 public:
+    struct InputShapeOrTensor {
+        enum class Type { kNull, kShape, kStorageShape, kTensor };
+
+        InputShapeOrTensor(std::nullptr_t) : type(Type::kNull) {}
+        InputShapeOrTensor(const Shape* value) : type(Type::kShape), shape(value) {}
+        InputShapeOrTensor(const StorageShape* value) : type(Type::kStorageShape), storageShape(value) {}
+        InputShapeOrTensor(const Tensor* value) : type(Type::kTensor), tensor(value) {}
+
+        Type type;
+        const Shape* shape = nullptr;
+        const StorageShape* storageShape = nullptr;
+        const Tensor* tensor = nullptr;
+    };
+
     InferShapeContextFaker() = default;
     InferShapeContextFaker& operator=(InferShapeContextFaker&&);
     InferShapeContextFaker(InferShapeContextFaker&&);
@@ -114,11 +129,14 @@ public:
 
     InferShapeContextFaker& InputShapes(const std::initializer_list<StorageShape*>& inputShapes);
 
-    InferShapeContextFaker& InputShapes(const std::vector<void*>& inputShapes);
+    InferShapeContextFaker& InputShapes(const std::initializer_list<InputShapeOrTensor>& inputShapes);
 
     InferShapeContextFaker& InputShapes(const std::vector<Shape*>& inputShapes);
 
     InferShapeContextFaker& InputShapes(const std::vector<StorageShape*>& inputShapes);
+
+    // Compatibility for existing shape-only callers. Mixed Tensor/shape inputs must use the typed overload.
+    InferShapeContextFaker& InputShapes(const std::vector<void*>& inputShapes);
 
     InferShapeContextFaker& OutputShapes(const std::initializer_list<Shape*>& outputShapes);
 
