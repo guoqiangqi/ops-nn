@@ -141,7 +141,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>4-5</td>
-      <td>× (must be contiguous)</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -263,8 +263,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   - innerPrecisionMode is a reserved int64 field. Its default is 0 and only 0 is supported; other values are rejected.
 
 - Non-contiguous tensor support:
-  - x, attenMaskOptional, and relativePosBias support non-contiguous tensors (that is, tensors whose strides do not meet the contiguous storage condition). After being passed in, they are automatically converted to contiguous tensors by the framework before computation.
-  - out must be a contiguous tensor; no output write-back path for non-contiguous strides is implemented.
+  - x, attenMaskOptional, relativePosBias, and out support non-contiguous tensors (that is, tensors whose strides do not meet the contiguous storage condition). After being passed in, they are automatically converted to contiguous tensors by the framework before computation.
 
 - Empty tensor constraint:
   - Empty tensors are not supported; callers must not rely on their behavior. If the output tensor has 0 elements, the ACLNN framework short-circuits before tiling and returns success without launching the kernel, and does not validate that the output shape/element count matches x. If attenMaskOptional or relativePosBias has 0 elements while the output is non-empty, the host tiling zero-dimension check returns ACLNN_ERR_INNER_TILING_ERROR(561002).

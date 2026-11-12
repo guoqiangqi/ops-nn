@@ -139,7 +139,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>4-5</td>
-      <td>×（需连续）</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -257,8 +257,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   - innerPrecisionMode 为 int64 保留字段，默认值 0，当前仅支持取值 0；传入其他值时报错。
 
 - 非连续Tensor支持：
-  - x、attenMaskOptional、relativePosBias支持非连续Tensor，传入后由框架自动转为连续Tensor再参与计算。
-  - out需为连续Tensor；非连续输出当前没有已实现的回写路径。
+  - x、attenMaskOptional、relativePosBias、out均支持非连续Tensor（即strides不满足连续存储条件的Tensor），传入后由框架自动转为连续Tensor再参与计算。
 
 - 空tensor约束：
   - 空tensor不支持，调用方不应依赖其行为：若输出张量为0元素，ACLNN框架会在tiling前短路并直接返回成功，不执行kernel，也不校验输出与x的形状/元素数是否一致；若attenMaskOptional或relativePosBias为0元素而输出非空，host tiling的0维校验返回ACLNN_ERR_INNER_TILING_ERROR(561002)。
