@@ -13,6 +13,7 @@
  * \brief
  */
 #pragma once
+#include <algorithm>
 #include <climits>
 #include <cstdint>
 #include <map>
@@ -87,6 +88,48 @@ inline bool IsQuantOpType(const std::string& opType) { return opType == "quant" 
 inline bool IsAddMulOpType(const std::string& opType) { return opType == "add" || opType == "mul"; }
 
 inline bool IsGeluOpType(const std::string& opType) { return opType == "gelu_erf" || opType == "gelu_tanh"; }
+
+// Bound the existing basic tile for one AIV: an FP32 accumulator and two FP32 scratch rows.
+// The same conservative budget covers GELU, sigmoid and scale_add staging.
+template <typename CompileInfo, typename Args, typename RunInfo>
+inline bool Fit920xFusionTile(const CompileInfo& info, const Args& args, RunInfo& run, uint64_t batch)
+{
+    constexpr uint64_t align = 16UL;
+    constexpr uint64_t maxBase = 128UL;
+    run.baseM = std::min(run.baseM, maxBase);
+    run.baseN = std::min(run.baseN, maxBase);
+    run.stepM = 1;
+    run.stepN = 1;
+    auto fits = [&]() {
+        const uint64_t accBytes = run.baseM * run.baseN * sizeof(float);
+        return accBytes + 2UL * run.baseN * sizeof(float) <= info.ubSize && accBytes <= info.l0CSize;
+    };
+    while (!fits()) {
+        if (run.baseM >= run.baseN && run.baseM > align) {
+            run.baseM = std::max(align, (run.baseM / 2 / align) * align);
+        } else if (run.baseN > align) {
+            run.baseN = std::max(align, (run.baseN / 2 / align) * align);
+        } else if (run.baseM > align) {
+            run.baseM = std::max(align, (run.baseM / 2 / align) * align);
+        } else {
+            return false;
+        }
+    }
+    const uint64_t mTiles = (args.mValue + run.baseM - 1) / run.baseM;
+    const uint64_t nTiles = (args.nValue + run.baseN - 1) / run.baseN;
+    run.usedCoreNum = std::min(info.aicNum, batch * mTiles * nTiles);
+    run.singleCoreM = run.baseM;
+    run.singleCoreN = run.baseN;
+    run.mBaseTailSplitCnt = 1;
+    run.nBaseTailSplitCnt = 1;
+    run.tailInfo.mCnt = 1;
+    run.tailInfo.nCnt = 1;
+    run.tailInfo.mTailMain = 0;
+    run.tailInfo.nTailMain = 0;
+    run.dbL0C = run.baseM * run.baseN * sizeof(float) * 2UL <= info.l0CSize ? 2UL : 1UL;
+    run.mixInfo.ubDB = 1;
+    return run.usedCoreNum != 0;
+}
 
 inline bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShape)
 {

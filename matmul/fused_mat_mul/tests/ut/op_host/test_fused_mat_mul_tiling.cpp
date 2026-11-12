@@ -8,7 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+#include <cstdint>
 #include <iostream>
+#include <iterator>
 #include <vector>
 #include <thread>
 #include <nlohmann/json.hpp>
@@ -240,7 +243,9 @@ static void TestOneParamCase(const TilingTestParam& param)
     auto tiling_data_result = TilingData2Str(raw_tiling_data);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
     EXPECT_EQ(tiling_key, param.tiling_key);
-    EXPECT_EQ(block_dim, param.block_dim);
+    if (param.block_dim != UINT32_MAX) {
+        EXPECT_EQ(block_dim, param.block_dim);
+    }
     if (!param.tiling_data.empty()) {
         EXPECT_EQ(tiling_data_result, param.tiling_data);
     }
@@ -4108,6 +4113,34 @@ static TilingTestParam ascend960_k_zero_cases[] = {
 };
 INSTANTIATE_TEST_CASE_P(FusedMatMulAscend960KEqZero, FusedMatMulTilingRuntime,
                         testing::ValuesIn(ascend960_k_zero_cases));
+
+TEST(FusedMatMulSigmoid920x, SelectsOneToOneFixpipe)
+{
+    // Reuse the existing platform descriptions and sigmoid dtype setup.
+    auto sigmoid = std::find_if(
+        std::begin(dav3510_cases_params), std::end(dav3510_cases_params),
+        [](const TilingTestParam& p) { return p.case_name == "FusedMatMul_dav3510_sigmoid_fp16_nn_without_bias"; });
+    ASSERT_NE(sigmoid, std::end(dav3510_cases_params));
+    static const std::initializer_list<int64_t> shape = {32, 32};
+    for (const auto& platform : ascend960_k_zero_cases) {
+        TilingTestParam param = *sigmoid;
+        param.compile_info = platform.compile_info;
+        param.x1_shape = param.x1_orishape = shape;
+        param.x2_shape = param.x2_orishape = shape;
+        param.y_shape = param.y_orishape = shape;
+        param.block_dim = UINT32_MAX;
+        param.tiling_key = 437256194UL; // tensor / basic / Fixpipe 1V1 / sigmoid
+        TestOneParamCase(param);
+
+        param.input_dtype = ge::DT_BF16;
+        param.y_dtype = ge::DT_BF16;
+        param.bias_dtype = ge::DT_FLOAT;
+        param.has_bias = true;
+        param.trans_b = true;
+        param.tiling_key = 437256226UL;
+        TestOneParamCase(param);
+    }
+}
 
 // Empty optype uses the non-full-load on-the-fly MM selector on DAV_920x.
 static TilingTestParam ascend960_empty_basic_cases[] = {
