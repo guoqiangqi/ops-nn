@@ -209,7 +209,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::InitFastPathCache()
         this->dhPrevUbPath_ = !this->tiling->isSeqLength && hTiles == 1 && bTiles == 1;
         this->pfCapOk_ = bTiles == 1 && pfRows * hAFull <= this->allocLength;
         // ubNDy 槽位仅 8KB——dy 预取超域时由 LoadGradH 回退 GM 直读
-        this->pfDyCapOk_ = this->pfCapOk_ && pfRows * hAFull <= this->allocLength / DBUF_SLOTS; // 半池 8KB 上限
+        // aivGemm 域: 槽位被 wUB/gemmRes/a 等量收缩(InitVectorBuf 记录实际容量),
+        // 带 VF 依赖 dy 预取(ubNDy), 按实际容量判定而非一刀切关闭。
+        this->pfDyCapOk_ = this->pfCapOk_ && pfRows * hAFull <= this->aivDyCapFloats_;
         // 带化分派——scatter 域之上加 T>=2（首步无 GEMM 前驱走全 H 路径）与 H%128==0
         // （带宽 hAb=H/2 需 %VL==0 且 >=VL）。预取命中由 pfCapOk_ && mCnt>0 && !seq && T>=2
         // 构造性保证（Tail(t) 对 t>0 恒预取 t-1）。

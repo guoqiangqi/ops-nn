@@ -90,11 +90,20 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     }
     ggsync::VecSignalCube();
     this->ProcessVectorTail(this->T - 1);
+    if (this->aivGemmDomain_) {
+        this->RunAivGemmStep(this->T - 1); // 首拍 gemmRes(T-1)=dGh(T-1)×w_hh(GM 版, generic 首步输出)
+    }
     for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { // 自次末步 T-2 起倒推（首步 T-1 无 GEMM 前驱，已单独处理）
         const bool isReverse = (this->tiling->direction != 0);
         const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
         const int64_t gmOffGi = (gateIdx * this->B + mStart) * this->H * GRU_GATE_SIZE;
-        ggsync::VecWaitCubeBand(); // B0: GEMM(t+1) 带0 就绪
+        // aivGemm 域: gemmRes(t+1) 已由上一拍循环尾的 staging matvec 写入 ubGemmRes
+        // (首拍由循环前 GM matvec 供 dGh(T-1))——无 B0 等待/AIC 往返/跨步串行链。
+        // aivGemm 域: gemmRes(t+1)=dGh(t+1)×w_hh 由 matvec 直供 ubGemmRes(行距 hA),
+        // 无 B0 等待/AIC 往返; 否则等待 B0 并从 dhPrevF32Gm 装载。
+        if (!this->aivGemmDomain_) {
+            ggsync::VecWaitCubeBand(); // B0: GEMM(t+1) 带0 就绪
+        }
         if (mCnt > 0) {
             this->ConsumePrefetchSwaps();
             // 带 0: gemmRes M2 + 折叠 VF（与 AIC 带1 GEMM 重叠窗口）
@@ -102,8 +111,12 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
             // → AICORE EXCEPTION 507015, T100B64 实证); VF 宽度参数同步取 hAbP,
             // pad 通道闭环 garbage 不入有效 lanes(全 elementwise, 无跨拍归约)。
             const int64_t hAbP = ((hAb + 7) / 8) * 8;
-            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H, mCnt, hAb, hAbP, this->H - hAb);
-            SyncM2toV();
+            if (this->aivGemmDomain_) {
+                this->RunAivGemmStep(tIdx + 1); // dGh(t+1)×w_hh → ubGemmRes(hA 距==hAbP)
+            } else {
+                CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H, mCnt, hAb, hAbP, this->H - hAb);
+                SyncM2toV();
+            }
             // 首带迭代(tIdx=T-2)的 dhFromH(T-1) 位置按首步路径分派:
             //   merged 首步(hAlign8) → dhFromHInHp_=true, 经换出在 ubGate;
             //   generic 首步(hA≠H)   → dhFromHInHp_=false, 留于 ubDHPrevFromH(hA 距)。
@@ -117,7 +130,8 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
                 (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),        // dGh staging 全宽
                 (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),       // dhFromH(t) 带写出（就地）
                 (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr(), // hp 保留带写
-                (__ubuf__ float*)this->ubTmp3.GetPhyAddr(),        // gemmRes 带紧凑
+                (__ubuf__ float*)(this->aivGemmDomain_ ? this->ubGemmRes.GetPhyAddr()
+                                                       : this->ubTmp3.GetPhyAddr()), // gemmRes 带
                 (__ubuf__ float*)this->ubNDy.GetPhyAddr(),         // dy(t) 带
                 dhfhIn,                                            // dhFromH(t+1) 带
                 (__ubuf__ float*)this->ubUpdate.GetPhyAddr(),      // z
@@ -133,7 +147,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
             // 带 1 gemmRes M2 预发射：装载延迟藏进 B1→C2V 间隔（band1 关键段缩短）
             CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H + hAb, mCnt, hAb, hAb, this->H - hAb);
         }
-        ggsync::VecWaitCube(); // C2V: GEMM(t+1) 全就绪
+        if (!this->aivGemmDomain_) {
+            ggsync::VecWaitCube(); // C2V: GEMM(t+1) 全就绪(域内无 AIC 逐步 set, 跳过)
+        }
         if (!singleBand && mCnt > 0) { // 单带时带1 VF 不存在, 带0 已覆盖全宽
             // 带 1: 折叠 VF + 全宽 M3（staging 两带列区均已写齐）
             SyncM2toV();
@@ -170,9 +186,13 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     }
     // 尾步 epilogue: 消费 GEMM(0) 的 B0/B1/C2V（flag 平衡）+ dhPrev(0) 物化（现行 Accumulate 复用，
     // 读 ubHPrev 的 dhFromH(0) + dhPrevF32(0) 全量 M2）
-    ggsync::VecWaitCubeBand();
-    if (!singleBand) ggsync::VecWaitCubeBand1(); // 单带时无带1
-    ggsync::VecWaitCube();
+    if (this->aivGemmDomain_) {
+        this->RunAivGemmStep(0); // gemmRes(0)=dGh(0)×w_hh → ubGemmRes(Accumulate 消费)
+    } else {
+        ggsync::VecWaitCubeBand();
+        if (!singleBand) ggsync::VecWaitCubeBand1(); // 单带时无带1
+        ggsync::VecWaitCube();
+    }
     // 带 VF 的 dhFromH(0) 落 ubHPrev(dhfhOut)——epilogue Accumulate 的缓冲选择
     // 须按带路径覆盖(首步 generic 留下的 dhFromHInHp_=false 指向 ubDHPrevFromH 已过期)
     this->dhFromHInHp_ = true;
@@ -380,6 +400,12 @@ __aicore__ inline void GruGradKernel<DTYPE>::AccumulateDhPrev(int64_t tIdx)
             mCnt = curBatch - mStart;
         }
     }
+    if (this->aivGemmDomain_) {
+        const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+        Add(this->ubGradH, this->dhFromHInHp_ ? this->ubHPrev : this->ubDHPrevFromH,
+            this->ubGemmRes, mCnt * hA);
+        return;
+    }
     if (this->DhPrevUbPath()) {
         const int64_t hAligned = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
         CopyInRow(this->dhPrevF32Gm, this->ubTmp, mStart * this->H, mCnt, this->H, hAligned, 0);
@@ -417,6 +443,11 @@ __aicore__ inline void GruGradKernel<DTYPE>::StoreDhPrev()
     const int64_t bTile = this->vecBTile_, hTile = this->vecHTile_;
     int64_t mStart = 0, mCnt = 0;
     if (!this->GetCoreRows(mStart, mCnt)) {
+        return;
+    }
+    if (this->aivGemmDomain_) {
+        const int64_t hAligned = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+        CopyOutRow(this->outputGm.dhPrevGm, this->ubGradH, mStart * this->H, mCnt, this->H, 0, hAligned);
         return;
     }
     if (this->DhPrevUbPath()) {

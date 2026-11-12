@@ -41,6 +41,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::Init(GM_ADDR x, GM_ADDR w_input, GM
     InitGlobalBuffers(x, w_input, w_hidden, init_h, output_h, reset_gate, update_gate, new_gate, h_n, dy, dh,
                       batch_sizes, dx, dh_prev, dw_input, dw_hidden, db_input, db_hidden, workspace);
     BuildPlans();
+    this->InitAivGemmDomain(); // 必须先于 InitVectorBuf（aivGemm 域缓冲按域门分配）
     InitVectorBuf();
     this->PlanDgateResident();
     this->PlanWNz();
@@ -171,7 +172,25 @@ __aicore__ inline void GruGradKernel<DTYPE>::InitVectorBuf()
     // 的 Duplicate/Cast 掩码暂存）重叠——条件性数据损坏。本缓冲仅承载 dy 预取
     // （原 ubNHPrev 无消费者，复用为 ubNDy），预取超 8KB 域由 pfDyCapOk_ 关闭并
     // 由 LoadGradH 回退 GM 直读。
-    this->pipe.InitBuffer(this->vbNHPrev, (allocLength / DBUF_SLOTS) * FLOAT_BYTES); // 半池 8KB=allocLength/2
+    // aivGemm 域: 新增 wUB/gemmRes/a 三缓冲合计 6144B, 从 vbNHPrev(dy 预取槽) 等量收缩,
+    // 池总量不变(禁入 [248KB,256KB) 框架掩码区——条件性数据损坏实证); 域内 dy 预取关闭。
+    int64_t dySlotFloats = allocLength / DBUF_SLOTS;
+    if (this->aivGemmDomain_) {
+        const int64_t wP = ((this->H + 7) / 8) * 8;
+        const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+        const int64_t aP = ((this->H * GRU_GATE_SIZE + 7) / 8) * 8;
+        const int64_t newFloats = (this->H * GRU_GATE_SIZE * wP + this->vgPrefetchRows_ * hA +
+                                   this->vgPrefetchRows_ * aP);
+        dySlotFloats -= newFloats; // 精确等量收缩
+        this->pipe.InitBuffer(this->vbWHh, this->H * GRU_GATE_SIZE * wP * FLOAT_BYTES);
+        this->pipe.InitBuffer(this->vbGemmRes, this->vgPrefetchRows_ * hA * FLOAT_BYTES);
+        this->pipe.InitBuffer(this->vbA, this->vgPrefetchRows_ * aP * FLOAT_BYTES);
+        this->ubWHh = this->vbWHh.template Get<float>();
+        this->ubGemmRes = this->vbGemmRes.template Get<float>();
+        this->ubA = this->vbA.template Get<float>();
+    }
+    this->pipe.InitBuffer(this->vbNHPrev, dySlotFloats * FLOAT_BYTES);
+    this->aivDyCapFloats_ = dySlotFloats;
 
     this->ubGradH = this->vbGradH.template Get<float>();
     this->ubHPrev = this->vbHPrev.template Get<float>();

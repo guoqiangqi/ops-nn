@@ -42,6 +42,7 @@ constexpr int64_t BAND_NUM = 2;           // 带化路径的 N 向等分带数�
 constexpr int64_t BAND_H_ALIGN = 64;      // 带化域 H 对齐门槛：H%64==0 入域(H>=128 二分, H=64 单带)
 constexpr int64_t DBUF_SLOTS = 2;         // L1/L0C 双缓冲（乒乓）槽位数
 constexpr int64_t RESIDENT_MIN_SLOTS = 2; // dgate B 侧驻留最少槽位（scratch 交替需成对）
+constexpr int64_t AIVGEMM_MAX_HIDDEN = 20;
 constexpr int64_t PIPELINE_MAX_HIDDEN = 256; // 深度-1 流水域门：H 超此值 L1 预算超限（实证承重，勿放开）
 constexpr int64_t DCCI_LINE_BYTES = 64;      // D-cache 行粒度（SINGLE_CACHE_LINE 刷新粒度）
 constexpr int64_t DCCI_PERLINE_MAX_BYTES = 131072; // 按行 DCCI 区域上限（超过走 ENTIRE 整缓存 sweep）
@@ -248,6 +249,9 @@ private:
     __aicore__ inline void ConsumePrefetchSwaps();
 
     __aicore__ inline void VecProcessBand();
+    __aicore__ inline void InitAivGemmDomain();
+    __aicore__ inline void PreloadWHhUB();
+    __aicore__ inline void RunAivGemmStep(int64_t tIdx);
 
     __aicore__ inline void M3BandPlanes(int64_t gmOffGi, const DataCopyExtParams& cpBand, int64_t hAligned);
 
@@ -372,10 +376,12 @@ private:
     TBuf<TPosition::VECCALC> vbTmp, vbTmp2, vbTmp3;
     TBuf<TPosition::VECCALC> vbGate;
     // 门平面预取双缓冲(下一拍 r/z/n/hn/hPrev)
+    TBuf<TPosition::VECCALC> vbWHh, vbGemmRes, vbA;
     TBuf<TPosition::VECCALC> vbNReset, vbNUpdate, vbNNew, vbNHN, vbNHPrev;
     LocalTensor<float> ubGradH, ubHPrev, ubReset, ubUpdate, ubNew, ubHN, ubDHPrevFromH;
     LocalTensor<float> ubTmp, ubTmp2, ubTmp3;
     LocalTensor<float> ubGate;
+    LocalTensor<float> ubWHh, ubGemmRes, ubA;
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
     LocalTensor<float> ubNDy; // dy 预取(复用 ubNHPrev 槽位)
     // bias 累加器——ubGate 尾部别名视图（band 路径驻留安全区）
@@ -398,7 +404,10 @@ private:
     bool vfMte2Dirty_{false};   // Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
     bool band0Early_{false};    // 本步已发 B0 提前信号（CubeProcess 补发配对）
     bool band1Early_{false};    // 本步已发 B1 末带提前信号（同上补发配对）
-    bool bandPath_{false};      // 带化 AIV 主循环分派（InitFastPathCache 一次算齐）
+    bool bandPath_{false};
+    bool aivGemmDomain_{false};
+    int64_t aivDyCapFloats_{0}; // dy 预取槽容量(fp32 元素; aivGemm 域被 wUB 等量收缩)
+    int64_t vgPrefetchRows_{0};      // 带化 AIV 主循环分派（InitFastPathCache 一次算齐）
     bool dhFromHInHp_{false};   // dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
     bool hpPreserved_{false};   // 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
     bool hpPrefetched{false};   // hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）

@@ -163,6 +163,21 @@ __aicore__ inline void GruGradKernel<DTYPE>::RunDwGmms()
 template <typename DTYPE>
 __aicore__ inline void GruGradKernel<DTYPE>::CubeProcess()
 {
+    if (this->aivGemmDomain_) {
+        // aivGemm 域(恒带路径): dgate GEMM 由 AIV matvec 直供——AIC 逐步仅消费 V2C
+        // (轮次配对); B0/B1/C2V set 移除(带 AIV 相应跳过等待, 终轮 C2V 唯一 set
+        // 由 epilogue 消费), 终轮 dx/dW 照常。
+        for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
+            ggsync::CubeWaitVec();
+        }
+        ggsync::CubeWaitVec();
+        this->RunDxGemm();
+        ggsync::CubeWaitVec2();
+        this->RunDwGmms();
+        PipeBarrier<PIPE_ALL>();
+        ggsync::CubeSignalVec();
+        return;
+    }
     const bool hasRows = VecRowCount(static_cast<int64_t>(GetBlockIdx()) * AIV_PER_AIC) > 0 ||
                          VecRowCount(static_cast<int64_t>(GetBlockIdx()) * AIV_PER_AIC + 1) > 0;
     // w_hh 驻留槽一次性预装（T 循环内不再重复装载）
@@ -397,6 +412,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcess()
         this->WriteWNzImage();
         SyncAll();
     }
+    if (this->aivGemmDomain_) {
+        this->PreloadWHhUB();
+    }
     // ubGate 常驻 1.0（每 kernel 一次），合并路径免逐步 Duplicate
     Duplicate(this->ubGate, 1.0f, this->allocLength);
     this->InitFastPathCache(); // 快路径判定/行带划分一次算齐（AIV 侧全部消费者）
@@ -423,14 +441,21 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcess()
     // 时间逆向循环：每步一轮 V->C + 一轮 C->V（双 AIV 都 set / AIC 消费一次；轮次静态配对）
     for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
         this->ProcessVector(tIdx);
-        this->DcciStepSlices(tIdx); // 纪律 5：dGi/dGh 刷新(hp 已移入 Tail 的 GEMM 窗口)
-        ggsync::VecSignalCube();    // V->C（栅栏语义：双 AIV set，AIC 消费一次）
+        if (!this->aivGemmDomain_) {
+            this->DcciStepSlices(tIdx);
+        }
+        ggsync::VecSignalCube(); // 协议恢复: 逐步 V2C 无条件发射(域内 AIC 仅配对)
+        if (this->aivGemmDomain_) {
+            this->RunAivGemmStep(tIdx); // dhPrev += dGh(t) x w_hh（AIV 本地 matvec 替代逐步 GEMM）
+        }
         // GEMM 窗口——StoreHPrev + hp DCCI + 门/dy 预取移入(与 GEMM 重叠);
         // 其 MTE2/MTE3 在 C2V 等待期间异步排空
         this->ProcessVectorTail(tIdx);
-        ggsync::VecWaitCubeBand(); // 带 0 提前信号（恒先于 C2V 到达，计算时机不变）
-        ggsync::VecWaitCube();     // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
-                               // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
+        if (!this->aivGemmDomain_) {
+            ggsync::VecWaitCubeBand(); // 带 0 提前信号（恒先于 C2V 到达，计算时机不变）
+            ggsync::VecWaitCube();     // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
+                                       // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
+        } // aivGemm 域: C2V 的数据(dhPrevF32)已由 matvec 替代——不等 AIC(信号照发, AIC 迟到消费, 轮次配对不破)
         this->AccumulateDhPrev(tIdx);
         // 逐步 SyncAll 移除(洁净重试版)。原失败与 vSyncPredone 毒混淆(三处
         // 同步同缺); 毒源修复后分离变量重验: 48 大形状 + 16 边界形状 golden 零失败。
@@ -456,6 +481,11 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessFinalize()
         GlobalTensor<DTYPE> gi;
         gi.SetGlobalBuffer(this->workGm.dGiGm.GetPhyAddr(0), this->totalSteps_ * this->H * GRU_GATE_SIZE);
         this->DcciRegionPerLine(gi, this->totalSteps_ * this->H * GRU_GATE_SIZE * static_cast<int64_t>(sizeof(DTYPE)));
+    }
+    if (this->aivGemmDomain_) { // 逐步 DCCI 已跳过: dGh 全量补刷（跨簇转置读者）
+        GlobalTensor<DTYPE> gh;
+        gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr(0), this->totalSteps_ * this->H * GRU_GATE_SIZE);
+        this->DcciRegionPerLine(gh, this->totalSteps_ * this->H * GRU_GATE_SIZE * static_cast<int64_t>(sizeof(DTYPE)));
     }
     ggsync::VecSignalCube(); // V2C#1(FLAG 9): dGi/dGh 全局齐, AIC 先跑 dx(与转置重叠)
     this->TransposeGiGhT();
