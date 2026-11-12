@@ -73,6 +73,8 @@ TUNING_TILING_DATA_FIELD_DEF(uint32_t, k0);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, n0);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, stepKa);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, stepKb);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, stepKaStreamk);
+TUNING_TILING_DATA_FIELD_DEF(uint32_t, stepKbStreamk);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, iterateOrder);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, bl1Bound);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, al1Bound);
@@ -114,6 +116,7 @@ DECLARE_SCHEMA(
     FIELD(Conv3DBackpropFilterTunerTiling, baseN), FIELD(Conv3DBackpropFilterTunerTiling, m0),
     FIELD(Conv3DBackpropFilterTunerTiling, k0), FIELD(Conv3DBackpropFilterTunerTiling, n0),
     FIELD(Conv3DBackpropFilterTunerTiling, stepKa), FIELD(Conv3DBackpropFilterTunerTiling, stepKb),
+    FIELD(Conv3DBackpropFilterTunerTiling, stepKaStreamk), FIELD(Conv3DBackpropFilterTunerTiling, stepKbStreamk),
     FIELD(Conv3DBackpropFilterTunerTiling, iterateOrder), FIELD(Conv3DBackpropFilterTunerTiling, bl1Bound),
     FIELD(Conv3DBackpropFilterTunerTiling, al1Bound), FIELD(Conv3DBackpropFilterTunerTiling, singleCoreDk),
     FIELD(Conv3DBackpropFilterTunerTiling, singleCoreGroup), FIELD(Conv3DBackpropFilterTunerTiling, singleCoreCout),

@@ -992,6 +992,10 @@ void Conv3DDWV2BasicBlockTilingArch35::TranslateTuningData(
     dwt.n0 = tunerTiling->n0;
     dwt.stepKa = tunerTiling->stepKa;
     dwt.stepKb = tunerTiling->stepKb;
+    // [STEPK-DECOUPLE] knowledge base fallback: copy stepK to streamk fields
+    // ensures kernel never reads default(1) when GetTilingFromRepo path is taken
+    dwt.stepKaStreamk = tunerTiling->stepKaStreamk != 0 ? tunerTiling->stepKaStreamk : tunerTiling->stepKa;
+    dwt.stepKbStreamk = tunerTiling->stepKbStreamk != 0 ? tunerTiling->stepKbStreamk : tunerTiling->stepKb;
     dwt.iterateOrder = tunerTiling->iterateOrder;
     dwt.bl1Bound = tunerTiling->bl1Bound;
     dwt.al1Bound = tunerTiling->al1Bound;
