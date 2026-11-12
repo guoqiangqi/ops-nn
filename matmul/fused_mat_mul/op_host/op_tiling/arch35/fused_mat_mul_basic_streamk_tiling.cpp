@@ -54,7 +54,30 @@ bool FusedMatMulStreamKTiling::IsCapable()
         }
     }
 
-    return MatMulV3BasicStreamKTiling::IsCapable();
+    if (!MatMulV3BasicStreamKTiling::IsCapable()) {
+        return false;
+    }
+    if (IsGeluOpType(opType) &&
+        (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202)) {
+        // The admission helper can rebalance the base tile. Check the final candidate,
+        // not just the 256x256 estimate, to avoid selecting mixed DP+SK for GELU.
+        const uint64_t mTiles = (args_.mValue + runInfo_.baseM - 1) / runInfo_.baseM;
+        const uint64_t nTiles = (args_.nValue + runInfo_.baseN - 1) / runInfo_.baseN;
+        if (mTiles * nTiles > compileInfo_.aicNum / 2UL) {
+            return false;
+        }
+        const uint64_t kParts = runInfo_.tailInfo.kCnt;
+        const uint64_t kAlign = !args_.isATrans || args_.isBTrans ? 256UL / args_.aDtypeSize : 16UL;
+        if (kParts < 2 || ops::CeilAlign((args_.kValue + kParts - 1) / kParts, kAlign) >= args_.kValue) {
+            return false;
+        }
+        // Reserve one aligned row per K partial for the 1:1 reduction.
+        const uint64_t rowElems = ops::CeilAlign(runInfo_.baseN, 32UL);
+        if (compileInfo_.aicNum == 0 || rowElems > compileInfo_.ubSize / sizeof(float) / compileInfo_.aicNum) {
+            return false;
+        }
+    }
+    return true;
 }
 
 ge::graphStatus FusedMatMulStreamKTiling::DoOpTiling()

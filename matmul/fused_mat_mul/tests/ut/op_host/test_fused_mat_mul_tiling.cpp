@@ -4142,72 +4142,128 @@ TEST(FusedMatMulSigmoid920x, SelectsOneToOneFixpipe)
     }
 }
 
-// Empty optype uses the non-full-load on-the-fly MM selector on DAV_920x.
-static TilingTestParam ascend960_empty_basic_cases[] = {
-    {"FusedMatMul_960dt_empty_basic_mm",
-     "FusedMatMul",
-     "",
-     R"({"_pattern":"MatMul","attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"enable_hf32":0},
+TEST(FusedMatMulFusion920x, SelectsExistingGeluAndScaleAddStrategies)
+{
+    const auto findCase =
+        [](const char* name) {
+            return std::find_if(std::begin(dav3510_cases_params), std::end(dav3510_cases_params),
+                                [name](const TilingTestParam& p) { return p.case_name == name; });
+            const auto gelu = findCase("FusedMatMul_dav3510_gelu_erf_bias_fp16");
+            const auto scale = findCase("FusedMatMul_dav3510_bmm_scale_add_tensor_aswt");
+            ASSERT_NE(gelu, std::end(dav3510_cases_params));
+            ASSERT_NE(scale, std::end(dav3510_cases_params));
+            static const std::initializer_list<int64_t> square = {32, 32};
+            for (const auto& platform : ascend960_k_zero_cases) {
+                TilingTestParam param = *gelu;
+                param.compile_info = platform.compile_info;
+                param.x1_shape = param.x1_orishape = square;
+                param.x2_shape = param.x2_orishape = square;
+                param.y_shape = param.y_orishape = square;
+                param.trans_b = false;
+                param.block_dim = UINT32_MAX;
+                param.tiling_key = 318771201UL;
+                TestOneParamCase(param);
+
+                param.fused_op_type = "gelu_tanh";
+                param.input_dtype = param.y_dtype = param.bias_dtype = ge::DT_BF16;
+                param.tiling_key = 335548417UL;
+                TestOneParamCase(param);
+
+                param = *scale;
+                param.compile_info = platform.compile_info;
+                param.block_dim = UINT32_MAX;
+                param.tiling_key = 420480002UL;
+                TestOneParamCase(param);
+            }
+        }
+
+    TEST(FusedMatMulFusion920x, GeluKZeroUsesExistingClearOutput)
+    {
+        static const std::initializer_list<int64_t> x1 = {5, 0};
+        static const std::initializer_list<int64_t> x2 = {0, 8};
+        static const std::initializer_list<int64_t> y = {5, 8};
+        for (const auto& platform : ascend960_k_zero_cases) {
+            TilingTestParam param = platform;
+            param.x1_shape = param.x1_orishape = x1;
+            param.x2_shape = param.x2_orishape = x2;
+            param.y_shape = param.y_orishape = y;
+            param.tiling_data.clear();
+            param.block_dim = UINT32_MAX;
+            param.fused_op_type = "gelu_erf";
+            param.tiling_key = 0x13002002UL;
+            TestOneParamCase(param);
+            param.fused_op_type = "gelu_tanh";
+            param.tiling_key = 0x14002002UL;
+            TestOneParamCase(param);
+        }
+    }
+
+    // Empty optype uses the non-full-load on-the-fly MM selector on DAV_920x.
+    static TilingTestParam ascend960_empty_basic_cases[] = {
+        {"FusedMatMul_960dt_empty_basic_mm",
+         "FusedMatMul",
+         "",
+         R"({"_pattern":"MatMul","attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"enable_hf32":0},
       "binary_attrs":{"bias_flag":false,"nd_flag":true,"split_k_flag":false,"zero_flag":false,"weight_nz":false,"l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":32,"vector_core_cnt":32},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn","fused_double_operand_num":0,
       "hardware_info":{"BT_SIZE":4096,"load3d_constraints":"unknown","Intrinsic_fix_pipe_l0c2out":true,"Intrinsic_data_move_l12ub":false,"Intrinsic_data_move_l0c2ub":false,"Intrinsic_data_move_l12bt":true,"Intrinsic_data_move_out2l1_nd2nz":true,"UB_SIZE":253952,"L2_SIZE":134217728,"L1_SIZE":524288,"L0A_SIZE":65536,"L0B_SIZE":65536,"L0C_SIZE":262144,"CORE_NUM":32,"vector_core_cnt":32,"socVersion":"Ascend960DT"},
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     false,
-     false,
-     0,
-     false,
-     false,
-     {5, 64},
-     {64, 8},
-     {5, 8},
-     {5, 64},
-     {64, 8},
-     {5, 8},
-     false,
-     0,
-     0,
-     1,
-     268435458UL,
-     "1 5 8 64 16 16 64 16 16 64 64 1 1 1 1 0 0 33686016 0 16 1 64 0 64 1024 "},
-    {"FusedMatMul_960pr_empty_basic_mm",
-     "FusedMatMul",
-     "",
-     R"({"_pattern":"MatMul","attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"enable_hf32":0},
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         false,
+         false,
+         0,
+         false,
+         false,
+         {5, 64},
+         {64, 8},
+         {5, 8},
+         {5, 64},
+         {64, 8},
+         {5, 8},
+         false,
+         0,
+         0,
+         1,
+         268435458UL,
+         "1 5 8 64 16 16 64 16 16 64 64 1 1 1 1 0 0 33686016 0 16 1 64 0 64 1024 "},
+        {"FusedMatMul_960pr_empty_basic_mm",
+         "FusedMatMul",
+         "",
+         R"({"_pattern":"MatMul","attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"enable_hf32":0},
       "binary_attrs":{"bias_flag":false,"nd_flag":true,"split_k_flag":false,"zero_flag":false,"weight_nz":false,"l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":32,"vector_core_cnt":32},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn","fused_double_operand_num":0,
       "hardware_info":{"BT_SIZE":4096,"load3d_constraints":"unknown","Intrinsic_fix_pipe_l0c2out":true,"Intrinsic_data_move_l12ub":false,"Intrinsic_data_move_l0c2ub":false,"Intrinsic_data_move_l12bt":true,"Intrinsic_data_move_out2l1_nd2nz":true,"UB_SIZE":253952,"L2_SIZE":134217728,"L1_SIZE":524288,"L0A_SIZE":65536,"L0B_SIZE":65536,"L0C_SIZE":262144,"CORE_NUM":32,"vector_core_cnt":32,"socVersion":"Ascend960PR"},
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     ge::FORMAT_ND,
-     false,
-     false,
-     0,
-     false,
-     false,
-     {5, 64},
-     {64, 8},
-     {5, 8},
-     {5, 64},
-     {64, 8},
-     {5, 8},
-     false,
-     0,
-     0,
-     1,
-     268435458UL,
-     "1 5 8 64 16 16 64 16 16 64 64 1 1 1 1 0 0 33686016 0 16 1 64 0 64 1024 "},
-};
-INSTANTIATE_TEST_CASE_P(FusedMatMulAscend960EmptyBasic, FusedMatMulTilingRuntime,
-                        testing::ValuesIn(ascend960_empty_basic_cases));
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         false,
+         false,
+         0,
+         false,
+         false,
+         {5, 64},
+         {64, 8},
+         {5, 8},
+         {5, 64},
+         {64, 8},
+         {5, 8},
+         false,
+         0,
+         0,
+         1,
+         268435458UL,
+         "1 5 8 64 16 16 64 16 16 64 64 1 1 1 1 0 0 33686016 0 16 1 64 0 64 1024 "},
+    };
+    INSTANTIATE_TEST_CASE_P(FusedMatMulAscend960EmptyBasic, FusedMatMulTilingRuntime,
+                            testing::ValuesIn(ascend960_empty_basic_cases));
 
 } // namespace
