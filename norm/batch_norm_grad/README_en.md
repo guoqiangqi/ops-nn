@@ -8,7 +8,7 @@ English | [简体中文](./README.md)
 | :--- | :---: |
 | <term>Ascend 950PR&950DT products</term> | √ |
 
-The table above is based on the CANN package installed on this machine: the `ops_nn` directory of `ascend950` provides the kernel configuration of BatchNormGrad. `ascend350` and `ascend960dt` are not observable in this package, so their support is not inferred from the presence or absence of config directories in the repository.
+The repository has `batch_norm_grad_binary.json` under each of `op_host/config/ascend350`, `op_host/config/ascend950` and `op_host/config/ascend960dt`. Per the operator README template, support status follows what a user sees after installing the CANN package, not the platforms open-sourced in the repository; the local CANN package only confirms `ascend950`, so the table lists that row only.
 
 ## Function Description
 
