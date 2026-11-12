@@ -21,7 +21,7 @@ side) into float matrices:
 
 Usage:
   python3 view_bin.py cases/c01_bf16_e128_full_hp0                  # view input side
-  python3 view_bin.py out_opsnn/c01_bf16_e128_full_hp0              # view output side (y + mxscale)
+  python3 view_bin.py out_opsnn/c01_bf16_e128_full_hp0              # view output side (y + y_scale)
   python3 view_bin.py out_opsnn/c01_bf16_e128_full_hp0 --row 3      # only row 3 of each matrix
   python3 view_bin.py cases/c01_bf16_e128_full_hp0 --head 4         # first 4 rows only
   python3 view_bin.py cases/c01_bf16_e128_full_hp0 --cols 32        # print up to 32 cols per row
@@ -171,7 +171,7 @@ def main():
         "dims",
         "tokens",
         "beta",
-        "alpha",
+        "linear_beta",
         "hp",
         "validRows",
         "padTouched",
@@ -256,7 +256,7 @@ def main():
             vals = [decode_e8m0(b) for b in mx[: total_rows * scn]]
             raw = mx[: total_rows * scn] if args.raw else None
             print_matrix(
-                "mxscale (e8m0, per row %d bytes)" % scn,
+                "y_scale (e8m0, per row %d bytes)" % scn,
                 vals,
                 total_rows,
                 scn,

@@ -1,7 +1,7 @@
 # GroupedSituMxQuant 新旧算子真机对拍指导（bit-compare）
 
 > 目的：验证 ops-nn 移植版与 cann-recipes-infer 原版（老算子）在**相同输入**下的真机输出
-> `y` / `mxscale` **逐字节一致**——移植保真的终极验证。
+> `y` / `y_scale` **逐字节一致**——移植保真的终极验证。
 > 适用环境：CANN 9.2.0（两算子均零改动可直接构建；本机 9.0.0-beta.2 亦可，见 §8）。
 > 工具位置：`quant/grouped_situ_mx_quant/tests/bench/`（gen_cases.py / bench_grouped_situ_mx_quant.cpp / compare.py）。
 
@@ -20,8 +20,8 @@ Step 5  构建并安装【老算子包】（recipes 出包）→ <RECIPES_PKG>
 Step 6  python3 compare.py --gold out_recipes --test out_opsnn
 ```
 
-**核心机制**：两算子 aclnn 签名完全一致（`aclnnGroupedSituMxQuantGetWorkspaceSize(x, expertTokens,
-beta, alpha, highPrecision, yOut, mxscaleOut, &ws, &exec)`），因此**同一份 driver 源码分别链接
+**核心机制**：两算子 aclnn 签名完全一致（`aclnnGroupedSituMxQuantGetWorkspaceSize(x, groupIndex,
+beta, linear_beta, highPrecision, yOut, yScaleOut, &ws, &exec)`），因此**同一份 driver 源码分别链接
 两个包各编译一次**。两包 opType 同名（`GroupedSituMxQuant`），靠**进程级环境变量隔离**
 （`ASCEND_CUSTOM_OPP_PATH` 各指各的），互不污染。
 
@@ -132,7 +132,7 @@ source <RECIPES_PKG>/bin/set_env.bash        # 注意：换环境后再跑（勿
 python3 compare.py --gold out_recipes --test out_opsnn --cases cases --report compare_report.md
 ```
 
-- **PASS 标准**：22/22 全部 `PASS`——validRows 内 `y`/`mxscale` 逐字节相等 + 两边 padding 行均为
+- **PASS 标准**：22/22 全部 `PASS`——validRows 内 `y`/`y_scale` 逐字节相等 + 两边 padding 行均为
   0xA5（未写出契约）
 - 报告：`compare_report.md`（逐 case 结论 + 输入 md5 指纹），归档到本 doc 同目录即完成验证闭环
 

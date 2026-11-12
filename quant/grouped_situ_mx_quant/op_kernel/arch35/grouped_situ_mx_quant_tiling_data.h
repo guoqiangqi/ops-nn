@@ -24,11 +24,11 @@ struct GroupedSituMxQuantTilingData {
     // --- SiTU activation fields (mirror situ_and_mul_sparse) ---
     int64_t totalElements;        // total activation elements = totalRows * EPR
     int64_t outputElementsPerRow; // EPR = x_last / 2
-    int64_t expertTokenCount;     // number of experts (expert_tokens length)
-    int64_t fullRowsMode;         // 1 = expert_tokens absent: all rows valid; 0 = grouped
+    int64_t groupIndexCount;      // number of experts (group_index length)
+    int64_t fullRowsMode;         // 1 = group_index absent: all rows valid; 0 = grouped
     int64_t chunkElements;        // min(EPR, MAX_TILE_COLS) = whole-row chunk
     float beta;
-    float alpha;
+    float linearBeta;
     int32_t highPrecision; // recipes high_precision round-trip switch
     // --- MXFP8 quantization fields ---
     int32_t blockSize;    // group_size, fixed 32

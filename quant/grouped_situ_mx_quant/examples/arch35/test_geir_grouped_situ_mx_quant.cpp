@@ -13,7 +13,7 @@
  * \brief Graph-mode (C++ GE API) end-to-end test for the standalone
  *        GroupedSituMxQuant port: build the op into a ge::Graph via the
  *        op_graph proto (ge::op::GroupedSituMxQuant), run it through a
- *        ge::Session and compare y/mxscale against the recipes-semantics CPU
+ *        ge::Session and compare y/y_scale against the recipes-semantics CPU
  *        reference (same caliber as the eager example). Two cases: all rows
  *        valid, and zero-token expert + padding rows (validRows only).
  */
@@ -144,8 +144,8 @@ uint8_t FloatToFp8E4M3(float val)
 
 // ==================== CPU reference (recipes GroupedSituMxQuant semantics) ====================
 void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows, int64_t colNum, float beta,
-                           float alpha, bool highPrecision, const std::vector<int64_t>& expertTokens,
-                           std::vector<uint8_t>& yFp8, std::vector<uint8_t>& mxscaleE8M0)
+                           float linearBeta, bool highPrecision, const std::vector<int64_t>& groupIndex,
+                           std::vector<uint8_t>& yFp8, std::vector<uint8_t>& y_scaleE8M0)
 {
     const int64_t epr = colNum / 2;
     const int64_t blockSize = 32;
@@ -154,7 +154,7 @@ void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows
     const int32_t emax = 8;
 
     int64_t validRows = 0;
-    for (auto t : expertTokens) {
+    for (auto t : groupIndex) {
         validRows += t;
     }
     validRows = std::min(validRows, totalRows);
@@ -164,7 +164,9 @@ void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows
         float sigmoidResult = 1.0f / (1.0f + std::exp(-g));
         return tanhResult * sigmoidResult;
     };
-    auto UpBranch = [alpha](float u) { return alpha * (2.0f / (1.0f + std::exp(-2.0f * u / alpha)) - 1.0f); };
+    auto UpBranch = [linearBeta](float u) {
+        return linearBeta * (2.0f / (1.0f + std::exp(-2.0f * u / linearBeta)) - 1.0f);
+    };
 
     for (int64_t r = 0; r < validRows; r++) {
         std::vector<float> act(epr);
@@ -207,7 +209,7 @@ void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows
                     recipScale = std::ldexp(1.0f, -sharedExp);
                 }
             }
-            mxscaleE8M0[r * scaleColNum + g] = e8m0;
+            y_scaleE8M0[r * scaleColNum + g] = e8m0;
             for (int64_t c = start; c < end; c++) {
                 float prod = Bf16ToFloat(FloatToBf16(act[c] * recipScale));
                 yFp8[r * epr + c] = FloatToFp8E4M3(prod);
@@ -217,10 +219,10 @@ void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows
 }
 
 // ==================== graph case runner ====================
-// Builds Data(x) + Data(expert_tokens) -> GroupedSituMxQuant -> {y, mxscale},
+// Builds Data(x) + Data(group_index) -> GroupedSituMxQuant -> {y, y_scale},
 // runs it and compares against the CPU reference within validRows.
 int RunGraphCase(ge::Session* session, uint32_t graphId, int64_t totalRows, int64_t epr,
-                 const std::vector<int64_t>& expertTokens, float beta, float alpha, bool highPrecision,
+                 const std::vector<int64_t>& groupIndex, float beta, float linearBeta, bool highPrecision,
                  const char* desc)
 {
     LOG_PRINT("\n--- %s ---\n", desc);
@@ -247,31 +249,31 @@ int RunGraphCase(ge::Session* session, uint32_t graphId, int64_t totalRows, int6
     }
     Tensor xTensor(xDesc, reinterpret_cast<uint8_t*>(xHost.data()), xHost.size() * sizeof(uint16_t));
 
-    // input expert_tokens: int64 host tensor
-    std::vector<int64_t> tokensShape = {static_cast<int64_t>(expertTokens.size())};
+    // input group_index: int64 host tensor
+    std::vector<int64_t> tokensShape = {static_cast<int64_t>(groupIndex.size())};
     TensorDesc tokensDesc(ge::Shape(tokensShape), FORMAT_ND, DT_INT64);
     tokensDesc.SetRealDimCnt(tokensShape.size());
     tokensDesc.SetPlacement(ge::kPlacementHost);
     tokensDesc.SetFormat(FORMAT_ND);
-    Tensor tokensTensor(tokensDesc, reinterpret_cast<uint8_t*>(const_cast<int64_t*>(expertTokens.data())),
-                        expertTokens.size() * sizeof(int64_t));
+    Tensor tokensTensor(tokensDesc, reinterpret_cast<uint8_t*>(const_cast<int64_t*>(groupIndex.data())),
+                        groupIndex.size() * sizeof(int64_t));
 
     auto dataX = op::Data("data_x");
     dataX.update_input_desc_x(xDesc);
-    auto dataTokens = op::Data("data_expert_tokens");
+    auto dataTokens = op::Data("data_group_index");
     dataTokens.update_input_desc_x(tokensDesc);
 
     opNode.set_input_x(dataX);
-    opNode.set_input_expert_tokens(dataTokens);
+    opNode.set_input_group_index(dataTokens);
     opNode.set_attr_beta(beta);
-    opNode.set_attr_alpha(alpha);
+    opNode.set_attr_linear_beta(linearBeta);
     opNode.set_attr_high_precision(highPrecision);
-    opNode.set_attr_activate_left(true);  // keep recipes direction in the geir example
+    opNode.set_attr_activate_left(true); // keep recipes direction in the geir example
 
     TensorDesc yDesc(ge::Shape({totalRows, epr}), FORMAT_ND, DT_FLOAT8_E4M3FN);
     opNode.update_output_desc_y(yDesc);
     TensorDesc scaleDesc(ge::Shape({totalRows, scaleColNum / 2, 2}), FORMAT_ND, DT_FLOAT8_E8M0);
-    opNode.update_output_desc_mxscale(scaleDesc);
+    opNode.update_output_desc_y_scale(scaleDesc);
 
     graph.AddOp(dataX);
     graph.AddOp(dataTokens);
@@ -293,10 +295,10 @@ int RunGraphCase(ge::Session* session, uint32_t graphId, int64_t totalRows, int6
     // CPU reference
     std::vector<uint8_t> yRef(totalRows * epr, 0);
     std::vector<uint8_t> scaleRef(totalRows * scaleColNum, 0);
-    CpuGroupedSituMxQuant(xHost, totalRows, colNum, beta, alpha, highPrecision, expertTokens, yRef, scaleRef);
+    CpuGroupedSituMxQuant(xHost, totalRows, colNum, beta, linearBeta, highPrecision, groupIndex, yRef, scaleRef);
 
     int64_t validRows = 0;
-    for (auto t : expertTokens) {
+    for (auto t : groupIndex) {
         validRows += t;
     }
     validRows = std::min(validRows, totalRows);
