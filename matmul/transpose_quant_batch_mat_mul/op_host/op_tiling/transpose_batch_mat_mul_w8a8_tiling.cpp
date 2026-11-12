@@ -64,8 +64,7 @@ bool IsW8A8Mode(gert::TilingContext* context)
 
 ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
 {
-    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("TBMM_W8A8", "context is null"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("TBMM_W8A8", "context is null"), return ge::GRAPH_FAILED);
     auto name_op = context->GetNodeName();
 
     // --- shape ---
@@ -75,25 +74,24 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     auto shape_x1_desc = context->GetInputShape(0);
     auto shape_x2_desc = context->GetInputShape(1);
     // x1_scale / x2_scale are optional IR inputs. GetInputShape returns null for them.
-    auto shape_ts_desc = context->GetOptionalInputShape(3);  // x1_scale, already transposed to [B, M]
-    auto shape_cs_desc = context->GetOptionalInputShape(4);  // x2_scale [B, N]
+    auto shape_ts_desc = context->GetOptionalInputShape(3); // x1_scale, already transposed to [B, M]
+    auto shape_cs_desc = context->GetOptionalInputShape(4); // x2_scale [B, N]
     W8A8_CHECK(context->GetOptionalInputShape(2) != nullptr,
-               CUBE_INNER_ERR_REPORT(name_op, "W8A8 does not support bias"),
-               return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(shape_x1_desc == nullptr || shape_x2_desc == nullptr ||
-                        shape_ts_desc == nullptr || shape_cs_desc == nullptr,
-                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 shape desc null"), return ge::GRAPH_FAILED);
-    const auto& sx1 = shape_x1_desc->GetOriginShape();  // [M, B, K]
-    const auto& sx2 = shape_x2_desc->GetOriginShape();  // [B, K, N]
-    const auto& sts = shape_ts_desc->GetOriginShape();  // [M, B]
-    const auto& scs = shape_cs_desc->GetOriginShape();  // [B, N]
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 does not support bias"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        shape_x1_desc == nullptr || shape_x2_desc == nullptr || shape_ts_desc == nullptr || shape_cs_desc == nullptr,
+        CUBE_INNER_ERR_REPORT(name_op, "W8A8 shape desc null"), return ge::GRAPH_FAILED);
+    const auto& sx1 = shape_x1_desc->GetOriginShape(); // [M, B, K]
+    const auto& sx2 = shape_x2_desc->GetOriginShape(); // [B, K, N]
+    const auto& sts = shape_ts_desc->GetOriginShape(); // [M, B]
+    const auto& scs = shape_cs_desc->GetOriginShape(); // [B, N]
     W8A8_CHECK(sx1.GetDimNum() != 3 || sx2.GetDimNum() != 3,
-               CUBE_INNER_ERR_REPORT(name_op, "W8A8 x1/x2 origin rank must be 3 (got %zu, %zu)",
-                                     sx1.GetDimNum(), sx2.GetDimNum()),
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 x1/x2 origin rank must be 3 (got %zu, %zu)", sx1.GetDimNum(),
+                                     sx2.GetDimNum()),
                return ge::GRAPH_FAILED);
     W8A8_CHECK(sts.GetDimNum() != 2 || scs.GetDimNum() != 2,
-               CUBE_INNER_ERR_REPORT(name_op, "W8A8 scale rank must be 2 (got ts=%zu, cs=%zu)",
-                                     sts.GetDimNum(), scs.GetDimNum()),
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 scale rank must be 2 (got ts=%zu, cs=%zu)", sts.GetDimNum(),
+                                     scs.GetDimNum()),
                return ge::GRAPH_FAILED);
     // 单维先收窄到 int32，再校验 M*B*K / B*K*N，避免 kernel 32 位乘法溢出。
     constexpr int64_t INT32_SAFE_MAX = 2147483647LL;
@@ -105,21 +103,18 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 unknown/zero dim in x1/x2 not supported"),
                    return ge::GRAPH_FAILED);
         W8A8_CHECK(sx1.GetDim(i) > INT32_SAFE_MAX || sx2.GetDim(i) > INT32_SAFE_MAX,
-                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 x1/x2 dim exceeds int32 limit"),
-                   return ge::GRAPH_FAILED);
+                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 x1/x2 dim exceeds int32 limit"), return ge::GRAPH_FAILED);
     }
     for (size_t i = 0; i < 2; ++i) {
         W8A8_CHECK(sts.GetDim(i) <= 0 || scs.GetDim(i) <= 0,
                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 unknown/zero dim in scales not supported"),
                    return ge::GRAPH_FAILED);
         W8A8_CHECK(sts.GetDim(i) > INT32_SAFE_MAX || scs.GetDim(i) > INT32_SAFE_MAX,
-                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 scale dim exceeds int32 limit"),
-                   return ge::GRAPH_FAILED);
+                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 scale dim exceeds int32 limit"), return ge::GRAPH_FAILED);
     }
     // --- attr ---
     auto attrs = context->GetAttrs();
-    OP_TILING_CHECK(attrs == nullptr,
-                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 attrs null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(attrs == nullptr, CUBE_INNER_ERR_REPORT(name_op, "W8A8 attrs null"), return ge::GRAPH_FAILED);
     // TQBMM attr order: dtype, group_size, perm_x1, perm_x2, perm_y, batch_split_factor
     const auto* perm_x1 = attrs->GetAttrPointer<gert::ContinuousVector>(2);
     const auto* perm_x2 = attrs->GetAttrPointer<gert::ContinuousVector>(3);
@@ -141,8 +136,8 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     const int64_t M64 = sx1.GetDim(0), B64 = sx1.GetDim(1), K64 = sx1.GetDim(2);
     const int64_t B2_64 = sx2.GetDim(0), K2_64 = sx2.GetDim(bTrans ? 2 : 1), N64 = sx2.GetDim(bTrans ? 1 : 2);
     W8A8_CHECK(B64 != B2_64 || K64 != K2_64,
-               CUBE_INNER_ERR_REPORT(name_op, "W8A8 batch/K mismatch: x1 [%ld,%ld,%ld] vs x2 [%ld,%ld,%ld]",
-                                     M64, B64, K64, B2_64, K2_64, N64),
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 batch/K mismatch: x1 [%ld,%ld,%ld] vs x2 [%ld,%ld,%ld]", M64, B64,
+                                     K64, B2_64, K2_64, N64),
                return ge::GRAPH_FAILED);
     W8A8_CHECK(sts.GetDim(0) != B64 || sts.GetDim(1) != M64,
                CUBE_INNER_ERR_REPORT(name_op, "W8A8 token_scale must be [B=%ld, M=%ld] (post-transpose)", B64, M64),
@@ -181,18 +176,16 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
 
     // --- A2 Nd2NzParams.srcDValue uint16 上限 ---
     auto platformInfo = context->GetPlatformInfo();
-    OP_TILING_CHECK(platformInfo == nullptr,
-                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 platform info null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(name_op, "W8A8 platform info null"),
+                    return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     const auto socVer = ascendcPlatform.GetSocVersion();
-    W8A8_CHECK(socVer != platform_ascendc::SocVersion::ASCEND910B &&
-                   socVer != platform_ascendc::SocVersion::ASCEND910_93,
-               CUBE_INNER_ERR_REPORT(name_op, "W8A8 INT8 only supports Ascend910B / Ascend910_93"),
-               return ge::GRAPH_FAILED);
+    W8A8_CHECK(
+        socVer != platform_ascendc::SocVersion::ASCEND910B && socVer != platform_ascendc::SocVersion::ASCEND910_93,
+        CUBE_INNER_ERR_REPORT(name_op, "W8A8 INT8 only supports Ascend910B / Ascend910_93"), return ge::GRAPH_FAILED);
     if (socVer == platform_ascendc::SocVersion::ASCEND910B) {
         W8A8_CHECK(static_cast<uint64_t>(B) * K >= W8A8_A2_BATCH_K_LIMIT,
-                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 A2 requires B*K < %u (got %u)",
-                                         W8A8_A2_BATCH_K_LIMIT, B * K),
+                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 A2 requires B*K < %u (got %u)", W8A8_A2_BATCH_K_LIMIT, B * K),
                    return ge::GRAPH_FAILED);
     }
 
@@ -208,11 +201,11 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     //   QBMM batchA = batchB = batchC = TBMM B
     //   QBMM 的 M 维跨步在 kernel 的 CalcGMOffset 处 ×batch_, Y/pertoken 同理
     auto raw_tiling = context->GetRawTilingData();
-    OP_TILING_CHECK(raw_tiling == nullptr,
-                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 raw tiling null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(raw_tiling == nullptr, CUBE_INNER_ERR_REPORT(name_op, "W8A8 raw tiling null"),
+                    return ge::GRAPH_FAILED);
     TQBMMW8A8TilingData* tiling = reinterpret_cast<TQBMMW8A8TilingData*>(raw_tiling->GetData());
-    OP_TILING_CHECK(tiling == nullptr,
-                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 tiling data cast null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(tiling == nullptr, CUBE_INNER_ERR_REPORT(name_op, "W8A8 tiling data cast null"),
+                    return ge::GRAPH_FAILED);
     memset(tiling, 0, sizeof(TQBMMW8A8TilingData));
     tiling->batchSplitFactor = 1;
     tiling->matmulTiling.matmulRunInfo.transB = bTrans;
@@ -222,16 +215,14 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
 
     matmul_tiling::MultiCoreMatmulTiling mm(ascendcPlatform);
     mm.SetDim(aicNum);
-    mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
-                matmul_tiling::DataType::DT_INT8, /*isTrans=*/false);
+    mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT8,
+                /*isTrans=*/false);
     mm.SetBType(matmul_tiling::TPosition::GM,
-                context->GetInputDesc(1)->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ ?
-                    matmul_tiling::CubeFormat::NZ : matmul_tiling::CubeFormat::ND,
+                context->GetInputDesc(1)->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ ? matmul_tiling::CubeFormat::NZ :
+                                                                                        matmul_tiling::CubeFormat::ND,
                 matmul_tiling::DataType::DT_INT8, bTrans);
-    mm.SetCType(matmul_tiling::TPosition::VECIN, matmul_tiling::CubeFormat::ND,
-                matmul_tiling::DataType::DT_INT32);
-    mm.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
-                   matmul_tiling::DataType::DT_INT32);
+    mm.SetCType(matmul_tiling::TPosition::VECIN, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT32);
+    mm.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT32);
     mm.SetShape(static_cast<int32_t>(M), static_cast<int32_t>(N), static_cast<int32_t>(K));
     mm.SetOrgShape(static_cast<int32_t>(M), static_cast<int32_t>(N), static_cast<int32_t>(K));
     mm.SetBias(false);
@@ -258,10 +249,9 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, cap.l0c);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, cap.ub);
         // ND and NZ use different B layouts, so they do not share a tile.
-        const auto selected = x2Nd ? PpW8A8::SelectNd(M, B, K, N, cap) :
-                                     PpW8A8::Select(M, B, K, N, cap);
-        W8A8_CHECK(selected.m == 0,
-                   CUBE_INNER_ERR_REPORT(name_op, "No feasible Pp W8A8 tile"), return ge::GRAPH_FAILED);
+        const auto selected = x2Nd ? PpW8A8::SelectNd(M, B, K, N, cap) : PpW8A8::Select(M, B, K, N, cap);
+        W8A8_CHECK(selected.m == 0, CUBE_INNER_ERR_REPORT(name_op, "No feasible Pp W8A8 tile"),
+                   return ge::GRAPH_FAILED);
         mt.baseM = selected.m;
         mt.baseN = selected.n;
         mt.dbL0C = selected.l0cBuffers;
@@ -269,16 +259,15 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
         const bool ndPair = x2Nd && selected.l0cBuffers > 1U;
         mt.stepKa = (ndPair ? PpW8A8::L1_K_ND : PpW8A8::L1_K) / PpW8A8::L0_K;
         mt.stepKb = mt.stepKa;
-        OP_LOGI(name_op, "Pp %s tile: M=%u N=%u UB_M=%u L0C_BUFFERS=%u score=%.0f",
-            x2Nd ? "ND" : "NZ", mt.baseM, mt.baseN, selected.ubM, selected.l0cBuffers, selected.cost);
+        OP_LOGI(name_op, "Pp %s tile: M=%u N=%u UB_M=%u L0C_BUFFERS=%u score=%.0f", x2Nd ? "ND" : "NZ", mt.baseM,
+                mt.baseN, selected.ubM, selected.l0cBuffers, selected.cost);
     } else if (mt.baseK > 0) {
         uint64_t l1Size = 0;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
         const uint32_t tileM = static_cast<uint32_t>(mt.baseM);
         const uint32_t tileN = static_cast<uint32_t>(mt.baseN);
         uint32_t panel = static_cast<uint32_t>(mt.baseK);
-        while (panel <= K / 2U &&
-               2ULL * (static_cast<uint64_t>(tileM) + tileN) * (panel * 2U) + 4096ULL <= l1Size) {
+        while (panel <= K / 2U && 2ULL * (static_cast<uint64_t>(tileM) + tileN) * (panel * 2U) + 4096ULL <= l1Size) {
             panel *= 2U;
         }
         if (panel > 512U) {
@@ -299,13 +288,11 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     if (usePp || bTrans) {
         uint64_t l0cSize = 0;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, l0cSize);
-        const uint64_t requiredL0c =
-            static_cast<uint64_t>(mt.baseM) * mt.baseN * sizeof(int32_t) *
-            std::max<uint32_t>(1, static_cast<uint32_t>(mt.dbL0C));
+        const uint64_t requiredL0c = static_cast<uint64_t>(mt.baseM) * mt.baseN * sizeof(int32_t) *
+                                     std::max<uint32_t>(1, static_cast<uint32_t>(mt.dbL0C));
         OP_TILING_CHECK(requiredL0c > l0cSize,
-                        CUBE_INNER_ERR_REPORT(name_op,
-                            "W8A8 TransB L0C buffers require %lu bytes, available %lu",
-                            requiredL0c, l0cSize),
+                        CUBE_INNER_ERR_REPORT(name_op, "W8A8 TransB L0C buffers require %lu bytes, available %lu",
+                                              requiredL0c, l0cSize),
                         return ge::GRAPH_FAILED);
     }
     mt.usedCoreNum = aicNum;
@@ -315,11 +302,10 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     const uint32_t nTotalCnt = (N + singleCoreN - 1) / singleCoreN;
     uint32_t nGroups = nTotalCnt;
     if (usePp && x2Nd && mt.dbL0C > 1) {
-        nGroups = (nTotalCnt + static_cast<uint32_t>(mt.dbL0C) - 1U) /
-                  static_cast<uint32_t>(mt.dbL0C);
+        nGroups = (nTotalCnt + static_cast<uint32_t>(mt.dbL0C) - 1U) / static_cast<uint32_t>(mt.dbL0C);
     }
-    uint32_t usedCoreNum = static_cast<uint32_t>(std::min<uint64_t>(aicNum,
-        std::max<uint64_t>(1, static_cast<uint64_t>(mTotalCnt) * nGroups * (usePp ? B : 1))));
+    uint32_t usedCoreNum = static_cast<uint32_t>(std::min<uint64_t>(
+        aicNum, std::max<uint64_t>(1, static_cast<uint64_t>(mTotalCnt) * nGroups * (usePp ? B : 1))));
     if (usePp && x2Nd && selectedCores > 0U && selectedCores <= aicNum) {
         usedCoreNum = selectedCores;
     }
@@ -350,8 +336,8 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     if (!usePp && bTrans && singleCoreN <= 96) {
         const uint32_t candidateM = std::min<uint32_t>(singleCoreM, 64);
         const uint64_t alignedM = (candidateM + 7U) / 8U * 8U;
-        const uint64_t requiredUb = 20ULL * candidateM * singleCoreN + pp.needUbBuffer +
-                                    8ULL * singleCoreN + 8ULL * alignedM + 2048ULL;
+        const uint64_t requiredUb = 20ULL * candidateM * singleCoreN + pp.needUbBuffer + 8ULL * singleCoreN +
+                                    8ULL * alignedM + 2048ULL;
         if (requiredUb <= ubSize) {
             pp.ubCalcM = candidateM;
         }
@@ -359,8 +345,8 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
 
     // --- 填 tileL2cacheTiling (L2cacheTileParam) ---
     auto& l2 = tiling->qbmm.tileL2cacheTiling;
-    l2.mTileCntL2 = 1;      // 不切 L2 M
-    l2.nTileCntL2 = 1;      // 不切 L2 N
+    l2.mTileCntL2 = 1; // 不切 L2 M
+    l2.nTileCntL2 = 1; // 不切 L2 N
     l2.mTileBlock = mTotalCnt;
     l2.nTileBlock = nTotalCnt;
     l2.calOrder = 0;
@@ -368,8 +354,8 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
 
     // --- workspace ---
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    OP_TILING_CHECK(workspaces == nullptr,
-                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 workspace null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(workspaces == nullptr, CUBE_INNER_ERR_REPORT(name_op, "W8A8 workspace null"),
+                    return ge::GRAPH_FAILED);
     uint64_t libApi = 0;
     try {
         libApi = ascendcPlatform.GetLibApiWorkSpaceSize();
@@ -378,34 +364,30 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     }
     // QBMM pertoken_basic 的 workspace: BUFFER_NUM * usedCoreNum * baseM * baseN * sizeof(int32_t)
     // (pertoken_basic.h:190 offsetWorkspaceC_ = BUFFER_NUM * blockIdx * baseM * baseN)
-    uint64_t userBytes = static_cast<uint64_t>(2 /*BUFFER_NUM*/) * usedCoreNum *
-                               static_cast<uint32_t>(mt.baseM) *
-                               static_cast<uint32_t>(mt.baseN) * sizeof(int32_t);
+    uint64_t userBytes = static_cast<uint64_t>(2 /*BUFFER_NUM*/) * usedCoreNum * static_cast<uint32_t>(mt.baseM) *
+                         static_cast<uint32_t>(mt.baseN) * sizeof(int32_t);
     const uint64_t total = libApi + userBytes;
     W8A8_CHECK(total >= W8A8_WORKSPACE_LIMIT,
-               CUBE_INNER_ERR_REPORT(name_op,
-                                     "W8A8 workspace %lu exceeds %u (user=%lu lib=%lu aic=%u)",
-                                     total, W8A8_WORKSPACE_LIMIT, userBytes, libApi, usedCoreNum),
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 workspace %lu exceeds %u (user=%lu lib=%lu aic=%u)", total,
+                                     W8A8_WORKSPACE_LIMIT, userBytes, libApi, usedCoreNum),
                return ge::GRAPH_FAILED);
     workspaces[0] = static_cast<size_t>(total);
 
     context->SetBlockDim(usedCoreNum);
     // tiling_key: W8A8 分支，QUANT_MODE=W8A8 对应 ASCENDC_TPL_SEL 的 MIX_AIC_1_1 变体。
-    const uint64_t key = GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE),
-        static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_PP_MAT_MUL_EINSUM_MODE_FALSE),
-        static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2),
-        static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2),
-        static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_W8A8));
+    const uint64_t key = GET_TPL_TILING_KEY(static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE),
+                                            static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_PP_MAT_MUL_EINSUM_MODE_FALSE),
+                                            static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2),
+                                            static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2),
+                                            static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_W8A8));
     context->SetTilingKey(key);
 
     raw_tiling->SetDataSize(sizeof(TQBMMW8A8TilingData));
     OP_LOGI(name_op, "W8A8 implementation=%s", usePp ? "Pp" : "QBMM");
-    OP_LOGI(name_op, "W8A8 L0 buffers: dbL0A=%u dbL0B=%u dbL0C=%u",
-        static_cast<uint32_t>(mt.dbL0A), static_cast<uint32_t>(mt.dbL0B), static_cast<uint32_t>(mt.dbL0C));
-    OP_LOGI(name_op, "W8A8 tiling: M=%u B=%u K=%u N=%u aic=%u base=%ux%ux%u step=%ux%u ws=%lu",
-            M, B, K, N, usedCoreNum, static_cast<uint32_t>(mt.baseM),
-            static_cast<uint32_t>(mt.baseN), static_cast<uint32_t>(mt.baseK),
+    OP_LOGI(name_op, "W8A8 L0 buffers: dbL0A=%u dbL0B=%u dbL0C=%u", static_cast<uint32_t>(mt.dbL0A),
+            static_cast<uint32_t>(mt.dbL0B), static_cast<uint32_t>(mt.dbL0C));
+    OP_LOGI(name_op, "W8A8 tiling: M=%u B=%u K=%u N=%u aic=%u base=%ux%ux%u step=%ux%u ws=%lu", M, B, K, N, usedCoreNum,
+            static_cast<uint32_t>(mt.baseM), static_cast<uint32_t>(mt.baseN), static_cast<uint32_t>(mt.baseK),
             static_cast<uint32_t>(mt.stepKa), static_cast<uint32_t>(mt.stepKb), total);
     return ge::GRAPH_SUCCESS;
 }

@@ -493,8 +493,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     if (isW8A8) {
         if (x1KDim % W8A8_K_ALIGN != 0 || n % W8A8_N_ALIGN != 0) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                OP_NAME, "x1, x2",
-                Ops::NN::FormatString("K=%ld, N=%ld", x1KDim, n).c_str(),
+                OP_NAME, "x1, x2", Ops::NN::FormatString("K=%ld, N=%ld", x1KDim, n).c_str(),
                 Ops::NN::FormatString("INT8 W8A8 requires K divisible by %ld and N divisible by %ld", W8A8_K_ALIGN,
                                       W8A8_N_ALIGN)
                     .c_str());
@@ -687,8 +686,8 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(const aclTensor* x1,
             OP_CHECK(perm != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "W8A8 x1Scale perm alloc failed."),
                      return nullptr);
             contiguousX1Scale = l0op::Transpose(contiguousX1Scale, perm, executor);
-            OP_CHECK(contiguousX1Scale != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "W8A8 x1Scale transpose failed."), return nullptr);
+            OP_CHECK(contiguousX1Scale != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "W8A8 x1Scale transpose failed."),
+                     return nullptr);
             contiguousX1Scale = l0op::Contiguous(contiguousX1Scale, executor);
             OP_CHECK(contiguousX1Scale != nullptr,
                      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "W8A8 x1Scale post-transpose contiguous failed."),

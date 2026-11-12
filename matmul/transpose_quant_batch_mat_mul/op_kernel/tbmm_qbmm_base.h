@@ -169,7 +169,7 @@ struct EpilogueParams {
     scaleType scaleScalar;
     QBmmBlockOffset offset;
     uint32_t n;
-    uint32_t batch;   // TBMM delta: token_scale[M,B] 的 stride=B, Y[M,B,N] 的 M 维 stride=B*N
+    uint32_t batch; // TBMM delta: token_scale[M,B] 的 stride=B, Y[M,B,N] 的 M 维 stride=B*N
 
     __aicore__ EpilogueParams(AscendC::GlobalTensor<int32_t>& curMmOutGm, AscendC::GlobalTensor<yType>& yGm,
                               AscendC::GlobalTensor<bfloat16_t>& biasGmBf16, AscendC::GlobalTensor<half>& biasGmFp16,

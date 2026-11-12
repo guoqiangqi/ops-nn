@@ -34,7 +34,7 @@ constexpr unsigned L1_SLOTS_MIN = 2;
 constexpr unsigned L1_SLOTS_MAX = 8;
 constexpr unsigned L0_K = 128;
 constexpr unsigned L0C_SLOT_BYTES = 65536;
-}
+} // namespace PpW8A8
 #endif
 
 namespace PpW8A8 {
@@ -136,7 +136,8 @@ inline Tile Evaluate(uint32_t m, uint32_t b, uint32_t k, uint32_t n, uint32_t tm
             load[(start + nc - 1) % tile.cores] += TaskCost(cm, tailN, k, tile.ubM, aWeight) * copies;
         }
     }
-    tile.cost = *std::max_element(load.begin(), load.end()) + std::accumulate(load.begin(), load.end(), 0.0) / tile.cores;
+    tile.cost = *std::max_element(load.begin(), load.end()) +
+                std::accumulate(load.begin(), load.end(), 0.0) / tile.cores;
     return tile;
 }
 inline Tile Select(uint32_t m, uint32_t b, uint32_t k, uint32_t n, const Capacity& cap)

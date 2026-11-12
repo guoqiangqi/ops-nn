@@ -92,7 +92,9 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
         super().__init__("transpose_quant_batch_mat_mul")
 
     def sources(self) -> list:
-        local = os.path.join(os.path.dirname(__file__), "csrc", "transpose_quant_batch_mat_mul.cpp")
+        local = os.path.join(
+            os.path.dirname(__file__), "csrc", "transpose_quant_batch_mat_mul.cpp"
+        )
         if os.path.isfile(local):
             return [local]
         return [self.resolve_source("transpose_quant_batch_mat_mul.cpp")]

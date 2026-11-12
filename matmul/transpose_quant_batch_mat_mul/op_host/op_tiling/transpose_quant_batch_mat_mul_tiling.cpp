@@ -36,8 +36,7 @@ static bool IsAscend910BOr910_93(gert::TilingContext* context)
         return false;
     }
     const auto socVer = platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion();
-    return socVer == platform_ascendc::SocVersion::ASCEND910B ||
-           socVer == platform_ascendc::SocVersion::ASCEND910_93;
+    return socVer == platform_ascendc::SocVersion::ASCEND910B || socVer == platform_ascendc::SocVersion::ASCEND910_93;
 }
 
 static ge::graphStatus TransposeQuantBatchMatMulTilingFunc(gert::TilingContext* context)
@@ -45,15 +44,13 @@ static ge::graphStatus TransposeQuantBatchMatMulTilingFunc(gert::TilingContext* 
     const bool isW8a8 = transpose_batch_mat_mul::IsW8A8Mode(context);
     const bool isA2A3 = IsAscend910BOr910_93(context);
     if (isW8a8) {
-        OP_TILING_CHECK(!isA2A3,
-                        CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-                                              "INT8 W8A8 only supports Ascend910B / Ascend910_93"),
-                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            !isA2A3, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "INT8 W8A8 only supports Ascend910B / Ascend910_93"),
+            return ge::GRAPH_FAILED);
         return transpose_batch_mat_mul::TransposeBatchMatMulW8A8DoTiling(context);
     }
     OP_TILING_CHECK(isA2A3,
-                    CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-                                          "Ascend910B / Ascend910_93 only supports INT8 W8A8"),
+                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Ascend910B / Ascend910_93 only supports INT8 W8A8"),
                     return ge::GRAPH_FAILED);
     return transpose_quant_batch_mat_mul_advanced::TransposeQuantBatchMatMulTiling(context).DoTiling();
 }

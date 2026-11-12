@@ -24,7 +24,7 @@ constexpr unsigned L1_SLOTS_MIN = 2;
 constexpr unsigned L1_SLOTS_MAX = 8;
 constexpr unsigned L0_K = 128;
 constexpr unsigned L0C_SLOT_BYTES = 65536;
-}
+} // namespace PpW8A8
 #endif
 
 namespace PpMatMulNS {
@@ -33,8 +33,8 @@ namespace PpMatMulNS {
 template <bool B_NZ>
 class PpMatmulW8A8Cube {
 public:
-    __aicore__ inline void Init(uint32_t batch, uint32_t k, uint32_t n, uint32_t tileM, uint32_t tileN, uint32_t l0cBuffers,
-                                bool weightNz)
+    __aicore__ inline void Init(uint32_t batch, uint32_t k, uint32_t n, uint32_t tileM, uint32_t tileN,
+                                uint32_t l0cBuffers, bool weightNz)
     {
         l0cBuffers_ = l0cBuffers;
         batch_ = batch;
@@ -93,8 +93,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(EVENT_ID5);
     }
 
-    __aicore__ inline void Compute(const AscendC::GlobalTensor<int8_t>& a,
-                                   const AscendC::GlobalTensor<int8_t>& b,
+    __aicore__ inline void Compute(const AscendC::GlobalTensor<int8_t>& a, const AscendC::GlobalTensor<int8_t>& b,
                                    uint32_t curM, uint32_t curN, uint32_t resultSlot)
     {
         mRound_ = (curM + 15U) / 16U * 16U;
@@ -102,7 +101,8 @@ public:
         c_ = l0c_[resultSlot * l0cSlotElems_];
         // MMAD CHECK/SET protects each L0C unit against the previous Fixpipe
         // reader; do not wait for the entire previous result to be released.
-        if (!prefetched_) CopyL1(a, b, 0, 0, curM, curN);
+        if (!prefetched_)
+            CopyL1(a, b, 0, 0, curM, curN);
         prefetched_ = false;
         const uint32_t kTiles = (k_ - 1) / l1K_ + 1;
         // Fill the ring once. Slot 0 may already contain the cross-task
@@ -123,8 +123,7 @@ public:
             // for its last MTE1 read never overwrites a live L1 tile.
             const uint32_t ahead = kt + l1Slots_ - 1;
             if (kt > 0 && ahead < kTiles) {
-                CopyL1(a, b, ahead % l1Slots_,
-                       ahead * l1K_, curM, curN);
+                CopyL1(a, b, ahead % l1Slots_, ahead * l1K_, curM, curN);
             }
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(slot);
             for (uint32_t ki = 0; ki < panelK; ki += PpW8A8::L0_K) {
@@ -144,8 +143,7 @@ public:
                 // [K, N] NZ in L1 is (N/32, K/16, 16, 32). Transpose into L0B.
                 const uint32_t l1KRound = (panelK + 15U) / 16U * 16U;
                 l1_to_l0_b<ArchType::ASCEND_V220, int8_t, false, DataFormat::ZN, DataFormat::NZ>(
-                    b2, b1[ki * 32U], nRound_, partK, l1KRound / 16U, 1,
-                    1, nRound_ / 16U);
+                    b2, b1[ki * 32U], nRound_, partK, l1KRound / 16U, 1, 1, nRound_ / 16U);
                 if (ki + partK == panelK) {
                     AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(slot);
                 }
@@ -155,8 +153,7 @@ public:
                 // accumulations, SET=3 only for the final K contribution.
                 const bool lastK = kt + 1 == kTiles && ki + partK == panelK;
                 AscendC::Mmad(c_, a2, b2,
-                    AscendC::MmadParams(mRound_, nRound_, partK, lastK ? 3 : 2,
-                                       false, kt == 0 && ki == 0));
+                              AscendC::MmadParams(mRound_, nRound_, partK, lastK ? 3 : 2, false, kt == 0 && ki == 0));
                 AfterMmad();
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Slot + 4);
             }
@@ -167,10 +164,8 @@ public:
 
     // One GM->L1 Nd2Nz of [K, nA+nB]. Each N tile uses the same MTE1/M
     // handshake as Compute, so L0 ping-pong is never shared across MMADs.
-    __aicore__ inline void ComputePair(const AscendC::GlobalTensor<int8_t>& a,
-                                       const AscendC::GlobalTensor<int8_t>& b,
-                                       uint32_t curM, uint32_t nA, uint32_t nB,
-                                       uint32_t slotA, uint32_t slotB)
+    __aicore__ inline void ComputePair(const AscendC::GlobalTensor<int8_t>& a, const AscendC::GlobalTensor<int8_t>& b,
+                                       uint32_t curM, uint32_t nA, uint32_t nB, uint32_t slotA, uint32_t slotB)
     {
         mRound_ = (curM + 15U) / 16U * 16U;
         const uint32_t nRoundA = (nA + 15U) / 16U * 16U;
@@ -224,9 +219,9 @@ public:
                     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Slot);
                     AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Slot);
                     const bool lastK = kt + 1 == kTiles && ki + partK == panelK;
-                    AscendC::Mmad(c, a2, b2,
-                        AscendC::MmadParams(mRound_, nRound, partK, lastK ? 3 : 2,
-                                           false, kt == 0 && ki == 0));
+                    AscendC::Mmad(
+                        c, a2, b2,
+                        AscendC::MmadParams(mRound_, nRound, partK, lastK ? 3 : 2, false, kt == 0 && ki == 0));
                     AfterMmad(true);
                     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Slot + 4);
                 }
@@ -235,8 +230,7 @@ public:
     }
 
     // One GM->L1 of [K, full group N]. Each N tile gets its own L0C slot.
-    __aicore__ inline void ComputeAllN(const AscendC::GlobalTensor<int8_t>& a,
-                                       const AscendC::GlobalTensor<int8_t>& b,
+    __aicore__ inline void ComputeAllN(const AscendC::GlobalTensor<int8_t>& a, const AscendC::GlobalTensor<int8_t>& b,
                                        uint32_t curM, uint32_t tileN, uint32_t nTiles, uint32_t availN)
     {
         if (nTiles == 0U) {
@@ -246,8 +240,7 @@ public:
             nTiles = 8U;
         }
         constexpr uint32_t L0C_BYTES = 128U * 1024U;
-        while (nTiles > 1U &&
-               static_cast<uint64_t>(nTiles) * l0cSlotElems_ * sizeof(int32_t) > L0C_BYTES) {
+        while (nTiles > 1U && static_cast<uint64_t>(nTiles) * l0cSlotElems_ * sizeof(int32_t) > L0C_BYTES) {
             nTiles--;
         }
         mRound_ = (curM + 15U) / 16U * 16U;
@@ -298,17 +291,16 @@ public:
                                        (static_cast<unsigned long long>(mRound_) << 16) | partK;
                     AscendC::LoadData<int8_t>(a2, a1, params);
                     l1_to_l0_b<ArchType::ASCEND_V220, int8_t, false, DataFormat::ZN, DataFormat::NZ>(
-                        b2, b1[nOff[i] * l1KRound + ki * 32U], nRound[i], partK, l1KRound / 16U, 1,
-                        1, nRound[i] / 16U);
+                        b2, b1[nOff[i] * l1KRound + ki * 32U], nRound[i], partK, l1KRound / 16U, 1, 1, nRound[i] / 16U);
                     if (i + 1 == nTiles && ki + partK == panelK) {
                         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(slot);
                     }
                     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Slot);
                     AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Slot);
                     const bool lastK = kt + 1 == kTiles && ki + partK == panelK;
-                    AscendC::Mmad(c, a2, b2,
-                        AscendC::MmadParams(mRound_, nRound[i], partK, lastK ? 3 : 2,
-                                           false, kt == 0 && ki == 0));
+                    AscendC::Mmad(
+                        c, a2, b2,
+                        AscendC::MmadParams(mRound_, nRound[i], partK, lastK ? 3 : 2, false, kt == 0 && ki == 0));
                     AfterMmad(true);
                     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Slot + 4);
                 }
@@ -318,21 +310,19 @@ public:
 
     // Issue the next task's first GM->L1 tile while the last MMAD of the
     // current task and its Fixpipe/Vector consumer are still in flight.
-    __aicore__ inline void Prefetch(const AscendC::GlobalTensor<int8_t>& a,
-                                    const AscendC::GlobalTensor<int8_t>& b,
+    __aicore__ inline void Prefetch(const AscendC::GlobalTensor<int8_t>& a, const AscendC::GlobalTensor<int8_t>& b,
                                     uint32_t curM, uint32_t curN)
     {
         CopyL1(a, b, 0, 0, curM, curN);
         prefetched_ = true;
     }
 
-    __aicore__ inline void Store(const AscendC::GlobalTensor<int32_t>& dst,
-                                 uint32_t curM, uint32_t curN, uint32_t resultSlot)
+    __aicore__ inline void Store(const AscendC::GlobalTensor<int32_t>& dst, uint32_t curM, uint32_t curN,
+                                 uint32_t resultSlot)
     {
         const uint32_t mRound = (curM + 15U) / 16U * 16U;
-        l0c_to_gm<ArchType::ASCEND_V220, DataFormat::ND, int32_t, int32_t>(
-            dst, l0c_[resultSlot * l0cSlotElems_],
-            curM, curN, mRound, curN, 3);
+        l0c_to_gm<ArchType::ASCEND_V220, DataFormat::ND, int32_t, int32_t>(dst, l0c_[resultSlot * l0cSlotElems_], curM,
+                                                                           curN, mRound, curN, 3);
     }
 
     __aicore__ inline void End()
@@ -357,8 +347,7 @@ private:
         }
     }
 
-    __aicore__ inline void CopyL1(const AscendC::GlobalTensor<int8_t>& a,
-                                  const AscendC::GlobalTensor<int8_t>& b,
+    __aicore__ inline void CopyL1(const AscendC::GlobalTensor<int8_t>& a, const AscendC::GlobalTensor<int8_t>& b,
                                   uint32_t slot, uint32_t kStart, uint32_t curM, uint32_t curN)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(slot);
@@ -367,8 +356,7 @@ private:
         auto a1 = l1_[slot * l1SlotBytes_];
         auto b1 = l1_[slot * l1SlotBytes_ + bL1Offset_];
         gm_to_l1<ArchType::ASCEND_V220, int8_t, DataFormat::ND, DataFormat::NZ>(
-            a1, a[kStart], curM, (curM + 15U) / 16U * 16U, curM, copyK, copyK,
-            static_cast<uint64_t>(batch_) * k_);
+            a1, a[kStart], curM, (curM + 15U) / 16U * 16U, curM, copyK, copyK, static_cast<uint64_t>(batch_) * k_);
         const uint32_t kRound = (copyK + 15U) / 16U * 16U;
         const uint32_t nRound32 = (curN + 31U) / 32U * 32U;
         if (weightNz_) {

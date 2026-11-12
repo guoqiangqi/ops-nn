@@ -84,8 +84,8 @@ public:
 
         if (!usePp_) {
             block_.Init(tilingData);
-            update_.template Init<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(
-                &tilingData->matmulTiling, block_.params_);
+            update_.template Init<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(&tilingData->matmulTiling,
+                                                                                      block_.params_);
             // TBMM A/Y batch is embedded in the M stride.
             update_.SetBatch(batch_);
         }
@@ -103,7 +103,7 @@ public:
         offset.offsetA = offset.offsetA + batchIndex * ka_;
         offset.offsetB = offset.offsetB + batchIndex * ka_ * n_;
         offset.offsetC = offset.offsetC + batchIndex * n_;
-        offset.offsetPertoken = offset.offsetPertoken + batchIndex * m_;  // [B,M] 布局: b 外轴
+        offset.offsetPertoken = offset.offsetPertoken + batchIndex * m_; // [B,M] 布局: b 外轴
         offset.offsetScale = offset.offsetScale + batchIndex * n_;
         if (biasThreeDim_) {
             offset.offsetBias = offset.offsetBias + batchIndex * n_;
@@ -199,15 +199,14 @@ private:
         if (weightNz_) {
             const uint32_t kAlign = (ka_ + 15U) / 16U * 16U;
             const uint32_t nAlign = (n_ + 31U) / 32U * 32U;
-            ppNextB_ = nextBatch * static_cast<uint64_t>(kAlign) * nAlign +
-                       static_cast<uint64_t>(nextN) * kAlign;
+            ppNextB_ = nextBatch * static_cast<uint64_t>(kAlign) * nAlign + static_cast<uint64_t>(nextN) * kAlign;
         } else {
             ppNextB_ = nextBatch * static_cast<uint64_t>(ka_) * n_ + nextN;
         }
     }
 
-    __aicore__ inline void RunPpTile(uint64_t batchIndex, uint32_t mStart, uint32_t nStart,
-                                     uint64_t pingOffsetC, uint32_t& slot, bool hasNext)
+    __aicore__ inline void RunPpTile(uint64_t batchIndex, uint32_t mStart, uint32_t nStart, uint64_t pingOffsetC,
+                                     uint32_t& slot, bool hasNext)
     {
         const uint32_t curM = (m_ - mStart < baseM_) ? m_ - mStart : baseM_;
         const uint32_t curN = (n_ - nStart < baseN_) ? n_ - nStart : baseN_;
@@ -229,8 +228,8 @@ private:
         slot ^= 1;
     }
 
-    __aicore__ inline void RunPpNdGroup(uint64_t batchIndex, uint32_t mStart, uint32_t nStart,
-                                        uint32_t nTiles, uint64_t pingOffsetC, uint32_t& slot)
+    __aicore__ inline void RunPpNdGroup(uint64_t batchIndex, uint32_t mStart, uint32_t nStart, uint32_t nTiles,
+                                        uint64_t pingOffsetC, uint32_t& slot)
     {
         const uint32_t curM = (m_ - mStart < baseM_) ? m_ - mStart : baseM_;
         offset_.offsetA = (static_cast<uint64_t>(mStart) * batch_ + batchIndex) * ka_;
@@ -270,8 +269,7 @@ private:
             const uint32_t mStart = mg / groupCount * baseM_;
             const uint32_t group = mg % groupCount;
             const uint32_t nStart = group * nPerGroup * baseN_;
-            const uint32_t nTiles = (nCount - group * nPerGroup < nPerGroup) ?
-                (nCount - group * nPerGroup) : nPerGroup;
+            const uint32_t nTiles = (nCount - group * nPerGroup < nPerGroup) ? (nCount - group * nPerGroup) : nPerGroup;
             RunPpNdGroup(batchIndex, mStart, nStart, nTiles, pingOffsetC, slot);
         }
     }
@@ -357,7 +355,7 @@ private:
         //   W[B, K, N]: 和 QBMM 一致                 → orgKb = ka_
         //   Y[M, B, N]: M 行步长 = B*N              → orgN  = batch_ * n_
         const uint64_t orgKa = static_cast<uint64_t>(batch_) * ka_;
-        const uint64_t orgN  = static_cast<uint64_t>(batch_) * n_;
+        const uint64_t orgN = static_cast<uint64_t>(batch_) * n_;
         if constexpr (DequantBmm::GetFormat(x1Format) == CubeFormat::NZ &&
                       DequantBmm::GetFormat(x2Format) == CubeFormat::NZ) {
             mm_.SetOrgShape(DequantBmm::Align(m_, BMM_BLOCK_NUM), DequantBmm::Align(n_, BMM_BLOCK_NUM),
@@ -368,8 +366,8 @@ private:
             if constexpr (bTrans) {
                 mm_.SetOrgShape(m_, DequantBmm::Align(n_, BMM_BLOCK_NUM), orgKa, DequantBmm::Align(ka_, K0_INT8), orgN);
             } else {
-                mm_.SetOrgShape(m_, DequantBmm::Align(n_, BMM_BLOCK_NUM), orgKa,
-                                DequantBmm::Align(ka_, BMM_BLOCK_NUM), orgN);
+                mm_.SetOrgShape(m_, DequantBmm::Align(n_, BMM_BLOCK_NUM), orgKa, DequantBmm::Align(ka_, BMM_BLOCK_NUM),
+                                orgN);
             }
         } else {
             // ND x1, ND x2: TBMM A 的 M 维跨 batch 步长 orgKa=B*K; Y 的 M 维跨 batch 步长 orgN=B*N
@@ -429,24 +427,19 @@ private:
             const uint32_t k0 = (task % kTiles) * kPanel;
             const uint32_t copyK = (ka_ - k0 < kPanel) ? ka_ - k0 : kPanel;
             AscendC::DataCopyPad(
-                in,
-                weightGm_[static_cast<uint64_t>(batchIndex) * ka_ * n_ + static_cast<uint64_t>(k0) * n_],
-                {1, static_cast<uint32_t>(copyK * n_ * sizeof(int8_t)), 0, 0, 0},
-                {false, 0, 0, 0});
+                in, weightGm_[static_cast<uint64_t>(batchIndex) * ka_ * n_ + static_cast<uint64_t>(k0) * n_],
+                {1, static_cast<uint32_t>(copyK * n_ * sizeof(int8_t)), 0, 0, 0}, {false, 0, 0, 0});
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
             const uint16_t srcRowGap = static_cast<uint16_t>(n_ / 32U - 1U);
             for (uint32_t i = 0; i < n1; ++i) {
-                AscendC::DataCopy(out[i * copyK * 32U], in[i * 32U],
-                                  {static_cast<uint16_t>(copyK), 1, srcRowGap, 0});
+                AscendC::DataCopy(out[i * copyK * 32U], in[i * 32U], {static_cast<uint16_t>(copyK), 1, srcRowGap, 0});
             }
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
             AscendC::DataCopy(
-                packedB_[static_cast<uint64_t>(batchIndex) * kAlign * nAlign +
-                         static_cast<uint64_t>(k0) * 32U],
-                out, {static_cast<uint16_t>(n1), static_cast<uint16_t>(copyK), 0,
-                      static_cast<uint16_t>(kAlign - copyK)});
+                packedB_[static_cast<uint64_t>(batchIndex) * kAlign * nAlign + static_cast<uint64_t>(k0) * 32U], out,
+                {static_cast<uint16_t>(n1), static_cast<uint16_t>(copyK), 0, static_cast<uint16_t>(kAlign - copyK)});
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
         }
@@ -488,18 +481,19 @@ private:
 
     __aicore__ inline EpilogueParams<yType, scaleType> InitEpilogueParams(uint32_t CurAicM, uint32_t CurAicN)
     {
-        return EpilogueParams<yType, scaleType>(mmOutGm_, yGm_, biasGmBf16_, biasGmFp16_, biasGmFp32_, scaleGm_,
-                                                pertokenScaleGm_, // GlobalTensor
+        return EpilogueParams<yType, scaleType>(
+            mmOutGm_, yGm_, biasGmBf16_, biasGmFp16_, biasGmFp32_, scaleGm_,
+            pertokenScaleGm_, // GlobalTensor
 
-                                                outFp32Tmp_, vecQueTmp_, biasFp32Tmp_,
-                                                broadcastFp32Tmp_, // TBuf
+            outFp32Tmp_, vecQueTmp_, biasFp32Tmp_,
+            broadcastFp32Tmp_, // TBuf
 
-                                                vecQueSrc_, vecQueOut_, vecQueBias_, vecQueScale_,
-                                                vecQuePertokenScale_, // TQue
+            vecQueSrc_, vecQueOut_, vecQueBias_, vecQueScale_,
+            vecQuePertokenScale_, // TQue
 
-                                                CurAicM, CurAicN, subBlockIdx_, ubCalcM_, ubCalcN_, offsetWorkspaceC_,
-                                                biasDtype_, biasDtypeSize_, isPerTensor_, scaleScalar_, offset_,
-                                                n_, batch_ // Step C: TBMM Y 行 stride = n_ * batch_, token_scale 跨步 batch_
+            CurAicM, CurAicN, subBlockIdx_, ubCalcM_, ubCalcN_, offsetWorkspaceC_, biasDtype_, biasDtypeSize_,
+            isPerTensor_, scaleScalar_, offset_, n_,
+            batch_ // Step C: TBMM Y 行 stride = n_ * batch_, token_scale 跨步 batch_
         );
     }
 
@@ -548,20 +542,19 @@ private:
             }
             const uint32_t resultSlot = (loop_ - 1) % l0cBuffers_;
             if (!weightNz_ && ppNTiles_ > 0) {
-                ppCube_.ComputeAllN(xGm_[offset_.offsetA], weightGm_[offset_.offsetB],
-                                    baseM, baseN, ppNTiles_, ppAvailN_);
+                ppCube_.ComputeAllN(xGm_[offset_.offsetA], weightGm_[offset_.offsetB], baseM, baseN, ppNTiles_,
+                                    ppAvailN_);
                 return;
             }
-            ppCube_.Compute(xGm_[offset_.offsetA], weightGm_[offset_.offsetB],
-                            baseM, baseN, resultSlot);
+            ppCube_.Compute(xGm_[offset_.offsetA], weightGm_[offset_.offsetB], baseM, baseN, resultSlot);
             if (ppHasNext_) {
                 ppCube_.Prefetch(xGm_[ppNextA_], weightGm_[ppNextB_], ppNextM_, ppNextN_);
             }
             return;
         }
         if constexpr (DequantBmm::GetFormat(x2Format) == CubeFormat::NZ && !bTrans) {
-            mm_.SetOrgShape(m_, baseN, static_cast<uint64_t>(batch_) * ka_,
-                            DequantBmm::Align(ka_, BMM_BLOCK_NUM), static_cast<uint64_t>(batch_) * n_);
+            mm_.SetOrgShape(m_, baseN, static_cast<uint64_t>(batch_) * ka_, DequantBmm::Align(ka_, BMM_BLOCK_NUM),
+                            static_cast<uint64_t>(batch_) * n_);
         }
         mm_.SetSingleShape(baseM, baseN, ka_);
         mm_.SetTail(baseM, baseN, ka_);

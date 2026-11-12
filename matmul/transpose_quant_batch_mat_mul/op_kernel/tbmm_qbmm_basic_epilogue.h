@@ -65,8 +65,8 @@ private:
     bool isPerTensor_;
     scaleType scaleScalar_;
     uint32_t curAicN_;
-    uint32_t n_ = 0;      // TBMM delta: 用于 CopyOutToGM 的 Y 行 stride
-    uint32_t batch_ = 1;  // TBMM delta: token_scale stride-M, Y stride-M = batch_ * n_
+    uint32_t n_ = 0;     // TBMM delta: 用于 CopyOutToGM 的 Y 行 stride
+    uint32_t batch_ = 1; // TBMM delta: token_scale stride-M, Y stride-M = batch_ * n_
 
 public:
     __aicore__ inline EpilogueDequantCommon() {}
@@ -99,7 +99,7 @@ public:
         isPerTensor_ = params.isPerTensor;
         scaleScalar_ = params.scaleScalar;
         curAicN_ = params.curAicN;
-        n_ = params.n;        // 保留 QBMM 的 n_
+        n_ = params.n;         // 保留 QBMM 的 n_
         batch_ = params.batch; // TBMM delta
     }
 
@@ -260,8 +260,8 @@ public:
         DequantBmm::SetUb2GmParams<yType>(ub2GmParams, curAivM, curAivN, yRowStride);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID2);
         DequantBmm::CopyUbToGm<yType>(
-            params.offset.offsetC + (mUbLoopIdx * params.ubCalcM + subBlockoffset) * yRowStride,
-            ub2GmParams, dstLocal, params.yGm, params.vecQueOut);
+            params.offset.offsetC + (mUbLoopIdx * params.ubCalcM + subBlockoffset) * yRowStride, ub2GmParams, dstLocal,
+            params.yGm, params.vecQueOut);
     }
 };
 

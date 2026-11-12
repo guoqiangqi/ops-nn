@@ -48,14 +48,14 @@ private:
 #define FORMAT_FRACTAL_NZ
 #endif
 
-#define TQBMM_W8A8_IMPL(B_TRANS)                                                                                       \
-    do {                                                                                                               \
-        TPipe pipe;                                                                                                    \
-        TransposeBatchMatmulW8A8Space::TransposeBatchMatMulW8A8Kernel<DTYPE_X1, DTYPE_X2, float, DTYPE_Y, FORMAT_X1,  \
-                                                                      FORMAT_X2, false, B_TRANS>                       \
-            op;                                                                                                        \
-        op.Init(aGM, bGM, x1_scaleGM, x2_scaleGM, cGM, user, &tilingData, &pipe);                                     \
-        op.Process();                                                                                                  \
+#define TQBMM_W8A8_IMPL(B_TRANS)                                                                                     \
+    do {                                                                                                             \
+        TPipe pipe;                                                                                                  \
+        TransposeBatchMatmulW8A8Space::TransposeBatchMatMulW8A8Kernel<DTYPE_X1, DTYPE_X2, float, DTYPE_Y, FORMAT_X1, \
+                                                                      FORMAT_X2, false, B_TRANS>                     \
+            op;                                                                                                      \
+        op.Init(aGM, bGM, x1_scaleGM, x2_scaleGM, cGM, user, &tilingData, &pipe);                                    \
+        op.Process();                                                                                                \
     } while (0)
 
 template <int BATCH_SPLIT, int PP_MAT_MUL_EINSUM_MODE, int PERM_X1, int PERM_X2, int QUANT_MODE>

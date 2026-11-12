@@ -175,7 +175,8 @@ int main()
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = AclnnTransposeQuantBatchMatmulW8A8Test(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMul W8A8 example failed. ERROR: %d\n", ret);
+    CHECK_FREE_RET(ret == ACL_SUCCESS,
+                   LOG_PRINT("aclnnTransposeQuantBatchMatMul W8A8 example failed. ERROR: %d\n", ret);
                    return ret);
     Finalize(deviceId, stream);
     return 0;
