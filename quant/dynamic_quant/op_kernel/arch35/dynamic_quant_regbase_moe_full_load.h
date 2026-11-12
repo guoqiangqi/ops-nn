@@ -147,7 +147,9 @@ private:
                 return index;
             }
         }
-        return smoothIndex;
+        // group_index 未覆盖到当前 row（最后一组边界 < realRowNum）时，保持最后一个合法组，
+        // 避免返回越界下标导致 group_index / smooth_scales 的 GM 读越界
+        return tilingData_.groupNum - 1;
     }
 
     __aicore__ inline void LoopProcess(int32_t multiRow, int32_t loopNum, int32_t offsetRow, uint32_t& smoothIndex)
