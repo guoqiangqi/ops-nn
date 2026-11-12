@@ -1360,7 +1360,9 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
     int32_t dy_c_extend = MathUtil::Lcm(static_cast<int64_t>(dy_c_ori), dyAlign) / dy_c_ori;
     otherParams.multiple_extend = std::min(MathUtil::Lcm(dx_c_extend, dy_c_extend),
                                            static_cast<int64_t>(runInfoV2.groups));
-    if (IsArch51(context)) {
+    // 960DT/960PR(DAV_9201/DAV_9202, MIX_AIC_1_1)ENLARGE分组模板存在AIC/AIV set/wait
+    // 握手失配(aicore error 271), 与5162策略一致禁用组内放大, 回退ORIGIN分组模板
+    if (IsArch51(context) || IsSocVersion960(context)) {
         otherParams.multiple_extend = 1;
     }
     runInfoV2.real_g = (static_cast<int64_t>(runInfoV2.groups) + otherParams.multiple_extend - 1) /
