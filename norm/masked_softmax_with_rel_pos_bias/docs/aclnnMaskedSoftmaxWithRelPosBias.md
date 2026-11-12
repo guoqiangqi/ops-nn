@@ -92,7 +92,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>attenMaskOptional</td>
       <td>输入</td>
       <td>待计算入参，对应公式中的attenMaskOptional。</td>
-      <td>shape为3维(W, S1, S2)、4维(W, 1, S1, S2)或5维(1, W, 1, S1, S2)</td>
+      <td>shape为3维(W, S1, S2)、4维(W, 1, S1, S2)或5维(1, W, 1, S1, S2)；允许传nullptr，传nullptr时按无mask计算</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>√</td>
@@ -177,12 +177,17 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x、attenMaskOptional、relativePosBias或out是空指针。</td>
+      <td>传入的x、relativePosBias或out是空指针。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>传入的x、attenMaskOptional（非空时）、relativePosBias或out的数据类型不在支持的范围之内，或与x的数据类型不一致。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>入参或者出参的数据类型、数据格式或shape不在支持的范围之内。</td>
+      <td>输入或输出的shape不匹配或者不在支持的维度范围内。</td>
     </tr>
   </tbody></table>
 

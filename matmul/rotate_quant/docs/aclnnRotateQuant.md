@@ -433,7 +433,9 @@ aclnnStatus aclnnRotateQuant(
   - scaleOut的shape必须是(M)，数据类型为FLOAT。
   - alpha为可选输入，当前版本仅支持传入空指针。
   - axis目前只支持-1或者1。
-  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。
+  <!-- npu="A3,910b" id11 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>的roundMode当前仅支持rint。
+  <!-- end id11 -->
   - scaleAlg目前只支持0。
   - dstTypeMax目前只支持0.0。
   - trans目前只支持false。
@@ -628,9 +630,10 @@ int main()
         bool trans = false;
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
-        ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, nullptr, axis, roundMode, scaleAlg, dstTypeMax, trans,
-                                            yTensor, scaleTensor, &workspaceSize, &executor);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+        ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, nullptr, axis, roundMode, scaleAlg, dstTypeMax,
+                                               trans, yTensor, scaleTensor, &workspaceSize, &executor);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
+                  return ret);
 
         // 根据第一段接口计算出的workspaceSize申请device内存
         void* workspaceAddr = nullptr;
@@ -653,10 +656,11 @@ int main()
         auto ySize = GetShapeSize(yShape);
         std::vector<int8_t> yResult(ySize, 0);
         ret = aclrtMemcpy(yResult.data(), ySize * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t),
-                        ACL_MEMCPY_DEVICE_TO_HOST);
+                          ACL_MEMCPY_DEVICE_TO_HOST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed.\n"); return ret);
 
-        void* scaleResult = isMx ? static_cast<void*>(scaleMxHostData.data()) : static_cast<void*>(scaleHostData.data());
+        void* scaleResult = isMx ? static_cast<void*>(scaleMxHostData.data()) :
+                                   static_cast<void*>(scaleHostData.data());
         auto scaleBytes = scaleSize * (isMx ? sizeof(uint8_t) : sizeof(float));
         ret = aclrtMemcpy(scaleResult, scaleBytes, scaleDeviceAddr, scaleBytes, ACL_MEMCPY_DEVICE_TO_HOST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result failed.\n"); return ret);

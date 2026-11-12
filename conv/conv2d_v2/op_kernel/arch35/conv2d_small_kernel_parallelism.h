@@ -489,7 +489,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
             p.ndNum = curHi;
             p.nValue = curWi;
             p.srcNdMatrixStride = static_cast<uint32_t>(t.win * t.cin);
-            p.dstNzMatrixStride = curWi * this->GK0;
+            p.dstNzMatrixStride = curWi * this->GK0Fmap;
         }
         p.dValue = curCin;
         p.srcDValue = static_cast<uint32_t>(t.cin);
@@ -513,7 +513,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
             p.dnNum = curHi;
             p.nValue = curWi;
             p.srcDnMatrixStride = static_cast<uint32_t>(t.win);
-            p.dstNzMatrixStride = curWi * this->GK0;
+            p.dstNzMatrixStride = curWi * this->GK0Fmap;
         }
         p.dValue = curCin;
         p.srcDValue = static_cast<uint32_t>(t.hin * t.win);
