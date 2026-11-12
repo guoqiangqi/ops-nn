@@ -24,11 +24,21 @@ using namespace matmul_v3_advanced;
 class BatchMatMulV3AswAL1FullLoadBasicTiling : public MatMulV3BasicAswtTiling {
 public:
     BatchMatMulV3AswAL1FullLoadBasicTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3BasicAswtTiling(context, cfg){};
+        : MatMulV3BasicAswtTiling(context, cfg) {};
 
     ~BatchMatMulV3AswAL1FullLoadBasicTiling() override = default;
 
 protected:
+    struct AL1BatchPlan {
+        uint32_t panelN = 0;
+        uint32_t baseK = 0;
+        uint32_t kL1 = 0;
+    };
+    bool SelectAL1BatchPlan(uint64_t batch, uint64_t m, uint64_t k, uint64_t n, uint64_t cores, uint64_t l1,
+                            uint64_t l0a, uint64_t l0b, uint64_t l0c, AL1BatchPlan& result);
+    bool TryBatchedResident();
+    AL1BatchPlan batchPlan_{};
+    bool batchedResident_ = false;
     bool IsCapable() override;
 
     ge::graphStatus DoOpTiling() override;
@@ -36,7 +46,7 @@ protected:
     uint64_t GetTilingKey() const override;
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
-    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::BASIC_LEVEL};
+    MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
 };
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

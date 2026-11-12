@@ -26,7 +26,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
           uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void MatMulAL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
                                                GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
-                                               int64_t batch = 0)
+                                               int64_t batch = 0, uint64_t residentBatchStride = 0)
 {
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
@@ -70,6 +70,7 @@ __aicore__ inline void MatMulAL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
          tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
          static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
          tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
+    params.mmadParams.residentBatchStride = residentBatchStride;
     MatmulKernel mm;
     mm(params);
 }
