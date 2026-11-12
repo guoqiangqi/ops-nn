@@ -12,10 +12,9 @@
 /*!
  * \file fused_mul_apply_momentum_infershape.cpp
  * \brief InferShape for FusedMulApplyMomentum.
- *        Logic aligned with canndev runtime/fused_mul_apply_momentum.cc:
- *        output[0]=input[0], output[1]=input[0] via InferShape4InIdxAndOutVector(ctx, 0, {0,1}).
- *        Shape consistency var/accum/x1 checked like canndev CheckInputDtypeAndShape
- *        (unknown dims -1/-2 tolerated, only known-and-different dims reject).
+ *        Dimension inference follows legacy compile-time var/accum merging:
+ *        known accum dimensions complete unknown var dimensions; both outputs share the result.
+ *        Concrete shape consistency remains checked by tiling.
  */
 #include "util/shape_util.h"
 #include "log/log.h"
@@ -28,21 +27,33 @@ namespace ops {
 // Only (-2,) denotes unknown rank; (-1,) is a known rank-one tensor.
 static bool IsUnknownRankShape(const gert::Shape& s) { return s.GetDimNum() == 1 && s.GetDim(0) == -2; }
 
-// consistent when ranks equal (or either unknown) and every dim pair equal (or either unknown)
-static bool ShapeConsistentWithVar(const gert::Shape& varShape, const gert::Shape& other)
+// Dimension portion of legacy FixShapeRangeWithDims({}, var, accum, ...).
+static gert::Shape InferVarShape(const gert::Shape& var, const gert::Shape& accum)
 {
-    if (IsUnknownRankShape(varShape) || IsUnknownRankShape(other)) {
-        return true;
+    if (IsUnknownRankShape(var)) {
+        return accum;
     }
-    if (varShape.GetDimNum() != other.GetDimNum()) {
-        return false;
+    gert::Shape result = var;
+    if (IsUnknownRankShape(accum) || var.GetDimNum() != accum.GetDimNum()) {
+        return result;
     }
-    for (size_t i = 0; i < varShape.GetDimNum(); ++i) {
-        const int64_t dimVar = varShape.GetDim(i);
-        const int64_t dimOther = other.GetDim(i);
-        if (dimVar >= 0 && dimOther >= 0 && dimVar != dimOther) {
-            return false;
+    for (size_t i = 0; i < result.GetDimNum(); ++i) {
+        if (result.GetDim(i) == -1 && accum.GetDim(i) != -1) {
+            result.SetDim(i, accum.GetDim(i));
         }
+    }
+    return result;
+}
+
+static bool KnownShapesCompatible(const gert::Shape& first, const gert::Shape& second)
+{
+    if (IsUnknownRankShape(first) || IsUnknownRankShape(second))
+        return true;
+    if (first.GetDimNum() != second.GetDimNum())
+        return false;
+    for (size_t i = 0; i < first.GetDimNum(); ++i) {
+        if (first.GetDim(i) >= 0 && second.GetDim(i) >= 0 && first.GetDim(i) != second.GetDim(i))
+            return false;
     }
     return true;
 }
@@ -82,16 +93,18 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
         OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "input[3] shape");
         return ge::GRAPH_FAILED;
     }
-    if (!ShapeConsistentWithVar(*inShape, *accumShape)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMulApplyMomentum", "var, accum", "var shape != accum shape",
-                                               "var, accum and x1 must have identical shapes");
-        return ge::GRAPH_FAILED;
+    for (size_t i = 0; i < 6; ++i) {
+        const auto* shape = context->GetInputShape(i);
+        if (shape == nullptr) {
+            OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "required input shape");
+            return ge::GRAPH_FAILED;
+        }
+        if (shape->GetDimNum() > 8) {
+            OP_LOGE(context->GetNodeName(), "Input/output rank must not exceed 8, got %zu", shape->GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
     }
-    if (!ShapeConsistentWithVar(*inShape, *x1Shape)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMulApplyMomentum", "var, x1", "var shape != x1 shape",
-                                               "var, accum and x1 must have identical shapes");
-        return ge::GRAPH_FAILED;
-    }
+    const gert::Shape inferredShape = InferVarShape(*inShape, *accumShape);
     bool scalarShapeIsDynamic = false;
     for (size_t inputIndex : {size_t{2}, size_t{4}, size_t{5}}) {
         const auto* scalarShape = context->GetInputShape(inputIndex);
@@ -108,8 +121,18 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
         }
     }
     bool mainShapeIsEmpty = false;
-    for (size_t dim = 0; dim < inShape->GetDimNum(); ++dim) {
-        mainShapeIsEmpty |= inShape->GetDim(dim) == 0;
+    for (size_t dim = 0; dim < inferredShape.GetDimNum(); ++dim) {
+        mainShapeIsEmpty |= inferredShape.GetDim(dim) == 0;
+    }
+    bool mainShapeIsDynamic = false;
+    for (const auto* shape : {inShape, accumShape, x1Shape}) {
+        for (size_t dim = 0; dim < shape->GetDimNum(); ++dim)
+            mainShapeIsDynamic |= shape->GetDim(dim) < 0;
+    }
+    if (mainShapeIsEmpty &&
+        (!KnownShapesCompatible(*inShape, *accumShape) || !KnownShapesCompatible(*inShape, *x1Shape))) {
+        OP_LOGE(context->GetNodeName(), "Empty main tensors must have identical shapes");
+        return ge::GRAPH_FAILED;
     }
     static const std::vector<int64_t> outIdxs{0, 1};
     for (int64_t idx : outIdxs) {
@@ -118,12 +141,12 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
             OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", ("output[" + std::to_string(idx) + "] shape").c_str());
             return ge::GRAPH_FAILED;
         }
-        if (mainShapeIsEmpty && scalarShapeIsDynamic) {
+        if (mainShapeIsEmpty && (scalarShapeIsDynamic || mainShapeIsDynamic)) {
             // Defer empty folding until scalar dimensions are concrete and validated.
             outShape->SetDimNum(1);
             outShape->SetDim(0, -2);
         } else {
-            *outShape = *inShape;
+            *outShape = inferredShape;
         }
     }
     OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*inShape).c_str());

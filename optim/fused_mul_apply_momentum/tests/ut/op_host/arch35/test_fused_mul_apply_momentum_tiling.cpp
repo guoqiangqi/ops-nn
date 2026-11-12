@@ -108,7 +108,8 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
 static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::initializer_list<int64_t>& x2Shape,
                                ge::DataType inputDtype, ge::Format inputFormat, bool use_nesterov,
                                ge::graphStatus expected, ge::Format outputFormat = ge::FORMAT_ND, int missingInput = -1,
-                               int invalidScalarInput = -1)
+                               int invalidScalarInput = -1, int rankPort = -1, bool originOnly = true,
+                               int dtypePort = -1)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -131,25 +132,36 @@ static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::
     gert::StorageShape scalarShape = {{1}, {1}};
     gert::StorageShape x2ShapeStorage = {x2Shape, x2Shape};
 
+    gert::StorageShape rank9 = originOnly ? gert::StorageShape{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1}} :
+                                            gert::StorageShape{{1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+    std::vector<gert::StorageShape*> inputShapes = {
+        &tensorShape,
+        &tensorShape,
+        invalidScalarInput == 2 ? &x2ShapeStorage : &scalarShape,
+        &tensorShape,
+        invalidScalarInput == 4 ? &x2ShapeStorage : &scalarShape,
+        invalidScalarInput == 2 || invalidScalarInput == 4 ? &scalarShape : &x2ShapeStorage};
+    std::vector<gert::StorageShape*> outputShapes = {&tensorShape, &tensorShape};
+    if (rankPort >= 0 && rankPort < 6)
+        inputShapes[rankPort] = &rank9;
+    if (rankPort >= 6)
+        outputShapes[rankPort - 6] = &rank9;
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
                       .NodeIoNum(6, 2)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&tensorShape, &tensorShape, (invalidScalarInput == 2 ? &x2ShapeStorage : &scalarShape),
-                           &tensorShape, (invalidScalarInput == 4 ? &x2ShapeStorage : &scalarShape),
-                           (invalidScalarInput == 2 || invalidScalarInput == 4 ? &scalarShape : &x2ShapeStorage)})
-                      .OutputShapes({&tensorShape, &tensorShape})
+                      .InputShapes(inputShapes)
+                      .OutputShapes(outputShapes)
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
-                      .NodeInputTd(0, inputDtype, inputFormat, inputFormat)
-                      .NodeInputTd(1, inputDtype, inputFormat, inputFormat)
-                      .NodeInputTd(2, inputDtype, inputFormat, inputFormat)
-                      .NodeInputTd(3, inputDtype, inputFormat, inputFormat)
-                      .NodeInputTd(4, inputDtype, inputFormat, inputFormat)
-                      .NodeInputTd(5, inputDtype, inputFormat, inputFormat)
-                      .NodeOutputTd(0, inputDtype, outputFormat, outputFormat)
-                      .NodeOutputTd(1, inputDtype, outputFormat, outputFormat)
+                      .NodeInputTd(0, (dtypePort == 0 ? ge::DT_FLOAT16 : inputDtype), inputFormat, inputFormat)
+                      .NodeInputTd(1, (dtypePort == 1 ? ge::DT_FLOAT16 : inputDtype), inputFormat, inputFormat)
+                      .NodeInputTd(2, (dtypePort == 2 ? ge::DT_FLOAT16 : inputDtype), inputFormat, inputFormat)
+                      .NodeInputTd(3, (dtypePort == 3 ? ge::DT_FLOAT16 : inputDtype), inputFormat, inputFormat)
+                      .NodeInputTd(4, (dtypePort == 4 ? ge::DT_FLOAT16 : inputDtype), inputFormat, inputFormat)
+                      .NodeInputTd(5, (dtypePort == 5 ? ge::DT_FLOAT16 : inputDtype), inputFormat, inputFormat)
+                      .NodeOutputTd(0, (dtypePort == 6 ? ge::DT_FLOAT16 : inputDtype), outputFormat, outputFormat)
+                      .NodeOutputTd(1, (dtypePort == 7 ? ge::DT_FLOAT16 : inputDtype), outputFormat, outputFormat)
                       .NodeAttrs({{"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(use_nesterov)},
                                   {"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
@@ -203,18 +215,18 @@ TEST_F(TestFusedMulApplyMomentumTiling, tiling_x2_non_scalar_expect_fail)
     DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
 }
 
-TEST_F(TestFusedMulApplyMomentumTiling, tiling_input_format_nchw_expect_fail)
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_input_format_nchw_not_rejected)
 {
     std::initializer_list<int64_t> inputShape = {256, 16};
     std::initializer_list<int64_t> x2Shape = {1};
-    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_NCHW, false, ge::GRAPH_FAILED);
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_NCHW, false, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(TestFusedMulApplyMomentumTiling, tiling_output_format_nchw_expect_fail)
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_output_format_nchw_not_rejected)
 {
     std::initializer_list<int64_t> inputShape = {256, 16};
     std::initializer_list<int64_t> x2Shape = {1};
-    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_NCHW);
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_SUCCESS, ge::FORMAT_NCHW);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, tiling_empty_tensor_short_circuit)
@@ -265,27 +277,30 @@ TEST_F(TestFusedMulApplyMomentumTiling, runtime_platform_without_serialized_reso
 TEST_F(TestFusedMulApplyMomentumTiling, rank9_dense_fp32)
 {
     std::initializer_list<int64_t> inputShape = {2, 2, 2, 2, 2, 2, 2, 2, 2};
-    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, false);
+    std::initializer_list<int64_t> scalar = {1};
+    DoTilingCaseExpect(inputShape, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, rank16_dense_fp16)
 {
     std::initializer_list<int64_t> inputShape = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};
-    DoTilingCase(inputShape, ge::DT_FLOAT16, ge::FORMAT_ND, true);
+    std::initializer_list<int64_t> scalar = {1};
+    DoTilingCaseExpect(inputShape, scalar, ge::DT_FLOAT16, ge::FORMAT_ND, true, ge::GRAPH_FAILED);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, rank25_sparse_fp32)
 {
     std::initializer_list<int64_t> inputShape = {2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2,
                                                  1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2};
-    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, true);
+    std::initializer_list<int64_t> scalar = {1};
+    DoTilingCaseExpect(inputShape, scalar, ge::DT_FLOAT, ge::FORMAT_ND, true, ge::GRAPH_FAILED);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, rank9_scalar_single_element)
 {
     std::initializer_list<int64_t> inputShape = {2, 2};
     std::initializer_list<int64_t> x2Shape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
-    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_SUCCESS);
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, unresolved_runtime_dimension_rejected)
@@ -325,8 +340,8 @@ TEST_F(TestFusedMulApplyMomentumTiling, extreme_empty_shape_still_validates_para
                            index);
     }
     DoTilingCaseExpect(tensor, scalar, ge::DT_BF16, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
-    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_NCHW, false, ge::GRAPH_FAILED);
-    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_NCHW);
+    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_NCHW, false, ge::GRAPH_SUCCESS);
+    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_SUCCESS, ge::FORMAT_NCHW);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, null_tiling_parse_context_rejected)
@@ -430,5 +445,55 @@ TEST_F(TestFusedMulApplyMomentumTiling, int64_product_first_overflow_is_rejected
         for (bool nesterov : {false, true}) {
             DoTilingCaseExpect(dims, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_FAILED);
         }
+    }
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, raw_rank_boundaries_before_empty_or_squeeze)
+{
+    std::initializer_list<int64_t> scalar = {1};
+    std::initializer_list<int64_t> rank8 = {2, 2, 2, 2, 2, 2, 2, 2};
+    std::initializer_list<int64_t> rank9ones = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    std::initializer_list<int64_t> rank9empty = {0, 1, 1, 1, 1, 1, 1, 1, 1};
+    std::initializer_list<int64_t> rank0 = {};
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (bool nesterov : {false, true}) {
+            DoTilingCaseExpect(rank8, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_SUCCESS);
+            DoTilingCaseExpect(rank0, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_SUCCESS);
+            DoTilingCaseExpect(rank9ones, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_FAILED);
+            DoTilingCaseExpect(rank9empty, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_FAILED);
+        }
+    }
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, format_metadata_does_not_reject_supported_dtype)
+{
+    std::initializer_list<int64_t> tensor = {2, 3};
+    std::initializer_list<int64_t> scalar = {1};
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (auto fmt : {ge::FORMAT_ND, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_FRACTAL_Z}) {
+            DoTilingCaseExpect(tensor, scalar, dtype, fmt, false, ge::GRAPH_SUCCESS, fmt);
+        }
+    }
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, every_input_output_origin_and_storage_rank_is_checked)
+{
+    std::initializer_list<int64_t> one = {1};
+    for (int port = 0; port < 8; ++port) {
+        for (bool originOnly : {false, true}) {
+            DoTilingCaseExpect(one, one, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_ND, -1, -1,
+                               port, originOnly);
+        }
+    }
+}
+TEST_F(TestFusedMulApplyMomentumTiling, all_input_output_dtypes_must_match)
+{
+    std::initializer_list<int64_t> one = {1};
+    for (int port = 0; port < 8; ++port) {
+        DoTilingCaseExpect(one, one, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_ND, -1, -1, -1,
+                           true, port);
+    }
+    for (auto dtype : {ge::DT_BF16, ge::DT_DOUBLE, ge::DT_INT32, ge::DT_BOOL}) {
+        DoTilingCaseExpect(one, one, dtype, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
     }
 }

@@ -329,6 +329,20 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     }
     size_t numInputs = ctx_->GetComputeNodeInfo()->GetInputsNum();
     size_t numOutputs = ctx_->GetComputeNodeInfo()->GetOutputsNum();
+    if (numInputs != 6 || numOutputs != 2) {
+        OP_LOGE(opName, "Expected six inputs and two outputs");
+        return ge::GRAPH_FAILED;
+    }
+    for (size_t i = 0; i < numInputs + numOutputs; ++i) {
+        const auto* shape = i < numInputs ? ctx_->GetInputShape(i) : ctx_->GetOutputShape(i - numInputs);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+        for (const auto* dims : {&shape->GetOriginShape(), &shape->GetStorageShape()}) {
+            if (dims->GetDimNum() > 8) {
+                OP_LOGE(opName, "Input/output rank must not exceed 8, got %zu", dims->GetDimNum());
+                return ge::GRAPH_FAILED;
+            }
+        }
+    }
 
     // Read input shapes
     for (size_t i = 0; i < numInputs; ++i) {
@@ -395,29 +409,6 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         return ge::GRAPH_FAILED;
     }
 
-    // Format check: this operator supports ND only (explicit ND-only contract); reject any
-    // other format, including private formats, for both inputs and outputs
-    for (size_t i = 0; i < numInputs; ++i) {
-        auto desc = ctx_->GetInputDesc(i);
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
-        auto fmt = desc->GetFormat().GetStorageFormat();
-        if (fmt != ge::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(opName, ("input[" + std::to_string(i) + "]").c_str(),
-                                       ("format id " + std::to_string(static_cast<int32_t>(fmt))).c_str(), "ND");
-            return ge::GRAPH_FAILED;
-        }
-    }
-    for (size_t i = 0; i < numOutputs; ++i) {
-        auto desc = ctx_->GetOutputDesc(i);
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
-        auto fmt = desc->GetFormat().GetStorageFormat();
-        if (fmt != ge::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMAT(opName, ("output[" + std::to_string(i) + "]").c_str(),
-                                       ("format id " + std::to_string(static_cast<int32_t>(fmt))).c_str(), "ND");
-            return ge::GRAPH_FAILED;
-        }
-    }
-
     // Dtype consistency: all inputs must have same dtype as var
     for (size_t i = 1; i < numInputs; ++i) {
         auto desc = ctx_->GetInputDesc(i);
@@ -427,6 +418,19 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 opName, "input dtype", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
                 ("must match var dtype " + ge::TypeUtils::DataTypeToSerialString(dtype)).c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    for (size_t i = 0; i < numOutputs; ++i) {
+        const auto* desc = ctx_->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+        if (desc->GetDataType() != dtype) {
+            OP_LOGE(opName, "Output dtype must match var dtype");
+            return ge::GRAPH_FAILED;
+        }
+        if (ctx_->GetOutputShape(i)->GetStorageShape() != ctx_->GetInputShape(0)->GetStorageShape()) {
+            OP_LOGE(opName, "Output shape must match var shape");
             return ge::GRAPH_FAILED;
         }
     }
@@ -464,30 +468,6 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
 
     PadAndSqueeze(rawInputShapes_, rawOutputShapes_, maxBroShape_, normalInputShapes_, normalOutputShapes_);
     rank_ = static_cast<int64_t>(maxBroShape_.size());
-
-    if (rank_ > kMaxRank) {
-        // Equal-shaped dense tensors and single-element scalars can share a flat index.
-        // Collapse before serializing fixed-size tiling slots; raw rank is unrestricted.
-        int64_t flatElements = 1;
-        if (isEmpty_) {
-            flatElements = 0;
-        } else {
-            for (int64_t dim : rawInputShapes_[0]) {
-                if (dim > std::numeric_limits<int64_t>::max() / flatElements) {
-                    OP_LOGE(opName, "Tensor element count exceeds int64 range");
-                    return ge::GRAPH_FAILED;
-                }
-                flatElements *= dim;
-            }
-        }
-        maxBroShape_ = {flatElements};
-        normalInputShapes_.assign(numInputs, std::vector<int64_t>{1});
-        for (size_t i : {size_t{0}, size_t{1}, size_t{3}}) {
-            normalInputShapes_[i] = {flatElements};
-        }
-        normalOutputShapes_.assign(numOutputs, std::vector<int64_t>{flatElements});
-        rank_ = 1;
-    }
 
     OP_LOGI(opName, "GetShapeInfo done rank %ld dtype %ld ub %llu core %lu", rank_, dtypeSize_,
             static_cast<unsigned long long>(ubSize_), static_cast<unsigned long>(coreNum_));

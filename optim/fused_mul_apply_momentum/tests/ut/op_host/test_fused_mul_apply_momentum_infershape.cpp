@@ -63,7 +63,7 @@ TEST_F(FusedMulApplyMomentumInferShape, infershape_rank_6)
 }
 
 static void CheckDynamicRanks(std::initializer_list<int64_t> varDims, std::initializer_list<int64_t> accumDims,
-                              ge::graphStatus expected)
+                              ge::graphStatus expected, std::initializer_list<int64_t> expectedDims)
 {
     auto infer = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMulApplyMomentum")->infer_shape;
     ASSERT_NE(infer, nullptr);
@@ -83,9 +83,9 @@ static void CheckDynamicRanks(std::initializer_list<int64_t> varDims, std::initi
     if (expected == ge::GRAPH_SUCCESS) {
         for (size_t output = 0; output < 2; ++output) {
             const auto shape = context->GetOutputShape(output);
-            ASSERT_EQ(shape->GetDimNum(), varDims.size());
+            ASSERT_EQ(shape->GetDimNum(), expectedDims.size());
             size_t i = 0;
-            for (auto dim : varDims) {
+            for (auto dim : expectedDims) {
                 EXPECT_EQ(shape->GetDim(i++), dim);
             }
         }
@@ -94,22 +94,22 @@ static void CheckDynamicRanks(std::initializer_list<int64_t> varDims, std::initi
 
 TEST_F(FusedMulApplyMomentumInferShape, dynamic_dim_is_not_unknown_rank)
 {
-    CheckDynamicRanks({-1}, {2, 3}, ge::GRAPH_FAILED);
+    CheckDynamicRanks({-1}, {2, 3}, ge::GRAPH_SUCCESS, {-1});
 }
 
 TEST_F(FusedMulApplyMomentumInferShape, unknown_rank_is_deferred)
 {
-    CheckDynamicRanks({-2}, {2, 3}, ge::GRAPH_SUCCESS);
+    CheckDynamicRanks({-2}, {2, 3}, ge::GRAPH_SUCCESS, {2, 3});
 }
 
 TEST_F(FusedMulApplyMomentumInferShape, same_rank_dynamic_dimension)
 {
-    CheckDynamicRanks({-1, 3}, {2, 3}, ge::GRAPH_SUCCESS);
+    CheckDynamicRanks({-1, 3}, {2, 3}, ge::GRAPH_SUCCESS, {2, 3});
 }
 
-TEST_F(FusedMulApplyMomentumInferShape, known_dynamic_dimension_conflict)
+TEST_F(FusedMulApplyMomentumInferShape, known_var_dimensions_take_precedence_in_inference)
 {
-    CheckDynamicRanks({-1, 3}, {2, 4}, ge::GRAPH_FAILED);
+    CheckDynamicRanks({-1, 3}, {2, 4}, ge::GRAPH_SUCCESS, {2, 3});
 }
 
 static void CheckScalarBoundary(std::initializer_list<int64_t> dims, int scalarIndex, ge::graphStatus expected,
@@ -193,4 +193,27 @@ TEST_F(FusedMulApplyMomentumInferShape, null_infer_context_is_rejected)
     ASSERT_NE(impl, nullptr);
     ASSERT_NE(impl->infer_shape, nullptr);
     EXPECT_EQ(impl->infer_shape(nullptr), ge::GRAPH_FAILED);
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, legacy_unknown_dimension_completion)
+{
+    CheckDynamicRanks({-2}, {-2}, ge::GRAPH_SUCCESS, {-2});
+    CheckDynamicRanks({2, 3}, {-2}, ge::GRAPH_SUCCESS, {2, 3});
+    CheckDynamicRanks({-1, 3}, {2, -1}, ge::GRAPH_SUCCESS, {2, 3});
+    CheckDynamicRanks({-1, -1}, {-1, -1}, ge::GRAPH_SUCCESS, {-1, -1});
+    CheckDynamicRanks({2, 3}, {3, 2}, ge::GRAPH_SUCCESS, {2, 3});
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, rank9_rejected_before_empty_graph_folding)
+{
+    CheckDynamicRanks({1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::GRAPH_FAILED, {});
+    CheckDynamicRanks({0, 1, 1, 1, 1, 1, 1, 1, 1}, {0, 1, 1, 1, 1, 1, 1, 1, 1}, ge::GRAPH_FAILED, {});
+    for (int port : {2, 4, 5}) {
+        CheckScalarBoundary({1, 1, 1, 1, 1, 1, 1, 1, 1}, port, ge::GRAPH_FAILED);
+    }
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, empty_main_shape_mismatch_cannot_be_folded)
+{
+    CheckDynamicRanks({0, 3}, {0, 4}, ge::GRAPH_FAILED, {});
 }

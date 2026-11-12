@@ -2,7 +2,7 @@
 
 ## Product support
 
-The check marks describe operator availability in the CANN software stack. The Ascend C implementation and the new ACLNN interface in this directory target Ascend 950PR/950DT products.
+The check marks describe operator availability in the CANN software stack. The Ascend C implementation in this directory targets Ascend 950PR/950DT products.
 
 | Product | Supported |
 |---|:---:|
@@ -44,12 +44,12 @@ The following constraints describe the Ascend 950PR/950DT implementation.
 
 ## Constraints
 
-- Direct kernel calls require contiguous ND tensors. The ACLNN interface supports noncontiguous input views and writes updates back to var and accum; see its interface documentation for view bounds and overlap restrictions.
+- Direct kernel calls require contiguous tensors. Only ND is registered; tiling does not reject format metadata. Graph inputs are prepared by the framework according to registration.
 - var, accum and x1 must have identical shapes and dtypes. The three single-element parameters must have the same dtype and may have any shape whose element count is one, including a scalar shape.
 - Only the three single-element parameters broadcast. The three main tensors do not broadcast with one another.
 - The public format is ND. No separate NCHW format registration is added.
 - Valid empty main tensors are supported and produce empty outputs; all parameter constraints still apply.
-- No additional rank limit is imposed by the operator; the calling framework's representation limits apply. Graph mode supports dynamic dimensions (-1) and unknown rank (-2), concretized before execution.
+- Original and storage shapes of all inputs and outputs have at most eight dimensions. Scalars have rank zero. Dynamic dimensions (-1) and unknown rank (-2) are concretized before execution and remain subject to the same limit.
 - No additional floating-point value range is imposed. NaN, Inf and subnormal behavior follows the target product's floating-point operations.
 - Identical inputs produce deterministic results. use_locking provides no extra cross-stream or cross-call synchronization.
 
@@ -57,7 +57,6 @@ The following constraints describe the Ascend 950PR/950DT implementation.
 
 | Route | Entry |
 |---|---|
-| ACLNN | [Interface documentation](docs/aclnnFusedMulApplyMomentum_en.md), [example](examples/test_aclnn_fused_mul_apply_momentum.cpp) |
 | GE graph | [Example](examples/test_geir_fused_mul_apply_momentum.cpp) |
 
 For GE compilation, source the installed CANN and custom operator environments. Use the CANN compiler include/library directories (either the `compiler/` subdirectory or the flat SDK layout), the operator IR prototype header, and link `ge_runner`, `graph` and `graph_base`. The complete shell commands are provided in the [Chinese README](README.md#示例编译与运行).
