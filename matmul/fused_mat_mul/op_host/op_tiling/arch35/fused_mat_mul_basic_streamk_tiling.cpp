@@ -85,6 +85,105 @@ bool FusedMatMulBatchStreamKTiling::IsCapable()
     return BatchMatMulV3BasicStreamKTiling::IsCapable();
 }
 
+ge::graphStatus FusedMatMulBatchStreamKTiling::DoOpTiling()
+{
+    ge::graphStatus status = BatchMatMulV3BasicStreamKTiling::DoOpTiling();
+    if (status != ge::GRAPH_SUCCESS) {
+        return status;
+    }
+    auto attrs = context_->GetAttrs();
+    const char* opTypePtr = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    std::string opType = opTypePtr == nullptr ? "" : opTypePtr;
+    if (!IsAddMulOpType(opType)) {
+        // relu keeps the inherited Tensor Stream-K path and its workspace contract.
+        return status;
+    }
+    useMixStreamK_ = CanUseMixStreamK();
+    return status;
+}
+
+// The kernel runs the shared-UB Mix implementation for every non-FP32 batch Add/Mul, and its
+// SK partials live in fixed 256x256 FP32 workspace slots addressed by the reducer, not by the
+// parent's tiling tile. Admit only geometry whose layout is accounted for, and let the
+// registry try another strategy otherwise:
+//  * a tile larger than one slot would overrun the partial slot;
+//  * a zero MN remainder leaves no SK task to reduce;
+//  * the slot count (tail tiles x K slices x batch) must fit the AIC-sized reservation;
+//  * the reducer's partial plus staging buffers must fit the UB budget of one AIV.
+bool FusedMatMulBatchStreamKTiling::CanUseMixStreamK() const
+{
+    constexpr uint64_t TASK_RATION = 2UL;   // 1 AIC : 2 AIV, already required by the parent
+    constexpr uint64_t STAGING_TILES = 2UL; // x3 staging tile plus the fused result tile
+    constexpr uint64_t SLOT_TILE = 256UL;   // fixed workspace slot edge, see the Mix kernel
+    constexpr uint64_t GAP_UNIT = 32UL;     // UB2GM_SRCGAP_UNIT in the reducer
+    if (compileInfo_.npuArch != NpuArch::DAV_3510) {
+        return false;
+    }
+    if (args_.cType != ge::DT_FLOAT16 && args_.cType != ge::DT_BF16) {
+        return false;
+    }
+    if (batchInfo_ == nullptr || batchInfo_->batchC == 0) {
+        return false;
+    }
+    uint64_t baseM = runInfo_.baseM;
+    uint64_t baseN = runInfo_.baseN;
+    uint64_t kCnt = runInfo_.tailInfo.kCnt;
+    uint64_t coreNum = compileInfo_.aicNum;
+    if (baseM == 0 || baseN == 0 || kCnt == 0 || coreNum == 0 || runInfo_.singleCoreK == 0) {
+        return false;
+    }
+    if (baseM > SLOT_TILE || baseN > SLOT_TILE) {
+        return false;
+    }
+    uint64_t mTiles = (args_.mValue + baseM - 1) / baseM;
+    uint64_t nTiles = (args_.nValue + baseN - 1) / baseN;
+    if (mTiles == 0 || nTiles == 0 || mTiles > UINT64_MAX / nTiles) {
+        return false;
+    }
+    uint64_t mnTiles = mTiles * nTiles;
+    uint64_t tailTiles = mnTiles % coreNum;
+    if (tailTiles == 0) {
+        return false;
+    }
+    if (tailTiles > UINT64_MAX / kCnt || tailTiles * kCnt > UINT64_MAX / batchInfo_->batchC) {
+        return false;
+    }
+    uint64_t skTasks = tailTiles * kCnt * batchInfo_->batchC;
+    if (skTasks > coreNum) {
+        return false;
+    }
+    // Reducer rows per AIV and K slice, mirroring BlockEpilogueStreamKFusion::UpdateAivParams.
+    uint64_t rowGroups = kCnt * TASK_RATION;
+    uint64_t rowsPerGroup = (baseM + rowGroups - 1) / rowGroups;
+    if (rowsPerGroup == 0) {
+        return false;
+    }
+    uint64_t srcGapUnit = (GAP_UNIT + baseN - 1) / baseN;
+    uint64_t rowsPerBurst = (rowsPerGroup + srcGapUnit - 1) / srcGapUnit * srcGapUnit;
+    uint64_t burst = (rowsPerBurst + TASK_RATION - 1) / TASK_RATION;
+    if (burst == 0 || baseN > UINT64_MAX / burst) {
+        return false;
+    }
+    uint64_t tileElems = burst * baseN;
+    uint64_t buffers = kCnt + STAGING_TILES;
+    if (tileElems > UINT64_MAX / (buffers * DATA_SIZE_FP32)) {
+        return false;
+    }
+    return tileElems * buffers * DATA_SIZE_FP32 <= compileInfo_.ubSize;
+}
+
+std::vector<size_t> FusedMatMulBatchStreamKTiling::GetWorkspaceSize() const
+{
+    if (!useMixStreamK_) {
+        return BatchMatMulV3BasicStreamKTiling::GetWorkspaceSize();
+    }
+    // The Basic Mix kernel addresses fixed FP32 slots after the system prefix.
+    size_t workspaceSize = compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 +
+                           RPC_WORKSIZE * MB_SIZE;
+    OP_LOGI(args_.opName, "FusedMatMul batch streamk workspace size is %lu", workspaceSize);
+    return {workspaceSize};
+}
+
 uint64_t FusedMatMulBatchStreamKTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();

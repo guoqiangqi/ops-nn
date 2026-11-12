@@ -28,9 +28,10 @@
 #include "cmct/kernel/kernel_matmul_iterbatch.h"             // 没有用到,确认后可删除
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"       // 没有用到,确认后可删除
 #include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h" // 3510独有,低阶API实现,MM,streamK模板
-#include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"     // 3510独有,低阶API实现,MM,MixWithoutQue模板
-#include "./arch35/fused_mat_mul_gelu_basic_cmct.h"          // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
-#include "./arch35/fused_mat_mul_sigmoid_asw_basic.h"        // Blaze MM+Sigmoid Fixpipe template
+#include "../mat_mul_v3/arch35/mat_mul_mix_streamk_basic_cmct.h" // 3510独有,低阶API实现,MM,StreamK Mix(add/mul DP->UB)模板
+#include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h" // 3510独有,低阶API实现,MM,MixWithoutQue模板
+#include "./arch35/fused_mat_mul_gelu_basic_cmct.h"      // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
+#include "./arch35/fused_mat_mul_sigmoid_asw_basic.h"    // Blaze MM+Sigmoid Fixpipe template
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h"      // 3510独有,低阶API实现,FixpipeOpti模板
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
 #include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"            // 3510 K=0 add returns x3
@@ -272,10 +273,17 @@ __aicore__ inline void FusedMatMulStreamK(const FusedMatMulKernelArgs& args)
     if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, args.tilingGM);
         if constexpr (isAddMul) {
-            MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2, layout::RowMajor,
-                                   outputMode, fusedOpType, INNER_PRECISE>(
-                args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM, tilingData.matMulTilingData,
-                tilingData.batchDimAll, args.x3GM, tilingData.batchX3);
+            if constexpr (AscendC::IsSameType<DTYPE_Y, float>::value) {
+                MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2, layout::RowMajor,
+                                       outputMode, fusedOpType, INNER_PRECISE>(
+                    args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM, tilingData.matMulTilingData,
+                    tilingData.batchDimAll, args.x3GM, tilingData.batchX3);
+            } else {
+                MatMulMixStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2,
+                                          layout::RowMajor, outputMode, fusedOpType, INNER_PRECISE>(
+                    args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM, tilingData.matMulTilingData,
+                    tilingData.batchDimAll, args.x3GM, tilingData.batchX3);
+            }
         } else {
             MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2, layout::RowMajor,
                                    outputMode, fusedOpType>(args.x1GM, args.x2GM, args.biasGM, args.yGM,
@@ -285,9 +293,11 @@ __aicore__ inline void FusedMatMulStreamK(const FusedMatMulKernelArgs& args)
     } else {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, args.tilingGM);
         if constexpr (isAddMul) {
+            // Single-matrix Add/Mul keeps the inherited Basic Stream-K dispatch, whose partial
+            // layout follows the compute tile rather than the Mix fixed slots.
             MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2, layout::RowMajor,
-                                   outputMode, fusedOpType, INNER_PRECISE>(args.x1GM, args.x2GM, args.biasGM, args.yGM,
-                                                                           args.workspaceGM, tilingData, 1, args.x3GM);
+                                   outputMode, fusedOpType, INNER_PRECISE>(
+                args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM, tilingData, 1, args.x3GM);
         } else {
             MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2, layout::RowMajor,
                                    outputMode, fusedOpType>(args.x1GM, args.x2GM, args.biasGM, args.yGM,
