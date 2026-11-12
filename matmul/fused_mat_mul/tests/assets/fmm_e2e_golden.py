@@ -46,6 +46,23 @@ def _enable_hf32_for_fp32(*tensors):
     return 3
 
 
+def _cann_ops_infer_cmt(x1, x2, x3, fused_op_type):
+    """镜像 torch_extension wrapper 的 NeedFusedAddMulHighPrecision（csrc/fused_matmul.cpp）：
+    TORCH_NPU_USE_COMPATIBLE_IMPL=1 且 fusedOpType 为 add/mul、x1 为 fp16/bf16、
+    x1/x2/x3 同 dtype 时，wrapper 强制传 USE_FP32_ADD(4)，aclnn 侧 GetInnerPrecise
+    命中后 NPU 在 fp32 域融合（中间不 round）。golden 侧同步传 4，由
+    torch_fused_matmul_core 内的 _use_fp32_domain_fusion 完成 2D/3D 对齐判定。"""
+    if os.environ.get("TORCH_NPU_USE_COMPATIBLE_IMPL") != "1":
+        return None
+    if fused_op_type not in ("add", "mul") or x3 is None:
+        return None
+    if x1.dtype not in (torch.float16, torch.bfloat16):
+        return None
+    if x2.dtype != x1.dtype or x3.dtype != x1.dtype:
+        return None
+    return 4
+
+
 class TorchNpuFusedMatmulTestSpec:
     compare = _util.isclose_compare
 
@@ -95,7 +112,7 @@ class CannOpsNnFusedMatmulTestSpec:
             x3,
             fused_op_type=fused_op_type,
             out_dtype=out_dtype,
-            cube_math_type=None,
+            cube_math_type=_cann_ops_infer_cmt(x, x2, x3, fused_op_type),
             alpha=alpha_value,
             beta=beta_value,
         )
