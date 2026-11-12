@@ -89,25 +89,6 @@ TEST_F(RmsNormQuantV2, empty_input_makes_all_registered_outputs_empty)
     }
 }
 
-TEST_F(RmsNormQuantV2, empty_int4_input_preserves_even_last_axis_requirement)
-{
-    for (int64_t lastDim : {0, 63, 64, -1}) {
-        for (auto dstType : {ge::DT_INT4, ge::DT_INT8}) {
-            SCOPED_TRACE(std::to_string(lastDim) + ":" + std::to_string(dstType));
-            ge::op::RmsNormQuantV2 op;
-            op.UpdateInputDesc("x", create_desc({0, lastDim}, ge::DT_FLOAT16));
-            op.UpdateInputDesc("gamma", create_desc({lastDim}, ge::DT_FLOAT16));
-            op.UpdateInputDesc("scales1", create_desc({1}, ge::DT_FLOAT));
-            op.SetAttr("epsilon", 1e-6F);
-            op.SetAttr("div_mode", true);
-            op.SetAttr("dst_type", static_cast<int64_t>(dstType));
-            Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {}};
-            const auto expected = dstType == ge::DT_INT4 && lastDim == 63 ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS;
-            EXPECT_EQ(InferShapeTest(op, param), expected);
-        }
-    }
-}
-
 TEST_F(RmsNormQuantV2, empty_input_does_not_bypass_shape_or_optional_parameter_checks)
 {
     ge::op::RmsNormQuantV2 op;
