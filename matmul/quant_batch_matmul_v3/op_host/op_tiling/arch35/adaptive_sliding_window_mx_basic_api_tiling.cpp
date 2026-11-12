@@ -291,8 +291,8 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         baseM > MAX_TILE_DIM || baseN > MAX_TILE_DIM || baseM * baseN * sizeof(float) > l0cBytes) {
         return {};
     }
-    const uint64_t mAlign = transA ? 32 : 16;
-    const uint64_t nAlign = transB ? 16 : 32;
+    const uint64_t mAlign = transA ? qmmv3_tiling_const::CUBE_REDUCE_BLOCK : qmmv3_tiling_const::CUBE_BLOCK;
+    const uint64_t nAlign = transB ? qmmv3_tiling_const::CUBE_BLOCK : qmmv3_tiling_const::CUBE_REDUCE_BLOCK;
     // Prefer no split, then split N, then split M.
     const uint64_t splitFactors[][2] = {{1, 1}, {1, 2}, {2, 1}};
     for (const auto& split : splitFactors) {
