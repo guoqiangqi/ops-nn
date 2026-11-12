@@ -218,6 +218,8 @@ protected:
 
     __aicore__ inline void InitBasicBlockLoopDirect()
     {
+#if CONV3D_DX_P12_KERNEL_ENABLE
+
         const auto* tiling = this->tiling_;
         // P1-2c：reserved[1] 为任务序开关（0=auto, 1=强制 LOOP_NMD, 2=legacy 四分支）
         const uint8_t ov = tiling->reserved[1];
@@ -249,6 +251,22 @@ protected:
             this->loopDirect_ = LOOP_NMD;
         }
 #endif
+    #else
+        // 功能默认关闭时与 master 逐语句一致：不读取 reserved[1]，不做 LOOP_NMD auto。
+
+        const auto* tiling = this->tiling_;
+        // 1.Kernel>1时右矩阵格式转换Bound,有效带宽不到1T,先沿着N走位;Kerenel=1沿着窄的方向走位
+        // 2.M方向尽可能按照滑窗叠加的方向来分基本块，优先复用D的滑窗OverLap, 其次时H滑窗在L1边界的叠加
+        if (tiling->dk > 1) {
+            this->loopDirect_ = LOOP_MDN;
+        } else if (tiling->hk > 1) {
+            this->loopDirect_ = LOOP_DMN;
+        } else if (this->mCnt_ > this->nCnt_) {
+            this->loopDirect_ = LOOP_DMN;
+        } else {
+            this->loopDirect_ = LOOP_DNM;
+        }
+    #endif
     }
 
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
@@ -420,6 +438,8 @@ protected:
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
     {
+#if CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
+
         bool firstloadbias = false;
         const auto* tiling = this->tiling_;
         const uint32_t group = tiling->group;
@@ -432,14 +452,13 @@ protected:
 #if CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
         // P1-3c：balanceMode(reserved[2])==1 时改走 coreBegin[] 连续区间，仅重写 begin/end/step。
         // coreBegin 不常驻 tiling data：host 在 balanceMode 时把它追加到 raw tiling buffer 尾部，
-        // tiling->coreBeginOffset 给出偏移。循环体只有一份且直接内联，未启用路径无额外函数/I-cache 代价。
+        // 偏移即 sizeof(TilingData)（常驻结构与 master 同为 352B，不额外序列化 offset 字段）。
         if (unlikely(tiling->reserved[2] == 1)) {
-            const uint32_t coreBeginOffset = tiling->coreBeginOffset;
-            if (unlikely(blockIdx + 1 >= CORE_BEGIN_CAP) || unlikely(coreBeginOffset == 0) ||
-                unlikely(this->rawTilingPtr_ == nullptr)) {
+            constexpr uint32_t kCoreBeginOffset = sizeof(Conv3DBackpropInputArch35TilingData);
+            if (unlikely(blockIdx + 1 >= CORE_BEGIN_CAP) || unlikely(this->rawTilingPtr_ == nullptr)) {
                 return;
             }
-            const __gm__ uint8_t* coreBeginGm = this->rawTilingPtr_ + coreBeginOffset;
+            const __gm__ uint8_t* coreBeginGm = this->rawTilingPtr_ + kCoreBeginOffset;
             begin = static_cast<uint64_t>(
                 *reinterpret_cast<const __gm__ uint32_t*>(coreBeginGm + blockIdx * sizeof(uint32_t)));
             end = static_cast<uint64_t>(
@@ -513,17 +532,95 @@ protected:
 #endif
             }
         }
+    
+#else
+        // 功能默认关闭时与 master 逐语句一致：仅 legacy 轮转，无 coreBegin / 通用 begin-end-step
+
+        bool firstloadbias = false;
+        uint64_t basicIdx = blockIdx;
+
+        const auto* tiling = this->tiling_;
+        const uint32_t group = tiling->group;
+        const uint64_t singleCoreM = tiling->singleCoreM;
+        const uint32_t singleCoreCin = tiling->singleCoreCin;
+
+        for (uint64_t j = 0; j < this->calRound_; ++j) {
+            this->CalBasicBlockIdx(basicIdx);
+            basicIdx += blockNum;
+
+            uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+            uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
+            uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
+            uint64_t coutCoreUse = this->singleShapeK_;
+            if (unlikely(group > 1)) {
+                coutCoreUse = (this->groupCoreIdx_ == (group - 1)) ? this->coutGroupTail_ : coutCoreUse;
+                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (group - 1))) {
+                    if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
+                        nCoreUse = this->nGroupCoreTail_;
+                    } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
+                        continue;
+                    }
+                }
+            }
+            this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
+            this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
+            this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * singleCoreM,
+                                    this->nCoreIdx_ * singleCoreCin, 0);
+            this->CalBasicBlockOffset();
+            this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+            this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+
+            this->CheckFullLoadEnable();
+
+            if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+                this->dedx_.SetScale(this->scale0Gm_[this->offsetScale_]);
+            }
+#ifdef DTYPE_Y1
+            if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+                if (this->hasSecondOutput_) {
+                    this->dedx_.SetScale1(this->scale1Gm_[this->offsetScale_]);
+                }
+            }
+#endif
+
+            if (j == 0) {
+                this->CrossCoreWaitVecTrans();
+            }
+
+            if (unlikely(this->hasBias_)) {
+                this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
+                this->IterateAllForBias(firstloadbias);
+            } else {
+#ifdef DTYPE_Y1
+                if (this->hasSecondOutput_) {
+                    this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0, false, false);
+                } else {
+#endif
+                    this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
+#ifdef DTYPE_Y1
+                }
+#endif
+            }
+        }
+    
+#endif
     }
 
     __aicore__ inline void CalBasicBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();
         // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮；balanceMode 下任务量已由 coreBegin 定死。
-        // R-1：与 host 的 balanceMode 默认开关保持一致——host 在 kernel 关闭时强制 reserved[2]=0，
-        // 因此这里的 reserved[2] 判断不会出现「跳过拖尾但不走 coreBegin」的不一致。
+        // R-1：与 host 的 balanceMode 默认开关保持一致——host 在 kernel 关闭时强制 reserved[2]=0。
+        // 功能默认关闭时与 master 逐语句一致（不读 reserved[2]）。
+#if CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
         if (this->tiling_->reserved[2] != 1 && blockIdx < this->tailCnt_) {
             ++this->calRound_;
         }
+#else
+        if (blockIdx < this->tailCnt_) {
+            ++this->calRound_;
+        }
+#endif
 
         uint64_t blockNum = this->usedCoreNum_;
         CalBasicBlockCore(blockIdx, blockNum);

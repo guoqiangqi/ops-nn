@@ -115,10 +115,9 @@ TILING_DATA_FIELD_DEF(uint8_t, loadB1FractalZ);
 TILING_DATA_FIELD_DEF(uint8_t, enableLocalW);
 TILING_DATA_FIELD_DEF_ARR(uint8_t, 4, reserved);
 // P1-3c：LPT 连续分段表（C+1 项，末位为 totalCnt；reserved[2]==0 时全 0 = legacy 轮转）。
-// 该表不再序列化进常驻 tiling data：常驻结构每次 kernel 启动都会被整结构拷贝，coreBegin[68] 会额外
-// 增加 272B 固定启动开销（S8 短 kernel 实测约 1µs 级）。改为 host 在 PostTiling 里按 balanceMode
-// 追加到 raw tiling buffer 尾部，常驻结构只保留 coreBeginOffset 记录追加位置，kernel 侧仅在
-// reserved[2]==1 时按 offset 从 raw tiling 指针读取。get_coreBegin() 仅供 host 侧（UT/取证）使用。
+// 该表不序列化进常驻 tiling data（避免每次 kernel 启动多拷 272B）；host 仅在 balanceMode=1 时
+// 追加到 raw tiling buffer 尾部，kernel 按 sizeof(TilingData) 定位。get_coreBegin() 仅供 host 侧
+// （UT/取证）使用。常驻结构与 master 完全一致（352B），不新增任何序列化字段。
  public:
     static constexpr uint32_t CORE_BEGIN_CAP = 68;
     uint32_t *get_coreBegin() { return coreBeginScratch_; }
@@ -126,8 +125,6 @@ TILING_DATA_FIELD_DEF_ARR(uint8_t, 4, reserved);
  private:
     uint32_t coreBeginScratch_[CORE_BEGIN_CAP] = {0};
  public:
-// coreBeginOffset：追加表在 raw tiling buffer 中的字节偏移；0 表示未追加（legacy）
-TILING_DATA_FIELD_DEF(uint32_t, coreBeginOffset);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseMode);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseStrategy);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDense);
