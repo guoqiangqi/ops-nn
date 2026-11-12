@@ -22,7 +22,9 @@
 namespace Cmct {
 namespace Gemm {
 namespace Block {
-template <class ProblemShape_, class L1TileShape_, class L0TileShape_>
+// TilingDataT_: tilingdata类型(TO_MULTI_MUL为MatMulToVectorBasicTilingData, FMA为MatMulFmaTilingData,
+// 两者前7字段布局一致, 调度器只读usedCoreNum/baseM/baseN/baseK)
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, class TilingDataT_>
 class BlockSchedulerVectorBuiltIn {
 public:
     int64_t usedCoreNum_{0};
@@ -43,7 +45,7 @@ public:
     using ProblemShape = ProblemShape_;
 
     struct Params {
-        const MatMulToVectorBasicTilingData* tilingData;
+        const TilingDataT_* tilingData;
     };
 
 public:
@@ -76,7 +78,14 @@ public:
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
 struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInVectorScheduler, TransA_,
                               TransB_> {
-    using SchedulerOp = BlockSchedulerVectorBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_>;
+    using SchedulerOp = BlockSchedulerVectorBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_,
+                                                    MatMulToVectorBasicTilingData>;
+};
+
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInVectorFmaScheduler, TransA_,
+                              TransB_> {
+    using SchedulerOp = BlockSchedulerVectorBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, MatMulFmaTilingData>;
 };
 
 } // namespace Block
