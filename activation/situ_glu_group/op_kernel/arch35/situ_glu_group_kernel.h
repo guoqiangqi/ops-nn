@@ -21,8 +21,9 @@
 #define SITU_GLU_GROUP_KERNEL_H
 
 #include "kernel_operator.h"
+#include "situ_glu_group_tiling_key.h"
 
-namespace SituGluGroupOp {
+namespace NsSituGluGroup {
 using namespace AscendC;
 using namespace AscendC::Reg;
 using AscendC::Reg::MaskReg;
@@ -32,6 +33,14 @@ constexpr int32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t REPEAT_SIZE = 256;
 constexpr uint16_t FOUR_UNFOLD = 4;
 constexpr uint32_t TBUF_POOL_DEPTH = 16;
+
+// Element offset of the auxiliary negative-value probe. It is placed one 32B block after the sum
+// so the second StoreAlign keeps the 32B alignment requirement for every supported element type.
+template <typename T>
+__aicore__ inline constexpr uint32_t GroupIndexMinSlot()
+{
+    return static_cast<uint32_t>(BLOCK_SIZE) / static_cast<uint32_t>(sizeof(T));
+}
 // Dispatcher mask bits: bit0 = weight present, bit1 = linear_beta active.
 constexpr int32_t MASK_HAS_WEIGHT = 0b01;
 constexpr int32_t MASK_HAS_LINEAR_BETA = 0b10;
@@ -146,7 +155,7 @@ __simd_callee__ inline void VFTanhVf(RegTensor<float>& dst, RegTensor<float>& in
     AscendC::Reg::Adds(inOut, tmp, -1.0f, preg);
     AscendC::Reg::Adds(tmp, tmp, 1.0f, preg);
     AscendC::Reg::Div(inOut, inOut, tmp, preg);
-    // select tanh(x) ~= x for |x| < threshold
+    // Select tanh(x) ~= x for |x| < threshold.
     AscendC::Reg::Abs(tmp, dst, preg);
     MaskReg cmpMask;
     AscendC::Reg::Compares<float, AscendC::CMPMODE::LT>(cmpMask, tmp, TANH_LINEAR_THRESHOLD, preg);
@@ -286,9 +295,14 @@ __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubu
 {
     RegTensor<T> x;
     RegTensor<T> sum;
+    // Running minimum of the masked chunks. Zero is a neutral seed because the operator requires
+    // non-negative counts: the reduced minimum stays 0 for valid data and turns negative only when
+    // an element is negative.
+    RegTensor<T> minValue;
     MaskReg pregMain = CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
     MaskReg pregMerge = CreateMask<T, AscendC::Reg::MaskPattern::VL1>();
     Duplicate(sum, static_cast<T>(0), pregMain);
+    Duplicate(minValue, static_cast<T>(0), pregMain);
     uint32_t sreg = curColNum;
     MaskReg pregLoop;
     for (uint16_t i = 0; i < loopCount; i++) {
@@ -296,14 +310,19 @@ __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubu
         LoadAlign(x, xLocalAddr + i * vlLen);
         Adds(x, x, static_cast<T>(0), pregLoop);
         Add(sum, sum, x, pregMain);
+        Min(minValue, minValue, x, pregMain);
     }
     Reduce<ReduceType::SUM>(sum, sum, pregMain);
+    Reduce<ReduceType::MIN>(minValue, minValue, pregMain);
     if constexpr (withUbReduce) {
         RegTensor<T> origin;
         LoadAlign(origin, yLocalAddr);
         Add(sum, sum, origin, pregMerge);
+        LoadAlign(origin, yLocalAddr + GroupIndexMinSlot<T>());
+        Min(minValue, minValue, origin, pregMerge);
     }
     StoreAlign(yLocalAddr, sum, pregMerge);
+    StoreAlign(yLocalAddr + GroupIndexMinSlot<T>(), minValue, pregMerge);
 }
 
 template <typename T, bool withUbReduce = false>
@@ -318,22 +337,35 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
     RegTensor<T> sum1;
     RegTensor<T> sum2;
     RegTensor<T> sum3;
+    // Running minimum of the masked chunks, seeded with the neutral zero (see the small variant).
+    RegTensor<T> min0;
+    RegTensor<T> min1;
+    RegTensor<T> min2;
+    RegTensor<T> min3;
     MaskReg pregMain = CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
     MaskReg pregMerge = CreateMask<T, AscendC::Reg::MaskPattern::VL1>();
     Duplicate(sum0, static_cast<T>(0), pregMain);
     Duplicate(sum1, static_cast<T>(0), pregMain);
     Duplicate(sum2, static_cast<T>(0), pregMain);
     Duplicate(sum3, static_cast<T>(0), pregMain);
+    Duplicate(min0, static_cast<T>(0), pregMain);
+    Duplicate(min1, static_cast<T>(0), pregMain);
+    Duplicate(min2, static_cast<T>(0), pregMain);
+    Duplicate(min3, static_cast<T>(0), pregMain);
     MaskReg pregLoop;
     for (uint16_t i = 0; i < fourLoopCount; i++) {
         LoadAlign(x0, xLocalAddr + i * FOUR_UNFOLD * vlLen);
         Add(sum0, sum0, x0, pregMain);
+        Min(min0, min0, x0, pregMain);
         LoadAlign(x1, xLocalAddr + (i * FOUR_UNFOLD + 1) * vlLen);
         Add(sum1, sum1, x1, pregMain);
+        Min(min1, min1, x1, pregMain);
         LoadAlign(x2, xLocalAddr + (i * FOUR_UNFOLD + 2) * vlLen);
         Add(sum2, sum2, x2, pregMain);
+        Min(min2, min2, x2, pregMain);
         LoadAlign(x3, xLocalAddr + (i * FOUR_UNFOLD + 3) * vlLen);
         Add(sum3, sum3, x3, pregMain);
+        Min(min3, min3, x3, pregMain);
     }
     uint32_t sreg = tailReminder;
     for (uint16_t i = 0; i < tailLoopNum; i++) {
@@ -341,17 +373,25 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
         LoadAlign(x0, xLocalAddr + (fourLoopCount * FOUR_UNFOLD + i) * vlLen);
         Adds(x0, x0, static_cast<T>(0), pregLoop);
         Add(sum0, sum0, x0, pregMain);
+        Min(min0, min0, x0, pregMain);
     }
     Add(sum0, sum0, sum1, pregMain);
     Add(sum2, sum2, sum3, pregMain);
     Add(sum0, sum0, sum2, pregMain);
+    Min(min0, min0, min1, pregMain);
+    Min(min2, min2, min3, pregMain);
+    Min(min0, min0, min2, pregMain);
     Reduce<ReduceType::SUM>(sum0, sum0, pregMain);
+    Reduce<ReduceType::MIN>(min0, min0, pregMain);
     if constexpr (withUbReduce) {
         RegTensor<T> origin;
         LoadAlign(origin, yLocalAddr);
         Add(sum0, sum0, origin, pregMerge);
+        LoadAlign(origin, yLocalAddr + GroupIndexMinSlot<T>());
+        Min(min0, min0, origin, pregMerge);
     }
     StoreAlign(yLocalAddr, sum0, pregMerge);
+    StoreAlign(yLocalAddr + GroupIndexMinSlot<T>(), min0, pregMerge);
 }
 
 template <typename T, bool withUbReduce = false>
@@ -468,6 +508,8 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
         // Do not fall back to GetBlockNum(): with group_index the blockDim equals coreNum while the
         // row tiling is based on usedCoreNums, so treating all blocks as active would read/write
         // past bs. Compute nothing instead of risking an out-of-bounds access.
+        // Intentionally not a Trap: an empty tensor can legitimately carry a null GM address, so a
+        // hard failure here would reject valid empty-input calls.
         usedCoreNums = 0;
         return;
     }
@@ -475,8 +517,15 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
     groupIndexGm.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
     tBufPool.InitBuffer(groupIndexQue, DOUBLE_BUFFER_NUM,
                         RoundUp<int64_t>(tilingData->groupIndexFactor) * sizeof(int64_t));
-    tBufPool.InitBuffer(groupIndexSumBuf, BLOCK_SIZE);
+    // Two 32B slots: slot 0 holds sum(group_index), slot 1 holds the negative-value probe.
+    tBufPool.InitBuffer(groupIndexSumBuf, GROUP_INDEX_SUM_SLOT_NUM * BLOCK_SIZE);
     groupSumLocal = groupIndexSumBuf.Get<int64_t>();
+    // V->S edge: the VF reduce writes groupSumLocal on the V pipe and the scalar GetValue below must
+    // observe it. Ascend 950 provides Mutex::Lock/Unlock, which is preferred over the ISASI
+    // SetFlag/WaitFlag pair because it is version-portable and cannot leak an event token on the
+    // early-return paths.
+    AscendC::MutexID mutexId = AscendC::AllocMutexID();
+    AscendC::Mutex::Lock<PIPE_V>(mutexId);
     for (int64_t idx = 0; idx < tilingData->groupIndexLoop; idx++) {
         int64_t curGroupIndexFactor = (idx == tilingData->groupIndexLoop - 1) ? tilingData->tailGroupIndexFactor :
                                                                                 tilingData->groupIndexFactor;
@@ -491,13 +540,23 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
         }
         groupIndexQue.template FreeTensor(groupIndexLocal);
     }
-    // V->S edge: the VF reduce writes groupSumLocal on the V pipe, and the scalar GetValue below must
-    // observe it. Use the standard V_S event (same as swiglu_group_base.h) rather than a cross-pipe
-    // Mutex, so the ordering matches the established scalar-read-of-UB idiom.
-    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventId);
-    WaitFlag<HardEvent::V_S>(eventId);
+    AscendC::Mutex::Unlock<PIPE_V>(mutexId);
+    AscendC::Mutex::Lock<PIPE_S>(mutexId);
     int64_t groupSum = groupSumLocal.GetValue(0);
+    int64_t groupMin = groupSumLocal.GetValue(GroupIndexMinSlot<int64_t>());
+    AscendC::Mutex::Unlock<PIPE_S>(mutexId);
+    AscendC::ReleaseMutexID(mutexId);
+    // group_index is user data: every element must be >= 0 and the total must be > 0 (see the
+    // operator docs). Without this check a negative element would corrupt realBs and the operator
+    // would silently leave rows untouched, so fail explicitly instead.
+    if (groupMin < 0 || groupSum <= 0) {
+        KERNEL_LOG(KERNEL_ERROR,
+                   "SituGluGroup: group_index elements must be non-negative and sum to a positive value, "
+                   "got min %ld and sum %ld",
+                   static_cast<int64_t>(groupMin), static_cast<int64_t>(groupSum));
+        // Trap does not return; no fallthrough reset is needed here.
+        AscendC::Trap();
+    }
     int64_t realBs = groupSum > tilingData->bs ? tilingData->bs : groupSum;
     SetGroupIndexBlockTiling(tilingData, realBs, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
                              rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
@@ -531,8 +590,11 @@ public:
         yGm.SetGlobalBuffer((__gm__ T*)y);
 
         pipe_->InitBufPool(tBufPool, tilingData_->ubSize);
+        // rowOfTailBlock is only consumed while deriving rowLoopOfTailBlock/tailRowFactorOfTailBlock
+        // inside the tile computation, so it stays a local instead of a class member.
+        int64_t rowOfTailBlock = 0;
         ProcessGroupIndexTiling(groupIndex, tilingData_, tBufPool, groupIndexQue, groupIndexSumBuf, groupIndexGm,
-                                groupSumLocal, usedCoreNums_, rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_,
+                                groupSumLocal, usedCoreNums_, rowOfFormerBlock_, rowOfTailBlock, rowLoopOfFormerBlock_,
                                 rowLoopOfTailBlock_, tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
 
         // Follow the Tiling decision: Tiling sets hasWeight only when the weight shape is present
@@ -540,7 +602,9 @@ public:
         // present-but-null weight can never reach DataCopyPad with a null GM address.
         if (tilingData_->hasWeight != 0) {
             if (weight == nullptr) {
-                // Deterministic no-op instead of reading from a null GM address.
+                // Deterministic no-op instead of reading from a null GM address. Intentionally not a
+                // Trap: weight is present whenever its shape exists, which includes the legitimate
+                // empty-tensor case (bs == 0, numel == 0, possibly a null address).
                 usedCoreNums_ = 0;
                 return;
             }
@@ -672,9 +736,8 @@ private:
     int64_t rowLoopOfFormerBlock_ = 0;
     int64_t usedCoreNums_ = 0;
     int64_t rowOfFormerBlock_ = 0;
-    int64_t rowOfTailBlock_ = 0;
 };
 
-} // namespace SituGluGroupOp
+} // namespace NsSituGluGroup
 
 #endif // SITU_GLU_GROUP_KERNEL_H

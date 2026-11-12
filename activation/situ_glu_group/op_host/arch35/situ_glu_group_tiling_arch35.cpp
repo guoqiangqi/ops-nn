@@ -38,6 +38,9 @@ constexpr int64_t ACTIVATE_LEFT_ATTR_INDEX = 3;
 
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
+// Halving step of the row-factor binary search. Kept separate from NUM_TWO (the GLU split factor)
+// so the two semantics can evolve independently.
+constexpr int64_t BISECT_HALF = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t B16_BYTES = 2;
 constexpr int64_t B32_BYTES = 4;
@@ -152,7 +155,6 @@ private:
     void InitCoreTiling();
     void SetFullDTiling();
     void SetSplitDTiling();
-    void SetRowLoopTiling();
     int64_t AddWeightSize(int64_t totalSize, int64_t rowFactor) const;
     int64_t CalcTotalSize(int64_t rowFactor, int64_t dFactor) const;
     void CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep);
@@ -182,12 +184,7 @@ private:
     int64_t groupIndexFactor_ = 0;
     int64_t tailGroupIndexFactor_ = 0;
     int64_t rowOfFormerBlock_ = 0;
-    int64_t rowOfTailBlock_ = 0;
-    int64_t rowLoopOfFormerBlock_ = 0;
-    int64_t rowLoopOfTailBlock_ = 0;
     int64_t rowFactor_ = 0;
-    int64_t tailRowFactorOfFormerBlock_ = 0;
-    int64_t tailRowFactorOfTailBlock_ = 0;
     int64_t dLoop_ = 0;
     int64_t dFactor_ = 0;
     int64_t tailDFactor_ = 0;
@@ -210,20 +207,25 @@ ge::graphStatus SituGluGroupArch35Tiling::GetPlatformInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
     workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     // Reject illegal platform values before they are used as divisors / buffer sizes.
+    // The formal first report must carry the observed value and the requirement so it is actionable
+    // without opening the debug log.
     if (coreNum_ == 0) {
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "core num must be greater than 0, but got %lu", coreNum_);
-        ReportTilingFailure(context_->GetNodeName(), "core num must be greater than 0");
+        const std::string reason = "core num must be greater than 0, but got " + std::to_string(coreNum_);
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        ReportTilingFailure(context_->GetNodeName(), reason.c_str());
         return ge::GRAPH_FAILED;
     }
     if (ubSize_ == 0) {
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "ubSize must be greater than 0, but got %lu", ubSize_);
-        ReportTilingFailure(context_->GetNodeName(), "ubSize must be greater than 0");
+        const std::string reason = "ubSize must be greater than 0, but got " + std::to_string(ubSize_);
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        ReportTilingFailure(context_->GetNodeName(), reason.c_str());
         return ge::GRAPH_FAILED;
     }
     if (ubSize_ <= UB_RESERVE_BYTES) {
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "ubSize %lu is too small, it must be greater than %lu", ubSize_,
-                               UB_RESERVE_BYTES);
-        ReportTilingFailure(context_->GetNodeName(), "ubSize is too small");
+        const std::string reason = "ubSize " + std::to_string(ubSize_) + " is too small, it must be greater than " +
+                                   std::to_string(UB_RESERVE_BYTES) + " bytes";
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
+        ReportTilingFailure(context_->GetNodeName(), reason.c_str());
         return ge::GRAPH_FAILED;
     }
     // Downstream tiling and the kernel buffer pool use only the usable UB (total minus reserve).
@@ -406,9 +408,13 @@ ge::graphStatus SituGluGroupArch35Tiling::CheckOutputInfo()
     auto yDesc = context_->GetOutputDesc(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     auto yDtype = yDesc->GetDataType();
+    // dtype/shape constraints here involve both x and y, so use the multi-tensor error entries
+    // (EZ0021 / EZ0016) and carry both actual values instead of a single-parameter message.
+    std::string dtypeMsg = "x dtype is " + ge::TypeUtils::DataTypeToSerialString(xDtype_) + ", y dtype is " +
+                           ge::TypeUtils::DataTypeToSerialString(yDtype);
     OP_CHECK_IF((yDtype != xDtype_),
-                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y",
-                                          ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(), "the same as input x"),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x and y", dtypeMsg.c_str(),
+                                                       "y dtype must be same as x dtype"),
                 return ge::GRAPH_FAILED);
 
     auto yShape = context_->GetOutputShape(Y_INDEX);
@@ -418,20 +424,25 @@ ge::graphStatus SituGluGroupArch35Tiling::CheckOutputInfo()
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y", std::to_string(yStorageShape.GetDimNum()),
                                              std::to_string(xDims_)),
                 return ge::GRAPH_FAILED);
+    auto shapeX = context_->GetInputShape(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
+    const gert::Shape& xStorageShape = shapeX->GetStorageShape();
     for (int64_t i = 0; i < xDims_; ++i) {
-        int64_t expectedDim = (i == cutDim_) ? cutDimSize_ / NUM_TWO : 0;
+        const int64_t xDim = xStorageShape.GetDim(i);
+        const int64_t yDim = yStorageShape.GetDim(i);
+        std::string shapeMsg = "x[" + std::to_string(i) + "]=" + std::to_string(xDim) + ", y[" + std::to_string(i) +
+                               "]=" + std::to_string(yDim);
         if (i == cutDim_) {
-            OP_CHECK_IF((yStorageShape.GetDim(i) != expectedDim),
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            context_->GetNodeName(), "y", std::to_string(yStorageShape.GetDim(i)),
+            const int64_t expectedDim = cutDimSize_ / NUM_TWO;
+            OP_CHECK_IF((yDim != expectedDim),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            context_->GetNodeName(), "x and y", shapeMsg.c_str(),
                             "y at dim should be x at dim divided by 2 (" + std::to_string(expectedDim) + ")"),
                         return ge::GRAPH_FAILED);
         } else {
-            auto shapeX = context_->GetInputShape(X_INDEX);
-            OP_CHECK_IF((yStorageShape.GetDim(i) != shapeX->GetStorageShape().GetDim(i)),
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y",
-                                                              std::to_string(yStorageShape.GetDim(i)),
-                                                              "y at non-cut dim should equal x"),
+            OP_CHECK_IF((yDim != xDim),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y", shapeMsg.c_str(),
+                                                               "y at non-cut dim should equal x"),
                         return ge::GRAPH_FAILED);
         }
     }
@@ -448,7 +459,8 @@ ge::graphStatus SituGluGroupArch35Tiling::CalcGroupIndexTiling()
     groupIndexFactor_ = groupIndexElemNum_;
     int64_t groupIndexSize = SaturatingMul(SaturatingMul(RoundUp(groupIndexFactor_, int64Align), DOUBLE_BUFFER),
                                            static_cast<int64_t>(sizeof(int64_t)));
-    int64_t groupIndexSumSize = BLOCK_SIZE;
+    // The kernel keeps GROUP_INDEX_SUM_SLOT_NUM 32B slots per core: the sum and the probe.
+    int64_t groupIndexSumSize = GROUP_INDEX_SUM_SLOT_NUM * BLOCK_SIZE;
     if (SaturatingAdd(groupIndexSize, groupIndexSumSize) <= static_cast<int64_t>(ubSize_)) {
         groupIndexLoop_ = 1;
         tailGroupIndexFactor_ = groupIndexFactor_;
@@ -484,7 +496,6 @@ void SituGluGroupArch35Tiling::InitCoreTiling()
 {
     rowOfFormerBlock_ = CeilDiv(bs_, static_cast<int64_t>(coreNum_));
     usedCoreNums_ = std::min(CeilDiv(bs_, rowOfFormerBlock_), static_cast<int64_t>(coreNum_));
-    rowOfTailBlock_ = bs_ - (usedCoreNums_ - 1) * rowOfFormerBlock_;
 }
 
 void SituGluGroupArch35Tiling::SetFullDTiling()
@@ -498,14 +509,6 @@ void SituGluGroupArch35Tiling::SetSplitDTiling()
 {
     dLoop_ = CeilDiv(splitD_, dFactor_);
     tailDFactor_ = splitD_ % dFactor_ == 0 ? dFactor_ : splitD_ % dFactor_;
-}
-
-void SituGluGroupArch35Tiling::SetRowLoopTiling()
-{
-    rowLoopOfFormerBlock_ = CeilDiv(rowOfFormerBlock_, rowFactor_);
-    rowLoopOfTailBlock_ = CeilDiv(rowOfTailBlock_, rowFactor_);
-    tailRowFactorOfFormerBlock_ = rowOfFormerBlock_ % rowFactor_ == 0 ? rowFactor_ : rowOfFormerBlock_ % rowFactor_;
-    tailRowFactorOfTailBlock_ = rowOfTailBlock_ % rowFactor_ == 0 ? rowFactor_ : rowOfTailBlock_ % rowFactor_;
 }
 
 int64_t SituGluGroupArch35Tiling::AddWeightSize(int64_t totalSize, int64_t rowFactor) const
@@ -569,7 +572,7 @@ void SituGluGroupArch35Tiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int6
         while (lo < hi) {
             // Round up without (hi - lo + 1), which can overflow when hi is near INT64_MAX.
             int64_t delta = hi - lo;
-            int64_t mid = lo + CeilDiv(delta, NUM_TWO);
+            int64_t mid = lo + CeilDiv(delta, BISECT_HALF);
             if (CalcTotalSize(mid, dFactor_) <= static_cast<int64_t>(ubSize_)) {
                 lo = mid;
             } else {
@@ -578,8 +581,6 @@ void SituGluGroupArch35Tiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int6
         }
         rowFactor_ = lo;
     }
-
-    SetRowLoopTiling();
 }
 
 void SituGluGroupArch35Tiling::SetEmptyTiling()
@@ -591,11 +592,6 @@ void SituGluGroupArch35Tiling::SetEmptyTiling()
     // kernel also returns directly when splitD is 0, which covers d == 0 with a non-empty
     // group_index (realBs > 0 recomputes non-zero row loops in that path).
     rowOfFormerBlock_ = 0;
-    rowOfTailBlock_ = 0;
-    rowLoopOfFormerBlock_ = 0;
-    rowLoopOfTailBlock_ = 0;
-    tailRowFactorOfFormerBlock_ = 0;
-    tailRowFactorOfTailBlock_ = 0;
     rowFactor_ = 1;
     dLoop_ = 1;
     // The kernel still allocates the gate/up/y queue buffers from rowFactor*dFactor during Init even
@@ -637,25 +633,17 @@ void SituGluGroupArch35Tiling::FillTilingData()
     tilingData_.set_bs(bs_);
     tilingData_.set_d(d_);
     tilingData_.set_splitD(splitD_);
-    tilingData_.set_rowOfFormerBlock(rowOfFormerBlock_);
-    tilingData_.set_rowOfTailBlock(rowOfTailBlock_);
-    tilingData_.set_rowLoopOfFormerBlock(rowLoopOfFormerBlock_);
-    tilingData_.set_rowLoopOfTailBlock(rowLoopOfTailBlock_);
     tilingData_.set_rowFactor(rowFactor_);
-    tilingData_.set_tailRowFactorOfFormerBlock(tailRowFactorOfFormerBlock_);
-    tilingData_.set_tailRowFactorOfTailBlock(tailRowFactorOfTailBlock_);
     tilingData_.set_dLoop(dLoop_);
     tilingData_.set_dFactor(dFactor_);
     tilingData_.set_tailDFactor(tailDFactor_);
     tilingData_.set_beta(beta_);
     tilingData_.set_linearBeta(linearBeta_);
     tilingData_.set_activateLeft(activateLeft_);
-    tilingData_.set_groupIndexElemNum(groupIndexElemNum_);
     tilingData_.set_ubSize(ubSize_);
     tilingData_.set_groupIndexLoop(groupIndexLoop_);
     tilingData_.set_groupIndexFactor(groupIndexFactor_);
     tilingData_.set_tailGroupIndexFactor(tailGroupIndexFactor_);
-    tilingData_.set_coreNum(coreNum_);
     tilingData_.set_hasWeight(hasWeight_ ? 1 : 0);
     tilingData_.set_hasGroupIndex(hasGroupIndex_ ? 1 : 0);
 }
@@ -667,11 +655,8 @@ void SituGluGroupArch35Tiling::PrintTilingInfo()
             "hasWeight:%d.",
             bs_, d_, splitD_, groupIndexElemNum_, static_cast<int32_t>(hasGroupIndex_),
             static_cast<int32_t>(hasWeight_));
-    OP_LOGD(context_->GetNodeName(),
-            "SituGluGroupArch35Tiling rowTiling: rowOfFormerBlock:%ld, rowOfTailBlock:%ld, rowLoopOfFormerBlock:%ld, "
-            "rowLoopOfTailBlock:%ld, rowFactor:%ld, tailRowFactorOfFormerBlock:%ld, tailRowFactorOfTailBlock:%ld.",
-            rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_, rowLoopOfTailBlock_, rowFactor_,
-            tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
+    OP_LOGD(context_->GetNodeName(), "SituGluGroupArch35Tiling rowTiling: rowOfFormerBlock:%ld, rowFactor:%ld.",
+            rowOfFormerBlock_, rowFactor_);
     OP_LOGD(context_->GetNodeName(), "SituGluGroupArch35Tiling dTiling: dLoop:%ld, dFactor:%ld, tailDFactor:%ld.",
             dLoop_, dFactor_, tailDFactor_);
     OP_LOGD(context_->GetNodeName(),

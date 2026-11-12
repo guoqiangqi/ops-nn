@@ -31,7 +31,7 @@ __global__ __aicore__ void situ_glu_group(GM_ADDR x, GM_ADDR weight, GM_ADDR gro
     const SituGluGroupTilingData* __restrict__ tilingData = &tilingDataIn;
     TPipe pipe;
     if constexpr (schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0) {
-        SituGluGroupOp::SituGluGroupKernel<DTYPE_X> op;
+        NsSituGluGroup::SituGluGroupKernel<DTYPE_X> op;
         op.Init(x, weight, groupIndex, y, tilingData, &pipe);
         op.Process();
     }

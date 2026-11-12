@@ -31,30 +31,23 @@ void FillSituGluGroupTiling(SituGluGroupTilingData* tilingData, int64_t bs, int6
                             float linearBeta, int64_t activateLeft)
 {
     int64_t splitD = d / 2;
+    (void)coreNum; // row tiling is recomputed from GetBlockNum() inside the kernel
     tilingData->bs = bs;
     tilingData->d = d;
     tilingData->splitD = splitD;
-    tilingData->rowOfFormerBlock = 1;
-    tilingData->rowOfTailBlock = 1;
-    tilingData->rowLoopOfFormerBlock = 1;
-    tilingData->rowLoopOfTailBlock = 1;
     tilingData->rowFactor = 1;
-    tilingData->tailRowFactorOfFormerBlock = 1;
-    tilingData->tailRowFactorOfTailBlock = 1;
     tilingData->dLoop = 1;
     tilingData->dFactor = splitD;
     tilingData->tailDFactor = splitD;
     tilingData->beta = beta;
     tilingData->linearBeta = linearBeta;
     tilingData->activateLeft = activateLeft;
-    tilingData->groupIndexElemNum = 0;
     // Match the host tiling: the kernel pool gets total UB (253952) minus the 8K reserve that
     // absorbs the full-VL tail over-read of the VF loader / any framework stack usage.
     tilingData->ubSize = 253952 - 8192;
     tilingData->groupIndexLoop = 0;
     tilingData->groupIndexFactor = 0;
     tilingData->tailGroupIndexFactor = 0;
-    tilingData->coreNum = coreNum;
     tilingData->hasWeight = 0;
     tilingData->hasGroupIndex = 0;
 }
@@ -86,7 +79,6 @@ void RunKernel(int64_t bs, int64_t d, bool withWeight, int64_t gLen, float beta,
     FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, activateLeft);
     tilingData->hasWeight = withWeight ? 1 : 0;
     if (groupIndex != nullptr) {
-        tilingData->groupIndexElemNum = gLen;
         tilingData->groupIndexLoop = 1;
         tilingData->groupIndexFactor = gLen;
         tilingData->tailGroupIndexFactor = gLen;
@@ -204,7 +196,6 @@ void RunKernelPartialGroup(int64_t bs, int64_t d, bool withWeight, bool hasLinea
     auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
     FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, activateLeft);
     tilingData->hasWeight = withWeight ? 1 : 0;
-    tilingData->groupIndexElemNum = gLen;
     tilingData->groupIndexLoop = 1;
     tilingData->groupIndexFactor = gLen;
     tilingData->tailGroupIndexFactor = gLen;
@@ -271,7 +262,6 @@ void RunKernelGroupTail(int64_t bs, int64_t d, int64_t gLen, int64_t realBs)
     auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
     FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, 1);
     tilingData->hasWeight = 0;
-    tilingData->groupIndexElemNum = gLen;
     tilingData->groupIndexLoop = 1;
     tilingData->groupIndexFactor = gLen;
     tilingData->tailGroupIndexFactor = gLen;
@@ -346,7 +336,6 @@ void RunKernelMultiChunkTail()
     auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
     FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, 1);
     tilingData->hasWeight = 0;
-    tilingData->groupIndexElemNum = gLen;
     tilingData->groupIndexLoop = 3;
     tilingData->groupIndexFactor = groupIndexFactor;
     tilingData->tailGroupIndexFactor = tailGroupIndexFactor;
@@ -376,11 +365,11 @@ void RunKernelMultiChunkTail()
     AscendC::GmFree(tiling);
 }
 
-// The runtime may launch fewer blocks than tilingData->coreNum (core limiting / fused
+// The runtime may launch fewer blocks than the host tiling assumed (core limiting / fused
 // scheduling). The group path must split realBs over the blocks actually launched (GetBlockNum());
-// splitting over tilingData->coreNum would assign rows to non-existent blocks and drop them.
-// tilingData->coreNum is deliberately set to 8 while only 2 blocks are launched: with the buggy
-// split only rows 0..1 are written and rows 2..7 stay at the sentinel.
+// splitting over the host core count would assign rows to non-existent blocks and drop them.
+// Only 2 blocks are launched here, while the tiling helper is passed a different core count: with
+// the buggy split only rows 0..1 are written and rows 2..7 stay at the sentinel.
 void RunKernelLimitedBlocks()
 {
     const int64_t bs = 8;
@@ -420,7 +409,6 @@ void RunKernelLimitedBlocks()
     auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
     FillSituGluGroupTiling(tilingData, bs, d, tilingCoreNum, beta, linearBeta, 1);
     tilingData->hasWeight = 0;
-    tilingData->groupIndexElemNum = gLen;
     tilingData->groupIndexLoop = 1;
     tilingData->groupIndexFactor = gLen;
     tilingData->tailGroupIndexFactor = gLen;
@@ -451,7 +439,7 @@ TEST_F(SituGluGroupKernelTest, weight_group_fp16) { RunKernel(4, 256, true, 8, 4
 
 TEST_F(SituGluGroupKernelTest, activate_right_fp16) { RunKernel(2, 256, true, 0, 1.0f, 0.0f, 0); }
 
-// groupIndexElemNum >= 97 exercises VFProcessGroupIndexLargeVf (four-unfold int64 reduce).
+// group_index element count >= 97 exercises VFProcessGroupIndexLargeVf (four-unfold int64 reduce).
 TEST_F(SituGluGroupKernelTest, group_index_large) { RunKernel(4, 256, false, 97, 1.0f, 0.0f, 1); }
 
 TEST_F(SituGluGroupKernelTest, numeric_activate_left) { RunKernelNumeric(2, 256, false, false, 1); }
@@ -483,6 +471,6 @@ TEST_F(SituGluGroupKernelTest, group_index_tail_257) { RunKernelGroupTail(8, 256
 // groupIndexLoop = 3 with a 33-element tail (double-buffer recycle path, withUbReduce=true).
 TEST_F(SituGluGroupKernelTest, group_index_multichunk_tail) { RunKernelMultiChunkTail(); }
 
-// blockDim (2) < tilingData->coreNum (8): the row split must follow the launched block count.
+// blockDim (2) < host tiling core count (8): the row split must follow the launched block count.
 TEST_F(SituGluGroupKernelTest, group_index_limited_blocks) { RunKernelLimitedBlocks(); }
 } // namespace

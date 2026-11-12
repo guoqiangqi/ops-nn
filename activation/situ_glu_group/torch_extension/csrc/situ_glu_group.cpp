@@ -14,7 +14,7 @@
 namespace cann_ops_nn {
 namespace activation {
 namespace {
-constexpr int64_t kSplitFactor = 2;
+constexpr int64_t SPLIT_FACTOR = 2;
 
 void CheckNpuTensor(const at::Tensor& tensor, const char* name)
 {
@@ -39,10 +39,10 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetSituGluGroupOutputShape(const at::T
     TORCH_CHECK(actualDim >= 0 && actualDim < x.dim(), "dim should be in [", -x.dim(), ", ", x.dim() - 1, "], but got ",
                 dim);
     const int64_t dimSize = x.size(actualDim);
-    TORCH_CHECK(dimSize % kSplitFactor == 0, "x size at dim ", actualDim, " should be even, but got ", dimSize);
+    TORCH_CHECK(dimSize % SPLIT_FACTOR == 0, "x size at dim ", actualDim, " should be even, but got ", dimSize);
 
     auto yShape = op_infer::array_to_small_vector(x.sizes());
-    yShape[actualDim] = dimSize / kSplitFactor;
+    yShape[actualDim] = dimSize / SPLIT_FACTOR;
     return yShape;
 }
 } // namespace

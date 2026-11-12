@@ -22,6 +22,11 @@
 // fp16/bf16/fp32 as a TilingKey axis.
 #define SITU_GLU_GROUP_TPL_SCH_MODE_0 0
 
+// Number of 32B slots reserved for the group_index reduce results: slot 0 is sum(group_index),
+// slot 1 is the negative-element probe. Shared by the Host UB budget and the Kernel buffer pool so
+// the two can never drift apart.
+constexpr int64_t GROUP_INDEX_SUM_SLOT_NUM = 2;
+
 ASCENDC_TPL_ARGS_DECL(SituGluGroup,
                       ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, SITU_GLU_GROUP_TPL_SCH_MODE_0));
 

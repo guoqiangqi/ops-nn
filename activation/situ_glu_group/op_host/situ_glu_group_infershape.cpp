@@ -44,15 +44,17 @@ static ge::graphStatus InferShapeForSituGluGroup(gert::InferShapeContext* contex
         Ops::Base::SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
     }
+    // GetDimNum() returns size_t; convert once so the negative-dim normalization and the range
+    // message never rely on unsigned wraparound.
+    const int64_t xDimNum = static_cast<int64_t>(xShape->GetDimNum());
     auto splitDim = *splitDimPtr;
     if (splitDim < 0) {
-        splitDim += xShape->GetDimNum();
+        splitDim += xDimNum;
     }
-    if (splitDim < 0 || splitDim >= static_cast<int64_t>(xShape->GetDimNum())) {
+    if (splitDim < 0 || splitDim >= xDimNum) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(splitDim),
-                                              "The value of dim must be in the range [-" +
-                                                  std::to_string(xShape->GetDimNum()) + ", " +
-                                                  std::to_string(xShape->GetDimNum() - 1) + "]");
+                                              "The value of dim must be in the range [-" + std::to_string(xDimNum) +
+                                                  ", " + std::to_string(xDimNum - 1) + "]");
         return GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "Start generating yShape");

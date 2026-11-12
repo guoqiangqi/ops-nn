@@ -23,24 +23,16 @@
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(SituGluGroupTilingData)
-TILING_DATA_FIELD_DEF(int64_t, coreNum);
 TILING_DATA_FIELD_DEF(int64_t, bs);
 TILING_DATA_FIELD_DEF(int64_t, d);
 TILING_DATA_FIELD_DEF(int64_t, splitD);
-TILING_DATA_FIELD_DEF(int64_t, rowOfFormerBlock);
-TILING_DATA_FIELD_DEF(int64_t, rowOfTailBlock);
-TILING_DATA_FIELD_DEF(int64_t, rowLoopOfFormerBlock);
-TILING_DATA_FIELD_DEF(int64_t, rowLoopOfTailBlock);
 TILING_DATA_FIELD_DEF(int64_t, rowFactor);
-TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfFormerBlock);
-TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfTailBlock);
 TILING_DATA_FIELD_DEF(int64_t, dLoop);
 TILING_DATA_FIELD_DEF(int64_t, dFactor);
 TILING_DATA_FIELD_DEF(int64_t, tailDFactor);
 TILING_DATA_FIELD_DEF(float, beta);
 TILING_DATA_FIELD_DEF(float, linearBeta);
 TILING_DATA_FIELD_DEF(int64_t, activateLeft);
-TILING_DATA_FIELD_DEF(int64_t, groupIndexElemNum);
 TILING_DATA_FIELD_DEF(int64_t, ubSize);
 TILING_DATA_FIELD_DEF(int64_t, groupIndexLoop);
 TILING_DATA_FIELD_DEF(int64_t, groupIndexFactor);
