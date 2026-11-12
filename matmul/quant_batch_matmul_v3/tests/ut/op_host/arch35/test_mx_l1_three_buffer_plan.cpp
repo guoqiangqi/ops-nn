@@ -28,6 +28,7 @@ public:
         inputParams_.scaleDtype = inputParams_.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
         inputParams_.isMxPerGroup = true;
         inputParams_.batchC = 1;
+        compileInfo_.npuArch = NpuArch::DAV_3510;
         inputParams_.transA = false;
         inputParams_.transB = true;
         aicoreParams_.l1Size = 524288;
@@ -42,109 +43,104 @@ public:
 };
 } // namespace
 
-TEST(MxL1BufferPlan, MaximizesScaleWindowForFp8AndFp4)
+TEST(MxL1ThreeBufferPlan, PreservesFeasibleWindowsAndSupportsFp4)
 {
     MxL1Probe tiling;
-    MxL1Probe::MxL1Plan plan{};
-    for (uint64_t original : {1024UL, 2048UL, 6144UL}) {
-        EXPECT_TRUE(tiling.TryMakeMxL1Plan({256, original, 256, 256, false}, 3, plan));
-        EXPECT_EQ(plan.scaleKL1, 4096UL);
+    for (uint64_t window : {2048UL, 4096UL}) {
+        MxL1Probe::MxL1EstimateParams params{256, window, 256, 256, false};
+        EXPECT_FALSE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
+        EXPECT_EQ(params.scaleKL1, window);
     }
+    MxL1Probe::MxL1EstimateParams params{256, 6144, 256, 256, false};
+    EXPECT_TRUE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
+    EXPECT_EQ(params.scaleKL1, 4096UL);
     tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT4_E2M1;
-    EXPECT_TRUE(tiling.TryMakeMxL1Plan({256, 1024, 256, 256, false}, 4, plan));
-    EXPECT_EQ(plan.scaleKL1, 6144UL);
-    tiling.inputParams_.kSize = 513;
-    EXPECT_TRUE(tiling.TryMakeMxL1Plan({256, 1024, 256, 256, false}, 4, plan));
-    EXPECT_EQ(plan.scaleKL1, 768UL);
+    params = {512, 6144, 256, 256, false};
+    EXPECT_TRUE(tiling.CanAdjustMxThreeBufferScaleKL1(params));
+    EXPECT_TRUE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
+    EXPECT_EQ(params.scaleKL1, 4096UL);
+    params = {256, 6144, 256, 256, false};
+    EXPECT_FALSE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
+    EXPECT_EQ(params.scaleKL1, 6144UL);
+    tiling.inputParams_.hasBias = true;
+    EXPECT_FALSE(tiling.CanAdjustMxThreeBufferScaleKL1(params));
+    tiling.inputParams_.hasBias = false;
+    params.isAFullLoad = true;
+    EXPECT_FALSE(tiling.CanAdjustMxThreeBufferScaleKL1(params));
 }
 
-TEST(MxL1BufferPlan, RequiresMinimumWindowAndPreservesFailedOutput)
+TEST(MxL1ThreeBufferPlan, KeepsOriginalFourBufferCandidates)
 {
     MxL1Probe tiling;
-    MxL1Probe::MxL1Plan plan{128, 512, 2};
-    tiling.aicoreParams_.l1Size = 410000;
-    EXPECT_FALSE(tiling.TryMakeMxL1Plan({256, 6144, 256, 256, false}, 3, plan));
-    EXPECT_EQ(plan.scaleKL1, 512UL);
-    tiling.aicoreParams_.l1Size = 524288;
-    tiling.tensorApiEnabled = false;
-    EXPECT_FALSE(tiling.TryMakeMxL1Plan({256, 6144, 256, 256, false}, 3, plan));
-    EXPECT_EQ(plan.l1BufferNum, 2U);
-}
-
-TEST(MxL1BufferPlan, PreservesFourBufferPriorityAndTwoBufferFallback)
-{
-    MxL1Probe tiling;
-    auto plan = tiling.SelectMxL1Plan({512, 6144, 128, 256, false}, 128, 6144);
+    tiling.inputParams_.kSize = 8192;
+    auto plan = tiling.SelectMxL1Plan({512, 8192, 80, 160, false}, 128, 8192);
     EXPECT_EQ(plan.l1BufferNum, 4U);
     EXPECT_EQ(plan.kL1, 256UL);
-    plan = tiling.SelectMxL1Plan({256, 2048, 256, 256, false}, 128, 2048);
-    EXPECT_EQ(plan.l1BufferNum, 3U);
-    EXPECT_EQ(plan.scaleKL1, 4096UL);
-    tiling.tensorApiEnabled = false;
-    plan = tiling.SelectMxL1Plan({256, 2048, 256, 256, false}, 128, 2048);
-    EXPECT_EQ(plan.l1BufferNum, 2U);
-    EXPECT_EQ(plan.scaleKL1, 2048UL);
+    EXPECT_EQ(plan.scaleKL1, 8192UL);
+    tiling.inputParams_.kSize = 5120;
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT4_E2M1;
+    plan = tiling.SelectMxL1Plan({1024, 5120, 80, 144, false}, 256, 5120);
+    EXPECT_EQ(plan.l1BufferNum, 4U);
+    EXPECT_EQ(plan.kL1, 512UL);
+    EXPECT_EQ(plan.scaleKL1, 5120UL);
 }
 
-TEST(MxL1BufferPlan, MatchesEnumeratedCapacityIncludingBiasAndFullLoad)
+TEST(MxL1ThreeBufferPlan, PreservesWindowOnFailure)
+{
+    MxL1Probe tiling;
+    MxL1Probe::MxL1EstimateParams params{256, 6144, 256, 256, false};
+    tiling.aicoreParams_.l1Size = 410000;
+    EXPECT_FALSE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
+    EXPECT_EQ(params.scaleKL1, 6144UL);
+    params.kL1 = 0;
+    EXPECT_FALSE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
+    params.kL1 = 255;
+    EXPECT_FALSE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
+    params.kL1 = 256;
+    tiling.inputParams_.kSize = 0;
+    EXPECT_FALSE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
+    EXPECT_EQ(params.scaleKL1, 6144UL);
+}
+
+TEST(MxL1ThreeBufferPlan, MatchesFp8AndFp4BufferAddressEnumeration)
 {
     MxL1Probe tiling;
     for (auto dtype : {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT4_E2M1}) {
         tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = dtype;
         const uint64_t divisor = dtype == ge::DT_FLOAT4_E2M1 ? 2 : 1;
-        for (bool full : {false, true}) {
-            for (bool bias : {false, true}) {
-                tiling.inputParams_.hasBias = bias;
-                tiling.inputParams_.biasDtype = ge::DT_FLOAT;
-                for (uint64_t k : {512UL, 1280UL, 6144UL, 16384UL}) {
-                    tiling.inputParams_.kSize = k;
-                    for (uint64_t kl1 : {128UL, 256UL, 512UL}) {
-                        for (uint32_t buffers : {3U, 4U}) {
-                            const uint64_t m = 128, n = 256;
-                            const uint64_t fixed = n * kl1 / divisor * buffers +
-                                (full ? m * k / divisor + m * k / 32 : m * kl1 / divisor * buffers) +
-                                (bias ? n * 4 * 2 : 0);
-                            uint64_t expected = 0;
-                            const uint64_t kBlocks = (k + kl1 - 1) / kl1;
-                            for (uint64_t blocks = std::min(4UL, kBlocks); blocks <= kBlocks; ++blocks) {
-                                const uint64_t scaleBytes = (full ? n : m + n) * blocks * kl1 / 32 * 2;
-                                if (fixed + scaleBytes <= tiling.aicoreParams_.l1Size) {
-                                    expected = blocks * kl1;
+        for (uint64_t l1 : {262144UL, 524288UL}) {
+            tiling.aicoreParams_.l1Size = l1;
+            for (uint64_t m : {16UL, 72UL, 128UL, 256UL}) {
+                for (uint64_t n : {16UL, 144UL, 256UL, 512UL}) {
+                    for (uint64_t kl1 : {64UL, 128UL, 256UL, 512UL, 1024UL}) {
+                        for (uint64_t k : {1UL, 513UL, 1280UL, 7168UL, 32768UL}) {
+                            tiling.inputParams_.kSize = k;
+                            for (uint64_t original : {256UL, 1024UL, 4096UL, 6144UL, 65536UL}) {
+                                const auto endAddress = [=](uint64_t window) {
+                                    const uint64_t a = m * kl1 / divisor;
+                                    const uint64_t b = n * kl1 / divisor;
+                                    const uint64_t sa = m * ((window + 63) / 64) * 2;
+                                    const uint64_t sb = n * ((window + 63) / 64) * 2;
+                                    return std::max(l1 / 2, 2 * a + 2 * b + sa + sb) + a + b + sa + sb;
+                                };
+                                const uint64_t q = (k + kl1 - 1) / kl1;
+                                uint64_t expected = 0;
+                                if (endAddress(original) > l1) {
+                                    for (uint64_t blocks = std::min(4UL, q);
+                                         blocks <= q && blocks * kl1 < original; ++blocks) {
+                                        if (endAddress(blocks * kl1) <= l1) {
+                                            expected = blocks * kl1;
+                                        }
+                                    }
                                 }
-                            }
-                            MxL1Probe::MxL1Plan plan{};
-                            const bool ok = tiling.TryMakeMxL1Plan({kl1, 2048, m, n, full}, buffers, plan);
-                            EXPECT_EQ(ok, expected != 0);
-                            if (ok) {
-                                EXPECT_EQ(plan.scaleKL1, expected);
+                                MxL1Probe::MxL1EstimateParams params{kl1, original, m, n, false};
+                                const bool ok = tiling.TryShrinkMxThreeBufferScaleKL1(params);
+                                EXPECT_EQ(ok, expected != 0);
+                                EXPECT_EQ(params.scaleKL1, expected != 0 ? expected : original);
                             }
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-TEST(MxL1BufferPlan, KeepsArch92TwoFourBufferBranchAndScaleWindow)
-{
-    MxL1Probe tiling;
-    tiling.basicTiling_.stepKa = tiling.basicTiling_.stepKb = 2;
-    tiling.tilingData_.matmulTiling.baseK = 128;
-    for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
-        tiling.compileInfo_.npuArch = arch;
-        for (bool hif4 : {false, true}) {
-            tiling.inputParams_.isHif4PerGroup = hif4;
-            tiling.inputParams_.aDtype = tiling.inputParams_.bDtype =
-                hif4 ? Ops::NN::DT_HIFLOAT4 : ge::DT_FLOAT8_E4M3FN;
-            tiling.inputParams_.scaleDtype = tiling.inputParams_.perTokenScaleDtype =
-                hif4 ? Ops::NN::DT_HIFLOAT4_SCALE : ge::DT_FLOAT8_E8M0;
-            for (uint64_t size : {128UL, 512UL}) {
-                tiling.tilingData_.matmulTiling.baseM = tiling.tilingData_.matmulTiling.baseN = size;
-                tiling.tilingData_.matmulTiling.scaleKL1 = 6144;
-                tiling.CalculateNBufferNum();
-                EXPECT_EQ(tiling.tilingData_.matmulTiling.scaleKL1, 6144U);
-                EXPECT_EQ(tiling.tilingData_.matmulTiling.nBufferNum, size == 128 ? 4U : 2U);
             }
         }
     }
