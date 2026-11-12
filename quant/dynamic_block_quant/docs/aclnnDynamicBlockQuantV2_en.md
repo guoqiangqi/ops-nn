@@ -255,7 +255,7 @@ aclnnStatus aclnnDynamicBlockQuantV2(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="2">161002</td>
-      <td>The data format or data type of the input or output is not within the supported range.</td>
+      <td>An input or output data format or data type is unsupported, or either <code>yOut</code> or <code>scaleOut</code> is non-contiguous.</td>
     </tr>
     <tr>
       <td>The shape of the input or output is not within the supported range.</td>

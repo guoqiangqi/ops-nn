@@ -242,7 +242,7 @@ aclnnStatus aclnnDynamicBlockQuant(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>输入或输出数据格式或数据类型不在支持的范围之内。</td>
+      <td>输入或输出的数据格式或数据类型不受支持，或 <code>yOut</code>、<code>scaleOut</code> 中任一输出为非连续 Tensor。</td>
     </tr>
   </tbody></table>
 
