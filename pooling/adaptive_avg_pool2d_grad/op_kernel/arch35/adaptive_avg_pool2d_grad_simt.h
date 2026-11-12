@@ -581,6 +581,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
              hIn = static_cast<OFFSET_T>(tilingData_->hInDim);
     OFFSET_T wIn = static_cast<OFFSET_T>(tilingData_->wInDim), hOut = static_cast<OFFSET_T>(tilingData_->hOutDim),
              wOut = static_cast<OFFSET_T>(tilingData_->wOutDim);
+    if (n == 0 || c == 0 || hIn == 0 || wIn == 0 || hOut == 0 || wOut == 0) {
+        return;
+    }
     LocalTensor<DIV_T> simtParam = paramBuf_.Get<DIV_T>();
     DIV_T magicC = 0, shiftC = 0, magicInH = 0, shiftInH = 0, magicInW = 0, shiftInW = 0, magicOsizeH = 0,
           shiftOsizeH = 0, magicOsizeW = 0, shiftOsizeW = 0, magicSeg = 0, shiftSeg = 0;

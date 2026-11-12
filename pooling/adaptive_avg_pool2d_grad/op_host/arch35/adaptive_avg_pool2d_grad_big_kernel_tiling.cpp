@@ -69,6 +69,10 @@ void AdaptiveAvgPool2dGradTilingBigKernel::DoBufferCalculate()
 
 bool AdaptiveAvgPool2dGradTilingBigKernel::IsCapable()
 {
+    if (inputData_.gradShapeSize == 0 || inputData_.nX == 0 || inputData_.cX == 0 || inputData_.hX == 0 ||
+        inputData_.wX == 0) {
+        return false;
+    }
     InitializationVars();
     kernelH_ = Ops::Base::CeilDiv(gradOutputH_, gradInputH_);
     kernelW_ = Ops::Base::CeilDiv(gradOutputW_, gradInputW_);

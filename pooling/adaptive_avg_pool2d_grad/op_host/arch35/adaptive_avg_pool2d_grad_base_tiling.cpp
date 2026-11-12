@@ -45,17 +45,20 @@ bool AdaptiveAvgPool2dGradTilingBase::CheckInputShape()
         return false;
     }
     auto originInputShapeSize = static_cast<const int64_t*>(originInputShapePtr->GetData());
+    const gert::StorageShape* outGradShape = context_->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outGradShape);
+    const gert::Shape& outputShape = Ops::NN::OpTiling::EnsureNotScalar(outGradShape->GetStorageShape());
+    if (inputShape.GetShapeSize() == 0 && outputShape.GetShapeSize() == 0) {
+        return true;
+    }
     for (uint32_t i = 0; i < originDim; i++) {
-        if (originInputShapeSize[i] == 0) {
+        if (originInputShapeSize[i] < 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "orig_input_shape",
                                                   std::to_string(originInputShapeSize[i]),
                                                   "The value is invalid for orig_input_shape");
             return false;
         }
     }
-    const gert::StorageShape* outGradShape = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outGradShape);
-    const gert::Shape& outputShape = Ops::NN::OpTiling::EnsureNotScalar(outGradShape->GetStorageShape());
     size_t outDimNum = outputShape.GetDimNum();
 
     if (originDim != gradDimNum) {
