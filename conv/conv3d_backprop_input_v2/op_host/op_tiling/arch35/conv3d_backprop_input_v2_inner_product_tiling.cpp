@@ -189,7 +189,7 @@ constexpr uint32_t LOCAL_W_BASE_N_CAP = 128;
 constexpr uint64_t AIV_AIC_RATIO_1 = 1;
 constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 
-// 代价模型常数（Q-3，4.2 已按实测 back-fit，去掉 TODO）。
+// 代价模型常数（Q-3：已按实测 back-fit 标定，标定依据见 4.2-杠杆验证.md）。
 // 运行时优先由 platformInfo 的 [AICoreSpec]/[AICoreMemoryRates] 推导：
 //   MAC  = cube_m_size * cube_n_size * cube_k_size * P01_MAC_CAL_FACTOR
 //   FIXP = l0_c_to_ub_rate（fixpipe 经 UB 写出）
@@ -217,12 +217,12 @@ constexpr double P01_FIXP_EXPOSURE_MIN_RATIO = 0.10;  // 基线 FIXP 暴露 / �
 constexpr double P01_MTE2_BYTES_RATIO_LIMIT = 1.10;   // 候选 A1+B 字节 / 基线 <= 1.10
 // 绝对增量兜底：小 shape 的 B 重载绝对量很小，比例翻倍可接受；大 shape 增量可达 50MB+。
 constexpr double P01_MTE2_DELTA_BYTES_MAX = 4.0 * 1024.0 * 1024.0;
-// P0-1 总开关：保留开启，但由双门限把关。4.2 实测：FIXP 主导且 B 重载增量大的 101 shape
-// （S2x_d/f，delta 10~20MB）会退化为 0.73~0.75×，必须由 gate2（delta>4MB）拒绝；
-// 只有 B 切片小、FIXP 暴露≥10% 的 shape 才会采纳（见 4.2-杠杆验证.md）。
-constexpr bool P01_L0C_PINGPONG_DEFAULT_ENABLE = true;
+// P0-1 默认关闭（4.2/C1 收口）：目标类 FIXP 主导 shape 实测 0.745×/0.729×、dx_10 族 0.584×，
+// 未找到任何正样例。保留代码、双门限与 UT 可测性；开启时仍受门限约束（FIXP 暴露≥10%
+// 且 A1+B 字节增量≤4MB）。打开方式：本常量置 true。
+constexpr bool P01_L0C_PINGPONG_DEFAULT_ENABLE = false;
 
-// P1-2 / P1-3 与 P0-1 共用同一份代价常数表（Q-3：保守默认值 + TODO 待标定）
+// P1-2 / P1-3 与 P0-1 共用同一份代价常数表（Q-3 已 back-fit，标定依据见 4.2-杠杆验证.md）
 constexpr double P13_TAIL_LAMBDA = 1.0;           // 长尾放大系数 λ，直接对应 max/avg 指标
 constexpr double P13_COST_DEAD_ZONE = 0.99;       // 采纳候选的 1% 死区，沿用 IP 既有约定
 // P1-3c balanceMode 默认关闭（4.1b）：保留 LPT 生成代码与开关，默认走 legacy 轮转。
@@ -1236,7 +1236,22 @@ bool Conv3DDXV2InnerProductTiling::IsRowAlignedMSplitCapable()
     return IsBalancedMBusinessAdmitted();
 }
 
-bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable() { return IsRowAlignedMSplitCapable(); }
+bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
+{
+    // master 既有行对齐 M 切分（P1-3 关闭时的默认路径），与 IsRowAlignedMSplitCapable 解耦。
+    const bool isNormalRowCMode = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK &&
+                                   loadB1Condition_ == TPL_GM_TO_L1) ||
+                                  (tilingRunInfo_.tilingHkWkMode == TILING_HK &&
+                                   loadB1Condition_ == ENABLE_TILING_HK) ||
+                                  (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK &&
+                                   loadB1Condition_ == ENABLE_TILING_HK_WK);
+    if (!IsOneDimSplitInputAdmitted() || runInfo_.dedx_w <= 0 || !IsStrictOneDimShape(runInfo_) ||
+        !IsNcdhwOnly(runInfo_) || !isNormalRowCMode || IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) ||
+        runInfo_.offsetX != 0) {
+        return false;
+    }
+    return IsBalancedMBusinessAdmitted();
+}
 
 bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t usedCoreNum, uint64_t mCnt,
                                                      uint64_t nCnt, uint64_t dinCnt, uint64_t singleCoreM,
@@ -1386,6 +1401,37 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
         coreBegin_[seg++] = static_cast<uint32_t>(totalCnt);
     }
     lptMaxAvgRatio_ = (maxSegSum * static_cast<double>(usedCoreNum)) / totalW;
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplitLegacy(CoreTilingParams& coreParams,
+                                                             const L0TilingParams& l0Params)
+{
+    // P1-3 关闭时的默认路径：与 master 逐语句一致，避免关闭 P1-3 同时丢掉既有行对齐 M 切分
+    // （L1C12 等长尾 shape 会因此改变 baseK）。
+    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_) || !IsBalancedMSplitCapable() ||
+        coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 || l0Params.baseM == 0) {
+        return false;
+    }
+    uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, coreParams.singleCoreCin);
+    uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g);
+    parallelWork *= nCnt;
+
+    MSplitChoice choice = SelectMSplit(static_cast<uint64_t>(runInfo_.dedx_w), l0Params.baseM, tilingRunInfo_.m0,
+                                       parallelWork, static_cast<uint64_t>(coreNum_), coreParams.singleCoreM,
+                                       l0Params.baseM);
+    if (!choice.enabled) {
+        return false;
+    }
+    const uint64_t oldTileM = coreParams.singleCoreM;
+    coreParams.singleCoreM = choice.tileW;
+    OP_LOGW(context_->GetNodeName(),
+            "Enable balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, baseM=%u, "
+            "criticalWork=%ld",
+            groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-group-one",
+            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM), static_cast<int64_t>(choice.tileW),
+            static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(parallelWork), l0Params.baseM,
+            static_cast<int64_t>(choice.criticalWork));
     return true;
 }
 
@@ -2028,9 +2074,12 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         }
     }
 
-    // P1-3 row-split / balanceMode 默认关闭；开关保留，UT 可直接调用 ApplyBalancedMSplit 验证。
+    // P1-3 关闭时走 master 既有的行对齐 M 切分（ApplyBalancedMSplitLegacy），不能直接跳过；
+    // 打开 P1-3 时走新的 row-split/balance 路径（UT 可直接调用两者验证）。
     if (P13_ROW_SPLIT_DEFAULT_ENABLE || P13_BALANCE_MODE_DEFAULT_ENABLE) {
         ApplyBalancedMSplit(coreParams, l1Params, l0Params);
+    } else {
+        ApplyBalancedMSplitLegacy(coreParams, l0Params);
     }
     SetTilingData(coreParams, l1Params, l0Params);
     // 切w与当前tiling结果对比
