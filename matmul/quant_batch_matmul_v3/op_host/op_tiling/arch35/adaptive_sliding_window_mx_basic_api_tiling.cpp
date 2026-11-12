@@ -281,8 +281,7 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
 
 // Native FP8, FP32 accumulation. No case-shape whitelist; capacities come from platform info.
 AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL0TilePlan(
-    uint64_t baseM, uint64_t baseN, uint64_t kL1,
-    uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
+    uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
     bool transA, bool transB)
 {
     constexpr uint64_t MAX_TILE_DIM = std::numeric_limits<uint16_t>::max();
@@ -301,31 +300,33 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         }
         const uint64_t m = baseM / split[0];
         const uint64_t n = baseN / split[1];
-        if (m % mAlign != 0 || n % nAlign != 0 || m * n * sizeof(float) > l0cBytes / 2) {
+        if (m % mAlign != 0 || n % nAlign != 0 ||
+            m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
             continue;
         }
-        uint64_t k = std::min({l0aBytes / (2 * m), l0bBytes / (2 * n), std::max(MX_K_ALIGN, kL1 / 2)});
+        uint64_t k = std::min({l0aBytes / (qmmv3_tiling_const::DOUBLE_BUFFER_NUM * m),
+                               l0bBytes / (qmmv3_tiling_const::DOUBLE_BUFFER_NUM * n),
+                               std::max(MX_K_ALIGN, kL1 / qmmv3_tiling_const::NUM_HALF)});
         k = k / MX_K_ALIGN * MX_K_ALIGN;
         while (k != 0 && kL1 % k != 0) {
             k -= MX_K_ALIGN;
         }
         // Avoid excessively small compute K; this is a performance threshold.
-        if (k && k <= MAX_TILE_DIM && k >= std::min(kL1, MIN_K_WINDOW) / 2) {
+        if (k != 0 && k <= MAX_TILE_DIM && k >= std::min(kL1, MIN_K_WINDOW) / qmmv3_tiling_const::NUM_HALF) {
             return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
         }
     }
     return {};
 }
 
-// Only shrink a window that does not fit, using the same dtype-aware accounting as buffer selection.
+// Caller has checked three-buffer eligibility and that the original window exceeds L1 capacity.
 bool AdaptiveSlidingWindowMXBasicAPITiling::TryShrinkMxThreeBufferScaleKL1(MxL1EstimateParams& params) const
 {
     // Keep enough kL1 blocks per scale window to avoid frequent scale reloads.
     constexpr uint64_t MIN_SCALE_KL1_BLOCKS = 4;
     const uint64_t kL1 = params.kL1;
     if (inputParams_.kSize == 0 || kL1 == 0 || kL1 % MX_K_ALIGN != 0 || params.scaleKL1 == 0 ||
-        params.scaleKL1 > std::numeric_limits<uint32_t>::max() ||
-        CalcUsedL1Size(params, qmmv3_tiling_const::L1_THREE_BUFFER) <= aicoreParams_.l1Size) {
+        params.scaleKL1 > std::numeric_limits<uint32_t>::max()) {
         return false;
     }
     const uint64_t kBlocks = ops::CeilDiv(inputParams_.kSize, kL1);
@@ -440,9 +441,7 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     const auto tryThreeBuffer = [this](const MxL1EstimateParams& params, MxL1Plan& plan) {
         MxL1EstimateParams candidate = params;
         if (!CanFitL1BufferNum(candidate, qmmv3_tiling_const::L1_THREE_BUFFER)) {
-            if (!CanAdjustMxThreeBufferScaleKL1(candidate) ||
-                !TryShrinkMxThreeBufferScaleKL1(candidate) ||
-                !CanFitL1BufferNum(candidate, qmmv3_tiling_const::L1_THREE_BUFFER)) {
+            if (!CanShrinkMxThreeBufferScaleKL1(candidate) || !TryShrinkMxThreeBufferScaleKL1(candidate)) {
                 return false;
             }
         }
@@ -500,7 +499,7 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxFullKLoadSize(uint64_t out
     return GetSizeWithDataType(outerSize * kAligned, dataDtype) + GetSizeWithDataType(outerSize * scaleK, scaleDtype);
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::CanAdjustMxThreeBufferScaleKL1(
+bool AdaptiveSlidingWindowMXBasicAPITiling::CanShrinkMxThreeBufferScaleKL1(
     const MxL1EstimateParams& params) const
 {
     return IsWithoutBatchTilingData() && !params.isAFullLoad && !inputParams_.hasBias &&
@@ -787,7 +786,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
         inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 &&
         (inputParams_.cDtype == ge::DT_BF16 || inputParams_.cDtype == ge::DT_FLOAT16 ||
          inputParams_.cDtype == ge::DT_FLOAT)) {
-        const auto plan = SelectMxL0TilePlan(withoutBatchTilingData_.baseM, withoutBatchTilingData_.baseN,
+        const auto plan = SelectMxL0TilePlan(
+            withoutBatchTilingData_.baseM, withoutBatchTilingData_.baseN,
             withoutBatchTilingData_.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize, aicoreParams_.l0cSize,
             inputParams_.transA, inputParams_.transB);
         withoutBatchTilingData_.mL0 = plan.mL0;
@@ -795,7 +795,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
         if (plan.mL0 != 0) {
             // The existing baseK carries the compute K; keep kAL1/kBL1 unchanged.
             withoutBatchTilingData_.baseK = plan.baseK;
-            withoutBatchTilingData_.dbL0C = 2;
+            withoutBatchTilingData_.dbL0C = qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
         }
     }
 }

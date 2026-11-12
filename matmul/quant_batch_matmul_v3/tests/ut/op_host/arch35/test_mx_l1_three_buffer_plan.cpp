@@ -48,25 +48,39 @@ TEST(MxL1ThreeBufferPlan, PreservesFeasibleWindowsAndSupportsFp4)
     MxL1Probe tiling;
     for (uint64_t window : {2048UL, 4096UL}) {
         MxL1Probe::MxL1EstimateParams params{256, window, 256, 256, false};
-        EXPECT_FALSE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
-        EXPECT_EQ(params.scaleKL1, window);
+        const auto plan = tiling.SelectMxL1Plan(params, 128, window);
+        EXPECT_EQ(plan.l1BufferNum, 3U);
+        EXPECT_EQ(plan.scaleKL1, window);
     }
     MxL1Probe::MxL1EstimateParams params{256, 6144, 256, 256, false};
     EXPECT_TRUE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
     EXPECT_EQ(params.scaleKL1, 4096UL);
     tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT4_E2M1;
     params = {512, 6144, 256, 256, false};
-    EXPECT_TRUE(tiling.CanAdjustMxThreeBufferScaleKL1(params));
+    EXPECT_TRUE(tiling.CanShrinkMxThreeBufferScaleKL1(params));
     EXPECT_TRUE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
     EXPECT_EQ(params.scaleKL1, 4096UL);
     params = {256, 6144, 256, 256, false};
-    EXPECT_FALSE(tiling.TryShrinkMxThreeBufferScaleKL1(params));
-    EXPECT_EQ(params.scaleKL1, 6144UL);
+    const auto plan = tiling.SelectMxL1Plan(params, 128, params.scaleKL1);
+    EXPECT_EQ(plan.l1BufferNum, 4U);
+    EXPECT_EQ(plan.scaleKL1, 6144UL);
     tiling.inputParams_.hasBias = true;
-    EXPECT_FALSE(tiling.CanAdjustMxThreeBufferScaleKL1(params));
+    EXPECT_FALSE(tiling.CanShrinkMxThreeBufferScaleKL1(params));
     tiling.inputParams_.hasBias = false;
     params.isAFullLoad = true;
-    EXPECT_FALSE(tiling.CanAdjustMxThreeBufferScaleKL1(params));
+    EXPECT_FALSE(tiling.CanShrinkMxThreeBufferScaleKL1(params));
+}
+
+TEST(MxL1ThreeBufferPlan, PreservesTensorApiEligibility)
+{
+    MxL1Probe tiling;
+    const MxL1Probe::MxL1EstimateParams params{256, 6144, 256, 256, false};
+    tiling.tensorApiEnabled = false;
+    EXPECT_FALSE(tiling.CanShrinkMxThreeBufferScaleKL1(params));
+    EXPECT_FALSE(tiling.CanFitL1BufferNum(params, 3));
+    const auto plan = tiling.SelectMxL1Plan(params, 128, params.scaleKL1);
+    EXPECT_EQ(plan.l1BufferNum, 2U);
+    EXPECT_EQ(plan.scaleKL1, params.scaleKL1);
 }
 
 TEST(MxL1ThreeBufferPlan, KeepsOriginalFourBufferCandidates)
@@ -112,28 +126,29 @@ TEST(MxL1ThreeBufferPlan, MatchesFp8AndFp4BufferAddressEnumeration)
             tiling.aicoreParams_.l1Size = l1;
             for (uint64_t m : {16UL, 72UL, 128UL, 256UL}) {
                 for (uint64_t n : {16UL, 144UL, 256UL, 512UL}) {
-                    for (uint64_t kl1 : {64UL, 128UL, 256UL, 512UL, 1024UL}) {
+                    for (uint64_t kL1 : {64UL, 128UL, 256UL, 512UL, 1024UL}) {
                         for (uint64_t k : {1UL, 513UL, 1280UL, 7168UL, 32768UL}) {
                             tiling.inputParams_.kSize = k;
                             for (uint64_t original : {256UL, 1024UL, 4096UL, 6144UL, 65536UL}) {
                                 const auto endAddress = [=](uint64_t window) {
-                                    const uint64_t a = m * kl1 / divisor;
-                                    const uint64_t b = n * kl1 / divisor;
+                                    const uint64_t a = m * kL1 / divisor;
+                                    const uint64_t b = n * kL1 / divisor;
                                     const uint64_t sa = m * ((window + 63) / 64) * 2;
                                     const uint64_t sb = n * ((window + 63) / 64) * 2;
                                     return std::max(l1 / 2, 2 * a + 2 * b + sa + sb) + a + b + sa + sb;
                                 };
-                                const uint64_t q = (k + kl1 - 1) / kl1;
+                                if (endAddress(original) <= l1) {
+                                    continue; // The caller keeps fitting windows without invoking the shrink helper.
+                                }
+                                const uint64_t q = (k + kL1 - 1) / kL1;
                                 uint64_t expected = 0;
-                                if (endAddress(original) > l1) {
-                                    for (uint64_t blocks = std::min(4UL, q);
-                                         blocks <= q && blocks * kl1 < original; ++blocks) {
-                                        if (endAddress(blocks * kl1) <= l1) {
-                                            expected = blocks * kl1;
-                                        }
+                                for (uint64_t blocks = std::min(4UL, q);
+                                     blocks <= q && blocks * kL1 < original; ++blocks) {
+                                    if (endAddress(blocks * kL1) <= l1) {
+                                        expected = blocks * kL1;
                                     }
                                 }
-                                MxL1Probe::MxL1EstimateParams params{kl1, original, m, n, false};
+                                MxL1Probe::MxL1EstimateParams params{kL1, original, m, n, false};
                                 const bool ok = tiling.TryShrinkMxThreeBufferScaleKL1(params);
                                 EXPECT_EQ(ok, expected != 0);
                                 EXPECT_EQ(params.scaleKL1, expected != 0 ? expected : original);

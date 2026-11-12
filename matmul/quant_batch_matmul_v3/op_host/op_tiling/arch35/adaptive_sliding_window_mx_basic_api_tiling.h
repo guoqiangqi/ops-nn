@@ -55,9 +55,9 @@ private:
         uint32_t baseK = 0;
     };
 
-    static MxL0TilePlan SelectMxL0TilePlan(uint64_t baseM, uint64_t baseN, uint64_t kL1,
-                                         uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
-                                         bool transA, bool transB);
+    static MxL0TilePlan SelectMxL0TilePlan(
+        uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
+        bool transA, bool transB);
     bool TryShrinkMxThreeBufferScaleKL1(MxL1EstimateParams& params) const;
 
     void CalculateNBufferNum();
@@ -70,7 +70,7 @@ private:
     uint64_t GetHalfKFallbackScaleKL1(uint64_t scaleKL1, uint64_t kL1) const;
     uint64_t GetFullCoverScaleKL1IfPossible(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     bool CanReduceStepKToTwo(uint64_t stepKTwoKL1) const;
-    bool CanAdjustMxThreeBufferScaleKL1(const MxL1EstimateParams& params) const;
+    bool CanShrinkMxThreeBufferScaleKL1(const MxL1EstimateParams& params) const;
     bool CanFitL1BufferNum(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     uint64_t CalcUsedL1Size(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     uint64_t CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype, ge::DataType scaleDtype) const;
