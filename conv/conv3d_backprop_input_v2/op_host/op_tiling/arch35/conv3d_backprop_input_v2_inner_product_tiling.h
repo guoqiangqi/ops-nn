@@ -168,7 +168,15 @@ protected:
         uint8_t candId = 0;
         double cost = 0.0;
     };
+    // 基本块代价分解（P0-1 采纳门限使用）：total 与 EstBlockCost 完全一致，exposure 为 FIXP 暴露
+    // 部分，mte2Bytes 为一个核在 N 方向并行任务上搬运的 A1+B 字节总量。
+    struct BlockCostParts {
+        double total = 0.0;
+        double exposure = 0.0;
+        double mte2Bytes = 0.0;
+    };
     double EstBlockCost(uint32_t baseM, uint32_t baseN, uint32_t baseK) const;
+    BlockCostParts EstBlockCostParts(uint32_t baseM, uint32_t baseN, uint32_t baseK) const;
     bool TrySelectBaseBlockForPingPong(const L0TilingParams& refL0Params, L0TilingParams& l0Params);
     bool RecomputeCl0AfterCoreInfo(L0TilingParams& l0Params);
     ge::graphStatus RunL0CorePipeline(L0TilingParams& l0Params, L1TilingParams& l1Params,
