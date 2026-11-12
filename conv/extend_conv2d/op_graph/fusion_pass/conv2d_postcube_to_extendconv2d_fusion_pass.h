@@ -58,6 +58,8 @@ constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_0_INDEX = 2;
 constexpr int32_t POST_CUBE_INPUT_RELU_WEIGHT_0_INDEX = 3;
 constexpr int32_t OUTPUT_1_INDEX = 1;
 constexpr size_t DUAL_OUTPUTNUM = 2;
+constexpr size_t DN2NZ_UNSUPPORT_PASS_NODE_NUM = 2;
+constexpr size_t RELU_NODE_INDEX_IN_PASS = 1;
 
 const std::vector<ge::AscendString> SUPPORTED_NODE_TYPES = {"Conv2D",      "AscendDequant", "AscendRequant",
                                                             "AscendQuant", "Relu",          "LeakyRelu"};
@@ -91,6 +93,7 @@ private:
     bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode* extendConv2D, const int32_t getIndex,
                              const int32_t updateIndex, const ge::AscendString& name) const;
 
+    int64_t DeriveGroups(const int64_t defaultGroups) const;
     bool AdjustLayout(const ge::GraphPtr& graph, ge::GNode& fusedNode);
     bool InsertA16W8WeightRearrange(const ge::GraphPtr& graph, ge::GNode& extendConv2DNode);
     bool InsertWeightReFormatOp(const ge::GraphPtr& graph, ge::GNode& extendConv2DNode, int64_t groups);
