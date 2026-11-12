@@ -519,17 +519,11 @@ protected:
     {
         uint64_t blockIdx = GetAicBlockIdx();
         // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮；balanceMode 下任务量已由 coreBegin 定死。
-        // R-1：是否认 reserved[2] 必须与 balanceMode kernel 开关一致——开关关闭时即使 host 写了
-        // reserved[2]=1 也走 legacy 轮转，拖尾仍按 tailCnt 处理，避免「跳过拖尾但不走 coreBegin」。
-#if CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
+        // R-1：与 host 的 balanceMode 默认开关保持一致——host 在 kernel 关闭时强制 reserved[2]=0，
+        // 因此这里的 reserved[2] 判断不会出现「跳过拖尾但不走 coreBegin」的不一致。
         if (this->tiling_->reserved[2] != 1 && blockIdx < this->tailCnt_) {
             ++this->calRound_;
         }
-#else
-        if (blockIdx < this->tailCnt_) {
-            ++this->calRound_;
-        }
-#endif
 
         uint64_t blockNum = this->usedCoreNum_;
         CalBasicBlockCore(blockIdx, blockNum);
