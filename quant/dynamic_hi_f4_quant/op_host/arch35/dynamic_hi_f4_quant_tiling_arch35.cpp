@@ -50,9 +50,9 @@ constexpr size_t MAX_DIM_NUM = 7;
 
 constexpr int64_t RESERVED_UB_SIZE = 4096;
 
-constexpr int64_t HIFP4_ONE_GROUP_INPUT_BYTES = 64 * 2;    // only fp16 bf16 now
-constexpr int64_t HIFP4_ONE_GROUP_OUTPUT_BYTES = 32;       // fp4: 64 * 0.5
-constexpr int64_t HIFP4_ONE_GROUP_OUTPUT_SCALE_BYTES = 4;  // scale is fp32
+constexpr int64_t HIFP4_ONE_GROUP_INPUT_BYTES = 64 * 2;   // only fp16 bf16 now
+constexpr int64_t HIFP4_ONE_GROUP_OUTPUT_BYTES = 32;      // fp4: 64 * 0.5
+constexpr int64_t HIFP4_ONE_GROUP_OUTPUT_SCALE_BYTES = 4; // scale is fp32
 // CCE 移植后 -1 轴中间结果记账(每 group 92B):
 // maxper8 16B + max64Raw 2B + E8 2B + EaRec 2B + e1p8 4B + e1p16 2B + tmpScale 64B
 constexpr int64_t HIFP4_ONE_GROUP_CCE_MID_UB_RES_BYTES = 92;
@@ -61,13 +61,13 @@ constexpr int64_t HIFP4_ONE_GROUP_CCE_MID_UB_RES_BYTES = 92;
 constexpr int64_t HIFP4_NEG1_INPUT_QUE_DEPTH = 4;
 constexpr int64_t HIFP4_NEG1_OUT_QUE_DEPTH = 2;
 constexpr int64_t HIFP4_NEG1_SCALE_QUE_DEPTH = 8;
-constexpr int64_t HIFP4_ONE_GROUP_CCE_UB_BYTES =
-    HIFP4_NEG1_INPUT_QUE_DEPTH * HIFP4_ONE_GROUP_INPUT_BYTES +
-    HIFP4_NEG1_OUT_QUE_DEPTH * HIFP4_ONE_GROUP_OUTPUT_BYTES +
-    HIFP4_NEG1_SCALE_QUE_DEPTH * HIFP4_ONE_GROUP_OUTPUT_SCALE_BYTES +
-    HIFP4_ONE_GROUP_CCE_MID_UB_RES_BYTES;  // 每 64 个输入元素在全部 UB 缓冲中占用的字节数, 共 700B
-constexpr int64_t HIFP4_CCE_MAX_TILE_GROUP_NUM = 512;  // tile 上限, 对齐 cce 128x256 整块
-constexpr int64_t HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM = 256;  // tile 粒度按 256 group 对齐
+constexpr int64_t HIFP4_ONE_GROUP_CCE_UB_BYTES = HIFP4_NEG1_INPUT_QUE_DEPTH * HIFP4_ONE_GROUP_INPUT_BYTES +
+                                                 HIFP4_NEG1_OUT_QUE_DEPTH * HIFP4_ONE_GROUP_OUTPUT_BYTES +
+                                                 HIFP4_NEG1_SCALE_QUE_DEPTH * HIFP4_ONE_GROUP_OUTPUT_SCALE_BYTES +
+                                                 HIFP4_ONE_GROUP_CCE_MID_UB_RES_BYTES; // 每 64 个输入元素在全部 UB
+                                                                                       // 缓冲中占用的字节数, 共 700B
+constexpr int64_t HIFP4_CCE_MAX_TILE_GROUP_NUM = 512;             // tile 上限, 对齐 cce 128x256 整块
+constexpr int64_t HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM = 256; // tile 粒度按 256 group 对齐
 
 // -2 轴基本块 [64 行 × 128 列 × 2B] 的精确 UB 占用(kernel 侧 Init 记账与此一一对应):
 // x 32768(DB) + y 8192(DB, fp4 两元素一字节装箱 0.5B/元素) + scale 前/后槽各 512(DB)
@@ -83,7 +83,7 @@ const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_HIFLOAT4};
 const std::set<ge::DataType> OUTPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT, Ops::NN::DT_HIFLOAT4_SCALE};
 
 template <typename T>
-std::string Shape2String(const T &shape)
+std::string Shape2String(const T& shape)
 {
     std::ostringstream oss;
     oss << "[";
@@ -99,10 +99,10 @@ std::string Shape2String(const T &shape)
 
 ge::graphStatus DynamicHiF4QuantTiling::GetAttr()
 {
-    auto *attrs = context_->GetAttrs();
+    auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
-    auto *attrAxis = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
+    auto* attrAxis = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrAxis);
     tilingParams.axis = static_cast<int64_t>(*attrAxis);
     OP_LOGD(context_->GetNodeName(), "The attr axis is %ld", tilingParams.axis);
@@ -111,17 +111,16 @@ ge::graphStatus DynamicHiF4QuantTiling::GetAttr()
     auto xShape = xShapePtr->GetStorageShape();
     tilingParams.axis = tilingParams.axis < 0 ? tilingParams.axis : tilingParams.axis - xShape.GetDimNum();
     OP_CHECK_IF(tilingParams.axis != -1 && tilingParams.axis != -2,
-        OP_LOGE(context_->GetNodeName(), "The axis should be -1/-2, please check."),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "The axis should be -1/-2, please check."), return ge::GRAPH_FAILED);
 
-    auto *attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
+    auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     int64_t scaleAlg = 0;
     if (attrScaleAlg != nullptr) {
         scaleAlg = *attrScaleAlg;
     }
     OP_CHECK_IF((scaleAlg != 0 && scaleAlg != 1),
-        OP_LOGE(context_->GetNodeName(), "invalid scale_alg:%ld; scale_alg should be 0 or 1", scaleAlg),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "invalid scale_alg:%ld; scale_alg should be 0 or 1", scaleAlg),
+                return ge::GRAPH_FAILED);
     tilingParams.scaleAlg = scaleAlg;
     OP_LOGD(context_->GetNodeName(), "The attr scale_alg is %ld", scaleAlg);
     return ge::GRAPH_SUCCESS;
@@ -133,28 +132,28 @@ ge::graphStatus DynamicHiF4QuantTiling::CheckDtype() const
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
     auto xDtype = inputXPtr->GetDataType();
     OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
-        OP_LOGE(context_->GetNodeName(),
-            "Input x's data type only support FLOAT16 and BFLOAT16 currently, but x is [%s], please check.",
-            Ops::Base::ToString(xDtype).c_str()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(),
+                        "Input x's data type only support FLOAT16 and BFLOAT16 currently, but x is [%s], please check.",
+                        Ops::Base::ToString(xDtype).c_str()),
+                return ge::GRAPH_FAILED);
 
     auto outputYPtr = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_SET.count(yDtype) == 0,
-        OP_LOGE(context_->GetNodeName(),
-            "Output y's data type only support HIFLOAT4, but y is [%s], please check.",
-            Ops::Base::ToString(yDtype).c_str()),
+    OP_CHECK_IF(
+        Y_SUPPORT_DTYPE_SET.count(yDtype) == 0,
+        OP_LOGE(context_->GetNodeName(), "Output y's data type only support HIFLOAT4, but y is [%s], please check.",
+                Ops::Base::ToString(yDtype).c_str()),
         return ge::GRAPH_FAILED);
 
     auto outputScalePtr = context_->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputScalePtr);
     auto scaleDtype = outputScalePtr->GetDataType();
     OP_CHECK_IF(OUTPUT_SUPPORT_DTYPE_SET.count(scaleDtype) == 0,
-        OP_LOGE(context_->GetNodeName(),
-            "Output scale's data type only support FLOAT32 currently, but scale is [%s], please check.",
-            Ops::Base::ToString(scaleDtype).c_str()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(),
+                        "Output scale's data type only support FLOAT32 currently, but scale is [%s], please check.",
+                        Ops::Base::ToString(scaleDtype).c_str()),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -165,10 +164,10 @@ ge::graphStatus DynamicHiF4QuantTiling::CheckShape() const
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
 
-    OP_CHECK_IF(xShape.GetDimNum() < 2 || xShape.GetDimNum() > MAX_DIM_NUM,
-        OP_LOGE(context_->GetNodeName(),
-            "The shape is invalid, Input x rank[%zu] should be in [2, 7], please check.",
-            static_cast<int64_t>(xShape.GetDimNum())),
+    OP_CHECK_IF(
+        xShape.GetDimNum() < 2 || xShape.GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE(context_->GetNodeName(), "The shape is invalid, Input x rank[%zu] should be in [2, 7], please check.",
+                static_cast<int64_t>(xShape.GetDimNum())),
         return ge::GRAPH_FAILED);
 
     auto outputYPtr = context_->GetOutputDesc(0);
@@ -176,20 +175,19 @@ ge::graphStatus DynamicHiF4QuantTiling::CheckShape() const
     auto yDtype = outputYPtr->GetDataType();
 
     OP_CHECK_IF(xShape.GetDim(xShape.GetDimNum() - 1) % DIGIT_TWO != 0 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype) != 0,
-        OP_LOGE(context_->GetNodeName(),
-            "When output y's data type is HIFLOAT4, the last axis must be a multiple of 64, please check."),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(),
+                        "When output y's data type is HIFLOAT4, the last axis must be a multiple of 64, please check."),
+                return ge::GRAPH_FAILED);
 
     auto yShapePtr = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
 
     OP_CHECK_IF(xShape != yShape,
-        OP_LOGE(context_->GetNodeName(),
-            "The shape of output y[%s] must be same with shape of input x[%s], please check.",
-            Shape2String(yShape).c_str(),
-            Shape2String(xShape).c_str()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(),
+                        "The shape of output y[%s] must be same with shape of input x[%s], please check.",
+                        Shape2String(yShape).c_str(), Shape2String(xShape).c_str()),
+                return ge::GRAPH_FAILED);
 
     auto ScaleShapePtr = context_->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, ScaleShapePtr);
@@ -199,40 +197,40 @@ ge::graphStatus DynamicHiF4QuantTiling::CheckShape() const
     int64_t lastDim = xShape.GetDim(xShape.GetDimNum() - 1);
     int64_t nonLastDim = xShape.GetDim(xShape.GetDimNum() - 2);
     if (tilingParams.axis == -1) {
-        newScaleShape.SetDim(
-            xShape.GetDimNum() - 1, Ops::Base::CeilDiv(xShape.GetDim(xShape.GetDimNum() - 1), DIGIT_64));
+        newScaleShape.SetDim(xShape.GetDimNum() - 1,
+                             Ops::Base::CeilDiv(xShape.GetDim(xShape.GetDimNum() - 1), DIGIT_64));
         newScaleShape.AppendDim(DIGIT_ONE);
         OP_CHECK_IF(newScaleShape != ScaleShape,
-            OP_LOGE(context_->GetNodeName(),
-                "The shape of output scale [%s] is incorrect, correct shape is [%s], please check.",
-                Shape2String(ScaleShape).c_str(),
-                Shape2String(newScaleShape).c_str()),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE(context_->GetNodeName(),
+                            "The shape of output scale [%s] is incorrect, correct shape is [%s], please check.",
+                            Shape2String(ScaleShape).c_str(), Shape2String(newScaleShape).c_str()),
+                    return ge::GRAPH_FAILED);
 
-        OP_CHECK_IF(lastDim % DIGIT_64 != 0,
+        OP_CHECK_IF(
+            lastDim % DIGIT_64 != 0,
             OP_LOGE(context_->GetNodeName(),
-                "When the quantization axis is the last axis, the size of the last axis must be a multiple of 64."
-                "The current last axis size is [%lld] please check.",
-                lastDim),
+                    "When the quantization axis is the last axis, the size of the last axis must be a multiple of 64."
+                    "The current last axis size is [%lld] please check.",
+                    lastDim),
             return ge::GRAPH_FAILED);
     } else if (tilingParams.axis == SECOND_LAST) {
-        newScaleShape.SetDim(
-            xShape.GetDimNum() - DIGIT_TWO, Ops::Base::CeilDiv(xShape.GetDim(xShape.GetDimNum() - DIGIT_TWO), DIGIT_64));
+        newScaleShape.SetDim(xShape.GetDimNum() - DIGIT_TWO,
+                             Ops::Base::CeilDiv(xShape.GetDim(xShape.GetDimNum() - DIGIT_TWO), DIGIT_64));
         newScaleShape.AppendDim(DIGIT_ONE);
         OP_CHECK_IF(newScaleShape != ScaleShape,
-            OP_LOGE(context_->GetNodeName(),
-                "The shape of output scale [%s] is incorrect, correct shape is [%s], please check.",
-                Shape2String(ScaleShape).c_str(),
-                Shape2String(newScaleShape).c_str()),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE(context_->GetNodeName(),
+                            "The shape of output scale [%s] is incorrect, correct shape is [%s], please check.",
+                            Shape2String(ScaleShape).c_str(), Shape2String(newScaleShape).c_str()),
+                    return ge::GRAPH_FAILED);
 
-        OP_CHECK_IF(lastDim % DIGIT_64 != 0 || nonLastDim % DIGIT_64 != 0,
-            OP_LOGE(context_->GetNodeName(),
+        OP_CHECK_IF(
+            lastDim % DIGIT_64 != 0 || nonLastDim % DIGIT_64 != 0,
+            OP_LOGE(
+                context_->GetNodeName(),
                 "When the quantization axis is axis -2, the sizes of both axis -2 and the last axis must be multiples "
                 "of 64."
                 "The current axis -1 is [%lld] and axis -2 is [%lld], please check.",
-                lastDim,
-                nonLastDim),
+                lastDim, nonLastDim),
             return ge::GRAPH_FAILED);
     } else {
         return ge::GRAPH_FAILED;
@@ -248,15 +246,13 @@ ge::graphStatus DynamicHiF4QuantTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((tilingParams.totalCoreNum <= 0),
-        OP_LOGE(context_->GetNodeName(), "Failed to core num."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((tilingParams.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to core num."),
+                return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParams.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((tilingParams.ubSize <= 0),
-        OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((tilingParams.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
+                return ge::GRAPH_FAILED);
     tilingParams.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
@@ -285,10 +281,9 @@ ge::graphStatus DynamicHiF4QuantTiling::MergeAxis()
 void DynamicHiF4QuantTiling::SplitCore(int64_t blockSize)
 {
     const int64_t blockBudget = std::min(tilingParams.ubSize / HIFP4_NEG2_BASIC_BLOCK_UB_BYTES,
-        HIFP4_NEG2_MAX_BLOCKS_PER_TILE);
-    tilingParams.blockW = std::min(std::min(Ops::Base::CeilDiv(tilingParams.dimNeg1, DIGIT_128) * DIGIT_128,
-        DIGIT_512),
-        blockBudget * DIGIT_128);
+                                         HIFP4_NEG2_MAX_BLOCKS_PER_TILE);
+    tilingParams.blockW = std::min(std::min(Ops::Base::CeilDiv(tilingParams.dimNeg1, DIGIT_128) * DIGIT_128, DIGIT_512),
+                                   blockBudget * DIGIT_128);
     tilingParams.groupPerUb = std::max(blockBudget / (tilingParams.blockW / DIGIT_128), DIGIT_ONE);
     tilingParams.splitBlockH = blockSize * tilingParams.groupPerUb;
     tilingParams.dimNeg2SplitBlockNum = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.splitBlockH);
@@ -302,29 +297,29 @@ ge::graphStatus DynamicHiF4QuantTiling::SetTilingParamsNeg2()
 
     MergeAxis();
 
-    OP_CHECK_IF(tilingParams.ubSize < HIFP4_NEG2_BASIC_BLOCK_UB_BYTES,
+    OP_CHECK_IF(
+        tilingParams.ubSize < HIFP4_NEG2_BASIC_BLOCK_UB_BYTES,
         OP_LOGE(context_->GetNodeName(),
-            "Ub size %ld is too small for hif4 quant axis -2, at least %ld bytes are required, please check.",
-            tilingParams.ubSize,
-            HIFP4_NEG2_BASIC_BLOCK_UB_BYTES),
+                "Ub size %ld is too small for hif4 quant axis -2, at least %ld bytes are required, please check.",
+                tilingParams.ubSize, HIFP4_NEG2_BASIC_BLOCK_UB_BYTES),
         return ge::GRAPH_FAILED);
 
     tilingParams.blockSize = BLOCK_SIZE;
     SplitCore(tilingParams.blockSize);
-    tilingParams.dimNeg2Tail = tilingParams.dimNeg2 % tilingParams.splitBlockH == 0
-                                   ? tilingParams.splitBlockH
-                                   : tilingParams.dimNeg2 % tilingParams.splitBlockH;
-    tilingParams.dimNeg1Tail = tilingParams.dimNeg1 % tilingParams.blockW == 0
-                                   ? tilingParams.blockW
-                                   : tilingParams.dimNeg1 % tilingParams.blockW;
+    tilingParams.dimNeg2Tail = tilingParams.dimNeg2 % tilingParams.splitBlockH == 0 ?
+                                   tilingParams.splitBlockH :
+                                   tilingParams.dimNeg2 % tilingParams.splitBlockH;
+    tilingParams.dimNeg1Tail = tilingParams.dimNeg1 % tilingParams.blockW == 0 ?
+                                   tilingParams.blockW :
+                                   tilingParams.dimNeg1 % tilingParams.blockW;
 
-    tilingParams.dimNeg1IsPad = tilingParams.dimNeg1 % tilingParams.blockSize == 0 ? 0 : 1;  // 0
-    tilingParams.dimNeg1IsOdd = Ops::Base::CeilDiv(tilingParams.dimNeg1, tilingParams.blockSize) % DIGIT_TWO == 0
-                                    ? 0
-                                    : 1;  // 尾轴scale奇数列补0 0
-    tilingParams.dimNeg2IsOdd = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.blockSize) % DIGIT_TWO == 0
-                                    ? 0
-                                    : 1;  // 非尾轴scale奇数行补0  0
+    tilingParams.dimNeg1IsPad = tilingParams.dimNeg1 % tilingParams.blockSize == 0 ? 0 : 1; // 0
+    tilingParams.dimNeg1IsOdd = Ops::Base::CeilDiv(tilingParams.dimNeg1, tilingParams.blockSize) % DIGIT_TWO == 0 ?
+                                    0 :
+                                    1; // 尾轴scale奇数列补0 0
+    tilingParams.dimNeg2IsOdd = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.blockSize) % DIGIT_TWO == 0 ?
+                                    0 :
+                                    1; // 非尾轴scale奇数行补0  0
 
     tilingParams.blockCountPerBatch = tilingParams.dimNeg2SplitBlockNum * tilingParams.dimNeg1BlockNum;
     tilingParams.scale1ColCountPerBatch = Ops::Base::CeilDiv(tilingParams.dimNeg1, tilingParams.blockSize);
@@ -345,29 +340,28 @@ int64_t DynamicHiF4QuantTiling::HiF4GetUbFormerNeg1()
     // 960DT 384KB UB: (384K-4K)/700=555, 256 group 对齐后取 512, 与 cce 128x256 整 tile 一致
     int64_t ubCap = (tilingParams.ubSize - RESERVED_UB_SIZE) / HIFP4_ONE_GROUP_CCE_UB_BYTES;
     int64_t ubFormer = ubCap / HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM *
-                       HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM;  // 256 group 对齐
+                       HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM; // 256 group 对齐
     return std::min(ubFormer, HIFP4_CCE_MAX_TILE_GROUP_NUM);
 }
 
 ge::graphStatus DynamicHiF4QuantTiling::SetTilingParamsNeg1()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DynamicHiF4QuantTiling SetTilingParamsNeg1.");
-    const gert::StorageShape *xShapePtr = context_->GetInputShape(0);
+    const gert::StorageShape* xShapePtr = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
     uint64_t totalshape = xShape.GetShapeSize();
 
     // -1 轴按 row-major 展平流切定长 tile(借鉴 cce :330-344): groupNum=全局总 group 数,
     // ubFormer=单 tile group 数(960DT 为 512), 全局尾 tile 的有效 group 数由 kernel 派生
-    tilingParams.groupNum =
-        static_cast<int64_t>(Ops::Base::CeilDiv(totalshape, static_cast<uint64_t>(DIGIT_64)));
+    tilingParams.groupNum = static_cast<int64_t>(Ops::Base::CeilDiv(totalshape, static_cast<uint64_t>(DIGIT_64)));
     tilingParams.ubFormer = HiF4GetUbFormerNeg1();
     OP_CHECK_IF(tilingParams.ubFormer <= 0,
-        OP_LOGE(context_->GetNodeName(),
-            "Ub size %ld is too small for hif4 quant, at least %ld bytes are required, please check.",
-            tilingParams.ubSize,
-            RESERVED_UB_SIZE + HIFP4_ONE_GROUP_CCE_UB_BYTES * HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(),
+                        "Ub size %ld is too small for hif4 quant, at least %ld bytes are required, please check.",
+                        tilingParams.ubSize,
+                        RESERVED_UB_SIZE + HIFP4_ONE_GROUP_CCE_UB_BYTES * HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM),
+                return ge::GRAPH_FAILED);
 
     // 按 tile 均分核(借鉴 cce :334-344): 头部 headCoreNum 个核各多 1 个 tile, 各核 tile 区间连续衔接;
     // 小 shape(tile 数 < 核数)按 tile 数收缩用核, 与产品线行为一致
@@ -384,26 +378,22 @@ ge::graphStatus DynamicHiF4QuantTiling::DoTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DynamicHiF4QuantTiling DoTiling.");
 
-    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "The platforminfo get failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The platforminfo get failed"),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "The data type check failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The data type check failed."),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "The attr get failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The attr get failed."),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "The shape check failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The shape check failed."),
+                return ge::GRAPH_FAILED);
 
     if (tilingParams.axis == -1) {
         OP_CHECK_IF(SetTilingParamsNeg1() != ge::GRAPH_SUCCESS,
-            OP_LOGE(context_->GetNodeName(), "The tiling params of axis -1 set failed."),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE(context_->GetNodeName(), "The tiling params of axis -1 set failed."),
+                    return ge::GRAPH_FAILED);
         SetTilingKey();
         SetTilingDataNeg1();
     } else {
@@ -416,8 +406,8 @@ ge::graphStatus DynamicHiF4QuantTiling::DoTiling()
     uint64_t tilingDataSize = sizeof(tilingData);
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     auto rawTilingData = context_->GetRawTilingData();
-    errno_t ret = memcpy_s(
-        rawTilingData->GetData(), rawTilingData->GetCapacity(), reinterpret_cast<void *>(&tilingData), tilingDataSize);
+    errno_t ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), reinterpret_cast<void*>(&tilingData),
+                           tilingDataSize);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret = %d", ret);
         return ge::GRAPH_FAILED;
@@ -427,7 +417,7 @@ ge::graphStatus DynamicHiF4QuantTiling::DoTiling()
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", tilingParams.usedCoreNum);
     context_->SetBlockDim(tilingParams.usedCoreNum);
 
-    size_t *workspaces = context_->GetWorkspaceSizes(1);
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = tilingParams.workspaceSize;
 
@@ -451,11 +441,11 @@ void DynamicHiF4QuantTiling::SetTilingDataNeg1()
     // 其余旧 -1 字段保持 0(tilingData 零初始化)
     tilingData.totalCoreNum = tilingParams.totalCoreNum;
     tilingData.usedCoreNum = tilingParams.usedCoreNum;
-    tilingData.groupNum = tilingParams.groupNum;       // 全局总 group 数
-    tilingData.alignGroupNum = tilingParams.ubFormer;  // 单 tile group 数(256 对齐, 960DT=512)
-    tilingData.blockPerHeadCore = tilingParams.blockPerHeadCore;  // 满载核 tile 数
-    tilingData.blockPerTailCore = tilingParams.blockPerTailCore;  // 尾核 tile 数
-    tilingData.headCoreNum = tilingParams.headCoreNum;            // 满载核数量
+    tilingData.groupNum = tilingParams.groupNum;                 // 全局总 group 数
+    tilingData.alignGroupNum = tilingParams.ubFormer;            // 单 tile group 数(256 对齐, 960DT=512)
+    tilingData.blockPerHeadCore = tilingParams.blockPerHeadCore; // 满载核 tile 数
+    tilingData.blockPerTailCore = tilingParams.blockPerTailCore; // 尾核 tile 数
+    tilingData.headCoreNum = tilingParams.headCoreNum;           // 满载核数量
     tilingData.scaleAlg = tilingParams.scaleAlg;
 }
 
@@ -488,59 +478,41 @@ void DynamicHiF4QuantTiling::SetTilingDataNeg2()
 void DynamicHiF4QuantTiling::PrintTilingData()
 {
     OP_LOGD(context_->GetNodeName(),
-        "TilingData totalCoreNum: %ld, usedCoreNum: %ld, "
-        "dim0: %ld, dimNeg2: %ld, dimNeg1: %ld, blockW: %ld, "
-        "tilingKey: %ld, splitBlockH: %ld, dimNeg2Tail: %ld, "
-        "dimNeg1Tail: %ld, dimNeg2SplitBlockNum: %ld, dimNeg1BlockNum: %ld, "
-        "blockPerHeadCore: %ld, blockPerTailCore: %ld, headCoreNum: %ld, "
-        "dimNeg2IsOdd: %ld, dimNeg1IsOdd: %ld, dimNeg1IsPad: %ld, blockCountPerBatch: %ld, "
-        "scale1ColCountPerBatch: %ld, scale2RowCountPerBatch: %ld, "
-        "groupNum: %ld, alignGroupNum: %ld, scaleAlg: %ld, ",
-        tilingData.totalCoreNum,
-        tilingData.usedCoreNum,
-        tilingData.dim0,
-        tilingData.dimNeg2,
-        tilingData.dimNeg1,
-        tilingData.blockW,
-        tilingData.tilingKey,
-        tilingData.splitBlockH,
-        tilingData.dimNeg2Tail,
-        tilingData.dimNeg1Tail,
-        tilingData.dimNeg2SplitBlockNum,
-        tilingData.dimNeg1BlockNum,
-        tilingData.blockPerHeadCore,
-        tilingData.blockPerTailCore,
-        tilingData.headCoreNum,
-        tilingData.dimNeg2IsOdd,
-        tilingData.dimNeg1IsOdd,
-        tilingData.dimNeg1IsPad,
-        tilingData.blockCountPerBatch,
-        tilingData.scale1ColCountPerBatch,
-        tilingData.scale2RowCountPerBatch,
-        tilingData.groupNum,
-        tilingData.alignGroupNum,
-        tilingData.scaleAlg);
+            "TilingData totalCoreNum: %ld, usedCoreNum: %ld, "
+            "dim0: %ld, dimNeg2: %ld, dimNeg1: %ld, blockW: %ld, "
+            "tilingKey: %ld, splitBlockH: %ld, dimNeg2Tail: %ld, "
+            "dimNeg1Tail: %ld, dimNeg2SplitBlockNum: %ld, dimNeg1BlockNum: %ld, "
+            "blockPerHeadCore: %ld, blockPerTailCore: %ld, headCoreNum: %ld, "
+            "dimNeg2IsOdd: %ld, dimNeg1IsOdd: %ld, dimNeg1IsPad: %ld, blockCountPerBatch: %ld, "
+            "scale1ColCountPerBatch: %ld, scale2RowCountPerBatch: %ld, "
+            "groupNum: %ld, alignGroupNum: %ld, scaleAlg: %ld, ",
+            tilingData.totalCoreNum, tilingData.usedCoreNum, tilingData.dim0, tilingData.dimNeg2, tilingData.dimNeg1,
+            tilingData.blockW, tilingData.tilingKey, tilingData.splitBlockH, tilingData.dimNeg2Tail,
+            tilingData.dimNeg1Tail, tilingData.dimNeg2SplitBlockNum, tilingData.dimNeg1BlockNum,
+            tilingData.blockPerHeadCore, tilingData.blockPerTailCore, tilingData.headCoreNum, tilingData.dimNeg2IsOdd,
+            tilingData.dimNeg1IsOdd, tilingData.dimNeg1IsPad, tilingData.blockCountPerBatch,
+            tilingData.scale1ColCountPerBatch, tilingData.scale2RowCountPerBatch, tilingData.groupNum,
+            tilingData.alignGroupNum, tilingData.scaleAlg);
 }
 
-static ge::graphStatus TilingForDynamicHiF4Quant(gert::TilingContext *context_)
+static ge::graphStatus TilingForDynamicHiF4Quant(gert::TilingContext* context_)
 {
     OP_LOGD("DynamicHiF4QuantTiling", "Enter TilingForDynamicHiF4QuantTiling");
-    OP_CHECK_IF(
-        context_ == nullptr, OP_LOGE("DynamicHiF4QuantTiling", "Tiling context is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context_ == nullptr, OP_LOGE("DynamicHiF4QuantTiling", "Tiling context is null."),
+                return ge::GRAPH_FAILED);
     optiling::DynamicHiF4QuantTiling hifloat4Tiling(context_);
     return hifloat4Tiling.DoTiling();
 }
 
-static ge::graphStatus TilingPrepareForDynamicHiF4Quant(gert::TilingParseContext *context_)
+static ge::graphStatus TilingPrepareForDynamicHiF4Quant(gert::TilingParseContext* context_)
 {
     OP_LOGD("DynamicHiF4QuantTiling", "Enter TilingPrepareForDynamicHiF4QuantTiling");
-    OP_CHECK_IF(context_ == nullptr,
-        OP_LOGE("DynamicHiF4QuantTiling", "TilingParse context is null."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context_ == nullptr, OP_LOGE("DynamicHiF4QuantTiling", "TilingParse context is null."),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(DynamicHiF4Quant)
     .Tiling(TilingForDynamicHiF4Quant)
     .TilingParse<DynamicHiF4QuantCompileInfo>(TilingPrepareForDynamicHiF4Quant);
-}  // namespace optiling
+} // namespace optiling

@@ -41,14 +41,14 @@ constexpr int64_t UB_BLOCK_SIZE = 32;
 constexpr int16_t SHIFT_INDEX = 1;
 // CastTrait 统一定义在 namespace 作用域：块内 static constexpr 定义在 host 侧仿真编译
 // （openEuler gcc 12.3.1）实例化 Reg::Cast 时会触发编译器 ICE（tsubst segfault）
-static constexpr Reg::CastTrait castTraitHalf2Bf16 = {
-    Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-static constexpr Reg::CastTrait castTraitE6M2 = {
-    Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-static constexpr Reg::CastTrait castTraitReciprocalCast = {
-    Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-static constexpr Reg::CastTrait castTraitBfloatToE2M1 = {
-    Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+static constexpr Reg::CastTrait castTraitHalf2Bf16 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
+                                                      Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+static constexpr Reg::CastTrait castTraitE6M2 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING,
+                                                 RoundMode::CAST_RINT};
+static constexpr Reg::CastTrait castTraitReciprocalCast = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
+                                                           Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+static constexpr Reg::CastTrait castTraitBfloatToE2M1 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename xDtype, typename yDtype>
 class GroupedDynamicHiF4QuantBase {
@@ -58,24 +58,23 @@ public:
 protected:
     __aicore__ inline void BaseInitData(const GroupedDynamicHiF4QuantTilingData* tilingData);
     // 计算每4个数最大值
-    __aicore__ inline void ComputeMaxPer4(
-        uint16_t maxPer4LoopNum, uint16_t tailMaxper4, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* maxPer4Addr);
+    __aicore__ inline void ComputeMaxPer4(uint16_t maxPer4LoopNum, uint16_t tailMaxper4, __ubuf__ xDtype* xAddr,
+                                          __ubuf__ uint16_t* maxPer4Addr);
     // 计算每8个数最大值
-    __aicore__ inline void ComputeMaxPer8(
-        uint16_t maxPer8LoopNum, uint16_t tailMaxper8, __ubuf__ uint16_t* maxPer4Addr, __ubuf__ uint16_t* maxPer8Addr);
+    __aicore__ inline void ComputeMaxPer8(uint16_t maxPer8LoopNum, uint16_t tailMaxper8, __ubuf__ uint16_t* maxPer4Addr,
+                                          __ubuf__ uint16_t* maxPer8Addr);
     // 计算每64个数最大值，并求出E6M2
-    __aicore__ inline void ComputeE6M2(
-        uint16_t maxPer64LoopNum, uint16_t tail8Maxper64, __ubuf__ uint16_t* maxPer8Addr,
-        __ubuf__ uint16_t* eaAddr);
+    __aicore__ inline void ComputeE6M2(uint16_t maxPer64LoopNum, uint16_t tail8Maxper64, __ubuf__ uint16_t* maxPer8Addr,
+                                       __ubuf__ uint16_t* eaAddr);
     // 计算 tmpScale（量化系数）并拼装输出 scale（Eb/Ec 掩码 masked Add 进位平面累加）
-    __aicore__ inline void ComputeTmpScale(
-        uint16_t maxPer64LoopNum, uint16_t tailFullLoop, uint16_t tailPartM4, __ubuf__ uint16_t* maxPer4Addr,
-        __ubuf__ uint16_t* maxPer8Addr, __ubuf__ uint16_t* eaAddr,
-        __ubuf__ uint16_t* tmpScaleAddr, __ubuf__ uint16_t* scaleFrontAddr, __ubuf__ uint16_t* scaleBackAddr);
+    __aicore__ inline void ComputeTmpScale(uint16_t maxPer64LoopNum, uint16_t tailFullLoop, uint16_t tailPartM4,
+                                           __ubuf__ uint16_t* maxPer4Addr, __ubuf__ uint16_t* maxPer8Addr,
+                                           __ubuf__ uint16_t* eaAddr, __ubuf__ uint16_t* tmpScaleAddr,
+                                           __ubuf__ uint16_t* scaleFrontAddr, __ubuf__ uint16_t* scaleBackAddr);
     // 计算y
-    __aicore__ inline void ComputeOut(
-        uint16_t maxPer4LoopNum, uint16_t tailPairLoop, uint16_t tailOdd, __ubuf__ xDtype* xAddr,
-        __ubuf__ uint16_t* tmpScaleAddr, __ubuf__ uint32_t* yAddr);
+    __aicore__ inline void ComputeOut(uint16_t maxPer4LoopNum, uint16_t tailPairLoop, uint16_t tailOdd,
+                                      __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpScaleAddr,
+                                      __ubuf__ uint32_t* yAddr);
 
 protected:
     int64_t rowSize_ = 0;
@@ -107,8 +106,10 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::BaseInitData
 }
 
 template <typename xDtype, typename yDtype>
-__aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeMaxPer4(
-    uint16_t maxPer4LoopNum, uint16_t tailMaxper4, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* maxPer4Addr)
+__aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeMaxPer4(uint16_t maxPer4LoopNum,
+                                                                                   uint16_t tailMaxper4,
+                                                                                   __ubuf__ xDtype* xAddr,
+                                                                                   __ubuf__ uint16_t* maxPer4Addr)
 {
     // 4 条独立行流：相差 1 行(128 元素)、步长 4 行(512 元素)；尾块复用流 0、步长 1 行
     __ubuf__ xDtype* xStream0 = xAddr;
@@ -123,14 +124,10 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeMaxPe
         Reg::Duplicate(absMask, 0x7fff);
         Reg::Duplicate(vregMax, 0);
         for (uint16_t loopIdx = 0; loopIdx < maxPer4LoopNum; loopIdx++) {
-            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<xDtype>&)vregIn1, xStream0, 512);
-            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<xDtype>&)vregIn2, xStream1, 512);
-            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<xDtype>&)vregIn3, xStream2, 512);
-            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<xDtype>&)vregIn4, xStream3, 512);
+            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregIn1, xStream0, 512);
+            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregIn2, xStream1, 512);
+            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregIn3, xStream2, 512);
+            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregIn4, xStream3, 512);
             Reg::And(vregIn1, vregIn1, absMask, maskAll);
             Reg::And(vregIn2, vregIn2, absMask, maskAll);
             Reg::And(vregIn3, vregIn3, absMask, maskAll);
@@ -141,25 +138,22 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeMaxPe
             Reg::Max(vregIn1, vregIn1, vregIn3, maskAll);
 
             if constexpr (IsSameType<xDtype, half>::value) {
-                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                    vregOutbf16, (Reg::RegTensor<xDtype>&)vregIn1, maskAll);
+                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16, (Reg::RegTensor<xDtype>&)vregIn1,
+                                                                  maskAll);
                 Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
                     maxPer4Addr, (Reg::RegTensor<uint16_t>&)vregOutbf16, 128, maskAll);
             } else {
-                Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    maxPer4Addr, vregIn1, 128, maskAll);
+                Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxPer4Addr, vregIn1, 128, maskAll);
             }
         }
         // 尾块处理
         for (uint16_t loopIdx = 0; loopIdx < tailMaxper4; loopIdx++) {
-            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<xDtype>&)vregIn, xStream0, 128);
+            Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregIn, xStream0, 128);
             Reg::And(vregIn, vregIn, absMask, maskAll);
             Reg::Max(vregMax, vregMax, vregIn, maskAll);
         }
         if constexpr (IsSameType<xDtype, half>::value) {
-            Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                vregOutbf16, (Reg::RegTensor<xDtype>&)vregMax, maskAll);
+            Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16, (Reg::RegTensor<xDtype>&)vregMax, maskAll);
             Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
                 maxPer4Addr, (Reg::RegTensor<uint16_t>&)vregOutbf16, 128, maskAll);
         } else {
@@ -170,8 +164,10 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeMaxPe
 }
 
 template <typename xDtype, typename yDtype>
-__aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeMaxPer8(
-    uint16_t maxPer8LoopNum, uint16_t tailMaxper8, __ubuf__ uint16_t* maxPer4Addr, __ubuf__ uint16_t* maxPer8Addr)
+__aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeMaxPer8(uint16_t maxPer8LoopNum,
+                                                                                   uint16_t tailMaxper8,
+                                                                                   __ubuf__ uint16_t* maxPer4Addr,
+                                                                                   __ubuf__ uint16_t* maxPer8Addr)
 {
     __VEC_SCOPE__
     {
@@ -195,8 +191,10 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeMaxPe
 }
 
 template <typename xDtype, typename yDtype>
-__aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeE6M2(
-    uint16_t maxPer64LoopNum, uint16_t tail8Maxper64, __ubuf__ uint16_t* maxPer8Addr, __ubuf__ uint16_t* eaAddr)
+__aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeE6M2(uint16_t maxPer64LoopNum,
+                                                                                uint16_t tail8Maxper64,
+                                                                                __ubuf__ uint16_t* maxPer8Addr,
+                                                                                __ubuf__ uint16_t* eaAddr)
 {
     // 双记录流：相差 1 记录(128 元素)、步长 2 记录(256 元素)；尾块复用流 0、步长 1 记录
     __ubuf__ uint16_t* m8s0 = maxPer8Addr;
@@ -221,8 +219,8 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeE6M2(
             // 双链合并
             Reg::Max(vregGround, vregGround, vregGround1, maskAll);
             Reg::Mul(vregGround, vregGround, vregNumscale, maskAll);
-            Reg::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>(
-                (Reg::RegTensor<fp8_e6m2_t>&)vreg0E6m2, vregGround, maskAll);
+            Reg::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((Reg::RegTensor<fp8_e6m2_t>&)vreg0E6m2, vregGround,
+                                                             maskAll);
             // 搬出 ea（E6M2）
             Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(eaAddr, vreg0E6m2, 128, maskAll);
         }
@@ -233,8 +231,7 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeE6M2(
             Reg::Max(vregGround, vregGround, (Reg::RegTensor<bfloat16_t>&)vregMaxper8_0, maskAll);
         }
         Reg::Mul(vregGround, vregGround, vregNumscale, maskAll);
-        Reg::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>(
-            (Reg::RegTensor<fp8_e6m2_t>&)vreg0E6m2, vregGround, maskAll);
+        Reg::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((Reg::RegTensor<fp8_e6m2_t>&)vreg0E6m2, vregGround, maskAll);
         Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(eaAddr, vreg0E6m2, 128, maskAll);
     }
     return;
@@ -243,8 +240,8 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeE6M2(
 template <typename xDtype, typename yDtype>
 __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeTmpScale(
     uint16_t maxPer64LoopNum, uint16_t tailFullLoop, uint16_t tailPartM4, __ubuf__ uint16_t* maxPer4Addr,
-    __ubuf__ uint16_t* maxPer8Addr, __ubuf__ uint16_t* eaAddr,
-    __ubuf__ uint16_t* tmpScaleAddr, __ubuf__ uint16_t* scaleFrontAddr, __ubuf__ uint16_t* scaleBackAddr)
+    __ubuf__ uint16_t* maxPer8Addr, __ubuf__ uint16_t* eaAddr, __ubuf__ uint16_t* tmpScaleAddr,
+    __ubuf__ uint16_t* scaleFrontAddr, __ubuf__ uint16_t* scaleBackAddr)
 {
     // 尾组专用流起点 = 主循环组数 × 每组记录数（mp8 8 条、mp4/tmpScale 16 条）
     uint32_t tailGroupNum = static_cast<uint32_t>(maxPer64LoopNum);
@@ -288,44 +285,39 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeTmpSc
             Reg::Duplicate(vregEcW_1, 0x0002);
             for (uint16_t roundIdx = 0; roundIdx < static_cast<uint16_t>(NUM_EIGHT); roundIdx++) {
                 // p8a: 组基址 + 8 行块 b；p4a: 组基址 + micro 2b（2b+1 复用 p4a 配奇基址）
-                Reg::AddrReg p8aReg = Reg::CreateAddrReg<uint16_t>(
-                    loop1Idx, static_cast<uint32_t>(NUM_EIGHT) * 128, roundIdx, 128);
-                Reg::AddrReg p4aReg = Reg::CreateAddrReg<uint16_t>(
-                    loop1Idx, static_cast<uint32_t>(NUM_SIXTENN) * 128, roundIdx, static_cast<uint32_t>(NUM_TWO) * 128);
+                Reg::AddrReg p8aReg = Reg::CreateAddrReg<uint16_t>(loop1Idx, static_cast<uint32_t>(NUM_EIGHT) * 128,
+                                                                   roundIdx, 128);
+                Reg::AddrReg p4aReg = Reg::CreateAddrReg<uint16_t>(loop1Idx, static_cast<uint32_t>(NUM_SIXTENN) * 128,
+                                                                   roundIdx, static_cast<uint32_t>(NUM_TWO) * 128);
                 // 8 行块 b 的 Eb
-                Reg::DataCopy<uint16_t, Reg::LoadDist::DIST_NORM>(
-                    (Reg::RegTensor<uint16_t>&)vregMaxper8, maxPer8Addr, p8aReg);
+                Reg::DataCopy<uint16_t, Reg::LoadDist::DIST_NORM>((Reg::RegTensor<uint16_t>&)vregMaxper8, maxPer8Addr,
+                                                                  p8aReg);
                 Reg::Mul(vregMaxper8, vregMaxper8, vb16_EaRecBf16, maskAll);
                 Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vregMaxper8, e8Thresh_, maskAll);
-                Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(
-                    vregEbAcc, vregEbAcc, vregEbW, vb1E8Comp);
+                Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(vregEbAcc, vregEbAcc, vregEbW, vb1E8Comp);
                 Reg::Select(vregMaxper8, vregNumhalf, vregNum1, vb1E8Comp);
 
                 // micro 2b（偶, _0）/ 2b+1（奇, _1）：同类操作逐行配对
-                Reg::DataCopy<uint16_t, Reg::LoadDist::DIST_NORM>(
-                    (Reg::RegTensor<uint16_t>&)vregMaxper4_0, maxPer4Addr, p4aReg);
-                Reg::DataCopy<uint16_t, Reg::LoadDist::DIST_NORM>(
-                    (Reg::RegTensor<uint16_t>&)vregMaxper4_1, maxPer4OddAddr, p4aReg);
+                Reg::DataCopy<uint16_t, Reg::LoadDist::DIST_NORM>((Reg::RegTensor<uint16_t>&)vregMaxper4_0, maxPer4Addr,
+                                                                  p4aReg);
+                Reg::DataCopy<uint16_t, Reg::LoadDist::DIST_NORM>((Reg::RegTensor<uint16_t>&)vregMaxper4_1,
+                                                                  maxPer4OddAddr, p4aReg);
                 Reg::Mul(vregMaxper4_0, vregMaxper4_0, vb16_EaRecBf16, maskAll);
                 Reg::Mul(vregMaxper4_1, vregMaxper4_1, vb16_EaRecBf16, maskAll);
                 Reg::Mul(vregMaxper4_0, vregMaxper4_0, vregMaxper8, maskAll);
                 Reg::Mul(vregMaxper4_1, vregMaxper4_1, vregMaxper8, maskAll);
                 Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E16Comp_0, vregMaxper4_0, e16Thresh_, maskAll);
                 Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E16Comp_1, vregMaxper4_1, e16Thresh_, maskAll);
-                Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(
-                    vregEcAcc_0, vregEcAcc_0, vregEcW_0, vb1E16Comp_0);
-                Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(
-                    vregEcAcc_1, vregEcAcc_1, vregEcW_1, vb1E16Comp_1);
+                Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(vregEcAcc_0, vregEcAcc_0, vregEcW_0, vb1E16Comp_0);
+                Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(vregEcAcc_1, vregEcAcc_1, vregEcW_1, vb1E16Comp_1);
                 Reg::Select(vregMaxper4_0, vregNumhalf, vregNum1, vb1E16Comp_0);
                 Reg::Select(vregMaxper4_1, vregNumhalf, vregNum1, vb1E16Comp_1);
                 Reg::Mul(vregMaxper4_0, vregMaxper4_0, vregMaxper8, maskAll);
                 Reg::Mul(vregMaxper4_1, vregMaxper4_1, vregMaxper8, maskAll);
                 Reg::Mul(vregMaxper4_0, vregMaxper4_0, vb16_EaRecBf16, maskAll);
                 Reg::Mul(vregMaxper4_1, vregMaxper4_1, vb16_EaRecBf16, maskAll);
-                Reg::DataCopy<uint16_t>(
-                    tmpScaleAddr, (Reg::RegTensor<uint16_t>&)vregMaxper4_0, p4aReg, maskAll);
-                Reg::DataCopy<uint16_t>(
-                    tmpScaleOddAddr, (Reg::RegTensor<uint16_t>&)vregMaxper4_1, p4aReg, maskAll);
+                Reg::DataCopy<uint16_t>(tmpScaleAddr, (Reg::RegTensor<uint16_t>&)vregMaxper4_0, p4aReg, maskAll);
+                Reg::DataCopy<uint16_t>(tmpScaleOddAddr, (Reg::RegTensor<uint16_t>&)vregMaxper4_1, p4aReg, maskAll);
 
                 // 权值左移推进：Eb +1 位，Ec +2 位
                 Reg::ShiftLefts(vregEbW, vregEbW, SHIFT_INDEX, maskAll);
@@ -336,11 +328,9 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeTmpSc
             Reg::ShiftLefts(vregEbAcc, vregEbAcc, static_cast<int16_t>(NUM_EIGHT), maskAll);
             Reg::And(vregEa, vregEa, vregMask00FF, maskAll);
             Reg::Add(vregEbAcc, vregEbAcc, vregEa, maskAll);
-            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                scaleFrontStream, vregEbAcc, 128, maskAll);
+            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(scaleFrontStream, vregEbAcc, 128, maskAll);
             Reg::Add(vregEcAcc_0, vregEcAcc_0, vregEcAcc_1, maskAll);
-            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                scaleBackStream, vregEcAcc_0, 128, maskAll);
+            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBackStream, vregEcAcc_0, 128, maskAll);
         }
         // 尾组（最后一组，单链）：整 8 行块 + 残 4 行块
         Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(vregEa, eaStream, 128);
@@ -353,32 +343,29 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeTmpSc
         Reg::Duplicate(vregEcW_1, 0x0002);
         // 整 8 行块：1 mp8 + 2 mp4
         for (uint16_t loop2Idx = 0; loop2Idx < tailFullLoop; loop2Idx++) {
-            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<uint16_t>&)vregMaxper8, p8Tail, 128);
+            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<uint16_t>&)vregMaxper8, p8Tail,
+                                                                        128);
             Reg::Mul(vregMaxper8, vregMaxper8, vb16_EaRecBf16, maskAll);
             Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vregMaxper8, e8Thresh_, maskAll);
-            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(
-                vregEbAcc, vregEbAcc, vregEbW, vb1E8Comp);
+            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(vregEbAcc, vregEbAcc, vregEbW, vb1E8Comp);
             Reg::Select(vregMaxper8, vregNumhalf, vregNum1, vb1E8Comp);
-            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<uint16_t>&)vregMaxper4_0, p4Tail, 128);
+            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<uint16_t>&)vregMaxper4_0,
+                                                                        p4Tail, 128);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vb16_EaRecBf16, maskAll);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vregMaxper8, maskAll);
             Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E16Comp_0, vregMaxper4_0, e16Thresh_, maskAll);
-            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(
-                vregEcAcc_0, vregEcAcc_0, vregEcW_0, vb1E16Comp_0);
+            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(vregEcAcc_0, vregEcAcc_0, vregEcW_0, vb1E16Comp_0);
             Reg::Select(vregMaxper4_0, vregNumhalf, vregNum1, vb1E16Comp_0);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vregMaxper8, maskAll);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vb16_EaRecBf16, maskAll);
             Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
                 tsTail, (Reg::RegTensor<uint16_t>&)vregMaxper4_0, 128, maskAll);
-            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<uint16_t>&)vregMaxper4_0, p4Tail, 128);
+            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<uint16_t>&)vregMaxper4_0,
+                                                                        p4Tail, 128);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vb16_EaRecBf16, maskAll);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vregMaxper8, maskAll);
             Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E16Comp_0, vregMaxper4_0, e16Thresh_, maskAll);
-            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(
-                vregEcAcc_0, vregEcAcc_0, vregEcW_1, vb1E16Comp_0);
+            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(vregEcAcc_0, vregEcAcc_0, vregEcW_1, vb1E16Comp_0);
             Reg::Select(vregMaxper4_0, vregNumhalf, vregNum1, vb1E16Comp_0);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vregMaxper8, maskAll);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vb16_EaRecBf16, maskAll);
@@ -390,20 +377,18 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeTmpSc
         }
         // 残 8 行块：1 mp8 + 1 mp4
         for (uint16_t loop3Idx = 0; loop3Idx < tailPartM4; loop3Idx++) {
-            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<uint16_t>&)vregMaxper8, p8Tail, 128);
+            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<uint16_t>&)vregMaxper8, p8Tail,
+                                                                        128);
             Reg::Mul(vregMaxper8, vregMaxper8, vb16_EaRecBf16, maskAll);
             Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vregMaxper8, e8Thresh_, maskAll);
-            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(
-                vregEbAcc, vregEbAcc, vregEbW, vb1E8Comp);
+            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(vregEbAcc, vregEbAcc, vregEbW, vb1E8Comp);
             Reg::Select(vregMaxper8, vregNumhalf, vregNum1, vb1E8Comp);
-            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                (Reg::RegTensor<uint16_t>&)vregMaxper4_0, p4Tail, 128);
+            Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<uint16_t>&)vregMaxper4_0,
+                                                                        p4Tail, 128);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vb16_EaRecBf16, maskAll);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vregMaxper8, maskAll);
             Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E16Comp_0, vregMaxper4_0, e16Thresh_, maskAll);
-            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(
-                vregEcAcc_0, vregEcAcc_0, vregEcW_0, vb1E16Comp_0);
+            Reg::Add<uint16_t, Reg::MaskMergeMode::MERGING>(vregEcAcc_0, vregEcAcc_0, vregEcW_0, vb1E16Comp_0);
             Reg::Select(vregMaxper4_0, vregNumhalf, vregNum1, vb1E16Comp_0);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vregMaxper8, maskAll);
             Reg::Mul(vregMaxper4_0, vregMaxper4_0, vb16_EaRecBf16, maskAll);
@@ -414,18 +399,18 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeTmpSc
         Reg::ShiftLefts(vregEbAcc, vregEbAcc, static_cast<int16_t>(NUM_EIGHT), maskAll);
         Reg::And(vregEa, vregEa, vregMask00FF, maskAll);
         Reg::Add(vregEbAcc, vregEbAcc, vregEa, maskAll);
-        Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-            scaleFrontStream, vregEbAcc, 128, maskAll);
-        Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-            scaleBackStream, vregEcAcc_0, 128, maskAll);
+        Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(scaleFrontStream, vregEbAcc, 128, maskAll);
+        Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBackStream, vregEcAcc_0, 128, maskAll);
     }
     return;
 }
 
 template <typename xDtype, typename yDtype>
-__aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeOut(
-    uint16_t maxPer4LoopNum, uint16_t tailPairLoop, uint16_t tailOdd, __ubuf__ xDtype* xAddr,
-    __ubuf__ uint16_t* tmpScaleAddr, __ubuf__ uint32_t* yAddr)
+__aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeOut(uint16_t maxPer4LoopNum,
+                                                                               uint16_t tailPairLoop, uint16_t tailOdd,
+                                                                               __ubuf__ xDtype* xAddr,
+                                                                               __ubuf__ uint16_t* tmpScaleAddr,
+                                                                               __ubuf__ uint32_t* yAddr)
 {
     // 4 条独立行流：相差 1 行(128 元素)、步长 4 行(512 元素)；y 每行 16 u32，4 条 y 流相差 16、步长 64；
     // 尾块成对处理（流 0/1、步长 2 行），残行复用流 0
@@ -447,22 +432,22 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeOut(
         for (uint16_t loop1Idx = 0; loop1Idx < maxPer4LoopNum; loop1Idx++) {
             Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(vregScaleTmp, tmpScaleAddr, 128);
             if constexpr (IsSameType<xDtype, half>::value) {
-                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    (Reg::RegTensor<xDtype>&)vregOut0, xStream0, 512);
-                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    (Reg::RegTensor<xDtype>&)vregOut1, xStream1, 512);
-                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    (Reg::RegTensor<xDtype>&)vregOut2, xStream2, 512);
-                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    (Reg::RegTensor<xDtype>&)vregOut3, xStream3, 512);
-                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                    vregOutbf16_0, (Reg::RegTensor<xDtype>&)vregOut0, maskAll);
-                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                    vregOutbf16_1, (Reg::RegTensor<xDtype>&)vregOut1, maskAll);
-                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                    vregOutbf16_2, (Reg::RegTensor<xDtype>&)vregOut2, maskAll);
-                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                    vregOutbf16_3, (Reg::RegTensor<xDtype>&)vregOut3, maskAll);
+                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregOut0, xStream0,
+                                                                          512);
+                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregOut1, xStream1,
+                                                                          512);
+                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregOut2, xStream2,
+                                                                          512);
+                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregOut3, xStream3,
+                                                                          512);
+                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16_0, (Reg::RegTensor<xDtype>&)vregOut0,
+                                                                  maskAll);
+                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16_1, (Reg::RegTensor<xDtype>&)vregOut1,
+                                                                  maskAll);
+                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16_2, (Reg::RegTensor<xDtype>&)vregOut2,
+                                                                  maskAll);
+                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16_3, (Reg::RegTensor<xDtype>&)vregOut3,
+                                                                  maskAll);
             } else {
                 Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(vregOutbf16_0, xStream0, 512);
                 Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(vregOutbf16_1, xStream1, 512);
@@ -494,14 +479,14 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeOut(
         Reg::DataCopy<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(vregScaleTmp, tmpScaleAddr, 128);
         for (uint16_t loop2Idx = 0; loop2Idx < tailPairLoop; loop2Idx++) {
             if constexpr (IsSameType<xDtype, half>::value) {
-                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    (Reg::RegTensor<xDtype>&)vregOut0, xStream0, 256);
-                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    (Reg::RegTensor<xDtype>&)vregOut1, xStream1, 256);
-                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                    vregOutbf16_0, (Reg::RegTensor<xDtype>&)vregOut0, maskAll);
-                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                    vregOutbf16_1, (Reg::RegTensor<xDtype>&)vregOut1, maskAll);
+                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregOut0, xStream0,
+                                                                          256);
+                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregOut1, xStream1,
+                                                                          256);
+                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16_0, (Reg::RegTensor<xDtype>&)vregOut0,
+                                                                  maskAll);
+                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16_1, (Reg::RegTensor<xDtype>&)vregOut1,
+                                                                  maskAll);
             } else {
                 Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(vregOutbf16_0, xStream0, 256);
                 Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(vregOutbf16_1, xStream1, 256);
@@ -520,10 +505,10 @@ __aicore__ inline void GroupedDynamicHiF4QuantBase<xDtype, yDtype>::ComputeOut(
         // 残行：复用流 0
         for (uint16_t loop3Idx = 0; loop3Idx < tailOdd; loop3Idx++) {
             if constexpr (IsSameType<xDtype, half>::value) {
-                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    (Reg::RegTensor<xDtype>&)vregOut0, xStream0, 256);
-                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(
-                    vregOutbf16_0, (Reg::RegTensor<xDtype>&)vregOut0, maskAll);
+                Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>((Reg::RegTensor<xDtype>&)vregOut0, xStream0,
+                                                                          256);
+                Reg::Cast<bfloat16_t, xDtype, castTraitHalf2Bf16>(vregOutbf16_0, (Reg::RegTensor<xDtype>&)vregOut0,
+                                                                  maskAll);
             } else {
                 Reg::DataCopy<xDtype, Reg::PostLiteral::POST_MODE_UPDATE>(vregOutbf16_0, xStream0, 256);
             }

@@ -18,7 +18,7 @@
 #include "arch35/dynamic_hi_f4_quant_tail_axis.h"
 #include "arch35/dynamic_hi_f4_quant_not_tail_axis.h"
 
-#define FLOAT_OVERFLOW_MODE_CTRL 60  // 控制饱和模式
+#define FLOAT_OVERFLOW_MODE_CTRL 60 // 控制饱和模式
 
 using namespace DynamicHiF4Quant;
 using namespace DynamicHiF4QuantOp;

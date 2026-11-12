@@ -46,15 +46,13 @@ struct GroupedDynamicHiF4QuantTilingParam {
     int64_t blockColSize{0};
     int64_t blockRowNum{0};
     int64_t ubMaxblockNum{0};
-    int64_t scaleAlg{0};   // 缩放算法选择：0-默认(阈值为4/2)，1-阈值3.75/1.875
+    int64_t scaleAlg{0}; // 缩放算法选择：0-默认(阈值为4/2)，1-阈值3.75/1.875
 };
 
 class GroupedDynamicHiF4QuantTiling {
 public:
-    explicit GroupedDynamicHiF4QuantTiling(gert::TilingContext* context) : context_(context)
-    {}
-    ~GroupedDynamicHiF4QuantTiling()
-    {}
+    explicit GroupedDynamicHiF4QuantTiling(gert::TilingContext* context) : context_(context) {}
+    ~GroupedDynamicHiF4QuantTiling() {}
     ge::graphStatus DoTiling();
 
 private:

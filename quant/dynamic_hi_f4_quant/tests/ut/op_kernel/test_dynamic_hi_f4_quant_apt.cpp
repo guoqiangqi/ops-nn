@@ -21,19 +21,13 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void dynamic_hi_f4_quant(
-    GM_ADDR x, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void dynamic_hi_f4_quant(GM_ADDR x, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace,
+                                                          GM_ADDR tiling);
 
 class DynamicHiF4QuantKernelTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "DynamicHiF4QuantKernelTest SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "DynamicHiF4QuantKernelTest TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "DynamicHiF4QuantKernelTest SetUp" << endl; }
+    static void TearDownTestCase() { cout << "DynamicHiF4QuantKernelTest TearDown" << endl; }
 };
 
 static void RunKernelTestAxisNeg1(int64_t dim0, int64_t dim1, int64_t totalCoreNum, uint64_t tilingKey)
@@ -54,13 +48,13 @@ static void RunKernelTestAxisNeg1(int64_t dim0, int64_t dim1, int64_t totalCoreN
     size_t tilingDataSize = sizeof(DynamicHiF4QuantTilingData);
     size_t workspaceSize = 32;
 
-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(inputSize);
-    uint8_t *y = (uint8_t *)AscendC::GmAlloc(outputSize);
-    uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceSize);
-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    DynamicHiF4QuantTilingData *tilingData = reinterpret_cast<DynamicHiF4QuantTilingData *>(tiling);
+    DynamicHiF4QuantTilingData* tilingData = reinterpret_cast<DynamicHiF4QuantTilingData*>(tiling);
     tilingData->totalCoreNum = totalCoreNum;
     tilingData->usedCoreNum = usedCoreNum;
     tilingData->groupNum = groupNum;
@@ -82,8 +76,8 @@ static void RunKernelTestAxisNeg1(int64_t dim0, int64_t dim1, int64_t totalCoreN
 }
 
 // -2 轴手搓 tiling: blockW/splitBlockH 由用例指定(横竖自适应各档位), 其余字段与 host SplitCore 公式一致
-static void FillNeg2TilingData(DynamicHiF4QuantTilingData *tilingData, int64_t dim0, int64_t dimNeg2, int64_t dimNeg1,
-    int64_t totalCoreNum, uint64_t tilingKey, int64_t blockW, int64_t splitBlockH)
+static void FillNeg2TilingData(DynamicHiF4QuantTilingData* tilingData, int64_t dim0, int64_t dimNeg2, int64_t dimNeg1,
+                               int64_t totalCoreNum, uint64_t tilingKey, int64_t blockW, int64_t splitBlockH)
 {
     int64_t dimNeg2SplitBlockNum = (dimNeg2 + splitBlockH - 1) / splitBlockH;
     int64_t dimNeg1BlockNum = (dimNeg1 + blockW - 1) / blockW;
@@ -114,7 +108,7 @@ static void FillNeg2TilingData(DynamicHiF4QuantTilingData *tilingData, int64_t d
 }
 
 static void RunKernelTestAxisNeg2(int64_t dim0, int64_t dimNeg2, int64_t dimNeg1, int64_t totalCoreNum,
-    uint64_t tilingKey, int64_t blockW = 128, int64_t splitBlockH = 64)
+                                  uint64_t tilingKey, int64_t blockW = 128, int64_t splitBlockH = 64)
 {
     size_t inputSize = dim0 * dimNeg2 * dimNeg1 * sizeof(uint16_t);
     size_t outputSize = dim0 * dimNeg2 * dimNeg1 / 2;
@@ -122,13 +116,13 @@ static void RunKernelTestAxisNeg2(int64_t dim0, int64_t dimNeg2, int64_t dimNeg1
     size_t tilingDataSize = sizeof(DynamicHiF4QuantTilingData);
     size_t workspaceSize = 32;
 
-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(inputSize);
-    uint8_t *y = (uint8_t *)AscendC::GmAlloc(outputSize);
-    uint8_t *scaleBuf = (uint8_t *)AscendC::GmAlloc(scaleSize);
-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceSize);
-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputSize);
+    uint8_t* scaleBuf = (uint8_t*)AscendC::GmAlloc(scaleSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    auto *tilingData = reinterpret_cast<DynamicHiF4QuantTilingData *>(tiling);
+    auto* tilingData = reinterpret_cast<DynamicHiF4QuantTilingData*>(tiling);
     FillNeg2TilingData(tilingData, dim0, dimNeg2, dimNeg1, totalCoreNum, tilingKey, blockW, splitBlockH);
 
     uint32_t blockDim = static_cast<uint32_t>(tilingData->usedCoreNum);
@@ -292,22 +286,22 @@ TEST_F(DynamicHiF4QuantKernelTest, test_axis_neg2_dual_tiling_bitexact)
     size_t scaleSize = dim0 * (dimNeg2 / 64) * dimNeg1 * 2 * sizeof(uint16_t);
     size_t workspaceSize = 32;
 
-    uint8_t *x = (uint8_t *)AscendC::GmAlloc(inputSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputSize);
     // 确定性填充: 有界幅值 bf16 模式(避免 NaN/Inf)
-    uint16_t *xU16 = reinterpret_cast<uint16_t *>(x);
+    uint16_t* xU16 = reinterpret_cast<uint16_t*>(x);
     for (size_t i = 0; i < inputSize / sizeof(uint16_t); i++) {
-        float v = static_cast<float>((i * 37 % 33) - 16) * 0.25f;  // [-4, 4]
-        uint32_t bits = *reinterpret_cast<uint32_t *>(&v);
+        float v = static_cast<float>((i * 37 % 33) - 16) * 0.25f; // [-4, 4]
+        uint32_t bits = *reinterpret_cast<uint32_t*>(&v);
         xU16[i] = static_cast<uint16_t>(bits >> 16);
     }
-    uint8_t *yA = (uint8_t *)AscendC::GmAlloc(outputSize);
-    uint8_t *sA = (uint8_t *)AscendC::GmAlloc(scaleSize);
-    uint8_t *yB = (uint8_t *)AscendC::GmAlloc(outputSize);
-    uint8_t *sB = (uint8_t *)AscendC::GmAlloc(scaleSize);
-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceSize);
-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(sizeof(DynamicHiF4QuantTilingData));
+    uint8_t* yA = (uint8_t*)AscendC::GmAlloc(outputSize);
+    uint8_t* sA = (uint8_t*)AscendC::GmAlloc(scaleSize);
+    uint8_t* yB = (uint8_t*)AscendC::GmAlloc(outputSize);
+    uint8_t* sB = (uint8_t*)AscendC::GmAlloc(scaleSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(DynamicHiF4QuantTilingData));
 
-    auto *tilingData = reinterpret_cast<DynamicHiF4QuantTilingData *>(tiling);
+    auto* tilingData = reinterpret_cast<DynamicHiF4QuantTilingData*>(tiling);
     FillNeg2TilingData(tilingData, dim0, dimNeg2, dimNeg1, totalCoreNum, tilingKey, 256, 128);
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(dynamic_hi_f4_quant, static_cast<uint32_t>(tilingData->usedCoreNum), x, yA, sA, workspace, tiling);

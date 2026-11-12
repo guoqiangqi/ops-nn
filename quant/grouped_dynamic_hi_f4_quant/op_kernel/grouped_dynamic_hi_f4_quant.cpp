@@ -24,8 +24,8 @@ using namespace GroupedDynamicHiF4Quant;
 using namespace GroupedDynamicHiF4QuantOp;
 
 template <uint64_t mode>
-__global__ __aicore__ void grouped_dynamic_hi_f4_quant(
-    GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void grouped_dynamic_hi_f4_quant(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale,
+                                                       GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     static_assert(mode == TPL_MODE_0 || mode == TPL_MODE_1, "invalid mode");

@@ -29,6 +29,6 @@ struct GroupedDynamicHiF4QuantTilingData {
     int64_t tailBlockRowSize{0};
     int64_t blockColSize{0};
     int64_t blockRowNum{0};
-    int64_t scaleAlg{0};   // 缩放算法选择：0-默认(阈值为4/2)，1-阈值3.75/1.875
+    int64_t scaleAlg{0}; // 缩放算法选择：0-默认(阈值为4/2)，1-阈值3.75/1.875
 };
 #endif // OPS_NN_DYNAMIC_HIF4_QUANT_TILINGDATA_H

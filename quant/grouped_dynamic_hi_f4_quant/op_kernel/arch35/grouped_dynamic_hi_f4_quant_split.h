@@ -73,8 +73,8 @@ private:
 };
 
 template <typename xDtype, typename yDtype>
-__aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::Init(
-    GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale)
+__aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::Init(GM_ADDR x, GM_ADDR group_index, GM_ADDR y,
+                                                                          GM_ADDR scale)
 {
 #if (__NPU_ARCH__ == 3101)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -130,16 +130,15 @@ __aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::ProcessOneL
     // groupIndex 边界断言：每组每核仅一次，避免逐 tile 重复 GetValue
     if (lastAssertGroupIdx_ != groupIdx) {
         int64_t groupEnd = this->groupIndexGm_.GetValue(groupIdx);
-        assert(
-            (0 <= groupEnd && groupEnd <= this->colSize_), "groupIndex %lld = %lld out of range[0 %lld]!\n",
-            groupIdx, groupEnd, this->colSize_);
-        assert(
-            (groupStart <= groupEnd), "groupIndex %lld = %lld less than previous groupIdx = %lld!\n", groupIdx,
-            groupEnd, groupStart);
+        assert((0 <= groupEnd && groupEnd <= this->colSize_), "groupIndex %lld = %lld out of range[0 %lld]!\n",
+               groupIdx, groupEnd, this->colSize_);
+        assert((groupStart <= groupEnd), "groupIndex %lld = %lld less than previous groupIdx = %lld!\n", groupIdx,
+               groupEnd, groupStart);
         lastAssertGroupIdx_ = groupIdx;
     }
 
-    int64_t xGmOffset = (groupStart + blockColIdx * this->blockColSize_) * this->rowSize_ + blockRowIdx * this->blockRowSize_;
+    int64_t xGmOffset = (groupStart + blockColIdx * this->blockColSize_) * this->rowSize_ +
+                        blockRowIdx * this->blockRowSize_;
     int64_t scaleGmOffset = (groupStart / BLOCK_SIZE + groupIdx + blockColIdx * (this->blockColSize_ / BLOCK_SIZE)) *
                                 this->rowSize_ * NUM_TWO +
                             blockRowIdx * this->blockRowSize_;
@@ -150,8 +149,8 @@ __aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::ProcessOneL
 }
 
 template <typename xDtype, typename yDtype>
-__aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::CopyIn(
-    int64_t blockCount, int64_t blockLen, int64_t xGmOffset)
+__aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::CopyIn(int64_t blockCount, int64_t blockLen,
+                                                                            int64_t xGmOffset)
 {
     DataCopyExtParams copyInParams = {
         static_cast<uint16_t>(blockCount), static_cast<uint32_t>(blockLen * BYTE_OF_INPUT_X),
@@ -209,9 +208,8 @@ __aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::Compute(int
     this->ComputeMaxPer4(maxPer4LoopNum, tailMaxper4, xAddr, maxPer4Addr);
     this->ComputeMaxPer8(maxPer8LoopNum, tailMaxper8, maxPer4Addr, maxPer8Addr);
     this->ComputeE6M2(maxPer64LoopNum, tail8Maxper64, maxPer8Addr, eaAddr16);
-    this->ComputeTmpScale(
-        maxPer64LoopNum, tailFullLoop, tailPartM4, maxPer4Addr, maxPer8Addr, eaAddr16, tmpScaleAddr,
-        scaleFrontAddr, scaleBackAddr);
+    this->ComputeTmpScale(maxPer64LoopNum, tailFullLoop, tailPartM4, maxPer4Addr, maxPer8Addr, eaAddr16, tmpScaleAddr,
+                          scaleFrontAddr, scaleBackAddr);
     this->ComputeOut(maxPer4LoopNum, tailPairLoop, tailOdd, xAddr, tmpScaleAddr, yAddr);
 
     xInQueue_.template FreeTensor(x);
@@ -221,8 +219,8 @@ __aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::Compute(int
 }
 
 template <typename xDtype, typename yDtype>
-__aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::CopyOut(
-    int64_t blockCount, int64_t blockLen, int64_t xGmOffset, int64_t scaleGmOffset)
+__aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::CopyOut(int64_t blockCount, int64_t blockLen,
+                                                                             int64_t xGmOffset, int64_t scaleGmOffset)
 {
     int64_t ySrcStride = (this->blockRowSize_ - blockLen) / NUM_TWO / UB_BLOCK_SIZE;
     int64_t yDstStride = (this->rowSize_ - blockLen) / NUM_TWO;
@@ -230,9 +228,9 @@ __aicore__ inline void GroupedDynamicHiF4QuantSplit<xDtype, yDtype>::CopyOut(
     int64_t scaleSrcStride = (this->blockRowSize_ - blockLen) * NUM_TWO / UB_BLOCK_SIZE;
     int64_t scaleDstStride = (NUM_TWO * this->rowSize_ - blockLen) * NUM_TWO;
 
-    DataCopyExtParams yCopyOutParams = {
-        static_cast<uint16_t>(blockCount), static_cast<uint32_t>(blockLen / NUM_TWO), static_cast<uint32_t>(ySrcStride),
-        static_cast<uint32_t>(yDstStride), static_cast<uint32_t>(0)};
+    DataCopyExtParams yCopyOutParams = {static_cast<uint16_t>(blockCount), static_cast<uint32_t>(blockLen / NUM_TWO),
+                                        static_cast<uint32_t>(ySrcStride), static_cast<uint32_t>(yDstStride),
+                                        static_cast<uint32_t>(0)};
     DataCopyExtParams scaleCopyOutParams = {
         static_cast<uint16_t>(scaleBlockCount), static_cast<uint32_t>(blockLen * NUM_TWO),
         static_cast<uint32_t>(scaleSrcStride), static_cast<uint32_t>(scaleDstStride), static_cast<uint32_t>(0)};
