@@ -327,21 +327,30 @@ Status OpRuntimeBank::Query(uint32_t k, uint32_t pid, const void* src, size_t sr
 {
     RTKB_CHECK(custom_ == nullptr, CANNKB_LOGE("custom_ is nullptr."), return FAILED);
     rwlock_.rdlock();
-    const auto& itKey = tuning_cache_.find(k);
-    if (itKey != tuning_cache_.cend()) {
-        CANNKB_LOGD("Found in tuning cache repo. K: %u", k);
-        tiling = itKey->second;
-        tuning_cache_.erase(k);
+    const bool hasTuningCacheEntry = tuning_cache_.find(k) != tuning_cache_.cend() ||
+                                     tuning_cache_.find(pid) != tuning_cache_.cend();
+    if (hasTuningCacheEntry) {
+        // A shared read lock cannot protect the cache erase; recheck under the write lock.
         rwlock_.unlock();
-        return SUCCESS;
-    }
-    const auto& itPid = tuning_cache_.find(pid);
-    if (itPid != tuning_cache_.cend()) {
-        CANNKB_LOGD("Found in tuning cache repo. pid: %u", pid);
-        tiling = itPid->second;
-        tuning_cache_.erase(pid);
+        rwlock_.wrlock();
+        const auto itKey = tuning_cache_.find(k);
+        if (itKey != tuning_cache_.cend()) {
+            CANNKB_LOGD("Found in tuning cache repo. K: %u", k);
+            tiling = itKey->second;
+            tuning_cache_.erase(itKey);
+            rwlock_.unlock();
+            return SUCCESS;
+        }
+        const auto itPid = tuning_cache_.find(pid);
+        if (itPid != tuning_cache_.cend()) {
+            CANNKB_LOGD("Found in tuning cache repo. pid: %u", pid);
+            tiling = itPid->second;
+            tuning_cache_.erase(itPid);
+            rwlock_.unlock();
+            return SUCCESS;
+        }
         rwlock_.unlock();
-        return SUCCESS;
+        rwlock_.rdlock();
     }
     auto iter = custom_->find(k);
     do {
