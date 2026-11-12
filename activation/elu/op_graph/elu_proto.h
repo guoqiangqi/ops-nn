@@ -41,8 +41,8 @@ namespace ge {
 *
 */
 REG_OP(Elu)
-    .INPUT(x, TensorType({FloatingDataType, DT_BF16}))
-    .OUTPUT(y, TensorType({FloatingDataType, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(alpha, Float, 1.0)
     .ATTR(scale, Float, 1.0)
     .ATTR(input_scale, Float, 1.0)
