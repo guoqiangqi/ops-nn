@@ -214,11 +214,23 @@ template <typename DTYPE>
 __aicore__ inline void GruGradKernel<DTYPE>::M3BandPlanes(int64_t gmOffGi, const DataCopyExtParams& cpBand,
                                                           int64_t hAligned)
 {
+    if (hAligned == this->H) {
+        // datacopy 优化(批量合并): 对齐形状(hA==H) staging 行=GM 行布局,
+        // 每平面 1 次多行 full-row store(blockLen=3H*4 32B 对齐走快路径,
+        // srcStride/dstStride=0)——6 次 per-gate store → 2 次, 描述符标量 -67%。
+        CopyOutRow(this->workGm.dGhGm, this->ubTmp2[0],
+                   gmOffGi, cpBand.blockCount, GRU_GATE_SIZE * this->H,
+                   0, GRU_GATE_SIZE * hAligned, true);
+        CopyOutRow(this->workGm.dGiGm, this->ubTmp[0],
+                   gmOffGi, cpBand.blockCount, GRU_GATE_SIZE * this->H,
+                   0, GRU_GATE_SIZE * hAligned, true);
+        return;
+    }
     for (int64_t g = 0; g < GRU_GATE_SIZE; ++g) {
-        CopyOutRow(this->workGm.dGhGm, this->ubTmp2[g * hAligned],
+        CopyOutRow(this->workGm.dGhGm, this->ubTmp2[this->stagingOff_ + g * hAligned],
                    gmOffGi + g * this->H, cpBand.blockCount, this->H,
                    2 * this->H, GRU_GATE_SIZE * hAligned, true);
-        CopyOutRow(this->workGm.dGiGm, this->ubTmp[g * hAligned],
+        CopyOutRow(this->workGm.dGiGm, this->ubTmp[this->stagingOff_ + g * hAligned],
                    gmOffGi + g * this->H, cpBand.blockCount, this->H,
                    2 * this->H, GRU_GATE_SIZE * hAligned, true);
     }
