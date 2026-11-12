@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，输出量化结果及对应的缩放因子（scale）。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）、SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）及sigmoid内容乘法。数据类型及转置组合见[约束说明](#约束说明)，MX模式介绍见[量化模式](../../docs/zh/context/quant_mode_introduction.md)。
+- 算子功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，输出量化结果及对应的缩放因子（scale）。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）、SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）激活，以及sigmoid激活后与`x3`逐元素相乘的融合计算。数据类型及转置组合见[约束说明](#约束说明)，MX模式介绍见[量化模式](../../docs/zh/context/quant_mode_introduction.md)。
 
 - 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。各步骤的计算公式如下。
 
@@ -59,7 +59,7 @@ $$
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-- `activation_type="sigmoid"`：对$C$计算sigmoid，再与`x3`提供的BFLOAT16内容张量$B$逐元素相乘。
+- `activation_type="sigmoid"`：对$C$计算sigmoid，再与`x3`提供的BFLOAT16张量$B$逐元素相乘。
 
   $$
   A=\operatorname{sigmoid}(C)\odot\operatorname{FP32}(B)
@@ -140,7 +140,7 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 | bias | 可选输入 | <ul><li>在激活前相加的偏置，对应公式中的b。</li><li>未提供时不加偏置。</li></ul> | FLOAT32 | ND |
 | x1_scale | 可选输入 | <ul><li>x1的分组scale，对应公式中的S<sub>1</sub>。</li><li>本算子仅支持MX模式，执行时须提供对应的分组scale。</li></ul> | FLOAT8_E8M0 | ND |
 | x2_scale | 可选输入 | <ul><li>x2的分组scale，对应公式中的S<sub>2</sub>。</li><li>本算子仅支持MX模式，执行时须提供对应的分组scale。</li></ul> | FLOAT8_E8M0 | ND |
-| x3 | 可选输入 | sigmoid激活后的乘法输入；activation_type="sigmoid"时必须传入，其他激活不传。x1、x2、x3及y的逻辑shape必须为二维，且x3与y的shape相同；不支持batch（包括batch维为1）或广播。 | BFLOAT16 | ND |
+| x3 | 可选输入 | sigmoid激活后的乘法输入；activation_type="sigmoid"时必须传入，其他激活不传。组合约束见<a href="#sigmoid场景">sigmoid场景</a>。 | BFLOAT16 | ND |
 | y | 输出 | 动态量化结果，对应公式中的y，数据类型须与x1一致。 | FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1 | ND |
 | y_scale | 输出 | 每32个输出元素对应的scale，对应公式中的s。 | FLOAT8_E8M0 | ND |
 | transpose_x1 | 可选属性 | <ul><li>是否转置x1的最后两维：false表示不转置，true表示转置。</li><li>默认false。</li></ul> | BOOL | - |
@@ -188,8 +188,6 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 
 FP4仅支持GELU，且$K>2$、N为偶数。FP4输入x1和x2在连续存储布局下的最内轴须为偶数：x1不转置时检查K，转置时检查M；x2不转置时检查N，转置时检查K。
 
-`activation_type="sigmoid"`时传入BF16 ND的`x3`，shape必须与`y`相同且为二维；x1、x2也必须是逻辑二维矩阵，不支持batch（包括batch维为1）或广播；其他激活不传。计算为`C = BF16_RINT(sigmoid(MatMul_fp32 + bias) * FP32(x3))`，再对C执行MX量化。
-
 ### 形状
 
 `batch1`、`batch2`表示各输入前0～4个batch维，`batch`表示右对齐广播后的batch维；没有batch维时省略该部分。令`K64=ceil(K/64)`，其中ceil表示向上取整。以下均为逻辑形状，FP4的维度按4位元素计数：
@@ -208,7 +206,13 @@ FP4仅支持GELU，且$K>2$、N为偶数。FP4输入x1和x2在连续存储布局
 
 `group_size`的非零值按`(groupSizeM << 32) | (groupSizeN << 16) | groupSizeK`编码，高16位为0；本算子的分组固定为`[1,1,32]`。
 
-`x3` 非空时，`x1`、`x2`、`x3` 和 `y` 的逻辑shape必须为二维，且 `x3.shape == y.shape == (M, N)`。不支持batch（包括大小为1的batch维）或广播；NZ权重的四维物理存储不属于batch维。此时bias仅支持`(N,)`。
+### sigmoid场景
+
+`activation_type="sigmoid"`时：
+
+- `x1`、`x2`、`x3`和`y`的逻辑shape必须为二维，且`x3.shape == y.shape == (M, N)`。
+- 不支持batch（包括大小为1的batch维）或广播。NZ权重的四维物理存储不属于batch维。
+- 若传入`bias`，其shape须为`(N,)`。
 
 ## 调用说明
 
@@ -218,7 +222,6 @@ FP4仅支持GELU，且$K>2$、N为偶数。FP4输入x1和x2在连续存储布局
 | aclnn API | [FP8（sigmoid + mul）NZ权重样例](examples/arch35/test_aclnn_quant_matmul_sigmoid_mx_quant_weight_nz.cpp)、[FP8（GELU）NZ权重样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | 通过[aclnnQuantMatmulActivationQuantWeightNzV2](docs/aclnnQuantMatmulActivationQuantWeightNzV2.md)调用，x2使用FRACTAL_NZ格式。 |
 | aclnn API | [调用示例](docs/aclnnQuantMatmulActivationQuant.md#调用示例) | 调用[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)接口，x2为ND格式。 |
 | aclnn API | [调用示例](docs/aclnnQuantMatmulActivationQuantWeightNz.md#调用示例) | 调用[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)接口，x2为FRACTAL_NZ格式。 |
-| GE图模式 | - | 通过[QuantMatmulActivationQuant算子IR](op_graph/quant_matmul_activation_quant_proto.h)构图调用。 |
 | PyTorch API | [FP8和FP4调用示例](docs/torchapi_quant_matmul_activation_quant.md#调用示例) | 通过[cann_ops_nn.quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant.md)调用；扩展安装方法见[PyTorch扩展说明](../../torch_extension/README.md)。 |
 
 ## 参考资源

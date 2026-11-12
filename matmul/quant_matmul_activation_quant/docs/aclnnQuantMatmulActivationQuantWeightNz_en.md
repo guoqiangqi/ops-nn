@@ -443,16 +443,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>161002</td>
         <td>A tensor data type, format, shape, broadcast relationship, stride, or accessed storage range violates the constraints; a string parameter is null; or an attribute value or combination is invalid.</td>
       </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-        <td>561101</td>
-        <td>Failed to create the operator executor.</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_NULLPTR</td>
-        <td>561103</td>
-        <td>An internal tensor operation returned a null pointer during tensor creation, preprocessing, operator computation, or result copying.</td>
-      </tr>
     </tbody>
   </table>
 

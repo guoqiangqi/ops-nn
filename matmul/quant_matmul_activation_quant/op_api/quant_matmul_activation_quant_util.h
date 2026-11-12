@@ -252,17 +252,19 @@ static inline aclnnStatus CheckNotEmpty(const QuantMatmulActivationQuantParams& 
         (params.bias != nullptr && params.bias->IsEmpty()) || (params.x3 != nullptr && params.x3->IsEmpty()) ||
         params.y->IsEmpty() || params.yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            apiName, "x1, x2, x1Scale, x2Scale, bias, y, yScale",
+            apiName, "x1, x2, x1Scale, x2Scale, bias, x3, y, yScale",
             Ops::NN::FormatString(
-                "%s, %s, %s, %s, %s, %s, %s", op::ToString(params.x1->GetViewShape()).GetString(),
+                "%s, %s, %s, %s, %s, %s, %s, %s", op::ToString(params.x1->GetViewShape()).GetString(),
                 op::ToString(params.x2->GetViewShape()).GetString(),
                 params.x1Scale != nullptr ? op::ToString(params.x1Scale->GetViewShape()).GetString() : "null",
                 op::ToString(params.x2Scale->GetViewShape()).GetString(),
                 params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null",
+                params.x3 != nullptr ? op::ToString(params.x3->GetViewShape()).GetString() : "null",
                 op::ToString(params.y->GetViewShape()).GetString(),
                 op::ToString(params.yScale->GetViewShape()).GetString())
                 .c_str(),
-            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias, y, yScale", "empty")
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias, x3, y, yScale",
+                                  "empty")
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -602,8 +604,8 @@ static inline aclnnStatus CheckX3(const QuantMatmulActivationQuantParams& params
 {
     const bool sigmoid = params.activationType != nullptr && std::string(params.activationType) == "sigmoid";
     if (sigmoid != (params.x3 != nullptr)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x3Optional", "invalid presence",
-                                              "x3Optional is required for sigmoid multiplication and must be absent "
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x3", "invalid presence",
+                                              "x3 is required for sigmoid multiplication and must be absent "
                                               "for other activations");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -611,17 +613,16 @@ static inline aclnnStatus CheckX3(const QuantMatmulActivationQuantParams& params
                                  params.x2->GetViewShape().GetDimNum() != MATRIX_DIM_COUNT ||
                                  params.x3->GetViewShape().GetDimNum() != MATRIX_DIM_COUNT ||
                                  params.y->GetViewShape().GetDimNum() != MATRIX_DIM_COUNT)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            apiName, "x1/x2/x3/y ranks", "batch is not supported",
-            "x1, x2, x3 and y must have 2D logical shapes when x3Optional is provided");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x1/x2/x3/y ranks", "batch is not supported",
+                                              "x1, x2, x3 and y must have 2D logical shapes when x3 is provided");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x3 != nullptr &&
         (params.x3->GetDataType() != DataType::DT_BF16 || !IsNdCompatibleBaseFormat(params.x3->GetStorageFormat()) ||
          params.x3->GetViewShape() != params.y->GetViewShape())) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            apiName, "x3Optional", "invalid tensor",
-            "x3Optional must be BF16 with an ND-compatible base format and the same shape as y");
+            apiName, "x3", "invalid tensor",
+            "x3 must be BF16 with an ND-compatible base format and the same shape as y");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;

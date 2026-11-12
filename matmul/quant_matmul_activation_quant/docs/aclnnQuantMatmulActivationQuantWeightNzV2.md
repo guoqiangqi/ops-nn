@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，输出量化结果及对应的缩放因子（scale）。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）及SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）；x1为ND格式，x2为FRACTAL_NZ格式。数据类型及转置组合见[约束说明](#约束说明)。
+- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，输出量化结果及对应的缩放因子（scale）。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）、SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）激活，以及sigmoid激活后与`x3Optional`逐元素相乘的融合计算；x1为ND格式，x2为FRACTAL_NZ格式。数据类型及转置组合见[约束说明](#约束说明)。
 
 - 版本演进：相较于[aclnnQuantMatmulActivationQuantWeightNz](aclnnQuantMatmulActivationQuantWeightNz.md)，新增可选输入`x3Optional`。`activationType="sigmoid"`时必须传入x3Optional，与sigmoid结果逐元素相乘；其他激活传入`x3Optional=nullptr`。
 
@@ -73,10 +73,7 @@ $$
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-- `activationType="sigmoid"`：计算`A = sigmoid(C) * FP32(x3Optional)`。`x3Optional`必须为BF16 ND，shape必须与`yOut`相同且为二维；x1、x2也必须是逻辑二维矩阵，不支持batch（包括batch维为1）或广播。sigmoid和乘法均在FP32中计算，乘积按RINT转为BF16后执行MX量化；其他激活必须传入nullptr。
-
-
-`x3Optional` 非空时，`x1`、`x2`、`x3Optional` 和 `yOut` 的逻辑shape必须为二维，且 `x3Optional.shape == yOut.shape == (M, N)`。不支持batch（包括大小为1的batch维）或广播；NZ权重的四维物理存储不属于batch维。此时bias仅支持`(N,)`。
+- `activationType="sigmoid"`：计算`A = sigmoid(C) * FP32(x3Optional)`。sigmoid和乘法均在FP32中计算，乘积按RINT转为BF16后执行MX量化；MatMul和sigmoid后不单独舍入为BF16。
 
 上述激活均在FP32中计算。记激活后的输出宽度为$H$：GELU、SiLU和sigmoid的$H=N$，SwiGLU的$H=N/2$。
 
@@ -289,11 +286,11 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzV2(
       <tr>
         <td>x3Optional（const aclTensor*）</td>
         <td>可选输入</td>
-        <td>与sigmoid(C)逐元素相乘的内容张量。</td>
+        <td>与sigmoid(C)逐元素相乘的张量。</td>
         <td>
           <ul>
-            <li>activationType="sigmoid"时须传入BFLOAT16 ND张量，与sigmoid结果逐元素相乘；其他激活传nullptr。</li>
-            <li>x1、x2、x3Optional和yOut的逻辑shape必须为二维，且x3Optional与yOut同shape；不支持batch（包括batch维为1）、广播或空Tensor。</li>
+            <li>activationType="sigmoid"时须传入；其他激活传nullptr。</li>
+            <li>不支持空Tensor。组合约束见<a href="#sigmoid场景">sigmoid场景</a>。</li>
           </ul>
         </td>
         <td>BFLOAT16</td>
@@ -466,16 +463,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzV2(
         <td>161002</td>
         <td>Tensor的数据类型、格式、形状、广播关系、stride或访问范围不满足约束；或字符串参数为空指针、属性取值及组合不合法。</td>
       </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-        <td>561101</td>
-        <td>创建算子执行器失败。</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_NULLPTR</td>
-        <td>561103</td>
-        <td>内部Tensor创建、预处理、算子计算或结果拷贝失败，返回空指针。</td>
-      </tr>
     </tbody>
   </table>
 
@@ -533,8 +520,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzV2(
 
 ### 数据类型与激活
 
-`x3Optional`：仅sigmoid模式必填，BF16 ND，x1、x2、x3Optional及yOut的逻辑shape必须为二维，且x3Optional与yOut的shape相同；不支持batch（包括batch维为1）或广播；支持非连续输入。其他激活须传入nullptr。
-
 输入scale和输出scale均为FLOAT8_E8M0。biasOptional传入时的数据类型须为FLOAT32；不使用偏置时传入nullptr。矩阵及输出支持以下组合：
 
 | x1 | x2 | yOut |
@@ -571,6 +556,14 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzV2(
 - `yOut`的形状为`(batch, M, H)`，`yScaleOut`为`(batch, M, ceil(H/64), 2)`，H由激活类型决定。
 - `biasOptional`的形状为`(N,)`；仅当输出为三维时，还支持`(B, 1, N)`，B须等于广播后的batch大小。SwiGLU的biasOptional长度仍为激活前的N。
 
+### sigmoid场景
+
+`activationType="sigmoid"`时：
+
+- `x1`、`x2`、`x3Optional`和`yOut`的逻辑shape必须为二维，且`x3Optional.shape == yOut.shape == (M, N)`。
+- 不支持batch（包括大小为1的batch维）或广播。NZ权重的四维物理存储不属于batch维。
+- 若传入`biasOptional`，其shape须为`(N,)`。
+
 ### 布局与存储
 
 - yOut和yScaleOut支持ND及与ND兼容的NCHW、NHWC、HWCN、NCDHW、NDHWC、NCL基础格式，不支持私有格式；输出shape仍须满足上述约定。
@@ -594,14 +587,14 @@ $$
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
   - 确定性说明：aclnnQuantMatmulActivationQuantWeightNzV2默认确定性实现。
-  - Batch一致性说明：默认[Batch一致性](../../../docs/zh/context/batch_consistency.md)实现：在相同运行环境下，保持N、K、数据类型、布局及激活/量化属性不变，且同一Token的x1、x1ScaleOptional及其对应的x2、x2Scale、biasOptional数据不变时，仅改变batch大小、M大小、Token的位置或组合，该Token对应的yOut和yScaleOut保持逐比特一致，无需额外开启开关。
+  - Batch一致性说明：默认[Batch一致性](../../../docs/zh/context/batch_consistency.md)实现：在相同运行环境下，保持N、K、数据类型、布局及激活/量化属性不变，且同一Token的x1、x1ScaleOptional及其对应的x2、x2Scale、biasOptional数据不变。`activationType="sigmoid"`时，还须保持该Token对应的x3Optional行数据及其与x1的Token配对关系不变。满足上述条件时，仅改变batch大小、M大小、Token的位置或组合，该Token对应的yOut和yScaleOut保持逐比特一致，无需额外开启开关。
 <!-- end id8 -->
 
 ## 调用示例
 
 ### FP8（sigmoid + mul）
 
-以下示例使用FP8（E4M3FN）矩阵、E8M0输入scale和BF16内容张量，采用MX量化，设置`activationType="sigmoid"`、`roundMode="rint"`、`scaleAlg=0`。`x3Optional`传入非空的BF16 ND张量，shape与`yOut`相同，均为`(M,N)=(5,128)`。示例中矩阵元素为0.125、输入scale为1、内容张量元素为0.5。
+以下示例使用FP8（E4M3FN）矩阵、E8M0输入scale和BF16张量`x3Optional`，采用MX量化，设置`activationType="sigmoid"`、`roundMode="rint"`、`scaleAlg=0`。`x3Optional`传入非空的BF16 ND张量，shape与`yOut`相同，均为`(M,N)=(5,128)`。示例中矩阵元素为0.125、输入scale为1、`x3Optional`元素为0.5。
 
 x2按`(N,K)=(128,64)`构造，先使用`aclnnTransMatmulWeight`转换为NZ，再以`transposeX2=true`参与计算；`x3Optional`保持ND格式。
 
@@ -722,7 +715,7 @@ int CreateAclTensorX2(const std::vector<T>& hostData, const std::vector<int64_t>
 int AclnnQuantMatmulSigmoidMxQuantWeightNzTest(aclrtStream stream)
 {
     int ret = ACL_SUCCESS;
-    // 2. 构造E4M3FN矩阵、E8M0 scale、BF16内容张量和输出。
+    // 2. 构造E4M3FN矩阵、E8M0 scale、BF16乘法输入张量和输出。
     int64_t m = 5;
     int64_t k = 64;
     int64_t n = 128;
@@ -780,7 +773,7 @@ int AclnnQuantMatmulSigmoidMxQuantWeightNzTest(aclrtStream stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2ScaleDeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建ND格式的BF16内容张量，sigmoid模式必须传入。
+    // 创建ND格式的BF16乘法输入张量，sigmoid模式必须传入。
     ret = CreateAclTensor(x3HostData, outShape, &x3DeviceAddr, aclDataType::ACL_BF16, &x3);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x3TensorPtr(x3, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x3DeviceAddrPtr(x3DeviceAddr, aclrtFree);
