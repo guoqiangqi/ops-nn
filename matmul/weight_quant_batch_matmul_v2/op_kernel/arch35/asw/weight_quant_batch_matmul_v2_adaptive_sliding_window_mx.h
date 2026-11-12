@@ -437,7 +437,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMxKernel<LOCAL_TEMPLATE_FUNC_P
     uint64_t nL1AlignSize = CeilAlign<uint64_t>(nL1Size, AscendC::BLOCK_CUBE);
     dataCopyParams.srcStride = nAlignSize - nL1Size;
 
-
     // 最后一个参数enablePreReadIgnoreSync = true表示开启PreAllocation
     AscendC::DataCopy((l1DbFlag_ == IDX_0) ? bL1PingLocalTensor_.template ReinterpretCast<uint8_t>() :
                                              bL1PongLocalTensor_.template ReinterpretCast<uint8_t>(),
