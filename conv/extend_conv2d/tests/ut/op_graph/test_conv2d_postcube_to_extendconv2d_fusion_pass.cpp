@@ -1337,3 +1337,265 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_groups_derive
     ASSERT_EQ(rearrange.GetAttr(AscendString("groups"), rearrangeGroups), GRAPH_SUCCESS);
     EXPECT_EQ(rearrangeGroups, int64_t{4});
 }
+
+// ==========================================================================================
+// 5162 fusion: extra node types (PRelu/Relu6) are only accepted on DAV_5162
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_5162_fusion_success)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        std::function<void(GNode&)> verify;
+    } const points[] = {
+        {"relu",
+         [this]() {
+             TestGraph builder("conv2d_relu_fusion_5162");
+             return builder.SetSocDav5162()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         },
+         nullptr},
+        {"relu_relu_dual",
+         [this]() {
+             TestGraph builder("conv2d_relu_relu_dual_5162");
+             return builder.SetSocDav5162()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu2", DT_FLOAT16))
+                 .Connect("Conv2D", 0, "Relu1", 0)
+                 .Connect("Conv2D", 0, "Relu2", 0)
+                 .SetOutput("Relu1")
+                 .SetOutput("Relu2")
+                 .Build();
+         },
+         nullptr},
+        {"prelu_slope_squeezed",
+         [this]() {
+             TestGraph builder("conv2d_prelu_fusion_5162");
+             return builder.SetSocDav5162()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddNode(PReluConfig::Basic("PRelu", DT_FLOAT16, FORMAT_NCHW, {1, 3, 244, 244}, {1, 3, 1, 1}), {1})
+                 .Connect("Conv2D", 0, "PRelu", 0)
+                 .SetOutput("PRelu")
+                 .Build();
+         },
+         [](GNode& fused) {
+             // PReluNodePreProcess 将 [1,3,1,1] 的 slope squeeze 为 [3]，随 CloneVectorInput 传入 relu_weight0
+             TensorDesc reluWeightDesc;
+             ASSERT_EQ(fused.GetInputDesc(Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_RELU_WEIGHT_0_INDEX,
+                                          reluWeightDesc),
+                       GRAPH_SUCCESS);
+             EXPECT_EQ(reluWeightDesc.GetShape().GetDims(), std::vector<int64_t>({3}));
+             auto reluProducer = fused
+                                     .GetInDataNodesAndPortIndexs(
+                                         Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_RELU_WEIGHT_0_INDEX)
+                                     .first;
+             ASSERT_NE(reluProducer, nullptr);
+             bool enableRelu0 = false;
+             ASSERT_EQ(fused.GetAttr(AscendString("enable_relu0"), enableRelu0), GRAPH_SUCCESS);
+             EXPECT_TRUE(enableRelu0);
+         }},
+        {"relu_prelu_dual",
+         [this]() {
+             TestGraph builder("conv2d_relu_prelu_dual_5162");
+             return builder.SetSocDav5162()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
+                 .AddNode(PReluConfig::Basic("PRelu", DT_FLOAT16, FORMAT_NCHW, {1, 3, 244, 244}, {1, 3, 1, 1}), {1})
+                 .Connect("Conv2D", 0, "Relu1", 0)
+                 .Connect("Conv2D", 0, "PRelu", 0)
+                 .SetOutput("Relu1")
+                 .SetOutput("PRelu")
+                 .Build();
+         },
+         [](GNode& fused) {
+             // back 分支为 PRelu：relu_weight1 经 RELU_WEIGHT_TYPE 分支接入，enable_relu1 置位
+             auto relu1Producer = fused
+                                      .GetInDataNodesAndPortIndexs(
+                                          Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_RELU_WEIGHT_1_INDEX)
+                                      .first;
+             ASSERT_NE(relu1Producer, nullptr);
+             bool enableRelu1 = false;
+             ASSERT_EQ(fused.GetAttr(AscendString("enable_relu1"), enableRelu1), GRAPH_SUCCESS);
+             EXPECT_TRUE(enableRelu1);
+         }},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("conv2d_postcube_5162_") + p.pointName, graph, SUCCESS);
+        if (p.verify) {
+            GNode fused = GetFirstExtendConv2DNode(graph);
+            p.verify(fused);
+        }
+    }
+}
+
+// ReplaceImpl direct tests (bypass postcube matching): PRelu/Relu6 fusion op list handling on 5162
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_5162_prelu_cliprelu_replaceimpl)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr(TestGraph&)> build;
+        std::function<void(GNode&)> verify;
+    } const points[] = {
+        {"cliprelu_with_clip_value",
+         [](TestGraph& builder) {
+             PostCubeConfig postCubeConfig = PostCubeConfig::Basic("FixPipe", DT_FLOAT16);
+             postCubeConfig.WithClip0();
+             postCubeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"Relu6"});
+             return builder.SetSocDav5162()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddPostCube(postCubeConfig)
+                 .Connect("Conv2D", 0, "FixPipe", 0)
+                 .SetOutput("FixPipe")
+                 .Build();
+         },
+         [](GNode& fused) {
+             // clip_value0 接入 ExtendConv2D input6，格式强制 ND
+             TensorDesc clipDesc;
+             ASSERT_EQ(fused.GetInputDesc(Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_CLIP_RELU_0_INDEX, clipDesc),
+                       GRAPH_SUCCESS);
+             EXPECT_EQ(clipDesc.GetFormat(), FORMAT_ND);
+             auto clipProducer = fused
+                                     .GetInDataNodesAndPortIndexs(
+                                         Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_CLIP_RELU_0_INDEX)
+                                     .first;
+             ASSERT_NE(clipProducer, nullptr);
+             bool enableRelu0 = false;
+             ASSERT_EQ(fused.GetAttr(AscendString("enable_relu0"), enableRelu0), GRAPH_SUCCESS);
+             EXPECT_TRUE(enableRelu0);
+             // 融合链无 LeakyRelu/PRelu 时 relu_weight0 不接入
+             auto reluProducer = fused
+                                     .GetInDataNodesAndPortIndexs(
+                                         Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_RELU_WEIGHT_0_INDEX)
+                                     .first;
+             EXPECT_EQ(reluProducer, nullptr);
+         }},
+        {"prelu_with_relu_weight",
+         [](TestGraph& builder) {
+             PostCubeConfig postCubeConfig = PostCubeConfig::Basic("FixPipe", DT_FLOAT16);
+             postCubeConfig.WithRelu0();
+             postCubeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"PRelu"});
+             return builder.SetSocDav5162()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                 .AddPostCube(postCubeConfig)
+                 .Connect("Conv2D", 0, "FixPipe", 0)
+                 .SetOutput("FixPipe")
+                 .Build();
+         },
+         [](GNode& fused) {
+             auto reluProducer = fused
+                                     .GetInDataNodesAndPortIndexs(
+                                         Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_RELU_WEIGHT_0_INDEX)
+                                     .first;
+             ASSERT_NE(reluProducer, nullptr);
+             // 融合链无 Relu6 时 clip_value0 不接入
+             auto clipProducer = fused
+                                     .GetInDataNodesAndPortIndexs(
+                                         Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_CLIP_RELU_0_INDEX)
+                                     .first;
+             EXPECT_EQ(clipProducer, nullptr);
+             bool enableRelu0 = false;
+             ASSERT_EQ(fused.GetAttr(AscendString("enable_relu0"), enableRelu0), GRAPH_SUCCESS);
+             EXPECT_TRUE(enableRelu0);
+         }},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        TestGraph builder(p.pointName);
+        auto graph = p.build(builder);
+        TestConvFusionReplaceImpl(builder, std::string("conv2d_postcube_5162_replaceimpl_") + p.pointName, graph);
+        GNode fused = GetFirstExtendConv2DNode(graph);
+        p.verify(fused);
+    }
+}
+
+// Extra node types must be rejected on non-5162 archs
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_prelu_cliprelu_rejected_on_other_arch)
+{
+    struct Point {
+        const char* pointName;
+        std::vector<std::string> fusionOpList;
+    } const points[] = {
+        {"prelu_on_dav3510", {"PRelu"}},
+        {"cliprelu_on_dav3510", {"Relu6"}},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        TestGraph builder(p.pointName);
+        PostCubeConfig postCubeConfig = PostCubeConfig::Basic("FixPipe", DT_FLOAT16);
+        postCubeConfig.WithRelu0().WithClip0();
+        postCubeConfig.SetAttr("fusion_op_list", p.fusionOpList);
+        auto graph = builder.SetSocDav3510()
+                         .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                         .AddPostCube(postCubeConfig)
+                         .Connect("Conv2D", 0, "FixPipe", 0)
+                         .SetOutput("FixPipe")
+                         .Build();
+        TestConvFusionReplaceImpl(builder, std::string("rejected_on_other_arch_") + p.pointName, graph, false);
+    }
+}
+
+// PReluNodePreProcess slope shape variants + GetPReluNode hit/miss
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, prelu_node_preprocess_and_get_prelu_node)
+{
+    struct Point {
+        const char* pointName;
+        std::vector<int64_t> slopeShape;
+        std::vector<int64_t> expectedShape;
+    } const points[] = {
+        {"nchw_4d_squeezed", {1, 3, 1, 1}, {3}},
+        {"all_ones_squeezed", {1, 1, 1, 1}, {1}},
+        {"already_1d_skipped", {3}, {3}},
+        {"not_squeezable_skipped", {3, 3}, {3, 3}},
+        {"dynamic_dim_skipped", {1, -1, 1, 1}, {1, -1, 1, 1}},
+    };
+
+    Conv2DPostCubeToExtendConv2DFusionPass pass;
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        TestGraph builder(std::string("prelu_preprocess_") + p.pointName);
+        auto graph = builder.SetSocDav5162()
+                         .AddNode(PReluConfig::Basic("PRelu", DT_FLOAT16, FORMAT_NCHW, {1, 3, 244, 244}, p.slopeShape),
+                                  {0, 1})
+                         .SetOutput("PRelu")
+                         .Build();
+        GNodePtr preluPtr = graph->FindNodeByName("PRelu");
+        ASSERT_NE(preluPtr, nullptr);
+
+        // GetPReluNode 命中，null 节点信息被跳过
+        ops::PostCubePassInfo passInfo;
+        passInfo.m_opnodes.push_back(ops::PostCubeNodeInfo(preluPtr));
+        passInfo.m_opnodes.push_back(ops::PostCubeNodeInfo());
+        std::vector<ops::PostCubePassInfo> matchLists = {passInfo};
+        GNodePtr found = pass.GetPReluNode(matchLists);
+        ASSERT_NE(found, nullptr);
+        EXPECT_TRUE(found == preluPtr);
+
+        pass.PReluNodePreProcess(found);
+        TensorDesc slopeDesc;
+        ASSERT_EQ(preluPtr->GetInputDesc(1, slopeDesc), GRAPH_SUCCESS);
+        EXPECT_EQ(slopeDesc.GetShape().GetDims(), p.expectedShape);
+    }
+
+    // GetPReluNode 未命中：matchLists 中无 PRelu
+    TestGraph missBuilder("prelu_miss_graph");
+    auto missGraph = missBuilder.SetSocDav5162()
+                         .AddNode(Relu6Config::Basic("Relu6", DT_FLOAT16), {0})
+                         .SetOutput("Relu6")
+                         .Build();
+    GNodePtr relu6Ptr = missGraph->FindNodeByName("Relu6");
+    ASSERT_NE(relu6Ptr, nullptr);
+    ops::PostCubePassInfo missInfo;
+    missInfo.m_opnodes.push_back(ops::PostCubeNodeInfo(relu6Ptr));
+    std::vector<ops::PostCubePassInfo> missLists = {missInfo};
+    EXPECT_TRUE(pass.GetPReluNode(missLists) == nullptr);
+}
