@@ -10,13 +10,8 @@
 import numpy as np
 
 from ttk.utilities.dtypes import (
-    numpy_bfloat16,
-    numpy_float4_e1m2,
-    numpy_float4_e2m1,
-    numpy_float8_e4m3fn,
-    numpy_float8_e5m2,
-    numpy_float8_e8m0,
     numpy_to_torch_tensor,
+    resolve_numpy_dtype,
     torch_to_numpy_tensor,
 )
 
@@ -105,9 +100,9 @@ def _dtype_to_int(dst_type):
 
 def _fp8_dtype(dst_type):
     if dst_type == DT_FLOAT8_E5M2:
-        return numpy_float8_e5m2()
+        return resolve_numpy_dtype("float8_e5m2")
     if dst_type == DT_FLOAT8_E4M3FN:
-        return numpy_float8_e4m3fn()
+        return resolve_numpy_dtype("float8_e4m3fn")
     raise ValueError(f"Unsupported fp8 dst_type: {dst_type}")
 
 
@@ -117,9 +112,9 @@ def _fp8_info(dst_type):
 
 def _fp4_dtype(dst_type):
     if dst_type == DT_FLOAT4_E2M1:
-        return numpy_float4_e2m1()
+        return resolve_numpy_dtype("float4_e2m1")
     if dst_type == DT_FLOAT4_E1M2:
-        return numpy_float4_e1m2()
+        return resolve_numpy_dtype("float4_e1m2")
     raise ValueError(f"Unsupported fp4 dst_type: {dst_type}")
 
 
@@ -251,14 +246,14 @@ def _quantize_fp8(y_origin, dst_type, quant_mode, round_scale):
     else:
         if num_blocks % 2 != 0:
             y_scale = np.pad(y_scale, ((0, 0), (0, 1)), mode="constant")
-        scale = y_scale.view(numpy_float8_e8m0()).reshape(
+        scale = y_scale.view(resolve_numpy_dtype("float8_e8m0")).reshape(
             *y_shape[:-1], _ceil_div(num_blocks, MX_SCALE_ALIGN), 2
         )
     return y_fp8.reshape(y_shape), scale
 
 
 def _float32_to_bf16_bits(value):
-    return value.astype(numpy_bfloat16()).view(np.uint16)
+    return value.astype(resolve_numpy_dtype("bfloat16")).view(np.uint16)
 
 
 def _quantize_e1m2_nibble(y_scaled):
@@ -305,7 +300,7 @@ def _quantize_fp4(y_origin, dst_type, pack=True):
 
     if num_blocks % 2 != 0:
         e8m0 = np.pad(e8m0, ((0, 0), (0, 1)), mode="constant")
-    scale = e8m0.view(numpy_float8_e8m0()).reshape(
+    scale = e8m0.view(resolve_numpy_dtype("float8_e8m0")).reshape(
         *y_shape[:-1], _ceil_div(num_blocks, 2), 2
     )
     if not pack:
@@ -322,7 +317,7 @@ def _quantize_fp4(y_origin, dst_type, pack=True):
 def _cast_y_origin(y_origin, x):
     x_np = _to_numpy(x)
     if x_np.dtype.name == "bfloat16":
-        return y_origin.astype(numpy_bfloat16())
+        return y_origin.astype(resolve_numpy_dtype("bfloat16"))
     return y_origin.astype(x_np.dtype, copy=False)
 
 
