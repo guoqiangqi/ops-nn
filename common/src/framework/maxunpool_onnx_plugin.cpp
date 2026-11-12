@@ -8,9 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "index/scatter_elements/op_graph/scatter_elements_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 using namespace std;
 using namespace ge;
@@ -21,35 +26,62 @@ constexpr int I_INDEX = 1;
 constexpr int OUTPUT_SHAPE_INDEX = 2;
 } // namespace
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-using OpDesc = std::shared_ptr<ge::OpDesc>;
+using json = nlohmann::json;
 
-static Status ParseParamsMaxUnpool(const Message* op_src, ge::Operator& op_dest)
+// 迁移前 ge::onnx::AttributeProto::INTS 的取值
+static constexpr int32_t ATTR_TYPE_INTS = 7;
+
+static Status ParseParamsMaxUnpool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+    // 迁移前先无条件写 original_type（位于 kernel_shape 校验之前），故 FAILED 路径上该属性也已写出
     op_dest.SetAttr("original_type", "ai.onnx::11::MaxUnpool");
-    int n = node->input_size();
+    // 迁移前取 node->input_size()，解耦后取 op_src 已挂载的输入个数
+    int n = static_cast<int>(GetOnnxInputCount(op_src));
     std::vector<int> kernel_shape = {};
     std::vector<int> pads = {};
     std::vector<int> strides = {};
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "kernel_shape" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                kernel_shape.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    const std::string attr_name = attr.value("name", "");
+                    // 迁移前的 attr.type() 校验：类型与声明不符（非 INTS）时按缺失处理
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_type != ATTR_TYPE_INTS) {
+                        continue;
+                    }
+                    // 迁移前逐条扫描全部属性、命中后不 break：同名属性重复出现时元素累计追加。
+                    // GE 序列化 ints 属性时会省略空列表的 "ints" 字段，此时等价于空列表
+                    if (attr_name == "kernel_shape") {
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const json& value : attr["ints"]) {
+                                kernel_shape.push_back(static_cast<int>(value.get<int64_t>()));
+                            }
+                        }
+                    } else if (attr_name == "pads") {
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const json& value : attr["ints"]) {
+                                pads.push_back(static_cast<int>(value.get<int64_t>()));
+                            }
+                        }
+                    } else if (attr_name == "strides") {
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const json& value : attr["ints"]) {
+                                strides.push_back(static_cast<int>(value.get<int64_t>()));
+                            }
+                        }
+                    }
+                }
             }
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                pads.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                strides.push_back(attr.ints(i));
-            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -68,7 +100,12 @@ static Status ParseParamsMaxUnpool(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("kernel_shape", kernel_shape);
     op_dest.SetAttr("pads", pads);
     op_dest.SetAttr("strides", strides);
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.DynamicInputRegister("x", n);
     op_dest.DynamicOutputRegister("y", 1);
     return SUCCESS;
@@ -215,12 +252,13 @@ static Status ParseOpToGraphMaxUnpool(const ge::Operator& op, Graph& graph)
     return SUCCESS;
 }
 
+// register MaxUnpool op info to GE
 REGISTER_CUSTOM_OP("PartitionedCall")
     .FrameworkType(ONNX)
     .OriginOpType({"ai.onnx::9::MaxUnpool", "ai.onnx::11::MaxUnpool", "ai.onnx::12::MaxUnpool",
                    "ai.onnx::13::MaxUnpool", "ai.onnx::14::MaxUnpool", "ai.onnx::15::MaxUnpool",
                    "ai.onnx::16::MaxUnpool", "ai.onnx::17::MaxUnpool", "ai.onnx::18::MaxUnpool"})
-    .ParseParamsFn(ParseParamsMaxUnpool)
+    .ParseParamsByOperatorFn(ParseParamsMaxUnpool)
     .ParseOpToGraphFn(ParseOpToGraphMaxUnpool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

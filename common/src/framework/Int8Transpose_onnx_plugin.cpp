@@ -8,41 +8,75 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
+#include "nn_onnx_plugin_util.h"
 
 using namespace ge;
 namespace domi {
+using json = nlohmann::json;
+
 static const uint32_t INPUT_NUM = 2;
 static const uint32_t OUTPUT_NUM = 1;
 
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsInt8Transpose(const Message* op_src, ge::Operator& op_dest)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("Int8Transpose", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+// onnx::AttributeProto::AttributeType::INTS
+static const int64_t ATTR_TYPE_INTS = 7;
 
+static Status ParseParamsInt8Transpose(const ge::Operator& op_src, ge::Operator& op_dest)
+{
     op_dest.DynamicInputRegister("x", INPUT_NUM);
     op_dest.DynamicOutputRegister("y", OUTPUT_NUM);
     op_dest.SetAttr("original_type", "ai.onnx::11::Int8Transpose");
 
     std::vector<int64_t> axes = {};
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axes" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                axes.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 迁移前逐条扫描全部属性、无 break：仅 type 为 INTS(7) 的 "axes" 参与解析，
+                // 同名属性重复出现时元素依次追加
+                for (json& attr : attrs["attribute"]) {
+                    const std::string attr_name = attr.value("name", "");
+                    if (attr_name != "axes") {
+                        continue;
+                    }
+                    // 迁移前按 attr.type() == INTS 判定，type 缺省(0)/不符时按缺失处理
+                    const int64_t attr_type = attr.contains("type") ? attr["type"].get<int64_t>() : 0;
+                    if (attr_type != ATTR_TYPE_INTS) {
+                        continue;
+                    }
+                    // GE 序列化空 ints 属性时会省略 "ints" 字段，此时等价于空列表
+                    if (attr.contains("ints") && attr["ints"].is_array()) {
+                        for (const json& value : attr["ints"]) {
+                            axes.push_back(value.get<int64_t>());
+                        }
+                    }
+                }
             }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
-    int num = axes.size();
+    const int64_t num = static_cast<int64_t>(axes.size());
     std::vector<int64_t> dims = {num};
     ge::Tensor tensor = Vec2Tensor(axes, dims, ge::DT_INT64);
     op_dest.SetAttr("axes", tensor);
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     return SUCCESS;
 }
 
@@ -80,7 +114,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::12::Int8Transpose"), ge::AscendString("ai.onnx::13::Int8Transpose"),
                    ge::AscendString("ai.onnx::14::Int8Transpose"), ge::AscendString("ai.onnx::15::Int8Transpose"),
                    ge::AscendString("ai.onnx::16::Int8Transpose")})
-    .ParseParamsFn(ParseParamsInt8Transpose)
+    .ParseParamsByOperatorFn(ParseParamsInt8Transpose)
     .ParseOpToGraphFn(ParseOpToGraphInt8Transpose)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

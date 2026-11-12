@@ -8,18 +8,28 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
-#include "op_nn_proto_extend.h"
+#include <map>
+#include <string>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "pooling/avg_pool3_d/op_graph/avg_pool3_d_proto.h"
 #include "pooling/avg_pool/op_graph/avg_pool_proto.h"
 #include "pooling/avg_pool_v2/op_graph/avg_pool_v2_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 using namespace std;
 using namespace ge;
 using ge::Operator;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+
 struct AvgLpPoolAttr {
     int p = 2;
     std::string auto_pad = "NOTSET";
@@ -106,69 +116,91 @@ static void AvgLpPoolGenAicpuOp(Operator& op, std::vector<int64_t> ksize, std::v
     }
 }
 
-static Status AvgUpdateAttrFromOnnx(const NodeProto* node, AvgLpPoolAttr& node_attr)
+// 解耦 protobuf：属性改由 op_src 的 "attribute" JSON 字符串解析
+static Status AvgUpdateAttrFromOnnx(const Operator& op_src, AvgLpPoolAttr& node_attr)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "auto_pad") {
-            node_attr.auto_pad = attr.s();
-        } else if (attr.name() == "ceil_mode") {
-            OP_LOGW("LpPool", "Current attr not surpport ceil_mode,Waiting for enhancement");
-        } else if (attr.name() == "dilations") {
-            OP_LOGW("LpPool", "Current attr not surpport dilations,Waiting for enhancement");
-        } else if (attr.name() == "kernel_shape") {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                node_attr.kernel_shape.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "strides") {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                node_attr.strides.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "pads") {
-            unsigned int len = attr.ints_size();
-            if (len & 1) {
-                OP_LOGE("AveragePool",
-                        "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
-                return FAILED;
-            }
-            const int num = 2;
-            for (unsigned int i = 0; i < len / num; i++) {
-                node_attr.pads.push_back(attr.ints(i));
-                node_attr.pads.push_back(attr.ints(i + len / num));
-            }
-        } else if (attr.name() == "p") {
-            node_attr.p = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) != ge::GRAPH_SUCCESS) {
+        // 属性缺失：保留默认值，是否合法交由后续 kernel_shape 长度校验判定
+        return SUCCESS;
+    }
+
+    try {
+        json attrs = json::parse(attrs_string.GetString());
+        if (!attrs.contains("attribute") || !attrs["attribute"].is_array()) {
+            return SUCCESS;
         }
+        // 迁移前按属性名命中即取、else-if 链、无 type 校验、无 break：
+        // 列表类属性重复出现时追加（不覆盖），标量类属性后出现者生效。
+        for (json& attr : attrs["attribute"]) {
+            const std::string attr_name = attr.value("name", "");
+            if (attr_name == "auto_pad") {
+                // proto3 省略空串，缺 "s" 键时取空串，后续映射表校验会判失败
+                node_attr.auto_pad = attr.contains("s") ? attr["s"].get<std::string>() : "";
+            } else if (attr_name == "ceil_mode") {
+                OP_LOGW("LpPool", "Current attr not surpport ceil_mode,Waiting for enhancement");
+            } else if (attr_name == "dilations") {
+                OP_LOGW("LpPool", "Current attr not surpport dilations,Waiting for enhancement");
+            } else if (attr_name == "kernel_shape") {
+                if (attr.contains("ints")) {
+                    for (const auto& value : attr["ints"]) {
+                        node_attr.kernel_shape.push_back(value.get<int64_t>());
+                    }
+                }
+            } else if (attr_name == "strides") {
+                if (attr.contains("ints")) {
+                    for (const auto& value : attr["ints"]) {
+                        node_attr.strides.push_back(value.get<int64_t>());
+                    }
+                }
+            } else if (attr_name == "pads") {
+                const size_t len = attr.contains("ints") ? attr["ints"].size() : 0U;
+                if (len & 1U) {
+                    OP_LOGE("AveragePool",
+                            "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
+                    return FAILED;
+                }
+                const size_t num = 2;
+                for (size_t i = 0; i < len / num; i++) {
+                    node_attr.pads.push_back(attr["ints"][i].get<int64_t>());
+                    node_attr.pads.push_back(attr["ints"][i + len / num].get<int64_t>());
+                }
+            } else if (attr_name == "p") {
+                // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时取 0，不回落默认值 2
+                node_attr.p = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+            }
+        }
+    } catch (const nlohmann::json::exception& e) {
+        OP_LOGE(GetOpName(op_src).c_str(), "JSON parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "get unknown exception, please check compile info json.");
+        return FAILED;
     }
     return SUCCESS;
 }
 
-static Status ParseParamsLpPool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsLpPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "reinterpret_cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::LpPool");
 
     AvgLpPoolAttr node_attr;
-    if (AvgUpdateAttrFromOnnx(node, node_attr) != SUCCESS) {
+    if (AvgUpdateAttrFromOnnx(op_src, node_attr) != SUCCESS) {
         return FAILED;
     }
 
     int64_t dims = node_attr.kernel_shape.size();
     if (dims != 1 && dims != 2 && dims != 3) {
-        OP_LOGE(op_dest.GetName().c_str(), "Only support 1D/2D/3D, but the length of kernel_shape is %ld", dims);
+        OP_LOGE(GetOpName(op_dest).c_str(), "Only support 1D/2D/3D, but the length of kernel_shape is %ld", dims);
         return FAILED;
     }
 
     std::map<string, string> padding_mode = {
         {"NOTSET", "CALCULATED"}, {"SAME_UPPER", "SAME"}, {"SAME_LOWER", "SAME"}, {"VALID", "VALID"}};
     if (padding_mode.find(node_attr.auto_pad) == padding_mode.end()) {
-        OP_LOGE(op_dest.GetName().c_str(), "attr auto_pad[%s] only NOTSET/SAME_UPPER/SAME_LOWER/VALID",
+        OP_LOGE(GetOpName(op_dest).c_str(), "attr auto_pad[%s] only NOTSET/SAME_UPPER/SAME_LOWER/VALID",
                 node_attr.auto_pad.c_str());
         return FAILED;
     }
@@ -195,7 +227,12 @@ static Status ParseParamsLpPool(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("trans_2d", trans);
     op_dest.SetAttr("p", node_attr.p);
 
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     return SUCCESS;
 }
 
@@ -235,25 +272,30 @@ static Status AvgUpdateTbeAttrFromOp(const Operator& op, AvgLpPoolTbeAttr& tbe_a
 
 static Status AvgLpPoolUpdateFormat(Operator& op, Format format)
 {
-    ge::TensorDesc orgTensorX = op.GetInputDesc("x");
-    orgTensorX.SetOriginFormat(format);
-    orgTensorX.SetFormat(format);
-    auto ret = op.UpdateInputDesc("x", orgTensorX);
-    if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE(GetOpName(op).c_str(), "update input x format failed.");
-        return FAILED;
+    // 未挂接输入/输出描述时（如 UT 中的裸 Operator）无可改写的描述，跳过
+    if (op.GetInputsSize() > 0U) {
+        ge::TensorDesc orgTensorX = op.GetInputDesc("x");
+        orgTensorX.SetOriginFormat(format);
+        orgTensorX.SetFormat(format);
+        auto ret = op.UpdateInputDesc("x", orgTensorX);
+        if (ret != ge::GRAPH_SUCCESS) {
+            OP_LOGE(GetOpName(op).c_str(), "update input x format failed.");
+            return FAILED;
+        }
+        OP_LOGD(GetOpName(op).c_str(), "update input x format success, now is %d", op.GetInputDesc("x").GetFormat());
     }
-    OP_LOGD(GetOpName(op).c_str(), "update input x format success, now is %d", op.GetInputDesc("x").GetFormat());
 
-    ge::TensorDesc orgTensorY = op.GetOutputDesc("y");
-    orgTensorY.SetOriginFormat(format);
-    orgTensorY.SetFormat(format);
-    ret = op.UpdateOutputDesc("y", orgTensorY);
-    if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE(GetOpName(op).c_str(), "update output y format failed.");
-        return FAILED;
+    if (op.GetOutputsSize() > 0U) {
+        ge::TensorDesc orgTensorY = op.GetOutputDesc("y");
+        orgTensorY.SetOriginFormat(format);
+        orgTensorY.SetFormat(format);
+        auto ret = op.UpdateOutputDesc("y", orgTensorY);
+        if (ret != ge::GRAPH_SUCCESS) {
+            OP_LOGE(GetOpName(op).c_str(), "update output y format failed.");
+            return FAILED;
+        }
+        OP_LOGD(GetOpName(op).c_str(), "update output y format success, now is %d", op.GetOutputDesc("y").GetFormat());
     }
-    OP_LOGD(GetOpName(op).c_str(), "update output y format success, now is %d", op.GetOutputDesc("y").GetFormat());
     return SUCCESS;
 }
 
@@ -368,7 +410,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::LpPool", "ai.onnx::9::LpPool", "ai.onnx::10::LpPool", "ai.onnx::11::LpPool",
                    "ai.onnx::12::LpPool", "ai.onnx::13::LpPool", "ai.onnx::14::LpPool", "ai.onnx::15::LpPool",
                    "ai.onnx::16::LpPool", "ai.onnx::17::LpPool", "ai.onnx::18::LpPool"})
-    .ParseParamsFn(ParseParamsLpPool)
+    .ParseParamsByOperatorFn(ParseParamsLpPool)
     .ParseOpToGraphFn(ParseOpToGraphLpPool)
     .ImplyType(ImplyType::TVM);
 } //  namespace domi

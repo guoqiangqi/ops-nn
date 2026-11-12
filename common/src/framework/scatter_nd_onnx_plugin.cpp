@@ -8,7 +8,18 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plugin_util.h"
+#include "nn_onnx_plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "index/scatter_nd_add/op_graph/scatter_nd_add_proto.h"
 #include "index/scatter_nd_max/op_graph/scatter_nd_max_proto.h"
 #include "index/scatter_nd_min/op_graph/scatter_nd_min_proto.h"
@@ -19,17 +30,14 @@ using namespace ge;
 using ge::Operator;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+
+// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+static const int32_t ATTR_TYPE_STRING = 3;
 
 // 解析 ONNX 属性，并设置中间节点的输入输出和临时属性
-static Status ParseParamsScatterND(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsScatterND(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("ScatterND", "reinterpret_cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     // 设置 3 个动态输入和 1 个动态输出
     op_dest.DynamicInputRegister("data", 1);
     op_dest.DynamicInputRegister("indices", 1);
@@ -38,15 +46,39 @@ static Status ParseParamsScatterND(const Message* op_src, ge::Operator& op_dest)
 
     // 提取并保存 reduction 属性，供 ParseOpToGraphFn 使用
     std::string reduction = "none";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "reduction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            reduction = attr.s();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 逐条扫描、无 break：同名属性重复出现时后者生效
+                for (const json& attr : attrs["attribute"]) {
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 与声明不符（非 STRING）时按缺失处理，保留默认值
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name == "reduction" && attr_type == ATTR_TYPE_STRING) {
+                        // proto3 会省略空串，故 "s" 键缺省时取 ""，不回落默认值 "none"
+                        reduction = attr.contains("s") ? attr["s"].get<std::string>() : "";
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
     op_dest.SetAttr("original_type", "ai.onnx::16::ScatterND");
     op_dest.SetAttr("reduction", reduction);
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     return SUCCESS;
 }
 
@@ -116,7 +148,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    "ai.onnx::12::ScatterND", "ai.onnx::13::ScatterND", "ai.onnx::14::ScatterND",
                    "ai.onnx::15::ScatterND", "ai.onnx::16::ScatterND", "ai.onnx::17::ScatterND",
                    "ai.onnx::18::ScatterND"})
-    .ParseParamsFn(ParseParamsScatterND)
+    .ParseParamsByOperatorFn(ParseParamsScatterND)
     .ParseOpToGraphFn(ParseOpToGraphScatterND)
     .ImplyType(ImplyType::TVM);
 } //  namespace domi

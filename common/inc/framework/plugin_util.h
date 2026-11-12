@@ -17,6 +17,7 @@
 #define FRAMEWORK_PLUGIN_UTIL_H
 
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstdlib>
 #include <set>
@@ -41,6 +42,102 @@ inline bool StrToFloat(const std::string& str, float& value)
     }
     value = parsed;
     return true;
+}
+
+/*!
+ * \brief 还原属性 JSON 中字符串的 protobuf CEscape 转义。
+ *
+ * 框架把 ONNX 属性里的字符串按 protobuf 的 CEscape 规则转义后放进属性 JSON，迁移前的
+ * attr.s() 拿到的是原始字节。会携带任意字节的属性值（如 raw_data、路径和名称类）必须还原；
+ * 仅由 ONNX 枚举标识符组成、字符集为 [A-Za-z0-9_] 的属性无需还原，因为 CEscape 不会产生转义。
+ * 支持 \n \r \t \v \f \a \b \\ \' \" \?、三位八进制 \ooo 与 \xHH 十六进制。
+ */
+inline std::string UnescapeOnnxString(const std::string& str)
+{
+    std::string out;
+    out.reserve(str.size());
+    for (size_t i = 0U; i < str.size(); ++i) {
+        const char ch = str[i];
+        if (ch != '\\' || i + 1U >= str.size()) {
+            out.push_back(ch);
+            continue;
+        }
+        const char esc = str[++i];
+        switch (esc) {
+            case 'n':
+                out.push_back('\n');
+                break;
+            case 'r':
+                out.push_back('\r');
+                break;
+            case 't':
+                out.push_back('\t');
+                break;
+            case 'v':
+                out.push_back('\v');
+                break;
+            case 'f':
+                out.push_back('\f');
+                break;
+            case 'a':
+                out.push_back('\a');
+                break;
+            case 'b':
+                out.push_back('\b');
+                break;
+            case '\\':
+                out.push_back('\\');
+                break;
+            case '\'':
+                out.push_back('\'');
+                break;
+            case '"':
+                out.push_back('"');
+                break;
+            case '?':
+                out.push_back('?');
+                break;
+            case 'x': {
+                int value = 0;
+                size_t digits = 0U;
+                while (i + 1U < str.size() && digits < 2U &&
+                       std::isxdigit(static_cast<unsigned char>(str[i + 1U])) != 0) {
+                    const char hex = str[++i];
+                    if (hex >= '0' && hex <= '9') {
+                        value = value * 16 + (hex - '0');
+                    } else if (hex >= 'a' && hex <= 'f') {
+                        value = value * 16 + (hex - 'a' + 10);
+                    } else {
+                        value = value * 16 + (hex - 'A' + 10);
+                    }
+                    ++digits;
+                }
+                if (digits == 0U) {
+                    out.push_back('\\');
+                    out.push_back('x');
+                } else {
+                    out.push_back(static_cast<char>(value));
+                }
+                break;
+            }
+            default: {
+                if (esc >= '0' && esc <= '7') {
+                    int value = esc - '0';
+                    size_t digits = 1U;
+                    while (i + 1U < str.size() && digits < 3U && str[i + 1U] >= '0' && str[i + 1U] <= '7') {
+                        value = value * 8 + (str[++i] - '0');
+                        ++digits;
+                    }
+                    out.push_back(static_cast<char>(value & 0xFF));
+                } else {
+                    out.push_back('\\');
+                    out.push_back(esc);
+                }
+                break;
+            }
+        }
+    }
+    return out;
 }
 
 template <typename T>
