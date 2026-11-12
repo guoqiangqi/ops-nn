@@ -11,11 +11,14 @@
 #ifndef OP_HOST_OP_API_QUANT_MATMUL_ACTIVATION_QUANT_H
 #define OP_HOST_OP_API_QUANT_MATMUL_ACTIVATION_QUANT_H
 
-#include "opdev/op_executor.h"
-#include "opdev/make_op_executor.h"
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+#include "aclnn/acl_meta.h"
 
 namespace l0op {
-constexpr size_t QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM = 2; // output y and yScale
+constexpr std::size_t QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM = 2; // output y and yScale
 
 const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulActivationQuant(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x1Scale, const aclTensor* x2Scale,

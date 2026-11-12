@@ -213,9 +213,16 @@ using QuantMatmulActivationQuantMxHelper = QuantMatmulActivationQuantHelper<Adap
 
 TEST(QuantMatmulActivationQuantContext, RejectsMissingRawTilingData)
 {
+    gert::StorageShape shape({1}, {1});
+    QuantBatchMatmulV3CompileInfo compileInfo{};
+    fe::PlatFormInfos platformInfo;
     auto holder = gert::TilingContextFaker()
                       .SetOpType("QuantMatmulActivationQuant")
-                      .NodeIoNum(0, 0)
+                      .NodeIoNum(6, 2)
+                      .InputShapes({&shape, &shape, nullptr, &shape, &shape, nullptr})
+                      .OutputShapes({&shape, &shape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platformInfo)
                       .TilingData(nullptr)
                       .Build();
     auto* context = holder.GetContext<gert::TilingContext>();

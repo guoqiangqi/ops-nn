@@ -12,9 +12,8 @@
 
 #include <string>
 
-#include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
-#include "opdev/op_dfx.h"
+#include "opdev/make_op_executor.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "log/log.h"
@@ -115,7 +114,7 @@ static aclnnStatus CheckParams(const QuantMatmulActivationQuantParams& params, c
     OP_LOGD("Parameter validation started.");
     CHECK_RET(CheckDtype(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckFormats(params, Format::FORMAT_FRACTAL_NZ, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckInputFormats(params, Format::FORMAT_FRACTAL_NZ, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckAttributes(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("Parameter validation succeeded.");
 
@@ -128,14 +127,20 @@ static aclnnStatus BuildExecutor(QuantMatmulActivationQuantParams& params, bool 
     CHECK_RET(CheckX3(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     const bool transposeX1Before = params.transposeX1;
     CHECK_RET(PrepareCommonInputs(params, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(MxScaleContiguousProcess(params.x1Scale, params.transposeX1 != transposeX1Before, executor),
-              ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, transposeX2View, executor), ACLNN_ERR_INNER_NULLPTR);
+    op::Shape x1ScaleExpectShape;
+    op::Shape x2ScaleExpectShape;
+    GetExpectedScaleShapes(params, GetMatmulShapeInfo(params), x1ScaleExpectShape, x2ScaleExpectShape);
+    auto ret = MxScaleContiguousProcess(params.x1Scale, params.transposeX1 != transposeX1Before, x1ScaleExpectShape,
+                                        executor, "x1, x1Scale", apiName);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = MxScaleContiguousProcess(params.x2Scale, transposeX2View, x2ScaleExpectShape, executor, "x2, x2Scale",
+                                   apiName);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // x2 was normalized once before NZ storage validation. Do not infer transpose again.
     CHECK_RET(CheckGroupSize(params, apiName), ACLNN_ERR_PARAM_INVALID);
 
-    auto ret = CheckParams(params, apiName);
+    ret = CheckParams(params, apiName);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     return AddQuantMatmulActivationQuantTasks(params, executor);
 }
@@ -154,7 +159,7 @@ aclnnStatus GetWeightNzWorkspaceSize(const char* apiName, QuantMatmulActivationQ
 
     CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
 
-    CHECK_RET(CheckNotEmpty(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorViews(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckInputRanks(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 

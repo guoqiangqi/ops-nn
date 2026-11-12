@@ -10,11 +10,9 @@
 
 #include "aclnn_quant_matmul_activation_quant_weight_nz_v2.h"
 #include "quant_matmul_activation_quant_common.h"
-#include "aclnn_kernels/common/op_error_check.h"
-#include "opdev/make_op_executor.h"
+#include "opdev/op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
-#include "log/log.h"
 
 using namespace op;
 
