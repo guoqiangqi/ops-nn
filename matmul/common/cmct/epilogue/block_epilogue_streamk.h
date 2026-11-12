@@ -188,13 +188,9 @@ public:
             AscendC::LocalTensor<float> tmpTensor = inputTensor[dataSize];
             auto tmpAddr = reinterpret_cast<__ubuf__ float*>(tmpTensor.GetPhyAddr());
             AscendC::Muls(tmpTensor, inputTensor, REQ_SQRT_TWO, dataSize);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::PipeBarrier<PIPE_V>();
-#endif
             AscendC::Erf(tmpTensor, tmpTensor, dataSize);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::PipeBarrier<PIPE_V>();
-#endif
             AscendC::VF_CALL<GeluErfPostVf>(inputAddr, tmpAddr, static_cast<uint32_t>(dataSize));
         } else if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_TANH) {
             AscendC::VF_CALL<GeluTanhVf>(inputAddr, static_cast<uint32_t>(dataSize));
@@ -205,17 +201,7 @@ public:
     {
         UpdateAivBasicIndex();
         UpdateAivBasicBlock();
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-        if constexpr (DispatchPolicy::enableGelu) {
-            // In 1:1 mode a vector core receives more rows than on 3510. Bound
-            // each reduction stage by the UB space occupied by all K partials.
-            const uint64_t maxBurst = (AscendC::TOTAL_UB_SIZE / sizeof(float) / kCnt_ / BLOCK_SIZE) * BLOCK_SIZE;
-            const uint64_t maxRows = maxBurst / aivParams_.curAlignedNInAiv;
-            const uint64_t rowsPerCore = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
-                                                   CeilDiv(UB2GM_SRCGAP_UNIT, aivParams_.curAlignedNInAiv));
-            aivMte2Num_ = AscendC::Std::max(aivMte2Num_, CeilDiv(rowsPerCore, maxRows));
-        }
-#endif
+        UpdateAivMte2Num();
         for (uint64_t index = 0; index < aivMte2Num_; ++index) {
             UpdateAivParams(index);
             LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
@@ -230,14 +216,7 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
-            for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
-                Add(ubAddTensor, ubAddTensor, ubAddTensor[i * copyGm2UbParams_.burstLen], copyGm2UbParams_.burstLen);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                if constexpr (DispatchPolicy::enableGelu) {
-                    AscendC::PipeBarrier<PIPE_V>();
-                }
-#endif
-            }
+            ReduceKPartials(ubAddTensor);
 
             if constexpr (DispatchPolicy::enableGelu) {
                 RunGelu(ubAddTensor, copyGm2UbParams_.burstLen);
@@ -274,13 +253,11 @@ public:
                                          PaddingMode::Compact>(cGlobal_[copyUb2GmParams_.offsetCGm], ubAddTensor,
                                                                ub2gmExtParams);
             }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            if constexpr (DispatchPolicy::enableGelu) {
+            if (UseGeluStaging()) {
                 // The next reduction stage reuses the same UB region.
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             }
-#endif
         }
     }
 
@@ -338,7 +315,8 @@ public:
         }
 
         copyGm2UbParams_.kCnt = kCnt_;
-        copyGm2UbParams_.mBurst = CeilDiv(copyGm2UbParams_.mBurstOri, aivMte2Num_);
+        copyGm2UbParams_.mBurst = UseGeluStaging() ? CeilDiv(copyGm2UbParams_.mBurstOri, aivMte2Num_) :
+                                                     copyGm2UbParams_.mBurstOri;
         // Calculate init address of workspace for moving into UB.
         copyGm2UbParams_.offsetWorkspaceGM = aivParams_.indexParams * kCnt_ * baseM_ * alignBaseN_ +
                                              (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) *
@@ -347,17 +325,12 @@ public:
         copyUb2GmParams_.offsetCGm = aivParams_.nCntIndex * nL1_ + aivParams_.mCntIndex * mL1_ * n_ +
                                      (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) * n_ +
                                      aivParams_.bCntIndex * m_ * n_;
-        uint64_t singleCnt = 1;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-        if constexpr (DispatchPolicy::enableGelu) {
-            singleCnt = copyGm2UbParams_.mBurst == 0 ? 0 : CeilDiv(copyGm2UbParams_.mBurstOri, copyGm2UbParams_.mBurst);
-        }
-#endif
-        if (index == singleCnt - 1) {
-            copyGm2UbParams_.mBurst = copyGm2UbParams_.mBurstOri - (singleCnt - 1) * copyGm2UbParams_.mBurst;
-        } else if (index >= singleCnt) {
-            copyGm2UbParams_.mBurst = 0;
-        }
+        const uint64_t stageCount = UseGeluStaging() ? aivMte2Num_ : 1UL;
+        const uint64_t stageOffset = index * copyGm2UbParams_.mBurst;
+        copyGm2UbParams_.mBurst = index < stageCount && stageOffset < copyGm2UbParams_.mBurstOri ?
+                                      AscendC::Std::min(copyGm2UbParams_.mBurst,
+                                                        copyGm2UbParams_.mBurstOri - stageOffset) :
+                                      0UL;
         // datasize for moving in ub, align to 32B
         copyGm2UbParams_.burstLen = CeilAlign(copyGm2UbParams_.mBurst * aivParams_.curAlignedNInAiv, BLOCK_SIZE);
         // gap of src between cur burst and next burst
@@ -373,6 +346,31 @@ public:
     __aicore__ inline void operator()() { Run(); }
 
 private:
+    __aicore__ inline bool UseGeluStaging() const { return DispatchPolicy::enableGelu && GetAicAivTaskRation() == 1U; }
+
+    __aicore__ inline void UpdateAivMte2Num()
+    {
+        if (!UseGeluStaging()) {
+            return;
+        }
+        // The UB stage contains all K partials for the rows assigned to this AIV.
+        const uint64_t maxBurst = (AscendC::TOTAL_UB_SIZE / sizeof(float) / kCnt_ / BLOCK_SIZE) * BLOCK_SIZE;
+        const uint64_t maxRows = maxBurst / aivParams_.curAlignedNInAiv;
+        const uint64_t rowsPerCore = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
+                                               CeilDiv(UB2GM_SRCGAP_UNIT, aivParams_.curAlignedNInAiv));
+        aivMte2Num_ = AscendC::Std::max(aivMte2Num_, CeilDiv(rowsPerCore, maxRows));
+    }
+
+    __aicore__ inline void ReduceKPartials(AscendC::LocalTensor<float>& tensor)
+    {
+        for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
+            Add(tensor, tensor, tensor[i * copyGm2UbParams_.burstLen], copyGm2UbParams_.burstLen);
+            if constexpr (DispatchPolicy::enableGelu) {
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+        }
+    }
+
     uint64_t baseM_ = 0;
     uint64_t baseN_ = 0;
     uint64_t alignBaseN_ = 0;

@@ -23,6 +23,7 @@
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "register/op_def_registry.h"
 #include "op_host/tiling_templates_registry.h"
@@ -253,9 +254,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
     if (IsAddMulOpType(opType_) || opType_ == "scale_add") {
         auto compileInfo = reinterpret_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
         OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
-        const uint64_t ratio = opType_ == "scale_add" && (compileInfo->npuArch == NpuArch::DAV_9201 ||
-                                                          compileInfo->npuArch == NpuArch::DAV_9202) ?
-                                   1UL :
+        const uint64_t ratio = opType_ == "scale_add" ?
+                                   matmul_v3_advanced::MatMulV3TilingHelper::GetAivToAicRatio(*compileInfo) :
                                    NUM_TWO;
         if (compileInfo->aivNum != compileInfo->aicNum * ratio) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
