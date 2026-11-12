@@ -18,6 +18,7 @@
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include <string>
 #include <cstdint>
 
 using namespace ge;
@@ -184,8 +185,8 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         M > SIZE_25000,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                        "M of input x exceeds the supported range, M=%ld, max=%ld.", M, SIZE_25000),
+        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context->GetNodeName(), "x", std::to_string(M),
+                                                   "M of input x exceeds the supported range, M must be <= 25000"),
         return ge::GRAPH_FAILED);
 
     auto wsShapePtr = context->GetInputShape(1);
