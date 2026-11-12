@@ -8,33 +8,46 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 static const int32_t DTYPE_INT8 = 2;
 
-static Status ParseParamsNpuGroupQuant(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGroupQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(GetOpName(op_dest).c_str(), "op_src",
-                                                 "the parser received a message that is not a NodeProto; check the "
-                                                 "model format and the parser registration for this node");
-        return FAILED;
-    }
-
     ge::DataType attrDstType = ge::DT_INT8;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dst_type") {
-            int32_t iDstType = attr.i();
-            if (iDstType != DTYPE_INT8) {
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    GetOpName(op_dest).c_str(), "dst_type", std::to_string(iDstType).c_str(),
-                    "the value of attr dst_type only supports 2 (DT_INT8) in this parser");
-                return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    // 迁移前对 dst_type 无 type 校验、无 break：仅按 name 命中即读 i 值，
+                    // 同名属性重复出现时前者非法即失败（不读后面的值）。
+                    if (attr.value("name", "") == "dst_type") {
+                        // GE 序列化整数属性时会省略值为 0 的 "i" 字段，
+                        // 此时 dst_type 实际值为 0，不能按默认值 DT_INT8 兜底。
+                        int64_t iDstType = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
+                        if (iDstType != DTYPE_INT8) {
+                            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                GetOpName(op_dest).c_str(), "dst_type", std::to_string(iDstType).c_str(),
+                                "the value of attr dst_type only supports 2 (DT_INT8) in this parser");
+                            return FAILED;
+                        }
+                        attrDstType = static_cast<ge::DataType>(iDstType);
+                    }
+                }
             }
-            attrDstType = static_cast<ge::DataType>(iDstType);
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("dst_type", attrDstType);
@@ -51,6 +64,6 @@ REGISTER_CUSTOM_OP("GroupQuant")
                    ge::AscendString("ai.onnx::13::NPUGroupQuant"), ge::AscendString("ai.onnx::14::NPUGroupQuant"),
                    ge::AscendString("ai.onnx::15::NPUGroupQuant"), ge::AscendString("ai.onnx::16::NPUGroupQuant"),
                    ge::AscendString("ai.onnx::17::NPUGroupQuant"), ge::AscendString("ai.onnx::18::NPUGroupQuant")})
-    .ParseParamsFn(ParseParamsNpuGroupQuant)
+    .ParseParamsByOperatorFn(ParseParamsNpuGroupQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

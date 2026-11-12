@@ -8,53 +8,84 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 
-static Status ParseParamsAscendAntiQuant(const Message* op_src, ge::Operator& op_dest)
+static constexpr int64_t ATTR_TYPE_FLOAT = 1;
+static constexpr int64_t ATTR_TYPE_INT = 2;
+
+static Status ParseParamsAscendAntiQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     float scale = 0.0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale = attr.f();
-            break;
-        }
-    }
-
     float offset = 0.0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "offset" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            offset = attr.f() * (-1);
-            break;
+    int dtype = 0; // DT_FLOAT
+    bool sqrt_mode = false;
+
+    // 迁移前 scale/offset/dtype 各自单次遍历并在命中后 break，同名属性重复出现时首个命中者生效。
+    bool scale_found = false;
+    bool offset_found = false;
+    bool dtype_found = false;
+
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "scale" && !scale_found && attr.value("type", 0) == ATTR_TYPE_FLOAT) {
+                        // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，
+                        // 此时 scale 实际值为 0，不能用默认值兜底。
+                        float scale_value = 0.0f;
+                        if (attr.contains("f")) {
+                            std::string scale_str = attr["f"];
+                            if (!StrToFloat(scale_str, scale_value)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s", scale_str.c_str());
+                                return FAILED;
+                            }
+                        }
+                        scale = scale_value;
+                        scale_found = true;
+                    }
+                    if (attr_name == "offset" && !offset_found && attr.value("type", 0) == ATTR_TYPE_FLOAT) {
+                        float offset_value = 0.0f;
+                        if (attr.contains("f")) {
+                            std::string offset_str = attr["f"];
+                            if (!StrToFloat(offset_str, offset_value)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid offset value: %s", offset_str.c_str());
+                                return FAILED;
+                            }
+                        }
+                        // 迁移前把 ONNX offset 取反：反量化公式 y = (x + offset_ge) * scale
+                        offset = offset_value * (-1);
+                        offset_found = true;
+                    }
+                    if (attr_name == "dtype" && !dtype_found && attr.value("type", 0) == ATTR_TYPE_INT) {
+                        dtype = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        dtype_found = true;
+                    }
+                    // sqrt_mode 迁移前无 type 校验，属性名命中且 i != 0 即置 true
+                    if (attr_name == "sqrt_mode" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
+                        sqrt_mode = true;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
     op_dest.SetAttr("scale", scale);
     op_dest.SetAttr("offset", offset);
-
-    int dtype = 0; // DT_FLOAT
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dtype = attr.i();
-            break;
-        }
-    }
-
-    bool sqrt_mode = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "sqrt_mode" && attr.i() != 0) {
-            sqrt_mode = true;
-            break;
-        }
-    }
-
     op_dest.SetAttr("dtype", dtype);
     op_dest.SetAttr("sqrt_mode", sqrt_mode);
 
@@ -72,6 +103,6 @@ REGISTER_CUSTOM_OP("AscendAntiQuant")
                    ge::AscendString("ai.onnx::18::AscendAntiQuant"), ge::AscendString("ai.onnx::19::AscendAntiQuant"),
                    ge::AscendString("ai.onnx::20::AscendAntiQuant"), ge::AscendString("ai.onnx::21::AscendAntiQuant"),
                    ge::AscendString("ai.onnx::22::AscendAntiQuant")})
-    .ParseParamsFn(ParseParamsAscendAntiQuant)
+    .ParseParamsByOperatorFn(ParseParamsAscendAntiQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
