@@ -20,6 +20,8 @@
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
+- <term>Kirin X90处理器系列产品</term>：支持（不支持BFLOAT16）
+- <term>Kirin 9030处理器系列产品</term>：支持（不支持BFLOAT16）
 
 ## 功能说明
 
@@ -248,6 +250,7 @@ aclnnStatus aclnnForeachAddcmulScalarList(
 
 ## 约束说明
 
+- 列表的Tensor个数上限为128。
 - 确定性计算：
   - aclnnForeachAddcmulScalarList默认确定性实现。
 
