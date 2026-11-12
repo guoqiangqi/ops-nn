@@ -12,8 +12,7 @@
  * \file test_softmax_focal_loss_infershape.cpp
  * \brief infershape 的 reduction 语义 UT。
  *
- * 当前只支持 reduction="none", 故 infershape 在 Ascend950 上对 mean/sum 显式拒收。
- * 该判定按 soc 门控 —— 非 Ascend950 保持原行为(不读属性、y 与 pred 同形), 本文件两侧都测。
+ * 当前只支持 reduction="none", 故 infershape 对所有 soc 统一对 mean/sum 显式拒收。
  */
 #include <gtest/gtest.h>
 #include <iostream>
@@ -112,7 +111,7 @@ TEST_F(SoftmaxFocalLossInferShapeA5, reduction_uppercase_mean_rejected)
     EXPECT_EQ(RunInfer("MEAN"), ge::GRAPH_FAILED);
 }
 
-// 其它 soc: 保持原行为, 不读属性, mean 也按同形推导通过。
+// 其它 soc: 与 Ascend950 保持同一契约, mean/sum 同样拒收。
 class SoftmaxFocalLossInferShapeNonA5 : public testing::Test {
 protected:
     void SetUp() override
@@ -127,11 +126,7 @@ protected:
     }
 };
 
-TEST_F(SoftmaxFocalLossInferShapeNonA5, reduction_mean_keeps_legacy_behavior)
+TEST_F(SoftmaxFocalLossInferShapeNonA5, reduction_mean_rejected_on_non_a5)
 {
-    int64_t d0 = 0;
-    int64_t d1 = 0;
-    ASSERT_EQ(RunInfer("mean", &d0, &d1), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(d0, N_DIM);
-    EXPECT_EQ(d1, C_DIM);
+    EXPECT_EQ(RunInfer("mean"), ge::GRAPH_FAILED);
 }
