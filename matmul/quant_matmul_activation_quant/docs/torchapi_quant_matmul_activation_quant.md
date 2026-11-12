@@ -25,7 +25,7 @@
 
 Torch接口统一调用V2：ND权重使用[aclnnQuantMatmulActivationQuantV2](aclnnQuantMatmulActivationQuantV2.md)，FRACTAL_NZ权重使用[aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2.md)，未传入`x3`时也使用对应的V2接口。
 
-- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组缩放因子（scale）`y_scale`。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）、SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）及sigmoid内容乘法，x2可使用ND或FRACTAL_NZ格式。
+- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组缩放因子（scale）`y_scale`。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）、SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）激活，以及sigmoid激活后与`x3`逐元素相乘的融合计算。x2可使用ND或FRACTAL_NZ格式。
 
 - 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。
 
@@ -267,7 +267,7 @@ print(y.cpu(), y_scale.cpu())
 
 #### FP8（sigmoid + mul）
 
-以下示例设置`activation_type="sigmoid"`，使用E4M3FN矩阵、E8M0输入scale和BF16 ND内容张量`x3`，分别演示ND和NZ权重。`x3`必须与输出同shape，本例均为`(5,128)`；sigmoid模式不对输出宽度减半。
+以下示例设置`activation_type="sigmoid"`，使用E4M3FN矩阵、E8M0输入scale和BF16 ND张量`x3`，分别演示ND和NZ权重。`x3`必须与输出同shape，本例均为`(5,128)`；sigmoid模式不对输出宽度减半。
 
 矩阵乘与sigmoid在FP32中计算，乘以`x3`后按RINT转为BF16，再执行MX量化。切换为其他激活时不传入`x3`。
 

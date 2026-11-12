@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Function: Fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization, producing quantized output and the corresponding scales. Supports the tanh and erf forms of GELU (Gaussian Error Linear Unit), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid with content multiplication. For data type and transpose combinations, see [Constraints](#constraints). For an introduction to MX, see [Quantization Modes](../../docs/en/context/quant_mode_introduction.md).
+- Function: Fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization, producing quantized output and the corresponding scales. Supports the tanh and erf forms of GELU (Gaussian Error Linear Unit), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by elementwise multiplication with `x3`. For data type and transpose combinations, see [Constraints](#constraints). For an introduction to MX, see [Quantization Modes](../../docs/en/context/quant_mode_introduction.md).
 
 - Computation flow: Perform MX quantized matrix multiplication and add bias, apply the activation, and then perform dynamic MX quantization. The formulas for each step are given below.
 
@@ -61,7 +61,7 @@ Apply the specified activation to $C$ to obtain $A$:
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-- `activation_type="sigmoid"`: Apply sigmoid to $C$ and multiply elementwise by the BFLOAT16 content tensor $B$, provided by `x3`.
+- `activation_type="sigmoid"`: Apply sigmoid to $C$ and multiply elementwise by the BFLOAT16 tensor $B$, provided by `x3`.
 
   $$
   A=\operatorname{sigmoid}(C)\odot\operatorname{FP32}(B)

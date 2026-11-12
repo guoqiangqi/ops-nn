@@ -23,7 +23,7 @@
 
 ## Function
 
-- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. Supported activations are GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid multiplied by a content tensor. Both x1 and x2 use ND. See [Constraints](#constraints) for data types and transpose combinations.
+- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. It supports GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by elementwise multiplication with `x3Optional`. Both x1 and x2 use ND. See [Constraints](#constraints) for data types and transpose combinations.
 
 - Version evolution: This API adds the optional input `x3Optional` to [aclnnQuantMatmulActivationQuant](aclnnQuantMatmulActivationQuant_en.md). For `activationType="sigmoid"`, x3Optional is required and is multiplied elementwise with the sigmoid result. For other activations, pass `x3Optional=nullptr`.
 
@@ -288,7 +288,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantV2(
       <tr>
         <td>x3Optional (const aclTensor*)</td>
         <td>Optional input</td>
-        <td>Content tensor multiplied elementwise with sigmoid(C).</td>
+        <td>Tensor multiplied elementwise with sigmoid(C).</td>
         <td>
           <ul>
             <li>For activationType="sigmoid", supply a BFLOAT16 ND tensor to multiply with the sigmoid result; for other activations, pass nullptr.</li>
@@ -589,7 +589,7 @@ In the table below, FP8 refers to FLOAT8_E4M3FN or FLOAT8_E5M2, and FP4 refers t
 
 ### FP8 (sigmoid + mul)
 
-This example uses FP8 (E4M3FN) matrices, E8M0 input scales, and a BF16 content tensor, with MX quantization, `activationType="sigmoid"`, `roundMode="rint"`, and `scaleAlg=0`. `x3Optional` is a non-null BF16 ND tensor with the same shape as `yOut`, `(M,N)=(5,128)`. Matrix elements are 0.125, input scales are 1, and content elements are 0.5.
+This example uses FP8 (E4M3FN) matrices, E8M0 input scales, and a BF16 tensor `x3Optional`, with MX quantization, `activationType="sigmoid"`, `roundMode="rint"`, and `scaleAlg=0`. `x3Optional` is a non-null BF16 ND tensor with the same shape as `yOut`, `(M,N)=(5,128)`. Matrix elements are 0.125, input scales are 1, and `x3Optional` elements are 0.5.
 
 x1 has shape `(M,K)=(5,64)` and x2 has shape `(K,N)=(64,128)`. Both use ND format without transposition.
 
@@ -666,7 +666,7 @@ void Finalize(int32_t deviceId, aclrtStream stream)
 int AclnnQuantMatmulSigmoidMxQuantTest(aclrtStream stream)
 {
     int ret = ACL_SUCCESS;
-    // 2. Construct E4M3FN matrices, E8M0 scales, the BF16 content tensor, and outputs.
+    // 2. Construct E4M3FN matrices, E8M0 scales, the BF16 tensor for elementwise multiplication, and outputs.
     int64_t m = 5;
     int64_t k = 64;
     int64_t n = 128;
@@ -724,7 +724,7 @@ int AclnnQuantMatmulSigmoidMxQuantTest(aclrtStream stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2ScaleDeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // Create the BF16 ND content tensor required by sigmoid + mul.
+    // Create the BF16 ND tensor required for elementwise multiplication after sigmoid.
     ret = CreateAclTensor(x3HostData, outShape, &x3DeviceAddr, aclDataType::ACL_BF16, &x3);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x3TensorPtr(x3, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x3DeviceAddrPtr(x3DeviceAddr, aclrtFree);
