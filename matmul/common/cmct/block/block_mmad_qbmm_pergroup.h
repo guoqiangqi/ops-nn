@@ -58,6 +58,7 @@ public:
         static constexpr uint8_t UB_RING_DEPTH = 2U;
         static constexpr uint8_t GROUPS_PER_BATCH = 2U;
         static constexpr uint8_t PAIR_RESULT_SLOTS = UB_RING_DEPTH * GROUPS_PER_BATCH;
+        static constexpr uint8_t PAIR_CREDIT_RING_DEPTH = UbDequant ? 1U : UB_RING_DEPTH;
         // Scale uses IDs 0/1; IDs 6/7 are reserved by the SDK.
         static constexpr uint16_t VEC2CUBE_FLAG = 2U;
         static constexpr uint16_t CUBE2VEC_FLAG = 4U;
@@ -68,7 +69,8 @@ public:
         __aicore__ inline static uint8_t GetCreditSlot(uint64_t group, bool pairReduction)
         {
             const uint64_t batch = pairReduction ? group / GROUPS_PER_BATCH : group;
-            return static_cast<uint8_t>(batch % UB_RING_DEPTH);
+            const uint8_t depth = pairReduction ? PAIR_CREDIT_RING_DEPTH : UB_RING_DEPTH;
+            return static_cast<uint8_t>(batch % depth);
         }
     };
 
