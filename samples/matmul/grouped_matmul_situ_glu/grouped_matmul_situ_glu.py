@@ -531,8 +531,8 @@ class SituGluMatmulKernel:
             m_e = end - begin
             if m_e > 0:
                 a_elem = gm_a[begin:end, None].flatten(0, -2)
-                gate_b_elem = gm_b[expert, None, None].flatten(0, -2)
-                up_b_elem = gm_b[self.experts + expert, None, None].flatten(0, -2)
+                gate_b_elem = gm_b[2 * expert, None, None].flatten(0, -2)
+                up_b_elem = gm_b[2 * expert + 1, None, None].flatten(0, -2)
                 m_tiles = ceil_div(m_e, tiling.base_m)
                 total_tiles = m_tiles * self.n_tiles
                 for tile_idx in range(block_idx, total_tiles, block_num):
@@ -747,12 +747,13 @@ def _fused_matmul_situ_glu(
     has_mul: bool = True,
     has_gate_up: bool = False,
 ) -> torch.Tensor:
-    """Compute ``SiTU-GLU(a @ b[expert].T) * mul_weight[token]``.
+    """Compute ``SiTU-GLU(a @ b[2*expert].T) * mul_weight[token]``.
 
-    ``a`` is ``(M,K)``. ``b`` is ``(2E,N,K)`` with the first ``E`` slices as the
-    gate weight and the last ``E`` slices as the up weight. ``ends`` is the
-    cumulative expert boundary ``(E,)``. The whole grouped computation is one
-    kernel launch; the returned tensor is ``(M,N)`` BF16. When
+    ``a`` is ``(M,K)``. ``b`` is ``(2E,N,K)`` in E2 layout: slice ``2*e`` is
+    expert ``e``'s gate weight and slice ``2*e+1`` is its up weight, so one
+    rank can hold the complete weights of the experts assigned to it. ``ends``
+    is the cumulative expert boundary ``(E,)``. The whole grouped computation
+    is one kernel launch; the returned tensor is ``(M,N)`` BF16. When
     ``has_gate_up`` is true, the pre-activation gate/up values are written to
     ``gate_up`` of shape ``(2,M,N)``.
     """
@@ -960,8 +961,9 @@ def grouped_matmul_situ_glu(
 ):
     """SiTU-GLU forward: ``SiTU-GLU(X @ W) * mul_weight``.
 
-    ``weight`` is ``(2E,N,K)`` BF16: the first ``E`` slices are the SiTU
-    (gate) branch, the last ``E`` slices are the linear (up) branch.
+    ``weight`` is ``(2E,N,K)`` BF16 in E2 layout: slice ``2*e`` is the SiTU
+    (gate) branch of expert ``e`` and slice ``2*e+1`` is its linear (up)
+    branch.
 
     The default is the training form: returns ``(y, gate_up)`` where
     ``gate_up`` is the ``(2,M,N)`` pre-activation value consumed by
