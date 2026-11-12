@@ -68,8 +68,22 @@ uint64_t MatMulV3FmaTiling::CalcBaseM(uint64_t m, uint64_t n) const
     const uint64_t fillCap = ops::CeilDiv(m, mCoreMin);
     // 落8网格后下限8: transA的A tile行距(=baseM*4B, CopyInA的dstStride以32B为单位)要求%8(硬),
     // 8同时覆盖MR=4/8的满tile分组对齐(软)
-    uint64_t baseM = std::min(ubCap, fillCap) / FMA_BASE_M_ALIGN * FMA_BASE_M_ALIGN;
-    return std::max(FMA_BASE_M_ALIGN, baseM);
+    const uint64_t cap = std::min(ubCap, fillCap);
+    // 分波量化makespan感知选型: W(b)=CeilDiv(CeilDiv(m,b)*nCore, aivNum)*b(每tile代价近似∝baseM),
+    // 同W取大b(tile数少, B的GM重搬量小)。纯取cap顶格会被波数量化反噬: tile数对核数取整的余波
+    // 使大baseM的尾波空转(如m=8000/n=192: b=48三波144行单位 vs b=32四波128, 差12.5%);
+    // 同理小m时(tile数<核数)W=b随b单调增, 枚举自动选小b填满核
+    uint64_t bestBaseM = FMA_BASE_M_ALIGN;
+    uint64_t bestMakespan = UINT64_MAX;
+    for (uint64_t b = FMA_BASE_M_ALIGN; b <= cap; b += FMA_BASE_M_ALIGN) {
+        const uint64_t tiles = ops::CeilDiv(m, b) * nCore;
+        const uint64_t makespan = ops::CeilDiv(tiles, compileInfo_.aivNum) * b;
+        if (makespan <= bestMakespan) {
+            bestMakespan = makespan;
+            bestBaseM = b;
+        }
+    }
+    return bestBaseM;
 }
 
 ge::graphStatus MatMulV3FmaTiling::DoOpTiling()

@@ -35,7 +35,8 @@ protected:
 
     ge::graphStatus GetTilingDataProcess(MatMulFmaTilingData& tilingData) const override;
 
-    // baseM求解: min(UB上限, 分满核上限)后落8网格(transA的A tile行距%8为硬约束, 8同时覆盖MR=4/8对齐)
+    // baseM求解: 8网格枚举取分波量化makespan最优(W=CeilDiv(CeilDiv(m,b)*nCore,aivNum)*b, 每tile代价∝baseM),
+    // 同W取大b减少tile数(B的GM重搬少); 约束=min(UB上限, 分满核上限), 下限8(transA行距%8硬约束+MR对齐)
     uint64_t CalcBaseM(uint64_t m, uint64_t n) const;
 
 private:
