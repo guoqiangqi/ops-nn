@@ -27,6 +27,8 @@ using namespace strategy;
 constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
 
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_3510, BATCH_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_9201, BATCH_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_9202, BATCH_STREAM_K);
 
 MatMulV3L0C2Out BatchMatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 {
@@ -144,6 +146,9 @@ std::vector<size_t> BatchMatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
     size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM *
                            ops::CeilAlign(runInfo_.baseN, FIXPIPE_N_ALIGN_ELEMENTS) * DATA_SIZE_FP32;
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
+        workspaceSize += matmul_v3_advanced::RPC_WORKSIZE * matmul_v3_advanced::MB_SIZE;
+    }
     OP_LOGI(args_.opName, "BatchMatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }
