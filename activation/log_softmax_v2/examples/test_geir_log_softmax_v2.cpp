@@ -180,10 +180,6 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    if (argc > 1) {
-        LOG_PRINT("%s\n", argv[1]);
-    }
-
     DataType input_dtype = DT_DOUBLE;
 
     ret = CreateOppInGraph(input_dtype, input, inputs, outputs, graph);
