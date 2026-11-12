@@ -45,19 +45,27 @@ bool AdaptiveAvgPool2dGradTilingBase::CheckInputShape()
         return false;
     }
     auto originInputShapeSize = static_cast<const int64_t*>(originInputShapePtr->GetData());
+    const gert::StorageShape* outGradShape = context_->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outGradShape);
+    const gert::Shape& outputShape = Ops::NN::OpTiling::EnsureNotScalar(outGradShape->GetStorageShape());
     for (uint32_t i = 0; i < originDim; i++) {
-        if (originInputShapeSize[i] == 0) {
+        if (originInputShapeSize[i] < 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "orig_input_shape",
                                                   std::to_string(originInputShapeSize[i]),
                                                   "The value is invalid for orig_input_shape");
             return false;
         }
     }
-    const gert::StorageShape* outGradShape = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outGradShape);
-    const gert::Shape& outputShape = Ops::NN::OpTiling::EnsureNotScalar(outGradShape->GetStorageShape());
+    const bool gradEmpty = inputShape.GetShapeSize() == 0;
+    const bool outEmpty = outputShape.GetShapeSize() == 0;
+    if (gradEmpty != outEmpty) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "input_grad, output_grad",
+            (std::to_string(inputShape.GetShapeSize()) + ", " + std::to_string(outputShape.GetShapeSize())).c_str(),
+            "input_grad and output_grad must be both empty or both non-empty");
+        return false;
+    }
     size_t outDimNum = outputShape.GetDimNum();
-
     if (originDim != gradDimNum) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "origin input dim", std::to_string(originDim),
                                      std::to_string(gradDimNum));
@@ -67,6 +75,9 @@ bool AdaptiveAvgPool2dGradTilingBase::CheckInputShape()
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "origin input dim", std::to_string(originDim),
                                      std::to_string(outDimNum));
         return false;
+    }
+    if (gradEmpty && outEmpty) {
+        return true;
     }
     for (uint32_t i = 0; i < originDim; i++) {
         if (originInputShapeSize[i] != outputShape.GetDim(i)) {
