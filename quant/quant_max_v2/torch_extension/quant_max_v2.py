@@ -63,9 +63,25 @@ def quant_max(
 ):
     """Quantize per tensor or per group; None scale selects dynamic mode.
 
-    scale is the multiplicative inverse of the conventional quantization scale.
-    Returns (y, y_scale, amax); amax is always emitted, y_scale only in dynamic
-    mode. For dst_type=34, y is torch.uint8 containing HIFLOAT8 bit patterns.
+    Args:
+        x: 2..8-D NPU tensor, float32/float16/bfloat16.
+        scale: per-group float32 multiplier (= inverse of the conventional
+            quantization scale). Omit for dynamic mode, where y_scale is
+            derived from amax as amax / dst_type_max.
+        group_list: int64 [num_groups] of cumulative end rows along dim 0
+            (adjacent equal entries mean empty groups; monotonic, last entry
+            equals x.shape[0] -- caller-guaranteed, consistent with V1).
+            Omit for per-tensor mode (equivalent to G=1).
+        round_mode: "round"/"hybrid" for dst_type=34 (HIFLOAT8), "rint" only
+            for FP8 targets.
+        dst_type: 34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN.
+        dst_type_max: full-scale value in [0, 32768]; effective only for
+            HIFLOAT8 (FP8 targets override it with the type maximum).
+
+    Returns:
+        (y, y_scale, amax): y has x's shape with dst_type's dtype (uint8 bit
+        patterns for HIFLOAT8); amax is always [num_groups]; y_scale is
+        [num_groups] float32 in dynamic mode and a [0] placeholder otherwise.
     """
     module = _builder.load()
     return module.quant_max(x, scale, group_list, round_mode, dst_type, dst_type_max)

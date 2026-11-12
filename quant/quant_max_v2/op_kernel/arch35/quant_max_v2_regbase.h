@@ -34,6 +34,7 @@ class QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_G
     : public QuantMaxV2Base<T, U, RoundMode> {
 public:
     __aicore__ inline explicit QuantMaxV2Kernel(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
+    // 统一七参签名（与入口共用调用点对齐）。本特化 scale 为 nullptr 占位、不消费（见实现内 (void)scale）。
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
     // 动态完整流水：首遍求max、跨核归并、第二遍量化及结果输出。
@@ -593,6 +594,7 @@ class QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_T
     : public QuantMaxV2Base<T, U, RoundMode> {
 public:
     __aicore__ inline explicit QuantMaxV2Kernel(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
+    // 统一七参签名（与入口共用调用点对齐）。本特化 scale/groupList 为 nullptr 占位、不消费（单段直走，无组簿记）。
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
     // 动态完整流水：首遍求max、跨核归并、第二遍量化及结果输出。
@@ -1048,6 +1050,7 @@ class QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_GR
     : public QuantMaxV2Base<T, U, RoundMode> {
 public:
     __aicore__ inline explicit QuantMaxV2Kernel(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
+    // 统一七参签名（与入口共用调用点对齐）。scale/groupList 均为真实输入，本特化消费。
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
     // 静态模式量化时同步计算 amax。
@@ -1520,6 +1523,7 @@ class QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, TPL_GROUP_MODE_TE
     : public QuantMaxV2Base<T, U, RoundMode> {
 public:
     __aicore__ inline explicit QuantMaxV2Kernel(const QuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
+    // 统一七参签名（与入口共用调用点对齐）。groupList 为 nullptr 占位、不消费；scale 为单值（G=1）。
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
     // 静态模式量化时同步计算 amax。

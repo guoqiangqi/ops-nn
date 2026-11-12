@@ -17,6 +17,15 @@ constexpr int64_t MAX_GROUP_NUM = 384;
 constexpr double DST_TYPE_MAX_LIMIT = 32768.0;
 namespace quant {
 
+// torch 侧入口 quant_max 的 aclnn 实现。
+// 语义：y = round(x * scale)（scale 为乘性比例 = 常规量化 scale 的倒数）；
+//       scale 不传（nullopt）时走动态模式，先算各组 amax 再以 amax/dstTypeMax 量化，
+//       并输出 y_scale 供反量化（y ≈ x * y_scale^-1 的倒数关系由框架侧使用）。
+// 模式选择：scale 有无决定 静态/动态；groupList 有无决定 张量/分组（无 groupList 即 G=1）。
+// 返回三元组 (y, y_scale, amax)：
+//   y        形状同 x，dtype 由 dstType 决定；dstType=34(HIFLOAT8) 时为 uint8 位模式。
+//   y_scale  动态模式为 [num_groups] float32；静态模式返回形状 [0] 的占位张量。
+//   amax     恒为 [num_groups]，dtype 同 x。
 std::tuple<at::Tensor, c10::optional<at::Tensor>, at::Tensor> QuantMax(const at::Tensor& x,
                                                                        const c10::optional<at::Tensor>& scale,
                                                                        const c10::optional<at::Tensor>& groupList,

@@ -265,18 +265,22 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const
     ret = CheckRoundMode(dstType, roundMode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 校验输出类型和形状。
+    // 校验 dstTypeMax：须为有限值且在 [0, 32768]（范围校验对传入值恒生效；
+    // E5M2/E4M3FN 场景该值在 tiling 内被覆盖为类型最大值，实际不参与计算）。
     if (!std::isfinite(dstTypeMax) || dstTypeMax < 0.0f || dstTypeMax > DST_TYPE_MAX_LIMIT) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "dstTypeMax", std::to_string(dstTypeMax).c_str(),
                                               "dstTypeMax must be finite and in [0.0, 32768.0]");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    // 校验输出类型和形状；scale 是否传入选定动态/静态模式（scale == nullptr 即动态）。
     ret = CheckOutputParams(x, groupList, scale == nullptr, dstType, y, amaxOut, yScaleOutOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     return ACLNN_SUCCESS;
 }
 
+// 两段式调用第一步（参数契约见 aclnn_quant_max_v2.h）：
+// 校验 -> 输入/输出连续化 -> L0 组装执行计划 -> 非连续输出 ViewCopy 回写 -> 计算 workspace。
 aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,
                                             const aclTensor* groupListOptional, const char* roundMode, int64_t dstType,
                                             float dstTypeMax, const aclTensor* yOut, const aclTensor* amaxOut,
@@ -309,6 +313,8 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor*
     auto amaxContiguous = l0op::Contiguous(amaxOut, uniqueExecutor.get());
     CHECK_RET(amaxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // 静态模式 yScale 传 nullptr 时分配形状 [0] 的占位张量，保证 L0 三输出齐全；
+    // 占位张量不会被 kernel 写入。
     auto yScaleContiguous = yScaleOutOptional == nullptr ?
                                 uniqueExecutor->AllocTensor(op::Shape({0}), DataType::DT_FLOAT, op::Format::FORMAT_ND) :
                                 l0op::Contiguous(yScaleOutOptional, uniqueExecutor.get());
@@ -340,6 +346,7 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor*
     return ACLNN_SUCCESS;
 }
 
+// 两段式调用第二步：在指定 stream 上下发执行计划（计划已含 ViewCopy 等回写算子）。
 aclnnStatus aclnnQuantMaxV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnQuantMaxV2);

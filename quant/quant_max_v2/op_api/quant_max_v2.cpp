@@ -20,6 +20,8 @@ namespace l0op {
 
 OP_TYPE_REGISTER(QuantMaxV2);
 
+// AiCore 执行体：将算子连同输入/输出/属性注册进 executor 的下发列表（launcher），
+// 本层不做参数校验（校验在 aclnn 层完成），返回输出张量指针数组。
 const std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM> QuantMaxV2AiCore(const aclTensor* x, const aclTensor* scale,
                                                                     const aclTensor* groupList, const char* roundMode,
                                                                     int64_t dstType, float dstTypeMax,
@@ -37,6 +39,8 @@ const std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM> QuantMaxV2AiCore(const aclTen
                                                         const_cast<aclTensor*>(yScaleOutOptional)};
 }
 
+// L0 对外入口：参数契约见 quant_max_v2.h 的接口注释；当前唯一实现为 AiCore 下发，
+// 预留在此分发其它执行体（如future Dvpp/Aicpu）的扩展点。
 const std::array<aclTensor*, QUANT_MAX_V2_OUT_NUM> QuantMaxV2(const aclTensor* x, const aclTensor* scale,
                                                               const aclTensor* groupList, const char* roundMode,
                                                               int64_t dstType, float dstTypeMax, const aclTensor* y,

@@ -99,6 +99,8 @@ static ge::graphStatus InferDataType4QuantMaxV2(gert::InferDataTypeContext* cont
         OP_LOGE("QuantMaxV2", "dst_type %ld has no matching output y dtype.", dstType);
         return ge::GRAPH_FAILED;
     }
+    // 输出 dtype 规则：y 由 dst_type 决定；amax 与 x 同 dtype；y_scale 恒为 FLOAT
+    // （静态模式下该输出为占位，类型推导保持一致以便图复用）。
     context->SetOutputDataType(OUTPUT_Y_INDEX, outputYDtype);
     context->SetOutputDataType(OUTPUT_AMAX_INDEX, inputXDtype);
     context->SetOutputDataType(OUTPUT_Y_SCALE_INDEX, ge::DT_FLOAT);
